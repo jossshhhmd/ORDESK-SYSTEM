@@ -1,0 +1,29 @@
+Options -Indexes
+DirectoryIndex login.php index.php
+AddDefaultCharset UTF-8
+
+ErrorDocument 403 /monitoring_system/403.php
+ErrorDocument 404 /monitoring_system/404.php
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Force HTTPS on real domains while keeping local XAMPP HTTP usable.
+    RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?$ [NC]
+    RewriteCond %{HTTPS} !=on
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+</IfModule>
+
+<IfModule mod_headers.c>
+    Header unset X-Powered-By
+    Header always unset X-Powered-By
+    Header set X-Content-Type-Options "nosniff"
+    Header set X-Frame-Options "SAMEORIGIN"
+    Header set Referrer-Policy "strict-origin-when-cross-origin"
+    Header set X-XSS-Protection "1; mode=block"
+    Header set Permissions-Policy "geolocation=(), microphone=(), camera=()"
+</IfModule>
+
+<FilesMatch "(^\.ht|^\.env|\.md$|\.ini$|\.log$|\.sql$|\.bak$|\.backup$|\.old$|\.orig$|\.dist$|\.zip$|\.tar$|\.gz$|composer\.(json|lock)$|package(-lock)?\.json$)">
+    Require all denied
+</FilesMatch>

@@ -1,0 +1,32 @@
+PATCH 86 — JOBS LWF # AND ALLIANCE NUMBER NUMERIC-ONLY INPUT
+
+Changed file:
+jobs_ticketing.php
+
+Replace here:
+C:\xampp\htdocs\monitoring-system\jobs_ticketing.php
+
+What this patch does:
+- LWF # accepts numbers only while typing.
+- Alliance Number accepts numbers only while typing.
+- If user pastes text like ABC123-45, it automatically becomes 12345.
+- Backend also strips all non-numeric characters before saving, so it is protected even if browser JS is bypassed.
+- Existing server validation remains.
+- No database changes.
+- No sidebar changes.
+
+Test:
+1. Replace jobs_ticketing.php.
+2. Login as Branch.
+3. Go to Job Ticketing > Submit Job Ticket.
+4. In LWF #, type: ABC123-45
+   Expected result: 12345
+5. In Alliance Number, paste: Alliance 987-65
+   Expected result: 98765
+6. Submit and confirm it saves normally.
+
+PHP verification:
+No syntax errors detected in /mnt/data/patch86_numeric_work/monitoring_system/jobs_ticketing.php
+
+Active PHP files checked: 45
+Syntax errors: 0

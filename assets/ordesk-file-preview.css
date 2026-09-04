@@ -1,0 +1,207 @@
+/* PATCH 230: Shared local file preview for all ORDESK upload fields. */
+.ordesk-file-preview {
+    width: 100%;
+    margin-top: 10px;
+    border: 1px solid #d9e3f3;
+    border-radius: 14px;
+    background: #f8fbff;
+    overflow: hidden;
+    box-sizing: border-box;
+}
+
+.ordesk-file-preview[hidden] {
+    display: none !important;
+}
+
+.ordesk-file-preview-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border-bottom: 1px solid #e4ebf5;
+    background: #f1f6fd;
+}
+
+.ordesk-file-preview-title {
+    min-width: 0;
+    color: #173b75;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: .02em;
+}
+
+.ordesk-file-preview-actions {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+
+.ordesk-file-preview-action {
+    appearance: none;
+    border: 1px solid #c8d7ed;
+    border-radius: 9px;
+    background: #fff;
+    color: #234c89;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+    padding: 8px 10px;
+    cursor: pointer;
+}
+
+.ordesk-file-preview-action:hover,
+.ordesk-file-preview-action:focus-visible {
+    border-color: #3566b8;
+    outline: 2px solid rgba(53, 102, 184, .14);
+    outline-offset: 1px;
+}
+
+.ordesk-file-preview-action.is-remove {
+    color: #a33a3a;
+    border-color: #efcdcd;
+}
+
+.ordesk-file-preview-body {
+    display: grid;
+    grid-template-columns: minmax(110px, 168px) minmax(0, 1fr);
+    gap: 12px;
+    align-items: center;
+    padding: 12px;
+}
+
+.ordesk-file-preview-visual {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 104px;
+    max-height: 170px;
+    border: 1px solid #dce6f4;
+    border-radius: 11px;
+    overflow: hidden;
+    background: #fff;
+    color: #52709e;
+}
+
+.ordesk-file-preview-image {
+    display: block;
+    width: 100%;
+    height: 150px;
+    object-fit: contain;
+    background: #fff;
+}
+
+.ordesk-file-preview-pdf {
+    display: block;
+    width: 100%;
+    height: 164px;
+    border: 0;
+    background: #fff;
+}
+
+.ordesk-file-preview-generic {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 16px 8px;
+    text-align: center;
+}
+
+.ordesk-file-preview-generic-icon {
+    display: inline-flex;
+    width: 42px;
+    height: 42px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 12px;
+    background: #edf4ff;
+    color: #2557a7;
+    font-size: 12px;
+    font-weight: 900;
+}
+
+.ordesk-file-preview-copy {
+    min-width: 0;
+}
+
+.ordesk-file-preview-name {
+    margin: 0 0 6px;
+    color: #172844;
+    font-size: 13px;
+    font-weight: 800;
+    overflow-wrap: anywhere;
+}
+
+.ordesk-file-preview-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0;
+    color: #637593;
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.ordesk-file-preview-chip {
+    display: inline-flex;
+    align-items: center;
+    min-height: 25px;
+    padding: 4px 8px;
+    border: 1px solid #dce6f4;
+    border-radius: 999px;
+    background: #fff;
+}
+
+.ordesk-file-preview-note {
+    margin: 8px 0 0;
+    color: #65748e;
+    font-size: 11px;
+    line-height: 1.45;
+}
+
+.ordesk-file-preview-open {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 9px;
+    color: #2557a7;
+    font-size: 12px;
+    font-weight: 800;
+    text-decoration: none;
+}
+
+.ordesk-file-preview-open:hover,
+.ordesk-file-preview-open:focus-visible {
+    text-decoration: underline;
+}
+
+@media (max-width: 680px) {
+    .ordesk-file-preview-body {
+        grid-template-columns: 1fr;
+    }
+
+    .ordesk-file-preview-visual {
+        max-height: 220px;
+    }
+
+    .ordesk-file-preview-image,
+    .ordesk-file-preview-pdf {
+        height: 210px;
+    }
+
+    .ordesk-file-preview-head {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .ordesk-file-preview-actions {
+        width: 100%;
+        justify-content: flex-start;
+    }
+}

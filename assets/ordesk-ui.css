@@ -1,0 +1,760 @@
+/*
+ORDESK shared UI polish layer.
+Loaded after module styles to make tables, buttons, forms, badges, and panels feel consistent.
+*/
+
+:root {
+    --ordesk-blue: #244a95;
+    --ordesk-blue-2: #2f62c7;
+    --ordesk-navy: #0b2453;
+    --ordesk-text: #172033;
+    --ordesk-muted: #5f6f86;
+    --ordesk-line: #dfe7f3;
+    --ordesk-line-strong: #cfdced;
+    --ordesk-soft: #f7faff;
+    --ordesk-page: #f4f7fb;
+    --ordesk-success-bg: #dcfce7;
+    --ordesk-success: #027a48;
+    --ordesk-warning-bg: #fff4dd;
+    --ordesk-warning: #9a4a00;
+    --ordesk-danger-bg: #fee2e2;
+    --ordesk-danger: #b42318;
+    --ordesk-radius: 8px;
+    --ordesk-shadow: 0 10px 24px rgba(15, 35, 80, 0.07);
+}
+
+html {
+    -webkit-text-size-adjust: 100%;
+}
+
+body {
+    background: var(--ordesk-page) !important;
+    color: var(--ordesk-text) !important;
+    font-family: "Segoe UI Variable", "Segoe UI", Arial, sans-serif !important;
+    letter-spacing: 0 !important;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+}
+
+.main {
+    background: linear-gradient(180deg, #f7faff 0%, #f4f7fb 220px) !important;
+}
+
+.page-header,
+.topbar,
+.card,
+.panel,
+.summary-card,
+.stat-card,
+.dashboard-switch-panel,
+.preview-modal,
+.modal,
+.detail-box,
+.note-box,
+.response-card,
+.edit-box,
+.password-box,
+.filter-card,
+.table-card {
+    border-radius: var(--ordesk-radius) !important;
+    border: 1px solid var(--ordesk-line) !important;
+    box-shadow: var(--ordesk-shadow) !important;
+}
+
+.page-header,
+.topbar,
+.card,
+.panel,
+.summary-card,
+.stat-card,
+.dashboard-switch-panel {
+    background: #ffffff !important;
+}
+
+h1,
+h2,
+h3,
+.page-header h1,
+.topbar h1,
+.card h2,
+.panel h2 {
+    color: var(--ordesk-blue) !important;
+    letter-spacing: 0 !important;
+}
+
+.page-header p,
+.topbar p,
+.panel-sub,
+.hint,
+small {
+    color: var(--ordesk-muted) !important;
+    line-height: 1.45 !important;
+}
+
+.btn,
+button,
+input[type="submit"],
+input[type="button"],
+a.btn,
+.action-group .btn,
+.table-actions .btn {
+    border-radius: var(--ordesk-radius) !important;
+    min-height: 40px !important;
+    padding: 10px 14px !important;
+    font-weight: 800 !important;
+    letter-spacing: 0 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 7px !important;
+    line-height: 1.2 !important;
+    text-align: center !important;
+    white-space: nowrap !important;
+    text-decoration: none !important;
+    border: 1px solid transparent !important;
+    box-shadow: none !important;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
+}
+
+.btn:hover,
+button:hover,
+input[type="submit"]:hover,
+input[type="button"]:hover,
+a.btn:hover {
+    transform: translateY(-1px);
+}
+
+.btn-primary,
+button.btn-primary,
+.button-primary,
+.btn-view,
+.action-view {
+    background: var(--ordesk-blue-2) !important;
+    color: #ffffff !important;
+    border-color: var(--ordesk-blue-2) !important;
+}
+
+.btn-primary:hover,
+.btn-view:hover {
+    background: var(--ordesk-blue) !important;
+    border-color: var(--ordesk-blue) !important;
+}
+
+.btn-light,
+.btn-soft,
+.action-download,
+.action-archive {
+    background: #eef4ff !important;
+    color: var(--ordesk-blue) !important;
+    border-color: #dbe7ff !important;
+}
+
+.btn-light:hover,
+.btn-soft:hover,
+.action-download:hover,
+.action-archive:hover {
+    background: #e3edff !important;
+}
+
+.btn-warning {
+    background: var(--ordesk-warning-bg) !important;
+    color: var(--ordesk-warning) !important;
+    border-color: #ffdfaa !important;
+}
+
+.btn-danger,
+.action-delete,
+button[name="delete"],
+button.delete {
+    background: #e63247 !important;
+    color: #ffffff !important;
+    border-color: #e63247 !important;
+}
+
+.btn-danger:hover,
+.action-delete:hover {
+    background: #c82338 !important;
+    border-color: #c82338 !important;
+}
+
+.table-actions,
+.action-group,
+.action-cell {
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    flex-wrap: wrap !important;
+}
+
+.table-actions {
+    justify-content: flex-end !important;
+}
+
+.action-group form,
+.table-actions form,
+.action-cell form {
+    margin: 0 !important;
+}
+
+.action-group .btn,
+.table-actions .btn,
+.action-cell .btn,
+.action-cell button,
+.action-cell a {
+    min-width: 104px !important;
+}
+
+.table-wrap,
+.account-table-wrap,
+.access-table-wrap,
+.preview-body {
+    border-radius: var(--ordesk-radius) !important;
+    border: 1px solid var(--ordesk-line) !important;
+    overflow-x: auto !important;
+    background: #ffffff !important;
+}
+
+table {
+    border-collapse: collapse !important;
+    border-spacing: 0 !important;
+}
+
+th {
+    background: #eaf2ff !important;
+    color: #123f8c !important;
+    font-size: 12px !important;
+    font-weight: 900 !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0 !important;
+    padding: 13px 14px !important;
+    vertical-align: middle !important;
+}
+
+td {
+    color: #26354d !important;
+    font-size: 14px !important;
+    line-height: 1.42 !important;
+    padding: 13px 14px !important;
+    vertical-align: top !important;
+}
+
+tbody tr {
+    border-bottom: 1px solid #edf2f8 !important;
+}
+
+tbody tr:last-child {
+    border-bottom: 0 !important;
+}
+
+tbody tr:hover td {
+    background: #f8fbff !important;
+}
+
+input,
+select,
+textarea {
+    border-radius: var(--ordesk-radius) !important;
+    border: 1px solid var(--ordesk-line-strong) !important;
+    background: #ffffff !important;
+    color: var(--ordesk-text) !important;
+    font: inherit !important;
+    min-height: 42px !important;
+}
+
+textarea {
+    min-height: 74px !important;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+    outline: none !important;
+    border-color: var(--ordesk-blue-2) !important;
+    box-shadow: 0 0 0 3px rgba(47, 98, 199, 0.12) !important;
+}
+
+label {
+    color: #2c3d56 !important;
+    font-size: 12px !important;
+    font-weight: 850 !important;
+    letter-spacing: 0 !important;
+}
+
+.pill,
+.status-pill,
+.nav-badge,
+.tab-count,
+.mini-pill,
+.badge {
+    border-radius: 999px !important;
+    font-weight: 900 !important;
+    letter-spacing: 0 !important;
+    line-height: 1.1 !important;
+}
+
+.green,
+.pill-active,
+.status-ok,
+.status-completed,
+.status-active {
+    background: var(--ordesk-success-bg) !important;
+    color: var(--ordesk-success) !important;
+    border-color: #b7efc9 !important;
+}
+
+.orange,
+.status-warn,
+.status-pending,
+.status-review {
+    background: var(--ordesk-warning-bg) !important;
+    color: var(--ordesk-warning) !important;
+    border-color: #ffdfaa !important;
+}
+
+.red,
+.pill-inactive,
+.status-fail,
+.status-danger {
+    background: var(--ordesk-danger-bg) !important;
+    color: var(--ordesk-danger) !important;
+    border-color: #ffc9c9 !important;
+}
+
+.blue,
+.pill-role,
+.status-manual {
+    background: #eaf2ff !important;
+    color: var(--ordesk-blue) !important;
+    border-color: #d4e4ff !important;
+}
+
+.gray {
+    background: #eef2f7 !important;
+    color: #475467 !important;
+    border-color: #d9e2ef !important;
+}
+
+.message,
+.error,
+.empty,
+.empty-state,
+.notice,
+.dept-account-note {
+    border-radius: var(--ordesk-radius) !important;
+    border: 1px solid var(--ordesk-line) !important;
+}
+
+.message {
+    background: var(--ordesk-success-bg) !important;
+    color: var(--ordesk-success) !important;
+    border-color: #b7efc9 !important;
+}
+
+.error {
+    background: var(--ordesk-danger-bg) !important;
+    color: var(--ordesk-danger) !important;
+    border-color: #ffc9c9 !important;
+}
+
+/*
+Global UI polish pass.
+This layer intentionally stays generic so every department page keeps its own workflow logic
+while sharing clearer controls, tables, forms, and mobile behavior.
+*/
+
+.btn-success,
+button.btn-success,
+.action-success,
+.action-receive {
+    background: #16803d !important;
+    color: #ffffff !important;
+    border-color: #16803d !important;
+}
+
+.btn-success:hover,
+button.btn-success:hover,
+.action-success:hover,
+.action-receive:hover {
+    background: #0f6f34 !important;
+    border-color: #0f6f34 !important;
+}
+
+.btn-warning:hover,
+button.btn-warning:hover {
+    background: #ffe7b8 !important;
+    border-color: #ffc96b !important;
+}
+
+.btn-danger:hover,
+button.btn-danger:hover {
+    background: #c82338 !important;
+    border-color: #c82338 !important;
+}
+
+.btn-sm,
+button.btn-sm,
+a.btn-sm {
+    min-height: 34px !important;
+    padding: 8px 11px !important;
+    font-size: 12px !important;
+    min-width: 82px !important;
+}
+
+.button-row,
+.actions,
+.action-group,
+.table-actions,
+.file-actions,
+.topbar-actions {
+    display: flex !important;
+    align-items: center !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+}
+
+.button-row {
+    justify-content: flex-start !important;
+}
+
+.actions form,
+.action-group form,
+.table-actions form,
+.file-actions form,
+.action-cell form {
+    margin: 0 !important;
+    display: inline-flex !important;
+}
+
+.action-cell,
+td.action-cell {
+    min-width: 140px !important;
+}
+
+.action-cell .btn,
+.action-cell button,
+.action-cell a.btn,
+td:last-child .actions .btn,
+td:last-child .actions button,
+td:last-child .action-group .btn,
+td:last-child .action-group button,
+td:last-child .table-actions .btn,
+td:last-child .table-actions button {
+    min-width: 96px !important;
+}
+
+.filter-card,
+.filter-panel,
+.search-panel {
+    overflow: hidden !important;
+}
+
+.filter-row,
+.filter-grid,
+.filter-bar,
+.filter-form,
+form.filter-row,
+form.filter-grid,
+form.filter-bar,
+form.filter-form {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)) !important;
+    gap: 14px !important;
+    align-items: end !important;
+    max-width: 100% !important;
+}
+
+.filter-row > *,
+.filter-grid > *,
+.filter-bar > *,
+.filter-form > * {
+    min-width: 0 !important;
+}
+
+.filter-row label,
+.filter-grid label,
+.filter-bar label,
+.filter-form label {
+    display: block !important;
+    margin-bottom: 6px !important;
+    color: var(--ordesk-navy) !important;
+    font-size: 12px !important;
+    font-weight: 900 !important;
+    line-height: 1.25 !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+}
+
+.filter-row input,
+.filter-row select,
+.filter-grid input,
+.filter-grid select,
+.filter-bar input,
+.filter-bar select,
+.filter-form input,
+.filter-form select {
+    min-height: 46px !important;
+}
+
+.filter-row > button,
+.filter-row > .btn,
+.filter-row > a.btn,
+.filter-grid > button,
+.filter-grid > .btn,
+.filter-grid > a.btn,
+.filter-bar > button,
+.filter-bar > .btn,
+.filter-bar > a.btn,
+.filter-form > button,
+.filter-form > .btn,
+.filter-form > a.btn,
+form[method="GET"] button,
+form[method="GET"] .btn,
+form[method="GET"] input[type="submit"] {
+    width: 100% !important;
+    min-width: 0 !important;
+}
+
+.filter-actions {
+    grid-column: 1 / -1 !important;
+    display: flex !important;
+    justify-content: flex-end !important;
+    gap: 12px !important;
+    flex-wrap: wrap !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+}
+
+.filter-actions .btn,
+.filter-actions button,
+.filter-actions input[type="submit"] {
+    width: auto !important;
+    min-width: 136px !important;
+}
+
+.branch-filter-bar,
+.quick-filter-row {
+    max-width: 100% !important;
+    overflow: hidden !important;
+    flex-wrap: wrap !important;
+}
+
+input[type="file"] {
+    padding: 9px 11px !important;
+    line-height: 1.25 !important;
+}
+
+input[readonly],
+textarea[readonly],
+select[disabled],
+input[disabled],
+button[disabled] {
+    background: #f4f7fb !important;
+    color: #64748b !important;
+    cursor: not-allowed !important;
+}
+
+button[disabled],
+.btn[aria-disabled="true"] {
+    opacity: 0.72 !important;
+    transform: none !important;
+}
+
+.table-wrap table,
+.account-table-wrap table,
+.access-table-wrap table {
+    width: 100% !important;
+}
+
+.table-wrap td,
+.table-wrap th {
+    word-break: normal !important;
+}
+
+.table-wrap td:first-child b,
+.account-table-wrap td:first-child b,
+.access-table-wrap td:first-child b {
+    color: var(--ordesk-navy) !important;
+}
+
+.table-wrap small,
+.account-table-wrap small,
+.access-table-wrap small {
+    display: inline-block;
+    margin-top: 4px;
+    font-size: 12px !important;
+}
+
+.empty,
+.empty-state {
+    background: #fbfdff !important;
+    color: #64748b !important;
+    font-weight: 850 !important;
+    text-align: center !important;
+}
+
+.page-header,
+.topbar,
+.panel-head {
+    gap: 14px !important;
+}
+
+.panel-head .btn,
+.topbar-actions .btn,
+.page-header .btn {
+    min-width: 120px !important;
+}
+
+.cards,
+.stats,
+.summary-grid,
+.dashboard-grid {
+    align-items: stretch !important;
+}
+
+.stat-card,
+.summary-card,
+.card,
+.panel {
+    overflow-wrap: anywhere;
+}
+
+.stat-card p,
+.summary-card p {
+    line-height: 1.05 !important;
+}
+
+.pill,
+.status-pill,
+.badge,
+.mini-pill,
+.tab-count,
+.nav-badge {
+    min-height: 28px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 5px !important;
+    white-space: nowrap !important;
+}
+
+.preview-modal,
+.modal {
+    max-width: min(1040px, 96vw) !important;
+}
+
+.preview-body,
+.modal-body {
+    overflow: auto !important;
+}
+
+.preview-body img,
+.modal-body img {
+    max-width: 100% !important;
+    height: auto !important;
+}
+
+@media (max-width: 1100px) {
+    .filter-row,
+    .filter-grid,
+    .filter-bar,
+    .filter-form,
+    form.filter-row,
+    form.filter-grid,
+    form.filter-bar,
+    form.filter-form {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+
+    .filter-actions {
+        justify-content: stretch !important;
+    }
+
+    .filter-actions .btn,
+    .filter-actions button,
+    .filter-actions input[type="submit"] {
+        flex: 1 1 150px !important;
+    }
+}
+
+@media (max-width: 760px) {
+    .main {
+        padding: 18px !important;
+    }
+
+    .page-header,
+    .topbar,
+    .card,
+    .panel {
+        padding: 18px !important;
+    }
+
+    .table-actions,
+    .action-group,
+    .action-cell {
+        justify-content: flex-start !important;
+    }
+
+    .action-group .btn,
+    .table-actions .btn,
+    .action-cell .btn,
+    .action-cell button,
+    .action-cell a {
+        min-width: 96px !important;
+    }
+
+    .button-row,
+    .actions,
+    .action-group,
+    .table-actions,
+    .file-actions,
+    .topbar-actions {
+        width: 100% !important;
+    }
+
+    .button-row .btn,
+    .button-row button,
+    .topbar-actions .btn,
+    .topbar-actions button {
+        flex: 1 1 150px !important;
+    }
+
+    form[method="GET"] button,
+    form[method="GET"] .btn,
+    form[method="GET"] input[type="submit"] {
+        width: 100% !important;
+        min-width: 0 !important;
+    }
+
+    .filter-row,
+    .filter-grid,
+    .filter-bar,
+    .filter-form,
+    form.filter-row,
+    form.filter-grid,
+    form.filter-bar,
+    form.filter-form {
+        grid-template-columns: 1fr !important;
+    }
+
+    .filter-actions {
+        display: grid !important;
+        grid-template-columns: 1fr !important;
+        justify-content: stretch !important;
+    }
+
+    .filter-actions .btn,
+    .filter-actions button,
+    .filter-actions input[type="submit"] {
+        width: 100% !important;
+        min-width: 0 !important;
+    }
+
+    .pill,
+    .status-pill,
+    .badge,
+    .mini-pill {
+        white-space: normal !important;
+        text-align: center !important;
+    }
+}

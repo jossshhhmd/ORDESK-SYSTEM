@@ -1,0 +1,1548 @@
+<?php
+/* PATCH 247: Dynamic Stock Control tags + Reports-Only viewer account. */
+/*
+PATCH 59: Creatives Accounts Setup
+- Removes old hardcoded Monitoring System sidebar
+- Uses latest shared sidebar.php with ORDESK logo and icons
+*/
+
+require_once __DIR__ . "/helpers/bootstrap.php";
+ordesk_start_session();
+require_once "config/database.php";
+require_once __DIR__ . "/helpers/access.php";
+require_once __DIR__ . "/helpers/security.php";
+require_once __DIR__ . "/helpers/password_policy.php";
+
+ordesk_require_admin();
+
+$current_user_id = intval($_SESSION["user_id"]);
+$current_role = $_SESSION["role"] ?? "";
+
+require_csrf_for_post();
+
+function h($value) {
+    return htmlspecialchars((string)$value, ENT_QUOTES, "UTF-8");
+}
+
+function redirectSelf() {
+    header("Location: users.php");
+    exit;
+}
+
+function flash($type, $message) {
+    $_SESSION["flash_" . $type] = $message;
+}
+
+function getFlash($type) {
+    $key = "flash_" . $type;
+
+    if (!empty($_SESSION[$key])) {
+        $message = $_SESSION[$key];
+        unset($_SESSION[$key]);
+        return $message;
+    }
+
+    return "";
+}
+
+function countQuery($conn, $sql) {
+    $result = mysqli_query($conn, $sql);
+    if (!$result) return 0;
+    $row = mysqli_fetch_assoc($result);
+    return intval($row["total"] ?? 0);
+}
+
+function userRoleLabel($role) {
+    $role = strtoupper(trim((string)$role));
+    $labels = [
+        "STOCK_CONTROL" => "Stock Control — Operational",
+        "STOCK_CONTROL_VIEWER" => "Stock Control — Reports Only",
+        "RETAIL" => "Retail / Branch",
+        "ADMIN" => "System Admin",
+        "MANAGER" => "Manager",
+        "STAFF" => "Staff",
+    ];
+    return $labels[$role] ?? ucwords(strtolower(str_replace("_", " ", $role)));
+}
+
+function userFetchScTags($conn) {
+    $tags = ["SC1", "SC2", "SC3", "SC4"];
+    $result = mysqli_query($conn, "SELECT DISTINCT UPPER(TRIM(sc_tag)) AS sc_tag FROM users WHERE TRIM(COALESCE(sc_tag,'')) <> ''");
+    if ($result) {
+        while ($row = mysqli_fetch_assoc($result)) {
+            $tag = strtoupper(trim((string)($row["sc_tag"] ?? "")));
+            if (preg_match('/^SC\d+$/', $tag)) $tags[] = $tag;
+        }
+    }
+    $tags = array_values(array_unique($tags));
+    usort($tags, function($a, $b) {
+        return intval(substr($a, 2)) <=> intval(substr($b, 2));
+    });
+    return $tags;
+}
+
+function userNextScTag($conn) {
+    $max = 0;
+    foreach (userFetchScTags($conn) as $tag) {
+        $max = max($max, intval(substr($tag, 2)));
+    }
+    return "SC" . ($max + 1);
+}
+
+function userResolveScTag($conn, $role, $scTag, $excludeUserId = 0) {
+    if (strtoupper(trim((string)$role)) !== "STOCK_CONTROL") return "";
+    $scTag = strtoupper(trim((string)$scTag));
+    if ($scTag === "__NEXT__") $scTag = userNextScTag($conn);
+    if (!preg_match('/^SC\d+$/', $scTag)) return "";
+
+    $stmt = mysqli_prepare($conn, "SELECT id FROM users WHERE UPPER(TRIM(COALESCE(sc_tag,''))) = ? AND id <> ? LIMIT 1");
+    mysqli_stmt_bind_param($stmt, "si", $scTag, $excludeUserId);
+    mysqli_stmt_execute($stmt);
+    $result = mysqli_stmt_get_result($stmt);
+    if ($result && mysqli_num_rows($result) > 0) return "__DUPLICATE__";
+    return $scTag;
+}
+
+function userManagementLog($conn, $action, $reference, $details) {
+    $check = mysqli_query($conn, "SHOW TABLES LIKE 'activity_logs'");
+    if (!$check || mysqli_num_rows($check) === 0) return;
+    $userId = intval($_SESSION["user_id"] ?? 0);
+    $userEmail = (string)($_SESSION["email"] ?? "");
+    $role = (string)($_SESSION["role"] ?? "ADMIN");
+    $branch = (string)($_SESSION["branch"] ?? "");
+    $module = "USER_MANAGEMENT";
+    $stmt = mysqli_prepare($conn, "INSERT INTO activity_logs (user_id,user_email,role,branch,module,action,reference_code,details) VALUES (?,?,?,?,?,?,?,?)");
+    if (!$stmt) return;
+    mysqli_stmt_bind_param($stmt, "isssssss", $userId, $userEmail, $role, $branch, $module, $action, $reference, $details);
+    @mysqli_stmt_execute($stmt);
+}
+
+function getUserById($conn, $id) {
+    $stmt = mysqli_prepare($conn, "SELECT * FROM users WHERE id = ? LIMIT 1");
+    mysqli_stmt_bind_param($stmt, "i", $id);
+    mysqli_stmt_execute($stmt);
+    $result = mysqli_stmt_get_result($stmt);
+    return mysqli_fetch_assoc($result);
+}
+
+function normalizeUserFields($role, $department, $branch, $sc_tag) {
+    $role = strtoupper(trim($role));
+    $department = strtoupper(trim($department));
+    $branch = function_exists("ordesk_normalize_branch_code") ? ordesk_normalize_branch_code($branch) : strtoupper(trim($branch));
+    $sc_tag = strtoupper(trim($sc_tag));
+
+    if ($role === "RETAIL") {
+        $department = "RETAIL";
+        $sc_tag = "";
+    } elseif ($role === "STOCK_CONTROL") {
+        $department = "STOCK MANAGEMENT";
+        $branch = "";
+    } elseif ($role === "STOCK_CONTROL_VIEWER") {
+        $department = "STOCK MANAGEMENT";
+        $branch = "";
+        $sc_tag = "";
+    } else {
+        $branch = "";
+        $sc_tag = "";
+    }
+
+    return [$role, $department, $branch, $sc_tag];
+}
+
+function accessReviewModules($user) {
+    $role = strtoupper(trim($user["role"] ?? ""));
+    $department = strtoupper(trim($user["department"] ?? ""));
+    $reviewBranch = function_exists("ordesk_normalize_branch_code")
+        ? ordesk_normalize_branch_code($user["branch"] ?? "")
+        : strtoupper(trim($user["branch"] ?? ""));
+
+    if ($role === "ADMIN") {
+        return ["Home", "Users", "System Check", "Reports", "All Modules"];
+    }
+
+    if ($role === "RETAIL") {
+        if ($reviewBranch === "SWASIA") {
+            return ["Jobs Ticketing", "Assigned to SW Asia", "Jobs Reports"];
+        }
+        return ["Home", "Pouch Delivery", "Display Asset", "Billing Ticketing", "HR Requests", "Creatives Materials"];
+    }
+
+    if ($role === "STOCK_CONTROL") {
+        return ["Home", "Pouch Delivery", "Display Asset", "Jobs Ticketing", "Reports"];
+    }
+
+    if ($role === "STOCK_CONTROL_VIEWER") {
+        return ["Jobs Reports", "CSV Export", "Excel by Service", "Print"];
+    }
+
+    if (in_array($department, ["PMMD", "PMDD"], true)) {
+        return ["Home", "Pouch Delivery Mobile Courier Queue", "Pouch Reports"];
+    }
+
+    if ($department === "HR") {
+        return ["Home", "Employee Info", "HR Requests", "HR Secure Storage", "HR Inventory Request"];
+    }
+
+    if ($department === "ADMIN OFFICE") {
+        return ["Home", "Department Storage", "Supply Requests", "Reports"];
+    }
+
+    if (in_array($department, ["CREATIVES / MARKETING", "CREATIVE MARKETING / ONLINE"], true)) {
+        return ["Home", "Department Storage", "Materials Inventory", "Creatives Requests", "Reports"];
+    }
+
+    if (in_array($department, ["BILLING", "BILLING AND COLLECTION"], true)) {
+        return ["Home", "Billing Storage", "Billing Ticketing", "Card Ticketing", "Jobs Billing"];
+    }
+
+    if ($department === "AUDIT") {
+        return ["Home", "Audit Charges", "Jobs Audit", "Reports"];
+    }
+
+    if ($department === "ADL") {
+        return ["Home", "Branch Overview", "Reports"];
+    }
+
+    return ["Home", "Profile"];
+}
+
+function accessReviewWarnings($user, $departments, $branches, $scTags) {
+    $warnings = [];
+    $role = strtoupper(trim($user["role"] ?? ""));
+    $department = strtoupper(trim($user["department"] ?? ""));
+    $branch = function_exists("ordesk_normalize_branch_code") ? ordesk_normalize_branch_code($user["branch"] ?? "") : strtoupper(trim($user["branch"] ?? ""));
+    $scTag = strtoupper(trim($user["sc_tag"] ?? ""));
+    $status = strtoupper(trim($user["status"] ?? ""));
+    $email = strtolower(trim($user["email"] ?? ""));
+
+    if ($status !== "ACTIVE") {
+        $warnings[] = "Inactive user";
+    }
+
+    if (!in_array($role, ["ADMIN", "MANAGER", "STAFF", "STOCK_CONTROL", "STOCK_CONTROL_VIEWER", "RETAIL"], true)) {
+        $warnings[] = "Invalid role";
+    }
+
+    if ($email !== "" && str_ends_with($email, "@monitoring.local")) {
+        $warnings[] = "Local/demo email";
+    }
+
+    if ($role === "RETAIL") {
+        if ($branch === "" || !in_array($branch, $branches, true)) {
+            $warnings[] = "Branch required";
+        }
+    } elseif ($role === "STOCK_CONTROL") {
+        if ($scTag === "" || !in_array($scTag, $scTags, true)) {
+            $warnings[] = "SC tag required";
+        }
+        if ($department !== "STOCK MANAGEMENT") {
+            $warnings[] = "Department should be Stock Management";
+        }
+    } elseif ($role === "STOCK_CONTROL_VIEWER") {
+        if ($department !== "STOCK MANAGEMENT") $warnings[] = "Department should be Stock Management";
+        if ($branch !== "") $warnings[] = "Reports-only account should not have a branch";
+        if ($scTag !== "") $warnings[] = "Reports-only account should not have an SC tag";
+    } elseif ($role === "STAFF" || $role === "MANAGER") {
+        if ($department === "" || !in_array($department, $departments, true)) {
+            $warnings[] = "Department required";
+        }
+        if ($branch !== "") {
+            $warnings[] = "Office user has branch";
+        }
+        if ($scTag !== "") {
+            $warnings[] = "Office user has SC tag";
+        }
+    }
+
+    return $warnings;
+}
+
+$roles = ["ADMIN", "MANAGER", "STAFF", "STOCK_CONTROL", "STOCK_CONTROL_VIEWER", "RETAIL"];
+$departments = [
+    "ADMIN",
+    "ADMIN OFFICE",
+    "HR",
+    "MIS",
+    "PMMD",
+    "AUDIT",
+    "ACCOUNTING",
+    "BILLING",
+    "BILLING AND COLLECTION",
+    "STOCK MANAGEMENT",
+    "CREATIVES / MARKETING",
+    "CREATIVE MARKETING / ONLINE",
+    "ADL",
+    "RETAIL"
+];
+$branches = ["OFAR", "OGAL", "OMEG", "ORMI", "OMOA", "OBIC", "SWASIA"];
+$scTags = userFetchScTags($conn);
+$nextScTag = userNextScTag($conn);
+$allowDepartmentSeedAccounts = !ordesk_is_production() && ordesk_env("ORDESK_ALLOW_SEED_ACCOUNTS", "1") === "1";
+
+$departmentDefaultAccounts = [
+    [
+        "full_name" => "HR Department User",
+        "email" => "hr@monitoring.local",
+        "role" => "STAFF",
+        "department" => "HR"
+    ],
+    [
+        "full_name" => "Admin Office User",
+        "email" => "adminoffice@monitoring.local",
+        "role" => "STAFF",
+        "department" => "ADMIN OFFICE"
+    ],
+    [
+        "full_name" => "Creatives / Marketing User",
+        "email" => "creatives@monitoring.local",
+        "role" => "STAFF",
+        "department" => "CREATIVES / MARKETING"
+    ],
+    [
+        "full_name" => "Creatives 1",
+        "email" => "creatives1@monitoring.local",
+        "role" => "STAFF",
+        "department" => "CREATIVES / MARKETING"
+    ],
+    [
+        "full_name" => "Creatives 2",
+        "email" => "creatives2@monitoring.local",
+        "role" => "STAFF",
+        "department" => "CREATIVES / MARKETING"
+    ],
+    [
+        "full_name" => "Creatives 3",
+        "email" => "creatives3@monitoring.local",
+        "role" => "STAFF",
+        "department" => "CREATIVES / MARKETING"
+    ],
+    [
+        "full_name" => "Billing Department User",
+        "email" => "billing@monitoring.local",
+        "role" => "STAFF",
+        "department" => "BILLING"
+    ],
+    [
+        "full_name" => "Billing 1",
+        "email" => "billing1@monitoring.local",
+        "role" => "STAFF",
+        "department" => "BILLING"
+    ],
+    [
+        "full_name" => "Billing 2",
+        "email" => "billing2@monitoring.local",
+        "role" => "STAFF",
+        "department" => "BILLING"
+    ],
+    [
+        "full_name" => "Billing 3",
+        "email" => "billing3@monitoring.local",
+        "role" => "STAFF",
+        "department" => "BILLING"
+    ],
+    [
+        "full_name" => "Audit Department User",
+        "email" => "audit@monitoring.local",
+        "role" => "STAFF",
+        "department" => "AUDIT"
+    ],
+    [
+        "full_name" => "Audit 1",
+        "email" => "audit1@monitoring.local",
+        "role" => "STAFF",
+        "department" => "AUDIT"
+    ],
+    [
+        "full_name" => "Audit 2",
+        "email" => "audit2@monitoring.local",
+        "role" => "STAFF",
+        "department" => "AUDIT"
+    ],
+    [
+        "full_name" => "Audit 3",
+        "email" => "audit3@monitoring.local",
+        "role" => "STAFF",
+        "department" => "AUDIT"
+    ],
+    [
+        "full_name" => "Ocampo's Area Development Leader",
+        "email" => "adl@monitoring.local",
+        "role" => "MANAGER",
+        "department" => "ADL"
+    ]
+];
+
+function createDepartmentSeedPassword($account) {
+    $emailPrefix = explode("@", strtolower(trim($account["email"] ?? "ordesk")))[0] ?? "ordesk";
+    $prefix = preg_replace("/[^a-z]/", "", $emailPrefix);
+    $prefix = substr(ucfirst($prefix ?: "ordesk"), 0, 14);
+    return $prefix . "@" . date("Y") . "!" . strtoupper(bin2hex(random_bytes(2)));
+}
+
+function createDefaultDepartmentUser($conn, $account) {
+    $email = strtolower(trim($account["email"]));
+    $full_name = trim($account["full_name"]);
+    $password = trim($account["password"] ?? "");
+    if ($password === "") {
+        $password = createDepartmentSeedPassword($account);
+    }
+    $role = strtoupper(trim($account["role"]));
+    $department = strtoupper(trim($account["department"]));
+    $branch = "";
+    $sc_tag = "";
+    $status = "ACTIVE";
+
+    $check = mysqli_prepare($conn, "SELECT id FROM users WHERE email = ? LIMIT 1");
+    mysqli_stmt_bind_param($check, "s", $email);
+    mysqli_stmt_execute($check);
+    $checkResult = mysqli_stmt_get_result($check);
+
+    if ($checkResult && mysqli_num_rows($checkResult) > 0) {
+        return ["status" => "skipped", "email" => $email];
+    }
+
+    [$passwordOk, $passwordError] = ordesk_validate_password_policy($password, $email, $full_name);
+    if (!$passwordOk) {
+        return ["status" => "failed", "email" => $email, "error" => $passwordError];
+    }
+
+    $password_hash = password_hash($password, PASSWORD_DEFAULT);
+
+    $sql = "INSERT INTO users
+            (full_name, email, password_hash, role, department, branch, sc_tag, status)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+
+    $stmt = mysqli_prepare($conn, $sql);
+    mysqli_stmt_bind_param(
+        $stmt,
+        "ssssssss",
+        $full_name,
+        $email,
+        $password_hash,
+        $role,
+        $department,
+        $branch,
+        $sc_tag,
+        $status
+    );
+
+    if (mysqli_stmt_execute($stmt)) {
+        return ["status" => "created", "email" => $email];
+    }
+
+    return ["status" => "failed", "email" => $email, "error" => mysqli_error($conn)];
+}
+
+if ($_SERVER["REQUEST_METHOD"] === "POST") {
+    $action = $_POST["action"] ?? "";
+
+    if ($action === "create_department_accounts") {
+        if (!$allowDepartmentSeedAccounts) {
+            flash("error", "Standard department account seeding is disabled in production/live mode. Create real users manually, then use Reset Password for onboarding.");
+            redirectSelf();
+        }
+
+        $created = [];
+        $skipped = [];
+        $failed = [];
+
+        foreach ($departmentDefaultAccounts as $account) {
+            $result = createDefaultDepartmentUser($conn, $account);
+
+            if ($result["status"] === "created") {
+                $created[] = $result["email"];
+            } elseif ($result["status"] === "skipped") {
+                $skipped[] = $result["email"];
+            } else {
+                $failed[] = $result["email"] . " (" . ($result["error"] ?? "unknown error") . ")";
+            }
+        }
+
+        $parts = [];
+
+        if (count($created) > 0) {
+            $parts[] = "Created: " . implode(", ", $created);
+        }
+
+        if (count($skipped) > 0) {
+            $parts[] = "Already existing: " . implode(", ", $skipped);
+        }
+
+        if (count($failed) > 0) {
+            flash("error", "Some accounts failed: " . implode(", ", $failed));
+        } else {
+            flash("success", count($parts) > 0 ? implode(" | ", $parts) . " | Generated passwords are not displayed. Use Reset Password before handoff." : "No department accounts needed to be created.");
+        }
+
+        redirectSelf();
+    }
+
+    if ($action === "add_user") {
+        $full_name = trim($_POST["full_name"] ?? "");
+        $email = strtolower(trim($_POST["email"] ?? ""));
+        $password = trim($_POST["password"] ?? "");
+        $role = $_POST["role"] ?? "";
+        $department = $_POST["department"] ?? "";
+        $branch = $_POST["branch"] ?? "";
+        $sc_tag = $_POST["sc_tag"] ?? "";
+        $status = $_POST["status"] ?? "ACTIVE";
+
+        [$role, $department, $branch, $sc_tag] = normalizeUserFields($role, $department, $branch, $sc_tag);
+        if ($role === "STOCK_CONTROL") {
+            $sc_tag = userResolveScTag($conn, $role, $sc_tag, 0);
+            if ($sc_tag === "__DUPLICATE__") {
+                flash("error", "That SC tag is already assigned. Choose Create Next SC Tag instead.");
+                redirectSelf();
+            }
+        }
+
+        if ($full_name === "" || $email === "" || $password === "" || $role === "") {
+            flash("error", "Full name, email, password, and role are required.");
+            redirectSelf();
+        }
+
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            flash("error", "Please enter a valid email address.");
+            redirectSelf();
+        }
+
+        [$passwordOk, $passwordError] = ordesk_validate_password_policy($password, $email, $full_name);
+        if (!$passwordOk) {
+            flash("error", $passwordError);
+            redirectSelf();
+        }
+
+        if ($role === "RETAIL" && $branch === "") {
+            flash("error", "Retail users must have a branch.");
+            redirectSelf();
+        }
+
+        if ($role === "STOCK_CONTROL" && $sc_tag === "") {
+            flash("error", "Stock Control users must have an SC tag.");
+            redirectSelf();
+        }
+
+        $check = mysqli_prepare($conn, "SELECT id FROM users WHERE email = ? LIMIT 1");
+        mysqli_stmt_bind_param($check, "s", $email);
+        mysqli_stmt_execute($check);
+        $checkResult = mysqli_stmt_get_result($check);
+
+        if (mysqli_num_rows($checkResult) > 0) {
+            flash("error", "Email already exists.");
+            redirectSelf();
+        }
+
+        $password_hash = password_hash($password, PASSWORD_DEFAULT);
+
+        $sql = "INSERT INTO users 
+                (full_name, email, password_hash, role, department, branch, sc_tag, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+
+        $stmt = mysqli_prepare($conn, $sql);
+        mysqli_stmt_bind_param(
+            $stmt,
+            "ssssssss",
+            $full_name,
+            $email,
+            $password_hash,
+            $role,
+            $department,
+            $branch,
+            $sc_tag,
+            $status
+        );
+
+        if (mysqli_stmt_execute($stmt)) {
+            $newUserId = intval(mysqli_insert_id($conn));
+            userManagementLog($conn, "CREATE_USER", $email, "Created " . userRoleLabel($role) . " account" . ($sc_tag !== "" ? " / " . $sc_tag : "") . " / user_id=" . $newUserId . ".");
+            flash("success", "User added successfully.");
+        } else {
+            flash("error", "Failed to add user: " . mysqli_error($conn));
+        }
+
+        redirectSelf();
+    }
+
+    if ($action === "update_user") {
+        $id = intval($_POST["user_id"] ?? 0);
+        $existing = getUserById($conn, $id);
+
+        if (!$existing) {
+            flash("error", "User not found.");
+            redirectSelf();
+        }
+
+        $full_name = trim($_POST["full_name"] ?? "");
+        $email = strtolower(trim($_POST["email"] ?? ""));
+        $role = $_POST["role"] ?? "";
+        $department = $_POST["department"] ?? "";
+        $branch = $_POST["branch"] ?? "";
+        $sc_tag = $_POST["sc_tag"] ?? "";
+        $status = $_POST["status"] ?? "ACTIVE";
+
+        $existingRole = strtoupper(trim((string)($existing["role"] ?? "")));
+        $existingScTag = strtoupper(trim((string)($existing["sc_tag"] ?? "")));
+        if ($existingRole === "STOCK_CONTROL" && strtoupper(trim((string)$role)) !== "STOCK_CONTROL") {
+            flash("error", "Operational Stock Control accounts keep their SC identity for history. Deactivate this account and create a separate Reports Only account instead.");
+            redirectSelf();
+        }
+
+        [$role, $department, $branch, $sc_tag] = normalizeUserFields($role, $department, $branch, $sc_tag);
+        if ($existingRole === "STOCK_CONTROL" && $existingScTag !== "" && $role === "STOCK_CONTROL") {
+            $sc_tag = $existingScTag;
+        } elseif ($role === "STOCK_CONTROL") {
+            $sc_tag = userResolveScTag($conn, $role, $sc_tag, $id);
+            if ($sc_tag === "__DUPLICATE__") {
+                flash("error", "That SC tag is already assigned to another account.");
+                redirectSelf();
+            }
+        }
+
+        if ($full_name === "" || $email === "" || $role === "") {
+            flash("error", "Full name, email, and role are required.");
+            redirectSelf();
+        }
+
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            flash("error", "Please enter a valid email address.");
+            redirectSelf();
+        }
+
+        if ($role === "RETAIL" && $branch === "") {
+            flash("error", "Retail users must have a branch.");
+            redirectSelf();
+        }
+
+        if ($role === "STOCK_CONTROL" && $sc_tag === "") {
+            flash("error", "Stock Control users must have an SC tag.");
+            redirectSelf();
+        }
+
+        $check = mysqli_prepare($conn, "SELECT id FROM users WHERE email = ? AND id <> ? LIMIT 1");
+        mysqli_stmt_bind_param($check, "si", $email, $id);
+        mysqli_stmt_execute($check);
+        $checkResult = mysqli_stmt_get_result($check);
+
+        if (mysqli_num_rows($checkResult) > 0) {
+            flash("error", "Email is already used by another user.");
+            redirectSelf();
+        }
+
+        $sql = "UPDATE users
+                SET full_name = ?,
+                    email = ?,
+                    role = ?,
+                    department = ?,
+                    branch = ?,
+                    sc_tag = ?,
+                    status = ?
+                WHERE id = ?";
+
+        $stmt = mysqli_prepare($conn, $sql);
+        mysqli_stmt_bind_param(
+            $stmt,
+            "sssssssi",
+            $full_name,
+            $email,
+            $role,
+            $department,
+            $branch,
+            $sc_tag,
+            $status,
+            $id
+        );
+
+        if (mysqli_stmt_execute($stmt)) {
+            userManagementLog($conn, "UPDATE_USER", $email, "Updated " . userRoleLabel($role) . " account" . ($sc_tag !== "" ? " / " . $sc_tag : "") . ".");
+            flash("success", "User updated successfully.");
+        } else {
+            flash("error", "Failed to update user: " . mysqli_error($conn));
+        }
+
+        redirectSelf();
+    }
+
+    if ($action === "reset_password") {
+        $id = intval($_POST["user_id"] ?? 0);
+        $new_password = trim($_POST["new_password"] ?? "");
+        $existing = getUserById($conn, $id);
+
+        if (!$existing) {
+            flash("error", "User not found.");
+            redirectSelf();
+        }
+
+        [$passwordOk, $passwordError] = ordesk_validate_password_policy($new_password, $existing["email"] ?? "", $existing["full_name"] ?? "");
+        if (!$passwordOk) {
+            flash("error", $passwordError);
+            redirectSelf();
+        }
+
+        $password_hash = password_hash($new_password, PASSWORD_DEFAULT);
+
+        $stmt = mysqli_prepare($conn, "UPDATE users SET password_hash = ? WHERE id = ?");
+        mysqli_stmt_bind_param($stmt, "si", $password_hash, $id);
+
+        if (mysqli_stmt_execute($stmt)) {
+            flash("success", "Password reset successfully.");
+        } else {
+            flash("error", "Failed to reset password.");
+        }
+
+        redirectSelf();
+    }
+
+    if ($action === "toggle_status") {
+        $id = intval($_POST["user_id"] ?? 0);
+
+        if ($id === $current_user_id) {
+            flash("error", "You cannot deactivate your own account.");
+            redirectSelf();
+        }
+
+        $existing = getUserById($conn, $id);
+
+        if (!$existing) {
+            flash("error", "User not found.");
+            redirectSelf();
+        }
+
+        $new_status = ($existing["status"] === "ACTIVE") ? "INACTIVE" : "ACTIVE";
+
+        $stmt = mysqli_prepare($conn, "UPDATE users SET status = ? WHERE id = ?");
+        mysqli_stmt_bind_param($stmt, "si", $new_status, $id);
+
+        if (mysqli_stmt_execute($stmt)) {
+            userManagementLog($conn, "CHANGE_USER_STATUS", (string)($existing["email"] ?? $id), "Account status changed to " . $new_status . ". Existing SC tags remain reserved for history.");
+            flash("success", "User status changed to " . $new_status . ".");
+        } else {
+            flash("error", "Failed to change user status.");
+        }
+
+        redirectSelf();
+    }
+}
+
+$success = getFlash("success");
+$error = getFlash("error");
+
+$search = trim($_GET["search"] ?? "");
+$role_filter = trim($_GET["role_filter"] ?? "");
+$status_filter = trim($_GET["status_filter"] ?? "");
+
+$where = [];
+$params = [];
+$types = "";
+
+if ($search !== "") {
+    $where[] = "(full_name LIKE ? OR email LIKE ? OR department LIKE ? OR branch LIKE ? OR sc_tag LIKE ?)";
+    $like = "%" . $search . "%";
+    $params[] = $like;
+    $params[] = $like;
+    $params[] = $like;
+    $params[] = $like;
+    $params[] = $like;
+    $types .= "sssss";
+}
+
+if ($role_filter !== "") {
+    $where[] = "role = ?";
+    $params[] = $role_filter;
+    $types .= "s";
+}
+
+if ($status_filter !== "") {
+    $where[] = "status = ?";
+    $params[] = $status_filter;
+    $types .= "s";
+}
+
+$sql = "SELECT * FROM users";
+
+if (count($where) > 0) {
+    $sql .= " WHERE " . implode(" AND ", $where);
+}
+
+$sql .= " ORDER BY created_at DESC";
+
+$stmt = mysqli_prepare($conn, $sql);
+
+if ($types !== "") {
+    mysqli_stmt_bind_param($stmt, $types, ...$params);
+}
+
+mysqli_stmt_execute($stmt);
+$users = mysqli_stmt_get_result($stmt);
+
+$total_users = mysqli_num_rows($users);
+
+$active_users = countQuery($conn, "SELECT COUNT(*) AS total FROM users WHERE status = 'ACTIVE'");
+$retail_users = countQuery($conn, "SELECT COUNT(*) AS total FROM users WHERE role = 'RETAIL'");
+$stock_control_users = countQuery($conn, "SELECT COUNT(*) AS total FROM users WHERE role = 'STOCK_CONTROL'");
+$stock_control_viewers = countQuery($conn, "SELECT COUNT(*) AS total FROM users WHERE role = 'STOCK_CONTROL_VIEWER'");
+
+$accessReviewRows = [];
+$accessReviewSummary = ["ready" => 0, "needs_review" => 0, "inactive" => 0, "local_email" => 0];
+$accessResult = mysqli_query($conn, "SELECT * FROM users ORDER BY role ASC, department ASC, branch ASC, full_name ASC");
+
+if ($accessResult) {
+    while ($row = mysqli_fetch_assoc($accessResult)) {
+        $warnings = accessReviewWarnings($row, $departments, $branches, $scTags);
+        $modules = accessReviewModules($row);
+        $status = strtoupper(trim($row["status"] ?? ""));
+        $email = strtolower(trim($row["email"] ?? ""));
+
+        if (count($warnings) === 0) {
+            $accessReviewSummary["ready"]++;
+        } else {
+            $accessReviewSummary["needs_review"]++;
+        }
+
+        if ($status !== "ACTIVE") {
+            $accessReviewSummary["inactive"]++;
+        }
+
+        if ($email !== "" && str_ends_with($email, "@monitoring.local")) {
+            $accessReviewSummary["local_email"]++;
+        }
+
+        $row["_warnings"] = $warnings;
+        $row["_modules"] = $modules;
+        $accessReviewRows[] = $row;
+    }
+}
+?>
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Users | ORDESK</title>
+    <style>
+        * { box-sizing: border-box; font-family: Arial, sans-serif; letter-spacing: 0; }
+        body { margin: 0; background: linear-gradient(135deg, #f8fbff 0%, #eef4ff 100%); color: #0b2453; }
+        .main { margin-left: 260px; padding: 30px; }
+        .page-header { background: white; padding: 26px; border-radius: 18px; box-shadow: 0 8px 25px rgba(0,0,0,0.06); margin-bottom: 22px; display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; border: 1px solid #dce7fa; }
+        .page-header h1 { margin: 0; color: #244a95; font-size: 34px; }
+        .page-header p { margin: 8px 0 0; color: #667085; font-weight: 700; line-height: 1.45; }
+        .page-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+        .btn { border: none; padding: 11px 16px; border-radius: 10px; cursor: pointer; font-weight: bold; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-size: 13px; min-height: 42px; }
+        .btn-primary { background: linear-gradient(135deg, #2e5dbd, #244a95); color: white; }
+        .btn-light { background: #eef2f7; color: #244a95; }
+        .btn-danger { background: #dc3545; color: white; }
+        .btn-warning { background: #ffb020; color: #3c2500; }
+        .btn-small { padding: 7px 8px; min-height: 34px; border-radius: 8px; font-size: 11px; white-space: nowrap; }
+        .message { background: #e8f8ed; color: #147a32; padding: 12px; border-radius: 10px; margin-bottom: 18px; font-size: 14px; }
+        .error { background: #ffe5e5; color: #b00020; padding: 12px; border-radius: 10px; margin-bottom: 18px; font-size: 14px; }
+        .summary-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 22px; }
+        .summary-card { background: white; padding: 20px; border-radius: 16px; box-shadow: 0 8px 25px rgba(0,0,0,0.06); border: 1px solid #dce7fa; }
+        .summary-card h3 { margin: 0; font-size: 13px; color: #667085; font-weight: 900; }
+        .summary-card p { margin: 10px 0 0; font-size: 30px; font-weight: bold; color: #244a95; }
+        .card { background: white; padding: 22px; border-radius: 18px; box-shadow: 0 8px 25px rgba(0,0,0,0.06); margin-bottom: 22px; border: 1px solid #dce7fa; }
+        .card h2 { margin: 0 0 16px; color: #244a95; font-size: 20px; }
+        .form-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+        .form-group label { display: block; font-size: 12px; font-weight: bold; margin-bottom: 6px; color: #333; }
+        input, select { width: 100%; padding: 10px 12px; border: 1px solid #d5d9e2; border-radius: 10px; outline: none; background: white; }
+        input:focus, select:focus { border-color: #2e5dbd; }
+        .actions-row { margin-top: 14px; display: flex; gap: 10px; flex-wrap: wrap; }
+        .filter-row { display: grid; grid-template-columns: 1fr 220px 220px auto auto; gap: 10px; align-items: end; margin-bottom: 16px; }
+        .section-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; margin-bottom: 16px; flex-wrap: wrap; }
+        .section-head h2 { margin-bottom: 6px; }
+        .section-head p { margin: 0; color: #667085; font-size: 13px; line-height: 1.4; font-weight: 700; }
+        details.clean-details { padding: 0; overflow: hidden; }
+        details.clean-details > summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 20px 22px; }
+        details.clean-details > summary::-webkit-details-marker { display: none; }
+        details.clean-details > summary h2 { margin: 0 0 6px; }
+        details.clean-details > summary p { margin: 0; color: #667085; font-size: 13px; line-height: 1.4; font-weight: 700; }
+        details.clean-details > summary::after { content: "Open"; background: #edf3ff; color: #244a95; border: 1px solid #dce7fa; border-radius: 999px; padding: 8px 12px; font-size: 12px; font-weight: 900; white-space: nowrap; }
+        details.clean-details[open] > summary::after { content: "Hide"; }
+        .details-body { padding: 0 22px 22px; }
+        table { width: 100%; border-collapse: collapse; overflow: hidden; border-radius: 14px; }
+        th { background: #edf3ff; color: #244a95; text-align: left; padding: 13px; font-size: 12px; text-transform: uppercase; }
+        td { padding: 13px; border-bottom: 1px solid #eef1f5; font-size: 14px; color: #333; vertical-align: top; }
+        td small { display: block; margin-top: 4px; color: #667085; font-size: 12px; font-weight: 700; line-height: 1.35; }
+        tr:hover { background: #f8fbff; }
+        .pill { display: inline-block; padding: 6px 10px; border-radius: 999px; font-size: 12px; font-weight: bold; border: 1px solid transparent; }
+        .pill-active { background: #e9fff0; color: #0f7a3b; border-color: #c9f5d7; }
+        .pill-inactive { background: #ffe9e9; color: #9b1c1c; border-color: #ffd1d1; }
+        .pill-role { background: #e9f1ff; color: #1f4ea8; border-color: #cfe0ff; }
+        .table-actions { display: flex; gap: 5px; flex-wrap: nowrap; justify-content: flex-end; align-items: center; min-width: 0; white-space: nowrap; }
+        .inline-form { display: inline; }
+        .edit-box, .password-box { background: #f8fbff; border: 1px solid #e1e8f7; border-radius: 14px; padding: 14px; margin-top: 12px; display: none; }
+        .edit-box.open, .password-box.open { display: block; }
+        .empty { text-align: center; color: #777; padding: 24px; }
+        .hint { color: #667085; font-size: 12px; margin-top: 8px; font-weight: 600; }
+        .dept-account-note { background: #f8fbff; border: 1px solid #e1e8f7; border-radius: 14px; padding: 14px; color: #475467; font-size: 13px; font-weight: 600; margin-bottom: 14px; line-height: 1.45; }
+        .account-table-wrap { overflow-x: hidden; border: 1px solid #edf2ff; border-radius: 14px; margin-top: 14px; }
+        .account-table-wrap table { min-width: 0; table-layout: fixed; }
+        .user-table-wrap { overflow-x: hidden; border: 1px solid #edf2ff; border-radius: 14px; }
+        .user-table-wrap table { min-width: 0; table-layout: fixed; }
+        .user-cell b { color: #0b2453; }
+        .workspace-stack b { display: block; color: #0b2453; margin-bottom: 4px; }
+        .workspace-stack span { display: inline-flex; margin: 2px 4px 2px 0; }
+        .access-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+        .access-kpi { border: 1px solid #e1e8f7; border-radius: 14px; padding: 14px; background: #f8fbff; }
+        .access-kpi span { display: block; color: #667085; font-size: 12px; font-weight: 800; margin-bottom: 8px; }
+        .access-kpi b { display: block; color: #244a95; font-size: 24px; }
+        .access-table-wrap { overflow-x: hidden; border: 1px solid #edf2ff; border-radius: 14px; }
+        .access-table-wrap table { min-width: 0; table-layout: fixed; }
+        .access-modules { display: flex; flex-wrap: wrap; gap: 6px; max-width: 430px; }
+        .access-note-list { display: flex; flex-wrap: wrap; gap: 6px; max-width: 360px; }
+        .mini-pill { display: inline-flex; align-items: center; border-radius: 999px; padding: 6px 9px; font-size: 11px; font-weight: 800; border: 1px solid #dce7fa; background: #edf3ff; color: #244a95; white-space: nowrap; }
+        .mini-pill.warn { background: #fff7e6; color: #92400e; border-color: #fde4ae; }
+        .mini-pill.ok { background: #e8f8ed; color: #147a32; border-color: #bfe8ca; }
+        .mini-pill.gray { background: #eef2f7; color: #475467; border-color: #d9e2ef; }
+        .review-status { font-weight: 900; }
+        .review-status.ok { color: #147a32; }
+        .review-status.warn { color: #92400e; }
+        @media (max-width: 1100px) { .summary-grid { grid-template-columns: repeat(2, 1fr); } .form-grid, .filter-row { grid-template-columns: 1fr 1fr; } }
+        @media (max-width: 760px) { .main { margin-left: 0; padding: 18px; } .summary-grid, .form-grid, .filter-row, .access-kpis { grid-template-columns: 1fr; } }
+    .access-preview{margin-top:14px;padding:13px 15px;border:1px solid #d7e4f8;border-radius:12px;background:#f7faff;display:grid;gap:4px;color:#46617f;font-size:13px}.access-preview b{color:#173f7a}.access-preview span:empty{display:none}.summary-grid{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))!important}.sc-tag-row{display:flex;gap:8px;align-items:center}.sc-tag-row select{flex:1;min-width:0}.sc-tag-row .btn{white-space:nowrap}.sc-help{display:block;margin-top:6px;color:#718096}.sc-tag-fixed{border:1px solid #d7e4f8;background:#f7faff;border-radius:10px;padding:10px 12px;display:grid;gap:3px}.sc-tag-fixed small{color:#718096}@media(max-width:700px){.sc-tag-row{align-items:stretch;flex-direction:column}}
+
+        .user-table-wrap th:nth-child(1){width:20%}.user-table-wrap th:nth-child(2){width:17%}.user-table-wrap th:nth-child(3){width:19%}.user-table-wrap th:nth-child(4){width:10%}.user-table-wrap th:nth-child(5){width:12%}.user-table-wrap th:nth-child(6){width:22%}.user-table-wrap td,.access-table-wrap td,.account-table-wrap td{overflow-wrap:anywhere}.user-table-wrap .pill,.user-table-wrap .mini-pill{white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}.access-table-wrap .access-modules,.access-table-wrap .access-note-list{max-width:none}.access-table-wrap td{font-size:12px}.account-table-wrap td{font-size:12px}
+    </style>
+</head>
+<body>
+
+<?php include "sidebar.php"; ?>
+
+<div class="main">
+    <div class="page-header">
+        <div>
+            <h1>User Management</h1>
+            <p>Manage system accounts, access setup, and password resets from one clean admin workspace.</p>
+        </div>
+        <div class="page-actions">
+            <a href="admin_users_control.php" class="btn btn-light">User Control Center</a>
+            <a href="#add-user" class="btn btn-primary">Add User</a>
+            <a href="#user-list" class="btn btn-light">User List</a>
+            <a href="dashboard.php" class="btn btn-light">Back to Home</a>
+        </div>
+    </div>
+
+    <?php if (!empty($success)): ?>
+        <div class="message"><?php echo h($success); ?></div>
+    <?php endif; ?>
+
+    <?php if (!empty($error)): ?>
+        <div class="error"><?php echo h($error); ?></div>
+    <?php endif; ?>
+
+    <div class="summary-grid">
+        <div class="summary-card"><h3>Filtered Users</h3><p><?php echo intval($total_users); ?></p></div>
+        <div class="summary-card"><h3>Active Users</h3><p><?php echo intval($active_users); ?></p></div>
+        <div class="summary-card"><h3>Retail Users</h3><p><?php echo intval($retail_users); ?></p></div>
+        <div class="summary-card"><h3>Stock Control</h3><p><?php echo intval($stock_control_users); ?></p></div>
+        <div class="summary-card"><h3>Reports Only</h3><p><?php echo intval($stock_control_viewers); ?></p></div>
+    </div>
+
+    <details class="card clean-details">
+        <summary>
+            <div>
+                <h2>Access Review</h2>
+                <p>Optional pre-live checker for role, department, branch, SC tag, and module access.</p>
+            </div>
+        </summary>
+
+        <div class="details-body">
+            <div class="access-kpis">
+                <div class="access-kpi"><span>Ready Accounts</span><b><?php echo intval($accessReviewSummary["ready"]); ?></b></div>
+                <div class="access-kpi"><span>Needs Review</span><b><?php echo intval($accessReviewSummary["needs_review"]); ?></b></div>
+                <div class="access-kpi"><span>Inactive Users</span><b><?php echo intval($accessReviewSummary["inactive"]); ?></b></div>
+                <div class="access-kpi"><span>Local Emails</span><b><?php echo intval($accessReviewSummary["local_email"]); ?></b></div>
+            </div>
+
+            <div class="access-table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>User</th>
+                        <th>Role</th>
+                        <th>Workspace</th>
+                        <th>Expected Access</th>
+                        <th>Status</th>
+                        <th>Review Notes</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php if (count($accessReviewRows) > 0): ?>
+                        <?php foreach ($accessReviewRows as $reviewUser): ?>
+                            <?php
+                                $reviewRole = strtoupper(trim($reviewUser["role"] ?? ""));
+                                $reviewDepartment = strtoupper(trim($reviewUser["department"] ?? ""));
+                                $reviewBranch = strtoupper(trim($reviewUser["branch"] ?? ""));
+                                $reviewScTag = strtoupper(trim($reviewUser["sc_tag"] ?? ""));
+                                $reviewWarnings = $reviewUser["_warnings"] ?? [];
+                                $reviewModules = $reviewUser["_modules"] ?? [];
+                                $workspaceText = $reviewDepartment ?: "-";
+
+                                if ($reviewRole === "RETAIL") {
+                                    $workspaceText = $reviewBranch !== "" ? $reviewBranch . " Branch" : "Branch missing";
+                                } elseif ($reviewRole === "STOCK_CONTROL") {
+                                    $workspaceText = "Stock Management" . ($reviewScTag !== "" ? " / " . $reviewScTag : "");
+                                } elseif ($reviewRole === "STOCK_CONTROL_VIEWER") {
+                                    $workspaceText = "Stock Management / Reports Only";
+                                } elseif ($reviewRole === "ADMIN") {
+                                    $workspaceText = "Full Access";
+                                }
+                            ?>
+                            <tr>
+                                <td>
+                                    <b><?php echo h($reviewUser["full_name"] ?? "-"); ?></b><br>
+                                    <small><?php echo h($reviewUser["email"] ?? "-"); ?></small>
+                                </td>
+                                <td><span class="pill pill-role"><?php echo h($reviewRole ? userRoleLabel($reviewRole) : "-"); ?></span></td>
+                                <td><?php echo h($workspaceText); ?></td>
+                                <td>
+                                    <div class="access-modules">
+                                        <?php foreach ($reviewModules as $module): ?>
+                                            <span class="mini-pill"><?php echo h($module); ?></span>
+                                        <?php endforeach; ?>
+                                    </div>
+                                </td>
+                                <td>
+                                    <?php if (count($reviewWarnings) === 0): ?>
+                                        <span class="review-status ok">Ready</span>
+                                    <?php else: ?>
+                                        <span class="review-status warn">Review</span>
+                                    <?php endif; ?>
+                                </td>
+                                <td>
+                                    <div class="access-note-list">
+                                        <?php if (count($reviewWarnings) === 0): ?>
+                                            <span class="mini-pill ok">No issue found</span>
+                                        <?php else: ?>
+                                            <?php foreach ($reviewWarnings as $warning): ?>
+                                                <span class="mini-pill warn"><?php echo h($warning); ?></span>
+                                            <?php endforeach; ?>
+                                        <?php endif; ?>
+                                    </div>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    <?php else: ?>
+                        <tr><td colspan="6" class="empty">No users found for access review.</td></tr>
+                    <?php endif; ?>
+                </tbody>
+            </table>
+            </div>
+
+            <p class="hint">
+                Tip: Local/demo emails are useful for XAMPP testing, but replace them with real company emails before production rollout.
+            </p>
+        </div>
+    </details>
+
+    <details class="card clean-details">
+        <summary>
+            <div>
+                <h2>Advanced Setup Tools</h2>
+                <p>Local helper for creating missing department accounts. Keep closed unless you are preparing test accounts.</p>
+            </div>
+        </summary>
+
+        <div class="details-body">
+            <?php if ($allowDepartmentSeedAccounts): ?>
+            <div class="dept-account-note">
+                Local setup helper only. This creates missing demo department accounts, skips existing emails, and generates hidden temporary passwords.
+                Use Reset Password before handing any account to a real user.
+            </div>
+
+            <form method="POST" onsubmit="return confirm('Create missing standard department accounts? Existing accounts will be skipped.');">
+                <?php echo csrf_field(); ?>
+                <input type="hidden" name="action" value="create_department_accounts">
+                <button type="submit" class="btn btn-primary">Create Missing Department Accounts</button>
+            </form>
+
+            <div class="account-table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Department</th>
+                            <th>Full Name</th>
+                            <th>Email</th>
+                            <th>Password Setup</th>
+                            <th>Role</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($departmentDefaultAccounts as $account): ?>
+                            <tr>
+                                <td><b><?php echo h($account["department"]); ?></b></td>
+                                <td><?php echo h($account["full_name"]); ?></td>
+                                <td><?php echo h($account["email"]); ?></td>
+                                <td><span class="pill">Generated on create</span></td>
+                                <td><span class="pill pill-role"><?php echo h($account["role"]); ?></span></td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+
+            <p class="hint">
+                Department users will have no branch and no SC tag. Their future dashboard will depend on their department.
+            </p>
+        <?php else: ?>
+            <div class="dept-account-note">
+                Disabled in production/live mode. Create real users manually, assign the correct department/role, and use Reset Password for secure onboarding.
+            </div>
+            <?php endif; ?>
+        </div>
+    </details>
+
+    <details class="card clean-details" id="add-user">
+        <summary>
+            <div>
+                <h2>Add New User</h2>
+                <p>Create a real account manually. Role selection will automatically show only the needed branch or SC tag field.</p>
+            </div>
+        </summary>
+
+        <form method="POST" class="user-form details-body">
+            <?php echo csrf_field(); ?>
+            <input type="hidden" name="action" value="add_user">
+
+            <div class="form-grid">
+                <div class="form-group">
+                    <label>Full Name</label>
+                    <input type="text" name="full_name" placeholder="Example: OFAR Retail User" required>
+                </div>
+
+                <div class="form-group">
+                    <label>Email</label>
+                    <input type="email" name="email" placeholder="user@email.com" required>
+                </div>
+
+                <div class="form-group">
+                    <label>Password</label>
+                    <input type="text" name="password" placeholder="<?php echo h(ordesk_password_policy_text()); ?>" required>
+                </div>
+
+                <div class="form-group">
+                    <label>Role</label>
+                    <select name="role" class="role-select" required>
+                        <option value="">Select Role</option>
+                        <?php foreach ($roles as $r): ?>
+                            <option value="<?php echo h($r); ?>"><?php echo h(userRoleLabel($r)); ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
+                <div class="form-group department-field">
+                    <label>Department</label>
+                    <select name="department" class="department-select">
+                        <option value="">Select Department</option>
+                        <?php foreach ($departments as $d): ?>
+                            <option value="<?php echo h($d); ?>"><?php echo h($d); ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
+                <div class="form-group branch-field">
+                    <label>Branch</label>
+                    <select name="branch">
+                        <option value="">Select Branch</option>
+                        <?php foreach ($branches as $b): ?>
+                            <option value="<?php echo h($b); ?>"><?php echo h(function_exists("ordesk_branch_label") ? ordesk_branch_label($b) : $b); ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
+                <div class="form-group sc-field">
+                    <label>SC Tag</label>
+                    <div class="sc-tag-row">
+                        <select name="sc_tag">
+                            <option value="">Select SC Tag</option>
+                            <?php foreach ($scTags as $s): ?>
+                                <option value="<?php echo h($s); ?>"><?php echo h($s); ?></option>
+                            <?php endforeach; ?>
+                            <option value="__NEXT__">New: <?php echo h($nextScTag); ?></option>
+                        </select>
+                        <button type="button" class="btn btn-light btn-small create-next-sc" data-next-sc="<?php echo h($nextScTag); ?>">+ Add New SC Tag</button>
+                    </div>
+                    <small class="sc-help">Existing tags stay reserved. New operational users can create the next tag automatically.</small>
+                </div>
+
+                <div class="form-group">
+                    <label>Status</label>
+                    <select name="status">
+                        <option value="ACTIVE">ACTIVE</option>
+                        <option value="INACTIVE">INACTIVE</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="access-preview" data-access-preview>
+                <b>Access Preview</b>
+                <span data-preview-department>Choose a role to preview access.</span>
+                <span data-preview-access></span>
+                <span data-preview-tag></span>
+            </div>
+            <p class="hint">Operational Stock Control accounts use a unique SC tag. Stock Control — Reports Only accounts have Jobs Reports access only and no SC tag.</p>
+
+            <div class="actions-row">
+                <button type="submit" class="btn btn-primary">Add User</button>
+            </div>
+        </form>
+    </details>
+
+    <div class="card" id="user-list">
+        <div class="section-head">
+            <div>
+                <h2>User List</h2>
+                <p>Main account list. Edit, reset password, or activate/deactivate users here.</p>
+            </div>
+            <span class="pill pill-role"><?php echo intval($total_users); ?> visible</span>
+        </div>
+
+        <form method="GET" class="filter-row">
+            <div class="form-group">
+                <label>Search</label>
+                <input type="text" name="search" placeholder="Search name, email, department, branch..." value="<?php echo h($search); ?>">
+            </div>
+
+            <div class="form-group">
+                <label>Role</label>
+                <select name="role_filter">
+                    <option value="">All Roles</option>
+                    <?php foreach ($roles as $r): ?>
+                        <option value="<?php echo h($r); ?>" <?php echo $role_filter === $r ? "selected" : ""; ?>><?php echo h(userRoleLabel($r)); ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>Status</label>
+                <select name="status_filter">
+                    <option value="">All Status</option>
+                    <option value="ACTIVE" <?php echo $status_filter === "ACTIVE" ? "selected" : ""; ?>>ACTIVE</option>
+                    <option value="INACTIVE" <?php echo $status_filter === "INACTIVE" ? "selected" : ""; ?>>INACTIVE</option>
+                </select>
+            </div>
+
+            <button type="submit" class="btn btn-primary">Apply Filter</button>
+            <a href="users.php" class="btn btn-light">Clear</a>
+        </form>
+
+        <div class="user-table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>User</th>
+                    <th>Role</th>
+                    <th>Workspace</th>
+                    <th>Status</th>
+                    <th>Created</th>
+                    <th style="text-align:right;">Actions</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                <?php if (mysqli_num_rows($users) > 0): ?>
+                    <?php while ($u = mysqli_fetch_assoc($users)): ?>
+                        <?php
+                            $userDepartment = trim((string)($u["department"] ?? ""));
+                            $userBranch = trim((string)($u["branch"] ?? ""));
+                            $userScTag = trim((string)($u["sc_tag"] ?? ""));
+                        ?>
+                        <tr>
+                            <td class="user-cell">
+                                <b><?php echo h($u["full_name"]); ?></b>
+                                <small><?php echo h($u["email"]); ?></small>
+                            </td>
+                            <td><span class="pill pill-role"><?php echo h(userRoleLabel($u["role"])); ?></span></td>
+                            <td class="workspace-stack">
+                                <b><?php echo h($userDepartment !== "" ? $userDepartment : "-"); ?></b>
+                                <?php if ($userBranch !== ""): ?>
+                                    <span class="mini-pill"><?php echo h($userBranch); ?> Branch</span>
+                                <?php endif; ?>
+                                <?php if ($userScTag !== ""): ?>
+                                    <span class="mini-pill"><?php echo h($userScTag); ?></span>
+                                <?php endif; ?>
+                                <?php if ($userBranch === "" && $userScTag === ""): ?>
+                                    <small>Office account</small>
+                                <?php endif; ?>
+                            </td>
+                            <td>
+                                <span class="pill <?php echo $u["status"] === "ACTIVE" ? "pill-active" : "pill-inactive"; ?>">
+                                    <?php echo h($u["status"]); ?>
+                                </span>
+                            </td>
+                            <td><?php echo h($u["created_at"]); ?></td>
+                            <td>
+                                <div class="table-actions">
+                                    <button type="button" class="btn btn-light btn-small toggle-edit">Edit</button>
+                                    <button type="button" class="btn btn-warning btn-small toggle-password">Reset Password</button>
+
+                                    <?php if (intval($u["id"]) !== $current_user_id): ?>
+                                        <form method="POST" class="inline-form" onsubmit="return confirm('Change user status?');">
+                                            <?php echo csrf_field(); ?>
+                                            <input type="hidden" name="action" value="toggle_status">
+                                            <input type="hidden" name="user_id" value="<?php echo intval($u["id"]); ?>">
+                                            <button type="submit" class="btn btn-danger btn-small">
+                                                <?php echo $u["status"] === "ACTIVE" ? "Deactivate" : "Activate"; ?>
+                                            </button>
+                                        </form>
+                                    <?php endif; ?>
+                                </div>
+                            </td>
+                        </tr>
+
+                        <tr>
+                            <td colspan="6">
+                                <div class="edit-box">
+                                    <form method="POST" class="user-form">
+                                        <?php echo csrf_field(); ?>
+                                        <input type="hidden" name="action" value="update_user">
+                                        <input type="hidden" name="user_id" value="<?php echo intval($u["id"]); ?>">
+
+                                        <div class="form-grid">
+                                            <div class="form-group">
+                                                <label>Full Name</label>
+                                                <input type="text" name="full_name" value="<?php echo h($u["full_name"]); ?>" required>
+                                            </div>
+
+                                            <div class="form-group">
+                                                <label>Email</label>
+                                                <input type="email" name="email" value="<?php echo h($u["email"]); ?>" required>
+                                            </div>
+
+                                            <div class="form-group">
+                                                <label>Role</label>
+                                                <select name="role" class="role-select" required>
+                                                    <?php foreach ($roles as $r): ?>
+                                                        <option value="<?php echo h($r); ?>" <?php echo $u["role"] === $r ? "selected" : ""; ?>>
+                                                            <?php echo h(userRoleLabel($r)); ?>
+                                                        </option>
+                                                    <?php endforeach; ?>
+                                                </select>
+                                            </div>
+
+                                            <div class="form-group department-field">
+                                                <label>Department</label>
+                                                <select name="department" class="department-select">
+                                                    <option value="">Select Department</option>
+                                                    <?php foreach ($departments as $d): ?>
+                                                        <option value="<?php echo h($d); ?>" <?php echo $u["department"] === $d ? "selected" : ""; ?>>
+                                                            <?php echo h($d); ?>
+                                                        </option>
+                                                    <?php endforeach; ?>
+                                                </select>
+                                            </div>
+
+                                            <div class="form-group branch-field">
+                                                <label>Branch</label>
+                                                <select name="branch">
+                                                    <option value="">Select Branch</option>
+                                                    <?php foreach ($branches as $b): ?>
+                                                        <option value="<?php echo h($b); ?>" <?php echo (function_exists("ordesk_normalize_branch_code") ? ordesk_normalize_branch_code($u["branch"] ?? "") : strtoupper(trim($u["branch"] ?? ""))) === $b ? "selected" : ""; ?>>
+                                                            <?php echo h(function_exists("ordesk_branch_label") ? ordesk_branch_label($b) : $b); ?>
+                                                        </option>
+                                                    <?php endforeach; ?>
+                                                </select>
+                                            </div>
+
+                                            <div class="form-group sc-field">
+                                                <label>SC Tag</label>
+                                                <?php if (strtoupper((string)$u["role"]) === "STOCK_CONTROL" && trim((string)$u["sc_tag"]) !== ""): ?>
+                                                    <input type="hidden" name="sc_tag" value="<?php echo h($u["sc_tag"]); ?>">
+                                                    <div class="sc-tag-fixed"><b><?php echo h($u["sc_tag"]); ?></b><small>Reserved for this operational account. Deactivate instead of reusing the tag.</small></div>
+                                                <?php else: ?>
+                                                    <div class="sc-tag-row">
+                                                        <select name="sc_tag">
+                                                            <option value="">Select SC Tag</option>
+                                                            <?php foreach ($scTags as $s): ?>
+                                                                <option value="<?php echo h($s); ?>" <?php echo $u["sc_tag"] === $s ? "selected" : ""; ?>><?php echo h($s); ?></option>
+                                                            <?php endforeach; ?>
+                                                            <option value="__NEXT__">New: <?php echo h($nextScTag); ?></option>
+                                                        </select>
+                                                        <button type="button" class="btn btn-light btn-small create-next-sc" data-next-sc="<?php echo h($nextScTag); ?>">+ Add New SC Tag</button>
+                                                    </div>
+                                                <?php endif; ?>
+                                            </div>
+
+                                            <div class="form-group">
+                                                <label>Status</label>
+                                                <select name="status">
+                                                    <option value="ACTIVE" <?php echo $u["status"] === "ACTIVE" ? "selected" : ""; ?>>ACTIVE</option>
+                                                    <option value="INACTIVE" <?php echo $u["status"] === "INACTIVE" ? "selected" : ""; ?>>INACTIVE</option>
+                                                </select>
+                                            </div>
+                                        </div>
+
+                                        <div class="access-preview" data-access-preview>
+                                            <b>Access Preview</b><span data-preview-department></span><span data-preview-access></span><span data-preview-tag></span>
+                                        </div>
+                                        <div class="actions-row">
+                                            <button type="submit" class="btn btn-primary">Save Changes</button>
+                                        </div>
+                                    </form>
+                                </div>
+
+                                <div class="password-box">
+                                    <form method="POST">
+                                        <?php echo csrf_field(); ?>
+                                        <input type="hidden" name="action" value="reset_password">
+                                        <input type="hidden" name="user_id" value="<?php echo intval($u["id"]); ?>">
+
+                                        <div class="form-grid">
+                                            <div class="form-group">
+                                                <label>New Password for <?php echo h($u["full_name"]); ?></label>
+                                                <input type="text" name="new_password" placeholder="<?php echo h(ordesk_password_policy_text()); ?>" required>
+                                            </div>
+                                        </div>
+
+                                        <div class="actions-row">
+                                            <button type="submit" class="btn btn-warning">Reset Password</button>
+                                        </div>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    <?php endwhile; ?>
+                <?php else: ?>
+                    <tr>
+                        <td colspan="6" class="empty">No users found.</td>
+                    </tr>
+                <?php endif; ?>
+            </tbody>
+        </table>
+        </div>
+    </div>
+</div>
+
+<script>
+function updateUserFormVisibility(form) {
+    const roleSelect = form.querySelector(".role-select");
+    const departmentField = form.querySelector(".department-field");
+    const departmentSelect = form.querySelector(".department-select");
+    const branchField = form.querySelector(".branch-field");
+    const branchSelect = branchField ? branchField.querySelector("select") : null;
+    const scField = form.querySelector(".sc-field");
+    const scSelect = scField ? scField.querySelector("select") : null;
+
+    if (!roleSelect) return;
+
+    const role = roleSelect.value;
+
+    if (departmentField) departmentField.style.display = "";
+    if (branchField) branchField.style.display = "none";
+    if (scField) scField.style.display = "none";
+
+    if (role === "RETAIL") {
+        if (departmentSelect) departmentSelect.value = "RETAIL";
+        if (branchField) branchField.style.display = "";
+        if (scSelect) scSelect.value = "";
+    } else if (role === "STOCK_CONTROL") {
+        if (departmentSelect) departmentSelect.value = "STOCK MANAGEMENT";
+        if (departmentField) departmentField.style.display = "none";
+        if (scField) scField.style.display = "";
+        if (branchSelect) branchSelect.value = "";
+    } else if (role === "STOCK_CONTROL_VIEWER") {
+        if (departmentSelect) departmentSelect.value = "STOCK MANAGEMENT";
+        if (departmentField) departmentField.style.display = "none";
+        if (branchSelect) branchSelect.value = "";
+        if (scSelect) scSelect.value = "";
+    } else {
+        if (branchSelect) branchSelect.value = "";
+        if (scSelect) scSelect.value = "";
+    }
+
+    const preview = form.querySelector("[data-access-preview]");
+    if (preview) {
+        const dep = preview.querySelector("[data-preview-department]");
+        const access = preview.querySelector("[data-preview-access]");
+        const tag = preview.querySelector("[data-preview-tag]");
+        if (role === "STOCK_CONTROL_VIEWER") {
+            dep.textContent = "Department: Stock Management";
+            access.textContent = "Access: Jobs Reports only • Read only • CSV / Excel / Print allowed";
+            tag.textContent = "SC Tag: None";
+        } else if (role === "STOCK_CONTROL") {
+            dep.textContent = "Department: Stock Management";
+            access.textContent = "Access: Operational Stock Control + Jobs Reports";
+            tag.textContent = "SC Tag: " + (scSelect && scSelect.value ? (scSelect.value === "__NEXT__" ? "Next new tag" : scSelect.value) : "Select a unique tag");
+        } else if (role === "RETAIL") {
+            dep.textContent = "Access: Branch workspace";
+            access.textContent = branchSelect && branchSelect.value ? "Branch: " + branchSelect.value : "Select a branch";
+            tag.textContent = "";
+        } else if (role) {
+            dep.textContent = "Department: " + (departmentSelect && departmentSelect.value ? departmentSelect.value : "Select department");
+            access.textContent = "Access follows the selected department and role.";
+            tag.textContent = "";
+        } else {
+            dep.textContent = "Choose a role to preview access.";
+            access.textContent = "";
+            tag.textContent = "";
+        }
+    }
+}
+
+document.querySelectorAll(".user-form").forEach(function(form) {
+    updateUserFormVisibility(form);
+
+    const roleSelect = form.querySelector(".role-select");
+    if (roleSelect) {
+        roleSelect.addEventListener("change", function() { updateUserFormVisibility(form); });
+    }
+    const scSelect = form.querySelector(".sc-field select");
+    if (scSelect) scSelect.addEventListener("change", function() { updateUserFormVisibility(form); });
+    const createNextSc = form.querySelector(".create-next-sc");
+    if (createNextSc && scSelect) {
+        createNextSc.addEventListener("click", function() {
+            scSelect.value = "__NEXT__";
+            updateUserFormVisibility(form);
+            createNextSc.textContent = "Selected " + (createNextSc.getAttribute("data-next-sc") || "next SC tag");
+        });
+    }
+    const branchSelect = form.querySelector(".branch-field select");
+    if (branchSelect) branchSelect.addEventListener("change", function() { updateUserFormVisibility(form); });
+    const departmentSelect = form.querySelector(".department-select");
+    if (departmentSelect) departmentSelect.addEventListener("change", function() { updateUserFormVisibility(form); });
+});
+
+function openDetailsTarget(hash) {
+    if (!hash) return;
+    const target = document.querySelector(hash);
+    if (target && target.tagName === "DETAILS") {
+        target.open = true;
+        target.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+}
+
+document.querySelectorAll('a[href^="#"]').forEach(function(link) {
+    link.addEventListener("click", function() {
+        window.setTimeout(function() {
+            openDetailsTarget(link.getAttribute("href"));
+        }, 0);
+    });
+});
+
+openDetailsTarget(window.location.hash);
+
+document.querySelectorAll(".toggle-edit").forEach(function(btn) {
+    btn.addEventListener("click", function() {
+        const row = btn.closest("tr");
+        const next = row.nextElementSibling;
+        const editBox = next.querySelector(".edit-box");
+        const passwordBox = next.querySelector(".password-box");
+
+        if (passwordBox) passwordBox.classList.remove("open");
+        if (editBox) editBox.classList.toggle("open");
+    });
+});
+
+document.querySelectorAll(".toggle-password").forEach(function(btn) {
+    btn.addEventListener("click", function() {
+        const row = btn.closest("tr");
+        const next = row.nextElementSibling;
+        const editBox = next.querySelector(".edit-box");
+        const passwordBox = next.querySelector(".password-box");
+
+        if (editBox) editBox.classList.remove("open");
+        if (passwordBox) passwordBox.classList.toggle("open");
+    });
+});
+</script>
+
+</body>
+</html>
