@@ -456,9 +456,51 @@ if (!function_exists('ss_get_flash')) {
     }
 }
 
+/* PATCH V2 358: Keep multiple one-time System Support form tokens valid per session.
+   This prevents a newer page load/tab/prefetch from invalidating a form that the user is already filling out. */
+if (!function_exists('ss_form_token_bucket')) {
+    function ss_form_token_bucket($scope) {
+        $scope = preg_replace('/[^A-Za-z0-9_\-]/', '_', (string)$scope);
+        return 'system_support_tokens_' . $scope;
+    }
+}
+
+if (!function_exists('ss_prune_form_tokens')) {
+    function ss_prune_form_tokens($scope) {
+        $key = ss_form_token_bucket($scope);
+        $now = time();
+        $maxAge = 43200; // 12 hours: long enough for a user to finish a support form safely.
+        $maxTokens = 12; // Allows multiple tabs/page reloads without unbounded session growth.
+        $tokens = $_SESSION[$key] ?? [];
+        if (!is_array($tokens)) $tokens = [];
+
+        foreach ($tokens as $value => $createdAt) {
+            if (!is_string($value) || !preg_match('/^[a-f0-9]{64}$/', $value) || intval($createdAt) <= 0 || ($now - intval($createdAt)) > $maxAge) {
+                unset($tokens[$value]);
+            }
+        }
+        if (count($tokens) > $maxTokens) {
+            asort($tokens, SORT_NUMERIC);
+            $tokens = array_slice($tokens, -$maxTokens, null, true);
+        }
+        $_SESSION[$key] = $tokens;
+        return $tokens;
+    }
+}
+
 if (!function_exists('ss_new_form_token')) {
     function ss_new_form_token($scope) {
         $token = bin2hex(random_bytes(32));
+        $key = ss_form_token_bucket($scope);
+        $tokens = ss_prune_form_tokens($scope);
+        $tokens[$token] = time();
+        if (count($tokens) > 12) {
+            asort($tokens, SORT_NUMERIC);
+            $tokens = array_slice($tokens, -12, null, true);
+        }
+        $_SESSION[$key] = $tokens;
+
+        // Keep the legacy single-token value during rollout so mixed patch versions remain compatible.
         $_SESSION['system_support_token_' . $scope] = $token;
         return $token;
     }
@@ -466,10 +508,27 @@ if (!function_exists('ss_new_form_token')) {
 
 if (!function_exists('ss_form_token_valid')) {
     function ss_form_token_valid($scope, $token, $consume = true) {
-        $key = 'system_support_token_' . $scope;
-        $expected = (string)($_SESSION[$key] ?? '');
-        $valid = $expected !== '' && is_string($token) && hash_equals($expected, $token);
-        if ($valid && $consume) unset($_SESSION[$key]);
+        if (!is_string($token) || !preg_match('/^[a-f0-9]{64}$/', $token)) return false;
+
+        $key = ss_form_token_bucket($scope);
+        $tokens = ss_prune_form_tokens($scope);
+        $valid = array_key_exists($token, $tokens);
+
+        // Backward-compatible fallback for a form rendered before PATCH V2 358 was deployed.
+        if (!$valid) {
+            $legacyKey = 'system_support_token_' . $scope;
+            $expected = (string)($_SESSION[$legacyKey] ?? '');
+            $valid = $expected !== '' && hash_equals($expected, $token);
+        }
+
+        if ($valid && $consume) {
+            unset($tokens[$token]);
+            $_SESSION[$key] = $tokens;
+            $legacyKey = 'system_support_token_' . $scope;
+            if (isset($_SESSION[$legacyKey]) && is_string($_SESSION[$legacyKey]) && hash_equals($_SESSION[$legacyKey], $token)) {
+                unset($_SESSION[$legacyKey]);
+            }
+        }
         return $valid;
     }
 }
