@@ -1,4 +1,5 @@
 <?php
+/* PATCH V2 369: Barcode Requests may share request-linked pouches without changing normal Pouch Delivery. */
 /* PATCH 357: Custom module View/Manage guard. */
 /* PATCH 327: Authoritative Pouch Contents — one Pouch ID, one item list for every role/lifecycle view; duplicate-save protection. */
 /* PATCH 326: Complete Pouch Contents — explicit Additional Item source, dispatch snapshot, shared details/receive/history dataset. */
@@ -23,6 +24,7 @@ require_once __DIR__ . "/helpers/upload.php";
 require_once __DIR__ . "/helpers/pmmd_delivery.php";
 require_once __DIR__ . "/helpers/telegram_pmmd.php";
 require_once __DIR__ . "/helpers/stock_requests.php";
+require_once __DIR__ . "/helpers/barcode_requests.php";
 require_once __DIR__ . "/helpers/pouch_contents.php";
 
 ordesk_require_module_access("POUCH_DELIVERY", "Only Stock Control, PMMD, and branch accounts can open Pouch Delivery.");
@@ -485,6 +487,12 @@ function getPouchLinkedStockRequests($conn,$pouch_id) {
     if(!$stmt)return[];mysqli_stmt_bind_param($stmt,'i',$pouch_id);mysqli_stmt_execute($stmt);$res=mysqli_stmt_get_result($stmt);$rows=[];while($res&&($row=mysqli_fetch_assoc($res)))$rows[]=$row;mysqli_stmt_close($stmt);return$rows;
 }
 
+function getPouchLinkedBarcodeRequests($conn,$pouch_id) {
+    if (!function_exists('barcode_table_exists') || !barcode_table_exists($conn,'barcode_requests')) return [];
+    $stmt=mysqli_prepare($conn,"SELECT id,request_no,branch,barcode_for_label,prepared_qty,status FROM barcode_requests WHERE pouch_id=? ORDER BY id ASC");
+    if(!$stmt)return[];mysqli_stmt_bind_param($stmt,'i',$pouch_id);mysqli_stmt_execute($stmt);$res=mysqli_stmt_get_result($stmt);$rows=[];while($res&&($row=mysqli_fetch_assoc($res)))$rows[]=$row;mysqli_stmt_close($stmt);return$rows;
+}
+
 function getLatestReceipt($conn, $pouch_id) {
     $stmt = mysqli_prepare($conn, "SELECT * FROM pouch_receipts WHERE pouch_id = ? ORDER BY created_at DESC LIMIT 1");
     mysqli_stmt_bind_param($stmt, "i", $pouch_id);
@@ -843,6 +851,7 @@ ensurePouchPmmdColumns($conn);
 ensurePouchCourierColumns($conn);
 try {
     stockreq_ensure_schema($conn);
+    barcode_ensure_schema($conn);
     pouch_contents_ensure_schema($conn);
 } catch (Throwable $e) { error_log("Stock Request pouch schema: " . $e->getMessage()); }
 
@@ -1584,7 +1593,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         mysqli_begin_transaction($conn);
         try {
             /* Lock the pouch/linked requests first. Inventory and snapshot stay in this same transaction. */
-            stockreq_inventory_dispatch_pouch($conn,$pouch_id,(string)$pouch["pouch_code"]);
+            $dispatchLinked=stockreq_inventory_dispatch_pouch($conn,$pouch_id,(string)$pouch["pouch_code"]);
             /* Preserve the exact complete pouch contents before the dispatch status changes. */
             capturePouchContentsForDispatch($conn,$pouch_id);
             $stmt=mysqli_prepare($conn,"UPDATE pouches SET status=?,current_branch='SM',delivery_courier=?,delivery_courier_name=NULLIF(?,''),delivery_selected_by=?,delivery_selected_at=NOW(),sent_at=NOW(),sent_by=?,updated_by=? WHERE id=? AND status='DRAFT' AND request_linked=1");
@@ -1592,15 +1601,18 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             mysqli_stmt_bind_param($stmt,'sssiiii',$nextStatus,$deliveryCourier,$deliveryCourierName,$user_id,$user_id,$user_id,$pouch_id);
             if(!mysqli_stmt_execute($stmt)||mysqli_stmt_affected_rows($stmt)!==1)throw new Exception('Pouch status changed before dispatch. Refresh and try again.');
             mysqli_stmt_close($stmt);
-            stockreq_sync_pouch_status($conn,$pouch_id,"IN_TRANSIT","Request-linked pouch dispatched to ".$target_branch.". Inventory deducted at dispatch.");
+            stockreq_sync_pouch_status($conn,$pouch_id,"IN_TRANSIT","Request-linked pouch dispatched to ".$target_branch.". Inventory deducted only for linked Stock Request items.");
+            if(function_exists('barcode_sync_pouch_status')) barcode_sync_pouch_status($conn,$pouch_id,"IN_TRANSIT","Barcode Request dispatched to ".$target_branch." through Pouch Delivery. No inventory deduction.");
             mysqli_commit($conn);
         } catch (Throwable $e) {
             mysqli_rollback($conn);flash("error",$e->getMessage());redirectSelf();
         }
         $courierLabel=pouchCourierLabel($deliveryCourier);$courierDetail=$courierLabel.($deliveryCourierName!==''?' — '.$deliveryCourierName:'');
         logActivity($conn,"POUCH_DELIVERY","DISPATCH_REQUEST_POUCH",$pouch["pouch_code"],"Request-linked Draft dispatched to ".$target_branch." / Courier: ".$courierDetail);
-        if($isPmmdCourier){telegramPmmdNotifyPickupAvailable($conn,$pouch_id);flash("success","Pouch dispatched for PMMD pickup to ".$target_branch.". Inventory was deducted from the confirmed Release Qty.");}
-        else flash("success","Pouch dispatched to ".$target_branch." for receiving via ".$courierDetail.". Inventory was deducted from the confirmed Release Qty.");
+        $stockDispatchCount=(int)($dispatchLinked['stock_requests']??$dispatchLinked['requests']??0);
+        $dispatchNote=$stockDispatchCount>0 ? ' Stock inventory was deducted only for linked Stock Request release quantities.' : ' No stock inventory deduction was needed.';
+        if($isPmmdCourier){telegramPmmdNotifyPickupAvailable($conn,$pouch_id);flash("success","Pouch dispatched for PMMD pickup to ".$target_branch.".".$dispatchNote);}
+        else flash("success","Pouch dispatched to ".$target_branch." for receiving via ".$courierDetail.".".$dispatchNote);
         redirectSelf();
     }
 
@@ -1787,6 +1799,9 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         if (mysqli_stmt_execute($stmt2)) {
             if (function_exists("stockreq_sync_pouch_status")) {
                 try { stockreq_sync_pouch_status($conn, $pouch_id, "COMPLETED", "Branch confirmed pouch receipt: " . $receipt_no); } catch (Throwable $e) { error_log("Stock Request pouch receive sync: " . $e->getMessage()); }
+            }
+            if (function_exists("barcode_sync_pouch_status")) {
+                try { barcode_sync_pouch_status($conn, $pouch_id, "COMPLETED", "Branch confirmed Barcode Request receipt through pouch: " . $receipt_no); } catch (Throwable $e) { error_log("Barcode Request pouch receive sync: " . $e->getMessage()); }
             }
             logActivity($conn, "POUCH_DELIVERY", "RECEIVE_TO_BRANCH", $pouch["pouch_code"], "Branch received and completed pouch / Received by " . $receiver_name . " / ID Number: " . $receiver_id_number . " / Receipt: " . $receipt_no);
             telegramPmmdRefreshPouchMessages($conn, $pouch_id);
@@ -4436,7 +4451,7 @@ if (pouchIsStockTeam()) {
                                 <div class="receipt-item-row">
                                     <div>
                                         <strong><?php echo h($receiptItem["display_item_name"] ?? "Item"); ?></strong>
-                                        <small><?php echo ($receiptItem["content_source"] ?? "") === "STOCK_REQUEST" ? "Stock Request" : "Additional Item"; ?><?php if (!empty($receiptItem["linked_request_no"])): ?> • <?php echo h($receiptItem["linked_request_no"]); ?><?php endif; ?></small>
+                                        <small><?php $rSource=(string)($receiptItem["content_source"]??""); echo $rSource==="STOCK_REQUEST"?"Stock Request":($rSource==="BARCODE_REQUEST"?"Barcode Request":"Additional Item"); ?><?php if (!empty($receiptItem["linked_request_no"])): ?> • <?php echo h($receiptItem["linked_request_no"]); ?><?php endif; ?></small>
                                         <?php if (trim((string)($receiptItem["display_description"] ?? "")) !== ""): ?><small>Description: <?php echo h($receiptItem["display_description"]); ?></small><?php endif; ?>
                                         <?php if (($receiptItem["content_source"] ?? "") === "ADDITIONAL" && trim((string)($receiptItem["added_by_name"] ?? "")) !== ""): ?><small>Added by <?php echo h($receiptItem["added_by_name"]); ?></small><?php endif; ?>
                                         <?php if (!empty($receiptItem["attachment_path"])): ?><small><a class="attachment-link" href="<?php echo h($receiptItem["attachment_path"]); ?>" target="_blank"><?php echo h($receiptItem["attachment_name"] ?: "View Attachment"); ?></a></small><?php endif; ?>
@@ -4788,20 +4803,27 @@ if (pouchIsStockTeam()) {
                         <?php endif; ?>
 
                         <?php $linkedStockRequests = intval($p["request_linked"] ?? 0) === 1 ? getPouchLinkedStockRequests($conn, intval($p["id"])) : []; ?>
-                        <?php if ($linkedStockRequests): ?>
+                        <?php $linkedBarcodeRequests = intval($p["request_linked"] ?? 0) === 1 ? getPouchLinkedBarcodeRequests($conn, intval($p["id"])) : []; ?>
+                        <?php if ($linkedStockRequests || $linkedBarcodeRequests): ?>
                             <section class="draft-workflow-section">
                                 <div class="draft-section-heading">
-                                    <div><h3 class="detail-section-title">Linked Requests</h3><p class="draft-section-copy">Branch Stock Requests included in this draft.</p></div>
+                                    <div><h3 class="detail-section-title">Linked Requests</h3><p class="draft-section-copy">Stock and Barcode Requests included in this same-Branch draft.</p></div>
                                 </div>
                                 <div class="linked-request-list">
                                     <?php foreach ($linkedStockRequests as $linkedRequest): ?>
                                         <a class="linked-request-card" href="stock_requests.php?mode=branch&request_id=<?php echo intval($linkedRequest["id"]); ?>">
                                             <span class="linked-request-number"><?php echo h($linkedRequest["request_no"]); ?></span>
-                                            <span class="linked-request-status"><?php echo h(function_exists('stockreq_fulfillment_label') ? stockreq_fulfillment_label($linkedRequest['fulfillment_status'] ?? '') : 'Fulfillment'); ?></span>
+                                            <span class="linked-request-status">Stock Request • <?php echo h(function_exists('stockreq_fulfillment_label') ? stockreq_fulfillment_label($linkedRequest['fulfillment_status'] ?? '') : 'Fulfillment'); ?></span>
+                                        </a>
+                                    <?php endforeach; ?>
+                                    <?php foreach ($linkedBarcodeRequests as $linkedRequest): ?>
+                                        <a class="linked-request-card" href="stock_requests.php?mode=barcode&barcode_id=<?php echo intval($linkedRequest["id"]); ?>">
+                                            <span class="linked-request-number"><?php echo h($linkedRequest["request_no"]); ?></span>
+                                            <span class="linked-request-status">Barcode Request • <?php echo h($linkedRequest['barcode_for_label']); ?> • <?php echo intval($linkedRequest['prepared_qty'] ?? 0); ?> pcs</span>
                                         </a>
                                     <?php endforeach; ?>
                                 </div>
-                                <p class="draft-inline-note">This pouch is assigned to <?php echo h($p["target_branch"]); ?>. Only requests for the same branch can be added.</p>
+                                <p class="draft-inline-note">This pouch is assigned to <?php echo h($p["target_branch"]); ?>. Only requests for the same branch can be added. Barcode Requests do not affect inventory.</p>
                             </section>
                         <?php endif; ?>
 
@@ -4813,7 +4835,7 @@ if (pouchIsStockTeam()) {
                             <?php if (count($detailItems) > 0): ?>
                                 <div class="pouch-item-list">
                                     <?php foreach ($detailItems as $item): ?>
-                                        <?php $isAdditional = (string)($item["content_source"] ?? "ADDITIONAL") === "ADDITIONAL"; ?>
+                                        <?php $sourceKind=(string)($item["content_source"] ?? "ADDITIONAL");$isAdditional=$sourceKind==="ADDITIONAL";$isBarcode=$sourceKind==="BARCODE_REQUEST"; ?>
                                         <div class="pouch-item-row">
                                             <div class="pouch-item-main">
                                                 <strong><?php echo h($item["display_item_name"] ?? "Item"); ?></strong>
@@ -4825,13 +4847,16 @@ if (pouchIsStockTeam()) {
                                                     <strong>Additional Item</strong>
                                                     <?php if (trim((string)($item["added_by_name"] ?? "")) !== ""): ?><small>Added by <?php echo h($item["added_by_name"]); ?></small><?php endif; ?>
                                                     <?php if (!empty($item["created_at"])): ?><small><?php echo h(date("M j, Y • g:i A", strtotime((string)$item["created_at"]))); ?></small><?php endif; ?>
+                                                <?php elseif ($isBarcode): ?>
+                                                    <strong>Barcode Request</strong>
+                                                    <?php if (!empty($item["linked_request_no"])): ?><small><?php echo h($item["linked_request_no"]); ?> • Non-inventory</small><?php endif; ?>
                                                 <?php else: ?>
                                                     <strong>Stock Request</strong>
                                                     <?php if (!empty($item["linked_request_no"])): ?><small><?php echo h($item["linked_request_no"]); ?></small><?php endif; ?>
                                                 <?php endif; ?>
                                             </div>
                                             <div class="pouch-item-metric">
-                                                <span><?php echo $isAdditional ? "Quantity" : "Released"; ?></span>
+                                                <span><?php echo $isAdditional ? "Quantity" : ($isBarcode ? "Prepared" : "Released"); ?></span>
                                                 <strong><?php echo h($item["display_release"] ?? "—"); ?></strong>
                                                 <?php if (!$isAdditional && trim((string)($item["display_requested"] ?? "")) !== ""): ?><small>Requested: <?php echo h($item["display_requested"]); ?></small><?php endif; ?>
                                             </div>
@@ -5052,7 +5077,7 @@ if (pouchIsStockTeam()) {
                                                 <div class="receive-content-row">
                                                     <div>
                                                         <strong><?php echo h($receiveItem["display_item_name"] ?? "Item"); ?></strong>
-                                                        <small><?php if (($receiveItem["content_source"] ?? "") === "ADDITIONAL"): ?>Additional Item<?php else: ?>Stock Request<?php if (!empty($receiveItem["linked_request_no"])): ?> • <?php echo h($receiveItem["linked_request_no"]); ?><?php endif; ?><?php endif; ?></small>
+                                                        <small><?php $rvSource=(string)($receiveItem["content_source"]??""); if($rvSource==="ADDITIONAL"): ?>Additional Item<?php elseif($rvSource==="BARCODE_REQUEST"): ?>Barcode Request<?php if (!empty($receiveItem["linked_request_no"])): ?> • <?php echo h($receiveItem["linked_request_no"]); ?><?php endif; ?><?php else: ?>Stock Request<?php if (!empty($receiveItem["linked_request_no"])): ?> • <?php echo h($receiveItem["linked_request_no"]); ?><?php endif; ?><?php endif; ?></small>
                                                         <?php if (trim((string)($receiveItem["display_description"] ?? "")) !== ""): ?><small>Description: <?php echo h($receiveItem["display_description"]); ?></small><?php endif; ?>
                                                         <?php if (($receiveItem["content_source"] ?? "") === "ADDITIONAL" && trim((string)($receiveItem["added_by_name"] ?? "")) !== ""): ?><small>Added by <?php echo h($receiveItem["added_by_name"]); ?></small><?php endif; ?>
                                                         <?php if (!empty($receiveItem["attachment_path"])): ?><small><a class="attachment-link" href="<?php echo h($receiveItem["attachment_path"]); ?>" target="_blank"><?php echo h($receiveItem["attachment_name"] ?: "View Attachment"); ?></a></small><?php endif; ?>

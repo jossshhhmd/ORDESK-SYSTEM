@@ -1,4 +1,5 @@
 <?php
+/* PATCH V2 369: Barcode Request live notifications inside Stock Requests. */
 /* PATCH 364: BSR Ticketing notifications are separated from generic Billing Ticketing. */
 /* PATCH 361: MIS Support receives the same System Support queue notifications as System Admin. */
 /* PATCH 355: Restore System Support live notifications after later Stock Control overlays. */
@@ -233,7 +234,7 @@ if (!function_exists("ordesk_live_module_revisions")) {
                 "job_goldsmith_support_sessions" => ["id","job_id","origin_workspace","handler_workspace","status","handled_at","released_at","updated_at"],
             ],
             "POUCH" => ["pouches" => ["id","status","updated_at","source_branch","target_branch"], "pouch_items" => ["id","pouch_id","quantity","created_at"]],
-            "STOCKREQ" => ["stock_requests" => ["id","status","fulfillment_status","updated_at","branch","pouch_id"], "stock_request_items" => ["id","request_id","requested_qty","stock_release_qty","released_qty","received_qty","updated_at"]],
+            "STOCKREQ" => ["stock_requests" => ["id","status","fulfillment_status","updated_at","branch","pouch_id"], "stock_request_items" => ["id","request_id","requested_qty","stock_release_qty","released_qty","received_qty","updated_at"], "barcode_requests" => ["id","status","updated_at","branch","pouch_id","prepared_qty"]],
             "SUPPLIES" => ["office_supply_requests" => ["id","status","updated_at","branch"]],
             "DISPLAY" => ["display_assets" => ["id","status","updated_at","assigned_branch"]],
             "BILLING" => ["billing_tickets" => ["id","status","updated_at","sender_branch","receiver"]],
@@ -515,6 +516,25 @@ if (!function_exists("ordesk_collect_live_notifications")) {
                 foreach ($rows as $r) {
                     $declined = $r["status"] === "MANAGER_DECLINED";
                     ordesk_live_add($items, "STOCKREQ", $r["id"], $r["request_no"], $declined ? "REQUEST_DECLINED" : "REQUEST_COMPLETE", $r["status"], $declined ? "Solution request declined" : "Stock request completed", $declined ? $r["request_no"] . " was declined" . (trim((string)$r["manager_notes"]) !== "" ? ": " . $r["manager_notes"] : ".") : $r["request_no"] . " is complete.", "stock_requests.php?mode=my&request_id=" . intval($r["id"]), "View Request", $declined ? 75 : 40, $r["updated_at"], false);
+                }
+            }
+        }
+
+        /* PATCH V2 369: BARCODE REQUESTS reuse Stock Requests notifications. */
+        if (ordesk_live_table_exists($conn, "barcode_requests")) {
+            if ($ctx["is_stock"] || $isAdmin) {
+                $rows = ordesk_live_rows($conn, "SELECT id,request_no,branch,barcode_for_label,status,updated_at FROM barcode_requests WHERE status IN ('NEW','PREPARING','READY') ORDER BY updated_at DESC LIMIT 70");
+                foreach ($rows as $r) {
+                    $title = $r["status"] === "NEW" ? "New Barcode Request" : ($r["status"] === "PREPARING" ? "Barcode Request in preparation" : "Barcode Request ready for pouch");
+                    $action = $r["status"] === "READY" ? "Add to Pouch" : "Open Request";
+                    ordesk_live_add($items, "STOCKREQ", $r["id"], $r["request_no"], "BARCODE_".$r["status"], $r["status"], $title, $r["request_no"] . " from " . ($r["branch"] ?: "Branch") . " • " . ($r["barcode_for_label"] ?: "Barcode"), "stock_requests.php?mode=barcode&barcode_id=" . intval($r["id"]), $action, 94, $r["updated_at"], true, "BARCODE");
+                }
+            }
+            if ($ctx["is_branch"] && $branch !== "") {
+                $rows = ordesk_live_rows($conn, "SELECT id,request_no,barcode_for_label,status,updated_at FROM barcode_requests WHERE branch=? AND status IN ('IN_TRANSIT','RECEIVED') AND updated_at>=DATE_SUB(NOW(),INTERVAL 7 DAY) ORDER BY updated_at DESC LIMIT 30", "s", $branch);
+                foreach ($rows as $r) {
+                    $received = $r["status"] === "RECEIVED";
+                    ordesk_live_add($items, "STOCKREQ", $r["id"], $r["request_no"], $received ? "BARCODE_RECEIVED" : "BARCODE_RELEASED", $r["status"], $received ? "Barcode Request received" : "Barcode Request released", $received ? $r["request_no"] . " was confirmed received." : $r["request_no"] . " is on the way through Pouch Delivery.", "stock_requests.php?mode=barcode&barcode_id=" . intval($r["id"]), "View Request", $received ? 35 : 70, $r["updated_at"], false, "BARCODE");
                 }
             }
         }

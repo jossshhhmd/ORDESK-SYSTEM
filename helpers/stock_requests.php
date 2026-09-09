@@ -1,4 +1,5 @@
 <?php
+/* PATCH V2 369: Barcode Requests may share request-linked pouches without inventory deduction. */
 /* PATCH 323: Root-cause fix for Branch fulfillment validation, atomic Draft Pouch creation, reservation reconciliation, and clear errors. */
 /* PATCH 322: Controlled Branch fulfillment, request-linked Draft Pouch, dispatch-time inventory deduction. */
 /* PATCH 321: GAS stock handling for Branch + Stock Control, Liter-based inventory. */
@@ -637,11 +638,35 @@ if (!function_exists('stockreq_inventory_dispatch_pouch')) {
         if(!$p||strtoupper((string)$p['status'])!=='DRAFT'||intval($p['request_linked']??0)!==1||strtoupper((string)$p['source_branch'])!=='SM'||strtoupper((string)$p['current_branch'])!=='SM')throw new Exception('Request-linked pouch is no longer dispatchable.');
         $target=strtoupper(trim((string)$p['target_branch']));if($target==='')throw new Exception('Request-linked pouch destination is missing.');
         if($pouchCode==='')$pouchCode=(string)$p['pouch_code'];
+
+        /* Existing Stock Request path remains unchanged: only confirmed Stock Request release quantities touch inventory. */
         $stmt=mysqli_prepare($conn,"SELECT id,branch,status FROM stock_requests WHERE pouch_id=? AND request_type IN ('BRANCH_MATERIAL','BRANCH_SOLUTION') ORDER BY id ASC FOR UPDATE");
         if(!$stmt)throw new Exception('Unable to lock linked Stock Requests.');mysqli_stmt_bind_param($stmt,'i',$pouchId);mysqli_stmt_execute($stmt);$res=mysqli_stmt_get_result($stmt);$rows=[];while($res&&($row=mysqli_fetch_assoc($res)))$rows[]=$row;mysqli_stmt_close($stmt);
-        if(!$rows)throw new Exception('This pouch is not linked to a Branch Stock Request.');
-        $branch='';foreach($rows as$row){$rowBranch=strtoupper(trim((string)$row['branch']));if($branch==='')$branch=$rowBranch;if($rowBranch!==$branch)throw new Exception('A request-linked pouch cannot mix different Branches.');if($rowBranch!==$target)throw new Exception('Pouch destination does not match its linked Branch Stock Request.');if((string)$row['status']!=='IN_POUCH')throw new Exception('A linked Stock Request is no longer ready for dispatch.');stockreq_inventory_dispatch_request($conn,(int)$row['id'],$pouchId,$pouchCode);}
-        return ['branch'=>$branch,'requests'=>count($rows)];
+        $branch='';
+        foreach($rows as$row){
+            $rowBranch=strtoupper(trim((string)$row['branch']));if($branch==='')$branch=$rowBranch;
+            if($rowBranch!==$branch)throw new Exception('A request-linked pouch cannot mix different Branches.');
+            if($rowBranch!==$target)throw new Exception('Pouch destination does not match its linked Branch Stock Request.');
+            if((string)$row['status']!=='IN_POUCH')throw new Exception('A linked Stock Request is no longer ready for dispatch.');
+            stockreq_inventory_dispatch_request($conn,(int)$row['id'],$pouchId,$pouchCode);
+        }
+
+        /* PATCH V2 369: Barcode Requests may share the same Draft Pouch but are printed on demand and never deduct inventory. */
+        $barcodeRows=[];
+        if(stockreq_table_exists($conn,'barcode_requests')){
+            $bs=mysqli_prepare($conn,"SELECT id,branch,status FROM barcode_requests WHERE pouch_id=? ORDER BY id ASC FOR UPDATE");
+            if($bs){mysqli_stmt_bind_param($bs,'i',$pouchId);mysqli_stmt_execute($bs);$br=mysqli_stmt_get_result($bs);while($br&&($row=mysqli_fetch_assoc($br)))$barcodeRows[]=$row;mysqli_stmt_close($bs);}
+        }
+        foreach($barcodeRows as$row){
+            $rowBranch=strtoupper(trim((string)$row['branch']));
+            if($branch==='')$branch=$rowBranch;
+            if($rowBranch!==$branch)throw new Exception('A request-linked pouch cannot mix different Branches.');
+            if($rowBranch!==$target)throw new Exception('Pouch destination does not match its linked Barcode Request.');
+            if((string)$row['status']!=='IN_POUCH')throw new Exception('A linked Barcode Request is no longer ready for dispatch.');
+            /* Intentionally no stock inventory movement here. */
+        }
+        if(!$rows&&!$barcodeRows)throw new Exception('This request-linked pouch has no linked Branch Stock Request or Barcode Request.');
+        return ['branch'=>$branch,'requests'=>count($rows),'stock_requests'=>count($rows),'barcode_requests'=>count($barcodeRows)];
     }
 }
 if (!function_exists('stockreq_inventory_receive_replenishment')) {
@@ -916,7 +941,11 @@ if (!function_exists('stockreq_ensure_schema')) {
             if (!stockreq_column_exists($conn,'pouch_items','source_type')) mysqli_query($conn,"ALTER TABLE pouch_items ADD source_type VARCHAR(30) NULL AFTER is_pasabay");
             @mysqli_query($conn,"UPDATE pouch_items SET stock_request_id=NULL WHERE stock_request_id IS NOT NULL AND stock_request_id<=0");
             @mysqli_query($conn,"UPDATE pouch_items SET stock_request_item_id=NULL WHERE stock_request_item_id IS NOT NULL AND stock_request_item_id<=0");
-            @mysqli_query($conn,"UPDATE pouch_items SET source_type=CASE WHEN COALESCE(is_pasabay,0)=1 THEN 'ADDITIONAL_ITEM' WHEN COALESCE(stock_request_id,0)>0 OR COALESCE(stock_request_item_id,0)>0 THEN 'STOCK_REQUEST' ELSE 'ADDITIONAL_ITEM' END WHERE source_type IS NULL OR source_type='' OR source_type NOT IN ('STOCK_REQUEST','ADDITIONAL_ITEM')");
+            if (stockreq_column_exists($conn,'pouch_items','barcode_request_id')) {
+                @mysqli_query($conn,"UPDATE pouch_items SET source_type=CASE WHEN COALESCE(barcode_request_id,0)>0 THEN 'BARCODE_REQUEST' WHEN COALESCE(is_pasabay,0)=1 THEN 'ADDITIONAL_ITEM' WHEN COALESCE(stock_request_id,0)>0 OR COALESCE(stock_request_item_id,0)>0 THEN 'STOCK_REQUEST' ELSE 'ADDITIONAL_ITEM' END WHERE source_type IS NULL OR source_type='' OR source_type NOT IN ('STOCK_REQUEST','BARCODE_REQUEST','ADDITIONAL_ITEM')");
+            } else {
+                @mysqli_query($conn,"UPDATE pouch_items SET source_type=CASE WHEN COALESCE(is_pasabay,0)=1 THEN 'ADDITIONAL_ITEM' WHEN COALESCE(stock_request_id,0)>0 OR COALESCE(stock_request_item_id,0)>0 THEN 'STOCK_REQUEST' ELSE 'ADDITIONAL_ITEM' END WHERE source_type IS NULL OR source_type='' OR source_type NOT IN ('STOCK_REQUEST','ADDITIONAL_ITEM')");
+            }
             $qtyInfo=mysqli_query($conn,"SHOW COLUMNS FROM pouch_items LIKE 'quantity'");$qtyRow=$qtyInfo?mysqli_fetch_assoc($qtyInfo):null;$qtyType=strtolower((string)($qtyRow['Type']??''));if($qtyType!==''&&strpos($qtyType,'decimal')===false)mysqli_query($conn,"ALTER TABLE pouch_items MODIFY quantity DECIMAL(14,2) NOT NULL DEFAULT 0");
             @mysqli_query($conn,"ALTER TABLE pouch_items ADD UNIQUE KEY uniq_pouch_stock_request_item (stock_request_item_id)");
         }

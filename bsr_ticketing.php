@@ -1,5 +1,7 @@
 <?php
 /* PATCH 364: Dedicated BSR Ticketing workspace for Branch submissions and blank-form requests. */
+/* PATCH 366: Billing-side BSR Ticketing UI/UX refinement. No BSR data model or attachment workflow changes. */
+/* PATCH 367: Rebuild Billing BSR Received list + dedicated Review detail page to match approved ORDESK reference. */
 
 require_once __DIR__ . "/helpers/bootstrap.php";
 ordesk_start_session();
@@ -389,6 +391,31 @@ function bsrFormatDate($value) {
     return $ts ? date("M d, Y", $ts) : $value;
 }
 
+function bsrFileTypeLabel($file) {
+    $mime = strtolower(trim((string)($file["attachment_type"] ?? "")));
+    $name = strtolower(trim((string)($file["attachment_name"] ?? "")));
+    $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+    if ($mime === "application/pdf" || $ext === "pdf") return "PDF";
+    if (strpos($mime, "image/") === 0 || in_array($ext, ["jpg","jpeg","png","webp"], true)) return strtoupper($ext === "jpeg" ? "JPG" : ($ext ?: "Image"));
+    if ($ext !== "") return strtoupper($ext);
+    return "File";
+}
+
+function bsrFileSizeLabel($bytes) {
+    $bytes = intval($bytes);
+    if ($bytes <= 0) return "";
+    if ($bytes >= 1048576) return number_format($bytes / 1048576, 1) . " MB";
+    if ($bytes >= 1024) return number_format($bytes / 1024, 0) . " KB";
+    return $bytes . " B";
+}
+
+function bsrBillingStatusLabel($status, $type = "BSR") {
+    $status = strtoupper(trim((string)$status));
+    $type = strtoupper(trim((string)$type));
+    if ($type === "BSR" && in_array($status, ["PENDING", "SUBMITTED"], true)) return "New";
+    return bsrStatusLabel($status, $type);
+}
+
 function bsrCoverage($items) {
     $dates = [];
     foreach ($items as $item) {
@@ -418,9 +445,15 @@ function bsrFetchList($conn, $type, $mode, $search, $status, $branchFilter) {
         $types .= "s";
     }
     if ($status !== "") {
-        $where[] = "bt.status=?";
-        $params[] = $status;
-        $types .= "s";
+        if ($type === "BSR" && $status === "NEW") {
+            $where[] = "bt.status IN ('PENDING','SUBMITTED')";
+        } elseif ($type === "BSR" && $status === "UNDER REVIEW") {
+            $where[] = "bt.status IN ('UNDER REVIEW','APPROVED','RECEIVED')";
+        } else {
+            $where[] = "bt.status=?";
+            $params[] = $status;
+            $types .= "s";
+        }
     }
     if ($mode === "history" && $isBillingUser) {
         $where[] = "bt.status IN ('COMPLETED','CANCELLED')";
@@ -669,12 +702,24 @@ if ($selectedTicketId > 0) {
         $selectedAttachments = bsrGetAttachments($conn, $selectedTicketId);
     }
 }
-if (!$selectedTicket && $rows) {
+// PATCH 367: Billing Received BSR now uses a true list page first.
+// Do not auto-open the first record; a ticket is opened only after the user clicks Review/Open.
+if (!$selectedTicket && $rows && !($isBillingUser && $mode === "received")) {
     $selectedTicket = $rows[0];
     $selectedTicketId = intval($selectedTicket["id"]);
     $selectedItems = bsrGetItems($conn, $selectedTicketId);
     $selectedAttachments = bsrGetAttachments($conn, $selectedTicketId);
 }
+
+$receivedPage = max(1, intval($_GET["page"] ?? 1));
+$receivedPageSize = 6;
+$receivedTotalRows = ($isBillingUser && $mode === "received") ? count($rows) : 0;
+$receivedTotalPages = max(1, (int)ceil($receivedTotalRows / $receivedPageSize));
+if ($receivedPage > $receivedTotalPages) $receivedPage = $receivedTotalPages;
+$receivedPageRows = ($isBillingUser && $mode === "received" && !$selectedTicket)
+    ? array_slice($rows, ($receivedPage - 1) * $receivedPageSize, $receivedPageSize)
+    : [];
+$isBillingReceivedDetail = ($isBillingUser && $mode === "received" && $selectedTicket !== null);
 
 function bsrCount($conn, $sql, $types = "", ...$params) {
     $stmt = mysqli_prepare($conn, $sql);
@@ -706,49 +751,120 @@ if ($isBillingUser) {
     <title>BSR Ticketing | ORDESK</title>
     <link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=20260608">
     <style>
-        *{box-sizing:border-box;font-family:Arial,sans-serif!important}body{margin:0;background:#f3f6fb;color:#17233c}.main{margin-left:260px;padding:24px 28px 56px;min-height:100vh}.topbar{display:flex;justify-content:space-between;gap:20px;align-items:flex-start;margin-bottom:18px}.topbar h1{margin:0;color:#244a95;font-size:30px}.topbar p{margin:6px 0 0;color:#667085;font-size:13px;font-weight:700}.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:0;border-radius:11px;padding:10px 15px;text-decoration:none;cursor:pointer;font-weight:900;font-size:12px}.btn-primary{background:#2861bf;color:#fff}.btn-soft{background:#edf3ff;color:#244a95}.btn-good{background:#e8f8ee;color:#16803d;border:1px solid #bfe9cf}.btn-warn{background:#fff4df;color:#a86400;border:1px solid #ffd894}.btn-danger{background:#fff0f1;color:#c52c3e;border:1px solid #ffc9cf}.btn:disabled{opacity:.55;cursor:not-allowed}.message,.error{padding:12px 14px;border-radius:12px;margin-bottom:14px;font-size:12px;font-weight:800}.message{background:#ecfdf3;border:1px solid #b7ebca;color:#16723a}.error{background:#fff1f2;border:1px solid #fecdd3;color:#b42318}.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}.tab{padding:10px 14px;border:1px solid #dce5f4;border-radius:11px;background:#fff;color:#3f5578;text-decoration:none;font-size:12px;font-weight:900}.tab.active{background:#1768d7;color:#fff;border-color:#1768d7}.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}.stat{background:#fff;border:1px solid #dfe7f4;border-radius:16px;padding:15px}.stat small{display:block;color:#667085;font-size:10px;font-weight:900;text-transform:uppercase}.stat strong{display:block;margin-top:7px;color:#173f83;font-size:25px}.card,.panel{background:#fff;border:1px solid #dfe7f4;border-radius:18px;box-shadow:0 8px 24px rgba(18,48,92,.04)}.card{padding:18px}.section-title{margin:0;color:#244a95;font-size:20px}.section-sub{margin:6px 0 0;color:#667085;font-size:12px;font-weight:700;line-height:1.5}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}.field label{display:block;margin-bottom:6px;color:#344054;font-size:11px;font-weight:900}.field input,.field textarea,.field select,.filter input,.filter select{width:100%;border:1px solid #d7e0ee;border-radius:11px;padding:11px 12px;background:#fff;color:#17233c;font-size:12px;outline:0}.field textarea{min-height:86px;resize:vertical}.field input:focus,.field textarea:focus,.field select:focus,.filter input:focus,.filter select:focus{border-color:#5d8bd6;box-shadow:0 0 0 3px rgba(37,99,190,.08)}.date-tool{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:end;padding:14px;margin-top:16px;border:1px solid #dce6f5;border-radius:14px;background:#f8fbff}.date-table{margin-top:12px;border:1px solid #e1e8f3;border-radius:14px;overflow:hidden}.date-head,.date-row{display:grid;grid-template-columns:42px 170px minmax(0,1fr) 90px;gap:10px;align-items:center;padding:10px 12px}.date-head{background:#edf4ff;color:#31538a;font-size:10px;font-weight:900;text-transform:uppercase}.date-row{border-top:1px solid #edf1f7}.date-row:first-of-type{border-top:0}.date-row input{width:100%;border:1px solid #dbe3ef;border-radius:9px;padding:9px;font-size:12px}.date-no{width:28px;height:28px;border-radius:8px;background:#edf3ff;color:#244a95;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:11px}.upload-box{margin-top:14px;padding:16px;border:1px dashed #a9bfdf;border-radius:14px;background:#f9fbff}.upload-box strong{display:block;color:#244a95}.upload-box p{margin:5px 0 10px;color:#667085;font-size:11px;font-weight:700}.upload-box input{width:100%}.submit-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px}.submit-row span{font-size:11px;color:#667085;font-weight:700}.workspace{display:grid;grid-template-columns:minmax(330px,.8fr) minmax(0,1.35fr);gap:14px;align-items:start}.queue{overflow:hidden;position:sticky;top:12px}.queue-head{padding:16px;border-bottom:1px solid #e6edf7}.queue-head h2{margin:0;color:#244a95;font-size:18px}.queue-head p{margin:5px 0 0;color:#667085;font-size:11px}.filter{display:grid;grid-template-columns:1fr 150px;gap:8px;padding:12px;border-bottom:1px solid #edf1f7}.queue-list{max-height:610px;overflow:auto}.queue-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:13px 15px;border-bottom:1px solid #edf1f7;text-decoration:none;color:inherit}.queue-item:hover{background:#f8fbff}.queue-item.active{background:#edf4ff;box-shadow:inset 4px 0 #2b68ca}.queue-item strong{display:block;color:#1f4b91;font-size:12px}.queue-item small{display:block;margin-top:5px;color:#667085;font-size:10px;font-weight:700;line-height:1.45}.pill{display:inline-flex;align-items:center;align-self:start;border-radius:999px;padding:6px 9px;font-size:10px;font-weight:900;white-space:nowrap}.pill.new{background:#fff4dd;color:#a46200}.pill.review{background:#e9f1ff;color:#2359ae}.pill.bad{background:#fff0f1;color:#c32639}.pill.good{background:#e8f8ee;color:#16803d}.pill.muted{background:#eef1f5;color:#667085}.detail{padding:18px}.detail-top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.detail-top h2{margin:0;color:#244a95;font-size:22px}.detail-top p{margin:5px 0 0;color:#667085;font-size:12px;font-weight:700}.summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:14px}.summary-box{padding:12px;border:1px solid #e2e9f4;border-radius:12px;background:#fbfdff}.summary-box label{display:block;color:#667085;font-size:9px;font-weight:900;text-transform:uppercase}.summary-box b{display:block;margin-top:5px;color:#173f83;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.note{margin-top:12px;padding:12px;border:1px solid #e3eaf5;border-radius:12px;background:#fbfdff;font-size:11px;color:#475467;line-height:1.5}.note strong{color:#244a95}.dates{margin-top:14px}.dates h3,.files h3,.actions h3{margin:0 0 9px;color:#244a95;font-size:14px}.date-chips{display:flex;flex-wrap:wrap;gap:7px}.date-chip{padding:7px 9px;border-radius:9px;background:#edf3ff;color:#31538a;font-size:10px;font-weight:900}.files{margin-top:14px}.file-list{display:grid;gap:8px}.file{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 12px;border:1px solid #e3eaf4;border-radius:11px}.file span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px;font-weight:800;color:#475467}.actions{margin-top:16px;padding:14px;border:1px solid #dce7fa;border-radius:14px;background:#f8fbff}.action-grid{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:8px;align-items:end}.action-grid textarea{width:100%;min-height:62px;border:1px solid #d7e0ee;border-radius:10px;padding:10px;resize:vertical}.empty{padding:30px;text-align:center;color:#667085;font-size:12px;font-weight:800}.form-request-card{padding:16px}.form-request-card+.form-request-card{border-top:1px solid #edf1f7}.form-request-top{display:flex;justify-content:space-between;gap:10px}.form-request-top strong{color:#244a95}.form-request-meta{display:flex;flex-wrap:wrap;gap:10px;margin-top:7px;color:#667085;font-size:10px;font-weight:700}.form-response{margin-top:12px;padding:12px;border:1px solid #e3eaf5;border-radius:12px;background:#fbfdff}.form-response form{display:grid;grid-template-columns:1fr minmax(180px,.8fr) auto;gap:8px;align-items:end}.history-type{display:flex;gap:8px;margin-bottom:12px}.history-type a{padding:8px 11px;border-radius:9px;text-decoration:none;background:#edf3ff;color:#244a95;font-size:11px;font-weight:900}.history-type a.active{background:#244a95;color:#fff}@media(max-width:1100px){.workspace{grid-template-columns:1fr}.queue{position:relative;top:auto}.queue-list{max-height:390px}.summary{grid-template-columns:repeat(2,1fr)}}@media(max-width:760px){.main{margin-left:0;padding:18px 14px 50px}.topbar{display:block}.tabs{margin-top:12px}.stats{grid-template-columns:repeat(2,1fr)}.form-grid,.date-tool,.filter,.action-grid,.form-response form{grid-template-columns:1fr}.date-head{display:none}.date-row{grid-template-columns:35px 1fr}.date-row input[type=text]{grid-column:2}.date-row button{grid-column:2}.summary{grid-template-columns:1fr}.submit-row{align-items:stretch;flex-direction:column}}
+        *{box-sizing:border-box;font-family:Arial,sans-serif!important}
+        :root{--bsr-blue:#1768d7;--bsr-navy:#244a95;--bsr-text:#17233c;--bsr-muted:#667085;--bsr-bg:#f3f6fb;--bsr-border:#dfe7f4;--bsr-soft:#f8fbff;--bsr-success:#16803d;--bsr-warning:#a86400;--bsr-danger:#c32639;--bsr-radius:16px}
+        body{margin:0;background:var(--bsr-bg);color:var(--bsr-text)}
+        .main{margin-left:260px;padding:24px 28px 56px;min-height:100vh}
+        .topbar{display:flex;justify-content:space-between;gap:20px;align-items:flex-start;margin-bottom:16px}
+        .topbar h1{margin:0;color:var(--bsr-navy);font-size:30px;letter-spacing:-.4px}
+        .topbar p{margin:6px 0 0;color:var(--bsr-muted);font-size:13px;font-weight:600;line-height:1.45}
+        .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;border:1px solid transparent;border-radius:10px;padding:9px 14px;text-decoration:none;cursor:pointer;font-weight:800;font-size:12px;transition:.16s ease}
+        .btn:hover{transform:translateY(-1px)}
+        .btn:focus-visible,.tab:focus-visible,.queue-item:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid rgba(23,104,215,.22);outline-offset:2px}
+        .btn-primary{background:#2861bf;color:#fff}.btn-primary:hover{background:#2256aa}
+        .btn-soft{background:#edf3ff;color:#244a95;border-color:#d8e5fb}.btn-soft:hover{background:#e4edfc}
+        .btn-good{background:#16803d;color:#fff;border-color:#16803d}.btn-good:hover{background:#126d34}
+        .btn-warn{background:#fff4df;color:#9a5b00;border-color:#ffd894}.btn-warn:hover{background:#ffedc7}
+        .btn-danger{background:#fff0f1;color:#b42335;border-color:#ffc9cf}.btn-danger:hover{background:#ffe5e8}
+        .btn:disabled{opacity:.55;cursor:not-allowed;transform:none}
+        .message,.error{padding:12px 14px;border-radius:12px;margin-bottom:14px;font-size:12px;font-weight:700}.message{background:#ecfdf3;border:1px solid #b7ebca;color:#16723a}.error{background:#fff1f2;border:1px solid #fecdd3;color:#b42318}
+        .tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}.tab{padding:10px 14px;border:1px solid #dce5f4;border-radius:10px;background:#fff;color:#3f5578;text-decoration:none;font-size:12px;font-weight:800}.tab:hover{background:#f8fbff}.tab.active{background:var(--bsr-blue);color:#fff;border-color:var(--bsr-blue)}
+        .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}.stat{background:#fff;border:1px solid var(--bsr-border);border-radius:var(--bsr-radius);padding:14px 16px;min-height:84px}.stat small{display:block;color:var(--bsr-muted);font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.35px}.stat strong{display:block;margin-top:7px;color:#173f83;font-size:25px;line-height:1}.stat.stat-new{border-top:3px solid #2d6dcc}.stat.stat-review{border-top:3px solid #e4a11b}.stat.stat-correction{border-top:3px solid #d94b52}.stat.stat-forms{border-top:3px solid #7b879d}
+        .card,.panel{background:#fff;border:1px solid var(--bsr-border);border-radius:18px;box-shadow:0 8px 24px rgba(18,48,92,.04)}.card{padding:18px}.section-title{margin:0;color:var(--bsr-navy);font-size:20px}.section-sub{margin:6px 0 0;color:var(--bsr-muted);font-size:12px;font-weight:600;line-height:1.5}
+        .form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}.field label{display:block;margin-bottom:6px;color:#344054;font-size:11px;font-weight:800}.field input,.field textarea,.field select,.filter input,.filter select{width:100%;border:1px solid #d7e0ee;border-radius:10px;padding:10px 12px;background:#fff;color:var(--bsr-text);font-size:12px;outline:0}.field textarea{min-height:86px;resize:vertical}.field input:focus,.field textarea:focus,.field select:focus,.filter input:focus,.filter select:focus{border-color:#5d8bd6;box-shadow:0 0 0 3px rgba(37,99,190,.08)}
+        .date-tool{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:end;padding:14px;margin-top:16px;border:1px solid #dce6f5;border-radius:14px;background:#f8fbff}.date-table{margin-top:12px;border:1px solid #e1e8f3;border-radius:14px;overflow:hidden}.date-head,.date-row{display:grid;grid-template-columns:42px 170px minmax(0,1fr) 90px;gap:10px;align-items:center;padding:10px 12px}.date-head{background:#edf4ff;color:#31538a;font-size:10px;font-weight:900;text-transform:uppercase}.date-row{border-top:1px solid #edf1f7}.date-row:first-of-type{border-top:0}.date-row input{width:100%;border:1px solid #dbe3ef;border-radius:9px;padding:9px;font-size:12px}.date-no{width:28px;height:28px;border-radius:8px;background:#edf3ff;color:#244a95;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:11px}.upload-box{margin-top:14px;padding:16px;border:1px dashed #a9bfdf;border-radius:14px;background:#f9fbff}.upload-box strong{display:block;color:#244a95}.upload-box p{margin:5px 0 10px;color:#667085;font-size:11px;font-weight:700}.upload-box input{width:100%}.submit-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px}.submit-row span{font-size:11px;color:#667085;font-weight:700}
+        .workspace{display:grid;grid-template-columns:minmax(320px,35fr) minmax(0,65fr);gap:16px;align-items:start}.queue{overflow:hidden;position:sticky;top:16px;max-height:calc(100vh - 120px);display:flex;flex-direction:column}.queue-head{padding:16px 16px 13px;border-bottom:1px solid #e6edf7}.queue-head h2{margin:0;color:var(--bsr-navy);font-size:18px}.queue-head p{margin:5px 0 0;color:var(--bsr-muted);font-size:11px;line-height:1.45}.filter{display:grid;grid-template-columns:minmax(0,1fr) 128px 135px auto;gap:8px;padding:12px;border-bottom:1px solid #edf1f7;background:#fbfdff}.filter .btn{min-height:36px}.queue-list{overflow:auto;min-height:200px;max-height:calc(100vh - 310px);scrollbar-gutter:stable}.queue-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:14px 15px;border-bottom:1px solid #edf1f7;text-decoration:none;color:inherit;transition:.14s ease;position:relative}.queue-item:hover{background:#f8fbff}.queue-item.active{background:#edf4ff;box-shadow:inset 4px 0 #2b68ca}.queue-item strong{display:block;color:#1f4b91;font-size:12px;line-height:1.35;overflow-wrap:anywhere}.queue-meta{display:block;margin-top:5px;color:#667085;font-size:10.5px;font-weight:700;line-height:1.45}.queue-attachments{display:block;margin-top:4px;color:#7b879d;font-size:10px;font-weight:700}.pill{display:inline-flex;align-items:center;align-self:start;border-radius:999px;padding:6px 9px;font-size:10px;font-weight:900;white-space:nowrap;border:1px solid transparent}.pill.new{background:#eaf2ff;color:#1f5fbd;border-color:#cfdef8}.pill.review{background:#fff4df;color:#9a5b00;border-color:#ffdda0}.pill.bad{background:#fff0f1;color:#b42335;border-color:#ffcfd4}.pill.good{background:#e8f8ee;color:#16803d;border-color:#c3ebd1}.pill.muted{background:#eef1f5;color:#667085;border-color:#e1e5eb}
+        .detail{padding:20px;min-width:0}.detail-top{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;padding-bottom:14px;border-bottom:1px solid #edf1f7}.detail-top h2{margin:0;color:var(--bsr-navy);font-size:22px;line-height:1.25;overflow-wrap:anywhere}.detail-top p{margin:5px 0 0;color:var(--bsr-muted);font-size:12px;font-weight:600}.summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin-top:14px;border:1px solid #e3eaf4;border-radius:12px;overflow:hidden;background:#fbfdff}.summary-box{padding:11px 12px;border-right:1px solid #e8eef7;min-width:0}.summary-box:last-child{border-right:0}.summary-box label{display:block;color:#667085;font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.3px}.summary-box b{display:block;margin-top:5px;color:#173f83;font-size:12px;line-height:1.4;white-space:normal;overflow-wrap:anywhere}.content-section{padding:16px 0;border-bottom:1px solid #edf1f7}.content-section:last-of-type{border-bottom:0}.content-section h3{margin:0 0 10px;color:var(--bsr-navy);font-size:14px}.note{margin-top:14px;padding:12px 13px;border-left:3px solid #7ea4de;border-radius:8px;background:#f8fbff;font-size:11.5px;color:#475467;line-height:1.55}.note strong{color:#244a95}.dates{margin-top:0}.date-detail-list{display:grid;gap:9px}.date-detail{padding:10px 0;border-bottom:1px solid #eef2f7}.date-detail:last-child{border-bottom:0}.date-detail strong{display:block;color:#173f83;font-size:12px}.date-detail p{margin:5px 0 0;color:#526178;font-size:11.5px;line-height:1.55;overflow-wrap:anywhere}.date-detail .no-note{color:#98a2b3;font-style:italic}.files{margin-top:0}.files>h3{margin:0 0 10px;color:var(--bsr-navy);font-size:14px}.form-request-card .files{margin-top:12px}.file-list{display:grid;gap:8px}.file{display:flex;justify-content:space-between;gap:14px;align-items:center;padding:11px 12px;border:1px solid #e3eaf4;border-radius:11px;background:#fff}.file-info{min-width:0}.file>span{min-width:0;color:#344054;font-size:11.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.file-name{display:block;color:#344054;font-size:11.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.file-meta{display:block;margin-top:4px;color:#7b879d;font-size:10px;font-weight:600}.file-actions{display:flex;gap:6px;flex-shrink:0}.empty-state{padding:22px 16px;text-align:center;border:1px dashed #d8e2ef;border-radius:11px;background:#fbfdff}.empty-state strong{display:block;color:#344054;font-size:12px}.empty-state span{display:block;margin-top:4px;color:#7b879d;font-size:10.5px;line-height:1.45}.actions{margin-top:16px;padding:14px 15px;border:1px solid #dce7fa;border-radius:14px;background:#f8fbff}.actions.sticky-review{position:sticky;bottom:12px;z-index:4;box-shadow:0 10px 28px rgba(18,48,92,.10)}.actions h3{margin:0;color:#244a95;font-size:14px}.actions-sub{margin:4px 0 12px;color:#667085;font-size:10.5px;line-height:1.45}.review-form label{display:block;margin-bottom:6px;color:#344054;font-size:11px;font-weight:800}.review-form textarea{width:100%;min-height:70px;border:1px solid #d7e0ee;border-radius:10px;padding:10px 11px;resize:vertical;font-size:12px;color:#17233c;background:#fff}.review-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:10px;flex-wrap:wrap}.field-error{display:none;margin-top:6px;color:#b42318;font-size:10.5px;font-weight:700}.field-error.show{display:block}.waiting-state{margin-top:16px;padding:14px;border:1px solid #ffd8dc;border-radius:13px;background:#fff7f7}.waiting-state strong{display:block;color:#b42335;font-size:12px}.waiting-state p{margin:5px 0 0;color:#667085;font-size:11px;line-height:1.5}.completed-state{margin-top:16px;padding:14px;border:1px solid #c7ead3;border-radius:13px;background:#f1fbf5}.completed-state strong{display:block;color:#16803d;font-size:12px}.completed-state p{margin:5px 0 0;color:#667085;font-size:11px;line-height:1.5}
+        .empty{padding:30px;text-align:center;color:#667085;font-size:12px;font-weight:800}.form-request-card{padding:16px}.form-request-card+.form-request-card{border-top:1px solid #edf1f7}.form-request-top{display:flex;justify-content:space-between;gap:10px}.form-request-top strong{color:#244a95}.form-request-meta{display:flex;flex-wrap:wrap;gap:10px;margin-top:7px;color:#667085;font-size:10px;font-weight:700}.form-response{margin-top:12px;padding:12px;border:1px solid #e3eaf5;border-radius:12px;background:#fbfdff}.form-response form{display:grid;grid-template-columns:1fr minmax(180px,.8fr) auto;gap:8px;align-items:end}.history-type{display:flex;gap:8px;margin-bottom:12px}.history-type a{padding:8px 11px;border-radius:9px;text-decoration:none;background:#edf3ff;color:#244a95;font-size:11px;font-weight:900}.history-type a.active{background:#244a95;color:#fff}
+        .confirm-backdrop{position:fixed;inset:0;background:rgba(15,31,58,.46);z-index:1000;display:none;align-items:center;justify-content:center;padding:18px}.confirm-backdrop.open{display:flex}.confirm-modal{width:min(430px,100%);background:#fff;border-radius:16px;border:1px solid #dfe7f4;box-shadow:0 24px 60px rgba(15,31,58,.24);padding:20px}.confirm-modal h3{margin:0;color:#244a95;font-size:18px}.confirm-modal p{margin:8px 0 0;color:#667085;font-size:12px;line-height:1.55}.confirm-modal .modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+        @media(max-width:1180px){.workspace{grid-template-columns:minmax(300px,40fr) minmax(0,60fr)}.summary{grid-template-columns:repeat(2,1fr)}.summary-box:nth-child(2){border-right:0}.summary-box:nth-child(-n+2){border-bottom:1px solid #e8eef7}.filter{grid-template-columns:1fr 120px}.filter .status-filter{grid-column:1/2}.filter .btn{grid-column:2/3}.queue{position:relative;top:auto;max-height:none}.queue-list{max-height:520px}}
+        @media(max-width:860px){.workspace{grid-template-columns:1fr}.queue-list{max-height:390px}.detail{padding:18px}.actions.sticky-review{position:relative;bottom:auto}.filter{grid-template-columns:1fr 1fr}.filter input{grid-column:1/-1}}
+        @media(max-width:760px){.main{margin-left:0;padding:18px 14px 50px}.topbar{display:block}.tabs{margin-top:12px}.stats{grid-template-columns:repeat(2,1fr)}.form-grid,.date-tool,.form-response form{grid-template-columns:1fr}.filter{grid-template-columns:1fr}.filter input{grid-column:auto}.date-head{display:none}.date-row{grid-template-columns:35px 1fr}.date-row input[type=text]{grid-column:2}.date-row button{grid-column:2}.summary{grid-template-columns:1fr}.summary-box{border-right:0;border-bottom:1px solid #e8eef7}.summary-box:last-child{border-bottom:0}.submit-row{align-items:stretch;flex-direction:column}.detail-top{flex-direction:column}.file{align-items:flex-start;flex-direction:column}.file-actions{width:100%}.file-actions .btn{flex:1}.review-actions{justify-content:stretch}.review-actions .btn{flex:1}.confirm-modal .modal-actions{flex-direction:column-reverse}.confirm-modal .modal-actions .btn{width:100%}}
+
+        /* PATCH 367 — approved Received BSR list + dedicated Review BSR detail UI */
+        .stats-reference .stat{display:flex;align-items:center;gap:14px;min-height:98px;padding:15px 17px;border-top:1px solid var(--bsr-border);box-shadow:0 5px 16px rgba(22,54,102,.035)}
+        .stats-reference .stat-icon{width:44px;height:44px;flex:0 0 44px;display:flex;align-items:center;justify-content:center;border-radius:13px;font-size:21px;font-weight:900;border:1px solid currentColor}
+        .stats-reference .stat strong{margin:0;font-size:25px;color:#173f83;line-height:1}
+        .stats-reference .stat small{margin-top:4px;color:#233f75;font-size:11px;text-transform:none;letter-spacing:0}
+        .stats-reference .stat em{display:block;margin-top:4px;color:#8994a8;font-size:9.5px;font-style:normal;font-weight:600}
+        .stats-reference .stat-new{background:#f8fbff}.stats-reference .stat-new .stat-icon{color:#1768d7;background:#edf5ff;border-color:#cfe0fa}
+        .stats-reference .stat-review{background:#fffaf1}.stats-reference .stat-review .stat-icon{color:#d98700;background:#fff4df;border-color:#ffd99a}
+        .stats-reference .stat-correction{background:#fff7f7}.stats-reference .stat-correction .stat-icon{color:#c83f45;background:#ffeded;border-color:#ffd0d2}
+        .stats-reference .stat-forms{background:#f5fcf8}.stats-reference .stat-forms .stat-icon{color:#309861;background:#eaf8ef;border-color:#c9ecd7}
+
+        .bsr-list-card{background:#fff;border:1px solid #dfe7f4;border-radius:16px;box-shadow:0 8px 22px rgba(18,48,92,.04);overflow:hidden}
+        .bsr-list-card-head{padding:16px 18px 12px}.bsr-list-card-head h2{margin:0;color:#173f83;font-size:18px}.bsr-list-card-head p{margin:5px 0 0;color:#7a879b;font-size:11px;font-weight:600}
+        .bsr-list-filters{display:grid;grid-template-columns:minmax(230px,1.4fr) minmax(150px,.65fr) minmax(150px,.65fr) auto;gap:10px;align-items:center;padding:0 18px 14px}
+        .bsr-list-filters input,.bsr-list-filters select{width:100%;height:40px;border:1px solid #d7e0ee;border-radius:9px;background:#fff;padding:0 12px;color:#26354f;font-size:12px;outline:none}
+        .bsr-list-filters input:focus,.bsr-list-filters select:focus{border-color:#5d8bd6;box-shadow:0 0 0 3px rgba(37,99,190,.08)}
+        .bsr-list-filters .btn{height:40px;min-width:74px}
+        .bsr-table-wrap{border-top:1px solid #edf1f7;overflow:hidden}
+        .bsr-data-table{width:100%;border-collapse:collapse;table-layout:fixed}.bsr-data-table th{padding:11px 14px;background:#f7faff;border-bottom:1px solid #dfe7f4;text-align:left;color:#58709a;font-size:9px;letter-spacing:.25px;text-transform:uppercase;font-weight:900}.bsr-data-table td{padding:12px 14px;border-bottom:1px solid #edf1f7;vertical-align:middle;color:#344054;font-size:11px}.bsr-data-table tbody tr:last-child td{border-bottom:0}.bsr-data-table tbody tr:hover{background:#fbfdff}
+        .bsr-data-table th:nth-child(1){width:25%}.bsr-data-table th:nth-child(2){width:10%}.bsr-data-table th:nth-child(3){width:18%}.bsr-data-table th:nth-child(4){width:13%}.bsr-data-table th:nth-child(5){width:15%}.bsr-data-table th:nth-child(6){width:12%;text-align:right}
+        .bsr-data-table td:last-child{text-align:right}.ticket-cell strong{display:block;color:#1357ad;font-size:11px;line-height:1.35;overflow-wrap:anywhere}.ticket-cell span{display:block;margin-top:4px;color:#8b95a8;font-size:9.5px;font-weight:600}.cell-strong{color:#27456f;font-weight:800}.cell-muted{color:#667085;font-weight:700}
+        .table-action{min-width:66px;padding:7px 12px;min-height:32px;border-radius:8px}.table-action.btn-outline{background:#fff;color:#1768d7;border-color:#9fc0ee}.table-action.btn-outline:hover{background:#f3f8ff}
+        .bsr-list-empty{padding:34px 20px;text-align:center;color:#7b879d;font-size:12px;border-top:1px solid #edf1f7}.bsr-list-empty strong{display:block;color:#344054;margin-bottom:4px}
+        .bsr-pagination{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-top:1px solid #edf1f7;color:#7a879b;font-size:10px;font-weight:700}.pagination-buttons{display:flex;gap:6px;align-items:center}.page-btn{min-width:30px;height:30px;border-radius:8px;border:1px solid #dce5f3;background:#fff;color:#496589;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;font-size:10px;font-weight:900}.page-btn.current{background:#1768d7;color:#fff;border-color:#1768d7}.page-btn.disabled{opacity:.45;pointer-events:none}
+
+        .bsr-detail-page{max-width:1160px;margin:0 auto}.detail-flash{max-width:1160px;margin:0 auto 14px}
+        .bsr-back{display:inline-flex;align-items:center;gap:6px;margin:2px 0 12px;color:#1768d7;text-decoration:none;font-size:11px;font-weight:800}.bsr-back:hover{text-decoration:underline}
+        .bsr-ticket-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:14px;padding:0 2px}.bsr-ticket-heading h1{margin:0;color:#123f86;font-size:25px;line-height:1.2;letter-spacing:-.25px;overflow-wrap:anywhere}.bsr-ticket-heading .route{margin:6px 0 0;color:#52627c;font-size:12px;font-weight:800}.bsr-ticket-heading .submitted-meta{margin:4px 0 0;color:#7c8799;font-size:10.5px;font-weight:600}
+        .reference-card{background:#fff;border:1px solid #dfe7f4;border-radius:15px;box-shadow:0 6px 18px rgba(18,48,92,.035);padding:16px 17px;margin-bottom:12px}.reference-card-title{display:flex;align-items:center;gap:10px;margin:0 0 12px;color:#173f83;font-size:16px;font-weight:900}.section-icon{width:31px;height:31px;flex:0 0 31px;border-radius:9px;background:#edf5ff;color:#1768d7;display:inline-flex;align-items:center;justify-content:center;border:1px solid #d6e6fc}.section-icon svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+        .reference-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid #e2e9f4;border-radius:11px;overflow:hidden;background:#fbfdff}.reference-summary>div{padding:11px 13px;border-right:1px solid #e6edf6;min-width:0}.reference-summary>div:last-child{border-right:0}.reference-summary label{display:block;color:#728099;font-size:8.5px;text-transform:uppercase;font-weight:900;letter-spacing:.3px}.reference-summary strong{display:block;margin-top:5px;color:#143f82;font-size:11.5px;line-height:1.45;overflow-wrap:anywhere}
+        .reference-date-list{display:grid;gap:9px}.reference-date-entry{padding:12px 13px;border:1px solid #dce6f4;border-radius:10px;background:#f8fbff}.reference-date-entry strong{display:block;color:#173f83;font-size:11.5px}.reference-date-entry p{margin:5px 0 0;color:#60708a;font-size:10.5px;line-height:1.55;overflow-wrap:anywhere}.reference-date-entry p.no-note{color:#9aa5b5;font-style:italic}
+        .reference-files{display:grid;gap:9px}.reference-file{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:11px 12px;border:1px solid #e1e8f3;border-radius:10px;background:#fbfdff}.reference-file-main{min-width:0;display:flex;align-items:center;gap:10px}.file-icon-mini{width:34px;height:34px;border-radius:9px;background:#edf5ff;color:#1768d7;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:900}.reference-file .file-name{color:#2b3e5d;font-size:11px}.reference-file .file-meta{font-size:9.5px}.reference-empty{min-height:82px;display:flex;align-items:center;justify-content:center;gap:11px;border:1px dashed #d5e0ef;border-radius:10px;background:#fbfdff;text-align:left;padding:16px}.reference-empty-icon{width:38px;height:38px;border-radius:10px;background:#eef3f8;color:#7b8da7;display:flex;align-items:center;justify-content:center;font-size:18px}.reference-empty strong{display:block;color:#35435c;font-size:11px}.reference-empty span{display:block;margin-top:3px;color:#8893a5;font-size:9.5px}
+        .review-reference-card{padding:16px 17px 14px}.review-reference-card .reference-card-title{margin-bottom:4px}.review-intro{margin:0 0 12px;color:#748197;font-size:10.5px;font-weight:600}.review-reference-card label{display:block;margin-bottom:6px;color:#344054;font-size:10.5px;font-weight:800}.review-reference-card textarea{width:100%;min-height:78px;border:1px solid #d7e0ee;border-radius:9px;padding:10px 11px;color:#24334e;font-size:11px;resize:vertical;outline:none}.review-reference-card textarea:focus{border-color:#5d8bd6;box-shadow:0 0 0 3px rgba(37,99,190,.08)}.review-reference-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}.review-reference-actions .btn{min-width:106px}
+        .review-state-box{padding:13px 14px;border-radius:10px;border:1px solid #e1e8f3;background:#fbfdff}.review-state-box strong{display:block;font-size:11.5px}.review-state-box p{margin:4px 0 0;color:#68758b;font-size:10.5px;line-height:1.5}.review-state-box.correction{background:#fff7f7;border-color:#ffd4d6}.review-state-box.correction strong{color:#b42335}.review-state-box.completed{background:#f3fbf6;border-color:#caead5}.review-state-box.completed strong{color:#16803d}.latest-review-note{margin-top:10px;padding:10px 12px;border-left:3px solid #8fb0df;border-radius:7px;background:#f8fbff;color:#53647e;font-size:10.5px;line-height:1.5}.latest-review-note strong{color:#244a95}
+
+        @media(max-width:1100px){.bsr-list-filters{grid-template-columns:1fr 1fr}.bsr-list-filters .btn{justify-self:stretch}.stats-reference{grid-template-columns:repeat(2,1fr)}.reference-summary{grid-template-columns:repeat(2,1fr)}.reference-summary>div:nth-child(2){border-right:0}.reference-summary>div:nth-child(-n+2){border-bottom:1px solid #e6edf6}}
+        @media(max-width:760px){.stats-reference{grid-template-columns:1fr}.bsr-list-filters{grid-template-columns:1fr}.bsr-table-wrap{overflow:visible}.bsr-data-table,.bsr-data-table tbody,.bsr-data-table tr,.bsr-data-table td{display:block;width:100%}.bsr-data-table thead{display:none}.bsr-data-table tr{padding:12px 14px;border-top:1px solid #edf1f7}.bsr-data-table td{display:grid;grid-template-columns:105px minmax(0,1fr);gap:10px;padding:6px 0;border:0;text-align:left!important}.bsr-data-table td:before{content:attr(data-label);color:#7d899d;font-size:9px;text-transform:uppercase;font-weight:900}.bsr-data-table td[data-label="Ticket ID"]{display:block;padding-bottom:8px}.bsr-data-table td[data-label="Ticket ID"]:before{display:none}.bsr-data-table td:last-child{display:flex;justify-content:flex-end}.bsr-data-table td:last-child:before{display:none}.bsr-pagination{align-items:flex-start;flex-direction:column}.bsr-ticket-heading{flex-direction:column}.bsr-ticket-heading h1{font-size:21px}.reference-summary{grid-template-columns:1fr}.reference-summary>div{border-right:0;border-bottom:1px solid #e6edf6}.reference-summary>div:last-child{border-bottom:0}.reference-file{align-items:flex-start;flex-direction:column}.reference-file .file-actions{width:100%}.reference-file .file-actions .btn{flex:1}.review-reference-actions{flex-direction:column}.review-reference-actions .btn{width:100%}}
     </style>
 </head>
 <body>
 <?php include "sidebar.php"; ?>
 <div class="main">
-    <div class="topbar">
-        <div>
-            <h1><?php echo $isBillingUser ? "BSR Ticketing" : ($branch . " BSR Ticketing"); ?></h1>
-            <p><?php echo $isBillingUser ? "Review completed BSR submissions and answer Branch requests for blank BSR forms." : "Send completed BSRs to Billing or request a blank BSR form when you need one."; ?></p>
+    <?php if (!$isBillingReceivedDetail): ?>
+        <div class="topbar">
+            <div>
+                <h1><?php echo $isBillingUser ? "BSR Ticketing" : ($branch . " BSR Ticketing"); ?></h1>
+                <p><?php echo $isBillingUser ? "Review BSR submissions and manage Branch form requests." : "Send completed BSRs to Billing or request a blank BSR form when you need one."; ?></p>
+            </div>
+            <?php if ($isBranchUser): ?><a class="btn btn-primary" href="bsr_ticketing.php?mode=send">+ Send BSR</a><?php endif; ?>
         </div>
-        <?php if ($isBranchUser): ?><a class="btn btn-primary" href="bsr_ticketing.php?mode=send">+ Send BSR</a><?php endif; ?>
-    </div>
 
-    <?php if ($success): ?><div class="message"><?php echo bsrH($success); ?></div><?php endif; ?>
-    <?php if ($error): ?><div class="error"><?php echo bsrH($error); ?></div><?php endif; ?>
+        <?php if ($success): ?><div class="message"><?php echo bsrH($success); ?></div><?php endif; ?>
+        <?php if ($error): ?><div class="error"><?php echo bsrH($error); ?></div><?php endif; ?>
 
-    <div class="tabs">
-        <?php if ($isBillingUser): ?>
-            <a class="tab <?php echo $mode==='received'?'active':''; ?>" href="bsr_ticketing.php?mode=received">Received BSR</a>
-            <a class="tab <?php echo $mode==='form_requests'?'active':''; ?>" href="bsr_ticketing.php?mode=form_requests">Blank Form Requests</a>
-            <a class="tab <?php echo $mode==='history'?'active':''; ?>" href="bsr_ticketing.php?mode=history">BSR History</a>
-        <?php else: ?>
-            <a class="tab <?php echo $mode==='send'?'active':''; ?>" href="bsr_ticketing.php?mode=send">Send BSR</a>
-            <a class="tab <?php echo $mode==='request_form'?'active':''; ?>" href="bsr_ticketing.php?mode=request_form">Request Blank Form</a>
-            <a class="tab <?php echo $mode==='my_form_requests'?'active':''; ?>" href="bsr_ticketing.php?mode=my_form_requests">My Form Requests</a>
-            <a class="tab <?php echo $mode==='history'?'active':''; ?>" href="bsr_ticketing.php?mode=history">BSR History</a>
-        <?php endif; ?>
-    </div>
+        <div class="tabs">
+            <?php if ($isBillingUser): ?>
+                <a class="tab <?php echo $mode==='received'?'active':''; ?>" href="bsr_ticketing.php?mode=received">Received BSR</a>
+                <a class="tab <?php echo $mode==='form_requests'?'active':''; ?>" href="bsr_ticketing.php?mode=form_requests">Blank Form Requests</a>
+                <a class="tab <?php echo $mode==='history'?'active':''; ?>" href="bsr_ticketing.php?mode=history">BSR History</a>
+            <?php else: ?>
+                <a class="tab <?php echo $mode==='send'?'active':''; ?>" href="bsr_ticketing.php?mode=send">Send BSR</a>
+                <a class="tab <?php echo $mode==='request_form'?'active':''; ?>" href="bsr_ticketing.php?mode=request_form">Request Blank Form</a>
+                <a class="tab <?php echo $mode==='my_form_requests'?'active':''; ?>" href="bsr_ticketing.php?mode=my_form_requests">My Form Requests</a>
+                <a class="tab <?php echo $mode==='history'?'active':''; ?>" href="bsr_ticketing.php?mode=history">BSR History</a>
+            <?php endif; ?>
+        </div>
 
-    <div class="stats">
-        <?php if ($isBillingUser): ?>
-            <div class="stat"><small>New BSR</small><strong><?php echo $stat1; ?></strong></div>
-            <div class="stat"><small>Under Review</small><strong><?php echo $stat2; ?></strong></div>
-            <div class="stat"><small>Needs Correction</small><strong><?php echo $stat3; ?></strong></div>
-            <div class="stat"><small>Pending Form Requests</small><strong><?php echo $stat4; ?></strong></div>
-        <?php else: ?>
-            <div class="stat"><small>Submitted / Review</small><strong><?php echo $stat1; ?></strong></div>
-            <div class="stat"><small>Needs Correction</small><strong><?php echo $stat2; ?></strong></div>
-            <div class="stat"><small>Blank Form Available</small><strong><?php echo $stat3; ?></strong></div>
-            <div class="stat"><small>Completed BSR</small><strong><?php echo $stat4; ?></strong></div>
-        <?php endif; ?>
-    </div>
+        <div class="stats <?php echo $isBillingUser ? 'stats-reference' : ''; ?>">
+            <?php if ($isBillingUser): ?>
+                <div class="stat stat-new"><span class="stat-icon">▤</span><div><strong><?php echo $stat1; ?></strong><small>New BSR</small><em>Recently submitted</em></div></div>
+                <div class="stat stat-review"><span class="stat-icon">◷</span><div><strong><?php echo $stat2; ?></strong><small>Under Review</small><em>In progress</em></div></div>
+                <div class="stat stat-correction"><span class="stat-icon">!</span><div><strong><?php echo $stat3; ?></strong><small>Needs Correction</small><em>For branch revision</em></div></div>
+                <div class="stat stat-forms"><span class="stat-icon">▧</span><div><strong><?php echo $stat4; ?></strong><small>Pending Form Requests</small><em>Awaiting branch submission</em></div></div>
+            <?php else: ?>
+                <div class="stat"><small>Submitted / Review</small><strong><?php echo $stat1; ?></strong></div>
+                <div class="stat"><small>Needs Correction</small><strong><?php echo $stat2; ?></strong></div>
+                <div class="stat"><small>Blank Form Available</small><strong><?php echo $stat3; ?></strong></div>
+                <div class="stat"><small>Completed BSR</small><strong><?php echo $stat4; ?></strong></div>
+            <?php endif; ?>
+        </div>
+    <?php else: ?>
+        <?php if ($success): ?><div class="message detail-flash"><?php echo bsrH($success); ?></div><?php endif; ?>
+        <?php if ($error): ?><div class="error detail-flash"><?php echo bsrH($error); ?></div><?php endif; ?>
+    <?php endif; ?>
 
     <?php if ($mode === "send" && $isBranchUser): ?>
         <section class="card">
@@ -844,40 +960,280 @@ if ($isBillingUser) {
                 <?php endforeach; ?>
             </section>
         <?php else: ?>
-            <div class="workspace">
+            <?php if ($isBillingUser && $mode === 'received'): ?>
+                <?php if (!$selectedTicket): ?>
+                    <section class="bsr-list-card" aria-label="Received BSR list">
+                        <div class="bsr-list-card-head">
+                            <h2>Received BSR</h2>
+                        </div>
+                        <form class="bsr-list-filters" method="GET">
+                            <input type="hidden" name="mode" value="received">
+                            <input name="search" value="<?php echo bsrH($search); ?>" placeholder="Search ticket or branch" aria-label="Search ticket or branch">
+                            <select name="branch" aria-label="Filter by Branch">
+                                <option value="">All Branches</option>
+                                <?php foreach($BRANCHES as $b): ?><option value="<?php echo $b; ?>" <?php echo $branchFilter===$b?'selected':''; ?>><?php echo $b; ?></option><?php endforeach; ?>
+                            </select>
+                            <select name="status" aria-label="Filter by status">
+                                <option value="">All Statuses</option>
+                                <option value="NEW" <?php echo $status==='NEW'?'selected':''; ?>>New</option>
+                                <option value="UNDER REVIEW" <?php echo $status==='UNDER REVIEW'?'selected':''; ?>>Under Review</option>
+                                <option value="NEED REVISION" <?php echo $status==='NEED REVISION'?'selected':''; ?>>Needs Correction</option>
+                            </select>
+                            <button class="btn btn-primary" type="submit">Apply</button>
+                        </form>
+
+                        <?php if (!$receivedPageRows): ?>
+                            <div class="bsr-list-empty"><strong>No BSR records found</strong>Try changing the search or filters.</div>
+                        <?php else: ?>
+                            <div class="bsr-table-wrap">
+                                <table class="bsr-data-table">
+                                    <thead><tr><th>Ticket ID</th><th>Branch</th><th>Date Coverage</th><th>Attachments</th><th>Status</th><th>Actions</th></tr></thead>
+                                    <tbody>
+                                    <?php foreach ($receivedPageRows as $r): ?>
+                                        <?php
+                                            $coverage = ($r['first_date'] && $r['last_date']) ? (bsrFormatDate($r['first_date']) . ($r['first_date']!==$r['last_date'] ? ' – '.bsrFormatDate($r['last_date']) : '')) : 'No dates';
+                                            $billingLabel = bsrBillingStatusLabel($r['status'], $r['ticket_type']);
+                                            $actionLabel = $billingLabel === 'New' ? 'Review' : ($billingLabel === 'Completed' ? 'View' : 'Open');
+                                            $detailQuery = ['mode'=>'received','ticket_id'=>intval($r['id']),'page'=>$receivedPage];
+                                            if ($search!=='') $detailQuery['search']=$search;
+                                            if ($branchFilter!=='') $detailQuery['branch']=$branchFilter;
+                                            if ($status!=='') $detailQuery['status']=$status;
+                                        ?>
+                                        <tr>
+                                            <td data-label="Ticket ID" class="ticket-cell"><strong><?php echo bsrH($r['ticket_no']); ?></strong><span><?php echo bsrH(bsrFormatDate($r['created_at'])); ?></span></td>
+                                            <td data-label="Branch" class="cell-strong"><?php echo bsrH($r['sender_branch']); ?></td>
+                                            <td data-label="Date Coverage" class="cell-muted"><?php echo bsrH($coverage); ?></td>
+                                            <td data-label="Attachments" class="cell-muted"><?php echo intval($r['attachment_count']); ?> <?php echo intval($r['attachment_count'])===1?'attachment':'attachments'; ?></td>
+                                            <td data-label="Status"><span class="pill <?php echo bsrStatusClass($r['status']); ?>"><?php echo bsrH($billingLabel); ?></span></td>
+                                            <td data-label="Actions"><a class="btn <?php echo $billingLabel==='New'?'btn-primary':'btn-outline'; ?> table-action" href="bsr_ticketing.php?<?php echo bsrH(http_build_query($detailQuery)); ?>"><?php echo bsrH($actionLabel); ?></a></td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                    </tbody>
+                                </table>
+                            </div>
+                        <?php endif; ?>
+
+                        <?php
+                            $fromEntry = $receivedTotalRows > 0 ? (($receivedPage - 1) * $receivedPageSize + 1) : 0;
+                            $toEntry = min($receivedTotalRows, $receivedPage * $receivedPageSize);
+                            $basePageQuery = ['mode'=>'received'];
+                            if ($search!=='') $basePageQuery['search']=$search;
+                            if ($branchFilter!=='') $basePageQuery['branch']=$branchFilter;
+                            if ($status!=='') $basePageQuery['status']=$status;
+                            $prevQuery=$basePageQuery;$prevQuery['page']=max(1,$receivedPage-1);
+                            $nextQuery=$basePageQuery;$nextQuery['page']=min($receivedTotalPages,$receivedPage+1);
+                        ?>
+                        <div class="bsr-pagination">
+                            <span>Showing <?php echo $fromEntry; ?>–<?php echo $toEntry; ?> of <?php echo $receivedTotalRows; ?> entries</span>
+                            <div class="pagination-buttons">
+                                <a class="page-btn <?php echo $receivedPage<=1?'disabled':''; ?>" href="bsr_ticketing.php?<?php echo bsrH(http_build_query($prevQuery)); ?>" aria-label="Previous page">‹</a>
+                                <span class="page-btn current"><?php echo $receivedPage; ?></span>
+                                <a class="page-btn <?php echo $receivedPage>=$receivedTotalPages?'disabled':''; ?>" href="bsr_ticketing.php?<?php echo bsrH(http_build_query($nextQuery)); ?>" aria-label="Next page">›</a>
+                            </div>
+                        </div>
+                    </section>
+                <?php else: ?>
+                    <?php
+                        $selectedStatus = strtoupper(trim((string)$selectedTicket['status']));
+                        $backQuery=['mode'=>'received','page'=>$receivedPage];
+                        if($search!=='')$backQuery['search']=$search;
+                        if($branchFilter!=='')$backQuery['branch']=$branchFilter;
+                        if($status!=='')$backQuery['status']=$status;
+                    ?>
+                    <div class="bsr-detail-page">
+                        <a class="bsr-back" href="bsr_ticketing.php?<?php echo bsrH(http_build_query($backQuery)); ?>">← Back to Received BSR</a>
+                        <div class="bsr-ticket-heading">
+                            <div>
+                                <h1><?php echo bsrH($selectedTicket['ticket_no']); ?></h1>
+                                <p class="route"><?php echo bsrH($selectedTicket['sender_branch']); ?> Branch → Billing</p>
+                                <p class="submitted-meta">Submitted on <?php echo bsrH(bsrFormatDateTime($selectedTicket['created_at'])); ?></p>
+                            </div>
+                            <span class="pill <?php echo bsrStatusClass($selectedTicket['status']); ?>"><?php echo bsrH(bsrBillingStatusLabel($selectedTicket['status'], $selectedTicket['ticket_type'])); ?></span>
+                        </div>
+
+                        <section class="reference-card">
+                            <h2 class="reference-card-title"><span class="section-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h8l4 4v14H7z"></path><path d="M15 3v5h5"></path><path d="M10 12h6M10 16h6"></path></svg></span>BSR Summary</h2>
+                            <div class="reference-summary">
+                                <div><label>Branch</label><strong><?php echo bsrH($selectedTicket['sender_branch']); ?></strong></div>
+                                <div><label>Date Coverage</label><strong><?php echo bsrH(bsrCoverage($selectedItems)); ?></strong></div>
+                                <div><label>BSR Dates</label><strong><?php echo count($selectedItems); ?></strong></div>
+                                <div><label>Submitted</label><strong><?php echo bsrH(bsrFormatDateTime($selectedTicket['created_at'])); ?></strong></div>
+                            </div>
+                        </section>
+
+                        <section class="reference-card">
+                            <h2 class="reference-card-title"><span class="section-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M8 3v4M16 3v4M3 10h18"></path></svg></span>BSR Dates</h2>
+                            <div class="reference-date-list">
+                                <?php if (!$selectedItems): ?><div class="reference-empty"><span class="reference-empty-icon">□</span><div><strong>No BSR dates recorded</strong><span>This ticket does not contain dated BSR entries.</span></div></div><?php endif; ?>
+                                <?php foreach($selectedItems as $it): ?>
+                                    <div class="reference-date-entry">
+                                        <strong><?php echo bsrH(bsrFormatDate($it['reference_date'])); ?></strong>
+                                        <?php if(trim((string)$it['details'])!==''): ?><p><?php echo nl2br(bsrH($it['details'])); ?></p><?php else: ?><p class="no-note">No additional note for this date.</p><?php endif; ?>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
+                        </section>
+
+                        <section class="reference-card">
+                            <h2 class="reference-card-title"><span class="section-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 12.5l5.7-5.7a4 4 0 015.6 5.7l-8.5 8.4a6 6 0 01-8.5-8.5l8.1-8.1"></path></svg></span>Attachments</h2>
+                            <div class="reference-files">
+                                <?php if(!$selectedAttachments): ?>
+                                    <div class="reference-empty"><span class="reference-empty-icon">▤</span><div><strong>No attachments submitted</strong><span>The Branch did not attach a file to this BSR.</span></div></div>
+                                <?php endif; ?>
+                                <?php foreach($selectedAttachments as $f): ?>
+                                    <?php $fileMeta = array_filter([bsrFileTypeLabel($f), bsrFileSizeLabel($f['attachment_size'] ?? 0), !empty($f['added_at']) ? bsrFormatDateTime($f['added_at']) : '']); ?>
+                                    <div class="reference-file">
+                                        <div class="reference-file-main"><span class="file-icon-mini">▤</span><div class="file-info"><span class="file-name"><?php echo bsrH($f['attachment_name']); ?></span><span class="file-meta"><?php echo bsrH(implode(' • ', $fileMeta)); ?></span></div></div>
+                                        <div class="file-actions"><a class="btn btn-soft" href="<?php echo bsrH($f['attachment_path']); ?>" target="_blank" rel="noopener">View</a><a class="btn btn-soft" href="<?php echo bsrH($f['attachment_path']); ?>" download>Download</a></div>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
+                        </section>
+
+                        <section class="reference-card review-reference-card">
+                            <h2 class="reference-card-title"><span class="section-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18H6z"></path><path d="M9 8h6M9 12h6M9 16h4"></path></svg></span>Review BSR</h2>
+                            <?php if (in_array($selectedStatus, ['PENDING','SUBMITTED'], true)): ?>
+                                <p class="review-intro">Start the review when you are ready to check this submission.</p>
+                                <form method="POST" class="bsr-review-form">
+                                    <?php echo csrf_field(); ?><input type="hidden" name="action" value="bsr_action"><input type="hidden" name="ticket_id" value="<?php echo intval($selectedTicket['id']); ?>"><input type="hidden" name="return_mode" value="received"><input type="hidden" name="task" value="">
+                                    <label for="review-note-<?php echo intval($selectedTicket['id']); ?>">Review Note <span style="font-weight:600;color:#98a2b3">(optional)</span></label>
+                                    <textarea id="review-note-<?php echo intval($selectedTicket['id']); ?>" name="note" placeholder="Add a note for the Branch."></textarea>
+                                    <div class="field-error" role="alert">Please enter what the Branch needs to correct.</div>
+                                    <div class="review-reference-actions"><button class="btn btn-primary js-review-action" type="button" data-task="REVIEW" data-title="Start review?" data-message="This BSR will move to Under Review.">Start Review</button></div>
+                                </form>
+                            <?php elseif (in_array($selectedStatus, ['UNDER REVIEW','APPROVED','RECEIVED'], true)): ?>
+                                <p class="review-intro">Review the submission, then request a correction or complete the BSR.</p>
+                                <form method="POST" class="bsr-review-form">
+                                    <?php echo csrf_field(); ?><input type="hidden" name="action" value="bsr_action"><input type="hidden" name="ticket_id" value="<?php echo intval($selectedTicket['id']); ?>"><input type="hidden" name="return_mode" value="received"><input type="hidden" name="task" value="">
+                                    <label for="review-note-<?php echo intval($selectedTicket['id']); ?>">Review Note</label>
+                                    <textarea id="review-note-<?php echo intval($selectedTicket['id']); ?>" name="note" placeholder="Add a note for the Branch."></textarea>
+                                    <div class="field-error" role="alert">Please enter what the Branch needs to correct.</div>
+                                    <div class="review-reference-actions"><button class="btn btn-warn js-review-action" type="button" data-task="CORRECTION" data-title="Request correction?" data-message="The Branch will be asked to correct and resubmit this BSR.">Request Correction</button><button class="btn btn-good js-review-action" type="button" data-task="COMPLETE" data-title="Mark BSR completed?" data-message="This BSR will be marked Completed.">Mark Completed</button></div>
+                                </form>
+                            <?php elseif ($selectedStatus === 'NEED REVISION'): ?>
+                                <div class="review-state-box correction"><strong>Waiting for Branch correction</strong><p>The Branch has been asked to correct and resubmit this BSR.</p></div>
+                                <?php if (!empty($selectedTicket['remarks'])): ?><div class="latest-review-note"><strong>Correction Note:</strong> <?php echo nl2br(bsrH($selectedTicket['remarks'])); ?></div><?php endif; ?>
+                            <?php elseif ($selectedStatus === 'COMPLETED'): ?>
+                                <div class="review-state-box completed"><strong>BSR completed</strong><p>This submission is closed and remains available in BSR History.</p></div>
+                                <?php if (!empty($selectedTicket['remarks'])): ?><div class="latest-review-note"><strong>Final Review Note:</strong> <?php echo nl2br(bsrH($selectedTicket['remarks'])); ?></div><?php endif; ?>
+                            <?php else: ?>
+                                <div class="review-state-box"><strong><?php echo bsrH(bsrBillingStatusLabel($selectedTicket['status'], $selectedTicket['ticket_type'])); ?></strong><p>No additional Billing action is available for this status.</p></div>
+                            <?php endif; ?>
+                        </section>
+                    </div>
+                <?php endif; ?>
+            <?php else: ?>
+                <div class="workspace">
                 <section class="panel queue">
-                    <div class="queue-head"><h2><?php echo $mode==='history' ? ($listType==='BSR'?'BSR History':'Blank Form History') : 'Received BSR'; ?></h2><p><?php echo $isBillingUser ? 'Select a Branch submission to review it.' : 'Your submitted BSR records.'; ?></p></div>
+                    <div class="queue-head">
+                        <h2><?php echo $mode==='history' ? ($listType==='BSR'?'BSR History':'Blank Form History') : 'Received BSR'; ?></h2>
+                        <p><?php echo $isBillingUser ? 'Select a BSR to review.' : 'Your submitted BSR records.'; ?></p>
+                    </div>
                     <form class="filter" method="GET">
                         <input type="hidden" name="mode" value="<?php echo bsrH($mode); ?>"><?php if($mode==='history'): ?><input type="hidden" name="type" value="<?php echo $listType==='BSR_FORM_REQUEST'?'FORM':'BSR'; ?>"><?php endif; ?>
-                        <input name="search" value="<?php echo bsrH($search); ?>" placeholder="Search ticket or branch">
-                        <?php if ($isBillingUser): ?><select name="branch"><option value="">All Branches</option><?php foreach($BRANCHES as $b): ?><option value="<?php echo $b; ?>" <?php echo $branchFilter===$b?'selected':''; ?>><?php echo $b; ?></option><?php endforeach; ?></select><?php else: ?><button class="btn btn-soft">Search</button><?php endif; ?>
+                        <input name="search" value="<?php echo bsrH($search); ?>" placeholder="Search ticket or branch" aria-label="Search ticket or branch">
+                        <?php if ($isBillingUser): ?>
+                            <select name="branch" aria-label="Filter by Branch"><option value="">All Branches</option><?php foreach($BRANCHES as $b): ?><option value="<?php echo $b; ?>" <?php echo $branchFilter===$b?'selected':''; ?>><?php echo $b; ?></option><?php endforeach; ?></select>
+                            <?php if ($listType==='BSR' && $mode!=='history'): ?>
+                                <select class="status-filter" name="status" aria-label="Filter by status">
+                                    <option value="">All Statuses</option>
+                                    <option value="NEW" <?php echo $status==='NEW'?'selected':''; ?>>New</option>
+                                    <option value="UNDER REVIEW" <?php echo $status==='UNDER REVIEW'?'selected':''; ?>>Under Review</option>
+                                    <option value="NEED REVISION" <?php echo $status==='NEED REVISION'?'selected':''; ?>>Needs Correction</option>
+                                </select>
+                                <button class="btn btn-soft" type="submit">Apply</button>
+                            <?php else: ?><button class="btn btn-soft" type="submit">Apply</button><?php endif; ?>
+                        <?php else: ?><button class="btn btn-soft" type="submit">Search</button><?php endif; ?>
                     </form>
-                    <div class="queue-list">
-                        <?php if (!$rows): ?><div class="empty">No BSR records found.</div><?php endif; ?>
+                    <div class="queue-list" aria-label="BSR request list">
+                        <?php if (!$rows): ?><div class="empty-state"><strong>No BSR records found</strong><span>Try changing the search or filter.</span></div><?php endif; ?>
                         <?php foreach ($rows as $r): ?>
-                            <?php $coverage = ($r['first_date'] && $r['last_date']) ? (bsrFormatDate($r['first_date']) . ($r['first_date']!==$r['last_date'] ? ' – '.bsrFormatDate($r['last_date']) : '')) : 'No dates'; ?>
-                            <a class="queue-item <?php echo intval($r['id'])===$selectedTicketId?'active':''; ?>" href="bsr_ticketing.php?mode=<?php echo bsrH($mode); ?><?php echo $mode==='history'?'&type='.($listType==='BSR_FORM_REQUEST'?'FORM':'BSR'):''; ?>&ticket_id=<?php echo intval($r['id']); ?>">
-                                <span><strong><?php echo bsrH($r['ticket_no']); ?></strong><small><?php echo bsrH($r['sender_branch']); ?> • <?php echo bsrH($coverage); ?><br><?php echo intval($r['attachment_count']); ?> attachment(s)</small></span>
-                                <span class="pill <?php echo bsrStatusClass($r['status']); ?>"><?php echo bsrH(bsrStatusLabel($r['status'], $r['ticket_type'])); ?></span>
+                            <?php
+                                $coverage = ($r['first_date'] && $r['last_date']) ? (bsrFormatDate($r['first_date']) . ($r['first_date']!==$r['last_date'] ? ' – '.bsrFormatDate($r['last_date']) : '')) : 'No dates';
+                                $rowQuery = ['mode'=>$mode,'ticket_id'=>intval($r['id'])];
+                                if ($mode==='history') $rowQuery['type'] = $listType==='BSR_FORM_REQUEST'?'FORM':'BSR';
+                                if ($search!=='') $rowQuery['search'] = $search;
+                                if ($branchFilter!=='') $rowQuery['branch'] = $branchFilter;
+                                if ($status!=='') $rowQuery['status'] = $status;
+                            ?>
+                            <a class="queue-item <?php echo intval($r['id'])===$selectedTicketId?'active':''; ?>" href="bsr_ticketing.php?<?php echo bsrH(http_build_query($rowQuery)); ?>" <?php echo intval($r['id'])===$selectedTicketId?'aria-current="true"':''; ?>>
+                                <span>
+                                    <strong><?php echo bsrH($r['ticket_no']); ?></strong>
+                                    <span class="queue-meta"><?php echo bsrH($r['sender_branch']); ?> • <?php echo bsrH($coverage); ?></span>
+                                    <span class="queue-attachments"><?php echo intval($r['attachment_count']); ?> <?php echo intval($r['attachment_count'])===1?'attachment':'attachments'; ?></span>
+                                </span>
+                                <span class="pill <?php echo bsrStatusClass($r['status']); ?>"><?php echo bsrH($isBillingUser ? bsrBillingStatusLabel($r['status'], $r['ticket_type']) : bsrStatusLabel($r['status'], $r['ticket_type'])); ?></span>
                             </a>
                         <?php endforeach; ?>
                     </div>
                 </section>
 
                 <section class="panel detail">
-                    <?php if (!$selectedTicket): ?><div class="empty">Select a BSR ticket to view the details.</div><?php else: ?>
-                        <div class="detail-top"><div><h2><?php echo bsrH($selectedTicket['ticket_no']); ?></h2><p><?php echo bsrH($selectedTicket['sender_branch']); ?> Branch → Billing</p></div><span class="pill <?php echo bsrStatusClass($selectedTicket['status']); ?>"><?php echo bsrH(bsrStatusLabel($selectedTicket['status'], $selectedTicket['ticket_type'])); ?></span></div>
-                        <div class="summary">
+                    <?php if (!$selectedTicket): ?><div class="empty-state"><strong>Select a BSR to review</strong><span>Choose a ticket from the request list.</span></div><?php else: ?>
+                        <?php $selectedStatus = strtoupper(trim((string)$selectedTicket['status'])); ?>
+                        <div class="detail-top">
+                            <div><h2><?php echo bsrH($selectedTicket['ticket_no']); ?></h2><p><?php echo bsrH($selectedTicket['sender_branch']); ?> Branch → Billing</p></div>
+                            <span class="pill <?php echo bsrStatusClass($selectedTicket['status']); ?>"><?php echo bsrH($isBillingUser ? bsrBillingStatusLabel($selectedTicket['status'], $selectedTicket['ticket_type']) : bsrStatusLabel($selectedTicket['status'], $selectedTicket['ticket_type'])); ?></span>
+                        </div>
+                        <div class="summary" aria-label="BSR summary">
                             <div class="summary-box"><label>Branch</label><b><?php echo bsrH($selectedTicket['sender_branch']); ?></b></div>
                             <div class="summary-box"><label>Date Coverage</label><b><?php echo bsrH(bsrCoverage($selectedItems)); ?></b></div>
                             <div class="summary-box"><label>BSR Dates</label><b><?php echo count($selectedItems); ?></b></div>
                             <div class="summary-box"><label>Submitted</label><b><?php echo bsrH(bsrFormatDateTime($selectedTicket['created_at'])); ?></b></div>
                         </div>
-                        <?php if (!empty($selectedTicket['remarks'])): ?><div class="note"><strong>Branch / Latest Note:</strong> <?php echo nl2br(bsrH($selectedTicket['remarks'])); ?></div><?php endif; ?>
-                        <div class="dates"><h3>BSR Dates</h3><div class="date-chips"><?php foreach($selectedItems as $it): ?><span class="date-chip"><?php echo bsrH(bsrFormatDate($it['reference_date'])); ?><?php if(trim((string)$it['details'])!==''): ?> • <?php echo bsrH($it['details']); ?><?php endif; ?></span><?php endforeach; ?></div></div>
-                        <div class="files"><h3>Attachments</h3><div class="file-list"><?php if(!$selectedAttachments): ?><div class="empty">No shared attachment found.</div><?php endif; ?><?php foreach($selectedAttachments as $f): ?><div class="file"><span><?php echo bsrH($f['attachment_name']); ?><?php if(!empty($f['added_at'])): ?> • <?php echo bsrH(bsrFormatDateTime($f['added_at'])); ?><?php endif; ?></span><a class="btn btn-soft" href="<?php echo bsrH($f['attachment_path']); ?>" target="_blank" rel="noopener">Open File</a></div><?php endforeach; ?></div></div>
-                        <?php if ($isBillingUser && $listType==='BSR' && !in_array(strtoupper($selectedTicket['status']), ['COMPLETED','CANCELLED'], true)): ?>
-                            <div class="actions"><h3>Update This BSR</h3><form method="POST" class="action-grid"><?php echo csrf_field(); ?><input type="hidden" name="action" value="bsr_action"><input type="hidden" name="ticket_id" value="<?php echo intval($selectedTicket['id']); ?>"><input type="hidden" name="return_mode" value="received"><textarea name="note" placeholder="Add a note for the Branch. Required for Needs Correction."></textarea><button class="btn btn-soft" name="task" value="REVIEW">Under Review</button><button class="btn btn-warn" name="task" value="CORRECTION">Needs Correction</button><button class="btn btn-good" name="task" value="COMPLETE">Mark Completed</button></form></div>
+                        <?php if (!empty($selectedTicket['remarks'])): ?><div class="note"><strong>Latest Note:</strong> <?php echo nl2br(bsrH($selectedTicket['remarks'])); ?></div><?php endif; ?>
+
+                        <div class="content-section dates">
+                            <h3>BSR Dates</h3>
+                            <div class="date-detail-list">
+                                <?php if (!$selectedItems): ?><div class="empty-state"><strong>No BSR dates recorded</strong><span>This ticket does not contain dated BSR entries.</span></div><?php endif; ?>
+                                <?php foreach($selectedItems as $it): ?>
+                                    <div class="date-detail">
+                                        <strong><?php echo bsrH(bsrFormatDate($it['reference_date'])); ?></strong>
+                                        <?php if(trim((string)$it['details'])!==''): ?><p><?php echo nl2br(bsrH($it['details'])); ?></p><?php else: ?><p class="no-note">No additional note for this date.</p><?php endif; ?>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+
+                        <div class="content-section files">
+                            <h3>Attachments</h3>
+                            <div class="file-list">
+                                <?php if(!$selectedAttachments): ?><div class="empty-state"><strong>No attachments submitted</strong><span>The Branch did not attach a file to this BSR.</span></div><?php endif; ?>
+                                <?php foreach($selectedAttachments as $f): ?>
+                                    <?php $fileMeta = array_filter([bsrFileTypeLabel($f), bsrFileSizeLabel($f['attachment_size'] ?? 0), !empty($f['added_at']) ? bsrFormatDateTime($f['added_at']) : '']); ?>
+                                    <div class="file">
+                                        <div class="file-info"><span class="file-name"><?php echo bsrH($f['attachment_name']); ?></span><span class="file-meta"><?php echo bsrH(implode(' • ', $fileMeta)); ?></span></div>
+                                        <div class="file-actions"><a class="btn btn-soft" href="<?php echo bsrH($f['attachment_path']); ?>" target="_blank" rel="noopener">View</a><a class="btn btn-soft" href="<?php echo bsrH($f['attachment_path']); ?>" download>Download</a></div>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+
+                        <?php if ($isBillingUser && $listType==='BSR' && in_array($selectedStatus, ['PENDING','SUBMITTED'], true)): ?>
+                            <div class="actions sticky-review">
+                                <h3>Review BSR</h3><p class="actions-sub">Start the review when you are ready to check this submission.</p>
+                                <form method="POST" class="review-form bsr-review-form"><?php echo csrf_field(); ?><input type="hidden" name="action" value="bsr_action"><input type="hidden" name="ticket_id" value="<?php echo intval($selectedTicket['id']); ?>"><input type="hidden" name="return_mode" value="received"><input type="hidden" name="task" value="">
+                                    <label for="review-note-<?php echo intval($selectedTicket['id']); ?>">Review Note <span style="font-weight:600;color:#98a2b3">(optional)</span></label>
+                                    <textarea id="review-note-<?php echo intval($selectedTicket['id']); ?>" name="note" placeholder="Add a note for the Branch."></textarea>
+                                    <div class="field-error" role="alert">Please enter what the Branch needs to correct.</div>
+                                    <div class="review-actions"><button class="btn btn-primary js-review-action" type="button" data-task="REVIEW" data-title="Start review?" data-message="This BSR will move to Under Review.">Start Review</button></div>
+                                </form>
+                            </div>
+                        <?php elseif ($isBillingUser && $listType==='BSR' && in_array($selectedStatus, ['UNDER REVIEW','APPROVED','RECEIVED'], true)): ?>
+                            <div class="actions sticky-review">
+                                <h3>Review BSR</h3><p class="actions-sub">Add a note if the Branch needs an update or correction.</p>
+                                <form method="POST" class="review-form bsr-review-form"><?php echo csrf_field(); ?><input type="hidden" name="action" value="bsr_action"><input type="hidden" name="ticket_id" value="<?php echo intval($selectedTicket['id']); ?>"><input type="hidden" name="return_mode" value="received"><input type="hidden" name="task" value="">
+                                    <label for="review-note-<?php echo intval($selectedTicket['id']); ?>">Review Note</label>
+                                    <textarea id="review-note-<?php echo intval($selectedTicket['id']); ?>" name="note" placeholder="Add a note for the Branch."></textarea>
+                                    <div class="field-error" role="alert">Please enter what the Branch needs to correct.</div>
+                                    <div class="review-actions"><button class="btn btn-warn js-review-action" type="button" data-task="CORRECTION" data-title="Request correction?" data-message="The Branch will be asked to correct and resubmit this BSR.">Request Correction</button><button class="btn btn-good js-review-action" type="button" data-task="COMPLETE" data-title="Mark BSR completed?" data-message="This BSR will be marked Completed.">Mark Completed</button></div>
+                                </form>
+                            </div>
+                        <?php elseif ($isBillingUser && $listType==='BSR' && $selectedStatus === 'NEED REVISION'): ?>
+                            <div class="waiting-state"><strong>Waiting for Branch correction</strong><p>The Branch has been asked to correct this BSR. Billing actions will be available again after resubmission.</p></div>
+                        <?php elseif ($isBillingUser && $listType==='BSR' && $selectedStatus === 'COMPLETED'): ?>
+                            <div class="completed-state"><strong>BSR completed</strong><p>This submission is closed. The record remains available in BSR History.</p></div>
                         <?php endif; ?>
                         <?php if ($isBranchUser && $listType==='BSR' && strtoupper($selectedTicket['status']) === 'NEED REVISION'): ?>
                             <div class="actions">
@@ -893,10 +1249,58 @@ if ($isBillingUser) {
                     <?php endif; ?>
                 </section>
             </div>
+            <?php endif; ?>
         <?php endif; ?>
     <?php endif; ?>
 </div>
+<div class="confirm-backdrop" id="bsr-confirm-backdrop" role="dialog" aria-modal="true" aria-labelledby="bsr-confirm-title" aria-describedby="bsr-confirm-message">
+    <div class="confirm-modal">
+        <h3 id="bsr-confirm-title">Confirm action</h3>
+        <p id="bsr-confirm-message">Continue with this BSR update?</p>
+        <div class="modal-actions"><button type="button" class="btn btn-soft" id="bsr-confirm-cancel">Cancel</button><button type="button" class="btn btn-primary" id="bsr-confirm-ok">Confirm</button></div>
+    </div>
+</div>
 <script>
+
+(function(){
+    var backdrop=document.getElementById('bsr-confirm-backdrop');
+    if(!backdrop) return;
+    var title=document.getElementById('bsr-confirm-title');
+    var message=document.getElementById('bsr-confirm-message');
+    var cancel=document.getElementById('bsr-confirm-cancel');
+    var ok=document.getElementById('bsr-confirm-ok');
+    var pendingForm=null;
+    var previousFocus=null;
+
+    function closeModal(){backdrop.classList.remove('open');pendingForm=null;if(previousFocus)previousFocus.focus();}
+    document.addEventListener('click',function(e){
+        var btn=e.target.closest('.js-review-action');
+        if(!btn) return;
+        var form=btn.closest('.bsr-review-form');
+        if(!form) return;
+        var note=form.querySelector('textarea[name="note"]');
+        var error=form.querySelector('.field-error');
+        var task=btn.getAttribute('data-task')||'';
+        if(error) error.classList.remove('show');
+        if(task==='CORRECTION' && (!note || !note.value.trim())){
+            if(error) error.classList.add('show');
+            if(note){note.focus();note.setAttribute('aria-invalid','true');}
+            return;
+        }
+        if(note) note.removeAttribute('aria-invalid');
+        form.querySelector('input[name="task"]').value=task;
+        pendingForm=form;previousFocus=btn;
+        title.textContent=btn.getAttribute('data-title')||'Confirm action';
+        message.textContent=btn.getAttribute('data-message')||'Continue with this BSR update?';
+        backdrop.classList.add('open');
+        ok.focus();
+    });
+    cancel.addEventListener('click',closeModal);
+    backdrop.addEventListener('click',function(e){if(e.target===backdrop)closeModal();});
+    document.addEventListener('keydown',function(e){if(e.key==='Escape'&&backdrop.classList.contains('open'))closeModal();});
+    ok.addEventListener('click',function(){if(!pendingForm)return;var form=pendingForm;backdrop.classList.remove('open');pendingForm=null;form.submit();});
+})();
+
 (function(){
     var rows=document.getElementById('bsr-date-rows');
     if(!rows) return;

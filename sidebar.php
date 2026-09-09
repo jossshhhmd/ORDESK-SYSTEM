@@ -1,4 +1,5 @@
 <?php
+/* PATCH 368: Branch BSR navigation is grouped inside Billing Ticketing for a cleaner sidebar. */
 /* PATCH 364: Dedicated BSR Ticketing navigation, badges, and separation from generic Billing requests. */
 /* PATCH 362: MIS Support gains audited User Workspace Control and dynamic Support Access banner. */
 /* PATCH 361: System Admin + MIS share the System Support staff navigation and queue badges. */
@@ -321,6 +322,15 @@ if (isset($conn)) {
             $sb_stock_request_pending_count = sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM stock_requests WHERE request_type='STOCK_REPLENISHMENT' AND status IN ('MANAGER_APPROVED','MANAGER_PARTIALLY_APPROVED','READY_FOR_RELEASE')");
         } elseif ($sb_is_branch && $sb_branch !== '') {
             $sb_stock_request_pending_count = sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM stock_requests WHERE branch=? AND status='MANAGER_DECLINED' AND updated_at>=DATE_SUB(NOW(),INTERVAL 7 DAY)", "s", $sb_branch);
+        }
+    }
+
+    /* PATCH V2 369: only Stock Control/Admin actionable Barcode Requests add to the Stock Requests badge. */
+    if (sb_table_exists($conn, "barcode_requests")) {
+        if ($sb_is_admin) {
+            $sb_stock_request_pending_count += sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM barcode_requests WHERE status IN ('NEW','PREPARING','READY')");
+        } elseif ($sb_is_sm) {
+            $sb_stock_request_pending_count += sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM barcode_requests WHERE status IN ('NEW','PREPARING','READY')");
         }
     }
 
@@ -815,6 +825,9 @@ $sb_pouch_badge = sb_badge($sb_pouch_pending_count);
 $sb_display_badge = sb_badge($sb_display_pending_count);
 $sb_billing_badge = sb_badge($sb_billing_pending_count);
 $sb_bsr_badge = sb_badge($sb_bsr_pending_count);
+/* PATCH V2 369: Barcode Requests live inside Stock Requests for Branch and Stock Control. */
+/* PATCH 368: Branch Billing Ticketing parent reflects both general Billing and BSR attention counts. */
+$sb_branch_billing_group_badge = sb_badge(intval($sb_billing_pending_count) + intval($sb_bsr_pending_count));
 $sb_card_badge = sb_badge($sb_card_pending_count);
 $sb_hr_badge = sb_badge($sb_hr_pending_count);
 $sb_audit_badge = sb_badge($sb_audit_pending_count);
@@ -1281,6 +1294,27 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         gap: 6px !important;
     }
 
+    .sidebar .side-submenu .side-submenu-group {
+        padding: 7px 12px 2px !important;
+        color: rgba(255,255,255,.62) !important;
+        font-size: 10px !important;
+        line-height: 1.2 !important;
+        font-weight: 850 !important;
+        letter-spacing: .07em !important;
+        text-transform: uppercase !important;
+        user-select: none !important;
+    }
+
+    .sidebar .side-submenu .side-submenu-group + a {
+        margin-top: 0 !important;
+    }
+
+    .sidebar .side-submenu .side-submenu-group-bsr {
+        margin-top: 4px !important;
+        padding-top: 10px !important;
+        border-top: 1px solid rgba(255,255,255,.12) !important;
+    }
+
     .sidebar .side-submenu a {
         margin: 0 !important;
         padding: 10px 12px !important;
@@ -1650,6 +1684,12 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     .sidebar.ordesk-admin-sidebar .side-submenu {
         padding: 2px 0 5px 31px !important;
         gap: 3px !important;
+    }
+    .sidebar.ordesk-admin-sidebar .side-submenu .side-submenu-group {
+        color: #94a3b8 !important;
+    }
+    .sidebar.ordesk-admin-sidebar .side-submenu .side-submenu-group-bsr {
+        border-top-color: #e7edf5 !important;
     }
     .sidebar.ordesk-admin-sidebar .side-submenu a {
         color: #64748b !important;
@@ -2042,6 +2082,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             <div class="side-submenu">
                 <a href="stock_requests.php?mode=new" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "new") === "new")) ? "active" : ""; ?>">New Request</a>
                 <a href="stock_requests.php?mode=my" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "") === "my")) ? "active" : ""; ?>">My Requests</a>
+                <a href="stock_requests.php?mode=barcode" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "") === "barcode")) ? "active" : ""; ?>">Barcode Requests</a>
             </div>
         </details>
 
@@ -2056,26 +2097,21 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             </div>
         </details>
 
-        <details class="side-dropdown" <?php echo sb_is_page("billing_ticketing.php") ? "open" : ""; ?>>
+        <?php /* PATCH 368: Branch keeps one Billing Ticketing parent; BSR is a clearly separated subsection inside it. */ ?>
+        <details class="side-dropdown" <?php echo (sb_is_page("billing_ticketing.php") || sb_is_page("bsr_ticketing.php")) ? "open" : ""; ?>>
             <summary>
                 <span class="nav-left"><?php echo sb_icon("billing"); ?><span class="nav-text">Billing Ticketing</span></span>
-                <?php echo $sb_billing_badge; ?><span class="chev">&#8964;</span>
+                <?php echo $sb_branch_billing_group_badge; ?><span class="chev">&#8964;</span>
             </summary>
             <div class="side-submenu">
+                <div class="side-submenu-group">Billing Requests</div>
                 <a href="billing_ticketing.php?mode=submit" class="<?php echo (sb_is_page("billing_ticketing.php") && ($_GET["mode"] ?? "") === "submit") ? "active" : ""; ?>">Submit Ticket</a>
                 <a href="billing_ticketing.php?mode=my_requests" class="<?php echo (sb_is_page("billing_ticketing.php") && ($_GET["mode"] ?? "") === "my_requests") ? "active" : ""; ?>">My Requests</a>
                 <a href="billing_ticketing.php?mode=incoming" class="<?php echo (sb_is_page("billing_ticketing.php") && ($_GET["mode"] ?? "") === "incoming") ? "active" : ""; ?>">Incoming Dispatches</a>
                 <a href="billing_ticketing.php?mode=history" class="<?php echo (sb_is_page("billing_ticketing.php") && ($_GET["mode"] ?? "") === "history") ? "active" : ""; ?>">Billing History</a>
-            </div>
-        </details>
 
-        <details class="side-dropdown" <?php echo sb_is_page("bsr_ticketing.php") ? "open" : ""; ?>>
-            <summary>
-                <span class="nav-left"><?php echo sb_icon("billing"); ?><span class="nav-text">BSR Ticketing</span></span>
-                <?php echo $sb_bsr_badge; ?><span class="chev">&#8964;</span>
-            </summary>
-            <div class="side-submenu">
-                <a href="bsr_ticketing.php?mode=send" class="<?php echo (sb_is_page("bsr_ticketing.php") && (($_GET["mode"] ?? "send") === "send")) ? "active" : ""; ?>">Send BSR</a>
+                <div class="side-submenu-group side-submenu-group-bsr">BSR</div>
+                <a href="bsr_ticketing.php?mode=send" class="<?php echo (sb_is_page("bsr_ticketing.php") && (($_GET["mode"] ?? "send") === "send")) ? "active" : ""; ?>">Send BSR<?php echo $sb_bsr_badge; ?></a>
                 <a href="bsr_ticketing.php?mode=request_form" class="<?php echo (sb_is_page("bsr_ticketing.php") && (($_GET["mode"] ?? "") === "request_form")) ? "active" : ""; ?>">Request Blank Form</a>
                 <a href="bsr_ticketing.php?mode=my_form_requests" class="<?php echo (sb_is_page("bsr_ticketing.php") && (($_GET["mode"] ?? "") === "my_form_requests")) ? "active" : ""; ?>">My Form Requests</a>
                 <a href="bsr_ticketing.php?mode=history" class="<?php echo (sb_is_page("bsr_ticketing.php") && (($_GET["mode"] ?? "") === "history")) ? "active" : ""; ?>">BSR History</a>
@@ -2167,6 +2203,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             <summary><span class="nav-left"><?php echo sb_icon("requests"); ?><span class="nav-text">Stock Requests</span></span><?php echo $sb_stock_request_badge; ?><span class="chev">&#8964;</span></summary>
             <div class="side-submenu">
                 <a href="stock_requests.php?mode=branch" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "branch") === "branch")) ? "active" : ""; ?>">Branch Requests</a>
+                <a href="stock_requests.php?mode=barcode" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "") === "barcode")) ? "active" : ""; ?>">Barcode Requests</a>
                 <a href="stock_requests.php?mode=replenishment" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "") === "replenishment")) ? "active" : ""; ?>">My Replenishment</a>
                 <a href="stock_requests.php?mode=receive" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "") === "receive")) ? "active" : ""; ?>">For Receive</a>
                 <a href="stock_requests.php?mode=inventory" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "") === "inventory")) ? "active" : ""; ?>">Inventory</a>

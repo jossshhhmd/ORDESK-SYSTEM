@@ -1,4 +1,5 @@
 <?php
+/* PATCH V2 369: Barcode Requests inside Stock Requests with non-inventory Pouch Delivery integration. */
 /* PATCH 360: Stock Control Inventory UI/UX aligned with the Admin Office inventory workspace. */
 /* PATCH 357: Custom module View/Manage guard. */
 /* PATCH 354: Restore Stock Requests page controller/UI. The root route had been replaced by a helper-only file. */
@@ -9,6 +10,7 @@ require_once __DIR__.'/config/database.php';
 require_once __DIR__.'/helpers/access.php';
 require_once __DIR__.'/helpers/security.php';
 require_once __DIR__.'/helpers/stock_requests.php';
+require_once __DIR__.'/helpers/barcode_requests.php';
 
 ordesk_require_login();
 ordesk_require_module_access('STOCK_REQUESTS', 'You are not allowed to access Stock Requests.');
@@ -17,6 +19,7 @@ require_csrf_for_post();
 
 try {
     stockreq_ensure_schema($conn);
+    barcode_ensure_schema($conn);
 } catch (Throwable $e) {
     http_response_code(500);
     exit(function_exists('ordesk_is_production') && ordesk_is_production()
@@ -182,6 +185,38 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             srp_flash('success',$created['request_no'].' submitted for Manager approval.');
             srp_redirect('replenishment',(int)$created['id']);
         }
+        if ($action === 'barcode_create') {
+            if (!$isBranch && !$isAdmin) throw new Exception('Only Branch users can create Barcode Requests.');
+            $created = barcode_create($conn,$currentBranch,$_POST['barcode_for_type'] ?? '',$_POST['barcode_for_ref'] ?? '',$_POST['barcode_for_label'] ?? '',$_POST['requested_qty'] ?? '',$_POST['date_needed'] ?? '',$_POST['branch_note'] ?? '');
+            srp_flash('success',$created['request_no'].' submitted to Stock Control.');
+            header('Location: stock_requests.php?mode=barcode&barcode_id='.(int)$created['id']);exit;
+        }
+        if (strpos($action,'barcode_') === 0) {
+            $barcodeId=(int)($_POST['barcode_id'] ?? 0);
+            if($barcodeId<=0) throw new Exception('Barcode Request ID is missing.');
+            $barcode=barcode_get($conn,$barcodeId);
+            if(!$barcode) throw new Exception('Barcode Request not found.');
+            $sameBranch=strtoupper((string)($barcode['branch']??''))===strtoupper($currentBranch);
+            if($action==='barcode_start'){
+                if(!$isStock&&!$isAdmin)throw new Exception('Only Stock Control can start preparing Barcode Requests.');
+                barcode_start_preparing($conn,$barcodeId,$_POST['stock_note']??'');
+                srp_flash('success',$barcode['request_no'].' is now being prepared.');
+            } elseif($action==='barcode_mark_ready'){
+                if(!$isStock&&!$isAdmin)throw new Exception('Only Stock Control can mark Barcode Requests ready.');
+                barcode_mark_ready($conn,$barcodeId,$_POST['prepared_qty']??'',$_POST['stock_note']??'');
+                srp_flash('success',$barcode['request_no'].' is ready to add to a Draft Pouch.');
+            } elseif($action==='barcode_add_to_pouch'){
+                if(!$isStock&&!$isAdmin)throw new Exception('Only Stock Control can add Barcode Requests to a Draft Pouch.');
+                mysqli_begin_transaction($conn);
+                try{$pouch=barcode_prepare_draft_pouch($conn,$barcodeId);mysqli_commit($conn);}catch(Throwable $e){mysqli_rollback($conn);throw $e;}
+                srp_flash('success',$barcode['request_no'].' added to Draft Pouch '.$pouch['pouch_code'].'.');
+            } elseif($action==='barcode_cancel'){
+                if((!$isBranch||!$sameBranch)&&!$isAdmin)throw new Exception('You cannot cancel this Barcode Request.');
+                barcode_cancel($conn,$barcodeId,$currentBranch,$isAdmin);
+                srp_flash('success',$barcode['request_no'].' cancelled.');
+            } else throw new Exception('Unsupported Barcode Request action.');
+            header('Location: stock_requests.php?mode=barcode&barcode_id='.$barcodeId);exit;
+        }
         if ($requestId <= 0 && !in_array($action,['inventory_manual_add','inventory_opening','inventory_admin_adjust'],true)) throw new Exception('Request ID is missing.');
         $r = $requestId>0 ? stockreq_get($conn,$requestId) : null;
         if ($r && !srp_request_visible($r,$isAdmin,$isBranch,$isStock,$isManager,$isAdminOffice,$currentBranch,$currentUserId)) throw new Exception('You are not allowed to open this Stock Request.');
@@ -305,11 +340,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 $mode = strtolower(trim((string)($_GET['mode'] ?? '')));
 if ($mode==='') $mode = $isBranch ? 'new' : ($isStock ? 'branch' : ($isManager ? 'manager' : ($isAdminOffice ? 'admin' : 'history')));
 $allowed=[];
-if ($isBranch) $allowed=array_merge($allowed,['new','my']);
-if ($isStock) $allowed=array_merge($allowed,['branch','replenishment','receive','inventory','history']);
+if ($isBranch) $allowed=array_merge($allowed,['new','my','barcode']);
+if ($isStock) $allowed=array_merge($allowed,['branch','barcode','replenishment','receive','inventory','history']);
 if ($isManager) $allowed=array_merge($allowed,['manager','history']);
 if ($isAdminOffice) $allowed=array_merge($allowed,['admin','history']);
-if ($isAdmin) $allowed=['new','my','branch','replenishment','receive','inventory','manager','admin','history'];
+if ($isAdmin) $allowed=['new','my','branch','barcode','replenishment','receive','inventory','manager','admin','history'];
 $allowed=array_values(array_unique($allowed));
 if (!in_array($mode,$allowed,true)) $mode=$allowed[0]??'history';
 
@@ -319,6 +354,22 @@ if ($selected && !srp_request_visible($selected,$isAdmin,$isBranch,$isStock,$isM
 $selectedItems=$selected?stockreq_items($conn,$selectedId):[];
 $selectedLogs=$selected?stockreq_logs($conn,$selectedId):[];
 $flash=srp_take_flash();
+
+// PATCH V2 369: Barcode Request workspace uses its own non-inventory records inside Stock Requests.
+$barcodeId=(int)($_GET['barcode_id']??0);
+$selectedBarcode=$barcodeId>0?barcode_get($conn,$barcodeId):null;
+if($selectedBarcode){
+    $visible=$isAdmin||$isStock||($isBranch&&strtoupper((string)$selectedBarcode['branch'])===strtoupper($currentBranch));
+    if(!$visible)$selectedBarcode=null;
+}
+$barcodeLogs=$selectedBarcode?barcode_logs($conn,$barcodeId):[];
+$barcodeRows=[];
+if($mode==='barcode'){
+    if($isBranch&&!$isAdmin){$stmt=mysqli_prepare($conn,"SELECT * FROM barcode_requests WHERE branch=? ORDER BY updated_at DESC,id DESC LIMIT 250");mysqli_stmt_bind_param($stmt,'s',$currentBranch);mysqli_stmt_execute($stmt);$res=mysqli_stmt_get_result($stmt);while($res&&($row=mysqli_fetch_assoc($res)))$barcodeRows[]=$row;mysqli_stmt_close($stmt);}
+    elseif($isStock||$isAdmin){$res=mysqli_query($conn,"SELECT * FROM barcode_requests ORDER BY FIELD(status,'NEW','PREPARING','READY','IN_POUCH','IN_TRANSIT','RECEIVED','CANCELLED'),updated_at DESC,id DESC LIMIT 250");while($res&&($row=mysqli_fetch_assoc($res)))$barcodeRows[]=$row;}
+}
+$barcodeCounts=['NEW'=>0,'PREPARING'=>0,'READY'=>0,'IN_POUCH'=>0,'IN_TRANSIT'=>0,'RECEIVED'=>0];
+foreach($barcodeRows as $br){$st=strtoupper((string)$br['status']);if(isset($barcodeCounts[$st]))$barcodeCounts[$st]++;}
 
 // Lists by mode.
 $where='1=0';
@@ -344,7 +395,7 @@ if ($mode==='my') {
     else $where='1=0';
 }
 $rows=[];
-if ($mode!=='new' && $mode!=='inventory') {
+if ($mode!=='new' && $mode!=='inventory' && $mode!=='barcode') {
     $res=mysqli_query($conn,"SELECT * FROM stock_requests WHERE {$where} ORDER BY updated_at DESC,id DESC LIMIT 250");
     while($res&&($row=mysqli_fetch_assoc($res)))$rows[]=$row;
 }
@@ -361,7 +412,7 @@ $replenishCatalog=stockreq_material_catalog()+stockreq_solution_catalog()+stockr
 $newKind=strtolower(trim((string)($_GET['kind']??'material')));if(!in_array($newKind,['material','solution'],true))$newKind='material';if($newKind==='solution'&&!stockreq_allowed_solution_branch($currentBranch))$newKind='material';
 
 $modeTitle=[
-    'new'=>'New Stock Request','my'=>'My Stock Requests','branch'=>'Branch Requests','replenishment'=>'My Replenishment','receive'=>'For Receive','inventory'=>'Stock Control Inventory','manager'=>'Manager Approval','admin'=>'Admin Office Release','history'=>'Stock Request History'
+    'new'=>'New Stock Request','my'=>'My Stock Requests','branch'=>'Branch Requests','barcode'=>'Barcode Requests','replenishment'=>'My Replenishment','receive'=>'For Receive','inventory'=>'Stock Control Inventory','manager'=>'Manager Approval','admin'=>'Admin Office Release','history'=>'Stock Request History'
 ][$mode]??'Stock Requests';
 ?>
 <!DOCTYPE html>
@@ -376,6 +427,12 @@ $modeTitle=[
 /* PATCH 360: compact Stock Control inventory workspace */
 .inventory-workspace{padding:0;overflow:hidden}.inventory-workspace-head{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;padding:21px 21px 16px;border-bottom:1px solid #e7edf6}.inventory-workspace-head h2{margin:0}.inventory-workspace-actions{display:flex;gap:8px;flex-wrap:wrap}.inventory-toolbar{display:grid;grid-template-columns:minmax(260px,1.6fr) minmax(180px,.6fr) auto;gap:10px;align-items:end;padding:16px 21px 8px}.inventory-toolbar .field label{margin-bottom:6px}.inventory-summary-chips{display:flex;gap:8px;flex-wrap:wrap;padding:6px 21px 14px}.inventory-summary-chip{display:inline-flex;align-items:center;gap:7px;padding:7px 10px;border:1px solid #dfe7f4;border-radius:999px;background:#f7faff;color:#60718c;font-size:10px;font-weight:850}.inventory-summary-chip b{color:#17478f;font-size:12px}.inventory-result-line{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 21px 10px;color:#7a879b;font-size:11px;font-weight:700}.stock-inventory-table{padding:0 21px 21px}.stock-inventory-table .table-wrap{margin-top:0;border:1px solid #e1e8f3;border-radius:14px;overflow:auto}.stock-inventory-table .table{min-width:920px}.stock-inventory-table .table th{position:sticky;top:0;z-index:1;background:#f2f6fc}.inventory-item-cell b{display:block;color:#17478f;font-size:13px}.inventory-item-cell span{display:block;margin-top:3px;color:#8491a5;font-size:10px;font-weight:750}.qty-main{font-size:13px;font-weight:900;color:#294f84}.stock-status{display:inline-flex;align-items:center;padding:6px 9px;border-radius:999px;font-size:9px;font-weight:900;white-space:nowrap}.stock-status.available{background:#ddf6e7;color:#14743f}.stock-status.reserved{background:#fff1d2;color:#8c6209}.stock-status.out{background:#ffe2e2;color:#a72c2c}.inventory-row-hidden{display:none}.inventory-empty-filter{padding:22px;text-align:center;color:#7c899c;font-size:12px;font-weight:750;display:none}.inventory-empty-filter.show{display:block}.inventory-drawer-backdrop{position:fixed;inset:0;background:rgba(16,35,65,.32);z-index:1200;opacity:0;pointer-events:none;transition:.2s}.inventory-drawer-backdrop.open{opacity:1;pointer-events:auto}.inventory-drawer{position:fixed;top:0;right:0;width:min(480px,96vw);height:100vh;background:#fff;z-index:1201;box-shadow:-18px 0 45px rgba(19,45,84,.18);transform:translateX(105%);transition:.24s ease;display:flex;flex-direction:column}.inventory-drawer.open{transform:translateX(0)}.inventory-drawer-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:20px 22px;border-bottom:1px solid #e4eaf3}.inventory-drawer-head h2{margin:0;color:#17478f;font-size:21px}.inventory-drawer-head p{margin:4px 0 0;color:#7b889b;font-size:11px;font-weight:650}.inventory-drawer-close{width:36px;height:36px;border:0;border-radius:10px;background:#eef3fb;color:#34537e;font-size:22px;cursor:pointer}.inventory-drawer-body{padding:18px 22px 28px;overflow:auto}.inventory-drawer-tabs{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:16px}.inventory-drawer-tab{border:0;border-radius:9px;padding:9px 11px;background:#eef3fb;color:#31527d;font-size:11px;font-weight:850;cursor:pointer}.inventory-drawer-tab.active{background:#245ec5;color:#fff}.inventory-drawer-view[hidden]{display:none!important}.inventory-selected-card{padding:12px 13px;border:1px solid #dfe7f4;border-radius:12px;background:#f8fbff;margin-bottom:13px}.inventory-selected-card b{display:block;color:#17478f}.inventory-selected-card span{font-size:10px;color:#7e8ba0;font-weight:700}.inventory-help{padding:10px 12px;border-radius:11px;background:#f2f7ff;border:1px solid #dce9fa;color:#5d7190;font-size:11px;line-height:1.45;font-weight:650;margin-bottom:13px}.inventory-drawer .actions{margin-top:16px}.inventory-movements{background:#fff;border:1px solid #dfe7f4;border-radius:18px;margin-bottom:18px;box-shadow:0 8px 24px rgba(20,54,105,.05);overflow:hidden}.inventory-movements summary{list-style:none;cursor:pointer;padding:18px 21px;font-weight:900;color:#17478f;display:flex;justify-content:space-between;align-items:center}.inventory-movements summary::-webkit-details-marker{display:none}.inventory-movements summary span{color:#7c899b;font-size:11px;font-weight:700}.inventory-movements .movement-body{padding:0 21px 21px;border-top:1px solid #edf1f7}.inventory-movements .table-wrap{margin-top:14px}.opening-done-note{display:none;padding:10px 12px;border-radius:10px;background:#fff5dc;border:1px solid #efd69b;color:#7f6019;font-size:11px;font-weight:750;margin-bottom:12px}.opening-done-note.show{display:block}
 
+
+/* PATCH V2 369: Barcode Request workspace */
+.barcode-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}.barcode-head h2{margin:0}.barcode-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 18px}.barcode-kpi{background:#fff;border:1px solid #dfe7f4;border-radius:16px;padding:15px 16px;display:flex;align-items:center;gap:12px}.barcode-kpi-icon{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:#eef5ff;color:#1767d4;font-weight:950}.barcode-kpi b{display:block;color:#17478f;font-size:22px;line-height:1}.barcode-kpi span{display:block;margin-top:5px;color:#6e7d92;font-size:11px;font-weight:800}.barcode-toolbar{display:grid;grid-template-columns:minmax(220px,1.3fr) minmax(150px,.55fr) auto;gap:10px;align-items:end;margin-top:16px}.barcode-table .table{min-width:860px}.barcode-table tr.barcode-row-hidden{display:none}.barcode-detail-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;border:1px solid #e1e8f3;border-radius:13px;overflow:hidden;margin-top:14px}.barcode-detail-cell{padding:13px 14px;background:#fbfdff;border-right:1px solid #e5ebf4}.barcode-detail-cell:last-child{border-right:0}.barcode-detail-cell span{display:block;font-size:9px;text-transform:uppercase;color:#7c899c;font-weight:900;letter-spacing:.04em}.barcode-detail-cell b{display:block;margin-top:5px;color:#204b84;font-size:13px}.barcode-purpose{margin-top:14px;padding:14px;border:1px solid #e1e8f3;border-radius:13px;background:#fbfdff}.barcode-process{margin-top:16px;padding:16px;border:1px solid #d9e5f5;border-radius:14px;background:#f7faff}.barcode-pouch-note{padding:12px 13px;margin-top:12px;border-radius:12px;background:#eef7ff;border:1px solid #d5e8fb;color:#2b5c92;font-size:12px;font-weight:750}.barcode-noninventory{display:inline-flex;align-items:center;gap:6px;padding:6px 9px;border-radius:999px;background:#eef3f9;color:#58708f;font-size:10px;font-weight:900}.barcode-log-list{display:grid;gap:8px;margin-top:12px}.barcode-log{border-left:3px solid #bfd3ee;padding:5px 0 5px 11px}.barcode-log b{display:block;color:#244c86;font-size:12px}.barcode-log small{color:#7e8b9f}.barcode-empty{padding:24px;text-align:center;border:1px dashed #ccd8e8;border-radius:14px;color:#78869b;font-weight:750}.barcode-create-card{border-color:#cfe0f5}.barcode-create-title{display:flex;align-items:center;justify-content:space-between;gap:12px}.barcode-create-title small{color:#738199;font-weight:700}
+@media(max-width:1050px){.barcode-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.barcode-detail-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.barcode-detail-cell:nth-child(2){border-right:0}.barcode-detail-cell:nth-child(-n+2){border-bottom:1px solid #e5ebf4}.barcode-toolbar{grid-template-columns:1fr 180px}.barcode-toolbar .btn{grid-column:1/-1;justify-self:start}}
+@media(max-width:640px){.barcode-head{flex-direction:column}.barcode-head .btn{width:100%}.barcode-kpis,.barcode-detail-grid{grid-template-columns:1fr}.barcode-detail-cell{border-right:0;border-bottom:1px solid #e5ebf4}.barcode-detail-cell:last-child{border-bottom:0}.barcode-toolbar{grid-template-columns:1fr}.barcode-toolbar .btn{width:100%}.barcode-table{overflow:visible}.barcode-table .table{min-width:0;display:block}.barcode-table thead{display:none}.barcode-table tbody,.barcode-table tr,.barcode-table td{display:block;width:100%}.barcode-table tr{border:1px solid #e1e8f3;border-radius:13px;margin-bottom:10px;padding:10px;background:#fff}.barcode-table td{border:0;padding:6px 5px}.barcode-table td:before{content:attr(data-label);display:block;font-size:9px;text-transform:uppercase;color:#8793a5;font-weight:900;margin-bottom:3px}}
+
 @media(max-width:1050px){.main{margin-left:0;max-width:100%;padding:84px 16px 50px}.summary,.catalog,.inventory-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.detail,.split{grid-template-columns:1fr}.item-line{grid-template-columns:1fr 1fr}.inventory-workspace-head{flex-direction:column}.inventory-toolbar{grid-template-columns:minmax(0,1fr) minmax(180px,.6fr)}.inventory-toolbar #clearInventoryFilters{grid-column:1/-1;justify-self:start}}
 @media(max-width:640px){.hero h1{font-size:24px}.summary,.catalog,.inventory-grid,.form-grid{grid-template-columns:1fr}.field.full{grid-column:auto}.row-controls{grid-template-columns:1fr}.item-line{grid-template-columns:1fr}.card,.hero{padding:16px}.btn{min-height:42px}.table{min-width:720px}.inventory-workspace{padding:0}.inventory-workspace-head,.inventory-toolbar,.inventory-summary-chips,.stock-inventory-table{padding-left:14px;padding-right:14px}.inventory-toolbar{grid-template-columns:1fr}.inventory-workspace-actions{width:100%}.inventory-workspace-actions .btn{flex:1}.inventory-result-line{padding-left:14px;padding-right:14px;align-items:flex-start;flex-direction:column}.inventory-drawer{width:100vw}.inventory-drawer-head,.inventory-drawer-body{padding-left:16px;padding-right:16px}}
 </style>
@@ -385,17 +442,100 @@ $modeTitle=[
 <main class="main">
 <section class="hero">
     <h1><?php echo stockreq_h($modeTitle); ?></h1>
+    <?php if($mode==='barcode'): ?>
+    <p>Request printed barcodes, prepare them in Stock Control, and send them through the existing Pouch Delivery workflow.</p>
+    <div class="flow">Branch Barcode Request → Stock Control Prepare → Same-Branch Draft Pouch → Existing Pouch Delivery → Branch Receive &nbsp; • &nbsp; Barcode quantity is non-inventory.</div>
+    <?php else: ?>
     <p>Branch requests, Stock Control replenishment, Manager approval, Admin Office release, receiving, and inventory are handled in one controlled workflow.</p>
     <div class="flow">Branch → Stock Control fulfillment → Draft Pouch → Dispatch &nbsp; | &nbsp; Stock Control Replenishment → Manager → Admin Office → Stock Control Receive</div>
+    <?php endif; ?>
     <nav class="tabs">
-        <?php if($isBranch||$isAdmin): ?><a class="tab <?php echo $mode==='new'?'active':''; ?>" href="stock_requests.php?mode=new">New Request</a><a class="tab <?php echo $mode==='my'?'active':''; ?>" href="stock_requests.php?mode=my">My Requests</a><?php endif; ?>
-        <?php if($isStock||$isAdmin): ?><a class="tab <?php echo $mode==='branch'?'active':''; ?>" href="stock_requests.php?mode=branch">Branch Requests</a><a class="tab <?php echo $mode==='replenishment'?'active':''; ?>" href="stock_requests.php?mode=replenishment">My Replenishment</a><a class="tab <?php echo $mode==='receive'?'active':''; ?>" href="stock_requests.php?mode=receive">For Receive</a><a class="tab <?php echo $mode==='inventory'?'active':''; ?>" href="stock_requests.php?mode=inventory">Inventory</a><?php endif; ?>
+        <?php if($isBranch||$isAdmin): ?><a class="tab <?php echo $mode==='new'?'active':''; ?>" href="stock_requests.php?mode=new">New Request</a><a class="tab <?php echo $mode==='my'?'active':''; ?>" href="stock_requests.php?mode=my">My Requests</a><a class="tab <?php echo $mode==='barcode'?'active':''; ?>" href="stock_requests.php?mode=barcode">Barcode Requests</a><?php endif; ?>
+        <?php if($isStock||$isAdmin): ?><a class="tab <?php echo $mode==='branch'?'active':''; ?>" href="stock_requests.php?mode=branch">Branch Requests</a><a class="tab <?php echo $mode==='barcode'?'active':''; ?>" href="stock_requests.php?mode=barcode">Barcode Requests</a><a class="tab <?php echo $mode==='replenishment'?'active':''; ?>" href="stock_requests.php?mode=replenishment">My Replenishment</a><a class="tab <?php echo $mode==='receive'?'active':''; ?>" href="stock_requests.php?mode=receive">For Receive</a><a class="tab <?php echo $mode==='inventory'?'active':''; ?>" href="stock_requests.php?mode=inventory">Inventory</a><?php endif; ?>
         <?php if($isManager||$isAdmin): ?><a class="tab <?php echo $mode==='manager'?'active':''; ?>" href="stock_requests.php?mode=manager">Manager Approval</a><?php endif; ?>
         <?php if($isAdminOffice||$isAdmin): ?><a class="tab <?php echo $mode==='admin'?'active':''; ?>" href="stock_requests.php?mode=admin">Admin Office</a><?php endif; ?>
         <?php if($isStock||$isManager||$isAdminOffice||$isAdmin): ?><a class="tab <?php echo $mode==='history'?'active':''; ?>" href="stock_requests.php?mode=history">History</a><?php endif; ?>
     </nav>
 </section>
 <?php if($flash): ?><div class="notice <?php echo stockreq_h($flash['type']); ?>"><?php echo stockreq_h($flash['message']); ?></div><?php endif; ?>
+
+<?php if($mode==='barcode' && ($isBranch||$isStock||$isAdmin)): ?>
+<?php $showBarcodeCreate=($isBranch||$isAdmin)&&isset($_GET['barcode_new']); ?>
+<?php if($showBarcodeCreate): ?>
+<section class="card barcode-create-card">
+    <div class="barcode-create-title"><div><h2>New Barcode Request</h2><small>Barcode labels are printed only when needed and do not affect Stock Control inventory.</small></div><a class="btn btn-light" href="stock_requests.php?mode=barcode">Cancel</a></div>
+    <form method="post">
+        <?php echo csrf_field(); ?>
+        <div class="form-grid">
+            <div class="field"><label>Branch</label><input class="control readonly" value="<?php echo stockreq_h($currentBranch); ?>" readonly></div>
+            <div class="field"><label>Barcode For</label><select class="control" name="barcode_for_type" required><option value="ITEM">Item</option><option value="JOB">Job</option><option value="OTHER">Other</option></select></div>
+            <div class="field full"><label>Item / Job / Purpose</label><input class="control" name="barcode_for_label" maxlength="190" placeholder="e.g. Jewelry Tags, JOB-000145, Price Tags" required></div>
+            <div class="field"><label>Reference — Optional</label><input class="control" name="barcode_for_ref" maxlength="120" placeholder="Item code or job number"></div>
+            <div class="field"><label>Quantity</label><input class="control" type="number" name="requested_qty" min="1" max="100000" step="1" required></div>
+            <div class="field"><label>Date Needed</label><input class="control" type="date" name="date_needed"></div>
+            <div class="field full"><label>Note — Optional</label><textarea class="control textarea" name="branch_note" maxlength="500" placeholder="Additional details for Stock Control"></textarea></div>
+        </div>
+        <div class="actions"><button class="btn btn-primary" name="action" value="barcode_create">Submit Barcode Request</button></div>
+    </form>
+</section>
+<?php endif; ?>
+
+<?php if(!$selectedBarcode): ?>
+<div class="barcode-kpis">
+    <?php if($isStock||$isAdmin): ?>
+    <div class="barcode-kpi"><div class="barcode-kpi-icon">N</div><div><b><?php echo (int)$barcodeCounts['NEW']; ?></b><span>New Requests</span></div></div>
+    <div class="barcode-kpi"><div class="barcode-kpi-icon">P</div><div><b><?php echo (int)$barcodeCounts['PREPARING']; ?></b><span>Preparing</span></div></div>
+    <div class="barcode-kpi"><div class="barcode-kpi-icon">R</div><div><b><?php echo (int)($barcodeCounts['READY']+$barcodeCounts['IN_POUCH']); ?></b><span>Ready / In Pouch</span></div></div>
+    <div class="barcode-kpi"><div class="barcode-kpi-icon">✓</div><div><b><?php echo (int)$barcodeCounts['RECEIVED']; ?></b><span>Received</span></div></div>
+    <?php else: ?>
+    <div class="barcode-kpi"><div class="barcode-kpi-icon">#</div><div><b><?php echo count($barcodeRows); ?></b><span>My Requests</span></div></div>
+    <div class="barcode-kpi"><div class="barcode-kpi-icon">P</div><div><b><?php echo (int)($barcodeCounts['PREPARING']+$barcodeCounts['READY']+$barcodeCounts['IN_POUCH']); ?></b><span>Being Prepared</span></div></div>
+    <div class="barcode-kpi"><div class="barcode-kpi-icon">→</div><div><b><?php echo (int)$barcodeCounts['IN_TRANSIT']; ?></b><span>Released</span></div></div>
+    <div class="barcode-kpi"><div class="barcode-kpi-icon">✓</div><div><b><?php echo (int)$barcodeCounts['RECEIVED']; ?></b><span>Received</span></div></div>
+    <?php endif; ?>
+</div>
+<section class="card">
+    <div class="barcode-head"><div><h2><?php echo $isStock||$isAdmin?'Barcode Requests':'My Barcode Requests'; ?></h2><p class="muted"><?php echo $isStock||$isAdmin?'Process Branch barcode requests, then add ready barcodes to the same-Branch Draft Pouch.':'Create barcode requests and track them through Pouch Delivery.'; ?></p></div><?php if($isBranch||$isAdmin): ?><a class="btn btn-primary" href="stock_requests.php?mode=barcode&barcode_new=1">+ New Barcode Request</a><?php endif; ?></div>
+    <div class="barcode-toolbar"><div class="field"><label>Search</label><input class="control" id="barcodeSearch" type="search" placeholder="Search request, branch, item or job"></div><div class="field"><label>Status</label><select class="control" id="barcodeStatus"><option value="all">All Statuses</option><option value="NEW">New</option><option value="PREPARING">Preparing</option><option value="READY">Ready</option><option value="IN_POUCH">Ready for Dispatch</option><option value="IN_TRANSIT">Released</option><option value="RECEIVED">Received</option><option value="CANCELLED">Cancelled</option></select></div><button class="btn btn-light" type="button" id="barcodeClear">Clear</button></div>
+    <div class="table-wrap barcode-table">
+    <?php if(!$barcodeRows): ?><div class="barcode-empty">No Barcode Requests yet.</div><?php else: ?>
+    <table class="table"><thead><tr><th>Request No.</th><?php if($isStock||$isAdmin): ?><th>Branch</th><?php endif; ?><th>Barcode For</th><th>Qty</th><th>Date Needed</th><th>Status</th><th>Action</th></tr></thead><tbody id="barcodeTableBody">
+    <?php foreach($barcodeRows as $br): $search=strtolower(implode(' ',[$br['request_no'],$br['branch'],$br['barcode_for_label'],$br['barcode_for_ref'],$br['status']])); ?>
+    <tr class="barcode-data-row" data-search="<?php echo stockreq_h($search); ?>" data-status="<?php echo stockreq_h($br['status']); ?>">
+      <td data-label="Request"><span class="req"><?php echo stockreq_h($br['request_no']); ?></span><br><span class="mini"><?php echo stockreq_h(srp_date($br['created_at'])); ?></span></td>
+      <?php if($isStock||$isAdmin): ?><td data-label="Branch"><b><?php echo stockreq_h($br['branch']); ?></b></td><?php endif; ?>
+      <td data-label="Barcode For"><b><?php echo stockreq_h($br['barcode_for_label']); ?></b><?php if(trim((string)$br['barcode_for_ref'])!==''): ?><br><span class="mini"><?php echo stockreq_h($br['barcode_for_ref']); ?></span><?php endif; ?></td>
+      <td data-label="Qty"><?php echo (int)$br['requested_qty']; ?></td>
+      <td data-label="Date Needed"><?php echo stockreq_h($br['date_needed']?date('M d, Y',strtotime($br['date_needed'])):'—'); ?></td>
+      <td data-label="Status"><span class="badge <?php echo barcode_status_class($br['status']); ?>"><?php echo stockreq_h(barcode_status_label($br['status'])); ?></span></td>
+      <td data-label="Action"><a class="btn btn-light" href="stock_requests.php?mode=barcode&barcode_id=<?php echo (int)$br['id']; ?>"><?php echo in_array($br['status'],['RECEIVED','CANCELLED'],true)?'View':'Open'; ?></a></td>
+    </tr><?php endforeach; ?></tbody></table>
+    <?php endif; ?>
+    </div>
+</section>
+<?php else: ?>
+<section class="card">
+  <div class="barcode-head"><div><a class="pouch-link" href="stock_requests.php?mode=barcode">← Back to Barcode Requests</a><h2 style="margin-top:9px"><?php echo stockreq_h($selectedBarcode['request_no']); ?> <span class="badge <?php echo barcode_status_class($selectedBarcode['status']); ?>"><?php echo stockreq_h(barcode_status_label($selectedBarcode['status'])); ?></span></h2><p class="muted"><?php echo stockreq_h($selectedBarcode['branch']); ?> Branch → Stock Control • Requested <?php echo stockreq_h(srp_date($selectedBarcode['created_at'])); ?></p></div><span class="barcode-noninventory">Non-inventory barcode</span></div>
+  <div class="barcode-detail-grid"><div class="barcode-detail-cell"><span>Branch</span><b><?php echo stockreq_h($selectedBarcode['branch']); ?></b></div><div class="barcode-detail-cell"><span>Requested Qty</span><b><?php echo (int)$selectedBarcode['requested_qty']; ?> pcs</b></div><div class="barcode-detail-cell"><span>Prepared Qty</span><b><?php echo $selectedBarcode['prepared_qty']!==null?(int)$selectedBarcode['prepared_qty'].' pcs':'—'; ?></b></div><div class="barcode-detail-cell"><span>Date Needed</span><b><?php echo stockreq_h($selectedBarcode['date_needed']?date('M d, Y',strtotime($selectedBarcode['date_needed'])):'—'); ?></b></div></div>
+  <div class="barcode-purpose"><span class="label">Barcode For</span><b><?php echo stockreq_h($selectedBarcode['barcode_for_label']); ?></b><div class="mini" style="margin-top:5px"><?php echo stockreq_h(ucfirst(strtolower($selectedBarcode['barcode_for_type']))); ?><?php if(trim((string)$selectedBarcode['barcode_for_ref'])!==''): ?> • <?php echo stockreq_h($selectedBarcode['barcode_for_ref']); ?><?php endif; ?></div><?php if(trim((string)$selectedBarcode['branch_note'])!==''): ?><p class="muted" style="margin-bottom:0">Branch Note: <?php echo nl2br(stockreq_h($selectedBarcode['branch_note'])); ?></p><?php endif; ?></div>
+  <?php if(!empty($selectedBarcode['pouch_code'])): ?><div class="barcode-pouch-note"><b>Draft / Delivery Pouch:</b> <?php echo stockreq_h($selectedBarcode['pouch_code']); ?> &nbsp; <a class="pouch-link" href="pouch_delivery.php?view=tracking">Open Pouch Delivery</a><br><span class="mini">Barcode is included as a non-inventory pouch item. Any linked Stock Request in the same pouch keeps its normal inventory deduction.</span></div><?php endif; ?>
+  <?php if(($isStock||$isAdmin)&&$selectedBarcode['status']==='NEW'): ?><form method="post" class="barcode-process"><?php echo csrf_field(); ?><input type="hidden" name="barcode_id" value="<?php echo (int)$selectedBarcode['id']; ?>"><b>Stock Control Action</b><p class="muted">Start preparing the requested barcode labels.</p><div class="field"><label>Stock Control Note — Optional</label><textarea class="control textarea" name="stock_note" maxlength="500"></textarea></div><div class="actions"><button class="btn btn-primary" name="action" value="barcode_start">Start Preparing</button></div></form><?php endif; ?>
+  <?php if(($isStock||$isAdmin)&&$selectedBarcode['status']==='PREPARING'): ?><form method="post" class="barcode-process"><?php echo csrf_field(); ?><input type="hidden" name="barcode_id" value="<?php echo (int)$selectedBarcode['id']; ?>"><b>Prepare Barcode</b><p class="muted">Enter the actual printed quantity. This does not deduct inventory.</p><div class="form-grid"><div class="field"><label>Prepared Quantity</label><input class="control" type="number" name="prepared_qty" min="1" max="<?php echo (int)$selectedBarcode['requested_qty']; ?>" step="1" value="<?php echo (int)$selectedBarcode['requested_qty']; ?>" required></div><div class="field"><label>Stock Control Note — Optional</label><input class="control" name="stock_note" maxlength="500" value="<?php echo stockreq_h($selectedBarcode['stock_note']??''); ?>"></div></div><div class="actions"><button class="btn btn-success" name="action" value="barcode_mark_ready">Mark Ready</button></div></form><?php endif; ?>
+  <?php if(($isStock||$isAdmin)&&$selectedBarcode['status']==='READY'): ?><?php
+    $existingDraft=null;$bq=mysqli_prepare($conn,"SELECT id,pouch_code FROM pouches WHERE source_branch='SM' AND current_branch='SM' AND target_branch=? AND status='DRAFT' AND request_linked=1 ORDER BY id DESC LIMIT 1");if($bq){mysqli_stmt_bind_param($bq,'s',$selectedBarcode['branch']);mysqli_stmt_execute($bq);$brs=mysqli_stmt_get_result($bq);$existingDraft=$brs?mysqli_fetch_assoc($brs):null;mysqli_stmt_close($bq);} ?>
+    <form method="post" class="barcode-process"><?php echo csrf_field(); ?><input type="hidden" name="barcode_id" value="<?php echo (int)$selectedBarcode['id']; ?>"><b>Add to Draft Pouch</b><p class="muted"><?php echo $existingDraft?'A same-Branch Draft Pouch is available and will be reused.':'No same-Branch Draft Pouch is open. ORDESK will create one automatically.'; ?></p><?php if($existingDraft): ?><div class="barcode-pouch-note">Use existing Draft Pouch <b><?php echo stockreq_h($existingDraft['pouch_code']); ?></b> for <?php echo stockreq_h($selectedBarcode['branch']); ?>.</div><?php endif; ?><div class="actions"><button class="btn btn-primary" name="action" value="barcode_add_to_pouch">Add to <?php echo $existingDraft?'Existing':'New'; ?> Draft Pouch</button></div></form>
+  <?php endif; ?>
+  <?php if($selectedBarcode['status']==='IN_POUCH'): ?><div class="barcode-process"><b>Ready for Dispatch</b><p class="muted">This Barcode Request is already inside the Draft Pouch. Stock Control can add normal Additional Items in Pouch Delivery or wait for same-Branch Stock Requests before dispatch.</p><?php if($isStock||$isAdmin): ?><a class="btn btn-primary" href="pouch_delivery.php?view=tracking">Open Pouch Delivery</a><?php endif; ?></div><?php endif; ?>
+  <?php if($selectedBarcode['status']==='IN_TRANSIT'): ?><div class="barcode-process"><b>Released through Pouch Delivery</b><p class="muted">The pouch has been dispatched. The Branch will confirm receipt in the normal Pouch Delivery For Receive flow.</p></div><?php endif; ?>
+  <?php if($selectedBarcode['status']==='RECEIVED'): ?><div class="barcode-process"><b>Received</b><p class="muted">The Branch confirmed receipt through Pouch Delivery<?php echo $selectedBarcode['received_at']?' on '.stockreq_h(srp_date($selectedBarcode['received_at'])):''; ?>.</p></div><?php endif; ?>
+  <?php if(($isBranch||$isAdmin)&&$selectedBarcode['status']==='NEW'&&($isAdmin||strtoupper((string)$selectedBarcode['branch'])===strtoupper($currentBranch))): ?><form method="post" class="barcode-process danger-zone" onsubmit="return confirm('Cancel this Barcode Request?');"><?php echo csrf_field(); ?><input type="hidden" name="barcode_id" value="<?php echo (int)$selectedBarcode['id']; ?>"><b>Cancel Request</b><p class="muted">Available only before Stock Control starts preparing.</p><button class="btn btn-danger" name="action" value="barcode_cancel">Cancel Barcode Request</button></form><?php endif; ?>
+  <h3 class="section-title">Request History</h3><div class="barcode-log-list"><?php if(!$barcodeLogs): ?><div class="empty">No history yet.</div><?php else: foreach($barcodeLogs as $log): ?><div class="barcode-log"><b><?php echo stockreq_h(str_replace('_',' ',$log['action'])); ?></b><small><?php echo stockreq_h(srp_date($log['created_at'])); ?> • <?php echo stockreq_h($log['actor_name']?:$log['actor_email']?:'System'); ?></small><?php if(trim((string)$log['details'])!==''): ?><div class="muted"><?php echo nl2br(stockreq_h($log['details'])); ?></div><?php endif; ?></div><?php endforeach; endif; ?></div>
+</section>
+<?php endif; ?>
+<script>
+(function(){const q=document.getElementById('barcodeSearch'),s=document.getElementById('barcodeStatus'),rows=[...document.querySelectorAll('.barcode-data-row')],clear=document.getElementById('barcodeClear');function run(){const text=(q?.value||'').trim().toLowerCase(),st=s?.value||'all';rows.forEach(r=>r.classList.toggle('barcode-row-hidden',!!text&&!(r.dataset.search||'').includes(text)||st!=='all'&&(r.dataset.status||'')!==st));}q?.addEventListener('input',run);s?.addEventListener('change',run);clear?.addEventListener('click',()=>{if(q)q.value='';if(s)s.value='all';run();q?.focus();});})();
+</script>
+<?php endif; ?>
 
 <?php if($mode==='new' && ($isBranch||$isAdmin)): ?>
 <section class="card">
@@ -431,7 +571,7 @@ $modeTitle=[
 <?php endforeach; ?></div><div class="sticky-actions"><button class="btn btn-primary" name="action" value="create_replenishment">Submit for Manager Approval</button></div></form></section>
 <?php endif; ?>
 
-<?php if($mode!=='new' && $mode!=='inventory'): ?>
+<?php if($mode!=='new' && $mode!=='inventory' && $mode!=='barcode'): ?>
 <?php $activeCount=0;$doneCount=0;$pendingCount=0;foreach($rows as$x){if(in_array($x['status'],['COMPLETED','CANCELLED','MANAGER_DECLINED'],true))$doneCount++;else$activeCount++;if(in_array($x['status'],['SUBMITTED','PENDING_MANAGER_APPROVAL','MANAGER_APPROVED','MANAGER_PARTIALLY_APPROVED','RELEASED'],true))$pendingCount++;} ?>
 <div class="summary"><div class="stat"><span>Records</span><b><?php echo count($rows); ?></b></div><div class="stat"><span>Needs Action</span><b><?php echo $pendingCount; ?></b></div><div class="stat"><span>Active</span><b><?php echo $activeCount; ?></b></div><div class="stat"><span>History / Done</span><b><?php echo $doneCount; ?></b></div></div>
 <section class="card"><h2><?php echo stockreq_h($modeTitle); ?></h2><p class="muted">Open a request to review items, status, notes, and available actions.</p><div class="table-wrap">
