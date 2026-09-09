@@ -232,7 +232,7 @@ function bsrLog($conn, $ticket, $action, $details, $oldStatus, $newStatus) {
 function bsrGetTicket($conn, $id) {
     $stmt = mysqli_prepare($conn, "SELECT bt.*,
         (SELECT COUNT(*) FROM billing_ticket_items i WHERE i.ticket_id=bt.id) item_count,
-        (SELECT COUNT(*) FROM billing_ticket_attachments a WHERE a.ticket_id=bt.id) attachment_count
+        ((SELECT COUNT(*) FROM billing_ticket_attachments a WHERE a.ticket_id=bt.id) + (SELECT COUNT(*) FROM billing_ticket_items li WHERE li.ticket_id=bt.id AND COALESCE(li.attachment_path,'')<>'')) attachment_count
         FROM billing_tickets bt WHERE bt.id=? LIMIT 1");
     mysqli_stmt_bind_param($stmt, "i", $id);
     mysqli_stmt_execute($stmt);
@@ -251,13 +251,92 @@ function bsrGetItems($conn, $id) {
 }
 
 function bsrGetAttachments($conn, $id) {
+    // PATCH 365: BSR Ticketing must display BOTH the new shared batch attachments
+    // and legacy per-entry Billing attachments. Historical BSR tickets created before
+    // PATCH 364 stored their files in billing_ticket_items, so reading only the new
+    // billing_ticket_attachments table made those files appear missing.
     $out = [];
+    $seen = [];
+
     $stmt = mysqli_prepare($conn, "SELECT * FROM billing_ticket_attachments WHERE ticket_id=? ORDER BY file_no,id");
     mysqli_stmt_bind_param($stmt, "i", $id);
     mysqli_stmt_execute($stmt);
     $res = mysqli_stmt_get_result($stmt);
-    while ($res && ($row = mysqli_fetch_assoc($res))) $out[] = $row;
+    while ($res && ($row = mysqli_fetch_assoc($res))) {
+        $path = trim((string)($row['attachment_path'] ?? ''));
+        if ($path === '' || isset($seen[$path])) continue;
+        $row['attachment_source'] = 'shared';
+        $seen[$path] = true;
+        $out[] = $row;
+    }
+
+    // Compatibility fallback for BSRs that originally came from the old
+    // Billing Ticketing module where attachments lived on each item row.
+    $stmt = mysqli_prepare($conn, "SELECT id,item_no,attachment_name,attachment_path,attachment_type,attachment_size,added_by,added_by_email,added_at FROM billing_ticket_items WHERE ticket_id=? AND COALESCE(attachment_path,'')<>'' ORDER BY item_no,id");
+    mysqli_stmt_bind_param($stmt, "i", $id);
+    mysqli_stmt_execute($stmt);
+    $res = mysqli_stmt_get_result($stmt);
+    while ($res && ($row = mysqli_fetch_assoc($res))) {
+        $path = trim((string)($row['attachment_path'] ?? ''));
+        if ($path === '' || isset($seen[$path])) continue;
+        $out[] = [
+            'id' => 'legacy-' . intval($row['id']),
+            'ticket_id' => $id,
+            'file_no' => intval($row['item_no']),
+            'attachment_name' => $row['attachment_name'] ?: basename($path),
+            'attachment_path' => $path,
+            'attachment_type' => $row['attachment_type'] ?? '',
+            'attachment_size' => intval($row['attachment_size'] ?? 0),
+            'added_by' => intval($row['added_by'] ?? 0),
+            'added_by_email' => $row['added_by_email'] ?? '',
+            'added_at' => $row['added_at'] ?? null,
+            'attachment_source' => 'legacy_item'
+        ];
+        $seen[$path] = true;
+    }
+
     return $out;
+}
+
+function bsrPreserveLegacyAttachments($conn, $ticketId) {
+    // PATCH 365: before a corrected legacy BSR replaces its old item rows,
+    // copy any item-level file references into the shared attachment table.
+    // The physical file is NOT duplicated; only the existing safe path is preserved.
+    $existing = [];
+    $stmt = mysqli_prepare($conn, "SELECT attachment_path FROM billing_ticket_attachments WHERE ticket_id=?");
+    mysqli_stmt_bind_param($stmt, "i", $ticketId);
+    mysqli_stmt_execute($stmt);
+    $res = mysqli_stmt_get_result($stmt);
+    while ($res && ($row = mysqli_fetch_assoc($res))) {
+        $path = trim((string)($row['attachment_path'] ?? ''));
+        if ($path !== '') $existing[$path] = true;
+    }
+
+    $maxFileNo = 0;
+    $stmt = mysqli_prepare($conn, "SELECT COALESCE(MAX(file_no),0) max_file_no FROM billing_ticket_attachments WHERE ticket_id=?");
+    mysqli_stmt_bind_param($stmt, "i", $ticketId);
+    mysqli_stmt_execute($stmt);
+    $res = mysqli_stmt_get_result($stmt);
+    if ($res && ($row = mysqli_fetch_assoc($res))) $maxFileNo = intval($row['max_file_no'] ?? 0);
+
+    $stmt = mysqli_prepare($conn, "SELECT attachment_name,attachment_path,attachment_type,attachment_size,added_by,added_by_email FROM billing_ticket_items WHERE ticket_id=? AND COALESCE(attachment_path,'')<>'' ORDER BY item_no,id");
+    mysqli_stmt_bind_param($stmt, "i", $ticketId);
+    mysqli_stmt_execute($stmt);
+    $res = mysqli_stmt_get_result($stmt);
+    while ($res && ($row = mysqli_fetch_assoc($res))) {
+        $path = trim((string)($row['attachment_path'] ?? ''));
+        if ($path === '' || isset($existing[$path])) continue;
+        $maxFileNo++;
+        $name = trim((string)($row['attachment_name'] ?? '')) ?: basename($path);
+        $type = (string)($row['attachment_type'] ?? '');
+        $size = intval($row['attachment_size'] ?? 0);
+        $addedBy = intval($row['added_by'] ?? 0);
+        $addedEmail = (string)($row['added_by_email'] ?? '');
+        $ins = mysqli_prepare($conn, "INSERT INTO billing_ticket_attachments (ticket_id,file_no,attachment_name,attachment_path,attachment_type,attachment_size,added_by,added_by_email) VALUES (?,?,?,?,?,?,?,?)");
+        mysqli_stmt_bind_param($ins, "iisssiis", $ticketId, $maxFileNo, $name, $path, $type, $size, $addedBy, $addedEmail);
+        if (!mysqli_stmt_execute($ins)) throw new Exception("Unable to preserve an existing BSR attachment before correction.");
+        $existing[$path] = true;
+    }
 }
 
 function bsrCanAccess($ticket) {
@@ -361,7 +440,7 @@ function bsrFetchList($conn, $type, $mode, $search, $status, $branchFilter) {
         (SELECT COUNT(*) FROM billing_ticket_items i WHERE i.ticket_id=bt.id) item_count,
         (SELECT MIN(reference_date) FROM billing_ticket_items i WHERE i.ticket_id=bt.id) first_date,
         (SELECT MAX(reference_date) FROM billing_ticket_items i WHERE i.ticket_id=bt.id) last_date,
-        (SELECT COUNT(*) FROM billing_ticket_attachments a WHERE a.ticket_id=bt.id) attachment_count
+        ((SELECT COUNT(*) FROM billing_ticket_attachments a WHERE a.ticket_id=bt.id) + (SELECT COUNT(*) FROM billing_ticket_items li WHERE li.ticket_id=bt.id AND COALESCE(li.attachment_path,'')<>'')) attachment_count
         FROM billing_tickets bt WHERE " . implode(" AND ", $where) . " ORDER BY bt.updated_at DESC, bt.created_at DESC LIMIT 150";
     $stmt = mysqli_prepare($conn, $sql);
     if (!$stmt) return [];
@@ -461,6 +540,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             if (!$cleanRows) throw new Exception("Keep at least one BSR date on the corrected submission.");
             if (count($cleanRows) > 100) throw new Exception("A BSR submission can contain up to 100 dates only.");
             mysqli_begin_transaction($conn);
+            bsrPreserveLegacyAttachments($conn, $ticketId);
             $del = mysqli_prepare($conn, "DELETE FROM billing_ticket_items WHERE ticket_id=?");
             mysqli_stmt_bind_param($del, "i", $ticketId);
             if (!mysqli_stmt_execute($del)) throw new Exception("Unable to update the corrected BSR dates.");
