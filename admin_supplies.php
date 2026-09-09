@@ -1,4 +1,5 @@
 <?php
+/* PATCH 357: Custom module View/Manage guard. */
 /* PATCH 237: Professional Admin Office Reports workspace with fulfillment flow, aging, action-required monitoring, branch chart, and compact detailed report */
 /* PATCH 196: Clean Branch catalog, floating cart drawer, and focused review flow */
 require_once __DIR__ . '/helpers/bootstrap.php';
@@ -11,6 +12,7 @@ require_once __DIR__ . '/helpers/admin_supplies.php';
 require_once __DIR__ . '/helpers/telegram_adl.php';
 
 ordesk_require_module_access('ADMIN_SUPPLIES', 'Admin Office Supplies access is limited to Branch, Stock Control, ADL, Admin Office, and System Admin users.');
+ordesk_require_module_manage_on_post("ADMIN_SUPPLIES");
 require_csrf_for_post();
 
 $userId = intval($_SESSION['user_id'] ?? 0);

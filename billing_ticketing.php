@@ -1,4 +1,7 @@
 <?php
+/* PATCH 364: BSR records moved to dedicated BSR Ticketing; generic Billing queue now excludes BSR workflows. */
+/* PATCH 359: Generic Batch Billing Request with editable generated dates and shared ticket attachments. */
+/* PATCH 357: Custom module View/Manage guard. */
 /*
 PATCH 48: Billing Dispatch Open Form + Default Font Fix
 Migrated from uploaded Apps Script Billing Ticketing v3.0.
@@ -20,6 +23,7 @@ require_once __DIR__ . "/helpers/security.php";
 require_once __DIR__ . "/helpers/upload.php";
 
 ordesk_require_module_access("BILLING", "Only Billing and branch accounts can open Billing Ticketing.");
+ordesk_require_module_manage_on_post("BILLING");
 
 $user_id = intval($_SESSION["user_id"]);
 $full_name = $_SESSION["full_name"] ?? "";
@@ -73,6 +77,14 @@ function redirectBilling($query = "") {
     exit;
 }
 
+function billingColumnExists($conn, $table, $column) {
+    $table = preg_replace('/[^A-Za-z0-9_]/', '', (string)$table);
+    $column = preg_replace('/[^A-Za-z0-9_]/', '', (string)$column);
+    if ($table === '' || $column === '') return false;
+    $res = @mysqli_query($conn, "SHOW COLUMNS FROM `{$table}` LIKE '" . mysqli_real_escape_string($conn, $column) . "'");
+    return $res && mysqli_num_rows($res) > 0;
+}
+
 function ensureBillingTables($conn) {
     mysqli_query($conn, "
         CREATE TABLE IF NOT EXISTS billing_tickets (
@@ -89,13 +101,20 @@ function ensureBillingTables($conn) {
             updated_by INT NULL,
             updated_by_email VARCHAR(150) NULL,
             completed_at DATETIME NULL,
+            ticket_type VARCHAR(40) NOT NULL DEFAULT 'GENERAL',
             INDEX idx_ticket_no (ticket_no),
             INDEX idx_sender_branch (sender_branch),
             INDEX idx_receiver (receiver),
             INDEX idx_status (status),
-            INDEX idx_created_at (created_at)
+            INDEX idx_created_at (created_at),
+            INDEX idx_ticket_type (ticket_type)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     ");
+
+    if (!billingColumnExists($conn, "billing_tickets", "ticket_type")) {
+        @mysqli_query($conn, "ALTER TABLE billing_tickets ADD COLUMN ticket_type VARCHAR(40) NOT NULL DEFAULT 'GENERAL' AFTER completed_at");
+        @mysqli_query($conn, "ALTER TABLE billing_tickets ADD INDEX idx_ticket_type (ticket_type)");
+    }
 
     mysqli_query($conn, "
         CREATE TABLE IF NOT EXISTS billing_ticket_items (
@@ -107,6 +126,22 @@ function ensureBillingTables($conn) {
             reference_date DATE NULL,
             attachment_name VARCHAR(255) NULL,
             attachment_path VARCHAR(500) NULL,
+            attachment_type VARCHAR(120) NULL,
+            attachment_size INT NULL,
+            added_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            added_by INT NULL,
+            added_by_email VARCHAR(150) NULL,
+            INDEX idx_ticket_id (ticket_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    ");
+
+    mysqli_query($conn, "
+        CREATE TABLE IF NOT EXISTS billing_ticket_attachments (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            ticket_id INT NOT NULL,
+            file_no INT NOT NULL DEFAULT 1,
+            attachment_name VARCHAR(255) NOT NULL,
+            attachment_path VARCHAR(500) NOT NULL,
             attachment_type VARCHAR(120) NULL,
             attachment_size INT NULL,
             added_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -135,6 +170,19 @@ function ensureBillingTables($conn) {
             INDEX idx_action (action),
             INDEX idx_created_at (created_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    ");
+
+    // PATCH 364: move historical tickets explicitly labeled BSR into the dedicated BSR queue.
+    @mysqli_query($conn, "
+        UPDATE billing_tickets bt
+        SET bt.ticket_type='BSR'
+        WHERE COALESCE(bt.ticket_type,'GENERAL')='GENERAL'
+          AND UPPER(COALESCE(bt.receiver,''))='BILLING'
+          AND EXISTS (
+              SELECT 1 FROM billing_ticket_items bi
+              WHERE bi.ticket_id=bt.id
+                AND UPPER(TRIM(COALESCE(bi.particulars,''))) IN ('BSR','BRANCH SALES REPORT')
+          )
     ");
 }
 
@@ -184,6 +232,71 @@ function saveBillingAttachment($inputName, $index, $ticketNo) {
         "type" => $fileInfo["mime"],
         "size" => $fileInfo["size"]
     ];
+}
+
+function saveBillingTicketAttachments($conn, $inputName, $ticketId, $ticketNo, $addedBy, $addedByEmail) {
+    if (!isset($_FILES[$inputName])) {
+        return 0;
+    }
+
+    $file = $_FILES[$inputName];
+    $names = is_array($file["name"] ?? null) ? $file["name"] : [$file["name"] ?? ""];
+    $count = count($names);
+    $savedCount = 0;
+
+    for ($i = 0; $i < $count; $i++) {
+        $error = is_array($file["error"] ?? null) ? ($file["error"][$i] ?? UPLOAD_ERR_NO_FILE) : ($file["error"] ?? UPLOAD_ERR_NO_FILE);
+        if ($error === UPLOAD_ERR_NO_FILE) {
+            continue;
+        }
+
+        $tmpName = is_array($file["tmp_name"] ?? null) ? ($file["tmp_name"][$i] ?? "") : ($file["tmp_name"] ?? "");
+        $originalName = is_array($file["name"] ?? null) ? ($file["name"][$i] ?? "") : ($file["name"] ?? "");
+        $size = is_array($file["size"] ?? null) ? ($file["size"][$i] ?? 0) : ($file["size"] ?? 0);
+
+        $fileInfo = ordesk_validate_uploaded_file($tmpName, $originalName, $size, $error, "Batch attachment " . ($i + 1));
+        if (!$fileInfo) {
+            continue;
+        }
+
+        $safeTicket = preg_replace("/[^A-Za-z0-9_-]/", "_", $ticketNo);
+        $newName = $safeTicket . "_BATCH_" . date("YmdHis") . "_" . bin2hex(random_bytes(3)) . "." . $fileInfo["extension"];
+        $dir = billingUploadDir();
+        $target = $dir . "/" . $newName;
+
+        if (!move_uploaded_file($tmpName, $target)) {
+            throw new Exception("Failed saving batch attachment " . ($i + 1) . ".");
+        }
+
+        $relativePath = "uploads/billing_attachments/" . $newName;
+        $fileNo = $savedCount + 1;
+        $stmt = mysqli_prepare(
+            $conn,
+            "INSERT INTO billing_ticket_attachments
+             (ticket_id, file_no, attachment_name, attachment_path, attachment_type, attachment_size, added_by, added_by_email)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+        );
+        mysqli_stmt_bind_param(
+            $stmt,
+            "iisssiis",
+            $ticketId,
+            $fileNo,
+            $fileInfo["original_name"],
+            $relativePath,
+            $fileInfo["mime"],
+            $fileInfo["size"],
+            $addedBy,
+            $addedByEmail
+        );
+        if (!mysqli_stmt_execute($stmt)) {
+            @unlink($target);
+            throw new Exception("Failed saving batch attachment record: " . mysqli_error($conn));
+        }
+
+        $savedCount++;
+    }
+
+    return $savedCount;
 }
 
 function generateBillingTicketNo() {
@@ -240,6 +353,20 @@ function getBillingTicketItems($conn, $ticketId) {
     }
 
     return $items;
+}
+
+function getBillingTicketAttachments($conn, $ticketId) {
+    $files = [];
+    $stmt = mysqli_prepare($conn, "SELECT * FROM billing_ticket_attachments WHERE ticket_id = ? ORDER BY file_no ASC, id ASC");
+    mysqli_stmt_bind_param($stmt, "i", $ticketId);
+    mysqli_stmt_execute($stmt);
+    $result = mysqli_stmt_get_result($stmt);
+    if ($result) {
+        while ($row = mysqli_fetch_assoc($result)) {
+            $files[] = $row;
+        }
+    }
+    return $files;
 }
 
 function canAccessBillingTicket($ticket) {
@@ -357,6 +484,64 @@ function createBillingItems($conn, $ticketId, $ticketNo, $particulars, $details,
     return $savedCount;
 }
 
+function createBatchBillingItems($conn, $ticketId, $particulars, $details, $referenceDates, $addedBy, $addedByEmail) {
+    $savedCount = 0;
+    $rowCount = max(count($particulars), count($referenceDates));
+
+    if ($rowCount > 100) {
+        throw new Exception("A batch request can contain up to 100 entries only.");
+    }
+
+    for ($i = 0; $i < $rowCount; $i++) {
+        $particular = trim((string)($particulars[$i] ?? ""));
+        $detail = trim((string)($details[$i] ?? ""));
+        $referenceDate = trim((string)($referenceDates[$i] ?? ""));
+
+        if ($particular === "" && $referenceDate === "" && $detail === "") {
+            continue;
+        }
+        if ($particular === "") {
+            throw new Exception("Particulars are required on batch row " . ($i + 1) . ".");
+        }
+        if ($referenceDate === "") {
+            throw new Exception("Reference Date is required on batch row " . ($i + 1) . ".");
+        }
+        $dateObj = DateTime::createFromFormat("Y-m-d", $referenceDate);
+        if (!$dateObj || $dateObj->format("Y-m-d") !== $referenceDate) {
+            throw new Exception("Invalid Reference Date on batch row " . ($i + 1) . ".");
+        }
+
+        $itemNo = $savedCount + 1;
+        $stmt = mysqli_prepare(
+            $conn,
+            "INSERT INTO billing_ticket_items
+             (ticket_id, item_no, particulars, details, reference_date, attachment_name, attachment_path, attachment_type, attachment_size, added_by, added_by_email)
+             VALUES (?, ?, ?, ?, ?, '', '', '', 0, ?, ?)"
+        );
+        mysqli_stmt_bind_param(
+            $stmt,
+            "iisssis",
+            $ticketId,
+            $itemNo,
+            $particular,
+            $detail,
+            $referenceDate,
+            $addedBy,
+            $addedByEmail
+        );
+        if (!mysqli_stmt_execute($stmt)) {
+            throw new Exception("Failed saving batch row " . ($i + 1) . ": " . mysqli_error($conn));
+        }
+        $savedCount++;
+    }
+
+    if ($savedCount <= 0) {
+        throw new Exception("Generate or add at least one dated batch entry.");
+    }
+
+    return $savedCount;
+}
+
 function statusClassBilling($status) {
     $status = strtoupper($status);
 
@@ -382,7 +567,7 @@ function formatBillingDate($value) {
 function fetchBillingTickets($conn, $mode, $statusFilter, $branchFilter, $search) {
     global $isBillingUser, $isBranchUser, $branch, $BILLING_RECEIVER;
 
-    $where = [];
+    $where = ["COALESCE(bt.ticket_type,'GENERAL')='GENERAL'"];
     $params = [];
     $types = "";
 
@@ -450,7 +635,8 @@ function fetchBillingTickets($conn, $mode, $statusFilter, $branchFilter, $search
     }
 
     $sql = "SELECT bt.*,
-                   (SELECT COUNT(*) FROM billing_ticket_items bti WHERE bti.ticket_id = bt.id) AS item_count
+                   (SELECT COUNT(*) FROM billing_ticket_items bti WHERE bti.ticket_id = bt.id) AS item_count,
+                   (SELECT COUNT(*) FROM billing_ticket_attachments bta WHERE bta.ticket_id = bt.id) AS attachment_count
             FROM billing_tickets bt";
 
     if (count($where) > 0) {
@@ -498,9 +684,19 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 throw new Exception("Invalid sender branch.");
             }
 
+            $requestMode = strtolower(trim((string)($_POST["request_mode"] ?? "regular")));
+            if (!in_array($requestMode, ["regular", "batch"], true)) {
+                $requestMode = "regular";
+            }
             $particulars = $_POST["particulars"] ?? [];
             $details = $_POST["details"] ?? [];
             $referenceDates = $_POST["reference_date"] ?? [];
+            foreach ((array)$particulars as $billingParticular) {
+                if (in_array(strtoupper(trim((string)$billingParticular)), ["BSR", "BRANCH SALES REPORT"], true)) {
+                    throw new Exception("Please use BSR Ticketing for BSR submissions.");
+                }
+            }
+            $batchNote = $requestMode === "batch" ? trim((string)($_POST["batch_note"] ?? "")) : "";
             $ticketNo = generateBillingTicketNo();
 
             mysqli_begin_transaction($conn);
@@ -508,20 +704,28 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             $stmt = mysqli_prepare(
                 $conn,
                 "INSERT INTO billing_tickets
-                 (ticket_no, created_by, created_by_email, sender_branch, receiver, status, remarks, updated_by, updated_by_email)
-                 VALUES (?, ?, ?, ?, ?, 'PENDING', '', ?, ?)"
+                 (ticket_no, created_by, created_by_email, sender_branch, receiver, status, remarks, updated_by, updated_by_email, ticket_type)
+                 VALUES (?, ?, ?, ?, ?, 'PENDING', ?, ?, ?, 'GENERAL')"
             );
 
-            mysqli_stmt_bind_param($stmt, "sisssis", $ticketNo, $user_id, $email, $sender, $BILLING_RECEIVER, $user_id, $email);
+            mysqli_stmt_bind_param($stmt, "sissssis", $ticketNo, $user_id, $email, $sender, $BILLING_RECEIVER, $batchNote, $user_id, $email);
 
             if (!mysqli_stmt_execute($stmt)) {
                 throw new Exception("Failed creating ticket: " . mysqli_error($conn));
             }
 
             $ticketId = mysqli_insert_id($conn);
-            $savedCount = createBillingItems($conn, $ticketId, $ticketNo, $particulars, $details, $referenceDates, $user_id, $email);
-
-            logBillingHistory($conn, $ticketId, $ticketNo, "CREATE_TICKET", "Ticket sent to Billing with " . $savedCount . " item(s).", "", "PENDING");
+            if ($requestMode === "batch") {
+                $savedCount = createBatchBillingItems($conn, $ticketId, $particulars, $details, $referenceDates, $user_id, $email);
+                $attachmentCount = saveBillingTicketAttachments($conn, "batch_attachments", $ticketId, $ticketNo, $user_id, $email);
+                if ($attachmentCount <= 0) {
+                    throw new Exception("Please upload at least one attachment for the batch request.");
+                }
+                logBillingHistory($conn, $ticketId, $ticketNo, "CREATE_BATCH_TICKET", "Batch ticket sent to Billing with " . $savedCount . " dated entry/entries and " . $attachmentCount . " shared attachment(s).", "", "PENDING");
+            } else {
+                $savedCount = createBillingItems($conn, $ticketId, $ticketNo, $particulars, $details, $referenceDates, $user_id, $email);
+                logBillingHistory($conn, $ticketId, $ticketNo, "CREATE_TICKET", "Ticket sent to Billing with " . $savedCount . " item(s).", "", "PENDING");
+            }
 
             mysqli_commit($conn);
             flashBilling("success", "Ticket sent to Billing: " . $ticketNo);
@@ -550,8 +754,8 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             $stmt = mysqli_prepare(
                 $conn,
                 "INSERT INTO billing_tickets
-                 (ticket_no, created_by, created_by_email, sender_branch, receiver, status, remarks, updated_by, updated_by_email)
-                 VALUES (?, ?, ?, 'BILLING', ?, 'READY FOR DISPATCH', ?, ?, ?)"
+                 (ticket_no, created_by, created_by_email, sender_branch, receiver, status, remarks, updated_by, updated_by_email, ticket_type)
+                 VALUES (?, ?, ?, 'BILLING', ?, 'READY FOR DISPATCH', ?, ?, ?, 'GENERAL')"
             );
 
             mysqli_stmt_bind_param($stmt, "sisssis", $ticketNo, $user_id, $email, $targetBranch, $remarks, $user_id, $email);
@@ -579,6 +783,9 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
             if (!$ticket || !canAccessBillingTicket($ticket)) {
                 throw new Exception("Ticket not found or no access.");
+            }
+            if (strtoupper((string)($ticket["ticket_type"] ?? "GENERAL")) !== "GENERAL") {
+                throw new Exception("This record is managed in BSR Ticketing.");
             }
 
             $oldStatus = strtoupper($ticket["status"]);
@@ -726,10 +933,12 @@ if ($isBillingUser && $selectedTicketId <= 0 && $mode !== "history" && count($ti
 
 $selectedTicket = null;
 $selectedItems = [];
+$selectedAttachments = [];
 if ($selectedTicketId > 0) {
     $selectedTicket = getBillingTicket($conn, $selectedTicketId);
-    if ($selectedTicket && canAccessBillingTicket($selectedTicket)) {
+    if ($selectedTicket && canAccessBillingTicket($selectedTicket) && strtoupper((string)($selectedTicket["ticket_type"] ?? "GENERAL")) === "GENERAL") {
         $selectedItems = getBillingTicketItems($conn, intval($selectedTicket["id"]));
+        $selectedAttachments = getBillingTicketAttachments($conn, intval($selectedTicket["id"]));
     } else {
         $selectedTicket = null;
     }
@@ -738,7 +947,7 @@ if ($selectedTicketId > 0) {
 $historyRows = [];
 if ($mode === "history") {
     if ($isBillingUser) {
-        $result = mysqli_query($conn, "SELECT * FROM billing_history_logs ORDER BY created_at DESC LIMIT 100");
+        $result = mysqli_query($conn, "SELECT h.* FROM billing_history_logs h INNER JOIN billing_tickets t ON t.id=h.ticket_id WHERE COALESCE(t.ticket_type,'GENERAL')='GENERAL' ORDER BY h.created_at DESC LIMIT 100");
         if ($result) {
             while ($row = mysqli_fetch_assoc($result)) $historyRows[] = $row;
         }
@@ -748,7 +957,8 @@ if ($mode === "history") {
             "SELECT h.*
              FROM billing_history_logs h
              INNER JOIN billing_tickets t ON t.id = h.ticket_id
-             WHERE t.sender_branch = ? OR t.receiver = ?
+             WHERE COALESCE(t.ticket_type,'GENERAL')='GENERAL'
+               AND (t.sender_branch = ? OR t.receiver = ?)
              ORDER BY h.created_at DESC
              LIMIT 100"
         );
@@ -800,6 +1010,80 @@ function renderItemBuilder($targetBranchSelect = false) {
     </div>
 
     <button type="button" class="btn btn-soft add-item-btn">+ Add Another Entry</button>
+    <?php
+}
+
+function renderBatchRequestBuilder() {
+    ?>
+    <div class="batch-request-builder" data-batch-builder>
+        <div class="batch-setup-grid">
+            <div>
+                <label>Default Particulars <span class="required-mark">*</span></label>
+                <input type="text" class="batch-default-particulars" placeholder="Example: BSR, Sales Report, Deposit Slip" autocomplete="off">
+                <small>Used for generated rows. Every row can still be edited.</small>
+            </div>
+            <div>
+                <label>Batch Note</label>
+                <input type="text" name="batch_note" placeholder="Optional note for the whole batch" autocomplete="off">
+                <small>Shown to Billing once for the whole ticket.</small>
+            </div>
+        </div>
+
+        <div class="batch-date-tool">
+            <div>
+                <label>Start Date</label>
+                <input type="date" class="batch-start-date">
+            </div>
+            <div>
+                <label>End Date</label>
+                <input type="date" class="batch-end-date">
+            </div>
+            <button type="button" class="btn btn-soft batch-generate-dates">Generate Dates</button>
+            <button type="button" class="btn btn-light batch-add-row">+ Add Date</button>
+        </div>
+        <div class="batch-helper">Generate a date range, then edit or remove any date before submitting.</div>
+
+        <div class="batch-rows-wrap">
+            <div class="batch-rows-head">
+                <span>Date</span><span>Particulars</span><span>Row Note</span><span></span>
+            </div>
+            <div class="batch-rows" data-batch-rows></div>
+            <div class="batch-empty" data-batch-empty>No entries yet. Choose a date range and click <b>Generate Dates</b>, or add a date manually.</div>
+        </div>
+
+        <div class="batch-attachments-box">
+            <div>
+                <strong>Batch Attachments <span class="required-mark">*</span></strong>
+                <p>Upload one photo containing all BSRs/documents, or select several photos/PDFs at once. These files support the whole batch.</p>
+            </div>
+            <input type="file" name="batch_attachments[]" class="batch-attachments-input" accept=".jpg,.jpeg,.png,.webp,.pdf,.doc,.docx,.xls,.xlsx" multiple required>
+            <div class="batch-file-summary" data-batch-file-summary>No files selected yet.</div>
+        </div>
+        <div class="batch-ready-summary" data-batch-ready-summary>0 entries ready</div>
+    </div>
+    <?php
+}
+
+function renderTicketLevelAttachments($attachments) {
+    if (count($attachments) <= 0) return;
+    ?>
+    <section class="billing-shared-files">
+        <div class="billing-shared-files-head">
+            <div>
+                <strong>Batch Attachments</strong>
+                <small><?php echo count($attachments); ?> shared file(s) for this ticket</small>
+            </div>
+            <span class="pill neutral">Shared</span>
+        </div>
+        <div class="billing-shared-files-list">
+            <?php foreach ($attachments as $file): ?>
+                <a class="billing-shared-file" href="<?php echo h($file["attachment_path"]); ?>" target="_blank" rel="noopener">
+                    <span><?php echo h($file["attachment_name"]); ?></span>
+                    <b>Open File</b>
+                </a>
+            <?php endforeach; ?>
+        </div>
+    </section>
     <?php
 }
 
@@ -926,7 +1210,7 @@ function renderBillingTicketQueue($tickets, $mode, $selectedTicketId) {
     <section class="billing-ticket-queue panel">
         <div class="billing-ticket-queue-head">
             <div>
-                <h2><?php echo $mode === "dispatches" ? "Billing Dispatches" : "Branch Requests"; ?></h2>
+                <h2><?php echo $mode === "dispatches" ? "Billing Dispatches" : "Billing Requests"; ?></h2>
                 <p>Open a ticket and work on it beside the queue.</p>
             </div>
             <span class="pill neutral"><?php echo count($tickets); ?> record(s)</span>
@@ -949,7 +1233,7 @@ function renderBillingTicketQueue($tickets, $mode, $selectedTicketId) {
                     <a class="billing-ticket-queue-item <?php echo $ticketId === intval($selectedTicketId) ? "active" : ""; ?>" href="<?php echo h($href); ?>" data-billing-ticket-item data-search="<?php echo h($searchText); ?>">
                         <span class="billing-ticket-queue-copy">
                             <strong><?php echo h($ticket["ticket_no"]); ?></strong>
-                            <small><?php echo h($ticket["sender_branch"] . " → " . $ticket["receiver"]); ?> • <?php echo intval($ticket["item_count"] ?? 0); ?> item(s)</small>
+                            <small><?php echo h($ticket["sender_branch"] . " → " . $ticket["receiver"]); ?> • <?php echo intval($ticket["attachment_count"] ?? 0) > 0 ? "Batch • " : ""; ?><?php echo intval($ticket["item_count"] ?? 0); ?> entr<?php echo intval($ticket["item_count"] ?? 0) === 1 ? "y" : "ies"; ?></small>
                         </span>
                         <span class="pill <?php echo statusClassBilling($ticket["status"]); ?>"><?php echo h($ticket["status"]); ?></span>
                         <span class="billing-ticket-arrow" aria-hidden="true">›</span>
@@ -964,7 +1248,7 @@ function renderBillingTicketQueue($tickets, $mode, $selectedTicketId) {
     <?php
 }
 
-function renderBillingTicketActionPanel($ticket, $items, $mode) {
+function renderBillingTicketActionPanel($ticket, $items, $attachments, $mode) {
     if (!$ticket) {
         echo '<section class="panel billing-ticket-detail"><div class="empty">No Billing action selected.</div></section>';
         return;
@@ -981,13 +1265,15 @@ function renderBillingTicketActionPanel($ticket, $items, $mode) {
         </div>
         <div class="details-grid billing-ticket-summary">
             <div class="detail-box"><label>Route</label><b><?php echo h($ticket["sender_branch"] . " → " . $ticket["receiver"]); ?></b></div>
-            <div class="detail-box"><label>Items</label><b><?php echo intval(count($items)); ?></b></div>
+            <div class="detail-box"><label>Request Type</label><b><?php echo count($attachments) > 0 ? "Batch Request" : "Regular Request"; ?></b></div>
+            <div class="detail-box"><label>Entries</label><b><?php echo intval(count($items)); ?></b></div>
             <div class="detail-box"><label>Updated</label><b><?php echo h(formatBillingDate($ticket["updated_at"])); ?></b></div>
             <div class="detail-box"><label>Created By</label><b><?php echo h($ticket["created_by_email"] ?: "-"); ?></b></div>
         </div>
         <?php if (!empty($ticket["remarks"])): ?>
-            <div class="billing-ticket-remarks"><strong>Remarks</strong><span><?php echo h($ticket["remarks"]); ?></span></div>
+            <div class="billing-ticket-remarks"><strong>Batch / Ticket Note</strong><span><?php echo h($ticket["remarks"]); ?></span></div>
         <?php endif; ?>
+        <?php renderTicketLevelAttachments($attachments); ?>
         <div class="billing-ticket-items">
             <?php if (count($items) > 0): ?>
                 <?php foreach ($items as $item): ?>
@@ -1002,6 +1288,8 @@ function renderBillingTicketActionPanel($ticket, $items, $mode) {
                             <?php if (!empty($item["attachment_path"])): ?>
                                 <a class="btn btn-light" href="<?php echo h($item["attachment_path"]); ?>" target="_blank">Open File</a>
                                 <small><?php echo h($item["attachment_name"]); ?></small>
+                            <?php elseif (count($attachments) > 0): ?>
+                                <span class="pill neutral">Uses Batch File</span>
                             <?php else: ?>
                                 <span class="pill neutral">No Attachment</span>
                             <?php endif; ?>
@@ -1576,6 +1864,17 @@ function renderBillingTicketActionPanel($ticket, $items, $mode) {
     
 .billing-view-tabs{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:0 0 18px}.billing-view-tab{display:inline-flex;align-items:center;justify-content:center;padding:11px 14px;border:1px solid #dce7fa;border-radius:13px;background:#fff;color:#244a95;text-decoration:none;font-size:12px;font-weight:900}.billing-view-tab.active{background:linear-gradient(135deg,#2e5dbd,#244a95);color:#fff;border-color:transparent}.billing-create-dispatch-btn{margin-left:auto}
 .billing-history-wrap{overflow-x:hidden}.billing-history-table{min-width:0!important;width:100%;table-layout:auto}.billing-history-table th,.billing-history-table td{padding:11px 10px;font-size:11px;overflow-wrap:anywhere}.billing-history-table .pill{white-space:nowrap;font-size:10px;padding:5px 8px}
+        /* PATCH 359: Faster branch batch entry + shared attachments. */
+        .billing-request-mode-tabs{display:flex;gap:8px;padding:5px;margin-bottom:16px;background:#f4f7fc;border:1px solid #e1e8f7;border-radius:14px;width:max-content;max-width:100%}.billing-request-mode{border:0;background:transparent;color:#52637f;font-weight:900;font-size:12px;padding:10px 16px;border-radius:10px;cursor:pointer}.billing-request-mode.active{background:#fff;color:#075bcf;box-shadow:0 4px 14px rgba(16,54,116,.10)}
+        .billing-submit-row{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:16px;padding-top:14px;border-top:1px solid #edf2f8}.billing-submit-row span{font-size:11px;color:#667085;font-weight:800}
+        .batch-request-builder{display:grid;gap:15px}.batch-setup-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.batch-setup-grid small{display:block;margin-top:5px;color:#7b8799;font-size:10px;font-weight:700}.required-mark{color:#d92d20}
+        .batch-date-tool{display:grid;grid-template-columns:minmax(170px,.7fr) minmax(170px,.7fr) auto auto;gap:10px;align-items:end;padding:14px;border:1px solid #dce7fa;border-radius:14px;background:#f8fbff}.batch-helper{margin-top:-8px;color:#667085;font-size:10px;font-weight:800}
+        .batch-rows-wrap{border:1px solid #dfe7f4;border-radius:15px;overflow:hidden;background:#fff}.batch-rows-head,.batch-row{display:grid;grid-template-columns:minmax(155px,.7fr) minmax(220px,1fr) minmax(220px,1.25fr) 90px;gap:10px;align-items:center}.batch-rows-head{padding:10px 13px;background:#f5f8fd;color:#52637f;font-size:10px;font-weight:900;text-transform:uppercase}.batch-row{padding:10px 13px;border-top:1px solid #edf2f8}.batch-row:first-child{border-top:0}.batch-row input{margin:0}.batch-row-remove{width:100%}.batch-empty{padding:20px;text-align:center;color:#7b8799;font-size:11px;font-weight:700}
+        .batch-attachments-box{display:grid;grid-template-columns:minmax(240px,1fr) minmax(280px,1.1fr);gap:12px 18px;align-items:center;padding:16px;border:1px solid #cfe0fb;border-radius:15px;background:#f7fbff}.batch-attachments-box strong{display:block;color:#244a95;font-size:13px}.batch-attachments-box p{margin:5px 0 0;color:#667085;font-size:10px;line-height:1.45;font-weight:700}.batch-file-summary{grid-column:1/-1;padding:9px 11px;border-radius:10px;background:#fff;border:1px dashed #cfd9e8;color:#667085;font-size:10px;font-weight:800}.batch-ready-summary{justify-self:start;padding:8px 11px;border-radius:999px;background:#edf3ff;color:#244a95;font-size:10px;font-weight:900}
+        .billing-shared-files{margin:0 0 12px;padding:12px;border:1px solid #cfe0fb;border-radius:14px;background:#f8fbff}.billing-shared-files-head{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:9px}.billing-shared-files-head strong{display:block;color:#244a95;font-size:12px}.billing-shared-files-head small{display:block;margin-top:2px;color:#667085;font-size:9px;font-weight:700}.billing-shared-files-list{display:flex;gap:8px;flex-wrap:wrap}.billing-shared-file{display:flex;align-items:center;gap:9px;max-width:100%;padding:8px 10px;border:1px solid #dce7fa;border-radius:10px;background:#fff;text-decoration:none}.billing-shared-file span{max-width:220px;color:#475467;font-size:10px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.billing-shared-file b{color:#075bcf;font-size:10px;white-space:nowrap}
+        @media(max-width:900px){.batch-setup-grid{grid-template-columns:1fr}.batch-date-tool{grid-template-columns:1fr 1fr}.batch-rows-head{display:none}.batch-row{grid-template-columns:1fr 1fr}.batch-row .batch-row-remove{grid-column:2}.batch-attachments-box{grid-template-columns:1fr}.batch-file-summary{grid-column:auto}.billing-submit-row{align-items:stretch;flex-direction:column}.billing-submit-row .btn{width:100%}}
+        @media(max-width:560px){.batch-date-tool,.batch-row{grid-template-columns:1fr}.batch-row .batch-row-remove{grid-column:auto}.billing-request-mode-tabs{width:100%}.billing-request-mode{flex:1}}
+
         /* PATCH 249: Billing action-first workspace. */
         .billing-ticket-action-center{display:grid;grid-template-columns:minmax(320px,.8fr) minmax(0,1.55fr);gap:16px;align-items:start;margin-bottom:18px}
         .billing-ticket-queue{padding:0;overflow:hidden;margin:0;position:sticky;top:16px;min-width:0}
@@ -1606,7 +1905,7 @@ function renderBillingTicketActionPanel($ticket, $items, $mode) {
             <h1><?php echo $isBillingUser ? "Billing Ticketing" : ($branch . " Billing Ticketing"); ?></h1>
             <p>
                 <?php if ($isBillingUser): ?>
-                    Clean billing workspace for reviewing branch requests, dispatching to branches, and completing workflows.
+                    Clean billing workspace for reviewing non-BSR billing requests, dispatching to branches, and completing workflows.
                 <?php else: ?>
                     Submit billing tickets and receive Billing dispatches for your branch only.
                 <?php endif; ?>
@@ -1696,12 +1995,12 @@ function renderBillingTicketActionPanel($ticket, $items, $mode) {
 
     <?php
         $billingViewTabs = $isBillingUser
-            ? ["dashboard" => "Dashboard", "branch_requests" => "Branch Requests", "dispatches" => "Billing Dispatches", "history" => "History"]
+            ? ["dashboard" => "Dashboard", "branch_requests" => "Billing Requests", "dispatches" => "Billing Dispatches", "history" => "History"]
             : ["dashboard" => "Dashboard", "submit" => "Submit Ticket", "my_requests" => "My Requests", "incoming" => "Incoming Dispatches", "history" => "History"];
     ?>
     <?php if ($isBillingUser): ?>
         <div class="billing-view-tabs">
-            <a class="billing-view-tab <?php echo in_array($mode, ["dashboard","branch_requests"], true) ? "active" : ""; ?>" href="billing_ticketing.php?mode=branch_requests">Branch Requests</a>
+            <a class="billing-view-tab <?php echo in_array($mode, ["dashboard","branch_requests"], true) ? "active" : ""; ?>" href="billing_ticketing.php?mode=branch_requests">Billing Requests</a>
             <a class="billing-view-tab <?php echo $mode === "dispatches" ? "active" : ""; ?>" href="billing_ticketing.php?mode=dispatches">Billing Dispatches</a>
             <a class="billing-view-tab <?php echo $mode === "history" ? "active" : ""; ?>" href="billing_ticketing.php?mode=history">History</a>
             <a class="btn btn-primary billing-create-dispatch-btn" href="billing_ticketing.php?mode=dispatches&create=dispatch#create-dispatch">+ Create Dispatch</a>
@@ -1758,18 +2057,43 @@ function renderBillingTicketActionPanel($ticket, $items, $mode) {
             <summary>Create Billing Ticket</summary>
             <div class="create-body">
                 <p class="create-hint">
-                    Send a Billing request from <?php echo h($branch); ?> to Billing. Add one or more entries with supporting attachments.
+                    Send a non-BSR Billing request from <?php echo h($branch); ?> to Billing. For completed BSR forms, use the separate BSR Ticketing module.
                 </p>
 
-                <form method="POST" enctype="multipart/form-data">
-                    <?php echo csrf_field(); ?>
-                    <input type="hidden" name="action" value="create_branch_request">
-                    <?php renderItemBuilder(); ?>
+                <div class="billing-request-mode-tabs" data-request-mode-tabs>
+                    <button type="button" class="billing-request-mode active" data-request-mode="regular">Regular Request</button>
+                    <button type="button" class="billing-request-mode" data-request-mode="batch">Batch Request</button>
+                </div>
 
-                    <div style="margin-top:14px;">
-                        <button type="submit" class="btn btn-primary">Send to Billing</button>
-                    </div>
-                </form>
+                <div data-request-panel="regular">
+                    <form method="POST" enctype="multipart/form-data">
+                        <?php echo csrf_field(); ?>
+                        <input type="hidden" name="action" value="create_branch_request">
+                        <input type="hidden" name="request_mode" value="regular">
+                        <input type="hidden" name="return_mode" value="submit">
+                        <?php renderItemBuilder(); ?>
+
+                        <div class="billing-submit-row">
+                            <span>Best for one-off concerns or entries with separate attachments.</span>
+                            <button type="submit" class="btn btn-primary">Send Regular Request</button>
+                        </div>
+                    </form>
+                </div>
+
+                <div data-request-panel="batch" hidden>
+                    <form method="POST" enctype="multipart/form-data" class="batch-request-form">
+                        <?php echo csrf_field(); ?>
+                        <input type="hidden" name="action" value="create_branch_request">
+                        <input type="hidden" name="request_mode" value="batch">
+                        <input type="hidden" name="return_mode" value="submit">
+                        <?php renderBatchRequestBuilder(); ?>
+
+                        <div class="billing-submit-row">
+                            <span>One ticket, many editable dates, one shared attachment area.</span>
+                            <button type="submit" class="btn btn-primary">Send Batch to Billing</button>
+                        </div>
+                    </form>
+                </div>
             </div>
         </details>
     <?php endif; ?>
@@ -1778,7 +2102,7 @@ function renderBillingTicketActionPanel($ticket, $items, $mode) {
         <?php if ($isBillingUser): ?>
             <div class="billing-ticket-action-center">
                 <?php renderBillingTicketQueue($tickets, $listMode, $selectedTicketId); ?>
-                <?php renderBillingTicketActionPanel($selectedTicket, $selectedItems, $listMode); ?>
+                <?php renderBillingTicketActionPanel($selectedTicket, $selectedItems, $selectedAttachments, $listMode); ?>
             </div>
         <?php else: ?>
             <div class="panel">
@@ -1800,9 +2124,10 @@ function renderBillingTicketActionPanel($ticket, $items, $mode) {
                         <div class="detail-box"><label>Created By</label><b><?php echo h($selectedTicket["created_by_email"]); ?></b></div>
                         <div class="detail-box"><label>Updated</label><b><?php echo h(formatBillingDate($selectedTicket["updated_at"])); ?></b></div>
                     </div>
+                    <?php renderTicketLevelAttachments($selectedAttachments); ?>
                     <div class="table-wrap"><table><thead><tr><th>No.</th><th>Particulars</th><th>Details</th><th>Reference Date</th><th>Attachment</th></tr></thead><tbody>
                     <?php if (count($selectedItems) > 0): foreach ($selectedItems as $item): ?>
-                        <tr><td><?php echo intval($item["item_no"]); ?></td><td><b><?php echo h($item["particulars"]); ?></b></td><td><?php echo nl2br(h($item["details"])); ?></td><td><?php echo h($item["reference_date"] ?: "-"); ?></td><td><?php if (!empty($item["attachment_path"])): ?><a class="btn btn-light" href="<?php echo h($item["attachment_path"]); ?>" target="_blank">Open File</a><?php else: ?><span class="pill neutral">No Attachment</span><?php endif; ?></td></tr>
+                        <tr><td><?php echo intval($item["item_no"]); ?></td><td><b><?php echo h($item["particulars"]); ?></b></td><td><?php echo nl2br(h($item["details"])); ?></td><td><?php echo h($item["reference_date"] ?: "-"); ?></td><td><?php if (!empty($item["attachment_path"])): ?><a class="btn btn-light" href="<?php echo h($item["attachment_path"]); ?>" target="_blank">Open File</a><?php elseif (count($selectedAttachments) > 0): ?><span class="pill neutral">Batch Attachment Above</span><?php else: ?><span class="pill neutral">No Attachment</span><?php endif; ?></td></tr>
                     <?php endforeach; else: ?><tr><td colspan="5" class="empty">No items found.</td></tr><?php endif; ?>
                     </tbody></table></div>
                 </div>
@@ -1893,6 +2218,90 @@ function attachItemBuilders() {
 }
 
 attachItemBuilders();
+
+(function initBillingBatchRequest(){
+    var tabs=document.querySelector('[data-request-mode-tabs]');
+    if(tabs){
+        tabs.addEventListener('click',function(e){
+            var btn=e.target.closest('[data-request-mode]');
+            if(!btn)return;
+            var mode=btn.getAttribute('data-request-mode');
+            tabs.querySelectorAll('[data-request-mode]').forEach(function(b){b.classList.toggle('active',b===btn);});
+            document.querySelectorAll('[data-request-panel]').forEach(function(panel){panel.hidden=panel.getAttribute('data-request-panel')!==mode;});
+        });
+    }
+
+    document.querySelectorAll('[data-batch-builder]').forEach(function(builder){
+        var rows=builder.querySelector('[data-batch-rows]');
+        var empty=builder.querySelector('[data-batch-empty]');
+        var summary=builder.querySelector('[data-batch-ready-summary]');
+        var defaultParticulars=builder.querySelector('.batch-default-particulars');
+        var start=builder.querySelector('.batch-start-date');
+        var end=builder.querySelector('.batch-end-date');
+        var fileInput=builder.querySelector('.batch-attachments-input');
+        var fileSummary=builder.querySelector('[data-batch-file-summary]');
+
+        function esc(v){return String(v||'').replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c];});}
+        function update(){
+            var count=rows.querySelectorAll('.batch-row').length;
+            empty.hidden=count>0;
+            if(summary){
+                var fileCount=fileInput&&fileInput.files?fileInput.files.length:0;
+                summary.textContent=count+' entr'+(count===1?'y':'ies')+' • '+fileCount+' attachment'+(fileCount===1?'':'s');
+            }
+        }
+        function addRow(dateValue,particularValue){
+            var row=document.createElement('div');
+            row.className='batch-row';
+            var p=particularValue||defaultParticulars.value.trim();
+            row.innerHTML='<input type="date" name="reference_date[]" value="'+esc(dateValue||'')+'" required>'+
+                '<input type="text" name="particulars[]" value="'+esc(p)+'" placeholder="Particulars" required>'+
+                '<input type="text" name="details[]" placeholder="Optional row note">'+
+                '<button type="button" class="btn btn-light batch-row-remove">Remove</button>';
+            rows.appendChild(row);update();
+        }
+        function dateFromYmd(value){
+            var parts=String(value||'').split('-');
+            if(parts.length!==3)return null;
+            return new Date(Number(parts[0]),Number(parts[1])-1,Number(parts[2]));
+        }
+        function ymd(date){
+            var y=date.getFullYear(),m=String(date.getMonth()+1).padStart(2,'0'),d=String(date.getDate()).padStart(2,'0');
+            return y+'-'+m+'-'+d;
+        }
+
+        builder.querySelector('.batch-generate-dates').addEventListener('click',function(){
+            if(!start.value||!end.value){alert('Please select both Start Date and End Date.');return;}
+            var from=dateFromYmd(start.value),to=dateFromYmd(end.value);
+            if(!from||!to||from>to){alert('End Date must be the same as or later than Start Date.');return;}
+            var dayMs=86400000;
+            var days=Math.round((to-from)/dayMs)+1;
+            if(days>100){alert('Please generate up to 100 dates at a time.');return;}
+            rows.innerHTML='';
+            for(var cursor=new Date(from);cursor<=to;cursor.setDate(cursor.getDate()+1)){addRow(ymd(cursor));}
+            rows.querySelector('input')?.focus();
+        });
+        builder.querySelector('.batch-add-row').addEventListener('click',function(){addRow('');});
+        rows.addEventListener('click',function(e){if(e.target.classList.contains('batch-row-remove')){e.target.closest('.batch-row').remove();update();}});
+        defaultParticulars.addEventListener('input',function(){
+            var value=defaultParticulars.value.trim();
+            rows.querySelectorAll('input[name="particulars[]"]').forEach(function(input){if(!input.dataset.userEdited)input.value=value;});
+        });
+        rows.addEventListener('input',function(e){if(e.target.matches('input[name="particulars[]"]'))e.target.dataset.userEdited='1';});
+        if(fileInput){fileInput.addEventListener('change',function(){
+            var files=Array.from(fileInput.files||[]);
+            fileSummary.textContent=files.length?files.length+' file(s): '+files.map(function(f){return f.name;}).join(', '):'No files selected yet.';update();
+        });}
+        update();
+
+        var form=builder.closest('form');
+        if(form){form.addEventListener('submit',function(e){
+            var count=rows.querySelectorAll('.batch-row').length;
+            if(count<1){e.preventDefault();alert('Generate or add at least one dated batch entry.');return;}
+            if(!fileInput.files||fileInput.files.length<1){e.preventDefault();alert('Please upload at least one batch attachment.');}
+        });}
+    });
+})();
 
 if (window.location.hash === "#create-dispatch") {
     const createDispatch = document.getElementById("create-dispatch");

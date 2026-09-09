@@ -1,8 +1,10 @@
 <?php
+/* PATCH 357: Inventory follows System Admin custom module View/Manage permissions. */
 require_once __DIR__ . "/helpers/bootstrap.php";
 ordesk_start_session();
 require_once "config/database.php";
 require_once __DIR__ . "/helpers/security.php";
+require_once __DIR__ . "/helpers/access.php";
 
 if (!isset($_SESSION["user_id"])) {
     header("Location: login.php");
@@ -17,11 +19,7 @@ $email = $_SESSION["email"] ?? "";
 $role = strtoupper($_SESSION["role"] ?? "");
 $branch = strtoupper($_SESSION["branch"] ?? "");
 
-$canViewInventory = in_array($role, ["ADMIN", "STOCK_CONTROL", "MANAGER", "STAFF"], true);
-if (!$canViewInventory) {
-    header("Location: dashboard.php");
-    exit;
-}
+ordesk_require_module_access("INVENTORY", "Your account does not have access to Inventory.");
 
 function h($value) {
     return htmlspecialchars((string)$value, ENT_QUOTES, "UTF-8");
@@ -171,8 +169,8 @@ function stockStatusClass($statusText) {
 
 ensureInventoryTable($conn);
 
-$canManageInventory = in_array($role, ["ADMIN", "STOCK_CONTROL", "MANAGER", "STAFF"], true);
-$canDeleteInventory = in_array($role, ["ADMIN", "STOCK_CONTROL"], true);
+$canManageInventory = ordesk_can_manage_module("INVENTORY");
+$canDeleteInventory = $canManageInventory && in_array($role, ["ADMIN", "STOCK_CONTROL"], true);
 
 $success = getFlash("success");
 $error = getFlash("error");

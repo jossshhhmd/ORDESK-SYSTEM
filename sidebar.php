@@ -1,9 +1,14 @@
 <?php
+/* PATCH 364: Dedicated BSR Ticketing navigation, badges, and separation from generic Billing requests. */
+/* PATCH 362: MIS Support gains audited User Workspace Control and dynamic Support Access banner. */
+/* PATCH 361: System Admin + MIS share the System Support staff navigation and queue badges. */
+/* PATCH 357: Dynamic custom module navigation from System Admin permissions. */
 /* PATCH 355: Restore System Support navigation/notifications after later Stock Control sidebar overlays. */
 /* PATCH 322: Stock Request / Pouch live badge sync cache version. */
 /* PATCH 321: For Reimbursement navigation and action badges. */
 /* PATCH 314 preserved: Audit Dashboard navigation. */
 /* PATCH 313: Stock Reports navigation for Stock Control and Manager oversight. */
+/* PATCH 363: Merge MIS delegated User Control + workspace access into one sidebar entry. */
 /* PATCH 307: Dedicated Manager Oversight sidebar for Pouch, Jobs, Approvals, Reports, Notifications, and Telegram. */
 /* PATCH 310: Stock Control Inventory navigation. */
 /* PATCH 303: Stock Requests + Manager Telegram approval navigation. */
@@ -221,6 +226,8 @@ $sb_full_name = $_SESSION["full_name"] ?? "";
 $sb_email = $_SESSION["email"] ?? "";
 
 $sb_is_admin = $sb_role === "ADMIN";
+$sb_is_support_operator = function_exists("ordesk_is_system_support_operator") ? ordesk_is_system_support_operator() : $sb_is_admin;
+$sb_is_mis = function_exists("ordesk_is_mis_team") ? ordesk_is_mis_team() : (($sb_role === "STAFF" || $sb_role === "MANAGER") && in_array($sb_department, ["MIS", "MANAGEMENT INFORMATION SYSTEM", "MANAGEMENT INFORMATION SYSTEMS"], true));
 $sb_is_stock_viewer = $sb_role === "STOCK_CONTROL_VIEWER";
 $sb_is_sm = $sb_is_admin || (function_exists("ordesk_is_stock_team") ? ordesk_is_stock_team() : ($sb_role === "STOCK_CONTROL"));
 $sb_is_branch = $sb_role === "RETAIL";
@@ -237,6 +244,8 @@ $sb_is_manager_approver = function_exists("ordesk_is_manager_oversight")
     ? ordesk_is_manager_oversight()
     : ($sb_role === "MANAGER" && (($sb_manager_approver_email !== "" && strtolower(trim((string)$sb_email)) === $sb_manager_approver_email) || ($sb_manager_approver_email === "" && $sb_department === "ADMIN")));
 $sb_is_manager_oversight = $sb_is_manager_approver;
+$sb_has_custom_access = !$sb_is_admin && function_exists("ordesk_user_has_custom_module_access") && ordesk_user_has_custom_module_access();
+$sb_custom_modules = $sb_has_custom_access && function_exists("ordesk_user_allowed_modules") ? ordesk_user_allowed_modules() : [];
 
 $sb_workspace_label = "Workspace";
 if ($sb_is_admin) {
@@ -256,6 +265,7 @@ if ($sb_is_admin) {
 $sb_pouch_pending_count = 0;
 $sb_display_pending_count = 0;
 $sb_billing_pending_count = 0;
+$sb_bsr_pending_count = 0;
 $sb_card_pending_count = 0;
 $sb_hr_pending_count = 0;
 $sb_audit_pending_count = 0;
@@ -373,18 +383,34 @@ if (isset($conn)) {
     }
 
     if (sb_table_exists($conn, "billing_tickets")) {
+        $sb_has_ticket_type = sb_column_exists($conn, "billing_tickets", "ticket_type");
+        $sb_general_type_where = $sb_has_ticket_type ? " AND COALESCE(ticket_type,'GENERAL')='GENERAL'" : "";
         if ($sb_is_billing || $sb_is_admin) {
             $sb_billing_pending_count = sb_count_prepared(
                 $conn,
-                "SELECT COUNT(*) AS total FROM billing_tickets WHERE status IN ('PENDING', 'READY FOR DISPATCH', 'IN TRANSIT')"
+                "SELECT COUNT(*) AS total FROM billing_tickets WHERE status IN ('PENDING', 'READY FOR DISPATCH', 'IN TRANSIT')" . $sb_general_type_where
             );
+            if ($sb_has_ticket_type) {
+                $sb_bsr_pending_count = sb_count_prepared(
+                    $conn,
+                    "SELECT COUNT(*) AS total FROM billing_tickets WHERE (ticket_type='BSR' AND status IN ('PENDING','SUBMITTED','UNDER REVIEW','APPROVED','RECEIVED')) OR (ticket_type='BSR_FORM_REQUEST' AND status IN ('PENDING','RECEIVED'))"
+                );
+            }
         } elseif ($sb_is_branch && $sb_branch !== "") {
             $sb_billing_pending_count = sb_count_prepared(
                 $conn,
-                "SELECT COUNT(*) AS total FROM billing_tickets WHERE receiver = ? AND status IN ('READY FOR DISPATCH', 'IN TRANSIT')",
+                "SELECT COUNT(*) AS total FROM billing_tickets WHERE receiver = ? AND status IN ('READY FOR DISPATCH', 'IN TRANSIT')" . $sb_general_type_where,
                 "s",
                 $sb_branch
             );
+            if ($sb_has_ticket_type) {
+                $sb_bsr_pending_count = sb_count_prepared(
+                    $conn,
+                    "SELECT COUNT(*) AS total FROM billing_tickets WHERE sender_branch=? AND ((ticket_type='BSR' AND status='NEED REVISION') OR (ticket_type='BSR_FORM_REQUEST' AND status='FORM SENT'))",
+                    "s",
+                    $sb_branch
+                );
+            }
         }
     }
 
@@ -788,6 +814,7 @@ $sb_reimbursement_badge = sb_badge($sb_reimbursement_pending_count);
 $sb_pouch_badge = sb_badge($sb_pouch_pending_count);
 $sb_display_badge = sb_badge($sb_display_pending_count);
 $sb_billing_badge = sb_badge($sb_billing_pending_count);
+$sb_bsr_badge = sb_badge($sb_bsr_pending_count);
 $sb_card_badge = sb_badge($sb_card_pending_count);
 $sb_hr_badge = sb_badge($sb_hr_pending_count);
 $sb_audit_badge = sb_badge($sb_audit_pending_count);
@@ -831,7 +858,7 @@ $sb_goldsmith_monitor_attention_badge = sb_warning_badge($sb_goldsmith_monitor_a
 // PATCH 355: Restore System Support badge for every authenticated user.
 $sb_support_pending_count = 0;
 if (isset($conn) && $conn && sb_table_exists($conn, 'system_support_requests')) {
-    if ($sb_is_admin) {
+    if ($sb_is_support_operator) {
         $sb_support_pending_count = sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM system_support_requests WHERE status='NEEDS_REVIEW'");
     } else {
         $sb_uid = intval($_SESSION['user_id'] ?? 0);
@@ -841,17 +868,33 @@ if (isset($conn) && $conn && sb_table_exists($conn, 'system_support_requests')) 
     }
 }
 $sb_support_badge = sb_badge($sb_support_pending_count);
-$sb_notifications_pending_count = intval($sb_pouch_pending_count)
-    + intval($sb_supply_pending_count)
-    + intval($sb_stock_request_pending_count)
-    + intval($sb_jobs_actionable_count)
-    + intval($sb_display_pending_count)
-    + intval($sb_billing_pending_count)
-    + intval($sb_card_pending_count)
-    + intval($sb_hr_pending_count)
-    + intval($sb_audit_pending_count)
-    + intval($sb_creatives_pending_count)
-    + intval($sb_support_pending_count);
+if ($sb_has_custom_access) {
+    // Custom users only receive actionable badges from modules where System Admin granted Manage.
+    $sb_notifications_pending_count = intval($sb_support_pending_count);
+    if (ordesk_can_manage_module("POUCH_DELIVERY")) $sb_notifications_pending_count += intval($sb_pouch_pending_count);
+    if (ordesk_can_manage_module("ADMIN_SUPPLIES")) $sb_notifications_pending_count += intval($sb_supply_pending_count);
+    if (ordesk_can_manage_module("STOCK_REQUESTS")) $sb_notifications_pending_count += intval($sb_stock_request_pending_count);
+    if (ordesk_can_manage_module("JOBS_TICKETING") || ordesk_can_manage_module("GOLDSMITH_ACCOMPLISHMENTS")) $sb_notifications_pending_count += intval($sb_jobs_actionable_count);
+    if (ordesk_can_manage_module("DISPLAY_ASSETS")) $sb_notifications_pending_count += intval($sb_display_pending_count);
+    if (ordesk_can_manage_module("BILLING")) $sb_notifications_pending_count += intval($sb_billing_pending_count) + intval($sb_bsr_pending_count);
+    if (ordesk_can_manage_module("CARD_TICKETING")) $sb_notifications_pending_count += intval($sb_card_pending_count);
+    if (ordesk_can_manage_module("HR_REQUESTS")) $sb_notifications_pending_count += intval($sb_hr_pending_count);
+    if (ordesk_can_manage_module("AUDIT") || ordesk_can_manage_module("CHARGES_MONITORING")) $sb_notifications_pending_count += intval($sb_audit_pending_count);
+    if (ordesk_can_manage_module("CREATIVES")) $sb_notifications_pending_count += intval($sb_creatives_pending_count);
+} else {
+    $sb_notifications_pending_count = intval($sb_pouch_pending_count)
+        + intval($sb_supply_pending_count)
+        + intval($sb_stock_request_pending_count)
+        + intval($sb_jobs_actionable_count)
+        + intval($sb_display_pending_count)
+        + intval($sb_billing_pending_count)
+        + intval($sb_bsr_pending_count)
+        + intval($sb_card_pending_count)
+        + intval($sb_hr_pending_count)
+        + intval($sb_audit_pending_count)
+        + intval($sb_creatives_pending_count)
+        + intval($sb_support_pending_count);
+}
 $sb_notifications_badge = sb_badge($sb_notifications_pending_count);
 
 $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
@@ -1694,12 +1737,18 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     .ordesk-admin-mode-bar{box-sizing:border-box;position:fixed;left:260px;right:0;top:0;z-index:10050;min-height:46px;padding:7px 16px;display:flex;align-items:center;justify-content:center;gap:10px;background:#173f86;color:#fff;box-shadow:0 4px 18px rgba(8,27,60,.2);font-size:12px;font-weight:700;transition:left .18s ease}.ordesk-admin-mode-bar.live{background:#8e2d2d}.ordesk-admin-mode-pill{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:5px 9px;font-size:10px;font-weight:900;white-space:nowrap}.ordesk-admin-mode-bar form{margin:0}.ordesk-admin-return,.ordesk-admin-switch{border:1px solid rgba(255,255,255,.64);border-radius:8px;padding:6px 9px;font-size:10px;font-weight:900;cursor:pointer;white-space:nowrap}.ordesk-admin-return{background:#fff;color:#173f86}.ordesk-admin-switch{background:transparent;color:#fff}.ordesk-admin-mode-bar.live .ordesk-admin-return{color:#7b2525}.ordesk-admin-mode-active .sidebar{top:0;height:100vh}.ordesk-admin-mode-active .main,.ordesk-admin-mode-active .admin-control-main{padding-top:70px!important}@media screen and (min-width:761px){html.ordesk-sidebar-collapsed .ordesk-admin-mode-bar{left:84px}}@media(max-width:760px){.ordesk-admin-mode-bar{left:0;justify-content:space-between;font-size:10px}.ordesk-admin-mode-bar .mode-detail{display:none}.ordesk-admin-switch{display:none}.ordesk-admin-mode-active .sidebar{top:46px;height:auto}}
 </style>
 
-<?php if (ordesk_admin_mode_active()): $adminModeLive = function_exists("ordesk_is_production") && ordesk_is_production(); ?>
+<?php if (ordesk_admin_mode_active()):
+    $adminModeLive = function_exists("ordesk_is_production") && ordesk_is_production();
+    $workspaceActor = function_exists("ordesk_admin_actor_snapshot") ? ordesk_admin_actor_snapshot() : [];
+    $workspaceActorRole = strtoupper(trim((string)($workspaceActor["role"] ?? "ADMIN")));
+    $workspaceActorLabel = $workspaceActorRole === "ADMIN" ? "System Admin" : "MIS Support";
+    $workspaceModePill = $workspaceActorRole === "ADMIN" ? "ADMIN ACCESS" : "MIS SUPPORT ACCESS";
+?>
 <div class="ordesk-admin-mode-bar <?php echo $adminModeLive ? "live" : ""; ?>">
-    <span class="ordesk-admin-mode-pill">ADMIN ACCESS</span>
-    <span class="mode-detail">System Admin is acting as <b><?php echo sb_h($_SESSION["full_name"] ?? "User"); ?></b> • <?php echo $adminModeLive ? "LIVE SYSTEM" : "LOCAL"; ?></span>
+    <span class="ordesk-admin-mode-pill"><?php echo sb_h($workspaceModePill); ?></span>
+    <span class="mode-detail"><?php echo sb_h($workspaceActorLabel); ?> is acting as <b><?php echo sb_h($_SESSION["full_name"] ?? "User"); ?></b> • <?php echo $adminModeLive ? "LIVE SYSTEM" : "LOCAL"; ?></span>
     <form method="post" action="admin_user_mode.php"><?php echo csrf_field(); ?><input type="hidden" name="action" value="switch_user"><button class="ordesk-admin-switch" type="submit">Switch User</button></form>
-    <form method="post" action="admin_user_mode.php"><?php echo csrf_field(); ?><input type="hidden" name="action" value="return_admin"><button class="ordesk-admin-return" type="submit">Return to Admin</button></form>
+    <form method="post" action="admin_user_mode.php"><?php echo csrf_field(); ?><input type="hidden" name="action" value="return_admin"><button class="ordesk-admin-return" type="submit">Return to <?php echo sb_h($workspaceActorLabel); ?></button></form>
 </div>
 <script>document.documentElement.classList.add("ordesk-admin-mode-active");document.addEventListener("DOMContentLoaded",function(){document.body.classList.add("ordesk-admin-mode-active");});</script>
 <?php endif; ?>
@@ -1786,6 +1835,39 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             <span class="nav-left"><?php echo sb_icon("history"); ?><span class="nav-text">Activity Logs</span></span>
         </a>
 
+    <?php elseif ($sb_has_custom_access): ?>
+        <a href="dashboard.php" class="<?php echo sb_active("dashboard.php"); ?>">
+            <span class="nav-left"><?php echo sb_icon("dashboard"); ?><span class="nav-text">Home</span></span>
+        </a>
+        <?php foreach ($sb_custom_modules as $moduleKey => $moduleMeta):
+            $moduleKey = strtoupper((string)$moduleKey);
+            $moduleRoute = (string)($moduleMeta["route"] ?? "dashboard.php");
+            $moduleIcon = (string)($moduleMeta["icon"] ?? "default");
+            $moduleLabel = (string)($moduleMeta["label"] ?? $moduleKey);
+            $moduleLevel = (string)($moduleMeta["access_level"] ?? "VIEW");
+
+            // PATCH 363: MIS has two User Control capabilities: delegated account control
+            // (users.php) and support workspace access (admin_users_control.php). Keep one
+            // sidebar item and make the support workspace the landing page for both.
+            if ($sb_is_mis && $moduleKey === "USER_CONTROL") {
+                $moduleRoute = "admin_users_control.php";
+                $moduleLabel = "User Control";
+            }
+
+            $modulePath = parse_url($moduleRoute, PHP_URL_PATH);
+            $modulePage = basename((string)$modulePath);
+            $moduleActive = ($sb_is_mis && $moduleKey === "USER_CONTROL")
+                ? ((sb_is_page("admin_users_control.php") || sb_is_page("users.php")) ? "active" : "")
+                : sb_active($modulePage);
+        ?>
+        <a href="<?php echo sb_h($moduleRoute); ?>" class="<?php echo $moduleActive; ?>" title="<?php echo sb_h($moduleLevel === 'MANAGE' ? 'Manage access' : 'View-only access'); ?>">
+            <span class="nav-left"><?php echo sb_icon($moduleIcon); ?><span class="nav-text"><?php echo sb_h($moduleLabel); ?></span></span>
+        </a>
+        <?php endforeach; ?>
+        <a href="notifications.php" class="<?php echo sb_active("notifications.php"); ?>">
+            <span class="nav-left"><?php echo sb_icon("notifications"); ?><span class="nav-text">Notifications</span></span><?php echo $sb_notifications_badge; ?>
+        </a>
+
     <?php elseif ($sb_is_stock_viewer): ?>
         <a href="reports.php?type=jobs" class="<?php echo sb_active("reports.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("reports"); ?><span class="nav-text">Jobs Reports</span></span>
@@ -1865,8 +1947,20 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             <span class="nav-left"><?php echo sb_icon("card"); ?><span class="nav-text">Card Approvals</span></span><?php echo $sb_card_badge; ?>
         </a>
 
+        <details class="side-dropdown" <?php echo sb_is_page("bsr_ticketing.php") ? "open" : ""; ?>>
+            <summary>
+                <span class="nav-left"><?php echo sb_icon("billing"); ?><span class="nav-text">BSR Ticketing</span></span>
+                <?php echo $sb_bsr_badge; ?><span class="chev">&#8964;</span>
+            </summary>
+            <div class="side-submenu">
+                <a href="bsr_ticketing.php?mode=received" class="<?php echo (sb_is_page("bsr_ticketing.php") && (($_GET["mode"] ?? "received") === "received")) ? "active" : ""; ?>">Received BSR</a>
+                <a href="bsr_ticketing.php?mode=form_requests" class="<?php echo (sb_is_page("bsr_ticketing.php") && (($_GET["mode"] ?? "") === "form_requests")) ? "active" : ""; ?>">Blank Form Requests</a>
+                <a href="bsr_ticketing.php?mode=history" class="<?php echo (sb_is_page("bsr_ticketing.php") && (($_GET["mode"] ?? "") === "history")) ? "active" : ""; ?>">BSR History</a>
+            </div>
+        </details>
+
         <a href="billing_ticketing.php?mode=branch_requests" class="<?php echo (sb_is_page("billing_ticketing.php") && ($_GET["mode"] ?? "") !== "history") ? "active" : ""; ?>">
-            <span class="nav-left"><?php echo sb_icon("billing"); ?><span class="nav-text">Branch Requests</span></span><?php echo $sb_billing_badge; ?>
+            <span class="nav-left"><?php echo sb_icon("billing"); ?><span class="nav-text">Billing Requests</span></span><?php echo $sb_billing_badge; ?>
         </a>
 
         <?php /* PATCH 234: Billing Reports opens the live professional Billing reporting workspace. */ ?>
@@ -1972,6 +2066,19 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
                 <a href="billing_ticketing.php?mode=my_requests" class="<?php echo (sb_is_page("billing_ticketing.php") && ($_GET["mode"] ?? "") === "my_requests") ? "active" : ""; ?>">My Requests</a>
                 <a href="billing_ticketing.php?mode=incoming" class="<?php echo (sb_is_page("billing_ticketing.php") && ($_GET["mode"] ?? "") === "incoming") ? "active" : ""; ?>">Incoming Dispatches</a>
                 <a href="billing_ticketing.php?mode=history" class="<?php echo (sb_is_page("billing_ticketing.php") && ($_GET["mode"] ?? "") === "history") ? "active" : ""; ?>">Billing History</a>
+            </div>
+        </details>
+
+        <details class="side-dropdown" <?php echo sb_is_page("bsr_ticketing.php") ? "open" : ""; ?>>
+            <summary>
+                <span class="nav-left"><?php echo sb_icon("billing"); ?><span class="nav-text">BSR Ticketing</span></span>
+                <?php echo $sb_bsr_badge; ?><span class="chev">&#8964;</span>
+            </summary>
+            <div class="side-submenu">
+                <a href="bsr_ticketing.php?mode=send" class="<?php echo (sb_is_page("bsr_ticketing.php") && (($_GET["mode"] ?? "send") === "send")) ? "active" : ""; ?>">Send BSR</a>
+                <a href="bsr_ticketing.php?mode=request_form" class="<?php echo (sb_is_page("bsr_ticketing.php") && (($_GET["mode"] ?? "") === "request_form")) ? "active" : ""; ?>">Request Blank Form</a>
+                <a href="bsr_ticketing.php?mode=my_form_requests" class="<?php echo (sb_is_page("bsr_ticketing.php") && (($_GET["mode"] ?? "") === "my_form_requests")) ? "active" : ""; ?>">My Form Requests</a>
+                <a href="bsr_ticketing.php?mode=history" class="<?php echo (sb_is_page("bsr_ticketing.php") && (($_GET["mode"] ?? "") === "history")) ? "active" : ""; ?>">BSR History</a>
             </div>
         </details>
 
@@ -2336,7 +2443,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         </a>
     <?php endif; ?>
 
-    <?php if ($sb_is_manager_approver && !$sb_is_manager_oversight && !$sb_is_admin && !$sb_is_admin_office && !$sb_is_adl): ?>
+    <?php if (!$sb_has_custom_access && $sb_is_manager_approver && !$sb_is_manager_oversight && !$sb_is_admin && !$sb_is_admin_office && !$sb_is_adl): ?>
         <a href="stock_requests.php?mode=manager" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "manager") === "manager")) ? "active" : ""; ?>">
             <span class="nav-left"><?php echo sb_icon("requests"); ?><span class="nav-text">Manager Approvals</span></span><?php echo $sb_stock_request_badge; ?>
         </a>
@@ -2348,6 +2455,17 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         </a>
     <?php endif; ?>
 
+    <?php
+    // PATCH 363: If USER_CONTROL already came from the custom-access menu above,
+    // do not render a second MIS User Control entry. MIS without that assigned
+    // module still keeps workspace troubleshooting access from PATCH 362.
+    $sb_mis_custom_user_control = $sb_has_custom_access && isset($sb_custom_modules["USER_CONTROL"]);
+    if ($sb_is_mis && !$sb_is_admin && !$sb_mis_custom_user_control): ?>
+        <a href="admin_users_control.php" class="<?php echo (sb_is_page("admin_users_control.php") || sb_is_page("users.php")) ? "active" : ""; ?>">
+            <span class="nav-left"><?php echo sb_icon("users"); ?><span class="nav-text">User Control</span></span>
+        </a>
+    <?php endif; ?>
+
     <!-- PATCH 355: Global System Support menu restored outside department-specific navigation. -->
     <details class="side-dropdown" <?php echo sb_is_page("system_support.php") ? "open" : ""; ?>>
         <summary>
@@ -2355,7 +2473,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             <span class="chev">&#8964;</span>
         </summary>
         <div class="side-submenu">
-            <?php if ($sb_is_admin): ?>
+            <?php if ($sb_is_support_operator): ?>
                 <a href="system_support.php?mode=dashboard" class="<?php echo (sb_is_page("system_support.php") && strtolower((string)($_GET["mode"] ?? "dashboard")) === "dashboard") ? "active" : ""; ?>">Support Dashboard</a>
                 <a href="system_support.php?mode=all" class="<?php echo (sb_is_page("system_support.php") && strtolower((string)($_GET["mode"] ?? "")) === "all") ? "active" : ""; ?>">All Requests</a>
                 <a href="system_support.php?mode=feedback" class="<?php echo (sb_is_page("system_support.php") && strtolower((string)($_GET["mode"] ?? "")) === "feedback") ? "active" : ""; ?>">Feedback &amp; Suggestions</a>
@@ -2372,8 +2490,11 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             <span class="nav-left"><?php echo sb_icon("settings"); ?><span class="nav-text">Profile Settings</span></span>
         </a>
 
-        <?php if (ordesk_admin_mode_active()): ?>
-            <form method="post" action="admin_user_mode.php" style="margin:0"><?php echo csrf_field(); ?><input type="hidden" name="action" value="stop_mode"><button type="submit" class="sidebar-return-admin" style="width:100%;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer;padding:0"><span class="nav-left"><?php echo sb_icon("logout"); ?><span class="nav-text">Return to Admin</span></span></button></form>
+        <?php if (ordesk_admin_mode_active()):
+            $footerActor = function_exists("ordesk_admin_actor_snapshot") ? ordesk_admin_actor_snapshot() : [];
+            $footerActorLabel = strtoupper(trim((string)($footerActor["role"] ?? "ADMIN"))) === "ADMIN" ? "System Admin" : "MIS Support";
+        ?>
+            <form method="post" action="admin_user_mode.php" style="margin:0"><?php echo csrf_field(); ?><input type="hidden" name="action" value="stop_mode"><button type="submit" class="sidebar-return-admin" style="width:100%;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer;padding:0"><span class="nav-left"><?php echo sb_icon("logout"); ?><span class="nav-text">Return to <?php echo sb_h($footerActorLabel); ?></span></span></button></form>
         <?php else: ?>
             <a href="logout.php">
                 <span class="nav-left"><?php echo sb_icon("logout"); ?><span class="nav-text">Logout</span></span>
@@ -2403,7 +2524,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         <div class="ordesk-live-list" data-live-list><div class="ordesk-live-empty">Loading notifications...</div></div>
         <div class="ordesk-live-panel-footer">
             <span class="ordesk-live-count-summary" data-live-summary>Checking your actions...</span>
-            <?php if (!$sb_is_sw_asia && !$sb_is_stock_viewer): ?><a class="ordesk-live-view-all" href="notifications.php">Open Notification Center</a><?php endif; ?>
+            <?php if ($sb_has_custom_access || (!$sb_is_sw_asia && !$sb_is_stock_viewer)): ?><a class="ordesk-live-view-all" href="notifications.php">Open Notification Center</a><?php endif; ?>
         </div>
     </section>
 </div>

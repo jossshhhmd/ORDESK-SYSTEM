@@ -1,4 +1,5 @@
 <?php
+/* PATCH 357: Custom module View/Manage guard. */
 /* PATCH 327: Authoritative Pouch Contents — one Pouch ID, one item list for every role/lifecycle view; duplicate-save protection. */
 /* PATCH 326: Complete Pouch Contents — explicit Additional Item source, dispatch snapshot, shared details/receive/history dataset. */
 /* PATCH 325: Request-linked Draft Pouch UI/copy cleanup — professional English, structured linked requests/items/additional items/delivery details. */
@@ -25,6 +26,7 @@ require_once __DIR__ . "/helpers/stock_requests.php";
 require_once __DIR__ . "/helpers/pouch_contents.php";
 
 ordesk_require_module_access("POUCH_DELIVERY", "Only Stock Control, PMMD, and branch accounts can open Pouch Delivery.");
+ordesk_require_module_manage_on_post("POUCH_DELIVERY");
 
 $user_id = intval($_SESSION["user_id"]);
 $full_name = $_SESSION["full_name"] ?? "";

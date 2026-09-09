@@ -1,4 +1,5 @@
 <?php
+/* PATCH 357: Custom module View/Manage guard. */
 /* PATCH 156: Shared Department Visibility + Individual Accountability */
 /*
 PATCH 35: Display Asset For Receive + Multi Select Flow
@@ -17,6 +18,7 @@ require_once __DIR__ . "/helpers/access.php";
 require_once __DIR__ . "/helpers/security.php";
 
 ordesk_require_module_access("DISPLAY_ASSETS", "Only Stock Control and branch accounts can open Display Assets.");
+ordesk_require_module_manage_on_post("DISPLAY_ASSETS");
 
 $user_id = intval($_SESSION["user_id"]);
 $full_name = $_SESSION["full_name"] ?? "";

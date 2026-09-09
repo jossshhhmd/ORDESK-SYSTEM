@@ -1,4 +1,6 @@
 <?php
+/* PATCH 363: Unified MIS User Control landing page — account control + workspace troubleshooting. */
+/* PATCH 362: Shared User Workspace Control for System Admin + authorized MIS Support. */
 /* PATCH 254: Clean System Admin User Control — click a user and open their real workspace. */
 require_once __DIR__ . '/helpers/bootstrap.php';
 ordesk_start_session();
@@ -6,8 +8,16 @@ require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/helpers/access.php';
 require_once __DIR__ . '/helpers/security.php';
 require_once __DIR__ . '/helpers/admin_user_control.php';
-ordesk_require_admin();
+ordesk_require_login();
+if (!ordesk_workspace_access_actor_allowed()) {
+    ordesk_forbidden('Only System Admin or authorized MIS Support can open User Workspace Control.');
+}
 ordesk_admin_control_ensure_tables($conn);
+$isSystemAdminViewer = ordesk_is_admin();
+$isMisViewer = !$isSystemAdminViewer && function_exists('ordesk_is_mis_team') && ordesk_is_mis_team();
+$workspaceActorLabel = $isSystemAdminViewer ? 'System Admin' : 'MIS Support';
+$canOpenAccountControl = $isSystemAdminViewer || (function_exists('ordesk_can_access_module') && ordesk_can_access_module('USER_CONTROL'));
+$canManageAccountControl = $isSystemAdminViewer || (function_exists('ordesk_can_manage_module') && ordesk_can_manage_module('USER_CONTROL'));
 
 function acu_h($v){return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
 function acu_role($role){$r=strtoupper(trim((string)$role));$m=['ADMIN'=>'System Admin','RETAIL'=>'Branch User','STOCK_CONTROL'=>'Stock Control','STOCK_CONTROL_VIEWER'=>'Stock Control — Reports Only','MANAGER'=>'Manager','STAFF'=>'Staff'];return $m[$r]??ucwords(strtolower(str_replace('_',' ',$r)));}
@@ -62,7 +72,7 @@ if(ordesk_admin_control_table_exists($conn,'ordesk_admin_mode_audit')){
     $recentAdmin=acu_stmt_rows_safe($conn,"SELECT admin_email,target_email,action,details,created_at FROM ordesk_admin_mode_audit ORDER BY id DESC LIMIT 8") ?: [];
 }
 
-$workspaceOptions=['BILLING','STOCK MANAGEMENT','ADMIN OFFICE','ADL','PMMD','HR','AUDIT','CREATIVES / MARKETING','OFAR','OGAL','OMEG','ORMI','OMOA','OBIC','SWASIA'];
+$workspaceOptions=['MIS','BILLING','STOCK MANAGEMENT','ADMIN OFFICE','ADL','PMMD','HR','AUDIT','CREATIVES / MARKETING','OFAR','OGAL','OMEG','ORMI','OMOA','OBIC','SWASIA'];
 $roleOptions=['ADMIN','MANAGER','STAFF','STOCK_CONTROL','STOCK_CONTROL_VIEWER','RETAIL'];
 ?>
 <!doctype html>
@@ -70,7 +80,7 @@ $roleOptions=['ADMIN','MANAGER','STAFF','STOCK_CONTROL','STOCK_CONTROL_VIEWER','
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Admin User Control | ORDESK</title>
+<title><?php echo $isSystemAdminViewer ? 'Admin User Control' : 'MIS User Control'; ?> | ORDESK</title>
 <link rel="stylesheet" href="assets/ordesk-ui.css?v=20260813-254">
 <link rel="stylesheet" href="assets/ordesk-admin-control.css?v=20260813-254">
 </head>
@@ -79,13 +89,17 @@ $roleOptions=['ADMIN','MANAGER','STAFF','STOCK_CONTROL','STOCK_CONTROL_VIEWER','
 <main class="admin-control-main">
     <header class="ac-head">
         <div class="ac-title-wrap">
-            <h1>Admin User Control</h1>
-            <p>Click any active user to open their actual ORDESK workspace and troubleshoot directly.</p>
+            <h1><?php echo $isSystemAdminViewer ? 'Admin User Control' : 'MIS User Control'; ?></h1>
+            <p>Open user workspaces for troubleshooting<?php echo $canOpenAccountControl ? ' or continue to account management from the same User Control workspace' : ''; ?>. Every workspace access is audited.</p>
         </div>
         <div class="ac-toolbar">
             <span class="ac-env <?php echo ordesk_is_production()?'live':'local'; ?>"><i></i><?php echo ordesk_is_production()?'LIVE SYSTEM':'LOCAL TEST'; ?></span>
-            <a class="ac-btn" href="users.php">Manage Accounts</a>
+            <?php if($canOpenAccountControl): ?>
+            <a class="ac-btn" href="users.php"><?php echo $canManageAccountControl ? 'Manage Accounts' : 'View Accounts'; ?></a>
+            <?php endif; ?>
+            <?php if($isSystemAdminViewer): ?>
             <a class="ac-btn primary" href="users.php#add-user">+ Add User</a>
+            <?php endif; ?>
         </div>
     </header>
 
@@ -102,7 +116,7 @@ $roleOptions=['ADMIN','MANAGER','STAFF','STOCK_CONTROL','STOCK_CONTROL_VIEWER','
 
     <section class="ac-card ac-directory-card">
         <div class="ac-card-head">
-            <div><h2>User Directory</h2><p>Open a workspace without the user's password. Your System Admin session stays available for one-click return.</p></div>
+            <div><h2>User Directory</h2><p>Open a workspace without the user's password. Your <?php echo acu_h($workspaceActorLabel); ?> session stays available for one-click return.</p></div>
             <span class="ac-count"><?php echo count($users);?> shown</span>
         </div>
         <div class="ac-card-body ac-filter-body">
@@ -127,7 +141,8 @@ $roleOptions=['ADMIN','MANAGER','STAFF','STOCK_CONTROL','STOCK_CONTROL_VIEWER','
                     $uid=intval($u['id']);
                     $isAdmin=strtoupper((string)$u['role'])==='ADMIN';
                     $isActive=strtoupper((string)$u['status'])==='ACTIVE';
-                    $canOpen=$isActive&&!$isAdmin;
+                    $isSelf=$uid===intval($_SESSION['user_id']??0);
+                    $canOpen=$isActive&&!$isAdmin&&!$isSelf;
                     $warn=ordesk_admin_user_warnings($u);
                     $formId='openWorkspace'.$uid;
                     $activity='Never logged in';
@@ -145,7 +160,7 @@ $roleOptions=['ADMIN','MANAGER','STAFF','STOCK_CONTROL','STOCK_CONTROL_VIEWER','
                         <td class="right">
                             <?php if($canOpen):?>
                                 <form id="<?php echo acu_h($formId);?>" method="post" action="admin_user_mode.php" class="ac-inline-form"><?php echo csrf_field();?><input type="hidden" name="action" value="open_workspace"><input type="hidden" name="user_id" value="<?php echo $uid;?>"><button class="ac-open-btn" type="submit" aria-label="Open user workspace">Open</button></form>
-                            <?php elseif($isAdmin):?><span class="ac-lock-note">Admin account</span><?php else:?><a class="ac-link" href="users.php?search=<?php echo rawurlencode((string)$u['email']);?>#user-list">Activate first</a><?php endif;?>
+                            <?php elseif($isAdmin):?><span class="ac-lock-note">Protected admin account</span><?php elseif($isSelf):?><span class="ac-lock-note">Current account</span><?php elseif($isSystemAdminViewer):?><a class="ac-link" href="users.php?search=<?php echo rawurlencode((string)$u['email']);?>#user-list">Activate first</a><?php else:?><span class="ac-lock-note">Inactive</span><?php endif;?>
                         </td>
                     </tr>
                 <?php endforeach;?>
@@ -155,10 +170,10 @@ $roleOptions=['ADMIN','MANAGER','STAFF','STOCK_CONTROL','STOCK_CONTROL_VIEWER','
     </section>
 
     <section class="ac-card ac-recent-card">
-        <div class="ac-card-head"><div><h2>Recent Admin Workspace Access</h2><p>Tracks which user workspace was opened by System Admin for troubleshooting.</p></div><a class="ac-link" href="activity_logs.php">Full History</a></div>
+        <div class="ac-card-head"><div><h2>Recent Workspace Access</h2><p>Tracks audited troubleshooting access by System Admin and MIS Support.</p></div><?php if($isSystemAdminViewer): ?><a class="ac-link" href="activity_logs.php">Full History</a><?php endif; ?></div>
         <div class="ac-card-body ac-recent-list">
-            <?php if(!$recentAdmin):?><div class="ac-empty compact">No Admin workspace access recorded yet.</div><?php endif;?>
-            <?php foreach($recentAdmin as $a):?><div class="ac-recent-row"><div><b><?php echo acu_h(($a['action']==='OPEN_WORKSPACE'?'Opened workspace':($a['action']==='RETURN_ADMIN'?'Returned to Admin':$a['action'])).' • '.($a['target_email']?:'System'));?></b><span><?php echo acu_h($a['details']?:'System Admin access activity.');?></span></div><time><?php echo acu_h(date('M j, g:i A',strtotime($a['created_at'])));?></time></div><?php endforeach;?>
+            <?php if(!$recentAdmin):?><div class="ac-empty compact">No workspace access recorded yet.</div><?php endif;?>
+            <?php foreach($recentAdmin as $a):?><div class="ac-recent-row"><div><b><?php echo acu_h(($a['action']==='OPEN_WORKSPACE'?'Opened workspace':($a['action']==='RETURN_ADMIN'?'Returned from workspace':$a['action'])).' • '.($a['target_email']?:'System'));?></b><span><?php echo acu_h(($a['admin_email']?:'Support actor').' • '.($a['details']?:'Workspace access activity.'));?></span></div><time><?php echo acu_h(date('M j, g:i A',strtotime($a['created_at'])));?></time></div><?php endforeach;?>
         </div>
     </section>
 </main>

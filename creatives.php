@@ -1,4 +1,5 @@
 <?php
+/* PATCH 357: Custom module View/Manage guard. */
 /*
 PATCH 61: Creatives Marketing Approval Workflow
 ORDESK - Office Request & Dispatch System
@@ -17,6 +18,7 @@ require_once __DIR__ . "/helpers/security.php";
 require_once __DIR__ . "/helpers/upload.php";
 
 ordesk_require_module_access("CREATIVES", "Only Creatives/Marketing and branch accounts can open Marketing Materials.");
+ordesk_require_module_manage_on_post("CREATIVES");
 
 $user_id = intval($_SESSION["user_id"]);
 $full_name = $_SESSION["full_name"] ?? "";

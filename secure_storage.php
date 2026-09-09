@@ -1,4 +1,5 @@
 <?php
+/* PATCH 357: Custom module View/Manage guard. */
 /* PATCH 156: Shared Department Visibility + Individual Accountability */
 /*
 PATCH 82: Secure Department File Storage
@@ -16,6 +17,7 @@ require_once __DIR__ . "/helpers/security.php";
 require_once __DIR__ . "/helpers/upload.php";
 
 ordesk_require_module_access("SECURE_STORAGE", "Your account does not have access to department storage.");
+ordesk_require_module_manage_on_post("SECURE_STORAGE");
 
 $user_id = intval($_SESSION["user_id"]);
 $full_name = $_SESSION["full_name"] ?? "";

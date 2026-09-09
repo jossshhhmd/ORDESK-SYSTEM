@@ -1,4 +1,6 @@
 <?php
+/* PATCH 362: Keep System Admin-only Audit delete/import authority while MIS uses Support Access. */
+/* PATCH 357: Custom module View/Manage guard. */
 /* PATCH V2 349: Employee Status list visibility/filter (preserves V2 344-348 Audit fixes) */
 require_once __DIR__ . '/helpers/bootstrap.php';
 ordesk_start_session();
@@ -10,6 +12,7 @@ require_once __DIR__ . '/helpers/charges_monitoring.php';
 require_once __DIR__ . '/helpers/admin_user_control.php';
 
 ordesk_require_module_access('CHARGES_MONITORING', 'Only Audit and System Admin accounts can open Charges Monitoring.');
+ordesk_require_module_manage_on_post("CHARGES_MONITORING");
 require_csrf_for_post();
 
 $userId = intval($_SESSION['user_id'] ?? 0);
@@ -19,7 +22,7 @@ $department = strtoupper(trim((string)($_SESSION['department'] ?? '')));
 $isAudit = ($role === 'ADMIN') || (in_array($role, ['STAFF', 'MANAGER'], true) && $department === 'AUDIT');
 if (!$isAudit) ordesk_forbidden('Only Audit and System Admin accounts can open Charges Monitoring.');
 
-$isSystemAdminActor = ($role === 'ADMIN') || (function_exists('ordesk_admin_mode_active') && ordesk_admin_mode_active() && function_exists('ordesk_admin_actor_id') && ordesk_admin_actor_id() > 0);
+$isSystemAdminActor = ($role === 'ADMIN') || (function_exists('ordesk_admin_mode_active') && ordesk_admin_mode_active() && function_exists('ordesk_workspace_actor_is_system_admin') && ordesk_workspace_actor_is_system_admin());
 $systemAdminActionUserId = ($isSystemAdminActor && function_exists('ordesk_admin_mode_active') && ordesk_admin_mode_active()) ? intval(ordesk_admin_actor_id()) : $userId;
 $systemAdminActionEmail = ($isSystemAdminActor && function_exists('ordesk_admin_mode_active') && ordesk_admin_mode_active()) ? trim((string)ordesk_admin_actor_email()) : $userEmail;
 

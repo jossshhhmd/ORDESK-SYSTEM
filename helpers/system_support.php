@@ -1,5 +1,6 @@
 <?php
 /*
+PATCH V2 361: System Admin + MIS shared Support Team workspace, assignment, and operator actions.
 PATCH V2 341: System Support shared service.
 - System-wide support requests and feedback for all authenticated users
 - Backend ownership enforcement, admin workflow controls, secure attachments
@@ -20,6 +21,15 @@ if (!function_exists('ss_table_exists')) {
         if (!$conn || !preg_match('/^[A-Za-z0-9_]+$/', (string)$table)) return false;
         $safe = mysqli_real_escape_string($conn, (string)$table);
         $res = @mysqli_query($conn, "SHOW TABLES LIKE '$safe'");
+        return $res && mysqli_num_rows($res) > 0;
+    }
+}
+
+if (!function_exists('ss_column_exists')) {
+    function ss_column_exists($conn, $table, $column) {
+        if (!$conn || !preg_match('/^[A-Za-z0-9_]+$/', (string)$table) || !preg_match('/^[A-Za-z0-9_]+$/', (string)$column)) return false;
+        $safeColumn = mysqli_real_escape_string($conn, (string)$column);
+        $res = @mysqli_query($conn, "SHOW COLUMNS FROM `" . $table . "` LIKE '$safeColumn'");
         return $res && mysqli_num_rows($res) > 0;
     }
 }
@@ -54,6 +64,9 @@ if (!function_exists('ss_ensure_schema')) {
             extra_permission_needed TEXT NULL,
             extra_report_data_needed TEXT NULL,
             requester_user_id INT NOT NULL,
+            assigned_to_user_id INT NULL,
+            assigned_by_user_id INT NULL,
+            assigned_at DATETIME NULL,
             converted_from_feedback_id BIGINT UNSIGNED NULL,
             submission_token CHAR(64) NULL,
             first_viewed_at DATETIME NULL,
@@ -65,6 +78,7 @@ if (!function_exists('ss_ensure_schema')) {
             UNIQUE KEY uq_system_support_ticket_no (ticket_no),
             UNIQUE KEY uq_system_support_submission_token (submission_token),
             KEY idx_system_support_requester (requester_user_id, created_at),
+            KEY idx_system_support_assignee (assigned_to_user_id, updated_at),
             KEY idx_system_support_status (status, updated_at),
             KEY idx_system_support_type (request_type, updated_at),
             KEY idx_system_support_module (module_area, updated_at),
@@ -172,6 +186,21 @@ if (!function_exists('ss_ensure_schema')) {
             if (@mysqli_query($conn, $sql) === false) {
                 error_log('ORDESK System Support schema error: ' . mysqli_error($conn));
                 return false;
+            }
+        }
+
+        // PATCH 361: Upgrade existing System Support tables without requiring a manual SQL import.
+        $assignmentColumns = [
+            'assigned_to_user_id' => 'INT NULL AFTER requester_user_id',
+            'assigned_by_user_id' => 'INT NULL AFTER assigned_to_user_id',
+            'assigned_at' => 'DATETIME NULL AFTER assigned_by_user_id',
+        ];
+        foreach ($assignmentColumns as $column => $definition) {
+            if (!ss_column_exists($conn, 'system_support_requests', $column)) {
+                if (!@mysqli_query($conn, "ALTER TABLE system_support_requests ADD COLUMN `$column` $definition")) {
+                    error_log('ORDESK System Support assignment schema error: ' . mysqli_error($conn));
+                    return false;
+                }
             }
         }
 
@@ -331,6 +360,31 @@ if (!function_exists('ss_detect_page_path')) {
 if (!function_exists('ss_is_admin')) {
     function ss_is_admin() {
         return strtoupper(trim((string)($_SESSION['role'] ?? ''))) === 'ADMIN';
+    }
+}
+
+if (!function_exists('ss_is_support_operator')) {
+    function ss_is_support_operator() {
+        return function_exists('ordesk_is_system_support_operator')
+            ? ordesk_is_system_support_operator()
+            : ss_is_admin();
+    }
+}
+
+if (!function_exists('ss_user_record_is_support_operator')) {
+    function ss_user_record_is_support_operator($user) {
+        if (!$user) return false;
+        $role = strtoupper(trim((string)($user['role'] ?? '')));
+        $department = strtoupper(trim((string)($user['department'] ?? '')));
+        return $role === 'ADMIN'
+            || (in_array($role, ['STAFF','MANAGER'], true)
+                && in_array($department, ['MIS','MANAGEMENT INFORMATION SYSTEM','MANAGEMENT INFORMATION SYSTEMS'], true));
+    }
+}
+
+if (!function_exists('ss_support_operator_label')) {
+    function ss_support_operator_label() {
+        return ss_is_admin() ? 'System Admin' : 'MIS Support';
     }
 }
 
@@ -537,9 +591,13 @@ if (!function_exists('ss_get_request')) {
     function ss_get_request($conn, $requestId) {
         $requestId = intval($requestId);
         if ($requestId <= 0) return null;
-        $sql = "SELECT r.*,u.full_name requester_name,u.email requester_email,u.role requester_role,u.department requester_department,u.branch requester_branch
+        $sql = "SELECT r.*,u.full_name requester_name,u.email requester_email,u.role requester_role,u.department requester_department,u.branch requester_branch,
+                       au.full_name assigned_name,au.email assigned_email,au.role assigned_role,au.department assigned_department,
+                       abu.full_name assigned_by_name
                 FROM system_support_requests r
                 LEFT JOIN users u ON u.id=r.requester_user_id
+                LEFT JOIN users au ON au.id=r.assigned_to_user_id
+                LEFT JOIN users abu ON abu.id=r.assigned_by_user_id
                 WHERE r.id=? LIMIT 1";
         $stmt = mysqli_prepare($conn, $sql);
         if (!$stmt) return null;
@@ -555,7 +613,7 @@ if (!function_exists('ss_get_request')) {
 if (!function_exists('ss_can_view_request')) {
     function ss_can_view_request($request) {
         if (!$request) return false;
-        if (ss_is_admin()) return true;
+        if (ss_is_support_operator()) return true;
         return intval($request['requester_user_id'] ?? 0) === intval($_SESSION['user_id'] ?? 0);
     }
 }
@@ -574,7 +632,7 @@ if (!function_exists('ss_get_messages')) {
     function ss_get_messages($conn, $requestId, $includeInternal = false) {
         $requestId = intval($requestId);
         $where = $includeInternal ? '' : ' AND m.is_internal=0';
-        $sql = "SELECT m.*,u.full_name sender_name,u.role sender_role FROM system_support_messages m LEFT JOIN users u ON u.id=m.sender_user_id WHERE m.request_id=?$where ORDER BY m.created_at ASC,m.id ASC";
+        $sql = "SELECT m.*,u.full_name sender_name,u.role sender_role,u.department sender_department FROM system_support_messages m LEFT JOIN users u ON u.id=m.sender_user_id WHERE m.request_id=?$where ORDER BY m.created_at ASC,m.id ASC";
         $stmt = mysqli_prepare($conn, $sql);
         if (!$stmt) return [];
         mysqli_stmt_bind_param($stmt, 'i', $requestId);
@@ -838,14 +896,15 @@ if (!function_exists('ss_add_message')) {
         }
         $messageId = mysqli_insert_id($conn);
         mysqli_stmt_close($stmt);
-        $replyAction = $internal ? 'INTERNAL_NOTE_ADDED' : (ss_is_admin() ? 'ADMIN_REPLIED' : 'USER_REPLIED');
+        $isSupportReply = ss_is_support_operator();
+        $replyAction = $internal ? 'INTERNAL_NOTE_ADDED' : ($isSupportReply ? 'SUPPORT_REPLIED' : 'USER_REPLIED');
         ss_history($conn, $requestId, $replyAction, (string)$request['status'], (string)$request['status'], $internal ? 'Internal note added.' : 'Reply added.', $internal);
 
         if (!$internal) {
-            if (ss_is_admin()) {
-                ss_notify($conn, $requestId, intval($request['requester_user_id']), false, 'ADMIN_REPLY', 'System Support', $request['ticket_no'] . ' has a new reply from System Admin.', true);
+            if ($isSupportReply) {
+                ss_notify($conn, $requestId, intval($request['requester_user_id']), false, 'SUPPORT_REPLY', 'System Support', $request['ticket_no'] . ' has a new reply from the Support Team.', true);
             } else {
-                // A reply supplies the information System Admin was waiting for. Move the ticket back into active work automatically.
+                // A reply supplies the information the Support Team was waiting for. Move the ticket back into active work automatically.
                 if (strtoupper((string)($request['status'] ?? '')) === 'WAITING_FOR_USER') {
                     $resume = mysqli_prepare($conn, "UPDATE system_support_requests SET status='IN_PROGRESS' WHERE id=? AND status='WAITING_FOR_USER'");
                     if ($resume) {
@@ -867,7 +926,7 @@ if (!function_exists('ss_add_message')) {
 
 if (!function_exists('ss_update_status')) {
     function ss_update_status($conn, $request, $newStatus, $note = '') {
-        if (!ss_is_admin()) throw new Exception('Only System Admin can change request status.');
+        if (!ss_is_support_operator()) throw new Exception('Only System Support staff can change request status.');
         $statuses = ss_statuses();
         $newStatus = strtoupper(trim((string)$newStatus));
         if (!isset($statuses[$newStatus])) throw new Exception('Invalid support status.');
@@ -883,7 +942,7 @@ if (!function_exists('ss_update_status')) {
         if (!mysqli_stmt_execute($stmt)) { mysqli_stmt_close($stmt); throw new Exception('Unable to update request status.'); }
         mysqli_stmt_close($stmt);
         ss_history($conn, $id, 'STATUS_CHANGED', $old, $newStatus, trim((string)$note));
-        if ($newStatus === 'CLOSED') ss_history($conn, $id, 'REQUEST_CLOSED', $old, 'CLOSED', 'Request closed by System Admin.');
+        if ($newStatus === 'CLOSED') ss_history($conn, $id, 'REQUEST_CLOSED', $old, 'CLOSED', 'Request closed by the Support Team.');
         $updated = $request;
         $updated['status'] = $newStatus;
         ss_status_notification($conn, $updated, $newStatus);
@@ -894,7 +953,7 @@ if (!function_exists('ss_update_status')) {
 
 if (!function_exists('ss_update_admin_fields')) {
     function ss_update_admin_fields($conn, $request, $priority, $internalNote) {
-        if (!ss_is_admin()) throw new Exception('Only System Admin can update internal support fields.');
+        if (!ss_is_support_operator()) throw new Exception('Only System Support staff can update internal support fields.');
         $priorities = ss_priorities();
         $priority = strtoupper(trim((string)$priority));
         if (!isset($priorities[$priority])) $priority = 'NORMAL';
@@ -904,8 +963,8 @@ if (!function_exists('ss_update_admin_fields')) {
         mysqli_stmt_bind_param($stmt, 'ssi', $priority, $internalNote, $id);
         if (!mysqli_stmt_execute($stmt)) { mysqli_stmt_close($stmt); throw new Exception('Unable to save internal support details.'); }
         mysqli_stmt_close($stmt);
-        ss_history($conn, $id, 'ADMIN_DETAILS_UPDATED', (string)$request['status'], (string)$request['status'], 'Internal priority/note updated.', true);
-        ss_log_activity($conn, 'ADMIN_DETAILS_UPDATED', (string)$request['ticket_no'], 'Internal support priority/note updated.');
+        ss_history($conn, $id, 'SUPPORT_DETAILS_UPDATED', (string)$request['status'], (string)$request['status'], 'Internal priority/note updated.', true);
+        ss_log_activity($conn, 'SUPPORT_DETAILS_UPDATED', (string)$request['ticket_no'], 'Internal support priority/note updated.');
     }
 }
 
@@ -956,10 +1015,62 @@ if (!function_exists('ss_save_rating')) {
 
 if (!function_exists('ss_mark_admin_viewed')) {
     function ss_mark_admin_viewed($conn, $request) {
-        if (!ss_is_admin() || !empty($request['first_viewed_at'])) return;
+        if (!ss_is_support_operator() || !empty($request['first_viewed_at'])) return;
         $id = intval($request['id']);
         @mysqli_query($conn, "UPDATE system_support_requests SET first_viewed_at=NOW() WHERE id=" . $id . " AND first_viewed_at IS NULL");
-        ss_history($conn, $id, 'ADMIN_VIEWED', (string)$request['status'], (string)$request['status'], 'System Admin viewed the request.');
+        ss_history($conn, $id, 'SUPPORT_VIEWED', (string)$request['status'], (string)$request['status'], ss_support_operator_label() . ' viewed the request.');
+    }
+}
+
+if (!function_exists('ss_support_operator_users')) {
+    function ss_support_operator_users($conn) {
+        $rows = [];
+        $sql = "SELECT id,full_name,email,role,department,branch FROM users
+                WHERE status='ACTIVE' AND (UPPER(TRIM(role))='ADMIN' OR (UPPER(TRIM(role)) IN ('STAFF','MANAGER') AND UPPER(TRIM(department)) IN ('MIS','MANAGEMENT INFORMATION SYSTEM','MANAGEMENT INFORMATION SYSTEMS')))
+                ORDER BY CASE WHEN UPPER(TRIM(role))='ADMIN' THEN 0 ELSE 1 END,full_name,email";
+        $res = mysqli_query($conn, $sql);
+        while ($res && ($row = mysqli_fetch_assoc($res))) $rows[] = $row;
+        return $rows;
+    }
+}
+
+if (!function_exists('ss_assign_request')) {
+    function ss_assign_request($conn, $request, $assigneeId) {
+        if (!ss_is_support_operator()) throw new Exception('Only System Support staff can assign requests.');
+        if (!$request) throw new Exception('Support request not found.');
+        $requestId = intval($request['id']);
+        $assigneeId = intval($assigneeId);
+        $actorId = intval($_SESSION['user_id'] ?? 0);
+        $oldAssignee = intval($request['assigned_to_user_id'] ?? 0);
+        if ($assigneeId === $oldAssignee) return false;
+
+        $assignee = null;
+        if ($assigneeId > 0) {
+            $assignee = ss_get_user($conn, $assigneeId);
+            if (!$assignee || strtoupper(trim((string)($assignee['status'] ?? ''))) !== 'ACTIVE' || !ss_user_record_is_support_operator($assignee)) {
+                throw new Exception('Please select an active System Admin or MIS support staff account.');
+            }
+        }
+
+        $assignedTo = $assigneeId > 0 ? $assigneeId : null;
+        $assignedAt = $assigneeId > 0 ? date('Y-m-d H:i:s') : null;
+        $assignedBy = $assigneeId > 0 ? $actorId : null;
+        $stmt = mysqli_prepare($conn, "UPDATE system_support_requests SET assigned_to_user_id=?,assigned_by_user_id=?,assigned_at=? WHERE id=?");
+        if (!$stmt) throw new Exception('Unable to update ticket assignment.');
+        mysqli_stmt_bind_param($stmt, 'iisi', $assignedTo, $assignedBy, $assignedAt, $requestId);
+        if (!mysqli_stmt_execute($stmt)) { mysqli_stmt_close($stmt); throw new Exception('Unable to update ticket assignment.'); }
+        mysqli_stmt_close($stmt);
+
+        if ($assigneeId > 0) {
+            $name = trim((string)($assignee['full_name'] ?? '')) ?: (string)($assignee['email'] ?? 'Support staff');
+            ss_history($conn, $requestId, 'SUPPORT_ASSIGNED', (string)$request['status'], (string)$request['status'], 'Assigned to ' . $name . '.');
+            ss_notify($conn, $requestId, $assigneeId, false, 'SUPPORT_ASSIGNED', 'System Support assignment', (string)$request['ticket_no'] . ' was assigned to you.', true);
+            ss_log_activity($conn, 'SUPPORT_ASSIGNED', (string)$request['ticket_no'], 'Assigned to ' . $name . '.');
+        } else {
+            ss_history($conn, $requestId, 'SUPPORT_UNASSIGNED', (string)$request['status'], (string)$request['status'], 'Ticket returned to the shared Support Queue.');
+            ss_log_activity($conn, 'SUPPORT_UNASSIGNED', (string)$request['ticket_no'], 'Ticket returned to the shared Support Queue.');
+        }
+        return true;
     }
 }
 
@@ -1096,13 +1207,19 @@ if (!function_exists('ss_history_label')) {
         $map = [
             'REQUEST_SUBMITTED' => 'Request Submitted',
             'ADMIN_VIEWED' => 'System Admin Viewed',
+            'SUPPORT_VIEWED' => 'Support Team Viewed',
             'STATUS_CHANGED' => 'Status Changed',
             'REPLY_ADDED' => 'Reply Added',
             'ADMIN_REPLIED' => 'System Admin Replied',
+            'SUPPORT_REPLIED' => 'Support Team Replied',
             'USER_REPLIED' => 'Requester Replied',
             'REQUEST_CLOSED' => 'Closed',
             'INTERNAL_NOTE_ADDED' => 'Internal Note Added',
             'ADMIN_DETAILS_UPDATED' => 'Admin Details Updated',
+            'SUPPORT_DETAILS_UPDATED' => 'Support Details Updated',
+            'SUPPORT_DETAILS_UPDATED' => 'Support Details Updated',
+            'SUPPORT_ASSIGNED' => 'Assigned to Support Staff',
+            'SUPPORT_UNASSIGNED' => 'Returned to Support Queue',
             'USER_CONFIRMED' => 'User Confirmed',
             'USER_REOPENED' => 'Still Having an Issue',
             'SUPPORT_RATED' => 'Support Rated',

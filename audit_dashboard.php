@@ -1,4 +1,5 @@
 <?php
+/* PATCH 357: Custom module View/Manage guard. */
 /*
 PATCH V2 348: Audit Dashboard Month Filter
 - Adds Month beside Year in the existing Audit Dashboard filter row.
@@ -15,6 +16,7 @@ require_once __DIR__ . '/helpers/audit_dashboard_dataset.php';
 require_once __DIR__ . '/helpers/audit_branch_catalog.php';
 
 ordesk_require_module_access('CHARGES_MONITORING', 'Only Audit and System Admin accounts can open the Audit Dashboard.');
+ordesk_require_module_manage_on_post("CHARGES_MONITORING");
 require_csrf_for_post();
 
 $userId = intval($_SESSION['user_id'] ?? 0);

@@ -1,4 +1,6 @@
 <?php
+/* PATCH 364: BSR Ticketing notifications are separated from generic Billing Ticketing. */
+/* PATCH 361: MIS Support receives the same System Support queue notifications as System Admin. */
 /* PATCH 355: Restore System Support live notifications after later Stock Control overlays. */
 /* PATCH 307: Manager live notifications use the dedicated Manager Oversight identity. */
 /* PATCH 304: Manager approval notifications apply only to Stock Control replenishment. */
@@ -84,6 +86,7 @@ if (!function_exists("ordesk_live_context")) {
             "department" => $department,
             "branch" => $branch,
             "is_admin" => $role === "ADMIN",
+            "is_support_operator" => function_exists("ordesk_is_system_support_operator") ? ordesk_is_system_support_operator() : ($role === "ADMIN"),
             "is_branch" => $role === "RETAIL" && $branch !== "",
             "is_sw_asia" => $role === "RETAIL" && $branch === "SWASIA",
             "is_stock" => function_exists("ordesk_is_stock_team") ? ordesk_is_stock_team() : $role === "STOCK_CONTROL",
@@ -263,6 +266,7 @@ if (!function_exists("ordesk_collect_live_notifications")) {
         $items = [];
         $branch = $ctx["branch"];
         $isAdmin = $ctx["is_admin"];
+        $isSupportOperator = !empty($ctx["is_support_operator"]);
 
         /* JOBS / QUOTATIONS / BACKJOBS / GOLDSMITH / JOB BILLING */
         if (ordesk_live_table_exists($conn, "job_tickets")) {
@@ -590,25 +594,53 @@ if (!function_exists("ordesk_collect_live_notifications")) {
             }
         }
 
-        /* STANDALONE BILLING TICKETING */
+        /* STANDALONE BILLING + BSR TICKETING */
         if (ordesk_live_table_exists($conn, "billing_tickets")) {
+            $hasTicketType = ordesk_live_column_exists($conn, "billing_tickets", "ticket_type");
+            $generalOnly = $hasTicketType ? " AND COALESCE(ticket_type,'GENERAL')='GENERAL'" : "";
+
             if ($ctx["is_billing"] || $isAdmin) {
-                $rows = ordesk_live_rows($conn, "SELECT id,ticket_no,sender_branch,receiver,status,updated_at FROM billing_tickets WHERE ((receiver='BILLING' AND sender_branch<>'BILLING' AND status IN ('PENDING','NEED REVISION','APPROVED','RECEIVED')) OR (sender_branch='BILLING' AND receiver<>'BILLING' AND status IN ('READY FOR DISPATCH','RECEIVED'))) ORDER BY updated_at DESC LIMIT 60");
+                $rows = ordesk_live_rows($conn, "SELECT id,ticket_no,sender_branch,receiver,status,updated_at FROM billing_tickets WHERE (((receiver='BILLING' AND sender_branch<>'BILLING' AND status IN ('PENDING','NEED REVISION','APPROVED','RECEIVED')) OR (sender_branch='BILLING' AND receiver<>'BILLING' AND status IN ('READY FOR DISPATCH','RECEIVED')))" . $generalOnly . ") ORDER BY updated_at DESC LIMIT 60");
                 foreach ($rows as $r) {
                     $dispatch = strtoupper($r["sender_branch"]) === "BILLING";
                     $mode = $dispatch ? "dispatches" : "branch_requests";
-                    $title = $dispatch ? ($r["status"] === "RECEIVED" ? "Billing dispatch received" : "Billing dispatch action") : "Branch billing request";
+                    $title = $dispatch ? ($r["status"] === "RECEIVED" ? "Billing dispatch received" : "Billing dispatch action") : "Billing request";
                     $action = $r["status"] === "RECEIVED" ? "Complete Ticket" : ($r["status"] === "APPROVED" ? "Receive Ticket" : ($dispatch ? "Update Dispatch" : "Review Ticket"));
                     ordesk_live_add($items, "BILLING", $r["id"], $r["ticket_no"], "BILLING_ACTION", $r["status"], $title, $r["ticket_no"] . " needs Billing action.", "billing_ticketing.php?mode=" . $mode . "&ticket_id=" . intval($r["id"]) . "&focus=action#billing-ticket-action", $action, 91, $r["updated_at"], true);
                 }
+
+                if ($hasTicketType) {
+                    $rows = ordesk_live_rows($conn, "SELECT id,ticket_no,sender_branch,status,updated_at FROM billing_tickets WHERE ticket_type='BSR' AND status IN ('PENDING','SUBMITTED','UNDER REVIEW','APPROVED','RECEIVED') ORDER BY updated_at DESC LIMIT 50");
+                    foreach ($rows as $r) {
+                        ordesk_live_add($items, "BILLING", $r["id"], $r["ticket_no"], "BSR_REVIEW", $r["status"], "BSR from " . $r["sender_branch"], $r["ticket_no"] . " is ready for Billing review.", "bsr_ticketing.php?mode=received&ticket_id=" . intval($r["id"]), "Review BSR", 92, $r["updated_at"], true);
+                    }
+                    $rows = ordesk_live_rows($conn, "SELECT id,ticket_no,sender_branch,status,updated_at FROM billing_tickets WHERE ticket_type='BSR_FORM_REQUEST' AND status IN ('PENDING','RECEIVED') ORDER BY updated_at DESC LIMIT 40");
+                    foreach ($rows as $r) {
+                        $formReceived = strtoupper($r["status"]) === "RECEIVED";
+                        ordesk_live_add($items, "BILLING", $r["id"], $r["ticket_no"], "BSR_FORM_REQUEST", $r["status"], $formReceived ? "Blank form received by Branch" : "Blank BSR form requested", $formReceived ? ($r["sender_branch"] . " confirmed receipt of the blank BSR form.") : ($r["sender_branch"] . " requested a blank BSR form."), "bsr_ticketing.php?mode=form_requests&ticket_id=" . intval($r["id"]), $formReceived ? "Complete Request" : "Send Blank Form", 93, $r["updated_at"], true);
+                    }
+                }
             }
+
             if ($ctx["is_branch"] && !$ctx["is_sw_asia"]) {
-                $rows = ordesk_live_rows($conn, "SELECT id,ticket_no,sender_branch,receiver,status,updated_at FROM billing_tickets WHERE receiver=? AND sender_branch='BILLING' AND status IN ('READY FOR DISPATCH','IN TRANSIT') ORDER BY updated_at DESC LIMIT 40", "s", $branch);
+                $rows = ordesk_live_rows($conn, "SELECT id,ticket_no,sender_branch,receiver,status,updated_at FROM billing_tickets WHERE receiver=? AND sender_branch='BILLING' AND status IN ('READY FOR DISPATCH','IN TRANSIT')" . $generalOnly . " ORDER BY updated_at DESC LIMIT 40", "s", $branch);
                 foreach ($rows as $r) ordesk_live_add($items, "BILLING", $r["id"], $r["ticket_no"], "BRANCH_RECEIVE", $r["status"], "Billing dispatch incoming", $r["ticket_no"] . " is ready for Branch receiving.", "billing_ticketing.php?mode=incoming&ticket_id=" . intval($r["id"]), "Receive Dispatch", 93, $r["updated_at"], true);
-                $rows = ordesk_live_rows($conn, "SELECT id,ticket_no,sender_branch,receiver,status,updated_at FROM billing_tickets WHERE sender_branch=? AND receiver='BILLING' AND status IN ('APPROVED','NEED REVISION','RECEIVED','COMPLETED','CANCELLED') AND updated_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY updated_at DESC LIMIT 30", "s", $branch);
+                $rows = ordesk_live_rows($conn, "SELECT id,ticket_no,sender_branch,receiver,status,updated_at FROM billing_tickets WHERE sender_branch=? AND receiver='BILLING' AND status IN ('APPROVED','NEED REVISION','RECEIVED','COMPLETED','CANCELLED')" . $generalOnly . " AND updated_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY updated_at DESC LIMIT 30", "s", $branch);
                 foreach ($rows as $r) {
                     $needs = $r["status"] === "NEED REVISION";
                     ordesk_live_add($items, "BILLING", $r["id"], $r["ticket_no"], "BRANCH_UPDATE", $r["status"], $needs ? "Billing ticket needs revision" : "Billing ticket updated", $r["ticket_no"] . " is now " . $r["status"] . ".", "billing_ticketing.php?mode=my_requests&ticket_id=" . intval($r["id"]), "View Ticket", $needs ? 90 : 44, $r["updated_at"], $needs);
+                }
+
+                if ($hasTicketType) {
+                    $rows = ordesk_live_rows($conn, "SELECT id,ticket_no,status,updated_at FROM billing_tickets WHERE ticket_type='BSR' AND sender_branch=? AND status IN ('NEED REVISION','COMPLETED') AND updated_at>=DATE_SUB(NOW(), INTERVAL 14 DAY) ORDER BY updated_at DESC LIMIT 30", "s", $branch);
+                    foreach ($rows as $r) {
+                        $needs = $r["status"] === "NEED REVISION";
+                        ordesk_live_add($items, "BILLING", $r["id"], $r["ticket_no"], "BSR_BRANCH_UPDATE", $r["status"], $needs ? "BSR needs correction" : "BSR completed", $needs ? "Billing requested a correction for " . $r["ticket_no"] . "." : $r["ticket_no"] . " was completed by Billing.", "bsr_ticketing.php?mode=history&ticket_id=" . intval($r["id"]), $needs ? "Fix BSR" : "View BSR", $needs ? 94 : 45, $r["updated_at"], $needs);
+                    }
+                    $rows = ordesk_live_rows($conn, "SELECT id,ticket_no,status,updated_at FROM billing_tickets WHERE ticket_type='BSR_FORM_REQUEST' AND sender_branch=? AND status='FORM SENT' ORDER BY updated_at DESC LIMIT 20", "s", $branch);
+                    foreach ($rows as $r) {
+                        ordesk_live_add($items, "BILLING", $r["id"], $r["ticket_no"], "BSR_FORM_READY", $r["status"], "Blank BSR form is ready", "Billing sent the blank BSR form you requested.", "bsr_ticketing.php?mode=my_form_requests&ticket_id=" . intval($r["id"]), "Open Form", 95, $r["updated_at"], true);
+                    }
                 }
             }
         }
@@ -708,8 +740,8 @@ if (!function_exists("ordesk_collect_live_notifications")) {
         /* SYSTEM SUPPORT — PATCH 355 restored */
         if (ordesk_live_table_exists($conn, "system_support_notification_events") && ordesk_live_table_exists($conn, "system_support_requests")) {
             $supportRows = [];
-            if ($isAdmin) {
-                $supportRows = ordesk_live_rows($conn, "SELECT e.id event_id,e.request_id,e.event_type,e.title,e.message,e.actionable,e.created_at,r.ticket_no,r.status FROM system_support_notification_events e INNER JOIN system_support_requests r ON r.id=e.request_id WHERE e.target_admin=1 AND e.created_at>=DATE_SUB(NOW(),INTERVAL 30 DAY) ORDER BY e.created_at DESC,e.id DESC LIMIT 100");
+            if ($isSupportOperator) {
+                $supportRows = ordesk_live_rows($conn, "SELECT e.id event_id,e.request_id,e.event_type,e.title,e.message,e.actionable,e.created_at,r.ticket_no,r.status FROM system_support_notification_events e INNER JOIN system_support_requests r ON r.id=e.request_id WHERE (e.target_admin=1 OR e.target_user_id=?) AND e.created_at>=DATE_SUB(NOW(),INTERVAL 30 DAY) ORDER BY e.created_at DESC,e.id DESC LIMIT 100", "i", intval($ctx["user_id"]));
             } else {
                 $supportRows = ordesk_live_rows($conn, "SELECT e.id event_id,e.request_id,e.event_type,e.title,e.message,e.actionable,e.created_at,r.ticket_no,r.status FROM system_support_notification_events e INNER JOIN system_support_requests r ON r.id=e.request_id WHERE e.target_user_id=? AND e.created_at>=DATE_SUB(NOW(),INTERVAL 30 DAY) ORDER BY e.created_at DESC,e.id DESC LIMIT 100", "i", intval($ctx["user_id"]));
             }

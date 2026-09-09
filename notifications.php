@@ -1,4 +1,5 @@
 <?php
+/* PATCH 357: Custom-access users are not forced into legacy role redirects. */
 /* PATCH 341: System Support notification labeling. */
 /* PATCH 222: System-wide live Notification Center. */
 require_once __DIR__ . "/helpers/bootstrap.php";
@@ -14,13 +15,14 @@ if (empty($_SESSION["user_id"])) {
     exit;
 }
 
-if (function_exists("ordesk_is_stock_report_viewer") && ordesk_is_stock_report_viewer()) {
+$hasCustomModuleAccess = function_exists("ordesk_user_has_custom_module_access") && ordesk_user_has_custom_module_access();
+if (!$hasCustomModuleAccess && function_exists("ordesk_is_stock_report_viewer") && ordesk_is_stock_report_viewer()) {
     header("Location: reports.php?type=jobs");
     exit;
 }
 
 $branch = function_exists("ordesk_current_branch") ? ordesk_current_branch() : strtoupper(trim((string)($_SESSION["branch"] ?? "")));
-if (strtoupper((string)($_SESSION["role"] ?? "")) === "RETAIL" && $branch === "SWASIA") {
+if (!$hasCustomModuleAccess && strtoupper((string)($_SESSION["role"] ?? "")) === "RETAIL" && $branch === "SWASIA") {
     header("Location: jobs_ticketing.php?mode=my_jobs");
     exit;
 }
@@ -49,6 +51,9 @@ function notif_module_label($module) {
 }
 
 $snapshot = ordesk_collect_live_notifications($conn, 160);
+if (function_exists("ordesk_filter_notification_snapshot_for_access")) {
+    $snapshot = ordesk_filter_notification_snapshot_for_access($snapshot);
+}
 $items = $snapshot["items"] ?? [];
 ?>
 <!DOCTYPE html>

@@ -1,4 +1,5 @@
 <?php
+/* PATCH 362: Allow authorized MIS Support to use audited Open Workspace access. */
 /* PATCH 295: Sensitive Admin Access throttling. */
 /* PATCH 254: Simple System Admin Open Workspace controller. */
 require_once __DIR__ . '/helpers/bootstrap.php';
@@ -17,7 +18,7 @@ if ($action === 'open_workspace') {
         http_response_code(429);
         header('Retry-After: ' . intval($retryAfter));
         security_event_log($conn, 'ADMIN_ACTION_RATE_LIMIT', 'WARNING', (string)($_SESSION['email'] ?? ''), 'Open Workspace temporarily throttled.', 60);
-        $_SESSION['admin_control_error'] = 'Too many Admin Access requests. Please wait a moment and try again.';
+        $_SESSION['admin_control_error'] = 'Too many Workspace Access requests. Please wait a moment and try again.';
         header('Location: admin_users_control.php');
         exit;
     }
@@ -30,7 +31,7 @@ if ($action === 'return_admin' || $action === 'stop_mode' || $action === 'switch
     exit;
 }
 
-if (ordesk_admin_mode_active() || strtoupper((string)($_SESSION['role'] ?? '')) !== 'ADMIN') {
+if (ordesk_admin_mode_active() || !ordesk_workspace_access_actor_allowed()) {
     header('Location: dashboard.php');
     exit;
 }

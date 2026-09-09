@@ -1,4 +1,5 @@
 <?php
+/* PATCH 357: Custom module View/Manage guard. */
 /*
 PATCH 63: Card Ticketing Branch Notification and Form Cleanup
 ORDESK - Office Request & Dispatch System
@@ -13,6 +14,7 @@ require_once __DIR__ . "/helpers/security.php";
 require_once __DIR__ . "/helpers/upload.php";
 
 ordesk_require_module_access("CARD_TICKETING", "Only Billing and branch accounts can open Card Ticketing.");
+ordesk_require_module_manage_on_post("CARD_TICKETING");
 
 $user_id = intval($_SESSION["user_id"]);
 $full_name = $_SESSION["full_name"] ?? "";

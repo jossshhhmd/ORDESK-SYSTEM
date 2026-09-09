@@ -1,4 +1,5 @@
 <?php
+/* PATCH 357: Filter live notifications by custom System Admin module permissions. */
 /* PATCH 294: Production-safe live notifications: fast JSON response, deferred Telegram maintenance, UTF-8-safe payloads. */
 /* PATCH 224: Live-domain-safe notifications plus current-page transaction sync. */
 
@@ -52,7 +53,10 @@ if (!function_exists("ordesk_live_emit_json")) {
 if (!function_exists("ordesk_live_safe_snapshot")) {
     function ordesk_live_safe_snapshot($conn, $revisionModules = []) {
         try {
-            return ordesk_collect_live_notifications($conn, 120, $revisionModules);
+            $snapshot = ordesk_collect_live_notifications($conn, 120, $revisionModules);
+            return function_exists("ordesk_filter_notification_snapshot_for_access")
+                ? ordesk_filter_notification_snapshot_for_access($snapshot)
+                : $snapshot;
         } catch (Throwable $e) {
             error_log("ORDESK live notification snapshot failed: " . $e->getMessage());
             return null;
@@ -86,7 +90,8 @@ if (empty($_SESSION["user_id"])) {
     exit;
 }
 
-if (function_exists("ordesk_is_stock_report_viewer") && ordesk_is_stock_report_viewer()) {
+if (!(function_exists("ordesk_user_has_custom_module_access") && ordesk_user_has_custom_module_access())
+    && function_exists("ordesk_is_stock_report_viewer") && ordesk_is_stock_report_viewer()) {
     ordesk_live_emit_json([
         "ok" => true,
         "changed" => false,

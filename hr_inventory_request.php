@@ -1,4 +1,5 @@
 <?php
+/* PATCH 357: Custom module View/Manage guard. */
 /*
 PATCH 222: Admin Office read-only notification target
 PATCH 45: HR Inventory Request Page
@@ -14,6 +15,7 @@ require_once __DIR__ . "/helpers/security.php";
 require_once __DIR__ . "/helpers/upload.php";
 
 ordesk_require_module_access("HR_INVENTORY", "Only HR and Admin Office users can access HR inventory requests.");
+ordesk_require_module_manage_on_post("HR_INVENTORY");
 
 $user_id = intval($_SESSION["user_id"]);
 $full_name = $_SESSION["full_name"] ?? "";

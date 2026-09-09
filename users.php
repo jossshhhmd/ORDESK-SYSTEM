@@ -1,4 +1,5 @@
 <?php
+/* PATCH 357: Dynamic System Admin module access with View/Manage levels and protected delegated User Control. */
 /* PATCH 247: Dynamic Stock Control tags + Reports-Only viewer account. */
 /*
 PATCH 59: Creatives Accounts Setup
@@ -13,12 +14,20 @@ require_once __DIR__ . "/helpers/access.php";
 require_once __DIR__ . "/helpers/security.php";
 require_once __DIR__ . "/helpers/password_policy.php";
 
-ordesk_require_admin();
+ordesk_require_login();
+$is_system_admin = ordesk_is_admin();
+if (!$is_system_admin && !ordesk_can_access_module("USER_CONTROL")) {
+    ordesk_forbidden("Your account does not have access to User Control.");
+}
 
 $current_user_id = intval($_SESSION["user_id"]);
 $current_role = $_SESSION["role"] ?? "";
+$can_manage_users = $is_system_admin || ordesk_can_manage_module("USER_CONTROL");
 
 require_csrf_for_post();
+if ($_SERVER["REQUEST_METHOD"] === "POST" && !$can_manage_users) {
+    ordesk_forbidden("Your User Control access is view-only.");
+}
 
 function h($value) {
     return htmlspecialchars((string)$value, ENT_QUOTES, "UTF-8");
@@ -156,6 +165,16 @@ function accessReviewModules($user) {
         ? ordesk_normalize_branch_code($user["branch"] ?? "")
         : strtoupper(trim($user["branch"] ?? ""));
 
+    $reviewId = intval($user["id"] ?? 0);
+    if ($reviewId > 0 && function_exists("ordesk_user_has_custom_module_access") && ordesk_user_has_custom_module_access($reviewId)) {
+        $labels = [];
+        foreach (ordesk_user_allowed_modules($reviewId) as $meta) {
+            $labels[] = ($meta["label"] ?? $meta["key"]) . (($meta["access_level"] ?? "") === "VIEW" ? " (View)" : "");
+        }
+        $labels[] = "System Support";
+        return $labels;
+    }
+
     if ($role === "ADMIN") {
         return ["Home", "Users", "System Check", "Reports", "All Modules"];
     }
@@ -258,6 +277,9 @@ function accessReviewWarnings($user, $departments, $branches, $scTags) {
 }
 
 $roles = ["ADMIN", "MANAGER", "STAFF", "STOCK_CONTROL", "STOCK_CONTROL_VIEWER", "RETAIL"];
+$assignableRoles = $is_system_admin ? $roles : array_values(array_filter($roles, function($roleOption) { return $roleOption !== "ADMIN"; }));
+$moduleCatalog = function_exists("ordesk_module_catalog") ? ordesk_module_catalog() : [];
+$configurableModules = array_filter($moduleCatalog, function($meta) { return empty($meta["always_on"]); });
 $departments = [
     "ADMIN",
     "ADMIN OFFICE",
@@ -277,7 +299,7 @@ $departments = [
 $branches = ["OFAR", "OGAL", "OMEG", "ORMI", "OMOA", "OBIC", "SWASIA"];
 $scTags = userFetchScTags($conn);
 $nextScTag = userNextScTag($conn);
-$allowDepartmentSeedAccounts = !ordesk_is_production() && ordesk_env("ORDESK_ALLOW_SEED_ACCOUNTS", "1") === "1";
+$allowDepartmentSeedAccounts = $is_system_admin && !ordesk_is_production() && ordesk_env("ORDESK_ALLOW_SEED_ACCOUNTS", "1") === "1";
 
 $departmentDefaultAccounts = [
     [
@@ -433,8 +455,24 @@ function createDefaultDepartmentUser($conn, $account) {
     return ["status" => "failed", "email" => $email, "error" => mysqli_error($conn)];
 }
 
+function postedModuleLevels($catalog) {
+    $raw = $_POST["module_access"] ?? [];
+    $levels = [];
+    foreach ($catalog as $key => $meta) {
+        if (!empty($meta["always_on"])) continue;
+        $value = strtoupper(trim((string)($raw[$key] ?? "NONE")));
+        $levels[$key] = in_array($value, ["NONE", "VIEW", "MANAGE"], true) ? $value : "NONE";
+    }
+    return $levels;
+}
+
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
     $action = $_POST["action"] ?? "";
+
+    if ($action === "create_department_accounts" && !$is_system_admin) {
+        flash("error", "Only System Admin can use account setup tools.");
+        redirectSelf();
+    }
 
     if ($action === "create_department_accounts") {
         if (!$allowDepartmentSeedAccounts) {
@@ -478,6 +516,10 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     }
 
     if ($action === "add_user") {
+        if (!$is_system_admin) {
+            flash("error", "Only System Admin can create accounts. Delegated User Control can maintain existing non-admin accounts.");
+            redirectSelf();
+        }
         $full_name = trim($_POST["full_name"] ?? "");
         $email = strtolower(trim($_POST["email"] ?? ""));
         $password = trim($_POST["password"] ?? "");
@@ -486,6 +528,11 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         $branch = $_POST["branch"] ?? "";
         $sc_tag = $_POST["sc_tag"] ?? "";
         $status = $_POST["status"] ?? "ACTIVE";
+
+        if (!$is_system_admin && strtoupper(trim((string)$role)) === "ADMIN") {
+            flash("error", "Only System Admin can create another System Admin account.");
+            redirectSelf();
+        }
 
         [$role, $department, $branch, $sc_tag] = normalizeUserFields($role, $department, $branch, $sc_tag);
         if ($role === "STOCK_CONTROL") {
@@ -555,6 +602,13 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         if (mysqli_stmt_execute($stmt)) {
             $newUserId = intval(mysqli_insert_id($conn));
             userManagementLog($conn, "CREATE_USER", $email, "Created " . userRoleLabel($role) . " account" . ($sc_tag !== "" ? " / " . $sc_tag : "") . " / user_id=" . $newUserId . ".");
+            if ($is_system_admin && !empty($_POST["custom_module_access"])) {
+                $levels = postedModuleLevels($moduleCatalog);
+                if (ordesk_save_user_module_access($conn, $newUserId, $levels, $current_user_id)) {
+                    $granted = array_keys(array_filter($levels, function($level) { return $level !== "NONE"; }));
+                    userManagementLog($conn, "SET_MODULE_ACCESS", $email, "Custom module access enabled: " . ($granted ? implode(", ", $granted) : "Support only") . ".");
+                }
+            }
             flash("success", "User added successfully.");
         } else {
             flash("error", "Failed to add user: " . mysqli_error($conn));
@@ -571,6 +625,10 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             flash("error", "User not found.");
             redirectSelf();
         }
+        if (!$is_system_admin && strtoupper(trim((string)($existing["role"] ?? ""))) === "ADMIN") {
+            flash("error", "System Admin accounts are protected.");
+            redirectSelf();
+        }
 
         $full_name = trim($_POST["full_name"] ?? "");
         $email = strtolower(trim($_POST["email"] ?? ""));
@@ -579,6 +637,21 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         $branch = $_POST["branch"] ?? "";
         $sc_tag = $_POST["sc_tag"] ?? "";
         $status = $_POST["status"] ?? "ACTIVE";
+
+        if (!$is_system_admin) {
+            // Delegated User Control may maintain identity/contact details, but only System Admin
+            // can change role, department, branch, SC tag, status, or module access.
+            $role = (string)($existing["role"] ?? "");
+            $department = (string)($existing["department"] ?? "");
+            $branch = (string)($existing["branch"] ?? "");
+            $sc_tag = (string)($existing["sc_tag"] ?? "");
+            $status = (string)($existing["status"] ?? "ACTIVE");
+        }
+
+        if (!$is_system_admin && strtoupper(trim((string)$role)) === "ADMIN") {
+            flash("error", "Only System Admin can assign the System Admin role.");
+            redirectSelf();
+        }
 
         $existingRole = strtoupper(trim((string)($existing["role"] ?? "")));
         $existingScTag = strtoupper(trim((string)($existing["sc_tag"] ?? "")));
@@ -654,6 +727,19 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
         if (mysqli_stmt_execute($stmt)) {
             userManagementLog($conn, "UPDATE_USER", $email, "Updated " . userRoleLabel($role) . " account" . ($sc_tag !== "" ? " / " . $sc_tag : "") . ".");
+            if ($is_system_admin) {
+                if (!empty($_POST["custom_module_access"])) {
+                    $levels = postedModuleLevels($moduleCatalog);
+                    if (ordesk_save_user_module_access($conn, $id, $levels, $current_user_id)) {
+                        $granted = array_keys(array_filter($levels, function($level) { return $level !== "NONE"; }));
+                        userManagementLog($conn, "SET_MODULE_ACCESS", $email, "Custom module access updated: " . ($granted ? implode(", ", $granted) : "Support only") . ".");
+                    }
+                } else {
+                    if (ordesk_clear_user_module_access($conn, $id)) {
+                        userManagementLog($conn, "RESET_MODULE_ACCESS", $email, "Custom module access removed. Role/department defaults restored.");
+                    }
+                }
+            }
             flash("success", "User updated successfully.");
         } else {
             flash("error", "Failed to update user: " . mysqli_error($conn));
@@ -669,6 +755,10 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
         if (!$existing) {
             flash("error", "User not found.");
+            redirectSelf();
+        }
+        if (!$is_system_admin && strtoupper(trim((string)($existing["role"] ?? ""))) === "ADMIN") {
+            flash("error", "System Admin accounts are protected.");
             redirectSelf();
         }
 
@@ -706,6 +796,10 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             flash("error", "User not found.");
             redirectSelf();
         }
+        if (!$is_system_admin && strtoupper(trim((string)($existing["role"] ?? ""))) === "ADMIN") {
+            flash("error", "System Admin accounts are protected.");
+            redirectSelf();
+        }
 
         $new_status = ($existing["status"] === "ACTIVE") ? "INACTIVE" : "ACTIVE";
 
@@ -733,6 +827,10 @@ $status_filter = trim($_GET["status_filter"] ?? "");
 $where = [];
 $params = [];
 $types = "";
+
+if (!$is_system_admin) {
+    $where[] = "role <> 'ADMIN'";
+}
 
 if ($search !== "") {
     $where[] = "(full_name LIKE ? OR email LIKE ? OR department LIKE ? OR branch LIKE ? OR sc_tag LIKE ?)";
@@ -783,7 +881,8 @@ $stock_control_viewers = countQuery($conn, "SELECT COUNT(*) AS total FROM users 
 
 $accessReviewRows = [];
 $accessReviewSummary = ["ready" => 0, "needs_review" => 0, "inactive" => 0, "local_email" => 0];
-$accessResult = mysqli_query($conn, "SELECT * FROM users ORDER BY role ASC, department ASC, branch ASC, full_name ASC");
+$accessResultSql = "SELECT * FROM users" . (!$is_system_admin ? " WHERE role <> 'ADMIN'" : "") . " ORDER BY role ASC, department ASC, branch ASC, full_name ASC";
+$accessResult = mysqli_query($conn, $accessResultSql);
 
 if ($accessResult) {
     while ($row = mysqli_fetch_assoc($accessResult)) {
@@ -900,6 +999,8 @@ if ($accessResult) {
     .access-preview{margin-top:14px;padding:13px 15px;border:1px solid #d7e4f8;border-radius:12px;background:#f7faff;display:grid;gap:4px;color:#46617f;font-size:13px}.access-preview b{color:#173f7a}.access-preview span:empty{display:none}.summary-grid{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))!important}.sc-tag-row{display:flex;gap:8px;align-items:center}.sc-tag-row select{flex:1;min-width:0}.sc-tag-row .btn{white-space:nowrap}.sc-help{display:block;margin-top:6px;color:#718096}.sc-tag-fixed{border:1px solid #d7e4f8;background:#f7faff;border-radius:10px;padding:10px 12px;display:grid;gap:3px}.sc-tag-fixed small{color:#718096}@media(max-width:700px){.sc-tag-row{align-items:stretch;flex-direction:column}}
 
         .user-table-wrap th:nth-child(1){width:20%}.user-table-wrap th:nth-child(2){width:17%}.user-table-wrap th:nth-child(3){width:19%}.user-table-wrap th:nth-child(4){width:10%}.user-table-wrap th:nth-child(5){width:12%}.user-table-wrap th:nth-child(6){width:22%}.user-table-wrap td,.access-table-wrap td,.account-table-wrap td{overflow-wrap:anywhere}.user-table-wrap .pill,.user-table-wrap .mini-pill{white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}.access-table-wrap .access-modules,.access-table-wrap .access-note-list{max-width:none}.access-table-wrap td{font-size:12px}.account-table-wrap td{font-size:12px}
+
+        .module-access-box{margin-top:14px;border:1px solid #d9e5f7;border-radius:14px;background:#fbfdff;padding:15px}.module-access-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}.module-access-head h3{margin:0;color:#173f7a;font-size:15px}.module-access-head p{margin:5px 0 0;color:#667085;font-size:12px;font-weight:600;line-height:1.4}.module-access-toggle{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:900;color:#244a95}.module-access-toggle input{width:auto}.module-access-grid{margin-top:12px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.module-access-item{border:1px solid #e2e8f2;border-radius:11px;padding:10px;background:#fff}.module-access-item b{display:block;font-size:12px;color:#253b61;margin-bottom:6px}.module-access-item select{padding:8px 9px;font-size:12px}.module-access-item.always{background:#f2fff6;border-color:#caead4}.module-access-item.always span{font-size:11px;color:#147a32;font-weight:800}.module-access-grid.is-disabled{opacity:.5;pointer-events:none}.protected-note{display:inline-flex;padding:7px 10px;border-radius:9px;background:#eef2f7;color:#667085;font-size:11px;font-weight:800}@media(max-width:900px){.module-access-grid{grid-template-columns:1fr 1fr}}@media(max-width:600px){.module-access-grid{grid-template-columns:1fr}}
     </style>
 </head>
 <body>
@@ -910,11 +1011,11 @@ if ($accessResult) {
     <div class="page-header">
         <div>
             <h1>User Management</h1>
-            <p>Manage system accounts, access setup, and password resets from one clean admin workspace.</p>
+            <p>Manage accounts and module access from one workspace. System Admin can assign View or Manage access without editing source code.</p>
         </div>
         <div class="page-actions">
-            <a href="admin_users_control.php" class="btn btn-light">User Control Center</a>
-            <a href="#add-user" class="btn btn-primary">Add User</a>
+            <?php if ($is_system_admin): ?><a href="admin_users_control.php" class="btn btn-light">User Control Center</a><?php endif; ?>
+            <?php if ($is_system_admin): ?><a href="#add-user" class="btn btn-primary">Add User</a><?php endif; ?>
             <a href="#user-list" class="btn btn-light">User List</a>
             <a href="dashboard.php" class="btn btn-light">Back to Home</a>
         </div>
@@ -1033,6 +1134,7 @@ if ($accessResult) {
         </div>
     </details>
 
+    <?php if ($is_system_admin): ?>
     <details class="card clean-details">
         <summary>
             <div>
@@ -1089,7 +1191,9 @@ if ($accessResult) {
             <?php endif; ?>
         </div>
     </details>
+    <?php endif; ?>
 
+    <?php if ($is_system_admin): ?>
     <details class="card clean-details" id="add-user">
         <summary>
             <div>
@@ -1122,7 +1226,7 @@ if ($accessResult) {
                     <label>Role</label>
                     <select name="role" class="role-select" required>
                         <option value="">Select Role</option>
-                        <?php foreach ($roles as $r): ?>
+                        <?php foreach ($assignableRoles as $r): ?>
                             <option value="<?php echo h($r); ?>"><?php echo h(userRoleLabel($r)); ?></option>
                         <?php endforeach; ?>
                     </select>
@@ -1178,13 +1282,35 @@ if ($accessResult) {
                 <span data-preview-access></span>
                 <span data-preview-tag></span>
             </div>
-            <p class="hint">Operational Stock Control accounts use a unique SC tag. Stock Control — Reports Only accounts have Jobs Reports access only and no SC tag.</p>
+            <?php if ($is_system_admin): ?>
+            <div class="module-access-box" data-module-access-box>
+                <div class="module-access-head">
+                    <div><h3>Module Access</h3><p>Leave off to use the normal role/department workspace. Turn on for a custom user such as MIS.</p></div>
+                    <label class="module-access-toggle"><input type="checkbox" name="custom_module_access" value="1" data-custom-access-toggle> Custom Access</label>
+                </div>
+                <div class="module-access-grid is-disabled" data-module-access-grid>
+                    <?php foreach ($configurableModules as $moduleKey => $moduleMeta): ?>
+                    <div class="module-access-item">
+                        <b><?php echo h($moduleMeta["label"] ?? $moduleKey); ?></b>
+                        <select name="module_access[<?php echo h($moduleKey); ?>]">
+                            <option value="NONE">No Access</option>
+                            <option value="VIEW">View Only</option>
+                            <option value="MANAGE">Manage</option>
+                        </select>
+                    </div>
+                    <?php endforeach; ?>
+                    <div class="module-access-item always"><b>System Support</b><span>Always available to signed-in users</span></div>
+                </div>
+            </div>
+            <?php endif; ?>
+            <p class="hint">Operational workflow approvals still follow the user role. Custom access controls which modules appear and whether custom users can submit changes.</p>
 
             <div class="actions-row">
                 <button type="submit" class="btn btn-primary">Add User</button>
             </div>
         </form>
     </details>
+    <?php endif; ?>
 
     <div class="card" id="user-list">
         <div class="section-head">
@@ -1244,6 +1370,10 @@ if ($accessResult) {
                             $userDepartment = trim((string)($u["department"] ?? ""));
                             $userBranch = trim((string)($u["branch"] ?? ""));
                             $userScTag = trim((string)($u["sc_tag"] ?? ""));
+                            $userHasCustomAccess = $is_system_admin && function_exists("ordesk_user_has_custom_module_access") && ordesk_user_has_custom_module_access(intval($u["id"]), $conn);
+                            $userModuleRows = $userHasCustomAccess ? ordesk_user_module_access_rows(intval($u["id"]), $conn) : [];
+                            $targetIsAdmin = strtoupper(trim((string)($u["role"] ?? ""))) === "ADMIN";
+                            $canEditTarget = $can_manage_users && ($is_system_admin || !$targetIsAdmin);
                         ?>
                         <tr>
                             <td class="user-cell">
@@ -1259,6 +1389,9 @@ if ($accessResult) {
                                 <?php if ($userScTag !== ""): ?>
                                     <span class="mini-pill"><?php echo h($userScTag); ?></span>
                                 <?php endif; ?>
+                                <?php if ($userHasCustomAccess): ?>
+                                    <span class="mini-pill ok">Custom Access</span>
+                                <?php endif; ?>
                                 <?php if ($userBranch === "" && $userScTag === ""): ?>
                                     <small>Office account</small>
                                 <?php endif; ?>
@@ -1271,6 +1404,7 @@ if ($accessResult) {
                             <td><?php echo h($u["created_at"]); ?></td>
                             <td>
                                 <div class="table-actions">
+                                    <?php if ($canEditTarget): ?>
                                     <button type="button" class="btn btn-light btn-small toggle-edit">Edit</button>
                                     <button type="button" class="btn btn-warning btn-small toggle-password">Reset Password</button>
 
@@ -1284,6 +1418,7 @@ if ($accessResult) {
                                             </button>
                                         </form>
                                     <?php endif; ?>
+                                    <?php else: ?><span class="protected-note"><?php echo $targetIsAdmin ? "Protected Admin" : "View Only"; ?></span><?php endif; ?>
                                 </div>
                             </td>
                         </tr>
@@ -1309,8 +1444,8 @@ if ($accessResult) {
 
                                             <div class="form-group">
                                                 <label>Role</label>
-                                                <select name="role" class="role-select" required>
-                                                    <?php foreach ($roles as $r): ?>
+                                                <select name="role" class="role-select" required <?php echo !$is_system_admin ? "disabled" : ""; ?>>
+                                                    <?php foreach ($assignableRoles as $r): ?>
                                                         <option value="<?php echo h($r); ?>" <?php echo $u["role"] === $r ? "selected" : ""; ?>>
                                                             <?php echo h(userRoleLabel($r)); ?>
                                                         </option>
@@ -1320,7 +1455,7 @@ if ($accessResult) {
 
                                             <div class="form-group department-field">
                                                 <label>Department</label>
-                                                <select name="department" class="department-select">
+                                                <select name="department" class="department-select" <?php echo !$is_system_admin ? "disabled" : ""; ?>>
                                                     <option value="">Select Department</option>
                                                     <?php foreach ($departments as $d): ?>
                                                         <option value="<?php echo h($d); ?>" <?php echo $u["department"] === $d ? "selected" : ""; ?>>
@@ -1332,7 +1467,7 @@ if ($accessResult) {
 
                                             <div class="form-group branch-field">
                                                 <label>Branch</label>
-                                                <select name="branch">
+                                                <select name="branch" <?php echo !$is_system_admin ? "disabled" : ""; ?>>
                                                     <option value="">Select Branch</option>
                                                     <?php foreach ($branches as $b): ?>
                                                         <option value="<?php echo h($b); ?>" <?php echo (function_exists("ordesk_normalize_branch_code") ? ordesk_normalize_branch_code($u["branch"] ?? "") : strtoupper(trim($u["branch"] ?? ""))) === $b ? "selected" : ""; ?>>
@@ -1349,7 +1484,7 @@ if ($accessResult) {
                                                     <div class="sc-tag-fixed"><b><?php echo h($u["sc_tag"]); ?></b><small>Reserved for this operational account. Deactivate instead of reusing the tag.</small></div>
                                                 <?php else: ?>
                                                     <div class="sc-tag-row">
-                                                        <select name="sc_tag">
+                                                        <select name="sc_tag" <?php echo !$is_system_admin ? "disabled" : ""; ?>>
                                                             <option value="">Select SC Tag</option>
                                                             <?php foreach ($scTags as $s): ?>
                                                                 <option value="<?php echo h($s); ?>" <?php echo $u["sc_tag"] === $s ? "selected" : ""; ?>><?php echo h($s); ?></option>
@@ -1363,16 +1498,40 @@ if ($accessResult) {
 
                                             <div class="form-group">
                                                 <label>Status</label>
-                                                <select name="status">
+                                                <select name="status" <?php echo !$is_system_admin ? "disabled" : ""; ?>>
                                                     <option value="ACTIVE" <?php echo $u["status"] === "ACTIVE" ? "selected" : ""; ?>>ACTIVE</option>
                                                     <option value="INACTIVE" <?php echo $u["status"] === "INACTIVE" ? "selected" : ""; ?>>INACTIVE</option>
                                                 </select>
                                             </div>
                                         </div>
 
+                                        <?php if (!$is_system_admin): ?>
+                                        <div class="dept-account-note">Role, department, branch, SC tag, status, and module access are locked to System Admin. You can update the user's name/email, reset password, or activate/deactivate the account.</div>
+                                        <?php endif; ?>
                                         <div class="access-preview" data-access-preview>
                                             <b>Access Preview</b><span data-preview-department></span><span data-preview-access></span><span data-preview-tag></span>
                                         </div>
+                                        <?php if ($is_system_admin && !$targetIsAdmin): ?>
+                                        <div class="module-access-box" data-module-access-box>
+                                            <div class="module-access-head">
+                                                <div><h3>Module Access</h3><p>Custom access overrides this user's role/department menu. Turn it off to restore role defaults.</p></div>
+                                                <label class="module-access-toggle"><input type="checkbox" name="custom_module_access" value="1" data-custom-access-toggle <?php echo $userHasCustomAccess ? "checked" : ""; ?>> Custom Access</label>
+                                            </div>
+                                            <div class="module-access-grid <?php echo $userHasCustomAccess ? "" : "is-disabled"; ?>" data-module-access-grid>
+                                                <?php foreach ($configurableModules as $moduleKey => $moduleMeta): $savedLevel = strtoupper((string)($userModuleRows[$moduleKey] ?? "NONE")); ?>
+                                                <div class="module-access-item">
+                                                    <b><?php echo h($moduleMeta["label"] ?? $moduleKey); ?></b>
+                                                    <select name="module_access[<?php echo h($moduleKey); ?>]">
+                                                        <option value="NONE" <?php echo $savedLevel === "NONE" ? "selected" : ""; ?>>No Access</option>
+                                                        <option value="VIEW" <?php echo $savedLevel === "VIEW" ? "selected" : ""; ?>>View Only</option>
+                                                        <option value="MANAGE" <?php echo $savedLevel === "MANAGE" ? "selected" : ""; ?>>Manage</option>
+                                                    </select>
+                                                </div>
+                                                <?php endforeach; ?>
+                                                <div class="module-access-item always"><b>System Support</b><span>Always available to signed-in users</span></div>
+                                            </div>
+                                        </div>
+                                        <?php endif; ?>
                                         <div class="actions-row">
                                             <button type="submit" class="btn btn-primary">Save Changes</button>
                                         </div>
@@ -1476,6 +1635,15 @@ function updateUserFormVisibility(form) {
         }
     }
 }
+
+document.querySelectorAll("[data-module-access-box]").forEach(function(box){
+    const toggle = box.querySelector("[data-custom-access-toggle]");
+    const grid = box.querySelector("[data-module-access-grid]");
+    if (!toggle || !grid) return;
+    function sync(){ grid.classList.toggle("is-disabled", !toggle.checked); }
+    toggle.addEventListener("change", sync);
+    sync();
+});
 
 document.querySelectorAll(".user-form").forEach(function(form) {
     updateUserFormVisibility(form);

@@ -1,4 +1,5 @@
 <?php
+/* PATCH 357: Custom module View/Manage guard. */
 /* PATCH 300: Promote Cancelled Jobs to sidebar/direct history view instead of a Goldsmith Processing tab. */
 /* PATCH 298: Add a dedicated Cancelled history view with cancellation date while keeping cancelled work out of active queues. */
 /* PATCH 299: Cancelled jobs are historical terminal records and must never display active Overdue urgency. */
@@ -26,6 +27,7 @@ require_once __DIR__ . "/helpers/goldsmith.php";
 
 ordesk_require_login();
 ordesk_require_module_access("GOLDSMITH_ACCOMPLISHMENTS", "Only Stock Control, selected Goldsmith branches, and System Admin can open Goldsmith Processing.");
+ordesk_require_module_manage_on_post("GOLDSMITH_ACCOMPLISHMENTS");
 require_csrf_for_post();
 
 $userId = intval($_SESSION["user_id"] ?? 0);

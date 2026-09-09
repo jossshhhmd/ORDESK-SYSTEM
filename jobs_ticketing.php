@@ -1,4 +1,6 @@
 <?php
+/* PATCH 357: Custom module access participates in Jobs entry guard; workflow actions remain role-protected. */
+/* PATCH 356: Code of Services moved from Quotation creation to approved Quotation → Job conversion. */
 /* PATCH 307: Manager Oversight — all Jobs visibility with separate Active/Completed/Cancelled read-only views. */
 /* PATCH 296: Quotation cancellation UX — visible action, friendly confirmation, atomic conversion guard */
 /* PATCH 252: Goldsmith Forward Job route visibility */
@@ -71,13 +73,14 @@ $is_manager_oversight = function_exists("ordesk_is_manager_oversight") && ordesk
 // participate in Jobs, BackJobs, or Quotations inside this module.
 $is_audit = false;
 
-$can_access = $is_admin || $is_sm || $is_branch || $is_billing || $is_manager_oversight;
+$can_access = $is_admin || $is_sm || $is_branch || $is_billing || $is_manager_oversight || ordesk_can_access_module("JOBS_TICKETING");
 if (!$can_access) {
     header("Location: dashboard.php");
     exit;
 }
 
 require_csrf_for_post();
+ordesk_require_module_manage_on_post("JOBS_TICKETING");
 
 if ($_SERVER["REQUEST_METHOD"] === "POST" && $is_manager_oversight) {
     ordesk_forbidden("Manager Oversight is read-only in Jobs Ticketing. You can open every Job and its history, but operational actions stay with the assigned teams.");
@@ -1735,7 +1738,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         $items_description = jobsServiceSummary($job_service_lines);
         $job_services_breakdown = jobsServiceBreakdown($job_item_service_rows);
         $jobs_description = trim($_POST["jobs_description"] ?? "");
-        $code_services = trim($_POST["code_services"] ?? "");
+        $code_services = $is_quotation_request ? "" : trim($_POST["code_services"] ?? "");
         // Patch 94: Option for Resize field removed from the user form. Keep blank for DB compatibility.
         $option_resize = "";
         $size_from = trim($_POST["size_from"] ?? "");
@@ -2323,6 +2326,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         }
 
         $alliance_no = preg_replace('/\D+/', '', trim((string)($_POST["alliance_no"] ?? "")));
+        $code_services = trim((string)($_POST["code_services"] ?? ""));
         $price = max(0, floatval($_POST["price"] ?? ($quotation["price"] ?? 0)));
         $payment_status = jobsNormalizePaymentStatus($_POST["payment_status"] ?? "");
         $initial_payment = max(0, floatval($_POST["paid_amount"] ?? $_POST["initial_payment"] ?? 0));
@@ -2362,6 +2366,14 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             $balance = jobsCalculateBalance($price, $initial_payment);
         }
 
+        if ($code_services === "") {
+            jobsFlash("error", "Please enter the Code of Services before creating the Job.");
+            jobsRedirect($is_branch ? "for_receive" : "in_progress", false, "job_id=" . $quotation_id, true);
+        }
+        if (strlen($code_services) > 160) {
+            jobsFlash("error", "Code of Services must be 160 characters or fewer.");
+            jobsRedirect($is_branch ? "for_receive" : "in_progress", false, "job_id=" . $quotation_id, true);
+        }
         if ($selected_goldsmith === "" || !in_array($selected_goldsmith, $GOLDSMITH_OPTIONS, true)) {
             jobsFlash("error", "Please select the Goldsmith workspace for the new Job.");
             jobsRedirect($is_branch ? "for_receive" : "in_progress", false, "job_id=" . $quotation_id, true);
@@ -2426,7 +2438,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         $q_items_description = (string)($quotation["items_description"] ?? "");
         $q_job_services_breakdown = (string)($quotation["job_services_breakdown"] ?? "");
         $q_jobs_description = (string)($quotation["jobs_description"] ?? "");
-        $q_code_services = (string)($quotation["code_services"] ?? "");
+        $q_code_services = $code_services;
         $q_option_resize = (string)($quotation["option_resize"] ?? "");
         $q_size_from = (string)($quotation["size_from"] ?? "");
         $q_size_to = (string)($quotation["size_to"] ?? "");
@@ -3990,7 +4002,9 @@ function renderJobForm($is_branch, $branch, $BRANCHES, $JOB_CATEGORIES, $JOB_SOU
                     <div data-hide-for-quotation><label>Alliance Number <span class="required-mark">*</span></label><input type="text" name="alliance_no" inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-numeric-only placeholder="Numbers only" <?php echo $is_quotation_view ? "disabled" : "required"; ?> data-required-when-visible></div>
                 <?php endif; ?>
                 <div><label>Items Quantity</label><input type="text" name="item_quantity" inputmode="numeric" pattern="[0-9]*" data-numeric-only data-item-quantity placeholder="Example: 5" autocomplete="off"></div>
-                <div><label>Code of Services</label><input type="text" name="code_services" placeholder="Example: LSE X22" autocomplete="off"></div>
+                <?php if (!$is_quotation_view): ?>
+                    <div><label>Code of Services</label><input type="text" name="code_services" placeholder="Example: LSE X22" autocomplete="off"></div>
+                <?php endif; ?>
                 <div><label>Size From</label><input type="text" name="size_from" placeholder="From" autocomplete="off"></div>
                 <div><label>Size To</label><input type="text" name="size_to" placeholder="To" autocomplete="off"></div>
                 <?php if (!$is_quotation_view): ?>
@@ -4574,7 +4588,7 @@ function renderJobDetails($conn, $job, $is_sm, $is_admin, $is_billing, $is_audit
             <?php endif; ?>
             <div class="detail-box"><label>Items Category</label><b><?php echo h($job["item_category"] ?: "-"); ?></b></div>
             <div class="detail-box"><label>Items Quantity</label><b><?php echo h($job["item_quantity"] ?: "-"); ?></b></div>
-            <div class="detail-box"><label>Code of Services</label><b><?php echo h($job["code_services"] ?: "-"); ?></b></div>
+            <?php if (!$isJobQuotation): ?><div class="detail-box"><label>Code of Services</label><b><?php echo h($job["code_services"] ?: "-"); ?></b></div><?php endif; ?>
             <div class="detail-box"><label>Resize Size</label><b><?php echo h(($job["size_from"] || $job["size_to"]) ? (($job["size_from"] ?: "-") . " → " . ($job["size_to"] ?: "-")) : "-"); ?></b></div>
             <div class="detail-box"><label>Due Date</label><b><?php echo h($job["due_date"] ?: "-"); ?></b></div>
             <div class="detail-box"><label>Goldsmith</label><b><?php echo h($job["goldsmith"] ?: "-"); ?></b></div>
@@ -4833,6 +4847,10 @@ function renderJobDetails($conn, $job, $is_sm, $is_admin, $is_billing, $is_audit
                                         <option value="<?php echo h($gs); ?>"><?php echo h(jobsGoldsmithProcessorLabel($gs)); ?></option>
                                     <?php endforeach; ?>
                                 </select>
+                            </div>
+                            <div>
+                                <label>Code of Services <span class="required-mark">*</span></label>
+                                <input type="text" name="code_services" maxlength="160" placeholder="Example: LSE X22" autocomplete="off" required>
                             </div>
                             <div>
                                 <label>Alliance Number <span class="required-mark">*</span></label>

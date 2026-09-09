@@ -1,4 +1,5 @@
 <?php
+/* PATCH V2 361: System Admin + MIS Support Team attachment access. */
 /* PATCH V2 341: Permission-checked System Support attachment delivery. */
 require_once __DIR__ . '/helpers/bootstrap.php';
 ordesk_start_session();
@@ -27,7 +28,7 @@ if ($requestId > 0) {
 }
 if (!$allowed && $feedbackId > 0) {
     $feedback = ss_get_feedback($conn, $feedbackId);
-    $allowed = $feedback && (ss_is_admin() || intval($feedback['user_id']) === intval($_SESSION['user_id'] ?? 0));
+    $allowed = $feedback && (ss_is_support_operator() || intval($feedback['user_id']) === intval($_SESSION['user_id'] ?? 0));
 }
 if (!$allowed) { http_response_code(403); include __DIR__ . '/403.php'; exit; }
 

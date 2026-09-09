@@ -1,4 +1,5 @@
 <?php
+/* PATCH 357: Custom-access users keep the normal Home page instead of legacy role redirects. */
 /* PATCH 261: OMOA Home includes one-way SW Asia Goldsmith support visibility. */
 /* PATCH 256: System-wide role-based Home experience; Dashboard is now Home in the UI. */
 /* PATCH 247: Reports-only Stock Control viewers land directly on Jobs Reports. */
@@ -30,12 +31,13 @@ if (!isset($_SESSION["user_id"])) {
     exit;
 }
 
-if (function_exists("ordesk_is_sw_asia_branch") && ordesk_is_sw_asia_branch()) {
+$hasCustomModuleAccess = function_exists("ordesk_user_has_custom_module_access") && ordesk_user_has_custom_module_access();
+if (!$hasCustomModuleAccess && function_exists("ordesk_is_sw_asia_branch") && ordesk_is_sw_asia_branch()) {
     header("Location: jobs_ticketing.php?mode=my_jobs");
     exit;
 }
 
-if (function_exists("ordesk_is_stock_report_viewer") && ordesk_is_stock_report_viewer()) {
+if (!$hasCustomModuleAccess && function_exists("ordesk_is_stock_report_viewer") && ordesk_is_stock_report_viewer()) {
     header("Location: reports.php?type=jobs");
     exit;
 }
@@ -585,6 +587,20 @@ $isCreatives = in_array($department, ["CREATIVES / MARKETING", "CREATIVE MARKETI
 $isAudit = function_exists("ordesk_is_audit_team") ? ordesk_is_audit_team() : ($department === "AUDIT");
 $isAdl = $department === "ADL";
 
+// PATCH 357: Custom Access replaces the legacy role dashboard surface. Module pages still
+// keep their own workflow/ownership rules, but Home must not leak cards from unassigned modules.
+if ($hasCustomModuleAccess) {
+    $isSm = false;
+    $isPmmd = false;
+    $isRetail = false;
+    $isBilling = false;
+    $isHr = false;
+    $isAdminOffice = false;
+    $isCreatives = false;
+    $isAudit = false;
+    $isAdl = false;
+}
+
 if (($_GET["ajax"] ?? "") === "pmmd_live") {
     header("Content-Type: application/json; charset=UTF-8");
     header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
@@ -743,7 +759,55 @@ $adminActivityTableRows = [];
 $adminFileActivityTableRows = [];
 $adminImportTableRows = [];
 
-if ($isAdmin) {
+if ($hasCustomModuleAccess) {
+    $customModules = function_exists("ordesk_user_allowed_modules") ? ordesk_user_allowed_modules() : [];
+    $customManageCount = 0;
+    $customViewCount = 0;
+    foreach ($customModules as $customModuleMeta) {
+        if (($customModuleMeta["access_level"] ?? "VIEW") === "MANAGE") $customManageCount++;
+        else $customViewCount++;
+    }
+
+    $pageTitle = "Custom Workspace";
+    $pageSubtitle = "Only modules assigned by System Admin are shown in this workspace.";
+    $workspaceBadge = "CUSTOM ACCESS";
+    $contextBadge = $department ?: ($branch ?: "USER");
+    $cards = [
+        ["Assigned Modules", count($customModules), "Modules currently available to this account."],
+        ["Manage Access", $customManageCount, "Modules where actions and updates are allowed."],
+        ["View Only", $customViewCount, "Modules available for monitoring without changes."],
+        ["System Support", "Available", "System Support stays available to every signed-in user."]
+    ];
+    $modules = [];
+    foreach ($customModules as $customModuleKey => $customModuleMeta) {
+        $customLabel = (string)($customModuleMeta["label"] ?? $customModuleKey);
+        $customLevel = (string)($customModuleMeta["access_level"] ?? "VIEW");
+        $customRoute = (string)($customModuleMeta["route"] ?? "dashboard.php");
+        $modules[] = [
+            $customLabel,
+            $customLevel === "MANAGE" ? "Manage access assigned by System Admin." : "View-only access assigned by System Admin.",
+            $customRoute,
+            strtoupper(substr($customLabel, 0, 1))
+        ];
+    }
+    $chartTitle = "Assigned Access Levels";
+    $chartSubtitle = "Current custom permissions for this account.";
+    $chartLabels = ["Manage", "View Only"];
+    $chartValues = [$customManageCount, $customViewCount];
+    $tableTitle = "Assigned Modules";
+    $tableColumns = ["Module", "Access", "Workspace"];
+    $tableEmptyText = "No optional modules are assigned yet. System Support remains available.";
+    foreach ($customModules as $customModuleKey => $customModuleMeta) {
+        $customLabel = (string)($customModuleMeta["label"] ?? $customModuleKey);
+        $customLevel = (string)($customModuleMeta["access_level"] ?? "VIEW");
+        $customRoute = (string)($customModuleMeta["route"] ?? "dashboard.php");
+        $tableRows[] = [
+            "<b>" . h($customLabel) . "</b>",
+            '<span class="pill ' . ($customLevel === "MANAGE" ? "green" : "blue") . '">' . h($customLevel === "MANAGE" ? "Manage" : "View Only") . "</span>",
+            '<a class="table-link" href="' . h($customRoute) . '">Open</a>'
+        ];
+    }
+} elseif ($isAdmin) {
     $pageTitle = "System Control Overview";
     $pageSubtitle = "Admin-only dashboard for issue tracing, ticket monitoring, user activity, file access, and deployment checks.";
     $workspaceBadge = "ADMIN";
@@ -1269,7 +1333,9 @@ if ($isAdmin) {
     }
 }
 
-if ($isAdmin) {
+if ($hasCustomModuleAccess) {
+    // Custom workspaces intentionally do not inherit role-wide Needs Attention queues.
+} elseif ($isAdmin) {
     dashboardAddPendingTask($pendingTasks, "Pouch Actions", $hasPouches ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM pouches WHERE status IN ('FOR_PMMD_PICKUP', 'IN_TRANSIT', 'HANDED_OVER', 'SENT_TO_SM', 'FOR_RECEIVE')") : 0, "Pouches moving through PMMD or waiting for final destination receive.", "pouch_delivery.php", "blue");
     dashboardAddPendingTask($pendingTasks, "Display Asset Queue", $hasDisplayAssets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM display_assets WHERE status IN ('FOR_RECEIVE', 'FOR_RETURN')") : 0, "Assets waiting for receive or return action.", "display_assets.php", "orange");
     dashboardAddPendingTask($pendingTasks, "Billing Tickets", $hasBillingTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM billing_tickets WHERE status IN ('PENDING', 'READY FOR DISPATCH', 'IN TRANSIT')") : 0, "Billing requests or dispatches needing movement.", "billing_ticketing.php", "blue");
@@ -1339,7 +1405,7 @@ $nameParts = preg_split('/\s+/', trim((string)$full_name));
 $homeFirstName = trim((string)($nameParts[0] ?? ""));
 if ($homeFirstName === "") $homeFirstName = "there";
 
-$homeMetricSource = $isBilling ? $billingDashboardCards : $cards;
+$homeMetricSource = $hasCustomModuleAccess ? $cards : ($isBilling ? $billingDashboardCards : $cards);
 $homeMetrics = array_slice($homeMetricSource, 0, 3);
 $homeUpdates = array_slice($homeMetricSource, 3, 4);
 $homePendingTotal = intval(array_sum(array_map(function ($task) { return intval($task["count"] ?? 0); }, $pendingTasks)));
@@ -1368,7 +1434,17 @@ $homeRecentRows = $tableRows;
 $homeRecentColumns = $tableColumns;
 $homeRecentEmpty = $tableEmptyText;
 
-if ($isAdmin) {
+if ($hasCustomModuleAccess) {
+    $homeBannerTitle = "My Assigned Workspace";
+    $homeBannerSubtitle = "Open only the modules assigned to your account by System Admin.";
+    $homeReminder = "View Only modules cannot save changes. Manage modules still follow their normal workflow ownership rules.";
+    $homeQuickModules = $modules;
+    $homeRecentTitle = "Assigned Modules";
+    $homeRecentSubtitle = "Your current module access and permission level.";
+    $homeRecentRows = $tableRows;
+    $homeRecentColumns = $tableColumns;
+    $homeRecentEmpty = $tableEmptyText;
+} elseif ($isAdmin) {
     $homeBannerTitle = "System Overview";
     $homeBannerSubtitle = "Overall ORDESK status, priority work, and account activity in one place.";
     $homeReminder = "Use User Control to open any active user's workspace for troubleshooting without their password.";

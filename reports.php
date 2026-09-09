@@ -1,4 +1,5 @@
 <?php
+/* PATCH 357: Reports follow custom module access. */
 /* PATCH 322: Branch fulfillment Requested vs Release vs Remaining reporting + dispatch-time stock-out. */
 /* PATCH 321: GAS Liter units in Stock Request reports. */
 /* PATCH 351: Stock Control Jobs Reports multi-select checkboxes for Branch, Goldsmith Workspace, Actual Goldsmith, Job Status, and Service. */
@@ -41,6 +42,7 @@ if (!isset($_SESSION["user_id"])) {
     exit;
 }
 
+ordesk_require_module_access("REPORTS", "Your account does not have access to Reports.");
 require_csrf_for_post();
 
 $role = strtoupper($_SESSION["role"] ?? "");

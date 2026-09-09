@@ -1,4 +1,5 @@
 <?php
+/* PATCH 362: Shared System Admin + MIS Open Workspace support access. */
 /* PATCH 254: Simple System Admin Open Workspace access, session registry, and account helpers. */
 
 if (!function_exists('ordesk_admin_control_table_exists')) {
@@ -53,6 +54,34 @@ if (!function_exists('ordesk_admin_control_ensure_tables')) {
             KEY idx_session_actor (actor_admin_id, last_seen_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
         return true;
+    }
+}
+
+
+if (!function_exists('ordesk_workspace_access_actor_allowed')) {
+    function ordesk_workspace_access_actor_allowed($snapshot = null) {
+        $src = is_array($snapshot) ? $snapshot : $_SESSION;
+        $role = strtoupper(trim((string)($src['role'] ?? '')));
+        $department = strtoupper(trim((string)($src['department'] ?? '')));
+        if ($role === 'ADMIN') return true;
+        return in_array($role, ['STAFF', 'MANAGER'], true)
+            && in_array($department, ['MIS', 'MANAGEMENT INFORMATION SYSTEM', 'MANAGEMENT INFORMATION SYSTEMS'], true);
+    }
+}
+
+if (!function_exists('ordesk_workspace_actor_label')) {
+    function ordesk_workspace_actor_label($snapshot = null) {
+        $src = is_array($snapshot) ? $snapshot : ($_SESSION['ordesk_admin_actor'] ?? $_SESSION);
+        $role = strtoupper(trim((string)($src['role'] ?? '')));
+        return $role === 'ADMIN' ? 'System Admin' : 'MIS Support';
+    }
+}
+
+if (!function_exists('ordesk_workspace_actor_is_system_admin')) {
+    function ordesk_workspace_actor_is_system_admin() {
+        $actor = ordesk_admin_actor_snapshot();
+        if ($actor) return strtoupper(trim((string)($actor['role'] ?? ''))) === 'ADMIN';
+        return strtoupper(trim((string)($_SESSION['role'] ?? ''))) === 'ADMIN';
     }
 }
 
@@ -129,8 +158,9 @@ if (!function_exists('ordesk_admin_workspace_home')) {
 
 if (!function_exists('ordesk_admin_open_workspace')) {
     function ordesk_admin_open_workspace($conn, $targetUserId) {
-        if (ordesk_admin_mode_active()) return [false, 'Return to System Admin before opening another workspace.', 'admin_users_control.php'];
-        if (strtoupper(trim((string)($_SESSION['role'] ?? ''))) !== 'ADMIN') return [false, 'Only System Admin can open another user workspace.', 'dashboard.php'];
+        $actorLabel = ordesk_workspace_actor_label();
+        if (ordesk_admin_mode_active()) return [false, 'Return to ' . $actorLabel . ' before opening another workspace.', 'admin_users_control.php'];
+        if (!ordesk_workspace_access_actor_allowed()) return [false, 'Only System Admin or authorized MIS Support can open another user workspace.', 'dashboard.php'];
 
         $targetUserId = intval($targetUserId);
         $stmt = @mysqli_prepare($conn, "SELECT id,full_name,email,role,department,branch,sc_tag,status FROM users WHERE id=? LIMIT 1");
@@ -142,7 +172,8 @@ if (!function_exists('ordesk_admin_open_workspace')) {
         mysqli_stmt_close($stmt);
 
         if (!$u) return [false, 'User account not found.', 'admin_users_control.php'];
-        if (strtoupper((string)($u['role'] ?? '')) === 'ADMIN') return [false, 'System Admin accounts are managed directly and do not need Open Workspace.', 'admin_users_control.php'];
+        if (intval($u['id'] ?? 0) === intval($_SESSION['user_id'] ?? 0)) return [false, 'You are already using this account.', 'admin_users_control.php'];
+        if (strtoupper((string)($u['role'] ?? '')) === 'ADMIN') return [false, 'System Admin accounts cannot be opened through Support Access.', 'admin_users_control.php'];
         if (strtoupper((string)($u['status'] ?? '')) !== 'ACTIVE') return [false, 'This account is inactive. Activate it first before opening its workspace.', 'admin_users_control.php?user_id=' . intval($u['id'])];
 
         $actor = [
@@ -168,7 +199,7 @@ if (!function_exists('ordesk_admin_open_workspace')) {
         $_SESSION['sc_tag'] = strtoupper((string)$u['sc_tag']);
         session_regenerate_id(true);
 
-        ordesk_admin_mode_audit($conn, 'OPEN_WORKSPACE', 'ACCESS', intval($u['id']), (string)$u['email'], 'System Administrator opened this user workspace for troubleshooting.');
+        ordesk_admin_mode_audit($conn, 'OPEN_WORKSPACE', 'ACCESS', intval($u['id']), (string)$u['email'], $actorLabel . ' opened this user workspace for troubleshooting.');
         return [true, '', ordesk_admin_workspace_home($u)];
     }
 }
@@ -176,10 +207,11 @@ if (!function_exists('ordesk_admin_open_workspace')) {
 if (!function_exists('ordesk_admin_stop_mode')) {
     function ordesk_admin_stop_mode($conn) {
         $actor = ordesk_admin_actor_snapshot();
-        if (!$actor) return [false, 'No active Admin Access session.'];
+        if (!$actor) return [false, 'No active Support Access session.'];
         $targetId = intval($_SESSION['user_id'] ?? 0);
         $targetEmail = (string)($_SESSION['email'] ?? '');
-        ordesk_admin_mode_audit($conn, 'RETURN_ADMIN', 'ACCESS', $targetId, $targetEmail, 'Returned to System Admin.');
+        $actorLabel = ordesk_workspace_actor_label($actor);
+        ordesk_admin_mode_audit($conn, 'RETURN_ADMIN', 'ACCESS', $targetId, $targetEmail, 'Returned to ' . $actorLabel . '.');
         $_SESSION['user_id'] = intval($actor['user_id'] ?? 0);
         $_SESSION['full_name'] = (string)($actor['full_name'] ?? '');
         $_SESSION['email'] = (string)($actor['email'] ?? '');
