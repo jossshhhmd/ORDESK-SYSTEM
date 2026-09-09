@@ -1,5 +1,7 @@
 <?php
+/* PATCH V2 370: Required Branch attachment for Barcode Requests. */
 /* PATCH V2 369: Barcode Requests inside Stock Requests; non-inventory workflow with request-linked Pouch Delivery reuse. */
+require_once __DIR__ . '/upload.php';
 
 if (!function_exists('barcode_h')) {
     function barcode_h($value) { return htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
@@ -32,6 +34,10 @@ if (!function_exists('barcode_ensure_schema')) {
             prepared_qty INT NULL,
             date_needed DATE NULL,
             branch_note VARCHAR(500) NULL,
+            attachment_path VARCHAR(500) NULL,
+            attachment_name VARCHAR(255) NULL,
+            attachment_type VARCHAR(120) NULL,
+            attachment_size BIGINT NULL,
             stock_note VARCHAR(500) NULL,
             status VARCHAR(30) NOT NULL DEFAULT 'NEW',
             requested_by INT NULL,
@@ -67,6 +73,19 @@ if (!function_exists('barcode_ensure_schema')) {
             CONSTRAINT fk_barcode_log_request FOREIGN KEY (request_id) REFERENCES barcode_requests(id) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci";
         if(!mysqli_query($conn,$logSql))throw new RuntimeException('Unable to initialize Barcode Request history: '.mysqli_error($conn));
+        if(barcode_table_exists($conn,'barcode_requests')){
+            $barcodeColumns=[
+                'attachment_path'=>"VARCHAR(500) NULL AFTER branch_note",
+                'attachment_name'=>"VARCHAR(255) NULL AFTER attachment_path",
+                'attachment_type'=>"VARCHAR(120) NULL AFTER attachment_name",
+                'attachment_size'=>"BIGINT NULL AFTER attachment_type",
+            ];
+            foreach($barcodeColumns as $column=>$definition){
+                if(!barcode_column_exists($conn,'barcode_requests',$column)){
+                    if(!mysqli_query($conn,"ALTER TABLE barcode_requests ADD `{$column}` {$definition}"))throw new RuntimeException('Unable to add Barcode Request attachment support.');
+                }
+            }
+        }
         if(barcode_table_exists($conn,'pouch_items')){
             if(!barcode_column_exists($conn,'pouch_items','barcode_request_id')){
                 if(!mysqli_query($conn,"ALTER TABLE pouch_items ADD barcode_request_id INT NULL AFTER stock_request_item_id"))throw new RuntimeException('Unable to add Barcode Request pouch linkage.');
@@ -119,8 +138,48 @@ if (!function_exists('barcode_get')) {
 if (!function_exists('barcode_logs')) {
     function barcode_logs($conn,$id){$stmt=mysqli_prepare($conn,"SELECT * FROM barcode_request_logs WHERE request_id=? ORDER BY id DESC LIMIT 60");if(!$stmt)return[];$id=(int)$id;mysqli_stmt_bind_param($stmt,'i',$id);mysqli_stmt_execute($stmt);$r=mysqli_stmt_get_result($stmt);$rows=[];while($r&&($row=mysqli_fetch_assoc($r)))$rows[]=$row;mysqli_stmt_close($stmt);return $rows;}
 }
+if (!function_exists('barcode_save_attachment')) {
+    function barcode_save_attachment($file,$requestNo){
+        if(!is_array($file)||trim((string)($file['name']??''))===''||intval($file['error']??UPLOAD_ERR_NO_FILE)===UPLOAD_ERR_NO_FILE){
+            throw new InvalidArgumentException('Attachment is required for a Barcode Request.');
+        }
+        $info=ordesk_validate_uploaded_file(
+            (string)($file['tmp_name']??''),
+            (string)($file['name']??''),
+            (int)($file['size']??0),
+            (int)($file['error']??UPLOAD_ERR_NO_FILE),
+            'Barcode Request attachment'
+        );
+        if(!$info)throw new InvalidArgumentException('Attachment is required for a Barcode Request.');
+        if(!in_array(strtolower((string)$info['extension']),['jpg','jpeg','png','webp','pdf'],true)){
+            throw new InvalidArgumentException('Barcode Request attachment must be a JPG, PNG, WEBP, or PDF file.');
+        }
+        $uploadDir=dirname(__DIR__).DIRECTORY_SEPARATOR.'uploads'.DIRECTORY_SEPARATOR.'barcode_requests';
+        ordesk_ensure_upload_dir($uploadDir);
+        $safeRequest=preg_replace('/[^A-Za-z0-9_-]/','_',trim((string)$requestNo));
+        if($safeRequest==='')$safeRequest='BARCODE';
+        $storedName=$safeRequest.'_'.date('Ymd_His').'_'.bin2hex(random_bytes(5)).'.'.strtolower((string)$info['extension']);
+        $targetPath=$uploadDir.DIRECTORY_SEPARATOR.$storedName;
+        if(!move_uploaded_file((string)$file['tmp_name'],$targetPath))throw new RuntimeException('Failed to save Barcode Request attachment.');
+        return [
+            'path'=>'uploads/barcode_requests/'.$storedName,
+            'name'=>(string)$info['original_name'],
+            'type'=>(string)$info['mime'],
+            'size'=>(int)$info['size'],
+            'disk_path'=>$targetPath,
+        ];
+    }
+}
+if (!function_exists('barcode_format_file_size')) {
+    function barcode_format_file_size($bytes){
+        $bytes=(int)$bytes;if($bytes<=0)return '';
+        if($bytes>=1048576)return rtrim(rtrim(number_format($bytes/1048576,1,'.',''),'0'),'.').' MB';
+        if($bytes>=1024)return rtrim(rtrim(number_format($bytes/1024,1,'.',''),'0'),'.').' KB';
+        return $bytes.' B';
+    }
+}
 if (!function_exists('barcode_create')) {
-    function barcode_create($conn,$branch,$type,$ref,$label,$qty,$dateNeeded,$note=''){
+    function barcode_create($conn,$branch,$type,$ref,$label,$qty,$dateNeeded,$note='',$attachmentFile=null){
         $branch=strtoupper(trim((string)$branch));$type=strtoupper(trim((string)$type));$ref=trim((string)$ref);$label=trim((string)$label);$note=trim((string)$note);$dateNeeded=trim((string)$dateNeeded);
         if($branch==='')throw new InvalidArgumentException('Branch is missing from your account.');
         if(!in_array($type,['ITEM','JOB','OTHER'],true))throw new InvalidArgumentException('Select what the barcode is for.');
@@ -131,12 +190,20 @@ if (!function_exists('barcode_create')) {
         if($dateNeeded!==''){$dt=DateTime::createFromFormat('Y-m-d',$dateNeeded);if(!$dt||$dt->format('Y-m-d')!==$dateNeeded)throw new InvalidArgumentException('Enter a valid Date Needed.');}
         if((function_exists('mb_strlen')?mb_strlen($note):strlen($note))>500)throw new InvalidArgumentException('Note is too long.');
         $no=barcode_generate_no($conn);$uid=(int)($_SESSION['user_id']??0);$email=(string)($_SESSION['email']??'');$name=(string)($_SESSION['full_name']??'');
+        $attachment=barcode_save_attachment($attachmentFile,$no);
         mysqli_begin_transaction($conn);
         try{
-            $stmt=mysqli_prepare($conn,"INSERT INTO barcode_requests (request_no,branch,barcode_for_type,barcode_for_ref,barcode_for_label,requested_qty,date_needed,branch_note,status,requested_by,requested_by_email,requested_by_name) VALUES (?,?,?,NULLIF(?,''),?,?,NULLIF(?,''),NULLIF(?,''),'NEW',?,?,?)");
-            if(!$stmt)throw new RuntimeException('Unable to prepare Barcode Request.');mysqli_stmt_bind_param($stmt,'sssssississ',$no,$branch,$type,$ref,$label,$qty,$dateNeeded,$note,$uid,$email,$name);if(!mysqli_stmt_execute($stmt))throw new RuntimeException('Unable to save Barcode Request: '.mysqli_stmt_error($stmt));$id=mysqli_insert_id($conn);mysqli_stmt_close($stmt);
-            barcode_log($conn,$id,'REQUEST_CREATED','','NEW','Barcode Request submitted to Stock Control.');mysqli_commit($conn);return ['id'=>$id,'request_no'=>$no];
-        }catch(Throwable $e){mysqli_rollback($conn);throw $e;}
+            $stmt=mysqli_prepare($conn,"INSERT INTO barcode_requests (request_no,branch,barcode_for_type,barcode_for_ref,barcode_for_label,requested_qty,date_needed,branch_note,attachment_path,attachment_name,attachment_type,attachment_size,status,requested_by,requested_by_email,requested_by_name) VALUES (?,?,?,NULLIF(?,''),?,?,NULLIF(?,''),NULLIF(?,''),?,?,?,?,'NEW',?,?,?)");
+            if(!$stmt)throw new RuntimeException('Unable to prepare Barcode Request.');
+            $attachmentPath=(string)$attachment['path'];$attachmentName=(string)$attachment['name'];$attachmentType=(string)$attachment['type'];$attachmentSize=(int)$attachment['size'];
+            mysqli_stmt_bind_param($stmt,'sssssisssssiiss', $no,$branch,$type,$ref,$label,$qty,$dateNeeded,$note,$attachmentPath,$attachmentName,$attachmentType,$attachmentSize,$uid,$email,$name);
+            if(!mysqli_stmt_execute($stmt))throw new RuntimeException('Unable to save Barcode Request: '.mysqli_stmt_error($stmt));$id=mysqli_insert_id($conn);mysqli_stmt_close($stmt);
+            barcode_log($conn,$id,'REQUEST_CREATED','','NEW','Barcode Request submitted to Stock Control. Attachment: '.$attachmentName);mysqli_commit($conn);return ['id'=>$id,'request_no'=>$no];
+        }catch(Throwable $e){
+            mysqli_rollback($conn);
+            if(!empty($attachment['disk_path'])&&is_file($attachment['disk_path']))@unlink($attachment['disk_path']);
+            throw $e;
+        }
     }
 }
 if (!function_exists('barcode_start_preparing')) {
