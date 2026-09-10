@@ -1,4 +1,5 @@
 <?php
+/* PATCH V2 371: Barcode Request correction + same-ticket Branch resubmission. */
 /* PATCH V2 370: Required Branch attachment for Barcode Requests. */
 /* PATCH V2 369: Barcode Requests inside Stock Requests; non-inventory workflow with request-linked Pouch Delivery reuse. */
 require_once __DIR__ . '/upload.php';
@@ -39,6 +40,13 @@ if (!function_exists('barcode_ensure_schema')) {
             attachment_type VARCHAR(120) NULL,
             attachment_size BIGINT NULL,
             stock_note VARCHAR(500) NULL,
+            correction_reason VARCHAR(500) NULL,
+            correction_requested_by INT NULL,
+            correction_requested_email VARCHAR(190) NULL,
+            correction_requested_name VARCHAR(190) NULL,
+            correction_requested_at DATETIME NULL,
+            correction_count INT NOT NULL DEFAULT 0,
+            resubmitted_at DATETIME NULL,
             status VARCHAR(30) NOT NULL DEFAULT 'NEW',
             requested_by INT NULL,
             requested_by_email VARCHAR(190) NULL,
@@ -79,6 +87,13 @@ if (!function_exists('barcode_ensure_schema')) {
                 'attachment_name'=>"VARCHAR(255) NULL AFTER attachment_path",
                 'attachment_type'=>"VARCHAR(120) NULL AFTER attachment_name",
                 'attachment_size'=>"BIGINT NULL AFTER attachment_type",
+                'correction_reason'=>"VARCHAR(500) NULL AFTER stock_note",
+                'correction_requested_by'=>"INT NULL AFTER correction_reason",
+                'correction_requested_email'=>"VARCHAR(190) NULL AFTER correction_requested_by",
+                'correction_requested_name'=>"VARCHAR(190) NULL AFTER correction_requested_email",
+                'correction_requested_at'=>"DATETIME NULL AFTER correction_requested_name",
+                'correction_count'=>"INT NOT NULL DEFAULT 0 AFTER correction_requested_at",
+                'resubmitted_at'=>"DATETIME NULL AFTER correction_count",
             ];
             foreach($barcodeColumns as $column=>$definition){
                 if(!barcode_column_exists($conn,'barcode_requests',$column)){
@@ -100,7 +115,7 @@ if (!function_exists('barcode_ensure_schema')) {
 }
 if (!function_exists('barcode_status_label')) {
     function barcode_status_label($status){
-        $map=['NEW'=>'New','PREPARING'=>'Preparing','READY'=>'Ready','IN_POUCH'=>'Ready for Dispatch','IN_TRANSIT'=>'Released','RECEIVED'=>'Received','CANCELLED'=>'Cancelled'];
+        $map=['NEW'=>'New','NEEDS_CORRECTION'=>'Needs Correction','PREPARING'=>'Preparing','READY'=>'Ready','IN_POUCH'=>'Ready for Dispatch','IN_TRANSIT'=>'Released','RECEIVED'=>'Received','CANCELLED'=>'Cancelled'];
         $status=strtoupper(trim((string)$status));return $map[$status]??ucwords(strtolower(str_replace('_',' ',$status)));
     }
 }
@@ -108,7 +123,7 @@ if (!function_exists('barcode_status_class')) {
     function barcode_status_class($status){
         $status=strtoupper(trim((string)$status));
         if(in_array($status,['RECEIVED'],true))return 'green';
-        if(in_array($status,['CANCELLED'],true))return 'red';
+        if(in_array($status,['CANCELLED','NEEDS_CORRECTION'],true))return 'red';
         if(in_array($status,['PREPARING','READY','IN_POUCH'],true))return 'orange';
         return 'blue';
     }
@@ -176,6 +191,94 @@ if (!function_exists('barcode_format_file_size')) {
         if($bytes>=1048576)return rtrim(rtrim(number_format($bytes/1048576,1,'.',''),'0'),'.').' MB';
         if($bytes>=1024)return rtrim(rtrim(number_format($bytes/1024,1,'.',''),'0'),'.').' KB';
         return $bytes.' B';
+    }
+}
+if (!function_exists('barcode_uploaded_file_present')) {
+    function barcode_uploaded_file_present($file){
+        return is_array($file)
+            && trim((string)($file['name']??''))!==''
+            && intval($file['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_NO_FILE;
+    }
+}
+if (!function_exists('barcode_validate_edit_fields')) {
+    function barcode_validate_edit_fields($type,$ref,$label,$qty,$dateNeeded,$note=''){
+        $type=strtoupper(trim((string)$type));$ref=trim((string)$ref);$label=trim((string)$label);$note=trim((string)$note);$dateNeeded=trim((string)$dateNeeded);
+        if(!in_array($type,['ITEM','JOB','OTHER'],true))throw new InvalidArgumentException('Select what the barcode is for.');
+        if($label==='')throw new InvalidArgumentException('Enter the item, job, or purpose for this Barcode Request.');
+        if((function_exists('mb_strlen')?mb_strlen($label):strlen($label))>190)throw new InvalidArgumentException('Barcode description is too long.');
+        if((function_exists('mb_strlen')?mb_strlen($ref):strlen($ref))>120)throw new InvalidArgumentException('Reference is too long.');
+        if(!is_numeric((string)$qty)||intval($qty)<=0||intval($qty)!=(float)$qty)throw new InvalidArgumentException('Quantity must be a whole number greater than zero.');
+        $qty=(int)$qty;if($qty>100000)throw new InvalidArgumentException('Quantity is too large.');
+        if($dateNeeded!==''){$dt=DateTime::createFromFormat('Y-m-d',$dateNeeded);if(!$dt||$dt->format('Y-m-d')!==$dateNeeded)throw new InvalidArgumentException('Enter a valid Date Needed.');}
+        if((function_exists('mb_strlen')?mb_strlen($note):strlen($note))>500)throw new InvalidArgumentException('Note is too long.');
+        return ['type'=>$type,'ref'=>$ref,'label'=>$label,'qty'=>$qty,'date_needed'=>$dateNeeded,'note'=>$note];
+    }
+}
+if (!function_exists('barcode_delete_owned_attachment')) {
+    function barcode_delete_owned_attachment($relativePath){
+        $relativePath=str_replace('\\','/',trim((string)$relativePath));
+        if($relativePath===''||strpos($relativePath,'uploads/barcode_requests/')!==0)return false;
+        $full=dirname(__DIR__).DIRECTORY_SEPARATOR.str_replace('/',DIRECTORY_SEPARATOR,$relativePath);
+        return is_file($full)?@unlink($full):false;
+    }
+}
+if (!function_exists('barcode_return_for_correction')) {
+    function barcode_return_for_correction($conn,$id,$reason){
+        $id=(int)$id;$reason=trim((string)$reason);
+        if($reason==='')throw new InvalidArgumentException('Enter what the Branch needs to correct.');
+        if((function_exists('mb_strlen')?mb_strlen($reason):strlen($reason))>500)throw new InvalidArgumentException('Correction reason is too long.');
+        mysqli_begin_transaction($conn);
+        try{
+            $r=barcode_get($conn,$id,true);
+            if(!$r)throw new RuntimeException('Barcode Request not found.');
+            $from=strtoupper((string)$r['status']);
+            if(!in_array($from,['NEW','PREPARING'],true))throw new RuntimeException('This Barcode Request can no longer be returned for correction.');
+            if((int)($r['pouch_id']??0)>0)throw new RuntimeException('This Barcode Request is already linked to Pouch Delivery and cannot be returned for correction.');
+            $uid=(int)($_SESSION['user_id']??0);$email=(string)($_SESSION['email']??'');$name=(string)($_SESSION['full_name']??'');
+            $stmt=mysqli_prepare($conn,"UPDATE barcode_requests SET status='NEEDS_CORRECTION',correction_reason=?,correction_requested_by=?,correction_requested_email=?,correction_requested_name=?,correction_requested_at=NOW(),correction_count=COALESCE(correction_count,0)+1,prepared_qty=NULL,prepared_at=NULL WHERE id=? AND status=? AND COALESCE(pouch_id,0)=0");
+            if(!$stmt)throw new RuntimeException('Unable to prepare correction return.');
+            mysqli_stmt_bind_param($stmt,'sissis',$reason,$uid,$email,$name,$id,$from);
+            if(!mysqli_stmt_execute($stmt)||mysqli_stmt_affected_rows($stmt)!==1){$err=mysqli_stmt_error($stmt);mysqli_stmt_close($stmt);throw new RuntimeException($err!==''?'Unable to return request: '.$err:'Request status changed. Refresh and try again.');}
+            mysqli_stmt_close($stmt);
+            barcode_log($conn,$id,'RETURNED_FOR_CORRECTION',$from,'NEEDS_CORRECTION',$reason);
+            mysqli_commit($conn);return true;
+        }catch(Throwable $e){mysqli_rollback($conn);throw $e;}
+    }
+}
+if (!function_exists('barcode_resubmit')) {
+    function barcode_resubmit($conn,$id,$branch,$type,$ref,$label,$qty,$dateNeeded,$note='',$attachmentFile=null,$isAdmin=false){
+        $id=(int)$id;$branch=strtoupper(trim((string)$branch));$fields=barcode_validate_edit_fields($type,$ref,$label,$qty,$dateNeeded,$note);
+        $newAttachment=null;$oldAttachment='';
+        mysqli_begin_transaction($conn);
+        try{
+            $r=barcode_get($conn,$id,true);
+            if(!$r)throw new RuntimeException('Barcode Request not found.');
+            if(!$isAdmin&&strtoupper((string)$r['branch'])!==$branch)throw new RuntimeException('You cannot edit this Barcode Request.');
+            if(strtoupper((string)$r['status'])!=='NEEDS_CORRECTION')throw new RuntimeException('This Barcode Request is not waiting for Branch correction.');
+            if((int)($r['pouch_id']??0)>0)throw new RuntimeException('This Barcode Request is already linked to Pouch Delivery.');
+            $oldAttachment=(string)($r['attachment_path']??'');
+            if(barcode_uploaded_file_present($attachmentFile))$newAttachment=barcode_save_attachment($attachmentFile,(string)$r['request_no']);
+            if(!$newAttachment&&trim($oldAttachment)==='')throw new InvalidArgumentException('Attachment is required before resubmitting this Barcode Request.');
+            $attachmentPath=$newAttachment?(string)$newAttachment['path']:(string)($r['attachment_path']??'');
+            $attachmentName=$newAttachment?(string)$newAttachment['name']:(string)($r['attachment_name']??'');
+            $attachmentType=$newAttachment?(string)$newAttachment['type']:(string)($r['attachment_type']??'');
+            $attachmentSize=$newAttachment?(int)$newAttachment['size']:(int)($r['attachment_size']??0);
+            $stmt=mysqli_prepare($conn,"UPDATE barcode_requests SET barcode_for_type=?,barcode_for_ref=NULLIF(?,''),barcode_for_label=?,requested_qty=?,date_needed=NULLIF(?,''),branch_note=NULLIF(?,''),attachment_path=?,attachment_name=?,attachment_type=?,attachment_size=?,status='NEW',stock_action_by=NULL,stock_action_email=NULL,prepared_qty=NULL,prepared_at=NULL,resubmitted_at=NOW() WHERE id=? AND status='NEEDS_CORRECTION'");
+            if(!$stmt)throw new RuntimeException('Unable to prepare Barcode Request resubmission.');
+            mysqli_stmt_bind_param($stmt,'sssisssssii',$fields['type'],$fields['ref'],$fields['label'],$fields['qty'],$fields['date_needed'],$fields['note'],$attachmentPath,$attachmentName,$attachmentType,$attachmentSize,$id);
+            if(!mysqli_stmt_execute($stmt)||mysqli_stmt_affected_rows($stmt)!==1){$err=mysqli_stmt_error($stmt);mysqli_stmt_close($stmt);throw new RuntimeException($err!==''?'Unable to resubmit Barcode Request: '.$err:'Request status changed. Refresh and try again.');}
+            mysqli_stmt_close($stmt);
+            $detail='Barcode Request corrected and resubmitted to Stock Control using the same request number.';
+            $detail.=$newAttachment?' Attachment replaced: '.$attachmentName.'.':' Existing attachment retained: '.$attachmentName.'.';
+            barcode_log($conn,$id,'CORRECTED_AND_RESUBMITTED','NEEDS_CORRECTION','NEW',$detail);
+            mysqli_commit($conn);
+            if($newAttachment&&$oldAttachment!==''&&$oldAttachment!==$attachmentPath)barcode_delete_owned_attachment($oldAttachment);
+            return true;
+        }catch(Throwable $e){
+            mysqli_rollback($conn);
+            if($newAttachment&&!empty($newAttachment['disk_path'])&&is_file($newAttachment['disk_path']))@unlink($newAttachment['disk_path']);
+            throw $e;
+        }
     }
 }
 if (!function_exists('barcode_create')) {

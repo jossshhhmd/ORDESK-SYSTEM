@@ -1,4 +1,5 @@
 <?php
+/* PATCH V2 371: Barcode correction/resubmission live notifications. */
 /* PATCH V2 369: Barcode Request live notifications inside Stock Requests. */
 /* PATCH 364: BSR Ticketing notifications are separated from generic Billing Ticketing. */
 /* PATCH 361: MIS Support receives the same System Support queue notifications as System Admin. */
@@ -531,10 +532,14 @@ if (!function_exists("ordesk_collect_live_notifications")) {
                 }
             }
             if ($ctx["is_branch"] && $branch !== "") {
-                $rows = ordesk_live_rows($conn, "SELECT id,request_no,barcode_for_label,status,updated_at FROM barcode_requests WHERE branch=? AND status IN ('IN_TRANSIT','RECEIVED') AND updated_at>=DATE_SUB(NOW(),INTERVAL 7 DAY) ORDER BY updated_at DESC LIMIT 30", "s", $branch);
+                $rows = ordesk_live_rows($conn, "SELECT id,request_no,barcode_for_label,status,updated_at FROM barcode_requests WHERE branch=? AND (status='NEEDS_CORRECTION' OR (status IN ('IN_TRANSIT','RECEIVED') AND updated_at>=DATE_SUB(NOW(),INTERVAL 7 DAY))) ORDER BY updated_at DESC LIMIT 40", "s", $branch);
                 foreach ($rows as $r) {
+                    $needsCorrection = $r["status"] === "NEEDS_CORRECTION";
                     $received = $r["status"] === "RECEIVED";
-                    ordesk_live_add($items, "STOCKREQ", $r["id"], $r["request_no"], $received ? "BARCODE_RECEIVED" : "BARCODE_RELEASED", $r["status"], $received ? "Barcode Request received" : "Barcode Request released", $received ? $r["request_no"] . " was confirmed received." : $r["request_no"] . " is on the way through Pouch Delivery.", "stock_requests.php?mode=barcode&barcode_id=" . intval($r["id"]), "View Request", $received ? 35 : 70, $r["updated_at"], false, "BARCODE");
+                    $event = $needsCorrection ? "BARCODE_NEEDS_CORRECTION" : ($received ? "BARCODE_RECEIVED" : "BARCODE_RELEASED");
+                    $title = $needsCorrection ? "Barcode Request needs correction" : ($received ? "Barcode Request received" : "Barcode Request released");
+                    $message = $needsCorrection ? $r["request_no"] . " was returned by Stock Control. Open the request to review what needs to be corrected." : ($received ? $r["request_no"] . " was confirmed received." : $r["request_no"] . " is on the way through Pouch Delivery.");
+                    ordesk_live_add($items, "STOCKREQ", $r["id"], $r["request_no"], $event, $r["status"], $title, $message, "stock_requests.php?mode=barcode&barcode_id=" . intval($r["id"]), $needsCorrection ? "Correct Request" : "View Request", $needsCorrection ? 98 : ($received ? 35 : 70), $r["updated_at"], $needsCorrection, "BARCODE");
                 }
             }
         }

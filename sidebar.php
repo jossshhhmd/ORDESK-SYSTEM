@@ -1,4 +1,5 @@
 <?php
+/* PATCH V2 371: Branch Stock Requests badge includes Barcode Requests needing correction. */
 /* PATCH 368: Branch BSR navigation is grouped inside Billing Ticketing for a cleaner sidebar. */
 /* PATCH 364: Dedicated BSR Ticketing navigation, badges, and separation from generic Billing requests. */
 /* PATCH 362: MIS Support gains audited User Workspace Control and dynamic Support Access banner. */
@@ -331,6 +332,8 @@ if (isset($conn)) {
             $sb_stock_request_pending_count += sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM barcode_requests WHERE status IN ('NEW','PREPARING','READY')");
         } elseif ($sb_is_sm) {
             $sb_stock_request_pending_count += sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM barcode_requests WHERE status IN ('NEW','PREPARING','READY')");
+        } elseif ($sb_is_branch && $sb_branch !== '') {
+            $sb_stock_request_pending_count += sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM barcode_requests WHERE branch=? AND status='NEEDS_CORRECTION'", "s", $sb_branch);
         }
     }
 
