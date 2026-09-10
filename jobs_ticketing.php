@@ -4686,56 +4686,98 @@ function renderJobsTable($rows, $is_branch, $is_backjob_view, $is_quotation_view
         return;
     }
     ?>
-    <div class="table-wrap jobs-list-wrap">
-        <table class="jobs-list-table">
+    <div class="table-wrap jobs-list-wrap jobs-adaptive-compact-wrap">
+        <table class="jobs-list-table jobs-adaptive-compact-table">
             <thead>
                 <tr>
-                    <th class="col-job"><?php echo $is_quotation_view ? "Quotation No." : "Job No."; ?></th>
-                    <th class="col-status">Status</th>
-                    <th class="col-branch">Branch</th>
-                    <th class="col-customer">Customer</th>
-                    <th class="col-category">Category</th>
-                    <th class="col-qty">Qty</th>
-                    <th class="col-services">Job Services</th>
-                    <th class="col-billing"><?php echo $is_quotation_view ? "SM / Client" : "Payment"; ?></th>
-                    <th class="col-audit"><?php echo $is_quotation_view ? "Converted Job" : "Release"; ?></th>
-                    <th class="col-due">Due</th>
-                    <th class="col-updated">Updated</th>
-                    <th class="col-action">Action</th>
+                    <th class="col-job-group"><?php echo $is_quotation_view ? "Quotation / Ref" : "Job / Ref"; ?></th>
+                    <th class="col-customer-group">Customer / Branch</th>
+                    <th class="col-item-group">Item</th>
+                    <th class="col-services-group">Services</th>
+                    <th class="col-status-group"><?php echo $is_quotation_view ? "Status / Approval" : "Status"; ?></th>
+                    <th class="col-dates-group">Dates</th>
+                    <th class="col-action-group">Action</th>
                 </tr>
             </thead>
             <tbody>
                 <?php if (count($rows) > 0): ?>
                     <?php foreach ($rows as $row): ?>
-                        <?php $serviceParts = jobsServiceSummaryParts($row["items_description"] ?: $row["jobs_description"] ?: "-"); ?>
+                        <?php
+                            $serviceParts = jobsServiceSummaryParts($row["items_description"] ?: $row["jobs_description"] ?: "-");
+                            $jobLineMeta = ($is_backjob_view ? "LWF # (OLD): " : "LWF #: ") . (($row["rr_no"] ?? "") ?: "-");
+                            $jobHoverParts = [$row["job_no"] ?? "-", $jobLineMeta];
+                            if ($is_backjob_view) $jobHoverParts[] = "From " . (($row["lwf_from_no"] ?? "") ?: "-") . " to " . (($row["lwf_to_no"] ?? "") ?: "-");
+                            if (!$is_quotation_view && !empty($row["source_quotation_no"] ?? "")) $jobHoverParts[] = "From Quotation: " . $row["source_quotation_no"];
+                            if ($is_quotation_view && !empty($row["converted_job_no"] ?? "")) $jobHoverParts[] = "Converted: " . $row["converted_job_no"];
+                            $jobHoverText = implode(" • ", $jobHoverParts);
+
+                            $customerName = trim((string)(($row["customer_name"] ?? "") ?: "-"));
+                            $branchLabel = jobsBranchLabel(($row["request_branch"] ?? "") ?: "-");
+                            $customerHoverText = $customerName . " • " . $branchLabel;
+                            if (!empty($row["contact_no"])) $customerHoverText .= " • " . $row["contact_no"];
+
+                            $itemCategory = trim((string)(($row["item_category"] ?? "") ?: "-"));
+                            $itemQty = trim((string)(($row["item_quantity"] ?? "") ?: "-"));
+                            $itemLabel = $itemCategory . ($itemQty !== "-" ? " ×" . $itemQty : "");
+
+                            $servicesHoverText = !empty($serviceParts) ? implode(" • ", $serviceParts) : "-";
+                            $visibleServices = array_slice($serviceParts, 0, 2);
+                            $hiddenServiceCount = max(0, count($serviceParts) - count($visibleServices));
+
+                            $dueRaw = trim((string)($row["due_date"] ?? ""));
+                            $updatedRaw = trim((string)($row["updated_at"] ?? ""));
+                            $dueTs = $dueRaw !== "" ? strtotime($dueRaw) : false;
+                            $updatedTs = $updatedRaw !== "" ? strtotime($updatedRaw) : false;
+                            $dueCompact = $dueTs ? date("M d", $dueTs) : "-";
+                            $updatedCompact = $updatedTs ? date("M d", $updatedTs) : "-";
+                            $updatedFull = $updatedRaw !== "" ? jobsDate($updatedRaw) : "-";
+
+                            $statusLabel = jobsDisplayStatus($row["status"] ?? "");
+                            $statusClass = jobsStatusClass($row["status"] ?? "");
+                            $paymentLabel = jobsPaymentStatusLabel(($row["billing_status"] ?? "") ?: ($row["payment_status"] ?? ""));
+                            $paymentClass = jobsPaymentStatusClass(($row["billing_status"] ?? "") ?: ($row["payment_status"] ?? ""));
+                            $approvalLabel = trim((string)(($row["quotation_approved_by"] ?? "") ?: "Pending / -"));
+                        ?>
                         <tr>
-                            <?php
-                                $jobLineMeta = ($is_backjob_view ? "LWF # (OLD): " : "LWF #: ") . (($row["rr_no"] ?? "") ?: "-");
-                                $jobHoverParts = [$row["job_no"] ?? "-", $jobLineMeta];
-                                if ($is_backjob_view) $jobHoverParts[] = "From " . (($row["lwf_from_no"] ?? "") ?: "-") . " to " . (($row["lwf_to_no"] ?? "") ?: "-");
-                                if (!$is_quotation_view && !empty($row["source_quotation_no"] ?? "")) $jobHoverParts[] = "From Quotation: " . $row["source_quotation_no"];
-                                if ($is_quotation_view && !empty($row["converted_job_no"] ?? "")) $jobHoverParts[] = "Converted: " . $row["converted_job_no"];
-                                $jobHoverText = implode(" • ", $jobHoverParts);
-                                $customerHoverText = trim((string)(($row["customer_name"] ?? "") ?: "-"));
-                                if (!empty($row["contact_no"])) $customerHoverText .= " • " . $row["contact_no"];
-                                $servicesHoverText = !empty($serviceParts) ? implode(" • ", $serviceParts) : "-";
-                                $visibleServices = array_slice($serviceParts, 0, 2);
-                                $hiddenServiceCount = max(0, count($serviceParts) - count($visibleServices));
-                            ?>
-                            <td class="col-job" data-label="Job / Reference" title="<?php echo h($jobHoverText); ?>"><div class="ordesk-one-line job-primary-line"><span class="job-id-main"><?php echo h($row["job_no"]); ?></span><span class="job-inline-meta">• <?php echo h($jobLineMeta); ?></span></div></td>
-                            <td class="col-status" data-label="Status" title="<?php echo h(jobsDisplayStatus($row["status"])); ?>"><span class="pill <?php echo h(jobsStatusClass($row["status"])); ?> status-pill-wrap"><?php echo h(jobsDisplayStatus($row["status"])); ?></span></td>
-                            <td class="col-branch" data-label="Branch" title="<?php echo h(jobsBranchLabel($row["request_branch"] ?: "-")); ?>"><div class="cell-strong ordesk-one-line"><?php echo h(jobsBranchLabel($row["request_branch"] ?: "-")); ?></div></td>
-                            <td class="col-customer" data-label="Customer" title="<?php echo h($customerHoverText); ?>"><div class="customer-cell ordesk-one-line"><span class="cell-strong"><?php echo h($row["customer_name"] ?: "-"); ?></span><?php if (!empty($row["contact_no"])): ?><span class="job-inline-meta">• <?php echo h($row["contact_no"]); ?></span><?php endif; ?></div></td>
-                            <td class="col-category" data-label="Category" title="<?php echo h($row["item_category"] ?: "-"); ?>"><div class="cell-strong ordesk-one-line"><?php echo h($row["item_category"] ?: "-"); ?></div></td>
-                            <td class="col-qty" data-label="Qty"><div class="qty-badge"><?php echo h($row["item_quantity"] ?: "-"); ?></div></td>
-                            <td class="col-services" data-label="Job Services" title="<?php echo h($servicesHoverText); ?>"><div class="services-stack services-one-line"><?php if (!empty($visibleServices)): ?><?php foreach ($visibleServices as $servicePart): ?><span class="service-tag"><?php echo h($servicePart); ?></span><?php endforeach; ?><?php if ($hiddenServiceCount > 0): ?><span class="service-more">+<?php echo intval($hiddenServiceCount); ?></span><?php endif; ?><?php else: ?><span class="service-tag muted-tag">-</span><?php endif; ?></div></td>
-                            <?php if ($is_quotation_view): ?><td class="col-billing" data-label="SM / Client" title="<?php echo h(($row["quotation_approved_by"] ?? "") ?: "-"); ?>"><div class="cell-strong ordesk-one-line"><?php echo h(($row["quotation_approved_by"] ?? "") ?: "-"); ?></div></td><td class="col-audit" data-label="Release" title="<?php echo h(($row["converted_job_no"] ?? "") ?: "-"); ?>"><div class="cell-strong ordesk-one-line"><?php echo h(($row["converted_job_no"] ?? "") ?: "-"); ?></div></td><?php else: ?><td class="col-billing" data-label="Payment" title="<?php echo h(jobsPaymentStatusLabel($row["billing_status"] ?: $row["payment_status"] ?: "")); ?>"><span class="pill <?php echo h(jobsPaymentStatusClass($row["billing_status"] ?: $row["payment_status"] ?: "")); ?>"><?php echo h(jobsPaymentStatusLabel($row["billing_status"] ?: $row["payment_status"] ?: "")); ?></span></td><td class="col-audit" data-label="Release"><div class="cell-strong ordesk-one-line"><?php echo h(in_array(strtoupper((string)$row["status"]), ["FOR_BRANCH_RELEASE","FOR_BRANCH_RECEIVE"], true) ? "Ready" : (strtoupper((string)$row["status"]) === "COMPLETED" ? "Released" : "-")); ?></div></td><?php endif; ?>
-                            <td class="col-due" data-label="Due" title="<?php echo h($row["due_date"] ?: "-"); ?>"><div class="date-cell ordesk-one-line"><?php echo h($row["due_date"] ?: "-"); ?></div></td>
-                            <td class="col-updated" data-label="Updated" title="<?php echo h(jobsDate($row["updated_at"])); ?>"><div class="date-cell ordesk-one-line"><?php echo h(jobsDate($row["updated_at"])); ?></div></td>
-                            <td class="action-cell col-action" data-label="Action"><div class="actions compact-actions"><a class="btn btn-light" href="<?php echo h(jobsSmartRecordUrl($_GET["mode"] ?? "dashboard", $is_backjob_view, intval($row["id"]), $is_quotation_view)); ?>"><?php echo in_array(($_GET["mode"] ?? ""), ["billing", "billing_flow"], true) ? "Check Payment" : "View"; ?></a></div></td>
+                            <td class="col-job-group" data-label="<?php echo $is_quotation_view ? "Quotation / Ref" : "Job / Ref"; ?>" title="<?php echo h($jobHoverText); ?>">
+                                <div class="jobs-compact-primary jobs-compact-job-no"><?php echo h($row["job_no"] ?: "-"); ?></div>
+                                <div class="jobs-compact-secondary"><?php echo h($jobLineMeta); ?></div>
+                            </td>
+                            <td class="col-customer-group" data-label="Customer / Branch" title="<?php echo h($customerHoverText); ?>">
+                                <div class="jobs-compact-primary"><?php echo h($customerName); ?></div>
+                                <div class="jobs-compact-secondary"><?php echo h($branchLabel); ?></div>
+                            </td>
+                            <td class="col-item-group" data-label="Item" title="<?php echo h($itemLabel); ?>">
+                                <div class="jobs-compact-primary"><?php echo h($itemLabel); ?></div>
+                            </td>
+                            <td class="col-services-group" data-label="Services" title="<?php echo h($servicesHoverText); ?>">
+                                <div class="services-stack services-one-line jobs-compact-services">
+                                    <?php if (!empty($visibleServices)): ?>
+                                        <?php foreach ($visibleServices as $servicePart): ?><span class="service-tag"><?php echo h($servicePart); ?></span><?php endforeach; ?>
+                                        <?php if ($hiddenServiceCount > 0): ?><span class="service-more">+<?php echo intval($hiddenServiceCount); ?></span><?php endif; ?>
+                                    <?php else: ?><span class="service-tag muted-tag">-</span><?php endif; ?>
+                                </div>
+                            </td>
+                            <td class="col-status-group" data-label="<?php echo $is_quotation_view ? "Status / Approval" : "Status"; ?>">
+                                <div class="jobs-compact-statuses" title="<?php echo h($is_quotation_view ? ($statusLabel . " • " . $approvalLabel) : ($statusLabel . " • " . $paymentLabel)); ?>">
+                                    <span class="pill <?php echo h($statusClass); ?> status-pill-wrap"><?php echo h($statusLabel); ?></span>
+                                    <?php if ($is_quotation_view): ?>
+                                        <span class="jobs-compact-approval"><?php echo h($approvalLabel); ?></span>
+                                    <?php else: ?>
+                                        <span class="pill <?php echo h($paymentClass); ?>"><?php echo h($paymentLabel); ?></span>
+                                    <?php endif; ?>
+                                </div>
+                            </td>
+                            <td class="col-dates-group" data-label="Dates" title="Due: <?php echo h($dueRaw ?: "-"); ?> • Updated: <?php echo h($updatedFull); ?>">
+                                <div class="jobs-compact-date-primary">Due <?php echo h($dueCompact); ?></div>
+                                <div class="jobs-compact-secondary">Updated <?php echo h($updatedCompact); ?></div>
+                            </td>
+                            <td class="action-cell col-action-group" data-label="Action">
+                                <div class="actions compact-actions"><a class="btn btn-light" href="<?php echo h(jobsSmartRecordUrl($_GET["mode"] ?? "dashboard", $is_backjob_view, intval($row["id"]), $is_quotation_view)); ?>"><?php echo in_array(($_GET["mode"] ?? ""), ["billing", "billing_flow"], true) ? "Check Payment" : "View"; ?></a></div>
+                            </td>
                         </tr>
                     <?php endforeach; ?>
-                <?php else: ?><tr><td colspan="12" class="empty">No <?php echo $is_quotation_view ? "quotations" : "job tickets"; ?> found.</td></tr><?php endif; ?>
+                <?php else: ?><tr><td colspan="7" class="empty">No <?php echo $is_quotation_view ? "quotations" : "job tickets"; ?> found.</td></tr><?php endif; ?>
             </tbody>
         </table>
     </div>
@@ -7000,6 +7042,145 @@ body.qtn-cancel-open{overflow:hidden}
 @media(max-width:700px){
     .jobs-dedicated-nav{margin-bottom:10px}
     .jobs-dedicated-back{padding-left:4px}
+}
+
+
+/* PATCH V2 377: Adaptive Compact Jobs Table UX.
+   ORDESK list rule: group related information, keep each value on one line,
+   reserve the complete record for the dedicated detail page, and avoid horizontal scrolling. */
+.jobs-adaptive-compact-table{
+    width:100%!important;
+    min-width:0!important;
+    table-layout:fixed!important;
+}
+.jobs-adaptive-compact-table th{
+    padding:10px 10px!important;
+    font-size:10.5px!important;
+    line-height:1.2!important;
+    font-weight:800!important;
+    letter-spacing:.025em!important;
+    color:#25457f!important;
+    white-space:nowrap!important;
+}
+.jobs-adaptive-compact-table td{
+    padding:10px 10px!important;
+    vertical-align:middle!important;
+    overflow:hidden!important;
+    white-space:normal!important;
+}
+.jobs-adaptive-compact-table .col-job-group{width:21%!important}
+.jobs-adaptive-compact-table .col-customer-group{width:18%!important}
+.jobs-adaptive-compact-table .col-item-group{width:10%!important}
+.jobs-adaptive-compact-table .col-services-group{width:18%!important}
+.jobs-adaptive-compact-table .col-status-group{width:18%!important}
+.jobs-adaptive-compact-table .col-dates-group{width:10%!important}
+.jobs-adaptive-compact-table .col-action-group{width:5%!important}
+.jobs-compact-primary,
+.jobs-compact-date-primary,
+.jobs-compact-secondary,
+.jobs-compact-approval{
+    display:block;
+    min-width:0;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap!important;
+}
+.jobs-compact-primary{
+    color:#173a78;
+    font-size:11.5px;
+    line-height:1.25;
+    font-weight:800;
+}
+.jobs-compact-job-no{color:#1f56a7;font-size:11.8px}
+.jobs-compact-secondary{
+    margin-top:2px;
+    color:#718096;
+    font-size:10px;
+    line-height:1.2;
+    font-weight:650;
+}
+.jobs-compact-date-primary{
+    color:#344054;
+    font-size:10.8px;
+    line-height:1.2;
+    font-weight:800;
+}
+.jobs-compact-statuses{
+    display:flex;
+    align-items:center;
+    gap:5px;
+    min-width:0;
+    overflow:hidden;
+    white-space:nowrap;
+}
+.jobs-adaptive-compact-table .jobs-compact-statuses .pill{
+    flex:0 1 auto;
+    max-width:100%;
+    min-width:0!important;
+    padding:5px 7px!important;
+    font-size:10px!important;
+    line-height:1.15!important;
+    white-space:nowrap!important;
+    overflow:hidden;
+    text-overflow:ellipsis;
+}
+.jobs-compact-approval{
+    flex:1 1 auto;
+    color:#667085;
+    font-size:10px;
+    font-weight:700;
+}
+.jobs-compact-services{
+    display:flex!important;
+    flex-wrap:nowrap!important;
+    align-items:center!important;
+    gap:4px!important;
+    min-width:0!important;
+    overflow:hidden!important;
+}
+.jobs-adaptive-compact-table .jobs-compact-services .service-tag{
+    flex:0 1 auto;
+    max-width:92px!important;
+    min-width:0!important;
+    padding:5px 7px!important;
+    font-size:10px!important;
+    line-height:1.15!important;
+    overflow:hidden!important;
+    text-overflow:ellipsis!important;
+    white-space:nowrap!important;
+}
+.jobs-adaptive-compact-table .service-more{
+    flex:0 0 auto;
+    min-width:24px;
+    height:23px;
+    padding:0 6px;
+    font-size:9.5px;
+}
+.jobs-adaptive-compact-table .action-cell{overflow:visible!important;text-align:center}
+.jobs-adaptive-compact-table .action-cell .btn{
+    width:auto!important;
+    min-width:48px!important;
+    padding:7px 8px!important;
+    font-size:10.5px!important;
+    line-height:1.1!important;
+    white-space:nowrap!important;
+}
+.jobs-adaptive-compact-table tbody tr{height:52px}
+.jobs-adaptive-compact-table tbody tr:hover{background:#f8fbff}
+
+/* Below desktop width, reuse the ORDESK stacked-record behavior rather than introducing a horizontal scrollbar. */
+@media(max-width:1080px){
+    .jobs-adaptive-compact-table tbody tr{height:auto}
+    .jobs-adaptive-compact-table td{overflow:visible!important}
+    .jobs-adaptive-compact-table .jobs-compact-primary,
+    .jobs-adaptive-compact-table .jobs-compact-date-primary,
+    .jobs-adaptive-compact-table .jobs-compact-secondary,
+    .jobs-adaptive-compact-table .jobs-compact-approval{white-space:normal!important;overflow:visible;text-overflow:clip}
+    .jobs-adaptive-compact-table .jobs-compact-statuses{flex-wrap:wrap;overflow:visible;white-space:normal}
+    .jobs-adaptive-compact-table .jobs-compact-services{flex-wrap:wrap!important;overflow:visible!important}
+    .jobs-adaptive-compact-table .jobs-compact-services .service-tag{max-width:100%!important}
+    .jobs-adaptive-compact-table .action-cell{text-align:left}
+    .jobs-adaptive-compact-table .action-cell .btn{width:100%!important}
 }
 
 </style>
