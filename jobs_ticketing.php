@@ -1,6 +1,7 @@
 <?php
-/* PATCH 357: Custom module access participates in Jobs entry guard; workflow actions remain role-protected. */
-/* PATCH 356: Code of Services moved from Quotation creation to approved Quotation → Job conversion. */
+/* PATCH 373: Remove redundant legacy Jobs View selector; keep BackJob status inside Smart Filters. */
+/* PATCH 372: Smart Search + server-side pagination pilot for Jobs list views. */
+/* PATCH 308: Code of Services moved from Quotation creation to approved Quotation → Job conversion. */
 /* PATCH 307: Manager Oversight — all Jobs visibility with separate Active/Completed/Cancelled read-only views. */
 /* PATCH 296: Quotation cancellation UX — visible action, friendly confirmation, atomic conversion guard */
 /* PATCH 252: Goldsmith Forward Job route visibility */
@@ -73,14 +74,13 @@ $is_manager_oversight = function_exists("ordesk_is_manager_oversight") && ordesk
 // participate in Jobs, BackJobs, or Quotations inside this module.
 $is_audit = false;
 
-$can_access = $is_admin || $is_sm || $is_branch || $is_billing || $is_manager_oversight || ordesk_can_access_module("JOBS_TICKETING");
+$can_access = $is_admin || $is_sm || $is_branch || $is_billing || $is_manager_oversight;
 if (!$can_access) {
     header("Location: dashboard.php");
     exit;
 }
 
 require_csrf_for_post();
-ordesk_require_module_manage_on_post("JOBS_TICKETING");
 
 if ($_SERVER["REQUEST_METHOD"] === "POST" && $is_manager_oversight) {
     ordesk_forbidden("Manager Oversight is read-only in Jobs Ticketing. You can open every Job and its history, but operational actions stay with the assigned teams.");
@@ -3829,9 +3829,373 @@ function getJobsList($conn, $mode, $is_branch, $branch, $is_billing, $is_audit, 
     return jobsRows($conn, "SELECT * FROM job_tickets WHERE $typeWhere $statusWhere ORDER BY updated_at DESC LIMIT 100");
 }
 
-$jobRows = in_array($mode, ["dashboard", "all_active", "pending", "in_progress", "billing_flow", "for_branch_receive", "completed", "cancelled", "my_jobs", "for_receive", "billing", "billing_done"], true)
-    ? getJobsList($conn, $mode, $is_branch, $branch, $is_billing, $is_audit, $is_backjob_view, $backjob_status_filter, $is_quotation_view)
-    : [];
+
+// PATCH 372: ORDESK Smart Search + server-side pagination pilot.
+// This is intentionally limited to normal Jobs list views first. Billing action queues
+// keep their existing focused workflow until the same pattern is rolled out separately.
+function jobsSmartListEnabled($mode) {
+    return in_array($mode, [
+        "dashboard", "all_active", "pending", "in_progress", "for_branch_receive",
+        "completed", "cancelled", "my_jobs", "for_receive", "billing_done"
+    ], true);
+}
+
+function jobsSmartListState($is_branch, $branch, $JOB_STATUSES, $BRANCHES, $is_quotation_view) {
+    $search = trim((string)($_GET["q"] ?? ""));
+    if (strlen($search) > 120) $search = substr($search, 0, 120);
+
+    $branchFilter = strtoupper(trim((string)($_GET["branch_filter"] ?? "")));
+    if ($is_branch) {
+        $branchFilter = strtoupper(trim((string)$branch));
+    } elseif ($branchFilter !== "" && !in_array($branchFilter, $BRANCHES, true)) {
+        $branchFilter = "";
+    }
+
+    $statusFilter = strtoupper(trim((string)($_GET["status_filter"] ?? "")));
+    if ($statusFilter !== "" && !in_array($statusFilter, $JOB_STATUSES, true)) {
+        $statusFilter = "";
+    }
+    if ($is_quotation_view && $statusFilter !== "" && strpos($statusFilter, "QTN_") !== 0 && $statusFilter !== "CANCELLED") {
+        $statusFilter = "";
+    }
+    if (!$is_quotation_view && strpos($statusFilter, "QTN_") === 0) {
+        $statusFilter = "";
+    }
+
+    $dateFilter = trim((string)($_GET["date_filter"] ?? ""));
+    if ($dateFilter !== "" && !preg_match('/^\\d{4}-\\d{2}-\\d{2}$/', $dateFilter)) $dateFilter = "";
+
+    $monthFilter = trim((string)($_GET["month_filter"] ?? ""));
+    if ($monthFilter !== "" && !preg_match('/^\\d{4}-\\d{2}$/', $monthFilter)) $monthFilter = "";
+
+    $perPage = intval($_GET["per_page"] ?? 15);
+    if (!in_array($perPage, [15, 25, 50], true)) $perPage = 15;
+
+    $page = max(1, intval($_GET["page"] ?? 1));
+
+    return [
+        "q" => $search,
+        "branch" => $branchFilter,
+        "status" => $statusFilter,
+        "date" => $dateFilter,
+        "month" => $monthFilter,
+        "per_page" => $perPage,
+        "page" => $page,
+    ];
+}
+
+function jobsSmartBaseSpec($mode, $is_branch, $branch, $is_backjob_view, $backjob_status_filter, $is_quotation_view) {
+    $typeWhere = jobsTypeWhere($is_backjob_view, "", $is_quotation_view);
+    $statusWhere = $is_backjob_view ? jobsBackJobStatusFilterWhere($backjob_status_filter) : "";
+    $where = [$typeWhere];
+    $types = "";
+    $params = [];
+
+    if ($is_branch) {
+        $where[] = "request_branch = ?";
+        $types .= "s";
+        $params[] = $branch;
+    }
+
+    if ($is_quotation_view) {
+        if ($is_branch) {
+            if ($mode === "for_receive") $where[] = "status IN ('QTN_APPROVED','QTN_CLIENT_APPROVED')";
+            elseif ($mode === "completed") $where[] = "status IN ('QTN_CLIENT_DECLINED','QTN_DECLINED','QTN_CONVERTED','CANCELLED')";
+            elseif ($mode === "my_jobs") $where[] = "status NOT IN ('QTN_APPROVED','QTN_CLIENT_APPROVED','QTN_CLIENT_DECLINED','QTN_DECLINED','QTN_CONVERTED','CANCELLED')";
+        } else {
+            if ($mode === "pending") $where[] = "status = 'QTN_SENT_TO_SM'";
+            elseif ($mode === "in_progress") $where[] = "status = 'QTN_APPROVED'";
+            elseif ($mode === "cancelled") $where[] = "status IN ('QTN_CLIENT_DECLINED','QTN_DECLINED','CANCELLED')";
+            elseif ($mode === "completed") {
+                if (function_exists("ordesk_is_manager_oversight") && ordesk_is_manager_oversight()) $where[] = "status = 'QTN_CONVERTED'";
+                else $where[] = "status IN ('QTN_CLIENT_DECLINED','QTN_DECLINED','QTN_CONVERTED','CANCELLED')";
+            } elseif ($mode === "billing_done") $where[] = "billing_date IS NOT NULL";
+        }
+    } else {
+        if ($is_branch) {
+            if ($mode === "for_receive") $where[] = "status IN ('FOR_BRANCH_RELEASE','FOR_BRANCH_RECEIVE')";
+            elseif ($mode === "completed") $where[] = "status = 'COMPLETED'";
+            elseif ($mode === "my_jobs") $where[] = "status NOT IN ('FOR_BRANCH_RELEASE','FOR_BRANCH_RECEIVE','COMPLETED','CANCELLED','REJECTED')";
+        } else {
+            if ($mode === "all_active") $where[] = "status NOT IN ('COMPLETED','CANCELLED','REJECTED')";
+            elseif ($mode === "pending") $where[] = "status = 'FOR_GOLDSMITH'";
+            elseif ($mode === "in_progress") $where[] = "status IN ('FOR_GOLDSMITH','IN_GOLDSMITH_PROCESS','IN_PROGRESS','WAITING_FINAL_PAYMENT')";
+            elseif ($mode === "for_branch_receive") $where[] = "status IN ('FOR_BILLING','FOR_BRANCH_RELEASE','FOR_BRANCH_RECEIVE')";
+            elseif ($mode === "billing_done") $where[] = "billing_date IS NOT NULL";
+            elseif ($mode === "cancelled") $where[] = "status = 'CANCELLED'";
+            elseif ($mode === "completed") {
+                if (function_exists("ordesk_is_manager_oversight") && ordesk_is_manager_oversight()) $where[] = "status IN ('COMPLETED','PENDING_FINAL')";
+                else $where[] = "status IN ('COMPLETED','PENDING_FINAL','CANCELLED')";
+            }
+        }
+    }
+
+    $whereSql = implode(" AND ", array_filter($where));
+    if ($statusWhere !== "") $whereSql .= $statusWhere;
+
+    return ["where" => $whereSql, "types" => $types, "params" => $params, "order" => "updated_at DESC, id DESC"];
+}
+
+function jobsSmartApplyFilters($spec, $state, $is_branch) {
+    $whereSql = $spec["where"];
+    $types = $spec["types"];
+    $params = $spec["params"];
+
+    if ($state["q"] !== "") {
+        $like = "%" . $state["q"] . "%";
+        $compact = preg_replace('/[^A-Z0-9]+/', '', strtoupper($state["q"]));
+        $compactLike = "%" . $compact . "%";
+        $whereSql .= " AND (job_no LIKE ? OR rr_no LIKE ? OR customer_name LIKE ? OR contact_no LIKE ? OR request_branch LIKE ? OR item_category LIKE ? OR items_description LIKE ? OR jobs_description LIKE ? OR process_goldsmith LIKE ? OR source_quotation_no LIKE ? OR converted_job_no LIKE ? OR REPLACE(REPLACE(REPLACE(UPPER(job_no),'-',''),' ',''),'/','') LIKE ?)";
+        $types .= str_repeat("s", 12);
+        $params = array_merge($params, array_fill(0, 11, $like), [$compactLike]);
+    }
+
+    if (!$is_branch && $state["branch"] !== "") {
+        $whereSql .= " AND request_branch = ?";
+        $types .= "s";
+        $params[] = $state["branch"];
+    }
+
+    if ($state["status"] !== "") {
+        $whereSql .= " AND status = ?";
+        $types .= "s";
+        $params[] = $state["status"];
+    }
+
+    if ($state["date"] !== "") {
+        $whereSql .= " AND DATE(created_at) = ?";
+        $types .= "s";
+        $params[] = $state["date"];
+    } elseif ($state["month"] !== "") {
+        $whereSql .= " AND DATE_FORMAT(created_at, '%Y-%m') = ?";
+        $types .= "s";
+        $params[] = $state["month"];
+    }
+
+    $spec["where"] = $whereSql;
+    $spec["types"] = $types;
+    $spec["params"] = $params;
+    return $spec;
+}
+
+function jobsSmartFetchPage($conn, $spec, $state) {
+    $countSql = "SELECT COUNT(*) AS total FROM job_tickets WHERE " . $spec["where"];
+    $total = $spec["types"] !== ""
+        ? jobsCountPrepared($conn, $countSql, $spec["types"], ...$spec["params"])
+        : jobsCount($conn, $countSql);
+
+    $perPage = intval($state["per_page"]);
+    $pageCount = max(1, (int)ceil(max(0, $total) / max(1, $perPage)));
+    $page = min(max(1, intval($state["page"])), $pageCount);
+    $offset = ($page - 1) * $perPage;
+
+    $sql = "SELECT * FROM job_tickets WHERE " . $spec["where"] . " ORDER BY " . $spec["order"] . " LIMIT ? OFFSET ?";
+    $types = $spec["types"] . "ii";
+    $params = array_merge($spec["params"], [$perPage, $offset]);
+    $rows = jobsRowsPrepared($conn, $sql, $types, ...$params);
+
+    return [
+        "rows" => $rows,
+        "total" => intval($total),
+        "page" => $page,
+        "pages" => $pageCount,
+        "per_page" => $perPage,
+        "from" => $total > 0 ? $offset + 1 : 0,
+        "to" => min($offset + $perPage, intval($total)),
+    ];
+}
+
+function jobsSmartStateExtra($extra = "") {
+    $params = [];
+    foreach (["q", "branch_filter", "status_filter", "date_filter", "month_filter", "backjob_status", "per_page", "page"] as $key) {
+        if (isset($_GET[$key]) && (string)$_GET[$key] !== "") $params[$key] = (string)$_GET[$key];
+    }
+    if ($extra !== "") {
+        $extraParams = [];
+        parse_str($extra, $extraParams);
+        foreach ($extraParams as $key => $value) $params[$key] = $value;
+    }
+    return http_build_query($params);
+}
+
+function jobsSmartPageUrl($page) {
+    $params = $_GET;
+    unset($params["job_id"], $params["ajax"]);
+    $params["page"] = max(1, intval($page));
+    return "jobs_ticketing.php?" . http_build_query($params);
+}
+
+function jobsSmartRecordUrl($mode, $is_backjob_view, $jobId, $is_quotation_view = false, $extra = "") {
+    $parts = [];
+    if ($extra !== "") parse_str($extra, $parts);
+    $parts["job_id"] = intval($jobId);
+    $state = jobsSmartStateExtra(http_build_query($parts));
+    return jobsModeUrl($mode, $is_backjob_view, $state, $is_quotation_view);
+}
+
+// PATCH V2 376: normal list records now open as a dedicated detail screen.
+// Keep the Smart Search / filter / pagination state so Back returns users to the
+// exact list context they came from instead of rebuilding or appending details below it.
+function jobsDedicatedDetailBackUrl() {
+    $params = $_GET;
+    unset($params["job_id"], $params["focus"], $params["ajax"]);
+    return "jobs_ticketing.php?" . http_build_query($params);
+}
+
+function jobsDedicatedDetailBackLabel($mode, $isBackJob = false, $isQuotation = false) {
+    if ($isQuotation) {
+        if ($mode === "completed") return "Back to Closed Quotations";
+        if ($mode === "for_receive") return "Back to Ready to Convert";
+        return "Back to Quotations";
+    }
+    if ($isBackJob) {
+        if ($mode === "completed") return "Back to Completed BackJobs";
+        if ($mode === "cancelled") return "Back to Cancelled BackJobs";
+        return "Back to BackJobs";
+    }
+    if ($mode === "completed") return "Back to Completed Jobs";
+    if ($mode === "cancelled") return "Back to Cancelled Jobs";
+    if ($mode === "pending") return "Back to Jobs for Goldsmith";
+    if ($mode === "in_progress") return "Back to Goldsmith Progress";
+    if ($mode === "for_branch_receive" || $mode === "for_receive") return "Back to Branch Release";
+    return "Back to Jobs";
+}
+
+function jobsSmartStatusOptions($JOB_STATUSES, $is_quotation_view) {
+    $options = [];
+    foreach ($JOB_STATUSES as $status) {
+        $isQuotationStatus = strpos($status, "QTN_") === 0;
+        if ($is_quotation_view && !$isQuotationStatus && $status !== "CANCELLED") continue;
+        if (!$is_quotation_view && $isQuotationStatus) continue;
+        $options[$status] = jobsDisplayStatus($status);
+    }
+    return $options;
+}
+
+function renderJobsSmartFilters($state, $is_branch, $BRANCHES, $JOB_STATUSES, $is_quotation_view, $mode, $is_backjob_view, $backjob_status_filter = "", $backjobStatusOptions = []) {
+    $statusOptions = jobsSmartStatusOptions($JOB_STATUSES, $is_quotation_view);
+    $hasFilters = $state["q"] !== "" || (!$is_branch && $state["branch"] !== "") || $state["status"] !== "" || $state["date"] !== "" || $state["month"] !== "" || ($is_backjob_view && $backjob_status_filter !== "");
+    $ticketType = $is_quotation_view ? "quotation" : ($is_backjob_view ? "backjob" : "job");
+    ?>
+    <form method="GET" action="jobs_ticketing.php" class="jobs-smart-filter" data-jobs-smart-filter autocomplete="off">
+        <input type="hidden" name="mode" value="<?php echo h($mode); ?>">
+        <input type="hidden" name="ticket_type" value="<?php echo h($ticketType); ?>">
+        <div class="jobs-smart-search" data-jobs-smart-search>
+            <span class="jobs-smart-search-icon" aria-hidden="true">⌕</span>
+            <input type="search" name="q" value="<?php echo h($state["q"]); ?>" placeholder="Search job no., client name, reference..." aria-label="Search Jobs" data-jobs-search-input>
+            <button type="button" class="jobs-smart-clear" data-jobs-search-clear aria-label="Clear search" <?php echo $state["q"] === "" ? "hidden" : ""; ?>>×</button>
+            <div class="jobs-smart-suggestions" data-jobs-suggestions hidden></div>
+        </div>
+        <?php if (!$is_branch): ?>
+        <select name="branch_filter" aria-label="Filter by branch" data-jobs-auto-filter>
+            <option value="">All Branches</option>
+            <?php foreach ($BRANCHES as $branchOption): ?><option value="<?php echo h($branchOption); ?>" <?php echo $state["branch"] === $branchOption ? "selected" : ""; ?>><?php echo h(jobsBranchLabel($branchOption)); ?></option><?php endforeach; ?>
+        </select>
+        <?php endif; ?>
+        <select name="status_filter" aria-label="Filter by status" data-jobs-auto-filter>
+            <option value="">All Statuses</option>
+            <?php foreach ($statusOptions as $statusKey => $statusLabel): ?><option value="<?php echo h($statusKey); ?>" <?php echo $state["status"] === $statusKey ? "selected" : ""; ?>><?php echo h($statusLabel); ?></option><?php endforeach; ?>
+        </select>
+        <?php if ($is_backjob_view && !empty($backjobStatusOptions)): ?>
+        <select name="backjob_status" aria-label="Filter BackJobs workflow" data-jobs-auto-filter>
+            <?php foreach ($backjobStatusOptions as $statusKey => $statusLabel): ?><option value="<?php echo h($statusKey); ?>" <?php echo $backjob_status_filter === $statusKey ? "selected" : ""; ?>><?php echo h($statusLabel); ?></option><?php endforeach; ?>
+        </select>
+        <?php endif; ?>
+        <input type="date" name="date_filter" value="<?php echo h($state["date"]); ?>" aria-label="Filter by exact created date" title="Created date" data-jobs-date-filter>
+        <input type="month" name="month_filter" value="<?php echo h($state["month"]); ?>" aria-label="Filter by created month" title="Created month" data-jobs-month-filter>
+        <div class="jobs-smart-filter-actions">
+            <?php if ($hasFilters): ?><a class="jobs-smart-reset" href="<?php echo h(jobsModeUrl($mode, $is_backjob_view, "", $is_quotation_view)); ?>">Clear Filters</a><?php endif; ?>
+        </div>
+    </form>
+    <?php
+}
+
+function renderJobsSmartMeta($pageInfo) {
+    if (!$pageInfo) return;
+    $total = intval($pageInfo["total"] ?? 0);
+    $perPage = intval($pageInfo["per_page"] ?? 15);
+    ?>
+    <div class="jobs-list-meta">
+        <div class="jobs-result-count"><?php if ($total > 0): ?>Showing <?php echo intval($pageInfo["from"]); ?>–<?php echo intval($pageInfo["to"]); ?> of <?php echo $total; ?> record<?php echo $total === 1 ? "" : "s"; ?><?php else: ?>0 records<?php endif; ?></div>
+        <form method="GET" action="jobs_ticketing.php" class="jobs-per-page-form" data-jobs-per-page-form>
+            <?php foreach ($_GET as $key => $value): if (in_array($key, ["per_page", "page", "job_id", "ajax"], true) || is_array($value)) continue; ?><input type="hidden" name="<?php echo h($key); ?>" value="<?php echo h($value); ?>"><?php endforeach; ?>
+            <span>Show</span>
+            <select name="per_page" aria-label="Records per page" data-jobs-per-page><?php foreach ([15,25,50] as $size): ?><option value="<?php echo $size; ?>" <?php echo $perPage === $size ? "selected" : ""; ?>><?php echo $size; ?></option><?php endforeach; ?></select>
+            <span>per page</span>
+        </form>
+    </div>
+    <?php
+}
+
+function renderJobsSmartPagination($pageInfo) {
+    if (!$pageInfo) return;
+    $page = intval($pageInfo["page"] ?? 1);
+    $pages = intval($pageInfo["pages"] ?? 1);
+    ?>
+    <?php if ($pages > 1): ?>
+    <nav class="jobs-pagination" aria-label="Jobs pages">
+        <a class="jobs-page-btn <?php echo $page <= 1 ? "disabled" : ""; ?>" <?php if ($page > 1): ?>href="<?php echo h(jobsSmartPageUrl($page - 1)); ?>"<?php else: ?>aria-disabled="true"<?php endif; ?>>‹ Previous</a>
+        <div class="jobs-page-numbers">
+            <?php
+            $show = [1, $pages, $page - 1, $page, $page + 1];
+            if ($page <= 3) $show = array_merge($show, [2,3,4]);
+            if ($page >= $pages - 2) $show = array_merge($show, [$pages-1,$pages-2,$pages-3]);
+            $show = array_values(array_unique(array_filter($show, function ($n) use ($pages) { return $n >= 1 && $n <= $pages; })));
+            sort($show);
+            $last = 0;
+            foreach ($show as $n):
+                if ($last && $n > $last + 1): ?><span class="jobs-page-ellipsis">…</span><?php endif; ?>
+                <a class="jobs-page-number <?php echo $n === $page ? "active" : ""; ?>" href="<?php echo h(jobsSmartPageUrl($n)); ?>" <?php echo $n === $page ? 'aria-current="page"' : ''; ?>><?php echo $n; ?></a>
+                <?php $last = $n; endforeach; ?>
+        </div>
+        <a class="jobs-page-btn <?php echo $page >= $pages ? "disabled" : ""; ?>" <?php if ($page < $pages): ?>href="<?php echo h(jobsSmartPageUrl($page + 1)); ?>"<?php else: ?>aria-disabled="true"<?php endif; ?>>Next ›</a>
+        <span class="jobs-mobile-page">Page <?php echo $page; ?> of <?php echo $pages; ?></span>
+    </nav>
+    <?php endif; ?>
+    <?php
+}
+
+$jobsSmartEnabled = jobsSmartListEnabled($mode);
+$jobsSmartState = jobsSmartListState($is_branch, $branch, $JOB_STATUSES, $BRANCHES, $is_quotation_view);
+$jobsSmartPageInfo = null;
+
+if ($jobsSmartEnabled) {
+    $jobsSmartSpec = jobsSmartBaseSpec($mode, $is_branch, $branch, $is_backjob_view, $backjob_status_filter, $is_quotation_view);
+    $jobsSmartSpec = jobsSmartApplyFilters($jobsSmartSpec, $jobsSmartState, $is_branch);
+
+    if (($_GET["ajax"] ?? "") === "jobs_suggestions") {
+        header("Content-Type: application/json; charset=utf-8");
+        if ($jobsSmartState["q"] === "") {
+            echo json_encode(["results" => []]);
+            exit;
+        }
+        $suggestSql = "SELECT id, job_no, customer_name, request_branch, status, created_at FROM job_tickets WHERE " . $jobsSmartSpec["where"] . " ORDER BY " . $jobsSmartSpec["order"] . " LIMIT 6";
+        $suggestRows = $jobsSmartSpec["types"] !== ""
+            ? jobsRowsPrepared($conn, $suggestSql, $jobsSmartSpec["types"], ...$jobsSmartSpec["params"])
+            : jobsRows($conn, $suggestSql);
+        $results = [];
+        foreach ($suggestRows as $row) {
+            $results[] = [
+                "job_no" => (string)($row["job_no"] ?? ""),
+                "customer" => (string)($row["customer_name"] ?? ""),
+                "branch" => jobsBranchLabel((string)($row["request_branch"] ?? "")),
+                "status" => jobsDisplayStatus((string)($row["status"] ?? "")),
+                "date" => !empty($row["created_at"]) ? date("M d, Y", strtotime($row["created_at"])) : "",
+                "url" => jobsSmartRecordUrl($mode, $is_backjob_view, intval($row["id"] ?? 0), $is_quotation_view),
+            ];
+        }
+        echo json_encode(["results" => $results], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
+    }
+
+    $jobsSmartPageInfo = jobsSmartFetchPage($conn, $jobsSmartSpec, $jobsSmartState);
+    $jobsSmartState["page"] = $jobsSmartPageInfo["page"];
+    $jobRows = $jobsSmartPageInfo["rows"];
+} else {
+    $jobRows = in_array($mode, ["dashboard", "all_active", "pending", "in_progress", "billing_flow", "for_branch_receive", "completed", "cancelled", "my_jobs", "for_receive", "billing", "billing_done"], true)
+        ? getJobsList($conn, $mode, $is_branch, $branch, $is_billing, $is_audit, $is_backjob_view, $backjob_status_filter, $is_quotation_view)
+        : [];
+}
 
 // PATCH 249: optional task chips filter the same unified queue without creating extra sidebar pages.
 $billingTaskFilter = strtolower(trim((string)($_GET["task"] ?? "")));
@@ -3850,6 +4214,13 @@ if ($is_billing && !$is_admin && !$is_sm && $mode === "billing" && !$selectedJob
     $selected_id = intval($jobRows[0]["id"] ?? 0);
     $selectedJob = $selected_id > 0 ? getJobTicket($conn, $selected_id) : null;
 }
+
+// Dedicated details are intentionally limited to the normal list views using the
+// Smart Search/Pagination pattern. Billing's focused action queue keeps its existing
+// task workspace because that screen is an action center, not a normal list/detail page.
+$jobsDedicatedDetail = $jobsSmartEnabled && $selectedJob !== null && intval($_GET["job_id"] ?? 0) > 0;
+$jobsDedicatedBackUrl = $jobsDedicatedDetail ? jobsDedicatedDetailBackUrl() : "";
+$jobsDedicatedBackLabel = $jobsDedicatedDetail ? jobsDedicatedDetailBackLabel($mode, $is_backjob_view, $is_quotation_view) : "";
 
 $paymentUpdateRows = ($mode === "payment_updates" && !$is_quotation_view) ? jobsPaymentUpdatesQueue($conn, $is_backjob_view) : [];
 
@@ -3916,43 +4287,9 @@ function renderJobsTabs($mode, $is_branch, $is_billing, $is_audit, $is_sm, $is_a
         return;
     }
 
-    if ($is_quotation_view) {
-        if ($is_sm || $is_admin) {
-            $tabs = ["submit"=>"Create Quotation", "dashboard"=>"All Quotations", "pending"=>"Quotation Review", "in_progress"=>"Approved", "completed"=>"Closed / Converted", "history"=>"History"];
-        } else {
-            $tabs = ["dashboard"=>"All Quotations", "pending"=>"Quotation Review", "in_progress"=>"Approved", "completed"=>"Closed / Converted", "history"=>"History"];
-        }
-    } elseif ($is_billing && !$is_admin && !$is_sm) {
-        $tabs = [
-            "billing"=>"Payment Checks",
-            "all_active"=>($is_backjob_view ? "All Active BackJobs" : "All Active Jobs"),
-            "payment_updates"=>($is_backjob_view ? "BackJob Payments" : "Second Payments"),
-            "billing_done"=>"Billing Done",
-            "history"=>"History"
-        ];
-    } else {
-        $tabs = ["submit"=>($is_backjob_view ? "Submit BackJob" : "Submit Job Ticket"), "dashboard"=>"Dashboard", "pending"=>"For Goldsmith", "in_progress"=>"Goldsmith Progress", "billing_flow"=>"Billing Check", "payment_updates"=>"Payment Updates", "for_branch_receive"=>"Billing / Branch Release", "completed"=>"Completed", "reports"=>"Reports", "history"=>"History"];
-    }
-
-    echo '<form method="GET" action="jobs_ticketing.php" class="jobs-view-filter">';
-    echo '<input type="hidden" name="ticket_type" value="' . h($workspaceValue) . '">';
-    echo '<div><label>View</label><select name="mode">';
-    foreach ($tabs as $key => $label) {
-        $selected = $mode === $key ? " selected" : "";
-        echo '<option value="' . h($key) . '"' . $selected . '>' . h($label) . '</option>';
-    }
-    echo '</select></div>';
-    if ($is_backjob_view) {
-        echo '<div><label>BackJobs Status</label><select name="backjob_status">';
-        foreach ($backjobStatusOptions as $statusKey => $statusLabel) {
-            $selected = $backjob_status_filter === $statusKey ? " selected" : "";
-            echo '<option value="' . h($statusKey) . '"' . $selected . '>' . h($statusLabel) . '</option>';
-        }
-        echo '</select></div>';
-    }
-    echo '<button class="btn btn-primary" type="submit">Apply Filter</button>';
-    echo '<span class="jobs-view-caption">' . h($tabs[$mode] ?? "Selected view") . ' shown below.</span>';
-    echo '</form>';
+    // PATCH 373: Stock Control/System Admin use the existing sidebar + workspace pills.
+    // The old View dropdown duplicated those navigation controls and has been removed.
+    return;
 }
 
 function renderJobForm($is_branch, $branch, $BRANCHES, $JOB_CATEGORIES, $JOB_SOURCES, $OCAMPOS_ITEM_CATEGORIES, $GOLDSMITH_OPTIONS, $PAYMENT_STATUS_OPTIONS, $JOB_SERVICE_OPTIONS, $is_backjob_view, $is_quotation_view = false) {
@@ -4268,7 +4605,7 @@ function renderJobsTable($rows, $is_branch, $is_backjob_view, $is_quotation_view
                                         data-billing-date="<?php echo h(jobsDate($row["billing_date"] ?? "")); ?>"
                                         data-branch="<?php echo h(jobsBranchLabel($row["request_branch"] ?: "-")); ?>">View &amp; Release</button>
                                 <?php else: ?>
-                                    <a class="btn btn-light" href="<?php echo h(jobsModeUrl($_GET["mode"] ?? "my_jobs", $is_backjob_view, "job_id=" . intval($row["id"]), $is_quotation_view)); ?>">View</a>
+                                    <a class="btn btn-light" href="<?php echo h(jobsSmartRecordUrl($_GET["mode"] ?? "my_jobs", $is_backjob_view, intval($row["id"]), $is_quotation_view)); ?>">View</a>
                                 <?php endif; ?>
                             </td>
                         </tr>
@@ -4298,7 +4635,7 @@ function renderJobsTable($rows, $is_branch, $is_backjob_view, $is_quotation_view
                             <td class="billing-payment-cell"><span class="pill <?php echo h(jobsPaymentStatusClass($row["payment_status"] ?? "")); ?>"><?php echo h(jobsPaymentStatusLabel($row["payment_status"] ?? "")); ?></span><div class="cell-sub billing-payment-subtext"><?php echo h(jobsBillingPaymentSubtext($row)); ?></div></td>
                             <td class="billing-status-cell"><span class="pill <?php echo h(jobsStatusClass($row["status"] ?? "")); ?> billing-status-pill" title="<?php echo h(jobsDisplayStatus($row["status"] ?? "")); ?>"><?php echo h(jobsBillingCompactStatusLabel($row["status"] ?? "")); ?></span></td>
                             <td class="billing-updated-cell"><div class="date-cell billing-date-main"><?php echo h($billingUpdatedDate); ?></div><?php if ($billingUpdatedTime !== ""): ?><div class="cell-sub billing-time-sub"><?php echo h($billingUpdatedTime); ?></div><?php endif; ?></td>
-                            <td class="action-cell"><a class="btn btn-light" href="<?php echo h(jobsModeUrl($_GET["mode"] ?? "all_active", $is_backjob_view, "job_id=" . intval($row["id"]) . "&focus=billing_action", $is_quotation_view)); ?>">Open</a></td>
+                            <td class="action-cell"><a class="btn btn-light" href="<?php echo h(jobsSmartRecordUrl($_GET["mode"] ?? "all_active", $is_backjob_view, intval($row["id"]), $is_quotation_view, "focus=billing_action")); ?>">Open</a></td>
                         </tr>
                     <?php endforeach; ?>
                 <?php else: ?><tr><td colspan="6" class="empty">No jobs found in this view.</td></tr><?php endif; ?>
@@ -4338,7 +4675,7 @@ function renderJobsTable($rows, $is_branch, $is_backjob_view, $is_quotation_view
                             <td data-label="Services" class="mjob-service"><div class="services-stack manager-service-stack"><?php if (!empty($serviceParts)): ?><?php foreach ($serviceParts as $servicePart): ?><span class="service-tag"><?php echo h($servicePart); ?></span><?php endforeach; ?><?php else: ?><span class="service-tag muted-tag">-</span><?php endif; ?></div></td>
                             <td data-label="<?php echo $is_quotation_view ? "Approval" : "Payment"; ?>" class="mjob-payment"><?php if ($is_quotation_view): ?><div class="cell-strong"><?php echo h(($row["quotation_approved_by"] ?? "") ?: "Pending / -"); ?></div><?php else: ?><span class="pill <?php echo h(jobsPaymentStatusClass($row["billing_status"] ?: $row["payment_status"] ?: "")); ?>"><?php echo h(jobsPaymentStatusLabel($row["billing_status"] ?: $row["payment_status"] ?: "")); ?></span><?php endif; ?></td>
                             <td data-label="Due" class="mjob-due"><div class="date-cell"><?php echo h(($row["due_date"] ?? "") ?: "-"); ?></div></td>
-                            <td data-label="Action" class="mjob-action action-cell"><a class="btn btn-light" href="<?php echo h(jobsModeUrl($_GET["mode"] ?? "dashboard", $is_backjob_view, "job_id=" . intval($row["id"]), $is_quotation_view)); ?>">View</a></td>
+                            <td data-label="Action" class="mjob-action action-cell"><a class="btn btn-light" href="<?php echo h(jobsSmartRecordUrl($_GET["mode"] ?? "dashboard", $is_backjob_view, intval($row["id"]), $is_quotation_view)); ?>">View</a></td>
                         </tr>
                     <?php endforeach; ?>
                 <?php else: ?><tr><td colspan="9" class="empty">No <?php echo $is_quotation_view ? "quotations" : "job tickets"; ?> found.</td></tr><?php endif; ?>
@@ -4372,17 +4709,30 @@ function renderJobsTable($rows, $is_branch, $is_backjob_view, $is_quotation_view
                     <?php foreach ($rows as $row): ?>
                         <?php $serviceParts = jobsServiceSummaryParts($row["items_description"] ?: $row["jobs_description"] ?: "-"); ?>
                         <tr>
-                            <td class="col-job"><div class="job-id-cell"><div class="job-id-main"><?php echo h($row["job_no"]); ?></div><div class="job-id-meta"><?php echo $is_backjob_view ? "LWF # (OLD): " : "LWF #: "; ?><?php echo h($row["rr_no"] ?: "-"); ?></div><?php if ($is_backjob_view): ?><div class="job-id-meta">From: <?php echo h($row["lwf_from_no"] ?? "-"); ?> → To: <?php echo h($row["lwf_to_no"] ?? "-"); ?></div><?php endif; ?><?php if (!$is_quotation_view && !empty($row["source_quotation_no"] ?? "")): ?><div class="job-id-meta qtn-link-note">From Quotation: <?php echo h($row["source_quotation_no"]); ?></div><?php endif; ?><?php if ($is_quotation_view && !empty($row["converted_job_no"] ?? "")): ?><div class="job-id-meta qtn-link-note">Converted: <?php echo h($row["converted_job_no"]); ?></div><?php endif; ?></div></td>
-                            <td class="col-status"><span class="pill <?php echo h(jobsStatusClass($row["status"])); ?> status-pill-wrap"><?php echo h(jobsDisplayStatus($row["status"])); ?></span></td>
-                            <td class="col-branch"><div class="cell-strong"><?php echo h(jobsBranchLabel($row["request_branch"] ?: "-")); ?></div></td>
-                            <td class="col-customer"><div class="customer-cell"><div class="cell-strong"><?php echo h($row["customer_name"] ?: "-"); ?></div><?php if (!empty($row["contact_no"])): ?><div class="cell-sub"><?php echo h($row["contact_no"]); ?></div><?php endif; ?></div></td>
-                            <td class="col-category"><div class="cell-strong"><?php echo h($row["item_category"] ?: "-"); ?></div></td>
-                            <td class="col-qty"><div class="qty-badge"><?php echo h($row["item_quantity"] ?: "-"); ?></div></td>
-                            <td class="col-services"><div class="services-stack"><?php if (!empty($serviceParts)): ?><?php foreach ($serviceParts as $servicePart): ?><span class="service-tag"><?php echo h($servicePart); ?></span><?php endforeach; ?><?php else: ?><span class="service-tag muted-tag">-</span><?php endif; ?></div></td>
-                            <?php if ($is_quotation_view): ?><td class="col-billing"><div class="cell-strong"><?php echo h(($row["quotation_approved_by"] ?? "") ?: "-"); ?></div></td><td class="col-audit"><div class="cell-strong"><?php echo h(($row["converted_job_no"] ?? "") ?: "-"); ?></div></td><?php else: ?><td class="col-billing"><span class="pill <?php echo h(jobsPaymentStatusClass($row["billing_status"] ?: $row["payment_status"] ?: "")); ?>"><?php echo h(jobsPaymentStatusLabel($row["billing_status"] ?: $row["payment_status"] ?: "")); ?></span></td><td class="col-audit"><div class="cell-strong"><?php echo h(in_array(strtoupper((string)$row["status"]), ["FOR_BRANCH_RELEASE","FOR_BRANCH_RECEIVE"], true) ? "Ready" : (strtoupper((string)$row["status"]) === "COMPLETED" ? "Released" : "-")); ?></div></td><?php endif; ?>
-                            <td class="col-due"><div class="date-cell"><?php echo h($row["due_date"] ?: "-"); ?></div></td>
-                            <td class="col-updated"><div class="date-cell"><?php echo h(jobsDate($row["updated_at"])); ?></div></td>
-                            <td class="action-cell col-action"><div class="actions compact-actions"><a class="btn btn-light" href="<?php echo h(jobsModeUrl($_GET["mode"] ?? "dashboard", $is_backjob_view, "job_id=" . intval($row["id"]), $is_quotation_view)); ?>"><?php echo in_array(($_GET["mode"] ?? ""), ["billing", "billing_flow"], true) ? "Check Payment" : "View"; ?></a></div></td>
+                            <?php
+                                $jobLineMeta = ($is_backjob_view ? "LWF # (OLD): " : "LWF #: ") . (($row["rr_no"] ?? "") ?: "-");
+                                $jobHoverParts = [$row["job_no"] ?? "-", $jobLineMeta];
+                                if ($is_backjob_view) $jobHoverParts[] = "From " . (($row["lwf_from_no"] ?? "") ?: "-") . " to " . (($row["lwf_to_no"] ?? "") ?: "-");
+                                if (!$is_quotation_view && !empty($row["source_quotation_no"] ?? "")) $jobHoverParts[] = "From Quotation: " . $row["source_quotation_no"];
+                                if ($is_quotation_view && !empty($row["converted_job_no"] ?? "")) $jobHoverParts[] = "Converted: " . $row["converted_job_no"];
+                                $jobHoverText = implode(" • ", $jobHoverParts);
+                                $customerHoverText = trim((string)(($row["customer_name"] ?? "") ?: "-"));
+                                if (!empty($row["contact_no"])) $customerHoverText .= " • " . $row["contact_no"];
+                                $servicesHoverText = !empty($serviceParts) ? implode(" • ", $serviceParts) : "-";
+                                $visibleServices = array_slice($serviceParts, 0, 2);
+                                $hiddenServiceCount = max(0, count($serviceParts) - count($visibleServices));
+                            ?>
+                            <td class="col-job" data-label="Job / Reference" title="<?php echo h($jobHoverText); ?>"><div class="ordesk-one-line job-primary-line"><span class="job-id-main"><?php echo h($row["job_no"]); ?></span><span class="job-inline-meta">• <?php echo h($jobLineMeta); ?></span></div></td>
+                            <td class="col-status" data-label="Status" title="<?php echo h(jobsDisplayStatus($row["status"])); ?>"><span class="pill <?php echo h(jobsStatusClass($row["status"])); ?> status-pill-wrap"><?php echo h(jobsDisplayStatus($row["status"])); ?></span></td>
+                            <td class="col-branch" data-label="Branch" title="<?php echo h(jobsBranchLabel($row["request_branch"] ?: "-")); ?>"><div class="cell-strong ordesk-one-line"><?php echo h(jobsBranchLabel($row["request_branch"] ?: "-")); ?></div></td>
+                            <td class="col-customer" data-label="Customer" title="<?php echo h($customerHoverText); ?>"><div class="customer-cell ordesk-one-line"><span class="cell-strong"><?php echo h($row["customer_name"] ?: "-"); ?></span><?php if (!empty($row["contact_no"])): ?><span class="job-inline-meta">• <?php echo h($row["contact_no"]); ?></span><?php endif; ?></div></td>
+                            <td class="col-category" data-label="Category" title="<?php echo h($row["item_category"] ?: "-"); ?>"><div class="cell-strong ordesk-one-line"><?php echo h($row["item_category"] ?: "-"); ?></div></td>
+                            <td class="col-qty" data-label="Qty"><div class="qty-badge"><?php echo h($row["item_quantity"] ?: "-"); ?></div></td>
+                            <td class="col-services" data-label="Job Services" title="<?php echo h($servicesHoverText); ?>"><div class="services-stack services-one-line"><?php if (!empty($visibleServices)): ?><?php foreach ($visibleServices as $servicePart): ?><span class="service-tag"><?php echo h($servicePart); ?></span><?php endforeach; ?><?php if ($hiddenServiceCount > 0): ?><span class="service-more">+<?php echo intval($hiddenServiceCount); ?></span><?php endif; ?><?php else: ?><span class="service-tag muted-tag">-</span><?php endif; ?></div></td>
+                            <?php if ($is_quotation_view): ?><td class="col-billing" data-label="SM / Client" title="<?php echo h(($row["quotation_approved_by"] ?? "") ?: "-"); ?>"><div class="cell-strong ordesk-one-line"><?php echo h(($row["quotation_approved_by"] ?? "") ?: "-"); ?></div></td><td class="col-audit" data-label="Release" title="<?php echo h(($row["converted_job_no"] ?? "") ?: "-"); ?>"><div class="cell-strong ordesk-one-line"><?php echo h(($row["converted_job_no"] ?? "") ?: "-"); ?></div></td><?php else: ?><td class="col-billing" data-label="Payment" title="<?php echo h(jobsPaymentStatusLabel($row["billing_status"] ?: $row["payment_status"] ?: "")); ?>"><span class="pill <?php echo h(jobsPaymentStatusClass($row["billing_status"] ?: $row["payment_status"] ?: "")); ?>"><?php echo h(jobsPaymentStatusLabel($row["billing_status"] ?: $row["payment_status"] ?: "")); ?></span></td><td class="col-audit" data-label="Release"><div class="cell-strong ordesk-one-line"><?php echo h(in_array(strtoupper((string)$row["status"]), ["FOR_BRANCH_RELEASE","FOR_BRANCH_RECEIVE"], true) ? "Ready" : (strtoupper((string)$row["status"]) === "COMPLETED" ? "Released" : "-")); ?></div></td><?php endif; ?>
+                            <td class="col-due" data-label="Due" title="<?php echo h($row["due_date"] ?: "-"); ?>"><div class="date-cell ordesk-one-line"><?php echo h($row["due_date"] ?: "-"); ?></div></td>
+                            <td class="col-updated" data-label="Updated" title="<?php echo h(jobsDate($row["updated_at"])); ?>"><div class="date-cell ordesk-one-line"><?php echo h(jobsDate($row["updated_at"])); ?></div></td>
+                            <td class="action-cell col-action" data-label="Action"><div class="actions compact-actions"><a class="btn btn-light" href="<?php echo h(jobsSmartRecordUrl($_GET["mode"] ?? "dashboard", $is_backjob_view, intval($row["id"]), $is_quotation_view)); ?>"><?php echo in_array(($_GET["mode"] ?? ""), ["billing", "billing_flow"], true) ? "Check Payment" : "View"; ?></a></div></td>
                         </tr>
                     <?php endforeach; ?>
                 <?php else: ?><tr><td colspan="12" class="empty">No <?php echo $is_quotation_view ? "quotations" : "job tickets"; ?> found.</td></tr><?php endif; ?>
@@ -6110,8 +6460,6 @@ input[readonly]:-webkit-autofill:focus {
 
 
 /* PATCH 201: branch-friendly Jobs navigation and compact seven-column list. */
-.jobs-view-filter{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;align-items:end;background:#fff;border:1px solid #e1e8f7;border-radius:16px;padding:16px;box-shadow:0 8px 20px rgba(15,35,80,.05);margin-bottom:18px}
-.jobs-view-caption{color:#667085;font-size:12px;font-weight:800;align-self:center}
 .branch-view-bar{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;background:#fff;border:1px solid #e1e8f7;border-radius:18px;padding:10px 12px;margin-bottom:18px;box-shadow:0 8px 20px rgba(15,35,80,.05)}
 .branch-friendly-tabs{display:flex;gap:6px;flex-wrap:wrap}
 .branch-friendly-tab{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:10px 15px;border-radius:12px;text-decoration:none;color:#244a95;font-size:13px;font-weight:900;border:1px solid transparent}
@@ -6338,11 +6686,328 @@ body.qtn-cancel-open{overflow:hidden}
 @media(max-width:980px){.manager-jobs-wrap{border:0;background:transparent}.manager-jobs-table,.manager-jobs-table tbody,.manager-jobs-table tr,.manager-jobs-table td{display:block;width:100%!important}.manager-jobs-table thead{display:none}.manager-jobs-table tr{background:#fff;border:1px solid #e1e8f7;border-radius:16px;padding:12px 14px;margin-bottom:12px;box-shadow:0 6px 18px rgba(15,35,80,.05)}.manager-jobs-table td{display:grid;grid-template-columns:105px minmax(0,1fr);gap:10px;border:0;padding:6px 0;background:transparent!important}.manager-jobs-table td::before{content:attr(data-label);font-size:9px;text-transform:uppercase;letter-spacing:.05em;color:#667085;font-weight:900}.manager-jobs-table td.mjob-action{display:block;padding-top:10px}.manager-jobs-table td.mjob-action::before{display:none}.manager-jobs-table .action-cell .btn{width:100%}}
 .manager-readonly form[method="POST"]{display:none!important}
 .manager-readonly .manager-readonly-badge{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:999px;background:#eef4ff;color:#2454a6;font-size:11px;font-weight:900;border:1px solid #d8e6ff}
+
+
+/* PATCH 372: Jobs Smart Search + Universal Pagination pilot. */
+.jobs-smart-filter{
+    display:grid;
+    grid-template-columns:minmax(280px,1.7fr) minmax(150px,.75fr) minmax(160px,.8fr) minmax(150px,.75fr) minmax(150px,.75fr) auto;
+    gap:10px;
+    align-items:center;
+    padding:12px;
+    margin:0 0 12px;
+    background:#f8fbff;
+    border:1px solid #dfe8f7;
+    border-radius:14px;
+}
+.jobs-smart-filter input,.jobs-smart-filter select{height:44px;margin:0;padding:10px 12px;border-radius:10px;background:#fff;font-size:13px;font-weight:700;color:#22314f}
+.jobs-smart-search{position:relative;min-width:0}
+.jobs-smart-search input{padding-left:38px;padding-right:38px}
+.jobs-smart-search-icon{position:absolute;left:13px;top:50%;transform:translateY(-50%);z-index:2;color:#315fae;font-size:22px;font-weight:900;line-height:1;pointer-events:none}
+.jobs-smart-clear{position:absolute;right:9px;top:50%;transform:translateY(-50%);z-index:3;width:28px;height:28px;border:0;border-radius:8px;background:transparent;color:#64748b;font-size:21px;line-height:1;cursor:pointer}
+.jobs-smart-clear:hover,.jobs-smart-clear:focus{background:#eef4ff;color:#244a95;outline:none}
+.jobs-smart-suggestions{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:80;background:#fff;border:1px solid #d9e4f5;border-radius:12px;box-shadow:0 16px 34px rgba(15,35,80,.16);overflow:hidden;max-height:360px;overflow-y:auto}
+.jobs-smart-suggestion{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:11px 13px;text-decoration:none;border-bottom:1px solid #edf2f8;color:#17233c;background:#fff}
+.jobs-smart-suggestion:last-child{border-bottom:0}.jobs-smart-suggestion:hover,.jobs-smart-suggestion.active{background:#f2f7ff}
+.jobs-smart-suggestion-main{min-width:0}.jobs-smart-suggestion-title{display:block;color:#244a95;font-size:13px;font-weight:900;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.jobs-smart-suggestion-meta{display:block;margin-top:3px;color:#667085;font-size:11px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.jobs-smart-suggestion-side{text-align:right;align-self:center}.jobs-smart-suggestion-status{display:block;color:#344054;font-size:10px;font-weight:900}.jobs-smart-suggestion-date{display:block;margin-top:3px;color:#98a2b3;font-size:10px;font-weight:700}
+.jobs-smart-suggestion mark{background:#dceaff;color:inherit;border-radius:3px;padding:0 1px}
+.jobs-smart-suggestion-empty{padding:14px;color:#667085;font-size:12px;font-weight:700;text-align:center}
+.jobs-smart-filter-actions{display:flex;align-items:center;justify-content:flex-end;min-width:max-content}.jobs-smart-reset{color:#2563c8;font-size:12px;font-weight:900;text-decoration:none;white-space:nowrap}.jobs-smart-reset:hover{text-decoration:underline}
+.jobs-list-meta{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:2px 0 10px;padding:0 2px}.jobs-result-count{color:#52607a;font-size:12px;font-weight:800}.jobs-per-page-form{display:flex;align-items:center;gap:7px;color:#52607a;font-size:12px;font-weight:800}.jobs-per-page-form select{width:66px;height:36px;padding:6px 8px;border-radius:9px;margin:0}
+.jobs-pagination{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:14px;padding-top:14px;border-top:1px solid #edf2f8}.jobs-page-numbers{display:flex;align-items:center;gap:6px}.jobs-page-btn,.jobs-page-number{display:inline-flex;align-items:center;justify-content:center;min-height:38px;border:1px solid #dbe5f4;border-radius:9px;background:#fff;color:#244a95;text-decoration:none;font-size:12px;font-weight:900;padding:8px 12px}.jobs-page-number{min-width:38px;padding:8px}.jobs-page-number.active{background:#2465ca;border-color:#2465ca;color:#fff;box-shadow:0 5px 13px rgba(36,101,202,.18)}.jobs-page-btn:hover,.jobs-page-number:hover{background:#f1f6ff}.jobs-page-btn.disabled{color:#a0aec0;background:#f8fafc;pointer-events:none}.jobs-page-ellipsis{color:#98a2b3;font-weight:900;padding:0 2px}.jobs-mobile-page{display:none;color:#52607a;font-size:12px;font-weight:900}
+.jobs-smart-loading .jobs-smart-search-icon{animation:jobsSmartPulse .8s ease-in-out infinite alternate}@keyframes jobsSmartPulse{from{opacity:.35}to{opacity:1}}
+@media(max-width:1300px){.jobs-smart-filter{grid-template-columns:minmax(260px,1.5fr) repeat(2,minmax(150px,.75fr));}.jobs-smart-filter-actions{justify-content:flex-start}}
+@media(max-width:760px){
+  .jobs-smart-filter{grid-template-columns:1fr;gap:8px;padding:10px}.jobs-smart-filter input,.jobs-smart-filter select{height:43px}.jobs-smart-filter-actions{justify-content:flex-start}
+  .jobs-list-meta{align-items:flex-start;flex-direction:column}.jobs-per-page-form{width:100%;justify-content:flex-end}
+  .jobs-page-numbers{display:none}.jobs-pagination{justify-content:space-between}.jobs-page-btn{flex:0 0 auto}.jobs-mobile-page{display:inline-flex;order:2}.jobs-page-btn:first-child{order:1}.jobs-page-btn:nth-last-child(2){order:3}
+}
+
+
+/* PATCH V2 374: Jobs list no-horizontal-scroll + typography cleanup.
+   Universal ORDESK direction: desktop lists should fit the workspace; smaller screens switch to stacked records instead of sideways scrolling. */
+.jobs-list-wrap{
+    overflow-x:visible!important;
+    border-color:#e5ecf6;
+}
+.jobs-list-table{
+    width:100%!important;
+    min-width:0!important;
+    table-layout:fixed!important;
+}
+.jobs-list-table th,
+.jobs-list-table td{
+    min-width:0!important;
+    width:auto;
+    white-space:normal!important;
+    overflow-wrap:anywhere;
+    word-break:normal;
+    vertical-align:middle;
+}
+.jobs-list-table th{
+    padding:11px 9px;
+    font-size:10.5px;
+    line-height:1.25;
+    font-weight:800;
+    letter-spacing:.015em;
+}
+.jobs-list-table td{
+    padding:12px 9px;
+    font-size:12px;
+    line-height:1.38;
+    font-weight:600;
+}
+.jobs-list-table .col-job{width:18%!important;min-width:0!important}
+.jobs-list-table .col-status{width:8%!important;min-width:0!important}
+.jobs-list-table .col-branch{width:6%!important;min-width:0!important}
+.jobs-list-table .col-customer{width:12%!important;min-width:0!important}
+.jobs-list-table .col-category{width:9%!important;min-width:0!important}
+.jobs-list-table .col-qty{width:4%!important;min-width:0!important}
+.jobs-list-table .col-services{width:15%!important;min-width:0!important}
+.jobs-list-table .col-billing{width:8%!important;min-width:0!important}
+.jobs-list-table .col-audit{width:6%!important;min-width:0!important}
+.jobs-list-table .col-due{width:6%!important;min-width:0!important}
+.jobs-list-table .col-updated{width:6%!important;min-width:0!important}
+.jobs-list-table .col-action{width:6%!important;min-width:0!important}
+.jobs-list-table .job-id-main{
+    font-size:13px!important;
+    line-height:1.3;
+    font-weight:800!important;
+    white-space:normal!important;
+    overflow-wrap:anywhere;
+}
+.jobs-list-table .job-id-meta,
+.jobs-list-table .cell-sub{
+    margin-top:3px;
+    font-size:10.5px!important;
+    line-height:1.3;
+    font-weight:600!important;
+    color:#667085;
+}
+.jobs-list-table .cell-strong{
+    font-size:12px;
+    line-height:1.35;
+    font-weight:700;
+    overflow-wrap:anywhere;
+}
+.jobs-list-table .pill,
+.jobs-list-table .service-tag{
+    min-width:0!important;
+    max-width:100%;
+    white-space:normal!important;
+    line-height:1.25;
+}
+.jobs-list-table .pill{
+    padding:6px 8px;
+    font-size:10.5px;
+    font-weight:800;
+}
+.jobs-list-table .services-stack{gap:4px}
+.jobs-list-table .service-tag{
+    padding:5px 7px;
+    font-size:10.5px;
+    font-weight:700;
+}
+.jobs-list-table .qty-badge{
+    min-width:30px;
+    width:auto;
+    height:auto;
+    padding:6px 7px;
+    font-size:11px;
+    font-weight:800;
+}
+.jobs-list-table .date-cell{
+    font-size:11px;
+    line-height:1.35;
+    font-weight:650;
+    white-space:normal;
+}
+.jobs-list-table .compact-actions{margin-top:0;gap:6px}
+.jobs-list-table .action-cell .btn{
+    width:100%;
+    min-width:0;
+    padding:8px 7px;
+    border-radius:9px;
+    font-size:11px;
+    font-weight:800;
+}
+
+/* Once the workspace is too narrow, show readable stacked records instead of a horizontal scrollbar. */
+@media(max-width:1080px){
+    .jobs-list-wrap{border:0;background:transparent;overflow:visible!important}
+    .jobs-list-table,.jobs-list-table tbody,.jobs-list-table tr,.jobs-list-table td{display:block;width:100%!important}
+    .jobs-list-table thead{display:none}
+    .jobs-list-table tr{background:#fff;border:1px solid #e1e8f7;border-radius:14px;padding:11px 13px;margin-bottom:10px;box-shadow:0 5px 16px rgba(15,35,80,.045)}
+    .jobs-list-table tr:nth-child(even) td,.jobs-list-table td{background:transparent}
+    .jobs-list-table td{display:grid;grid-template-columns:115px minmax(0,1fr);gap:10px;align-items:start;border:0;padding:6px 0;font-size:12px}
+    .jobs-list-table td::before{content:attr(data-label);font-size:9.5px;text-transform:uppercase;letter-spacing:.045em;color:#667085;font-weight:800;line-height:1.35}
+    .jobs-list-table td.col-qty{text-align:left}
+    .jobs-list-table td.action-cell{display:block;padding-top:10px;margin-top:4px;border-top:1px solid #eef2f7}
+    .jobs-list-table td.action-cell::before{display:none}
+    .jobs-list-table .action-cell .btn{width:100%;min-height:40px}
+}
+
+/* PATCH V2 375: Universal ORDESK one-line dense-table pattern.
+   Desktop operational tables stay single-line and compact; overflow is ellipsized with the full value available via native hover title. */
+.ordesk-one-line{
+    display:block;
+    min-width:0;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap!important;
+}
+.job-primary-line,.customer-cell.ordesk-one-line{
+    display:flex;
+    align-items:center;
+    gap:5px;
+    min-width:0;
+}
+.job-primary-line .job-id-main,.customer-cell.ordesk-one-line .cell-strong{
+    min-width:0;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap!important;
+}
+.job-inline-meta{
+    flex:0 0 auto;
+    color:#7b879b;
+    font-size:10px;
+    font-weight:650;
+    white-space:nowrap;
+}
+.jobs-list-table th,
+.jobs-list-table td{
+    white-space:nowrap!important;
+    overflow:hidden;
+    text-overflow:ellipsis;
+}
+.jobs-list-table td{
+    padding:11px 8px;
+    line-height:1.2;
+}
+.jobs-list-table .cell-strong,
+.jobs-list-table .date-cell{
+    display:block;
+    min-width:0;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap!important;
+    line-height:1.2;
+}
+.jobs-list-table .pill,
+.jobs-list-table .status-pill-wrap{
+    display:inline-flex;
+    max-width:100%;
+    min-width:0!important;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap!important;
+    word-break:normal;
+    padding:6px 7px;
+}
+.jobs-list-table .services-stack.services-one-line{
+    display:flex;
+    flex-wrap:nowrap;
+    align-items:center;
+    gap:4px;
+    min-width:0;
+    overflow:hidden;
+}
+.jobs-list-table .services-one-line .service-tag{
+    flex:0 1 auto;
+    min-width:0!important;
+    max-width:82px;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap!important;
+}
+.jobs-list-table .service-more{
+    flex:0 0 auto;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    min-width:26px;
+    height:24px;
+    padding:0 6px;
+    border-radius:999px;
+    border:1px solid #dce7fa;
+    background:#edf3ff;
+    color:#244a95;
+    font-size:10px;
+    font-weight:800;
+    white-space:nowrap;
+}
+.jobs-list-table .action-cell,
+.jobs-list-table .compact-actions{
+    overflow:visible;
+}
+.jobs-list-table .action-cell .btn{
+    width:auto;
+    min-width:48px;
+    padding:7px 9px;
+    white-space:nowrap;
+}
+/* Dense desktop widths: important fields get room without forcing a horizontal scrollbar. */
+.jobs-list-table .col-job{width:19%!important}
+.jobs-list-table .col-status{width:8%!important}
+.jobs-list-table .col-branch{width:6%!important}
+.jobs-list-table .col-customer{width:11%!important}
+.jobs-list-table .col-category{width:9%!important}
+.jobs-list-table .col-qty{width:4%!important}
+.jobs-list-table .col-services{width:14%!important}
+.jobs-list-table .col-billing{width:8%!important}
+.jobs-list-table .col-audit{width:6%!important}
+.jobs-list-table .col-due{width:7%!important}
+.jobs-list-table .col-updated{width:9%!important}
+.jobs-list-table .col-action{width:6%!important}
+
+/* Mobile/tablet cards prioritize readability over truncation. */
+@media(max-width:1080px){
+    .jobs-list-table td{white-space:normal!important;overflow:visible;text-overflow:clip}
+    .jobs-list-table .ordesk-one-line,
+    .jobs-list-table .cell-strong,
+    .jobs-list-table .date-cell{white-space:normal!important;overflow:visible;text-overflow:clip}
+    .job-primary-line,.customer-cell.ordesk-one-line{display:block}
+    .job-inline-meta{display:block;margin-top:2px;white-space:normal}
+    .jobs-list-table .services-stack.services-one-line{flex-wrap:wrap;overflow:visible}
+    .jobs-list-table .services-one-line .service-tag{max-width:100%;white-space:normal!important}
+    .jobs-list-table .pill,.jobs-list-table .status-pill-wrap{white-space:nowrap!important}
+}
+
+/* PATCH V2 376: ORDESK universal list -> dedicated detail pattern. */
+.jobs-dedicated-nav{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:12px;
+    margin:2px 0 14px;
+}
+.jobs-dedicated-back{
+    display:inline-flex;
+    align-items:center;
+    gap:7px;
+    min-height:36px;
+    padding:7px 10px;
+    border-radius:9px;
+    color:#2455a6;
+    font-size:13px;
+    font-weight:800;
+    text-decoration:none;
+}
+.jobs-dedicated-back:hover{background:#edf4ff;color:#173f85}
+.jobs-dedicated-back:focus-visible{outline:3px solid rgba(37,99,235,.18);outline-offset:2px}
+.jobs-dedicated-detail>.panel{margin-top:0}
+@media(max-width:700px){
+    .jobs-dedicated-nav{margin-bottom:10px}
+    .jobs-dedicated-back{padding-left:4px}
+}
+
 </style>
 </head>
 <body class="<?php echo $is_manager_oversight ? 'manager-readonly' : ''; ?>">
 <?php include "sidebar.php"; ?>
 <div class="main">
+    <?php if (!$jobsDedicatedDetail): ?>
     <div class="topbar">
         <div>
             <h1><?php echo $is_manager_oversight ? ($is_quotation_view ? "Quotation Monitoring" : ($is_backjob_view ? "BackJobs Monitoring" : "Jobs Monitoring")) : ($is_branch ? h(jobsBranchLabel($branch) . " " . $jobs_module_label) : ($is_quotation_view ? "Quotation Monitoring" : ($is_billing ? ($is_backjob_view ? "BackJobs Billing" : "Jobs Billing") : $jobs_module_label))); ?></h1>
@@ -6367,10 +7032,16 @@ body.qtn-cancel-open{overflow:hidden}
             <span class="pill gray"><?php echo h($is_branch ? jobsBranchLabel($branch) : ($full_name ?: $email)); ?></span>
         </div>
     </div>
+    <?php else: ?>
+        <div class="jobs-dedicated-nav">
+            <a class="jobs-dedicated-back" href="<?php echo h($jobsDedicatedBackUrl); ?>">← <?php echo h($jobsDedicatedBackLabel); ?></a>
+        </div>
+    <?php endif; ?>
 
     <?php if ($success): ?><div class="message"><?php echo h($success); ?></div><?php endif; ?>
     <?php if ($error): ?><div class="error"><?php echo h($error); ?></div><?php endif; ?>
 
+    <?php if (!$jobsDedicatedDetail): ?>
     <?php if ($billingLastApproval): ?>
         <div class="billing-undo-banner <?php echo $billingLastApprovalBlockedReason !== "" ? "blocked" : ""; ?>">
             <div class="billing-undo-copy">
@@ -6529,12 +7200,22 @@ body.qtn-cancel-open{overflow:hidden}
                 <?php endif; ?>
             </div>
 
+            <?php if ($jobsSmartEnabled): ?>
+                <?php renderJobsSmartFilters($jobsSmartState, $is_branch, $BRANCHES, $JOB_STATUSES, $is_quotation_view, $mode, $is_backjob_view, $backjob_status_filter, $backjobStatusOptions); ?>
+                <?php renderJobsSmartMeta($jobsSmartPageInfo); ?>
+            <?php endif; ?>
             <?php renderJobsTable($jobRows, $is_branch, $is_backjob_view, $is_quotation_view, $is_billing); ?>
+            <?php if ($jobsSmartEnabled): ?><?php renderJobsSmartPagination($jobsSmartPageInfo); ?><?php endif; ?>
         </div>
     <?php endif; ?>
 
     <?php if ($selectedJob && !($is_billing && !$is_admin && !$is_sm && !$is_quotation_view && $mode === "billing")): ?>
         <?php renderJobDetails($conn, $selectedJob, $is_sm, $is_admin, $is_billing, $is_audit, $is_branch, $branch, $JOB_STATUSES, $PROCESS_GOLDSMITH_OPTIONS, $PAYMENT_STATUS_OPTIONS); ?>
+    <?php endif; ?>
+    <?php else: ?>
+        <div class="jobs-dedicated-detail">
+            <?php renderJobDetails($conn, $selectedJob, $is_sm, $is_admin, $is_billing, $is_audit, $is_branch, $branch, $JOB_STATUSES, $PROCESS_GOLDSMITH_OPTIONS, $PAYMENT_STATUS_OPTIONS); ?>
+        </div>
     <?php endif; ?>
 </div>
 
@@ -7552,6 +8233,197 @@ body.qtn-cancel-open{overflow:hidden}
     }
     select.addEventListener('change', updateRoute);
     updateRoute();
+})();
+</script>
+
+<script>
+(function () {
+    var form = document.querySelector('[data-jobs-smart-filter]');
+    if (!form) return;
+
+    var input = form.querySelector('[data-jobs-search-input]');
+    var clear = form.querySelector('[data-jobs-search-clear]');
+    var suggestions = form.querySelector('[data-jobs-suggestions]');
+    var dateFilter = form.querySelector('[data-jobs-date-filter]');
+    var monthFilter = form.querySelector('[data-jobs-month-filter]');
+    var filterTimer = null;
+    var suggestTimer = null;
+    var suggestController = null;
+    var activeIndex = -1;
+
+    function escapeRegExp(value) {
+        return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+
+    function highlightedFragment(text, query) {
+        var frag = document.createDocumentFragment();
+        text = String(text || '');
+        query = String(query || '').trim();
+        if (!query) {
+            frag.appendChild(document.createTextNode(text));
+            return frag;
+        }
+        var re;
+        try { re = new RegExp('(' + escapeRegExp(query) + ')', 'ig'); }
+        catch (e) { frag.appendChild(document.createTextNode(text)); return frag; }
+        var parts = text.split(re);
+        parts.forEach(function (part) {
+            if (!part) return;
+            if (part.toLowerCase() === query.toLowerCase()) {
+                var mark = document.createElement('mark');
+                mark.textContent = part;
+                frag.appendChild(mark);
+            } else {
+                frag.appendChild(document.createTextNode(part));
+            }
+        });
+        return frag;
+    }
+
+    function resetPageBeforeSubmit() {
+        var pageField = form.querySelector('input[name="page"]');
+        if (pageField) pageField.remove();
+    }
+
+    function submitFilters() {
+        resetPageBeforeSubmit();
+        form.submit();
+    }
+
+    function scheduleFilterSubmit() {
+        window.clearTimeout(filterTimer);
+        filterTimer = window.setTimeout(submitFilters, 650);
+    }
+
+    function closeSuggestions() {
+        if (!suggestions) return;
+        suggestions.hidden = true;
+        suggestions.innerHTML = '';
+        activeIndex = -1;
+    }
+
+    function setActive(index) {
+        if (!suggestions) return;
+        var items = Array.prototype.slice.call(suggestions.querySelectorAll('.jobs-smart-suggestion'));
+        if (!items.length) { activeIndex = -1; return; }
+        activeIndex = Math.max(0, Math.min(index, items.length - 1));
+        items.forEach(function (item, i) { item.classList.toggle('active', i === activeIndex); });
+        if (items[activeIndex] && items[activeIndex].scrollIntoView) items[activeIndex].scrollIntoView({block:'nearest'});
+    }
+
+    function renderSuggestions(results, query) {
+        if (!suggestions) return;
+        suggestions.innerHTML = '';
+        activeIndex = -1;
+        if (!results || !results.length) {
+            var empty = document.createElement('div');
+            empty.className = 'jobs-smart-suggestion-empty';
+            empty.textContent = 'No matching Jobs found.';
+            suggestions.appendChild(empty);
+            suggestions.hidden = false;
+            return;
+        }
+        results.forEach(function (row) {
+            var a = document.createElement('a');
+            a.className = 'jobs-smart-suggestion';
+            a.href = row.url || '#';
+
+            var main = document.createElement('span');
+            main.className = 'jobs-smart-suggestion-main';
+            var title = document.createElement('span');
+            title.className = 'jobs-smart-suggestion-title';
+            title.appendChild(highlightedFragment(row.job_no || '-', query));
+            var meta = document.createElement('span');
+            meta.className = 'jobs-smart-suggestion-meta';
+            meta.appendChild(highlightedFragment((row.customer || '-') + ' • ' + (row.branch || '-'), query));
+            main.appendChild(title); main.appendChild(meta);
+
+            var side = document.createElement('span');
+            side.className = 'jobs-smart-suggestion-side';
+            var status = document.createElement('span');
+            status.className = 'jobs-smart-suggestion-status';
+            status.textContent = row.status || '';
+            var date = document.createElement('span');
+            date.className = 'jobs-smart-suggestion-date';
+            date.textContent = row.date || '';
+            side.appendChild(status); side.appendChild(date);
+
+            a.appendChild(main); a.appendChild(side);
+            suggestions.appendChild(a);
+        });
+        suggestions.hidden = false;
+    }
+
+    function fetchSuggestions() {
+        if (!input || !suggestions) return;
+        var query = input.value.trim();
+        if (query.length < 2) { closeSuggestions(); return; }
+        window.clearTimeout(suggestTimer);
+        suggestTimer = window.setTimeout(function () {
+            if (suggestController) suggestController.abort();
+            suggestController = new AbortController();
+            var params = new URLSearchParams(new FormData(form));
+            params.set('ajax', 'jobs_suggestions');
+            params.delete('page');
+            form.classList.add('jobs-smart-loading');
+            fetch('jobs_ticketing.php?' + params.toString(), {headers:{'X-Requested-With':'XMLHttpRequest'}, signal:suggestController.signal})
+                .then(function (response) { if (!response.ok) throw new Error('Search failed'); return response.json(); })
+                .then(function (payload) {
+                    if (input.value.trim() !== query) return;
+                    renderSuggestions(payload.results || [], query);
+                })
+                .catch(function (err) { if (err && err.name !== 'AbortError') closeSuggestions(); })
+                .finally(function () { form.classList.remove('jobs-smart-loading'); });
+        }, 220);
+    }
+
+    if (input) {
+        input.addEventListener('input', function () {
+            if (clear) clear.hidden = input.value === '';
+            fetchSuggestions();
+            scheduleFilterSubmit();
+        });
+        input.addEventListener('focus', function () { if (input.value.trim().length >= 2) fetchSuggestions(); });
+        input.addEventListener('keydown', function (event) {
+            if (!suggestions || suggestions.hidden) {
+                if (event.key === 'Escape') closeSuggestions();
+                return;
+            }
+            var items = suggestions.querySelectorAll('.jobs-smart-suggestion');
+            if (event.key === 'ArrowDown' && items.length) { event.preventDefault(); setActive(activeIndex + 1); }
+            else if (event.key === 'ArrowUp' && items.length) { event.preventDefault(); setActive(activeIndex <= 0 ? items.length - 1 : activeIndex - 1); }
+            else if (event.key === 'Enter' && activeIndex >= 0 && items[activeIndex]) { event.preventDefault(); window.location.href = items[activeIndex].href; }
+            else if (event.key === 'Escape') { event.preventDefault(); closeSuggestions(); }
+        });
+    }
+
+    if (clear) clear.addEventListener('click', function () {
+        window.clearTimeout(filterTimer);
+        if (input) { input.value = ''; input.focus(); }
+        clear.hidden = true;
+        closeSuggestions();
+        submitFilters();
+    });
+
+    form.querySelectorAll('[data-jobs-auto-filter]').forEach(function (field) {
+        field.addEventListener('change', submitFilters);
+    });
+    if (dateFilter) dateFilter.addEventListener('change', function () {
+        if (dateFilter.value && monthFilter) monthFilter.value = '';
+        submitFilters();
+    });
+    if (monthFilter) monthFilter.addEventListener('change', function () {
+        if (monthFilter.value && dateFilter) dateFilter.value = '';
+        submitFilters();
+    });
+
+    document.addEventListener('click', function (event) {
+        if (!form.contains(event.target)) closeSuggestions();
+    });
+
+    var perPage = document.querySelector('[data-jobs-per-page]');
+    if (perPage && perPage.form) perPage.addEventListener('change', function () { perPage.form.submit(); });
+
 })();
 </script>
 </body>
