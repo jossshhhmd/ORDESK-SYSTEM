@@ -791,7 +791,7 @@ $filterParams = [
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Audit Dashboard | ORDESK</title>
+<title>Charges Monitoring Dashboard | ORDESK</title>
 <link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=20260608">
 <style>
 :root{--blue:#1559c6;--deep:#123f86;--text:#183a70;--muted:#6d7a90;--line:#dce6f5;--bg:#f4f7fb;--green:#15864a;--orange:#e47a11;--red:#d13e4d;--purple:#7848c7;--cyan:#1198ab}
@@ -813,8 +813,8 @@ $filterParams = [
 <div class="main style-<?php echo acm_h($dashboardStyle); ?> widget-<?php echo acm_h($widgetSize); ?>">
     <div class="hero">
         <div>
-            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><h1>Audit Dashboard</h1><span class="audit-only">AUDIT USERS ONLY</span></div>
-            <p>Overall yearly reporting, multi-quarter analysis, per-branch dashboard, detailed charge monitoring, and saved dashboard styles.</p>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><h1>Charges Monitoring Dashboard</h1><span class="audit-only">AUDIT USERS ONLY</span></div>
+            <p>Charges Monitoring analytics, multi-period comparisons, branch/company filters, detailed records, and saved dashboard styles.</p>
         </div>
         <div class="hero-actions">
             <a class="btn btn-light" href="charges_monitoring.php?view=records&type=EMPLOYEE">Open Records</a>
@@ -849,7 +849,7 @@ $filterParams = [
         <div class="dashboard-content">
             <?php if(ad_widget($preferences,'kpis')): ?>
             <section class="panel kpi-panel">
-                <div class="panel-head"><div><h2>Overall Audit Dashboard</h2><div class="sub"><?php echo acm_h($yearLabel); ?> • <?php echo acm_h($monthLabel); ?> • <?php echo acm_h($quarterLabel); ?> • <?php echo acm_h($dashboardModeDescription); ?></div></div></div>
+                <div class="panel-head"><div><h2>Charges Monitoring Summary</h2><div class="sub"><?php echo acm_h($yearLabel); ?> • <?php echo acm_h($monthLabel); ?> • <?php echo acm_h($quarterLabel); ?> • <?php echo acm_h($dashboardModeDescription); ?></div></div></div>
                 <div class="kpi-grid">
                     <div class="kpi total"><span><?php echo acm_h($dashboardAmountLabel); ?></span><strong><?php echo ad_money($kpi['total_charges']); ?></strong><small><?php echo ad_int($kpi['records']); ?> matching records</small></div>
                     <?php $cardMeta=['EMPLOYEE'=>['employee','Employee Charges'],'LOST_PRODUCT'=>['lost','Lost Product'],'SR'=>['sr','SR'],'ACCOUNTABILITY'=>['account','Accountability'],'OTHER_CHARGES'=>['other','Other Charges']];foreach($cardMeta as $key=>$meta):$row=$categoryMap[$key]??['records'=>0,'total'=>0]; ?>

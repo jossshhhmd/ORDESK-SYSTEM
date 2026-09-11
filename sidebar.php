@@ -2311,16 +2311,17 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         </a>
 
     <?php elseif ($sb_is_audit): ?>
-        <a href="audit_dashboard.php" class="<?php echo sb_is_page("audit_dashboard.php") ? "active" : ""; ?>">
-            <span class="nav-left"><?php echo sb_icon("dashboard"); ?><span class="nav-text">Audit Dashboard</span></span>
+        <a href="dashboard.php" class="<?php echo sb_is_page("dashboard.php") ? "active" : ""; ?>">
+            <span class="nav-left"><?php echo sb_icon("dashboard"); ?><span class="nav-text">Home</span></span>
         </a>
 
-        <details class="side-dropdown" <?php echo sb_is_page("charges_monitoring.php") ? "open" : ""; ?>>
+        <details class="side-dropdown" <?php echo (sb_is_page("charges_monitoring.php") || sb_is_page("audit_dashboard.php")) ? "open" : ""; ?>>
             <summary>
                 <span class="nav-left"><?php echo sb_icon("reports"); ?><span class="nav-text">Charges Monitoring</span></span>
                 <span class="chev">&#8964;</span>
             </summary>
             <div class="side-submenu">
+                <a href="audit_dashboard.php" class="<?php echo sb_is_page("audit_dashboard.php") ? "active" : ""; ?>">Dashboard</a>
                 <a href="charges_monitoring.php?view=entry&type=EMPLOYEE" class="<?php echo (sb_is_page("charges_monitoring.php") && ($_GET["view"] ?? "") === "entry") ? "active" : ""; ?>">New Entry</a>
                 <a href="charges_monitoring.php?view=bulk&type=EMPLOYEE" class="<?php echo (sb_is_page("charges_monitoring.php") && ($_GET["view"] ?? "") === "bulk") ? "active" : ""; ?>">Bulk Entry</a>
                 <a href="charges_monitoring.php?view=records&type=EMPLOYEE" class="<?php echo (sb_is_page("charges_monitoring.php") && in_array(($_GET["view"] ?? "records"), ["records", "module"], true)) ? "active" : ""; ?>">Records</a>

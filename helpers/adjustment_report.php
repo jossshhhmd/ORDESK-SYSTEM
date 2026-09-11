@@ -527,7 +527,7 @@ if (!function_exists('arm_metrics_merge_aggregate')) {
 }
 if (!function_exists('arm_metrics_from_batch_db')) {
     function arm_metrics_from_batch_db($conn,$batchId) {
-        $batchId=intval($batchId);$m=arm_metrics_init();$sql="SELECT r.report_year,r.report_month,COUNT(*) records,SUM(CASE WHEN r.total_amount IS NOT NULL THEN 1 ELSE 0 END) numeric_amount_rows,SUM(CASE WHEN r.total_amount>=0 THEN r.total_amount ELSE 0 END) positive,SUM(CASE WHEN r.total_amount<0 THEN r.total_amount ELSE 0 END) negative,SUM(COALESCE(r.total_amount,0)) net,SUM(COALESCE(r.sku_count,0)) sku_total,SUM(COALESCE(r.item_qty,0)) qty_total FROM audit_adjustment_import_rows ir JOIN audit_adjustment_records r ON r.id=COALESCE(ir.imported_record_id,ir.existing_record_id) WHERE ir.batch_id={$batchId} AND ir.import_action IN ('NEW','UPDATE','UNCHANGED') AND r.record_status='POSTED' GROUP BY r.report_year,r.report_month";
+        $batchId=intval($batchId);$m=arm_metrics_init();$sql="SELECT r.report_year,r.report_month,COUNT(*) records,SUM(CASE WHEN r.total_amount IS NOT NULL THEN 1 ELSE 0 END) numeric_amount_rows,SUM(CASE WHEN r.total_amount>=0 THEN r.total_amount ELSE 0 END) positive,SUM(CASE WHEN r.total_amount<0 THEN r.total_amount ELSE 0 END) negative,SUM(COALESCE(r.total_amount,0)) net,SUM(COALESCE(r.sku_count,0)) sku_total,SUM(COALESCE(r.item_qty,0)) qty_total FROM audit_adjustment_import_rows ir JOIN audit_adjustment_records r ON r.id=COALESCE(ir.imported_record_id,ir.existing_record_id) WHERE ir.batch_id={$batchId} AND ir.import_action IN ('NEW','SOURCE_DUPLICATE','UPDATE','UNCHANGED') AND r.record_status='POSTED' GROUP BY r.report_year,r.report_month";
         foreach(arm_rows($conn,$sql) as $r){$y=intval($r['report_year']);$mo=intval($r['report_month']);arm_metrics_merge_aggregate($m,$r);if(!isset($m['months'][$mo]))$m['months'][$mo]=arm_metrics_bucket();arm_metrics_merge_aggregate($m['months'][$mo],$r);if(!isset($m['years'][$y]))$m['years'][$y]=arm_metrics_bucket();arm_metrics_merge_aggregate($m['years'][$y],$r);if(!isset($m['years'][$y]['months'][$mo]))$m['years'][$y]['months'][$mo]=arm_metrics_bucket();arm_metrics_merge_aggregate($m['years'][$y]['months'][$mo],$r);}return$m;
     }
 }
@@ -611,6 +611,13 @@ if (!function_exists('arm_import_identity')) {
         if(implode('',array_slice($parts,1))==='')return'';return hash('sha256',implode('|',$parts));
     }
 }
+if (!function_exists('arm_import_occurrence_identity')) {
+    function arm_import_occurrence_identity($baseIdentity,$occurrence) {
+        $baseIdentity=trim((string)$baseIdentity);$occurrence=max(1,intval($occurrence));
+        if($baseIdentity===''||$occurrence<=1)return$baseIdentity;
+        return hash('sha256',$baseIdentity.'|SOURCE_OCCURRENCE|'.$occurrence);
+    }
+}
 if (!function_exists('arm_import_hash')) {
     function arm_import_hash($p) {
         $keys=['report_year','report_month','adjustment_created_date','adjustment_posted_date','findings_of','area_section','company','transacting_location','warehouse','adjustment_reason','adjustment_type','ref_code','ref_no','sku_count_raw','item_qty_raw','total_amount_raw','amount_kind'];$vals=[];foreach($keys as $k)$vals[]=(string)($p[$k]??'');return hash('sha256',implode('|',$vals));
@@ -637,6 +644,28 @@ if (!function_exists('arm_metrics_compare_bucket')) {
 if (!function_exists('arm_metrics_equal')) {
     function arm_metrics_equal($a,$b){if(!arm_metrics_compare_bucket($a,$b))return false;$years=array_values(array_unique(array_merge(array_map('intval',array_keys((array)($a['years']??[]))),array_map('intval',array_keys((array)($b['years']??[]))))));foreach($years as $y){$ay=$a['years'][$y]??[];$by=$b['years'][$y]??[];if(!arm_metrics_compare_bucket($ay,$by))return false;$months=array_values(array_unique(array_merge(array_map('intval',array_keys((array)($ay['months']??[]))),array_map('intval',array_keys((array)($by['months']??[]))))));foreach($months as $m)if(!arm_metrics_compare_bucket($ay['months'][$m]??[],$by['months'][$m]??[]))return false;}return true;}
 }
+if (!function_exists('arm_import_expected_years')) {
+    function arm_import_expected_years() { return [2024,2025,2026]; }
+}
+if (!function_exists('arm_missing_reporting_years')) {
+    function arm_missing_reporting_years($conn,$expected=null) {
+        if($expected===null)$expected=arm_import_expected_years();$have=[];
+        foreach(arm_rows($conn,"SELECT DISTINCT report_year FROM audit_adjustment_records WHERE record_status='POSTED' AND report_year BETWEEN 2000 AND 2100") as $r){$have[intval($r['report_year'])]=true;}
+        $missing=[];foreach((array)$expected as $y){$y=intval($y);if($y>=2000&&!isset($have[$y]))$missing[]=$y;}sort($missing);return$missing;
+    }
+}
+if (!function_exists('arm_latest_stored_workbook')) {
+    function arm_latest_stored_workbook($conn) {
+        $rows=arm_rows($conn,"SELECT id,original_file_name,stored_file_path,created_at,status FROM audit_adjustment_import_batches WHERE stored_file_path IS NOT NULL AND stored_file_path<>'' ORDER BY id DESC LIMIT 20");
+        foreach($rows as $r){$rel=ltrim((string)($r['stored_file_path']??''),'/');$local=realpath(__DIR__.'/../'.$rel);if($local&&is_file($local)){$r['local_path']=$local;return$r;}}
+        return null;
+    }
+}
+if (!function_exists('arm_workbook_official_sources')) {
+    function arm_workbook_official_sources($local) {
+        if(!class_exists('ZipArchive'))return[];$zip=new ZipArchive();if($zip->open($local)!==true)return[];try{$map=arm_xlsx_sheet_map($zip);return arm_auto_source_sheets($map);}finally{$zip->close();}
+    }
+}
 if (!function_exists('arm_save_import_upload')) {
     function arm_save_import_upload($field='import_file') {
         if(empty($_FILES[$field])||empty($_FILES[$field]['name']))throw new Exception('Select the Adjustment Report XLSX file.');$f=$_FILES[$field];$info=ordesk_validate_uploaded_file($f['tmp_name'],$f['name'],$f['size'],$f['error'],'Adjustment Report Excel file');if(!$info||strtolower($info['extension'])!=='xlsx')throw new Exception('Only XLSX files are supported.');
@@ -644,22 +673,33 @@ if (!function_exists('arm_save_import_upload')) {
     }
 }
 if (!function_exists('arm_create_import_batch')) {
-    function arm_create_import_batch($conn,$original,$stored,$local,$sheetName,$userId,$userEmail) {
+    function arm_create_import_batch($conn,$original,$stored,$local,$sheetName,$userId,$userEmail,$targetYears=[]) {
         arm_import_runtime_guard();
         if(!class_exists('ZipArchive')||!function_exists('simplexml_load_string'))throw new Exception('Excel import needs PHP ZipArchive and SimpleXML.');
         if(!class_exists('XMLReader'))throw new Exception('Large Adjustment workbook import needs PHP XMLReader.');
         $zip=new ZipArchive();if($zip->open($local)!==true)throw new Exception('Unable to open the workbook.');$shared=arm_xlsx_shared_strings($zip);$map=arm_xlsx_sheet_map($zip);$selectedSheets=arm_auto_source_sheets($map);$zip->close();
-        if(!$selectedSheets)throw new Exception('No official visible Adjustment Monitoring sheets were detected in this workbook.');
+        $targetYears=array_values(array_unique(array_filter(array_map('intval',(array)$targetYears),function($y){return $y>=2000&&$y<=2100;})));
+        if($targetYears){$selectedSheets=array_values(array_filter($selectedSheets,function($sheet)use($targetYears){return in_array(intval($sheet['source_year']??0),$targetYears,true);}));}
+        if(!$selectedSheets)throw new Exception($targetYears?'The stored workbook does not contain the requested missing reporting years.':'No official Adjustment Monitoring sheets were detected in this workbook.');
         $selectedNames=array_map(function($x){return $x['name'];},$selectedSheets);$years=array_values(array_unique(array_map(function($x){return intval($x['source_year']);},$selectedSheets)));$batchLabel='AUTO: '.implode(' + ',$selectedNames);$batchYear=count($years)===1?$years[0]:0;
         $stmt=mysqli_prepare($conn,"INSERT INTO audit_adjustment_import_batches (original_file_name,stored_file_path,selected_sheet,source_year,status,uploaded_by,uploaded_by_email) VALUES (?,?,?,?, 'PROCESSING',?,?)");if(!$stmt)throw new Exception('Unable to create import batch: '.mysqli_error($conn));
         mysqli_stmt_bind_param($stmt,'sssiis',$original,$stored,$batchLabel,$batchYear,$userId,$userEmail);if(!mysqli_stmt_execute($stmt)){mysqli_stmt_close($stmt);throw new Exception('Unable to create import batch.');}$batchId=intval(mysqli_insert_id($conn));mysqli_stmt_close($stmt);
         $sourceMetrics=arm_metrics_init();$previewMetrics=arm_metrics_init();$seen=[];$placeholders=0;$sheetStats=[];$stage=[];$existingMap=arm_existing_identity_map($conn,$years);
         try{
             foreach($selectedSheets as $selected){arm_import_runtime_guard();$year=intval($selected['source_year']);$sheetRecords=0;$sheetPlaceholders=0;
-                foreach(arm_xlsx_stream_sheet($local,$selected['path'],$shared) as $r){[$payload,$errors,$warnings]=arm_payload_from_excel_row($r,$year);if($payload===null){$placeholders++;$sheetPlaceholders++;continue;}$sheetRecords++;arm_metrics_add($sourceMetrics,$payload);$identity=arm_import_identity($payload);$hash=arm_import_hash($payload);$action='NEW';$existingId=0;$previous=null;$validation=$errors?'ERROR':($warnings?'WARNING':'VALID');$message=implode(' ',array_merge($errors,$warnings));
-                    if($identity!==''&&isset($seen[$identity])){$action='DUPLICATE';$validation='WARNING';$message=trim($message.' Duplicate business identity inside this workbook import.');}
-                    if($identity!=='')$seen[$identity]=true;
-                    if($identity!==''&&isset($existingMap[$identity])){$e=$existingMap[$identity];$existingId=intval($e['id']);if(($e['source_type']??'')!=='EXCEL_IMPORT'){$action='POSSIBLE_DUPLICATE';$validation='WARNING';$message=trim($message.' Matching system-entered record exists; import will not overwrite it.');}elseif(($e['hash']??'')===$hash){$action='UNCHANGED';}else{$action='UPDATE';$snap=arm_rows($conn,"SELECT * FROM audit_adjustment_records WHERE id={$existingId} LIMIT 1");$previous=$snap?json_encode($snap[0],JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES):null;}}
+                foreach(arm_xlsx_stream_sheet($local,$selected['path'],$shared) as $r){[$payload,$errors,$warnings]=arm_payload_from_excel_row($r,$year);if($payload===null){$placeholders++;$sheetPlaceholders++;continue;}$sheetRecords++;arm_metrics_add($sourceMetrics,$payload);$baseIdentity=arm_import_identity($payload);$hash=arm_import_hash($payload);$identity=$baseIdentity;$action='NEW';$existingId=0;$previous=null;$validation=$errors?'ERROR':($warnings?'WARNING':'VALID');$message=implode(' ',array_merge($errors,$warnings));$sourceDuplicate=false;
+                    if($baseIdentity!==''){
+                        if(!isset($seen[$baseIdentity]))$seen[$baseIdentity]=['count'=>0,'first_hash'=>$hash];
+                        $seen[$baseIdentity]['count']++;
+                        $occurrence=intval($seen[$baseIdentity]['count']);
+                        if($occurrence>1){
+                            if(($seen[$baseIdentity]['first_hash']??'')===$hash){$sourceDuplicate=true;$identity=arm_import_occurrence_identity($baseIdentity,$occurrence);$action='SOURCE_DUPLICATE';$validation=$errors?'ERROR':'WARNING';$duplicateNote='Exact duplicate row exists in the official Excel source and is preserved as a separate transaction so ORDESK matches the workbook totals.';$message=trim($message.' '.$duplicateNote);if(!$errors){$payload['data_quality_status']='WARNING';$payload['quality_message']=trim((string)($payload['quality_message']??'').' '.$duplicateNote);}}
+                            else{$action='DUPLICATE';$validation='WARNING';$message=trim($message.' Conflicting rows share the same business identity inside the workbook. Review before import.');}
+                        }
+                    }
+                    $systemConflict=($baseIdentity!==''&&isset($existingMap[$baseIdentity])&&($existingMap[$baseIdentity]['source_type']??'')!=='EXCEL_IMPORT');
+                    if($systemConflict){$e=$existingMap[$baseIdentity];$existingId=intval($e['id']);$action='POSSIBLE_DUPLICATE';$validation='WARNING';$message=trim($message.' Matching system-entered record exists; import will not overwrite it.');}
+                    elseif($identity!==''&&isset($existingMap[$identity])){$e=$existingMap[$identity];$existingId=intval($e['id']);if(($e['source_type']??'')!=='EXCEL_IMPORT'){$action='POSSIBLE_DUPLICATE';$validation='WARNING';$message=trim($message.' Matching system-entered record exists; import will not overwrite it.');}elseif(($e['hash']??'')===$hash){$action='UNCHANGED';}else{$action='UPDATE';$snap=arm_rows($conn,"SELECT * FROM audit_adjustment_records WHERE id={$existingId} LIMIT 1");$previous=$snap?json_encode($snap[0],JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES):null;}}
                     if($validation!=='ERROR'&&$action!=='POSSIBLE_DUPLICATE'&&$action!=='DUPLICATE')arm_metrics_add($previewMetrics,$payload);
                     $payloadJson=json_encode($payload,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);if($payloadJson===false)throw new Exception('Unable to encode import row '.$r['row_no'].' from '.$selected['name'].'.');
                     $stage[]=['source_sheet'=>$selected['name'],'source_row'=>intval($r['row_no']),'payload_json'=>$payloadJson,'identity'=>$identity,'hash'=>$hash,'action'=>$action,'existing_id'=>$existingId,'validation'=>$validation,'message'=>$message,'previous'=>$previous];
@@ -700,11 +740,11 @@ if (!function_exists('arm_commit_import_batch')) {
         arm_import_runtime_guard();$batchId=intval($batchId);$b=arm_rows($conn,"SELECT * FROM audit_adjustment_import_batches WHERE id={$batchId} LIMIT 1");if(!$b)throw new Exception('Import batch not found.');$batch=$b[0];if(($batch['status']??'')==='COMMITTED')throw new Exception('This import batch is already committed.');if(($batch['status']??'')!=='PREVIEW')throw new Exception('This import batch is not ready for commit.');
         $sourceMetrics=json_decode((string)$batch['source_metrics_json'],true)?:arm_metrics_init();$previewMetrics=json_decode((string)$batch['preview_metrics_json'],true)?:arm_metrics_init();$blocking=arm_rows($conn,"SELECT COUNT(*) c FROM audit_adjustment_import_rows WHERE batch_id={$batchId} AND (validation_status='ERROR' OR import_action IN ('DUPLICATE','POSSIBLE_DUPLICATE'))");if(intval($blocking[0]['c']??0)>0)throw new Exception('Resolve blocking import errors/duplicates before commit.');if(!arm_metrics_equal($sourceMetrics,$previewMetrics))throw new Exception('Source vs ORDESK preview reconciliation failed. Review the month/year differences before commit.');
         mysqli_begin_transaction($conn);try{$stats=['new'=>0,'updated'=>0,'unchanged'=>0];$last=0;
-            while(true){arm_import_runtime_guard();$rows=arm_rows($conn,"SELECT * FROM audit_adjustment_import_rows WHERE batch_id={$batchId} AND id>{$last} ORDER BY id LIMIT 300");if(!$rows)break;foreach($rows as $r){$last=max($last,intval($r['id']));$action=$r['import_action'];if($action==='UNCHANGED'){$stats['unchanged']++;continue;}if(!in_array($action,['NEW','UPDATE'],true))continue;$p=json_decode((string)$r['payload_json'],true);if(!is_array($p))throw new Exception('Invalid import payload.');$year=intval($p['report_year']??0);$month=intval($p['report_month']??0);if($month>0&&arm_is_period_locked($conn,$year,$month))throw new Exception(arm_month_name($month)." {$year} is locked. Unlock the period before importing.");
-                    if($action==='NEW'){$recordNo='ADJ-IMP-'.$batchId.'-'.strtoupper(substr(sha1((string)$r['source_sheet']),0,5)).'-'.intval($r['source_row']);[$id]=arm_insert_record($conn,$p,'EXCEL_IMPORT',$userId,$userEmail,['record_no'=>$recordNo,'source_file'=>$batch['original_file_name'],'source_sheet'=>$r['source_sheet'],'source_row'=>$r['source_row'],'source_batch_id'=>$batchId,'import_identity'=>$r['import_identity'],'import_hash'=>$r['import_hash'],'skip_master'=>true]);$stats['new']++;}
+            while(true){arm_import_runtime_guard();$rows=arm_rows($conn,"SELECT * FROM audit_adjustment_import_rows WHERE batch_id={$batchId} AND id>{$last} ORDER BY id LIMIT 300");if(!$rows)break;foreach($rows as $r){$last=max($last,intval($r['id']));$action=$r['import_action'];if($action==='UNCHANGED'){$stats['unchanged']++;continue;}if(!in_array($action,['NEW','SOURCE_DUPLICATE','UPDATE'],true))continue;$p=json_decode((string)$r['payload_json'],true);if(!is_array($p))throw new Exception('Invalid import payload.');$year=intval($p['report_year']??0);$month=intval($p['report_month']??0);
+                    if(in_array($action,['NEW','SOURCE_DUPLICATE'],true)){$recordNo='ADJ-IMP-'.$batchId.'-'.strtoupper(substr(sha1((string)$r['source_sheet']),0,5)).'-'.intval($r['source_row']);[$id]=arm_insert_record($conn,$p,'EXCEL_IMPORT',$userId,$userEmail,['record_no'=>$recordNo,'source_file'=>$batch['original_file_name'],'source_sheet'=>$r['source_sheet'],'source_row'=>$r['source_row'],'source_batch_id'=>$batchId,'import_identity'=>$r['import_identity'],'import_hash'=>$r['import_hash'],'skip_master'=>true]);$stats['new']++;}
                     else{$id=intval($r['existing_record_id']);arm_update_import_record($conn,$id,$p,$batchId,$batch['original_file_name'],$r['source_sheet'],$r['source_row'],$r['import_identity'],$r['import_hash'],$userId,$userEmail);$stats['updated']++;}
                 }if(function_exists('gc_collect_cycles'))@gc_collect_cycles();}
-            if(!mysqli_query($conn,"UPDATE audit_adjustment_import_rows ir JOIN audit_adjustment_records r ON r.source_batch_id={$batchId} AND r.import_identity=ir.import_identity SET ir.imported_record_id=r.id,ir.validation_status='IMPORTED' WHERE ir.batch_id={$batchId} AND ir.import_action='NEW'"))throw new Exception('Unable to link imported records: '.mysqli_error($conn));
+            if(!mysqli_query($conn,"UPDATE audit_adjustment_import_rows ir JOIN audit_adjustment_records r ON r.source_batch_id={$batchId} AND r.import_identity=ir.import_identity SET ir.imported_record_id=r.id,ir.validation_status='IMPORTED' WHERE ir.batch_id={$batchId} AND ir.import_action IN ('NEW','SOURCE_DUPLICATE')"))throw new Exception('Unable to link imported records: '.mysqli_error($conn));
             if(!mysqli_query($conn,"UPDATE audit_adjustment_import_rows SET imported_record_id=existing_record_id,validation_status='IMPORTED' WHERE batch_id={$batchId} AND import_action='UPDATE'"))throw new Exception('Unable to finalize updated import rows: '.mysqli_error($conn));
             arm_refresh_import_masters($conn,$batchId);$actual=arm_metrics_from_batch_db($conn,$batchId);if(!arm_metrics_equal($previewMetrics,$actual))throw new Exception('Post-import database reconciliation failed at year/month level. No changes were committed.');$expectedYears=array_map('intval',array_keys((array)($sourceMetrics['years']??[])));foreach($expectedYears as $ey){if($ey>=2000&&intval($actual['years'][$ey]['records']??0)<1)throw new Exception('Imported workbook is missing committed records for '.$ey.'. No changes were committed.');}$j=arm_q($conn,json_encode($actual,JSON_UNESCAPED_SLASHES));$email=arm_q($conn,$userEmail);if(!mysqli_query($conn,"UPDATE audit_adjustment_import_batches SET status='COMMITTED',committed_metrics_json={$j},committed_by=".intval($userId).",committed_by_email={$email},committed_at=NOW() WHERE id={$batchId}"))throw new Exception('Unable to finalize import batch.');mysqli_commit($conn);return$stats;
         }catch(Throwable $e){mysqli_rollback($conn);error_log('Adjustment import commit failed: '.$e->getMessage());throw$e;}
@@ -712,9 +752,46 @@ if (!function_exists('arm_commit_import_batch')) {
 }
 if (!function_exists('arm_rollback_import_batch')) {
     function arm_rollback_import_batch($conn,$batchId,$userId,$userEmail) {
-        $batchId=intval($batchId);$b=arm_rows($conn,"SELECT * FROM audit_adjustment_import_batches WHERE id={$batchId} LIMIT 1");if(!$b||($b[0]['status']??'')!=='COMMITTED')throw new Exception('Only committed batches can be rolled back.');mysqli_begin_transaction($conn);try{$rows=arm_rows($conn,"SELECT * FROM audit_adjustment_import_rows WHERE batch_id={$batchId} ORDER BY id DESC");$removed=0;$restored=0;foreach($rows as $r){$id=intval($r['imported_record_id']);if($id<=0)continue;if($r['import_action']==='NEW'){mysqli_query($conn,"DELETE FROM audit_adjustment_records WHERE id={$id} AND source_batch_id={$batchId} LIMIT 1");$removed+=mysqli_affected_rows($conn);}elseif($r['import_action']==='UPDATE'&&!empty($r['previous_snapshot_json'])){$old=json_decode((string)$r['previous_snapshot_json'],true);if(is_array($old)){// restore relevant columns only
+        $batchId=intval($batchId);$b=arm_rows($conn,"SELECT * FROM audit_adjustment_import_batches WHERE id={$batchId} LIMIT 1");if(!$b||($b[0]['status']??'')!=='COMMITTED')throw new Exception('Only committed batches can be rolled back.');mysqli_begin_transaction($conn);try{$rows=arm_rows($conn,"SELECT * FROM audit_adjustment_import_rows WHERE batch_id={$batchId} ORDER BY id DESC");$removed=0;$restored=0;foreach($rows as $r){$id=intval($r['imported_record_id']);if($id<=0)continue;if(in_array($r['import_action'],['NEW','SOURCE_DUPLICATE'],true)){mysqli_query($conn,"DELETE FROM audit_adjustment_records WHERE id={$id} AND source_batch_id={$batchId} LIMIT 1");$removed+=mysqli_affected_rows($conn);}elseif($r['import_action']==='UPDATE'&&!empty($r['previous_snapshot_json'])){$old=json_decode((string)$r['previous_snapshot_json'],true);if(is_array($old)){// restore relevant columns only
                         $p=$old;arm_update_import_record($conn,$id,$p,intval($old['source_batch_id']??0),$old['source_file']??'',$old['source_sheet']??'',intval($old['source_row']??0),$old['import_identity']??'',$old['import_hash']??'',intval($old['updated_by']??$userId),$old['updated_by_email']??$userEmail);$restored++;}}
             }$email=arm_q($conn,$userEmail);mysqli_query($conn,"UPDATE audit_adjustment_import_batches SET status='ROLLED_BACK',rolled_back_at=NOW() WHERE id={$batchId}");mysqli_commit($conn);return['removed'=>$removed,'restored'=>$restored];}catch(Throwable$e){mysqli_rollback($conn);throw$e;}
+    }
+}
+if (!function_exists('arm_excel_import_summary')) {
+    function arm_excel_import_summary($conn) {
+        $r=arm_rows($conn,"SELECT COUNT(*) records, GROUP_CONCAT(DISTINCT report_year ORDER BY report_year DESC SEPARATOR ', ') years FROM audit_adjustment_records WHERE source_type='EXCEL_IMPORT'");
+        $b=arm_rows($conn,"SELECT COUNT(*) batches FROM audit_adjustment_import_batches");
+        return ['records'=>intval($r[0]['records']??0),'batches'=>intval($b[0]['batches']??0),'years_label'=>trim((string)($r[0]['years']??''))?:'None'];
+    }
+}
+if (!function_exists('arm_reset_excel_import_data')) {
+    function arm_reset_excel_import_data($conn,$userId,$userEmail) {
+        // V384: clean-slate reset for Excel imports only. System/Bulk entries remain untouched.
+        $summary=arm_excel_import_summary($conn);$files=[];
+        foreach(arm_rows($conn,"SELECT stored_file_path FROM audit_adjustment_import_batches WHERE stored_file_path IS NOT NULL AND stored_file_path<>''") as $r){$p=trim((string)$r['stored_file_path']);if($p!=='')$files[$p]=true;}
+        mysqli_begin_transaction($conn);
+        try{
+            // Remove record-level logs for records that are about to disappear, then imported records.
+            if(!mysqli_query($conn,"DELETE l FROM audit_adjustment_logs l JOIN audit_adjustment_records r ON r.id=l.record_id WHERE r.source_type='EXCEL_IMPORT'"))throw new Exception('Unable to clear imported Adjustment history: '.mysqli_error($conn));
+            if(!mysqli_query($conn,"DELETE FROM audit_adjustment_records WHERE source_type='EXCEL_IMPORT'"))throw new Exception('Unable to clear imported Adjustment records: '.mysqli_error($conn));
+            $removedRecords=mysqli_affected_rows($conn);
+            if(!mysqli_query($conn,"DELETE FROM audit_adjustment_import_rows"))throw new Exception('Unable to clear Adjustment import staging rows: '.mysqli_error($conn));
+            if(!mysqli_query($conn,"DELETE FROM audit_adjustment_import_batches"))throw new Exception('Unable to clear Adjustment import batches: '.mysqli_error($conn));
+            $removedBatches=intval($summary['batches']??0);
+            // Retire any old period locks because Period Control was removed from the Audit workflow in V384.
+            mysqli_query($conn,"DELETE FROM audit_adjustment_period_locks");
+            // Rebuild dynamic record-derived masters from any remaining System/Bulk entries only.
+            mysqli_query($conn,"DELETE FROM audit_adjustment_master_values WHERE source_type='RECORD' AND master_group IN ('TRANSACTING_LOCATION','WAREHOUSE')");
+            mysqli_query($conn,"INSERT INTO audit_adjustment_master_values (master_group,company,raw_value,canonical_value,source_type) SELECT DISTINCT 'TRANSACTING_LOCATION',COALESCE(company,''),COALESCE(NULLIF(transacting_location_raw,''),transacting_location),transacting_location,'RECORD' FROM audit_adjustment_records WHERE transacting_location IS NOT NULL AND transacting_location<>'' ON DUPLICATE KEY UPDATE raw_value=VALUES(raw_value),is_active=1");
+            mysqli_query($conn,"INSERT INTO audit_adjustment_master_values (master_group,company,raw_value,canonical_value,source_type) SELECT DISTINCT 'WAREHOUSE',COALESCE(company,''),COALESCE(NULLIF(warehouse_raw,''),warehouse),warehouse,'RECORD' FROM audit_adjustment_records WHERE warehouse IS NOT NULL AND warehouse<>'' ON DUPLICATE KEY UPDATE raw_value=VALUES(raw_value),is_active=1");
+            $details='Excel import reset: '.number_format($removedRecords).' imported records and '.number_format($removedBatches).' batches removed. System/Bulk entries retained.';
+            $stmt=mysqli_prepare($conn,"INSERT INTO audit_adjustment_logs (record_id,action,details,user_id,user_email) VALUES (NULL,'IMPORT_DATA_RESET',?,?,?)");
+            if($stmt){mysqli_stmt_bind_param($stmt,'sis',$details,$userId,$userEmail);mysqli_stmt_execute($stmt);mysqli_stmt_close($stmt);}
+            mysqli_commit($conn);
+        }catch(Throwable $e){mysqli_rollback($conn);throw$e;}
+        // Stored XLSX files are cleanup-only; database reset remains successful even if a file cannot be removed.
+        foreach(array_keys($files) as $rel){$candidate=__DIR__.'/../'.ltrim(str_replace('\\','/',$rel),'/');$real=realpath($candidate);$base=realpath(__DIR__.'/../uploads/audit_adjustment_imports');if($real&&$base&&strpos(str_replace('\\','/',$real),str_replace('\\','/',$base).'/')===0&&is_file($real))@unlink($real);}
+        return ['records_removed'=>$removedRecords,'batches_removed'=>$removedBatches];
     }
 }
 if (!function_exists('arm_metrics_from_db')) {

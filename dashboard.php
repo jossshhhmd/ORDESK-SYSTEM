@@ -634,6 +634,8 @@ $hasJobTickets = dashboardTableExists($conn, "job_tickets");
 $hasJobPaymentUpdates = dashboardTableExists($conn, "job_payment_updates");
 $hasJobPartialPaymentStage = $hasJobTickets ? dashboardColumnExists($conn, "job_tickets", "partial_payment_stage") : false;
 $hasAuditCharges = dashboardTableExists($conn, "audit_charges");
+$hasAuditChargeMonitoring = dashboardTableExists($conn, "audit_charge_monitoring");
+$hasAdjustmentRecords = dashboardTableExists($conn, "audit_adjustment_records");
 $hasCreativeRequests = dashboardTableExists($conn, "creative_requests");
 $hasCreativeMaterialDispatches = dashboardTableExists($conn, "creative_material_dispatches");
 
@@ -1265,7 +1267,26 @@ if ($hasCustomModuleAccess) {
         $pageSubtitle = "Workspace for creative requests, marketing tasks, and asset coordination.";
     } elseif ($isAudit) {
         $pageTitle = "Audit Dashboard";
-        $pageSubtitle = "Workspace for audit checks, findings, and branch monitoring reports.";
+        $pageSubtitle = "Workspace for audit checks, monitoring, adjustments, and branch compliance.";
+        $auditChargesMonth = $hasAuditChargeMonitoring ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM audit_charge_monitoring WHERE report_year=YEAR(CURDATE()) AND report_month=MONTH(CURDATE()) AND status NOT IN ('CANCELLED','REVERSED')") : 0;
+        $auditAdjustmentsMonth = $hasAdjustmentRecords ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM audit_adjustment_records WHERE report_year=YEAR(CURDATE()) AND report_month=MONTH(CURDATE()) AND record_status='POSTED'") : 0;
+        $auditReviewQueue = $hasAuditCharges ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM audit_charges WHERE status IN ('FOR_REVIEW','BRANCH_RESPONDED','FOR_CORRECTION')") : 0;
+        $auditBranchResponses = $hasAuditCharges ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM audit_charges WHERE status IN ('BRANCH_RESPONDED','FOR_CORRECTION')") : 0;
+        $cards = [
+            ["Charges This Month", $auditChargesMonth, "Charges Monitoring records in the current month."],
+            ["Adjustments This Month", $auditAdjustmentsMonth, "Posted Adjustment Report records in the current month."],
+            ["Review Queue", $auditReviewQueue, "Audit findings waiting for review or correction."],
+            ["Branch Responses", $auditBranchResponses, "Branch responses needing Audit follow-up."]
+        ];
+        $modules = [
+            ["Charges Monitoring", "Open the Charges Monitoring dashboard and records.", "audit_dashboard.php", "C"],
+            ["Adjustment Report", "Review adjustment totals, monitoring, entries, and imports.", "adjustment_report.php?view=dashboard", "A"],
+            ["Branch Compliance", "Review branch responses and correction items.", "audit.php?mode=branch_responses", "B"],
+            ["Audit Reports", "Open Audit reports and exports.", "audit.php?mode=reports", "R"]
+        ];
+        $chartTitle = "Audit Workload";
+        $chartLabels = ["Charges", "Adjustments", "Review", "Responses"];
+        $chartValues = [$auditChargesMonth, $auditAdjustmentsMonth, $auditReviewQueue, $auditBranchResponses];
     } elseif ($isAdl) {
         $pageTitle = "ADL Dashboard";
         $pageSubtitle = "Area Development Leader workspace for branch overview and operational monitoring.";
@@ -1504,7 +1525,8 @@ if ($hasCustomModuleAccess) {
     $homeBannerSubtitle = "Here is the ADL approval queue for today.";
     $homeReminder = "Telegram and ORDESK approvals represent the same final ADL decision; no second approval is required.";
 } elseif ($isAudit) {
-    $homeBannerSubtitle = "Here is the Audit review workload and current branch-response activity.";
+    $homeBannerSubtitle = "Here is the Audit monitoring, adjustment, and branch-response workload for today.";
+    $homeReminder = "Use Charges Monitoring and Adjustment Report for detailed analytics; Home stays as the Audit workspace summary.";
 } elseif ($isCreatives) {
     $homeBannerSubtitle = "Here is the Creatives / Marketing request and materials summary for today.";
 }
