@@ -2328,6 +2328,21 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             </div>
         </details>
 
+        <details class="side-dropdown" <?php echo sb_is_page("adjustment_report.php") ? "open" : ""; ?>>
+            <summary>
+                <span class="nav-left"><?php echo sb_icon("reports"); ?><span class="nav-text">Adjustment Report</span></span>
+                <span class="chev">&#8964;</span>
+            </summary>
+            <div class="side-submenu">
+                <a href="adjustment_report.php?view=dashboard" class="<?php echo (sb_is_page("adjustment_report.php") && ($_GET["view"] ?? "dashboard") === "dashboard") ? "active" : ""; ?>">Report Dashboard</a>
+                <a href="adjustment_report.php?view=monitoring" class="<?php echo (sb_is_page("adjustment_report.php") && ($_GET["view"] ?? "") === "monitoring") ? "active" : ""; ?>">Adjustment Monitoring</a>
+                <a href="adjustment_report.php?view=records" class="<?php echo (sb_is_page("adjustment_report.php") && in_array(($_GET["view"] ?? ""), ["records", "detail"], true)) ? "active" : ""; ?>">Records</a>
+                <a href="adjustment_report.php?view=entry" class="<?php echo (sb_is_page("adjustment_report.php") && ($_GET["view"] ?? "") === "entry") ? "active" : ""; ?>">New Entry</a>
+                <a href="adjustment_report.php?view=bulk" class="<?php echo (sb_is_page("adjustment_report.php") && ($_GET["view"] ?? "") === "bulk") ? "active" : ""; ?>">Bulk Entry</a>
+                <a href="adjustment_report.php?view=import" class="<?php echo (sb_is_page("adjustment_report.php") && ($_GET["view"] ?? "") === "import") ? "active" : ""; ?>">Import Excel</a>
+            </div>
+        </details>
+
         <details class="side-dropdown" <?php echo (sb_is_page("audit.php") && ($_GET["mode"] ?? "") === "branch_responses") ? "open" : ""; ?>>
             <summary>
                 <span class="nav-left"><?php echo sb_icon("requests"); ?><span class="nav-text">Branch Compliance</span></span>

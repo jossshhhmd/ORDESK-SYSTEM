@@ -197,6 +197,7 @@ if (!function_exists("ordesk_module_catalog")) {
             "CREATIVES" => ["label" => "Marketing Materials", "route" => "creatives.php", "icon" => "creative"],
             "AUDIT" => ["label" => "Audit Monitoring", "route" => "audit.php", "icon" => "audit"],
             "CHARGES_MONITORING" => ["label" => "Charges Monitoring", "route" => "charges_monitoring.php", "icon" => "audit"],
+            "ADJUSTMENT_REPORT" => ["label" => "Adjustment Report", "route" => "adjustment_report.php", "icon" => "reports"],
             "BILLING" => ["label" => "Billing Ticketing", "route" => "billing_ticketing.php", "icon" => "billing"],
             "CARD_TICKETING" => ["label" => "Card Ticketing", "route" => "card_ticketing.php", "icon" => "card"],
             "SECURE_STORAGE" => ["label" => "Secure Storage", "route" => "secure_storage.php", "icon" => "inventory"],
@@ -377,6 +378,9 @@ if (!function_exists("ordesk_legacy_can_access_module")) {
             return ordesk_is_branch_user() || ordesk_is_staff_department(["CREATIVES / MARKETING", "CREATIVE MARKETING / ONLINE"]);
         }
         if ($module === "CHARGES_MONITORING") {
+            return ordesk_is_audit_team();
+        }
+        if ($module === "ADJUSTMENT_REPORT") {
             return ordesk_is_audit_team();
         }
         if ($module === "AUDIT") {
