@@ -376,6 +376,47 @@ function jobsQuotationPriceDisplay($price) {
     return $amount > 0 ? "₱" . number_format($amount, 2) : "Not provided";
 }
 
+
+/* PATCH V2 389: Compact list-only labels.
+   Keep workflow/database statuses unchanged; shorten only the monitoring-table copy
+   so Stock Control and other Jobs users can scan the table without clipped badges. */
+function jobsCompactListStatusLabel($status) {
+    $status = strtoupper(trim((string)$status));
+    $labels = [
+        "PENDING" => "Pending",
+        "FOR_GOLDSMITH" => "For Goldsmith",
+        "IN_GOLDSMITH_PROCESS" => "Goldsmith Process",
+        "IN_PROGRESS" => "In Progress",
+        "FOR_BILLING" => "For Billing",
+        "FOR_VERIFICATION" => "Verification",
+        "WAITING_FINAL_PAYMENT" => "Final Payment",
+        "FOR_BRANCH_RELEASE" => "Branch Release",
+        "FOR_BRANCH_RECEIVE" => "Branch Receive",
+        "RELEASED_TO_BRANCH" => "Released",
+        "BRANCH_RECEIVED" => "Branch Received",
+        "COMPLETED" => "Completed",
+        "CANCELLED" => "Cancelled",
+        "REJECTED" => "Rejected",
+    ];
+    return $labels[$status] ?? jobsDisplayStatus($status);
+}
+
+function jobsCompactPaymentStatusLabel($status) {
+    $status = jobsNormalizePaymentStatus($status);
+    $labels = [
+        "FULLY PAID" => "Fully Paid",
+        "NO CHARGE / WARRANTY" => "No Charge",
+        "PARTIAL PAYMENT" => "Partial Payment",
+        "FOR COLLECTION" => "For Collection",
+        "FOR VERIFICATION" => "Verification",
+        "PAYMENT NEEDS FIX" => "Needs Fix",
+        "PENDING PAYMENT" => "Pending Payment",
+        "UNPAID" => "Unpaid",
+        "CANCELLED" => "Cancelled",
+    ];
+    return $labels[$status] ?? jobsPaymentStatusLabel($status);
+}
+
 function jobsBranchDisplayStatus($status, $isQuotation = false) {
     $status = strtoupper(trim((string)$status));
     if ($isQuotation) {
@@ -4721,7 +4762,7 @@ function renderJobsTable($rows, $is_branch, $is_backjob_view, $is_quotation_view
                             $itemLabel = $itemCategory . ($itemQty !== "-" ? " ×" . $itemQty : "");
 
                             $servicesHoverText = !empty($serviceParts) ? implode(" • ", $serviceParts) : "-";
-                            $visibleServices = array_slice($serviceParts, 0, 2);
+                            $visibleServices = array_slice($serviceParts, 0, 1);
                             $hiddenServiceCount = max(0, count($serviceParts) - count($visibleServices));
 
                             $dueRaw = trim((string)($row["due_date"] ?? ""));
@@ -4732,10 +4773,13 @@ function renderJobsTable($rows, $is_branch, $is_backjob_view, $is_quotation_view
                             $updatedCompact = $updatedTs ? date("M d", $updatedTs) : "-";
                             $updatedFull = $updatedRaw !== "" ? jobsDate($updatedRaw) : "-";
 
-                            $statusLabel = jobsDisplayStatus($row["status"] ?? "");
+                            $statusFullLabel = jobsDisplayStatus($row["status"] ?? "");
+                            $statusLabel = jobsCompactListStatusLabel($row["status"] ?? "");
                             $statusClass = jobsStatusClass($row["status"] ?? "");
-                            $paymentLabel = jobsPaymentStatusLabel(($row["billing_status"] ?? "") ?: ($row["payment_status"] ?? ""));
-                            $paymentClass = jobsPaymentStatusClass(($row["billing_status"] ?? "") ?: ($row["payment_status"] ?? ""));
+                            $paymentRawStatus = (($row["billing_status"] ?? "") ?: ($row["payment_status"] ?? ""));
+                            $paymentFullLabel = jobsPaymentStatusLabel($paymentRawStatus);
+                            $paymentLabel = jobsCompactPaymentStatusLabel($paymentRawStatus);
+                            $paymentClass = jobsPaymentStatusClass($paymentRawStatus);
                             $approvalLabel = trim((string)(($row["quotation_approved_by"] ?? "") ?: "Pending / -"));
                         ?>
                         <tr>
@@ -4759,12 +4803,12 @@ function renderJobsTable($rows, $is_branch, $is_backjob_view, $is_quotation_view
                                 </div>
                             </td>
                             <td class="col-status-group" data-label="<?php echo $is_quotation_view ? "Status / Approval" : "Status"; ?>">
-                                <div class="jobs-compact-statuses" title="<?php echo h($is_quotation_view ? ($statusLabel . " • " . $approvalLabel) : ($statusLabel . " • " . $paymentLabel)); ?>">
+                                <div class="jobs-compact-statuses" title="<?php echo h($is_quotation_view ? ($statusFullLabel . " • " . $approvalLabel) : ($statusFullLabel . " • " . $paymentFullLabel)); ?>">
                                     <span class="pill <?php echo h($statusClass); ?> status-pill-wrap"><?php echo h($statusLabel); ?></span>
                                     <?php if ($is_quotation_view): ?>
                                         <span class="jobs-compact-approval"><?php echo h($approvalLabel); ?></span>
                                     <?php else: ?>
-                                        <span class="pill <?php echo h($paymentClass); ?>"><?php echo h($paymentLabel); ?></span>
+                                        <span class="pill <?php echo h($paymentClass); ?> jobs-compact-payment-pill"><?php echo h($paymentLabel); ?></span>
                                     <?php endif; ?>
                                 </div>
                             </td>
@@ -7181,6 +7225,62 @@ body.qtn-cancel-open{overflow:hidden}
     .jobs-adaptive-compact-table .jobs-compact-services .service-tag{max-width:100%!important}
     .jobs-adaptive-compact-table .action-cell{text-align:left}
     .jobs-adaptive-compact-table .action-cell .btn{width:100%!important}
+}
+
+
+
+/* PATCH V2 389: Jobs Monitoring chip readability.
+   The list remains compact and horizontal-scroll-free, but long Services/Status
+   content no longer gets chopped into unreadable badge fragments. */
+.jobs-adaptive-compact-table .col-services-group{width:16%!important}
+.jobs-adaptive-compact-table .col-status-group{width:20%!important}
+.jobs-compact-statuses{
+    flex-direction:column!important;
+    align-items:flex-start!important;
+    justify-content:center!important;
+    gap:3px!important;
+    overflow:visible!important;
+    white-space:normal!important;
+}
+.jobs-adaptive-compact-table .jobs-compact-statuses .pill{
+    display:inline-flex!important;
+    align-items:center!important;
+    width:auto!important;
+    max-width:100%!important;
+    overflow:visible!important;
+    text-overflow:clip!important;
+    white-space:nowrap!important;
+    padding:4px 7px!important;
+    font-size:9.5px!important;
+}
+.jobs-adaptive-compact-table .jobs-compact-payment-pill{
+    font-size:9px!important;
+    padding:3px 6px!important;
+}
+.jobs-compact-services{
+    overflow:visible!important;
+}
+.jobs-adaptive-compact-table .jobs-compact-services .service-tag{
+    flex:1 1 auto!important;
+    max-width:calc(100% - 32px)!important;
+    overflow:hidden!important;
+    text-overflow:ellipsis!important;
+    white-space:nowrap!important;
+}
+.jobs-adaptive-compact-table .service-more{
+    display:inline-flex!important;
+    align-items:center!important;
+    justify-content:center!important;
+    border-radius:999px!important;
+    background:#eef4ff!important;
+    color:#2854a4!important;
+    border:1px solid #d9e5fb!important;
+    font-weight:800!important;
+}
+.jobs-adaptive-compact-table tbody tr{height:58px}
+@media(max-width:1080px){
+    .jobs-adaptive-compact-table .jobs-compact-statuses{align-items:flex-start!important}
+    .jobs-adaptive-compact-table .jobs-compact-services .service-tag{max-width:100%!important}
 }
 
 </style>
