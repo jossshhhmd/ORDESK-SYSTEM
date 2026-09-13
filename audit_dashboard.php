@@ -97,6 +97,28 @@ function ad_dashboard_normalize_rows($rows) {
     }
     return $normalized;
 }
+
+/* PATCH V2 388: normalize SW / OCAMPOS ownership from the authoritative
+   Branch Catalog before dashboard filtering. Historical Audit rows can carry a
+   stale business_group value (for example STAR tagged as OCAMPOS). The raw
+   database value is preserved; only the in-memory dashboard row is corrected. */
+function ad_apply_authoritative_branch_ownership($rows, $branchCatalog) {
+    $normalized = [];
+    foreach ((array)$rows as $row) {
+        $branchCode = abc_normalize_branch_code($row['branch_section'] ?? '');
+        $entry = ($branchCode !== '' && isset($branchCatalog[$branchCode])) ? $branchCatalog[$branchCode] : null;
+        if ($entry) {
+            $groups = array_values(array_unique(array_filter(array_map('abc_normalize_business_group', (array)($entry['groups'] ?? [])))));
+            if (count($groups) === 1) {
+                $rawGroup = abc_normalize_business_group($row['business_group'] ?? '');
+                if ($rawGroup !== '' && $rawGroup !== $groups[0]) $row['_raw_business_group'] = $row['business_group'];
+                $row['business_group'] = $groups[0];
+            }
+        }
+        $normalized[] = $row;
+    }
+    return $normalized;
+}
 function ad_allowed($values, $allowed) {
     $allowedMap = [];
     foreach ($allowed as $value) $allowedMap[(string)$value] = $value;
@@ -591,6 +613,7 @@ $scopeRows = ad_prepared_rows(
     $scopeWhereParams
 );
 $scopeRows = acm_apply_company_mapping($conn, $scopeRows);
+$scopeRows = ad_apply_authoritative_branch_ownership($scopeRows, $branchCatalog);
 $scopeRows = ad_dashboard_normalize_rows($scopeRows);
 $auditUniverse = ada_prepare_dataset($scopeRows);
 $employeeMonitoringView = ad_is_employee_monitoring_view($categoryFilters);

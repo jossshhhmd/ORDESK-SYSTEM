@@ -46,7 +46,7 @@ if (!function_exists('abc_operational_group_for_branch')) {
 
         // These are the established Ocampos retail workspaces used throughout
         // ORDESK (Jobs, Pouch Delivery, Creatives, Card Ticketing, etc.).
-        if (in_array($code, ['OFAR','OGAL','OBIC','OMOA','ORMI','OMEG'], true)) return 'OCAMPOS';
+        if (in_array($code, ['OFAR','OGAL','OBIC','OMOA','ORMI','OMEG','OFJI'], true)) return 'OCAMPOS';
 
         // Explicit SilverWorks workspaces that may have no Audit-history rows yet.
         if (in_array($code, ['STAR','SWASIA'], true)) return 'SW';
