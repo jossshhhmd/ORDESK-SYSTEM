@@ -1,4 +1,5 @@
 <?php
+/* PATCH V2 389: Shared Charges Dashboard sidebar access for ADL, HR, MIS, and Billing. */
 /* PATCH V2 371: Branch Stock Requests badge includes Barcode Requests needing correction. */
 /* PATCH 368: Branch BSR navigation is grouped inside Billing Ticketing for a cleaner sidebar. */
 /* PATCH 364: Dedicated BSR Ticketing navigation, badges, and separation from generic Billing requests. */
@@ -240,6 +241,8 @@ $sb_is_creatives = ($sb_role === "STAFF" || $sb_role === "MANAGER") && in_array(
 $sb_is_audit = function_exists("ordesk_is_audit_team") ? ordesk_is_audit_team() : (($sb_role === "STAFF" || $sb_role === "MANAGER") && $sb_department === "AUDIT");
 $sb_is_adl = ($sb_role === "STAFF" || $sb_role === "MANAGER") && $sb_department === "ADL";
 $sb_is_pmmd = function_exists("ordesk_is_pmmd_team") ? ordesk_is_pmmd_team() : (($sb_role === "STAFF" || $sb_role === "MANAGER") && in_array($sb_department, ["PMMD", "PMDD"], true));
+$sb_can_view_shared_charges_dashboard = !$sb_is_admin && !$sb_is_audit && ($sb_is_adl || $sb_is_hr || $sb_is_mis || $sb_is_billing)
+    && (!function_exists("ordesk_can_access_module") || ordesk_can_access_module("CHARGES_DASHBOARD"));
 $sb_is_sw_asia = $sb_is_branch && $sb_branch === "SWASIA";
 $sb_manager_approver_email = function_exists("ordesk_env") ? strtolower(trim((string)ordesk_env("ORDESK_STOCK_MANAGER_APPROVER_EMAIL", ""))) : "";
 $sb_is_manager_approver = function_exists("ordesk_is_manager_oversight")
@@ -2335,7 +2338,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
                 <span class="chev">&#8964;</span>
             </summary>
             <div class="side-submenu">
-                <a href="adjustment_report.php?view=dashboard" class="<?php echo (sb_is_page("adjustment_report.php") && ($_GET["view"] ?? "dashboard") === "dashboard") ? "active" : ""; ?>">Dashboard</a>
+                <a href="adjustment_report.php?view=dashboard" class="<?php echo (sb_is_page("adjustment_report.php") && ($_GET["view"] ?? "dashboard") === "dashboard") ? "active" : ""; ?>">Report Dashboard</a>
                 <a href="adjustment_report.php?view=monitoring" class="<?php echo (sb_is_page("adjustment_report.php") && ($_GET["view"] ?? "") === "monitoring") ? "active" : ""; ?>">Adjustment Monitoring</a>
                 <a href="adjustment_report.php?view=records" class="<?php echo (sb_is_page("adjustment_report.php") && in_array(($_GET["view"] ?? ""), ["records", "detail"], true)) ? "active" : ""; ?>">Records</a>
                 <a href="adjustment_report.php?view=entry" class="<?php echo (sb_is_page("adjustment_report.php") && ($_GET["view"] ?? "") === "entry") ? "active" : ""; ?>">New Entry</a>
@@ -2496,6 +2499,12 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
 
         <a href="activity_logs.php" class="<?php echo sb_active("activity_logs.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("history"); ?><span class="nav-text">History</span></span>
+        </a>
+    <?php endif; ?>
+
+    <?php if ($sb_can_view_shared_charges_dashboard): ?>
+        <a href="audit_dashboard.php" class="<?php echo sb_is_page("audit_dashboard.php") ? "active" : ""; ?>" title="Read-only Charges Monitoring analytics">
+            <span class="nav-left"><?php echo sb_icon("reports"); ?><span class="nav-text">Charges Dashboard</span></span>
         </a>
     <?php endif; ?>
 

@@ -1,4 +1,5 @@
 <?php
+/* PATCH V2 389: Shared read-only Charges Dashboard access for ADL, HR, MIS, and Billing. */
 /* PATCH 361: Shared System Support operator access for System Admin + MIS support staff. */
 /* PATCH 357: System Admin dynamic module access + View/Manage permission levels. */
 /* PATCH 355: Restore System Support access for every authenticated ORDESK user. */
@@ -196,6 +197,7 @@ if (!function_exists("ordesk_module_catalog")) {
             "GOLDSMITH_ACCOMPLISHMENTS" => ["label" => "Goldsmith Accomplishments", "route" => "goldsmith_accomplishments.php", "icon" => "jobs"],
             "CREATIVES" => ["label" => "Marketing Materials", "route" => "creatives.php", "icon" => "creative"],
             "AUDIT" => ["label" => "Audit Monitoring", "route" => "audit.php", "icon" => "audit"],
+            "CHARGES_DASHBOARD" => ["label" => "Charges Dashboard", "route" => "audit_dashboard.php", "icon" => "reports", "always_on" => true],
             "CHARGES_MONITORING" => ["label" => "Charges Monitoring", "route" => "charges_monitoring.php", "icon" => "audit"],
             "ADJUSTMENT_REPORT" => ["label" => "Adjustment Report", "route" => "adjustment_report.php", "icon" => "reports"],
             "BILLING" => ["label" => "Billing Ticketing", "route" => "billing_ticketing.php", "icon" => "billing"],
@@ -377,6 +379,18 @@ if (!function_exists("ordesk_legacy_can_access_module")) {
         if ($module === "CREATIVES") {
             return ordesk_is_branch_user() || ordesk_is_staff_department(["CREATIVES / MARKETING", "CREATIVE MARKETING / ONLINE"]);
         }
+        if ($module === "CHARGES_DASHBOARD") {
+            return ordesk_is_audit_team()
+                || ordesk_is_staff_department([
+                    "ADL",
+                    "HR",
+                    "MIS",
+                    "MANAGEMENT INFORMATION SYSTEM",
+                    "MANAGEMENT INFORMATION SYSTEMS",
+                    "BILLING",
+                    "BILLING AND COLLECTION"
+                ]);
+        }
         if ($module === "CHARGES_MONITORING") {
             return ordesk_is_audit_team();
         }
@@ -411,6 +425,24 @@ if (!function_exists("ordesk_module_access_level")) {
         // System Admin and MIS support staff receive support-operator actions.
         if ($module === "SYSTEM_SUPPORT" && $targetUser === $currentUser && ordesk_is_logged_in()) {
             return ordesk_is_system_support_operator() ? "MANAGE" : "VIEW";
+        }
+
+        // PATCH V2 389: Charges Dashboard is a shared analytics surface. Audit/System
+        // Admin keep management controls; ADL, HR, MIS, and Billing receive read-only access.
+        // This rule is evaluated before custom module rows so those departments do not lose
+        // the dashboard when System Admin has enabled Custom Access for the account.
+        if ($module === "CHARGES_DASHBOARD" && $targetUser === $currentUser) {
+            if (ordesk_is_admin() || ordesk_is_audit_team()) return "MANAGE";
+            if (ordesk_is_staff_department([
+                "ADL",
+                "HR",
+                "MIS",
+                "MANAGEMENT INFORMATION SYSTEM",
+                "MANAGEMENT INFORMATION SYSTEMS",
+                "BILLING",
+                "BILLING AND COLLECTION"
+            ])) return "VIEW";
+            return "NONE";
         }
 
         $catalog = ordesk_module_catalog();
