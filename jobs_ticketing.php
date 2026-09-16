@@ -1,4 +1,5 @@
 <?php
+/* PATCH V2 395: Jobs Monitoring compact Status / Approval UI cleanup and actor-label normalization. */
 /* PATCH V2 393: Stock Control Work Queue unified detail UX + route-aware status/completion guards. */
 /* PATCH 373: Remove redundant legacy Jobs View selector; keep BackJob status inside Smart Filters. */
 /* PATCH 372: Smart Search + server-side pagination pilot for Jobs list views. */
@@ -432,12 +433,44 @@ function jobsQuotationPriceDisplay($price) {
     return $amount > 0 ? "₱" . number_format($amount, 2) : "Not provided";
 }
 
+// PATCH V2 395: Compact list views must not expose long raw actor strings/emails.
+// Keep the full audit value in the record/detail page, but show a concise human label in tables.
+function jobsCompactActorLabel($value, $fallback = "Pending approval") {
+    $value = trim((string)$value);
+    if ($value === "" || strtoupper($value) === "PENDING / -" || $value === "-") return $fallback;
+
+    // Common stored forms: "Stock Control 4 (stock4@example.com)" or "Name <email@example.com>".
+    $value = preg_replace('/\s*<[^>]*@[^>]*>\s*$/', '', $value);
+    $value = preg_replace('/\s*\([^()]*@[^()]*\)\s*$/', '', $value);
+    $value = trim((string)$value);
+
+    // If the field is only an email, use the mailbox name instead of showing the full address.
+    if ($value !== "" && filter_var($value, FILTER_VALIDATE_EMAIL)) {
+        $local = strstr($value, '@', true);
+        if ($local !== false && $local !== "") $value = $local;
+    }
+
+    return $value !== "" ? $value : $fallback;
+}
+
+function jobsQuotationApprovalCompactLabel($row) {
+    $status = strtoupper(trim((string)($row["status"] ?? "")));
+    $raw = trim((string)($row["quotation_approved_by"] ?? ""));
+    $actor = jobsCompactActorLabel($raw, "");
+
+    if ($actor !== "") return "By " . $actor;
+    if (in_array($status, ["QTN_SENT_TO_SM", "QTN_DRAFT"], true)) return "Pending approval";
+    if (in_array($status, ["QTN_DECLINED", "QTN_CLIENT_DECLINED", "CANCELLED"], true)) return "No approval";
+    return "Approval recorded";
+}
+
 function jobsBranchDisplayStatus($status, $isQuotation = false) {
     $status = strtoupper(trim((string)$status));
     if ($isQuotation) {
         if ($status === "QTN_DRAFT") return "Draft";
         if ($status === "QTN_SENT_TO_SM") return "Quotation Review";
-        if (in_array($status, ["FOR_GOLDSMITH", "IN_GOLDSMITH_PROCESS", "IN_PROGRESS", "FOR_BILLING", "FOR_VERIFICATION"], true)) return "Legacy Routing";
+        if (in_array($status, ["FOR_GOLDSMITH", "IN_GOLDSMITH_PROCESS", "IN_PROGRESS"], true)) return "Goldsmith Processing";
+        if (in_array($status, ["FOR_BILLING", "FOR_VERIFICATION"], true)) return "Billing Review";
         if (in_array($status, ["QTN_APPROVED", "QTN_CLIENT_APPROVED"], true)) return "Ready to Convert";
         if ($status === "QTN_DECLINED") return "Quotation Declined";
         if ($status === "QTN_CLIENT_DECLINED") return "Client Declined";
@@ -445,8 +478,16 @@ function jobsBranchDisplayStatus($status, $isQuotation = false) {
         if ($status === "CANCELLED") return "Cancelled";
     } else {
         if (in_array($status, ["PENDING", "FOR_GOLDSMITH"], true)) return "Waiting for Goldsmith";
-        if (in_array($status, ["IN_GOLDSMITH_PROCESS", "IN_PROGRESS", "FOR_BILLING", "FOR_VERIFICATION", "WAITING_FINAL_PAYMENT", "RELEASED_TO_BRANCH"], true)) return "In Progress";
-        if (in_array($status, ["FOR_BRANCH_RELEASE", "FOR_BRANCH_RECEIVE"], true)) return "Ready for Release";
+        if (in_array($status, ["SM_RECEIVED", "JOBS_RECEIVED"], true)) return "Goldsmith Queue";
+        if (in_array($status, ["IN_GOLDSMITH_PROCESS", "IN_PROGRESS"], true)) return "Goldsmith Processing";
+        if ($status === "RELEASED_TO_BRANCH") return "Forwarded from Goldsmith";
+        if ($status === "FOR_BILLING") return "For Billing";
+        if ($status === "FOR_VERIFICATION") return "Billing Verification";
+        if ($status === "WAITING_FINAL_PAYMENT") return "Waiting for Final Payment";
+        if ($status === "BILLING_DONE") return "Billing Done";
+        if ($status === "FOR_BRANCH_RELEASE") return "For Client Release";
+        if ($status === "FOR_BRANCH_RECEIVE") return "For Branch Receive";
+        if ($status === "BRANCH_RECEIVED") return "Branch Received";
         if ($status === "COMPLETED") return "Completed";
     }
     if (in_array($status, ["CANCELLED", "REJECTED"], true)) return "Needs Attention";
@@ -455,10 +496,31 @@ function jobsBranchDisplayStatus($status, $isQuotation = false) {
 
 function jobsBranchStatusClass($status, $isQuotation = false) {
     $label = jobsBranchDisplayStatus($status, $isQuotation);
-    if (in_array($label, ["Completed", "Converted to Job", "Ready for Release"], true)) return "green";
-    if (in_array($label, ["Needs Attention", "Closed", "Cancelled"], true)) return "red";
-    if ($label === "Ready to Convert") return "orange";
+    if (in_array($label, ["Completed", "Converted to Job", "For Client Release", "Branch Received"], true)) return "green";
+    if (in_array($label, ["Needs Attention", "Closed", "Cancelled", "Quotation Declined", "Client Declined"], true)) return "red";
+    if (in_array($label, ["Ready to Convert", "Waiting for Final Payment"], true)) return "orange";
     return "blue";
+}
+
+// PATCH V2 394: branch users should see the department/workspace currently responsible for the job,
+// not only the original Goldsmith assignment. This prevents a forwarded job from looking like it is
+// still being worked by Stock Control after it has already moved to Billing or Branch release.
+function jobsBranchCurrentHandler($row, $isQuotation = false) {
+    $status = strtoupper(trim((string)($row["status"] ?? "")));
+    if ($isQuotation) {
+        if (in_array($status, ["QTN_SENT_TO_SM", "QTN_APPROVED"], true)) return "Stock Control";
+        if ($status === "QTN_CLIENT_APPROVED") return "Branch";
+        if (in_array($status, ["QTN_CONVERTED", "QTN_DECLINED", "QTN_CLIENT_DECLINED", "CANCELLED"], true)) return "Closed";
+    }
+
+    if (in_array($status, ["FOR_BILLING", "FOR_VERIFICATION", "WAITING_FINAL_PAYMENT", "BILLING_DONE"], true)) return "Billing";
+    if (in_array($status, ["FOR_BRANCH_RELEASE", "FOR_BRANCH_RECEIVE", "BRANCH_RECEIVED"], true)) return "Branch";
+    if ($status === "COMPLETED") return "Completed";
+    if (in_array($status, ["CANCELLED", "REJECTED"], true)) return "Needs Attention";
+
+    $goldsmith = jobsGoldsmithProcessorLabel(($row["process_goldsmith"] ?? "") ?: ($row["goldsmith"] ?? ""));
+    if ($goldsmith !== "") return $goldsmith;
+    return "Goldsmith";
 }
 
 function jobsStatusClass($status) {
@@ -4652,7 +4714,7 @@ function renderJobsTable($rows, $is_branch, $is_backjob_view, $is_quotation_view
                     <th><?php echo $is_quotation_view ? "Quotation No." : "Job No."; ?></th>
                     <th>Customer</th>
                     <th>Type</th>
-                    <th>Goldsmith</th>
+                    <th>Current With</th>
                     <th>Status</th>
                     <th>Due Date</th>
                     <th>Action</th>
@@ -4670,12 +4732,13 @@ function renderJobsTable($rows, $is_branch, $is_backjob_view, $is_quotation_view
                                 && (floatval($row["balance"] ?? 0) <= 0 || !jobsPaymentNeedsFollowup($row["payment_status"] ?? ""));
                             $typeLabel = $is_quotation_view ? "Quotation" : ($is_backjob_view ? "BackJob" : "Job");
                             $goldsmithLabel = jobsGoldsmithProcessorLabel($row["process_goldsmith"] ?: $row["goldsmith"] ?: "");
+                            $currentHandler = jobsBranchCurrentHandler($row, $is_quotation_view);
                         ?>
                         <tr>
                             <td data-label="Ticket"><div class="job-id-main"><?php echo h($row["job_no"]); ?></div><div class="job-id-meta">LWF: <?php echo h($row["rr_no"] ?: "-"); ?></div><?php if (!$is_quotation_view && !empty($row["source_quotation_no"] ?? "")): ?><div class="job-id-meta qtn-link-note">From QTN: <?php echo h($row["source_quotation_no"]); ?></div><?php endif; ?></td>
                             <td data-label="Customer"><div class="cell-strong"><?php echo h($row["customer_name"] ?: "-"); ?></div><?php if (!empty($row["contact_no"])): ?><div class="cell-sub"><?php echo h($row["contact_no"]); ?></div><?php endif; ?></td>
                             <td data-label="Type"><span class="pill gray"><?php echo h($typeLabel); ?></span></td>
-                            <td data-label="Goldsmith"><div class="cell-strong"><?php echo h($goldsmithLabel ?: "-"); ?></div></td>
+                            <td data-label="Current With"><div class="cell-strong"><?php echo h($currentHandler ?: "-"); ?></div><?php if (!$is_quotation_view && $currentHandler !== $goldsmithLabel && $goldsmithLabel !== ""): ?><div class="cell-sub">Goldsmith: <?php echo h($goldsmithLabel); ?></div><?php endif; ?></td>
                             <td data-label="Status"><?php if ($rowFullPaymentNeedsFix): ?><span class="pill red">Payment Needs Fix</span><?php else: ?><span class="pill <?php echo h(jobsBranchStatusClass($rowStatus, $is_quotation_view)); ?>"><?php echo h(jobsBranchDisplayStatus($rowStatus, $is_quotation_view)); ?></span><?php endif; ?></td>
                             <td data-label="Due Date"><div class="date-cell"><?php echo h($row["due_date"] ?: "-"); ?></div></td>
                             <td data-label="Action" class="action-cell">
@@ -4761,7 +4824,7 @@ function renderJobsTable($rows, $is_branch, $is_backjob_view, $is_quotation_view
                             <td data-label="Customer" class="mjob-customer"><div class="cell-strong"><?php echo h(($row["customer_name"] ?? "") ?: "-"); ?></div><?php if (!empty($row["contact_no"])): ?><div class="cell-sub"><?php echo h($row["contact_no"]); ?></div><?php endif; ?></td>
                             <td data-label="Item" class="mjob-item"><div class="cell-strong"><?php echo h(($row["item_category"] ?? "") ?: "-"); ?></div><div class="cell-sub">Qty: <?php echo h(($row["item_quantity"] ?? "") ?: "-"); ?></div></td>
                             <td data-label="Services" class="mjob-service"><div class="services-stack manager-service-stack"><?php if (!empty($serviceParts)): ?><?php foreach ($serviceParts as $servicePart): ?><span class="service-tag"><?php echo h($servicePart); ?></span><?php endforeach; ?><?php else: ?><span class="service-tag muted-tag">-</span><?php endif; ?></div></td>
-                            <td data-label="<?php echo $is_quotation_view ? "Approval" : "Payment"; ?>" class="mjob-payment"><?php if ($is_quotation_view): ?><div class="cell-strong"><?php echo h(($row["quotation_approved_by"] ?? "") ?: "Pending / -"); ?></div><?php else: ?><span class="pill <?php echo h(jobsPaymentStatusClass($row["billing_status"] ?: $row["payment_status"] ?: "")); ?>"><?php echo h(jobsPaymentStatusLabel($row["billing_status"] ?: $row["payment_status"] ?: "")); ?></span><?php endif; ?></td>
+                            <td data-label="<?php echo $is_quotation_view ? "Approval" : "Payment"; ?>" class="mjob-payment"><?php if ($is_quotation_view): ?><div class="cell-strong" title="<?php echo h(($row["quotation_approved_by"] ?? "") ?: "Pending approval"); ?>"><?php echo h(jobsQuotationApprovalCompactLabel($row)); ?></div><?php else: ?><span class="pill <?php echo h(jobsPaymentStatusClass($row["billing_status"] ?: $row["payment_status"] ?: "")); ?>"><?php echo h(jobsPaymentStatusLabel($row["billing_status"] ?: $row["payment_status"] ?: "")); ?></span><?php endif; ?></td>
                             <td data-label="Due" class="mjob-due"><div class="date-cell"><?php echo h(($row["due_date"] ?? "") ?: "-"); ?></div></td>
                             <td data-label="Action" class="mjob-action action-cell"><a class="btn btn-light" href="<?php echo h(jobsSmartRecordUrl($_GET["mode"] ?? "dashboard", $is_backjob_view, intval($row["id"]), $is_quotation_view)); ?>">View</a></td>
                         </tr>
@@ -4824,7 +4887,8 @@ function renderJobsTable($rows, $is_branch, $is_backjob_view, $is_quotation_view
                             $statusClass = jobsStatusClass($row["status"] ?? "");
                             $paymentLabel = jobsPaymentStatusLabel(($row["billing_status"] ?? "") ?: ($row["payment_status"] ?? ""));
                             $paymentClass = jobsPaymentStatusClass(($row["billing_status"] ?? "") ?: ($row["payment_status"] ?? ""));
-                            $approvalLabel = trim((string)(($row["quotation_approved_by"] ?? "") ?: "Pending / -"));
+                            $approvalRaw = trim((string)(($row["quotation_approved_by"] ?? "") ?: ""));
+                            $approvalLabel = $is_quotation_view ? jobsQuotationApprovalCompactLabel($row) : "";
                         ?>
                         <tr>
                             <td class="col-job-group" data-label="<?php echo $is_quotation_view ? "Quotation / Ref" : "Job / Ref"; ?>" title="<?php echo h($jobHoverText); ?>">
@@ -4847,7 +4911,7 @@ function renderJobsTable($rows, $is_branch, $is_backjob_view, $is_quotation_view
                                 </div>
                             </td>
                             <td class="col-status-group" data-label="<?php echo $is_quotation_view ? "Status / Approval" : "Status"; ?>">
-                                <div class="jobs-compact-statuses" title="<?php echo h($is_quotation_view ? ($statusLabel . " • " . $approvalLabel) : ($statusLabel . " • " . $paymentLabel)); ?>">
+                                <div class="jobs-compact-statuses" title="<?php echo h($is_quotation_view ? ($statusLabel . ($approvalRaw !== "" ? " • " . $approvalRaw : "")) : ($statusLabel . " • " . $paymentLabel)); ?>">
                                     <span class="pill <?php echo h($statusClass); ?> status-pill-wrap"><?php echo h($statusLabel); ?></span>
                                     <?php if ($is_quotation_view): ?>
                                         <span class="jobs-compact-approval"><?php echo h($approvalLabel); ?></span>
@@ -7728,11 +7792,11 @@ body.qtn-cancel-open{overflow:hidden}
     overflow:hidden!important;
     white-space:normal!important;
 }
-.jobs-adaptive-compact-table .col-job-group{width:21%!important}
-.jobs-adaptive-compact-table .col-customer-group{width:18%!important}
+.jobs-adaptive-compact-table .col-job-group{width:20%!important}
+.jobs-adaptive-compact-table .col-customer-group{width:17%!important}
 .jobs-adaptive-compact-table .col-item-group{width:10%!important}
-.jobs-adaptive-compact-table .col-services-group{width:18%!important}
-.jobs-adaptive-compact-table .col-status-group{width:18%!important}
+.jobs-adaptive-compact-table .col-services-group{width:17%!important}
+.jobs-adaptive-compact-table .col-status-group{width:21%!important}
 .jobs-adaptive-compact-table .col-dates-group{width:10%!important}
 .jobs-adaptive-compact-table .col-action-group{width:5%!important}
 .jobs-compact-primary,
@@ -7767,28 +7831,35 @@ body.qtn-cancel-open{overflow:hidden}
 }
 .jobs-compact-statuses{
     display:flex;
-    align-items:center;
-    gap:5px;
+    flex-direction:column;
+    align-items:flex-start;
+    justify-content:center;
+    gap:3px;
     min-width:0;
-    overflow:hidden;
-    white-space:nowrap;
+    overflow:visible;
 }
 .jobs-adaptive-compact-table .jobs-compact-statuses .pill{
-    flex:0 1 auto;
+    flex:0 0 auto;
     max-width:100%;
     min-width:0!important;
-    padding:5px 7px!important;
+    padding:5px 8px!important;
     font-size:10px!important;
     line-height:1.15!important;
     white-space:nowrap!important;
-    overflow:hidden;
-    text-overflow:ellipsis;
+    overflow:visible!important;
+    text-overflow:clip!important;
 }
 .jobs-compact-approval{
-    flex:1 1 auto;
-    color:#667085;
-    font-size:10px;
+    display:block;
+    width:100%;
+    min-width:0;
+    color:#718096;
+    font-size:9.5px;
+    line-height:1.15;
     font-weight:700;
+    white-space:nowrap!important;
+    overflow:hidden;
+    text-overflow:ellipsis;
 }
 .jobs-compact-services{
     display:flex!important;
@@ -7828,6 +7899,14 @@ body.qtn-cancel-open{overflow:hidden}
 .jobs-adaptive-compact-table tbody tr{height:52px}
 .jobs-adaptive-compact-table tbody tr:hover{background:#f8fbff}
 
+/* PATCH V2 395 — universal compact status-cell rule:
+   list pages show one clear workflow badge plus concise secondary context.
+   Full actor/email/audit details belong on the dedicated View page. */
+.jobs-adaptive-compact-table td.col-status-group{overflow:visible!important}
+.jobs-adaptive-compact-table td.col-status-group .status-pill-wrap{max-width:none!important;width:max-content!important}
+.jobs-adaptive-compact-table td.col-status-group .jobs-compact-approval{max-width:100%}
+.jobs-adaptive-compact-table td.col-status-group:hover .jobs-compact-approval{color:#52627f}
+
 /* Below desktop width, reuse the ORDESK stacked-record behavior rather than introducing a horizontal scrollbar. */
 @media(max-width:1080px){
     .jobs-adaptive-compact-table tbody tr{height:auto}
@@ -7836,7 +7915,7 @@ body.qtn-cancel-open{overflow:hidden}
     .jobs-adaptive-compact-table .jobs-compact-date-primary,
     .jobs-adaptive-compact-table .jobs-compact-secondary,
     .jobs-adaptive-compact-table .jobs-compact-approval{white-space:normal!important;overflow:visible;text-overflow:clip}
-    .jobs-adaptive-compact-table .jobs-compact-statuses{flex-wrap:wrap;overflow:visible;white-space:normal}
+    .jobs-adaptive-compact-table .jobs-compact-statuses{align-items:flex-start;overflow:visible}
     .jobs-adaptive-compact-table .jobs-compact-services{flex-wrap:wrap!important;overflow:visible!important}
     .jobs-adaptive-compact-table .jobs-compact-services .service-tag{max-width:100%!important}
     .jobs-adaptive-compact-table .action-cell{text-align:left}
