@@ -1,4 +1,5 @@
 <?php
+/* PATCH V2 398: Billing Jobs dedicated list/detail UX; restore Billing Ticketing module from mistaken V396/V397 target. */
 /* PATCH V2 395: Jobs Monitoring compact Status / Approval UI cleanup and actor-label normalization. */
 /* PATCH V2 393: Stock Control Work Queue unified detail UX + route-aware status/completion guards. */
 /* PATCH 373: Remove redundant legacy Jobs View selector; keep BackJob status inside Smart Filters. */
@@ -4351,26 +4352,31 @@ if ($is_billing && !$is_admin && !$is_sm && !$is_quotation_view && $mode === "bi
     }));
 }
 
-// PATCH 249: Billing action pages open a real task immediately. A notification deep-link keeps its selected job; otherwise the first pending item is selected automatically.
-if ($is_billing && !$is_admin && !$is_sm && $mode === "billing" && !$selectedJob && count($jobRows) > 0) {
-    $selected_id = intval($jobRows[0]["id"] ?? 0);
-    $selectedJob = $selected_id > 0 ? getJobTicket($conn, $selected_id) : null;
-}
+// PATCH V2 398: Billing users no longer auto-open the first pending Job.
+// The queue stays a clean full-width list until the user explicitly clicks Review/View.
+$jobsBillingDedicatedDetail = $is_billing
+    && !$is_admin
+    && !$is_sm
+    && !$is_quotation_view
+    && $mode === "billing"
+    && $selectedJob !== null
+    && intval($_GET["job_id"] ?? 0) > 0;
 
-// Dedicated details are intentionally limited to the normal list views using the
-// Smart Search/Pagination pattern. Billing's focused action queue keeps its existing
-// task workspace because that screen is an action center, not a normal list/detail page.
 $jobsStockWorkQueueDetail = $jobs_stock_workspace_user
     && $jobs_stock_workspace === "work_queue"
     && $selectedJob !== null
     && intval($_GET["job_id"] ?? 0) > 0
     && intval($_GET["queue_detail"] ?? 0) === 1;
 $jobsDedicatedDetail = !$jobsStockWorkQueueDetail
-    && $jobsSmartEnabled
     && $selectedJob !== null
-    && intval($_GET["job_id"] ?? 0) > 0;
-$jobsDedicatedBackUrl = $jobsDedicatedDetail ? jobsDedicatedDetailBackUrl() : "";
-$jobsDedicatedBackLabel = $jobsDedicatedDetail ? jobsDedicatedDetailBackLabel($mode, $is_backjob_view, $is_quotation_view) : "";
+    && intval($_GET["job_id"] ?? 0) > 0
+    && ($jobsSmartEnabled || $jobsBillingDedicatedDetail);
+$jobsDedicatedBackUrl = $jobsDedicatedDetail
+    ? ($jobsBillingDedicatedDetail ? jobsModeUrl("billing", $is_backjob_view) : jobsDedicatedDetailBackUrl())
+    : "";
+$jobsDedicatedBackLabel = $jobsDedicatedDetail
+    ? ($jobsBillingDedicatedDetail ? "Back to Jobs Billing" : jobsDedicatedDetailBackLabel($mode, $is_backjob_view, $is_quotation_view))
+    : "";
 
 $paymentUpdateRows = ($mode === "payment_updates" && !$is_quotation_view) ? jobsPaymentUpdatesQueue($conn, $is_backjob_view) : [];
 
@@ -4652,6 +4658,42 @@ function jobsBillingPaymentSubtext($row) {
     return $balance > 0 ? "₱" . number_format($balance, 2) . " balance" : "No balance due";
 }
 
+// PATCH V2 399: Billing Needs Action queue amount helper.
+// V398 introduced the dedicated full-width Billing action queue, but the queue
+// renderer called jobsBillingQueueAmountLabel() before the helper existed.
+// On production this caused PHP to stop rendering after the first row, which
+// made a 16-record Needs Action queue look like it only contained one record.
+function jobsBillingQueueAmountLabel($row) {
+    if (!is_array($row)) return "-";
+
+    $paymentStatus = jobsNormalizePaymentStatus($row["payment_status"] ?? "");
+    $hasSecondPayment = intval($row["has_pending_payment_update"] ?? 0) > 0;
+    $price = max(0, floatval($row["price"] ?? 0));
+    $balance = max(0, floatval($row["balance"] ?? 0));
+
+    if ($hasSecondPayment) {
+        return $balance > 0
+            ? "₱" . number_format($balance, 2) . " balance"
+            : "Payment update pending";
+    }
+
+    if ($paymentStatus === "NO CHARGE / WARRANTY") {
+        return "No payment required";
+    }
+
+    if ($paymentStatus === "FULLY PAID") {
+        return $price > 0
+            ? "₱" . number_format($price, 2) . " total"
+            : "Paid in full";
+    }
+
+    if ($balance > 0) {
+        return "₱" . number_format($balance, 2) . " balance";
+    }
+
+    return jobsBillingPaymentSubtext($row);
+}
+
 function jobsBillingUpdatedParts($value) {
     if (!$value) return ["-", ""];
     $ts = strtotime((string)$value);
@@ -4661,46 +4703,59 @@ function jobsBillingUpdatedParts($value) {
 
 function renderBillingActionQueue($rows, $selectedId, $is_backjob_view = false, $is_quotation_view = false) {
     ?>
-    <section class="billing-queue-panel panel" aria-label="Billing needs action queue">
-        <div class="billing-queue-head">
+    <section class="billing-jobs-list panel" aria-label="Billing jobs needs action">
+        <div class="billing-jobs-list-head">
             <div>
                 <h2>Needs Action <span class="billing-queue-count"><?php echo count($rows); ?></span></h2>
-                <p>Open a task once. The action and proof stay beside the queue.</p>
+                <p>Review one billing task at a time. Open a record to view proof and complete the Billing action on a dedicated page.</p>
             </div>
-            <div class="billing-queue-tools">
-                <input type="search" class="billing-queue-search" placeholder="Search Job, branch, customer..." data-billing-queue-search autocomplete="off">
-            </div>
+            <input type="search" class="billing-queue-search" placeholder="Search job, branch, customer..." data-billing-queue-search autocomplete="off">
         </div>
-        <div class="billing-queue-list" data-billing-queue-list>
-            <?php foreach ($rows as $row): ?>
-                <?php
-                    $rowId = intval($row["id"] ?? 0);
-                    $taskLabel = jobsBillingTaskLabel($row);
-                    $taskTone = jobsBillingTaskTone($row);
-                    $serviceParts = jobsServiceSummaryParts($row["items_description"] ?? "");
-                    $serviceLabel = $serviceParts[0] ?? trim((string)($row["code_services"] ?? ""));
-                    if ($serviceLabel === "") $serviceLabel = "Job service";
-                    $searchText = strtolower(trim(($row["job_no"] ?? "") . " " . ($row["request_branch"] ?? "") . " " . ($row["customer_name"] ?? "") . " " . $taskLabel . " " . $serviceLabel));
-                    $rowUrl = jobsModeUrl("billing", $is_backjob_view, "job_id=" . $rowId . "&focus=billing_action", $is_quotation_view) . "#smart-action-panel";
-                ?>
-                <a class="billing-queue-item <?php echo $rowId === intval($selectedId) ? "active" : ""; ?>" href="<?php echo h($rowUrl); ?>" data-billing-queue-item data-search="<?php echo h($searchText); ?>">
-                    <div class="billing-queue-main">
-                        <strong><?php echo h($row["job_no"] ?: "JOB"); ?></strong>
-                        <span><?php echo h(jobsBranchLabel(($row["request_branch"] ?? "") ?: "-")); ?> <b>•</b> <?php echo h(($row["customer_name"] ?? "") ?: "No customer name"); ?></span>
-                        <small><?php echo h($taskLabel); ?> <b>•</b> <?php echo h($serviceLabel); ?></small>
-                    </div>
-                    <div class="billing-queue-side">
-                        <span class="pill <?php echo h($taskTone); ?>"><?php echo h($taskLabel); ?></span>
-                        <small><?php echo h(jobsPaymentStatusLabel($row["payment_status"] ?? "")); ?></small>
-                        <span class="billing-queue-arrow" aria-hidden="true">›</span>
-                    </div>
-                </a>
-            <?php endforeach; ?>
-            <?php if (count($rows) === 0): ?>
-                <div class="billing-queue-empty">No Billing action is waiting right now.</div>
-            <?php endif; ?>
+        <div class="table-wrap billing-jobs-table-wrap" data-billing-queue-list>
+            <table class="billing-jobs-table">
+                <thead><tr>
+                    <th>Job / Ref</th>
+                    <th>Customer / Branch</th>
+                    <th>Item / Service</th>
+                    <th>Action Needed</th>
+                    <th>Payment</th>
+                    <th>Due / Updated</th>
+                    <th>Action</th>
+                </tr></thead>
+                <tbody>
+                <?php foreach ($rows as $row): ?>
+                    <?php
+                        $rowId = intval($row["id"] ?? 0);
+                        $taskLabel = jobsBillingTaskLabel($row);
+                        $taskTone = jobsBillingTaskTone($row);
+                        $serviceParts = jobsServiceSummaryParts($row["items_description"] ?? "");
+                        $serviceLabel = $serviceParts[0] ?? trim((string)($row["code_services"] ?? ""));
+                        if ($serviceLabel === "") $serviceLabel = "Job service";
+                        $itemLabel = trim((string)($row["item_category"] ?? ""));
+                        if ($itemLabel === "") $itemLabel = trim((string)($row["category"] ?? ""));
+                        if ($itemLabel === "") $itemLabel = "Job";
+                        $searchText = strtolower(trim(($row["job_no"] ?? "") . " " . ($row["request_branch"] ?? "") . " " . ($row["customer_name"] ?? "") . " " . $taskLabel . " " . $serviceLabel));
+                        $rowUrl = jobsModeUrl("billing", $is_backjob_view, "job_id=" . $rowId . "&billing_detail=1", $is_quotation_view);
+                        [$updatedDate,$updatedTime] = jobsBillingUpdatedParts($row["updated_at"] ?? ($row["created_at"] ?? ""));
+                        $due = !empty($row["due_date"]) ? date("M d", strtotime($row["due_date"])) : "-";
+                    ?>
+                    <tr data-billing-queue-item data-search="<?php echo h($searchText); ?>">
+                        <td><strong class="billing-row-primary"><?php echo h($row["job_no"] ?: "JOB"); ?></strong><small>LWF #: <?php echo h(($row["lwf_no"] ?? "") ?: "-"); ?></small></td>
+                        <td><strong><?php echo h(($row["customer_name"] ?? "") ?: "No customer name"); ?></strong><small><?php echo h(jobsBranchLabel(($row["request_branch"] ?? "") ?: "-")); ?></small></td>
+                        <td><strong class="billing-row-one-line" title="<?php echo h($itemLabel); ?>"><?php echo h($itemLabel); ?></strong><small class="billing-row-one-line" title="<?php echo h($serviceLabel); ?>"><?php echo h($serviceLabel); ?></small></td>
+                        <td><span class="pill <?php echo h($taskTone); ?> billing-task-pill"><?php echo h($taskLabel); ?></span></td>
+                        <td><strong><?php echo h(jobsPaymentStatusLabel($row["payment_status"] ?? "")); ?></strong><small><?php echo h(jobsBillingQueueAmountLabel($row)); ?></small></td>
+                        <td><strong><?php echo h($due); ?></strong><small>Updated <?php echo h($updatedDate); ?><?php echo $updatedTime !== "" ? " • " . h($updatedTime) : ""; ?></small></td>
+                        <td><a class="btn btn-light billing-review-btn" href="<?php echo h($rowUrl); ?>">Review</a></td>
+                    </tr>
+                <?php endforeach; ?>
+                <?php if (count($rows) === 0): ?>
+                    <tr><td colspan="7"><div class="billing-queue-empty">No Billing action is waiting right now.</div></td></tr>
+                <?php endif; ?>
+                </tbody>
+            </table>
+            <div class="billing-queue-no-match" data-billing-queue-no-match hidden>No matching pending task.</div>
         </div>
-        <div class="billing-queue-no-match" data-billing-queue-no-match hidden>No matching pending task.</div>
     </section>
     <?php
 }
@@ -7986,6 +8041,27 @@ body.qtn-cancel-open{overflow:hidden}
 .jobs-v393-detail-empty{padding:16px;background:#fff;border:1px solid #dce7f7;border-radius:12px}
 .jobs-v393-detail-empty a{color:#1f5fbd;font-weight:800;text-decoration:none;font-size:11px}
 .jobs-v393-detail-empty p{margin:8px 0 0;color:#667085;font-size:11px}
+
+/* PATCH V2 398: Billing Jobs dedicated list/detail UX. No split queue + detail screen. */
+.billing-jobs-list{padding:0;overflow:hidden}
+.billing-jobs-list-head{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;padding:18px;border-bottom:1px solid #e7edf6}
+.billing-jobs-list-head h2{margin:0;color:#173f8a;font-size:20px;display:flex;align-items:center;gap:8px}
+.billing-jobs-list-head p{margin:5px 0 0;color:#667085;font-size:11px;font-weight:700}
+.billing-jobs-list-head .billing-queue-search{width:min(360px,100%);margin:0}
+.billing-jobs-table-wrap{overflow:hidden}
+.billing-jobs-table{width:100%;border-collapse:collapse;table-layout:fixed}
+.billing-jobs-table th{background:#eef4ff;color:#21498d;font-size:9.5px;text-transform:uppercase;letter-spacing:.02em;text-align:left;padding:10px 11px;white-space:nowrap}
+.billing-jobs-table td{padding:11px;border-bottom:1px solid #edf2f8;vertical-align:middle;font-size:11px;color:#22314d;min-width:0}
+.billing-jobs-table tbody tr:hover{background:#fbfdff}
+.billing-jobs-table th:nth-child(1){width:17%}.billing-jobs-table th:nth-child(2){width:17%}.billing-jobs-table th:nth-child(3){width:17%}.billing-jobs-table th:nth-child(4){width:13%}.billing-jobs-table th:nth-child(5){width:13%}.billing-jobs-table th:nth-child(6){width:15%}.billing-jobs-table th:nth-child(7){width:8%}
+.billing-jobs-table td strong{display:block;color:#173f8a;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.billing-jobs-table td small{display:block;margin-top:3px;color:#7b879f;font-size:9.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.billing-row-one-line{white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
+.billing-task-pill{display:inline-flex;max-width:100%;white-space:nowrap}
+.billing-review-btn{padding:7px 12px!important;font-size:10.5px!important;white-space:nowrap}
+.jobs-dedicated-detail .job-details-panel,.jobs-dedicated-detail>.panel{max-width:none}
+@media(max-width:1100px){.billing-jobs-list-head{align-items:stretch;flex-direction:column}.billing-jobs-list-head .billing-queue-search{width:100%}.billing-jobs-table-wrap{overflow-x:auto}.billing-jobs-table{min-width:900px}}
+
 @media(max-width:980px){
   .jobs-v393-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .jobs-v393-summary-item:nth-child(4n){border-right:1px solid #e7edf6}
@@ -8150,16 +8226,7 @@ body.qtn-cancel-open{overflow:hidden}
     <?php elseif ($mode === "payment_updates"): ?>
         <?php renderPaymentUpdatesTable($paymentUpdateRows, $is_backjob_view); ?>
     <?php elseif ($is_billing && !$is_admin && !$is_sm && !$is_quotation_view && $mode === "billing"): ?>
-        <div class="billing-action-center">
-            <?php renderBillingActionQueue($jobRows, $selected_id, $is_backjob_view, $is_quotation_view); ?>
-            <div class="billing-detail-shell">
-                <?php if ($selectedJob): ?>
-                    <?php renderJobDetails($conn, $selectedJob, $is_sm, $is_admin, $is_billing, $is_audit, $is_branch, $branch, $JOB_STATUSES, $PROCESS_GOLDSMITH_OPTIONS, $PAYMENT_STATUS_OPTIONS); ?>
-                <?php else: ?>
-                    <div class="panel billing-empty-detail"><h2>All clear</h2><p>No Jobs Billing action is waiting right now.</p></div>
-                <?php endif; ?>
-            </div>
-        </div>
+        <?php renderBillingActionQueue($jobRows, 0, $is_backjob_view, $is_quotation_view); ?>
     <?php else: ?>
         <div class="panel">
             <div class="panel-head">
