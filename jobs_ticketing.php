@@ -1,4 +1,5 @@
 <?php
+/* PATCH V2 393: Stock Control Work Queue unified detail UX + route-aware status/completion guards. */
 /* PATCH 373: Remove redundant legacy Jobs View selector; keep BackJob status inside Smart Filters. */
 /* PATCH 372: Smart Search + server-side pagination pilot for Jobs list views. */
 /* PATCH 308: Code of Services moved from Quotation creation to approved Quotation → Job conversion. */
@@ -78,6 +79,61 @@ $can_access = $is_admin || $is_sm || $is_branch || $is_billing || $is_manager_ov
 if (!$can_access) {
     header("Location: dashboard.php");
     exit;
+}
+
+/* PATCH V2 390: Stock Control Jobs Ticketing uses four grouped workspaces.
+ * This is a navigation/presentation layer only. Existing Jobs, Quotation,
+ * BackJob, Goldsmith, Billing, release, notification and permission logic remains intact.
+ */
+$jobs_stock_workspace_user = function_exists("ordesk_is_stock_team") ? ordesk_is_stock_team() : ($role === "STOCK_CONTROL");
+$jobs_stock_workspace = "";
+$jobs_stock_monitor_view = strtolower(trim((string)($_GET["view"] ?? "")));
+$jobs_stock_queue_view = strtolower(trim((string)($_GET["queue"] ?? "my")));
+if ($jobs_stock_workspace_user && $_SERVER["REQUEST_METHOD"] === "GET") {
+    $requestedWorkspace = strtolower(trim((string)($_GET["workspace"] ?? "")));
+    $rawMode = strtolower(trim((string)($_GET["mode"] ?? "")));
+    $rawType = strtoupper(trim((string)($_GET["ticket_type"] ?? $_GET["type"] ?? "JOB")));
+
+    if (!in_array($requestedWorkspace, ["overview", "work_queue", "monitoring", "create_submit"], true)) {
+        if ($rawMode === "") $requestedWorkspace = "overview";
+        elseif ($rawMode === "submit") $requestedWorkspace = "create_submit";
+        else $requestedWorkspace = "monitoring";
+    }
+    $jobs_stock_workspace = $requestedWorkspace;
+
+    if ($jobs_stock_workspace === "monitoring") {
+        if (!in_array($jobs_stock_monitor_view, ["all", "quotations", "backjobs", "completed", "cancelled"], true)) {
+            if (in_array($rawType, ["QUOTATION", "QUOTATIONS", "QUOTE", "QTN"], true)) $jobs_stock_monitor_view = "quotations";
+            elseif (in_array($rawType, ["BACKJOB", "BACKJOBS", "BACK_JOB"], true)) $jobs_stock_monitor_view = "backjobs";
+            elseif ($rawMode === "completed") $jobs_stock_monitor_view = "completed";
+            elseif ($rawMode === "cancelled") $jobs_stock_monitor_view = "cancelled";
+            else $jobs_stock_monitor_view = "all";
+        }
+        if ($jobs_stock_monitor_view === "quotations") {
+            $_GET["ticket_type"] = "quotation";
+            if ($rawMode === "" || !in_array($rawMode, ["dashboard", "pending", "in_progress", "completed", "for_receive"], true)) $_GET["mode"] = "dashboard";
+        } elseif ($jobs_stock_monitor_view === "backjobs") {
+            $_GET["ticket_type"] = "backjob";
+            if ($rawMode === "" || !in_array($rawMode, ["dashboard", "pending", "in_progress", "completed", "cancelled", "for_branch_receive"], true)) $_GET["mode"] = "dashboard";
+        } elseif ($jobs_stock_monitor_view === "completed") {
+            $_GET["ticket_type"] = "job";
+            $_GET["mode"] = "completed";
+            if (!isset($_GET["status_filter"]) || trim((string)$_GET["status_filter"]) === "") $_GET["status_filter"] = "COMPLETED";
+        } elseif ($jobs_stock_monitor_view === "cancelled") {
+            $_GET["ticket_type"] = "job";
+            $_GET["mode"] = "cancelled";
+        } else {
+            $_GET["ticket_type"] = "job";
+            if ($rawMode === "" || in_array($rawMode, ["pending", "in_progress", "for_branch_receive"], true)) $_GET["mode"] = "dashboard";
+        }
+    } elseif ($jobs_stock_workspace === "overview" || $jobs_stock_workspace === "work_queue") {
+        if ($rawMode === "") $_GET["mode"] = "dashboard";
+        if (!isset($_GET["ticket_type"])) $_GET["ticket_type"] = "job";
+        if (!in_array($jobs_stock_queue_view, ["my", "all", "forwarded"], true)) $jobs_stock_queue_view = "my";
+    } elseif ($jobs_stock_workspace === "create_submit") {
+        if (!isset($_GET["ticket_type"])) $_GET["ticket_type"] = "job";
+        if ($rawMode === "") $_GET["mode"] = "dashboard";
+    }
 }
 
 require_csrf_for_post();
@@ -374,47 +430,6 @@ function jobsQuotationCancelReasonLabel($reason) {
 function jobsQuotationPriceDisplay($price) {
     $amount = max(0, floatval($price));
     return $amount > 0 ? "₱" . number_format($amount, 2) : "Not provided";
-}
-
-
-/* PATCH V2 389: Compact list-only labels.
-   Keep workflow/database statuses unchanged; shorten only the monitoring-table copy
-   so Stock Control and other Jobs users can scan the table without clipped badges. */
-function jobsCompactListStatusLabel($status) {
-    $status = strtoupper(trim((string)$status));
-    $labels = [
-        "PENDING" => "Pending",
-        "FOR_GOLDSMITH" => "For Goldsmith",
-        "IN_GOLDSMITH_PROCESS" => "Goldsmith Process",
-        "IN_PROGRESS" => "In Progress",
-        "FOR_BILLING" => "For Billing",
-        "FOR_VERIFICATION" => "Verification",
-        "WAITING_FINAL_PAYMENT" => "Final Payment",
-        "FOR_BRANCH_RELEASE" => "Branch Release",
-        "FOR_BRANCH_RECEIVE" => "Branch Receive",
-        "RELEASED_TO_BRANCH" => "Released",
-        "BRANCH_RECEIVED" => "Branch Received",
-        "COMPLETED" => "Completed",
-        "CANCELLED" => "Cancelled",
-        "REJECTED" => "Rejected",
-    ];
-    return $labels[$status] ?? jobsDisplayStatus($status);
-}
-
-function jobsCompactPaymentStatusLabel($status) {
-    $status = jobsNormalizePaymentStatus($status);
-    $labels = [
-        "FULLY PAID" => "Fully Paid",
-        "NO CHARGE / WARRANTY" => "No Charge",
-        "PARTIAL PAYMENT" => "Partial Payment",
-        "FOR COLLECTION" => "For Collection",
-        "FOR VERIFICATION" => "Verification",
-        "PAYMENT NEEDS FIX" => "Needs Fix",
-        "PENDING PAYMENT" => "Pending Payment",
-        "UNPAID" => "Unpaid",
-        "CANCELLED" => "Cancelled",
-    ];
-    return $labels[$status] ?? jobsPaymentStatusLabel($status);
 }
 
 function jobsBranchDisplayStatus($status, $isQuotation = false) {
@@ -3712,7 +3727,7 @@ if ($is_manager_oversight) {
 } else {
     // PATCH 172: SM / Stock Management can create Jobs, Quotations, and BackJobs.
     // Visibility/monitoring flow stays the same; only submit access is added here.
-    $allowed = ["submit", "dashboard", "pending", "in_progress", "for_branch_receive", "billing_flow", "payment_updates", "completed", "reports", "history"];
+    $allowed = ["submit", "dashboard", "pending", "in_progress", "for_branch_receive", "billing_flow", "payment_updates", "completed", "cancelled", "reports", "history"];
 }
 if (!in_array($mode, $allowed, true)) $mode = $allowed[0];
 
@@ -3909,6 +3924,11 @@ function jobsSmartListState($is_branch, $branch, $JOB_STATUSES, $BRANCHES, $is_q
     $monthFilter = trim((string)($_GET["month_filter"] ?? ""));
     if ($monthFilter !== "" && !preg_match('/^\\d{4}-\\d{2}$/', $monthFilter)) $monthFilter = "";
 
+    $dateFrom = trim((string)($_GET["date_from"] ?? ""));
+    if ($dateFrom !== "" && !preg_match('/^\\d{4}-\\d{2}-\\d{2}$/', $dateFrom)) $dateFrom = "";
+    $dateTo = trim((string)($_GET["date_to"] ?? ""));
+    if ($dateTo !== "" && !preg_match('/^\\d{4}-\\d{2}-\\d{2}$/', $dateTo)) $dateTo = "";
+
     $perPage = intval($_GET["per_page"] ?? 15);
     if (!in_array($perPage, [15, 25, 50], true)) $perPage = 15;
 
@@ -3920,6 +3940,8 @@ function jobsSmartListState($is_branch, $branch, $JOB_STATUSES, $BRANCHES, $is_q
         "status" => $statusFilter,
         "date" => $dateFilter,
         "month" => $monthFilter,
+        "date_from" => $dateFrom,
+        "date_to" => $dateTo,
         "per_page" => $perPage,
         "page" => $page,
     ];
@@ -4012,6 +4034,16 @@ function jobsSmartApplyFilters($spec, $state, $is_branch) {
         $types .= "s";
         $params[] = $state["month"];
     }
+    if (($state["date_from"] ?? "") !== "") {
+        $whereSql .= " AND DATE(COALESCE(due_date, created_at)) >= ?";
+        $types .= "s";
+        $params[] = $state["date_from"];
+    }
+    if (($state["date_to"] ?? "") !== "") {
+        $whereSql .= " AND DATE(COALESCE(due_date, created_at)) <= ?";
+        $types .= "s";
+        $params[] = $state["date_to"];
+    }
 
     $spec["where"] = $whereSql;
     $spec["types"] = $types;
@@ -4048,7 +4080,7 @@ function jobsSmartFetchPage($conn, $spec, $state) {
 
 function jobsSmartStateExtra($extra = "") {
     $params = [];
-    foreach (["q", "branch_filter", "status_filter", "date_filter", "month_filter", "backjob_status", "per_page", "page"] as $key) {
+    foreach (["workspace", "view", "queue", "q", "branch_filter", "status_filter", "date_filter", "month_filter", "date_from", "date_to", "backjob_status", "per_page", "page"] as $key) {
         if (isset($_GET[$key]) && (string)$_GET[$key] !== "") $params[$key] = (string)$_GET[$key];
     }
     if ($extra !== "") {
@@ -4084,6 +4116,13 @@ function jobsDedicatedDetailBackUrl() {
 }
 
 function jobsDedicatedDetailBackLabel($mode, $isBackJob = false, $isQuotation = false) {
+    if (function_exists("ordesk_is_stock_team") && ordesk_is_stock_team()) {
+        $workspace = strtolower(trim((string)($_GET["workspace"] ?? "")));
+        if ($workspace === "work_queue") return "Back to Work Queue";
+        if ($workspace === "monitoring") return "Back to Jobs Monitoring";
+        if ($workspace === "overview") return "Back to Jobs Overview";
+        if ($workspace === "create_submit") return "Back to Create / Submit";
+    }
     if ($isQuotation) {
         if ($mode === "completed") return "Back to Closed Quotations";
         if ($mode === "for_receive") return "Back to Ready to Convert";
@@ -4259,7 +4298,15 @@ if ($is_billing && !$is_admin && !$is_sm && $mode === "billing" && !$selectedJob
 // Dedicated details are intentionally limited to the normal list views using the
 // Smart Search/Pagination pattern. Billing's focused action queue keeps its existing
 // task workspace because that screen is an action center, not a normal list/detail page.
-$jobsDedicatedDetail = $jobsSmartEnabled && $selectedJob !== null && intval($_GET["job_id"] ?? 0) > 0;
+$jobsStockWorkQueueDetail = $jobs_stock_workspace_user
+    && $jobs_stock_workspace === "work_queue"
+    && $selectedJob !== null
+    && intval($_GET["job_id"] ?? 0) > 0
+    && intval($_GET["queue_detail"] ?? 0) === 1;
+$jobsDedicatedDetail = !$jobsStockWorkQueueDetail
+    && $jobsSmartEnabled
+    && $selectedJob !== null
+    && intval($_GET["job_id"] ?? 0) > 0;
 $jobsDedicatedBackUrl = $jobsDedicatedDetail ? jobsDedicatedDetailBackUrl() : "";
 $jobsDedicatedBackLabel = $jobsDedicatedDetail ? jobsDedicatedDetailBackLabel($mode, $is_backjob_view, $is_quotation_view) : "";
 
@@ -4762,7 +4809,7 @@ function renderJobsTable($rows, $is_branch, $is_backjob_view, $is_quotation_view
                             $itemLabel = $itemCategory . ($itemQty !== "-" ? " ×" . $itemQty : "");
 
                             $servicesHoverText = !empty($serviceParts) ? implode(" • ", $serviceParts) : "-";
-                            $visibleServices = array_slice($serviceParts, 0, 1);
+                            $visibleServices = array_slice($serviceParts, 0, 2);
                             $hiddenServiceCount = max(0, count($serviceParts) - count($visibleServices));
 
                             $dueRaw = trim((string)($row["due_date"] ?? ""));
@@ -4773,13 +4820,10 @@ function renderJobsTable($rows, $is_branch, $is_backjob_view, $is_quotation_view
                             $updatedCompact = $updatedTs ? date("M d", $updatedTs) : "-";
                             $updatedFull = $updatedRaw !== "" ? jobsDate($updatedRaw) : "-";
 
-                            $statusFullLabel = jobsDisplayStatus($row["status"] ?? "");
-                            $statusLabel = jobsCompactListStatusLabel($row["status"] ?? "");
+                            $statusLabel = jobsDisplayStatus($row["status"] ?? "");
                             $statusClass = jobsStatusClass($row["status"] ?? "");
-                            $paymentRawStatus = (($row["billing_status"] ?? "") ?: ($row["payment_status"] ?? ""));
-                            $paymentFullLabel = jobsPaymentStatusLabel($paymentRawStatus);
-                            $paymentLabel = jobsCompactPaymentStatusLabel($paymentRawStatus);
-                            $paymentClass = jobsPaymentStatusClass($paymentRawStatus);
+                            $paymentLabel = jobsPaymentStatusLabel(($row["billing_status"] ?? "") ?: ($row["payment_status"] ?? ""));
+                            $paymentClass = jobsPaymentStatusClass(($row["billing_status"] ?? "") ?: ($row["payment_status"] ?? ""));
                             $approvalLabel = trim((string)(($row["quotation_approved_by"] ?? "") ?: "Pending / -"));
                         ?>
                         <tr>
@@ -4803,12 +4847,12 @@ function renderJobsTable($rows, $is_branch, $is_backjob_view, $is_quotation_view
                                 </div>
                             </td>
                             <td class="col-status-group" data-label="<?php echo $is_quotation_view ? "Status / Approval" : "Status"; ?>">
-                                <div class="jobs-compact-statuses" title="<?php echo h($is_quotation_view ? ($statusFullLabel . " • " . $approvalLabel) : ($statusFullLabel . " • " . $paymentFullLabel)); ?>">
+                                <div class="jobs-compact-statuses" title="<?php echo h($is_quotation_view ? ($statusLabel . " • " . $approvalLabel) : ($statusLabel . " • " . $paymentLabel)); ?>">
                                     <span class="pill <?php echo h($statusClass); ?> status-pill-wrap"><?php echo h($statusLabel); ?></span>
                                     <?php if ($is_quotation_view): ?>
                                         <span class="jobs-compact-approval"><?php echo h($approvalLabel); ?></span>
                                     <?php else: ?>
-                                        <span class="pill <?php echo h($paymentClass); ?> jobs-compact-payment-pill"><?php echo h($paymentLabel); ?></span>
+                                        <span class="pill <?php echo h($paymentClass); ?>"><?php echo h($paymentLabel); ?></span>
                                     <?php endif; ?>
                                 </div>
                             </td>
@@ -5994,6 +6038,578 @@ function renderJobsHistory($historyRows) {
         </div>
     </div>
     <?php
+}
+
+
+/* PATCH V2 390: approved Stock Control Jobs Ticketing reference UI. */
+function jobsStockUiIcon($name) {
+    $icons = [
+        "queue" => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+        "warning" => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 2.9 1.8 17a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 2.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>',
+        "document" => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h8"/></svg>',
+        "check" => '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16 9"/></svg>',
+        "calendar" => '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>',
+        "gear" => '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1.1V21h-4v-.1A1.7 1.7 0 0 0 8.6 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-.6-1 1.7 1.7 0 0 0-1.1-.4H3v-4h.1A1.7 1.7 0 0 0 4.6 8.6a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-.6 1.7 1.7 0 0 0 .4-1.1V3h4v.1A1.7 1.7 0 0 0 15.4 4a1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06A1.7 1.7 0 0 0 19.4 9c.13.36.34.7.6 1 .3.28.7.43 1.1.4h.1v4h-.1c-.4-.03-.8.12-1.1.4-.26.3-.47.64-.6 1Z"/></svg>',
+        "return" => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 14-5-5 5-5"/><path d="M4 9h10a6 6 0 0 1 6 6v5"/></svg>',
+    ];
+    return $icons[$name] ?? $icons["document"];
+}
+
+function jobsStockActiveSql($alias = "") {
+    $p = $alias !== "" ? $alias . "." : "";
+    return "UPPER(COALESCE({$p}status,'')) NOT IN ('COMPLETED','CANCELLED','REJECTED','QTN_CONVERTED','QTN_CLIENT_DECLINED','QTN_DECLINED')";
+}
+
+function jobsStockOverviewData($conn) {
+    $active = jobsStockActiveSql();
+    // PATCH V2 392: keep Overview's My Goldsmith Queue KPI synchronized with
+    // the same real Goldsmith processing queue used by Work Queue.
+    if (jobsTableExists($conn, 'goldsmith_accomplishments')) {
+        $aggregateSql = jobsStockGoldsmithAggregateSql();
+        $myWhere = jobsStockGoldsmithQueueWhere('my');
+        $myQueue = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets j JOIN ($aggregateSql) ga ON ga.job_id=j.id WHERE $myWhere");
+    } else {
+        $myQueue = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets WHERE COALESCE(ticket_type,'JOB') <> 'QUOTATION' AND UPPER(TRIM(COALESCE(process_goldsmith,'')))='OFJI' AND status IN ('FOR_GOLDSMITH','IN_GOLDSMITH_PROCESS','IN_PROGRESS','SM_RECEIVED','JOBS_RECEIVED')");
+    }
+    $needsMonitoring = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets WHERE (($active AND COALESCE(ticket_type,'JOB') <> 'QUOTATION' AND ((due_date IS NOT NULL AND due_date <= CURDATE()) OR status IN ('WAITING_FINAL_PAYMENT','FOR_BILLING','FOR_VERIFICATION','FOR_BRANCH_RELEASE','FOR_BRANCH_RECEIVE'))) OR (COALESCE(ticket_type,'JOB')='QUOTATION' AND status='QTN_SENT_TO_SM'))");
+    $forwarded = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets WHERE COALESCE(ticket_type,'JOB') <> 'QUOTATION' AND status IN ('FOR_BILLING','FOR_BRANCH_RELEASE','FOR_BRANCH_RECEIVE')");
+    $completed30 = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets WHERE COALESCE(ticket_type,'JOB') <> 'QUOTATION' AND status='COMPLETED' AND COALESCE(branch_receive_at,updated_at) >= DATE_SUB(NOW(), INTERVAL 30 DAY)");
+    $attention = jobsRows($conn, "SELECT * FROM job_tickets WHERE (COALESCE(ticket_type,'JOB')='QUOTATION' AND status='QTN_SENT_TO_SM') OR (COALESCE(ticket_type,'JOB') <> 'QUOTATION' AND $active AND ((due_date IS NOT NULL AND due_date <= CURDATE()) OR status IN ('WAITING_FINAL_PAYMENT','FOR_BILLING','FOR_VERIFICATION','FOR_BRANCH_RELEASE','FOR_BRANCH_RECEIVE'))) ORDER BY CASE WHEN due_date IS NOT NULL AND due_date < CURDATE() THEN 0 WHEN status='QTN_SENT_TO_SM' THEN 1 WHEN status IN ('FOR_BILLING','FOR_VERIFICATION') THEN 2 ELSE 3 END, COALESCE(due_date,'9999-12-31') ASC, updated_at DESC LIMIT 4");
+    return ["my_queue"=>$myQueue,"needs"=>$needsMonitoring,"forwarded"=>$forwarded,"completed30"=>$completed30,"attention"=>$attention];
+}
+
+function jobsStockGoldsmithAggregateSql() {
+    return "SELECT job_id,
+            COUNT(*) AS service_count,
+            SUM(accomplishment_status = 'PENDING') AS pending_count,
+            SUM(accomplishment_status = 'IN_PROGRESS') AS progress_count,
+            SUM(accomplishment_status = 'COMPLETED') AS completed_count,
+            SUM(accomplishment_status = 'UNABLE_TO_COMPLETE') AS unable_count,
+            SUM(accomplishment_status = 'CANCELLED') AS cancelled_count,
+            MAX(updated_at) AS accomplishment_updated_at,
+            CASE
+                WHEN SUM(accomplishment_status = 'CANCELLED') > 0 THEN 'CANCELLED'
+                WHEN SUM(accomplishment_status = 'UNABLE_TO_COMPLETE') > 0 THEN 'UNABLE_TO_COMPLETE'
+                WHEN COUNT(*) > 0 AND SUM(accomplishment_status = 'COMPLETED') = COUNT(*) THEN 'COMPLETED'
+                WHEN SUM(accomplishment_status IN ('IN_PROGRESS','COMPLETED')) > 0 THEN 'IN_PROGRESS'
+                ELSE 'PENDING'
+            END AS ticket_status
+        FROM goldsmith_accomplishments
+        WHERE is_active = 1
+        GROUP BY job_id";
+}
+
+function jobsStockGoldsmithQueueWhere($queueView) {
+    $activeStages = "COALESCE(j.status,'') IN ('FOR_GOLDSMITH','IN_GOLDSMITH_PROCESS','IN_PROGRESS','SM_RECEIVED','JOBS_RECEIVED')";
+    /* PATCH V2 393:
+       A Job is active in Work Queue only while Goldsmith processing is genuinely active.
+       Old rows can keep stale due dates or active parent stages after completion, so use
+       both accomplishment state and parent completion markers before showing them. */
+    $notCompleted = "ga.ticket_status NOT IN ('COMPLETED','CANCELLED')
+        AND COALESCE(j.goldsmith_completion_date,'')=''
+        AND UPPER(REPLACE(TRIM(COALESCE(j.jobs_status_goldsmith,'')),' ','_')) NOT IN ('COMPLETED','COMPLETE','CANCELLED')";
+    $base = "COALESCE(j.ticket_type,'JOB') <> 'QUOTATION'
+        AND UPPER(COALESCE(j.job_no,'')) NOT LIKE 'QTN-%'
+        AND $activeStages
+        AND $notCompleted";
+    if ($queueView === 'my') {
+        return $base . " AND UPPER(TRIM(COALESCE(j.process_goldsmith,'')))='OFJI'";
+    }
+    return $base . " AND UPPER(TRIM(COALESCE(j.process_goldsmith,''))) IN ('OFAR','OMOA','OBIC','OFJI','SWASIA')";
+}
+
+function jobsStockQueueData($conn, $queueView) {
+    /* PATCH V2 393:
+       - My/All queues use only genuinely active Goldsmith work.
+       - Forwarded is a downstream routing view, so old due dates must never turn
+         completed Goldsmith work into fake "Overdue" records.
+       - KPI meaning changes with the selected queue instead of mixing stages. */
+    $queueView = in_array($queueView, ['my','all','forwarded'], true) ? $queueView : 'my';
+    $forwardedCounts = ['total'=>0,'billing'=>0,'branch'=>0,'receive'=>0];
+
+    if ($queueView === 'forwarded') {
+        $where = "COALESCE(ticket_type,'JOB') <> 'QUOTATION'
+            AND status IN ('FOR_BILLING','WAITING_FINAL_PAYMENT','FOR_BRANCH_RELEASE','FOR_BRANCH_RECEIVE')";
+        $rows = jobsRows($conn, "SELECT * FROM job_tickets WHERE $where
+            ORDER BY CASE status
+                WHEN 'FOR_BILLING' THEN 1
+                WHEN 'WAITING_FINAL_PAYMENT' THEN 2
+                WHEN 'FOR_BRANCH_RELEASE' THEN 3
+                WHEN 'FOR_BRANCH_RECEIVE' THEN 4
+                ELSE 5 END,
+                updated_at DESC, id DESC LIMIT 15");
+        $forwardedCounts['total'] = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets WHERE $where");
+        $forwardedCounts['billing'] = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets WHERE $where AND status IN ('FOR_BILLING','WAITING_FINAL_PAYMENT')");
+        $forwardedCounts['branch'] = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets WHERE $where AND status='FOR_BRANCH_RELEASE'");
+        $forwardedCounts['receive'] = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets WHERE $where AND status='FOR_BRANCH_RECEIVE'");
+        $queueTotal = $forwardedCounts['total'];
+        $overdue = 0;
+        $today = 0;
+        $progress = 0;
+    } elseif (jobsTableExists($conn, 'goldsmith_accomplishments')) {
+        $aggregateSql = jobsStockGoldsmithAggregateSql();
+        $where = jobsStockGoldsmithQueueWhere($queueView === 'all' ? 'all' : 'my');
+        $select = "SELECT j.*, ga.ticket_status AS goldsmith_ticket_status,
+                ga.service_count AS goldsmith_service_count,
+                ga.pending_count AS goldsmith_pending_count,
+                ga.progress_count AS goldsmith_progress_count,
+                ga.accomplishment_updated_at
+            FROM job_tickets j
+            JOIN ($aggregateSql) ga ON ga.job_id = j.id
+            WHERE $where";
+        $rows = jobsRows($conn, $select . " ORDER BY
+            CASE ga.ticket_status WHEN 'IN_PROGRESS' THEN 1 WHEN 'PENDING' THEN 2 WHEN 'UNABLE_TO_COMPLETE' THEN 3 ELSE 4 END,
+            CASE WHEN j.due_date IS NOT NULL AND j.due_date < CURDATE() THEN 0 WHEN j.due_date=CURDATE() THEN 1 ELSE 2 END,
+            COALESCE(j.due_date,'9999-12-31') ASC, ga.accomplishment_updated_at DESC, j.id DESC LIMIT 15");
+        $countBase = "FROM job_tickets j JOIN ($aggregateSql) ga ON ga.job_id=j.id WHERE $where";
+        $queueTotal = jobsCount($conn, "SELECT COUNT(*) AS total $countBase");
+        $overdue = jobsCount($conn, "SELECT COUNT(*) AS total $countBase AND j.due_date IS NOT NULL AND j.due_date < CURDATE()");
+        $today = jobsCount($conn, "SELECT COUNT(*) AS total $countBase AND j.due_date=CURDATE()");
+        $progress = jobsCount($conn, "SELECT COUNT(*) AS total $countBase AND ga.ticket_status='IN_PROGRESS'");
+    } else {
+        $baseWhere = "COALESCE(ticket_type,'JOB') <> 'QUOTATION'
+            AND status IN ('FOR_GOLDSMITH','IN_GOLDSMITH_PROCESS','IN_PROGRESS','SM_RECEIVED','JOBS_RECEIVED')
+            AND COALESCE(goldsmith_completion_date,'')=''
+            AND UPPER(REPLACE(TRIM(COALESCE(jobs_status_goldsmith,'')),' ','_')) NOT IN ('COMPLETED','COMPLETE','CANCELLED')";
+        if ($queueView === 'all') {
+            $where = $baseWhere . " AND UPPER(TRIM(COALESCE(process_goldsmith,''))) IN ('OFAR','OMOA','OBIC','OFJI','SWASIA')";
+        } else {
+            $where = $baseWhere . " AND UPPER(TRIM(COALESCE(process_goldsmith,'')))='OFJI'";
+        }
+        $rows = jobsRows($conn, "SELECT * FROM job_tickets WHERE $where ORDER BY COALESCE(due_date,'9999-12-31') ASC, updated_at DESC LIMIT 15");
+        $queueTotal = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets WHERE $where");
+        $overdue = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets WHERE $where AND due_date IS NOT NULL AND due_date < CURDATE()");
+        $today = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets WHERE $where AND due_date=CURDATE()");
+        $progress = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets WHERE $where AND status IN ('IN_GOLDSMITH_PROCESS','IN_PROGRESS')");
+    }
+
+    if (jobsTableExists($conn, 'goldsmith_accomplishments')) {
+        $aggregateSql = jobsStockGoldsmithAggregateSql();
+        $myWhere = jobsStockGoldsmithQueueWhere('my');
+        $my = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets j JOIN ($aggregateSql) ga ON ga.job_id=j.id WHERE $myWhere");
+    } else {
+        $my = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets
+            WHERE COALESCE(ticket_type,'JOB') <> 'QUOTATION'
+              AND UPPER(TRIM(COALESCE(process_goldsmith,'')))='OFJI'
+              AND status IN ('FOR_GOLDSMITH','IN_GOLDSMITH_PROCESS','IN_PROGRESS','SM_RECEIVED','JOBS_RECEIVED')
+              AND COALESCE(goldsmith_completion_date,'')=''
+              AND UPPER(REPLACE(TRIM(COALESCE(jobs_status_goldsmith,'')),' ','_')) NOT IN ('COMPLETED','COMPLETE','CANCELLED')");
+    }
+
+    return [
+        'rows'=>$rows,
+        'my'=>$my,
+        'total'=>$queueTotal,
+        'overdue'=>$overdue,
+        'today'=>$today,
+        'progress'=>$progress,
+        'forwarded'=>$forwardedCounts,
+    ];
+}
+
+function jobsStockUiStatus($row, $queueView = '') {
+    $status = strtoupper(trim((string)($row["status"] ?? "")));
+    $goldsmithStatus = strtoupper(trim((string)($row['goldsmith_ticket_status'] ?? '')));
+    $due = trim((string)($row["due_date"] ?? ""));
+    $goldsmithDone = !empty($row['goldsmith_completion_date'] ?? null)
+        || in_array(strtoupper(str_replace(' ', '_', trim((string)($row['jobs_status_goldsmith'] ?? '')))), ['COMPLETED','COMPLETE'], true)
+        || $goldsmithStatus === 'COMPLETED';
+
+    if ($queueView === 'forwarded' || $goldsmithDone) {
+        if ($status === 'FOR_BILLING') return ['For Billing','info'];
+        if ($status === 'WAITING_FINAL_PAYMENT') return ['Final Payment','warning'];
+        if ($status === 'FOR_BRANCH_RELEASE') return ['For Branch Release','info'];
+        if ($status === 'FOR_BRANCH_RECEIVE') return ['For Branch Receive','info'];
+        if ($status === 'COMPLETED') return ['Completed','success'];
+        if ($status === 'CANCELLED') return ['Cancelled','muted'];
+        if ($goldsmithDone) return ['Goldsmith Completed','success'];
+    }
+
+    if ($goldsmithStatus !== '') {
+        if ($due !== "" && strtotime($due) < strtotime(date('Y-m-d')) && in_array($goldsmithStatus, ['PENDING','IN_PROGRESS','UNABLE_TO_COMPLETE'], true)) return ["Overdue","danger"];
+        if ($goldsmithStatus === 'IN_PROGRESS') return ['In Progress','success'];
+        if ($goldsmithStatus === 'PENDING') return ['Pending','info'];
+        if ($goldsmithStatus === 'UNABLE_TO_COMPLETE') return ['Needs Attention','warning'];
+        if ($goldsmithStatus === 'COMPLETED') return ['Completed','success'];
+        if ($goldsmithStatus === 'CANCELLED') return ['Cancelled','muted'];
+    }
+
+    if ($due !== "" && strtotime($due) < strtotime(date('Y-m-d'))
+        && in_array($status, ['FOR_GOLDSMITH','IN_GOLDSMITH_PROCESS','IN_PROGRESS','SM_RECEIVED','JOBS_RECEIVED'], true)) {
+        return ["Overdue","danger"];
+    }
+    if ($status === 'QTN_SENT_TO_SM') return ["For Approval","warning"];
+    if ($status === 'FOR_BILLING') return ["For Billing","info"];
+    if ($status === 'WAITING_FINAL_PAYMENT') return ["Final Payment","warning"];
+    if ($status === 'FOR_BRANCH_RELEASE') return ["For Branch Release","info"];
+    if ($status === 'FOR_BRANCH_RECEIVE') return ["For Branch Receive","info"];
+    if ($status === 'COMPLETED') return ["Completed","success"];
+    if ($status === 'CANCELLED') return ["Cancelled","muted"];
+    if (in_array($status, ['IN_GOLDSMITH_PROCESS','IN_PROGRESS','SM_RECEIVED','JOBS_RECEIVED','FOR_GOLDSMITH'], true)) return ["In Progress","success"];
+    return [jobsDisplayStatus($status), "info"];
+}
+
+function jobsStockCompactServices($row, $limit = 2) {
+    $parts = jobsServiceSummaryParts(($row["items_description"] ?? "") ?: ($row["jobs_description"] ?? ""));
+    if (empty($parts)) return '<span class="jobs-v390-service muted">-</span>';
+    $html = '';
+    foreach (array_slice($parts, 0, $limit) as $part) $html .= '<span class="jobs-v390-service">' . h($part) . '</span>';
+    $more = count($parts) - min(count($parts), $limit);
+    if ($more > 0) $html .= '<span class="jobs-v390-service-more">+' . intval($more) . '</span>';
+    return $html;
+}
+
+function jobsStockItemLabel($row) {
+    $category = trim((string)(($row["item_category"] ?? "") ?: "-"));
+    $qty = trim((string)(($row["item_quantity"] ?? "") ?: ""));
+    return $category . ($qty !== "" ? " ×" . $qty : "");
+}
+
+function jobsStockRenderPageHeader($title, $subtitle) {
+    echo '<div class="jobs-v390-page-head"><div><h1>' . h($title) . '</h1><p>' . h($subtitle) . '</p></div></div>';
+}
+
+function jobsStockRenderKpi($icon, $label, $value, $support, $tone = "blue", $href = "") {
+    $tag = $href !== "" ? 'a' : 'div';
+    echo '<' . $tag . ($href !== "" ? ' href="' . h($href) . '"' : '') . ' class="jobs-v390-kpi">';
+    echo '<span class="jobs-v390-icon tone-' . h($tone) . '">' . jobsStockUiIcon($icon) . '</span>';
+    echo '<span class="jobs-v390-kpi-copy"><small>' . h($label) . '</small><strong>' . intval($value) . '</strong><em>' . h($support) . '</em></span>';
+    if ($href !== "") echo '<span class="jobs-v390-kpi-arrow">›</span>';
+    echo '</' . $tag . '>';
+}
+
+function jobsStockRenderOverview($conn) {
+    $data = jobsStockOverviewData($conn);
+    jobsStockRenderPageHeader("Jobs Overview", "Your job tickets at a glance. Manage, monitor and take action.");
+    echo '<div class="jobs-v390-kpis">';
+    jobsStockRenderKpi('queue','My Goldsmith Queue',$data['my_queue'],'Jobs assigned to you','blue','jobs_ticketing.php?workspace=work_queue&queue=my');
+    jobsStockRenderKpi('warning','Needs Monitoring',$data['needs'],'Require follow-up','amber','jobs_ticketing.php?workspace=monitoring&view=all');
+    jobsStockRenderKpi('document','For Billing / Branch',$data['forwarded'],'Ready for billing','blue','jobs_ticketing.php?workspace=work_queue&queue=forwarded');
+    jobsStockRenderKpi('check','Completed',$data['completed30'],'In the last 30 days','green','jobs_ticketing.php?workspace=monitoring&view=completed');
+    echo '</div>';
+    echo '<div class="jobs-v390-overview-grid">';
+    echo '<section class="jobs-v390-panel"><div class="jobs-v390-panel-head"><div><h2>Needs Your Attention</h2><p>Items require your action today.</p></div><a href="jobs_ticketing.php?workspace=work_queue&queue=all">View All</a></div><div class="jobs-v390-attention">';
+    if (empty($data['attention'])) echo '<div class="jobs-v390-empty">No urgent Jobs need attention right now.</div>';
+    foreach ($data['attention'] as $row) {
+        [$label,$tone] = jobsStockUiStatus($row);
+        $ticketType = jobsIsQuotationType($row['ticket_type'] ?? '') ? 'quotation' : (jobsIsBackJobType($row['ticket_type'] ?? '') ? 'backjob' : 'job');
+        $href = 'jobs_ticketing.php?workspace=monitoring&view=' . ($ticketType === 'quotation' ? 'quotations' : ($ticketType === 'backjob' ? 'backjobs' : 'all')) . '&mode=dashboard&ticket_type=' . $ticketType . '&job_id=' . intval($row['id']);
+        $due = !empty($row['due_date']) ? date('M d', strtotime($row['due_date'])) : '-';
+        echo '<a class="jobs-v390-attention-row" href="' . h($href) . '"><span class="jobs-v390-att-main"><b>' . h($row['job_no'] ?? '-') . '</b><small>' . h(($row['customer_name'] ?? '') ?: '-') . '</small></span><span class="jobs-v390-badge ' . h($tone) . '">' . h($label) . '</span><span class="jobs-v390-due">Due ' . h($due) . '</span></a>';
+    }
+    echo '</div></section>';
+    echo '<section class="jobs-v390-panel"><div class="jobs-v390-panel-head"><div><h2>Quick Actions</h2><p>Create new tickets and requests.</p></div></div><div class="jobs-v390-quick-list">';
+    $actions = [
+        ['document','New Job Ticket','Create a new job for repair or service','jobs_ticketing.php?workspace=create_submit&mode=submit&ticket_type=job'],
+        ['document','Create Quotation','Prepare a quotation for customer approval','jobs_ticketing.php?workspace=create_submit&mode=submit&ticket_type=quotation'],
+        ['return','Submit BackJob','Submit a back job for processing','jobs_ticketing.php?workspace=create_submit&mode=submit&ticket_type=backjob'],
+    ];
+    foreach ($actions as $a) echo '<a class="jobs-v390-quick" href="' . h($a[3]) . '"><span class="jobs-v390-icon tone-blue">' . jobsStockUiIcon($a[0]) . '</span><span><b>' . h($a[1]) . '</b><small>' . h($a[2]) . '</small></span><i>›</i></a>';
+    echo '</div></section></div>';
+}
+
+
+function jobsStockGoldsmithSnapshot($conn, $jobId) {
+    if ($jobId <= 0 || !jobsTableExists($conn, 'goldsmith_accomplishments')) return [];
+    $rows = jobsRowsPrepared($conn, "SELECT
+            COUNT(*) AS service_count,
+            SUM(accomplishment_status='PENDING') AS pending_count,
+            SUM(accomplishment_status='IN_PROGRESS') AS progress_count,
+            SUM(accomplishment_status='COMPLETED') AS completed_count,
+            SUM(accomplishment_status='UNABLE_TO_COMPLETE') AS unable_count,
+            SUM(accomplishment_status='CANCELLED') AS cancelled_count,
+            MAX(NULLIF(goldsmith_name,'')) AS actual_goldsmith,
+            MIN(started_at) AS started_at,
+            MAX(completed_at) AS completed_at,
+            MAX(NULLIF(accomplishment_remarks,'')) AS accomplishment_remarks,
+            MAX(updated_at) AS accomplishment_updated_at,
+            CASE
+                WHEN SUM(accomplishment_status='CANCELLED') > 0 THEN 'CANCELLED'
+                WHEN SUM(accomplishment_status='UNABLE_TO_COMPLETE') > 0 THEN 'UNABLE_TO_COMPLETE'
+                WHEN COUNT(*) > 0 AND SUM(accomplishment_status='COMPLETED')=COUNT(*) THEN 'COMPLETED'
+                WHEN SUM(accomplishment_status IN ('IN_PROGRESS','COMPLETED')) > 0 THEN 'IN_PROGRESS'
+                ELSE 'PENDING'
+            END AS ticket_status
+        FROM goldsmith_accomplishments
+        WHERE job_id=? AND is_active=1
+        GROUP BY job_id", "i", $jobId);
+    return $rows[0] ?? [];
+}
+
+function jobsStockQueueDetailUrl($jobId, $queueView) {
+    $queueView = in_array($queueView, ['my','all','forwarded'], true) ? $queueView : 'my';
+    return 'jobs_ticketing.php?workspace=work_queue&queue=' . rawurlencode($queueView)
+        . '&mode=dashboard&ticket_type=job&job_id=' . intval($jobId) . '&queue_detail=1';
+}
+
+function jobsStockQueueRouteLabel($status) {
+    $status = strtoupper(trim((string)$status));
+    $map = [
+        'FOR_GOLDSMITH' => 'For Goldsmith',
+        'IN_GOLDSMITH_PROCESS' => 'Goldsmith Processing',
+        'IN_PROGRESS' => 'Goldsmith Processing',
+        'SM_RECEIVED' => 'Stock Control Received',
+        'JOBS_RECEIVED' => 'Jobs Received',
+        'FOR_BILLING' => 'For Billing',
+        'WAITING_FINAL_PAYMENT' => 'Waiting Final Payment',
+        'FOR_BRANCH_RELEASE' => 'For Branch Release',
+        'FOR_BRANCH_RECEIVE' => 'For Branch Receive',
+        'COMPLETED' => 'Completed',
+        'CANCELLED' => 'Cancelled',
+    ];
+    return $map[$status] ?? jobsDisplayStatus($status);
+}
+
+function jobsStockRenderWorkQueueDetail($conn, $job, $queueView) {
+    if (!$job) {
+        jobsStockRenderPageHeader("Work Queue", "The selected Job could not be found.");
+        echo '<div class="jobs-v393-detail-empty"><a href="jobs_ticketing.php?workspace=work_queue&queue=' . h($queueView) . '">← Back to Work Queue</a><p>This Job may have moved to another workflow stage.</p></div>';
+        return;
+    }
+
+    $jobId = intval($job['id'] ?? 0);
+    $snapshot = jobsStockGoldsmithSnapshot($conn, $jobId);
+    $goldsmithStatus = strtoupper(trim((string)($snapshot['ticket_status'] ?? '')));
+    $parentStatus = strtoupper(trim((string)($job['status'] ?? '')));
+    $workspace = jobsNormalizeGoldsmith($job['process_goldsmith'] ?? $job['goldsmith'] ?? '');
+    $goldsmithDone = !empty($job['goldsmith_completion_date'] ?? null)
+        || in_array(strtoupper(str_replace(' ', '_', trim((string)($job['jobs_status_goldsmith'] ?? '')))), ['COMPLETED','COMPLETE'], true)
+        || $goldsmithStatus === 'COMPLETED';
+    $activeParent = in_array($parentStatus, ['FOR_GOLDSMITH','IN_GOLDSMITH_PROCESS','IN_PROGRESS','SM_RECEIVED','JOBS_RECEIVED'], true);
+    $canProcessHere = ($workspace === 'OFJI') && $activeParent && !$goldsmithDone && !in_array($goldsmithStatus, ['COMPLETED','CANCELLED'], true);
+
+    $statusRow = $job;
+    $statusRow['goldsmith_ticket_status'] = $goldsmithStatus;
+    [$statusLabel,$tone] = jobsStockUiStatus($statusRow, $queueView);
+
+    $due = !empty($job['due_date']) ? date('M d, Y', strtotime($job['due_date'])) : '-';
+    $updated = !empty($job['updated_at']) ? date('M d, Y h:i A', strtotime($job['updated_at'])) : '-';
+    $created = !empty($job['created_at']) ? date('M d, Y h:i A', strtotime($job['created_at'])) : '-';
+
+    echo '<div class="jobs-v393-detail">';
+    echo '<a class="jobs-v393-back" href="jobs_ticketing.php?workspace=work_queue&queue=' . h($queueView) . '">← Back to Work Queue</a>';
+    echo '<div class="jobs-v393-detail-head"><div><h1>' . h($job['job_no'] ?? '-') . '</h1><p>' . h(($job['customer_name'] ?? '') ?: '-') . ' • ' . h(jobsBranchLabel(($job['request_branch'] ?? '') ?: '-')) . '</p></div><span class="jobs-v390-badge ' . h($tone) . '">' . h($statusLabel) . '</span></div>';
+
+    echo '<section class="jobs-v393-summary-grid">';
+    $summary = [
+        ['LWF / Ref', ($job['rr_no'] ?? '') ?: '-'],
+        ['Item', jobsStockItemLabel($job)],
+        ['Goldsmith Workspace', jobsGoldsmithProcessorLabel($workspace)],
+        ['Goldsmith Status', $goldsmithStatus !== '' ? ucwords(strtolower(str_replace('_',' ',$goldsmithStatus))) : '-'],
+        ['Due Date', $due],
+        ['Route Status', jobsStockQueueRouteLabel($parentStatus)],
+        ['Created', $created],
+        ['Updated', $updated],
+    ];
+    foreach ($summary as $item) {
+        echo '<div class="jobs-v393-summary-item"><small>' . h($item[0]) . '</small><b>' . h($item[1]) . '</b></div>';
+    }
+    echo '</section>';
+
+    echo '<div class="jobs-v393-detail-grid">';
+    echo '<section class="jobs-v390-panel"><div class="jobs-v390-panel-head"><div><h2>Job Services</h2><p>Services remain grouped under the same Job record.</p></div></div>';
+    echo '<div class="jobs-v393-service-box">' . jobsStockCompactServices($job, 8) . '</div></section>';
+
+    echo '<section class="jobs-v390-panel"><div class="jobs-v390-panel-head"><div><h2>Current Workflow</h2><p>One source of truth for Goldsmith and downstream routing.</p></div></div>';
+    echo '<div class="jobs-v393-route">';
+    echo '<div><span>Current workspace</span><b>' . h(jobsGoldsmithProcessorLabel($workspace)) . '</b></div>';
+    echo '<div><span>Goldsmith result</span><b>' . h($goldsmithStatus !== '' ? ucwords(strtolower(str_replace('_',' ',$goldsmithStatus))) : '-') . '</b></div>';
+    echo '<div><span>Next route</span><b>' . h(jobsStockQueueRouteLabel($parentStatus)) . '</b></div>';
+    echo '</div></section>';
+    echo '</div>';
+
+    if ($canProcessHere) {
+        $actualOptions = function_exists('ordesk_goldsmith_actual_names') ? ordesk_goldsmith_actual_names('OFJI') : ['Edgar','Out Source'];
+        $statusOptions = function_exists('ordesk_goldsmith_status_options') ? ordesk_goldsmith_status_options() : [
+            'PENDING'=>'Pending','IN_PROGRESS'=>'In Progress','COMPLETED'=>'Completed','UNABLE_TO_COMPLETE'=>'Unable to Complete','CANCELLED'=>'Cancelled'
+        ];
+        echo '<section class="jobs-v390-panel jobs-v393-processing"><div class="jobs-v390-panel-head"><div><h2>Goldsmith Processing</h2><p>Process this OFJI Job here without leaving the Jobs Ticketing workspace.</p></div></div>';
+        echo '<form method="POST" action="goldsmith_accomplishments.php" class="jobs-v393-process-form">';
+        echo csrf_field();
+        echo '<input type="hidden" name="action" value="update_ticket_processing">';
+        echo '<input type="hidden" name="job_id" value="' . $jobId . '">';
+        echo '<input type="hidden" name="return_target" value="jobs_work_queue">';
+        echo '<input type="hidden" name="return_queue" value="' . h($queueView) . '">';
+        echo '<div><label>Actual Goldsmith *</label><select name="actual_goldsmith" required><option value="">Select Goldsmith</option>';
+        foreach ($actualOptions as $name) {
+            $selected = strcasecmp((string)($snapshot['actual_goldsmith'] ?? ''), (string)$name) === 0 ? ' selected' : '';
+            echo '<option value="' . h($name) . '"' . $selected . '>' . h($name) . '</option>';
+        }
+        echo '</select></div>';
+        echo '<div><label>Goldsmith Status *</label><select name="goldsmith_status" required>';
+        foreach ($statusOptions as $value=>$label) {
+            $selected = strtoupper($value) === ($goldsmithStatus !== '' ? $goldsmithStatus : 'PENDING') ? ' selected' : '';
+            echo '<option value="' . h($value) . '"' . $selected . '>' . h($label) . '</option>';
+        }
+        echo '</select></div>';
+        echo '<div><label>Release Raw Material</label><input type="text" name="release_raw_material" value="' . h($job['release_raw_material'] ?? '') . '" placeholder="Optional"></div>';
+        echo '<div class="wide"><label>Stock Control Remarks</label><textarea name="workspace_remarks" placeholder="Optional note">' . h(($job['sm_remarks'] ?? '') ?: ($snapshot['accomplishment_remarks'] ?? '')) . '</textarea></div>';
+        echo '<div class="wide jobs-v393-process-actions"><button class="btn btn-primary" type="submit">Save Goldsmith Processing</button></div>';
+        echo '</form>';
+
+        echo '<details class="jobs-v393-forward"><summary>Forward to another Goldsmith workspace</summary>';
+        echo '<form method="POST" action="goldsmith_accomplishments.php" class="jobs-v393-process-form">';
+        echo csrf_field();
+        echo '<input type="hidden" name="action" value="forward_goldsmith_job"><input type="hidden" name="job_id" value="' . $jobId . '">';
+        echo '<input type="hidden" name="return_target" value="jobs_work_queue"><input type="hidden" name="return_queue" value="' . h($queueView) . '">';
+        echo '<div><label>Forward To *</label><select name="forward_to" required><option value="">Select workspace</option>';
+        foreach (ordesk_goldsmith_workspaces() as $target) {
+            if ($target === 'OFJI') continue;
+            echo '<option value="' . h($target) . '">' . h(jobsGoldsmithProcessorLabel($target)) . '</option>';
+        }
+        echo '</select></div>';
+        echo '<div><label>Reason *</label><select name="forward_reason" required><option value="">Select reason</option>';
+        $reasons = [
+            'WORKLOAD_CAPACITY'=>'Workload / Capacity',
+            'REQUIRED_EXPERTISE'=>'Required Goldsmith Expertise',
+            'EQUIPMENT_FACILITY'=>'Equipment / Facility Needed',
+            'MANAGEMENT_INSTRUCTION'=>'Management Instruction',
+            'OTHER'=>'Other',
+        ];
+        foreach ($reasons as $value=>$label) echo '<option value="' . h($value) . '">' . h($label) . '</option>';
+        echo '</select></div>';
+        echo '<div class="wide"><label>Remark</label><textarea name="forward_remarks" maxlength="500" placeholder="Short note for receiving workspace"></textarea></div>';
+        echo '<div class="wide jobs-v393-process-actions"><button class="btn btn-light" type="submit">Forward Job</button></div></form></details>';
+        echo '</section>';
+    } else {
+        echo '<section class="jobs-v390-panel jobs-v393-readonly"><div class="jobs-v390-panel-head"><div><h2>' . ($goldsmithDone ? 'Goldsmith Work Completed' : 'Read-only Monitoring') . '</h2><p>';
+        if ($goldsmithDone) {
+            echo 'Goldsmith processing is complete. This record is now following the route shown above; an old due date no longer makes it overdue.';
+        } elseif ($workspace !== 'OFJI') {
+            echo 'This Job belongs to ' . h(jobsGoldsmithProcessorLabel($workspace)) . '. Stock Control has shadow visibility only.';
+        } else {
+            echo 'This Job is no longer in an editable Goldsmith stage.';
+        }
+        echo '</p></div></div></section>';
+    }
+
+    if (jobsTableExists($conn, 'job_goldsmith_transfers')) {
+        $transfers = jobsRowsPrepared($conn, "SELECT * FROM job_goldsmith_transfers WHERE job_id=? ORDER BY id DESC LIMIT 8", "i", $jobId);
+        if (!empty($transfers)) {
+            echo '<section class="jobs-v390-panel"><div class="jobs-v390-panel-head"><div><h2>Forward History</h2><p>Previous Goldsmith workspace transfers for this Job.</p></div></div><div class="jobs-v393-history">';
+            foreach ($transfers as $tr) {
+                echo '<div><b>' . h(jobsGoldsmithProcessorLabel($tr['from_workspace'] ?? '')) . ' → ' . h(jobsGoldsmithProcessorLabel($tr['to_workspace'] ?? '')) . '</b><small>' . h(($tr['reason_label'] ?? '') ?: '-') . ' • ' . h(!empty($tr['forwarded_at']) ? date('M d, Y h:i A', strtotime($tr['forwarded_at'])) : '-') . '</small></div>';
+            }
+            echo '</div></section>';
+        }
+    }
+
+    echo '</div>';
+}
+
+function jobsStockRenderQueueTable($rows, $queueView) {
+    echo '<div class="jobs-v390-table-wrap"><table class="jobs-v390-table"><thead><tr><th>Job / Ref</th><th>Customer / Branch</th><th>Item</th><th>Services</th><th>Status</th><th>Due Date</th><th>Action</th></tr></thead><tbody>';
+    if (empty($rows)) echo '<tr><td colspan="7" class="jobs-v390-empty">No Jobs found in this queue.</td></tr>';
+    foreach ($rows as $row) {
+        [$statusLabel,$tone] = jobsStockUiStatus($row, $queueView);
+        $due = !empty($row['due_date']) ? date('M d', strtotime($row['due_date'])) : '-';
+        $updated = !empty($row['updated_at']) ? date('M d', strtotime($row['updated_at'])) : '-';
+        $href = jobsStockQueueDetailUrl(intval($row['id'] ?? 0), $queueView);
+        echo '<tr><td data-label="Job / Ref"><b class="jobs-v390-primary">' . h($row['job_no'] ?? '-') . '</b><small>LWF #: ' . h(($row['rr_no'] ?? '') ?: '-') . '</small></td>';
+        echo '<td data-label="Customer / Branch"><b class="jobs-v390-primary">' . h(($row['customer_name'] ?? '') ?: '-') . '</b><small>' . h(jobsBranchLabel(($row['request_branch'] ?? '') ?: '-')) . '</small></td>';
+        echo '<td data-label="Item"><b class="jobs-v390-primary">' . h(jobsStockItemLabel($row)) . '</b></td>';
+        echo '<td data-label="Services"><div class="jobs-v390-services">' . jobsStockCompactServices($row) . '</div></td>';
+        echo '<td data-label="Status"><span class="jobs-v390-badge ' . h($tone) . '">' . h($statusLabel) . '</span></td>';
+        echo '<td data-label="Due Date"><b class="jobs-v390-primary">' . h($due) . '</b><small>Updated ' . h($updated) . '</small></td>';
+        echo '<td data-label="Action"><a class="jobs-v390-view" href="' . h($href) . '">View</a></td></tr>';
+    }
+    echo '</tbody></table></div>';
+}
+
+function jobsStockRenderWorkQueue($conn, $queueView, $selectedJob = null) {
+    if ($selectedJob && intval($_GET['queue_detail'] ?? 0) === 1) {
+        jobsStockRenderWorkQueueDetail($conn, $selectedJob, $queueView);
+        return;
+    }
+
+    $data = jobsStockQueueData($conn, $queueView);
+    jobsStockRenderPageHeader("Work Queue", "Jobs that need your action. Stay on top of your assigned tasks.");
+    echo '<nav class="jobs-v390-tabs">';
+    foreach (["my"=>"My Queue","all"=>"All Goldsmith","forwarded"=>"Forwarded"] as $key=>$label) echo '<a class="' . ($queueView===$key?'active':'') . '" href="jobs_ticketing.php?workspace=work_queue&queue=' . h($key) . '">' . h($label) . '</a>';
+    echo '</nav><div class="jobs-v390-kpis">';
+
+    if ($queueView === 'forwarded') {
+        jobsStockRenderKpi('document','Forwarded',$data['forwarded']['total'],'Moved beyond Goldsmith','blue');
+        jobsStockRenderKpi('document','For Billing',$data['forwarded']['billing'],'Billing / payment action','blue');
+        jobsStockRenderKpi('check','For Branch Release',$data['forwarded']['branch'],'Ready for Branch release','green');
+        jobsStockRenderKpi('queue','For Branch Receive',$data['forwarded']['receive'],'Awaiting Branch receive','blue');
+    } else {
+        $queueLabel = $queueView === 'all' ? 'All Goldsmith' : 'My Queue';
+        $queueSupport = $queueView === 'all' ? 'Active Goldsmith tickets' : 'Jobs assigned to you';
+        jobsStockRenderKpi('queue',$queueLabel,$queueView === 'all' ? $data['total'] : $data['my'],$queueSupport,'blue');
+        jobsStockRenderKpi('warning','Overdue',$data['overdue'],'Active work past due date','red');
+        jobsStockRenderKpi('calendar','Due Today',$data['today'],'Need action today','blue');
+        jobsStockRenderKpi('gear','In Progress',$data['progress'],'Currently working','blue');
+    }
+
+    echo '</div><section class="jobs-v390-panel jobs-v390-queue-panel">';
+    jobsStockRenderQueueTable($data['rows'],$queueView);
+    echo '</section>';
+}
+
+function jobsStockRenderMonitoringFilters($state, $BRANCHES, $JOB_STATUSES, $isQuotation, $mode, $isBackJob, $view) {
+    $statusOptions = jobsSmartStatusOptions($JOB_STATUSES, $isQuotation);
+    $type = $isQuotation ? 'quotation' : ($isBackJob ? 'backjob' : 'job');
+    ?>
+    <form method="GET" action="jobs_ticketing.php" class="jobs-smart-filter jobs-v390-filter" data-jobs-smart-filter autocomplete="off">
+        <input type="hidden" name="workspace" value="monitoring">
+        <input type="hidden" name="view" value="<?php echo h($view); ?>">
+        <input type="hidden" name="mode" value="<?php echo h($mode); ?>">
+        <input type="hidden" name="ticket_type" value="<?php echo h($type); ?>">
+        <div class="jobs-smart-search" data-jobs-smart-search>
+            <span class="jobs-smart-search-icon" aria-hidden="true">⌕</span>
+            <input type="search" name="q" value="<?php echo h($state['q']); ?>" placeholder="Search job no., client name, reference..." aria-label="Search Jobs" data-jobs-search-input>
+            <button type="button" class="jobs-smart-clear" data-jobs-search-clear aria-label="Clear search" <?php echo $state['q']===''?'hidden':''; ?>>×</button>
+            <div class="jobs-smart-suggestions" data-jobs-suggestions hidden></div>
+        </div>
+        <select name="branch_filter" aria-label="All Branches" data-jobs-auto-filter><option value="">All Branches</option><?php foreach($BRANCHES as $b): ?><option value="<?php echo h($b); ?>" <?php echo $state['branch']===$b?'selected':''; ?>><?php echo h(jobsBranchLabel($b)); ?></option><?php endforeach; ?></select>
+        <select name="status_filter" aria-label="All Statuses" data-jobs-auto-filter><option value="">All Statuses</option><?php foreach($statusOptions as $key=>$label): ?><option value="<?php echo h($key); ?>" <?php echo $state['status']===$key?'selected':''; ?>><?php echo h($label); ?></option><?php endforeach; ?></select>
+        <input type="date" name="date_from" value="<?php echo h($state['date_from'] ?? ''); ?>" aria-label="From Date" title="From Date" data-jobs-auto-filter>
+        <input type="date" name="date_to" value="<?php echo h($state['date_to'] ?? ''); ?>" aria-label="To Date" title="To Date" data-jobs-auto-filter>
+    </form>
+    <?php
+}
+
+function jobsStockRenderMonitoring($jobRows, $pageInfo, $state, $BRANCHES, $JOB_STATUSES, $isQuotation, $isBackJob, $mode, $view, $isBilling) {
+    jobsStockRenderPageHeader("Jobs Monitoring", "View and track all job tickets across your workspace.");
+    echo '<nav class="jobs-v390-tabs jobs-v390-monitor-tabs">';
+    foreach (["all"=>"All Jobs","quotations"=>"Quotations","backjobs"=>"BackJobs","completed"=>"Completed","cancelled"=>"Cancelled"] as $key=>$label) echo '<a class="' . ($view===$key?'active':'') . '" href="jobs_ticketing.php?workspace=monitoring&view=' . h($key) . '">' . h($label) . '</a>';
+    echo '</nav><section class="jobs-v390-panel jobs-v390-monitor-panel">';
+    jobsStockRenderMonitoringFilters($state,$BRANCHES,$JOB_STATUSES,$isQuotation,$mode,$isBackJob,$view);
+    renderJobsSmartMeta($pageInfo);
+    renderJobsTable($jobRows,false,$isBackJob,$isQuotation,$isBilling);
+    renderJobsSmartPagination($pageInfo);
+    echo '</section>';
+}
+
+function jobsStockRenderCreateSubmit($isBranch, $branch, $BRANCHES, $JOB_CATEGORIES, $JOB_SOURCES, $OCAMPOS_ITEM_CATEGORIES, $GOLDSMITH_OPTIONS, $PAYMENT_STATUS_OPTIONS, $JOB_SERVICE_OPTIONS, $isBackJob, $isQuotation, $mode) {
+    if ($mode === 'submit') {
+        $title = $isQuotation ? 'Create Quotation' : ($isBackJob ? 'Submit BackJob' : 'Submit Job Ticket');
+        jobsStockRenderPageHeader($title, 'Complete the required details. The existing ORDESK workflow and validations are preserved.');
+        echo '<div class="jobs-v390-form-back"><a href="jobs_ticketing.php?workspace=create_submit">← Back to Create / Submit</a></div>';
+        renderJobForm($isBranch,$branch,$BRANCHES,$JOB_CATEGORIES,$JOB_SOURCES,$OCAMPOS_ITEM_CATEGORIES,$GOLDSMITH_OPTIONS,$PAYMENT_STATUS_OPTIONS,$JOB_SERVICE_OPTIONS,$isBackJob,$isQuotation);
+        return;
+    }
+    jobsStockRenderPageHeader("Create / Submit", "Choose what you want to create. Start a new request from here.");
+    echo '<div class="jobs-v390-create-grid">';
+    $cards = [
+        ['document','Submit Job Ticket','Create a new job ticket for repair or service request.','job'],
+        ['document','Create Quotation','Prepare a quotation for customer approval.','quotation'],
+        ['return','Submit BackJob','Submit a back job for processing.','backjob'],
+    ];
+    foreach($cards as $c) echo '<a class="jobs-v390-create-card" href="jobs_ticketing.php?workspace=create_submit&mode=submit&ticket_type=' . h($c[3]) . '"><span class="jobs-v390-create-icon">' . jobsStockUiIcon($c[0]) . '</span><h2>' . h($c[1]) . '</h2><p>' . h($c[2]) . '</p><span class="jobs-v390-create-arrow">→</span></a>';
+    echo '</div><div class="jobs-v390-info"><span>i</span><p>All requests will be saved under your workspace and can be tracked in Monitoring.</p></div>';
+}
+
+function renderJobsStockWorkspace($conn, $workspace, $queueView, $monitorView, $mode, $jobRows, $pageInfo, $state, $BRANCHES, $JOB_STATUSES, $isQuotation, $isBackJob, $isBilling, $isBranch, $branch, $JOB_CATEGORIES, $JOB_SOURCES, $OCAMPOS_ITEM_CATEGORIES, $GOLDSMITH_OPTIONS, $PAYMENT_STATUS_OPTIONS, $JOB_SERVICE_OPTIONS, $success, $error, $selectedJob = null) {
+    echo '<div class="jobs-v390-shell">';
+    if ($success) echo '<div class="message">' . h($success) . '</div>';
+    if ($error) echo '<div class="error">' . h($error) . '</div>';
+    if ($workspace === 'work_queue') jobsStockRenderWorkQueue($conn,$queueView,$selectedJob);
+    elseif ($workspace === 'monitoring') jobsStockRenderMonitoring($jobRows,$pageInfo,$state,$BRANCHES,$JOB_STATUSES,$isQuotation,$isBackJob,$mode,$monitorView,$isBilling);
+    elseif ($workspace === 'create_submit') jobsStockRenderCreateSubmit($isBranch,$branch,$BRANCHES,$JOB_CATEGORIES,$JOB_SOURCES,$OCAMPOS_ITEM_CATEGORIES,$GOLDSMITH_OPTIONS,$PAYMENT_STATUS_OPTIONS,$JOB_SERVICE_OPTIONS,$isBackJob,$isQuotation,$mode);
+    else jobsStockRenderOverview($conn);
+    echo '</div>';
 }
 ?>
 <!DOCTYPE html>
@@ -7228,67 +7844,88 @@ body.qtn-cancel-open{overflow:hidden}
 }
 
 
+/* PATCH V2 390 — approved Jobs Ticketing grouped-workspace UI */
+.jobs-v390-stock .main{padding:24px 28px 34px;background:#f4f8ff;min-height:100vh}
+.jobs-v390-shell{max-width:1460px;margin:0 auto;color:#17315f}
+.jobs-v390-page-head{display:flex;justify-content:space-between;align-items:flex-start;margin:2px 0 16px}
+.jobs-v390-page-head h1{margin:0;color:#123a82;font-size:25px;line-height:1.15;font-weight:800;letter-spacing:-.02em}
+.jobs-v390-page-head p{margin:5px 0 0;color:#64748b;font-size:12.5px;font-weight:600}
+.jobs-v390-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.jobs-v390-kpi{position:relative;display:flex;align-items:center;gap:11px;min-height:88px;padding:14px;background:#fff;border:1px solid #dce7f7;border-radius:12px;text-decoration:none;color:inherit;box-shadow:0 4px 14px rgba(30,64,175,.04);overflow:hidden}
+.jobs-v390-kpi:hover{border-color:#b9cff2;box-shadow:0 7px 18px rgba(30,64,175,.08)}
+.jobs-v390-icon{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;flex:0 0 38px;background:#edf4ff;color:#1261d7}
+.jobs-v390-icon svg,.jobs-v390-create-icon svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.jobs-v390-icon.tone-amber{background:#fff6dd;color:#d88900}.jobs-v390-icon.tone-red{background:#ffeaea;color:#dc2f2f}.jobs-v390-icon.tone-green{background:#e8f8ef;color:#1f9d55}
+.jobs-v390-kpi-copy{display:flex;min-width:0;flex:1;flex-direction:column}.jobs-v390-kpi-copy small{font-size:10px;font-weight:800;color:#60708f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.jobs-v390-kpi-copy strong{font-size:24px;line-height:1.05;margin-top:3px;color:#173f8a}.jobs-v390-kpi-copy em{margin-top:4px;font-size:9.5px;color:#7b879f;font-style:normal;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.jobs-v390-kpi-arrow{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:#eef4ff;color:#2866c7;font-size:18px;font-weight:900}
+.jobs-v390-overview-grid{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(320px,.85fr);gap:14px}
+.jobs-v390-panel{background:#fff;border:1px solid #dce7f7;border-radius:12px;padding:14px;box-shadow:0 4px 14px rgba(30,64,175,.035)}
+.jobs-v390-panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:10px}.jobs-v390-panel-head h2{margin:0;color:#173f8a;font-size:16px;font-weight:800}.jobs-v390-panel-head p{margin:3px 0 0;color:#7b879f;font-size:10px;font-weight:600}.jobs-v390-panel-head>a{font-size:10px;color:#1964c7;font-weight:800;text-decoration:none;background:#eef5ff;padding:6px 9px;border-radius:999px}
+.jobs-v390-attention{display:grid;gap:4px}.jobs-v390-attention-row{display:grid;grid-template-columns:minmax(0,1fr) auto 72px;align-items:center;gap:10px;padding:9px 6px;border-top:1px solid #edf2f8;text-decoration:none;color:inherit}.jobs-v390-attention-row:first-child{border-top:0}.jobs-v390-att-main{display:flex;min-width:0;flex-direction:column}.jobs-v390-att-main b{font-size:10.5px;color:#17448f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.jobs-v390-att-main small{margin-top:2px;font-size:9px;color:#7a879c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.jobs-v390-due{font-size:9.5px;color:#5f6f8c;font-weight:700;text-align:right;white-space:nowrap}
+.jobs-v390-badge{display:inline-flex;align-items:center;justify-content:center;max-width:100%;padding:4px 8px;border-radius:999px;font-size:9px;font-weight:800;white-space:nowrap}.jobs-v390-badge.danger{background:#ffe8e8;color:#c92a2a}.jobs-v390-badge.warning{background:#fff3d7;color:#a95d00}.jobs-v390-badge.info{background:#eaf2ff;color:#2563c7}.jobs-v390-badge.success{background:#e4f8ea;color:#1d8a43}.jobs-v390-badge.muted{background:#eef1f5;color:#596579}
+.jobs-v390-quick-list{display:grid;gap:8px}.jobs-v390-quick{display:grid;grid-template-columns:38px minmax(0,1fr) 24px;align-items:center;gap:10px;padding:9px 10px;border:1px solid #e3ebf7;border-radius:10px;text-decoration:none;background:#fbfdff;color:inherit}.jobs-v390-quick:hover{background:#f4f8ff;border-color:#c8d8ef}.jobs-v390-quick span:nth-child(2){display:flex;min-width:0;flex-direction:column}.jobs-v390-quick b{font-size:10.5px;color:#183f86}.jobs-v390-quick small{margin-top:2px;font-size:9px;color:#7a879c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.jobs-v390-quick i{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:#eef4ff;color:#2866c7;font-style:normal;font-weight:900}
+.jobs-v390-tabs{display:flex;align-items:center;gap:7px;margin:0 0 14px;flex-wrap:wrap}.jobs-v390-tabs a{padding:7px 12px;border-radius:999px;background:#f3f6fb;border:1px solid #e1e8f3;color:#214c94;font-size:10px;font-weight:800;text-decoration:none}.jobs-v390-tabs a.active{background:#075bcf;color:#fff;border-color:#075bcf;box-shadow:0 4px 12px rgba(7,91,207,.18)}
+.jobs-v390-queue-panel,.jobs-v390-monitor-panel{padding:12px}
+.jobs-v390-table-wrap{overflow:hidden;border:1px solid #e3ebf6;border-radius:10px}.jobs-v390-table{width:100%;min-width:0!important;table-layout:fixed;border-collapse:collapse}.jobs-v390-table th{padding:8px 9px;background:#edf4ff;color:#19468d;font-size:9px;font-weight:900;white-space:nowrap}.jobs-v390-table td{padding:8px 9px;border-bottom:1px solid #edf2f7;font-size:10px;color:#334155;vertical-align:middle;overflow:hidden}.jobs-v390-table tr:last-child td{border-bottom:0}.jobs-v390-table th:nth-child(1){width:17%}.jobs-v390-table th:nth-child(2){width:17%}.jobs-v390-table th:nth-child(3){width:12%}.jobs-v390-table th:nth-child(4){width:20%}.jobs-v390-table th:nth-child(5){width:11%}.jobs-v390-table th:nth-child(6){width:12%}.jobs-v390-table th:nth-child(7){width:8%}.jobs-v390-table td>small{display:block;margin-top:2px;color:#7a879d;font-size:8.8px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.jobs-v390-primary{display:block;color:#173f86;font-size:10px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.jobs-v390-services{display:flex;gap:4px;align-items:center;min-width:0;overflow:hidden}.jobs-v390-service{display:inline-block;max-width:110px;padding:4px 7px;border:1px solid #dbe8fa;border-radius:999px;background:#f4f8ff;color:#245aa7;font-size:8.6px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.jobs-v390-service.muted{color:#7b8798}.jobs-v390-service-more{flex:0 0 auto;display:grid;place-items:center;min-width:22px;height:22px;border-radius:999px;background:#eef4ff;color:#2a61b4;font-size:8.5px;font-weight:900}.jobs-v390-view{display:inline-flex;align-items:center;justify-content:center;padding:6px 9px;border-radius:8px;background:#edf4ff;color:#2156a4;text-decoration:none;font-size:9px;font-weight:800}
+.jobs-v390-filter{grid-template-columns:minmax(260px,1.7fr) minmax(135px,.7fr) minmax(135px,.7fr) minmax(135px,.7fr) minmax(135px,.7fr)!important;padding:0!important;border:0!important;background:transparent!important;margin:0 0 10px!important;box-shadow:none!important}.jobs-v390-filter input,.jobs-v390-filter select{height:38px!important;padding:8px 10px!important;border-radius:9px!important;font-size:10px!important;font-weight:650!important}.jobs-v390-filter .jobs-smart-search input{padding-left:34px!important}.jobs-v390-monitor-tabs{margin-bottom:10px}.jobs-v390-monitor-panel .jobs-list-meta{margin:8px 0}.jobs-v390-monitor-panel .jobs-list-wrap{overflow:hidden!important}.jobs-v390-monitor-panel .jobs-adaptive-compact-table{min-width:0!important;width:100%!important;table-layout:fixed!important}.jobs-v390-monitor-panel .jobs-adaptive-compact-table th,.jobs-v390-monitor-panel .jobs-adaptive-compact-table td{font-size:9.4px!important;padding:8px 8px!important}.jobs-v390-monitor-panel .jobs-adaptive-compact-table tbody tr{height:48px!important}.jobs-v390-monitor-panel .jobs-compact-primary{font-size:9.7px!important}.jobs-v390-monitor-panel .jobs-compact-secondary{font-size:8.5px!important}.jobs-v390-monitor-panel .jobs-adaptive-compact-table .service-tag{font-size:8.4px!important;padding:4px 6px!important;max-width:100px!important}.jobs-v390-monitor-panel .jobs-adaptive-compact-table .pill{font-size:8.3px!important;padding:4px 6px!important}.jobs-v390-monitor-panel .jobs-adaptive-compact-table .action-cell .btn{font-size:9px!important;padding:6px 8px!important;border-radius:8px!important}.jobs-v390-monitor-panel .jobs-pagination{margin:12px 0 0}
+.jobs-v390-create-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.jobs-v390-create-card{min-height:250px;padding:28px 20px 22px;border:1px solid #dce7f7;border-radius:12px;background:#fff;box-shadow:0 4px 14px rgba(30,64,175,.035);display:flex;flex-direction:column;align-items:center;text-align:center;text-decoration:none;color:inherit}.jobs-v390-create-card:hover{border-color:#b8cdf0;box-shadow:0 8px 22px rgba(30,64,175,.08)}.jobs-v390-create-icon{width:50px;height:50px;border-radius:50%;display:grid;place-items:center;background:#edf4ff;color:#075bcf}.jobs-v390-create-icon svg{width:24px;height:24px}.jobs-v390-create-card h2{margin:18px 0 6px;color:#173f86;font-size:16px}.jobs-v390-create-card p{max-width:230px;margin:0;color:#718096;font-size:11px;line-height:1.45;font-weight:600}.jobs-v390-create-arrow{margin-top:auto;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:#075bcf;color:#fff;font-size:17px;font-weight:900}.jobs-v390-info{display:flex;align-items:center;gap:9px;margin-top:14px;padding:12px 14px;border:1px solid #d7e6fb;border-radius:10px;background:#edf5ff;color:#345477}.jobs-v390-info>span{width:22px;height:22px;border:1px solid #bcd3f4;border-radius:50%;display:grid;place-items:center;color:#075bcf;font-size:11px;font-weight:900}.jobs-v390-info p{margin:0;font-size:10px;font-weight:650}.jobs-v390-form-back{margin:-5px 0 12px}.jobs-v390-form-back a{font-size:11px;color:#2563c7;font-weight:800;text-decoration:none}.jobs-v390-stock .jobs-form-panel{border-radius:12px;box-shadow:0 4px 14px rgba(30,64,175,.04)}.jobs-v390-empty{padding:24px;text-align:center;color:#7b879d;font-size:11px;font-weight:650}
+@media(max-width:1150px){.jobs-v390-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.jobs-v390-overview-grid{grid-template-columns:1fr}.jobs-v390-filter{grid-template-columns:1fr 1fr!important}.jobs-v390-create-grid{grid-template-columns:1fr 1fr}.jobs-v390-table-wrap{overflow-x:auto}.jobs-v390-table{min-width:900px!important}}
+@media(max-width:760px){.jobs-v390-stock .main{margin-left:0;padding:18px 14px 26px}.jobs-v390-page-head h1{font-size:22px}.jobs-v390-kpis,.jobs-v390-create-grid{grid-template-columns:1fr}.jobs-v390-filter{grid-template-columns:1fr!important}.jobs-v390-overview-grid{grid-template-columns:1fr}.jobs-v390-attention-row{grid-template-columns:minmax(0,1fr) auto}.jobs-v390-due{grid-column:1/3;text-align:left;padding-left:0}.jobs-v390-table-wrap{overflow:visible;border:0}.jobs-v390-table,.jobs-v390-table tbody,.jobs-v390-table tr,.jobs-v390-table td{display:block;width:100%!important}.jobs-v390-table thead{display:none}.jobs-v390-table tr{margin-bottom:10px;padding:10px 12px;background:#fff;border:1px solid #dfe8f5;border-radius:10px}.jobs-v390-table td{display:grid;grid-template-columns:105px minmax(0,1fr);gap:8px;padding:5px 0;border:0;overflow:visible}.jobs-v390-table td::before{content:attr(data-label);font-size:8px;font-weight:900;color:#6b7890;text-transform:uppercase}.jobs-v390-create-card{min-height:210px}.jobs-v390-monitor-panel .jobs-adaptive-compact-table{display:block!important}.jobs-v390-monitor-panel .jobs-list-wrap{overflow:visible!important}}
 
-/* PATCH V2 389: Jobs Monitoring chip readability.
-   The list remains compact and horizontal-scroll-free, but long Services/Status
-   content no longer gets chopped into unreadable badge fragments. */
-.jobs-adaptive-compact-table .col-services-group{width:16%!important}
-.jobs-adaptive-compact-table .col-status-group{width:20%!important}
-.jobs-compact-statuses{
-    flex-direction:column!important;
-    align-items:flex-start!important;
-    justify-content:center!important;
-    gap:3px!important;
-    overflow:visible!important;
-    white-space:normal!important;
-}
-.jobs-adaptive-compact-table .jobs-compact-statuses .pill{
-    display:inline-flex!important;
-    align-items:center!important;
-    width:auto!important;
-    max-width:100%!important;
-    overflow:visible!important;
-    text-overflow:clip!important;
-    white-space:nowrap!important;
-    padding:4px 7px!important;
-    font-size:9.5px!important;
-}
-.jobs-adaptive-compact-table .jobs-compact-payment-pill{
-    font-size:9px!important;
-    padding:3px 6px!important;
-}
-.jobs-compact-services{
-    overflow:visible!important;
-}
-.jobs-adaptive-compact-table .jobs-compact-services .service-tag{
-    flex:1 1 auto!important;
-    max-width:calc(100% - 32px)!important;
-    overflow:hidden!important;
-    text-overflow:ellipsis!important;
-    white-space:nowrap!important;
-}
-.jobs-adaptive-compact-table .service-more{
-    display:inline-flex!important;
-    align-items:center!important;
-    justify-content:center!important;
-    border-radius:999px!important;
-    background:#eef4ff!important;
-    color:#2854a4!important;
-    border:1px solid #d9e5fb!important;
-    font-weight:800!important;
-}
-.jobs-adaptive-compact-table tbody tr{height:58px}
-@media(max-width:1080px){
-    .jobs-adaptive-compact-table .jobs-compact-statuses{align-items:flex-start!important}
-    .jobs-adaptive-compact-table .jobs-compact-services .service-tag{max-width:100%!important}
+
+/* PATCH V2 393: unified Work Queue detail/processing UI */
+.jobs-v393-detail{display:grid;gap:14px}
+.jobs-v393-back{display:inline-flex;align-items:center;width:max-content;color:#1f5fbd;font-size:11px;font-weight:800;text-decoration:none}
+.jobs-v393-detail-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+.jobs-v393-detail-head h1{margin:0;color:#173f8a;font-size:24px;line-height:1.15}
+.jobs-v393-detail-head p{margin:5px 0 0;color:#6c7890;font-size:11px;font-weight:700}
+.jobs-v393-summary-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:#fff;border:1px solid #dce7f7;border-radius:12px;overflow:hidden}
+.jobs-v393-summary-item{min-width:0;padding:12px 14px;border-right:1px solid #e7edf6;border-bottom:1px solid #e7edf6}
+.jobs-v393-summary-item:nth-child(4n){border-right:0}
+.jobs-v393-summary-item:nth-last-child(-n+4){border-bottom:0}
+.jobs-v393-summary-item small{display:block;color:#7b879f;font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.02em}
+.jobs-v393-summary-item b{display:block;margin-top:4px;color:#173f8a;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.jobs-v393-detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.jobs-v393-service-box{display:flex;flex-wrap:wrap;gap:7px;min-height:42px;align-items:flex-start}
+.jobs-v393-route{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.jobs-v393-route>div{padding:10px;border-radius:10px;background:#f8fbff;border:1px solid #e5edf8}
+.jobs-v393-route span{display:block;color:#7b879f;font-size:9px;font-weight:800;text-transform:uppercase}
+.jobs-v393-route b{display:block;margin-top:4px;color:#173f8a;font-size:11px}
+.jobs-v393-processing{padding:14px}
+.jobs-v393-process-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.jobs-v393-process-form .wide{grid-column:1/-1}
+.jobs-v393-process-form label{margin:0 0 5px;color:#42516d;font-size:10px}
+.jobs-v393-process-form input,.jobs-v393-process-form select,.jobs-v393-process-form textarea{border-radius:9px;padding:10px 11px;font-size:12px}
+.jobs-v393-process-form textarea{min-height:76px}
+.jobs-v393-process-actions{display:flex;justify-content:flex-end}
+.jobs-v393-forward{margin-top:12px;border-top:1px solid #edf2f8;padding-top:12px}
+.jobs-v393-forward summary{cursor:pointer;color:#2456a6;font-size:11px;font-weight:800;margin-bottom:10px}
+.jobs-v393-readonly{background:#fbfdff}
+.jobs-v393-history{display:grid;gap:7px}
+.jobs-v393-history>div{padding:10px 11px;border:1px solid #e4ebf6;border-radius:10px;background:#fbfdff}
+.jobs-v393-history b{display:block;color:#173f8a;font-size:11px}
+.jobs-v393-history small{display:block;margin-top:3px;color:#738096;font-size:9.5px;font-weight:700}
+.jobs-v393-detail-empty{padding:16px;background:#fff;border:1px solid #dce7f7;border-radius:12px}
+.jobs-v393-detail-empty a{color:#1f5fbd;font-weight:800;text-decoration:none;font-size:11px}
+.jobs-v393-detail-empty p{margin:8px 0 0;color:#667085;font-size:11px}
+@media(max-width:980px){
+  .jobs-v393-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .jobs-v393-summary-item:nth-child(4n){border-right:1px solid #e7edf6}
+  .jobs-v393-summary-item:nth-child(2n){border-right:0}
+  .jobs-v393-summary-item:nth-last-child(-n+4){border-bottom:1px solid #e7edf6}
+  .jobs-v393-summary-item:nth-last-child(-n+2){border-bottom:0}
+  .jobs-v393-detail-grid{grid-template-columns:1fr}
+  .jobs-v393-process-form{grid-template-columns:1fr}
+  .jobs-v393-process-form .wide{grid-column:auto}
 }
 
 </style>
 </head>
-<body class="<?php echo $is_manager_oversight ? 'manager-readonly' : ''; ?>">
+<body class="<?php echo trim(($is_manager_oversight ? 'manager-readonly ' : '') . ($jobs_stock_workspace_user ? 'jobs-v390-stock' : '')); ?>">
 <?php include "sidebar.php"; ?>
 <div class="main">
-    <?php if (!$jobsDedicatedDetail): ?>
+    <?php if ($jobs_stock_workspace_user && !$jobsDedicatedDetail): ?>
+        <?php renderJobsStockWorkspace($conn, $jobs_stock_workspace ?: "overview", $jobs_stock_queue_view ?: "my", $jobs_stock_monitor_view ?: "all", $mode, $jobRows, $jobsSmartPageInfo, $jobsSmartState, $BRANCHES, $JOB_STATUSES, $is_quotation_view, $is_backjob_view, $is_billing, $is_branch, $branch, $JOB_CATEGORIES, $JOB_SOURCES, $OCAMPOS_ITEM_CATEGORIES, $GOLDSMITH_OPTIONS, $PAYMENT_STATUS_OPTIONS, $JOB_SERVICE_OPTIONS, $success, $error, $selectedJob); ?>
+    <?php elseif (!$jobsDedicatedDetail): ?>
     <div class="topbar">
         <div>
             <h1><?php echo $is_manager_oversight ? ($is_quotation_view ? "Quotation Monitoring" : ($is_backjob_view ? "BackJobs Monitoring" : "Jobs Monitoring")) : ($is_branch ? h(jobsBranchLabel($branch) . " " . $jobs_module_label) : ($is_quotation_view ? "Quotation Monitoring" : ($is_billing ? ($is_backjob_view ? "BackJobs Billing" : "Jobs Billing") : $jobs_module_label))); ?></h1>
@@ -7319,10 +7956,10 @@ body.qtn-cancel-open{overflow:hidden}
         </div>
     <?php endif; ?>
 
-    <?php if ($success): ?><div class="message"><?php echo h($success); ?></div><?php endif; ?>
-    <?php if ($error): ?><div class="error"><?php echo h($error); ?></div><?php endif; ?>
+    <?php if ((!$jobs_stock_workspace_user || $jobsDedicatedDetail) && $success): ?><div class="message"><?php echo h($success); ?></div><?php endif; ?>
+    <?php if ((!$jobs_stock_workspace_user || $jobsDedicatedDetail) && $error): ?><div class="error"><?php echo h($error); ?></div><?php endif; ?>
 
-    <?php if (!$jobsDedicatedDetail): ?>
+    <?php if (!$jobs_stock_workspace_user && !$jobsDedicatedDetail): ?>
     <?php if ($billingLastApproval): ?>
         <div class="billing-undo-banner <?php echo $billingLastApprovalBlockedReason !== "" ? "blocked" : ""; ?>">
             <div class="billing-undo-copy">
@@ -7493,7 +8130,7 @@ body.qtn-cancel-open{overflow:hidden}
     <?php if ($selectedJob && !($is_billing && !$is_admin && !$is_sm && !$is_quotation_view && $mode === "billing")): ?>
         <?php renderJobDetails($conn, $selectedJob, $is_sm, $is_admin, $is_billing, $is_audit, $is_branch, $branch, $JOB_STATUSES, $PROCESS_GOLDSMITH_OPTIONS, $PAYMENT_STATUS_OPTIONS); ?>
     <?php endif; ?>
-    <?php else: ?>
+    <?php elseif ($jobsDedicatedDetail): ?>
         <div class="jobs-dedicated-detail">
             <?php renderJobDetails($conn, $selectedJob, $is_sm, $is_admin, $is_billing, $is_audit, $is_branch, $branch, $JOB_STATUSES, $PROCESS_GOLDSMITH_OPTIONS, $PAYMENT_STATUS_OPTIONS); ?>
         </div>

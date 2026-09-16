@@ -1,5 +1,5 @@
 <?php
-/* PATCH 357: Custom module View/Manage guard. */
+/* PATCH V2 393: allow Stock Control Work Queue to reuse Goldsmith processing backend without leaving the new Jobs UI. */
 /* PATCH 300: Promote Cancelled Jobs to sidebar/direct history view instead of a Goldsmith Processing tab. */
 /* PATCH 298: Add a dedicated Cancelled history view with cancellation date while keeping cancelled work out of active queues. */
 /* PATCH 299: Cancelled jobs are historical terminal records and must never display active Overdue urgency. */
@@ -27,7 +27,6 @@ require_once __DIR__ . "/helpers/goldsmith.php";
 
 ordesk_require_login();
 ordesk_require_module_access("GOLDSMITH_ACCOMPLISHMENTS", "Only Stock Control, selected Goldsmith branches, and System Admin can open Goldsmith Processing.");
-ordesk_require_module_manage_on_post("GOLDSMITH_ACCOMPLISHMENTS");
 require_csrf_for_post();
 
 $userId = intval($_SESSION["user_id"] ?? 0);
@@ -52,7 +51,22 @@ function ga_h($value) {
 }
 
 function ga_flash($type, $message) {
+    if (strtolower(trim((string)($_POST["return_target"] ?? ""))) === "jobs_work_queue") {
+        $_SESSION["jobs_" . $type] = $message;
+        return;
+    }
     $_SESSION["ga_flash_" . $type] = $message;
+}
+
+function ga_post_redirect_url($jobId, $returnQuery = "") {
+    if (strtolower(trim((string)($_POST["return_target"] ?? ""))) === "jobs_work_queue") {
+        $queue = strtolower(trim((string)($_POST["return_queue"] ?? "my")));
+        if (!in_array($queue, ["my","all","forwarded"], true)) $queue = "my";
+        return "jobs_ticketing.php?workspace=work_queue&queue=" . rawurlencode($queue)
+            . "&mode=dashboard&ticket_type=job&job_id=" . intval($jobId) . "&queue_detail=1";
+    }
+    $returnQuery = trim((string)$returnQuery);
+    return "goldsmith_accomplishments.php" . ($returnQuery !== "" ? "?" . $returnQuery : "");
 }
 
 function ga_get_flash($type) {
@@ -707,7 +721,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && ($_POST["action"] ?? "") === "forwa
     $reasonCode = strtoupper(trim((string)($_POST["forward_reason"] ?? "")));
     $forwardRemarks = trim((string)($_POST["forward_remarks"] ?? ""));
     $returnQuery = trim((string)($_POST["return_query"] ?? ""));
-    $redirectUrl = "goldsmith_accomplishments.php" . ($returnQuery !== "" ? "?" . $returnQuery : "");
+    $redirectUrl = ga_post_redirect_url($jobId, $returnQuery);
     $reasonOptions = ga_forward_reason_options();
 
     if ($jobId <= 0 || $targetWorkspace === "" || !in_array($targetWorkspace, $processGoldsmithOptions, true)) {
@@ -850,7 +864,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && ($_POST["action"] ?? "") === "updat
     $releaseRawMaterial = trim((string)($_POST["release_raw_material"] ?? ""));
     $remarks = trim((string)($_POST["workspace_remarks"] ?? ""));
     $returnQuery = trim((string)($_POST["return_query"] ?? ""));
-    $redirectUrl = "goldsmith_accomplishments.php" . ($returnQuery !== "" ? "?" . $returnQuery : "");
+    $redirectUrl = ga_post_redirect_url($jobId, $returnQuery);
 
     if ($jobId <= 0 || !array_key_exists($newStatus, $statusOptions)) {
         ga_flash("error", "Please select a valid Goldsmith ticket and status.");

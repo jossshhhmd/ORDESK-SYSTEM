@@ -2232,24 +2232,26 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             <span class="nav-left"><?php echo sb_icon("requests"); ?><span class="nav-text">For Reimbursement</span></span><?php echo $sb_reimbursement_badge; ?>
         </a>
 
+        <?php
+            /* PATCH V2 390: Stock Control Jobs navigation is grouped into the four approved workspaces. */
+            $sb_stock_jobs_workspace = strtolower(trim((string)($_GET["workspace"] ?? "")));
+            if (!in_array($sb_stock_jobs_workspace, ["overview","work_queue","monitoring","create_submit"], true)) {
+                if (sb_is_page("goldsmith_accomplishments.php")) $sb_stock_jobs_workspace = "work_queue";
+                elseif (sb_is_page("jobs_ticketing.php") && strtolower(trim((string)($_GET["mode"] ?? ""))) === "submit") $sb_stock_jobs_workspace = "create_submit";
+                elseif (sb_is_page("jobs_ticketing.php") && trim((string)($_GET["mode"] ?? "")) === "") $sb_stock_jobs_workspace = "overview";
+                elseif (sb_is_page("jobs_ticketing.php")) $sb_stock_jobs_workspace = "monitoring";
+            }
+        ?>
         <details class="side-dropdown" <?php echo (sb_is_page("jobs_ticketing.php") || sb_is_page("goldsmith_accomplishments.php")) ? "open" : ""; ?>>
-            <summary data-jobs-default-href="goldsmith_accomplishments.php?view=my_queue">
+            <summary data-jobs-default-href="jobs_ticketing.php?workspace=overview">
                 <span class="nav-left"><?php echo sb_icon("jobs"); ?><span class="nav-text">Jobs Ticketing</span></span>
                 <?php echo $sb_jobs_badge; ?><span class="chev">&#8964;</span>
             </summary>
             <div class="side-submenu">
-                <a href="jobs_ticketing.php?mode=submit" class="<?php echo (sb_is_page("jobs_ticketing.php") && ($_GET["mode"] ?? "") === "submit" && !sb_jobs_is_backjob() && !sb_jobs_is_quotation()) ? "active" : ""; ?>">Submit Job Ticket</a>
-                <a href="jobs_ticketing.php?mode=submit&ticket_type=quotation" class="<?php echo (sb_is_page("jobs_ticketing.php") && ($_GET["mode"] ?? "") === "submit" && sb_jobs_is_quotation()) ? "active" : ""; ?>">Create Quotation</a>
-                <a href="jobs_ticketing.php?mode=submit&ticket_type=backjob" class="<?php echo (sb_is_page("jobs_ticketing.php") && ($_GET["mode"] ?? "") === "submit" && sb_jobs_is_backjob()) ? "active" : ""; ?>">Submit BackJob</a>
-                <a href="goldsmith_accomplishments.php?view=my_queue" class="<?php echo (sb_is_page("goldsmith_accomplishments.php") && ($_GET["view"] ?? "my_queue") === "my_queue") ? "active" : ""; ?>">My Goldsmith Queue<?php echo $sb_sm_process_jobs_badge; ?></a>
-                <a href="goldsmith_accomplishments.php?view=monitoring" class="<?php echo (sb_is_page("goldsmith_accomplishments.php") && ($_GET["view"] ?? "") === "monitoring") ? "active" : ""; ?>">All Goldsmith Monitoring<?php echo $sb_goldsmith_monitor_attention_badge; ?></a>
-                <a href="goldsmith_accomplishments.php?view=cancelled" class="<?php echo (sb_is_page("goldsmith_accomplishments.php") && ($_GET["view"] ?? "") === "cancelled") ? "active" : ""; ?>">Cancelled Jobs</a>
-                <a href="jobs_ticketing.php?mode=in_progress" class="<?php echo (sb_is_page("jobs_ticketing.php") && ($_GET["mode"] ?? "") === "in_progress" && !sb_jobs_is_backjob() && !sb_jobs_is_quotation()) ? "active" : ""; ?>">All Jobs Monitoring<?php echo $sb_sm_pending_jobs_badge; ?></a>
-                <a href="jobs_ticketing.php?mode=pending&ticket_type=quotation" class="<?php echo (sb_is_page("jobs_ticketing.php") && sb_jobs_is_quotation() && ($_GET["mode"] ?? "") !== "submit") ? "active" : ""; ?>">Quotations Monitoring<?php echo $sb_quotation_badge; ?></a>
-                <a href="jobs_ticketing.php?mode=dashboard&ticket_type=backjob" class="<?php echo (sb_is_page("jobs_ticketing.php") && ($_GET["mode"] ?? "") === "dashboard" && sb_jobs_is_backjob()) ? "active" : ""; ?>">BackJobs<?php echo $sb_backjobs_badge; ?></a>
-                <?php /* PATCH 173: SM/Stock users should not see Billing/Audit action menus. Billing and Audit teams keep their own queues. */ ?>
-                <a href="jobs_ticketing.php?mode=for_branch_receive" class="<?php echo (sb_is_page("jobs_ticketing.php") && ($_GET["mode"] ?? "") === "for_branch_receive" && !sb_jobs_is_backjob() && !sb_jobs_is_quotation()) ? "active" : ""; ?>">Forwarded to Billing / Branch</a>
-                <a href="jobs_ticketing.php?mode=completed" class="<?php echo (sb_is_page("jobs_ticketing.php") && ($_GET["mode"] ?? "") === "completed" && !sb_jobs_is_backjob() && !sb_jobs_is_quotation()) ? "active" : ""; ?>">Completed</a>
+                <a href="jobs_ticketing.php?workspace=overview" class="<?php echo $sb_stock_jobs_workspace === "overview" ? "active" : ""; ?>">Overview</a>
+                <a href="jobs_ticketing.php?workspace=work_queue&queue=my" class="<?php echo $sb_stock_jobs_workspace === "work_queue" ? "active" : ""; ?>">Work Queue<?php echo $sb_sm_process_jobs_badge; ?></a>
+                <a href="jobs_ticketing.php?workspace=monitoring&view=all" class="<?php echo $sb_stock_jobs_workspace === "monitoring" ? "active" : ""; ?>">Monitoring<?php echo $sb_goldsmith_monitor_attention_badge; ?></a>
+                <a href="jobs_ticketing.php?workspace=create_submit" class="<?php echo $sb_stock_jobs_workspace === "create_submit" ? "active" : ""; ?>">Create / Submit</a>
             </div>
         </details>
 
