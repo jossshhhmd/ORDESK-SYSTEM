@@ -21,6 +21,15 @@ require_once __DIR__ . "/helpers/upload.php";
 
 ordesk_require_module_access("BILLING", "Only Billing and branch accounts can open Billing Ticketing.");
 
+/* PATCH V2 400: Temporarily pause the legacy/generic Billing Requests workflow.
+ * This page is intentionally unavailable while the replacement workflow is being prepared.
+ * BSR and Jobs Billing are separate modules and remain available.
+ */
+if (function_exists("ordesk_generic_billing_requests_enabled") && !ordesk_generic_billing_requests_enabled()) {
+    header("Location: dashboard.php");
+    exit;
+}
+
 $user_id = intval($_SESSION["user_id"]);
 $full_name = $_SESSION["full_name"] ?? "";
 $email = $_SESSION["email"] ?? "";

@@ -605,4 +605,14 @@ if (!function_exists("ordesk_require_module_manage_on_post")) {
         }
     }
 }
+
+/* PATCH V2 400: Generic Branch <-> Billing request/dispatch ticketing is temporarily disabled.
+ * Jobs Billing, Card Approvals, and BSR Ticketing remain active.
+ * Keep this centralized so the feature can be restored later without rebuilding role logic.
+ */
+if (!function_exists("ordesk_generic_billing_requests_enabled")) {
+    function ordesk_generic_billing_requests_enabled() {
+        return false;
+    }
+}
 ?>

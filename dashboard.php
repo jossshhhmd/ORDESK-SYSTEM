@@ -49,6 +49,7 @@ $role = strtoupper($_SESSION["role"] ?? "");
 $department = strtoupper($_SESSION["department"] ?? "");
 $branch = strtoupper($_SESSION["branch"] ?? "");
 $sc_tag = strtoupper($_SESSION["sc_tag"] ?? "");
+$genericBillingRequestsEnabled = function_exists("ordesk_generic_billing_requests_enabled") ? ordesk_generic_billing_requests_enabled() : true;
 
 function h($value) {
     return htmlspecialchars((string)$value, ENT_QUOTES, "UTF-8");
@@ -1111,7 +1112,7 @@ if ($hasCustomModuleAccess) {
     $branchPouches = ($hasPouches && $branch) ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM pouches WHERE source_branch = ? OR target_branch = ? OR current_branch = ?", "sss", $branch, $branch, $branch) : 0;
     $branchPouchReceive = ($hasPouches && $branch) ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM pouches WHERE target_branch = ? AND status IN ('HANDED_OVER','FOR_RECEIVE')", "s", $branch) : 0;
     $branchDisplay = ($hasDisplayAssets && $branch) ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM display_assets WHERE assigned_branch = ? OR current_location = ?", "ss", $branch, $branch) : 0;
-    $branchBilling = ($hasBillingTickets && $branch) ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM billing_tickets WHERE sender_branch = ? OR receiver = ?", "ss", $branch, $branch) : 0;
+    $branchBilling = ($genericBillingRequestsEnabled && $hasBillingTickets && $branch) ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM billing_tickets WHERE sender_branch = ? OR receiver = ?", "ss", $branch, $branch) : 0;
     $branchSupplyRequests = ($hasSupplyRequests && $branch) ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM office_supply_requests WHERE branch = ? AND status<>'TEST_EXCLUDED'", "s", $branch) : 0;
     $branchSupplyActions = ($hasSupplyRequests && $branch) ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM office_supply_requests WHERE branch = ? AND status IN ('ADL_REJECTED','RETURNED_FOR_REVISION','RELEASED','PARTIALLY_RELEASED')", "s", $branch) : 0;
 
@@ -1120,21 +1121,31 @@ if ($hasCustomModuleAccess) {
         ["For Receive", $branchPouchReceive, "SM pouches waiting for branch receive."],
         ["Supply Requests", $branchSupplyRequests, "Admin Office supply requests from this branch."],
         ["Supply Actions", $branchSupplyActions, "Returned requests or released supplies needing Branch action."],
-        ["Display Assets", $branchDisplay, "Display assets connected to branch."],
-        ["Billing Tickets", $branchBilling, "Billing submissions and dispatches."]
+        ["Display Assets", $branchDisplay, "Display assets connected to branch."]
     ];
+    if ($genericBillingRequestsEnabled) {
+        $cards[] = ["Billing Tickets", $branchBilling, "Billing submissions and dispatches."];
+    }
 
     $modules = [
         ["Supply Requests", "Request supplies with mandatory ADL approval.", "admin_supplies.php?mode=request", "S"],
         ["Pouch Delivery", "Create and receive branch pouches.", "pouch_delivery.php", "P"],
         ["Display Asset", "Receive and return assigned stuchi.", "display_assets.php", "D"],
-        ["Billing Ticketing", "Submit and receive billing tickets.", "billing_ticketing.php", "B"],
+        ["BSR Ticketing", "Send BSR and manage blank-form requests.", "bsr_ticketing.php?mode=send", "B"],
         ["Notifications", "Check branch pending actions.", "notifications.php", "N"]
     ];
+    if ($genericBillingRequestsEnabled) {
+        array_splice($modules, 3, 0, [["Billing Ticketing", "Submit and receive billing tickets.", "billing_ticketing.php", "B"]]);
+    }
 
     $chartTitle = $branch . " Activity Summary";
-    $chartLabels = ["Pouch", "Display", "Billing", "Receive"];
-    $chartValues = [$branchPouches, $branchDisplay, $branchBilling, $branchPouchReceive];
+    if ($genericBillingRequestsEnabled) {
+        $chartLabels = ["Pouch", "Display", "Billing", "Receive"];
+        $chartValues = [$branchPouches, $branchDisplay, $branchBilling, $branchPouchReceive];
+    } else {
+        $chartLabels = ["Pouch", "Display", "Supply", "Receive"];
+        $chartValues = [$branchPouches, $branchDisplay, $branchSupplyRequests, $branchPouchReceive];
+    }
 
     $recentRows = [];
 
@@ -1145,7 +1156,7 @@ if ($hasCustomModuleAccess) {
         }
     }
 
-    if ($hasBillingTickets && $branch) {
+    if ($genericBillingRequestsEnabled && $hasBillingTickets && $branch) {
         $rows = dashboardPreparedRows($conn, "SELECT ticket_no, status, updated_at FROM billing_tickets WHERE sender_branch = ? OR receiver = ? ORDER BY updated_at DESC", "ss", 3, $branch, $branch);
         foreach ($rows as $r) {
             $recentRows[] = ["Billing", $r["ticket_no"], $r["status"]];
@@ -1210,12 +1221,12 @@ if ($hasCustomModuleAccess) {
     $workspaceBadge = "DEPARTMENT";
     $contextBadge = "BILLING";
 
-    $branchRequests = $hasBillingTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM billing_tickets WHERE sender_branch <> 'BILLING' AND receiver = 'BILLING'") : 0;
-    $dispatches = $hasBillingTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM billing_tickets WHERE sender_branch = 'BILLING'") : 0;
-    $inTransit = $hasBillingTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM billing_tickets WHERE status = 'IN TRANSIT'") : 0;
-    $completed = $hasBillingTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM billing_tickets WHERE status = 'COMPLETED'") : 0;
+    $branchRequests = ($genericBillingRequestsEnabled && $hasBillingTickets) ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM billing_tickets WHERE sender_branch <> 'BILLING' AND receiver = 'BILLING'") : 0;
+    $dispatches = ($genericBillingRequestsEnabled && $hasBillingTickets) ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM billing_tickets WHERE sender_branch = 'BILLING'") : 0;
+    $inTransit = ($genericBillingRequestsEnabled && $hasBillingTickets) ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM billing_tickets WHERE status = 'IN TRANSIT'") : 0;
+    $completed = ($genericBillingRequestsEnabled && $hasBillingTickets) ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM billing_tickets WHERE status = 'COMPLETED'") : 0;
 
-    $dashboardBillingBranchRequestCount = $hasBillingTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM billing_tickets WHERE sender_branch <> 'BILLING' AND receiver = 'BILLING' AND status IN ('PENDING','NEED REVISION','APPROVED','RECEIVED')") : 0;
+    $dashboardBillingBranchRequestCount = ($genericBillingRequestsEnabled && $hasBillingTickets) ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM billing_tickets WHERE sender_branch <> 'BILLING' AND receiver = 'BILLING' AND status IN ('PENDING','NEED REVISION','APPROVED','RECEIVED')") : 0;
     $dashboardBillingCardApprovalCount = $hasCardTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM billing_card_tickets WHERE status IN ('PENDING','FIRST_APPROVED')") : 0;
     $regularPaymentChecks = max(0, intval($dashboardJobsBillingCheckCount) - intval($dashboardBillingNoChargeCount));
 
@@ -1223,34 +1234,45 @@ if ($hasCustomModuleAccess) {
         ["Payment Checks", $regularPaymentChecks, "Needs Billing review", "jobs_ticketing.php?mode=billing&task=payment"],
         ["Second Payments", $dashboardJobsPaymentVerificationCount, "New payment proof", "jobs_ticketing.php?mode=billing&task=second"],
         ["No Charge Checks", $dashboardBillingNoChargeCount, "Confirm or decline", "jobs_ticketing.php?mode=billing&task=no_charge"],
-        ["Card Approvals", $dashboardBillingCardApprovalCount, "Waiting for approval", "card_ticketing.php?mode=pending"],
-        ["Branch Requests", $dashboardBillingBranchRequestCount, "Needs Billing action", "billing_ticketing.php?mode=branch_requests"]
+        ["Card Approvals", $dashboardBillingCardApprovalCount, "Waiting for approval", "card_ticketing.php?mode=pending"]
     ];
+    if ($genericBillingRequestsEnabled) {
+        $billingDashboardCards[] = ["Branch Requests", $dashboardBillingBranchRequestCount, "Needs Billing action", "billing_ticketing.php?mode=branch_requests"];
+    }
 
     $cards = [];
     $modules = [
         ["Jobs Billing", "Review payments, No Charge, and second payments.", "jobs_ticketing.php?mode=billing", "J"],
         ["Card Approvals", "Open pending card approvals.", "card_ticketing.php?mode=pending", "C"],
-        ["Branch Requests", "Review branch Billing requests.", "billing_ticketing.php?mode=branch_requests", "R"],
-        ["Billing Dispatches", "Create or monitor dispatches.", "billing_ticketing.php?mode=dispatches", "D"],
-        ["History", "Review completed Billing movements.", "billing_ticketing.php?mode=history", "H"]
+        ["BSR Ticketing", "Review BSR submissions and blank-form requests.", "bsr_ticketing.php?mode=received", "B"]
     ];
-
-    $chartTitle = "Tickets by Branch";
-    $chartLabels = $branches;
-    foreach ($branches as $b) {
-        $chartValues[] = $hasBillingTickets ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM billing_tickets WHERE sender_branch = ? OR receiver = ?", "ss", $b, $b) : 0;
+    if ($genericBillingRequestsEnabled) {
+        $modules[] = ["Branch Requests", "Review branch Billing requests.", "billing_ticketing.php?mode=branch_requests", "R"];
+        $modules[] = ["Billing Dispatches", "Create or monitor dispatches.", "billing_ticketing.php?mode=dispatches", "D"];
+        $modules[] = ["History", "Review completed Billing movements.", "billing_ticketing.php?mode=history", "H"];
     }
 
-    if ($hasBillingTickets) {
-        $rows = dashboardFetchRows($conn, "SELECT ticket_no, sender_branch, receiver, status FROM billing_tickets ORDER BY updated_at DESC", 6);
-        foreach ($rows as $r) {
-            $tableRows[] = [
-                "<b>" . h($r["ticket_no"]) . "</b>",
-                h(($r["sender_branch"] ?: "-") . " → " . ($r["receiver"] ?: "-")),
-                '<span class="pill ' . dashboardStatusClass($r["status"]) . '">' . h($r["status"]) . '</span>'
-            ];
+    if ($genericBillingRequestsEnabled) {
+        $chartTitle = "Tickets by Branch";
+        $chartLabels = $branches;
+        foreach ($branches as $b) {
+            $chartValues[] = $hasBillingTickets ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM billing_tickets WHERE sender_branch = ? OR receiver = ?", "ss", $b, $b) : 0;
         }
+
+        if ($hasBillingTickets) {
+            $rows = dashboardFetchRows($conn, "SELECT ticket_no, sender_branch, receiver, status FROM billing_tickets ORDER BY updated_at DESC", 6);
+            foreach ($rows as $r) {
+                $tableRows[] = [
+                    "<b>" . h($r["ticket_no"]) . "</b>",
+                    h(($r["sender_branch"] ?: "-") . " → " . ($r["receiver"] ?: "-")),
+                    '<span class="pill ' . dashboardStatusClass($r["status"]) . '">' . h($r["status"]) . '</span>'
+                ];
+            }
+        }
+    } else {
+        $chartTitle = "Billing Action Queue";
+        $chartLabels = ["Payment Checks", "Second Payments", "No Charge", "Card Approvals"];
+        $chartValues = [$regularPaymentChecks, $dashboardJobsPaymentVerificationCount, $dashboardBillingNoChargeCount, $dashboardBillingCardApprovalCount];
     }
 } else {
     $deptName = $department ?: "Department";
@@ -1377,7 +1399,9 @@ if ($hasCustomModuleAccess) {
     dashboardAddPendingTask($pendingTasks, "Pouches for Receive", $hasPouches ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM pouches WHERE target_branch = ? AND status IN ('HANDED_OVER','FOR_RECEIVE')", "s", $branch) : 0, "Pouches handed over by PMMD and waiting for your branch receive.", "pouch_delivery.php", "blue");
     dashboardAddPendingTask($pendingTasks, "Supply Request Actions", $hasSupplyRequests ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM office_supply_requests WHERE branch = ? AND status IN ('ADL_REJECTED','RETURNED_FOR_REVISION','RELEASED','PARTIALLY_RELEASED')", "s", $branch) : 0, "Review declined requests or confirm released supplies received.", "admin_supplies.php?mode=request", "orange");
     dashboardAddPendingTask($pendingTasks, "Display Assets for Receive", $hasDisplayAssets ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM display_assets WHERE assigned_branch = ? AND status = 'FOR_RECEIVE'", "s", $branch) : 0, "Display assets waiting for branch receive.", "display_assets.php", "blue");
-    dashboardAddPendingTask($pendingTasks, "Billing Dispatches", $hasBillingTickets ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM billing_tickets WHERE receiver = ? AND status IN ('READY FOR DISPATCH', 'IN TRANSIT')", "s", $branch) : 0, "Billing dispatches waiting for branch action.", "billing_ticketing.php", "orange");
+    if ($genericBillingRequestsEnabled) {
+        dashboardAddPendingTask($pendingTasks, "Billing Dispatches", $hasBillingTickets ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM billing_tickets WHERE receiver = ? AND status IN ('READY FOR DISPATCH', 'IN TRANSIT')", "s", $branch) : 0, "Billing dispatches waiting for branch action.", "billing_ticketing.php", "orange");
+    }
     dashboardAddPendingTask($pendingTasks, "Creative Requests", $hasCreativeRequests ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM creative_requests WHERE request_branch = ? AND status IN ('FOR_BRANCH_RECEIVE', 'IN_TRANSIT', 'FOR_DISPATCH')", "s", $branch) : 0, "Creative request materials waiting for receive.", "creatives.php?mode=receive", "blue");
     dashboardAddPendingTask($pendingTasks, "Materials for Receive", $hasCreativeMaterialDispatches ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM creative_material_dispatches WHERE target_branch = ? AND status IN ('FOR_BRANCH_RELEASE','FOR_BRANCH_RECEIVE')", "s", $branch) : 0, "Creatives materials waiting for branch receive.", "secure_storage.php?scope=CREATIVES#materials", "blue");
     dashboardAddPendingTask($pendingTasks, "Audit Response", $hasAuditCharges ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM audit_charges WHERE assigned_branch = ? AND status IN ('SENT_TO_BRANCH', 'FOR_CORRECTION')", "s", $branch) : 0, "Audit charges requiring branch response.", "audit.php", "orange");
@@ -1396,8 +1420,10 @@ if ($hasCustomModuleAccess) {
     dashboardAddPendingTask($pendingTasks, "Urgent HR Requests", $hasHrTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM hr_tickets WHERE priority = 'URGENT' AND status IN ('OPEN', 'PENDING', 'IN_PROGRESS')") : 0, "Urgent HR items to prioritize.", "hr_ticketing.php?mode=requests&type=all", "red");
     dashboardAddPendingTask($pendingTasks, "Supply Requests Sent", $hasDeptRequests ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM department_inventory_requests WHERE requester_department = 'HR' AND status = 'PENDING'") : 0, "HR supply requests waiting for Admin Office.", "hr_inventory_request.php", "orange");
 } elseif ($isBilling) {
-    dashboardAddPendingTask($pendingTasks, "Branch Billing Requests", $hasBillingTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM billing_tickets WHERE sender_branch <> 'BILLING' AND receiver = 'BILLING' AND status IN ('PENDING', 'READY FOR DISPATCH')") : 0, "Branch billing requests waiting for Billing.", "billing_ticketing.php?mode=branch_requests", "blue");
-    dashboardAddPendingTask($pendingTasks, "In Transit Dispatches", $hasBillingTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM billing_tickets WHERE sender_branch = 'BILLING' AND status = 'IN TRANSIT'") : 0, "Billing dispatches still in transit.", "billing_ticketing.php?mode=dispatches", "orange");
+    if ($genericBillingRequestsEnabled) {
+        dashboardAddPendingTask($pendingTasks, "Branch Billing Requests", $hasBillingTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM billing_tickets WHERE sender_branch <> 'BILLING' AND receiver = 'BILLING' AND status IN ('PENDING', 'READY FOR DISPATCH')") : 0, "Branch billing requests waiting for Billing.", "billing_ticketing.php?mode=branch_requests", "blue");
+        dashboardAddPendingTask($pendingTasks, "In Transit Dispatches", $hasBillingTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM billing_tickets WHERE sender_branch = 'BILLING' AND status = 'IN TRANSIT'") : 0, "Billing dispatches still in transit.", "billing_ticketing.php?mode=dispatches", "orange");
+    }
     dashboardAddPendingTask($pendingTasks, "Card Approvals", $hasCardTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM billing_card_tickets WHERE status IN ('PENDING', 'FIRST_APPROVED')") : 0, "Card ticket approvals waiting.", "card_ticketing.php?mode=pending", "blue");
     dashboardAddPendingTask($pendingTasks, "Jobs Billing Check", $dashboardJobsBillingCheckCount, "First payment or job billing details waiting for verification.", "jobs_ticketing.php?mode=billing", "blue");
     dashboardAddPendingTask($pendingTasks, "Jobs Payment Verification", $dashboardJobsPaymentVerificationCount, "Final payment updates submitted by branches waiting for verification.", "jobs_ticketing.php?mode=billing&task=second", "orange");

@@ -236,6 +236,7 @@ $sb_is_sm = $sb_is_admin || (function_exists("ordesk_is_stock_team") ? ordesk_is
 $sb_is_branch = $sb_role === "RETAIL";
 $sb_is_hr = ($sb_role === "STAFF" || $sb_role === "MANAGER") && $sb_department === "HR";
 $sb_is_billing = function_exists("ordesk_is_billing_team") ? ordesk_is_billing_team() : (($sb_role === "STAFF" || $sb_role === "MANAGER") && in_array($sb_department, ["BILLING", "BILLING AND COLLECTION"], true));
+$sb_generic_billing_requests_enabled = function_exists("ordesk_generic_billing_requests_enabled") ? ordesk_generic_billing_requests_enabled() : true;
 $sb_is_admin_office = ($sb_role === "STAFF" || $sb_role === "MANAGER") && $sb_department === "ADMIN OFFICE";
 $sb_is_creatives = ($sb_role === "STAFF" || $sb_role === "MANAGER") && in_array($sb_department, ["CREATIVES / MARKETING", "CREATIVE MARKETING / ONLINE"], true);
 $sb_is_audit = function_exists("ordesk_is_audit_team") ? ordesk_is_audit_team() : (($sb_role === "STAFF" || $sb_role === "MANAGER") && $sb_department === "AUDIT");
@@ -2005,18 +2006,23 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             </div>
         </details>
 
-        <a href="billing_ticketing.php?mode=branch_requests" class="<?php echo (sb_is_page("billing_ticketing.php") && ($_GET["mode"] ?? "") !== "history") ? "active" : ""; ?>">
-            <span class="nav-left"><?php echo sb_icon("billing"); ?><span class="nav-text">Billing Requests</span></span><?php echo $sb_billing_badge; ?>
-        </a>
+        <?php /* PATCH V2 400: Generic Billing Requests/Dispatches are temporarily hidden for Billing users. */ ?>
+        <?php if ($sb_generic_billing_requests_enabled): ?>
+            <a href="billing_ticketing.php?mode=branch_requests" class="<?php echo (sb_is_page("billing_ticketing.php") && ($_GET["mode"] ?? "") !== "history") ? "active" : ""; ?>">
+                <span class="nav-left"><?php echo sb_icon("billing"); ?><span class="nav-text">Billing Requests</span></span><?php echo $sb_billing_badge; ?>
+            </a>
+        <?php endif; ?>
 
         <?php /* PATCH 234: Billing Reports opens the live professional Billing reporting workspace. */ ?>
         <a href="reports.php?type=billing" class="<?php echo sb_active("reports.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("reports"); ?><span class="nav-text">Reports</span></span>
         </a>
 
-        <a href="billing_ticketing.php?mode=history" class="<?php echo (sb_is_page("billing_ticketing.php") && ($_GET["mode"] ?? "") === "history") ? "active" : ""; ?>">
-            <span class="nav-left"><?php echo sb_icon("history"); ?><span class="nav-text">History</span></span>
-        </a>
+        <?php if ($sb_generic_billing_requests_enabled): ?>
+            <a href="billing_ticketing.php?mode=history" class="<?php echo (sb_is_page("billing_ticketing.php") && ($_GET["mode"] ?? "") === "history") ? "active" : ""; ?>">
+                <span class="nav-left"><?php echo sb_icon("history"); ?><span class="nav-text">History</span></span>
+            </a>
+        <?php endif; ?>
 
     <?php elseif ($sb_is_hr): ?>
         <a href="dashboard.php" class="<?php echo sb_active("dashboard.php"); ?>">
@@ -2103,20 +2109,21 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             </div>
         </details>
 
-        <?php /* PATCH 368: Branch keeps one Billing Ticketing parent; BSR is a clearly separated subsection inside it. */ ?>
-        <details class="side-dropdown" <?php echo (sb_is_page("billing_ticketing.php") || sb_is_page("bsr_ticketing.php")) ? "open" : ""; ?>>
+        <?php /* PATCH V2 400: Generic Billing Requests are paused; Branch keeps only the independent BSR workflow. */ ?>
+        <details class="side-dropdown" <?php echo (($sb_generic_billing_requests_enabled && sb_is_page("billing_ticketing.php")) || sb_is_page("bsr_ticketing.php")) ? "open" : ""; ?>>
             <summary>
-                <span class="nav-left"><?php echo sb_icon("billing"); ?><span class="nav-text">Billing Ticketing</span></span>
-                <?php echo $sb_branch_billing_group_badge; ?><span class="chev">&#8964;</span>
+                <span class="nav-left"><?php echo sb_icon("billing"); ?><span class="nav-text"><?php echo $sb_generic_billing_requests_enabled ? "Billing Ticketing" : "BSR Ticketing"; ?></span></span>
+                <?php echo $sb_generic_billing_requests_enabled ? $sb_branch_billing_group_badge : $sb_bsr_badge; ?><span class="chev">&#8964;</span>
             </summary>
             <div class="side-submenu">
-                <div class="side-submenu-group">Billing Requests</div>
-                <a href="billing_ticketing.php?mode=submit" class="<?php echo (sb_is_page("billing_ticketing.php") && ($_GET["mode"] ?? "") === "submit") ? "active" : ""; ?>">Submit Ticket</a>
-                <a href="billing_ticketing.php?mode=my_requests" class="<?php echo (sb_is_page("billing_ticketing.php") && ($_GET["mode"] ?? "") === "my_requests") ? "active" : ""; ?>">My Requests</a>
-                <a href="billing_ticketing.php?mode=incoming" class="<?php echo (sb_is_page("billing_ticketing.php") && ($_GET["mode"] ?? "") === "incoming") ? "active" : ""; ?>">Incoming Dispatches</a>
-                <a href="billing_ticketing.php?mode=history" class="<?php echo (sb_is_page("billing_ticketing.php") && ($_GET["mode"] ?? "") === "history") ? "active" : ""; ?>">Billing History</a>
-
-                <div class="side-submenu-group side-submenu-group-bsr">BSR</div>
+                <?php if ($sb_generic_billing_requests_enabled): ?>
+                    <div class="side-submenu-group">Billing Requests</div>
+                    <a href="billing_ticketing.php?mode=submit" class="<?php echo (sb_is_page("billing_ticketing.php") && ($_GET["mode"] ?? "") === "submit") ? "active" : ""; ?>">Submit Ticket</a>
+                    <a href="billing_ticketing.php?mode=my_requests" class="<?php echo (sb_is_page("billing_ticketing.php") && ($_GET["mode"] ?? "") === "my_requests") ? "active" : ""; ?>">My Requests</a>
+                    <a href="billing_ticketing.php?mode=incoming" class="<?php echo (sb_is_page("billing_ticketing.php") && ($_GET["mode"] ?? "") === "incoming") ? "active" : ""; ?>">Incoming Dispatches</a>
+                    <a href="billing_ticketing.php?mode=history" class="<?php echo (sb_is_page("billing_ticketing.php") && ($_GET["mode"] ?? "") === "history") ? "active" : ""; ?>">Billing History</a>
+                    <div class="side-submenu-group side-submenu-group-bsr">BSR</div>
+                <?php endif; ?>
                 <a href="bsr_ticketing.php?mode=send" class="<?php echo (sb_is_page("bsr_ticketing.php") && (($_GET["mode"] ?? "send") === "send")) ? "active" : ""; ?>">Send BSR<?php echo $sb_bsr_badge; ?></a>
                 <a href="bsr_ticketing.php?mode=request_form" class="<?php echo (sb_is_page("bsr_ticketing.php") && (($_GET["mode"] ?? "") === "request_form")) ? "active" : ""; ?>">Request Blank Form</a>
                 <a href="bsr_ticketing.php?mode=my_form_requests" class="<?php echo (sb_is_page("bsr_ticketing.php") && (($_GET["mode"] ?? "") === "my_form_requests")) ? "active" : ""; ?>">My Form Requests</a>
