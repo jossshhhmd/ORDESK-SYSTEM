@@ -1,8 +1,6 @@
 <?php
 /* PATCH V2 389: Shared Charges Dashboard sidebar access for ADL, HR, MIS, and Billing. */
 /* PATCH V2 371: Branch Stock Requests badge includes Barcode Requests needing correction. */
-/* PATCH 368: Branch BSR navigation is grouped inside Billing Ticketing for a cleaner sidebar. */
-/* PATCH 364: Dedicated BSR Ticketing navigation, badges, and separation from generic Billing requests. */
 /* PATCH 362: MIS Support gains audited User Workspace Control and dynamic Support Access banner. */
 /* PATCH 361: System Admin + MIS share the System Support staff navigation and queue badges. */
 /* PATCH 357: Dynamic custom module navigation from System Admin permissions. */
@@ -272,6 +270,7 @@ $sb_pouch_pending_count = 0;
 $sb_display_pending_count = 0;
 $sb_billing_pending_count = 0;
 $sb_bsr_pending_count = 0;
+$sb_booklet_pending_count = 0;
 $sb_card_pending_count = 0;
 $sb_hr_pending_count = 0;
 $sb_audit_pending_count = 0;
@@ -431,6 +430,16 @@ if (isset($conn)) {
         }
     }
 
+
+    if (sb_table_exists($conn, "booklet_used_submissions") && sb_table_exists($conn, "booklet_requests")) {
+        if ($sb_is_billing || $sb_is_admin) {
+            $sb_booklet_pending_count = sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM booklet_used_submissions WHERE status='FOR_VERIFICATION'");
+            $sb_booklet_pending_count += sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM booklet_requests WHERE status IN ('PENDING','ISSUE_REPORTED') OR (status='PARTIALLY_RELEASED' AND released_qty<requested_qty)");
+        } elseif ($sb_is_branch && $sb_branch !== "") {
+            $sb_booklet_pending_count = sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM booklet_used_submissions WHERE branch=? AND status='RETURNED_FOR_CORRECTION'", "s", $sb_branch);
+            $sb_booklet_pending_count += sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM booklet_requests r WHERE r.branch=? AND r.status IN ('PARTIALLY_RELEASED','RELEASED') AND EXISTS (SELECT 1 FROM booklet_request_ranges rr WHERE rr.request_id=r.id AND rr.received_at IS NULL)", "s", $sb_branch);
+        }
+    }
 
     if (sb_table_exists($conn, "billing_card_tickets")) {
         if ($sb_is_billing || $sb_is_admin) {
@@ -832,9 +841,9 @@ $sb_pouch_badge = sb_badge($sb_pouch_pending_count);
 $sb_display_badge = sb_badge($sb_display_pending_count);
 $sb_billing_badge = sb_badge($sb_billing_pending_count);
 $sb_bsr_badge = sb_badge($sb_bsr_pending_count);
+$sb_booklet_badge = sb_badge($sb_booklet_pending_count);
 /* PATCH V2 369: Barcode Requests live inside Stock Requests for Branch and Stock Control. */
-/* PATCH 368: Branch Billing Ticketing parent reflects both general Billing and BSR attention counts. */
-$sb_branch_billing_group_badge = sb_badge(intval($sb_billing_pending_count) + intval($sb_bsr_pending_count));
+$sb_branch_billing_group_badge = sb_badge(intval($sb_billing_pending_count) + intval($sb_bsr_pending_count) + intval($sb_booklet_pending_count));
 $sb_card_badge = sb_badge($sb_card_pending_count);
 $sb_hr_badge = sb_badge($sb_hr_pending_count);
 $sb_audit_badge = sb_badge($sb_audit_pending_count);
@@ -1981,7 +1990,6 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         </a>
 
     <?php elseif ($sb_is_billing): ?>
-        <?php /* PATCH 249: Billing navigation is action-first and intentionally short. */ ?>
         <a href="dashboard.php" class="<?php echo sb_active("dashboard.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("dashboard"); ?><span class="nav-text">Home</span></span>
         </a>
@@ -1994,35 +2002,30 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             <span class="nav-left"><?php echo sb_icon("card"); ?><span class="nav-text">Card Approvals</span></span><?php echo $sb_card_badge; ?>
         </a>
 
-        <details class="side-dropdown" <?php echo sb_is_page("bsr_ticketing.php") ? "open" : ""; ?>>
+        <details class="side-dropdown" <?php echo (sb_is_page("billing_ticketing.php") || sb_is_page("bsr_ticketing.php") || sb_is_page("booklet_ticketing.php")) ? "open" : ""; ?>>
             <summary>
-                <span class="nav-left"><?php echo sb_icon("billing"); ?><span class="nav-text">BSR Ticketing</span></span>
-                <?php echo $sb_bsr_badge; ?><span class="chev">&#8964;</span>
+                <span class="nav-left"><?php echo sb_icon("billing"); ?><span class="nav-text">Billing Ticketing</span></span>
+                <?php echo sb_badge(($sb_generic_billing_requests_enabled ? intval($sb_billing_pending_count) : 0) + intval($sb_bsr_pending_count) + intval($sb_booklet_pending_count)); ?><span class="chev">&#8964;</span>
             </summary>
             <div class="side-submenu">
-                <a href="bsr_ticketing.php?mode=received" class="<?php echo (sb_is_page("bsr_ticketing.php") && (($_GET["mode"] ?? "received") === "received")) ? "active" : ""; ?>">Received BSR</a>
+                <?php if ($sb_generic_billing_requests_enabled): ?>
+                    <div class="side-submenu-group">Billing Requests</div>
+                    <a href="billing_ticketing.php?mode=branch_requests" class="<?php echo (sb_is_page("billing_ticketing.php") && ($_GET["mode"] ?? "") !== "history") ? "active" : ""; ?>">Branch Requests<?php echo $sb_billing_badge; ?></a>
+                    <a href="billing_ticketing.php?mode=history" class="<?php echo (sb_is_page("billing_ticketing.php") && ($_GET["mode"] ?? "") === "history") ? "active" : ""; ?>">Billing History</a>
+                <?php endif; ?>
+                <div class="side-submenu-group<?php echo $sb_generic_billing_requests_enabled ? ' side-submenu-group-bsr' : ''; ?>">BSR Ticketing</div>
+                <a href="bsr_ticketing.php?mode=received" class="<?php echo (sb_is_page("bsr_ticketing.php") && (($_GET["mode"] ?? "received") === "received")) ? "active" : ""; ?>">Received BSR<?php echo $sb_bsr_badge; ?></a>
                 <a href="bsr_ticketing.php?mode=form_requests" class="<?php echo (sb_is_page("bsr_ticketing.php") && (($_GET["mode"] ?? "") === "form_requests")) ? "active" : ""; ?>">Blank Form Requests</a>
                 <a href="bsr_ticketing.php?mode=history" class="<?php echo (sb_is_page("bsr_ticketing.php") && (($_GET["mode"] ?? "") === "history")) ? "active" : ""; ?>">BSR History</a>
+                <div class="side-submenu-group side-submenu-group-bsr">Booklet</div>
+                <a href="booklet_ticketing.php?page=queue" class="<?php echo (sb_is_page("booklet_ticketing.php") && (($_GET["page"] ?? "queue") !== "history")) ? "active" : ""; ?>">Booklet<?php echo $sb_booklet_badge; ?></a>
+                <a href="booklet_ticketing.php?page=history" class="<?php echo (sb_is_page("booklet_ticketing.php") && (($_GET["page"] ?? "") === "history")) ? "active" : ""; ?>">Booklet History</a>
             </div>
         </details>
 
-        <?php /* PATCH V2 400: Generic Billing Requests/Dispatches are temporarily hidden for Billing users. */ ?>
-        <?php if ($sb_generic_billing_requests_enabled): ?>
-            <a href="billing_ticketing.php?mode=branch_requests" class="<?php echo (sb_is_page("billing_ticketing.php") && ($_GET["mode"] ?? "") !== "history") ? "active" : ""; ?>">
-                <span class="nav-left"><?php echo sb_icon("billing"); ?><span class="nav-text">Billing Requests</span></span><?php echo $sb_billing_badge; ?>
-            </a>
-        <?php endif; ?>
-
-        <?php /* PATCH 234: Billing Reports opens the live professional Billing reporting workspace. */ ?>
         <a href="reports.php?type=billing" class="<?php echo sb_active("reports.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("reports"); ?><span class="nav-text">Reports</span></span>
         </a>
-
-        <?php if ($sb_generic_billing_requests_enabled): ?>
-            <a href="billing_ticketing.php?mode=history" class="<?php echo (sb_is_page("billing_ticketing.php") && ($_GET["mode"] ?? "") === "history") ? "active" : ""; ?>">
-                <span class="nav-left"><?php echo sb_icon("history"); ?><span class="nav-text">History</span></span>
-            </a>
-        <?php endif; ?>
 
     <?php elseif ($sb_is_hr): ?>
         <a href="dashboard.php" class="<?php echo sb_active("dashboard.php"); ?>">
@@ -2109,11 +2112,10 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             </div>
         </details>
 
-        <?php /* PATCH V2 400: Generic Billing Requests are paused; Branch keeps only the independent BSR workflow. */ ?>
-        <details class="side-dropdown" <?php echo (($sb_generic_billing_requests_enabled && sb_is_page("billing_ticketing.php")) || sb_is_page("bsr_ticketing.php")) ? "open" : ""; ?>>
+        <details class="side-dropdown" <?php echo (sb_is_page("billing_ticketing.php") || sb_is_page("bsr_ticketing.php") || sb_is_page("booklet_ticketing.php")) ? "open" : ""; ?>>
             <summary>
-                <span class="nav-left"><?php echo sb_icon("billing"); ?><span class="nav-text"><?php echo $sb_generic_billing_requests_enabled ? "Billing Ticketing" : "BSR Ticketing"; ?></span></span>
-                <?php echo $sb_generic_billing_requests_enabled ? $sb_branch_billing_group_badge : $sb_bsr_badge; ?><span class="chev">&#8964;</span>
+                <span class="nav-left"><?php echo sb_icon("billing"); ?><span class="nav-text">Billing Ticketing</span></span>
+                <?php echo sb_badge(($sb_generic_billing_requests_enabled ? intval($sb_billing_pending_count) : 0) + intval($sb_bsr_pending_count) + intval($sb_booklet_pending_count)); ?><span class="chev">&#8964;</span>
             </summary>
             <div class="side-submenu">
                 <?php if ($sb_generic_billing_requests_enabled): ?>
@@ -2122,12 +2124,15 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
                     <a href="billing_ticketing.php?mode=my_requests" class="<?php echo (sb_is_page("billing_ticketing.php") && ($_GET["mode"] ?? "") === "my_requests") ? "active" : ""; ?>">My Requests</a>
                     <a href="billing_ticketing.php?mode=incoming" class="<?php echo (sb_is_page("billing_ticketing.php") && ($_GET["mode"] ?? "") === "incoming") ? "active" : ""; ?>">Incoming Dispatches</a>
                     <a href="billing_ticketing.php?mode=history" class="<?php echo (sb_is_page("billing_ticketing.php") && ($_GET["mode"] ?? "") === "history") ? "active" : ""; ?>">Billing History</a>
-                    <div class="side-submenu-group side-submenu-group-bsr">BSR</div>
                 <?php endif; ?>
+                <div class="side-submenu-group<?php echo $sb_generic_billing_requests_enabled ? ' side-submenu-group-bsr' : ''; ?>">BSR Ticketing</div>
                 <a href="bsr_ticketing.php?mode=send" class="<?php echo (sb_is_page("bsr_ticketing.php") && (($_GET["mode"] ?? "send") === "send")) ? "active" : ""; ?>">Send BSR<?php echo $sb_bsr_badge; ?></a>
                 <a href="bsr_ticketing.php?mode=request_form" class="<?php echo (sb_is_page("bsr_ticketing.php") && (($_GET["mode"] ?? "") === "request_form")) ? "active" : ""; ?>">Request Blank Form</a>
                 <a href="bsr_ticketing.php?mode=my_form_requests" class="<?php echo (sb_is_page("bsr_ticketing.php") && (($_GET["mode"] ?? "") === "my_form_requests")) ? "active" : ""; ?>">My Form Requests</a>
                 <a href="bsr_ticketing.php?mode=history" class="<?php echo (sb_is_page("bsr_ticketing.php") && (($_GET["mode"] ?? "") === "history")) ? "active" : ""; ?>">BSR History</a>
+                <div class="side-submenu-group side-submenu-group-bsr">Booklet</div>
+                <a href="booklet_ticketing.php?page=home" class="<?php echo (sb_is_page("booklet_ticketing.php") && (($_GET["page"] ?? "home") !== "history")) ? "active" : ""; ?>">Booklet<?php echo $sb_booklet_badge; ?></a>
+                <a href="booklet_ticketing.php?page=history" class="<?php echo (sb_is_page("booklet_ticketing.php") && (($_GET["page"] ?? "") === "history")) ? "active" : ""; ?>">Booklet History</a>
             </div>
         </details>
 

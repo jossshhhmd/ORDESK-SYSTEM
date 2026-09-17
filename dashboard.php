@@ -626,6 +626,9 @@ $hasActivityCreatedAt = $hasLogs ? dashboardColumnExists($conn, "activity_logs",
 $hasPouches = dashboardTableExists($conn, "pouches");
 $hasDisplayAssets = dashboardTableExists($conn, "display_assets");
 $hasBillingTickets = dashboardTableExists($conn, "billing_tickets");
+$hasBookletUsed = dashboardTableExists($conn, "booklet_used_submissions");
+$hasBookletRequests = dashboardTableExists($conn, "booklet_requests");
+$hasBookletRanges = dashboardTableExists($conn, "booklet_request_ranges");
 $hasCardTickets = dashboardTableExists($conn, "billing_card_tickets");
 $hasHrTickets = dashboardTableExists($conn, "hr_tickets");
 $hasDeptRequests = dashboardTableExists($conn, "department_inventory_requests");
@@ -1115,13 +1118,17 @@ if ($hasCustomModuleAccess) {
     $branchBilling = ($genericBillingRequestsEnabled && $hasBillingTickets && $branch) ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM billing_tickets WHERE sender_branch = ? OR receiver = ?", "ss", $branch, $branch) : 0;
     $branchSupplyRequests = ($hasSupplyRequests && $branch) ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM office_supply_requests WHERE branch = ? AND status<>'TEST_EXCLUDED'", "s", $branch) : 0;
     $branchSupplyActions = ($hasSupplyRequests && $branch) ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM office_supply_requests WHERE branch = ? AND status IN ('ADL_REJECTED','RETURNED_FOR_REVISION','RELEASED','PARTIALLY_RELEASED')", "s", $branch) : 0;
+    $branchBookletCorrections = ($hasBookletUsed && $branch) ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM booklet_used_submissions WHERE branch=? AND status='RETURNED_FOR_CORRECTION'", "s", $branch) : 0;
+    $branchBookletReceive = ($hasBookletRequests && $hasBookletRanges && $branch) ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM booklet_requests r WHERE r.branch=? AND r.status IN ('PARTIALLY_RELEASED','RELEASED') AND EXISTS (SELECT 1 FROM booklet_request_ranges rr WHERE rr.request_id=r.id AND rr.received_at IS NULL)", "s", $branch) : 0;
+    $branchBookletActions = $branchBookletCorrections + $branchBookletReceive;
 
     $cards = [
         ["Pouches", $branchPouches, $branch . " pouch records only."],
         ["For Receive", $branchPouchReceive, "SM pouches waiting for branch receive."],
         ["Supply Requests", $branchSupplyRequests, "Admin Office supply requests from this branch."],
         ["Supply Actions", $branchSupplyActions, "Returned requests or released supplies needing Branch action."],
-        ["Display Assets", $branchDisplay, "Display assets connected to branch."]
+        ["Display Assets", $branchDisplay, "Display assets connected to branch."],
+        ["Booklet Actions", $branchBookletActions, "Booklet corrections or releases needing confirmation."]
     ];
     if ($genericBillingRequestsEnabled) {
         $cards[] = ["Billing Tickets", $branchBilling, "Billing submissions and dispatches."];
@@ -1132,6 +1139,7 @@ if ($hasCustomModuleAccess) {
         ["Pouch Delivery", "Create and receive branch pouches.", "pouch_delivery.php", "P"],
         ["Display Asset", "Receive and return assigned stuchi.", "display_assets.php", "D"],
         ["BSR Ticketing", "Send BSR and manage blank-form requests.", "bsr_ticketing.php?mode=send", "B"],
+        ["Booklet", "Submit used booklets and request new booklets.", "booklet_ticketing.php?page=home", "B"],
         ["Notifications", "Check branch pending actions.", "notifications.php", "N"]
     ];
     if ($genericBillingRequestsEnabled) {
@@ -1228,13 +1236,17 @@ if ($hasCustomModuleAccess) {
 
     $dashboardBillingBranchRequestCount = ($genericBillingRequestsEnabled && $hasBillingTickets) ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM billing_tickets WHERE sender_branch <> 'BILLING' AND receiver = 'BILLING' AND status IN ('PENDING','NEED REVISION','APPROVED','RECEIVED')") : 0;
     $dashboardBillingCardApprovalCount = $hasCardTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM billing_card_tickets WHERE status IN ('PENDING','FIRST_APPROVED')") : 0;
+    $billingBookletVerify = $hasBookletUsed ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM booklet_used_submissions WHERE status='FOR_VERIFICATION'") : 0;
+    $billingBookletRequests = $hasBookletRequests ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM booklet_requests WHERE status IN ('PENDING','ISSUE_REPORTED') OR (status='PARTIALLY_RELEASED' AND released_qty<requested_qty)") : 0;
     $regularPaymentChecks = max(0, intval($dashboardJobsBillingCheckCount) - intval($dashboardBillingNoChargeCount));
 
     $billingDashboardCards = [
         ["Payment Checks", $regularPaymentChecks, "Needs Billing review", "jobs_ticketing.php?mode=billing&task=payment"],
         ["Second Payments", $dashboardJobsPaymentVerificationCount, "New payment proof", "jobs_ticketing.php?mode=billing&task=second"],
         ["No Charge Checks", $dashboardBillingNoChargeCount, "Confirm or decline", "jobs_ticketing.php?mode=billing&task=no_charge"],
-        ["Card Approvals", $dashboardBillingCardApprovalCount, "Waiting for approval", "card_ticketing.php?mode=pending"]
+        ["Card Approvals", $dashboardBillingCardApprovalCount, "Waiting for approval", "card_ticketing.php?mode=pending"],
+        ["Used Booklets", $billingBookletVerify, "Waiting for verification", "booklet_ticketing.php?page=queue&tab=used"],
+        ["Booklet Requests", $billingBookletRequests, "Waiting for processing", "booklet_ticketing.php?page=queue&tab=requests"]
     ];
     if ($genericBillingRequestsEnabled) {
         $billingDashboardCards[] = ["Branch Requests", $dashboardBillingBranchRequestCount, "Needs Billing action", "billing_ticketing.php?mode=branch_requests"];
@@ -1244,7 +1256,8 @@ if ($hasCustomModuleAccess) {
     $modules = [
         ["Jobs Billing", "Review payments, No Charge, and second payments.", "jobs_ticketing.php?mode=billing", "J"],
         ["Card Approvals", "Open pending card approvals.", "card_ticketing.php?mode=pending", "C"],
-        ["BSR Ticketing", "Review BSR submissions and blank-form requests.", "bsr_ticketing.php?mode=received", "B"]
+        ["BSR Ticketing", "Review BSR submissions and blank-form requests.", "bsr_ticketing.php?mode=received", "B"],
+        ["Booklet", "Verify used booklets and process new booklet requests.", "booklet_ticketing.php?page=queue", "B"]
     ];
     if ($genericBillingRequestsEnabled) {
         $modules[] = ["Branch Requests", "Review branch Billing requests.", "billing_ticketing.php?mode=branch_requests", "R"];
@@ -1271,8 +1284,8 @@ if ($hasCustomModuleAccess) {
         }
     } else {
         $chartTitle = "Billing Action Queue";
-        $chartLabels = ["Payment Checks", "Second Payments", "No Charge", "Card Approvals"];
-        $chartValues = [$regularPaymentChecks, $dashboardJobsPaymentVerificationCount, $dashboardBillingNoChargeCount, $dashboardBillingCardApprovalCount];
+        $chartLabels = ["Payment Checks", "Second Payments", "No Charge", "Card Approvals", "Used Booklets", "Booklet Requests"];
+        $chartValues = [$regularPaymentChecks, $dashboardJobsPaymentVerificationCount, $dashboardBillingNoChargeCount, $dashboardBillingCardApprovalCount, $billingBookletVerify, $billingBookletRequests];
     }
 } else {
     $deptName = $department ?: "Department";
@@ -1415,6 +1428,8 @@ if ($hasCustomModuleAccess) {
     }
     dashboardAddPendingTask($pendingTasks, "Jobs Final Payment Needed", $dashboardBranchJobsPaymentCount, "Collect and submit the remaining customer payment for Billing verification.", "jobs_ticketing.php?mode=my_jobs", "orange");
     dashboardAddPendingTask($pendingTasks, "Jobs for Client Release", $dashboardBranchJobsReceiveCount, "Billing-cleared jobs ready for one-click client release.", "jobs_ticketing.php?mode=for_receive", "blue");
+    dashboardAddPendingTask($pendingTasks, "Booklet Correction", $hasBookletUsed ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM booklet_used_submissions WHERE branch=? AND status='RETURNED_FOR_CORRECTION'", "s", $branch) : 0, "Correct a used booklet submission returned by Billing.", "booklet_ticketing.php?page=home", "orange");
+    dashboardAddPendingTask($pendingTasks, "Booklet Ready for Confirmation", ($hasBookletRequests && $hasBookletRanges) ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM booklet_requests r WHERE r.branch=? AND r.status IN ('PARTIALLY_RELEASED','RELEASED') AND EXISTS (SELECT 1 FROM booklet_request_ranges rr WHERE rr.request_id=r.id AND rr.received_at IS NULL)", "s", $branch) : 0, "Review the released series and confirm the booklets received.", "booklet_ticketing.php?page=request", "blue");
 } elseif ($isHr) {
     dashboardAddPendingTask($pendingTasks, "Active HR Requests", $hasHrTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM hr_tickets WHERE status IN ('OPEN', 'PENDING', 'IN_PROGRESS')") : 0, "Branch HR requests requiring review.", "hr_ticketing.php?mode=requests&type=all", "blue");
     dashboardAddPendingTask($pendingTasks, "Urgent HR Requests", $hasHrTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM hr_tickets WHERE priority = 'URGENT' AND status IN ('OPEN', 'PENDING', 'IN_PROGRESS')") : 0, "Urgent HR items to prioritize.", "hr_ticketing.php?mode=requests&type=all", "red");
@@ -1427,6 +1442,8 @@ if ($hasCustomModuleAccess) {
     dashboardAddPendingTask($pendingTasks, "Card Approvals", $hasCardTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM billing_card_tickets WHERE status IN ('PENDING', 'FIRST_APPROVED')") : 0, "Card ticket approvals waiting.", "card_ticketing.php?mode=pending", "blue");
     dashboardAddPendingTask($pendingTasks, "Jobs Billing Check", $dashboardJobsBillingCheckCount, "First payment or job billing details waiting for verification.", "jobs_ticketing.php?mode=billing", "blue");
     dashboardAddPendingTask($pendingTasks, "Jobs Payment Verification", $dashboardJobsPaymentVerificationCount, "Final payment updates submitted by branches waiting for verification.", "jobs_ticketing.php?mode=billing&task=second", "orange");
+    dashboardAddPendingTask($pendingTasks, "Used Booklets for Verification", $hasBookletUsed ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM booklet_used_submissions WHERE status='FOR_VERIFICATION'") : 0, "Used booklet series and attachments waiting for Billing verification.", "booklet_ticketing.php?page=queue&tab=used", "blue");
+    dashboardAddPendingTask($pendingTasks, "Booklet Requests", $hasBookletRequests ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM booklet_requests WHERE status IN ('PENDING','ISSUE_REPORTED') OR (status='PARTIALLY_RELEASED' AND released_qty<requested_qty)") : 0, "New or partially fulfilled booklet requests needing Billing action.", "booklet_ticketing.php?page=queue&tab=requests", "orange");
 } elseif ($isCreatives) {
     dashboardAddPendingTask($pendingTasks, "Creative Requests", $hasCreativeRequests ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM creative_requests WHERE status IN ('MARKETING_REVIEW', 'PENDING', 'WITH_CREATIVES', 'REVISION_TO_CREATIVES', 'RETURNED')") : 0, "Creative requests waiting for Creatives action.", "creatives.php", "blue");
     dashboardAddPendingTask($pendingTasks, "Materials for Return", $hasCreativeMaterialDispatches ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM creative_material_dispatches WHERE status = 'FOR_RETURN'") : 0, "Returned materials waiting for Creatives receive.", "secure_storage.php?scope=CREATIVES#materials", "orange");
