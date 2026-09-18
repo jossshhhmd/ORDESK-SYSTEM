@@ -152,12 +152,13 @@ function bookletEnsureTables($conn) {
             throw new Exception("Unable to prepare the Booklet workspace.");
         }
     }
-    $defaults = ["Sales Invoice", "Official Receipt", "Delivery Receipt"];
+    $defaults = ["Sales Invoice", "Official Receipt"];
     foreach ($defaults as $name) {
         $stmt = mysqli_prepare($conn, "INSERT IGNORE INTO booklet_invoice_types (name,created_by) VALUES (?,?)");
         mysqli_stmt_bind_param($stmt, "si", $name, $GLOBALS["user_id"]);
         mysqli_stmt_execute($stmt);
     }
+    mysqli_query($conn, "UPDATE booklet_invoice_types SET is_active=0 WHERE name='Delivery Receipt'");
 }
 
 function bookletInvoiceTypes($conn) {

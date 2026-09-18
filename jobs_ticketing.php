@@ -2076,12 +2076,10 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             && trim((string)($_FILES["attachment"]["name"] ?? "")) !== "";
         // PATCH 216: every BackJob requires one supporting attachment, regardless of charge type.
         // This is enforced server-side so the requirement cannot be bypassed with a direct request.
-        if ($is_backjob_view && !$has_attachment_upload) {
-            jobsFlash("error", "Please attach the BackJob supporting file.");
-            jobsRedirect("submit", true, "", false);
-        }
-        if ($is_immediate_full_payment_flow && !$has_attachment_upload) {
-            jobsFlash("error", "Please attach the Fully Paid receipt / payment proof before submitting.");
+        if (!$is_quotation_request && !$has_attachment_upload) {
+            jobsFlash("error", $is_backjob_view
+                ? "Please attach the BackJob supporting file."
+                : "Please attach the Job supporting file before submitting.");
             jobsRedirect("submit", $is_backjob_view, "", false);
         }
 
@@ -4575,18 +4573,18 @@ function renderJobForm($is_branch, $branch, $BRANCHES, $JOB_CATEGORIES, $JOB_SOU
 
             <div <?php echo $is_backjob_view ? "data-backjob-payment-proof" : ""; ?>>
                 <label>
-                    <?php echo $is_quotation_view ? "Quotation Attachment" : ($is_backjob_view ? "BackJob Attachment" : "Attachment / Payment Proof"); ?>
-                    <?php if ($is_backjob_view): ?><span class="required-mark">*</span><?php endif; ?>
+                    <?php echo $is_quotation_view ? "Quotation Attachment" : ($is_backjob_view ? "BackJob Attachment" : "Job Attachment"); ?>
+                    <?php if (!$is_quotation_view): ?><span class="required-mark">*</span><?php endif; ?>
                 </label>
                 <input
                     type="file"
                     name="attachment"
                     accept=".jpg,.jpeg,.png,.webp,.pdf,.doc,.docx,.xls,.xlsx"
-                    <?php echo $is_backjob_view ? "required" : ""; ?>
+                    <?php echo !$is_quotation_view ? "required" : ""; ?>
                     data-backjob-proof
                     data-main-payment-proof
                 >
-                <small class="field-helper" data-backjob-proof-helper data-main-proof-helper><?php echo $is_quotation_view ? "Optional supporting photo or document." : ($is_backjob_view ? "Required. Attach the item photo, previous job record, receipt, or other supporting document." : "Required for Fully Paid. No Charge does not require payment proof; supporting files remain optional."); ?></small>
+                <small class="field-helper" data-backjob-proof-helper data-main-proof-helper><?php echo $is_quotation_view ? "Optional supporting photo or document." : ($is_backjob_view ? "Required. Attach the item photo, previous job record, receipt, or other supporting document." : "Required. Attach the Job supporting photo, receipt, or document before submitting."); ?></small>
             </div>
 
             <div class="button-row" data-normal-submit-row><button class="btn btn-primary" type="submit"><?php echo $is_backjob_view ? "Submit BackJob" : "Submit Job Ticket"; ?></button></div>
@@ -6186,7 +6184,7 @@ function jobsStockOverviewData($conn) {
     if (jobsTableExists($conn, 'goldsmith_accomplishments')) {
         $aggregateSql = jobsStockGoldsmithAggregateSql();
         $myWhere = jobsStockGoldsmithQueueWhere('my');
-        $myQueue = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets j JOIN ($aggregateSql) ga ON ga.job_id=j.id WHERE $myWhere");
+        $myQueue = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets j LEFT JOIN ($aggregateSql) ga ON ga.job_id=j.id WHERE $myWhere");
     } else {
         $myQueue = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets WHERE COALESCE(ticket_type,'JOB') <> 'QUOTATION' AND UPPER(TRIM(COALESCE(process_goldsmith,'')))='OFJI' AND status IN ('FOR_GOLDSMITH','IN_GOLDSMITH_PROCESS','IN_PROGRESS','SM_RECEIVED','JOBS_RECEIVED')");
     }
@@ -6224,7 +6222,7 @@ function jobsStockGoldsmithQueueWhere($queueView) {
        A Job is active in Work Queue only while Goldsmith processing is genuinely active.
        Old rows can keep stale due dates or active parent stages after completion, so use
        both accomplishment state and parent completion markers before showing them. */
-    $notCompleted = "ga.ticket_status NOT IN ('COMPLETED','CANCELLED')
+    $notCompleted = "COALESCE(ga.ticket_status,'PENDING') NOT IN ('COMPLETED','CANCELLED')
         AND COALESCE(j.goldsmith_completion_date,'')=''
         AND UPPER(REPLACE(TRIM(COALESCE(j.jobs_status_goldsmith,'')),' ','_')) NOT IN ('COMPLETED','COMPLETE','CANCELLED')";
     $base = "COALESCE(j.ticket_type,'JOB') <> 'QUOTATION'
@@ -6274,13 +6272,14 @@ function jobsStockQueueData($conn, $queueView) {
                 ga.progress_count AS goldsmith_progress_count,
                 ga.accomplishment_updated_at
             FROM job_tickets j
-            JOIN ($aggregateSql) ga ON ga.job_id = j.id
+            LEFT JOIN ($aggregateSql) ga ON ga.job_id = j.id
             WHERE $where";
         $rows = jobsRows($conn, $select . " ORDER BY
-            CASE ga.ticket_status WHEN 'IN_PROGRESS' THEN 1 WHEN 'PENDING' THEN 2 WHEN 'UNABLE_TO_COMPLETE' THEN 3 ELSE 4 END,
+            j.created_at DESC, j.id DESC,
+            CASE COALESCE(ga.ticket_status,'PENDING') WHEN 'IN_PROGRESS' THEN 1 WHEN 'PENDING' THEN 2 WHEN 'UNABLE_TO_COMPLETE' THEN 3 ELSE 4 END,
             CASE WHEN j.due_date IS NOT NULL AND j.due_date < CURDATE() THEN 0 WHEN j.due_date=CURDATE() THEN 1 ELSE 2 END,
-            COALESCE(j.due_date,'9999-12-31') ASC, ga.accomplishment_updated_at DESC, j.id DESC LIMIT 15");
-        $countBase = "FROM job_tickets j JOIN ($aggregateSql) ga ON ga.job_id=j.id WHERE $where";
+            COALESCE(j.due_date,'9999-12-31') ASC, ga.accomplishment_updated_at DESC");
+        $countBase = "FROM job_tickets j LEFT JOIN ($aggregateSql) ga ON ga.job_id=j.id WHERE $where";
         $queueTotal = jobsCount($conn, "SELECT COUNT(*) AS total $countBase");
         $overdue = jobsCount($conn, "SELECT COUNT(*) AS total $countBase AND j.due_date IS NOT NULL AND j.due_date < CURDATE()");
         $today = jobsCount($conn, "SELECT COUNT(*) AS total $countBase AND j.due_date=CURDATE()");
@@ -6295,7 +6294,7 @@ function jobsStockQueueData($conn, $queueView) {
         } else {
             $where = $baseWhere . " AND UPPER(TRIM(COALESCE(process_goldsmith,'')))='OFJI'";
         }
-        $rows = jobsRows($conn, "SELECT * FROM job_tickets WHERE $where ORDER BY COALESCE(due_date,'9999-12-31') ASC, updated_at DESC LIMIT 15");
+        $rows = jobsRows($conn, "SELECT * FROM job_tickets WHERE $where ORDER BY created_at DESC, id DESC, COALESCE(due_date,'9999-12-31') ASC LIMIT 15");
         $queueTotal = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets WHERE $where");
         $overdue = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets WHERE $where AND due_date IS NOT NULL AND due_date < CURDATE()");
         $today = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets WHERE $where AND due_date=CURDATE()");
@@ -6305,7 +6304,7 @@ function jobsStockQueueData($conn, $queueView) {
     if (jobsTableExists($conn, 'goldsmith_accomplishments')) {
         $aggregateSql = jobsStockGoldsmithAggregateSql();
         $myWhere = jobsStockGoldsmithQueueWhere('my');
-        $my = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets j JOIN ($aggregateSql) ga ON ga.job_id=j.id WHERE $myWhere");
+        $my = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets j LEFT JOIN ($aggregateSql) ga ON ga.job_id=j.id WHERE $myWhere");
     } else {
         $my = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets
             WHERE COALESCE(ticket_type,'JOB') <> 'QUOTATION'
@@ -6525,6 +6524,16 @@ function jobsStockRenderWorkQueueDetail($conn, $job, $queueView) {
     }
     echo '</section>';
 
+    $attachmentPath = trim((string)($job['attachment_path'] ?? ''));
+    $attachmentName = trim((string)($job['attachment_name'] ?? ''));
+    echo '<section class="jobs-v390-panel jobs-v393-attachment"><div class="jobs-v390-panel-head"><div><h2>Branch Attachment</h2><p>Supporting file submitted with this Job Ticket.</p></div></div>';
+    if ($attachmentPath !== '') {
+        echo '<div class="jobs-v393-attachment-row"><div><span>File</span><b>' . h($attachmentName !== '' ? $attachmentName : 'Job attachment') . '</b></div><a class="btn btn-light" href="' . h($attachmentPath) . '" target="_blank" rel="noopener">Open Attachment</a></div>';
+    } else {
+        echo '<div class="jobs-v393-detail-empty"><p>No attachment was recorded for this older Job Ticket.</p></div>';
+    }
+    echo '</section>';
+
     echo '<div class="jobs-v393-detail-grid">';
     echo '<section class="jobs-v390-panel"><div class="jobs-v390-panel-head"><div><h2>Job Services</h2><p>Services remain grouped under the same Job record.</p></div></div>';
     echo '<div class="jobs-v393-service-box">' . jobsStockCompactServices($job, 8) . '</div></section>';
@@ -6619,18 +6628,23 @@ function jobsStockRenderWorkQueueDetail($conn, $job, $queueView) {
 function jobsStockRenderQueueTable($rows, $queueView) {
     echo '<div class="jobs-v390-table-wrap"><table class="jobs-v390-table"><thead><tr><th>Job / Ref</th><th>Customer / Branch</th><th>Item</th><th>Services</th><th>Status</th><th>Due Date</th><th>Action</th></tr></thead><tbody>';
     if (empty($rows)) echo '<tr><td colspan="7" class="jobs-v390-empty">No Jobs found in this queue.</td></tr>';
+    $rowIndex = 0;
     foreach ($rows as $row) {
         [$statusLabel,$tone] = jobsStockUiStatus($row, $queueView);
         $due = !empty($row['due_date']) ? date('M d', strtotime($row['due_date'])) : '-';
         $updated = !empty($row['updated_at']) ? date('M d', strtotime($row['updated_at'])) : '-';
+        $submitted = !empty($row['created_at']) ? date('M d, h:i A', strtotime($row['created_at'])) : '-';
         $href = jobsStockQueueDetailUrl(intval($row['id'] ?? 0), $queueView);
-        echo '<tr><td data-label="Job / Ref"><b class="jobs-v390-primary">' . h($row['job_no'] ?? '-') . '</b><small>LWF #: ' . h(($row['rr_no'] ?? '') ?: '-') . '</small></td>';
-        echo '<td data-label="Customer / Branch"><b class="jobs-v390-primary">' . h(($row['customer_name'] ?? '') ?: '-') . '</b><small>' . h(jobsBranchLabel(($row['request_branch'] ?? '') ?: '-')) . '</small></td>';
+        $latestClass = ($queueView === 'my' && $rowIndex < 3) ? ' jobs-v390-latest-row' : '';
+        $latestTag = ($queueView === 'my' && $rowIndex < 3) ? '<span class="jobs-v390-latest-tag">LATEST</span>' : '';
+        echo '<tr class="' . trim($latestClass) . '"><td data-label="Job / Ref"><div class="jobs-v390-job-line"><b class="jobs-v390-primary">' . h($row['job_no'] ?? '-') . '</b>' . $latestTag . '</div><small>LWF #: ' . h(($row['rr_no'] ?? '') ?: '-') . '</small><small class="jobs-v390-submitted">Submitted ' . h($submitted) . '</small></td>';
+        echo '<td data-label="Customer / Branch"><b class="jobs-v390-primary">' . h(($row['customer_name'] ?? '') ?: '-') . '</b><small>' . h(jobsBranchLabel(($row['request_branch'] ?? '') ?: '-')) . '</small>' . ($queueView === 'my' ? '<small class="jobs-v390-route">Goldsmith: OFJI</small>' : '') . '</td>';
         echo '<td data-label="Item"><b class="jobs-v390-primary">' . h(jobsStockItemLabel($row)) . '</b></td>';
         echo '<td data-label="Services"><div class="jobs-v390-services">' . jobsStockCompactServices($row) . '</div></td>';
         echo '<td data-label="Status"><span class="jobs-v390-badge ' . h($tone) . '">' . h($statusLabel) . '</span></td>';
         echo '<td data-label="Due Date"><b class="jobs-v390-primary">' . h($due) . '</b><small>Updated ' . h($updated) . '</small></td>';
         echo '<td data-label="Action"><a class="jobs-v390-view" href="' . h($href) . '">View</a></td></tr>';
+        $rowIndex++;
     }
     echo '</tbody></table></div>';
 }
@@ -6642,10 +6656,16 @@ function jobsStockRenderWorkQueue($conn, $queueView, $selectedJob = null) {
     }
 
     $data = jobsStockQueueData($conn, $queueView);
-    jobsStockRenderPageHeader("Work Queue", "Jobs that need your action. Stay on top of your assigned tasks.");
+    jobsStockRenderPageHeader("Work Queue", "Jobs that need your action. Stay on top of the original Goldsmith workflow.");
     echo '<nav class="jobs-v390-tabs">';
     foreach (["my"=>"My Queue","all"=>"All Goldsmith","forwarded"=>"Forwarded"] as $key=>$label) echo '<a class="' . ($queueView===$key?'active':'') . '" href="jobs_ticketing.php?workspace=work_queue&queue=' . h($key) . '">' . h($label) . '</a>';
-    echo '</nav><div class="jobs-v390-kpis">';
+    echo '</nav>';
+    if ($queueView === 'my') {
+        echo '<div class="jobs-v390-queue-guide"><div><b>My Queue</b><span>Active Branch Jobs routed to OFJI. Newest submissions are always shown first.</span></div><span class="jobs-v390-sort-chip">Newest First</span></div>';
+    } elseif ($queueView === 'all') {
+        echo '<div class="jobs-v390-queue-guide"><div><b>All Goldsmith</b><span>Monitoring view for active Jobs across all Goldsmith workspaces.</span></div></div>';
+    }
+    echo '<div class="jobs-v390-kpis">';
 
     if ($queueView === 'forwarded') {
         jobsStockRenderKpi('document','Forwarded',$data['forwarded']['total'],'Moved beyond Goldsmith','blue');
@@ -6654,7 +6674,7 @@ function jobsStockRenderWorkQueue($conn, $queueView, $selectedJob = null) {
         jobsStockRenderKpi('queue','For Branch Receive',$data['forwarded']['receive'],'Awaiting Branch receive','blue');
     } else {
         $queueLabel = $queueView === 'all' ? 'All Goldsmith' : 'My Queue';
-        $queueSupport = $queueView === 'all' ? 'Active Goldsmith tickets' : 'Jobs assigned to you';
+        $queueSupport = $queueView === 'all' ? 'Active Goldsmith tickets' : 'Latest active Branch Jobs for OFJI';
         jobsStockRenderKpi('queue',$queueLabel,$queueView === 'all' ? $data['total'] : $data['my'],$queueSupport,'blue');
         jobsStockRenderKpi('warning','Overdue',$data['overdue'],'Active work past due date','red');
         jobsStockRenderKpi('calendar','Due Today',$data['today'],'Need action today','blue');
@@ -8073,7 +8093,7 @@ body.qtn-cancel-open{overflow:hidden}
   .jobs-v393-process-form .wide{grid-column:auto}
 }
 
-</style>
+.jobs-v393-attachment{margin-top:14px}.jobs-v393-attachment-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px;border:1px solid #e1e8f3;border-radius:12px;background:#fbfdff}.jobs-v393-attachment-row span{display:block;color:#667085;font-size:12px;font-weight:800;margin-bottom:4px}.jobs-v393-attachment-row b{display:block;color:#173f83;font-size:14px;overflow-wrap:anywhere}.jobs-v390-queue-guide{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 14px;padding:12px 15px;border:1px solid #d9e6fa;border-radius:12px;background:#f7faff}.jobs-v390-queue-guide div{display:flex;align-items:center;gap:10px;min-width:0}.jobs-v390-queue-guide b{color:#174f9e;font-size:12px;white-space:nowrap}.jobs-v390-queue-guide span{color:#60708c;font-size:11px;font-weight:700}.jobs-v390-sort-chip{display:inline-flex!important;align-items:center;justify-content:center;padding:6px 10px;border-radius:999px;background:#e8f1ff;color:#1768d7!important;font-size:10px!important;font-weight:900!important;white-space:nowrap}.jobs-v390-latest-row{background:#fbfdff}.jobs-v390-latest-row td:first-child{box-shadow:inset 3px 0 0 #1768d7}.jobs-v390-job-line{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.jobs-v390-latest-tag{display:inline-flex;align-items:center;padding:3px 6px;border-radius:999px;background:#eaf2ff;color:#1768d7;font-size:8px;font-weight:900;letter-spacing:.2px}.jobs-v390-submitted{color:#1768d7!important;font-weight:800!important}.jobs-v390-route{color:#667085!important;font-weight:800!important}@media(max-width:760px){.jobs-v390-queue-guide{align-items:flex-start;flex-direction:column}.jobs-v390-queue-guide div{align-items:flex-start;flex-direction:column;gap:4px}}</style>
 </head>
 <body class="<?php echo trim(($is_manager_oversight ? 'manager-readonly ' : '') . ($jobs_stock_workspace_user ? 'jobs-v390-stock' : '')); ?>">
 <?php include "sidebar.php"; ?>
