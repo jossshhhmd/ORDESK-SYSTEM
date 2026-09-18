@@ -83,6 +83,12 @@ if (!function_exists("ordesk_is_admin")) {
     }
 }
 
+if (!function_exists("ordesk_is_ceo")) {
+    function ordesk_is_ceo() {
+        return ordesk_current_role() === "CEO";
+    }
+}
+
 if (!function_exists("ordesk_is_branch_user")) {
     function ordesk_is_branch_user() {
         return ordesk_current_role() === "RETAIL" && ordesk_current_branch() !== "";
@@ -345,6 +351,7 @@ if (!function_exists("ordesk_legacy_can_access_module")) {
         if ($module === "ADMIN") return ordesk_is_admin();
         if (ordesk_is_admin()) return true;
         if ($module === "SYSTEM_SUPPORT") return ordesk_is_logged_in();
+        if ($role === "CEO") return false;
         if ($module === "USER_CONTROL") return false;
         if ($module === "REPORTS") return ordesk_is_logged_in();
         if ($module === "INVENTORY") return in_array($role, ["STOCK_CONTROL", "MANAGER", "STAFF"], true);

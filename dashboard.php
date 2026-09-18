@@ -576,6 +576,7 @@ function dashboardPmmdLivePayload($conn, $userId) {
 }
 
 $isAdmin = $role === "ADMIN";
+$isCeo = $role === "CEO";
 $isSm = $isAdmin || (function_exists("ordesk_is_stock_team") ? ordesk_is_stock_team() : ($role === "STOCK_CONTROL"));
 $isPmmd = function_exists("ordesk_is_pmmd_team")
     ? ordesk_is_pmmd_team()
@@ -813,6 +814,29 @@ if ($hasCustomModuleAccess) {
             '<a class="table-link" href="' . h($customRoute) . '">Open</a>'
         ];
     }
+} elseif ($isCeo) {
+    $pageTitle = "CEO Dashboard";
+    $pageSubtitle = "Executive workspace ready for future approval workflows.";
+    $workspaceBadge = "CEO";
+    $contextBadge = "EXECUTIVE";
+    $cards = [
+        ["Workspace", "Executive", "CEO account is active and separated from System Admin controls."],
+        ["Approvals", 0, "CEO approval queues will appear here when the approval workflow is added."],
+        ["Notifications", "Available", "System notifications and future approval alerts will appear here."]
+    ];
+    $modules = [
+        ["Notifications", "Open the CEO notification center.", "notifications.php", "N"],
+        ["Profile Settings", "Update account profile and password settings.", "profile.php", "P"]
+    ];
+    $chartTitle = "CEO Workspace";
+    $chartSubtitle = "Approval modules are not enabled yet.";
+    $chartLabels = ["Approvals"];
+    $chartValues = [0];
+    $tableTitle = "Executive Activity";
+    $tableColumns = ["Item", "Status", "Date"];
+    $tableRows = [];
+    $tableEmptyText = "No CEO approval activity yet.";
+    $noticeText = "This CEO workspace is intentionally limited until approval modules are added.";
 } elseif ($isAdmin) {
     $pageTitle = "System Control Overview";
     $pageSubtitle = "Admin-only dashboard for issue tracing, ticket monitoring, user activity, file access, and deployment checks.";
@@ -1508,6 +1532,11 @@ if ($hasCustomModuleAccess) {
     $homeRecentRows = $tableRows;
     $homeRecentColumns = $tableColumns;
     $homeRecentEmpty = $tableEmptyText;
+} elseif ($isCeo) {
+    $homeBannerTitle = "Executive Workspace";
+    $homeBannerSubtitle = "Your CEO account is ready. Approval queues will appear here when they are enabled.";
+    $homeReminder = "For now, use Notifications and Profile Settings. System Admin controls remain separate.";
+    $homeQuickModules = $modules;
 } elseif ($isAdmin) {
     $homeBannerTitle = "System Overview";
     $homeBannerSubtitle = "Overall ORDESK status, priority work, and account activity in one place.";

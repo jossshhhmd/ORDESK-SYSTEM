@@ -296,6 +296,7 @@ if (!function_exists('ordesk_admin_access_modules_for_user')) {
         $dep = strtoupper(trim((string)($user['department'] ?? '')));
         $branch = strtoupper(trim((string)($user['branch'] ?? '')));
         if ($role === 'ADMIN') return ['Home','Issue Center','User Control','Reports','System Tools','All Operational Modules'];
+        if ($role === 'CEO') return ['Home','Notifications','System Support','Profile'];
         if ($role === 'STOCK_CONTROL_VIEWER') return ['Jobs Reports','CSV Export','Excel by Service','Print'];
         if ($role === 'STOCK_CONTROL') return ['Home','Pouch Delivery','Display Asset','Stock Requests','Jobs Ticketing','Goldsmith Processing','Reports'];
         if ($role === 'RETAIL') {
@@ -324,6 +325,7 @@ if (!function_exists('ordesk_admin_user_warnings')) {
         $tag = strtoupper(trim((string)($user['sc_tag'] ?? '')));
         $status = strtoupper(trim((string)($user['status'] ?? '')));
         if ($status !== 'ACTIVE') $w[] = 'Inactive';
+        if ($role === 'CEO') { if ($dep !== 'EXECUTIVE') $w[] = 'CEO department should be Executive'; if ($branch !== '' || $tag !== '') $w[] = 'CEO workspace conflict'; }
         if ($role === 'RETAIL' && $branch === '') $w[] = 'Missing branch';
         if ($role === 'STOCK_CONTROL' && $tag === '') $w[] = 'Missing SC tag';
         if ($role === 'STOCK_CONTROL' && $dep !== 'STOCK MANAGEMENT') $w[] = 'Wrong Stock Control department';

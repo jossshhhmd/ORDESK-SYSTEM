@@ -66,6 +66,7 @@ function userRoleLabel($role) {
     $labels = [
         "STOCK_CONTROL" => "Stock Control — Operational",
         "STOCK_CONTROL_VIEWER" => "Stock Control — Reports Only",
+        "CEO" => "CEO",
         "RETAIL" => "Retail / Branch",
         "ADMIN" => "System Admin",
         "MANAGER" => "Manager",
@@ -143,6 +144,10 @@ function normalizeUserFields($role, $department, $branch, $sc_tag) {
     if ($role === "RETAIL") {
         $department = "RETAIL";
         $sc_tag = "";
+    } elseif ($role === "CEO") {
+        $department = "EXECUTIVE";
+        $branch = "";
+        $sc_tag = "";
     } elseif ($role === "STOCK_CONTROL") {
         $department = "STOCK MANAGEMENT";
         $branch = "";
@@ -177,6 +182,10 @@ function accessReviewModules($user) {
 
     if ($role === "ADMIN") {
         return ["Home", "Users", "System Check", "Reports", "All Modules"];
+    }
+
+    if ($role === "CEO") {
+        return ["Home", "Notifications", "System Support", "Profile"];
     }
 
     if ($role === "RETAIL") {
@@ -238,7 +247,7 @@ function accessReviewWarnings($user, $departments, $branches, $scTags) {
         $warnings[] = "Inactive user";
     }
 
-    if (!in_array($role, ["ADMIN", "MANAGER", "STAFF", "STOCK_CONTROL", "STOCK_CONTROL_VIEWER", "RETAIL"], true)) {
+    if (!in_array($role, ["ADMIN", "CEO", "MANAGER", "STAFF", "STOCK_CONTROL", "STOCK_CONTROL_VIEWER", "RETAIL"], true)) {
         $warnings[] = "Invalid role";
     }
 
@@ -250,6 +259,10 @@ function accessReviewWarnings($user, $departments, $branches, $scTags) {
         if ($branch === "" || !in_array($branch, $branches, true)) {
             $warnings[] = "Branch required";
         }
+    } elseif ($role === "CEO") {
+        if ($department !== "EXECUTIVE") $warnings[] = "Department should be Executive";
+        if ($branch !== "") $warnings[] = "CEO account should not have a branch";
+        if ($scTag !== "") $warnings[] = "CEO account should not have an SC tag";
     } elseif ($role === "STOCK_CONTROL") {
         if ($scTag === "" || !in_array($scTag, $scTags, true)) {
             $warnings[] = "SC tag required";
@@ -276,12 +289,13 @@ function accessReviewWarnings($user, $departments, $branches, $scTags) {
     return $warnings;
 }
 
-$roles = ["ADMIN", "MANAGER", "STAFF", "STOCK_CONTROL", "STOCK_CONTROL_VIEWER", "RETAIL"];
+$roles = ["ADMIN", "CEO", "MANAGER", "STAFF", "STOCK_CONTROL", "STOCK_CONTROL_VIEWER", "RETAIL"];
 $assignableRoles = $is_system_admin ? $roles : array_values(array_filter($roles, function($roleOption) { return $roleOption !== "ADMIN"; }));
 $moduleCatalog = function_exists("ordesk_module_catalog") ? ordesk_module_catalog() : [];
 $configurableModules = array_filter($moduleCatalog, function($meta) { return empty($meta["always_on"]); });
 $departments = [
     "ADMIN",
+    "EXECUTIVE",
     "ADMIN OFFICE",
     "HR",
     "MIS",
@@ -1592,6 +1606,11 @@ function updateUserFormVisibility(form) {
         if (departmentSelect) departmentSelect.value = "RETAIL";
         if (branchField) branchField.style.display = "";
         if (scSelect) scSelect.value = "";
+    } else if (role === "CEO") {
+        if (departmentSelect) departmentSelect.value = "EXECUTIVE";
+        if (departmentField) departmentField.style.display = "none";
+        if (branchSelect) branchSelect.value = "";
+        if (scSelect) scSelect.value = "";
     } else if (role === "STOCK_CONTROL") {
         if (departmentSelect) departmentSelect.value = "STOCK MANAGEMENT";
         if (departmentField) departmentField.style.display = "none";
@@ -1612,7 +1631,11 @@ function updateUserFormVisibility(form) {
         const dep = preview.querySelector("[data-preview-department]");
         const access = preview.querySelector("[data-preview-access]");
         const tag = preview.querySelector("[data-preview-tag]");
-        if (role === "STOCK_CONTROL_VIEWER") {
+        if (role === "CEO") {
+            dep.textContent = "Workspace: CEO / Executive";
+            access.textContent = "Access: Home, Notifications, System Support, and Profile only for now";
+            tag.textContent = "Approval modules will be added separately.";
+        } else if (role === "STOCK_CONTROL_VIEWER") {
             dep.textContent = "Department: Stock Management";
             access.textContent = "Access: Jobs Reports only • Read only • CSV / Excel / Print allowed";
             tag.textContent = "SC Tag: None";

@@ -408,6 +408,7 @@ function jobsDisplayStatus($status) {
         "QTN_APPROVED" => "Ready to Convert",
         "QTN_CLIENT_APPROVED" => "Ready to Convert",
         "QTN_CLIENT_DECLINED" => "Client Declined",
+        "QTN_CATEGORY_CORRECTION" => "Correction Required",
         "QTN_DECLINED" => "Quotation Declined",
         "QTN_CONVERTED" => "Converted to Job",
         "WAITING_FINAL_PAYMENT" => "Waiting for Final Payment",
@@ -461,6 +462,7 @@ function jobsQuotationApprovalCompactLabel($row) {
 
     if ($actor !== "") return "By " . $actor;
     if (in_array($status, ["QTN_SENT_TO_SM", "QTN_DRAFT"], true)) return "Pending approval";
+    if ($status === "QTN_CATEGORY_CORRECTION") return "Returned for correction";
     if (in_array($status, ["QTN_DECLINED", "QTN_CLIENT_DECLINED", "CANCELLED"], true)) return "No approval";
     return "Approval recorded";
 }
@@ -473,6 +475,7 @@ function jobsBranchDisplayStatus($status, $isQuotation = false) {
         if (in_array($status, ["FOR_GOLDSMITH", "IN_GOLDSMITH_PROCESS", "IN_PROGRESS"], true)) return "Goldsmith Processing";
         if (in_array($status, ["FOR_BILLING", "FOR_VERIFICATION"], true)) return "Billing Review";
         if (in_array($status, ["QTN_APPROVED", "QTN_CLIENT_APPROVED"], true)) return "Ready to Convert";
+        if ($status === "QTN_CATEGORY_CORRECTION") return "Correction Required";
         if ($status === "QTN_DECLINED") return "Quotation Declined";
         if ($status === "QTN_CLIENT_DECLINED") return "Client Declined";
         if ($status === "QTN_CONVERTED") return "Converted to Job";
@@ -499,7 +502,7 @@ function jobsBranchStatusClass($status, $isQuotation = false) {
     $label = jobsBranchDisplayStatus($status, $isQuotation);
     if (in_array($label, ["Completed", "Converted to Job", "For Client Release", "Branch Received"], true)) return "green";
     if (in_array($label, ["Needs Attention", "Closed", "Cancelled", "Quotation Declined", "Client Declined"], true)) return "red";
-    if (in_array($label, ["Ready to Convert", "Waiting for Final Payment"], true)) return "orange";
+    if (in_array($label, ["Ready to Convert", "Waiting for Final Payment", "Correction Required"], true)) return "orange";
     return "blue";
 }
 
@@ -510,6 +513,7 @@ function jobsBranchCurrentHandler($row, $isQuotation = false) {
     $status = strtoupper(trim((string)($row["status"] ?? "")));
     if ($isQuotation) {
         if (in_array($status, ["QTN_SENT_TO_SM", "QTN_APPROVED"], true)) return "Stock Control";
+        if ($status === "QTN_CATEGORY_CORRECTION") return "Branch";
         if ($status === "QTN_CLIENT_APPROVED") return "Branch";
         if (in_array($status, ["QTN_CONVERTED", "QTN_DECLINED", "QTN_CLIENT_DECLINED", "CANCELLED"], true)) return "Closed";
     }
@@ -528,7 +532,7 @@ function jobsStatusClass($status) {
     $status = strtoupper((string)$status);
     if (in_array($status, ["COMPLETED", "BILLING_DONE", "QTN_CLIENT_APPROVED", "QTN_CONVERTED"], true)) return "green";
     if (in_array($status, ["PENDING", "FOR_GOLDSMITH", "SM_RECEIVED", "JOBS_RECEIVED", "IN_GOLDSMITH_PROCESS", "IN_PROGRESS", "RELEASED_TO_BRANCH", "FOR_BILLING", "FOR_BRANCH_RELEASE", "FOR_BRANCH_RECEIVE", "BRANCH_RECEIVED", "FOR_VERIFICATION", "QTN_SENT_TO_SM", "QTN_APPROVED", "WAITING_FINAL_PAYMENT", "READY_FOR_SM_RELEASE"], true)) return "blue";
-    if (in_array($status, ["PENDING_FINAL", "QTN_DRAFT"], true)) return "orange";
+    if (in_array($status, ["PENDING_FINAL", "QTN_DRAFT", "QTN_CATEGORY_CORRECTION"], true)) return "orange";
     if (in_array($status, ["REJECTED", "CANCELLED", "QTN_DECLINED", "QTN_CLIENT_DECLINED"], true)) return "red";
     return "gray";
 }
@@ -1058,6 +1062,43 @@ function jobsServiceBreakdown($items) {
         }
     }
     return implode("\n", $lines);
+}
+
+function jobsStoredItemRows($breakdown, $fallbackCategory = "") {
+    $rows = [];
+    $lines = preg_split('/\r\n|\r|\n/', trim((string)$breakdown));
+    foreach ($lines as $line) {
+        $line = trim((string)$line);
+        if ($line === "") continue;
+        if (preg_match('/^Item\s+(\d+)\s*-\s*(.*?)\s*-\s*(.*)$/i', $line, $m)) {
+            $rows[] = [
+                "item_no" => intval($m[1]),
+                "category" => strtoupper(trim((string)$m[2])),
+                "services_text" => trim((string)$m[3])
+            ];
+        }
+    }
+    if (!$rows) {
+        $rows[] = [
+            "item_no" => 1,
+            "category" => strtoupper(trim((string)$fallbackCategory)),
+            "services_text" => ""
+        ];
+    }
+    return $rows;
+}
+
+function jobsReplaceStoredItemCategories($breakdown, $categories, $fallbackCategory = "") {
+    $rows = jobsStoredItemRows($breakdown, $fallbackCategory);
+    $lines = [];
+    foreach ($rows as $index => $row) {
+        $category = strtoupper(trim((string)($categories[$index] ?? $row["category"] ?? "")));
+        $servicesText = trim((string)($row["services_text"] ?? ""));
+        if ($servicesText !== "") {
+            $lines[] = "Item " . intval($row["item_no"] ?: ($index + 1)) . " - " . $category . " - " . $servicesText;
+        }
+    }
+    return $lines ? implode("\n", $lines) : (string)$breakdown;
 }
 
 function createJobsTables($conn) {
@@ -1811,12 +1852,12 @@ jobsMigrateQuotationApprovalFlow($conn);
 $BRANCHES = ["OFAR", "OGAL", "OBIC", "OMOA", "ORMI", "OMEG", "OFJI", "SWASIA"];
 $JOB_CATEGORIES = ["FOR REPAIR", "ENGRAVE", "MTO", "QUOTATION", "BACKJOB", "GOLDSMITH", "REQUEST", "OTHERS"];
 $JOB_SOURCES = ["CUSTOMER ITEM", "OCAMPO'S ITEM", "SW ITEMS", "QUOTATION"];
-$OCAMPOS_ITEM_CATEGORIES = ["RING", "EARRING", "PENDANT", "NECKLACE", "BRACELET", "LOCK", "WATCH"];
+$OCAMPOS_ITEM_CATEGORIES = ["RING", "EARRING", "PENDANT", "NECKLACE", "BRACELET", "LOCK", "WATCH", "STONE"];
 $GOLDSMITH_OPTIONS = ordesk_goldsmith_workspaces();
 $PROCESS_GOLDSMITH_OPTIONS = ordesk_goldsmith_workspaces();
 $PAYMENT_STATUS_OPTIONS = ["PARTIAL PAYMENT", "FULLY PAID", "NO CHARGE / WARRANTY", "CANCELLED"];
 $JOB_SERVICE_OPTIONS = ["Resize to Bigger", "Resize to Smaller", "Soldering", "Plating", "Stone replacement", "Stone Setting", "Restring", "Lock Attachment", "Cut", "Buffing", "Cleaning", "MTO", "Engrave", "MTO-A", "Appraisal", "Diamond Test", "Pearl Attachment"];
-$JOB_STATUSES = ["PENDING", "FOR_GOLDSMITH", "SM_RECEIVED", "IN_GOLDSMITH_PROCESS", "RELEASED_TO_BRANCH", "FOR_BILLING", "FOR_BRANCH_RELEASE", "BRANCH_RECEIVED", "FOR_VERIFICATION", "COMPLETED", "PENDING_FINAL", "CANCELLED", "REJECTED", "JOBS_RECEIVED", "IN_PROGRESS", "FOR_BRANCH_RECEIVE", "WAITING_FINAL_PAYMENT", "READY_FOR_SM_RELEASE", "QTN_DRAFT", "QTN_SENT_TO_SM", "QTN_APPROVED", "QTN_CLIENT_APPROVED", "QTN_CLIENT_DECLINED", "QTN_DECLINED", "QTN_CONVERTED"];
+$JOB_STATUSES = ["PENDING", "FOR_GOLDSMITH", "SM_RECEIVED", "IN_GOLDSMITH_PROCESS", "RELEASED_TO_BRANCH", "FOR_BILLING", "FOR_BRANCH_RELEASE", "BRANCH_RECEIVED", "FOR_VERIFICATION", "COMPLETED", "PENDING_FINAL", "CANCELLED", "REJECTED", "JOBS_RECEIVED", "IN_PROGRESS", "FOR_BRANCH_RECEIVE", "WAITING_FINAL_PAYMENT", "READY_FOR_SM_RELEASE", "QTN_DRAFT", "QTN_SENT_TO_SM", "QTN_CATEGORY_CORRECTION", "QTN_APPROVED", "QTN_CLIENT_APPROVED", "QTN_CLIENT_DECLINED", "QTN_DECLINED", "QTN_CONVERTED"];
 
 $ticket_type = jobsTicketTypeFromRequest();
 $is_backjob_view = jobsIsBackJobType($ticket_type);
@@ -2310,16 +2351,17 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             jobsFlash("error", "Only quotations waiting for Stock Control approval can be approved or returned.");
             jobsRedirect("dashboard", false, "job_id=" . $job_id, true);
         }
-        if (!in_array($decision, ["APPROVED", "DECLINED"], true)) {
+        if ($decision === "CATEGORY_CORRECTION") $decision = "CORRECTION";
+        if (!in_array($decision, ["APPROVED", "CORRECTION", "DECLINED"], true)) {
             jobsFlash("error", "Please select a valid quotation decision.");
             jobsRedirect("pending", false, "job_id=" . $job_id, true);
         }
-        if ($decision === "DECLINED" && $remarks === "") {
+        if (in_array($decision, ["CORRECTION", "DECLINED"], true) && $remarks === "") {
             jobsFlash("error", "Please add a reason when returning a quotation.");
             jobsRedirect("pending", false, "job_id=" . $job_id, true);
         }
 
-        $newStatus = $decision === "APPROVED" ? "QTN_APPROVED" : "QTN_DECLINED";
+        $newStatus = $decision === "APPROVED" ? "QTN_APPROVED" : ($decision === "CORRECTION" ? "QTN_CATEGORY_CORRECTION" : "QTN_DECLINED");
         $now = date("Y-m-d H:i:s");
         $approvedBy = $full_name ? ($full_name . " (" . $email . ")") : $email;
         $stmt = mysqli_prepare($conn, "UPDATE job_tickets SET status = ?, quotation_approved_by = ?, quotation_approved_at = ?, quotation_remarks = ?, updated_by = ?, updated_by_email = ? WHERE id = ?");
@@ -2328,13 +2370,101 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             jobsLog($conn, $job_id, $job["job_no"], "QUOTATION_" . $decision, $job["status"], $newStatus, $remarks ?: ("Quotation " . strtolower($decision) . " by Stock Control."), $user_id, $email);
             if ($decision === "APPROVED") {
                 jobsFlash("success", "Quotation approved. It is now back to the originating Branch and ready to convert to Job.");
+            } elseif ($decision === "CORRECTION") {
+                jobsFlash("success", "Quotation returned to Branch for correction: " . $job["job_no"]);
             } else {
                 jobsFlash("success", "Quotation returned to Branch: " . $job["job_no"]);
             }
         } else {
             jobsFlash("error", "Failed to update quotation decision.");
         }
-        jobsRedirect($decision === "APPROVED" ? "pending" : "completed", false, "", true);
+        jobsRedirect($decision === "DECLINED" ? "completed" : "pending", false, "", true);
+    }
+
+    if (in_array($action, ["quotation_correction_update", "quotation_category_correction"], true) && ($is_branch || $is_admin)) {
+        $job_id = intval($_POST["job_id"] ?? 0);
+        $job = getJobTicket($conn, $job_id);
+        if (!$job || !jobsIsQuotationType($job["ticket_type"] ?? "")) {
+            jobsFlash("error", "Quotation not found.");
+            jobsRedirect("my_jobs", false, "", true);
+        }
+        if ($is_branch && strtoupper((string)($job["request_branch"] ?? "")) !== $branch) {
+            jobsFlash("error", "You can only correct your branch quotation.");
+            jobsRedirect("my_jobs", false, "", true);
+        }
+        if (strtoupper((string)($job["status"] ?? "")) !== "QTN_CATEGORY_CORRECTION") {
+            jobsFlash("error", "This quotation is not waiting for correction.");
+            jobsRedirect("my_jobs", false, "job_id=" . $job_id, true);
+        }
+
+        $staff_name = trim((string)($_POST["staff_name"] ?? ""));
+        $customer_name = trim((string)($_POST["customer_name"] ?? ""));
+        $contact_no = trim((string)($_POST["contact_no"] ?? ""));
+        $rr_no = preg_replace('/\D+/', '', trim((string)($_POST["rr_no"] ?? "")));
+        $item_quantity = preg_replace('/\D+/', '', trim((string)($_POST["item_quantity"] ?? "")));
+        $item_quantity_number = intval($item_quantity);
+        $jobs_description = trim((string)($_POST["jobs_description"] ?? ""));
+        $size_from = trim((string)($_POST["size_from"] ?? ""));
+        $size_to = trim((string)($_POST["size_to"] ?? ""));
+        $gold_use = trim((string)($_POST["gold_use"] ?? ""));
+        $due_date = trim((string)($_POST["due_date"] ?? ""));
+        $price = max(0, floatval($_POST["price"] ?? 0));
+
+        if ($rr_no === "") {
+            jobsFlash("error", "LWF # is required.");
+            jobsRedirect("my_jobs", false, "job_id=" . $job_id, true);
+        }
+        if ($item_quantity_number < 1 || $item_quantity_number > 50) {
+            jobsFlash("error", "Items Quantity must be between 1 and 50.");
+            jobsRedirect("my_jobs", false, "job_id=" . $job_id, true);
+        }
+        if ($jobs_description === "") {
+            jobsFlash("error", "Job Description is required.");
+            jobsRedirect("my_jobs", false, "job_id=" . $job_id, true);
+        }
+
+        [$job_item_service_rows, $invalid_item_categories, $invalid_job_services] = jobsParseItemServiceRows(
+            $_POST["job_service_categories"] ?? [],
+            $_POST["job_services"] ?? [],
+            $OCAMPOS_ITEM_CATEGORIES,
+            $JOB_SERVICE_OPTIONS,
+            ""
+        );
+        if (!empty($invalid_item_categories) || !empty($invalid_job_services) || count($job_item_service_rows) !== $item_quantity_number) {
+            jobsFlash("error", "Please select one valid Item Category and at least one Job Service for every item.");
+            jobsRedirect("my_jobs", false, "job_id=" . $job_id, true);
+        }
+
+        $job_service_lines = jobsFlattenItemServices($job_item_service_rows);
+        $item_category = jobsItemCategorySummary($job_item_service_rows, "");
+        $items_description = jobsServiceSummary($job_service_lines);
+        $job_services_breakdown = jobsServiceBreakdown($job_item_service_rows);
+        $attachment_path = (string)($job["attachment_path"] ?? "");
+        $attachment_name = (string)($job["attachment_name"] ?? "");
+        $has_attachment_upload = isset($_FILES["attachment"])
+            && intval($_FILES["attachment"]["error"] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK
+            && trim((string)($_FILES["attachment"]["name"] ?? "")) !== "";
+        if ($has_attachment_upload) {
+            try {
+                [$attachment_path, $attachment_name] = jobsUpload("attachment");
+            } catch (Exception $e) {
+                jobsFlash("error", $e->getMessage());
+                jobsRedirect("my_jobs", false, "job_id=" . $job_id, true);
+            }
+        }
+
+        $due_date_db = $due_date !== "" ? $due_date : null;
+        $now = date("Y-m-d H:i:s");
+        $stmt = mysqli_prepare($conn, "UPDATE job_tickets SET staff_name=?, customer_name=?, contact_no=?, rr_no=?, item_category=?, item_quantity=?, items_description=?, job_services_breakdown=?, jobs_description=?, size_from=?, size_to=?, gold_use=?, due_date=?, price=?, attachment_path=?, attachment_name=?, status='QTN_SENT_TO_SM', sm_date_received=?, updated_by=?, updated_by_email=? WHERE id=?");
+        mysqli_stmt_bind_param($stmt, "sssssssssssssdsssisi", $staff_name, $customer_name, $contact_no, $rr_no, $item_category, $item_quantity, $items_description, $job_services_breakdown, $jobs_description, $size_from, $size_to, $gold_use, $due_date_db, $price, $attachment_path, $attachment_name, $now, $user_id, $email, $job_id);
+        if (mysqli_stmt_execute($stmt)) {
+            $detail = "Quotation details corrected by Branch and resubmitted to Stock Control.";
+            jobsLog($conn, $job_id, $job["job_no"], "CORRECT_QUOTATION_DETAILS", "QTN_CATEGORY_CORRECTION", "QTN_SENT_TO_SM", $detail, $user_id, $email);
+            jobsFlash("success", "Quotation updated and resubmitted to Stock Control: " . $job["job_no"]);
+        } else {
+            jobsFlash("error", "Failed to save the quotation corrections.");
+        }
+        jobsRedirect("my_jobs", false, "job_id=" . $job_id, true);
     }
 
     if ($action === "quotation_client_decision" && ($is_branch || $is_admin)) {
@@ -2348,7 +2478,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         $reason = strtoupper(trim((string)($_POST["cancel_reason"] ?? "")));
         $note = trim((string)($_POST["cancel_note"] ?? ""));
         $allowedReasons = ["CLIENT_CANCELLED", "PRICE_NOT_ACCEPTED", "NO_RESPONSE", "DUPLICATE", "OTHER"];
-        $allowedStatuses = ["QTN_DRAFT", "QTN_SENT_TO_SM", "QTN_APPROVED", "QTN_CLIENT_APPROVED"];
+        $allowedStatuses = ["QTN_DRAFT", "QTN_SENT_TO_SM", "QTN_CATEGORY_CORRECTION", "QTN_APPROVED", "QTN_CLIENT_APPROVED"];
         $quotation = getJobTicket($conn, $job_id);
 
         if (!$quotation || !jobsIsQuotationType($quotation["ticket_type"] ?? "")) {
@@ -2378,7 +2508,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         $cancelledBy = $full_name ? ($full_name . " (" . $email . ")") : $email;
         // PATCH 296: make cancellation atomic so a quotation cannot be cancelled if it
         // was converted to a Job by another request between the screen check and submit.
-        $stmt = mysqli_prepare($conn, "UPDATE job_tickets SET status = 'CANCELLED', quotation_cancel_reason = ?, quotation_cancel_note = ?, quotation_cancelled_by = ?, quotation_cancelled_at = ?, quotation_previous_status = ?, updated_by = ?, updated_by_email = ? WHERE id = ? AND status IN ('QTN_DRAFT','QTN_SENT_TO_SM','QTN_APPROVED','QTN_CLIENT_APPROVED') AND (converted_job_id IS NULL OR converted_job_id = 0) AND COALESCE(converted_job_no, '') = ''");
+        $stmt = mysqli_prepare($conn, "UPDATE job_tickets SET status = 'CANCELLED', quotation_cancel_reason = ?, quotation_cancel_note = ?, quotation_cancelled_by = ?, quotation_cancelled_at = ?, quotation_previous_status = ?, updated_by = ?, updated_by_email = ? WHERE id = ? AND status IN ('QTN_DRAFT','QTN_SENT_TO_SM','QTN_CATEGORY_CORRECTION','QTN_APPROVED','QTN_CLIENT_APPROVED') AND (converted_job_id IS NULL OR converted_job_id = 0) AND COALESCE(converted_job_no, '') = ''");
         mysqli_stmt_bind_param($stmt, "sssssisi", $reason, $note, $cancelledBy, $now, $currentStatus, $user_id, $email, $job_id);
         if (mysqli_stmt_execute($stmt)) {
             if (mysqli_stmt_affected_rows($stmt) > 0) {
@@ -2407,7 +2537,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         }
 
         $restoreStatus = strtoupper(trim((string)($quotation["quotation_previous_status"] ?? "")));
-        if (!in_array($restoreStatus, ["QTN_DRAFT", "QTN_SENT_TO_SM", "QTN_APPROVED", "QTN_CLIENT_APPROVED"], true)) {
+        if (!in_array($restoreStatus, ["QTN_DRAFT", "QTN_SENT_TO_SM", "QTN_CATEGORY_CORRECTION", "QTN_APPROVED", "QTN_CLIENT_APPROVED"], true)) {
             $restoreStatus = "QTN_DRAFT";
         }
         $stmt = mysqli_prepare($conn, "UPDATE job_tickets SET status = ?, updated_by = ?, updated_by_email = ? WHERE id = ?");
@@ -5067,8 +5197,15 @@ function renderPaymentUpdatesTable($rows, $is_backjob_view) {
     <?php
 }
 
-function renderJobDetails($conn, $job, $is_sm, $is_admin, $is_billing, $is_audit, $is_branch, $branch, $JOB_STATUSES, $PROCESS_GOLDSMITH_OPTIONS, $PAYMENT_STATUS_OPTIONS = []) {
+function renderJobDetails($conn, $job, $is_sm, $is_admin, $is_billing, $is_audit, $is_branch, $branch, $JOB_STATUSES, $PROCESS_GOLDSMITH_OPTIONS, $PAYMENT_STATUS_OPTIONS = [], $OCAMPOS_ITEM_CATEGORIES = [], $JOB_SERVICE_OPTIONS = []) {
     if (!$job) return;
+    if (!is_array($JOB_SERVICE_OPTIONS)) {
+        $JOB_SERVICE_OPTIONS = [];
+    }
+    if (empty($JOB_SERVICE_OPTIONS) && isset($GLOBALS["JOB_SERVICE_OPTIONS"]) && is_array($GLOBALS["JOB_SERVICE_OPTIONS"])) {
+        $JOB_SERVICE_OPTIONS = $GLOBALS["JOB_SERVICE_OPTIONS"];
+    }
+    $JOB_SERVICE_OPTIONS = array_values(array_unique(array_filter(array_map("trim", $JOB_SERVICE_OPTIONS))));
     if (!is_array($PROCESS_GOLDSMITH_OPTIONS)) {
         $PROCESS_GOLDSMITH_OPTIONS = [];
     }
@@ -5361,13 +5498,82 @@ function renderJobDetails($conn, $job, $is_sm, $is_admin, $is_billing, $is_audit
                 $canConvertQuotation = ($is_admin || ($is_branch && strtoupper($job["request_branch"] ?? "") === $branch));
                 $canCancelQuotation = $isJobQuotation
                     && ($is_admin || ($is_branch && strtoupper((string)($job["request_branch"] ?? "")) === $branch))
-                    && in_array($currentStatus, ["QTN_DRAFT", "QTN_SENT_TO_SM", "QTN_APPROVED", "QTN_CLIENT_APPROVED"], true)
+                    && in_array($currentStatus, ["QTN_DRAFT", "QTN_SENT_TO_SM", "QTN_CATEGORY_CORRECTION", "QTN_APPROVED", "QTN_CLIENT_APPROVED"], true)
                     && intval($job["converted_job_id"] ?? 0) === 0
                     && trim((string)($job["converted_job_no"] ?? "")) === "";
             ?>
 
             <?php if ($isJobQuotation): ?>
-                <?php if ($currentStatus === "QTN_DRAFT" && $canConvertQuotation): ?>
+                <?php if ($currentStatus === "QTN_CATEGORY_CORRECTION" && $canConvertQuotation): ?>
+                    <?php
+                        $correctionRows = jobsStoredItemRows($job["job_services_breakdown"] ?? "", $job["item_category"] ?? "");
+                        $correctionQty = max(1, intval($job["item_quantity"] ?? count($correctionRows)));
+                    ?>
+                    <div class="smart-action-card qtn-action-card qtn-correction-card">
+                        <div class="smart-action-copy">
+                            <span class="smart-step">Branch Correction</span>
+                            <h3>Correct Quotation Details</h3>
+                            <p>Stock Control returned this quotation for correction. Update any incorrect quotation field, then resubmit the same record.</p>
+                            <div class="smart-return-reason"><b>Stock Control Remarks</b><span><?php echo h(($job["quotation_remarks"] ?? "") ?: "Please review and correct the quotation details."); ?></span></div>
+                        </div>
+                        <form method="POST" enctype="multipart/form-data" class="smart-action-form smart-grid-form qtn-correction-form" data-qtn-correction-form>
+                            <?php echo csrf_field(); ?>
+                            <input type="hidden" name="action" value="quotation_correction_update">
+                            <input type="hidden" name="job_id" value="<?php echo intval($job["id"]); ?>">
+                            <div class="smart-form-wide qtn-correction-section-head"><strong>Quotation Details</strong><span>Edit only the fields that need correction.</span></div>
+                            <div><label>Branch Staff</label><input type="text" name="staff_name" value="<?php echo h($job["staff_name"] ?? ""); ?>"></div>
+                            <div><label>Customer</label><input type="text" name="customer_name" value="<?php echo h($job["customer_name"] ?? ""); ?>"></div>
+                            <div><label>Contact #</label><input type="text" name="contact_no" value="<?php echo h($job["contact_no"] ?? ""); ?>"></div>
+                            <div><label>LWF # <span class="required-mark">*</span></label><input type="text" name="rr_no" inputmode="numeric" pattern="[0-9]*" value="<?php echo h($job["rr_no"] ?? ""); ?>" required></div>
+                            <div><label>Items Quantity <span class="required-mark">*</span></label><input type="number" name="item_quantity" min="1" max="50" value="<?php echo intval($correctionQty); ?>" required data-qtn-correction-qty></div>
+                            <div><label>Size From</label><input type="text" name="size_from" value="<?php echo h($job["size_from"] ?? ""); ?>"></div>
+                            <div><label>Size To</label><input type="text" name="size_to" value="<?php echo h($job["size_to"] ?? ""); ?>"></div>
+                            <div><label>Gold Use</label><input type="text" name="gold_use" value="<?php echo h($job["gold_use"] ?? ""); ?>"></div>
+                            <div><label>Date Needed</label><input type="date" name="due_date" value="<?php echo h($job["due_date"] ?? ""); ?>"></div>
+                            <div><label>Estimated Quotation Price</label><input type="number" step="0.01" min="0" name="price" value="<?php echo h(floatval($job["price"] ?? 0) > 0 ? number_format(floatval($job["price"]), 2, ".", "") : ""); ?>" placeholder="Optional"></div>
+                            <div class="smart-form-wide qtn-correction-section-head"><strong>Items &amp; Services</strong><span>Each item keeps its own category and selected services.</span></div>
+                            <div class="smart-form-wide qtn-correction-items" data-qtn-correction-items>
+                                <?php foreach ($correctionRows as $index => $correctionRow): ?>
+                                    <?php $currentServices = array_values(array_filter(array_map('trim', explode('|', (string)($correctionRow["services_text"] ?? ""))))); ?>
+                                    <div class="qtn-correction-item" data-qtn-correction-item>
+                                        <div class="qtn-correction-item-head"><strong>Item <?php echo intval($index + 1); ?></strong><span>Category + Services</span></div>
+                                        <label>Item Category <span class="required-mark">*</span></label>
+                                        <select name="job_service_categories[]" required>
+                                            <option value="">Select Item Category</option>
+                                            <?php foreach ($OCAMPOS_ITEM_CATEGORIES as $categoryOption): ?>
+                                                <option value="<?php echo h($categoryOption); ?>" <?php echo strtoupper((string)($correctionRow["category"] ?? "")) === strtoupper((string)$categoryOption) ? "selected" : ""; ?>><?php echo h($categoryOption); ?></option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                        <label class="qtn-service-label">Job Services <span class="required-mark">*</span></label>
+                                        <div class="qtn-correction-service-grid">
+                                            <?php foreach ($JOB_SERVICE_OPTIONS as $serviceOption): ?>
+                                                <label class="qtn-correction-service"><input type="checkbox" name="job_services[<?php echo intval($index); ?>][]" value="<?php echo h($serviceOption); ?>" <?php echo in_array($serviceOption, $currentServices, true) ? "checked" : ""; ?>><span><?php echo h($serviceOption); ?></span></label>
+                                            <?php endforeach; ?>
+                                        </div>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
+                            <template data-qtn-correction-template>
+                                <div class="qtn-correction-item" data-qtn-correction-item>
+                                    <div class="qtn-correction-item-head"><strong>Item __NUMBER__</strong><span>Category + Services</span></div>
+                                    <label>Item Category <span class="required-mark">*</span></label>
+                                    <select name="job_service_categories[]" required>
+                                        <option value="">Select Item Category</option>
+                                        <?php foreach ($OCAMPOS_ITEM_CATEGORIES as $categoryOption): ?><option value="<?php echo h($categoryOption); ?>"><?php echo h($categoryOption); ?></option><?php endforeach; ?>
+                                    </select>
+                                    <label class="qtn-service-label">Job Services <span class="required-mark">*</span></label>
+                                    <div class="qtn-correction-service-grid">
+                                        <?php foreach ($JOB_SERVICE_OPTIONS as $serviceOption): ?><label class="qtn-correction-service"><input type="checkbox" name="job_services[__INDEX__][]" value="<?php echo h($serviceOption); ?>"><span><?php echo h($serviceOption); ?></span></label><?php endforeach; ?>
+                                    </div>
+                                </div>
+                            </template>
+                            <div class="smart-form-wide qtn-correction-section-head"><strong>Additional Details</strong><span>Update the description or attachment only when needed.</span></div>
+                            <div class="smart-form-wide"><label>Job Description <span class="required-mark">*</span></label><textarea name="jobs_description" required><?php echo h($job["jobs_description"] ?? ""); ?></textarea></div>
+                            <div class="smart-form-wide"><label>Replace Attachment <span class="field-helper">(Optional)</span></label><input type="file" name="attachment" accept=".jpg,.jpeg,.png,.webp,.pdf,.doc,.docx,.xls,.xlsx"><small class="field-helper">Leave blank to keep the current attachment<?php echo !empty($job["attachment_name"]) ? ": " . h($job["attachment_name"]) : "."; ?></small></div>
+                            <button class="btn btn-primary smart-submit" type="submit">Save Corrections &amp; Resubmit</button>
+                        </form>
+                    </div>
+                <?php elseif ($currentStatus === "QTN_DRAFT" && $canConvertQuotation): ?>
                     <div class="smart-action-card qtn-action-card">
                         <div class="smart-action-copy">
                             <span class="smart-step">Quotation Step 1</span>
@@ -5401,7 +5607,8 @@ function renderJobDetails($conn, $job, $is_sm, $is_admin, $is_billing, $is_audit
                                 <label>Decision</label>
                                 <select name="decision" required>
                                     <option value="APPROVED">Approve</option>
-                                    <option value="DECLINED">Return to Branch</option>
+                                    <option value="CORRECTION">Return for Correction</option>
+                                    <option value="DECLINED">Return to Branch / Decline</option>
                                 </select>
                             </div>
                             <div class="smart-form-wide">
@@ -6236,13 +6443,11 @@ function jobsStockGoldsmithQueueWhere($queueView) {
 }
 
 function jobsStockQueueData($conn, $queueView) {
-    /* PATCH V2 393:
-       - My/All queues use only genuinely active Goldsmith work.
-       - Forwarded is a downstream routing view, so old due dates must never turn
-         completed Goldsmith work into fake "Overdue" records.
-       - KPI meaning changes with the selected queue instead of mixing stages. */
     $queueView = in_array($queueView, ['my','all','forwarded'], true) ? $queueView : 'my';
     $forwardedCounts = ['total'=>0,'billing'=>0,'branch'=>0,'receive'=>0];
+    $quotationCount = 0;
+    $backjobCount = 0;
+    $jobCount = 0;
 
     if ($queueView === 'forwarded') {
         $where = "COALESCE(ticket_type,'JOB') <> 'QUOTATION'
@@ -6254,7 +6459,7 @@ function jobsStockQueueData($conn, $queueView) {
                 WHEN 'FOR_BRANCH_RELEASE' THEN 3
                 WHEN 'FOR_BRANCH_RECEIVE' THEN 4
                 ELSE 5 END,
-                updated_at DESC, id DESC LIMIT 15");
+                updated_at DESC, id DESC LIMIT 30");
         $forwardedCounts['total'] = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets WHERE $where");
         $forwardedCounts['billing'] = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets WHERE $where AND status IN ('FOR_BILLING','WAITING_FINAL_PAYMENT')");
         $forwardedCounts['branch'] = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets WHERE $where AND status='FOR_BRANCH_RELEASE'");
@@ -6265,7 +6470,10 @@ function jobsStockQueueData($conn, $queueView) {
         $progress = 0;
     } elseif (jobsTableExists($conn, 'goldsmith_accomplishments')) {
         $aggregateSql = jobsStockGoldsmithAggregateSql();
-        $where = jobsStockGoldsmithQueueWhere($queueView === 'all' ? 'all' : 'my');
+        $goldsmithWhere = jobsStockGoldsmithQueueWhere($queueView === 'all' ? 'all' : 'my');
+        $quotationWhere = "COALESCE(j.ticket_type,'JOB')='QUOTATION'
+            AND COALESCE(j.status,'') IN ('QTN_SENT_TO_SM','QTN_CATEGORY_CORRECTION','QTN_APPROVED','QTN_CLIENT_APPROVED')";
+        $where = $queueView === 'my' ? "(($goldsmithWhere) OR ($quotationWhere))" : $goldsmithWhere;
         $select = "SELECT j.*, ga.ticket_status AS goldsmith_ticket_status,
                 ga.service_count AS goldsmith_service_count,
                 ga.pending_count AS goldsmith_pending_count,
@@ -6274,34 +6482,46 @@ function jobsStockQueueData($conn, $queueView) {
             FROM job_tickets j
             LEFT JOIN ($aggregateSql) ga ON ga.job_id = j.id
             WHERE $where";
-        $rows = jobsRows($conn, $select . " ORDER BY
-            j.created_at DESC, j.id DESC,
-            CASE COALESCE(ga.ticket_status,'PENDING') WHEN 'IN_PROGRESS' THEN 1 WHEN 'PENDING' THEN 2 WHEN 'UNABLE_TO_COMPLETE' THEN 3 ELSE 4 END,
-            CASE WHEN j.due_date IS NOT NULL AND j.due_date < CURDATE() THEN 0 WHEN j.due_date=CURDATE() THEN 1 ELSE 2 END,
-            COALESCE(j.due_date,'9999-12-31') ASC, ga.accomplishment_updated_at DESC");
+        $rows = jobsRows($conn, $select . " ORDER BY j.created_at DESC, j.id DESC LIMIT 50");
         $countBase = "FROM job_tickets j LEFT JOIN ($aggregateSql) ga ON ga.job_id=j.id WHERE $where";
         $queueTotal = jobsCount($conn, "SELECT COUNT(*) AS total $countBase");
-        $overdue = jobsCount($conn, "SELECT COUNT(*) AS total $countBase AND j.due_date IS NOT NULL AND j.due_date < CURDATE()");
-        $today = jobsCount($conn, "SELECT COUNT(*) AS total $countBase AND j.due_date=CURDATE()");
-        $progress = jobsCount($conn, "SELECT COUNT(*) AS total $countBase AND ga.ticket_status='IN_PROGRESS'");
+        $overdue = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets j LEFT JOIN ($aggregateSql) ga ON ga.job_id=j.id WHERE ($goldsmithWhere) AND j.due_date IS NOT NULL AND j.due_date < CURDATE()");
+        $today = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets j LEFT JOIN ($aggregateSql) ga ON ga.job_id=j.id WHERE ($goldsmithWhere) AND j.due_date=CURDATE()");
+        $progress = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets j LEFT JOIN ($aggregateSql) ga ON ga.job_id=j.id WHERE ($goldsmithWhere) AND COALESCE(ga.ticket_status,'PENDING')='IN_PROGRESS'");
+        if ($queueView === 'my') {
+            $quotationCount = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets j WHERE $quotationWhere");
+            $backjobCount = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets j LEFT JOIN ($aggregateSql) ga ON ga.job_id=j.id WHERE ($goldsmithWhere) AND COALESCE(j.ticket_type,'JOB')='BACKJOB'");
+            $jobCount = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets j LEFT JOIN ($aggregateSql) ga ON ga.job_id=j.id WHERE ($goldsmithWhere) AND COALESCE(j.ticket_type,'JOB') NOT IN ('BACKJOB','QUOTATION')");
+        }
     } else {
         $baseWhere = "COALESCE(ticket_type,'JOB') <> 'QUOTATION'
             AND status IN ('FOR_GOLDSMITH','IN_GOLDSMITH_PROCESS','IN_PROGRESS','SM_RECEIVED','JOBS_RECEIVED')
             AND COALESCE(goldsmith_completion_date,'')=''
             AND UPPER(REPLACE(TRIM(COALESCE(jobs_status_goldsmith,'')),' ','_')) NOT IN ('COMPLETED','COMPLETE','CANCELLED')";
         if ($queueView === 'all') {
-            $where = $baseWhere . " AND UPPER(TRIM(COALESCE(process_goldsmith,''))) IN ('OFAR','OMOA','OBIC','OFJI','SWASIA')";
+            $goldsmithWhere = $baseWhere . " AND UPPER(TRIM(COALESCE(process_goldsmith,''))) IN ('OFAR','OMOA','OBIC','OFJI','SWASIA')";
+            $where = $goldsmithWhere;
         } else {
-            $where = $baseWhere . " AND UPPER(TRIM(COALESCE(process_goldsmith,'')))='OFJI'";
+            $goldsmithWhere = $baseWhere . " AND UPPER(TRIM(COALESCE(process_goldsmith,'')))='OFJI'";
+            $quotationWhere = "COALESCE(ticket_type,'JOB')='QUOTATION'
+                AND COALESCE(status,'') IN ('QTN_SENT_TO_SM','QTN_CATEGORY_CORRECTION','QTN_APPROVED','QTN_CLIENT_APPROVED')";
+            $where = "(($goldsmithWhere) OR ($quotationWhere))";
         }
-        $rows = jobsRows($conn, "SELECT * FROM job_tickets WHERE $where ORDER BY created_at DESC, id DESC, COALESCE(due_date,'9999-12-31') ASC LIMIT 15");
+        $rows = jobsRows($conn, "SELECT * FROM job_tickets WHERE $where ORDER BY created_at DESC, id DESC LIMIT 50");
         $queueTotal = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets WHERE $where");
-        $overdue = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets WHERE $where AND due_date IS NOT NULL AND due_date < CURDATE()");
-        $today = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets WHERE $where AND due_date=CURDATE()");
-        $progress = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets WHERE $where AND status IN ('IN_GOLDSMITH_PROCESS','IN_PROGRESS')");
+        $overdue = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets WHERE ($goldsmithWhere) AND due_date IS NOT NULL AND due_date < CURDATE()");
+        $today = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets WHERE ($goldsmithWhere) AND due_date=CURDATE()");
+        $progress = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets WHERE ($goldsmithWhere) AND status IN ('IN_GOLDSMITH_PROCESS','IN_PROGRESS')");
+        if ($queueView === 'my') {
+            $quotationCount = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets WHERE $quotationWhere");
+            $backjobCount = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets WHERE ($goldsmithWhere) AND COALESCE(ticket_type,'JOB')='BACKJOB'");
+            $jobCount = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets WHERE ($goldsmithWhere) AND COALESCE(ticket_type,'JOB') NOT IN ('BACKJOB','QUOTATION')");
+        }
     }
 
-    if (jobsTableExists($conn, 'goldsmith_accomplishments')) {
+    if ($queueView === 'my') {
+        $my = $queueTotal;
+    } elseif (jobsTableExists($conn, 'goldsmith_accomplishments')) {
         $aggregateSql = jobsStockGoldsmithAggregateSql();
         $myWhere = jobsStockGoldsmithQueueWhere('my');
         $my = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets j LEFT JOIN ($aggregateSql) ga ON ga.job_id=j.id WHERE $myWhere");
@@ -6321,6 +6541,9 @@ function jobsStockQueueData($conn, $queueView) {
         'overdue'=>$overdue,
         'today'=>$today,
         'progress'=>$progress,
+        'jobs'=>$jobCount,
+        'quotations'=>$quotationCount,
+        'backjobs'=>$backjobCount,
         'forwarded'=>$forwardedCounts,
     ];
 }
@@ -6357,6 +6580,9 @@ function jobsStockUiStatus($row, $queueView = '') {
         return ["Overdue","danger"];
     }
     if ($status === 'QTN_SENT_TO_SM') return ["For Approval","warning"];
+    if ($status === 'QTN_CATEGORY_CORRECTION') return ["Returned for Correction","warning"];
+    if (in_array($status, ['QTN_APPROVED','QTN_CLIENT_APPROVED'], true)) return ["Approved","success"];
+    if (in_array($status, ['QTN_DECLINED','QTN_CLIENT_DECLINED'], true)) return ["Declined","danger"];
     if ($status === 'FOR_BILLING') return ["For Billing","info"];
     if ($status === 'WAITING_FINAL_PAYMENT') return ["Final Payment","warning"];
     if ($status === 'FOR_BRANCH_RELEASE') return ["For Branch Release","info"];
@@ -6625,25 +6851,43 @@ function jobsStockRenderWorkQueueDetail($conn, $job, $queueView) {
     echo '</div>';
 }
 
+function jobsStockRequestType($row) {
+    $type = strtoupper(trim((string)($row['ticket_type'] ?? 'JOB')));
+    if ($type === 'QUOTATION') return ['Quotation','quotation'];
+    if ($type === 'BACKJOB') return ['BackJob','backjob'];
+    return ['Job','job'];
+}
+
+function jobsStockWorkQueueRowUrl($row, $queueView) {
+    $jobId = intval($row['id'] ?? 0);
+    [$typeLabel,$typeKey] = jobsStockRequestType($row);
+    if ($typeKey === 'quotation') {
+        return 'jobs_ticketing.php?workspace=monitoring&view=quotations&mode=dashboard&ticket_type=quotation&job_id=' . $jobId;
+    }
+    return jobsStockQueueDetailUrl($jobId, $queueView);
+}
+
 function jobsStockRenderQueueTable($rows, $queueView) {
-    echo '<div class="jobs-v390-table-wrap"><table class="jobs-v390-table"><thead><tr><th>Job / Ref</th><th>Customer / Branch</th><th>Item</th><th>Services</th><th>Status</th><th>Due Date</th><th>Action</th></tr></thead><tbody>';
-    if (empty($rows)) echo '<tr><td colspan="7" class="jobs-v390-empty">No Jobs found in this queue.</td></tr>';
+    echo '<div class="jobs-v390-table-wrap"><table class="jobs-v390-table"><thead><tr><th>Request / Ref</th><th>Customer / Branch</th><th>Item</th><th>Services</th><th>Status</th><th>Due Date</th><th>Action</th></tr></thead><tbody>';
+    if (empty($rows)) echo '<tr><td colspan="7" class="jobs-v390-empty">No active requests found in this queue.</td></tr>';
     $rowIndex = 0;
     foreach ($rows as $row) {
         [$statusLabel,$tone] = jobsStockUiStatus($row, $queueView);
+        [$typeLabel,$typeKey] = jobsStockRequestType($row);
         $due = !empty($row['due_date']) ? date('M d', strtotime($row['due_date'])) : '-';
         $updated = !empty($row['updated_at']) ? date('M d', strtotime($row['updated_at'])) : '-';
         $submitted = !empty($row['created_at']) ? date('M d, h:i A', strtotime($row['created_at'])) : '-';
-        $href = jobsStockQueueDetailUrl(intval($row['id'] ?? 0), $queueView);
+        $href = jobsStockWorkQueueRowUrl($row, $queueView);
         $latestClass = ($queueView === 'my' && $rowIndex < 3) ? ' jobs-v390-latest-row' : '';
         $latestTag = ($queueView === 'my' && $rowIndex < 3) ? '<span class="jobs-v390-latest-tag">LATEST</span>' : '';
-        echo '<tr class="' . trim($latestClass) . '"><td data-label="Job / Ref"><div class="jobs-v390-job-line"><b class="jobs-v390-primary">' . h($row['job_no'] ?? '-') . '</b>' . $latestTag . '</div><small>LWF #: ' . h(($row['rr_no'] ?? '') ?: '-') . '</small><small class="jobs-v390-submitted">Submitted ' . h($submitted) . '</small></td>';
-        echo '<td data-label="Customer / Branch"><b class="jobs-v390-primary">' . h(($row['customer_name'] ?? '') ?: '-') . '</b><small>' . h(jobsBranchLabel(($row['request_branch'] ?? '') ?: '-')) . '</small>' . ($queueView === 'my' ? '<small class="jobs-v390-route">Goldsmith: OFJI</small>' : '') . '</td>';
+        $typeBadge = '<span class="jobs-v394-type jobs-v394-type-' . h($typeKey) . '">' . h($typeLabel) . '</span>';
+        echo '<tr class="' . trim($latestClass) . '"><td data-label="Request / Ref"><div class="jobs-v390-job-line"><b class="jobs-v390-primary">' . h($row['job_no'] ?? '-') . '</b>' . $typeBadge . $latestTag . '</div><small>LWF #: ' . h(($row['rr_no'] ?? '') ?: '-') . '</small><small class="jobs-v390-submitted">Submitted ' . h($submitted) . '</small></td>';
+        echo '<td data-label="Customer / Branch"><b class="jobs-v390-primary">' . h(($row['customer_name'] ?? '') ?: '-') . '</b><small>' . h(jobsBranchLabel(($row['request_branch'] ?? '') ?: '-')) . '</small>' . (($queueView === 'my' && $typeKey !== 'quotation') ? '<small class="jobs-v390-route">Goldsmith: ' . h(jobsGoldsmithProcessorLabel($row['process_goldsmith'] ?? 'OFJI')) . '</small>' : '') . '</td>';
         echo '<td data-label="Item"><b class="jobs-v390-primary">' . h(jobsStockItemLabel($row)) . '</b></td>';
         echo '<td data-label="Services"><div class="jobs-v390-services">' . jobsStockCompactServices($row) . '</div></td>';
         echo '<td data-label="Status"><span class="jobs-v390-badge ' . h($tone) . '">' . h($statusLabel) . '</span></td>';
         echo '<td data-label="Due Date"><b class="jobs-v390-primary">' . h($due) . '</b><small>Updated ' . h($updated) . '</small></td>';
-        echo '<td data-label="Action"><a class="jobs-v390-view" href="' . h($href) . '">View</a></td></tr>';
+        echo '<td data-label="Action"><a class="jobs-v390-view" href="' . h($href) . '">' . ($typeKey === 'quotation' ? 'Review' : 'View') . '</a></td></tr>';
         $rowIndex++;
     }
     echo '</tbody></table></div>';
@@ -6656,12 +6900,12 @@ function jobsStockRenderWorkQueue($conn, $queueView, $selectedJob = null) {
     }
 
     $data = jobsStockQueueData($conn, $queueView);
-    jobsStockRenderPageHeader("Work Queue", "Jobs that need your action. Stay on top of the original Goldsmith workflow.");
+    jobsStockRenderPageHeader("Work Queue", "Your overall Stock Control inbox for Jobs, Quotations, and BackJobs.");
     echo '<nav class="jobs-v390-tabs">';
     foreach (["my"=>"My Queue","all"=>"All Goldsmith","forwarded"=>"Forwarded"] as $key=>$label) echo '<a class="' . ($queueView===$key?'active':'') . '" href="jobs_ticketing.php?workspace=work_queue&queue=' . h($key) . '">' . h($label) . '</a>';
     echo '</nav>';
     if ($queueView === 'my') {
-        echo '<div class="jobs-v390-queue-guide"><div><b>My Queue</b><span>Active Branch Jobs routed to OFJI. Newest submissions are always shown first.</span></div><span class="jobs-v390-sort-chip">Newest First</span></div>';
+        echo '<div class="jobs-v390-queue-guide"><div><b>Overall Requests</b><span>Latest Branch Jobs, Quotations, and BackJobs are combined here. Newest submissions are shown first.</span></div><span class="jobs-v390-sort-chip">Newest First</span></div>';
     } elseif ($queueView === 'all') {
         echo '<div class="jobs-v390-queue-guide"><div><b>All Goldsmith</b><span>Monitoring view for active Jobs across all Goldsmith workspaces.</span></div></div>';
     }
@@ -6673,12 +6917,19 @@ function jobsStockRenderWorkQueue($conn, $queueView, $selectedJob = null) {
         jobsStockRenderKpi('check','For Branch Release',$data['forwarded']['branch'],'Ready for Branch release','green');
         jobsStockRenderKpi('queue','For Branch Receive',$data['forwarded']['receive'],'Awaiting Branch receive','blue');
     } else {
-        $queueLabel = $queueView === 'all' ? 'All Goldsmith' : 'My Queue';
-        $queueSupport = $queueView === 'all' ? 'Active Goldsmith tickets' : 'Latest active Branch Jobs for OFJI';
-        jobsStockRenderKpi('queue',$queueLabel,$queueView === 'all' ? $data['total'] : $data['my'],$queueSupport,'blue');
-        jobsStockRenderKpi('warning','Overdue',$data['overdue'],'Active work past due date','red');
-        jobsStockRenderKpi('calendar','Due Today',$data['today'],'Need action today','blue');
-        jobsStockRenderKpi('gear','In Progress',$data['progress'],'Currently working','blue');
+        if ($queueView === 'all') {
+            jobsStockRenderKpi('queue','All Goldsmith',$data['total'],'Active Goldsmith tickets','blue');
+            jobsStockRenderKpi('warning','Overdue',$data['overdue'],'Active work past due date','red');
+            jobsStockRenderKpi('calendar','Due Today',$data['today'],'Need action today','blue');
+            jobsStockRenderKpi('gear','In Progress',$data['progress'],'Currently working','blue');
+        } else {
+            jobsStockRenderKpi('queue','All Requests',$data['my'],'Jobs + Quotations + BackJobs','blue');
+            jobsStockRenderKpi('document','Quotations',$data['quotations'],'Active quotation requests','amber');
+            jobsStockRenderKpi('document','BackJobs',$data['backjobs'],'Active BackJob requests','blue');
+            jobsStockRenderKpi('warning','Overdue',$data['overdue'],'Goldsmith work past due date','red');
+            jobsStockRenderKpi('calendar','Due Today',$data['today'],'Goldsmith work due today','blue');
+            jobsStockRenderKpi('gear','In Progress',$data['progress'],'Goldsmith work in progress','green');
+        }
     }
 
     echo '</div><section class="jobs-v390-panel jobs-v390-queue-panel">';
@@ -8004,7 +8255,7 @@ body.qtn-cancel-open{overflow:hidden}
 .jobs-v390-page-head{display:flex;justify-content:space-between;align-items:flex-start;margin:2px 0 16px}
 .jobs-v390-page-head h1{margin:0;color:#123a82;font-size:25px;line-height:1.15;font-weight:800;letter-spacing:-.02em}
 .jobs-v390-page-head p{margin:5px 0 0;color:#64748b;font-size:12.5px;font-weight:600}
-.jobs-v390-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.jobs-v390-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:12px;margin-bottom:14px}
 .jobs-v390-kpi{position:relative;display:flex;align-items:center;gap:11px;min-height:88px;padding:14px;background:#fff;border:1px solid #dce7f7;border-radius:12px;text-decoration:none;color:inherit;box-shadow:0 4px 14px rgba(30,64,175,.04);overflow:hidden}
 .jobs-v390-kpi:hover{border-color:#b9cff2;box-shadow:0 7px 18px rgba(30,64,175,.08)}
 .jobs-v390-icon{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;flex:0 0 38px;background:#edf4ff;color:#1261d7}
@@ -8093,7 +8344,10 @@ body.qtn-cancel-open{overflow:hidden}
   .jobs-v393-process-form .wide{grid-column:auto}
 }
 
-.jobs-v393-attachment{margin-top:14px}.jobs-v393-attachment-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px;border:1px solid #e1e8f3;border-radius:12px;background:#fbfdff}.jobs-v393-attachment-row span{display:block;color:#667085;font-size:12px;font-weight:800;margin-bottom:4px}.jobs-v393-attachment-row b{display:block;color:#173f83;font-size:14px;overflow-wrap:anywhere}.jobs-v390-queue-guide{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 14px;padding:12px 15px;border:1px solid #d9e6fa;border-radius:12px;background:#f7faff}.jobs-v390-queue-guide div{display:flex;align-items:center;gap:10px;min-width:0}.jobs-v390-queue-guide b{color:#174f9e;font-size:12px;white-space:nowrap}.jobs-v390-queue-guide span{color:#60708c;font-size:11px;font-weight:700}.jobs-v390-sort-chip{display:inline-flex!important;align-items:center;justify-content:center;padding:6px 10px;border-radius:999px;background:#e8f1ff;color:#1768d7!important;font-size:10px!important;font-weight:900!important;white-space:nowrap}.jobs-v390-latest-row{background:#fbfdff}.jobs-v390-latest-row td:first-child{box-shadow:inset 3px 0 0 #1768d7}.jobs-v390-job-line{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.jobs-v390-latest-tag{display:inline-flex;align-items:center;padding:3px 6px;border-radius:999px;background:#eaf2ff;color:#1768d7;font-size:8px;font-weight:900;letter-spacing:.2px}.jobs-v390-submitted{color:#1768d7!important;font-weight:800!important}.jobs-v390-route{color:#667085!important;font-weight:800!important}@media(max-width:760px){.jobs-v390-queue-guide{align-items:flex-start;flex-direction:column}.jobs-v390-queue-guide div{align-items:flex-start;flex-direction:column;gap:4px}}</style>
+.jobs-v393-attachment{margin-top:14px}.jobs-v393-attachment-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px;border:1px solid #e1e8f3;border-radius:12px;background:#fbfdff}.jobs-v393-attachment-row span{display:block;color:#667085;font-size:12px;font-weight:800;margin-bottom:4px}.jobs-v393-attachment-row b{display:block;color:#173f83;font-size:14px;overflow-wrap:anywhere}.jobs-v390-queue-guide{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 14px;padding:12px 15px;border:1px solid #d9e6fa;border-radius:12px;background:#f7faff}.jobs-v390-queue-guide div{display:flex;align-items:center;gap:10px;min-width:0}.jobs-v390-queue-guide b{color:#174f9e;font-size:12px;white-space:nowrap}.jobs-v390-queue-guide span{color:#60708c;font-size:11px;font-weight:700}.jobs-v390-sort-chip{display:inline-flex!important;align-items:center;justify-content:center;padding:6px 10px;border-radius:999px;background:#e8f1ff;color:#1768d7!important;font-size:10px!important;font-weight:900!important;white-space:nowrap}.jobs-v394-type{display:inline-flex;align-items:center;padding:3px 7px;border-radius:999px;font-size:8px;font-weight:900;white-space:nowrap}.jobs-v394-type-job{background:#eaf2ff;color:#1768d7}.jobs-v394-type-quotation{background:#fff2d8;color:#a85d00}.jobs-v394-type-backjob{background:#efeaff;color:#6842b8}
+.jobs-v390-latest-row{background:#fbfdff}.jobs-v390-latest-row td:first-child{box-shadow:inset 3px 0 0 #1768d7}.jobs-v390-job-line{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.jobs-v390-latest-tag{display:inline-flex;align-items:center;padding:3px 6px;border-radius:999px;background:#eaf2ff;color:#1768d7;font-size:8px;font-weight:900;letter-spacing:.2px}.jobs-v390-submitted{color:#1768d7!important;font-weight:800!important}.jobs-v390-route{color:#667085!important;font-weight:800!important}@media(max-width:760px){.jobs-v390-queue-guide{align-items:flex-start;flex-direction:column}.jobs-v390-queue-guide div{align-items:flex-start;flex-direction:column;gap:4px}}
+.qtn-category-correction-row{padding:12px;border:1px solid #dbe7f7;border-radius:12px;background:#f8fbff}.qtn-category-correction-row select{width:100%}.smart-return-reason{margin-top:12px;padding:10px 12px;border:1px solid #f5c88d;border-radius:10px;background:#fff8ed;display:grid;gap:4px}.smart-return-reason b{font-size:12px;color:#7a4b00}.smart-return-reason span{font-size:12px;color:#526581;line-height:1.45}.qtn-correction-card{align-items:start}.qtn-correction-form{align-items:start}.qtn-correction-form>div{min-width:0}.qtn-correction-form input,.qtn-correction-form select,.qtn-correction-form textarea{width:100%;min-width:0}.qtn-correction-form textarea{min-height:96px}.qtn-correction-section-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding:0 0 9px;border-bottom:1px solid #e4ebf6;margin-top:3px}.qtn-correction-section-head strong{font-size:14px;color:#174a8b}.qtn-correction-section-head span{font-size:11px;color:#6b7a90;font-weight:700;text-align:right}.qtn-correction-items{display:grid;gap:12px}.qtn-correction-item{min-width:0;padding:15px;border:1px solid #dbe7f7;border-radius:13px;background:#f8fbff;overflow:hidden}.qtn-correction-item-head{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:10px}.qtn-correction-item-head strong{color:#174a8b;font-size:14px}.qtn-correction-item-head span{font-size:11px;color:#6b7a90}.qtn-service-label{display:block;margin-top:12px!important}.qtn-correction-service-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:8px;margin-top:8px}.qtn-correction-service{display:flex;align-items:center;gap:8px;min-height:38px;padding:8px 10px;border:1px solid #e1e8f3;border-radius:9px;background:#fff;font-size:11px;font-weight:700;color:#344054;line-height:1.3;cursor:pointer;overflow-wrap:anywhere}.qtn-correction-service:hover{border-color:#b7cae8;background:#fbfdff}.qtn-correction-service:has(input:checked){border-color:#7da7e6;background:#edf5ff;color:#174a8b}.qtn-correction-service input{width:15px!important;height:15px;margin:0!important;flex:0 0 auto}.qtn-correction-form .smart-submit{margin-top:2px}.qtn-correction-card .smart-action-copy{position:sticky;top:12px}@media(max-width:1300px){.qtn-correction-card .smart-action-copy{position:static}.qtn-correction-section-head{align-items:flex-start;flex-direction:column}.qtn-correction-section-head span{text-align:left}}@media(max-width:720px){.qtn-correction-service-grid{grid-template-columns:1fr}}
+</style>
 </head>
 <body class="<?php echo trim(($is_manager_oversight ? 'manager-readonly ' : '') . ($jobs_stock_workspace_user ? 'jobs-v390-stock' : '')); ?>">
 <?php include "sidebar.php"; ?>
@@ -8294,11 +8548,11 @@ body.qtn-cancel-open{overflow:hidden}
     <?php endif; ?>
 
     <?php if ($selectedJob && !($is_billing && !$is_admin && !$is_sm && !$is_quotation_view && $mode === "billing")): ?>
-        <?php renderJobDetails($conn, $selectedJob, $is_sm, $is_admin, $is_billing, $is_audit, $is_branch, $branch, $JOB_STATUSES, $PROCESS_GOLDSMITH_OPTIONS, $PAYMENT_STATUS_OPTIONS); ?>
+        <?php renderJobDetails($conn, $selectedJob, $is_sm, $is_admin, $is_billing, $is_audit, $is_branch, $branch, $JOB_STATUSES, $PROCESS_GOLDSMITH_OPTIONS, $PAYMENT_STATUS_OPTIONS, $OCAMPOS_ITEM_CATEGORIES, $JOB_SERVICE_OPTIONS); ?>
     <?php endif; ?>
     <?php elseif ($jobsDedicatedDetail): ?>
         <div class="jobs-dedicated-detail">
-            <?php renderJobDetails($conn, $selectedJob, $is_sm, $is_admin, $is_billing, $is_audit, $is_branch, $branch, $JOB_STATUSES, $PROCESS_GOLDSMITH_OPTIONS, $PAYMENT_STATUS_OPTIONS); ?>
+            <?php renderJobDetails($conn, $selectedJob, $is_sm, $is_admin, $is_billing, $is_audit, $is_branch, $branch, $JOB_STATUSES, $PROCESS_GOLDSMITH_OPTIONS, $PAYMENT_STATUS_OPTIONS, $OCAMPOS_ITEM_CATEGORIES, $JOB_SERVICE_OPTIONS); ?>
         </div>
     <?php endif; ?>
 </div>
@@ -9508,6 +9762,41 @@ body.qtn-cancel-open{overflow:hidden}
     var perPage = document.querySelector('[data-jobs-per-page]');
     if (perPage && perPage.form) perPage.addEventListener('change', function () { perPage.form.submit(); });
 
+})();
+</script>
+
+<script>
+(function(){
+    var form=document.querySelector('[data-qtn-correction-form]');
+    if(!form)return;
+    var qty=form.querySelector('[data-qtn-correction-qty]');
+    var holder=form.querySelector('[data-qtn-correction-items]');
+    var template=form.querySelector('[data-qtn-correction-template]');
+    if(!qty||!holder||!template)return;
+    function sync(){
+        var count=parseInt(qty.value||'1',10);
+        if(!Number.isFinite(count)||count<1)count=1;
+        if(count>50)count=50;
+        var rows=holder.querySelectorAll('[data-qtn-correction-item]');
+        while(rows.length<count){
+            var index=rows.length;
+            var html=template.innerHTML.replace(/__INDEX__/g,String(index)).replace(/__NUMBER__/g,String(index+1));
+            var wrap=document.createElement('div');wrap.innerHTML=html.trim();holder.appendChild(wrap.firstElementChild);
+            rows=holder.querySelectorAll('[data-qtn-correction-item]');
+        }
+        while(rows.length>count){rows[rows.length-1].remove();rows=holder.querySelectorAll('[data-qtn-correction-item]');}
+        rows.forEach(function(row,index){
+            var title=row.querySelector('.qtn-correction-item-head strong');if(title)title.textContent='Item '+(index+1);
+            row.querySelectorAll('input[type="checkbox"]').forEach(function(cb){cb.name='job_services['+index+'][]';});
+        });
+    }
+    qty.addEventListener('input',sync);qty.addEventListener('change',sync);sync();
+    form.addEventListener('submit',function(e){
+        var rows=holder.querySelectorAll('[data-qtn-correction-item]');
+        for(var i=0;i<rows.length;i++){
+            if(!rows[i].querySelector('input[type="checkbox"]:checked')){e.preventDefault();alert('Please select at least one Job Service for Item '+(i+1)+'.');return;}
+        }
+    });
 })();
 </script>
 </body>

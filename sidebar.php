@@ -227,6 +227,7 @@ $sb_full_name = $_SESSION["full_name"] ?? "";
 $sb_email = $_SESSION["email"] ?? "";
 
 $sb_is_admin = $sb_role === "ADMIN";
+$sb_is_ceo = $sb_role === "CEO";
 $sb_is_support_operator = function_exists("ordesk_is_system_support_operator") ? ordesk_is_system_support_operator() : $sb_is_admin;
 $sb_is_mis = function_exists("ordesk_is_mis_team") ? ordesk_is_mis_team() : (($sb_role === "STAFF" || $sb_role === "MANAGER") && in_array($sb_department, ["MIS", "MANAGEMENT INFORMATION SYSTEM", "MANAGEMENT INFORMATION SYSTEMS"], true));
 $sb_is_stock_viewer = $sb_role === "STOCK_CONTROL_VIEWER";
@@ -254,6 +255,8 @@ $sb_custom_modules = $sb_has_custom_access && function_exists("ordesk_user_allow
 $sb_workspace_label = "Workspace";
 if ($sb_is_admin) {
     $sb_workspace_label = "System Admin";
+} elseif ($sb_is_ceo) {
+    $sb_workspace_label = "CEO • Executive";
 } elseif ($sb_is_stock_viewer) {
     $sb_workspace_label = "Stock Control • Reports Only";
 } elseif ($sb_is_sm) {
@@ -1920,6 +1923,14 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             <span class="nav-left"><?php echo sb_icon($moduleIcon); ?><span class="nav-text"><?php echo sb_h($moduleLabel); ?></span></span>
         </a>
         <?php endforeach; ?>
+        <a href="notifications.php" class="<?php echo sb_active("notifications.php"); ?>">
+            <span class="nav-left"><?php echo sb_icon("notifications"); ?><span class="nav-text">Notifications</span></span><?php echo $sb_notifications_badge; ?>
+        </a>
+
+    <?php elseif ($sb_is_ceo): ?>
+        <a href="dashboard.php" class="<?php echo sb_active("dashboard.php"); ?>">
+            <span class="nav-left"><?php echo sb_icon("dashboard"); ?><span class="nav-text">Home</span></span>
+        </a>
         <a href="notifications.php" class="<?php echo sb_active("notifications.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("notifications"); ?><span class="nav-text">Notifications</span></span><?php echo $sb_notifications_badge; ?>
         </a>
