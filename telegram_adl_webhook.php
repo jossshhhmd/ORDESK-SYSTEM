@@ -185,8 +185,9 @@ if (is_array($message)) {
                     } elseif (strlen($text) > 1000) {
                         telegramAdlSendText($chatId, 'Decline reason is too long. Keep it within 1,000 characters.');
                     } elseif (telegramAdlSetPendingNote($conn, intval($pending['id']), $text)) {
-                        $updated = telegramAdlGetPendingDecline($conn, $telegramUserId);
-                        telegramAdlWebhookPreviewDecline($chatId, $updated, $text);
+                        $updated = telegramAdlGetPendingDecline($conn, $telegramUserId, intval($pending['request_id']), intval($pending['id']));
+                        if ($updated) telegramAdlWebhookPreviewDecline($chatId, $updated, $text);
+                        else telegramAdlSendText($chatId, 'The decline session expired before confirmation. Tap Decline on the request and try again.');
                     } else {
                         telegramAdlSendText($chatId, 'Unable to save the decline reason. Tap Decline again and retry.');
                     }
@@ -308,15 +309,44 @@ if (is_array($callback)) {
             telegramAdlSendText($chatId, "<b>Decline Reason Required</b>\n\nReply with the reason for declining <b>".telegramAdlHtml($request['request_no'])."</b>.\n\nThe Branch will see your exact note. Send /cancel to stop.");
         }
     } elseif ($action === 'df') {
-        $pending = telegramAdlGetPendingDecline($conn, $telegramUserId);
-        if (!$pending || intval($pending['id']) !== intval($verified['extra']) || intval($pending['request_id']) !== $requestId || strtoupper((string)$pending['state']) !== 'READY_CONFIRM' || trim((string)$pending['decline_note']) === '') {
-            telegramAdlAnswerCallback($callbackId, 'Decline note expired. Tap Decline and enter it again.', true);
+        $pendingId = intval($verified['extra']);
+        $pending = telegramAdlGetPendingDecline($conn, $telegramUserId, $requestId, $pendingId);
+        if (!$pending || strtoupper((string)$pending['state']) !== 'READY_CONFIRM' || trim((string)$pending['decline_note']) === '') {
+            telegramAdlAnswerCallback($callbackId, 'Decline session expired. Tap Decline and enter the reason again.', true);
+            telegramAdlRefreshRequestMessages($conn, $requestId);
         } else {
-            $result = telegramAdlApplyDecision($conn, $requestId, 'DECLINE', (string)$pending['decline_note'], $link, 'TELEGRAM', false);
-            telegramAdlAnswerCallback($callbackId, (string)($result['message'] ?? 'ORDESK action processed.'), empty($result['ok']));
+            $declineNote = trim((string)$pending['decline_note']);
+            $result = telegramAdlApplyDecision($conn, $requestId, 'DECLINE', $declineNote, $link, 'TELEGRAM', false);
             if (!empty($result['ok'])) {
+                telegramAdlAnswerCallback($callbackId, 'Request declined successfully.', false);
                 telegramAdlRefreshRequestMessages($conn, $requestId);
-                telegramAdlApiRequest('editMessageReplyMarkup',['chat_id'=>$chatId,'message_id'=>$messageId,'reply_markup'=>['inline_keyboard'=>[]]]);
+                $finalText = "<b>Request Declined</b>
+
+"
+                    . telegramAdlHtml((string)($request['request_no'] ?? 'Supply Request'))
+                    . "
+
+<b>Reason</b>
+" . telegramAdlHtml($declineNote)
+                    . "
+
+The Branch can now view this ADL note in ORDESK.";
+                $edited = telegramAdlApiRequest('editMessageText',[
+                    'chat_id'=>$chatId,
+                    'message_id'=>$messageId,
+                    'text'=>$finalText,
+                    'parse_mode'=>'HTML',
+                    'disable_web_page_preview'=>true,
+                    'reply_markup'=>['inline_keyboard'=>[]]
+                ]);
+                if (empty($edited['ok'])) {
+                    telegramAdlApiRequest('editMessageReplyMarkup',['chat_id'=>$chatId,'message_id'=>$messageId,'reply_markup'=>['inline_keyboard'=>[]]]);
+                    telegramAdlSendText($chatId, $finalText);
+                }
+            } else {
+                $message = trim((string)($result['message'] ?? 'Unable to save the decline decision.'));
+                error_log('ORDESK ADL Telegram decline failed for request '.$requestId.': '.$message);
+                telegramAdlAnswerCallback($callbackId, $message, true);
             }
         }
     } elseif ($action === 'cx') {

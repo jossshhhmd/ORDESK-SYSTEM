@@ -798,17 +798,28 @@ if (!function_exists('telegramAdlStartDecline')) {
         $requestId=intval($requestId); mysqli_stmt_bind_param($stmt,'ississ',$userId,$telegramUserId,$chatId,$requestId,$sourceMessageId,$expires);
         $ok=mysqli_stmt_execute($stmt); mysqli_stmt_close($stmt);
         if (!$ok) return null;
-        return telegramAdlGetPendingDecline($conn,$telegramUserId);
+        return telegramAdlGetPendingDecline($conn,$telegramUserId,$requestId);
     }
 }
 
 if (!function_exists('telegramAdlGetPendingDecline')) {
-    function telegramAdlGetPendingDecline($conn, $telegramUserId) {
+    function telegramAdlGetPendingDecline($conn, $telegramUserId, $requestId=0, $pendingId=0) {
         if (!telegramAdlEnsureTables($conn)) return null;
         $telegramUserId=(string)intval($telegramUserId);
-        $stmt=mysqli_prepare($conn,"SELECT * FROM telegram_adl_pending_declines WHERE telegram_user_id=? AND expires_at>=NOW() LIMIT 1");
+        $requestId=intval($requestId);
+        $pendingId=intval($pendingId);
+        $sql="SELECT * FROM telegram_adl_pending_declines WHERE telegram_user_id=? AND expires_at>=NOW()";
+        $types='s';
+        $values=[$telegramUserId];
+        if ($requestId>0) { $sql.=" AND request_id=?"; $types.='i'; $values[]=$requestId; }
+        if ($pendingId>0) { $sql.=" AND id=?"; $types.='i'; $values[]=$pendingId; }
+        $sql.=" ORDER BY updated_at DESC,id DESC LIMIT 1";
+        $stmt=mysqli_prepare($conn,$sql);
         if (!$stmt) return null;
-        mysqli_stmt_bind_param($stmt,'s',$telegramUserId); mysqli_stmt_execute($stmt);
+        if (count($values)===1) mysqli_stmt_bind_param($stmt,$types,$values[0]);
+        elseif (count($values)===2) mysqli_stmt_bind_param($stmt,$types,$values[0],$values[1]);
+        else mysqli_stmt_bind_param($stmt,$types,$values[0],$values[1],$values[2]);
+        mysqli_stmt_execute($stmt);
         $result=mysqli_stmt_get_result($stmt); $row=$result?mysqli_fetch_assoc($result):null; mysqli_stmt_close($stmt);
         return $row;
     }
