@@ -1,0 +1,862 @@
+# ORDESK SYSTEM — SCHEMA.md
+
+> **Document role:** Database/data-contract guide for ORDESK.
+> **Reviewed against:** the included database export plus current runtime `CREATE TABLE IF NOT EXISTS` / additive schema code on 2026-09-22.
+> **Important:** ORDESK performs runtime additive schema upgrades. Always inspect current module `ensure/create` functions before writing destructive migration SQL.
+
+## 1. Database Conventions
+
+- Engine: InnoDB for operational tables.
+- Charset: `utf8mb4` (many newer tables explicitly use `utf8mb4_unicode_ci`).
+- PHP timezone: `Asia/Manila`.
+- MySQL session timezone: `+08:00`.
+- Primary keys are generally integer/bigint auto-increment IDs.
+- Business references (`job_no`, `request_no`, `pouch_code`, etc.) are unique when they identify a record externally.
+- Mutable operational tables generally have `created_at` + `updated_at`.
+- Workflow history is stored in separate `*_logs`, `*_history`, movement, or audit tables.
+- Money/precise quantities use `DECIMAL`.
+- New schema changes should be additive and backward compatible.
+
+---
+
+## 2. Identity, Access, Security, and Platform Tables
+
+### `users`
+
+Canonical user/account table.
+
+Key fields:
+
+- `id`
+- `full_name`
+- `email` (unique)
+- `password_hash` (legacy `password` column may still exist)
+- `role`
+- `department`
+- `branch`
+- `sc_tag`
+- `status`
+- timestamps
+
+Do not create a second user identity table for a new module.
+
+### `ordesk_user_module_permissions`
+
+Per-user module overrides.
+
+- `(user_id, module_key)` unique
+- `access_level`: `NONE`, `VIEW`, `MANAGE`
+- `granted_by`
+
+### `ordesk_session_registry`
+
+Tracks sessions and administrative/open-workspace context.
+
+Key fields: `session_key`, `user_id`, `actor_admin_id`, `mode`, `ip_address`, `user_agent`, `started_at`, `last_seen_at`, `revoked_at`.
+
+### `ordesk_admin_mode_audit`
+
+Audit trail for System Admin/MIS workspace-access actions.
+
+### `login_attempts`
+
+Login throttling/rate-limit state and attempt metadata.
+
+### `ordesk_security_events`
+
+Security event log.
+
+### `ordesk_notification_reads`
+
+Persistent notification read/acknowledgment state.
+
+### `activity_logs`
+
+General system activity log used by operational modules.
+
+---
+
+## 3. Pouch Delivery Domain
+
+### `pouches`
+
+Primary pouch record.
+
+Key fields:
+
+- `pouch_code` unique
+- `status`
+- `archived_status`
+- `source_branch`
+- `target_branch`
+- `current_branch`
+- `notes`
+- creator/updater/sender/canceller/archive actor fields
+- `sent_at`, `cancelled_at`, `archived_at`
+- PMMD pickup/handover actor/email/timestamps
+- timestamps
+
+Observed status vocabulary includes:
+
+`DRAFT`, `FOR_PMMD_PICKUP`, `IN_TRANSIT`, `HANDED_OVER`, `SENT_TO_SM`, `IN_STORAGE`, `FOR_RECEIVE`, `IN_USE`, `COMPLETED`, `CANCELLED`, `ARCHIVED`.
+
+### `pouch_items`
+
+One-to-many pouch contents. Core fields include `pouch_id`, `pouch_code`, source/item/category/quantity, attachment metadata, and actor. Current runtime code may add linkage fields for Stock/Barcode requests; inspect current schema ensure before manual migration.
+
+Relationship:
+
+```text
+pouches 1 --- N pouch_items
+```
+
+### `pouch_receipts`
+
+Receive evidence/history per pouch.
+
+Key fields include:
+
+- `receipt_no` unique
+- `receive_mode`
+- `pouch_id` / `pouch_code`
+- `receiver_name`
+- receive date/time/timestamp
+- receiver user/role/branch
+- legacy `signature_data_url`
+- verification method/code/note
+
+New receive workflow stores Receiver ID Number through current verification fields while preserving legacy signature compatibility.
+
+### `pouch_dispatch_items`
+
+Dispatch snapshot used to preserve item state during dispatch/synchronization.
+
+### `pouch_item_save_batches`
+
+Batch/dedupe support for saving pouch items.
+
+---
+
+## 4. Jobs / Quotation / BackJob / Goldsmith Domain
+
+### `job_tickets`
+
+Central record for Jobs, Quotations, and BackJobs.
+
+Key identity/context fields:
+
+- `job_no` unique
+- `ticket_type` (`JOB`, `QUOTATION`, `BACKJOB`)
+- `request_branch`
+- creator/updater identity
+- attachment metadata
+
+Customer/reference fields:
+
+- `staff_name`
+- `concern_type`
+- `source`
+- `customer_name`
+- `contact_no`
+- `rr_no`
+- `alliance_no`
+- `lwf_from_no`, `lwf_to_no`
+
+Item/service fields:
+
+- `item_category`
+- `item_quantity`
+- `items_description`
+- `job_services_breakdown`
+- `jobs_description`
+- `code_services`
+- resize fields
+- Goldsmith fields
+- due date
+
+Commercial/payment fields:
+
+- `price`
+- `payment_status`
+- `initial_payment`
+- `balance`
+- `invoice_no`
+- `billing_status`, billing actor/date/remarks
+- `partial_payment_stage`
+
+Audit/processing/release fields:
+
+- `audit_status`, audit date/remarks/actor
+- Stock Management receive/release fields
+- Goldsmith completion/process/status fields
+- final white-copy fields
+- branch receive/release/customer release fields
+
+Quotation link fields:
+
+- `source_quotation_id`, `source_quotation_no`
+- `converted_job_id`, `converted_job_no`, `converted_at`
+- quotation approval/remarks/cancellation fields
+
+BackJob/no-charge fields:
+
+- `backjob_charge_type`
+- `backjob_no_charge_reason`, `backjob_no_charge_note`
+- `no_charge_reason`, `no_charge_note`
+
+Main workflow field: `status`.
+
+### `job_ticket_logs`
+
+Append-only Job/Quotation/BackJob history: action, old/new status, details, actor, timestamp.
+
+### `job_payment_updates`
+
+Separate branch/payment proof submissions.
+
+Key fields: `job_id`, `job_no`, ticket type/branch, amount/date/method/reference/transaction ref, proof file, remarks, status, reported/reviewed actor/date/remarks.
+
+### `job_billing_approval_actions`
+
+Stores before/after JSON snapshots for controlled reversible Billing approvals. This table exists specifically to avoid unsafe “guess and overwrite” rollback behavior.
+
+### `goldsmith_accomplishments`
+
+Goldsmith accomplishment/progress records.
+
+### `job_goldsmith_transfers`
+
+Tracks Goldsmith transfer/routing actions.
+
+### `job_goldsmith_support_sessions`
+
+Tracks special support/handling sessions such as the SW Asia/OMOA support flow.
+
+---
+
+## 5. Stock Request / Inventory Domain
+
+### `stock_requests`
+
+Header table.
+
+Key fields:
+
+- `request_no` unique
+- `request_type`
+- `branch`
+- requester identity
+- `purpose`
+- `status`
+- Manager action fields
+- Stock action fields
+- Admin action fields
+- `pouch_id`, `pouch_code`
+- cancel/completion fields
+- timestamps
+
+Observed request types include `BRANCH_MATERIAL`, `BRANCH_SOLUTION`, `STOCK_REPLENISHMENT`.
+
+Observed states include `DRAFT`, `PENDING_MANAGER_APPROVAL`, `SUBMITTED`, `STOCK_PREPARING`, `READY_FOR_POUCH`, `IN_POUCH`, `IN_TRANSIT`, `COMPLETED` plus exceptional/cancel states implemented by the module.
+
+### `stock_request_items`
+
+Line items:
+
+- `request_id`
+- `item_code`, `item_name`
+- `unit_type`, `size_ml`
+- `requested_qty`
+- `approved_qty`
+- `released_qty`
+- `received_qty`
+- manager decision/reason
+
+**Data rule:** requested quantity is not the same field as fulfilled quantity.
+
+### `stock_request_logs`
+
+Append-only request history with actor/source.
+
+### `stock_inventory`
+
+Current inventory balances by unique `item_code`.
+
+Key fields: name/unit, `on_hand`, `reserved`, `last_movement_at`.
+
+### `stock_inventory_movements`
+
+Ledger for every inventory quantity/reservation change.
+
+Key fields:
+
+- inventory/item references
+- optional request/request-item/pouch links
+- `movement_type`
+- on-hand/reserved before/change/after values
+- note/actor
+- `dedupe_key` unique
+
+### `stock_inventory_adjustments`
+
+Explicit administrative inventory correction records with adjustment number, before/new quantity, type/quantity, reason, reference request, admin/target user, IP/user agent, and linked movement.
+
+---
+
+## 6. Barcode Request Domain
+
+### `barcode_requests`
+
+Key fields include request/reference, branch, barcode label context, quantities, date needed, notes, attachment metadata, correction metadata, status, requester/Stock actors, pouch link, receive/cancel timestamps.
+
+Observed states include `NEW`, `PREPARING`, `NEEDS_CORRECTION`, `READY`, `IN_POUCH`, `IN_TRANSIT`, `RECEIVED`, `COMPLETED`, `CANCELLED`.
+
+### `barcode_request_logs`
+
+Append-only Barcode Request workflow history.
+
+Barcode requests may link into `pouch_items`; preserve idempotent synchronization.
+
+---
+
+## 7. Stock Reimbursement Domain
+
+### `stock_reimbursements`
+
+Header fields:
+
+- `reimbursement_no` unique
+- `purchase_date`
+- requester identity
+- `total_amount`
+- reason/note
+- receipt original/stored path/MIME/size
+- `status`
+- returned stage
+- Manager action fields
+- Admin Office action fields
+- completion/timestamps
+
+States include `PENDING_MANAGER_APPROVAL`, `PENDING_ADMIN_OFFICE_APPROVAL`, `RETURNED_FOR_CORRECTION`, `APPROVED`, `DECLINED`.
+
+### `stock_reimbursement_items`
+
+Line items: description, quantity, unit, supplier/store, amount.
+
+### `stock_reimbursement_logs`
+
+Append-only status/action history.
+
+---
+
+## 8. Display Assets Domain
+
+### `display_assets`
+
+Primary asset registry.
+
+Key fields include:
+
+- `display_code` unique
+- `base_code`
+- `sc_tag`
+- `asset_type`
+- `status`
+- `current_location`
+- `assigned_branch`
+- create/assign/branch receive/return/SM receive actor/timestamps
+
+Primary states: `IN_STORAGE`, `IN_USE`, `FOR_RETURN`, `FOR_RECEIVE` (plus deletion/history handling where implemented).
+
+### `display_asset_logs`
+
+Append-only display asset history.
+
+---
+
+## 9. Billing / BSR / Booklet / Card Domain
+
+### `billing_tickets`
+
+Shared Billing/BSR header table.
+
+Key fields: `ticket_no`, creator, `sender_branch`, `receiver`, `status`, remarks, updater/completion, and current `ticket_type` discriminator (for example `GENERAL`, `BSR`, form-request variants as implemented).
+
+### `billing_ticket_items`
+
+One-to-many Billing request item rows with particulars/details/date and optional attachment metadata.
+
+### `billing_ticket_attachments`
+
+Multiple attachments used by BSR/current Billing workflows.
+
+### `billing_history_logs`
+
+Append-only Billing/BSR history.
+
+### `billing_card_tickets`
+
+Card Ticketing header.
+
+### `billing_card_ticket_logs`
+
+Card Ticketing history.
+
+Observed Card statuses include `PENDING`, `FIRST_APPROVED`, `APPROVED`, `REJECTED`, `CANCELLED`.
+
+### `booklet_invoice_types`
+
+Master list of Booklet invoice types.
+
+### `booklet_used_submissions`
+
+Used-booklet verification record: reference, branch, invoice type, start/end series and numeric ranges/count, attachment, status, correction and verification metadata.
+
+States: `FOR_VERIFICATION`, `RETURNED_FOR_CORRECTION`, `VERIFIED`.
+
+### `booklet_requests`
+
+New-booklet request header with requested/released quantity, notes, status, actors/timestamps.
+
+States include `PENDING`, `PARTIALLY_RELEASED`, `RELEASED`, `COMPLETED`, `CANCELLED`, `ISSUE_REPORTED` as used by the workflow.
+
+### `booklet_request_ranges`
+
+Specific issued booklet series ranges linked to a request, including issue/receive actor/timestamps.
+
+### `booklet_history`
+
+Unified history for Booklet entities.
+
+---
+
+## 10. Admin Office Supplies Domain
+
+### `office_supply_items`
+
+Supply catalog and current stock metadata.
+
+### `office_supply_categories`
+
+Supply category master data.
+
+### `office_supply_uoms`
+
+Unit-of-measure master data.
+
+### `office_supply_item_changes`
+
+Audit of supply item master changes.
+
+### `office_supply_requests`
+
+Request header.
+
+Key fields include request no., branch, purpose/date needed, status, requester, ADL decision metadata, Admin Office processing metadata, prepared/released/received info and receiver identity.
+
+Observed states include `PENDING_ADL_APPROVAL`, `ADL_APPROVED`, `ADL_PARTIALLY_APPROVED`, `ADL_REJECTED`, `RETURNED_FOR_REVISION`, `ADMIN_PENDING`, `PROCESSING`, `READY_FOR_RELEASE`, `PARTIALLY_RELEASED`, `RELEASED`, `COMPLETED`, `CANCELLED`.
+
+### `office_supply_request_items`
+
+Separates `requested_qty`, `approved_qty`, `reserved_qty`, `released_qty`, `received_qty`.
+
+### `office_supply_movements`
+
+Inventory movement ledger for supplies.
+
+---
+
+## 11. HR Domain
+
+### `hr_tickets`
+
+Key fields: ticket no., category/request type/title/details, priority, status, requester/branch/employee context, attachment, HR remarks, resolver/update metadata.
+
+Observed states: `OPEN`, `PENDING`, `IN_PROGRESS`, `APPROVED`, `REJECTED`, `COMPLETED`, `CANCELLED` depending category/action.
+
+### `hr_ticket_logs`
+
+HR request history.
+
+### `department_inventory_requests`
+
+Department/HR inventory request records.
+
+---
+
+## 12. Creatives / Marketing Domain
+
+### `creative_requests`
+
+Request header including branch, request/material type, campaign, quantity, needed date, display area, description, request attachment, status, Creative remarks, dispatch/receive/installation proof fields and actor/timestamps.
+
+Observed states include `PENDING`, `WITH_CREATIVES`, `MARKETING_REVIEW`, `FOR_MARKETING_APPROVAL`, `APPROVED`, `REVISION_TO_CREATIVES`, `FOR_CLARIFICATION`, `FOR_DISPATCH`, `IN_TRANSIT`, `FOR_BRANCH_RECEIVE`, `RECEIVED`, `INSTALLED`, `COMPLETED`, `RETURNED`, `REJECTED`, `CANCELLED`.
+
+### `creative_request_logs`
+
+Request history.
+
+### `creative_material_types`
+
+Material type master data.
+
+### `creative_campaigns`
+
+Campaign master data.
+
+### `creative_material_items`
+
+Produced/material inventory/detail records.
+
+### `creative_material_dispatches`
+
+Dispatch records to branches.
+
+### `creative_material_logs`
+
+Material-level activity/history.
+
+---
+
+## 13. Audit / Charges / Adjustment Domain
+
+### Core audit tables
+
+- `audit_charges` — finding/charge header with branch, employee, type, quantity/amount, dates, description, attachment, status, approval metadata.
+- `audit_charge_responses` — branch responses.
+- `audit_charge_logs` — audit finding history.
+- `audit_companies` — company master.
+- `audit_area_sections` — area/section master.
+- `audit_charge_types` — charge type master.
+- `audit_import_batches`, `audit_import_rows` — import traceability.
+
+### Charges monitoring tables
+
+- `audit_charge_monitoring`
+- `audit_charge_monitoring_settlements`
+- `audit_charge_monitoring_logs`
+- `audit_charge_monitoring_import_batches`
+- `audit_charge_monitoring_import_rows`
+- `audit_charge_master_options`
+- `audit_dashboard_preferences`
+- `audit_data_reconciliation_migrations`
+
+### Legacy/additional charge tables present in the exported schema
+
+- `audit_charge_monitoring` family above
+- `audit_charge_responses`
+- `audit_charge_types`
+- `audit_companies`
+- `audit_area_sections`
+
+### Adjustment tables
+
+Current code contains both older `audit_adjustments` / `audit_adjustment_logs` and the newer reporting family:
+
+- `audit_adjustment_records`
+- `audit_adjustment_import_batches`
+- `audit_adjustment_import_rows`
+- `audit_adjustment_master_values`
+- `audit_adjustment_logs`
+- `audit_adjustment_period_locks`
+
+Do not merge/drop legacy and newer tables merely because names overlap. Reconcile usage first.
+
+---
+
+## 14. Secure Storage Domain
+
+### `department_files`
+
+File metadata: storage scope/title/category/description, original/stored names/path, MIME/size, status, uploader context, archive metadata, timestamps.
+
+### `department_file_logs`
+
+File access/action audit trail.
+
+Physical private storage must remain protected and accessed through permission-aware endpoints.
+
+---
+
+## 15. System Support Domain
+
+### `system_support_sequences`
+
+Per-date sequence generator for support ticket numbers.
+
+### `system_support_requests`
+
+Header fields include ticket number, request type, subject/description, module/page context, impact/status/internal priority/note, extra diagnostic context, requester, assignee/assigner, feedback conversion link, dedupe submission token, view/resolved/closed timestamps.
+
+Observed states include `NEEDS_REVIEW`, `IN_PROGRESS`, `WAITING_FOR_USER`, `RESOLVED`, `CLOSED`, `REJECTED`, and planning/deferred states where operator actions use them.
+
+### `system_support_messages`
+
+Conversation messages with `is_internal` and submission token dedupe.
+
+### `system_feedback`
+
+General product feedback with rating/category/module/page/text and optional conversion to a support request.
+
+### `system_support_attachments`
+
+Attachment metadata linked to request/message/feedback.
+
+### `system_support_history`
+
+Append-only request action/status history.
+
+### `support_ratings`
+
+One support rating per request.
+
+### `system_support_notification_events`
+
+Support-specific notification event records.
+
+---
+
+## 16. Telegram Integration Tables
+
+### PMMD
+
+- `telegram_pmmd_links`
+- `telegram_pmmd_link_codes`
+- `telegram_pmmd_messages`
+
+### ADL
+
+- `telegram_adl_links`
+- `telegram_adl_link_codes`
+- `telegram_adl_messages`
+- `telegram_adl_pending_declines`
+- `telegram_adl_item_reviews`
+- `telegram_adl_item_review_items`
+- `telegram_adl_runtime`
+
+### Manager
+
+- `telegram_manager_links`
+- `telegram_manager_link_codes`
+- `telegram_manager_messages`
+- `telegram_manager_pending_declines`
+
+Telegram IDs/messages are integration metadata; they must not become the primary identity for ORDESK users/business records.
+
+---
+
+## 17. Administrative Data-Cleanup / Issue Tables
+
+- `admin_deleted_records` — deletion audit records.
+- `admin_cleanup_record_flags` — cleanup safety/flags.
+- `admin_issue_resolutions` — System Admin issue-resolution history.
+
+Deletion tools must write audit information before/with deletion and must not be treated as normal workflow completion.
+
+---
+
+## 18. Other Operational Tables
+
+- `items_master` — inventory/master item data used by inventory functions.
+- `department_inventory_requests` — department inventory request data.
+- `file_access_logs` behavior is represented through `department_file_logs` in current schema code.
+
+---
+
+## 19. Relationship Map
+
+```text
+users
+ |\
+ | +--> module permissions / session registry / security & activity logs
+ |
+ +--> pouches --> pouch_items
+ |             --> pouch_receipts
+ |             --> dispatch snapshots
+ |
+ +--> job_tickets --> job_ticket_logs
+ |                 --> job_payment_updates
+ |                 --> billing approval actions
+ |                 --> goldsmith accomplishment/transfer/support records
+ |
+ +--> stock_requests --> stock_request_items
+ |                   --> stock_request_logs
+ |                   --> pouches (optional fulfillment link)
+ |
+ +--> stock_inventory --> stock_inventory_movements
+ |                    --> stock_inventory_adjustments
+ |
+ +--> stock_reimbursements --> stock_reimbursement_items
+ |                           --> stock_reimbursement_logs
+ |
+ +--> billing_tickets --> billing_ticket_items / attachments
+ |                     --> billing_history_logs
+ |
+ +--> booklet_requests --> booklet_request_ranges
+ |                      --> booklet_history
+ |
+ +--> creative_requests --> creative_request_logs
+ |                        --> creative material/dispatch records
+ |
+ +--> system_support_requests --> messages
+                               --> attachments
+                               --> history
+                               --> rating
+                               --> notification events
+```
+
+---
+
+## 20. Data Integrity Rules
+
+1. Business reference numbers are never silently reused for another entity type.
+2. Parent/detail deletes should only cascade where historical/business requirements allow it; operational deletion must be audited.
+3. Status transitions write history.
+4. Current balances must be explainable by movement records.
+5. Existing historical fields must remain readable after a UI redesign.
+6. New relationship fields must be indexed if used in joins/queues.
+7. Use nullable foreign references for optional cross-module links rather than copying an entire record.
+8. Use unique submission/dedupe tokens for retry-prone integrations/actions.
+9. Store canonical branch codes, not display aliases.
+10. Avoid free-text duplicates of master data when the module already has a master table, unless the copied value is intentionally a historical snapshot.
+
+---
+
+## 21. Schema Change Checklist
+
+For every schema patch:
+
+- [ ] Is the change additive/backward compatible?
+- [ ] Does the target table already contain data?
+- [ ] Is a backfill needed?
+- [ ] Is the migration idempotent?
+- [ ] Are indexes required?
+- [ ] Are foreign-key/cascade effects safe?
+- [ ] Is history preserved?
+- [ ] Do reports/notifications need query changes?
+- [ ] Does `system_check.php` need a new check?
+- [ ] Is `SCHEMA.md` updated?
+- [ ] Has the change been tested on an existing database, not only a blank database?
+
+---
+
+## 22. Current Table Registry
+
+The audited codebase/database export contains the following table names. Some are legacy/supporting tables and some are created only when their module is first used:
+
+```text
+activity_logs
+admin_cleanup_record_flags
+admin_deleted_records
+admin_issue_resolutions
+audit_adjustment_import_batches
+audit_adjustment_import_rows
+audit_adjustment_logs
+audit_adjustment_master_values
+audit_adjustment_period_locks
+audit_adjustment_records
+audit_adjustments
+audit_area_sections
+audit_charge_logs
+audit_charge_master_options
+audit_charge_monitoring
+audit_charge_monitoring_import_batches
+audit_charge_monitoring_import_rows
+audit_charge_monitoring_logs
+audit_charge_monitoring_settlements
+audit_charge_responses
+audit_charge_types
+audit_charges
+audit_companies
+audit_dashboard_preferences
+audit_data_reconciliation_migrations
+audit_import_batches
+audit_import_rows
+barcode_request_logs
+barcode_requests
+billing_card_ticket_logs
+billing_card_tickets
+billing_history_logs
+billing_ticket_attachments
+billing_ticket_items
+billing_tickets
+booklet_history
+booklet_invoice_types
+booklet_request_ranges
+booklet_requests
+booklet_used_submissions
+creative_campaigns
+creative_material_dispatches
+creative_material_items
+creative_material_logs
+creative_material_types
+creative_request_logs
+creative_requests
+department_file_logs
+department_files
+department_inventory_requests
+display_asset_logs
+display_assets
+goldsmith_accomplishments
+hr_ticket_logs
+hr_tickets
+items_master
+job_billing_approval_actions
+job_goldsmith_support_sessions
+job_goldsmith_transfers
+job_payment_updates
+job_ticket_logs
+job_tickets
+login_attempts
+office_supply_categories
+office_supply_item_changes
+office_supply_items
+office_supply_movements
+office_supply_request_items
+office_supply_requests
+office_supply_uoms
+ordesk_admin_mode_audit
+ordesk_notification_reads
+ordesk_security_events
+ordesk_session_registry
+ordesk_user_module_permissions
+pouch_dispatch_items
+pouch_item_save_batches
+pouch_items
+pouch_receipts
+pouches
+stock_inventory
+stock_inventory_adjustments
+stock_inventory_movements
+stock_reimbursement_items
+stock_reimbursement_logs
+stock_reimbursements
+stock_request_items
+stock_request_logs
+stock_requests
+support_ratings
+system_feedback
+system_support_attachments
+system_support_history
+system_support_messages
+system_support_notification_events
+system_support_requests
+system_support_sequences
+telegram_adl_item_review_items
+telegram_adl_item_reviews
+telegram_adl_link_codes
+telegram_adl_links
+telegram_adl_messages
+telegram_adl_pending_declines
+telegram_adl_runtime
+telegram_manager_link_codes
+telegram_manager_links
+telegram_manager_messages
+telegram_manager_pending_declines
+telegram_pmmd_link_codes
+telegram_pmmd_links
+telegram_pmmd_messages
+users
+```
+
+**Important:** this registry is for impact analysis. Do not assume every table is equally active. Before changing/removing a table, search the current codebase for all reads/writes and check live data.

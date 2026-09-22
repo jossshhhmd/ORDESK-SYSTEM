@@ -1,0 +1,502 @@
+# ORDESK SYSTEM — PRD.md
+
+> **Document role:** Product requirements source of truth for ORDESK.
+> **Reviewed against:** current ORDESK codebase on 2026-09-22.
+
+## 1. Product Summary
+
+**ORDESK (Office Request & Dispatch System)** is the internal operating workspace for branch-to-office and department-to-department requests, dispatches, jobs, approvals, inventory movements, audit actions, reports, secure files, notifications, and support.
+
+The product must replace scattered manual monitoring with traceable workflows where each business item has:
+
+- a unique reference;
+- a clear owner/origin;
+- a current status;
+- controlled next actions;
+- required proofs/attachments where applicable;
+- a timestamped history;
+- role/department/branch visibility;
+- reportable operational data.
+
+---
+
+## 2. Product Objectives
+
+1. **Single operational source of truth** for internal requests and movements.
+2. **Traceability** from creation to completion, including who changed what and when.
+3. **Role-safe workflows** so users only see and perform actions relevant to their responsibility.
+4. **Faster coordination** between Branch, Stock Management, Billing, Audit, HR, Admin Office, Creatives/Marketing, PMMD, ADL, MIS, and System Admin.
+5. **Reliable reporting** where dashboard/export totals reconcile with operational records.
+6. **Production readiness** with secure authentication, protected uploads, environment-based secrets, and deployment checks.
+7. **Consistent UX** so users do not have to relearn every module.
+
+---
+
+## 3. User Groups
+
+### 3.1 System Admin
+
+Responsibilities:
+
+- user/account control;
+- module permission assignment;
+- workspace access/support;
+- system issue center;
+- safe data cleanup where explicitly supported;
+- session/activity oversight;
+- system health/deployment verification.
+
+System Admin has full management access but must still produce audit records for administrative actions.
+
+### 3.2 Branch / Retail users
+
+Branch users create and track operational requests, receive dispatches, submit jobs/quotations/backjobs, provide payments/proofs, respond to Audit, request Billing/BSR/Booklet/Card services, submit HR/Creative requests, and receive Stock/Pouch/Display Asset items according to enabled modules.
+
+Operational branch codes in the core Stock/Pouch/Jobs workflows include OFAR, OGAL, OMEG, ORMI, OMOA, OBIC, with SW Asia (`SWASIA`) supported by selected Jobs/Goldsmith/report logic.
+
+### 3.3 Stock Management / Stock Control
+
+Responsibilities include:
+
+- Pouch workspace;
+- Display Assets;
+- Stock Requests and stock inventory;
+- Barcode requests;
+- Replenishment;
+- Reimbursements;
+- Jobs/Goldsmith workflow;
+- related reports/history.
+
+Multiple Stock Management accounts must operate on the shared operational pool unless a feature explicitly scopes by user.
+
+### 3.4 Billing and Collection
+
+Responsibilities include Billing ticketing, BSR, Booklet, Card Ticketing, Jobs payment/billing verification, and Billing reports. Team visibility is shared across the department unless explicitly restricted.
+
+### 3.5 Audit
+
+Responsibilities include audit findings, branch responses, charge monitoring, adjustment reporting, charge dashboards, reconciliation/import functions, and Jobs-related verification where applicable.
+
+### 3.6 HR
+
+Responsibilities include HR requests/ticketing, HR inventory, shared read-only analytics where granted, and secure storage where granted.
+
+### 3.7 Admin Office
+
+Responsibilities include Admin Supplies processing, approved stock-related flows, HR inventory read-only/operational access as implemented, and reimbursement approval.
+
+### 3.8 Creatives / Marketing
+
+Responsibilities include review/approval/production/dispatch/receipt tracking for marketing materials and creative requests.
+
+### 3.9 PMMD
+
+PMMD is the courier/transit actor for Pouch Delivery. PMMD confirms pickup/in-transit/hand-over; final receipt belongs to the destination user, not PMMD.
+
+### 3.10 ADL / Manager / MIS
+
+- ADL participates in Admin Supplies approval and approved shared analytics/workflows.
+- Manager roles provide configured oversight/approval functions.
+- MIS and System Admin operate the System Support queue; MIS does not automatically become full System Admin.
+
+---
+
+## 4. Product Modules and Functional Requirements
+
+### 4.1 Authentication, Profile, and Sessions
+
+The system shall:
+
+- authenticate active users;
+- use hashed passwords;
+- rate-limit repeated failed login attempts;
+- regenerate session ID on successful login;
+- support secure session cookies;
+- register active sessions for administrative oversight;
+- prevent unauthorized page access through centralized access rules;
+- support custom per-user module permission levels (`NONE`, `VIEW`, `MANAGE`).
+
+### 4.2 Home / Dashboard / Notifications
+
+The system shall:
+
+- show role-relevant operational summaries;
+- show pending/actionable counts;
+- provide a central Notifications page;
+- prevent notification leakage across roles/branches/modules;
+- support read state;
+- keep persistent unresolved reminders without generating uncontrolled duplicates.
+
+### 4.3 Pouch Delivery
+
+The system shall support:
+
+- Branch Pouch: Branch → Stock Management;
+- SM Pouch: Stock Management → Branch;
+- item lists and attachments;
+- assignment/dispatch/receipt history;
+- PMMD courier states when PMMD is used;
+- 72-hour transit measurement starting at `IN_TRANSIT`;
+- final destination receive action;
+- Receiver Name + Receiver ID Number for new receipts;
+- historical compatibility with legacy receipt/signature data;
+- Pouch Tracking and reports;
+- linkage to Stock and Barcode requests without breaking request state.
+
+Expected courier status sequence:
+
+```text
+Draft/Prepared
+-> FOR_PMMD_PICKUP
+-> IN_TRANSIT
+-> HANDED_OVER
+-> destination Receive
+-> COMPLETED or domain-appropriate stored state
+```
+
+Direct/non-PMMD flows may use `SENT_TO_SM`, `FOR_RECEIVE`, or other existing states according to direction.
+
+### 4.4 Display Assets
+
+The system shall support:
+
+- Stock Management creation/bulk creation of display assets;
+- unique display codes;
+- assignment to a branch;
+- branch receive;
+- return request;
+- Stock Management receipt back;
+- clear current location/status;
+- immutable action history.
+
+Core states include `IN_STORAGE`, `IN_USE`, `FOR_RETURN`, `FOR_RECEIVE`.
+
+### 4.5 Stock Requests and Inventory
+
+The system shall support:
+
+- Branch Material requests;
+- Branch Solution requests for configured eligible branches;
+- Stock Replenishment;
+- request item lines with unit type and quantity;
+- approval/preparation/fulfillment;
+- pouch linkage;
+- branch receive;
+- inventory on-hand/reserved quantities;
+- immutable inventory movement history;
+- manual adjustment records with administrator/target/reason details;
+- history and reports.
+
+Requested quantity, approved quantity, released quantity, and received quantity must remain distinct values.
+
+### 4.6 Barcode Requests
+
+The system shall support barcode request creation, optional attachment/proof data, Stock preparation, correction requests, ready state, pouch linkage, in-transit synchronization, receive/completion, cancellation, and a separate history log.
+
+### 4.7 Stock Reimbursements
+
+The system shall support:
+
+- reimbursement header + item lines;
+- receipt file;
+- Stock requester submission;
+- Manager approval/return/decline;
+- Admin Office approval/return/decline;
+- correction and resubmission;
+- final completion;
+- full history.
+
+Required main chain:
+
+```text
+PENDING_MANAGER_APPROVAL
+-> PENDING_ADMIN_OFFICE_APPROVAL
+-> APPROVED / completed
+```
+
+Exceptional states include `RETURNED_FOR_CORRECTION` and `DECLINED`.
+
+### 4.8 Jobs Ticketing
+
+The system shall support three related ticket types:
+
+- `JOB`
+- `QUOTATION`
+- `BACKJOB`
+
+A Job contains branch/customer/reference/item/service/Goldsmith/due date/price/payment/billing/audit/release information plus attachments and history.
+
+#### Quotation requirements
+
+- quotation number uses its own `QTN-...` identity;
+- status is independent from Job status;
+- Stock Management approval/decline must be traceable;
+- client decision states may be tracked;
+- conversion creates a **new Job record and new Job number**;
+- quotation remains and is marked converted;
+- quotation and resulting Job store reciprocal source/converted references.
+
+Observed quotation states include:
+
+`QTN_DRAFT`, `QTN_SENT_TO_SM`, `QTN_APPROVED`, `QTN_DECLINED`, `QTN_CLIENT_APPROVED`, `QTN_CLIENT_DECLINED`, `QTN_CONVERTED`, and correction/cancellation-related states.
+
+#### Payment and final-release requirements
+
+- payment updates are separate records with proof and verification metadata;
+- Billing approval must be reversible only through the controlled approval-action mechanism where downstream state still allows it;
+- final-payment workflows must not enable branch release/receive before required verifications are complete;
+- payment state must not be inferred only from attachment existence.
+
+### 4.9 Goldsmith Processing
+
+The system shall support:
+
+- assignment/processing location;
+- progress and completion;
+- stock/branch visibility appropriate to origin and processor;
+- transfer/support session records where used;
+- cancellation visibility;
+- SW Asia support flow via OMOA where implemented;
+- OGAL origin visibility while OFJI/Stock Control owns its processing workflow.
+
+### 4.10 Billing Requests and BSR
+
+Generic Billing Requests shall support branch submit, Billing receive/process/dispatch, branch receive, history, and attachments.
+
+BSR Ticketing shall support:
+
+- BSR submission and review;
+- correction cycle;
+- blank-form request flow;
+- form sent/received/completed flow;
+- status history and attachments.
+
+### 4.11 Booklet
+
+Booklet shall support two workflows:
+
+1. Used booklet submission for verification.
+2. New booklet request/release/receipt.
+
+Used submissions must preserve invoice type and series range. Current UI requires exactly 50 series per used submission. Verification may return a submission for correction.
+
+Booklet requests must preserve requested quantity, released quantity, issued series ranges, receive confirmation, issue reporting, and history.
+
+### 4.12 Card Ticketing
+
+The system shall support branch card ticket submission, Billing approval stages, approved cards, cancellation/rejection, attachments, and history.
+
+### 4.13 HR Requests and HR Inventory
+
+HR Requests shall support categorized requests, branch/user requester identity, priority, status, attachment, HR remarks, completion, and history.
+
+HR Inventory shall support department inventory requests and role-safe access for HR/Admin Office according to current access policy.
+
+### 4.14 Creatives / Marketing Materials
+
+The system shall support:
+
+- branch creative requests;
+- material type/campaign/master data;
+- review/clarification/revision/approval;
+- production/dispatch;
+- branch receipt;
+- installation proof where applicable;
+- completion;
+- material items/dispatches and logs;
+- reporting/masterlist.
+
+### 4.15 Audit Findings
+
+The system shall support:
+
+- creation/import of audit charges/findings;
+- assignment to branch;
+- branch response;
+- Audit review/resolution;
+- master data for companies, areas, and charge types;
+- audit logs;
+- attachments;
+- filters/reports.
+
+### 4.16 Charges Dashboard / Monitoring / Adjustment Report
+
+The product shall support:
+
+- charge monitoring and settlements;
+- import batches/rows;
+- dashboard preferences;
+- reconciliation/migration tracking;
+- adjustment records/import/master values/period locks;
+- shared read-only Charges Dashboard for approved departments;
+- Audit management controls for the underlying data.
+
+### 4.17 Admin Office Supplies
+
+The system shall support:
+
+- supply item catalog/category/UOM;
+- branch requests with item quantities;
+- ADL approval/partial approval/reject/return;
+- Admin Office processing/preparation/release;
+- receiver information;
+- movements and item-change history;
+- reports/monitoring.
+
+### 4.18 Secure Storage
+
+The system shall support department-scoped file storage with:
+
+- metadata;
+- archive state;
+- permission-aware secure delivery;
+- access logging;
+- no direct public exposure of private physical paths.
+
+### 4.19 System Support and Feedback
+
+Every authenticated user shall be able to:
+
+- submit a support request;
+- add messages/attachments;
+- track status;
+- submit product feedback;
+- rate completed support.
+
+System Admin/MIS support operators shall be able to:
+
+- review/assign/unassign;
+- set support priority/status/internal notes;
+- respond;
+- resolve/close/reject/defer/plan according to current workflow;
+- convert feedback to a support request;
+- see history and support notifications.
+
+### 4.20 System Administration
+
+System Admin tools may include:
+
+- user control;
+- custom module access;
+- session/workspace access oversight;
+- activity monitoring;
+- data cleanup with deletion audit trail;
+- global search;
+- issue center;
+- import error logs;
+- system check.
+
+Administrative convenience must never bypass audit/security requirements.
+
+---
+
+## 5. Cross-Module Product Requirements
+
+### 5.1 Auditability
+
+Every meaningful state-changing workflow action must capture actor + timestamp and either:
+
+- append a history/log row; or
+- create an immutable movement/audit record.
+
+### 5.2 Status integrity
+
+Statuses are domain contracts. New code must not casually rename stored status codes. Human-readable labels can change without changing storage values.
+
+### 5.3 Data ownership
+
+- Branch data visibility follows branch/module rules.
+- Shared department teams should see their common queue unless an explicit user-private feature is intended.
+- System Admin can oversee all data but administrative actions remain logged.
+
+### 5.4 Time
+
+All business timestamps are interpreted/displayed in **Asia/Manila** unless a documented integration requires another representation.
+
+### 5.5 Attachments
+
+- common validation must be used;
+- private files must not be directly exposed;
+- file metadata must be stored with the owning business record or attachment table;
+- user-visible error must explain invalid type/size without exposing server paths.
+
+### 5.6 Reports
+
+Every report/export shall use the same filtering semantics as its visible totals. A dashboard count and its drill-down should reconcile for the same filter set.
+
+---
+
+## 6. Non-Functional Requirements
+
+### Security
+
+- CSRF protection on state-changing requests.
+- Prepared/escaped database input handling.
+- Password hashing.
+- Login throttling.
+- Secure cookies on HTTPS production.
+- Role/module authorization on server side.
+- Upload MIME/content validation.
+- No credentials committed to Git.
+
+### Reliability
+
+- Multi-table workflow actions must be atomic when partial updates would corrupt state.
+- Duplicate browser submissions/retries should not create duplicate business actions where dedupe/idempotency is feasible.
+- Logs/movements must allow reconstruction of important actions.
+
+### Performance
+
+- Index status, reference number, branch, owner, date fields used in frequent queues/reports.
+- Paginate or limit large operational/history lists.
+- Avoid loading full attachment contents into list pages.
+
+### Maintainability
+
+- Reuse shared helpers.
+- Keep domain logic out of duplicated page snippets where it can be centralized.
+- Every schema/workflow/design contract change updates the relevant `.md` guide.
+
+### Usability
+
+- responsive desktop/mobile operation;
+- English labels;
+- readable statuses;
+- clear next actions;
+- consistent navigation/buttons/tables/forms.
+
+---
+
+## 7. Product Acceptance Criteria for Any Future Feature
+
+A feature is ready only if:
+
+1. correct users can access it;
+2. incorrect users cannot access or execute it even by manually posting a URL;
+3. expected success path works;
+4. correction/reject/cancel path works if applicable;
+5. history/audit data is created;
+6. relevant notification/badge appears only to intended recipients;
+7. reports remain consistent if the feature affects reportable data;
+8. attachments are securely validated if used;
+9. schema upgrades preserve existing data;
+10. desktop/mobile UI is consistent with ORDESK;
+11. no PHP warnings/errors are exposed in production mode;
+12. related documentation is updated.
+
+---
+
+## 8. Out-of-Scope by Default
+
+Unless separately approved, future patches should not automatically:
+
+- replace PHP/MySQL with another framework;
+- introduce a separate authentication provider;
+- split ORDESK into microservices;
+- change all legacy status codes;
+- expose a public API for internal data;
+- move private attachments to public web paths;
+- delete historical data to simplify a workflow;
+- redesign unrelated modules during a focused bug fix.
+
+These can be future projects, but require an explicit architecture/product migration plan.
