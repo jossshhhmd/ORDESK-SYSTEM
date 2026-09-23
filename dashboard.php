@@ -631,6 +631,7 @@ $hasBookletUsed = dashboardTableExists($conn, "booklet_used_submissions");
 $hasBookletRequests = dashboardTableExists($conn, "booklet_requests");
 $hasBookletRanges = dashboardTableExists($conn, "booklet_request_ranges");
 $hasCardTickets = dashboardTableExists($conn, "billing_card_tickets");
+$hasCardPayments = dashboardTableExists($conn, "billing_card_ticket_payments");
 $hasHrTickets = dashboardTableExists($conn, "hr_tickets");
 $hasDeptRequests = dashboardTableExists($conn, "department_inventory_requests");
 $hasSupplyRequests = dashboardTableExists($conn, "office_supply_requests");
@@ -1259,7 +1260,7 @@ if ($hasCustomModuleAccess) {
     $completed = ($genericBillingRequestsEnabled && $hasBillingTickets) ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM billing_tickets WHERE status = 'COMPLETED'") : 0;
 
     $dashboardBillingBranchRequestCount = ($genericBillingRequestsEnabled && $hasBillingTickets) ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM billing_tickets WHERE sender_branch <> 'BILLING' AND receiver = 'BILLING' AND status IN ('PENDING','NEED REVISION','APPROVED','RECEIVED')") : 0;
-    $dashboardBillingCardApprovalCount = $hasCardTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM billing_card_tickets WHERE status IN ('PENDING_ADL_APPROVAL','PENDING','FIRST_APPROVED')") : 0;
+    $dashboardBillingCardApprovalCount = $hasCardTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM billing_card_tickets WHERE status IN ('PENDING_APPROVAL','PARTIALLY_APPROVED','PENDING_ADL_APPROVAL','PENDING','FIRST_APPROVED')") : 0;
     $billingBookletVerify = $hasBookletUsed ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM booklet_used_submissions WHERE status='FOR_VERIFICATION'") : 0;
     $billingBookletRequests = $hasBookletRequests ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM booklet_requests WHERE status IN ('PENDING','ISSUE_REPORTED') OR (status='PARTIALLY_RELEASED' AND released_qty<requested_qty)") : 0;
     $regularPaymentChecks = max(0, intval($dashboardJobsBillingCheckCount) - intval($dashboardBillingNoChargeCount));
@@ -1268,7 +1269,7 @@ if ($hasCustomModuleAccess) {
         ["Payment Checks", $regularPaymentChecks, "Needs Billing review", "jobs_ticketing.php?mode=billing&task=payment"],
         ["Second Payments", $dashboardJobsPaymentVerificationCount, "New payment proof", "jobs_ticketing.php?mode=billing&task=second"],
         ["No Charge Checks", $dashboardBillingNoChargeCount, "Confirm or decline", "jobs_ticketing.php?mode=billing&task=no_charge"],
-        ["Card Approvals", $dashboardBillingCardApprovalCount, "Waiting for ADL decision / legacy approval", "card_ticketing.php?mode=pending"],
+        ["Card Approvals", $dashboardBillingCardApprovalCount, "Unresolved payment approval / legacy record", "card_ticketing.php?mode=pending"],
         ["Used Booklets", $billingBookletVerify, "Waiting for verification", "booklet_ticketing.php?page=queue&tab=used"],
         ["Booklet Requests", $billingBookletRequests, "Waiting for processing", "booklet_ticketing.php?page=queue&tab=requests"]
     ];
@@ -1396,15 +1397,15 @@ if ($hasCustomModuleAccess) {
         $adlPending = $hasSupplyRequests ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM office_supply_requests WHERE status = 'PENDING_ADL_APPROVAL'") : 0;
         $adlApproved = $hasSupplyRequests ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM office_supply_requests WHERE status IN ('ADL_APPROVED','ADL_PARTIALLY_APPROVED')") : 0;
         $adlRejected = $hasSupplyRequests ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM office_supply_requests WHERE status = 'ADL_REJECTED'") : 0;
-        $adlCardPending = $hasCardTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM billing_card_tickets WHERE status='PENDING_ADL_APPROVAL'") : 0;
+        $adlCardPending = $hasCardPayments ? dashboardCount($conn, "SELECT COUNT(DISTINCT ticket_id) AS total FROM billing_card_ticket_payments WHERE approval_group='ADL_APPROVER' AND approval_status='PENDING'") : ($hasCardTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM billing_card_tickets WHERE status='PENDING_ADL_APPROVAL'") : 0);
         $cards = [
             ["Supply Pending", $adlPending, "Branch supply requests waiting for ADL decision."],
-            ["Card Pending", $adlCardPending, "Card Approval requests waiting for ADL decision."],
+            ["Card Pending", $adlCardPending, "Card payment components waiting for the designated ADL approver."],
             ["Supply Approved", $adlApproved, "Supply requests released to Admin Office processing."],
             ["Supply Declined", $adlRejected, "Supply requests stopped by ADL."]
         ];
         $modules = [
-            ["Card Approvals", "Approve or decline Branch Card Approval requests.", "card_ticketing.php?mode=pending", "C"],
+            ["Card Approvals", "Monitor Card Approvals; the designated ADL approver decides assigned Card/Bank components.", "card_ticketing.php?mode=pending", "C"],
             ["Supply Approvals", "Approve or decline Branch supply requests.", "admin_supplies.php?mode=approvals", "A"],
             ["Approval History", "Review previous supply ADL decisions.", "admin_supplies.php?mode=history", "H"]
         ];
@@ -1420,7 +1421,7 @@ if ($hasCustomModuleAccess) {
     dashboardAddPendingTask($pendingTasks, "Pouch Actions", $hasPouches ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM pouches WHERE status IN ('FOR_PMMD_PICKUP', 'IN_TRANSIT', 'HANDED_OVER', 'SENT_TO_SM', 'FOR_RECEIVE')") : 0, "Pouches moving through PMMD or waiting for final destination receive.", "pouch_delivery.php", "blue");
     dashboardAddPendingTask($pendingTasks, "Display Asset Queue", $hasDisplayAssets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM display_assets WHERE status IN ('FOR_RECEIVE', 'FOR_RETURN')") : 0, "Assets waiting for receive or return action.", "display_assets.php", "orange");
     dashboardAddPendingTask($pendingTasks, "Billing Tickets", $hasBillingTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM billing_tickets WHERE status IN ('PENDING', 'READY FOR DISPATCH', 'IN TRANSIT')") : 0, "Billing requests or dispatches needing movement.", "billing_ticketing.php", "blue");
-    dashboardAddPendingTask($pendingTasks, "Card Approvals", $hasCardTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM billing_card_tickets WHERE status IN ('PENDING_ADL_APPROVAL','PENDING','FIRST_APPROVED')") : 0, "Card requests waiting for ADL decision or legacy completion.", "card_ticketing.php?mode=pending", "blue");
+    dashboardAddPendingTask($pendingTasks, "Card Approvals", $hasCardTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM billing_card_tickets WHERE status IN ('PENDING_APPROVAL','PARTIALLY_APPROVED','PENDING_ADL_APPROVAL','PENDING','FIRST_APPROVED')") : 0, "Card requests waiting for assigned payment approvers or legacy completion.", "card_ticketing.php?mode=pending", "blue");
     dashboardAddPendingTask($pendingTasks, "HR Requests", $hasHrTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM hr_tickets WHERE status IN ('OPEN', 'PENDING', 'IN_PROGRESS')") : 0, "Branch HR requests still active.", "hr_ticketing.php?mode=requests&type=all", "orange");
     dashboardAddPendingTask($pendingTasks, "Audit Review", $hasAuditCharges ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM audit_charges WHERE status IN ('FOR_REVIEW', 'BRANCH_RESPONDED', 'FOR_CORRECTION')") : 0, "Audit findings waiting for review or branch response.", "audit.php", "orange");
     dashboardAddPendingTask($pendingTasks, "Creatives Requests", $hasCreativeRequests ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM creative_requests WHERE status IN ('MARKETING_REVIEW', 'PENDING', 'WITH_CREATIVES', 'REVISION_TO_CREATIVES', 'RETURNED', 'FOR_BRANCH_RECEIVE', 'IN_TRANSIT')") : 0, "Creative requests currently moving.", "creatives.php", "blue");
@@ -1440,7 +1441,7 @@ if ($hasCustomModuleAccess) {
     if ($genericBillingRequestsEnabled) {
         dashboardAddPendingTask($pendingTasks, "Billing Dispatches", $hasBillingTickets ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM billing_tickets WHERE receiver = ? AND status IN ('READY FOR DISPATCH', 'IN TRANSIT')", "s", $branch) : 0, "Billing dispatches waiting for branch action.", "billing_ticketing.php", "orange");
     }
-    dashboardAddPendingTask($pendingTasks, "Card Approval Pending", $hasCardTickets ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM billing_card_tickets WHERE request_branch=? AND status='PENDING_ADL_APPROVAL'", "s", $branch) : 0, "Your Card Approval requests still waiting for ADL decision.", "card_ticketing.php?mode=my_cards", "blue");
+    dashboardAddPendingTask($pendingTasks, "Card Approval Pending", $hasCardTickets ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM billing_card_tickets WHERE request_branch=? AND status IN ('PENDING_APPROVAL','PARTIALLY_APPROVED','PENDING_ADL_APPROVAL')", "s", $branch) : 0, "Your Card Approval requests still waiting for assigned payment approvers.", "card_ticketing.php?mode=my_cards", "blue");
     dashboardAddPendingTask($pendingTasks, "Creative Requests", $hasCreativeRequests ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM creative_requests WHERE request_branch = ? AND status IN ('FOR_BRANCH_RECEIVE', 'IN_TRANSIT', 'FOR_DISPATCH')", "s", $branch) : 0, "Creative request materials waiting for receive.", "creatives.php?mode=receive", "blue");
     dashboardAddPendingTask($pendingTasks, "Materials for Receive", $hasCreativeMaterialDispatches ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM creative_material_dispatches WHERE target_branch = ? AND status IN ('FOR_BRANCH_RELEASE','FOR_BRANCH_RECEIVE')", "s", $branch) : 0, "Creatives materials waiting for branch receive.", "secure_storage.php?scope=CREATIVES#materials", "blue");
     dashboardAddPendingTask($pendingTasks, "Audit Response", $hasAuditCharges ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM audit_charges WHERE assigned_branch = ? AND status IN ('SENT_TO_BRANCH', 'FOR_CORRECTION')", "s", $branch) : 0, "Audit charges requiring branch response.", "audit.php", "orange");
@@ -1465,7 +1466,7 @@ if ($hasCustomModuleAccess) {
         dashboardAddPendingTask($pendingTasks, "Branch Billing Requests", $hasBillingTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM billing_tickets WHERE sender_branch <> 'BILLING' AND receiver = 'BILLING' AND status IN ('PENDING', 'READY FOR DISPATCH')") : 0, "Branch billing requests waiting for Billing.", "billing_ticketing.php?mode=branch_requests", "blue");
         dashboardAddPendingTask($pendingTasks, "In Transit Dispatches", $hasBillingTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM billing_tickets WHERE sender_branch = 'BILLING' AND status = 'IN TRANSIT'") : 0, "Billing dispatches still in transit.", "billing_ticketing.php?mode=dispatches", "orange");
     }
-    dashboardAddPendingTask($pendingTasks, "Card Approvals", $hasCardTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM billing_card_tickets WHERE status IN ('PENDING_ADL_APPROVAL','PENDING','FIRST_APPROVED')") : 0, "New requests are visible while ADL decides; legacy pending records remain available.", "card_ticketing.php?mode=pending", "blue");
+    dashboardAddPendingTask($pendingTasks, "Card Approvals", $hasCardTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM billing_card_tickets WHERE status IN ('PENDING_APPROVAL','PARTIALLY_APPROVED','PENDING_ADL_APPROVAL','PENDING','FIRST_APPROVED')") : 0, "New requests are visible while assigned payment approvers decide; legacy pending records remain available.", "card_ticketing.php?mode=pending", "blue");
     dashboardAddPendingTask($pendingTasks, "Jobs Billing Check", $dashboardJobsBillingCheckCount, "First payment or job billing details waiting for verification.", "jobs_ticketing.php?mode=billing", "blue");
     dashboardAddPendingTask($pendingTasks, "Jobs Payment Verification", $dashboardJobsPaymentVerificationCount, "Final payment updates submitted by branches waiting for verification.", "jobs_ticketing.php?mode=billing&task=second", "orange");
     dashboardAddPendingTask($pendingTasks, "Used Booklets for Verification", $hasBookletUsed ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM booklet_used_submissions WHERE status='FOR_VERIFICATION'") : 0, "Used booklet series and attachments waiting for Billing verification.", "booklet_ticketing.php?page=queue&tab=used", "blue");
@@ -1482,7 +1483,7 @@ if ($hasCustomModuleAccess) {
     dashboardAddPendingTask($pendingTasks, "Low Stock", $hasSupplyItems ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM office_supply_items WHERE is_active=1 AND (on_hand_qty-reserved_qty) <= threshold_qty") : 0, "Supplies at or below threshold.", "admin_supplies.php?mode=inventory", "red");
 } elseif ($isAdl) {
     dashboardAddPendingTask($pendingTasks, "Supply Approvals", $hasSupplyRequests ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM office_supply_requests WHERE status = 'PENDING_ADL_APPROVAL'") : 0, "Branch supply requests waiting for mandatory ADL decision.", "admin_supplies.php?mode=approvals", "orange");
-    dashboardAddPendingTask($pendingTasks, "Card Approvals", $hasCardTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM billing_card_tickets WHERE status='PENDING_ADL_APPROVAL'") : 0, "Branch Card Approval requests waiting for ADL decision.", "card_ticketing.php?mode=pending", "blue");
+    dashboardAddPendingTask($pendingTasks, "Card Approvals", $hasCardPayments ? dashboardCount($conn, "SELECT COUNT(DISTINCT ticket_id) AS total FROM billing_card_ticket_payments WHERE approval_group='ADL_APPROVER' AND approval_status='PENDING'") : ($hasCardTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM billing_card_tickets WHERE status='PENDING_ADL_APPROVAL'") : 0), "Card payment components waiting for the designated ADL approver.", "card_ticketing.php?mode=pending", "blue");
 }
 
 // PATCH 256: Home presentation is role-specific, but all values stay sourced from existing live workflow queries.

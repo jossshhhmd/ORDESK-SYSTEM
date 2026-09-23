@@ -396,28 +396,47 @@ Append-only Billing/BSR history.
 
 ### `billing_card_tickets`
 
-Card Approval header. Existing legacy columns remain in place. Patch V2 403 adds the Branch -> ADL workflow fields; Patch V2 404 adds normalized `OTHER` payment detail storage and makes attachment mandatory at the application layer for new requests:
+Card Approval header. V2 405 retains existing legacy columns and adds header-level amount/payment-summary fields for new payment-routing requests:
 
-- `si_number` - submitted Sales Invoice number.
-- `original_amount` - pre-discount price for V2 406+ new Card Approval requests; nullable for legacy/pre-calculation records.
-- `discount_percentage` - numeric percentage from 0 to 100.
-- `discount_amount` - server-calculated monetary discount rounded to two decimals.
-- `amount` - for V2 406+ ADL-flow requests, the server-calculated final amount after discount; legacy/pre-V2 406 rows retain their historical meaning/value.
-- `mode_of_payment` - normalized payment method for new requests: `BANK TRANSFER`, `CASH`, or `OTHER`.
-- `mode_of_payment_other` - custom payment description used only when normalized mode is `OTHER`.
-- `approval_flow` - `ADL_APPROVAL` for new requests; existing rows default to `LEGACY_BILLING`.
-- `adl_status` - `PENDING`, `APPROVED`, or `DECLINED` decision state.
-- `adl_decision_by`, `adl_decision_by_email`, `adl_decision_at`, `adl_remarks` - ADL audit metadata.
+- `si_number` - Sales Invoice/reference number.
+- `original_amount` - amount before discount.
+- `discount_percentage` - numeric discount percentage from 0 to 100.
+- `discount_amount` - server-calculated discount value.
+- `final_amount` - server-calculated amount payable after discount. Legacy-compatible `amount` is also populated with the final amount for V2 405 rows.
+- `payment_type` - `SINGLE` or `SPLIT` for V2 405.
+- `mode_of_payment`, `mode_of_payment_other`, `terms_of_payment`, `attachment_path`, `attachment_name` remain compatibility/summary fields; the child payment table is authoritative for V2 405 payment details.
+- `approval_flow` - `PAYMENT_ROUTING` for V2 405; `ADL_APPROVAL` identifies V2 403/V2 404; older rows remain `LEGACY_BILLING`.
+- `adl_status` and ADL decision fields remain for compatibility/summary use.
+- `status` - V2 405 overall state: `PENDING_APPROVAL`, `PARTIALLY_APPROVED`, `APPROVED`, or `DECLINED`. Legacy statuses remain supported.
+- `created_at` - authoritative submission timestamp.
 
-New workflow statuses: `PENDING_ADL_APPROVAL`, `APPROVED`, `DECLINED`. Legacy statuses remain supported: `PENDING`, `FIRST_APPROVED`, `APPROVED`, `REJECTED`, `CANCELLED`. `created_at` is the Card Approval submission timestamp. For new `ADL_APPROVAL` rows, `attachment_path` and `attachment_name` are required by application validation even though legacy-compatible database columns remain nullable.
+### `billing_card_ticket_payments`
+
+One-to-many payment components for V2 405 Card Approvals. Important fields:
+
+- `ticket_id`, `ticket_no`, `sort_order` - parent and display ordering.
+- `payment_method` - `CASH`, `CARD`, `BANK TRANSFER`, or `OTHER`.
+- `amount` - this component's share of the final amount.
+- `card_term` - required only for CARD: `STRAIGHT`, `3 MONTHS`, `6 MONTHS`, `9 MONTHS`, `12 MONTHS`.
+- `other_method` - required only for OTHER.
+- `approval_group` - normally `CASH_APPROVER` or `ADL_APPROVER`.
+- `approval_status` - `PENDING`, `APPROVED`, or `DECLINED`.
+- `decision_by`, `decision_by_email`, `decision_at`, `decision_remarks` - immutable normal-workflow decision audit metadata.
+- `attachment_path`, `attachment_name` - required at the application layer for every V2 405 component.
+
+The sum of component `amount` values must equal the parent `final_amount`. Overall parent status is derived from child approval statuses.
+
+### `billing_card_approval_approvers`
+
+Configurable Card Approval routing membership. `user_id + approval_group` is unique. `active=1` marks current members. Initial bootstrap attempts to map Mam Angel/Mam Alice to `CASH_APPROVER` and Mam Cherry to `ADL_APPROVER`. For ADL only, if there is no explicit active `ADL_APPROVER` mapping, active STAFF/MANAGER users whose department is `ADL` receive fallback decision authority so new CARD/BANK TRANSFER/OTHER requests remain actionable. Once System Admin saves one or more explicit active ADL mappings, those mappings become authoritative and non-selected ADL users are view-only.
 
 ### `billing_card_ticket_comments`
 
-Append-only Billing comment thread shared with Branch and ADL. Important fields: `ticket_id`, `ticket_no`, `comment`, creator identity/role/department, and `created_at`. Do not overwrite earlier comments.
+Append-only Billing comment thread shared with Branch and relevant approvers. Important fields: `ticket_id`, `ticket_no`, `comment`, creator identity/role/department, and `created_at`. Do not overwrite earlier comments.
 
 ### `billing_card_ticket_logs`
 
-Card Approval audit history for submission, Billing comments, ADL decisions, and legacy Billing movements.
+Append-only Card Approval audit history for submission, per-payment decisions, derived overall status changes, Billing comments, and legacy transitions.
 
 ### `booklet_invoice_types`
 
@@ -789,9 +808,11 @@ audit_import_batches
 audit_import_rows
 barcode_request_logs
 barcode_requests
-billing_card_ticket_logs
-billing_card_tickets
+billing_card_approval_approvers
 billing_card_ticket_comments
+billing_card_ticket_logs
+billing_card_ticket_payments
+billing_card_tickets
 billing_history_logs
 billing_ticket_attachments
 billing_ticket_items
@@ -877,6 +898,6 @@ users
 
 **Important:** this registry is for impact analysis. Do not assume every table is equally active. Before changing/removing a table, search the current codebase for all reads/writes and check live data.
 
-## V2 405 schema impact
+### Card Approval notification state - V2 408
 
-No database migration is required for the list-only monitoring / dedicated details UI refactor. Existing `billing_card_tickets`, `billing_card_ticket_comments`, and `billing_card_ticket_logs` records and relationships are unchanged.
+V2 408 introduces no new Card Approval tables or columns. Pending attention is derived from the existing `billing_card_ticket_payments`, `billing_card_tickets`, and `billing_card_approval_approvers` data. Live-notification read state continues to use `ordesk_notification_reads`; approval authority remains separate from notification visibility.

@@ -105,6 +105,33 @@ if (!function_exists("ordesk_is_staff_department")) {
     }
 }
 
+if (!function_exists("ordesk_is_card_special_approver")) {
+    function ordesk_is_card_special_approver() {
+        $userId = intval($_SESSION["user_id"] ?? 0);
+        $name = strtoupper(trim((string)($_SESSION["full_name"] ?? "")));
+        $department = strtoupper(trim((string)($_SESSION["department"] ?? "")));
+
+        // Immediate identity fallback for the initially approved routing owners.
+        if (strpos($name, "ANGEL") !== false || strpos($name, "ALICE") !== false || strpos($name, "CHERRY") !== false || $department === "ADL") {
+            return true;
+        }
+
+        // Preferred source of truth after PATCH V2 405: configurable approver mapping by user ID.
+        global $conn;
+        if ($userId <= 0 || !isset($conn) || !($conn instanceof mysqli)) return false;
+        $tableCheck = @mysqli_query($conn, "SHOW TABLES LIKE 'billing_card_approval_approvers'");
+        if (!$tableCheck || mysqli_num_rows($tableCheck) <= 0) return false;
+        $stmt = @mysqli_prepare($conn, "SELECT 1 FROM billing_card_approval_approvers WHERE user_id=? AND active=1 LIMIT 1");
+        if (!$stmt) return false;
+        mysqli_stmt_bind_param($stmt, "i", $userId);
+        @mysqli_stmt_execute($stmt);
+        $result = mysqli_stmt_get_result($stmt);
+        $ok = $result && mysqli_fetch_row($result);
+        mysqli_stmt_close($stmt);
+        return (bool)$ok;
+    }
+}
+
 if (!function_exists("ordesk_is_stock_team")) {
     function ordesk_is_stock_team() {
         $role = ordesk_current_role();
@@ -411,8 +438,10 @@ if (!function_exists("ordesk_legacy_can_access_module")) {
             return ordesk_is_branch_user() || ordesk_is_staff_department(["BILLING", "BILLING AND COLLECTION"]);
         }
         if ($module === "CARD_TICKETING") {
-            // PATCH V2 403: Branch submits, ADL decides, Billing monitors/comments.
-            return ordesk_is_branch_user() || ordesk_is_staff_department(["ADL", "BILLING", "BILLING AND COLLECTION"]);
+            // PATCH V2 405: Branch submits; Billing monitors/comments; configured payment approvers decide.
+            return ordesk_is_branch_user()
+                || ordesk_is_staff_department(["ADL", "BILLING", "BILLING AND COLLECTION"])
+                || ordesk_is_card_special_approver();
         }
         if ($module === "SECURE_STORAGE") {
             return ordesk_is_stock_team()
@@ -454,6 +483,12 @@ if (!function_exists("ordesk_module_access_level")) {
                 "BILLING AND COLLECTION"
             ])) return "VIEW";
             return "NONE";
+        }
+
+        // PATCH V2 405: configured Card Approval approvers must retain their approval queue
+        // even when the account uses Custom Access. Routing assignment is the source of truth.
+        if ($module === "CARD_TICKETING" && $targetUser === $currentUser && ordesk_is_card_special_approver()) {
+            return "MANAGE";
         }
 
         $catalog = ordesk_module_catalog();

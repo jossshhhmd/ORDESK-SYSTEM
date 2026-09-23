@@ -352,24 +352,36 @@ A new/changed screen is complete only when:
 Stock Control monitoring tables use **Latest Submitted First** ordering. The visible `Submitted` value in the Dates column is the chronology represented by row order; `Updated` remains informational and must not control row position.
 
 
-## 18. Card Approval UI Contract (Patch V2 403, revised V2 404)
+## 18. Card Approval UI Contract (Patch V2 405 / V2 406)
 
-- Branch form displays **Branch** and **Date Submitted** as read-only information cards, not editable controls.
-- User-entry fields are SI Number, Item Code, Original Price / Amount, Discount Percentage, Mode of Payment, and required Attachment. A live calculation panel must show Original Amount, Discount Amount, and Final Amount After Discount before submission.
-- Mode of Payment shows only `BANK TRANSFER`, `CASH`, and `OTHER`. Selecting `OTHER` reveals a required `Specify Other Mode of Payment` field.
-- Attachment is visually marked required and includes helper text that it is the supporting payment proof; for Bank Transfer it may show the bank used.
-- ADL workspace uses a clear decision panel with distinct `Approve` and destructive `Decline` actions; decline reason is required.
-- Billing workspace uses monitoring/detail layout and a comment composer, not approval buttons for new ADL-flow records.
-- Card details must keep the current status visible above the fold and show Submitted date, ADL decision metadata, and Billing comment thread without requiring hidden tooltips.
-- Legacy records must be visibly labeled as legacy when old Billing approval controls are shown.
-- Billing comments show author/department and timestamp to avoid ambiguous conversation history.
-- For Billing, a newly submitted Card Approval must surface both in the live notification bell and as a numeric badge beside `Card Approvals`. The badge represents the active pending review queue and must remain visible after a notification is merely read; it clears/decrements only when the request leaves the pending ADL state.
+- New payment-component status badges MUST use `Pending Approval`, `Approved`, or `Declined`; do not label V2 405+ payment components as legacy.
+- When the current user has server-authorized approval authority for a pending component, the details page MUST render the decision form directly beneath that payment component.
 
-## Card Approval monitoring navigation — V2 405
+- Branch submission shows **Branch** and **Date Submitted** as read-only system values. They are not editable request inputs.
+- Request inputs are SI Number, Item Code, Original Amount, Discount Percentage, Payment Type, payment component details, and component attachments.
+- The UI must display the computed **Discount Amount** and **Final Amount** live, while the server independently recalculates both values on submit.
+- Payment Type is **Single Payment** or **Split Payment**. Split Payment exposes `+ Add Payment Method` and supports multiple component rows rather than hard-coded Cash+Card combinations.
+- Each component row contains Payment Method, Amount, required attachment, and conditional fields. CARD reveals required Card Term; OTHER reveals required custom payment method text.
+- Show a live breakdown total and clear match/mismatch state. Submission is allowed only when payment rows total the Final Amount after discount.
+- Routing help text may identify the configured business route: CASH -> Cash Approval Team; CARD/BANK TRANSFER/OTHER -> ADL Approval. Do not let Branch manually choose the approver.
+- ADL, Cash Approver, and Billing monitoring pages use **one list frame only**. Do not place a persistent details pane beside the list.
+- The entire ticket row/card is a navigation target. Selecting it opens `card_ticket_view.php` as a dedicated detail page.
+- The details page keeps Overall Status visible above the fold and separates Request Information, Amount & Discount, Payment Breakdown, per-payment attachments/decisions, Billing Comments, and Activity History.
+- Approve/Decline controls appear only on a pending component assigned to the signed-in approver's group. Decline requires remarks. Billing receives a comment composer instead of approval controls.
+- Status colors remain semantic and consistent: pending blue, partial amber, approved green, declined/cancelled red.
+- Legacy V2 403/V2 404 and old Billing-flow records must be visibly identified so old controls are not confused with the V2 405 component workflow.
 
-- ADL and Billing Card Approval monitoring screens MUST use a single full-width monitoring frame. Do not use a permanent split list/details workspace for these roles.
-- The monitoring frame contains summary cards/tabs above it, a search control, and a scalable clickable ticket list.
-- Clicking a monitoring ticket opens `card_ticket_view.php` as the dedicated focused details UI.
-- The dedicated details page owns the full request data, attachment, ADL decision controls, Billing comment thread, and activity history, with a clear **Back to Monitoring** action.
-- Full ticket rows/cards should be clickable; users must not have to target a small View button.
-- Status colors remain consistent: pending = blue, approved = green, declined/rejected/cancelled = red.
+### Patch V2 407 - Removable Split-Payment Rows
+
+- In the Branch Card Approval form, `Payment 1` is the required base component and MUST NOT expose a remove action.
+- When `Payment Type = Split Payment`, every additional component (`Payment 2` onward) MUST show a clear **Remove Payment** control in the payment-card header.
+- Removing an unused component must immediately renumber the remaining payment cards and recalculate the Payment Breakdown Total and match/mismatch state.
+- If an additional payment component already contains entered values or a selected file, the UI must ask for confirmation before discarding it.
+- Switching from Split Payment back to Single Payment must remove all extra payment components and retain only Payment 1.
+
+### Card Approval notification UI - V2 408
+
+- Show a numeric badge beside **Card Approvals** whenever the current ADL/Billing workspace has unresolved Card Approval attention items.
+- Billing includes a direct **Notifications** navigation item using the same numeric notification badge as the live bell.
+- Notification copy must distinguish review/awareness from approval authority. Use **needs ADL attention** for the ADL monitoring workspace and **needs Billing review** for Billing.
+

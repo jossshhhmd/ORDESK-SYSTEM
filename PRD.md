@@ -288,23 +288,25 @@ Booklet requests must preserve requested quantity, released quantity, issued ser
 
 ### 4.12 Card Approval
 
-The system shall support the following workflow for all **new** Card Approval requests:
+For all **new** Card Approval requests, the system shall implement the V2 405 payment-routing workflow:
 
-1. A Branch submits a request with `SI Number`, `Item Code`, `Original Price / Amount`, `Discount Percentage`, `Mode of Payment`, and a required supporting attachment. The system calculates `Discount Amount` and `Final Amount After Discount` automatically.
-2. Branch is auto-derived from the logged-in Branch account and cannot be manually changed.
-3. Submission date/time is automatically recorded by the server in Philippine time and cannot be manually changed.
-4. Immediately after submission, the request becomes visible to both **ADL** and **Billing** with status `PENDING_ADL_APPROVAL`.
-5. **ADL** is the official decision maker and may `APPROVE` or `DECLINE`; a decline reason is required.
-6. **Billing** does not approve new requests. Billing can monitor ADL status and post timestamped comments.
-7. Billing comments must be visible to Branch, ADL, and Billing, including author and timestamp.
-8. Branch and Billing must see the final ADL decision and ADL remarks.
-9. Submission, Billing comments, ADL decisions, and relevant legacy movements must be audit logged.
-10. Immediately after Branch submission, every authorized Billing user must receive a live Card Approval review notification. While the request remains `PENDING_ADL_APPROVAL`, it contributes to the Billing `Card Approvals` sidebar badge; opening/reading the notification does not remove the queue badge until the request leaves the pending state.
-10. Existing Card Ticket records created under the previous Billing first/final approval flow must remain readable and completable as legacy records; they must not be silently converted to the new workflow.
+1. Branch and submission date/time are automatically derived by the server. Branch users cannot submit a different branch or backdate the ticket.
+2. Branch enters SI Number, Item Code, Original Amount, and Discount Percentage. Discount must be numeric from 0 to 100.
+3. The system calculates Discount Amount and Final Amount. The server calculation is authoritative even when the browser also previews the values.
+4. Branch chooses **Single Payment** or **Split Payment**. A split request may contain multiple payment components so combinations such as Cash+Card, Cash+Bank Transfer, Card+Bank Transfer, or Cash+Card+Bank Transfer do not require separate ticket types.
+5. Supported component methods are `CASH`, `CARD`, `BANK TRANSFER`, and `OTHER`. CARD requires one of `STRAIGHT`, `3 MONTHS`, `6 MONTHS`, `9 MONTHS`, or `12 MONTHS`. OTHER requires a description.
+6. Every component requires an amount greater than zero and its own supporting attachment. The sum of component amounts must equal Final Amount after discount before submission is accepted.
+7. CASH components route to the configurable `CASH_APPROVER` group, initially intended for Mam Angel and Mam Alice. Either active Cash Approver may approve/decline a pending Cash component; a single decision completes that component.
+8. CARD and BANK TRANSFER components route to the configurable `ADL_APPROVER` group, initially intended for Mam Cherry (ADL). OTHER uses the ADL group unless a later approved product rule changes its routing.
+9. If no explicit active `ADL_APPROVER` mapping exists yet, active ADL department STAFF/MANAGER accounts act as the temporary approval fallback so CARD/BANK TRANSFER/OTHER requests remain actionable. Saving an explicit ADL approver mapping immediately makes that configuration authoritative.
+10. Billing sees the full request immediately after submission regardless of which approval groups are involved. Billing does not decide V2 405 components; Billing can append timestamped comments visible to Branch and relevant approvers.
+11. Each component has its own `PENDING`, `APPROVED`, or `DECLINED` state and decision audit metadata. Declining requires remarks.
+12. Overall request state is derived from component states: no approvals yet -> `PENDING_APPROVAL`; some approved while others remain pending -> `PARTIALLY_APPROVED`; all approved -> `APPROVED`; any declined -> `DECLINED`. Component decisions already made are retained even when another component causes the overall request to be declined.
+13. Monitoring for Billing and approvers is list-only. Selecting a ticket opens a dedicated Card Approval Details page containing amount/discount computation, payment breakdown, attachments, decisions, Billing comments, and activity history.
+14. Approver assignments are configurable by System Admin. Explicit active mappings take precedence over bootstrap name/department detection.
+15. Existing V2 403/V2 404 `ADL_APPROVAL` records and older `LEGACY_BILLING` records remain readable and completable under their original rules; they must not be silently converted into V2 405 payment components.
 
-For V2 406+ new requests, ADL and Billing must see Original Amount, Discount Percentage, Discount Amount, and the server-calculated Final Amount. The Final Amount is the amount used by Card Approval monthly totals and reports. Earlier records are not retroactively recalculated.
-
-New Card Approval records sort by submission timestamp. ADL pending work should show oldest pending first so waiting requests are handled fairly; Branch/Billing monitoring lists may show newest submitted first. For new requests, Mode of Payment is restricted to `BANK TRANSFER`, `CASH`, or `OTHER`. Selecting `OTHER` requires a custom payment description. The attachment is mandatory for every request and may contain the supporting payment/bank proof.
+New Card Approval monitoring lists sort by submission time unless a specific work-queue view intentionally uses oldest-pending-first. Duplicate SI Numbers are not globally prohibited because more than one valid request may reference the same SI.
 
 ### 4.13 HR Requests and HR Inventory
 
@@ -524,15 +526,11 @@ These can be future projects, but require an explicit architecture/product migra
 ### Stock Control Monitoring chronology (Patch V2 402)
 Stock Control users must see OFJI Jobs, Quotations, and BackJobs in submission chronology, with the latest submitted ticket first. Filtering by a submitted-date range must preserve the same chronology. Later edits or workflow updates must not move an older submitted ticket ahead of a newer one.
 
-## Card Approval focused review flow — V2 405
+#### Card Approval usability update - V2 407
 
-For ADL and Billing, Card Approval monitoring is now list-first and details-second:
+For Split Payment entry, Branch users can remove accidentally added payment components before submission. Payment 1 remains required; Payment 2 onward has a visible Remove Payment action. Removing a component immediately updates row numbering and the payment-total validation, with confirmation when the row already contains entered data or an attached file.
 
-1. The role opens the monitoring page and sees one full-width list of requests.
-2. Search/tabs narrow the monitoring list without rendering a second details pane.
-3. Selecting a request opens the dedicated Card Approval details page.
-4. ADL records Approve/Decline only from the dedicated details page.
-5. Billing reads the ADL decision and posts shared Billing comments only from the dedicated details page.
-6. **Back to Monitoring** returns the user to the originating status tab.
+#### Card Approval attention notifications - V2 408
 
-This change is UI/navigation only and does not alter the locked Branch → ADL decision → Billing visibility/comment workflow.
+The Card Approval workflow shall provide persistent operational awareness in addition to the monitoring list. ADL users shall see an attention badge while ADL-routed payment components remain pending, even when the configured decision-maker is another ADL account. Billing shall receive an active Card Approval notification and sidebar count for unresolved requests so the Billing team can review payment/approval status and add comments when needed. These notifications do not change approval authority.
+

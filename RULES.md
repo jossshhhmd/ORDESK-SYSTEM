@@ -395,27 +395,40 @@ A future ORDESK update is **not done** until code, database behavior, permission
 - The monitoring date range filter and the monitoring sort order therefore share the same source-of-truth field: `created_at`.
 
 
-## 23. Card Approval Rules (Patch V2 403)
+## 23. Card Approval Rules (Patch V2 405)
 
-- New Card Approval requests MUST use `approval_flow='ADL_APPROVAL'` and initial status `PENDING_ADL_APPROVAL`.
-- Branch MUST come from the authenticated Branch session; never accept a posted Branch value for a Branch-originated request.
-- Submission time MUST be server-generated in `Asia/Manila`; `created_at` is the audit source of truth.
-- Required new-request fields: SI Number, Item Code, Original Price / Amount (> 0), Discount Percentage (0-100), Mode of Payment, and Attachment. The browser may preview the calculation, but the backend MUST recompute `discount_amount = round(original_amount * discount_percentage / 100, 2)` and `amount = round(original_amount - discount_amount, 2)` before saving. Never trust a client-posted final amount.
-- ADL is the only normal business role that can set a new request to `APPROVED` or `DECLINED`.
-- Declining requires a non-empty ADL reason.
-- Billing MUST NOT approve/decline a new ADL-flow request; Billing may view from submission onward and append comments.
-- Billing comments are append-only records with author identity and timestamp and MUST be visible to Branch, ADL, and Billing.
-- Legacy `LEGACY_BILLING` Card Ticket rows retain old Billing approval controls only for continuity; do not apply those controls to `ADL_APPROVAL` rows.
-- Mode of Payment for new Card Approval requests MUST be one of `BANK TRANSFER`, `CASH`, or `OTHER`. If `OTHER` is selected, a non-empty custom payment description is required and must be stored separately from the normalized mode.
-- Attachment is mandatory for every new Card Approval request. Enforce this both client-side and server-side; never rely on the HTML `required` attribute alone.
-- Do not hard-block duplicate SI numbers globally because a valid SI may require more than one item/request.
-- Notifications: submission -> ADL + Billing; ADL decision -> Branch + Billing; Billing comment -> Branch + ADL. A new Branch submission is an **actionable Billing Card Approval notification** while it is `PENDING_ADL_APPROVAL`, so the Billing bell and `Card Approvals` sidebar badge must update live and reconcile with the pending queue.
-- New Card Approval list ordering is based on submission/decision timestamps, not arbitrary `updated_at` reshuffling.
+- New Card Approval requests MUST use `approval_flow='PAYMENT_ROUTING'`. Do not create new V2 403 `ADL_APPROVAL` records.
+- Branch MUST come from the authenticated Branch session; never accept a posted Branch value as authoritative. Submission time MUST be server-generated in `Asia/Manila`.
+- `original_amount` and `discount_percentage` are inputs. The server MUST compute `discount_amount` and `final_amount`; never trust client-calculated totals.
+- Discount Percentage MUST be between 0 and 100. Final Amount MUST be greater than zero.
+- Payment Type MUST be `SINGLE` or `SPLIT`. Payment components MUST use `CASH`, `CARD`, `BANK TRANSFER`, or `OTHER`.
+- CARD MUST have a valid term: `STRAIGHT`, `3 MONTHS`, `6 MONTHS`, `9 MONTHS`, or `12 MONTHS`. OTHER MUST have a non-empty custom method description.
+- Every component MUST have an amount greater than zero and a successfully validated/uploaded attachment. Client-side `required` attributes are not sufficient; enforce all rules server-side.
+- The centavo-rounded sum of payment components MUST equal `final_amount`. Reject the submission if the totals differ.
+- CASH routes to `CASH_APPROVER`; CARD, BANK TRANSFER, and OTHER route to `ADL_APPROVER`. Branch MUST NOT select an approver manually.
+- ADL routing MUST never dead-end. If no explicit active `ADL_APPROVER` mapping exists, active STAFF/MANAGER accounts in department `ADL` may decide ADL-routed payment components as a fallback. Once System Admin configures explicit ADL approver mappings, only those mapped accounts may decide; other ADL users are view-only.
+- Explicit active records in `billing_card_approval_approvers` are the source of truth for approver membership after initial setup. Bootstrap name matching for the named initial approvers is allowed only when a group has no active mapping.
+- Either active Cash Approver may decide a CASH component. Only users in the component's assigned group may decide it. Billing must never approve/decline V2 405 payment components.
+- Declining a component MUST require remarks. Component decisions are immutable through the normal action once they are no longer `PENDING`; do not overwrite the original decision actor/time.
+- Overall status MUST be derived from component statuses: `PENDING_APPROVAL`, `PARTIALLY_APPROVED`, `APPROVED`, or `DECLINED`. Never manually mark a V2 405 ticket Approved while any required component is pending or declined.
+- Billing comments are append-only records with author identity and timestamp and MUST be visible to Branch and relevant approvers.
+- ADL/Cash Approver/Billing monitoring MUST use a list-only page; full details and actions belong on `card_ticket_view.php`.
+- Legacy `ADL_APPROVAL` and `LEGACY_BILLING` rows retain their original compatibility controls. Never mass-convert existing rows to `PAYMENT_ROUTING`.
+- Do not hard-block duplicate SI numbers globally.
+- Every submission, component decision, overall status transition, Billing comment, and legacy transition MUST remain auditable in Card Approval logs.
 
-## Card Approval UI routing rule — V2 405
+### 23.1 Split-Payment Row Removal (Patch V2 407)
 
-- ADL/Billing Card Approval monitoring pages are list-only. Never reintroduce an always-visible right-side ticket details pane.
-- Full ticket review must route through `card_ticket_view.php?id=<ticket_id>&from=<mode>`.
-- Preserve role authorization when a ticket is opened directly; ADL remains limited to ADL-flow requests and Branch remains limited to its own branch records.
-- ADL decisions, Billing comments, legacy Billing completion controls, CSRF checks, audit logging, and server-side permissions must remain backend-enforced regardless of the UI route.
-- After an action in the dedicated details page, redirect back to that ticket details page when possible, not to a split monitoring layout.
+- Card Approval Split Payment must never trap a Branch user with accidentally added blank payment components.
+- `Payment 1` is mandatory and non-removable. `Payment 2` onward must be removable before submission.
+- Removing an extra payment component must also remove its unsaved method, amount, term/other-method value, and pending file selection from the form.
+- After a removal, the client must renumber payment rows and recompute the breakdown total; normal server-side final-amount validation remains authoritative at submission.
+- If a removable row contains user-entered data, require a discard confirmation before removal.
+
+### Card Approval notification update - V2 408
+
+- Pending ADL-routed Card Approval payment components MUST produce an attention badge for the ADL Card Approvals workspace. Visibility of the badge does not grant decision authority; `card_ticket_view.php` remains the authorization gate for Approve / Decline.
+- Billing MUST receive a persistent Card Approval attention notification for every unresolved Card Approval because Billing is expected to review status/proofs and add comments when needed. Billing remains non-approving for the payment-routing workflow.
+- Billing navigation MUST expose the shared Notifications page.
+- Card Approval notification counts for custom-access users are based on module access for monitoring workflows; do not hide relevant Card Approval reminders merely because a user has view/comment authority instead of approval authority.
+

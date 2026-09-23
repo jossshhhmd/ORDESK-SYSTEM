@@ -1,11 +1,11 @@
 <?php
+/* PATCH V2 408: Card Approval attention badges + Billing Notifications navigation. */
 /* PATCH V2 399: Stock Control sidebar separates OFJI Jobs, Quotations, and BackJobs. */
 /* PATCH V2 389: Shared Charges Dashboard sidebar access for ADL, HR, MIS, and Billing. */
 /* PATCH V2 371: Branch Stock Requests badge includes Barcode Requests needing correction. */
 /* PATCH 362: MIS Support gains audited User Workspace Control and dynamic Support Access banner. */
 /* PATCH 361: System Admin + MIS share the System Support staff navigation and queue badges. */
 /* PATCH 357: Dynamic custom module navigation from System Admin permissions. */
-/* PATCH V2 407: Card Approval pending count is a live Billing sidebar notification badge. */
 /* PATCH 355: Restore System Support navigation/notifications after later Stock Control sidebar overlays. */
 /* PATCH 322: Stock Request / Pouch live badge sync cache version. */
 /* PATCH 321: For Reimbursement navigation and action badges. */
@@ -242,6 +242,7 @@ $sb_is_admin_office = ($sb_role === "STAFF" || $sb_role === "MANAGER") && $sb_de
 $sb_is_creatives = ($sb_role === "STAFF" || $sb_role === "MANAGER") && in_array($sb_department, ["CREATIVES / MARKETING", "CREATIVE MARKETING / ONLINE"], true);
 $sb_is_audit = function_exists("ordesk_is_audit_team") ? ordesk_is_audit_team() : (($sb_role === "STAFF" || $sb_role === "MANAGER") && $sb_department === "AUDIT");
 $sb_is_adl = ($sb_role === "STAFF" || $sb_role === "MANAGER") && $sb_department === "ADL";
+$sb_is_card_special_approver = function_exists("ordesk_is_card_special_approver") ? ordesk_is_card_special_approver() : false;
 $sb_is_pmmd = function_exists("ordesk_is_pmmd_team") ? ordesk_is_pmmd_team() : (($sb_role === "STAFF" || $sb_role === "MANAGER") && in_array($sb_department, ["PMMD", "PMDD"], true));
 $sb_can_view_shared_charges_dashboard = !$sb_is_admin && !$sb_is_audit && ($sb_is_adl || $sb_is_hr || $sb_is_mis || $sb_is_billing)
     && (!function_exists("ordesk_can_access_module") || ordesk_can_access_module("CHARGES_DASHBOARD"));
@@ -448,22 +449,48 @@ if (isset($conn)) {
     }
 
     if (sb_table_exists($conn, "billing_card_tickets")) {
-        if ($sb_is_adl) {
-            // PATCH V2 403: only new Branch Card Approval requests require ADL action.
-            $sb_card_pending_count = sb_count_prepared(
-                $conn,
-                "SELECT COUNT(*) AS total FROM billing_card_tickets WHERE status='PENDING_ADL_APPROVAL'"
-            );
+        $sb_has_card_payments = sb_table_exists($conn, "billing_card_ticket_payments");
+        $sb_has_card_approvers = sb_table_exists($conn, "billing_card_approval_approvers");
+        $sb_uid_card = intval($_SESSION['user_id'] ?? 0);
+
+        if (($sb_is_adl || $sb_is_card_special_approver) && $sb_has_card_payments) {
+            /*
+             * PATCH V2 408: Card Approval badge is an attention queue, not only a personal assignment count.
+             * - Every ADL user who can monitor Card Approval sees pending ADL-routed tickets.
+             * - Cash approvers see their mapped CASH queue (with the legacy Angel/Alice fallback until configured).
+             * This keeps the sidebar badge aligned with the list the user can actually see.
+             */
+            if ($sb_is_adl) {
+                $sb_card_pending_count = sb_count_prepared(
+                    $conn,
+                    "SELECT COUNT(DISTINCT p.ticket_id) AS total FROM billing_card_ticket_payments p JOIN billing_card_tickets t ON t.id=p.ticket_id WHERE p.approval_group='ADL_APPROVER' AND p.approval_status='PENDING' AND t.status NOT IN ('DECLINED','CANCELLED')"
+                );
+            } elseif ($sb_has_card_approvers && $sb_uid_card > 0) {
+                $sb_card_pending_count = sb_count_prepared(
+                    $conn,
+                    "SELECT COUNT(DISTINCT p.ticket_id) AS total FROM billing_card_ticket_payments p JOIN billing_card_approval_approvers a ON a.approval_group=p.approval_group AND a.user_id=? AND a.active=1 JOIN billing_card_tickets t ON t.id=p.ticket_id WHERE p.approval_status='PENDING' AND t.status NOT IN ('DECLINED','CANCELLED')",
+                    "i",
+                    $sb_uid_card
+                );
+            }
+
+            $sb_cash_group_configured = $sb_has_card_approvers ? sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM billing_card_approval_approvers WHERE approval_group='CASH_APPROVER' AND active=1") > 0 : false;
+            if ($sb_card_pending_count <= 0 && $sb_is_card_special_approver && !$sb_is_adl && !$sb_cash_group_configured) {
+                $sb_name_upper = strtoupper(trim((string)($_SESSION['full_name'] ?? '')));
+                if (strpos($sb_name_upper, 'ANGEL') !== false || strpos($sb_name_upper, 'ALICE') !== false) {
+                    $sb_card_pending_count = sb_count_prepared($conn, "SELECT COUNT(DISTINCT p.ticket_id) AS total FROM billing_card_ticket_payments p JOIN billing_card_tickets t ON t.id=p.ticket_id WHERE p.approval_group='CASH_APPROVER' AND p.approval_status='PENDING' AND t.status NOT IN ('DECLINED','CANCELLED')");
+                }
+            }
         } elseif ($sb_is_billing || $sb_is_admin) {
-            // PATCH V2 407: Billing receives an actionable notification immediately; this count is mirrored by the live Card Approvals badge. Include legacy pending records for continuity.
+            // Billing monitors all unresolved new requests plus unfinished legacy records.
             $sb_card_pending_count = sb_count_prepared(
                 $conn,
-                "SELECT COUNT(*) AS total FROM billing_card_tickets WHERE status IN ('PENDING_ADL_APPROVAL','PENDING','FIRST_APPROVED')"
+                "SELECT COUNT(*) AS total FROM billing_card_tickets WHERE status IN ('PENDING_APPROVAL','PARTIALLY_APPROVED','PENDING_ADL_APPROVAL','PENDING','FIRST_APPROVED')"
             );
         } elseif ($sb_is_branch && $sb_branch !== "") {
             $sb_card_pending_count = sb_count_prepared(
                 $conn,
-                "SELECT COUNT(*) AS total FROM billing_card_tickets WHERE request_branch = ? AND status IN ('PENDING_ADL_APPROVAL','PENDING','FIRST_APPROVED')",
+                "SELECT COUNT(*) AS total FROM billing_card_tickets WHERE request_branch = ? AND status IN ('PENDING_APPROVAL','PARTIALLY_APPROVED','PENDING_ADL_APPROVAL','PENDING','FIRST_APPROVED')",
                 "s",
                 $sb_branch
             );
@@ -934,7 +961,8 @@ if ($sb_has_custom_access) {
     if (ordesk_can_manage_module("JOBS_TICKETING") || ordesk_can_manage_module("GOLDSMITH_ACCOMPLISHMENTS")) $sb_notifications_pending_count += intval($sb_jobs_actionable_count);
     if (ordesk_can_manage_module("DISPLAY_ASSETS")) $sb_notifications_pending_count += intval($sb_display_pending_count);
     if (ordesk_can_manage_module("BILLING")) $sb_notifications_pending_count += intval($sb_billing_pending_count) + intval($sb_bsr_pending_count);
-    if (ordesk_can_manage_module("CARD_TICKETING")) $sb_notifications_pending_count += intval($sb_card_pending_count);
+    // Card Approval notifications are also relevant to monitoring-only ADL/Billing users.
+    if (ordesk_can_access_module("CARD_TICKETING")) $sb_notifications_pending_count += intval($sb_card_pending_count);
     if (ordesk_can_manage_module("HR_REQUESTS")) $sb_notifications_pending_count += intval($sb_hr_pending_count);
     if (ordesk_can_manage_module("AUDIT") || ordesk_can_manage_module("CHARGES_MONITORING")) $sb_notifications_pending_count += intval($sb_audit_pending_count);
     if (ordesk_can_manage_module("CREATIVES")) $sb_notifications_pending_count += intval($sb_creatives_pending_count);
@@ -2030,11 +2058,15 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             <span class="nav-left"><?php echo sb_icon("dashboard"); ?><span class="nav-text">Home</span></span>
         </a>
 
+        <a href="notifications.php" class="<?php echo sb_active("notifications.php"); ?>">
+            <span class="nav-left"><?php echo sb_icon("notifications"); ?><span class="nav-text">Notifications</span></span><?php echo $sb_notifications_badge; ?>
+        </a>
+
         <a href="jobs_ticketing.php?mode=billing" class="<?php echo sb_is_page("jobs_ticketing.php") ? "active" : ""; ?>">
             <span class="nav-left"><?php echo sb_icon("jobs"); ?><span class="nav-text">Jobs Billing</span></span><?php echo $sb_jobs_badge; ?>
         </a>
 
-        <a href="card_ticketing.php?mode=all" class="<?php echo sb_is_page("card_ticketing.php") ? "active" : ""; ?>">
+        <a href="card_ticketing.php?mode=all" class="<?php echo (sb_is_page("card_ticketing.php") || sb_is_page("card_ticket_view.php")) ? "active" : ""; ?>">
             <span class="nav-left"><?php echo sb_icon("card"); ?><span class="nav-text">Card Approvals</span></span><?php echo $sb_card_badge; ?>
         </a>
 
@@ -2173,7 +2205,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         </details>
 
         <?php if (!function_exists("ordesk_can_access_module") || ordesk_can_access_module("CARD_TICKETING")): ?>
-        <details class="side-dropdown" <?php echo sb_is_page("card_ticketing.php") ? "open" : ""; ?>>
+        <details class="side-dropdown" <?php echo (sb_is_page("card_ticketing.php") || sb_is_page("card_ticket_view.php")) ? "open" : ""; ?>>
             <summary>
                 <span class="nav-left"><?php echo sb_icon("card"); ?><span class="nav-text">Card Approval</span></span>
                 <?php echo $sb_card_badge; ?><span class="chev">&#8964;</span>
@@ -2459,7 +2491,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
 
         <?php if ($sb_is_adl): ?>
             <?php if (!function_exists("ordesk_can_access_module") || ordesk_can_access_module("CARD_TICKETING")): ?>
-            <a href="card_ticketing.php?mode=pending" class="<?php echo sb_is_page("card_ticketing.php") ? "active" : ""; ?>">
+            <a href="card_ticketing.php?mode=pending" class="<?php echo (sb_is_page("card_ticketing.php") || sb_is_page("card_ticket_view.php")) ? "active" : ""; ?>">
                 <span class="nav-left"><?php echo sb_icon("card"); ?><span class="nav-text">Card Approvals</span></span><?php echo $sb_card_badge; ?>
             </a>
             <?php endif; ?>
@@ -2564,6 +2596,12 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
 
         <a href="activity_logs.php" class="<?php echo sb_active("activity_logs.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("history"); ?><span class="nav-text">History</span></span>
+        </a>
+    <?php endif; ?>
+
+    <?php if ($sb_is_card_special_approver && !$sb_is_billing && !$sb_is_adl && !$sb_is_branch && (!function_exists("ordesk_can_access_module") || ordesk_can_access_module("CARD_TICKETING"))): ?>
+        <a href="card_ticketing.php?mode=pending" class="<?php echo (sb_is_page("card_ticketing.php") || sb_is_page("card_ticket_view.php")) ? "active" : ""; ?>">
+            <span class="nav-left"><?php echo sb_icon("card"); ?><span class="nav-text">Card Approvals</span></span><?php echo $sb_card_badge; ?>
         </a>
     <?php endif; ?>
 
