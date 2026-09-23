@@ -114,7 +114,7 @@ PHP entry page
 | Display Assets | `display_assets.php` | module-local schema/logging |
 | Billing Requests / BSR | `billing_ticketing.php`, `bsr_ticketing.php` | module-local helpers/history |
 | Booklet | `booklet_ticketing.php` | module-local tables/history |
-| Card Ticketing | `card_ticketing.php` | module-local tables/history |
+| Card Approval | `card_ticketing.php` | `billing_card_tickets`, `billing_card_ticket_comments`, `billing_card_ticket_logs`, `helpers/live_notifications.php` |
 | HR Requests | `hr_ticketing.php` | module-local history |
 | HR Inventory | `hr_inventory_request.php` | department inventory tables |
 | Creatives / Marketing | `creatives.php` | `helpers/creative_materials.php` |
@@ -465,3 +465,42 @@ A future patch is architecturally complete only when:
 - UI uses shared design rules;
 - affected reports remain reconcilable with source data;
 - the five guide documents are updated when the change alters their contracts.
+
+
+## 16. Card Approval Architecture (Patch V2 403, revised V2 404)
+
+New Card Approval requests use a three-party workflow:
+
+`Branch submission -> ADL decision -> Branch/Billing visibility`, while Billing has visibility from the moment of submission and may add shared comments at any stage.
+
+- Branch identity comes from the authenticated session and is never trusted from form input.
+- Submission date/time comes from the PHP/MySQL server in `Asia/Manila`; `created_at` is the source of truth.
+- New Card Approval payment modes are normalized to `BANK TRANSFER`, `CASH`, or `OTHER`; custom text for `OTHER` is stored separately in `mode_of_payment_other`.
+- Every new Card Approval submission requires a validated attachment. The server rejects a create request with no attachment even if client-side validation is bypassed.
+- ADL (`STAFF`/`MANAGER`, department `ADL`) is the only normal role allowed to approve or decline new `ADL_APPROVAL` records.
+- Billing and System Admin may view all records and create Billing comments. Billing cannot change the ADL decision on new records.
+- Legacy records keep `approval_flow='LEGACY_BILLING'` and retain their historical first/final Billing approval controls so existing unfinished records are not stranded.
+- `billing_card_ticket_comments` is append-only discussion history for Billing comments visible to Branch, ADL, and Billing.
+- `billing_card_ticket_logs` remains the audit trail for submission, comments, decisions, and legacy transitions.
+- Live notifications must route new submissions to ADL and Billing, ADL decisions to Branch and Billing, and Billing comments to Branch and ADL. For Billing, the new-submission event is actionable while the record is `PENDING_ADL_APPROVAL`; this feeds both the notification bell and the live `Card Approvals` module badge. Notification read-state and workflow queue-state remain separate: reading the alert does not clear the pending sidebar count.
+
+## Card Approval amount calculation — V2 406
+
+For all new `ADL_APPROVAL` submissions, the Branch enters the **Original Price / Amount** and **Discount Percentage**. The UI calculates the discount and final amount live for usability, but PHP recomputes the values server-side before insert.
+
+- `original_amount` stores the pre-discount price.
+- `discount_percentage` stores the submitted 0-100 percentage.
+- `discount_amount` stores the server-calculated monetary discount rounded to two decimals.
+- Existing `amount` stores the **final amount after discount** to preserve compatibility with current summary/report queries.
+- Never trust a posted final amount from the browser. ADL and Billing must see the server-calculated final amount on monitoring and details views.
+- Pre-V2 406 rows with `original_amount IS NULL` remain historical and are not retroactively recalculated.
+
+## Card Approval page separation — V2 405
+
+The Card Approval module now separates monitoring from focused review:
+
+- `card_ticketing.php` — module bootstrap/actions, Branch submission, role tabs, summary/report/history views, and list-only ADL/Billing monitoring.
+- `card_ticket_view.php` — dedicated focused ticket review page. It reuses the Card Approval access/query/action layer from `card_ticketing.php` in view-only include mode, then renders the ticket details UI.
+- `assets/card_ticketing.css` — shared styling for both Card Approval pages.
+
+This keeps workflow/business logic centralized while allowing the monitoring and details experiences to have independent layouts.

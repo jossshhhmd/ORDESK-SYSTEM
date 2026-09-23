@@ -1,9 +1,11 @@
 <?php
+/* PATCH V2 399: Stock Control sidebar separates OFJI Jobs, Quotations, and BackJobs. */
 /* PATCH V2 389: Shared Charges Dashboard sidebar access for ADL, HR, MIS, and Billing. */
 /* PATCH V2 371: Branch Stock Requests badge includes Barcode Requests needing correction. */
 /* PATCH 362: MIS Support gains audited User Workspace Control and dynamic Support Access banner. */
 /* PATCH 361: System Admin + MIS share the System Support staff navigation and queue badges. */
 /* PATCH 357: Dynamic custom module navigation from System Admin permissions. */
+/* PATCH V2 407: Card Approval pending count is a live Billing sidebar notification badge. */
 /* PATCH 355: Restore System Support navigation/notifications after later Stock Control sidebar overlays. */
 /* PATCH 322: Stock Request / Pouch live badge sync cache version. */
 /* PATCH 321: For Reimbursement navigation and action badges. */
@@ -295,6 +297,7 @@ $sb_sm_process_jobs_count = 0;
 $sb_sm_final_jobs_count = 0;
 $sb_goldsmith_assigned_count = 0;
 $sb_goldsmith_monitor_attention_count = 0;
+$sb_ofji_jobs_attention_count = 0;
 $sb_omoa_sw_asia_support_count = 0;
 $sb_jobs_actionable_count = 0;
 $sb_supply_pending_count = 0;
@@ -445,15 +448,22 @@ if (isset($conn)) {
     }
 
     if (sb_table_exists($conn, "billing_card_tickets")) {
-        if ($sb_is_billing || $sb_is_admin) {
+        if ($sb_is_adl) {
+            // PATCH V2 403: only new Branch Card Approval requests require ADL action.
             $sb_card_pending_count = sb_count_prepared(
                 $conn,
-                "SELECT COUNT(*) AS total FROM billing_card_tickets WHERE status IN ('PENDING', 'FIRST_APPROVED')"
+                "SELECT COUNT(*) AS total FROM billing_card_tickets WHERE status='PENDING_ADL_APPROVAL'"
+            );
+        } elseif ($sb_is_billing || $sb_is_admin) {
+            // PATCH V2 407: Billing receives an actionable notification immediately; this count is mirrored by the live Card Approvals badge. Include legacy pending records for continuity.
+            $sb_card_pending_count = sb_count_prepared(
+                $conn,
+                "SELECT COUNT(*) AS total FROM billing_card_tickets WHERE status IN ('PENDING_ADL_APPROVAL','PENDING','FIRST_APPROVED')"
             );
         } elseif ($sb_is_branch && $sb_branch !== "") {
             $sb_card_pending_count = sb_count_prepared(
                 $conn,
-                "SELECT COUNT(*) AS total FROM billing_card_tickets WHERE request_branch = ? AND status IN ('PENDING', 'FIRST_APPROVED')",
+                "SELECT COUNT(*) AS total FROM billing_card_tickets WHERE request_branch = ? AND status IN ('PENDING_ADL_APPROVAL','PENDING','FIRST_APPROVED')",
                 "s",
                 $sb_branch
             );
@@ -632,6 +642,20 @@ if (isset($conn)) {
                 "SELECT COUNT(*) AS total
                  FROM job_tickets
                  WHERE UPPER(TRIM(COALESCE(process_goldsmith,''))) IN ('OFAR','OMOA','OBIC','OFJI','SWASIA')
+                   AND status IN ('FOR_GOLDSMITH','IN_GOLDSMITH_PROCESS','IN_PROGRESS')
+                   AND UPPER(COALESCE(job_no,'')) NOT LIKE 'QTN-%'
+                   AND (
+                        UPPER(REPLACE(TRIM(COALESCE(jobs_status_goldsmith,'')), ' ', '_')) IN ('UNABLE_TO_COMPLETE')
+                        OR (due_date IS NOT NULL AND due_date < CURDATE())
+                   )"
+            );
+            // PATCH V2 399: dedicated warning count for the OFJI-only Jobs Monitoring sidebar entry.
+            $sb_ofji_jobs_attention_count = sb_count_prepared(
+                $conn,
+                "SELECT COUNT(*) AS total
+                 FROM job_tickets
+                 WHERE COALESCE(ticket_type,'JOB') NOT IN ('BACKJOB','QUOTATION')
+                   AND UPPER(TRIM(COALESCE(process_goldsmith,''))) = 'OFJI'
                    AND status IN ('FOR_GOLDSMITH','IN_GOLDSMITH_PROCESS','IN_PROGRESS')
                    AND UPPER(COALESCE(job_no,'')) NOT LIKE 'QTN-%'
                    AND (
@@ -886,6 +910,7 @@ $sb_sm_process_jobs_badge = sb_badge($sb_sm_process_jobs_count);
 $sb_sm_final_jobs_badge = sb_badge($sb_sm_final_jobs_count);
 $sb_goldsmith_assigned_badge = sb_badge($sb_goldsmith_assigned_count);
 $sb_goldsmith_monitor_attention_badge = sb_warning_badge($sb_goldsmith_monitor_attention_count);
+$sb_ofji_jobs_attention_badge = sb_warning_badge($sb_ofji_jobs_attention_count);
 
 // PATCH 355: Restore System Support badge for every authenticated user.
 $sb_support_pending_count = 0;
@@ -2009,7 +2034,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             <span class="nav-left"><?php echo sb_icon("jobs"); ?><span class="nav-text">Jobs Billing</span></span><?php echo $sb_jobs_badge; ?>
         </a>
 
-        <a href="card_ticketing.php?mode=pending" class="<?php echo sb_is_page("card_ticketing.php") ? "active" : ""; ?>">
+        <a href="card_ticketing.php?mode=all" class="<?php echo sb_is_page("card_ticketing.php") ? "active" : ""; ?>">
             <span class="nav-left"><?php echo sb_icon("card"); ?><span class="nav-text">Card Approvals</span></span><?php echo $sb_card_badge; ?>
         </a>
 
@@ -2147,18 +2172,21 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             </div>
         </details>
 
+        <?php if (!function_exists("ordesk_can_access_module") || ordesk_can_access_module("CARD_TICKETING")): ?>
         <details class="side-dropdown" <?php echo sb_is_page("card_ticketing.php") ? "open" : ""; ?>>
             <summary>
-                <span class="nav-left"><?php echo sb_icon("card"); ?><span class="nav-text">Card Ticketing</span></span>
+                <span class="nav-left"><?php echo sb_icon("card"); ?><span class="nav-text">Card Approval</span></span>
                 <?php echo $sb_card_badge; ?><span class="chev">&#8964;</span>
             </summary>
             <div class="side-submenu">
-                <a href="card_ticketing.php?mode=submit" class="<?php echo (sb_is_page("card_ticketing.php") && ($_GET["mode"] ?? "") === "submit") ? "active" : ""; ?>">Submit Card Ticket</a>
-                <a href="card_ticketing.php?mode=my_cards" class="<?php echo (sb_is_page("card_ticketing.php") && ($_GET["mode"] ?? "") === "my_cards") ? "active" : ""; ?>">My Card Tickets</a>
-                <a href="card_ticketing.php?mode=approved" class="<?php echo (sb_is_page("card_ticketing.php") && ($_GET["mode"] ?? "") === "approved") ? "active" : ""; ?>">Approved Cards</a>
-                <a href="card_ticketing.php?mode=history" class="<?php echo (sb_is_page("card_ticketing.php") && ($_GET["mode"] ?? "") === "history") ? "active" : ""; ?>">Card History</a>
+                <a href="card_ticketing.php?mode=submit" class="<?php echo (sb_is_page("card_ticketing.php") && ($_GET["mode"] ?? "") === "submit") ? "active" : ""; ?>">New Request</a>
+                <a href="card_ticketing.php?mode=my_cards" class="<?php echo (sb_is_page("card_ticketing.php") && ($_GET["mode"] ?? "") === "my_cards") ? "active" : ""; ?>">My Requests</a>
+                <a href="card_ticketing.php?mode=approved" class="<?php echo (sb_is_page("card_ticketing.php") && ($_GET["mode"] ?? "") === "approved") ? "active" : ""; ?>">Approved</a>
+                <a href="card_ticketing.php?mode=declined" class="<?php echo (sb_is_page("card_ticketing.php") && ($_GET["mode"] ?? "") === "declined") ? "active" : ""; ?>">Declined</a>
+                <a href="card_ticketing.php?mode=history" class="<?php echo (sb_is_page("card_ticketing.php") && ($_GET["mode"] ?? "") === "history") ? "active" : ""; ?>">History</a>
             </div>
         </details>
+        <?php endif; ?>
 
         <details class="side-dropdown" <?php echo (sb_is_page("jobs_ticketing.php") || sb_is_page("goldsmith_accomplishments.php")) ? "open" : ""; ?>>
             <summary data-jobs-default-href="jobs_ticketing.php?mode=my_jobs">
@@ -2256,13 +2284,18 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         </a>
 
         <?php
-            /* PATCH V2 390: Stock Control Jobs navigation is grouped into the four approved workspaces. */
+            /* PATCH V2 399: Stock Control keeps the grouped workspace, but ticket types now have
+             * dedicated sidebar destinations. Normal Jobs Monitoring is OFJI / Stock Control only. */
             $sb_stock_jobs_workspace = strtolower(trim((string)($_GET["workspace"] ?? "")));
+            $sb_stock_jobs_monitor_view = strtolower(trim((string)($_GET["view"] ?? "all")));
             if (!in_array($sb_stock_jobs_workspace, ["overview","work_queue","monitoring","create_submit"], true)) {
                 if (sb_is_page("goldsmith_accomplishments.php")) $sb_stock_jobs_workspace = "work_queue";
                 elseif (sb_is_page("jobs_ticketing.php") && strtolower(trim((string)($_GET["mode"] ?? ""))) === "submit") $sb_stock_jobs_workspace = "create_submit";
                 elseif (sb_is_page("jobs_ticketing.php") && trim((string)($_GET["mode"] ?? "")) === "") $sb_stock_jobs_workspace = "overview";
                 elseif (sb_is_page("jobs_ticketing.php")) $sb_stock_jobs_workspace = "monitoring";
+            }
+            if (!in_array($sb_stock_jobs_monitor_view, ["all","quotations","backjobs","completed","cancelled"], true)) {
+                $sb_stock_jobs_monitor_view = "all";
             }
         ?>
         <details class="side-dropdown" <?php echo (sb_is_page("jobs_ticketing.php") || sb_is_page("goldsmith_accomplishments.php")) ? "open" : ""; ?>>
@@ -2273,7 +2306,9 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             <div class="side-submenu">
                 <a href="jobs_ticketing.php?workspace=overview" class="<?php echo $sb_stock_jobs_workspace === "overview" ? "active" : ""; ?>">Overview</a>
                 <a href="jobs_ticketing.php?workspace=work_queue&queue=my" class="<?php echo $sb_stock_jobs_workspace === "work_queue" ? "active" : ""; ?>">Work Queue<?php echo $sb_sm_process_jobs_badge; ?></a>
-                <a href="jobs_ticketing.php?workspace=monitoring&view=all" class="<?php echo $sb_stock_jobs_workspace === "monitoring" ? "active" : ""; ?>">Monitoring<?php echo $sb_goldsmith_monitor_attention_badge; ?></a>
+                <a href="jobs_ticketing.php?workspace=monitoring&view=all" class="<?php echo ($sb_stock_jobs_workspace === "monitoring" && in_array($sb_stock_jobs_monitor_view, ["all","completed","cancelled"], true)) ? "active" : ""; ?>">OFJI Jobs<?php echo $sb_ofji_jobs_attention_badge; ?></a>
+                <a href="jobs_ticketing.php?workspace=monitoring&view=quotations" class="<?php echo ($sb_stock_jobs_workspace === "monitoring" && $sb_stock_jobs_monitor_view === "quotations") ? "active" : ""; ?>">Quotations<?php echo $sb_quotation_badge; ?></a>
+                <a href="jobs_ticketing.php?workspace=monitoring&view=backjobs" class="<?php echo ($sb_stock_jobs_workspace === "monitoring" && $sb_stock_jobs_monitor_view === "backjobs") ? "active" : ""; ?>">BackJobs<?php echo $sb_backjobs_badge; ?></a>
                 <a href="jobs_ticketing.php?workspace=create_submit" class="<?php echo $sb_stock_jobs_workspace === "create_submit" ? "active" : ""; ?>">Create / Submit</a>
             </div>
         </details>
@@ -2423,6 +2458,11 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         </a>
 
         <?php if ($sb_is_adl): ?>
+            <?php if (!function_exists("ordesk_can_access_module") || ordesk_can_access_module("CARD_TICKETING")): ?>
+            <a href="card_ticketing.php?mode=pending" class="<?php echo sb_is_page("card_ticketing.php") ? "active" : ""; ?>">
+                <span class="nav-left"><?php echo sb_icon("card"); ?><span class="nav-text">Card Approvals</span></span><?php echo $sb_card_badge; ?>
+            </a>
+            <?php endif; ?>
             <a href="admin_supplies.php?mode=approvals" class="<?php echo (sb_is_page("admin_supplies.php") && (($_GET["mode"] ?? "approvals") === "approvals")) ? "active" : ""; ?>">
                 <span class="nav-left"><?php echo sb_icon("requests"); ?><span class="nav-text">Pending Approvals</span></span><?php echo $sb_supply_badge; ?>
             </a>

@@ -207,7 +207,7 @@ if (!function_exists("ordesk_module_catalog")) {
             "CHARGES_MONITORING" => ["label" => "Charges Monitoring", "route" => "charges_monitoring.php", "icon" => "audit"],
             "ADJUSTMENT_REPORT" => ["label" => "Adjustment Report", "route" => "adjustment_report.php", "icon" => "reports"],
             "BILLING" => ["label" => "Billing Ticketing", "route" => "billing_ticketing.php", "icon" => "billing"],
-            "CARD_TICKETING" => ["label" => "Card Ticketing", "route" => "card_ticketing.php", "icon" => "card"],
+            "CARD_TICKETING" => ["label" => "Card Approval", "route" => "card_ticketing.php", "icon" => "card"],
             "SECURE_STORAGE" => ["label" => "Secure Storage", "route" => "secure_storage.php", "icon" => "inventory"],
             "REPORTS" => ["label" => "Reports", "route" => "reports.php", "icon" => "reports"],
             "USER_CONTROL" => ["label" => "User Control", "route" => "users.php", "icon" => "users"],
@@ -407,8 +407,12 @@ if (!function_exists("ordesk_legacy_can_access_module")) {
         if ($module === "AUDIT") {
             return ordesk_is_branch_user() || ordesk_is_staff_department(["AUDIT"]);
         }
-        if (in_array($module, ["BILLING", "CARD_TICKETING"], true)) {
+        if ($module === "BILLING") {
             return ordesk_is_branch_user() || ordesk_is_staff_department(["BILLING", "BILLING AND COLLECTION"]);
+        }
+        if ($module === "CARD_TICKETING") {
+            // PATCH V2 403: Branch submits, ADL decides, Billing monitors/comments.
+            return ordesk_is_branch_user() || ordesk_is_staff_department(["ADL", "BILLING", "BILLING AND COLLECTION"]);
         }
         if ($module === "SECURE_STORAGE") {
             return ordesk_is_stock_team()

@@ -1,4 +1,7 @@
 <?php
+/* PATCH V2 402: Stock Control Monitoring sorts OFJI Jobs, Quotations and BackJobs by submitted date (created_at) newest-to-oldest. */
+/* PATCH V2 401: Stock Control Monitoring Dates now show Submitted + Due + Updated; date filters remain based on created_at. */
+/* PATCH V2 399: Stock Control sidebar ticket-type split + OFJI-only normal Jobs Monitoring. */
 /* PATCH V2 398: Billing Jobs dedicated list/detail UX; restore Billing Ticketing module from mistaken V396/V397 target. */
 /* PATCH V2 395: Jobs Monitoring compact Status / Approval UI cleanup and actor-label normalization. */
 /* PATCH V2 393: Stock Control Work Queue unified detail UX + route-aware status/completion guards. */
@@ -3937,6 +3940,18 @@ if ($selectedJob) {
         $selectedJob = null;
     }
 }
+// PATCH V2 399: normal Stock Control Monitoring is the OFJI workspace only.
+// Keep Quotations and BackJobs in their own sidebar destinations and prevent a crafted
+// normal-Job detail URL from opening another Goldsmith workspace through Monitoring.
+if ($selectedJob
+    && $jobs_stock_workspace_user
+    && $jobs_stock_workspace === "monitoring"
+    && in_array($jobs_stock_monitor_view, ["all", "completed", "cancelled"], true)
+    && !$is_backjob_view
+    && !$is_quotation_view
+    && jobsNormalizeGoldsmith($selectedJob["process_goldsmith"] ?? $selectedJob["goldsmith"] ?? "") !== "OFJI") {
+    $selectedJob = null;
+}
 
 $success = getJobsFlash("success");
 $error = getJobsFlash("error");
@@ -4225,13 +4240,15 @@ function jobsSmartApplyFilters($spec, $state, $is_branch) {
         $types .= "s";
         $params[] = $state["month"];
     }
+    // PATCH V2 400: Monitoring date ranges always filter by ticket submission date.
+    // due_date is a workflow deadline and must never change which records match a submitted-date search.
     if (($state["date_from"] ?? "") !== "") {
-        $whereSql .= " AND DATE(COALESCE(due_date, created_at)) >= ?";
+        $whereSql .= " AND DATE(created_at) >= ?";
         $types .= "s";
         $params[] = $state["date_from"];
     }
     if (($state["date_to"] ?? "") !== "") {
-        $whereSql .= " AND DATE(COALESCE(due_date, created_at)) <= ?";
+        $whereSql .= " AND DATE(created_at) <= ?";
         $types .= "s";
         $params[] = $state["date_to"];
     }
@@ -4432,6 +4449,26 @@ $jobsSmartPageInfo = null;
 
 if ($jobsSmartEnabled) {
     $jobsSmartSpec = jobsSmartBaseSpec($mode, $is_branch, $branch, $is_backjob_view, $backjob_status_filter, $is_quotation_view);
+
+    // PATCH V2 402: Stock Control Monitoring is a submission-date monitoring workspace.
+    // Keep OFJI Jobs, Quotations and BackJobs in a stable newest-submitted-first order.
+    // Do not sort these pages by updated_at because later workflow activity would reshuffle
+    // older tickets and make month/date-filter results appear out of chronological order.
+    if ($jobs_stock_workspace_user && $jobs_stock_workspace === "monitoring") {
+        $jobsSmartSpec["order"] = "created_at DESC, id DESC";
+    }
+
+    // PATCH V2 399: the Stock Control "OFJI Jobs" destination must never mix in
+    // OFAR / OMOA / OBIC / SWASIA processing rows. Scope both the list and AJAX
+    // search suggestions at SQL level so pagination/counts stay accurate.
+    if ($jobs_stock_workspace_user
+        && $jobs_stock_workspace === "monitoring"
+        && in_array($jobs_stock_monitor_view, ["all", "completed", "cancelled"], true)
+        && !$is_backjob_view
+        && !$is_quotation_view) {
+        $jobsSmartSpec["where"] .= " AND UPPER(TRIM(COALESCE(process_goldsmith,''))) = 'OFJI'";
+    }
+
     $jobsSmartSpec = jobsSmartApplyFilters($jobsSmartSpec, $jobsSmartState, $is_branch);
 
     if (($_GET["ajax"] ?? "") === "jobs_suggestions") {
@@ -4888,7 +4925,7 @@ function renderBillingActionQueue($rows, $selectedId, $is_backjob_view = false, 
     <?php
 }
 
-function renderJobsTable($rows, $is_branch, $is_backjob_view, $is_quotation_view = false, $is_billing = false) {
+function renderJobsTable($rows, $is_branch, $is_backjob_view, $is_quotation_view = false, $is_billing = false, $show_submitted_date = false) {
     if ($is_branch) {
         ?>
         <div class="table-wrap branch-jobs-wrap">
@@ -5058,12 +5095,16 @@ function renderJobsTable($rows, $is_branch, $is_backjob_view, $is_quotation_view
                             $visibleServices = array_slice($serviceParts, 0, 2);
                             $hiddenServiceCount = max(0, count($serviceParts) - count($visibleServices));
 
+                            $createdRaw = trim((string)($row["created_at"] ?? ""));
                             $dueRaw = trim((string)($row["due_date"] ?? ""));
                             $updatedRaw = trim((string)($row["updated_at"] ?? ""));
+                            $createdTs = $createdRaw !== "" ? strtotime($createdRaw) : false;
                             $dueTs = $dueRaw !== "" ? strtotime($dueRaw) : false;
                             $updatedTs = $updatedRaw !== "" ? strtotime($updatedRaw) : false;
+                            $createdCompact = $createdTs ? date("M d", $createdTs) : "-";
                             $dueCompact = $dueTs ? date("M d", $dueTs) : "-";
                             $updatedCompact = $updatedTs ? date("M d", $updatedTs) : "-";
+                            $createdFull = $createdRaw !== "" ? jobsDate($createdRaw) : "-";
                             $updatedFull = $updatedRaw !== "" ? jobsDate($updatedRaw) : "-";
 
                             $statusLabel = jobsDisplayStatus($row["status"] ?? "");
@@ -5103,8 +5144,13 @@ function renderJobsTable($rows, $is_branch, $is_backjob_view, $is_quotation_view
                                     <?php endif; ?>
                                 </div>
                             </td>
-                            <td class="col-dates-group" data-label="Dates" title="Due: <?php echo h($dueRaw ?: "-"); ?> • Updated: <?php echo h($updatedFull); ?>">
-                                <div class="jobs-compact-date-primary">Due <?php echo h($dueCompact); ?></div>
+                            <td class="col-dates-group" data-label="Dates" title="<?php if ($show_submitted_date): ?>Submitted: <?php echo h($createdFull); ?> • <?php endif; ?>Due: <?php echo h($dueRaw ?: "-"); ?> • Updated: <?php echo h($updatedFull); ?>">
+                                <?php if ($show_submitted_date): ?>
+                                    <div class="jobs-compact-date-primary">Submitted <?php echo h($createdCompact); ?></div>
+                                    <div class="jobs-compact-secondary">Due <?php echo h($dueCompact); ?></div>
+                                <?php else: ?>
+                                    <div class="jobs-compact-date-primary">Due <?php echo h($dueCompact); ?></div>
+                                <?php endif; ?>
                                 <div class="jobs-compact-secondary">Updated <?php echo h($updatedCompact); ?></div>
                             </td>
                             <td class="action-cell col-action-group" data-label="Action">
@@ -6954,20 +7000,29 @@ function jobsStockRenderMonitoringFilters($state, $BRANCHES, $JOB_STATUSES, $isQ
         </div>
         <select name="branch_filter" aria-label="All Branches" data-jobs-auto-filter><option value="">All Branches</option><?php foreach($BRANCHES as $b): ?><option value="<?php echo h($b); ?>" <?php echo $state['branch']===$b?'selected':''; ?>><?php echo h(jobsBranchLabel($b)); ?></option><?php endforeach; ?></select>
         <select name="status_filter" aria-label="All Statuses" data-jobs-auto-filter><option value="">All Statuses</option><?php foreach($statusOptions as $key=>$label): ?><option value="<?php echo h($key); ?>" <?php echo $state['status']===$key?'selected':''; ?>><?php echo h($label); ?></option><?php endforeach; ?></select>
-        <input type="date" name="date_from" value="<?php echo h($state['date_from'] ?? ''); ?>" aria-label="From Date" title="From Date" data-jobs-auto-filter>
-        <input type="date" name="date_to" value="<?php echo h($state['date_to'] ?? ''); ?>" aria-label="To Date" title="To Date" data-jobs-auto-filter>
+        <input type="date" name="date_from" value="<?php echo h($state['date_from'] ?? ''); ?>" aria-label="Submitted From Date" title="Filter by ticket submitted date — From" data-jobs-auto-filter>
+        <input type="date" name="date_to" value="<?php echo h($state['date_to'] ?? ''); ?>" aria-label="Submitted To Date" title="Filter by ticket submitted date — To" data-jobs-auto-filter>
     </form>
     <?php
 }
 
 function jobsStockRenderMonitoring($jobRows, $pageInfo, $state, $BRANCHES, $JOB_STATUSES, $isQuotation, $isBackJob, $mode, $view, $isBilling) {
-    jobsStockRenderPageHeader("Jobs Monitoring", "View and track all job tickets across your workspace.");
-    echo '<nav class="jobs-v390-tabs jobs-v390-monitor-tabs">';
-    foreach (["all"=>"All Jobs","quotations"=>"Quotations","backjobs"=>"BackJobs","completed"=>"Completed","cancelled"=>"Cancelled"] as $key=>$label) echo '<a class="' . ($view===$key?'active':'') . '" href="jobs_ticketing.php?workspace=monitoring&view=' . h($key) . '">' . h($label) . '</a>';
-    echo '</nav><section class="jobs-v390-panel jobs-v390-monitor-panel">';
+    if ($isQuotation) {
+        jobsStockRenderPageHeader("Quotations", "View and track Stock Control quotation requests from all branches.");
+    } elseif ($isBackJob) {
+        jobsStockRenderPageHeader("BackJobs", "View and track BackJob requests in the Stock Control workspace.");
+    } else {
+        jobsStockRenderPageHeader("OFJI Jobs Monitoring", "Only normal Jobs assigned to OFJI / Stock Control are shown here.");
+        echo '<nav class="jobs-v390-tabs jobs-v390-monitor-tabs">';
+        foreach (["all"=>"All OFJI Jobs","completed"=>"Completed","cancelled"=>"Cancelled"] as $key=>$label) {
+            echo '<a class="' . ($view===$key?'active':'') . '" href="jobs_ticketing.php?workspace=monitoring&view=' . h($key) . '">' . h($label) . '</a>';
+        }
+        echo '</nav>';
+    }
+    echo '<section class="jobs-v390-panel jobs-v390-monitor-panel">';
     jobsStockRenderMonitoringFilters($state,$BRANCHES,$JOB_STATUSES,$isQuotation,$mode,$isBackJob,$view);
     renderJobsSmartMeta($pageInfo);
-    renderJobsTable($jobRows,false,$isBackJob,$isQuotation,$isBilling);
+    renderJobsTable($jobRows,false,$isBackJob,$isQuotation,$isBilling,true);
     renderJobsSmartPagination($pageInfo);
     echo '</section>';
 }
@@ -8271,7 +8326,7 @@ body.qtn-cancel-open{overflow:hidden}
 .jobs-v390-tabs{display:flex;align-items:center;gap:7px;margin:0 0 14px;flex-wrap:wrap}.jobs-v390-tabs a{padding:7px 12px;border-radius:999px;background:#f3f6fb;border:1px solid #e1e8f3;color:#214c94;font-size:10px;font-weight:800;text-decoration:none}.jobs-v390-tabs a.active{background:#075bcf;color:#fff;border-color:#075bcf;box-shadow:0 4px 12px rgba(7,91,207,.18)}
 .jobs-v390-queue-panel,.jobs-v390-monitor-panel{padding:12px}
 .jobs-v390-table-wrap{overflow:hidden;border:1px solid #e3ebf6;border-radius:10px}.jobs-v390-table{width:100%;min-width:0!important;table-layout:fixed;border-collapse:collapse}.jobs-v390-table th{padding:8px 9px;background:#edf4ff;color:#19468d;font-size:9px;font-weight:900;white-space:nowrap}.jobs-v390-table td{padding:8px 9px;border-bottom:1px solid #edf2f7;font-size:10px;color:#334155;vertical-align:middle;overflow:hidden}.jobs-v390-table tr:last-child td{border-bottom:0}.jobs-v390-table th:nth-child(1){width:17%}.jobs-v390-table th:nth-child(2){width:17%}.jobs-v390-table th:nth-child(3){width:12%}.jobs-v390-table th:nth-child(4){width:20%}.jobs-v390-table th:nth-child(5){width:11%}.jobs-v390-table th:nth-child(6){width:12%}.jobs-v390-table th:nth-child(7){width:8%}.jobs-v390-table td>small{display:block;margin-top:2px;color:#7a879d;font-size:8.8px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.jobs-v390-primary{display:block;color:#173f86;font-size:10px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.jobs-v390-services{display:flex;gap:4px;align-items:center;min-width:0;overflow:hidden}.jobs-v390-service{display:inline-block;max-width:110px;padding:4px 7px;border:1px solid #dbe8fa;border-radius:999px;background:#f4f8ff;color:#245aa7;font-size:8.6px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.jobs-v390-service.muted{color:#7b8798}.jobs-v390-service-more{flex:0 0 auto;display:grid;place-items:center;min-width:22px;height:22px;border-radius:999px;background:#eef4ff;color:#2a61b4;font-size:8.5px;font-weight:900}.jobs-v390-view{display:inline-flex;align-items:center;justify-content:center;padding:6px 9px;border-radius:8px;background:#edf4ff;color:#2156a4;text-decoration:none;font-size:9px;font-weight:800}
-.jobs-v390-filter{grid-template-columns:minmax(260px,1.7fr) minmax(135px,.7fr) minmax(135px,.7fr) minmax(135px,.7fr) minmax(135px,.7fr)!important;padding:0!important;border:0!important;background:transparent!important;margin:0 0 10px!important;box-shadow:none!important}.jobs-v390-filter input,.jobs-v390-filter select{height:38px!important;padding:8px 10px!important;border-radius:9px!important;font-size:10px!important;font-weight:650!important}.jobs-v390-filter .jobs-smart-search input{padding-left:34px!important}.jobs-v390-monitor-tabs{margin-bottom:10px}.jobs-v390-monitor-panel .jobs-list-meta{margin:8px 0}.jobs-v390-monitor-panel .jobs-list-wrap{overflow:hidden!important}.jobs-v390-monitor-panel .jobs-adaptive-compact-table{min-width:0!important;width:100%!important;table-layout:fixed!important}.jobs-v390-monitor-panel .jobs-adaptive-compact-table th,.jobs-v390-monitor-panel .jobs-adaptive-compact-table td{font-size:9.4px!important;padding:8px 8px!important}.jobs-v390-monitor-panel .jobs-adaptive-compact-table tbody tr{height:48px!important}.jobs-v390-monitor-panel .jobs-compact-primary{font-size:9.7px!important}.jobs-v390-monitor-panel .jobs-compact-secondary{font-size:8.5px!important}.jobs-v390-monitor-panel .jobs-adaptive-compact-table .service-tag{font-size:8.4px!important;padding:4px 6px!important;max-width:100px!important}.jobs-v390-monitor-panel .jobs-adaptive-compact-table .pill{font-size:8.3px!important;padding:4px 6px!important}.jobs-v390-monitor-panel .jobs-adaptive-compact-table .action-cell .btn{font-size:9px!important;padding:6px 8px!important;border-radius:8px!important}.jobs-v390-monitor-panel .jobs-pagination{margin:12px 0 0}
+.jobs-v390-filter{grid-template-columns:minmax(260px,1.7fr) minmax(135px,.7fr) minmax(135px,.7fr) minmax(135px,.7fr) minmax(135px,.7fr)!important;padding:0!important;border:0!important;background:transparent!important;margin:0 0 10px!important;box-shadow:none!important}.jobs-v390-filter input,.jobs-v390-filter select{height:38px!important;padding:8px 10px!important;border-radius:9px!important;font-size:10px!important;font-weight:650!important}.jobs-v390-filter .jobs-smart-search input{padding-left:34px!important}.jobs-v390-monitor-tabs{margin-bottom:10px}.jobs-v390-monitor-panel .jobs-list-meta{margin:8px 0}.jobs-v390-monitor-panel .jobs-list-wrap{overflow:hidden!important}.jobs-v390-monitor-panel .jobs-adaptive-compact-table{min-width:0!important;width:100%!important;table-layout:fixed!important}.jobs-v390-monitor-panel .jobs-adaptive-compact-table th,.jobs-v390-monitor-panel .jobs-adaptive-compact-table td{font-size:9.4px!important;padding:8px 8px!important}.jobs-v390-monitor-panel .jobs-adaptive-compact-table tbody tr{height:58px!important}.jobs-v390-monitor-panel .jobs-compact-primary{font-size:9.7px!important}.jobs-v390-monitor-panel .jobs-compact-secondary{font-size:8.5px!important}.jobs-v390-monitor-panel .jobs-adaptive-compact-table .service-tag{font-size:8.4px!important;padding:4px 6px!important;max-width:100px!important}.jobs-v390-monitor-panel .jobs-adaptive-compact-table .pill{font-size:8.3px!important;padding:4px 6px!important}.jobs-v390-monitor-panel .jobs-adaptive-compact-table .action-cell .btn{font-size:9px!important;padding:6px 8px!important;border-radius:8px!important}.jobs-v390-monitor-panel .jobs-pagination{margin:12px 0 0}
 .jobs-v390-create-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.jobs-v390-create-card{min-height:250px;padding:28px 20px 22px;border:1px solid #dce7f7;border-radius:12px;background:#fff;box-shadow:0 4px 14px rgba(30,64,175,.035);display:flex;flex-direction:column;align-items:center;text-align:center;text-decoration:none;color:inherit}.jobs-v390-create-card:hover{border-color:#b8cdf0;box-shadow:0 8px 22px rgba(30,64,175,.08)}.jobs-v390-create-icon{width:50px;height:50px;border-radius:50%;display:grid;place-items:center;background:#edf4ff;color:#075bcf}.jobs-v390-create-icon svg{width:24px;height:24px}.jobs-v390-create-card h2{margin:18px 0 6px;color:#173f86;font-size:16px}.jobs-v390-create-card p{max-width:230px;margin:0;color:#718096;font-size:11px;line-height:1.45;font-weight:600}.jobs-v390-create-arrow{margin-top:auto;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:#075bcf;color:#fff;font-size:17px;font-weight:900}.jobs-v390-info{display:flex;align-items:center;gap:9px;margin-top:14px;padding:12px 14px;border:1px solid #d7e6fb;border-radius:10px;background:#edf5ff;color:#345477}.jobs-v390-info>span{width:22px;height:22px;border:1px solid #bcd3f4;border-radius:50%;display:grid;place-items:center;color:#075bcf;font-size:11px;font-weight:900}.jobs-v390-info p{margin:0;font-size:10px;font-weight:650}.jobs-v390-form-back{margin:-5px 0 12px}.jobs-v390-form-back a{font-size:11px;color:#2563c7;font-weight:800;text-decoration:none}.jobs-v390-stock .jobs-form-panel{border-radius:12px;box-shadow:0 4px 14px rgba(30,64,175,.04)}.jobs-v390-empty{padding:24px;text-align:center;color:#7b879d;font-size:11px;font-weight:650}
 @media(max-width:1150px){.jobs-v390-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.jobs-v390-overview-grid{grid-template-columns:1fr}.jobs-v390-filter{grid-template-columns:1fr 1fr!important}.jobs-v390-create-grid{grid-template-columns:1fr 1fr}.jobs-v390-table-wrap{overflow-x:auto}.jobs-v390-table{min-width:900px!important}}
 @media(max-width:760px){.jobs-v390-stock .main{margin-left:0;padding:18px 14px 26px}.jobs-v390-page-head h1{font-size:22px}.jobs-v390-kpis,.jobs-v390-create-grid{grid-template-columns:1fr}.jobs-v390-filter{grid-template-columns:1fr!important}.jobs-v390-overview-grid{grid-template-columns:1fr}.jobs-v390-attention-row{grid-template-columns:minmax(0,1fr) auto}.jobs-v390-due{grid-column:1/3;text-align:left;padding-left:0}.jobs-v390-table-wrap{overflow:visible;border:0}.jobs-v390-table,.jobs-v390-table tbody,.jobs-v390-table tr,.jobs-v390-table td{display:block;width:100%!important}.jobs-v390-table thead{display:none}.jobs-v390-table tr{margin-bottom:10px;padding:10px 12px;background:#fff;border:1px solid #dfe8f5;border-radius:10px}.jobs-v390-table td{display:grid;grid-template-columns:105px minmax(0,1fr);gap:8px;padding:5px 0;border:0;overflow:visible}.jobs-v390-table td::before{content:attr(data-label);font-size:8px;font-weight:900;color:#6b7890;text-transform:uppercase}.jobs-v390-create-card{min-height:210px}.jobs-v390-monitor-panel .jobs-adaptive-compact-table{display:block!important}.jobs-v390-monitor-panel .jobs-list-wrap{overflow:visible!important}}

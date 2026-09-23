@@ -101,6 +101,8 @@ The codebase is still the evidence for current implementation. If an intentional
 
 ### 6.2 Queries
 
+- In Jobs Monitoring, all date-range filters (`date_from` / `date_to`) must filter the ticket **submission date** using `DATE(job_tickets.created_at)`. Never substitute `due_date`, `updated_at`, or another workflow timestamp for this filter unless a separately labeled filter is intentionally introduced.
+- In Stock Control Jobs Monitoring, the **Dates** column must expose all three distinct timestamps when available: **Submitted** = `created_at`, **Due** = `due_date`, and **Updated** = `updated_at`. Do not relabel one timestamp as another.
 - Prefer prepared statements for user-controlled values.
 - If dynamic SQL is unavoidable, whitelist column/table/order values and escape values.
 - Never concatenate raw POST/GET values into SQL.
@@ -385,3 +387,35 @@ For every patch, record/check:
 ## 22. Definition of Done
 
 A future ORDESK update is **not done** until code, database behavior, permissions, notifications, reports, audit trail, UI, and these guide documents all agree.
+
+### Stock Control Monitoring sort rule (Patch V2 402)
+- `OFJI Jobs`, `Quotations`, and `BackJobs` under Stock Control Monitoring MUST sort by ticket submission timestamp (`created_at`) newest-to-oldest.
+- Use `id DESC` as the deterministic tie-breaker when submission timestamps are equal.
+- Do not use `updated_at` as the primary sort for these monitoring lists; workflow updates must not reshuffle historical submission chronology.
+- The monitoring date range filter and the monitoring sort order therefore share the same source-of-truth field: `created_at`.
+
+
+## 23. Card Approval Rules (Patch V2 403)
+
+- New Card Approval requests MUST use `approval_flow='ADL_APPROVAL'` and initial status `PENDING_ADL_APPROVAL`.
+- Branch MUST come from the authenticated Branch session; never accept a posted Branch value for a Branch-originated request.
+- Submission time MUST be server-generated in `Asia/Manila`; `created_at` is the audit source of truth.
+- Required new-request fields: SI Number, Item Code, Original Price / Amount (> 0), Discount Percentage (0-100), Mode of Payment, and Attachment. The browser may preview the calculation, but the backend MUST recompute `discount_amount = round(original_amount * discount_percentage / 100, 2)` and `amount = round(original_amount - discount_amount, 2)` before saving. Never trust a client-posted final amount.
+- ADL is the only normal business role that can set a new request to `APPROVED` or `DECLINED`.
+- Declining requires a non-empty ADL reason.
+- Billing MUST NOT approve/decline a new ADL-flow request; Billing may view from submission onward and append comments.
+- Billing comments are append-only records with author identity and timestamp and MUST be visible to Branch, ADL, and Billing.
+- Legacy `LEGACY_BILLING` Card Ticket rows retain old Billing approval controls only for continuity; do not apply those controls to `ADL_APPROVAL` rows.
+- Mode of Payment for new Card Approval requests MUST be one of `BANK TRANSFER`, `CASH`, or `OTHER`. If `OTHER` is selected, a non-empty custom payment description is required and must be stored separately from the normalized mode.
+- Attachment is mandatory for every new Card Approval request. Enforce this both client-side and server-side; never rely on the HTML `required` attribute alone.
+- Do not hard-block duplicate SI numbers globally because a valid SI may require more than one item/request.
+- Notifications: submission -> ADL + Billing; ADL decision -> Branch + Billing; Billing comment -> Branch + ADL. A new Branch submission is an **actionable Billing Card Approval notification** while it is `PENDING_ADL_APPROVAL`, so the Billing bell and `Card Approvals` sidebar badge must update live and reconcile with the pending queue.
+- New Card Approval list ordering is based on submission/decision timestamps, not arbitrary `updated_at` reshuffling.
+
+## Card Approval UI routing rule — V2 405
+
+- ADL/Billing Card Approval monitoring pages are list-only. Never reintroduce an always-visible right-side ticket details pane.
+- Full ticket review must route through `card_ticket_view.php?id=<ticket_id>&from=<mode>`.
+- Preserve role authorization when a ticket is opened directly; ADL remains limited to ADL-flow requests and Branch remains limited to its own branch records.
+- ADL decisions, Billing comments, legacy Billing completion controls, CSRF checks, audit logging, and server-side permissions must remain backend-enforced regardless of the UI route.
+- After an action in the dedicated details page, redirect back to that ticket details page when possible, not to a split monitoring layout.

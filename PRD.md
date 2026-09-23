@@ -69,6 +69,8 @@ Responsibilities include:
 
 Multiple Stock Management accounts must operate on the shared operational pool unless a feature explicitly scopes by user.
 
+Stock Control Jobs navigation is intentionally split into dedicated destinations: **OFJI Jobs**, **Quotations**, and **BackJobs**. The **OFJI Jobs** monitoring destination shows only normal `JOB` records assigned to the `OFJI` processing workspace across branches. Quotations and BackJobs remain separate Stock Control views, while Work Queue may still combine request types when an operational inbox is required.
+
 ### 3.4 Billing and Collection
 
 Responsibilities include Billing ticketing, BSR, Booklet, Card Ticketing, Jobs payment/billing verification, and Billing reports. Team visibility is shared across the department unless explicitly restricted.
@@ -229,6 +231,8 @@ A Job contains branch/customer/reference/item/service/Goldsmith/due date/price/p
 #### Quotation requirements
 
 - quotation number uses its own `QTN-...` identity;
+- Jobs Monitoring date-range filters represent the **ticket submission date** (`job_tickets.created_at`), including Quotations and BackJobs; `due_date` is a deadline/display field and must not be used to decide whether a record matches the monitoring date range;
+- Stock Control monitoring must visibly distinguish **Submitted** (`created_at`), **Due** (`due_date`), and **Updated** (`updated_at`) in the Dates column so users can see when the ticket was originally created as well as its deadline and last change;
 - status is independent from Job status;
 - Stock Management approval/decline must be traceable;
 - client decision states may be tracked;
@@ -282,9 +286,25 @@ Used submissions must preserve invoice type and series range. Current UI require
 
 Booklet requests must preserve requested quantity, released quantity, issued series ranges, receive confirmation, issue reporting, and history.
 
-### 4.12 Card Ticketing
+### 4.12 Card Approval
 
-The system shall support branch card ticket submission, Billing approval stages, approved cards, cancellation/rejection, attachments, and history.
+The system shall support the following workflow for all **new** Card Approval requests:
+
+1. A Branch submits a request with `SI Number`, `Item Code`, `Original Price / Amount`, `Discount Percentage`, `Mode of Payment`, and a required supporting attachment. The system calculates `Discount Amount` and `Final Amount After Discount` automatically.
+2. Branch is auto-derived from the logged-in Branch account and cannot be manually changed.
+3. Submission date/time is automatically recorded by the server in Philippine time and cannot be manually changed.
+4. Immediately after submission, the request becomes visible to both **ADL** and **Billing** with status `PENDING_ADL_APPROVAL`.
+5. **ADL** is the official decision maker and may `APPROVE` or `DECLINE`; a decline reason is required.
+6. **Billing** does not approve new requests. Billing can monitor ADL status and post timestamped comments.
+7. Billing comments must be visible to Branch, ADL, and Billing, including author and timestamp.
+8. Branch and Billing must see the final ADL decision and ADL remarks.
+9. Submission, Billing comments, ADL decisions, and relevant legacy movements must be audit logged.
+10. Immediately after Branch submission, every authorized Billing user must receive a live Card Approval review notification. While the request remains `PENDING_ADL_APPROVAL`, it contributes to the Billing `Card Approvals` sidebar badge; opening/reading the notification does not remove the queue badge until the request leaves the pending state.
+10. Existing Card Ticket records created under the previous Billing first/final approval flow must remain readable and completable as legacy records; they must not be silently converted to the new workflow.
+
+For V2 406+ new requests, ADL and Billing must see Original Amount, Discount Percentage, Discount Amount, and the server-calculated Final Amount. The Final Amount is the amount used by Card Approval monthly totals and reports. Earlier records are not retroactively recalculated.
+
+New Card Approval records sort by submission timestamp. ADL pending work should show oldest pending first so waiting requests are handled fairly; Branch/Billing monitoring lists may show newest submitted first. For new requests, Mode of Payment is restricted to `BANK TRANSFER`, `CASH`, or `OTHER`. Selecting `OTHER` requires a custom payment description. The attachment is mandatory for every request and may contain the supporting payment/bank proof.
 
 ### 4.13 HR Requests and HR Inventory
 
@@ -500,3 +520,19 @@ Unless separately approved, future patches should not automatically:
 - redesign unrelated modules during a focused bug fix.
 
 These can be future projects, but require an explicit architecture/product migration plan.
+
+### Stock Control Monitoring chronology (Patch V2 402)
+Stock Control users must see OFJI Jobs, Quotations, and BackJobs in submission chronology, with the latest submitted ticket first. Filtering by a submitted-date range must preserve the same chronology. Later edits or workflow updates must not move an older submitted ticket ahead of a newer one.
+
+## Card Approval focused review flow — V2 405
+
+For ADL and Billing, Card Approval monitoring is now list-first and details-second:
+
+1. The role opens the monitoring page and sees one full-width list of requests.
+2. Search/tabs narrow the monitoring list without rendering a second details pane.
+3. Selecting a request opens the dedicated Card Approval details page.
+4. ADL records Approve/Decline only from the dedicated details page.
+5. Billing reads the ADL decision and posts shared Billing comments only from the dedicated details page.
+6. **Back to Monitoring** returns the user to the originating status tab.
+
+This change is UI/navigation only and does not alter the locked Branch → ADL decision → Billing visibility/comment workflow.

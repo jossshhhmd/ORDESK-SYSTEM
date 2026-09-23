@@ -396,13 +396,28 @@ Append-only Billing/BSR history.
 
 ### `billing_card_tickets`
 
-Card Ticketing header.
+Card Approval header. Existing legacy columns remain in place. Patch V2 403 adds the Branch -> ADL workflow fields; Patch V2 404 adds normalized `OTHER` payment detail storage and makes attachment mandatory at the application layer for new requests:
+
+- `si_number` - submitted Sales Invoice number.
+- `original_amount` - pre-discount price for V2 406+ new Card Approval requests; nullable for legacy/pre-calculation records.
+- `discount_percentage` - numeric percentage from 0 to 100.
+- `discount_amount` - server-calculated monetary discount rounded to two decimals.
+- `amount` - for V2 406+ ADL-flow requests, the server-calculated final amount after discount; legacy/pre-V2 406 rows retain their historical meaning/value.
+- `mode_of_payment` - normalized payment method for new requests: `BANK TRANSFER`, `CASH`, or `OTHER`.
+- `mode_of_payment_other` - custom payment description used only when normalized mode is `OTHER`.
+- `approval_flow` - `ADL_APPROVAL` for new requests; existing rows default to `LEGACY_BILLING`.
+- `adl_status` - `PENDING`, `APPROVED`, or `DECLINED` decision state.
+- `adl_decision_by`, `adl_decision_by_email`, `adl_decision_at`, `adl_remarks` - ADL audit metadata.
+
+New workflow statuses: `PENDING_ADL_APPROVAL`, `APPROVED`, `DECLINED`. Legacy statuses remain supported: `PENDING`, `FIRST_APPROVED`, `APPROVED`, `REJECTED`, `CANCELLED`. `created_at` is the Card Approval submission timestamp. For new `ADL_APPROVAL` rows, `attachment_path` and `attachment_name` are required by application validation even though legacy-compatible database columns remain nullable.
+
+### `billing_card_ticket_comments`
+
+Append-only Billing comment thread shared with Branch and ADL. Important fields: `ticket_id`, `ticket_no`, `comment`, creator identity/role/department, and `created_at`. Do not overwrite earlier comments.
 
 ### `billing_card_ticket_logs`
 
-Card Ticketing history.
-
-Observed Card statuses include `PENDING`, `FIRST_APPROVED`, `APPROVED`, `REJECTED`, `CANCELLED`.
+Card Approval audit history for submission, Billing comments, ADL decisions, and legacy Billing movements.
 
 ### `booklet_invoice_types`
 
@@ -776,6 +791,7 @@ barcode_request_logs
 barcode_requests
 billing_card_ticket_logs
 billing_card_tickets
+billing_card_ticket_comments
 billing_history_logs
 billing_ticket_attachments
 billing_ticket_items
@@ -860,3 +876,7 @@ users
 ```
 
 **Important:** this registry is for impact analysis. Do not assume every table is equally active. Before changing/removing a table, search the current codebase for all reads/writes and check live data.
+
+## V2 405 schema impact
+
+No database migration is required for the list-only monitoring / dedicated details UI refactor. Existing `billing_card_tickets`, `billing_card_ticket_comments`, and `billing_card_ticket_logs` records and relationships are unchanged.

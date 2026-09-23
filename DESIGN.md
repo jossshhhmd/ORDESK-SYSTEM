@@ -58,6 +58,8 @@ The persistent sidebar is the main navigation model. System Admin control CSS cu
 
 New pages must support the existing sidebar collapsed state and must never hide content underneath it.
 
+For the Stock Control Jobs workspace, primary record types belong in the sidebar: **OFJI Jobs**, **Quotations**, and **BackJobs**. Do not duplicate those three record-type switches as competing top-level tabs inside the monitoring page. In-page tabs may be used for status slices of the current record type (for example All OFJI Jobs / Completed / Cancelled).
+
 ### 3.2 Mobile/tablet
 
 At narrow widths:
@@ -149,6 +151,8 @@ Inputs/selects/textareas should follow shared styles:
 
 ### Form rules
 
+- Date-range controls in Jobs Monitoring are **Submitted From / Submitted To** filters. Their meaning is the ticket creation/submission date, not Job due date; accessibility labels/tooltips must make that meaning clear.
+- In Stock Control Jobs Monitoring, the **Dates** cell must show `Submitted`, `Due`, and `Updated` as separately labeled values. Make `Submitted` the primary date because it matches the monitoring date-range filter; keep `Due` and `Updated` as secondary context.
 - Mark required fields consistently.
 - Do not rely on placeholder text as the only label.
 - Validate server-side even if JavaScript validation exists.
@@ -343,3 +347,29 @@ A new/changed screen is complete only when:
 - sidebar badges/navigation still align correctly;
 - attachments are presented through secure routes;
 - no technical/debug information is exposed in the normal UI.
+
+### Monitoring list chronology (Patch V2 402)
+Stock Control monitoring tables use **Latest Submitted First** ordering. The visible `Submitted` value in the Dates column is the chronology represented by row order; `Updated` remains informational and must not control row position.
+
+
+## 18. Card Approval UI Contract (Patch V2 403, revised V2 404)
+
+- Branch form displays **Branch** and **Date Submitted** as read-only information cards, not editable controls.
+- User-entry fields are SI Number, Item Code, Original Price / Amount, Discount Percentage, Mode of Payment, and required Attachment. A live calculation panel must show Original Amount, Discount Amount, and Final Amount After Discount before submission.
+- Mode of Payment shows only `BANK TRANSFER`, `CASH`, and `OTHER`. Selecting `OTHER` reveals a required `Specify Other Mode of Payment` field.
+- Attachment is visually marked required and includes helper text that it is the supporting payment proof; for Bank Transfer it may show the bank used.
+- ADL workspace uses a clear decision panel with distinct `Approve` and destructive `Decline` actions; decline reason is required.
+- Billing workspace uses monitoring/detail layout and a comment composer, not approval buttons for new ADL-flow records.
+- Card details must keep the current status visible above the fold and show Submitted date, ADL decision metadata, and Billing comment thread without requiring hidden tooltips.
+- Legacy records must be visibly labeled as legacy when old Billing approval controls are shown.
+- Billing comments show author/department and timestamp to avoid ambiguous conversation history.
+- For Billing, a newly submitted Card Approval must surface both in the live notification bell and as a numeric badge beside `Card Approvals`. The badge represents the active pending review queue and must remain visible after a notification is merely read; it clears/decrements only when the request leaves the pending ADL state.
+
+## Card Approval monitoring navigation — V2 405
+
+- ADL and Billing Card Approval monitoring screens MUST use a single full-width monitoring frame. Do not use a permanent split list/details workspace for these roles.
+- The monitoring frame contains summary cards/tabs above it, a search control, and a scalable clickable ticket list.
+- Clicking a monitoring ticket opens `card_ticket_view.php` as the dedicated focused details UI.
+- The dedicated details page owns the full request data, attachment, ADL decision controls, Billing comment thread, and activity history, with a clear **Back to Monitoring** action.
+- Full ticket rows/cards should be clickable; users must not have to target a small View button.
+- Status colors remain consistent: pending = blue, approved = green, declined/rejected/cancelled = red.
