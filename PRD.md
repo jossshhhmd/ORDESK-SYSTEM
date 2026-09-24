@@ -73,7 +73,7 @@ Stock Control Jobs navigation is intentionally split into dedicated destinations
 
 ### 3.4 Billing and Collection
 
-Responsibilities include Billing ticketing, BSR, Booklet, Card Ticketing, Jobs payment/billing verification, and Billing reports. Team visibility is shared across the department unless explicitly restricted.
+Responsibilities include Billing ticketing, BSR, Booklet, Sales Payment Approval, Jobs payment/billing verification, and Billing reports. Team visibility is shared across the department unless explicitly restricted.
 
 ### 3.5 Audit
 
@@ -286,9 +286,9 @@ Used submissions must preserve invoice type and series range. Current UI require
 
 Booklet requests must preserve requested quantity, released quantity, issued series ranges, receive confirmation, issue reporting, and history.
 
-### 4.12 Card Approval
+### 4.12 Sales Payment Approval
 
-For all **new** Card Approval requests, the system shall implement the V2 405 payment-routing workflow:
+For all **new** Sales Payment Approval requests, the system shall implement the V2 405 payment-routing workflow:
 
 1. Branch and submission date/time are automatically derived by the server. Branch users cannot submit a different branch or backdate the ticket.
 2. Branch enters SI Number, Item Code, Original Amount, and Discount Percentage. Discount must be numeric from 0 to 100.
@@ -302,11 +302,11 @@ For all **new** Card Approval requests, the system shall implement the V2 405 pa
 10. Billing sees the full request immediately after submission regardless of which approval groups are involved. Billing does not decide V2 405 components; Billing can append timestamped comments visible to Branch and relevant approvers.
 11. Each component has its own `PENDING`, `APPROVED`, or `DECLINED` state and decision audit metadata. Declining requires remarks.
 12. Overall request state is derived from component states: no approvals yet -> `PENDING_APPROVAL`; some approved while others remain pending -> `PARTIALLY_APPROVED`; all approved -> `APPROVED`; any declined -> `DECLINED`. Component decisions already made are retained even when another component causes the overall request to be declined.
-13. Monitoring for Billing and approvers is list-only. Selecting a ticket opens a dedicated Card Approval Details page containing amount/discount computation, payment breakdown, attachments, decisions, Billing comments, and activity history.
+13. Monitoring for Billing and approvers is list-only. Selecting a ticket opens a dedicated Sales Payment Approval Details page containing amount/discount computation, payment breakdown, attachments, decisions, Billing comments, and activity history.
 14. Approver assignments are configurable by System Admin. Explicit active mappings take precedence over bootstrap name/department detection.
 15. Existing V2 403/V2 404 `ADL_APPROVAL` records and older `LEGACY_BILLING` records remain readable and completable under their original rules; they must not be silently converted into V2 405 payment components.
 
-New Card Approval monitoring lists sort by submission time unless a specific work-queue view intentionally uses oldest-pending-first. Duplicate SI Numbers are not globally prohibited because more than one valid request may reference the same SI.
+New Sales Payment Approval monitoring lists sort by submission time unless a specific work-queue view intentionally uses oldest-pending-first. Duplicate SI Numbers are not globally prohibited because more than one valid request may reference the same SI.
 
 ### 4.13 HR Requests and HR Inventory
 
@@ -526,11 +526,15 @@ These can be future projects, but require an explicit architecture/product migra
 ### Stock Control Monitoring chronology (Patch V2 402)
 Stock Control users must see OFJI Jobs, Quotations, and BackJobs in submission chronology, with the latest submitted ticket first. Filtering by a submitted-date range must preserve the same chronology. Later edits or workflow updates must not move an older submitted ticket ahead of a newer one.
 
-#### Card Approval usability update - V2 407
+#### Sales Payment Approval usability update - V2 407
 
 For Split Payment entry, Branch users can remove accidentally added payment components before submission. Payment 1 remains required; Payment 2 onward has a visible Remove Payment action. Removing a component immediately updates row numbering and the payment-total validation, with confirmation when the row already contains entered data or an attached file.
 
-#### Card Approval attention notifications - V2 408
+#### Sales Payment Approval attention notifications - V2 408
 
-The Card Approval workflow shall provide persistent operational awareness in addition to the monitoring list. ADL users shall see an attention badge while ADL-routed payment components remain pending, even when the configured decision-maker is another ADL account. Billing shall receive an active Card Approval notification and sidebar count for unresolved requests so the Billing team can review payment/approval status and add comments when needed. These notifications do not change approval authority.
+The Sales Payment Approval workflow shall provide persistent operational awareness in addition to the monitoring list. ADL users shall see an attention badge while ADL-routed payment components remain pending, even when the configured decision-maker is another ADL account. Billing shall receive an active Sales Payment Approval notification and sidebar count for unresolved requests so the Billing team can review payment/approval status and add comments when needed. These notifications do not change approval authority.
 
+
+#### Sales Payment Approval naming - V2 409
+
+The former Card Approval/Card Ticketing user-facing terminology is retired. The official product name is **Sales Payment Approval**, reflecting support for CASH, CARD, BANK TRANSFER, OTHER, split payments, discounts, routed approvals, Billing review/comments, and audit history. Internal legacy identifiers remain unchanged for compatibility.

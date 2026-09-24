@@ -395,9 +395,9 @@ A future ORDESK update is **not done** until code, database behavior, permission
 - The monitoring date range filter and the monitoring sort order therefore share the same source-of-truth field: `created_at`.
 
 
-## 23. Card Approval Rules (Patch V2 405)
+## 23. Sales Payment Approval Rules (Patch V2 405)
 
-- New Card Approval requests MUST use `approval_flow='PAYMENT_ROUTING'`. Do not create new V2 403 `ADL_APPROVAL` records.
+- New Sales Payment Approval requests MUST use `approval_flow='PAYMENT_ROUTING'`. Do not create new V2 403 `ADL_APPROVAL` records.
 - Branch MUST come from the authenticated Branch session; never accept a posted Branch value as authoritative. Submission time MUST be server-generated in `Asia/Manila`.
 - `original_amount` and `discount_percentage` are inputs. The server MUST compute `discount_amount` and `final_amount`; never trust client-calculated totals.
 - Discount Percentage MUST be between 0 and 100. Final Amount MUST be greater than zero.
@@ -415,20 +415,26 @@ A future ORDESK update is **not done** until code, database behavior, permission
 - ADL/Cash Approver/Billing monitoring MUST use a list-only page; full details and actions belong on `card_ticket_view.php`.
 - Legacy `ADL_APPROVAL` and `LEGACY_BILLING` rows retain their original compatibility controls. Never mass-convert existing rows to `PAYMENT_ROUTING`.
 - Do not hard-block duplicate SI numbers globally.
-- Every submission, component decision, overall status transition, Billing comment, and legacy transition MUST remain auditable in Card Approval logs.
+- Every submission, component decision, overall status transition, Billing comment, and legacy transition MUST remain auditable in Sales Payment Approval logs.
 
 ### 23.1 Split-Payment Row Removal (Patch V2 407)
 
-- Card Approval Split Payment must never trap a Branch user with accidentally added blank payment components.
+- Sales Payment Approval Split Payment must never trap a Branch user with accidentally added blank payment components.
 - `Payment 1` is mandatory and non-removable. `Payment 2` onward must be removable before submission.
 - Removing an extra payment component must also remove its unsaved method, amount, term/other-method value, and pending file selection from the form.
 - After a removal, the client must renumber payment rows and recompute the breakdown total; normal server-side final-amount validation remains authoritative at submission.
 - If a removable row contains user-entered data, require a discard confirmation before removal.
 
-### Card Approval notification update - V2 408
+### Sales Payment Approval notification update - V2 408
 
-- Pending ADL-routed Card Approval payment components MUST produce an attention badge for the ADL Card Approvals workspace. Visibility of the badge does not grant decision authority; `card_ticket_view.php` remains the authorization gate for Approve / Decline.
-- Billing MUST receive a persistent Card Approval attention notification for every unresolved Card Approval because Billing is expected to review status/proofs and add comments when needed. Billing remains non-approving for the payment-routing workflow.
+- Pending ADL-routed Sales Payment Approval payment components MUST produce an attention badge for the ADL Sales Payment Approvals workspace. Visibility of the badge does not grant decision authority; `card_ticket_view.php` remains the authorization gate for Approve / Decline.
+- Billing MUST receive a persistent Sales Payment Approval attention notification for every unresolved Sales Payment Approval because Billing is expected to review status/proofs and add comments when needed. Billing remains non-approving for the payment-routing workflow.
 - Billing navigation MUST expose the shared Notifications page.
-- Card Approval notification counts for custom-access users are based on module access for monitoring workflows; do not hide relevant Card Approval reminders merely because a user has view/comment authority instead of approval authority.
+- Sales Payment Approval notification counts for custom-access users are based on module access for monitoring workflows; do not hide relevant Sales Payment Approval reminders merely because a user has view/comment authority instead of approval authority.
 
+
+### Sales Payment Approval naming rule - V2 409
+
+- User-facing UI, notifications, reports, access labels, and documentation MUST call this workflow **Sales Payment Approval**.
+- Do not reintroduce **Card Approval** or **Card Ticketing** as current user-facing module names.
+- Internal compatibility identifiers (`CARD_TICKETING`, `card_ticketing.php`, `card_ticket_view.php`, `helpers/card_approvals.php`, `billing_card_*`, notification type `CARD`, and existing `CARD-*` numbers) remain valid and MUST NOT be renamed without a dedicated migration plan.

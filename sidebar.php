@@ -1314,6 +1314,22 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         transition: opacity .16s ease;
     }
 
+    /* PATCH V2 410: Long primary module names that must remain fully readable. */
+    .sidebar .nav-left.nav-left-full-label {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    .sidebar .nav-text.nav-text-full-label {
+        display: block;
+        overflow: visible;
+        text-overflow: clip;
+        white-space: normal;
+        overflow-wrap: normal;
+        word-break: normal;
+        line-height: 1.18;
+    }
+
     .sidebar .nav-badge {
         min-width: 24px;
         height: 24px;
@@ -2067,7 +2083,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         </a>
 
         <a href="card_ticketing.php?mode=all" class="<?php echo (sb_is_page("card_ticketing.php") || sb_is_page("card_ticket_view.php")) ? "active" : ""; ?>">
-            <span class="nav-left"><?php echo sb_icon("card"); ?><span class="nav-text">Card Approvals</span></span><?php echo $sb_card_badge; ?>
+            <span class="nav-left nav-left-full-label"><?php echo sb_icon("card"); ?><span class="nav-text nav-text-full-label">Sales Payment Approval</span></span><?php echo $sb_card_badge; ?>
         </a>
 
         <details class="side-dropdown" <?php echo (sb_is_page("billing_ticketing.php") || sb_is_page("bsr_ticketing.php") || sb_is_page("booklet_ticketing.php")) ? "open" : ""; ?>>
@@ -2207,7 +2223,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         <?php if (!function_exists("ordesk_can_access_module") || ordesk_can_access_module("CARD_TICKETING")): ?>
         <details class="side-dropdown" <?php echo (sb_is_page("card_ticketing.php") || sb_is_page("card_ticket_view.php")) ? "open" : ""; ?>>
             <summary>
-                <span class="nav-left"><?php echo sb_icon("card"); ?><span class="nav-text">Card Approval</span></span>
+                <span class="nav-left nav-left-full-label"><?php echo sb_icon("card"); ?><span class="nav-text nav-text-full-label">Sales Payment Approval</span></span>
                 <?php echo $sb_card_badge; ?><span class="chev">&#8964;</span>
             </summary>
             <div class="side-submenu">
@@ -2492,7 +2508,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         <?php if ($sb_is_adl): ?>
             <?php if (!function_exists("ordesk_can_access_module") || ordesk_can_access_module("CARD_TICKETING")): ?>
             <a href="card_ticketing.php?mode=pending" class="<?php echo (sb_is_page("card_ticketing.php") || sb_is_page("card_ticket_view.php")) ? "active" : ""; ?>">
-                <span class="nav-left"><?php echo sb_icon("card"); ?><span class="nav-text">Card Approvals</span></span><?php echo $sb_card_badge; ?>
+                <span class="nav-left nav-left-full-label"><?php echo sb_icon("card"); ?><span class="nav-text nav-text-full-label">Sales Payment Approval</span></span><?php echo $sb_card_badge; ?>
             </a>
             <?php endif; ?>
             <a href="admin_supplies.php?mode=approvals" class="<?php echo (sb_is_page("admin_supplies.php") && (($_GET["mode"] ?? "approvals") === "approvals")) ? "active" : ""; ?>">
@@ -2601,7 +2617,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
 
     <?php if ($sb_is_card_special_approver && !$sb_is_billing && !$sb_is_adl && !$sb_is_branch && (!function_exists("ordesk_can_access_module") || ordesk_can_access_module("CARD_TICKETING"))): ?>
         <a href="card_ticketing.php?mode=pending" class="<?php echo (sb_is_page("card_ticketing.php") || sb_is_page("card_ticket_view.php")) ? "active" : ""; ?>">
-            <span class="nav-left"><?php echo sb_icon("card"); ?><span class="nav-text">Card Approvals</span></span><?php echo $sb_card_badge; ?>
+            <span class="nav-left nav-left-full-label"><?php echo sb_icon("card"); ?><span class="nav-text nav-text-full-label">Sales Payment Approval</span></span><?php echo $sb_card_badge; ?>
         </a>
     <?php endif; ?>
 

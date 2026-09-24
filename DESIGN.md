@@ -352,7 +352,7 @@ A new/changed screen is complete only when:
 Stock Control monitoring tables use **Latest Submitted First** ordering. The visible `Submitted` value in the Dates column is the chronology represented by row order; `Updated` remains informational and must not control row position.
 
 
-## 18. Card Approval UI Contract (Patch V2 405 / V2 406)
+## 18. Sales Payment Approval UI Contract (Patch V2 405 / V2 406)
 
 - New payment-component status badges MUST use `Pending Approval`, `Approved`, or `Declined`; do not label V2 405+ payment components as legacy.
 - When the current user has server-authorized approval authority for a pending component, the details page MUST render the decision form directly beneath that payment component.
@@ -373,15 +373,24 @@ Stock Control monitoring tables use **Latest Submitted First** ordering. The vis
 
 ### Patch V2 407 - Removable Split-Payment Rows
 
-- In the Branch Card Approval form, `Payment 1` is the required base component and MUST NOT expose a remove action.
+- In the Branch Sales Payment Approval form, `Payment 1` is the required base component and MUST NOT expose a remove action.
 - When `Payment Type = Split Payment`, every additional component (`Payment 2` onward) MUST show a clear **Remove Payment** control in the payment-card header.
 - Removing an unused component must immediately renumber the remaining payment cards and recalculate the Payment Breakdown Total and match/mismatch state.
 - If an additional payment component already contains entered values or a selected file, the UI must ask for confirmation before discarding it.
 - Switching from Split Payment back to Single Payment must remove all extra payment components and retain only Payment 1.
 
-### Card Approval notification UI - V2 408
+### Sales Payment Approval notification UI - V2 408
 
-- Show a numeric badge beside **Card Approvals** whenever the current ADL/Billing workspace has unresolved Card Approval attention items.
+- Show a numeric badge beside **Sales Payment Approvals** whenever the current ADL/Billing workspace has unresolved Sales Payment Approval attention items.
 - Billing includes a direct **Notifications** navigation item using the same numeric notification badge as the live bell.
 - Notification copy must distinguish review/awareness from approval authority. Use **needs ADL attention** for the ADL monitoring workspace and **needs Billing review** for Billing.
+
+
+### Sales Payment Approval terminology - V2 409
+
+All current UI surfaces MUST display **Sales Payment Approval** as the module/workflow name. Use role-specific page titles such as **Sales Payment Approval Monitoring** for Billing and **Sales Payment Approval Queue** for approvers. Do not display **Card Approval** or **Card Ticketing** as the current module name; those terms may appear only when explicitly describing historical legacy implementation context.
+
+### Sidebar long-label rule (V2 410)
+
+Primary sidebar module names that are official product labels must never be shortened with an ellipsis. If the available sidebar width is insufficient, the label must wrap cleanly to the next line while keeping the icon, badge, and dropdown chevron aligned. `Sales Payment Approval` is the reference implementation. Collapsed-sidebar mode may continue to hide text labels and show icons only.
 

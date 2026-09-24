@@ -396,7 +396,7 @@ Append-only Billing/BSR history.
 
 ### `billing_card_tickets`
 
-Card Approval header. V2 405 retains existing legacy columns and adds header-level amount/payment-summary fields for new payment-routing requests:
+Sales Payment Approval header. V2 405 retains existing legacy columns and adds header-level amount/payment-summary fields for new payment-routing requests:
 
 - `si_number` - Sales Invoice/reference number.
 - `original_amount` - amount before discount.
@@ -412,7 +412,7 @@ Card Approval header. V2 405 retains existing legacy columns and adds header-lev
 
 ### `billing_card_ticket_payments`
 
-One-to-many payment components for V2 405 Card Approvals. Important fields:
+One-to-many payment components for V2 405 Sales Payment Approvals. Important fields:
 
 - `ticket_id`, `ticket_no`, `sort_order` - parent and display ordering.
 - `payment_method` - `CASH`, `CARD`, `BANK TRANSFER`, or `OTHER`.
@@ -428,7 +428,7 @@ The sum of component `amount` values must equal the parent `final_amount`. Overa
 
 ### `billing_card_approval_approvers`
 
-Configurable Card Approval routing membership. `user_id + approval_group` is unique. `active=1` marks current members. Initial bootstrap attempts to map Mam Angel/Mam Alice to `CASH_APPROVER` and Mam Cherry to `ADL_APPROVER`. For ADL only, if there is no explicit active `ADL_APPROVER` mapping, active STAFF/MANAGER users whose department is `ADL` receive fallback decision authority so new CARD/BANK TRANSFER/OTHER requests remain actionable. Once System Admin saves one or more explicit active ADL mappings, those mappings become authoritative and non-selected ADL users are view-only.
+Configurable Sales Payment Approval routing membership. `user_id + approval_group` is unique. `active=1` marks current members. Initial bootstrap attempts to map Mam Angel/Mam Alice to `CASH_APPROVER` and Mam Cherry to `ADL_APPROVER`. For ADL only, if there is no explicit active `ADL_APPROVER` mapping, active STAFF/MANAGER users whose department is `ADL` receive fallback decision authority so new CARD/BANK TRANSFER/OTHER requests remain actionable. Once System Admin saves one or more explicit active ADL mappings, those mappings become authoritative and non-selected ADL users are view-only.
 
 ### `billing_card_ticket_comments`
 
@@ -436,7 +436,7 @@ Append-only Billing comment thread shared with Branch and relevant approvers. Im
 
 ### `billing_card_ticket_logs`
 
-Append-only Card Approval audit history for submission, per-payment decisions, derived overall status changes, Billing comments, and legacy transitions.
+Append-only Sales Payment Approval audit history for submission, per-payment decisions, derived overall status changes, Billing comments, and legacy transitions.
 
 ### `booklet_invoice_types`
 
@@ -898,6 +898,10 @@ users
 
 **Important:** this registry is for impact analysis. Do not assume every table is equally active. Before changing/removing a table, search the current codebase for all reads/writes and check live data.
 
-### Card Approval notification state - V2 408
+### Sales Payment Approval notification state - V2 408
 
-V2 408 introduces no new Card Approval tables or columns. Pending attention is derived from the existing `billing_card_ticket_payments`, `billing_card_tickets`, and `billing_card_approval_approvers` data. Live-notification read state continues to use `ordesk_notification_reads`; approval authority remains separate from notification visibility.
+V2 408 introduces no new Sales Payment Approval tables or columns. Pending attention is derived from the existing `billing_card_ticket_payments`, `billing_card_tickets`, and `billing_card_approval_approvers` data. Live-notification read state continues to use `ordesk_notification_reads`; approval authority remains separate from notification visibility.
+
+### Sales Payment Approval naming compatibility - V2 409
+
+The V2 409 rename is presentation-only. No tables or columns are renamed. The `billing_card_*` schema family remains the authoritative storage contract for the user-facing **Sales Payment Approval** workflow, and existing `CARD-*` ticket numbers remain immutable historical/business identifiers.

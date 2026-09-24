@@ -220,7 +220,7 @@ function accessReviewModules($user) {
     }
 
     if (in_array($department, ["BILLING", "BILLING AND COLLECTION"], true)) {
-        return ["Home", "Billing Storage", "Billing Ticketing", "Card Ticketing", "Jobs Billing"];
+        return ["Home", "Billing Storage", "Billing Ticketing", "Sales Payment Approval", "Jobs Billing"];
     }
 
     if ($department === "AUDIT") {

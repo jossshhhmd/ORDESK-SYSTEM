@@ -234,7 +234,7 @@ if (!function_exists("ordesk_module_catalog")) {
             "CHARGES_MONITORING" => ["label" => "Charges Monitoring", "route" => "charges_monitoring.php", "icon" => "audit"],
             "ADJUSTMENT_REPORT" => ["label" => "Adjustment Report", "route" => "adjustment_report.php", "icon" => "reports"],
             "BILLING" => ["label" => "Billing Ticketing", "route" => "billing_ticketing.php", "icon" => "billing"],
-            "CARD_TICKETING" => ["label" => "Card Approval", "route" => "card_ticketing.php", "icon" => "card"],
+            "CARD_TICKETING" => ["label" => "Sales Payment Approval", "route" => "card_ticketing.php", "icon" => "card"],
             "SECURE_STORAGE" => ["label" => "Secure Storage", "route" => "secure_storage.php", "icon" => "inventory"],
             "REPORTS" => ["label" => "Reports", "route" => "reports.php", "icon" => "reports"],
             "USER_CONTROL" => ["label" => "User Control", "route" => "users.php", "icon" => "users"],

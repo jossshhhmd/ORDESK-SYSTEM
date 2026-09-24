@@ -114,7 +114,7 @@ PHP entry page
 | Display Assets | `display_assets.php` | module-local schema/logging |
 | Billing Requests / BSR | `billing_ticketing.php`, `bsr_ticketing.php` | module-local helpers/history |
 | Booklet | `booklet_ticketing.php` | module-local tables/history |
-| Card Approval | `card_ticketing.php`, `card_ticket_view.php`, `helpers/card_approvals.php` | `billing_card_tickets`, `billing_card_ticket_payments`, `billing_card_approval_approvers`, `billing_card_ticket_comments`, `billing_card_ticket_logs`, `helpers/live_notifications.php` |
+| Sales Payment Approval | `card_ticketing.php`, `card_ticket_view.php`, `helpers/card_approvals.php` | `billing_card_tickets`, `billing_card_ticket_payments`, `billing_card_approval_approvers`, `billing_card_ticket_comments`, `billing_card_ticket_logs`, `helpers/live_notifications.php` |
 | HR Requests | `hr_ticketing.php` | module-local history |
 | HR Inventory | `hr_inventory_request.php` | department inventory tables |
 | Creatives / Marketing | `creatives.php` | `helpers/creative_materials.php` |
@@ -467,27 +467,31 @@ A future patch is architecturally complete only when:
 - the five guide documents are updated when the change alters their contracts.
 
 
-## 16. Card Approval Architecture (Patch V2 405)
+## 16. Sales Payment Approval Architecture (Patch V2 405)
 
-Patch V2 405 supersedes the V2 403/V2 404 new-request workflow while preserving those records as legacy-compatible history. New Card Approval requests use a payment-component architecture:
+Patch V2 405 supersedes the V2 403/V2 404 new-request workflow while preserving those records as legacy-compatible history. New Sales Payment Approval requests use a payment-component architecture:
 
-`Branch submission -> one or more payment components -> assigned approver group(s) -> overall Card Approval status`, while Billing has visibility from submission onward and may add shared comments.
+`Branch submission -> one or more payment components -> assigned approver group(s) -> overall Sales Payment Approval status`, while Billing has visibility from submission onward and may add shared comments.
 
 - `card_ticketing.php` is the list/monitoring and Branch submission surface. It no longer uses a split list-and-detail pane.
 - `card_ticket_view.php` is the dedicated details/action page opened when a ticket is selected.
-- `helpers/card_approvals.php` owns Card Approval schema upgrades, routing helpers, permission checks, amount helpers, overall-status recalculation, and legacy detection.
+- `helpers/card_approvals.php` owns Sales Payment Approval schema upgrades, routing helpers, permission checks, amount helpers, overall-status recalculation, and legacy detection.
 - Branch identity comes from the authenticated session and is never trusted from posted form data. Submission time is server generated in `Asia/Manila`; `created_at` is the audit source of truth.
 - Amount computation is server authoritative: `discount_amount = original_amount * discount_percentage / 100`; `final_amount = original_amount - discount_amount`. Payment component totals must equal `final_amount` within centavo precision.
 - Payment Type may be `SINGLE` or `SPLIT`. Components use normalized methods `CASH`, `CARD`, `BANK TRANSFER`, or `OTHER`. `CARD` requires a term (`STRAIGHT`, `3 MONTHS`, `6 MONTHS`, `9 MONTHS`, or `12 MONTHS`); `OTHER` requires a custom description.
 - Every payment component has its own required supporting attachment, amount, routing group, decision status, decision metadata, and remarks.
 - `CASH` routes to `CASH_APPROVER` (initially Mam Angel / Mam Alice; either active group member may decide). `CARD`, `BANK TRANSFER`, and `OTHER` route to `ADL_APPROVER` (initially Mam Cherry / configured ADL approver).
-- Approver membership is stored in `billing_card_approval_approvers`. Once a group has explicit active mappings, those mappings are authoritative. For `ADL_APPROVER`, if no explicit mapping exists, active STAFF/MANAGER users in department `ADL` receive temporary fallback decision authority so the workflow cannot dead-end; saving an explicit mapping disables that fallback for non-selected ADL users. Name-based detection remains only a bootstrap convenience. System Admin can maintain routing from the Card Approval `Approval Routing` view.
+- Approver membership is stored in `billing_card_approval_approvers`. Once a group has explicit active mappings, those mappings are authoritative. For `ADL_APPROVER`, if no explicit mapping exists, active STAFF/MANAGER users in department `ADL` receive temporary fallback decision authority so the workflow cannot dead-end; saving an explicit mapping disables that fallback for non-selected ADL users. Name-based detection remains only a bootstrap convenience. System Admin can maintain routing from the Sales Payment Approval `Approval Routing` view.
 - New request overall states are `PENDING_APPROVAL`, `PARTIALLY_APPROVED`, `APPROVED`, and `DECLINED`. A request becomes `APPROVED` only after every payment component is approved. Any component decline makes the overall request `DECLINED`; already-recorded component decisions remain in history.
 - Billing and System Admin can view all records. Billing cannot approve V2 405 payment components; Billing can append comments visible to Branch and relevant approvers.
 - V2 403/V2 404 `ADL_APPROVAL` rows and earlier `LEGACY_BILLING` rows remain readable/actionable through compatibility branches and must never be silently rewritten into V2 405 payment rows.
 - `billing_card_ticket_logs` remains the append-only workflow audit trail. Live notifications and sidebar badges must follow the payment-component assignment rather than assuming every new request belongs to ADL.
 
-### Card Approval notification synchronization - V2 408
+### Sales Payment Approval notification synchronization - V2 408
 
-Card Approval attention state is derived from `billing_card_ticket_payments` and `billing_card_tickets` in both `sidebar.php` and `helpers/live_notifications.php`. ADL attention is based on pending `ADL_APPROVER` components, while Billing attention is based on unresolved Card Approval ticket statuses. The details route remains the final authorization gate for component decisions.
+Sales Payment Approval attention state is derived from `billing_card_ticket_payments` and `billing_card_tickets` in both `sidebar.php` and `helpers/live_notifications.php`. ADL attention is based on pending `ADL_APPROVER` components, while Billing attention is based on unresolved Sales Payment Approval ticket statuses. The details route remains the final authorization gate for component decisions.
 
+
+### Sales Payment Approval terminology compatibility - V2 409
+
+The user-facing product name is **Sales Payment Approval**. Existing internal identifiers intentionally remain unchanged for backward compatibility: module key `CARD_TICKETING`, routes `card_ticketing.php` / `card_ticket_view.php`, helper `helpers/card_approvals.php`, `billing_card_*` tables, and existing `CARD-*` ticket numbers. Future code must not rename these internal contracts merely to match the UI label unless a separately planned migration is approved and tested.

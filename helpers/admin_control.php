@@ -223,7 +223,7 @@ if (!function_exists("adminControlSources")) {
             ],
             [
                 "key" => "CARD",
-                "module" => "Card Ticketing",
+                "module" => "Sales Payment Approval",
                 "department" => "Billing",
                 "table" => "billing_card_tickets",
                 "code" => "ticket_no",

@@ -38,7 +38,7 @@ function notif_module_label($module) {
         "SUPPLIES" => "Office Supplies",
         "DISPLAY" => "Display Assets",
         "BILLING" => "Billing Ticketing",
-        "CARD" => "Card Ticketing",
+        "CARD" => "Sales Payment Approval",
         "HR" => "HR Requests",
         "HR_INVENTORY" => "HR Inventory",
         "CREATIVES" => "Marketing Materials",

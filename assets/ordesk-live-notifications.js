@@ -421,7 +421,7 @@
     }
 
     function moduleLabel(module) {
-        var labels = {JOBS:"Jobs",POUCH:"Pouch Delivery",STOCKREQ:"Stock Requests",SUPPLIES:"Office Supplies",DISPLAY:"Display Assets",BILLING:"Billing Ticketing",CARD:"Card Ticketing",HR:"HR Requests",HR_INVENTORY:"HR Inventory",CREATIVES:"Marketing Materials",CREATIVE_MATERIALS:"Creative Materials",AUDIT:"Audit Findings",AUDIT_ADJUSTMENTS:"Audit Adjustments"};
+        var labels = {JOBS:"Jobs",POUCH:"Pouch Delivery",STOCKREQ:"Stock Requests",SUPPLIES:"Office Supplies",DISPLAY:"Display Assets",BILLING:"Billing Ticketing",CARD:"Sales Payment Approval",HR:"HR Requests",HR_INVENTORY:"HR Inventory",CREATIVES:"Marketing Materials",CREATIVE_MATERIALS:"Creative Materials",AUDIT:"Audit Findings",AUDIT_ADJUSTMENTS:"Audit Adjustments"};
         return labels[String(module || "").toUpperCase()] || String(module || "").replace(/_/g, " ");
     }
 

@@ -20,7 +20,7 @@ require_once __DIR__ . '/helpers/upload.php';
 require_once __DIR__ . '/helpers/card_approvals.php';
 
 cap_ensure_schema($conn);
-ordesk_require_module_access('CARD_TICKETING', 'Only authorized Branch, Card Approval approvers, Billing, and System Admin accounts can open Card Approval.');
+ordesk_require_module_access('CARD_TICKETING', 'Only authorized Branch, Sales Payment Approval approvers, Billing, and System Admin accounts can open Sales Payment Approval.');
 ordesk_require_module_manage_on_post('CARD_TICKETING');
 require_csrf_for_post();
 
@@ -42,7 +42,7 @@ $is_adl = in_array('ADL_APPROVER', $approval_groups, true);
 $is_cash_approver = in_array('CASH_APPROVER', $approval_groups, true);
 
 if (!$is_admin && !$is_billing && !$is_branch && !$is_approver && !$is_adl_viewer) {
-    ordesk_forbidden('Only authorized Branch, Card Approval approvers, Billing, and System Admin accounts can open Card Approval.');
+    ordesk_forbidden('Only authorized Branch, Sales Payment Approval approvers, Billing, and System Admin accounts can open Sales Payment Approval.');
 }
 
 function cardFlash($type, $message) { $_SESSION['card_' . $type] = $message; }
@@ -63,12 +63,12 @@ function cardUploadIndexed($fieldName, $index) {
     ];
     if (trim((string)$file['name']) === '' || intval($file['error']) === UPLOAD_ERR_NO_FILE) throw new Exception('Each payment method requires its own attachment/proof.');
     $fileInfo = ordesk_validate_uploaded_file($file['tmp_name'], $file['name'], $file['size'], $file['error'], 'Card approval payment attachment');
-    if (!$fileInfo) throw new Exception('Invalid Card Approval payment attachment.');
+    if (!$fileInfo) throw new Exception('Invalid Sales Payment Approval attachment.');
     $uploadDir = __DIR__ . '/uploads/card_ticketing';
     ordesk_ensure_upload_dir($uploadDir);
     $safeName = 'CARDPAY-' . date('YmdHis') . '-' . bin2hex(random_bytes(5)) . '.' . $fileInfo['extension'];
     $target = $uploadDir . '/' . $safeName;
-    if (!move_uploaded_file($file['tmp_name'], $target)) throw new Exception('Failed to save Card Approval payment attachment.');
+    if (!move_uploaded_file($file['tmp_name'], $target)) throw new Exception('Failed to save Sales Payment Approval attachment.');
     return ['uploads/card_ticketing/' . $safeName, $fileInfo['original_name'], $target];
 }
 
@@ -92,7 +92,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $others = (array)($_POST['other_method'] ?? []);
 
         if (!in_array($request_branch, $BRANCHES, true)) {
-            cardFlash('error', 'Your account does not have a valid Branch assignment for Card Approval.');
+            cardFlash('error', 'Your account does not have a valid Branch assignment for Sales Payment Approval.');
             header('Location: card_ticketing.php?mode=submit'); exit;
         }
         if ($si_number === '' || $item_code === '' || $original_raw === '' || $discount_raw === '') {
@@ -112,7 +112,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $discount_amount = round($original_amount * ($discount_percentage / 100), 2);
         $final_amount = round($original_amount - $discount_amount, 2);
         if ($final_amount <= 0) {
-            cardFlash('error', 'Final Amount after discount must be greater than zero for Card Approval.');
+            cardFlash('error', 'Final Amount after discount must be greater than zero for Sales Payment Approval.');
             header('Location: card_ticketing.php?mode=submit'); exit;
         }
         if (!in_array($payment_type, ['SINGLE','SPLIT'], true)) $payment_type = count($methods) > 1 ? 'SPLIT' : 'SINGLE';
@@ -197,12 +197,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt = mysqli_prepare($conn, "INSERT INTO billing_card_tickets
                 (ticket_no,request_branch,amount,original_amount,item_code,terms_of_payment,si_number,discount_percentage,discount_amount,final_amount,mode_of_payment,mode_of_payment_other,payment_type,approval_flow,adl_status,attachment_path,attachment_name,status,created_by,created_by_email,updated_by,updated_by_email)
                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
-            if (!$stmt) throw new Exception('Unable to prepare Card Approval request.');
+            if (!$stmt) throw new Exception('Unable to prepare Sales Payment Approval request.');
             $hasAdlComponent = false;
             foreach ($components as $component) if ($component['group'] === 'ADL_APPROVER') { $hasAdlComponent = true; break; }
             $adlStatus = $hasAdlComponent ? 'PENDING' : null;
             mysqli_stmt_bind_param($stmt, 'ssddsssdddssssssssisis', $ticket_no, $request_branch, $final_amount, $original_amount, $item_code, $termsOfPayment, $si_number, $discount_percentage, $discount_amount, $final_amount, $mainMode, $modeOther, $payment_type, $approval_flow, $adlStatus, $mainAttachmentPath, $mainAttachmentName, $status, $user_id, $email, $user_id, $email);
-            if (!mysqli_stmt_execute($stmt)) throw new Exception('Failed to create Card Approval request: ' . mysqli_error($conn));
+            if (!mysqli_stmt_execute($stmt)) throw new Exception('Failed to create Sales Payment Approval request: ' . mysqli_error($conn));
             $ticket_id = mysqli_insert_id($conn);
             mysqli_stmt_close($stmt);
 
@@ -219,10 +219,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $sort++;
             }
 
-            $details = 'Branch submitted Card Approval. Original ₱' . number_format($original_amount, 2) . ' - Discount ' . number_format($discount_percentage, 2) . '% (₱' . number_format($discount_amount, 2) . ') = Final ₱' . number_format($final_amount, 2) . '. Payment components: ' . count($components) . '.';
+            $details = 'Branch submitted Sales Payment Approval. Original ₱' . number_format($original_amount, 2) . ' - Discount ' . number_format($discount_percentage, 2) . '% (₱' . number_format($discount_amount, 2) . ') = Final ₱' . number_format($final_amount, 2) . '. Payment components: ' . count($components) . '.';
             cap_log($conn, $ticket_id, $ticket_no, 'CARD_SUBMITTED', '', $status, $details, $user_id, $email);
             mysqli_commit($conn);
-            cardFlash('success', 'Card Approval submitted successfully: ' . $ticket_no);
+            cardFlash('success', 'Sales Payment Approval submitted successfully: ' . $ticket_no);
             header('Location: card_ticket_view.php?id=' . intval($ticket_id) . '&return_mode=my_cards'); exit;
         } catch (Throwable $e) {
             mysqli_rollback($conn);
@@ -249,7 +249,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             mysqli_stmt_close($insert);
             mysqli_commit($conn);
-            cardFlash('success', 'Card Approval routing updated.');
+            cardFlash('success', 'Sales Payment Approval routing updated.');
         } catch (Throwable $e) {
             mysqli_rollback($conn);
             cardFlash('error', $e->getMessage());
@@ -346,7 +346,7 @@ function renderCardForm($branch) {
     $methods = cap_payment_methods(); $terms = cap_card_terms();
     ?>
     <section class="panel request-form-panel">
-        <div class="panel-head"><div><h2>New Card Approval Request</h2><p>Branch and submission time are server-controlled. Discount and final amount are calculated automatically.</p></div><span class="pill blue">PAYMENT ROUTING</span></div>
+        <div class="panel-head"><div><h2>New Sales Payment Approval Request</h2><p>Branch and submission time are server-controlled. Discount and final amount are calculated automatically.</p></div><span class="pill blue">PAYMENT ROUTING</span></div>
         <form method="POST" enctype="multipart/form-data" id="cardApprovalForm" data-card-submit-form>
             <?php echo csrf_field(); ?><input type="hidden" name="action" value="create_card_ticket">
             <div class="auto-info-grid">
@@ -372,7 +372,7 @@ function renderCardForm($branch) {
                 <div class="breakdown-total"><span>Payment Breakdown Total</span><strong data-breakdown-total>₱0.00</strong><small data-breakdown-message>Must match Final Amount.</small></div>
             </div>
             <div class="workflow-note"><b>Automatic routing:</b> CASH goes to Mam Angel / Mam Alice (either can decide). CARD, BANK TRANSFER, and OTHER go to Mam Cherry / ADL. Billing sees the request immediately and may comment. Overall approval is completed only when every payment component is approved.</div>
-            <div class="button-row"><button class="btn btn-primary" type="submit">Submit Card Approval</button></div>
+            <div class="button-row"><button class="btn btn-primary" type="submit">Submit Sales Payment Approval</button></div>
         </form>
     </section>
     <template id="paymentRowTemplate">
@@ -393,7 +393,7 @@ function renderCardForm($branch) {
 function renderCardList($conn, $rows, $mode, $actor) {
     ?>
     <section class="panel list-panel">
-        <div class="panel-head"><div><h2><?php echo $actor==='approver' ? 'Card Approvals Queue' : 'Card Approval Requests'; ?></h2><p>One monitoring frame only. Click any ticket to open its dedicated details page.</p></div><span class="pill blue"><?php echo count($rows); ?> record(s)</span></div>
+        <div class="panel-head"><div><h2><?php echo $actor==='approver' ? 'Sales Payment Approval Queue' : 'Sales Payment Approval Requests'; ?></h2><p>One monitoring frame only. Click any ticket to open its dedicated details page.</p></div><span class="pill blue"><?php echo count($rows); ?> record(s)</span></div>
         <div class="filters"><input type="search" placeholder="Search ticket, branch, SI, item..." data-list-search><select data-list-status><option value="">All statuses</option><option value="PENDING_APPROVAL">Pending Approval</option><option value="PARTIALLY_APPROVED">Partially Approved</option><option value="APPROVED">Approved</option><option value="DECLINED">Declined</option></select></div>
         <div class="request-list" data-request-list>
             <?php if ($rows): foreach ($rows as $row):
@@ -405,8 +405,8 @@ function renderCardList($conn, $rows, $mode, $actor) {
                 <div class="request-main"><strong><?php echo cap_h($row['ticket_no']); ?></strong><span><?php echo cap_h($row['request_branch']); ?> • SI <?php echo cap_h($row['si_number'] ?: '-'); ?></span><small><?php echo cap_h(cardDateShort($row['created_at'])); ?> • <?php echo cap_h(cap_payment_summary($conn,$row)); ?></small></div>
                 <div class="request-meta"><span><b><?php echo cap_h($row['item_code'] ?: '-'); ?></b><small>Item</small></span><span><b>₱<?php echo number_format($final,2); ?></b><small>Final Amount</small></span><span class="pill <?php echo cap_h(cap_status_class($status)); ?>"><?php echo cap_h(cap_status_label($status)); ?></span><span class="open-arrow">›</span></div>
             </a>
-            <?php endforeach; else: ?><div class="empty">No Card Approval requests found in this view.</div><?php endif; ?>
-            <div class="empty" data-list-empty hidden>No matching Card Approval request.</div>
+            <?php endforeach; else: ?><div class="empty">No Sales Payment Approval requests found in this view.</div><?php endif; ?>
+            <div class="empty" data-list-empty hidden>No matching Sales Payment Approval request.</div>
         </div>
     </section>
     <?php
@@ -416,7 +416,7 @@ function cardDateShort($value) { return cap_date($value, true); }
 
 function renderCardHistory($rows) {
     ?>
-    <section class="panel"><div class="panel-head"><div><h2>Card Approval History</h2><p>Submission, payment decisions, Billing comments, and overall status changes are audit logged.</p></div></div><div class="table-wrap"><table><thead><tr><th>Date</th><th>Ticket</th><th>Action</th><th>Status</th><th>Details</th><th>User</th></tr></thead><tbody><?php foreach ($rows as $log): ?><tr><td><?php echo cap_h(cap_date($log['created_at'])); ?></td><td><b><?php echo cap_h($log['ticket_no']); ?></b></td><td><?php echo cap_h(str_replace('_',' ',$log['action'])); ?></td><td><?php echo cap_h(($log['old_status']?:'-') . ' → ' . ($log['new_status']?:'-')); ?></td><td><?php echo cap_h($log['details']); ?></td><td><?php echo cap_h($log['user_email']?:'System'); ?></td></tr><?php endforeach; ?><?php if (!$rows): ?><tr><td colspan="6" class="empty">No Card Approval history yet.</td></tr><?php endif; ?></tbody></table></div></section>
+    <section class="panel"><div class="panel-head"><div><h2>Sales Payment Approval History</h2><p>Submission, payment decisions, Billing comments, and overall status changes are audit logged.</p></div></div><div class="table-wrap"><table><thead><tr><th>Date</th><th>Ticket</th><th>Action</th><th>Status</th><th>Details</th><th>User</th></tr></thead><tbody><?php foreach ($rows as $log): ?><tr><td><?php echo cap_h(cap_date($log['created_at'])); ?></td><td><b><?php echo cap_h($log['ticket_no']); ?></b></td><td><?php echo cap_h(str_replace('_',' ',$log['action'])); ?></td><td><?php echo cap_h(($log['old_status']?:'-') . ' → ' . ($log['new_status']?:'-')); ?></td><td><?php echo cap_h($log['details']); ?></td><td><?php echo cap_h($log['user_email']?:'System'); ?></td></tr><?php endforeach; ?><?php if (!$rows): ?><tr><td colspan="6" class="empty">No Sales Payment Approval history yet.</td></tr><?php endif; ?></tbody></table></div></section>
     <?php
 }
 
@@ -424,7 +424,7 @@ function renderCardReports($conn) {
     $branchRows = cap_rows($conn, "SELECT request_branch,COUNT(*) total_count,COALESCE(SUM(COALESCE(final_amount,amount)),0) total_amount FROM billing_card_tickets WHERE approval_flow='PAYMENT_ROUTING' GROUP BY request_branch ORDER BY request_branch");
     $methodRows = cap_rows($conn, "SELECT payment_method,COUNT(*) component_count,COALESCE(SUM(amount),0) total_amount FROM billing_card_ticket_payments GROUP BY payment_method ORDER BY component_count DESC");
     ?>
-    <div class="report-grid"><section class="panel"><h2>Branch Summary</h2><p class="panel-sub">V405 Card Approval requests by Branch.</p><div class="table-wrap"><table><thead><tr><th>Branch</th><th>Requests</th><th>Final Amount</th></tr></thead><tbody><?php foreach($branchRows as $r): ?><tr><td><b><?php echo cap_h($r['request_branch']); ?></b></td><td><?php echo intval($r['total_count']); ?></td><td>₱<?php echo number_format((float)$r['total_amount'],2); ?></td></tr><?php endforeach; ?><?php if(!$branchRows): ?><tr><td colspan="3" class="empty">No V405 data yet.</td></tr><?php endif; ?></tbody></table></div></section><section class="panel"><h2>Payment Method Summary</h2><p class="panel-sub">Payment components across V405 requests.</p><div class="table-wrap"><table><thead><tr><th>Method</th><th>Components</th><th>Amount</th></tr></thead><tbody><?php foreach($methodRows as $r): ?><tr><td><b><?php echo cap_h($r['payment_method']); ?></b></td><td><?php echo intval($r['component_count']); ?></td><td>₱<?php echo number_format((float)$r['total_amount'],2); ?></td></tr><?php endforeach; ?><?php if(!$methodRows): ?><tr><td colspan="3" class="empty">No V405 payment data yet.</td></tr><?php endif; ?></tbody></table></div></section></div>
+    <div class="report-grid"><section class="panel"><h2>Branch Summary</h2><p class="panel-sub">V405 Sales Payment Approval requests by Branch.</p><div class="table-wrap"><table><thead><tr><th>Branch</th><th>Requests</th><th>Final Amount</th></tr></thead><tbody><?php foreach($branchRows as $r): ?><tr><td><b><?php echo cap_h($r['request_branch']); ?></b></td><td><?php echo intval($r['total_count']); ?></td><td>₱<?php echo number_format((float)$r['total_amount'],2); ?></td></tr><?php endforeach; ?><?php if(!$branchRows): ?><tr><td colspan="3" class="empty">No V405 data yet.</td></tr><?php endif; ?></tbody></table></div></section><section class="panel"><h2>Payment Method Summary</h2><p class="panel-sub">Payment components across V405 requests.</p><div class="table-wrap"><table><thead><tr><th>Method</th><th>Components</th><th>Amount</th></tr></thead><tbody><?php foreach($methodRows as $r): ?><tr><td><b><?php echo cap_h($r['payment_method']); ?></b></td><td><?php echo intval($r['component_count']); ?></td><td>₱<?php echo number_format((float)$r['total_amount'],2); ?></td></tr><?php endforeach; ?><?php if(!$methodRows): ?><tr><td colspan="3" class="empty">No V405 payment data yet.</td></tr><?php endif; ?></tbody></table></div></section></div>
     <?php
 }
 
@@ -442,8 +442,8 @@ $success = getCardFlash('success');
 $error = getCardFlash('error');
 
 $actorLabel = $is_branch ? 'BRANCH' : ($is_billing ? ($is_admin?'SYSTEM ADMIN':'BILLING') : ($approval_groups ? implode(' + ', array_map('cap_group_label',$approval_groups)) : 'ADL MONITORING'));
-$pageTitle = $is_branch ? $branch . ' Card Approval' : ($is_billing ? 'Card Approval Monitoring' : 'Card Approval Queue');
-$pageSubtitle = $is_branch ? 'Submit and track Card Approval requests for your Branch.' : ($is_billing ? 'Monitor every Card Approval from submission onward and post Billing comments.' : ($is_approver ? 'Review payment components assigned to your approval group.' : 'Monitor Card Approval requests routed to ADL.'));
+$pageTitle = $is_branch ? $branch . ' Sales Payment Approval' : ($is_billing ? 'Sales Payment Approval Monitoring' : 'Sales Payment Approval Queue');
+$pageSubtitle = $is_branch ? 'Submit and track Sales Payment Approval requests for your Branch.' : ($is_billing ? 'Monitor every Sales Payment Approval from submission onward and post Billing comments.' : ($is_approver ? 'Review payment components assigned to your approval group.' : 'Monitor Sales Payment Approval requests routed to ADL.'));
 ?>
 <!DOCTYPE html>
 <html lang="en">

@@ -301,11 +301,11 @@ if (!function_exists('ordesk_admin_access_modules_for_user')) {
         if ($role === 'STOCK_CONTROL') return ['Home','Pouch Delivery','Display Asset','Stock Requests','Jobs Ticketing','Goldsmith Processing','Reports'];
         if ($role === 'RETAIL') {
             if ($branch === 'SWASIA') return ['Jobs Ticketing','Goldsmith Processing','Jobs Reports'];
-            $m = ['Home','Pouch Delivery','Display Asset','Stock Requests','Supply Requests','Billing Ticketing','Card Ticketing','Jobs Ticketing','Marketing Requests','Audit Notices'];
+            $m = ['Home','Pouch Delivery','Display Asset','Stock Requests','Supply Requests','Billing Ticketing','Sales Payment Approval','Jobs Ticketing','Marketing Requests','Audit Notices'];
             if (in_array($branch, ['OFAR','OGAL','OMOA','OBIC'], true)) $m[] = 'Goldsmith Processing';
             return $m;
         }
-        if (in_array($dep, ['BILLING','BILLING AND COLLECTION'], true)) return ['Home','Jobs Billing','Card Approvals','Branch Requests','Reports','History'];
+        if (in_array($dep, ['BILLING','BILLING AND COLLECTION'], true)) return ['Home','Jobs Billing','Sales Payment Approval','Branch Requests','Reports','History'];
         if ($dep === 'ADMIN OFFICE') { $m=['Home','Stock Requests','Supply Processing','Inventory','Stock Movements','Reports','History']; if ($role==='MANAGER') { $m[]='Manager Approvals'; $m[]='Manager Telegram Link'; } return $m; }
         if ($dep === 'ADL') return ['Home','Supply Approval','Branch Overview','Reports'];
         if (in_array($dep, ['PMMD','PMDD'], true)) return ['Home','Pouch Courier Queue','Pouch Tracking'];

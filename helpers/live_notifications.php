@@ -708,17 +708,17 @@ if (!function_exists("ordesk_collect_live_notifications")) {
                 $groupSql = implode(',', array_map(function($g) use ($conn) { return "'" . mysqli_real_escape_string($conn, $g) . "'"; }, array_keys($cardGroups)));
                 $rows = ordesk_live_rows($conn, "SELECT DISTINCT t.id,t.ticket_no,t.request_branch,t.status,t.created_at,t.updated_at FROM billing_card_tickets t JOIN billing_card_ticket_payments p ON p.ticket_id=t.id WHERE p.approval_group IN ($groupSql) AND p.approval_status='PENDING' AND t.status NOT IN ('DECLINED','CANCELLED') ORDER BY t.created_at ASC LIMIT 60");
                 foreach ($rows as $r) {
-                    $title = $ctx["is_adl"] ? "Card Approval needs ADL attention" : "Card Approval needs your decision";
+                    $title = $ctx["is_adl"] ? "Sales Payment Approval needs ADL attention" : "Sales Payment Approval needs your decision";
                     $message = $ctx["is_adl"]
                         ? $r["ticket_no"] . " from " . $r["request_branch"] . " still has a CARD / BANK TRANSFER / OTHER component waiting for ADL approval."
                         : $r["ticket_no"] . " from " . $r["request_branch"] . " has a payment component assigned to your approval group.";
-                    ordesk_live_add($items, "CARD", $r["id"], $r["ticket_no"], "PAYMENT_APPROVAL", $r["status"], $title, $message, "card_ticket_view.php?id=" . intval($r["id"]) . "&return_mode=pending", "Review Card", 94, $r["updated_at"], true);
+                    ordesk_live_add($items, "CARD", $r["id"], $r["ticket_no"], "PAYMENT_APPROVAL", $r["status"], $title, $message, "card_ticket_view.php?id=" . intval($r["id"]) . "&return_mode=pending", "Review Payment Approval", 94, $r["updated_at"], true);
                 }
             }
             if ($ctx["is_adl"]) {
                 // Previous V403/V404 requests remain actionable for the ADL department under their original rule.
                 $rows = ordesk_live_rows($conn, "SELECT id,ticket_no,request_branch,status,created_at,updated_at FROM billing_card_tickets WHERE approval_flow='ADL_APPROVAL' AND status='PENDING_ADL_APPROVAL' ORDER BY created_at ASC LIMIT 40");
-                foreach ($rows as $r) ordesk_live_add($items, "CARD", $r["id"], $r["ticket_no"], "ADL_CARD_APPROVAL_LEGACY", $r["status"], "Previous Card Approval needs ADL decision", $r["ticket_no"] . " from " . $r["request_branch"] . " is waiting for ADL approval.", "card_ticket_view.php?id=" . intval($r["id"]) . "&return_mode=pending", "Review Card", 90, $r["updated_at"], true);
+                foreach ($rows as $r) ordesk_live_add($items, "CARD", $r["id"], $r["ticket_no"], "ADL_CARD_APPROVAL_LEGACY", $r["status"], "Previous Sales Payment Approval needs ADL decision", $r["ticket_no"] . " from " . $r["request_branch"] . " is waiting for ADL approval.", "card_ticket_view.php?id=" . intval($r["id"]) . "&return_mode=pending", "Review Payment Approval", 90, $r["updated_at"], true);
             }
 
             if ($ctx["is_billing"] || $isAdmin) {
@@ -726,18 +726,18 @@ if (!function_exists("ordesk_collect_live_notifications")) {
                 foreach ($rows as $r) {
                     // Billing is not an approver, but an active Card Approval is still a Billing attention item.
                     // Keep the reminder active until the ticket reaches a terminal decision so Billing does not miss a request.
-                    ordesk_live_add($items, "CARD", $r["id"], $r["ticket_no"], "BILLING_CARD_VISIBILITY", $r["status"], "Card Approval needs Billing review", $r["ticket_no"] . " from " . $r["request_branch"] . " is active. Review the payment/approval status and add a Billing comment if needed.", "card_ticket_view.php?id=" . intval($r["id"]) . "&return_mode=pending", "Review Card", 88, $r["updated_at"], true);
+                    ordesk_live_add($items, "CARD", $r["id"], $r["ticket_no"], "BILLING_CARD_VISIBILITY", $r["status"], "Sales Payment Approval needs Billing review", $r["ticket_no"] . " from " . $r["request_branch"] . " is active. Review the payment/approval status and add a Billing comment if needed.", "card_ticket_view.php?id=" . intval($r["id"]) . "&return_mode=pending", "Review Payment Approval", 88, $r["updated_at"], true);
                 }
                 $rows = ordesk_live_rows($conn, "SELECT id,ticket_no,request_branch,status,updated_at FROM billing_card_tickets WHERE status IN ('APPROVED','DECLINED') AND updated_at>=DATE_SUB(NOW(), INTERVAL 14 DAY) ORDER BY updated_at DESC LIMIT 50");
                 foreach ($rows as $r) {
-                    $title = $r["status"] === "APPROVED" ? "Card Approval fully approved" : "Card Approval declined";
+                    $title = $r["status"] === "APPROVED" ? "Sales Payment Approval fully approved" : "Sales Payment Approval declined";
                     ordesk_live_add($items, "CARD", $r["id"], $r["ticket_no"], "BILLING_CARD_DECISION", $r["status"], $title, $r["ticket_no"] . " from " . $r["request_branch"] . " is now " . str_replace('_',' ', $r["status"]) . ".", "card_ticket_view.php?id=" . intval($r["id"]) . "&return_mode=" . ($r["status"] === "APPROVED" ? "approved" : "declined"), "View Decision", 58, $r["updated_at"], false);
                 }
             }
             if ($ctx["is_branch"] && !$ctx["is_sw_asia"]) {
                 $rows = ordesk_live_rows($conn, "SELECT id,ticket_no,request_branch,status,updated_at FROM billing_card_tickets WHERE request_branch=? AND status IN ('PARTIALLY_APPROVED','APPROVED','DECLINED','REJECTED','CANCELLED') AND updated_at>=DATE_SUB(NOW(), INTERVAL 14 DAY) ORDER BY updated_at DESC LIMIT 50", "s", $branch);
                 foreach ($rows as $r) {
-                    ordesk_live_add($items, "CARD", $r["id"], $r["ticket_no"], "CARD_DECISION", $r["status"], "Card Approval updated", $r["ticket_no"] . " is now " . str_replace('_', ' ', $r["status"]) . ".", "card_ticket_view.php?id=" . intval($r["id"]) . "&return_mode=my_cards", "View Card", 58, $r["updated_at"], false);
+                    ordesk_live_add($items, "CARD", $r["id"], $r["ticket_no"], "CARD_DECISION", $r["status"], "Sales Payment Approval updated", $r["ticket_no"] . " is now " . str_replace('_', ' ', $r["status"]) . ".", "card_ticket_view.php?id=" . intval($r["id"]) . "&return_mode=my_cards", "View Approval", 58, $r["updated_at"], false);
                 }
             }
 
@@ -745,11 +745,11 @@ if (!function_exists("ordesk_collect_live_notifications")) {
                 if ($cardGroups && ordesk_live_table_exists($conn, "billing_card_ticket_payments")) {
                     $groupSql = implode(',', array_map(function($g) use ($conn) { return "'" . mysqli_real_escape_string($conn, $g) . "'"; }, array_keys($cardGroups)));
                     $rows = ordesk_live_rows($conn, "SELECT DISTINCT c.id AS comment_id,c.ticket_id,c.ticket_no,c.created_at,t.status,t.request_branch FROM billing_card_ticket_comments c JOIN billing_card_tickets t ON t.id=c.ticket_id JOIN billing_card_ticket_payments p ON p.ticket_id=t.id WHERE p.approval_group IN ($groupSql) AND c.created_at>=DATE_SUB(NOW(), INTERVAL 14 DAY) ORDER BY c.created_at DESC LIMIT 50");
-                    foreach ($rows as $r) ordesk_live_add($items, "CARD", $r["comment_id"], $r["ticket_no"], "BILLING_CARD_COMMENT", $r["status"], "Billing commented on Card Approval", "Billing added a comment to " . $r["ticket_no"] . " from " . $r["request_branch"] . ".", "card_ticket_view.php?id=" . intval($r["ticket_id"]) . "&return_mode=pending#billing-comments", "View Comment", 74, $r["created_at"], false, (string)$r["comment_id"]);
+                    foreach ($rows as $r) ordesk_live_add($items, "CARD", $r["comment_id"], $r["ticket_no"], "BILLING_CARD_COMMENT", $r["status"], "Billing commented on Sales Payment Approval", "Billing added a comment to " . $r["ticket_no"] . " from " . $r["request_branch"] . ".", "card_ticket_view.php?id=" . intval($r["ticket_id"]) . "&return_mode=pending#billing-comments", "View Comment", 74, $r["created_at"], false, (string)$r["comment_id"]);
                 }
                 if ($ctx["is_branch"] && !$ctx["is_sw_asia"]) {
                     $rows = ordesk_live_rows($conn, "SELECT c.id AS comment_id,c.ticket_id,c.ticket_no,c.created_at,t.status,t.request_branch FROM billing_card_ticket_comments c JOIN billing_card_tickets t ON t.id=c.ticket_id WHERE t.request_branch=? AND c.created_at>=DATE_SUB(NOW(), INTERVAL 14 DAY) ORDER BY c.created_at DESC LIMIT 50", "s", $branch);
-                    foreach ($rows as $r) ordesk_live_add($items, "CARD", $r["comment_id"], $r["ticket_no"], "BILLING_CARD_COMMENT", $r["status"], "Billing commented on your Card Approval", "Billing added a comment to " . $r["ticket_no"] . ".", "card_ticket_view.php?id=" . intval($r["ticket_id"]) . "&return_mode=my_cards#billing-comments", "View Comment", 74, $r["created_at"], false, (string)$r["comment_id"]);
+                    foreach ($rows as $r) ordesk_live_add($items, "CARD", $r["comment_id"], $r["ticket_no"], "BILLING_CARD_COMMENT", $r["status"], "Billing commented on your Sales Payment Approval", "Billing added a comment to " . $r["ticket_no"] . ".", "card_ticket_view.php?id=" . intval($r["ticket_id"]) . "&return_mode=my_cards#billing-comments", "View Comment", 74, $r["created_at"], false, (string)$r["comment_id"]);
                 }
             }
         }
