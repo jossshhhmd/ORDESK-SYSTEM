@@ -92,7 +92,7 @@ if (!function_exists('acm_dashboard_widgets')) {
     function acm_dashboard_widgets() {
         return [
             'kpis' => 'KPI Cards',
-            'quarterly' => 'Quarterly Trend',
+            'quarterly' => 'Charges Trend (Quarterly / Monthly)',
             'branches' => 'Branch Performance',
             'categories' => 'Category Breakdown',
             'companies' => 'Company Breakdown',

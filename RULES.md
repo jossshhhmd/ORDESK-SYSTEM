@@ -438,3 +438,17 @@ A future ORDESK update is **not done** until code, database behavior, permission
 - User-facing UI, notifications, reports, access labels, and documentation MUST call this workflow **Sales Payment Approval**.
 - Do not reintroduce **Card Approval** or **Card Ticketing** as current user-facing module names.
 - Internal compatibility identifiers (`CARD_TICKETING`, `card_ticketing.php`, `card_ticket_view.php`, `helpers/card_approvals.php`, `billing_card_*`, notification type `CARD`, and existing `CARD-*` numbers) remain valid and MUST NOT be renamed without a dedicated migration plan.
+
+## Audit Charges Trend Rule (V2 411 / V2 412)
+- Do not remove or replace the Quarterly Trend when adding Monthly Charges Trend. Both must remain switchable inside the same Charges Trend widget.
+- Do not calculate either trend from a separate ad-hoc query. Both must use the same canonical filtered Charges dataset used by the dashboard KPIs so totals remain reconcilable.
+- Quarterly must preserve Q1-Q4 positions; Monthly must preserve Jan-Dec positions, including zero-value periods.
+- Trend titles must derive the year from the active Year filter. Never hard-code `2026` or any other reporting year.
+
+
+## Audit Dashboard presentation rules (V2 413)
+- Do not stack all Audit analytics widgets on the Overview page. Keep secondary analytics in their assigned workspace tabs.
+- Workspace navigation is presentation-only. It MUST preserve current filters, permissions, backend queries, import/export behavior, routes, CSRF, and saved dashboard settings.
+- Total Charges and Employee Charges MUST remain separate accounting streams. The Trend Data switch changes only which existing dataset is visualized; it MUST NOT merge Employee Charges into Total Charges.
+- Do not remove or rename working form IDs, field names, route parameters, JavaScript selectors, or sidebar routes as part of Audit UI restyling.
+- Dashboard filters may be visually collapsed for focus, but the full existing filter set must remain directly accessible and functional.

@@ -495,3 +495,12 @@ Sales Payment Approval attention state is derived from `billing_card_ticket_paym
 ### Sales Payment Approval terminology compatibility - V2 409
 
 The user-facing product name is **Sales Payment Approval**. Existing internal identifiers intentionally remain unchanged for backward compatibility: module key `CARD_TICKETING`, routes `card_ticketing.php` / `card_ticket_view.php`, helper `helpers/card_approvals.php`, `billing_card_*` tables, and existing `CARD-*` ticket numbers. Future code must not rename these internal contracts merely to match the UI label unless a separately planned migration is approved and tested.
+
+## Audit Charges Trend Architecture (V2 411 / V2 412)
+`audit_dashboard.php` keeps the original **Quarterly Trend** and adds **Monthly Charges Trend** as a switch inside the same Charges Trend widget. Quarterly values come from `ada_quarter_totals()` and monthly values from `ada_month_totals()` in `helpers/audit_dashboard_dataset.php`; both use the same canonical normalized/filter pipeline as the KPI cards. The visible year label is derived from the active Year filter and is never hard-coded to 2026.
+
+
+## Audit Charges Monitoring workspace architecture (V2 413)
+`audit_dashboard.php` now separates the existing dashboard widgets into five presentation workspaces: **Overview**, **Trends**, **Branch & Company**, **Audit Matrix**, and **Management**. The workspaces are GET-view states only (`workspace`) and do not create new controllers, tables, queries, or permission paths. Existing canonical Audit datasets, filter contracts, export flow, CSRF protection, sidebar routes, and dashboard preference storage remain authoritative.
+
+The Charges Trend also has a presentation-only `trend_data` selector. `total` uses the existing non-Employee Total Charges dataset (`LOST_PRODUCT`, `SR`, `ACCOUNTABILITY`, `OTHER_CHARGES`); `employee` uses the existing filtered Employee Charges dataset. Monthly/Quarterly period selection continues to use `ada_month_totals()` / `ada_quarter_totals()` on the selected existing dataset.

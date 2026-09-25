@@ -905,3 +905,10 @@ V2 408 introduces no new Sales Payment Approval tables or columns. Pending atten
 ### Sales Payment Approval naming compatibility - V2 409
 
 The V2 409 rename is presentation-only. No tables or columns are renamed. The `billing_card_*` schema family remains the authoritative storage contract for the user-facing **Sales Payment Approval** workflow, and existing `CARD-*` ticket numbers remain immutable historical/business identifiers.
+
+## V2 411 / V2 412 Schema Impact
+No database schema change. Quarterly/Monthly Charges Trend uses existing `audit_charge_monitoring.report_quarter`, `report_month`, `charge_amount`, category/status fields, and the canonical Audit dashboard dataset.
+
+
+## V2 413 Schema Impact
+No database schema change. `workspace` and `trend_data` are view/query parameters only. The redesigned Audit Charges Monitoring Dashboard continues to read the existing `audit_charge_monitoring` dataset and existing dashboard-preference tables/contracts.

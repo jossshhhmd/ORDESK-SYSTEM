@@ -538,3 +538,22 @@ The Sales Payment Approval workflow shall provide persistent operational awarene
 #### Sales Payment Approval naming - V2 409
 
 The former Card Approval/Card Ticketing user-facing terminology is retired. The official product name is **Sales Payment Approval**, reflecting support for CASH, CARD, BANK TRANSFER, OTHER, split payments, discounts, routed approvals, Billing review/comments, and audit history. Internal legacy identifiers remain unchanged for compatibility.
+
+## Audit Charges Monitoring — Quarterly / Monthly Trend (V2 411 / V2 412)
+- The original **Quarterly Trend** remains available. Audit can switch the same widget between **Quarterly Trend** and **Monthly Charges Trend**.
+- Quarterly shows Q1-Q4; Monthly shows January-December, including zero-value periods so chronology never shifts.
+- The trend uses the same canonical filtered dataset as the Charges KPI cards and shows amount plus record count.
+- The year in the title is dynamic from the active Year filter; it is not limited or hard-coded to 2026.
+- Employee Charges-only views use Employee Charges rows; normal Total Charges views continue to exclude Employee Charges from financial totals.
+
+
+## Audit Charges Monitoring focused workspace UI (V2 413)
+Audit users shall no longer receive every analytics widget in one continuous dashboard. The Dashboard provides five focused workspaces while preserving the same filters, calculations, routes, imports/exports, permissions, and saved visualization settings.
+
+- **Overview:** KPI cards, Charges Trend, top Branch Performance, Category Breakdown.
+- **Trends:** dedicated Charges Trend analysis.
+- **Branch & Company:** Branch Performance, Company Breakdown, focused Branch Dashboard.
+- **Audit Matrix:** Audit Matrix plus Detailed Audit Report.
+- **Management:** Management Summary, Employee Status Summary, Employee Charges Monitoring, and Audit-only dashboard customization.
+
+The trend dataset selector shall allow Total Charges and Employee Charges to be compared separately without combining Employee Charges into the Total Charges accounting KPI.

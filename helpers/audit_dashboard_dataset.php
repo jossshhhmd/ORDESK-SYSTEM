@@ -284,6 +284,20 @@ if (!function_exists('ada_quarter_totals')) {
     }
 }
 
+if (!function_exists('ada_month_totals')) {
+    function ada_month_totals($financialRows) {
+        $data = [];
+        for ($m = 1; $m <= 12; $m++) $data[$m] = ['month_no' => $m, 'records' => 0, 'total' => 0.0];
+        foreach ((array)$financialRows as $row) {
+            $m = intval($row['report_month'] ?? 0);
+            if ($m < 1 || $m > 12) continue;
+            $data[$m]['records']++;
+            if (ada_is_active_charge($row)) $data[$m]['total'] += (float)$row['charge_amount'];
+        }
+        return $data;
+    }
+}
+
 if (!function_exists('ada_employee_status_totals')) {
     function ada_employee_status_totals($employeeRows) {
         $groups = [];

@@ -394,3 +394,16 @@ All current UI surfaces MUST display **Sales Payment Approval** as the module/wo
 
 Primary sidebar module names that are official product labels must never be shortened with an ellipsis. If the available sidebar width is insufficient, the label must wrap cleanly to the next line while keeping the icon, badge, and dropdown chevron aligned. `Sales Payment Approval` is the reference implementation. Collapsed-sidebar mode may continue to hide text labels and show icons only.
 
+## Audit Charges Trend UI (V2 411 / V2 412)
+- The Charges Monitoring monthly trend is a full-width analytics panel so all 12 months remain readable.
+- Each month displays the amount, month label, and record count; responsive layouts must remain usable on tablet/mobile.
+- The Charges Trend widget exposes a clear **Quarterly Trend / Monthly Charges Trend** switch; Quarterly remains available and is the default view.
+- The visible title follows the selected reporting year(s), e.g. `2025 Quarterly Charges Trend` or `2027 Monthly Charges Trend`. When all years are selected, use `All Years` rather than a hard-coded year.
+
+
+## Approved Audit Charges Monitoring Dashboard UI (V2 413)
+The approved desktop structure is: page header + compact information panel, horizontal workspace tabs, collapsible existing filters, six KPI cards, one large Charges Trend card, then compact Branch Performance and Category Breakdown cards on **Overview**. Additional analytics are moved into dedicated tabs instead of being stacked vertically on one dashboard.
+
+Workspace tabs are **Overview**, **Trends**, **Branch & Company**, **Audit Matrix**, and **Management**. They must be real navigation states backed by the existing widgets, not decorative tabs. The right-side Customize Dashboard rail is removed from Overview and presented inside the Management workspace so Audit users are not overloaded.
+
+The Charges Trend card exposes two compact controls: **Trend Data: Total Charges / Employee Charges** and **Trend Period: Monthly / Quarterly**. Total Charges and Employee Charges remain visually and financially separate. Use the active reporting year dynamically. Keep the ORDESK shell, compact typography, white cards, light blue-gray background, subtle borders, soft semantic tints, and restrained shadows.
