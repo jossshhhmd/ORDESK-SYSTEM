@@ -407,3 +407,7 @@ The approved desktop structure is: page header + compact information panel, hori
 Workspace tabs are **Overview**, **Trends**, **Branch & Company**, **Audit Matrix**, and **Management**. They must be real navigation states backed by the existing widgets, not decorative tabs. The right-side Customize Dashboard rail is removed from Overview and presented inside the Management workspace so Audit users are not overloaded.
 
 The Charges Trend card exposes two compact controls: **Trend Data: Total Charges / Employee Charges** and **Trend Period: Monthly / Quarterly**. Total Charges and Employee Charges remain visually and financially separate. Use the active reporting year dynamically. Keep the ORDESK shell, compact typography, white cards, light blue-gray background, subtle borders, soft semantic tints, and restrained shadows.
+
+### Audit KPI amount wrapping
+- Charges Monitoring KPI monetary values must remain on one line on desktop/laptop cards.
+- Use responsive font sizing rather than wrapping or ellipsis; the complete amount must remain visible.
