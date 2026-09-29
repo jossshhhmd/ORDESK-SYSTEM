@@ -411,3 +411,15 @@ The Charges Trend card exposes two compact controls: **Trend Data: Total Charges
 ### Audit KPI amount wrapping
 - Charges Monitoring KPI monetary values must remain on one line on desktop/laptop cards.
 - Use responsive font sizing rather than wrapping or ellipsis; the complete amount must remain visible.
+
+## Patch V2 415 — Employee Charges Branch / Section Visibility
+- The Audit `Management > Employee Charges Monitoring` table must show a dedicated `Branch / Section` column beside the employee identity.
+- If one employee has filtered Employee Charges records from more than one Branch / Section, show every distinct Branch / Section as compact chips; never collapse them into a guessed single branch.
+- The Employee Charge row's own Branch / Section is authoritative. Verified linked-source metadata may be used only as a fallback when the Employee row is blank.
+- If neither the Employee row nor verified fallback metadata provides a Branch / Section, display `Unassigned` rather than hiding the location field.
+
+## Patch V2 416 — Executive Home Greeting
+- The CEO / Executive Home hero uses the same compact time-aware greeting pattern as department workspaces.
+- Greeting is derived from the ORDESK `Asia/Manila` application time: `Good morning`, `Good afternoon`, or `Good evening`, followed by the signed-in user's first/display name.
+- The Executive workspace layout, metrics, approval queues, notifications, and actions remain unchanged.
+

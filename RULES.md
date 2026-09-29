@@ -452,3 +452,16 @@ A future ORDESK update is **not done** until code, database behavior, permission
 - Total Charges and Employee Charges MUST remain separate accounting streams. The Trend Data switch changes only which existing dataset is visualized; it MUST NOT merge Employee Charges into Total Charges.
 - Do not remove or rename working form IDs, field names, route parameters, JavaScript selectors, or sidebar routes as part of Audit UI restyling.
 - Dashboard filters may be visually collapsed for focus, but the full existing filter set must remain directly accessible and functional.
+
+## Patch V2 415 — Employee Branch / Section Rule
+1. Employee Charges summaries must never omit location context when Branch / Section data is available.
+2. Use the Employee Charge record's own `branch_section` first.
+3. Only when `branch_section` is blank may a verified linked source provide fallback Branch / Section metadata.
+4. Multiple actual branches for one employee must all remain visible; do not pick the first one as a fake single assignment.
+5. Branch display changes must not alter Employee Charges amounts, record counts, source-category classification, or filtering rules.
+
+## Patch V2 416 — Time-Aware Home Greetings
+- Executive/CEO Home MUST follow the same server-controlled `Asia/Manila` greeting convention as other ORDESK department workspaces.
+- Do not hardcode a permanent hero greeting such as `Executive Workspace` when a user-facing time-aware greeting is required.
+- Greeting changes are presentation-only and MUST NOT alter approval, notification, role, or module-access logic.
+

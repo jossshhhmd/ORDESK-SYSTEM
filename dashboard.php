@@ -1537,7 +1537,8 @@ if ($hasCustomModuleAccess) {
     $homeRecentColumns = $tableColumns;
     $homeRecentEmpty = $tableEmptyText;
 } elseif ($isCeo) {
-    $homeBannerTitle = "Executive Workspace";
+    // PATCH 416: Executive Home follows the same Asia/Manila time-aware greeting used by department workspaces.
+    $homeBannerTitle = $homeGreeting . ", " . $homeFirstName . "!";
     $homeBannerSubtitle = "Your CEO account is ready. Approval queues will appear here when they are enabled.";
     $homeReminder = "For now, use Notifications and Profile Settings. System Admin controls remain separate.";
     $homeQuickModules = $modules;

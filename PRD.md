@@ -557,3 +557,10 @@ Audit users shall no longer receive every analytics widget in one continuous das
 - **Management:** Management Summary, Employee Status Summary, Employee Charges Monitoring, and Audit-only dashboard customization.
 
 The trend dataset selector shall allow Total Charges and Employee Charges to be compared separately without combining Employee Charges into the Total Charges accounting KPI.
+
+## Patch V2 415 — Employee Charges Location Context
+Audit users must be able to identify the Branch / Section represented by each employee in `Employee Charges Monitoring` under the current dashboard filters. The summary groups by Employee Code + Employee Name and exposes all distinct Branch / Section values represented by that employee's filtered Employee Charge records. Existing Employee Charges totals, records, status logic, filters, and accounting separation remain unchanged.
+
+## Patch V2 416 — Executive Home Greeting
+The CEO / Executive Home page MUST use the standard ORDESK time-aware greeting instead of the static `Executive Workspace` hero title. The greeting follows `Asia/Manila` time and the authenticated Executive user's name. No Executive permissions or workflow behavior changes are introduced by this presentation update.
+
