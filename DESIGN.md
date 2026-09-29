@@ -423,3 +423,47 @@ The Charges Trend card exposes two compact controls: **Trend Data: Total Charges
 - Greeting is derived from the ORDESK `Asia/Manila` application time: `Good morning`, `Good afternoon`, or `Good evening`, followed by the signed-in user's first/display name.
 - The Executive workspace layout, metrics, approval queues, notifications, and actions remain unchanged.
 
+
+
+## Patch V2 417 — Audit All Records UI
+- Audit → Charges Monitoring → Records includes an `All` tab after the six category tabs.
+- The All view must visibly show a Category column/badge for every row.
+- Individual category tabs remain unchanged.
+- The All view keeps the standard Year, Month, Quarter, Status, Branch, Search, pagination, View action, and Export Filtered Excel patterns.
+- New Entry/Bulk Entry actions are intentionally omitted inside the aggregate All panel because record creation must remain category-specific.
+
+## Audit Branch & Company Full Lists (V2 418)
+
+In the dedicated `Branch & Company` workspace, `All Branch Performance` and `All Company Breakdown` must list the complete applicable catalog rather than a Top-N subset. Active entries remain sorted by amount descending. Zero-activity entries remain visible at the bottom as `0 records / ₱0.00`. The panels use compact rows and an internal scroll region so complete lists remain available without making the page excessively tall. No separate `All` or `View All` button is required in this dedicated workspace.
+
+## Audit Charges Monitoring Records — Auto Filters (V2 419)
+- Records filters apply immediately when Year, Month, Quarter, Status, or Branch changes; no Apply button is required.
+- Search is live with a short debounce and restores focus/caret after the filtered page reloads.
+- Active filter values must persist when another filter changes. Changing one control must never reset the other controls to All/default values.
+- Use an explicit **Clear Filters** action as the only intentional one-click reset to the current category defaults.
+- Preserve the current category (`type`), filtered pagination state, record detail links, and filtered Excel export behavior.
+
+- Audit Records search remains live/debounced, but no redundant “Live search” helper label should be displayed under the search field.
+
+## Patch V2 421 — Audit Records Multi-Select Filters
+
+- Charges Monitoring → Records uses compact checkbox multi-select dropdowns for Year, Month, Quarter, Status, and Branch.
+- Each filter includes an explicit `All ...` checkbox state plus individual selectable values.
+- The closed control shows a concise summary: the selected value when one is selected, or `N ... selected` for multiple values.
+- Filter dropdowns auto-apply without an Apply button and reopen after refresh so Audit users can continue building a comparison set.
+- Search remains a separate live text search field.
+- Clear Filters is the intentional reset back to the default All states.
+
+## Patch V2 422 — Audit Records multi-select UI/UX
+- Checkbox multi-select option rows in Charges Monitoring Records must keep a clear visual gap between the checkbox and its label.
+- Checkbox and text alignment must remain vertically centered with consistent row height, padding, hover, focus, and divider spacing.
+- The shared `.form-group label` styling must never override checkbox-option row layout; multi-select option selectors must be specific enough to preserve the intended grid/flex structure.
+- This is a presentation rule only. Existing V2 421 multi-select filtering, auto-apply, persistence, live search, pagination, category tabs, and export behavior remain unchanged.
+
+
+## Patch V2 423 — Audit Multi-Select Checkbox Row Rebuild
+- Multi-select option rows use an explicit checkbox-control wrapper plus a separate label-text wrapper.
+- Checkbox-to-text spacing must be structural (fixed control column + explicit right margin), not dependent only on CSS `gap`, so global form styles cannot collapse the spacing.
+- Checkbox visuals use one consistent 16px control with clear checked, focus, hover, and row spacing states.
+- Apply the same option-row structure to Year, Month, Quarter, Status, and Branch filters.
+- This remains a presentation-only change; V2 421 multi-select behavior and V2 419 persistence/live-search behavior are unchanged.

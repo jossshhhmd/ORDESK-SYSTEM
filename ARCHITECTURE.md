@@ -504,3 +504,17 @@ The user-facing product name is **Sales Payment Approval**. Existing internal id
 `audit_dashboard.php` now separates the existing dashboard widgets into five presentation workspaces: **Overview**, **Trends**, **Branch & Company**, **Audit Matrix**, and **Management**. The workspaces are GET-view states only (`workspace`) and do not create new controllers, tables, queries, or permission paths. Existing canonical Audit datasets, filter contracts, export flow, CSRF protection, sidebar routes, and dashboard preference storage remain authoritative.
 
 The Charges Trend also has a presentation-only `trend_data` selector. `total` uses the existing non-Employee Total Charges dataset (`LOST_PRODUCT`, `SR`, `ACCOUNTABILITY`, `OTHER_CHARGES`); `employee` uses the existing filtered Employee Charges dataset. Monthly/Quarterly period selection continues to use `ada_month_totals()` / `ada_quarter_totals()` on the selected existing dataset.
+
+## Patch V2 415 — Audit Employee Location Aggregation
+`helpers/audit_dashboard_dataset.php` now aggregates distinct Branch / Section values into each Employee Charges summary record. Direct Employee-row location is authoritative and existing verified source metadata is fallback-only. `audit_dashboard.php` renders this location set in the Management workspace without changing the underlying Audit query or financial calculations.
+
+
+## Patch V2 417 — Audit Records “All” View
+- `charges_monitoring.php?view=records&type=ALL` is a read-only aggregate record workspace across all six Charges Monitoring categories.
+- `ALL` is a view mode only; it is not a persisted charge category and must never be written to `audit_charge_monitoring.category`.
+- New Entry and Bulk Entry remain category-specific.
+- The aggregate view reuses the canonical Records filtering, pagination, record drawer, settlement/outstanding computation, and Excel export pipeline.
+
+## Audit Branch & Company Complete Breakdown (V2 418)
+
+The Audit `Branch & Company` workspace uses the existing canonical filtered Audit dataset for activity totals, then merges those totals with the authoritative Branch catalog and Company masterlist. This prevents the workspace from silently hiding zero-activity branches/companies and removes the old Top-10 cap. Branch parent filters (SW/Ocampos and Area/H.O.) constrain the authoritative branch universe; an explicit Branch or Company selection constrains that list to the selected values. No additional transaction query or duplicate calculation path is introduced.

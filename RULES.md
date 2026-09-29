@@ -465,3 +465,49 @@ A future ORDESK update is **not done** until code, database behavior, permission
 - Do not hardcode a permanent hero greeting such as `Executive Workspace` when a user-facing time-aware greeting is required.
 - Greeting changes are presentation-only and MUST NOT alter approval, notification, role, or module-access logic.
 
+
+
+## Patch V2 417 — All Records Rules
+1. `ALL` is never a database category; it is only a Records view scope.
+2. Existing categories remain authoritative: Employee Charges Monitoring, Lost Product, SR, Accountability, Services, Other Charges.
+3. Aggregate rows must render details/status according to each row’s actual category.
+4. Employee-status filters in All view apply to Employee records; system statuses continue to use the record system status.
+5. Export Filtered Excel from All view must export the same filtered aggregate result set.
+6. Do not remove or alter category-specific New Entry/Bulk Entry workflows to support All view.
+
+## Audit Branch / Company Visibility Rule (V2 418)
+
+- Never apply a hidden Top-N limit to the dedicated `Branch & Company` workspace.
+- Preserve the authoritative Branch catalog and Company masterlist as the complete-list source.
+- Use canonical filtered Audit rows only for amount and record totals.
+- Explicit Branch/Company filters must constrain the list to those selections.
+- SW/Ocampos and Area/H.O. filters must constrain the Branch catalog to compatible branches.
+- Zero-activity applicable entries remain visible and sort below active entries.
+- Do not represent a zero amount with a nonzero progress bar.
+
+## Audit Records Filter Persistence (V2 419)
+- Never require an Apply button for Charges Monitoring Records filters.
+- Auto-submit the complete GET filter form so unchanged filters are preserved.
+- A filter change must reset pagination to page 1, but must not reset Year/Month/Quarter/Status/Branch/Search or the active category.
+- Live search must be debounced to avoid one server request per keystroke and should restore search focus after refresh.
+- Pagination, record-detail links, and Export Filtered Excel must continue carrying the active filter query state.
+- Clear Filters is the explicit reset control; do not silently reset filters when another control changes.
+
+## Patch V2 421 — Audit Records Filter Contract
+
+- Never reduce the Records multi-select filters back to single-select dropdowns unless Audit explicitly changes the requirement.
+- Within a filter, selected values are OR conditions; across filters, conditions are AND.
+- An empty selected-value set means the corresponding `All` state.
+- Auto-apply must preserve all other active filters.
+- Pagination, category tabs, View links, and Export Filtered Excel must keep the complete active filter state.
+- In the All Records view, employee statuses apply to Employee Charges records; system statuses apply to non-Employee categories so the displayed Status column remains semantically consistent.
+
+## Patch V2 422 — UI/UX regression rule for filters
+Whenever a filter control is added or changed, validate the complete affected control visually after implementation: checkbox-to-label spacing, alignment, wrapping, dropdown width, scrollbar, hover/focus state, responsive behavior, and neighboring controls. A functionally correct filter is not complete if its UI is cramped, overlapping, or visually inconsistent.
+
+
+## Patch V2 423 — Multi-Select UI verification rule
+- Do not rely only on `gap` for checkbox-option spacing when shared/global form CSS can override child layout.
+- Use a dedicated checkbox-control wrapper and label wrapper so checkbox and text cannot visually touch.
+- Before release, verify the same markup/CSS contract is used by Year, Month, Quarter, Status, and Branch multi-selects.
+- UI-only repairs must not rename filter inputs, query parameters, data attributes, or JavaScript selectors.

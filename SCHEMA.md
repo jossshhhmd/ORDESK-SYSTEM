@@ -912,3 +912,7 @@ No database schema change. Quarterly/Monthly Charges Trend uses existing `audit_
 
 ## V2 413 Schema Impact
 No database schema change. `workspace` and `trend_data` are view/query parameters only. The redesigned Audit Charges Monitoring Dashboard continues to read the existing `audit_charge_monitoring` dataset and existing dashboard-preference tables/contracts.
+
+## V2 418 Schema Impact
+
+No database schema change. Complete Branch/Company visibility is derived at read time by merging canonical Audit activity totals with the existing authoritative Branch catalog and Company masterlist.

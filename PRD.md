@@ -564,3 +564,20 @@ Audit users must be able to identify the Branch / Section represented by each em
 ## Patch V2 416 — Executive Home Greeting
 The CEO / Executive Home page MUST use the standard ORDESK time-aware greeting instead of the static `Executive Workspace` hero title. The greeting follows `Asia/Manila` time and the authenticated Executive user's name. No Executive permissions or workflow behavior changes are introduced by this presentation update.
 
+
+
+## Patch V2 417 — Charges Monitoring All Records
+Audit users can open an aggregate `All` Records view to review every Charges Monitoring record in one list while retaining the existing category-specific views. The aggregate list must identify each record’s source category and support existing filters, search, pagination, record details, and filtered Excel export. `All` is a reporting/view state only and does not change category classification or accounting calculations.
+
+## Audit Full Branch / Company Requirement (V2 418)
+
+Audit users must be able to see every applicable Branch and every Company in the `Branch & Company` workspace under the current filters. The view must not be limited to the top 10. Branch/Company totals and record counts come from the canonical filtered Audit dataset. Applicable master entries with no matching activity must still be shown with zero values at the bottom. Overview may continue showing a compact top-five Branch preview with a link to the dedicated workspace.
+
+## Audit Records Live Filtering (V2 419)
+Audit users must be able to refine Charges Monitoring Records without pressing Apply. Year, Month, Quarter, Status, and Branch changes immediately refresh the result set. Search updates after a short typing debounce. All other active filter values remain selected when one filter changes. The behavior applies to every charge-category Records tab, including the aggregate All view. Clear Filters resets only the current Records category to its default unfiltered state.
+
+## Patch V2 421 — Mixed Records Comparison Filters
+
+Audit users can mix multiple values when reviewing Charges Monitoring records. Year, Month, Quarter, Status, and Branch support multi-selection. Values within one filter use OR semantics, while different filters are combined with AND semantics. Example: `(2025 OR 2026) AND (JANUARY OR FEBRUARY) AND (SMMB OR ROSA)`.
+
+The same selected combination must be preserved by pagination, category navigation, record details links, and Export Filtered Excel. Search remains live and combines with all checkbox filters.
