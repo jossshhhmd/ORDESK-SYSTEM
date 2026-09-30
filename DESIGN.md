@@ -504,3 +504,22 @@ The Audit Charges Trend donut/pie legend must render period labels and counts wi
 ## Audit Charges Trend — Donut value display (V2 431)
 When the Charges Trend chart type is Donut, provide a compact `Display` segmented control with `Total`, `%`, and `Total + %`. Only the right-side period value changes; period labels and record counts remain visible. Default is `Total + %`. The control must be compact, aligned with the existing Trend Data/Trend Period controls, responsive, and persisted per Audit user.
 
+
+## V2 432 — Adjustment Dashboard Quarter Filter
+
+- Add a compact **Quarter** select beside Year with `All Quarters`, `Q1`, `Q2`, `Q3`, and `Q4`.
+- Quarter is the parent period for the Month multi-select. When a quarter is active, only its three months remain selectable; out-of-quarter month choices are cleared instead of producing a confusing empty state.
+- KPI cards, summaries, and `Export Current View` use the same Quarter + Month filter scope.
+- The Monthly Adjustment Trend and Monthly Calculation display only active reporting months. Example: Q2 shows April, May, and June; Q2 + May shows May only.
+- Preserve the existing responsive grid, filter styling, calculations, and posted-record dashboard logic.
+
+## V2 433 — Adjustment Report Dashboard Pattern Alignment
+
+- The Adjustment Report Dashboard must use the same Audit workspace visual grammar as Charges Monitoring: compact hero, dedicated workspace tabs, collapsible filter shell, six-card KPI strip, full-width trend panel, and focused lower summary cards.
+- Adjustment Report keeps its own data model and labels. Dashboard workspaces are **Overview**, **Trends**, **Location & Company**, **Analysis**, and **Management**.
+- Overview contains the Adjustment KPIs, Adjustment Trend, Transacting Location Performance, and Company Breakdown.
+- Trends contains the same filtered trend plus a transparent Monthly/Quarterly calculation table.
+- Location & Company contains complete transacting-location and company summaries. Analysis contains Reason and Adjustment Type breakdowns. Management contains operational KPI, Warehouse, and Source summaries.
+- Trend Period supports **Monthly** and **Quarterly** presentation without changing the underlying Adjustment Report calculations or filters.
+- Existing Year, Quarter, Month, Company, Location, Warehouse, Reason, Adjustment Type, Source, Search, export, and Month↔Quarter behavior remain authoritative.
+- Other Adjustment Report screens (Monitoring, Records, New Entry, Bulk Entry, Import Excel, Detail) retain their existing workflows and business logic.

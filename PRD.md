@@ -613,3 +613,15 @@ For donut/pie Charges Trend views, ORDESK shall display a percentage share besid
 ## Audit donut value customization (V2 431)
 Audit users can choose whether Donut Charges Trend period rows show the peso total, percentage share, or both. Selection is saved per user and applies to monthly and quarterly donut views. Percentages are computed from the current filtered trend total. This is a display preference only; raw and reconciled amounts remain unchanged.
 
+
+## V2 432 — Adjustment Report Quarter Filtering
+
+Audit Adjustment Report Dashboard supports a single Quarter selector: All Quarters, Q1, Q2, Q3, or Q4. The selected quarter constrains dashboard KPI cards, company/reason/location/type summaries, monthly trend/calculation, and Export Current View to the corresponding three reporting months. Month selections remain available inside the active quarter; conflicting months outside the selected quarter are discarded so the dashboard never presents an ambiguous Quarter + Month combination. When a specific valid month is selected, reporting narrows to that month. Clear Filters returns to the selected year with All Quarters and All Months.
+
+## V2 433 — Unified Audit Dashboard Experience
+
+Adjustment Report Dashboard shall follow the established Charges Monitoring dashboard pattern so Audit users interact with both reporting modules consistently. The redesign is presentation and navigation focused: Adjustment Report continues to calculate from its existing posted adjustment dataset and existing filters.
+
+The dashboard provides five workspaces: **Overview**, **Trends**, **Location & Company**, **Analysis**, and **Management**. Overview shows Records, Net Amount, Positive, Negative, Total SKUs, and Item Qty; Trends supports Monthly/Quarterly views and calculation transparency; Location & Company shows filtered transacting-location and company summaries; Analysis shows Reason and Adjustment Type breakdowns; Management shows operational indicators plus Warehouse and Source summaries.
+
+All workspaces must preserve the current Year/Quarter/Month synchronization, multi-select filters, search, export scope, posted-record computation, and responsive behavior. No adjustment record, import, posting, correction, permission, or database semantics are changed by this dashboard alignment.
