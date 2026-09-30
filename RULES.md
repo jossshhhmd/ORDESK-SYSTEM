@@ -511,3 +511,12 @@ Whenever a filter control is added or changed, validate the complete affected co
 - Use a dedicated checkbox-control wrapper and label wrapper so checkbox and text cannot visually touch.
 - Before release, verify the same markup/CSS contract is used by Year, Month, Quarter, Status, and Branch multi-selects.
 - UI-only repairs must not rename filter inputs, query parameters, data attributes, or JavaScript selectors.
+
+
+## Audit Charges Reconciliation Tolerance (V2 424)
+
+- The Audit Manager-approved rounding tolerance is **less than PHP 0.05**.
+- An absolute Total Charges vs Employee Charges variance of PHP 0.01, 0.02, 0.03, or 0.04 is treated as **matched** for reconciliation/dashboard comparison.
+- An absolute variance of **PHP 0.05 or greater is a real variance** and must remain visible/countable.
+- Never alter source/database transaction amounts to force a match. Records, Excel import/export, history, and raw Audit amounts remain exact.
+- The tolerance applies only to reconciliation/comparison presentation, including the Employee Charges KPI and Employee Charges trend display where the same filtered financial scope is being compared.

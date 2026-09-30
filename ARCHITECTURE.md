@@ -518,3 +518,8 @@ The Charges Trend also has a presentation-only `trend_data` selector. `total` us
 ## Audit Branch & Company Complete Breakdown (V2 418)
 
 The Audit `Branch & Company` workspace uses the existing canonical filtered Audit dataset for activity totals, then merges those totals with the authoritative Branch catalog and Company masterlist. This prevents the workspace from silently hiding zero-activity branches/companies and removes the old Top-10 cap. Branch parent filters (SW/Ocampos and Area/H.O.) constrain the authoritative branch universe; an explicit Branch or Company selection constrains that list to the selected values. No additional transaction query or duplicate calculation path is introduced.
+
+
+## Audit Reconciliation Presentation Layer (V2 424)
+
+Audit rounding tolerance is implemented in the Charges Monitoring presentation/comparison layer only. The canonical database values and import/export payloads remain unchanged. The dashboard converts the absolute difference to centavos and treats only 1-4 centavos as an accepted rounding variance; 5 centavos or more is not normalized.

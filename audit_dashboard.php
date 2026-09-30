@@ -1,4 +1,5 @@
 <?php
+/* PATCH V2 424: Audit rounding reconciliation tolerance (< ₱0.05 ignored for comparison display only). */
 /* PATCH V2 389: Shared read-only Charges Monitoring Dashboard for ADL, HR, MIS, and Billing. */
 /* PATCH 357: Custom module View/Manage guard. */
 /*
@@ -45,6 +46,37 @@ function ad_percent($part, $whole) {
     $whole = (float)$whole;
     if ($whole <= 0) return '0.0%';
     return number_format(((float)$part / $whole) * 100, 1) . '%';
+}
+/* PATCH V2 424: Audit Manager-approved rounding tolerance.
+   Source/database amounts remain untouched. Only comparison/reconciliation
+   presentation treats a variance of 1-4 centavos as matched. A variance of
+   5 centavos or more remains a real variance. */
+function ad_reconciliation_variance_centavos($referenceAmount, $candidateAmount) {
+    return (int)round(abs((float)$candidateAmount - (float)$referenceAmount) * 100);
+}
+function ad_reconciled_display_amount($referenceAmount, $candidateAmount) {
+    $varianceCentavos = ad_reconciliation_variance_centavos($referenceAmount, $candidateAmount);
+    $ignored = ($varianceCentavos > 0 && $varianceCentavos < 5);
+    return [
+        'display' => $ignored ? (float)$referenceAmount : (float)$candidateAmount,
+        'raw' => (float)$candidateAmount,
+        'variance_centavos' => $varianceCentavos,
+        'ignored' => $ignored,
+    ];
+}
+function ad_reconcile_period_totals($referenceData, $candidateData) {
+    $result = (array)$candidateData;
+    foreach ($result as $period => &$row) {
+        $referenceTotal = (float)($referenceData[$period]['total'] ?? 0.0);
+        $candidateTotal = (float)($row['total'] ?? 0.0);
+        $reconciled = ad_reconciled_display_amount($referenceTotal, $candidateTotal);
+        $row['raw_total'] = $candidateTotal;
+        $row['total'] = $reconciled['display'];
+        $row['rounding_variance_centavos'] = $reconciled['variance_centavos'];
+        $row['rounding_variance_ignored'] = $reconciled['ignored'];
+    }
+    unset($row);
+    return $result;
 }
 function ad_widget($preferences, $key) {
     return in_array($key, $preferences['visible_widgets'] ?? [], true);
@@ -678,6 +710,16 @@ $totalCategoryTotals = ada_category_totals($totalChargeRows);
 $categoryMap = [];
 foreach ($allCategoryTotals as $row) $categoryMap[$row['category']] = $row;
 
+/* PATCH V2 424: The Audit Manager allows centavo rounding differences below
+   ₱0.05 to reconcile as matched. Keep the raw Employee Charges amount in the
+   dataset/database/export, but use the financial Total Charges amount as the
+   dashboard comparison display only when the absolute difference is 1-4 cents. */
+$employeeRawTotal = (float)($categoryMap['EMPLOYEE']['total'] ?? 0.0);
+$employeeReconciliation = ad_reconciled_display_amount((float)$kpi['total_charges'], $employeeRawTotal);
+$employeeDisplayTotal = (float)$employeeReconciliation['display'];
+$employeeRoundingIgnored = !empty($employeeReconciliation['ignored']);
+$employeeRoundingVarianceCentavos = intval($employeeReconciliation['variance_centavos']);
+
 /* In an Employee Charges-only filter, preserve the existing Employee analytics
    experience. In every other filter mode, charts that represent Total Charges
    follow the non-Employee financial dataset so they reconcile with the KPI. */
@@ -703,8 +745,19 @@ if (abs($canonicalCategoryTotal - (float)$kpi['total_charges']) > 0.009 || $cano
    unchanged. */
 $trendRows = $trendDataMode === 'employee' ? $employeeRows : $totalChargeRows;
 $trendKpi = ada_kpi($trendRows);
-$monthData = ada_month_totals($trendRows);
-$quarterData = ada_quarter_totals($trendRows);
+$totalMonthData = ada_month_totals($totalChargeRows);
+$totalQuarterData = ada_quarter_totals($totalChargeRows);
+if ($trendDataMode === 'employee') {
+    $monthData = ad_reconcile_period_totals($totalMonthData, ada_month_totals($employeeRows));
+    $quarterData = ad_reconcile_period_totals($totalQuarterData, ada_quarter_totals($employeeRows));
+    $trendKpi['raw_total_charges'] = (float)$trendKpi['total_charges'];
+    $trendKpi['total_charges'] = $employeeDisplayTotal;
+    $trendKpi['rounding_variance_centavos'] = $employeeRoundingVarianceCentavos;
+    $trendKpi['rounding_variance_ignored'] = $employeeRoundingIgnored;
+} else {
+    $monthData = $totalMonthData;
+    $quarterData = $totalQuarterData;
+}
 $trendMonths = range(1, 12);
 $trendQuarters = range(1, 4);
 $monthMax = 1;
@@ -1036,7 +1089,7 @@ $filterParams = [
                     <?php $empRow=$categoryMap['EMPLOYEE']??['records'=>0,'total'=>0]; ?>
                     <article class="kpi employee">
                         <span class="kpi-icon"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3.5 19c.7-3.3 2.6-5 5.5-5s4.8 1.7 5.5 5M14 15c2.8-.7 5.2.7 6.5 4"/></svg></span>
-                        <div><span>Employee Charges</span><strong><?php echo ad_money($empRow['total']); ?></strong><small><?php echo ad_int($empRow['records']); ?> records</small></div>
+                        <div><span>Employee Charges</span><strong title="<?php echo $employeeRoundingIgnored ? acm_h('Raw source total '.ad_money($employeeRawTotal).' • '.number_format($employeeRoundingVarianceCentavos/100,2).' rounding variance ignored') : ''; ?>"><?php echo ad_money($employeeDisplayTotal); ?></strong><small><?php echo ad_int($empRow['records']); ?> records<?php echo $employeeRoundingIgnored ? ' • rounding matched' : ''; ?></small></div>
                     </article>
                     <?php $lostRow=$categoryMap['LOST_PRODUCT']??['records'=>0,'total'=>0]; ?>
                     <article class="kpi lost">
@@ -1072,7 +1125,7 @@ $filterParams = [
                         <div class="trend-control"><span class="trend-control-label">Trend Period</span><div class="trend-switch"><a class="<?php echo $trendPeriod==='monthly'?'active':''; ?>" href="<?php echo acm_h($monthlyTrendUrl); ?>">Monthly</a><a class="<?php echo $trendPeriod==='quarterly'?'active':''; ?>" href="<?php echo acm_h($quarterlyTrendUrl); ?>">Quarterly</a></div></div>
                     </div>
                 </div>
-                <div class="trend-note"><?php echo $trendDataMode==='total' ? 'Total Charges excludes Employee Charges. Switch data view to compare separately.' : 'Employee Charges is shown separately and does not inflate the Total Charges KPI.'; ?></div>
+                <div class="trend-note"><?php echo $trendDataMode==='total' ? 'Total Charges excludes Employee Charges. Switch data view to compare separately.' : 'Employee Charges uses the Audit rounding rule: variances below ₱0.05 are treated as matched; source amounts remain unchanged.'; ?></div>
                 <?php if($chartType==='line'): ?>
                     <svg class="line-chart" viewBox="0 0 <?php echo $lineWidth; ?> <?php echo $lineHeight; ?>" preserveAspectRatio="none" aria-label="<?php echo acm_h($trendSeriesLabel . ' trend line chart'); ?>">
                         <line x1="24" y1="156" x2="<?php echo $lineWidth-24; ?>" y2="156" stroke="#dbe5f3" stroke-width="1"/>

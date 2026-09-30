@@ -581,3 +581,8 @@ Audit users must be able to refine Charges Monitoring Records without pressing A
 Audit users can mix multiple values when reviewing Charges Monitoring records. Year, Month, Quarter, Status, and Branch support multi-selection. Values within one filter use OR semantics, while different filters are combined with AND semantics. Example: `(2025 OR 2026) AND (JANUARY OR FEBRUARY) AND (SMMB OR ROSA)`.
 
 The same selected combination must be preserved by pagination, category navigation, record details links, and Export Filtered Excel. Search remains live and combines with all checkbox filters.
+
+
+## Audit Rounding Reconciliation (V2 424)
+
+For Charges Monitoring reconciliation, ORDESK shall treat centavo differences below PHP 0.05 between Total Charges and Employee Charges as an accepted rounding variance. Dashboard comparison values may reconcile to the Total Charges reference when the difference is 1-4 centavos. Differences of PHP 0.05 or more remain actionable variances. Raw transaction and exported amounts are never modified by this rule.

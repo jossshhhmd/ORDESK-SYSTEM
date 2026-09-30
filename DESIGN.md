@@ -467,3 +467,8 @@ In the dedicated `Branch & Company` workspace, `All Branch Performance` and `All
 - Checkbox visuals use one consistent 16px control with clear checked, focus, hover, and row spacing states.
 - Apply the same option-row structure to Year, Month, Quarter, Status, and Branch filters.
 - This remains a presentation-only change; V2 421 multi-select behavior and V2 419 persistence/live-search behavior are unchanged.
+
+
+## Audit Reconciliation Display (V2 424)
+
+When Employee Charges differs from Total Charges by only 1-4 centavos, the dashboard may show the reconciled amount so the KPI/trend reads as matched. Keep a subtle `rounding matched` metadata cue and preserve the raw source amount in non-destructive hover/context where practical. Do not clutter the primary dashboard with accounting-debug detail. A difference of PHP 0.05 or more must not be visually normalized away.
