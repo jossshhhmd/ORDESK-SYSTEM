@@ -27,6 +27,38 @@ if (!function_exists('acm_categories')) {
     }
 }
 
+
+
+/* PATCH V2 426: Canonical Area / H.O value. Historical/workbook variants H.O and H.O. are one reporting value: H.O. */
+if (!function_exists('acm_normalize_area_ho')) {
+    function acm_normalize_area_ho($value) {
+        $value = strtoupper(trim(preg_replace('/\s+/', ' ', (string)$value)));
+        if ($value === '') return '';
+        // Treat punctuation-only variants of Head Office as one canonical value.
+        $compact = preg_replace('/[^A-Z0-9]/', '', $value);
+        if ($compact === 'HO') return 'H.O';
+        return $value;
+    }
+}
+
+if (!function_exists('acm_area_ho_query_values')) {
+    function acm_area_ho_query_values($values) {
+        $expanded = [];
+        foreach ((array)$values as $value) {
+            $canonical = acm_normalize_area_ho($value);
+            if ($canonical === '') continue;
+            if ($canonical === 'H.O') {
+                // Existing historical rows may still store either spelling.
+                $expanded['H.O'] = 'H.O';
+                $expanded['H.O.'] = 'H.O.';
+            } else {
+                $expanded[$canonical] = $canonical;
+            }
+        }
+        return array_values($expanded);
+    }
+}
+
 if (!function_exists('acm_category_label')) {
     function acm_category_label($category) {
         $categories = acm_categories();
@@ -82,7 +114,7 @@ if (!function_exists('acm_dashboard_styles')) {
             'analytics' => 'Analytics',
             'visual' => 'Visual',
             'compact' => 'Compact',
-            'branch_focus' => 'Branch Focus',
+            'branch_focus' => 'Branch / Section Focus',
             'audit_matrix' => 'Audit Matrix'
         ];
     }
@@ -93,12 +125,12 @@ if (!function_exists('acm_dashboard_widgets')) {
         return [
             'kpis' => 'KPI Cards',
             'quarterly' => 'Charges Trend (Quarterly / Monthly)',
-            'branches' => 'Branch Performance',
+            'branches' => 'Branch / Section Performance',
             'categories' => 'Category Breakdown',
             'companies' => 'Company Breakdown',
             'employees' => 'Employee Status',
             'management' => 'Management Summary',
-            'branch_dashboard' => 'Branch Dashboard',
+            'branch_dashboard' => 'Branch / Section Dashboard',
             'matrix' => 'Audit Matrix',
             'details' => 'Detailed Audit Report'
         ];
@@ -198,6 +230,7 @@ if (!function_exists('acm_master_options')) {
             $rows = acm_rows($conn, "SELECT option_value FROM audit_charge_master_options WHERE option_group='{$groupSql}' AND category='{$categorySql}' AND is_active=1 ORDER BY sort_order,option_value");
             foreach ($rows as $row) {
                 $value = trim((string)$row['option_value']);
+                if ($optionGroup === 'AREA_HO') $value = acm_normalize_area_ho($value);
                 if ($value !== '') $values[] = $value;
             }
         }
@@ -1664,7 +1697,7 @@ if (!function_exists('acm_payload_from_excel_row')) {
             'report_month' => $month,
             'report_quarter' => $quarter,
             'business_group' => strtoupper(trim((string)acm_row_value($row, ['SW OCAMPOS', 'SW/OCAMPOS']))),
-            'area_ho' => strtoupper(trim((string)acm_row_value($row, ['AREA H O', 'AREA/H.O', 'AREA']))),
+            'area_ho' => acm_normalize_area_ho(acm_row_value($row, ['AREA H O', 'AREA/H.O', 'AREA'])),
             'branch_section' => strtoupper(trim((string)acm_row_value($row, ['BRANCH SECTION', 'BRANCH/SECTION', 'BRANCH']))),
             'company' => acm_normalize_company(acm_row_value($row, ['COMPANY'])),
             'control_no' => acm_excel_identifier_value(acm_row_value($row, ['CRTL NO', 'CRTL', 'CTRL NO', 'CTRL', 'CONTROL NO'])),
@@ -1975,7 +2008,7 @@ if (!function_exists('acm_insert_payload')) {
         $negativeCategory = strtoupper(trim((string)($payload['negative_category'] ?? '')));
         $positiveCategory = strtoupper(trim((string)($payload['positive_category'] ?? '')));
         $businessGroup = strtoupper(trim((string)($payload['business_group'] ?? '')));
-        $area = strtoupper(trim((string)($payload['area_ho'] ?? '')));
+        $area = acm_normalize_area_ho($payload['area_ho'] ?? '');
         $branch = strtoupper(trim((string)($payload['branch_section'] ?? '')));
         $company = acm_normalize_company($payload['company'] ?? '');
         if ($company !== '' && !acm_company_is_valid($conn, $company)) {

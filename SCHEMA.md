@@ -916,3 +916,7 @@ No database schema change. `workspace` and `trend_data` are view/query parameter
 ## V2 418 Schema Impact
 
 No database schema change. Complete Branch/Company visibility is derived at read time by merging canonical Audit activity totals with the existing authoritative Branch catalog and Company masterlist.
+
+
+### V2 426 — Area / H.O canonical value
+Audit treats `H.O` and `H.O.` as the same Area / H.O value. The canonical user-facing/system reporting value is `H.O`. Filters, dashboard aggregation, Branch / Section dependency metadata, records display, manual/bulk entry, import normalization, and Excel exports must not split these punctuation variants into separate Head Office groups. Historical raw rows that still contain either spelling remain filter-compatible; no destructive database rewrite is required.

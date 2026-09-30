@@ -586,3 +586,11 @@ The same selected combination must be preserved by pagination, category navigati
 ## Audit Rounding Reconciliation (V2 424)
 
 For Charges Monitoring reconciliation, ORDESK shall treat centavo differences below PHP 0.05 between Total Charges and Employee Charges as an accepted rounding variance. Dashboard comparison values may reconcile to the Total Charges reference when the difference is 1-4 centavos. Differences of PHP 0.05 or more remain actionable variances. Raw transaction and exported amounts are never modified by this rule.
+
+## Patch V2 425 — Audit Branch / Section Visibility
+Audit users must see Branch/Section terminology consistently anywhere Charges Monitoring uses the `branch_section` dataset, including filters, Records, Branch/Section Performance, Audit Matrix, focused dashboard, import preview, and detailed reports. Existing backend filtering and source data remain unchanged.
+
+
+
+### V2 426 — Area / H.O canonical value
+Audit treats `H.O` and `H.O.` as the same Area / H.O value. The canonical user-facing/system reporting value is `H.O`. Filters, dashboard aggregation, Branch / Section dependency metadata, records display, manual/bulk entry, import normalization, and Excel exports must not split these punctuation variants into separate Head Office groups. Historical raw rows that still contain either spelling remain filter-compatible; no destructive database rewrite is required.

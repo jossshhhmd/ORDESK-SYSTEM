@@ -520,3 +520,13 @@ Whenever a filter control is added or changed, validate the complete affected co
 - An absolute variance of **PHP 0.05 or greater is a real variance** and must remain visible/countable.
 - Never alter source/database transaction amounts to force a match. Records, Excel import/export, history, and raw Audit amounts remain exact.
 - The tolerance applies only to reconciliation/comparison presentation, including the Employee Charges KPI and Employee Charges trend display where the same filtered financial scope is being compared.
+
+## Patch V2 425 — Audit Branch / Section Naming Rule
+- In Charges Monitoring and Audit dashboard views, `branch_section` is a mixed Branch-or-Section source field. User-facing copy must say **Branch / Section**.
+- Do not rename the database column, query parameter (`branch`), internal variables, or backend contracts solely for this wording change.
+- Keep **Area / H.O.** separate. Values such as OFJI, MM1, NORTH, VISAYAS, and H.O. are not to be presented as Branch / Section values unless they actually exist in the `branch_section` source field.
+
+
+
+### V2 426 — Area / H.O canonical value
+Audit treats `H.O` and `H.O.` as the same Area / H.O value. The canonical user-facing/system reporting value is `H.O`. Filters, dashboard aggregation, Branch / Section dependency metadata, records display, manual/bulk entry, import normalization, and Excel exports must not split these punctuation variants into separate Head Office groups. Historical raw rows that still contain either spelling remain filter-compatible; no destructive database rewrite is required.

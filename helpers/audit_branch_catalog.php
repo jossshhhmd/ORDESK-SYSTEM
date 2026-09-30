@@ -1,5 +1,7 @@
 <?php
 /*
+PATCH V2 426: Area/H.O aliases H.O and H.O. are canonicalized to H.O for dependency metadata.
+
 PATCH V2 340: Authoritative Audit Branch + Parent Filter Catalog
 
 Purpose:
@@ -121,7 +123,7 @@ if (!function_exists('abc_add_entry')) {
         if ($catalog[$code]['label'] === '' && $label !== '') $catalog[$code]['label'] = $label;
 
         $group = abc_normalize_business_group($group);
-        $area = strtoupper(trim((string)$area));
+        $area = function_exists('acm_normalize_area_ho') ? acm_normalize_area_ho($area) : strtoupper(trim((string)$area));
         if ($group !== '') {
             $catalog[$code]['groups'][] = $group;
             if ($authoritativeGroup) $catalog[$code]['authoritative_groups'][] = $group;

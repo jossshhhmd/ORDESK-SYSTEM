@@ -1,4 +1,5 @@
 <?php
+/* PATCH V2 426: Canonical Area / H.O value; H.O and H.O. display/filter as one H.O option while historical raw rows remain compatible. */
 /* PATCH V2 424: Audit rounding reconciliation tolerance (< ₱0.05 ignored for comparison display only). */
 /* PATCH V2 389: Shared read-only Charges Monitoring Dashboard for ADL, HR, MIS, and Billing. */
 /* PATCH 357: Custom module View/Manage guard. */
@@ -127,6 +128,7 @@ function ad_dashboard_normalize_rows($rows) {
         if (ad_upper($row['category'] ?? '') === 'SERVICES') {
             $row['category'] = 'OTHER_CHARGES';
         }
+        $row['area_ho'] = acm_normalize_area_ho($row['area_ho'] ?? '');
         $normalized[] = $row;
     }
     return $normalized;
@@ -199,7 +201,6 @@ function ad_build_where($filters, $includeCompany = true) {
         ['c.report_month', $filters['months'] ?? [], 'i'],
         ['c.report_quarter', $filters['quarters'] ?? [], 'i'],
         ['c.business_group', $filters['business_group'] ?? [], 's'],
-        ['c.area_ho', $filters['area_ho'] ?? [], 's'],
         ['c.category', $filters['category'] ?? [], 's'],
         ['c.employee_status', $filters['employee_status'] ?? [], 's'],
     ];
@@ -209,6 +210,12 @@ function ad_build_where($filters, $includeCompany = true) {
     if ($includeCompany) $specs[] = ['c.company', $filters['company'] ?? [], 's'];
     foreach ($specs as $spec) {
         $condition = ad_in_condition($spec[0], $spec[1], $spec[2], $types, $params);
+        if ($condition !== '') $clauses[] = $condition;
+    }
+    // H.O and H.O. are one canonical Area / H.O selection. Expand only at SQL compatibility boundary.
+    $areaQueryValues = acm_area_ho_query_values($filters['area_ho'] ?? []);
+    if ($areaQueryValues) {
+        $condition = ad_in_condition('UPPER(TRIM(c.area_ho))', $areaQueryValues, 's', $types, $params);
         if ($condition !== '') $clauses[] = $condition;
     }
     // Branch values use stable ORDESK branch codes in the UI. Expand those
@@ -328,7 +335,7 @@ function ad_filter_financial_rows($financialRows, $allEmployeeRows, $filters) {
         $groupValues = $isEmployee
             ? array_map('abc_normalize_business_group', ad_employee_dimension_values($row, 'business_group', 'monitoring'))
             : [abc_normalize_business_group($row['business_group'] ?? '')];
-        $areaValues = $isEmployee ? ad_employee_dimension_values($row, 'area_ho', 'monitoring') : [ad_upper($row['area_ho'] ?? '')];
+        $areaValues = $isEmployee ? array_map('acm_normalize_area_ho', ad_employee_dimension_values($row, 'area_ho', 'monitoring')) : [acm_normalize_area_ho($row['area_ho'] ?? '')];
         $branchValues = $isEmployee
             ? array_map('abc_normalize_branch_code', ad_employee_dimension_values($row, 'branch_section', 'monitoring'))
             : [abc_normalize_branch_code($row['branch_section'] ?? '')];
@@ -340,7 +347,7 @@ function ad_filter_financial_rows($financialRows, $allEmployeeRows, $filters) {
         if (!ad_matches_any($monthValues, $filters['months'] ?? [], 'intval')) return false;
         if (!ad_matches_any($quarterValues, $filters['quarters'] ?? [], 'intval')) return false;
         if (!ad_matches_any($groupValues, $filters['business_group'] ?? [], 'abc_normalize_business_group')) return false;
-        if (!ad_matches_any($areaValues, $filters['area_ho'] ?? [], 'ad_upper')) return false;
+        if (!ad_matches_any($areaValues, $filters['area_ho'] ?? [], 'acm_normalize_area_ho')) return false;
         if (!ad_matches_any($branchValues, $filters['branch'] ?? [], 'abc_normalize_branch_code')) return false;
         if (!ad_matches_any($companyValues, $filters['company'] ?? [], 'acm_normalize_company')) return false;
 
@@ -391,7 +398,7 @@ function ad_filter_employee_rows($employeeRows, $filters, $mode = 'auto') {
         if (!ad_matches_any(ad_employee_dimension_values($row, 'report_month', $dimensionMode), $filters['months'] ?? [], 'intval')) return false;
         if (!ad_matches_any(ad_employee_dimension_values($row, 'report_quarter', $dimensionMode), $filters['quarters'] ?? [], 'intval')) return false;
         if (!ad_matches_any(ad_employee_dimension_values($row, 'business_group', $dimensionMode), $filters['business_group'] ?? [], 'abc_normalize_business_group')) return false;
-        if (!ad_matches_any(ad_employee_dimension_values($row, 'area_ho', $dimensionMode), $filters['area_ho'] ?? [], 'ad_upper')) return false;
+        if (!ad_matches_any(ad_employee_dimension_values($row, 'area_ho', $dimensionMode), $filters['area_ho'] ?? [], 'acm_normalize_area_ho')) return false;
 
         $branchValues = array_map('abc_normalize_branch_code', ad_employee_dimension_values($row, 'branch_section', $dimensionMode));
         if (!ad_matches_any($branchValues, $filters['branch'] ?? [], 'abc_normalize_branch_code')) return false;
@@ -521,7 +528,7 @@ $branchOptions = array_keys($branchOptionMap);
 $companyOptions = acm_company_options($conn);
 $employeeStatusOptions = array_values(array_unique(array_merge(acm_master_options($conn, 'EMPLOYEE_STATUS'), array_column(acm_rows($conn, "SELECT DISTINCT employee_status FROM audit_charge_monitoring WHERE COALESCE(employee_status,'')<>'' ORDER BY employee_status"), 'employee_status'))));
 $businessGroupOptions = array_values(array_unique(array_filter(array_map('abc_normalize_business_group', $businessGroupOptions))));
-$areaOptions = array_values(array_unique(array_filter(array_map('ad_upper', $areaOptions))));
+$areaOptions = array_values(array_unique(array_filter(array_map('acm_normalize_area_ho', $areaOptions))));
 $employeeStatusOptions = array_values(array_unique(array_filter(array_map('ad_upper', $employeeStatusOptions))));
 sort($businessGroupOptions); sort($areaOptions); sort($employeeStatusOptions); sort($companyOptions);
 
@@ -596,7 +603,7 @@ $months = ad_allowed(array_map('intval', ad_values($monthRaw)), range(1,12));
 $quarters = ad_allowed(array_map('intval', ad_values($quarterRaw)), [1,2,3,4]);
 rsort($yearsSelected, SORT_NUMERIC); sort($months); sort($quarters);
 $businessGroups = ad_allowed(ad_values($_GET['business_group'] ?? [], 'abc_normalize_business_group'), $businessGroupOptions);
-$areas = ad_allowed(ad_values($_GET['area_ho'] ?? [], 'ad_upper'), $areaOptions);
+$areas = ad_allowed(ad_values($_GET['area_ho'] ?? [], 'acm_normalize_area_ho'), $areaOptions);
 $branches = ad_allowed(ad_values($_GET['branch'] ?? [], 'abc_normalize_branch_code'), $branchOptions);
 $companies = ad_allowed(ad_values($_GET['company'] ?? [], 'acm_normalize_company'), $companyOptions);
 $requestedCategoryFilters = ad_values($_GET['category'] ?? [], 'ad_dashboard_category');
@@ -680,7 +687,7 @@ if (!empty($_GET['export']) && strtolower((string)$_GET['export']) === 'xlsx') {
     foreach ($exportRows as $row) {
         $rows[] = [
             $row['record_no'], acm_category_label($row['category']), $row['detail_category'], $row['negative_category'], $row['positive_category'], $row['transaction_date'],
-            $row['report_year'], acm_month_name($row['report_month']), 'Q' . $row['report_quarter'], $row['business_group'], $row['area_ho'], $row['branch_section'], $row['company'], $row['control_no'],
+            $row['report_year'], acm_month_name($row['report_month']), 'Q' . $row['report_quarter'], $row['business_group'], acm_normalize_area_ho($row['area_ho'] ?? ''), $row['branch_section'], $row['company'], $row['control_no'],
             $row['employee_code'], $row['employee_name'], $row['employee_status'], $row['charge_status'], $row['code'], $row['code_negative'], $row['qty_negative'], $row['code_positive'], $row['qty_positive'],
             $row['particular'], $row['quantity'], $row['charge_amount'], $row['status'], $row['remarks']
         ];
@@ -995,7 +1002,7 @@ $filterParams = [
     $workspaceItems = [
         'overview' => ['Overview', 'home'],
         'trends' => ['Trends', 'chart'],
-        'branch_company' => ['Branch & Company', 'building'],
+        'branch_company' => ['Branch / Section & Company', 'building'],
         'matrix' => ['Audit Matrix', 'grid'],
         'management' => ['Management', 'pie'],
     ];
@@ -1016,7 +1023,7 @@ $filterParams = [
         <div class="hero-side">
             <div class="hero-info">
                 <span class="hero-info-icon" aria-hidden="true">i</span>
-                <span>Detailed analytics, branch breakdown, audit matrix and management reports are available in dedicated tabs.</span>
+                <span>Detailed analytics, branch / section breakdown, audit matrix and management reports are available in dedicated tabs.</span>
             </div>
             <?php if ($canManageChargesDashboard): ?>
             <div class="hero-actions">
@@ -1060,7 +1067,7 @@ $filterParams = [
             ad_multiselect('quarters', 'Quarter', ['1'=>'Q1','2'=>'Q2','3'=>'Q3','4'=>'Q4'], $quarters, 'All Quarters', 'Quarter', 'Quarters');
             ad_multiselect('business_group', 'SW / OCAMPOS', ad_option_map($businessGroupOptions), $businessGroups, 'All Groups', 'Group', 'Groups');
             ad_multiselect('area_ho', 'Area / H.O', ad_option_map($areaOptions), $areas, 'All Areas', 'Area', 'Areas');
-            ad_multiselect('branch', 'Branch', $branchOptionMap, $branches, 'All Branches', 'Branch', 'Branches', 'Search branches...', $branchMeta);
+            ad_multiselect('branch', 'Branch / Section', $branchOptionMap, $branches, 'All Branches / Sections', 'Branch / Section', 'Branches / Sections', 'Search branches / sections...', $branchMeta);
             ad_multiselect('company', 'Company', ad_option_map($companyOptions), $companies, 'All Companies', 'Company', 'Companies', 'Search companies...');
             ad_multiselect('category', 'Main Category', $categoryOptions, $categoryFilters, 'All Categories', 'Category', 'Categories');
             ad_multiselect('detail_category', 'Detail Category', ad_option_map($allDetailOptions), $detailCategories, 'All Detail Categories', 'Detail Category', 'Detail Categories', 'Search detail categories...', $detailMeta);
@@ -1147,9 +1154,9 @@ $filterParams = [
             <div class="overview-lower">
                 <?php if(ad_widget($preferences,'branches')): ?>
                 <section class="panel overview-card branch-overview-card">
-                    <div class="panel-head"><div><h2>Branch Performance</h2><div class="sub"><?php echo $employeeMonitoringView ? 'Top branches by Employee Charges.' : 'Top branches by active charges.'; ?></div></div><a class="view-all" href="<?php echo acm_h($branchCompanyUrl); ?>">View All <span>→</span></a></div>
+                    <div class="panel-head"><div><h2>Branch / Section Performance</h2><div class="sub"><?php echo $employeeMonitoringView ? 'Top branches / sections by Employee Charges.' : 'Top branches / sections by active charges.'; ?></div></div><a class="view-all" href="<?php echo acm_h($branchCompanyUrl); ?>">View All <span>→</span></a></div>
                     <div class="rank-table">
-                        <div class="rank-row rank-head"><span>Rank</span><span>Branch</span><span>Records</span><span>Amount</span><span></span></div>
+                        <div class="rank-row rank-head"><span>Rank</span><span>Branch / Section</span><span>Records</span><span>Amount</span><span></span></div>
                         <?php foreach(array_slice($branchTotals,0,5) as $idx=>$row):$pct=max(2,($row['total']/$branchMax)*100); ?>
                         <div class="rank-row"><span class="rank-pill rank-<?php echo min($idx+1,4); ?>"><?php echo $idx+1; ?></span><b><?php echo acm_h($row['branch_section']); ?></b><span><?php echo ad_int($row['records']); ?></span><strong><?php echo ad_money($row['total']); ?></strong><span class="progress-track"><i style="width:<?php echo $pct; ?>%"></i></span></div>
                         <?php endforeach; if(!$branchTotals): ?><div class="empty">No branch data available for the selected period.</div><?php endif; ?>
@@ -1174,16 +1181,16 @@ $filterParams = [
             <?php if($workspace==='branch_company'): ?>
                 <div class="workspace-two-column">
                     <?php if(ad_widget($preferences,'branches')): ?>
-                    <section class="panel chart-panel branches-panel full-breakdown-panel"><div class="panel-head"><div><h2>All Branch Performance</h2><div class="sub"><?php echo $employeeMonitoringView ? 'All branches for the current Employee Charges filters, including zero activity.' : 'All branches for the current filters, including zero activity.'; ?></div></div><span class="full-list-count"><?php echo ad_int(count($branchTotals)); ?> branches</span></div><div class="chart-legend full-breakdown-list"><?php foreach($branchTotals as $row):$pct=(float)$row['total']>0?max(2,($row['total']/$branchMax)*100):0;?><div class="hbar-row<?php echo (float)$row['total']<=0?' zero-activity':''; ?>"><span class="hbar-name" title="<?php echo acm_h($row['branch_section']); ?>"><?php echo acm_h($row['branch_section']); ?><small><?php echo ad_int($row['records']); ?> records</small></span><div class="hbar-track"><div class="hbar-fill" style="width:<?php echo $pct; ?>%"></div></div><span class="hbar-value"><?php echo ad_money($row['total']); ?></span></div><?php endforeach;if(!$branchTotals):?><div class="empty">No branches are available for the current filter.</div><?php endif;?></div></section>
+                    <section class="panel chart-panel branches-panel full-breakdown-panel"><div class="panel-head"><div><h2>All Branch / Section Performance</h2><div class="sub"><?php echo $employeeMonitoringView ? 'All branches / sections for the current Employee Charges filters, including zero activity.' : 'All branches / sections for the current filters, including zero activity.'; ?></div></div><span class="full-list-count"><?php echo ad_int(count($branchTotals)); ?> branches / sections</span></div><div class="chart-legend full-breakdown-list"><?php foreach($branchTotals as $row):$pct=(float)$row['total']>0?max(2,($row['total']/$branchMax)*100):0;?><div class="hbar-row<?php echo (float)$row['total']<=0?' zero-activity':''; ?>"><span class="hbar-name" title="<?php echo acm_h($row['branch_section']); ?>"><?php echo acm_h($row['branch_section']); ?><small><?php echo ad_int($row['records']); ?> records</small></span><div class="hbar-track"><div class="hbar-fill" style="width:<?php echo $pct; ?>%"></div></div><span class="hbar-value"><?php echo ad_money($row['total']); ?></span></div><?php endforeach;if(!$branchTotals):?><div class="empty">No branches / sections are available for the current filter.</div><?php endif;?></div></section>
                     <?php endif; ?>
                     <?php if(ad_widget($preferences,'companies')): ?>
                     <section class="panel chart-panel companies-panel full-breakdown-panel"><div class="panel-head"><div><h2>All Company Breakdown</h2><div class="sub"><?php echo $employeeMonitoringView ? 'All companies for the current Employee Charges filters, including zero activity.' : 'All companies for the current filters, including zero activity.'; ?></div></div><span class="full-list-count"><?php echo ad_int(count($companyTotals)); ?> companies</span></div><div class="chart-legend full-breakdown-list"><?php foreach($companyTotals as $row):$pct=(float)$row['total']>0?max(2,($row['total']/$companyMax)*100):0;?><div class="hbar-row<?php echo (float)$row['total']<=0?' zero-activity':''; ?>"><span class="hbar-name" title="<?php echo acm_h($row['company']); ?>"><?php echo acm_h($row['company']); ?><small><?php echo ad_int($row['records']); ?> records</small></span><div class="hbar-track"><div class="hbar-fill" style="width:<?php echo $pct; ?>%"></div></div><span class="hbar-value"><?php echo ad_money($row['total']); ?></span></div><?php endforeach;if(!$companyTotals):?><div class="empty">No companies are available for the current filter.</div><?php endif;?></div></section>
                     <?php endif; ?>
                 </div>
                 <?php if(ad_widget($preferences,'branch_dashboard')): ?>
-                <section class="panel branch-dashboard-panel"><div class="panel-head"><div><h2>Branch Dashboard</h2><div class="sub">Focused branch view within the current multi-filter selection.</div></div><form method="GET" class="branch-head"><input type="hidden" name="filters_submitted" value="1"><?php ad_hidden_values('year',$yearsSelected); ad_hidden_values('months',$months); ad_hidden_values('quarters',$quarters); ad_hidden_values('business_group',$businessGroups); ad_hidden_values('area_ho',$areas); ad_hidden_values('branch',$branches); ad_hidden_values('company',$companies); ad_hidden_values('category',$categoryFilters); ad_hidden_values('detail_category',$detailCategories); ad_hidden_values('employee_status',$employeeStatuses); ?><input type="hidden" name="style" value="<?php echo acm_h($dashboardStyle); ?>"><input type="hidden" name="chart" value="<?php echo acm_h($chartType); ?>"><input type="hidden" name="size" value="<?php echo acm_h($widgetSize); ?>"><input type="hidden" name="trend_period" value="<?php echo acm_h($trendPeriod); ?>"><input type="hidden" name="trend_data" value="<?php echo acm_h($trendDataMode); ?>"><input type="hidden" name="workspace" value="branch_company"><select name="focus_branch" onchange="this.form.submit()"><option value="">Auto-select Branch</option><?php foreach($focusBranchOptions as $v):?><option value="<?php echo acm_h($v); ?>" <?php echo $selectedBranch===$v?'selected':''; ?>><?php echo acm_h($v); ?></option><?php endforeach;?></select></form></div>
+                <section class="panel branch-dashboard-panel"><div class="panel-head"><div><h2>Branch / Section Dashboard</h2><div class="sub">Focused branch / section view within the current multi-filter selection.</div></div><form method="GET" class="branch-head"><input type="hidden" name="filters_submitted" value="1"><?php ad_hidden_values('year',$yearsSelected); ad_hidden_values('months',$months); ad_hidden_values('quarters',$quarters); ad_hidden_values('business_group',$businessGroups); ad_hidden_values('area_ho',$areas); ad_hidden_values('branch',$branches); ad_hidden_values('company',$companies); ad_hidden_values('category',$categoryFilters); ad_hidden_values('detail_category',$detailCategories); ad_hidden_values('employee_status',$employeeStatuses); ?><input type="hidden" name="style" value="<?php echo acm_h($dashboardStyle); ?>"><input type="hidden" name="chart" value="<?php echo acm_h($chartType); ?>"><input type="hidden" name="size" value="<?php echo acm_h($widgetSize); ?>"><input type="hidden" name="trend_period" value="<?php echo acm_h($trendPeriod); ?>"><input type="hidden" name="trend_data" value="<?php echo acm_h($trendDataMode); ?>"><input type="hidden" name="workspace" value="branch_company"><select name="focus_branch" onchange="this.form.submit()"><option value="">Auto-select Branch / Section</option><?php foreach($focusBranchOptions as $v):?><option value="<?php echo acm_h($v); ?>" <?php echo $selectedBranch===$v?'selected':''; ?>><?php echo acm_h($v); ?></option><?php endforeach;?></select></form></div>
                     <?php if($selectedBranch!==''): ?>
-                    <div class="branch-kpis"><div class="summary-box"><span>Branch</span><b><?php echo acm_h($selectedBranch); ?></b><small>Selected branch</small></div><div class="summary-box"><span>Charges</span><b><?php echo ad_money($branchKpi['total']); ?></b><small>Active charges</small></div><div class="summary-box"><span>Records</span><b><?php echo ad_int($branchKpi['records']); ?></b><small>Matching records</small></div><div class="summary-box"><span>Share of Filtered Total</span><b><?php echo ad_percent($branchKpi['total'],$analyticsKpi['total_charges']); ?></b><small>Current filter scope</small></div></div>
+                    <div class="branch-kpis"><div class="summary-box"><span>Branch / Section</span><b><?php echo acm_h($selectedBranch); ?></b><small>Selected branch / section</small></div><div class="summary-box"><span>Charges</span><b><?php echo ad_money($branchKpi['total']); ?></b><small>Active charges</small></div><div class="summary-box"><span>Records</span><b><?php echo ad_int($branchKpi['records']); ?></b><small>Matching records</small></div><div class="summary-box"><span>Share of Filtered Total</span><b><?php echo ad_percent($branchKpi['total'],$analyticsKpi['total_charges']); ?></b><small>Current filter scope</small></div></div>
                     <div class="chart-grid" style="margin-top:14px"><div><div class="sub" style="margin-bottom:8px;font-weight:900;color:#31558d">Monthly Trend</div><div class="month-bars"><?php for($m=1;$m<=12;$m++):$height=max(5,(int)round(($branchMonthData[$m]['total']/$branchMonthMax)*120));?><div class="bar-col"><div class="bar-stick" style="height:<?php echo $height; ?>px"></div><span class="bar-label"><?php echo substr(acm_month_name($m),0,3); ?></span></div><?php endfor;?></div></div><div><div class="sub" style="margin-bottom:8px;font-weight:900;color:#31558d">Category Mix</div><div class="mini-list"><?php foreach($branchCategoryRows as $row):?><div class="mini-row"><div><b><?php echo acm_h(acm_category_label($row['category'])); ?></b><span><?php echo ad_int($row['records']); ?> records</span></div><b><?php echo ad_money($row['total']); ?></b></div><?php endforeach;if(!$branchCategoryRows):?><div class="empty">No branch category data.</div><?php endif;?></div></div></div>
                     <?php else: ?><div class="empty">No branch available for the current filter.</div><?php endif; ?>
                 </section>
@@ -1192,16 +1199,16 @@ $filterParams = [
 
             <?php if($workspace==='matrix'): ?>
                 <?php if(ad_widget($preferences,'matrix')): ?>
-                <section class="panel matrix-panel"><div class="panel-head"><div><h2>Audit Matrix</h2><div class="sub">Branch totals by quarter for <?php echo acm_h($yearLabel); ?>.</div></div></div><div class="responsive-table"><table class="matrix"><thead><tr><th>Branch</th><th>Q1</th><th>Q2</th><th>Q3</th><th>Q4</th><th>Total</th></tr></thead><tbody><?php foreach($matrixRows as $row):?><tr><td><?php echo acm_h($row['branch_section']); ?></td><td><?php echo ad_money($row['q1']); ?></td><td><?php echo ad_money($row['q2']); ?></td><td><?php echo ad_money($row['q3']); ?></td><td><?php echo ad_money($row['q4']); ?></td><td><?php echo ad_money($row['total']); ?></td></tr><?php endforeach;if(!$matrixRows):?><tr><td colspan="6" class="empty">No matrix data.</td></tr><?php endif;?></tbody></table></div></section>
+                <section class="panel matrix-panel"><div class="panel-head"><div><h2>Audit Matrix</h2><div class="sub">Branch / Section totals by quarter for <?php echo acm_h($yearLabel); ?>.</div></div></div><div class="responsive-table"><table class="matrix"><thead><tr><th>Branch / Section</th><th>Q1</th><th>Q2</th><th>Q3</th><th>Q4</th><th>Total</th></tr></thead><tbody><?php foreach($matrixRows as $row):?><tr><td><?php echo acm_h($row['branch_section']); ?></td><td><?php echo ad_money($row['q1']); ?></td><td><?php echo ad_money($row['q2']); ?></td><td><?php echo ad_money($row['q3']); ?></td><td><?php echo ad_money($row['q4']); ?></td><td><?php echo ad_money($row['total']); ?></td></tr><?php endforeach;if(!$matrixRows):?><tr><td colspan="6" class="empty">No matrix data.</td></tr><?php endif;?></tbody></table></div></section>
                 <?php endif; ?>
                 <?php if(ad_widget($preferences,'details')): ?>
-                <section class="panel detail-report-panel"><div class="panel-head"><div><h2>Detailed Audit Report</h2><div class="sub"><?php echo $employeeMonitoringView ? 'Latest 40 Employee Charges records matching the dashboard filters.' : 'Latest 40 canonical charge records matching the dashboard filters.'; ?></div></div><?php if ($canManageChargesDashboard): ?><a class="btn btn-light" href="charges_monitoring.php?view=records&type=<?php echo acm_h(count($categoryFilters)===1?$categoryFilters[0]:'EMPLOYEE'); ?>">Open Full Records</a><?php endif; ?></div><div class="responsive-table"><table class="detail-table"><thead><tr><th style="width:11%">Date</th><th style="width:12%">Branch</th><th style="width:15%">Company</th><th style="width:15%">Main Category</th><th style="width:16%">Detail Category</th><th style="width:12%">Employee Status</th><th style="width:11%">Amount</th><th style="width:8%">Quarter</th></tr></thead><tbody><?php foreach($detailRows as $row):$detail=$row['category']==='SR'?trim(($row['negative_category']?:'-').' / '.($row['positive_category']?:'-')):($row['detail_category']?:'-');?><tr><td data-label="Date"><?php echo acm_h($row['transaction_date'] ?: '-'); ?></td><td data-label="Branch"><?php echo acm_h($row['branch_section'] ?: '-'); ?></td><td data-label="Company"><?php echo acm_h($row['company'] ?: '-'); ?></td><td data-label="Main Category"><?php echo acm_h(acm_category_label($row['category'])); ?></td><td data-label="Detail Category"><?php echo acm_h($detail); ?></td><td data-label="Employee Status"><?php echo acm_h($row['employee_status'] ?: '-'); ?></td><td data-label="Amount" class="money"><?php echo ad_money($row['charge_amount']); ?></td><td data-label="Quarter"><span class="pill">Q<?php echo intval($row['report_quarter']); ?></span></td></tr><?php endforeach;if(!$detailRows):?><tr><td colspan="8" class="empty">No audit records match the selected filters.</td></tr><?php endif;?></tbody></table></div></section>
+                <section class="panel detail-report-panel"><div class="panel-head"><div><h2>Detailed Audit Report</h2><div class="sub"><?php echo $employeeMonitoringView ? 'Latest 40 Employee Charges records matching the dashboard filters.' : 'Latest 40 canonical charge records matching the dashboard filters.'; ?></div></div><?php if ($canManageChargesDashboard): ?><a class="btn btn-light" href="charges_monitoring.php?view=records&type=<?php echo acm_h(count($categoryFilters)===1?$categoryFilters[0]:'EMPLOYEE'); ?>">Open Full Records</a><?php endif; ?></div><div class="responsive-table"><table class="detail-table"><thead><tr><th style="width:11%">Date</th><th style="width:12%">Branch / Section</th><th style="width:15%">Company</th><th style="width:15%">Main Category</th><th style="width:16%">Detail Category</th><th style="width:12%">Employee Status</th><th style="width:11%">Amount</th><th style="width:8%">Quarter</th></tr></thead><tbody><?php foreach($detailRows as $row):$detail=$row['category']==='SR'?trim(($row['negative_category']?:'-').' / '.($row['positive_category']?:'-')):($row['detail_category']?:'-');?><tr><td data-label="Date"><?php echo acm_h($row['transaction_date'] ?: '-'); ?></td><td data-label="Branch / Section"><?php echo acm_h($row['branch_section'] ?: '-'); ?></td><td data-label="Company"><?php echo acm_h($row['company'] ?: '-'); ?></td><td data-label="Main Category"><?php echo acm_h(acm_category_label($row['category'])); ?></td><td data-label="Detail Category"><?php echo acm_h($detail); ?></td><td data-label="Employee Status"><?php echo acm_h($row['employee_status'] ?: '-'); ?></td><td data-label="Amount" class="money"><?php echo ad_money($row['charge_amount']); ?></td><td data-label="Quarter"><span class="pill">Q<?php echo intval($row['report_quarter']); ?></span></td></tr><?php endforeach;if(!$detailRows):?><tr><td colspan="8" class="empty">No audit records match the selected filters.</td></tr><?php endif;?></tbody></table></div></section>
                 <?php endif; ?>
             <?php endif; ?>
 
             <?php if($workspace==='management'): ?>
                 <?php if(ad_widget($preferences,'management')): ?>
-                <section class="panel management-panel"><div class="panel-head"><div><h2>Management Summary</h2><div class="sub">Audit operational indicators for the selected filters.</div></div></div><div class="management-grid"><div class="summary-box"><span>Top Branch</span><b><?php echo acm_h($topBranch['branch_section'] ?: '-'); ?></b><small><?php echo ad_money($topBranch['total']); ?></small></div><div class="summary-box"><span>Top Category</span><b><?php echo $topCategory['category']?acm_h(acm_category_label($topCategory['category'])):'-'; ?></b><small><?php echo ad_money($topCategory['total']); ?></small></div><div class="summary-box"><span>Open Outstanding</span><b><?php echo ad_int($financial['open_records']); ?></b><small><?php echo ad_money($financial['outstanding']); ?> outstanding</small></div><div class="summary-box"><span>Settled / Collected</span><b><?php echo ad_money($financial['settled']); ?></b><small>Recorded settlements</small></div></div></section>
+                <section class="panel management-panel"><div class="panel-head"><div><h2>Management Summary</h2><div class="sub">Audit operational indicators for the selected filters.</div></div></div><div class="management-grid"><div class="summary-box"><span>Top Branch / Section</span><b><?php echo acm_h($topBranch['branch_section'] ?: '-'); ?></b><small><?php echo ad_money($topBranch['total']); ?></small></div><div class="summary-box"><span>Top Category</span><b><?php echo $topCategory['category']?acm_h(acm_category_label($topCategory['category'])):'-'; ?></b><small><?php echo ad_money($topCategory['total']); ?></small></div><div class="summary-box"><span>Open Outstanding</span><b><?php echo ad_int($financial['open_records']); ?></b><small><?php echo ad_money($financial['outstanding']); ?> outstanding</small></div><div class="summary-box"><span>Settled / Collected</span><b><?php echo ad_money($financial['settled']); ?></b><small>Recorded settlements</small></div></div></section>
                 <?php endif; ?>
                 <?php if(ad_widget($preferences,'employees')): ?>
                 <section class="panel employee-panel"><div class="panel-head"><div><h2>Employee Status Summary</h2><div class="sub"><?php echo ad_int($employeeMonitoringCard['records']); ?> Employee Charges records • <?php echo ad_money($employeeMonitoringCard['total']); ?> total Employee Charges.</div></div></div><div class="status-grid"><?php foreach(array_slice($employeeStatusRows,0,8) as $row):?><div class="summary-box"><span><?php echo acm_h($row['employee_status']); ?></span><b><?php echo ad_int($row['records']); ?></b><small><?php echo ad_money($row['total']); ?></small></div><?php endforeach;if(!$employeeStatusRows):?><div class="empty" style="grid-column:1/-1">No employee status data.</div><?php endif;?></div></section>

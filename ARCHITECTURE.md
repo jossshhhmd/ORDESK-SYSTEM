@@ -523,3 +523,11 @@ The Audit `Branch & Company` workspace uses the existing canonical filtered Audi
 ## Audit Reconciliation Presentation Layer (V2 424)
 
 Audit rounding tolerance is implemented in the Charges Monitoring presentation/comparison layer only. The canonical database values and import/export payloads remain unchanged. The dashboard converts the absolute difference to centavos and treats only 1-4 centavos as an accepted rounding variance; 5 centavos or more is not normalized.
+
+## Patch V2 425 — Audit Location Label Contract
+`audit_charge_monitoring.branch_section` remains the internal source-of-truth column and `branch` remains the compatible request/filter key. The presentation layer now exposes that field as **Branch / Section**. `area_ho` stays independent. This is a presentation-contract change only; no schema or query-key migration is required.
+
+
+
+### V2 426 — Area / H.O canonical value
+Audit treats `H.O` and `H.O.` as the same Area / H.O value. The canonical user-facing/system reporting value is `H.O`. Filters, dashboard aggregation, Branch / Section dependency metadata, records display, manual/bulk entry, import normalization, and Excel exports must not split these punctuation variants into separate Head Office groups. Historical raw rows that still contain either spelling remain filter-compatible; no destructive database rewrite is required.

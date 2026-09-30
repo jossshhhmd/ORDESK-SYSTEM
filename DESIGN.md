@@ -472,3 +472,14 @@ In the dedicated `Branch & Company` workspace, `All Branch Performance` and `All
 ## Audit Reconciliation Display (V2 424)
 
 When Employee Charges differs from Total Charges by only 1-4 centavos, the dashboard may show the reconciled amount so the KPI/trend reads as matched. Keep a subtle `rounding matched` metadata cue and preserve the raw source amount in non-destructive hover/context where practical. Do not clutter the primary dashboard with accounting-debug detail. A difference of PHP 0.05 or more must not be visually normalized away.
+
+## Patch V2 425 — Audit Branch / Section Terminology
+- Any Audit UI that renders the `branch_section` source field must label it **Branch / Section**, never Branch-only.
+- Combined record columns use **Branch / Section / Company** when Company is displayed in the same column.
+- Area / H.O. remains a separate field and must not be relabeled as Branch / Section.
+- Audit workspace names, performance cards, matrices, focus dashboards, filters, record tables, import previews, and responsive labels must use the same terminology consistently.
+
+
+
+### V2 426 — Area / H.O canonical value
+Audit treats `H.O` and `H.O.` as the same Area / H.O value. The canonical user-facing/system reporting value is `H.O`. Filters, dashboard aggregation, Branch / Section dependency metadata, records display, manual/bulk entry, import normalization, and Excel exports must not split these punctuation variants into separate Head Office groups. Historical raw rows that still contain either spelling remain filter-compatible; no destructive database rewrite is required.
