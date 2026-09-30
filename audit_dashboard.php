@@ -1424,6 +1424,42 @@ $filterParams = [
     });
     document.addEventListener('keydown', function(event){ if (event.key === 'Escape') closeAll(); });
     window.addEventListener('resize', function(){ closeAll(); });
+
+    // PATCH V2 434: Keep complete KPI values visible on one line.
+    // Only the font size is reduced when the rendered value is wider than
+    // the available KPI copy area; calculations, formatting and layout stay intact.
+    var kpiFitFrame = 0;
+    function fitAuditKpiValues(){
+        document.querySelectorAll('.approved-kpi-grid .kpi strong').forEach(function(value){
+            value.style.removeProperty('font-size');
+            value.style.removeProperty('letter-spacing');
+            var available = value.clientWidth;
+            if (!available) return;
+            var size = parseFloat(window.getComputedStyle(value).fontSize) || 18;
+            var guard = 0;
+            while (value.scrollWidth > available && size > 9.5 && guard < 40) {
+                size = Math.max(9.5, size - 0.5);
+                value.style.fontSize = size.toFixed(1) + 'px';
+                guard++;
+            }
+            if (value.scrollWidth > available) {
+                value.style.letterSpacing = '-0.65px';
+                while (value.scrollWidth > available && size > 8.5 && guard < 60) {
+                    size = Math.max(8.5, size - 0.5);
+                    value.style.fontSize = size.toFixed(1) + 'px';
+                    guard++;
+                }
+            }
+        });
+    }
+    function scheduleAuditKpiFit(){
+        if (kpiFitFrame) cancelAnimationFrame(kpiFitFrame);
+        kpiFitFrame = requestAnimationFrame(fitAuditKpiValues);
+    }
+    scheduleAuditKpiFit();
+    window.addEventListener('resize', scheduleAuditKpiFit, {passive:true});
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(scheduleAuditKpiFit);
+
     updateDependencies();
 })();
 </script>
