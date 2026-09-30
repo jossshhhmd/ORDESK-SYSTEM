@@ -920,3 +920,19 @@ No database schema change. Complete Branch/Company visibility is derived at read
 
 ### V2 426 — Area / H.O canonical value
 Audit treats `H.O` and `H.O.` as the same Area / H.O value. The canonical user-facing/system reporting value is `H.O`. Filters, dashboard aggregation, Branch / Section dependency metadata, records display, manual/bulk entry, import normalization, and Excel exports must not split these punctuation variants into separate Head Office groups. Historical raw rows that still contain either spelling remain filter-compatible; no destructive database rewrite is required.
+
+## V2 427 — No Schema Change
+
+Dynamic Charges Trend titles are derived from existing dashboard filter state only. No database column, table, index, or stored value is introduced for the trend title.
+
+
+## V2 429 — No Schema Change
+Company Breakdown exclusions for `Ocampo's Fine Jewellery` and `SilverWorks` are implemented at presentation/aggregation time only. No company master or Audit schema fields are removed or changed.
+
+## V2 430 — Schema Impact
+
+No schema change. Donut/pie period percentages are calculated at render time from existing filtered trend totals and are not stored.
+
+## `audit_dashboard_preferences` — V2 431 addition
+`donut_value_display VARCHAR(20) NOT NULL DEFAULT 'both'` stores the Audit user's Donut Charges Trend right-side value preference. Supported application values are `amount`, `percentage`, and `both`. This column is added automatically by the existing runtime schema-upgrade path.
+

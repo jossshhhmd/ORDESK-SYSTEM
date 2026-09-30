@@ -145,7 +145,8 @@ if (!function_exists('acm_dashboard_default_preferences')) {
             'widget_size' => 'medium',
             'visible_widgets' => array_keys(acm_dashboard_widgets()),
             'default_year' => intval(date('Y')),
-            'default_quarters' => [1,2,3,4]
+            'default_quarters' => [1,2,3,4],
+            'donut_value_display' => 'both'
         ];
     }
 }
@@ -171,13 +172,16 @@ if (!function_exists('acm_get_dashboard_preferences')) {
         if (!$widgets) $widgets = $defaults['visible_widgets'];
         $quarters = array_values(array_filter(array_map('intval', explode(',', (string)($row['default_quarters'] ?? '1,2,3,4'))), function($q){ return $q >= 1 && $q <= 4; }));
         if (!$quarters) $quarters = $defaults['default_quarters'];
+        $donutValueDisplay = strtolower(trim((string)($row['donut_value_display'] ?? $defaults['donut_value_display'])));
+        if (!in_array($donutValueDisplay, ['amount','percentage','both'], true)) $donutValueDisplay = $defaults['donut_value_display'];
         return [
             'dashboard_style' => $style,
             'chart_type' => $chart,
             'widget_size' => $size,
             'visible_widgets' => $widgets,
             'default_year' => intval($row['default_year'] ?? $defaults['default_year']),
-            'default_quarters' => array_values(array_unique($quarters))
+            'default_quarters' => array_values(array_unique($quarters)),
+            'donut_value_display' => $donutValueDisplay
         ];
     }
 }
@@ -216,6 +220,21 @@ if (!function_exists('acm_reset_dashboard_preferences')) {
         $userId = intval($userId);
         if ($userId <= 0) return false;
         return (bool)mysqli_query($conn, "DELETE FROM audit_dashboard_preferences WHERE user_id={$userId}");
+    }
+}
+
+if (!function_exists('acm_save_donut_value_display')) {
+    function acm_save_donut_value_display($conn, $userId, $displayMode) {
+        $userId = intval($userId);
+        if ($userId <= 0 || !acm_table_exists($conn, 'audit_dashboard_preferences')) return false;
+        $displayMode = strtolower(trim((string)$displayMode));
+        if (!in_array($displayMode, ['amount','percentage','both'], true)) $displayMode = 'both';
+        $stmt = mysqli_prepare($conn, "INSERT INTO audit_dashboard_preferences (user_id,donut_value_display) VALUES (?,?) ON DUPLICATE KEY UPDATE donut_value_display=VALUES(donut_value_display),updated_at=CURRENT_TIMESTAMP");
+        if (!$stmt) return false;
+        mysqli_stmt_bind_param($stmt, 'is', $userId, $displayMode);
+        $ok = mysqli_stmt_execute($stmt);
+        mysqli_stmt_close($stmt);
+        return $ok;
     }
 }
 
@@ -669,6 +688,7 @@ if (!function_exists('acm_ensure_schema')) {
                 visible_widgets_json TEXT NULL,
                 default_year SMALLINT NULL,
                 default_quarters VARCHAR(20) NOT NULL DEFAULT '1,2,3,4',
+                donut_value_display VARCHAR(20) NOT NULL DEFAULT 'both',
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
@@ -713,6 +733,9 @@ if (!function_exists('acm_ensure_schema')) {
                 'import_identity' => "CHAR(64) NULL AFTER import_hash",
                 'import_action' => "VARCHAR(20) NOT NULL DEFAULT 'NEW' AFTER import_identity",
                 'existing_record_id' => "INT NULL AFTER import_action"
+            ],
+            'audit_dashboard_preferences' => [
+                'donut_value_display' => "VARCHAR(20) NOT NULL DEFAULT 'both' AFTER default_quarters"
             ]
         ];
         foreach ($tableColumns as $tableName => $columns) {

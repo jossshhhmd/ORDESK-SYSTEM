@@ -531,3 +531,24 @@ Audit rounding tolerance is implemented in the Charges Monitoring presentation/c
 
 ### V2 426 — Area / H.O canonical value
 Audit treats `H.O` and `H.O.` as the same Area / H.O value. The canonical user-facing/system reporting value is `H.O`. Filters, dashboard aggregation, Branch / Section dependency metadata, records display, manual/bulk entry, import normalization, and Excel exports must not split these punctuation variants into separate Head Office groups. Historical raw rows that still contain either spelling remain filter-compatible; no destructive database rewrite is required.
+
+## V2 427 — Dynamic Charges Trend Context Title
+
+The Audit Charges Monitoring trend title is presentation context derived from the active dashboard filters. The title must use the selected year context and the selected Main Category context without changing the underlying trend dataset/query rules. One selected category shows its canonical UI label; two selected categories show both labels joined with `+`; three or more selected categories use a compact `N Categories` suffix. No category suffix is shown when Main Category is effectively All Categories.
+
+
+## V2 428 — Audit Company Breakdown Source Scope
+The dedicated Audit `All Company Breakdown` panel uses the latest successfully completed Charges Monitoring Excel import batch as its company visibility source. Companies absent from that latest workbook are not shown in this panel even if they still exist in historical data or the global Company masterlist. This is presentation scoping only; master data and historical records are preserved.
+
+## V2 429 — Audit Company Breakdown Display Exclusions
+- `All Company Breakdown` continues to use the complete Company catalog so zero-activity companies remain visible.
+- Display-only exclusions are limited to `Ocampo's Fine Jewellery` and `SilverWorks` in the Company Breakdown panel.
+- The exclusions do not delete/deactivate companies and do not alter the Company filter, masterlist, imports, exports, historical records, or database values.
+
+## V2 430 — Audit Trend Presentation
+
+`audit_dashboard.php` derives donut legend percentage shares from the already computed `$trendSelectedTotal` and each period's existing trend total. This is a view-layer calculation only; no additional database query, table, persisted value, or accounting mutation is introduced.
+
+## Audit donut display preference (V2 431)
+Audit Charges Trend donut values are presentation-configurable per user. The saved preference controls only the right-side period values (`Total`, `%`, or `Total + %`) and never changes charge calculations, filters, reconciliation, or source data. The preference is stored in `audit_dashboard_preferences.donut_value_display` and defaults to `both`.
+

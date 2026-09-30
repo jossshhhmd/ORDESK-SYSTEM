@@ -530,3 +530,35 @@ Whenever a filter control is added or changed, validate the complete affected co
 
 ### V2 426 — Area / H.O canonical value
 Audit treats `H.O` and `H.O.` as the same Area / H.O value. The canonical user-facing/system reporting value is `H.O`. Filters, dashboard aggregation, Branch / Section dependency metadata, records display, manual/bulk entry, import normalization, and Excel exports must not split these punctuation variants into separate Head Office groups. Historical raw rows that still contain either spelling remain filter-compatible; no destructive database rewrite is required.
+
+## V2 427 — Audit Trend Naming Rule
+
+Never hardcode the Charges Trend year or category label. Build the title from the active Year and Main Category selections. Use canonical category UI labels, suppress the category suffix for All Categories, join exactly two selected categories with `+`, and summarize three or more as `N Categories`. Title changes must not rewrite or bypass existing Audit filter/calculation logic.
+
+
+## V2 428 — Audit Company Breakdown Rule
+- `All Company Breakdown` is not the global Company masterlist.
+- Its visible company catalog comes from the latest successfully completed Audit Charges Monitoring workbook import.
+- Companies absent from the latest workbook are hidden from this breakdown only.
+- Companies present in the latest workbook may still show `0 records / ₱0.00` under narrower Year/Month/Category filters.
+- Never delete or deactivate a Company master record solely to remove it from this breakdown.
+
+## V2 429 — Audit Company Breakdown Rule
+- Never hide all zero-value companies as a shortcut.
+- In `All Company Breakdown`, only `Ocampo's Fine Jewellery` and `SilverWorks` are excluded from display.
+- `San Gimignano Holdings` and every other valid company remain eligible for display even at `0 records / ₱0.00`.
+- This is presentation-only; never delete or deactivate the excluded companies because of this rule.
+
+## V2 430 — Donut Legend Formatting Rule
+
+- Format period/count as `Q1: 338 records` or `JAN: 63 records`; never concatenate the period and count.
+- Show `amount • percentage` on the right side of each donut legend row.
+- Compute percentage from the active filtered trend total only.
+- Do not alter Audit amounts, record counts, reconciliation rules, or filters to produce the percentage display.
+
+## Audit donut display rule (V2 431)
+- `Total` shows only the peso amount in each donut period row.
+- `%` shows only the period percentage share.
+- `Total + %` shows both and is the default.
+- The setting is per user and must not alter dataset selection, accounting totals, rounding reconciliation, records, exports, or chart source data.
+

@@ -483,3 +483,24 @@ When Employee Charges differs from Total Charges by only 1-4 centavos, the dashb
 
 ### V2 426 — Area / H.O canonical value
 Audit treats `H.O` and `H.O.` as the same Area / H.O value. The canonical user-facing/system reporting value is `H.O`. Filters, dashboard aggregation, Branch / Section dependency metadata, records display, manual/bulk entry, import normalization, and Excel exports must not split these punctuation variants into separate Head Office groups. Historical raw rows that still contain either spelling remain filter-compatible; no destructive database rewrite is required.
+
+## V2 427 — Charges Trend Title
+
+Audit Charges Trend headings must reflect the active filter context. Examples: `2026 Charges Trend`, `2026 Charges Trend – Lost Product`, `2026 Charges Trend – Lost Product + SR`, and `2026 Charges Trend – 3 Categories`. The year portion must update with the selected Year filter. When all Main Categories are selected, keep the compact base title without an `All Categories` suffix. Do not alter chart data merely to change the heading.
+
+
+## V2 428 — Company Breakdown Visibility
+`All Company Breakdown` must list only companies present in the latest successfully imported Audit workbook. A company that exists in that workbook may remain visible with `0 records / ₱0.00` when current dashboard filters produce no activity. Historical/masterlist-only companies that are absent from the latest workbook must not be shown in this panel. Do not delete them from master data just to clean the dashboard.
+
+## V2 429 — Company Breakdown Visibility
+- Keep zero-activity companies visible in `All Company Breakdown` when they are part of the normal Company catalog.
+- Hide only `Ocampo's Fine Jewellery` and `SilverWorks` from this panel as an explicit display rule.
+- Do not generalize this into hiding every `0 records / ₱0.00` company.
+
+## V2 430 — Charges Trend Donut Readability
+
+The Audit Charges Trend donut/pie legend must render period labels and counts with explicit punctuation and spacing, e.g. `Q1: 338 records` or `JAN: 63 records`. Each period amount must show its percentage share of the currently filtered trend total on the same right-aligned line, e.g. `₱240,145.00 • 37.69%`. Percentages are presentation-only and must be derived from the same filtered trend totals already used by the chart.
+
+## Audit Charges Trend — Donut value display (V2 431)
+When the Charges Trend chart type is Donut, provide a compact `Display` segmented control with `Total`, `%`, and `Total + %`. Only the right-side period value changes; period labels and record counts remain visible. Default is `Total + %`. The control must be compact, aligned with the existing Trend Data/Trend Period controls, responsive, and persisted per Audit user.
+

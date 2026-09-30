@@ -594,3 +594,22 @@ Audit users must see Branch/Section terminology consistently anywhere Charges Mo
 
 ### V2 426 — Area / H.O canonical value
 Audit treats `H.O` and `H.O.` as the same Area / H.O value. The canonical user-facing/system reporting value is `H.O`. Filters, dashboard aggregation, Branch / Section dependency metadata, records display, manual/bulk entry, import normalization, and Excel exports must not split these punctuation variants into separate Head Office groups. Historical raw rows that still contain either spelling remain filter-compatible; no destructive database rewrite is required.
+
+## V2 427 — Dynamic Trend Context
+
+Charges Monitoring must identify the selected year and Main Category scope directly in the trend title. Single-category selections display the category name, two-category selections display both names, and selections of three or more categories display the selected category count. All Categories keeps the base year trend title. This is a contextual presentation requirement only; existing filtering and trend calculations remain authoritative.
+
+
+## V2 428 — Latest-Workbook Company Breakdown
+For Audit Charges Monitoring, the dedicated Company Breakdown is sourced from the company values present in the latest completed Excel import. Current filters determine each visible company's record count and amount, but the visibility catalog itself comes from the latest workbook. Companies no longer present in that workbook are excluded from Company Breakdown without deleting historical records or Company masterlist entries.
+
+## V2 429 — Company Breakdown Requirement
+The Audit `All Company Breakdown` must continue to show all catalog companies, including zero-activity entries, except for the two explicitly excluded display entries: `Ocampo's Fine Jewellery` and `SilverWorks`. `San Gimignano Holdings` and all other zero-activity companies remain visible.
+
+## V2 430 — Audit Donut Trend Percentage Share
+
+For donut/pie Charges Trend views, ORDESK shall display a percentage share beside each period amount and shall format quarter/month record labels with a colon separator. The percentage denominator is the current filtered trend total. Zero-total periods display `0.00%`. Existing financial calculations and source amounts remain unchanged.
+
+## Audit donut value customization (V2 431)
+Audit users can choose whether Donut Charges Trend period rows show the peso total, percentage share, or both. Selection is saved per user and applies to monthly and quarterly donut views. Percentages are computed from the current filtered trend total. This is a display preference only; raw and reconciled amounts remain unchanged.
+
