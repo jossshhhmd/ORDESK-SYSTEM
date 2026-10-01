@@ -1,4 +1,10 @@
 <?php
+/* PATCH V2 453: Stability rollback — remove V2.445–V2.452 detailed cache state machine and restore proven V2.443 large-dataset safe-load behavior. */
+/* PATCH V2 443: Large-dataset safe-load performance for Adjustment Report. */
+/* PATCH V2 438: Inventory quantity movement dashboard for quantity-only ledgers. */
+/* PATCH V2 437: Resumable chunked Inventory import to prevent web-server timeouts. */
+/* PATCH V2 436: Deployment-safe hotfix for Inventory Adjustment helper loading. */
+/* PATCH V2 435: Clean-slate Inventory Adjustment / Inventory Worksheet import and record visibility. */
 /* PATCH V2 433: Adjustment Report Dashboard aligned to the Charges Monitoring workspace pattern. */
 /* PATCH V2 432: Adjustment Report Dashboard quarter filtering. */
 /* PATCH V2 378: Audit Adjustment Report / Monitoring module. */
@@ -9,6 +15,23 @@ require_once __DIR__ . '/helpers/access.php';
 require_once __DIR__ . '/helpers/security.php';
 require_once __DIR__ . '/helpers/upload.php';
 require_once __DIR__ . '/helpers/adjustment_report.php';
+
+$inventoryLedgerHelperPath = __DIR__ . '/helpers/adjustment_inventory_ledger.php';
+
+if (!is_file($inventoryLedgerHelperPath)) {
+    error_log(
+        'ORDESK Adjustment Report deployment error: missing helper file at '
+        . $inventoryLedgerHelperPath
+    );
+
+    http_response_code(500);
+    exit(
+        'ORDESK deployment incomplete: missing '
+        . 'helpers/adjustment_inventory_ledger.php.'
+    );
+}
+
+require_once $inventoryLedgerHelperPath;
 require_once __DIR__ . '/helpers/admin_user_control.php';
 
 ordesk_require_module_access('ADJUSTMENT_REPORT', 'Only Audit and System Admin accounts can open Adjustment Report.');
@@ -23,49 +46,463 @@ $isAudit = ($role === 'ADMIN') || (in_array($role, ['STAFF','MANAGER'], true) &&
 if (!$isAudit) ordesk_forbidden('Only Audit and System Admin accounts can open Adjustment Report.');
 $isSystemAdminActor = ($role === 'ADMIN') || (function_exists('ordesk_admin_mode_active') && ordesk_admin_mode_active() && function_exists('ordesk_workspace_actor_is_system_admin') && ordesk_workspace_actor_is_system_admin());
 
-try { arm_ensure_schema($conn); } catch (Throwable $e) {
+// V2.443: Never run schema/index maintenance on every page load.
+// With hundreds of thousands of Adjustment rows, an ALTER/INDEX retry can hold
+// the request long enough to trigger a reverse-proxy timeout. Only initialize
+// when the required tables/Inventory columns are actually missing.
+try {
+    $adjustmentSchemaReady = arm_table_exists($conn, 'audit_adjustment_records')
+        && arm_table_exists($conn, 'audit_adjustment_import_batches')
+        && arm_table_exists($conn, 'audit_adjustment_import_rows')
+        && ail_column_exists($conn, 'audit_adjustment_records', 'source_record_type')
+        && ail_column_exists($conn, 'audit_adjustment_records', 'document_number')
+        && ail_column_exists($conn, 'audit_adjustment_records', 'item_code')
+        && ail_column_exists($conn, 'audit_adjustment_records', 'category_1');
+
+    if (!$adjustmentSchemaReady) {
+        arm_ensure_schema($conn);
+        ail_ensure_schema($conn);
+    }
+} catch (Throwable $e) {
     http_response_code(500);
-    exit(ordesk_is_production() ? 'Unable to initialize Adjustment Report.' : arm_h($e->getMessage()));
+    exit(
+        ordesk_is_production()
+            ? 'Unable to initialize Adjustment Report.'
+            : arm_h($e->getMessage())
+    );
 }
 
 function arm_flash($type,$message){$_SESSION['arm_flash_'.$type]=(string)$message;}
 function arm_take_flash($type){$k='arm_flash_'.$type;$m=(string)($_SESSION[$k]??'');unset($_SESSION[$k]);return$m;}
 function arm_redirect($params=[]){$u='adjustment_report.php';if($params)$u.='?'.http_build_query($params);header('Location: '.$u);exit;}
 function arm_snapshot($row){return is_array($row)?json_encode($row,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES):null;}
+
+function arm_dashboard_movement_value($value, $quantityMode)
+{
+    return $quantityMode
+        ? arm_num($value)
+        : arm_money($value);
+}
 function arm_get_record($conn,$id){$id=intval($id);$r=arm_rows($conn,"SELECT * FROM audit_adjustment_records WHERE id={$id} LIMIT 1");return$r[0]??null;}
 function arm_filter_values($raw,$canon=true){if($raw===null||$raw==='')return[];if(!is_array($raw))$raw=[$raw];$out=[];foreach($raw as $v){if(is_array($v))continue;$v=trim((string)$v);if($v==='')continue;$v=$canon?arm_canon($v):$v;if($v!=='')$out[]=$v;}return array_values(array_unique($out));}
 function arm_filter_in_sql($conn,$column,$values){$values=array_values(array_filter((array)$values,function($v){return $v!==''&&$v!==null;}));if(!$values)return'';$quoted=[];foreach($values as $v)$quoted[]=is_int($v)||ctype_digit((string)$v)?(string)intval($v):arm_q($conn,$v);return $column.' IN ('.implode(',',$quoted).')';}
 function arm_filter_summary($options,$selected,$allLabel,$plural){$selected=array_map('strval',(array)$selected);if(!$selected||count($selected)>=count($options))return$allLabel;$labels=[];foreach($options as $k=>$label)if(in_array((string)$k,$selected,true))$labels[]=$label;if(count($labels)<=2)return implode(', ',$labels);return count($labels).' '.$plural.' Selected';}
 function arm_quarter_months($quarter){$quarter=intval($quarter);if($quarter<1||$quarter>4)return[];$start=(($quarter-1)*3)+1;return[$start,$start+1,$start+2];}
 function arm_multiselect($name,$label,$options,$selected,$allLabel,$plural,$search=''){ $summary=arm_filter_summary($options,$selected,$allLabel,$plural);$sel=array_fill_keys(array_map('strval',(array)$selected),true);$allChecked=count($options)>0&&count($sel)===count($options);echo '<div class="form-group ms-field" data-filter-name="'.arm_h($name).'" data-all-label="'.arm_h($allLabel).'" data-plural="'.arm_h($plural).'"><label>'.arm_h($label).'</label><div class="ms-wrap"><button type="button" class="ms-trigger"><span class="ms-summary">'.arm_h($summary).'</span><span>⌄</span></button><div class="ms-menu">';if($search!=='')echo '<input class="ms-search" type="search" placeholder="'.arm_h($search).'">';echo '<label class="ms-option ms-select-all"><input type="checkbox" data-select-all '.($allChecked?'checked':'').'><span>Select All</span></label><div class="ms-options">';foreach($options as $value=>$text){$key=(string)$value;echo '<label class="ms-option ms-value" data-search="'.arm_h(strtolower((string)$text)).'"><input type="checkbox" name="'.arm_h($name).'[]" value="'.arm_h($key).'" '.(isset($sel[$key])?'checked':'').'><span>'.arm_h($text).'</span></label>'; }echo '</div><div class="ms-empty" hidden>No matching options.</div></div></div></div>'; }
-function arm_filter_state($conn){
-    $year=intval($_GET['year']??0);$month=intval($_GET['month']??0);$quarter=intval($_GET['quarter']??0);if($quarter<1||$quarter>4)$quarter=0;$company=arm_canon($_GET['company']??'');$location=arm_canon($_GET['location']??'');$warehouse=arm_canon($_GET['warehouse']??'');$reason=arm_canon($_GET['reason']??'');$type=arm_canon($_GET['type']??'');$source=arm_canon($_GET['source']??'');$status=arm_canon($_GET['status']??'');$quality=arm_canon($_GET['quality']??'');$search=trim((string)($_GET['q']??''));
-    $months=array_values(array_filter(array_map('intval',arm_filter_values($_GET['months']??[],false)),function($v){return($v>=1&&$v<=12)||$v===-1;}));if(!$months&&$month!==0)$months=[$month];
+function arm_filter_state($conn)
+{
+    $year = intval($_GET['year'] ?? 0);
+    $month = intval($_GET['month'] ?? 0);
+    $quarter = intval($_GET['quarter'] ?? 0);
+
+    if ($quarter < 1 || $quarter > 4) {
+        $quarter = 0;
+    }
+
+    $company = arm_canon($_GET['company'] ?? '');
+    $location = arm_canon($_GET['location'] ?? '');
+    $warehouse = arm_canon($_GET['warehouse'] ?? '');
+    $reason = arm_canon($_GET['reason'] ?? '');
+    $type = arm_canon($_GET['type'] ?? '');
+    $source = arm_canon($_GET['source'] ?? '');
+    $recordType = arm_canon($_GET['record_type'] ?? '');
+    $status = arm_canon($_GET['status'] ?? '');
+    $quality = arm_canon($_GET['quality'] ?? '');
+    $search = trim((string) ($_GET['q'] ?? ''));
+
+    $months = array_values(
+        array_filter(
+            array_map(
+                'intval',
+                arm_filter_values($_GET['months'] ?? [], false)
+            ),
+            function ($value) {
+                return ($value >= 1 && $value <= 12) || $value === -1;
+            }
+        )
+    );
+
+    if (!$months && $month !== 0) {
+        $months = [$month];
+    }
+
     // V432: Quarter is the parent reporting period. If a selected month falls outside
     // the quarter, discard that conflicting month instead of returning a misleading
     // empty dashboard. No remaining month selection means the whole quarter.
-    if($quarter){$allowedQuarterMonths=arm_quarter_months($quarter);$months=array_values(array_filter($months,function($m)use($allowedQuarterMonths){return in_array(intval($m),$allowedQuarterMonths,true);}));}
-    $companies=array_values(array_filter(arm_filter_values($_GET['companies']??[]),function($v){return in_array($v,['SW','OCAMPOS'],true);}));if(!$companies&&in_array($company,['SW','OCAMPOS'],true))$companies=[$company];
-    $locations=arm_filter_values($_GET['locations']??[]);if(!$locations&&$location!=='')$locations=[$location];
-    $warehouses=arm_filter_values($_GET['warehouses']??[]);if(!$warehouses&&$warehouse!=='')$warehouses=[$warehouse];
-    $reasons=arm_filter_values($_GET['reasons']??[]);if(!$reasons&&$reason!=='')$reasons=[$reason];
-    $types=arm_filter_values($_GET['types']??[]);if(!$types&&$type!=='')$types=[$type];
-    $sources=array_values(array_filter(arm_filter_values($_GET['sources']??[]),function($v){return in_array($v,['EXCEL_IMPORT','SYSTEM_ENTRY','BULK_ENTRY'],true);}));if(!$sources&&in_array($source,['EXCEL_IMPORT','SYSTEM_ENTRY','BULK_ENTRY'],true))$sources=[$source];
-    $w=['1=1'];if($year>=2000&&$year<=2100)$w[]='r.report_year='.$year;
-    if($quarter){$qm=arm_quarter_months($quarter);$w[]='r.report_month BETWEEN '.intval($qm[0]).' AND '.intval($qm[2]);}
-    if($months){$mapped=[];$hasUnmapped=false;foreach($months as $m){if($m===-1)$hasUnmapped=true;else$mapped[]=$m;}$parts=[];if($mapped)$parts[]='r.report_month IN ('.implode(',',array_map('intval',$mapped)).')';if($hasUnmapped)$parts[]='r.report_month=0';if($parts)$w[]='('.implode(' OR ',$parts).')';}
-    foreach([['r.company',$companies],['r.transacting_location',$locations],['r.warehouse',$warehouses],['r.adjustment_reason',$reasons],['r.adjustment_type',$types],['r.source_type',$sources]] as $spec){$cond=arm_filter_in_sql($conn,$spec[0],$spec[1]);if($cond!=='')$w[]=$cond;}
-    if(in_array($status,['DRAFT','POSTED','VOIDED'],true))$w[]='r.record_status='.arm_q($conn,$status);if(in_array($quality,['VALID','WARNING','UNMAPPED','ERROR'],true))$w[]='r.data_quality_status='.arm_q($conn,$quality);
-    if($search!==''){$like="'%".mysqli_real_escape_string($conn,$search)."%'";$w[]="(r.record_no LIKE {$like} OR r.ref_no LIKE {$like} OR r.ref_code LIKE {$like} OR r.transacting_location LIKE {$like} OR r.warehouse LIKE {$like} OR r.adjustment_reason LIKE {$like} OR r.adjustment_type LIKE {$like})";}
-    return compact('year','month','quarter','company','location','warehouse','reason','type','source','status','quality','search','months','companies','locations','warehouses','reasons','types','sources','w');
+    if ($quarter) {
+        $allowedQuarterMonths = arm_quarter_months($quarter);
+        $months = array_values(
+            array_filter(
+                $months,
+                function ($selectedMonth) use ($allowedQuarterMonths) {
+                    return in_array(
+                        intval($selectedMonth),
+                        $allowedQuarterMonths,
+                        true
+                    );
+                }
+            )
+        );
+    }
+
+    $companies = array_values(
+        array_filter(
+            arm_filter_values($_GET['companies'] ?? []),
+            function ($value) {
+                return in_array($value, ['SW', 'OCAMPOS'], true);
+            }
+        )
+    );
+
+    if (!$companies && in_array($company, ['SW', 'OCAMPOS'], true)) {
+        $companies = [$company];
+    }
+
+    $locations = arm_filter_values($_GET['locations'] ?? []);
+    if (!$locations && $location !== '') {
+        $locations = [$location];
+    }
+
+    $warehouses = arm_filter_values($_GET['warehouses'] ?? []);
+    if (!$warehouses && $warehouse !== '') {
+        $warehouses = [$warehouse];
+    }
+
+    $reasons = arm_filter_values($_GET['reasons'] ?? []);
+    if (!$reasons && $reason !== '') {
+        $reasons = [$reason];
+    }
+
+    $types = arm_filter_values($_GET['types'] ?? []);
+    if (!$types && $type !== '') {
+        $types = [$type];
+    }
+
+    $sources = array_values(
+        array_filter(
+            arm_filter_values($_GET['sources'] ?? []),
+            function ($value) {
+                return in_array(
+                    $value,
+                    ['EXCEL_IMPORT', 'SYSTEM_ENTRY', 'BULK_ENTRY'],
+                    true
+                );
+            }
+        )
+    );
+
+    if (
+        !$sources
+        && in_array($source, ['EXCEL_IMPORT', 'SYSTEM_ENTRY', 'BULK_ENTRY'], true)
+    ) {
+        $sources = [$source];
+    }
+
+    $recordTypes = arm_filter_values($_GET['record_types'] ?? []);
+    if (!$recordTypes && $recordType !== '') {
+        $recordTypes = [$recordType];
+    }
+
+    $where = ['1=1'];
+
+    if ($year >= 2000 && $year <= 2100) {
+        $where[] = 'r.report_year=' . $year;
+    }
+
+    if ($quarter) {
+        $quarterMonths = arm_quarter_months($quarter);
+        $where[] = 'r.report_month BETWEEN '
+            . intval($quarterMonths[0])
+            . ' AND '
+            . intval($quarterMonths[2]);
+    }
+
+    if ($months) {
+        $mappedMonths = [];
+        $hasUnmapped = false;
+
+        foreach ($months as $selectedMonth) {
+            if ($selectedMonth === -1) {
+                $hasUnmapped = true;
+            } else {
+                $mappedMonths[] = $selectedMonth;
+            }
+        }
+
+        $monthConditions = [];
+
+        if ($mappedMonths) {
+            $monthConditions[] = 'r.report_month IN ('
+                . implode(',', array_map('intval', $mappedMonths))
+                . ')';
+        }
+
+        if ($hasUnmapped) {
+            $monthConditions[] = 'r.report_month=0';
+        }
+
+        if ($monthConditions) {
+            $where[] = '(' . implode(' OR ', $monthConditions) . ')';
+        }
+    }
+
+    $multiSelectFilters = [
+        ['r.company', $companies],
+        ['r.transacting_location', $locations],
+        ['r.warehouse', $warehouses],
+        ['r.adjustment_reason', $reasons],
+        ['r.adjustment_type', $types],
+        ['r.source_type', $sources],
+        ['r.source_record_type', $recordTypes],
+    ];
+
+    foreach ($multiSelectFilters as $filterSpec) {
+        $condition = arm_filter_in_sql(
+            $conn,
+            $filterSpec[0],
+            $filterSpec[1]
+        );
+
+        if ($condition !== '') {
+            $where[] = $condition;
+        }
+    }
+
+    if (in_array($status, ['DRAFT', 'POSTED', 'VOIDED'], true)) {
+        $where[] = 'r.record_status=' . arm_q($conn, $status);
+    }
+
+    if (in_array($quality, ['VALID', 'WARNING', 'UNMAPPED', 'ERROR'], true)) {
+        $where[] = 'r.data_quality_status=' . arm_q($conn, $quality);
+    }
+
+    if ($search !== '') {
+        $like = "'%" . mysqli_real_escape_string($conn, $search) . "%'";
+        $where[] = "(
+            r.record_no LIKE {$like}
+            OR r.ref_no LIKE {$like}
+            OR r.ref_code LIKE {$like}
+            OR r.transacting_location LIKE {$like}
+            OR r.warehouse LIKE {$like}
+            OR r.adjustment_reason LIKE {$like}
+            OR r.adjustment_type LIKE {$like}
+            OR r.source_record_type LIKE {$like}
+            OR r.document_number LIKE {$like}
+            OR r.item_code LIKE {$like}
+            OR r.category_1 LIKE {$like}
+            OR r.memo LIKE {$like}
+        )";
+    }
+
+    $w = $where;
+
+    return compact(
+        'year',
+        'month',
+        'quarter',
+        'company',
+        'location',
+        'warehouse',
+        'reason',
+        'type',
+        'source',
+        'recordType',
+        'status',
+        'quality',
+        'search',
+        'months',
+        'companies',
+        'locations',
+        'warehouses',
+        'reasons',
+        'types',
+        'sources',
+        'recordTypes',
+        'w'
+    );
 }
 
 $view=strtolower(trim((string)($_GET['view']??'dashboard')));
 if(!in_array($view,['dashboard','monitoring','records','entry','bulk','import','detail'],true))$view='dashboard';
 
 // Lightweight live suggestions for the universal ORDESK smart-search pattern.
-if(isset($_GET['ajax'])&&$_GET['ajax']==='suggest'){
-    header('Content-Type: application/json; charset=utf-8');$q=trim((string)($_GET['q']??''));$out=[];if(strlen($q)>=2){$like="'%".mysqli_real_escape_string($conn,$q)."%'";$rows=arm_rows($conn,"SELECT id,record_no,ref_no,ref_code,company,transacting_location,adjustment_reason,total_amount,record_status FROM audit_adjustment_records WHERE record_no LIKE {$like} OR ref_no LIKE {$like} OR ref_code LIKE {$like} OR transacting_location LIKE {$like} OR adjustment_reason LIKE {$like} ORDER BY updated_at DESC LIMIT 8");foreach($rows as $r)$out[]=['id'=>intval($r['id']),'title'=>$r['ref_no']?:($r['ref_code']?:$r['record_no']),'subtitle'=>trim(($r['company']?:'-').' • '.($r['transacting_location']?:'-').' • '.($r['adjustment_reason']?:'-')),'status'=>$r['record_status'],'amount'=>$r['total_amount']===null?null:(float)$r['total_amount']];}echo json_encode(['results'=>$out],JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);exit;
+if (isset($_GET['ajax']) && $_GET['ajax'] === 'suggest') {
+    header('Content-Type: application/json; charset=utf-8');
+
+    $query = trim((string) ($_GET['q'] ?? ''));
+    $results = [];
+
+    if (strlen($query) >= 2) {
+        $like = "'%" . mysqli_real_escape_string($conn, $query) . "%'";
+
+        $rows = arm_rows(
+            $conn,
+            "SELECT
+                id,
+                record_no,
+                ref_no,
+                ref_code,
+                source_no,
+                document_number,
+                item_code,
+                category_1,
+                source_record_type,
+                company,
+                transacting_location,
+                adjustment_reason,
+                total_amount,
+                record_status
+             FROM audit_adjustment_records
+             WHERE record_no LIKE {$like}
+                OR ref_no LIKE {$like}
+                OR ref_code LIKE {$like}
+                OR source_no LIKE {$like}
+                OR document_number LIKE {$like}
+                OR item_code LIKE {$like}
+                OR category_1 LIKE {$like}
+                OR source_record_type LIKE {$like}
+                OR transacting_location LIKE {$like}
+                OR adjustment_reason LIKE {$like}
+             ORDER BY updated_at DESC
+             LIMIT 8"
+        );
+
+        foreach ($rows as $row) {
+            $title = $row['source_no']
+                ?: ($row['document_number']
+                    ?: ($row['item_code']
+                        ?: ($row['ref_no']
+                            ?: ($row['ref_code'] ?: $row['record_no']))));
+
+            $subtitle = trim(
+                ail_display_type($row['source_record_type'])
+                . ' • '
+                . ($row['transacting_location'] ?: '-')
+                . ' • '
+                . ($row['item_code'] ?: ($row['adjustment_reason'] ?: '-'))
+            );
+
+            $results[] = [
+                'id' => intval($row['id']),
+                'title' => $title,
+                'subtitle' => $subtitle,
+                'status' => $row['record_status'],
+                'amount' => $row['total_amount'] === null
+                    ? null
+                    : (float) $row['total_amount'],
+            ];
+        }
+    }
+
+    echo json_encode(
+        ['results' => $results],
+        JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+    );
+    exit;
+}
+
+
+/* PATCH V2 437: Short resumable AJAX steps for 1M+ row Inventory workbooks. */
+if (
+    $_SERVER['REQUEST_METHOD'] === 'POST'
+    && trim((string) ($_POST['action'] ?? '')) === 'inventory_async_step'
+) {
+    header('Content-Type: application/json; charset=utf-8');
+
+    // Release the PHP session lock before long workbook/database work so other
+    // ORDESK tabs remain usable while this background-style step is running.
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        session_write_close();
+    }
+
+    $batchId = intval($_POST['batch_id'] ?? 0);
+    $lockAcquired = false;
+
+    try {
+        $batchRow = ail_get_batch($conn, $batchId);
+
+        if (!$batchRow || !ail_is_inventory_batch_row($batchRow)) {
+            throw new Exception('Inventory import batch not found.');
+        }
+
+        $lockAcquired = ail_async_acquire_lock($conn, $batchId);
+
+        if (!$lockAcquired) {
+            echo json_encode(
+                [
+                    'ok' => true,
+                    'batch_id' => $batchId,
+                    'status' => strtoupper((string) ($batchRow['status'] ?? '')),
+                    'phase' => 'BUSY',
+                    'processed' => 0,
+                    'estimated_total' => 0,
+                    'percent' => 0,
+                    'sheet' => '',
+                    'sheet_index' => 0,
+                    'sheet_count' => 0,
+                    'message' => 'Another Inventory processing step is finishing. Retrying safely.',
+                    'done' => false,
+                ],
+                JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+            );
+            exit;
+        }
+
+        // Re-read after acquiring the lock so a second tab never works from stale state.
+        $batchRow = ail_get_batch($conn, $batchId);
+        $status = strtoupper((string) ($batchRow['status'] ?? ''));
+
+        if ($status === 'PROCESSING') {
+            $batchRow = ail_upgrade_stuck_processing_batch($conn, $batchRow);
+            $result = ail_process_async_preview_step($conn, $batchId);
+        } elseif ($status === 'COMMITTING') {
+            $result = ail_process_async_commit_step(
+                $conn,
+                $batchId,
+                $userId,
+                $userEmail
+            );
+        } elseif (in_array($status, ['PREVIEW', 'COMMITTED'], true)) {
+            $result = [
+                'ok' => true,
+                'batch_id' => $batchId,
+                'status' => $status,
+                'phase' => $status === 'COMMITTED' ? 'DONE' : 'PREVIEW_READY',
+                'processed' => 0,
+                'estimated_total' => 0,
+                'percent' => 100,
+                'sheet' => '',
+                'sheet_index' => 0,
+                'sheet_count' => 0,
+                'message' => $status === 'COMMITTED'
+                    ? 'Inventory import completed.'
+                    : 'Inventory preview is ready.',
+                'done' => true,
+            ];
+        } else {
+            throw new Exception('Inventory batch is not in a resumable processing state.');
+        }
+
+        echo json_encode(
+            $result,
+            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+        );
+    } catch (Throwable $e) {
+        http_response_code(500);
+        echo json_encode(
+            [
+                'ok' => false,
+                'message' => $e->getMessage(),
+            ],
+            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+        );
+    } finally {
+        if ($lockAcquired) {
+            ail_async_release_lock($conn, $batchId);
+        }
+    }
+
+    exit;
 }
 
 if($_SERVER['REQUEST_METHOD']==='POST'){
@@ -80,10 +517,47 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
             $seen=[];foreach($parsed as $i=>$p){$identity=arm_import_identity($p);if($identity!==''&&isset($seen[$identity]))throw new Exception('Rows '.($seen[$identity]+1).' and '.($i+1).' appear to be duplicates.');$seen[$identity]=$i;if($identity!==''){$dupe=arm_rows($conn,'SELECT record_no FROM audit_adjustment_records WHERE record_status<>\'VOIDED\' AND import_identity='.arm_q($conn,$identity).' LIMIT 1');if($dupe)throw new Exception('Row '.($i+1).' matches existing '.$dupe[0]['record_no'].'.');}}
             mysqli_begin_transaction($conn);try{$count=0;foreach($parsed as $p){[$id,$recordNo]=arm_insert_record($conn,$p,'BULK_ENTRY',$userId,$userEmail,['import_identity'=>arm_import_identity($p),'import_hash'=>arm_import_hash($p)]);arm_log($conn,$id,'BULK_ENTRY_POSTED','Posted through Bulk Entry.',$userId,$userEmail,null,$p);$count++;}mysqli_commit($conn);}catch(Throwable$e){mysqli_rollback($conn);throw$e;}arm_flash('success',number_format($count).' validated Bulk Entries were posted.');arm_redirect(['view'=>'monitoring']);
         }
-        if($action==='upload_import'){
-            [$original,$stored,$local]=arm_save_import_upload();$batch=arm_create_import_batch($conn,$original,$stored,$local,'AUTO',$userId,$userEmail);arm_flash('success','Workbook read successfully. Official yearly sources were detected automatically. Review reconciliation before commit.');arm_redirect(['view'=>'import','batch'=>$batch]);
+        if ($action === 'upload_import') {
+            [$original, $stored, $local] = ail_save_import_upload();
+
+            if (ail_is_inventory_workbook($local)) {
+                $batch = ail_create_async_import_batch(
+                    $conn,
+                    $original,
+                    $stored,
+                    $local,
+                    $userId,
+                    $userEmail
+                );
+
+                arm_flash(
+                    'success',
+                    'Inventory workbook uploaded successfully. ORDESK will now validate the large workbook in resumable chunks with live progress.'
+                );
+            } else {
+                $batch = arm_create_import_batch(
+                    $conn,
+                    $original,
+                    $stored,
+                    $local,
+                    'AUTO',
+                    $userId,
+                    $userEmail
+                );
+
+                arm_flash(
+                    'success',
+                    'Workbook read successfully. Official yearly sources were detected automatically. Review reconciliation before commit.'
+                );
+            }
+
+            arm_redirect([
+                'view' => 'import',
+                'batch' => $batch,
+            ]);
         }
-        if($action==='rebuild_import_preview'){
+
+        if ($action === 'rebuild_import_preview'){
             $oldBatchId=intval($_POST['batch_id']??0);$rows=arm_rows($conn,"SELECT * FROM audit_adjustment_import_batches WHERE id={$oldBatchId} LIMIT 1");$old=$rows[0]??null;
             if(!$old)throw new Exception('Import batch not found.');
             if(strtoupper((string)($old['status']??''))!=='PREVIEW')throw new Exception('Only an uncommitted PREVIEW batch can be rebuilt.');
@@ -92,7 +566,30 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
             $oldMetrics=json_decode((string)($old['source_metrics_json']??''),true);$targetYears=[];
             if(is_array($oldMetrics)&&!empty($oldMetrics['years'])){foreach(array_keys((array)$oldMetrics['years']) as $y){$y=intval($y);if($y>=2000&&$y<=2100)$targetYears[]=$y;}}
             $targetYears=array_values(array_unique($targetYears));sort($targetYears,SORT_NUMERIC);
-            $newBatch=arm_create_import_batch($conn,(string)$old['original_file_name'],(string)$old['stored_file_path'],$local,'REBUILD',$userId,$userEmail,$targetYears);
+            if (ail_is_inventory_batch_row($old)) {
+                ail_restart_async_preview($conn, $oldBatchId);
+
+                arm_flash(
+                    'success',
+                    'Inventory preview restarted. ORDESK will resume validation in short chunks without a long-running request.'
+                );
+
+                arm_redirect([
+                    'view' => 'import',
+                    'batch' => $oldBatchId,
+                ]);
+            } else {
+                $newBatch = arm_create_import_batch(
+                    $conn,
+                    (string) $old['original_file_name'],
+                    (string) $old['stored_file_path'],
+                    $local,
+                    'REBUILD',
+                    $userId,
+                    $userEmail,
+                    $targetYears
+                );
+            }
             mysqli_query($conn,"UPDATE audit_adjustment_import_batches SET status='SUPERSEDED' WHERE id={$oldBatchId} AND status='PREVIEW'");
             arm_flash('success','Import preview rebuilt using the latest reconciliation rules. Review the refreshed month/year results, then commit when all rows are MATCHED.');
             arm_redirect(['view'=>'import','batch'=>$newBatch]);
@@ -102,17 +599,125 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
             $sources=arm_workbook_official_sources($wb['local_path']);$sourceYears=[];foreach($sources as $src)$sourceYears[intval($src['source_year']??0)]=true;$unavailable=array_values(array_filter($missing,function($y)use($sourceYears){return empty($sourceYears[intval($y)]);}));if($unavailable)throw new Exception('The latest stored workbook does not contain official source sheets for: '.implode(', ',$unavailable).'.');
             $batch=arm_create_import_batch($conn,$wb['original_file_name'],$wb['stored_file_path'],$wb['local_path'],'RECOVERY',$userId,$userEmail,$missing);arm_flash('success','Recovery preview created for missing reporting years: '.implode(', ',$missing).'. Review the reconciliation, then commit.');arm_redirect(['view'=>'import','batch'=>$batch]);
         }
-        if($action==='commit_import'){
-            $batch=intval($_POST['batch_id']??0);$stats=arm_commit_import_batch($conn,$batch,$userId,$userEmail);arm_flash('success','Safe import completed: '.number_format($stats['new']).' new, '.number_format($stats['updated']).' updated, '.number_format($stats['unchanged']).' unchanged.');arm_redirect(['view'=>'import','batch'=>$batch]);
+        if ($action === 'commit_import') {
+            $batch = intval($_POST['batch_id'] ?? 0);
+            $batchRow = ail_get_batch($conn, $batch);
+
+            if (ail_is_inventory_batch_row($batchRow)) {
+                ail_begin_async_commit(
+                    $conn,
+                    $batch,
+                    $userId,
+                    $userEmail
+                );
+
+                arm_flash(
+                    'success',
+                    'Inventory commit started. Keep this page open while ORDESK saves the records in resumable chunks.'
+                );
+            } else {
+                $stats = arm_commit_import_batch(
+                    $conn,
+                    $batch,
+                    $userId,
+                    $userEmail
+                );
+
+                arm_flash(
+                    'success',
+                    'Safe import completed: '
+                    . number_format($stats['new'])
+                    . ' new, '
+                    . number_format($stats['updated'])
+                    . ' updated, '
+                    . number_format($stats['unchanged'])
+                    . ' unchanged.'
+                );
+            }
+
+            arm_redirect([
+                'view' => 'import',
+                'batch' => $batch,
+            ]);
         }
-        if($action==='rollback_import'){
-            if(!$isSystemAdminActor)throw new Exception('Only System Admin can rollback a committed Adjustment import batch.');$batch=intval($_POST['batch_id']??0);$s=arm_rollback_import_batch($conn,$batch,$userId,$userEmail);arm_flash('success','Import rollback complete: '.number_format($s['removed']).' inserted records removed, '.number_format($s['restored']).' updated records restored.');arm_redirect(['view'=>'import','batch'=>$batch]);
+
+        if ($action === 'rollback_import') {
+            if (!$isSystemAdminActor) {
+                throw new Exception(
+                    'Only System Admin can rollback a committed Adjustment import batch.'
+                );
+            }
+
+            $batch = intval($_POST['batch_id'] ?? 0);
+            $batchRow = ail_get_batch($conn, $batch);
+
+            if (ail_is_inventory_batch_row($batchRow)) {
+                $rollback = ail_rollback_import_batch(
+                    $conn,
+                    $batch,
+                    $userId,
+                    $userEmail
+                );
+            } else {
+                $rollback = arm_rollback_import_batch(
+                    $conn,
+                    $batch,
+                    $userId,
+                    $userEmail
+                );
+            }
+
+            arm_flash(
+                'success',
+                'Import rollback complete: '
+                . number_format($rollback['removed'])
+                . ' inserted records removed, '
+                . number_format($rollback['restored'])
+                . ' updated records restored.'
+            );
+
+            arm_redirect([
+                'view' => 'import',
+                'batch' => $batch,
+            ]);
         }
-        if($action==='reset_excel_imports'){
+
+        if ($action === 'reset_excel_imports'){
             $confirm=trim((string)($_POST['reset_confirm']??''));if($confirm!=='DELETE IMPORTED DATA')throw new Exception('Type DELETE IMPORTED DATA to confirm the reset.');
             $s=arm_reset_excel_import_data($conn,$userId,$userEmail);arm_flash('success','Imported Excel data reset: '.number_format($s['records_removed']).' imported records and '.number_format($s['batches_removed']).' import batches removed. New Entry and Bulk Entry records were kept.');arm_redirect(['view'=>'import']);
         }
-        if($action==='post_record'){
+        if ($action === 'reset_all_adjustments') {
+            if (!$isSystemAdminActor) {
+                throw new Exception('Only System Admin can delete all Adjustment data.');
+            }
+
+            $confirmation = trim((string) ($_POST['reset_confirm'] ?? ''));
+
+            if ($confirmation !== 'DELETE ALL ADJUSTMENT DATA') {
+                throw new Exception(
+                    'Type DELETE ALL ADJUSTMENT DATA to confirm the clean slate.'
+                );
+            }
+
+            $resetSummary = ail_reset_all_adjustment_data(
+                $conn,
+                $userId,
+                $userEmail
+            );
+
+            arm_flash(
+                'success',
+                'Adjustment clean slate completed: '
+                . number_format($resetSummary['records_removed'])
+                . ' records and '
+                . number_format($resetSummary['batches_removed'])
+                . ' import batches removed.'
+            );
+
+            arm_redirect(['view' => 'import']);
+        }
+
+        if ($action === 'post_record'){
             $id=intval($_POST['record_id']??0);$r=arm_get_record($conn,$id);if(!$r||$r['record_status']!=='DRAFT')throw new Exception('Draft record not found.');$required=['adjustment_posted_date'=>'Posted Date','company'=>'Company','transacting_location'=>'Transacting Branch / Location','warehouse'=>'Warehouse To Adjust','findings_of'=>'Findings Of','area_section'=>'Area / Section','adjustment_reason'=>'Reason','adjustment_type'=>'Adjustment Type','ref_code'=>'Ref Code','ref_no'=>'Ref No.'];$missing=[];foreach($required as $k=>$label)if(trim((string)($r[$k]??''))==='')$missing[]=$label;if($r['sku_count']===null)$missing[]='No. of SKUs';if($r['item_qty']===null)$missing[]='Item Qty';if($r['total_amount']===null)$missing[]='Total Amount';if($missing)throw new Exception('Complete the Draft before posting: '.implode(', ',$missing).'.');$identity=arm_import_identity($r);if($identity!==''){$dupe=arm_rows($conn,'SELECT record_no FROM audit_adjustment_records WHERE id<>'.$id.' AND record_status<>\'VOIDED\' AND import_identity='.arm_q($conn,$identity).' LIMIT 1');if($dupe)throw new Exception('Possible duplicate found: '.$dupe[0]['record_no'].'.');}mysqli_query($conn,"UPDATE audit_adjustment_records SET record_status='POSTED',import_identity=".($identity!==''?arm_q($conn,$identity):'NULL').",import_hash=".arm_q($conn,arm_import_hash($r)).",updated_by={$userId},updated_by_email=".arm_q($conn,$userEmail).",updated_at=NOW() WHERE id={$id}");arm_log($conn,$id,'POSTED','Draft posted to official Adjustment totals.',$userId,$userEmail);arm_flash('success','Adjustment posted.');arm_redirect(['view'=>'detail','id'=>$id]);
         }
         if($action==='void_record'){
@@ -121,81 +726,849 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     }catch(Throwable $e){arm_flash('error',$e->getMessage());$fallback=['view'=>$view];if(isset($_POST['batch_id']))$fallback['batch']=intval($_POST['batch_id']);if(isset($_POST['record_id'])){$fallback=['view'=>'detail','id'=>intval($_POST['record_id'])];}arm_redirect($fallback);}
 }
 
-$filters=arm_filter_state($conn);
-$whereOfficial=array_merge($filters['w'],["r.record_status='POSTED'"]);$officialWhere=implode(' AND ',$whereOfficial);
-$years=arm_available_years($conn);
-$locations=arm_master_options($conn,'TRANSACTING_LOCATION','');$warehouses=arm_master_options($conn,'WAREHOUSE','');$fixed=arm_fixed_options();
-$missingImportYears=arm_missing_reporting_years($conn);$repairWorkbook=arm_latest_stored_workbook($conn);
+$filters = arm_filter_state($conn);
 
-if(!empty($_GET['export'])&&$_GET['export']==='xlsx'){
-    $rows=arm_rows($conn,"SELECT report_year,report_month,adjustment_created_date,adjustment_posted_date,findings_of,area_section,company,transacting_location,warehouse,adjustment_reason,adjustment_type,ref_code,ref_no,sku_count,item_qty,total_amount,record_status,data_quality_status,source_type FROM audit_adjustment_records r WHERE ".implode(' AND ',$filters['w'])." ORDER BY report_year DESC,report_month DESC,id DESC LIMIT 50000");$headers=['Year','Month','Created Date','Posted Date','Findings Of','Area/Section','Company','Transacting Branch','Warehouse To Adjust','Reason','Adjustment Type','Ref Code','Ref No.','No. of SKUs','Item Qty','Total Amount','Status','Data Quality','Source'];$data=[];foreach($rows as $r)$data[]=[intval($r['report_year']),arm_month_name($r['report_month']),$r['adjustment_created_date'],$r['adjustment_posted_date'],$r['findings_of'],$r['area_section'],$r['company'],$r['transacting_location'],$r['warehouse'],$r['adjustment_reason'],$r['adjustment_type'],$r['ref_code'],$r['ref_no'],$r['sku_count'],$r['item_qty'],$r['total_amount'],$r['record_status'],$r['data_quality_status'],$r['source_type']];arm_export_xlsx('ORDESK-Adjustment-Report-'.date('Ymd-His').'.xlsx',$headers,$data);exit;
+if (!empty($_GET['export']) && $_GET['export'] === 'xlsx') {
+    $rows = arm_rows(
+        $conn,
+        "SELECT
+            report_year,
+            report_month,
+            adjustment_created_date,
+            adjustment_posted_date,
+            source_record_type,
+            source_no,
+            document_number,
+            company_raw,
+            company,
+            transacting_location,
+            adjustment_reason,
+            adjustment_type,
+            item_code,
+            category_1,
+            ref_code,
+            ref_no,
+            item_qty,
+            total_amount,
+            memo,
+            record_status,
+            data_quality_status,
+            source_type
+         FROM audit_adjustment_records r
+         WHERE " . implode(' AND ', $filters['w']) . "
+         ORDER BY report_year DESC, report_month DESC, id DESC
+         LIMIT 50000"
+    );
+
+    $headers = [
+        'Year',
+        'Month',
+        'Created Date',
+        'Posted Date',
+        'Record Type',
+        'No.',
+        'Document Number',
+        'Subsidiary',
+        'Company',
+        'Location',
+        'Adjustment Reason',
+        'Adjustment Type',
+        'Item',
+        'Category 1',
+        'Alliance Reference Code',
+        'Ref No.',
+        'Quantity',
+        'Total Amount',
+        'Memo',
+        'Status',
+        'Data Quality',
+        'Source',
+    ];
+
+    $data = [];
+
+    foreach ($rows as $row) {
+        $data[] = [
+            intval($row['report_year']),
+            arm_month_name($row['report_month']),
+            $row['adjustment_created_date'],
+            $row['adjustment_posted_date'],
+            ail_display_type($row['source_record_type']),
+            $row['source_no'],
+            $row['document_number'],
+            $row['company_raw'],
+            $row['company'],
+            $row['transacting_location'],
+            $row['adjustment_reason'],
+            $row['adjustment_type'],
+            $row['item_code'],
+            $row['category_1'],
+            $row['ref_code'],
+            $row['ref_no'],
+            $row['item_qty'],
+            $row['total_amount'],
+            $row['memo'],
+            $row['record_status'],
+            $row['data_quality_status'],
+            $row['source_type'],
+        ];
+    }
+
+    arm_export_xlsx(
+        'ORDESK-Adjustment-Report-' . date('Ymd-His') . '.xlsx',
+        $headers,
+        $data
+    );
+    exit;
 }
 
-$success=arm_take_flash('success');$error=arm_take_flash('error');
-// V387: Year remains single-select; all dashboard dimensions support mixed checkbox selections.
-$dashboardYear=$filters['year']>=2000?$filters['year']:(intval($years[0]['report_year']??date('Y')));
-$dashboardParts=["r.record_status='POSTED'",'r.report_year='.$dashboardYear];
-if($filters['quarter']){$qm=arm_quarter_months($filters['quarter']);$dashboardParts[]='r.report_month BETWEEN '.intval($qm[0]).' AND '.intval($qm[2]);}
-if($filters['months']){$mapped=[];$unmapped=false;foreach($filters['months'] as $m){if(intval($m)===-1)$unmapped=true;elseif(intval($m)>=1&&intval($m)<=12)$mapped[]=intval($m);} $mp=[];if($mapped)$mp[]='r.report_month IN ('.implode(',',$mapped).')';if($unmapped)$mp[]='r.report_month=0';if($mp)$dashboardParts[]='('.implode(' OR ',$mp).')';}
-foreach([['r.company',$filters['companies']],['r.transacting_location',$filters['locations']],['r.warehouse',$filters['warehouses']],['r.adjustment_reason',$filters['reasons']],['r.adjustment_type',$filters['types']],['r.source_type',$filters['sources']]] as $spec){$cond=arm_filter_in_sql($conn,$spec[0],$spec[1]);if($cond!=='')$dashboardParts[]=$cond;}
-if($filters['search']!==''){$like="'%".mysqli_real_escape_string($conn,$filters['search'])."%'";$dashboardParts[]="(r.record_no LIKE {$like} OR r.ref_no LIKE {$like} OR r.ref_code LIKE {$like} OR r.transacting_location LIKE {$like} OR r.warehouse LIKE {$like} OR r.adjustment_reason LIKE {$like} OR r.adjustment_type LIKE {$like})";}
-$dashboardWhere=implode(' AND ',$dashboardParts);$kpis=arm_metrics_from_db($conn,$dashboardWhere);
-$monitorStats=arm_rows($conn,"SELECT COUNT(*) total,SUM(record_status='POSTED') posted,SUM(record_status='DRAFT') drafts,SUM(data_quality_status<>'VALID' AND record_status<>'VOIDED') review,COALESCE(SUM(CASE WHEN record_status='POSTED' THEN total_amount ELSE 0 END),0) net FROM audit_adjustment_records WHERE report_year=YEAR(CURDATE()) AND report_month=MONTH(CURDATE())")[0]??[];
-$trendParts=["r.record_status='POSTED'",'r.report_year='.$dashboardYear];if($filters['quarter']){$qm=arm_quarter_months($filters['quarter']);$trendParts[]='r.report_month BETWEEN '.intval($qm[0]).' AND '.intval($qm[2]);}if($filters['months']){$mapped=[];$unmapped=false;foreach($filters['months'] as $m){if(intval($m)===-1)$unmapped=true;elseif(intval($m)>=1&&intval($m)<=12)$mapped[]=intval($m);} $mp=[];if($mapped)$mp[]='r.report_month IN ('.implode(',',$mapped).')';if($unmapped)$mp[]='r.report_month=0';if($mp)$trendParts[]='('.implode(' OR ',$mp).')';}foreach([['r.company',$filters['companies']],['r.transacting_location',$filters['locations']],['r.warehouse',$filters['warehouses']],['r.adjustment_reason',$filters['reasons']],['r.adjustment_type',$filters['types']],['r.source_type',$filters['sources']]] as $spec){$cond=arm_filter_in_sql($conn,$spec[0],$spec[1]);if($cond!=='')$trendParts[]=$cond;}if($filters['search']!==''){$like="'%".mysqli_real_escape_string($conn,$filters['search'])."%'";$trendParts[]="(r.record_no LIKE {$like} OR r.ref_no LIKE {$like} OR r.ref_code LIKE {$like} OR r.transacting_location LIKE {$like} OR r.warehouse LIKE {$like} OR r.adjustment_reason LIKE {$like} OR r.adjustment_type LIKE {$like})";}$trendWhere=implode(' AND ',$trendParts);
-$trendYear=$dashboardYear;$trend=arm_rows($conn,"SELECT report_month,COUNT(*) records,COALESCE(SUM(CASE WHEN total_amount>=0 THEN total_amount ELSE 0 END),0) positive,COALESCE(SUM(CASE WHEN total_amount<0 THEN total_amount ELSE 0 END),0) negative,COALESCE(SUM(total_amount),0) net FROM audit_adjustment_records r WHERE {$trendWhere} GROUP BY report_month ORDER BY report_month");$trendMap=[];$maxAbs=1;foreach($trend as $t){$trendMap[intval($t['report_month'])]=$t;$maxAbs=max($maxAbs,abs((float)$t['net']),abs((float)$t['positive']),abs((float)$t['negative']));}
-$trendDisplayMonths=[];foreach($filters['months'] as $m){$m=intval($m);if($m>=1&&$m<=12)$trendDisplayMonths[]=$m;}$trendDisplayMonths=array_values(array_unique($trendDisplayMonths));sort($trendDisplayMonths);if(!$trendDisplayMonths&&$filters['quarter'])$trendDisplayMonths=arm_quarter_months($filters['quarter']);if(!$trendDisplayMonths)$trendDisplayMonths=range(1,12);$trendPeriodLabel=$trendYear.($filters['quarter']?' Q'.intval($filters['quarter']):'');$trendColumnCount=max(1,count($trendDisplayMonths));
-// V382: Use the aggregate expression directly in ORDER BY instead of wrapping the
-// SELECT alias (e.g. ABS(total)). Some production MySQL/MariaDB configurations do
-// not resolve an aggregate alias inside another ORDER BY function and returned an
-// empty result through arm_rows(). Normalize blank dimensions to UNMAPPED so valid
-// adjustment records never disappear from dashboard summaries.
-$topReasons=arm_rows($conn,"SELECT COALESCE(NULLIF(TRIM(r.adjustment_reason),''),'UNMAPPED') label,COUNT(*) records,COALESCE(SUM(r.total_amount),0) total FROM audit_adjustment_records r WHERE {$dashboardWhere} GROUP BY COALESCE(NULLIF(TRIM(r.adjustment_reason),''),'UNMAPPED') ORDER BY ABS(COALESCE(SUM(r.total_amount),0)) DESC, records DESC LIMIT 5");
-$topLocations=arm_rows($conn,"SELECT COALESCE(NULLIF(TRIM(r.transacting_location),''),'UNMAPPED') label,COUNT(*) records,COALESCE(SUM(r.total_amount),0) total FROM audit_adjustment_records r WHERE {$dashboardWhere} GROUP BY COALESCE(NULLIF(TRIM(r.transacting_location),''),'UNMAPPED') ORDER BY ABS(COALESCE(SUM(r.total_amount),0)) DESC, records DESC LIMIT 5");
-$topTypes=arm_rows($conn,"SELECT COALESCE(NULLIF(TRIM(r.adjustment_type),''),'UNMAPPED') label,COUNT(*) records,COALESCE(SUM(r.total_amount),0) total FROM audit_adjustment_records r WHERE {$dashboardWhere} GROUP BY COALESCE(NULLIF(TRIM(r.adjustment_type),''),'UNMAPPED') ORDER BY ABS(COALESCE(SUM(r.total_amount),0)) DESC, records DESC LIMIT 5");
-$companyTotals=arm_rows($conn,"SELECT COALESCE(NULLIF(TRIM(r.company),''),'UNMAPPED') label,COUNT(*) records,COALESCE(SUM(r.total_amount),0) total,COALESCE(SUM(CASE WHEN r.total_amount>=0 THEN r.total_amount ELSE 0 END),0) positive,COALESCE(SUM(CASE WHEN r.total_amount<0 THEN r.total_amount ELSE 0 END),0) negative FROM audit_adjustment_records r WHERE {$dashboardWhere} GROUP BY COALESCE(NULLIF(TRIM(r.company),''),'UNMAPPED') ORDER BY ABS(COALESCE(SUM(r.total_amount),0)) DESC, records DESC");
-// V433: Dashboard presentation now follows the approved Charges Monitoring workspace pattern.
-// These aggregates reuse the exact same dashboard WHERE clause, so the redesign does not
-// create a second computation path or change Adjustment Report business logic.
-$allLocations=arm_rows($conn,"SELECT COALESCE(NULLIF(TRIM(r.transacting_location),''),'UNMAPPED') label,COUNT(*) records,COALESCE(SUM(r.total_amount),0) total FROM audit_adjustment_records r WHERE {$dashboardWhere} GROUP BY COALESCE(NULLIF(TRIM(r.transacting_location),''),'UNMAPPED') ORDER BY ABS(COALESCE(SUM(r.total_amount),0)) DESC, records DESC");
-$allReasons=arm_rows($conn,"SELECT COALESCE(NULLIF(TRIM(r.adjustment_reason),''),'UNMAPPED') label,COUNT(*) records,COALESCE(SUM(r.total_amount),0) total FROM audit_adjustment_records r WHERE {$dashboardWhere} GROUP BY COALESCE(NULLIF(TRIM(r.adjustment_reason),''),'UNMAPPED') ORDER BY ABS(COALESCE(SUM(r.total_amount),0)) DESC, records DESC");
-$allTypes=arm_rows($conn,"SELECT COALESCE(NULLIF(TRIM(r.adjustment_type),''),'UNMAPPED') label,COUNT(*) records,COALESCE(SUM(r.total_amount),0) total FROM audit_adjustment_records r WHERE {$dashboardWhere} GROUP BY COALESCE(NULLIF(TRIM(r.adjustment_type),''),'UNMAPPED') ORDER BY ABS(COALESCE(SUM(r.total_amount),0)) DESC, records DESC");
-$warehouseTotals=arm_rows($conn,"SELECT COALESCE(NULLIF(TRIM(r.warehouse),''),'UNMAPPED') label,COUNT(*) records,COALESCE(SUM(r.total_amount),0) total FROM audit_adjustment_records r WHERE {$dashboardWhere} GROUP BY COALESCE(NULLIF(TRIM(r.warehouse),''),'UNMAPPED') ORDER BY ABS(COALESCE(SUM(r.total_amount),0)) DESC, records DESC");
-$sourceTotals=arm_rows($conn,"SELECT COALESCE(NULLIF(TRIM(r.source_type),''),'UNMAPPED') label,COUNT(*) records,COALESCE(SUM(r.total_amount),0) total FROM audit_adjustment_records r WHERE {$dashboardWhere} GROUP BY COALESCE(NULLIF(TRIM(r.source_type),''),'UNMAPPED') ORDER BY ABS(COALESCE(SUM(r.total_amount),0)) DESC, records DESC");
-$workspace=strtolower(trim((string)($_GET['workspace']??'overview')));if(!in_array($workspace,['overview','trends','location_company','analysis','management'],true))$workspace='overview';
-$trendPeriod=strtolower(trim((string)($_GET['trend_period']??'monthly')));if(!in_array($trendPeriod,['monthly','quarterly'],true))$trendPeriod='monthly';
-$trendSeries=[];
-if($trendPeriod==='quarterly'){
-    $qs=[];
-    if($filters['quarter'])$qs=[intval($filters['quarter'])];
-    elseif($filters['months']){foreach($filters['months'] as $m){$m=intval($m);if($m>=1&&$m<=12)$qs[]=(int)ceil($m/3);} $qs=array_values(array_unique($qs));sort($qs);}
-    if(!$qs)$qs=[1,2,3,4];
-    foreach($qs as $q){$bucket=['records'=>0,'positive'=>0.0,'negative'=>0.0,'net'=>0.0];foreach(arm_quarter_months($q) as $m){$t=$trendMap[$m]??[];$bucket['records']+=intval($t['records']??0);$bucket['positive']+=(float)($t['positive']??0);$bucket['negative']+=(float)($t['negative']??0);$bucket['net']+=(float)($t['net']??0);} $trendSeries[]=['label'=>'Q'.$q,'full_label'=>'Q'.$q,'records'=>$bucket['records'],'positive'=>$bucket['positive'],'negative'=>$bucket['negative'],'net'=>$bucket['net']];}
-}else{
-    foreach($trendDisplayMonths as $m){$t=$trendMap[$m]??[];$trendSeries[]=['label'=>strtoupper(substr(arm_month_name($m),0,3)),'full_label'=>arm_month_name($m),'records'=>intval($t['records']??0),'positive'=>(float)($t['positive']??0),'negative'=>(float)($t['negative']??0),'net'=>(float)($t['net']??0)];}
+
+$success = arm_take_flash('success');
+$error = arm_take_flash('error');
+$fixed = arm_fixed_options();
+
+// V2.442: Keep expensive database work scoped to the page that actually needs it.
+// Large Adjustment datasets can contain close to one million rows, so dashboard,
+// records, monitoring, and import queries must not all run on every request.
+$years = [];
+$locations = [];
+$warehouses = [];
+$recordTypeOptions = [];
+$missingImportYears = [];
+$repairWorkbook = null;
+$monitorStats = [];
+$monitorUsesQuantityMovement = false;
+$recordRows = [];
+$totalRecords = 0;
+$pages = 1;
+$page = 1;
+$perPage = 15;
+$offset = 0;
+$hasMoreRecords = false;
+$editEntry = null;
+$detail = null;
+$logs = [];
+$batchId = intval($_GET['batch'] ?? 0);
+$importBatch = null;
+$importRows = [];
+$importSheetSummary = [];
+$recentBatches = [];
+$importResetSummary = [
+    'records' => 0,
+    'batches' => 0,
+    'years_label' => 'None',
+];
+$allAdjustmentSummary = ['records' => 0];
+
+if (in_array($view, ['dashboard', 'records'], true)) {
+    $years = arm_available_years($conn);
+    $locations = arm_master_options($conn, 'TRANSACTING_LOCATION', '');
+    $warehouses = arm_master_options($conn, 'WAREHOUSE', '');
 }
-$trendSeriesMax=1;foreach($trendSeries as $r)$trendSeriesMax=max($trendSeriesMax,abs((float)$r['net']));
-$dashboardMonthLabel='All Months';if(count($filters['months'])===1){$mm=intval($filters['months'][0]);$dashboardMonthLabel=$mm===-1?'Unmapped Month':arm_month_name($mm);}elseif(count($filters['months'])>1)$dashboardMonthLabel=count($filters['months']).' Months';
-$dashboardQuarterLabel=$filters['quarter']?'Q'.intval($filters['quarter']):'All Quarters';
-$dashboardQueryBase=['view'=>'dashboard','year'=>$dashboardYear,'quarter'=>$filters['quarter'],'q'=>$filters['search'],'months'=>$filters['months'],'companies'=>$filters['companies'],'locations'=>$filters['locations'],'warehouses'=>$filters['warehouses'],'reasons'=>$filters['reasons'],'types'=>$filters['types'],'sources'=>$filters['sources'],'trend_period'=>$trendPeriod];
-$workspaceItems=['overview'=>['Overview','home'],'trends'=>['Trends','chart'],'location_company'=>['Location & Company','building'],'analysis'=>['Analysis','grid'],'management'=>['Management','pie']];
-$locationMax=1;foreach($allLocations as $r)$locationMax=max($locationMax,abs((float)$r['total']));
-$companyMax=1;foreach($companyTotals as $r)$companyMax=max($companyMax,abs((float)$r['total']));
-$reasonMax=1;foreach($allReasons as $r)$reasonMax=max($reasonMax,abs((float)$r['total']));
-$typeMax=1;foreach($allTypes as $r)$typeMax=max($typeMax,abs((float)$r['total']));
-$warehouseMax=1;foreach($warehouseTotals as $r)$warehouseMax=max($warehouseMax,abs((float)$r['total']));
-$sourceMax=1;foreach($sourceTotals as $r)$sourceMax=max($sourceMax,abs((float)$r['total']));
 
+if ($view === 'records') {
+    $recordTypeOptions = ail_record_type_options($conn);
 
-$perPage=intval($_GET['per_page']??15);if(!in_array($perPage,[15,25,50],true))$perPage=15;$page=max(1,intval($_GET['page']??1));$countRow=arm_rows($conn,"SELECT COUNT(*) c FROM audit_adjustment_records r WHERE ".implode(' AND ',$filters['w']))[0]??['c'=>0];$totalRecords=intval($countRow['c']);$pages=max(1,(int)ceil($totalRecords/$perPage));if($page>$pages)$page=$pages;$offset=($page-1)*$perPage;$recordRows=arm_rows($conn,"SELECT * FROM audit_adjustment_records r WHERE ".implode(' AND ',$filters['w'])." ORDER BY COALESCE(adjustment_posted_date,'1900-01-01') DESC,id DESC LIMIT {$perPage} OFFSET {$offset}");
-$editEntry=null;if($view==='entry'&&intval($_GET['id']??0)>0){$editEntry=arm_get_record($conn,intval($_GET['id']));if(!$editEntry||$editEntry['record_status']!=='DRAFT'||$editEntry['source_type']!=='SYSTEM_ENTRY'){$editEntry=null;}}
-$detail=null;$logs=[];if($view==='detail'){$detail=arm_get_record($conn,intval($_GET['id']??0));if(!$detail){arm_flash('error','Adjustment record not found.');arm_redirect(['view'=>'records']);}$logs=arm_rows($conn,'SELECT * FROM audit_adjustment_logs WHERE record_id='.intval($detail['id']).' ORDER BY created_at DESC,id DESC');}
-$batchId=intval($_GET['batch']??0);$importBatch=null;$importRows=[];$importSheetSummary=[];$recentBatches=[];if($view==='import'){$recentBatches=arm_rows($conn,'SELECT * FROM audit_adjustment_import_batches ORDER BY id DESC LIMIT 12');if($batchId){$b=arm_rows($conn,"SELECT * FROM audit_adjustment_import_batches WHERE id={$batchId} LIMIT 1");$importBatch=$b[0]??null;if($importBatch){$importRows=arm_rows($conn,"SELECT * FROM audit_adjustment_import_rows WHERE batch_id={$batchId} ORDER BY FIELD(validation_status,'ERROR','WARNING','VALID','IMPORTED'),source_sheet,source_row LIMIT 200");$importSheetSummary=arm_rows($conn,"SELECT source_sheet,COUNT(*) total_rows,SUM(validation_status='ERROR') error_rows,SUM(validation_status='WARNING') warning_rows,SUM(import_action IN ('NEW','SOURCE_DUPLICATE')) new_rows,SUM(import_action='SOURCE_DUPLICATE') source_duplicate_rows,SUM(import_action='UPDATE') update_rows,SUM(import_action='UNCHANGED') unchanged_rows,SUM(validation_status='IMPORTED') imported_rows FROM audit_adjustment_import_rows WHERE batch_id={$batchId} GROUP BY source_sheet ORDER BY source_sheet");}}}
-$profiles=arm_source_profiles();
-$importResetSummary=arm_excel_import_summary($conn);
+    $perPage = intval($_GET['per_page'] ?? 15);
+    if (!in_array($perPage, [15, 25, 50], true)) {
+        $perPage = 15;
+    }
+
+    $page = max(1, intval($_GET['page'] ?? 1));
+    $recordWhere = implode(' AND ', $filters['w']);
+    $offset = ($page - 1) * $perPage;
+
+    // V2.443: Do not COUNT the entire Adjustment table before showing records.
+    // Fetch one extra row to determine whether a Next page exists. This keeps
+    // the first page responsive even when the table contains close to 1M rows.
+    $recordFetchLimit = $perPage + 1;
+    $recordRows = arm_rows(
+        $conn,
+        "SELECT *
+         FROM audit_adjustment_records r
+         WHERE {$recordWhere}
+         ORDER BY adjustment_posted_date DESC, id DESC
+         LIMIT {$recordFetchLimit} OFFSET {$offset}"
+    );
+
+    $hasMoreRecords = count($recordRows) > $perPage;
+    if ($hasMoreRecords) {
+        array_pop($recordRows);
+    }
+
+    $totalRecords = null;
+    $pages = null;
+}
+
+if ($view === 'entry' && intval($_GET['id'] ?? 0) > 0) {
+    $editEntry = arm_get_record($conn, intval($_GET['id']));
+
+    if (
+        !$editEntry
+        || $editEntry['record_status'] !== 'DRAFT'
+        || $editEntry['source_type'] !== 'SYSTEM_ENTRY'
+    ) {
+        $editEntry = null;
+    }
+}
+
+if ($view === 'detail') {
+    $detail = arm_get_record($conn, intval($_GET['id'] ?? 0));
+
+    if (!$detail) {
+        arm_flash('error', 'Adjustment record not found.');
+        arm_redirect(['view' => 'records']);
+    }
+
+    $logs = arm_rows(
+        $conn,
+        'SELECT * FROM audit_adjustment_logs WHERE record_id=' . intval($detail['id'])
+        . ' ORDER BY created_at DESC, id DESC'
+    );
+}
+
+if ($view === 'monitoring') {
+    $monitorStats = arm_rows(
+        $conn,
+        "SELECT
+            COUNT(*) AS total,
+            SUM(record_status = 'POSTED') AS posted,
+            SUM(record_status = 'DRAFT') AS drafts,
+            SUM(data_quality_status <> 'VALID' AND record_status <> 'VOIDED') AS review,
+            SUM(
+                CASE
+                    WHEN record_status = 'POSTED' AND total_amount IS NOT NULL THEN 1
+                    ELSE 0
+                END
+            ) AS amount_rows,
+            SUM(
+                CASE
+                    WHEN record_status = 'POSTED' AND item_qty IS NOT NULL THEN 1
+                    ELSE 0
+                END
+            ) AS qty_rows,
+            COALESCE(
+                SUM(CASE WHEN record_status = 'POSTED' THEN total_amount ELSE 0 END),
+                0
+            ) AS amount_net,
+            COALESCE(
+                SUM(CASE WHEN record_status = 'POSTED' THEN item_qty ELSE 0 END),
+                0
+            ) AS qty_net
+         FROM audit_adjustment_records
+         WHERE report_year = YEAR(CURDATE())
+           AND report_month = MONTH(CURDATE())"
+    )[0] ?? [];
+
+    $monitorUsesQuantityMovement =
+        intval($monitorStats['amount_rows'] ?? 0) === 0
+        && intval($monitorStats['qty_rows'] ?? 0) > 0;
+
+    $monitorStats['net'] = $monitorUsesQuantityMovement
+        ? (float) ($monitorStats['qty_net'] ?? 0)
+        : (float) ($monitorStats['amount_net'] ?? 0);
+}
+
+if ($view === 'dashboard') {
+    $workspace = strtolower(trim((string) ($_GET['workspace'] ?? 'overview')));
+    if (!in_array($workspace, ['overview', 'trends', 'location_company', 'analysis', 'management'], true)) {
+        $workspace = 'overview';
+    }
+
+    $trendPeriod = strtolower(trim((string) ($_GET['trend_period'] ?? 'monthly')));
+    if (!in_array($trendPeriod, ['monthly', 'quarterly'], true)) {
+        $trendPeriod = 'monthly';
+    }
+
+    $dashboardYear = $filters['year'] >= 2000
+        ? $filters['year']
+        : intval($years[0]['report_year'] ?? date('Y'));
+
+    $dashboardParts = [
+        "r.record_status='POSTED'",
+        'r.report_year=' . $dashboardYear,
+    ];
+
+    if ($filters['quarter']) {
+        $quarterMonths = arm_quarter_months($filters['quarter']);
+        $dashboardParts[] = 'r.report_month BETWEEN '
+            . intval($quarterMonths[0])
+            . ' AND '
+            . intval($quarterMonths[2]);
+    }
+
+    if ($filters['months']) {
+        $mappedMonths = [];
+        $includeUnmappedMonth = false;
+
+        foreach ($filters['months'] as $monthValue) {
+            if (intval($monthValue) === -1) {
+                $includeUnmappedMonth = true;
+            } elseif (intval($monthValue) >= 1 && intval($monthValue) <= 12) {
+                $mappedMonths[] = intval($monthValue);
+            }
+        }
+
+        $monthParts = [];
+        if ($mappedMonths) {
+            $monthParts[] = 'r.report_month IN (' . implode(',', $mappedMonths) . ')';
+        }
+        if ($includeUnmappedMonth) {
+            $monthParts[] = 'r.report_month=0';
+        }
+        if ($monthParts) {
+            $dashboardParts[] = '(' . implode(' OR ', $monthParts) . ')';
+        }
+    }
+
+    foreach (
+        [
+            ['r.company', $filters['companies']],
+            ['r.transacting_location', $filters['locations']],
+            ['r.warehouse', $filters['warehouses']],
+            ['r.adjustment_reason', $filters['reasons']],
+            ['r.adjustment_type', $filters['types']],
+            ['r.source_type', $filters['sources']],
+        ] as $filterSpec
+    ) {
+        $condition = arm_filter_in_sql($conn, $filterSpec[0], $filterSpec[1]);
+        if ($condition !== '') {
+            $dashboardParts[] = $condition;
+        }
+    }
+
+    if ($filters['search'] !== '') {
+        $like = "'%" . mysqli_real_escape_string($conn, $filters['search']) . "%'";
+        $dashboardParts[] = "(r.record_no LIKE {$like}"
+            . " OR r.ref_no LIKE {$like}"
+            . " OR r.ref_code LIKE {$like}"
+            . " OR r.transacting_location LIKE {$like}"
+            . " OR r.warehouse LIKE {$like}"
+            . " OR r.adjustment_reason LIKE {$like}"
+            . " OR r.adjustment_type LIKE {$like})";
+    }
+
+    $dashboardWhere = implode(' AND ', $dashboardParts);
+
+    // V2.443: Overview/Trends use one monthly aggregate scan for both KPI and
+    // trend data. This avoids scanning the same large year twice.
+    $trend = [];
+    $monthlyMovementRows = [];
+
+    if (in_array($workspace, ['overview', 'trends'], true)) {
+        $monthlyMovementRows = arm_rows(
+            $conn,
+            "SELECT
+                report_month,
+                COUNT(*) AS records,
+                SUM(total_amount IS NOT NULL) AS numeric_amount_rows,
+                SUM(item_qty IS NOT NULL) AS numeric_qty_rows,
+                COALESCE(SUM(CASE WHEN total_amount >= 0 THEN total_amount ELSE 0 END), 0) AS amount_positive,
+                COALESCE(SUM(CASE WHEN total_amount < 0 THEN total_amount ELSE 0 END), 0) AS amount_negative,
+                COALESCE(SUM(total_amount), 0) AS amount_net,
+                COALESCE(SUM(CASE WHEN item_qty >= 0 THEN item_qty ELSE 0 END), 0) AS qty_positive,
+                COALESCE(SUM(CASE WHEN item_qty < 0 THEN item_qty ELSE 0 END), 0) AS qty_negative,
+                COALESCE(SUM(item_qty), 0) AS qty_net,
+                COALESCE(SUM(sku_count), 0) AS sku_total,
+                COALESCE(SUM(item_qty), 0) AS qty_total,
+                SUM(data_quality_status <> 'VALID') AS warnings,
+                SUM(data_quality_status = 'ERROR') AS errors
+             FROM audit_adjustment_records r
+             WHERE {$dashboardWhere}
+             GROUP BY report_month
+             ORDER BY report_month"
+        );
+
+        $movementStats = [
+            'records' => 0,
+            'numeric_amount_rows' => 0,
+            'numeric_qty_rows' => 0,
+            'amount_positive' => 0.0,
+            'amount_negative' => 0.0,
+            'amount_net' => 0.0,
+            'qty_positive' => 0.0,
+            'qty_negative' => 0.0,
+            'qty_net' => 0.0,
+            'sku_total' => 0.0,
+            'qty_total' => 0.0,
+            'warnings' => 0,
+            'errors' => 0,
+        ];
+
+        foreach ($monthlyMovementRows as $monthlyMovementRow) {
+            foreach (['records', 'numeric_amount_rows', 'numeric_qty_rows', 'warnings', 'errors'] as $key) {
+                $movementStats[$key] += intval($monthlyMovementRow[$key] ?? 0);
+            }
+
+            foreach (
+                [
+                    'amount_positive',
+                    'amount_negative',
+                    'amount_net',
+                    'qty_positive',
+                    'qty_negative',
+                    'qty_net',
+                    'sku_total',
+                    'qty_total',
+                ] as $key
+            ) {
+                $movementStats[$key] += (float) ($monthlyMovementRow[$key] ?? 0);
+            }
+        }
+    } else {
+        $movementStats = arm_rows(
+            $conn,
+            "SELECT
+                COUNT(*) AS records,
+                SUM(total_amount IS NOT NULL) AS numeric_amount_rows,
+                SUM(item_qty IS NOT NULL) AS numeric_qty_rows,
+                COALESCE(SUM(CASE WHEN total_amount >= 0 THEN total_amount ELSE 0 END), 0) AS amount_positive,
+                COALESCE(SUM(CASE WHEN total_amount < 0 THEN total_amount ELSE 0 END), 0) AS amount_negative,
+                COALESCE(SUM(total_amount), 0) AS amount_net,
+                COALESCE(SUM(CASE WHEN item_qty >= 0 THEN item_qty ELSE 0 END), 0) AS qty_positive,
+                COALESCE(SUM(CASE WHEN item_qty < 0 THEN item_qty ELSE 0 END), 0) AS qty_negative,
+                COALESCE(SUM(item_qty), 0) AS qty_net,
+                COALESCE(SUM(sku_count), 0) AS sku_total,
+                COALESCE(SUM(item_qty), 0) AS qty_total,
+                SUM(data_quality_status <> 'VALID') AS warnings,
+                SUM(data_quality_status = 'ERROR') AS errors
+             FROM audit_adjustment_records r
+             WHERE {$dashboardWhere}"
+        )[0] ?? [];
+    }
+
+    $dashboardUsesQuantityMovement =
+        intval($movementStats['numeric_amount_rows'] ?? 0) === 0
+        && intval($movementStats['numeric_qty_rows'] ?? 0) > 0;
+
+    $kpis = [
+        'records' => intval($movementStats['records'] ?? 0),
+        'numeric_amount_rows' => intval($movementStats['numeric_amount_rows'] ?? 0),
+        'positive' => $dashboardUsesQuantityMovement
+            ? (float) ($movementStats['qty_positive'] ?? 0)
+            : (float) ($movementStats['amount_positive'] ?? 0),
+        'negative' => $dashboardUsesQuantityMovement
+            ? (float) ($movementStats['qty_negative'] ?? 0)
+            : (float) ($movementStats['amount_negative'] ?? 0),
+        'net' => $dashboardUsesQuantityMovement
+            ? (float) ($movementStats['qty_net'] ?? 0)
+            : (float) ($movementStats['amount_net'] ?? 0),
+        'sku_total' => (float) ($movementStats['sku_total'] ?? 0),
+        'qty_total' => (float) ($movementStats['qty_total'] ?? 0),
+        'warnings' => intval($movementStats['warnings'] ?? 0),
+        'errors' => intval($movementStats['errors'] ?? 0),
+    ];
+
+    $movementExpression = $dashboardUsesQuantityMovement
+        ? 'r.item_qty'
+        : 'r.total_amount';
+    $movementNetLabel = $dashboardUsesQuantityMovement ? 'Net Qty' : 'Net Amount';
+    $movementPositiveLabel = $dashboardUsesQuantityMovement ? 'Positive Qty' : 'Positive';
+    $movementNegativeLabel = $dashboardUsesQuantityMovement ? 'Negative Qty' : 'Negative';
+    $movementSubtitle = $dashboardUsesQuantityMovement
+        ? 'Signed quantity movement from the Inventory source'
+        : 'Positive + negative amount';
+    $movementUnitDescription = $dashboardUsesQuantityMovement
+        ? 'quantity movement'
+        : 'amount movement';
+
+    $trend = [];
+    $trendMap = [];
+    $trendDisplayMonths = [];
+    $trendSeries = [];
+    $trendSeriesMax = 1;
+    $allLocations = [];
+    $companyTotals = [];
+    $allReasons = [];
+    $allTypes = [];
+    $warehouseTotals = [];
+    $sourceTotals = [];
+
+    if (in_array($workspace, ['overview', 'trends'], true)) {
+        foreach ($monthlyMovementRows as $monthlyMovementRow) {
+            $trendRow = [
+                'report_month' => intval($monthlyMovementRow['report_month'] ?? 0),
+                'records' => intval($monthlyMovementRow['records'] ?? 0),
+                'positive' => $dashboardUsesQuantityMovement
+                    ? (float) ($monthlyMovementRow['qty_positive'] ?? 0)
+                    : (float) ($monthlyMovementRow['amount_positive'] ?? 0),
+                'negative' => $dashboardUsesQuantityMovement
+                    ? (float) ($monthlyMovementRow['qty_negative'] ?? 0)
+                    : (float) ($monthlyMovementRow['amount_negative'] ?? 0),
+                'net' => $dashboardUsesQuantityMovement
+                    ? (float) ($monthlyMovementRow['qty_net'] ?? 0)
+                    : (float) ($monthlyMovementRow['amount_net'] ?? 0),
+            ];
+
+            $trend[] = $trendRow;
+            $trendMap[$trendRow['report_month']] = $trendRow;
+        }
+
+        foreach ($filters['months'] as $selectedMonth) {
+            $selectedMonth = intval($selectedMonth);
+            if ($selectedMonth >= 1 && $selectedMonth <= 12) {
+                $trendDisplayMonths[] = $selectedMonth;
+            }
+        }
+
+        $trendDisplayMonths = array_values(array_unique($trendDisplayMonths));
+        sort($trendDisplayMonths);
+
+        if (!$trendDisplayMonths && $filters['quarter']) {
+            $trendDisplayMonths = arm_quarter_months($filters['quarter']);
+        }
+
+        if (!$trendDisplayMonths) {
+            $trendDisplayMonths = range(1, 12);
+        }
+
+        if ($trendPeriod === 'quarterly') {
+            $quarters = [];
+
+            if ($filters['quarter']) {
+                $quarters = [intval($filters['quarter'])];
+            } elseif ($filters['months']) {
+                foreach ($filters['months'] as $selectedMonth) {
+                    $selectedMonth = intval($selectedMonth);
+                    if ($selectedMonth >= 1 && $selectedMonth <= 12) {
+                        $quarters[] = (int) ceil($selectedMonth / 3);
+                    }
+                }
+                $quarters = array_values(array_unique($quarters));
+                sort($quarters);
+            }
+
+            if (!$quarters) {
+                $quarters = [1, 2, 3, 4];
+            }
+
+            foreach ($quarters as $quarter) {
+                $bucket = [
+                    'records' => 0,
+                    'positive' => 0.0,
+                    'negative' => 0.0,
+                    'net' => 0.0,
+                ];
+
+                foreach (arm_quarter_months($quarter) as $monthNumber) {
+                    $trendRow = $trendMap[$monthNumber] ?? [];
+                    $bucket['records'] += intval($trendRow['records'] ?? 0);
+                    $bucket['positive'] += (float) ($trendRow['positive'] ?? 0);
+                    $bucket['negative'] += (float) ($trendRow['negative'] ?? 0);
+                    $bucket['net'] += (float) ($trendRow['net'] ?? 0);
+                }
+
+                $trendSeries[] = [
+                    'label' => 'Q' . $quarter,
+                    'full_label' => 'Q' . $quarter,
+                    'records' => $bucket['records'],
+                    'positive' => $bucket['positive'],
+                    'negative' => $bucket['negative'],
+                    'net' => $bucket['net'],
+                ];
+            }
+        } else {
+            foreach ($trendDisplayMonths as $monthNumber) {
+                $trendRow = $trendMap[$monthNumber] ?? [];
+                $trendSeries[] = [
+                    'label' => strtoupper(substr(arm_month_name($monthNumber), 0, 3)),
+                    'full_label' => arm_month_name($monthNumber),
+                    'records' => intval($trendRow['records'] ?? 0),
+                    'positive' => (float) ($trendRow['positive'] ?? 0),
+                    'negative' => (float) ($trendRow['negative'] ?? 0),
+                    'net' => (float) ($trendRow['net'] ?? 0),
+                ];
+            }
+        }
+
+        foreach ($trendSeries as $trendSeriesRow) {
+            $trendSeriesMax = max($trendSeriesMax, abs((float) $trendSeriesRow['net']));
+        }
+    }
+
+    if ($workspace === 'location_company') {
+        $allLocations = arm_rows(
+            $conn,
+            "SELECT
+                COALESCE(NULLIF(TRIM(r.transacting_location), ''), 'UNMAPPED') AS label,
+                COUNT(*) AS records,
+                COALESCE(SUM({$movementExpression}), 0) AS total
+             FROM audit_adjustment_records r
+             WHERE {$dashboardWhere}
+             GROUP BY COALESCE(NULLIF(TRIM(r.transacting_location), ''), 'UNMAPPED')
+             ORDER BY ABS(COALESCE(SUM({$movementExpression}), 0)) DESC, records DESC"
+        );
+
+        $companyTotals = arm_rows(
+            $conn,
+            "SELECT
+                COALESCE(NULLIF(TRIM(r.company), ''), 'UNMAPPED') AS label,
+                COUNT(*) AS records,
+                COALESCE(SUM({$movementExpression}), 0) AS total,
+                COALESCE(
+                    SUM(CASE WHEN {$movementExpression} >= 0 THEN {$movementExpression} ELSE 0 END),
+                    0
+                ) AS positive,
+                COALESCE(
+                    SUM(CASE WHEN {$movementExpression} < 0 THEN {$movementExpression} ELSE 0 END),
+                    0
+                ) AS negative
+             FROM audit_adjustment_records r
+             WHERE {$dashboardWhere}
+             GROUP BY COALESCE(NULLIF(TRIM(r.company), ''), 'UNMAPPED')
+             ORDER BY ABS(COALESCE(SUM({$movementExpression}), 0)) DESC, records DESC"
+        );
+    }
+
+    if ($workspace === 'analysis') {
+        $allReasons = arm_rows(
+            $conn,
+            "SELECT
+                COALESCE(NULLIF(TRIM(r.adjustment_reason), ''), 'UNMAPPED') AS label,
+                COUNT(*) AS records,
+                COALESCE(SUM({$movementExpression}), 0) AS total
+             FROM audit_adjustment_records r
+             WHERE {$dashboardWhere}
+             GROUP BY COALESCE(NULLIF(TRIM(r.adjustment_reason), ''), 'UNMAPPED')
+             ORDER BY ABS(COALESCE(SUM({$movementExpression}), 0)) DESC, records DESC"
+        );
+
+        $allTypes = arm_rows(
+            $conn,
+            "SELECT
+                COALESCE(NULLIF(TRIM(r.adjustment_type), ''), 'UNMAPPED') AS label,
+                COUNT(*) AS records,
+                COALESCE(SUM({$movementExpression}), 0) AS total
+             FROM audit_adjustment_records r
+             WHERE {$dashboardWhere}
+             GROUP BY COALESCE(NULLIF(TRIM(r.adjustment_type), ''), 'UNMAPPED')
+             ORDER BY ABS(COALESCE(SUM({$movementExpression}), 0)) DESC, records DESC"
+        );
+    }
+
+    if ($workspace === 'management') {
+        $warehouseTotals = arm_rows(
+            $conn,
+            "SELECT
+                COALESCE(NULLIF(TRIM(r.warehouse), ''), 'UNMAPPED') AS label,
+                COUNT(*) AS records,
+                COALESCE(SUM({$movementExpression}), 0) AS total
+             FROM audit_adjustment_records r
+             WHERE {$dashboardWhere}
+             GROUP BY COALESCE(NULLIF(TRIM(r.warehouse), ''), 'UNMAPPED')
+             ORDER BY ABS(COALESCE(SUM({$movementExpression}), 0)) DESC, records DESC"
+        );
+
+        $sourceTotals = arm_rows(
+            $conn,
+            "SELECT
+                COALESCE(NULLIF(TRIM(r.source_type), ''), 'UNMAPPED') AS label,
+                COUNT(*) AS records,
+                COALESCE(SUM({$movementExpression}), 0) AS total
+             FROM audit_adjustment_records r
+             WHERE {$dashboardWhere}
+             GROUP BY COALESCE(NULLIF(TRIM(r.source_type), ''), 'UNMAPPED')
+             ORDER BY ABS(COALESCE(SUM({$movementExpression}), 0)) DESC, records DESC"
+        );
+    }
+
+    $trendPeriodLabel = $dashboardYear
+        . ($filters['quarter'] ? ' Q' . intval($filters['quarter']) : '');
+    $trendColumnCount = max(1, count($trendDisplayMonths));
+    $dashboardMonthLabel = 'All Months';
+
+    if (count($filters['months']) === 1) {
+        $selectedMonth = intval($filters['months'][0]);
+        $dashboardMonthLabel = $selectedMonth === -1
+            ? 'Unmapped Month'
+            : arm_month_name($selectedMonth);
+    } elseif (count($filters['months']) > 1) {
+        $dashboardMonthLabel = count($filters['months']) . ' Months';
+    }
+
+    $dashboardQuarterLabel = $filters['quarter']
+        ? 'Q' . intval($filters['quarter'])
+        : 'All Quarters';
+
+    $dashboardQueryBase = [
+        'view' => 'dashboard',
+        'year' => $dashboardYear,
+        'quarter' => $filters['quarter'],
+        'q' => $filters['search'],
+        'months' => $filters['months'],
+        'companies' => $filters['companies'],
+        'locations' => $filters['locations'],
+        'warehouses' => $filters['warehouses'],
+        'reasons' => $filters['reasons'],
+        'types' => $filters['types'],
+        'sources' => $filters['sources'],
+        'trend_period' => $trendPeriod,
+    ];
+
+    $workspaceItems = [
+        'overview' => ['Overview', 'home'],
+        'trends' => ['Trends', 'chart'],
+        'location_company' => ['Location & Company', 'building'],
+        'analysis' => ['Analysis', 'grid'],
+        'management' => ['Management', 'pie'],
+    ];
+
+    $locationMax = 1;
+    foreach ($allLocations as $row) {
+        $locationMax = max($locationMax, abs((float) $row['total']));
+    }
+
+    $companyMax = 1;
+    foreach ($companyTotals as $row) {
+        $companyMax = max($companyMax, abs((float) $row['total']));
+    }
+
+    $reasonMax = 1;
+    foreach ($allReasons as $row) {
+        $reasonMax = max($reasonMax, abs((float) $row['total']));
+    }
+
+    $typeMax = 1;
+    foreach ($allTypes as $row) {
+        $typeMax = max($typeMax, abs((float) $row['total']));
+    }
+
+    $warehouseMax = 1;
+    foreach ($warehouseTotals as $row) {
+        $warehouseMax = max($warehouseMax, abs((float) $row['total']));
+    }
+
+    $sourceMax = 1;
+    foreach ($sourceTotals as $row) {
+        $sourceMax = max($sourceMax, abs((float) $row['total']));
+    }
+}
+
+if ($view === 'import') {
+    // V2.443: Avoid full-table COUNT/DISTINCT scans just to open Import Excel.
+    // The import screen needs to be operational immediately; exact deletion
+    // counts are determined by the delete action itself, not by initial page load.
+    $availableImportYearRows = arm_available_years($conn);
+    $availableImportYears = [];
+    foreach ($availableImportYearRows as $availableImportYearRow) {
+        $availableImportYears[intval($availableImportYearRow['report_year'] ?? 0)] = true;
+    }
+
+    $missingImportYears = [];
+    foreach (arm_import_expected_years() as $expectedYear) {
+        $expectedYear = intval($expectedYear);
+        if ($expectedYear >= 2000 && !isset($availableImportYears[$expectedYear])) {
+            $missingImportYears[] = $expectedYear;
+        }
+    }
+
+    $repairWorkbook = arm_latest_stored_workbook($conn);
+    $recentBatches = arm_rows(
+        $conn,
+        'SELECT * FROM audit_adjustment_import_batches ORDER BY id DESC LIMIT 12'
+    );
+
+    if ($batchId) {
+        $batchRows = arm_rows(
+            $conn,
+            "SELECT * FROM audit_adjustment_import_batches WHERE id={$batchId} LIMIT 1"
+        );
+        $importBatch = $batchRows[0] ?? null;
+
+        if ($importBatch) {
+            $importRows = arm_rows(
+                $conn,
+                "SELECT *
+                 FROM audit_adjustment_import_rows
+                 WHERE batch_id={$batchId}
+                 ORDER BY FIELD(validation_status,'ERROR','WARNING','VALID','IMPORTED'),
+                          source_sheet,
+                          source_row
+                 LIMIT 200"
+            );
+
+            $importSheetSummary = arm_rows(
+                $conn,
+                "SELECT
+                    source_sheet,
+                    COUNT(*) AS total_rows,
+                    SUM(validation_status='ERROR') AS error_rows,
+                    SUM(validation_status='WARNING') AS warning_rows,
+                    SUM(import_action IN ('NEW','SOURCE_DUPLICATE')) AS new_rows,
+                    SUM(import_action='SOURCE_DUPLICATE') AS source_duplicate_rows,
+                    SUM(import_action='UPDATE') AS update_rows,
+                    SUM(import_action='UNCHANGED') AS unchanged_rows,
+                    SUM(validation_status='IMPORTED') AS imported_rows
+                 FROM audit_adjustment_import_rows
+                 WHERE batch_id={$batchId}
+                 GROUP BY source_sheet
+                 ORDER BY source_sheet"
+            );
+        }
+    }
+
+    $importResetSummary = [
+        'records' => null,
+        'batches' => null,
+        'years_label' => 'Deferred for large-dataset performance',
+    ];
+    $allAdjustmentSummary = ['records' => null];
+}
+
+$inventoryBatchMode = $importBatch
+    ? ail_is_inventory_batch_row($importBatch)
+    : false;
+
+if ($inventoryBatchMode) {
+    $inventorySourceMetrics = json_decode(
+        (string) ($importBatch['source_metrics_json'] ?? ''),
+        true
+    ) ?: [];
+
+    $importSheetSummary = [];
+
+    foreach ((array) ($inventorySourceMetrics['sheets'] ?? []) as $sheetName => $sheetSummary) {
+        $sheetRecordCount = intval($sheetSummary['records'] ?? 0);
+
+        $importSheetSummary[] = [
+            'source_sheet' => $sheetName,
+            'total_rows' => $sheetRecordCount,
+            'error_rows' => intval($sheetSummary['errors'] ?? 0),
+            'warning_rows' => intval($sheetSummary['warnings'] ?? 0),
+            'new_rows' => $sheetRecordCount,
+            'source_duplicate_rows' => 0,
+            'update_rows' => 0,
+            'unchanged_rows' => 0,
+            'imported_rows' => $importBatch['status'] === 'COMMITTED'
+                ? $sheetRecordCount
+                : 0,
+        ];
+    }
+}
+
+$inventoryAsyncStatus = $inventoryBatchMode
+    ? strtoupper((string) ($importBatch['status'] ?? ''))
+    : '';
+$inventoryAsyncActive = in_array(
+    $inventoryAsyncStatus,
+    ['PROCESSING', 'COMMITTING'],
+    true
+);
+$inventoryAsyncState = [];
+
+if ($inventoryAsyncActive) {
+    $inventoryAsyncField = $inventoryAsyncStatus === 'COMMITTING'
+        ? 'committed_metrics_json'
+        : 'source_metrics_json';
+    $inventoryAsyncState = json_decode(
+        (string) ($importBatch[$inventoryAsyncField] ?? ''),
+        true
+    ) ?: [];
+}
 ?>
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Adjustment Report | ORDESK</title><link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=20260608">
 <style>
-*{box-sizing:border-box;font-family:Inter,"Segoe UI",Arial,sans-serif}html,body{max-width:100%;overflow-x:hidden}body{margin:0;background:#f4f7fb;color:#17376c}.main{margin-left:260px;padding:28px}.hero,.panel{background:#fff;border:1px solid #e0e8f7;border-radius:18px;box-shadow:0 8px 24px rgba(18,61,120,.06);padding:20px;margin-bottom:18px}.hero{display:flex;justify-content:space-between;gap:18px;align-items:flex-start}.hero h1{margin:0;color:#174793;font-size:28px}.hero p{margin:7px 0 0;color:#6b7890;font-weight:600}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-top:15px}.tab,.btn{border:0;border-radius:10px;padding:10px 13px;font-weight:800;text-decoration:none;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}.tab{background:#eef4ff;color:#2453a5}.tab.active,.btn-primary{background:#245ac4;color:#fff}.btn-success{background:#16864a;color:#fff}.btn-danger{background:#c93636;color:#fff}.btn-warning{background:#d97706;color:#fff}.btn-light{background:#eef3fb;color:#254b8f}.btn-sm{padding:7px 10px;font-size:12px}.alert{padding:13px 15px;border-radius:12px;margin-bottom:14px;font-weight:800}.alert.success{background:#e2f8ea;color:#157541}.alert.error{background:#ffe4e4;color:#ac2424}.grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}.dashboard-kpis{margin-bottom:18px}.stat{background:#fff;border:1px solid #e0e8f7;border-radius:17px;padding:15px 13px;min-width:0;min-height:118px;display:flex;flex-direction:column;justify-content:center}.stat span{display:block;color:#6b7890;font-weight:800;font-size:11px;line-height:1.25;text-transform:uppercase;min-height:28px}.stat strong{display:block;max-width:100%;margin-top:7px;font-size:clamp(16px,1.15vw,21px);line-height:1.08;letter-spacing:-.55px;color:#174793;white-space:nowrap;overflow:visible;text-overflow:clip;font-variant-numeric:tabular-nums}.stat small{display:block;margin-top:7px;color:#7a879a;font-size:10.5px;font-weight:750}.stat.positive strong{color:#16864a}.stat.negative strong{color:#b42318}.dashboard-filter-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-items:end}.dashboard-filter-grid .search-wide{grid-column:span 2}.dashboard-filter-actions{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:12px;flex-wrap:wrap}.dashboard-year-note{display:inline-flex;align-items:center;gap:6px;color:#607089;font-size:11px;font-weight:750}.trend-value{display:block;font-size:9.5px;font-weight:900;color:#315786;white-space:nowrap;margin-bottom:4px}.trend-records{display:block;font-size:9px;color:#8490a2;font-weight:750;margin-top:2px}.section-title{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;margin-bottom:14px}.section-title h2{margin:0;color:#174793;font-size:20px}.meta{color:#6b7890;font-size:12px;font-weight:650;margin-top:4px}.filter-bar{display:grid;grid-template-columns:minmax(250px,2fr) repeat(6,minmax(120px,1fr));gap:9px;align-items:end}.filter-bar input,.filter-bar select,input,select,textarea{width:100%;border:1px solid #ced9ea;border-radius:9px;padding:10px;background:#fff;color:#203b68;min-height:40px}.form-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.form-group label{display:block;font-size:11px;font-weight:900;color:#4b5c75;margin-bottom:6px;text-transform:uppercase}.wide{grid-column:1/-1}.two{grid-column:span 2}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.table-wrap{overflow:hidden;border:1px solid #e0e8f7;border-radius:14px}table{width:100%;border-collapse:collapse;table-layout:fixed}th{background:#edf4ff;color:#244e96;font-size:10.5px;text-transform:uppercase;text-align:left;padding:10px}td{padding:11px 10px;border-bottom:1px solid #edf1f7;vertical-align:middle;color:#33445f;font-size:12.5px;overflow:hidden;text-overflow:ellipsis}td strong,td .one{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}.sub{font-size:11px;color:#78869a;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pill{display:inline-flex;padding:5px 8px;border-radius:999px;font-size:10.5px;font-weight:900;white-space:nowrap}.pill.green{background:#dcf7e8;color:#13733c}.pill.orange{background:#fff0d4;color:#a45b00}.pill.red{background:#ffe2e2;color:#a82121}.pill.blue{background:#e4efff;color:#1851a4}.pill.gray{background:#edf0f5;color:#5e6879}.records-table .c-ref{width:17%}.records-table .c-location{width:17%}.records-table .c-reason{width:22%}.records-table .c-qty{width:11%}.records-table .c-amount{width:11%}.records-table .c-state{width:14%}.records-table .c-action{width:8%;text-align:center}.footer{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-top:13px}.pagination{display:flex;gap:5px;align-items:center}.pagination a{padding:7px 10px;border-radius:8px;background:#eef4ff;color:#2453a5;text-decoration:none;font-weight:800;font-size:12px}.pagination a.active{background:#245ac4;color:#fff}.smart-search{position:relative}.suggestions{position:absolute;left:0;right:0;top:44px;background:#fff;border:1px solid #d5e1f1;border-radius:12px;box-shadow:0 12px 30px rgba(18,61,120,.15);z-index:30;display:none;max-height:320px;overflow:auto}.suggestions.open{display:block}.suggestion{display:block;padding:10px 12px;border-bottom:1px solid #eef2f7;text-decoration:none;color:#17376c}.suggestion:last-child{border-bottom:0}.suggestion b{display:block}.suggestion span{display:block;color:#748196;font-size:11px;margin-top:3px}.rank-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.mini-list{display:grid;gap:5px}.mini-row{display:grid;grid-template-columns:1fr auto;gap:10px;padding:9px 0;border-bottom:1px solid #edf1f7}.trend{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:7px;align-items:end;min-height:210px;padding-top:16px}.monthbar{text-align:center}.barwrap{height:150px;display:flex;align-items:flex-end;justify-content:center}.bar{width:70%;min-height:4px;border-radius:7px 7px 2px 2px;background:#2d67c7}.bar.neg{background:#c55353}.monthbar small{display:block;font-weight:800;color:#6b7890;margin-top:6px}.quality-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.quality-box{border:1px solid #dce6f5;border-radius:13px;padding:12px;background:#f8fbff}.quality-box b{display:block;font-size:18px;color:#174793}.quality-box span{font-size:11px;color:#667085;font-weight:700}.import-steps{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.step{border:1px solid #dce6f5;border-radius:13px;padding:12px}.step b{color:#174793}.upload{border:1.5px dashed #91afe1;background:#f8fbff;border-radius:14px;padding:16px}.recon{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}.recon div{background:#f6f9fe;border-radius:11px;padding:10px}.recon label{display:block;font-size:10px;color:#76849a;font-weight:900;text-transform:uppercase}.recon strong{display:block;margin-top:5px;color:#174793}.recon.ok{border:1px solid #bfe6ce;background:#f0fbf5;padding:10px;border-radius:13px}.bulk-wrap{overflow:auto;border:1px solid #dce6f5;border-radius:13px}.bulk-table{min-width:1800px;table-layout:auto}.bulk-table th{position:sticky;top:0}.bulk-table input,.bulk-table select{min-width:120px;padding:8px}.bulk-table .wide-in{min-width:180px}.detail-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.detail-box{background:#f6f9fe;border:1px solid #e0e8f7;border-radius:12px;padding:12px}.detail-box label{display:block;font-size:10px;color:#748196;text-transform:uppercase;font-weight:900}.detail-box b{display:block;margin-top:5px;overflow-wrap:anywhere}.timeline{display:grid;gap:0}.timeline-item{padding:0 0 14px 20px;border-left:2px solid #dce6f5;position:relative;margin-left:6px}.timeline-item:before{content:"";position:absolute;left:-6px;top:2px;width:10px;height:10px;border-radius:50%;background:#2d67c7}.empty{text-align:center;padding:25px;color:#748196;font-weight:800}.source-note{background:#fff7df;border:1px solid #efdaa0;border-radius:12px;padding:12px;color:#805700;font-weight:700}.lock-list{display:flex;gap:7px;flex-wrap:wrap}.lock-chip{padding:6px 9px;border-radius:999px;background:#fff0d4;color:#9a5a00;font-size:11px;font-weight:900}.sheet-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.sheet-card{border:1px solid #dce6f5;border-radius:12px;padding:12px;background:#f8fbff;min-width:0}.sheet-card b{display:block;color:#174793;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.month-calc-table td,.month-calc-table th{white-space:nowrap}.money-pos{color:#13733c;font-weight:800}.money-neg{color:#b42318;font-weight:800}.company-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.company-card{border:1px solid #dce6f5;border-radius:14px;padding:14px;background:#f8fbff}.company-card span{display:block;color:#6b7890;font-size:11px;font-weight:900;text-transform:uppercase}.company-card .company-split{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px solid #e6edf8}.company-card .company-split em{font-style:normal;font-size:10.5px;font-weight:800}.compact-empty{padding:14px 4px;text-align:left;font-size:12px}.company-card strong{display:block;color:#174793;font-size:20px;margin-top:6px}.company-card small{display:block;color:#6b7890;font-weight:700;margin-top:4px}
+*{box-sizing:border-box;font-family:Inter,"Segoe UI",Arial,sans-serif}html,body{max-width:100%;overflow-x:hidden}body{margin:0;background:#f4f7fb;color:#17376c}.main{margin-left:260px;padding:28px}.hero,.panel{background:#fff;border:1px solid #e0e8f7;border-radius:18px;box-shadow:0 8px 24px rgba(18,61,120,.06);padding:20px;margin-bottom:18px}.hero{display:flex;justify-content:space-between;gap:18px;align-items:flex-start}.hero h1{margin:0;color:#174793;font-size:28px}.hero p{margin:7px 0 0;color:#6b7890;font-weight:600}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-top:15px}.tab,.btn{border:0;border-radius:10px;padding:10px 13px;font-weight:800;text-decoration:none;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}.tab{background:#eef4ff;color:#2453a5}.tab.active,.btn-primary{background:#245ac4;color:#fff}.btn-success{background:#16864a;color:#fff}.btn-danger{background:#c93636;color:#fff}.btn-warning{background:#d97706;color:#fff}.btn-light{background:#eef3fb;color:#254b8f}.btn-sm{padding:7px 10px;font-size:12px}.alert{padding:13px 15px;border-radius:12px;margin-bottom:14px;font-weight:800}.alert.success{background:#e2f8ea;color:#157541}.alert.error{background:#ffe4e4;color:#ac2424}.grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}.dashboard-kpis{margin-bottom:18px}.stat{background:#fff;border:1px solid #e0e8f7;border-radius:17px;padding:15px 13px;min-width:0;min-height:118px;display:flex;flex-direction:column;justify-content:center}.stat span{display:block;color:#6b7890;font-weight:800;font-size:11px;line-height:1.25;text-transform:uppercase;min-height:28px}.stat strong{display:block;max-width:100%;margin-top:7px;font-size:clamp(16px,1.15vw,21px);line-height:1.08;letter-spacing:-.55px;color:#174793;white-space:nowrap;overflow:visible;text-overflow:clip;font-variant-numeric:tabular-nums}.stat small{display:block;margin-top:7px;color:#7a879a;font-size:10.5px;font-weight:750}.stat.positive strong{color:#16864a}.stat.negative strong{color:#b42318}.dashboard-filter-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-items:end}.dashboard-filter-grid .search-wide{grid-column:span 2}.dashboard-filter-actions{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:12px;flex-wrap:wrap}.dashboard-year-note{display:inline-flex;align-items:center;gap:6px;color:#607089;font-size:11px;font-weight:750}.trend-value{display:block;font-size:9.5px;font-weight:900;color:#315786;white-space:nowrap;margin-bottom:4px}.trend-records{display:block;font-size:9px;color:#8490a2;font-weight:750;margin-top:2px}.section-title{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;margin-bottom:14px}.section-title h2{margin:0;color:#174793;font-size:20px}.meta{color:#6b7890;font-size:12px;font-weight:650;margin-top:4px}.filter-bar{display:grid;grid-template-columns:minmax(250px,2fr) repeat(7,minmax(112px,1fr));gap:9px;align-items:end}.filter-bar input,.filter-bar select,input,select,textarea{width:100%;border:1px solid #ced9ea;border-radius:9px;padding:10px;background:#fff;color:#203b68;min-height:40px}.form-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.form-group label{display:block;font-size:11px;font-weight:900;color:#4b5c75;margin-bottom:6px;text-transform:uppercase}.wide{grid-column:1/-1}.two{grid-column:span 2}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.table-wrap{overflow:hidden;border:1px solid #e0e8f7;border-radius:14px}table{width:100%;border-collapse:collapse;table-layout:fixed}th{background:#edf4ff;color:#244e96;font-size:10.5px;text-transform:uppercase;text-align:left;padding:10px}td{padding:11px 10px;border-bottom:1px solid #edf1f7;vertical-align:middle;color:#33445f;font-size:12.5px;overflow:hidden;text-overflow:ellipsis}td strong,td .one{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}.sub{font-size:11px;color:#78869a;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pill{display:inline-flex;padding:5px 8px;border-radius:999px;font-size:10.5px;font-weight:900;white-space:nowrap}.pill.green{background:#dcf7e8;color:#13733c}.pill.orange{background:#fff0d4;color:#a45b00}.pill.red{background:#ffe2e2;color:#a82121}.pill.blue{background:#e4efff;color:#1851a4}.pill.gray{background:#edf0f5;color:#5e6879}.records-table .c-ref{width:14%}.records-table .c-type{width:15%}.records-table .c-location{width:14%}.records-table .c-item{width:18%}.records-table .c-reason{width:15%}.records-table .c-qty{width:10%}.records-table .c-state{width:9%}.records-table .c-action{width:5%;text-align:center}.footer{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-top:13px}.pagination{display:flex;gap:5px;align-items:center}.pagination a{padding:7px 10px;border-radius:8px;background:#eef4ff;color:#2453a5;text-decoration:none;font-weight:800;font-size:12px}.pagination a.active{background:#245ac4;color:#fff}.smart-search{position:relative}.suggestions{position:absolute;left:0;right:0;top:44px;background:#fff;border:1px solid #d5e1f1;border-radius:12px;box-shadow:0 12px 30px rgba(18,61,120,.15);z-index:30;display:none;max-height:320px;overflow:auto}.suggestions.open{display:block}.suggestion{display:block;padding:10px 12px;border-bottom:1px solid #eef2f7;text-decoration:none;color:#17376c}.suggestion:last-child{border-bottom:0}.suggestion b{display:block}.suggestion span{display:block;color:#748196;font-size:11px;margin-top:3px}.rank-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.mini-list{display:grid;gap:5px}.mini-row{display:grid;grid-template-columns:1fr auto;gap:10px;padding:9px 0;border-bottom:1px solid #edf1f7}.trend{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:7px;align-items:end;min-height:210px;padding-top:16px}.monthbar{text-align:center}.barwrap{height:150px;display:flex;align-items:flex-end;justify-content:center}.bar{width:70%;min-height:4px;border-radius:7px 7px 2px 2px;background:#2d67c7}.bar.neg{background:#c55353}.monthbar small{display:block;font-weight:800;color:#6b7890;margin-top:6px}.quality-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.quality-box{border:1px solid #dce6f5;border-radius:13px;padding:12px;background:#f8fbff}.quality-box b{display:block;font-size:18px;color:#174793}.quality-box span{font-size:11px;color:#667085;font-weight:700}.import-steps{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.step{border:1px solid #dce6f5;border-radius:13px;padding:12px}.step b{color:#174793}.upload{border:1.5px dashed #91afe1;background:#f8fbff;border-radius:14px;padding:16px}.recon{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}.recon div{background:#f6f9fe;border-radius:11px;padding:10px}.recon label{display:block;font-size:10px;color:#76849a;font-weight:900;text-transform:uppercase}.recon strong{display:block;margin-top:5px;color:#174793}.recon.ok{border:1px solid #bfe6ce;background:#f0fbf5;padding:10px;border-radius:13px}.bulk-wrap{overflow:auto;border:1px solid #dce6f5;border-radius:13px}.bulk-table{min-width:1800px;table-layout:auto}.bulk-table th{position:sticky;top:0}.bulk-table input,.bulk-table select{min-width:120px;padding:8px}.bulk-table .wide-in{min-width:180px}.detail-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.detail-box{background:#f6f9fe;border:1px solid #e0e8f7;border-radius:12px;padding:12px}.detail-box label{display:block;font-size:10px;color:#748196;text-transform:uppercase;font-weight:900}.detail-box b{display:block;margin-top:5px;overflow-wrap:anywhere}.timeline{display:grid;gap:0}.timeline-item{padding:0 0 14px 20px;border-left:2px solid #dce6f5;position:relative;margin-left:6px}.timeline-item:before{content:"";position:absolute;left:-6px;top:2px;width:10px;height:10px;border-radius:50%;background:#2d67c7}.empty{text-align:center;padding:25px;color:#748196;font-weight:800}.source-note{background:#fff7df;border:1px solid #efdaa0;border-radius:12px;padding:12px;color:#805700;font-weight:700}.lock-list{display:flex;gap:7px;flex-wrap:wrap}.lock-chip{padding:6px 9px;border-radius:999px;background:#fff0d4;color:#9a5a00;font-size:11px;font-weight:900}.sheet-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.sheet-card{border:1px solid #dce6f5;border-radius:12px;padding:12px;background:#f8fbff;min-width:0}.sheet-card b{display:block;color:#174793;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.month-calc-table td,.month-calc-table th{white-space:nowrap}.money-pos{color:#13733c;font-weight:800}.money-neg{color:#b42318;font-weight:800}.company-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.company-card{border:1px solid #dce6f5;border-radius:14px;padding:14px;background:#f8fbff}.company-card span{display:block;color:#6b7890;font-size:11px;font-weight:900;text-transform:uppercase}.company-card .company-split{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px solid #e6edf8}.company-card .company-split em{font-style:normal;font-size:10.5px;font-weight:800}.compact-empty{padding:14px 4px;text-align:left;font-size:12px}.company-card strong{display:block;color:#174793;font-size:20px;margin-top:6px}.company-card small{display:block;color:#6b7890;font-weight:700;margin-top:4px}
 .ms-field{position:relative;min-width:0}.ms-wrap{position:relative}.ms-trigger{width:100%;min-height:40px;border:1px solid #ced9ea;border-radius:9px;padding:0 10px;background:#fff;color:#203b68;font-weight:800;display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;text-align:left}.ms-summary{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ms-menu{display:none;position:absolute;z-index:1000;top:calc(100% + 6px);left:0;width:max(100%,285px);max-width:min(360px,calc(100vw - 32px));background:#fff;border:1px solid #d5e1f1;border-radius:12px;box-shadow:0 18px 40px rgba(24,58,112,.18);padding:8px}.ms-field.open .ms-menu{display:block}.ms-field.open .ms-trigger{border-color:#7ca7e4;box-shadow:0 0 0 3px rgba(48,108,199,.08)}.ms-search{width:100%;height:34px!important;min-height:34px!important;margin-bottom:7px;padding:0 9px!important}.ms-option{display:flex!important;align-items:center;gap:8px;padding:8px 7px;border-radius:8px;color:#354f73!important;font-size:11px!important;font-weight:750!important;text-transform:none!important;cursor:pointer;margin:0!important}.ms-option:hover{background:#f3f7fd}.ms-option.quarter-hidden{display:none!important}.ms-option input{width:15px!important;height:15px!important;min-height:0!important;margin:0;accent-color:#245ac4}.ms-select-all{border-bottom:1px solid #edf1f7;font-weight:900!important;color:#234e8c!important}.ms-options{max-height:220px;overflow:auto}.ms-empty{padding:14px 8px;text-align:center;color:#7a889c;font-size:10px;font-weight:800}.filter-apply{display:flex;align-items:end}.filter-apply .btn{width:100%;min-height:40px}
 
 /* V433 — Adjustment dashboard uses the same visual grammar as Charges Monitoring. */
@@ -231,57 +1604,754 @@ $importResetSummary=arm_excel_import_summary($conn);
 <form method="GET" class="dashboard-filter-grid" id="adjustmentDashboardFilters"><input type="hidden" name="view" value="dashboard"><input type="hidden" name="workspace" value="<?php echo arm_h($workspace);?>"><input type="hidden" name="trend_period" value="<?php echo arm_h($trendPeriod);?>"><div class="form-group search-wide"><label>Search</label><div class="smart-search"><input id="smartSearch" name="q" value="<?php echo arm_h($filters['search']);?>" placeholder="Search ref no., ref code, branch/location, reason..."><div id="suggestions" class="suggestions"></div></div></div><div class="form-group"><label>Year</label><select name="year"><?php $dashYearOptions=[];foreach($years as $y)$dashYearOptions[]=intval($y['report_year']);if(!in_array($dashboardYear,$dashYearOptions,true))$dashYearOptions[]=$dashboardYear;rsort($dashYearOptions);foreach($dashYearOptions as $y):?><option value="<?php echo $y;?>" <?php echo $dashboardYear===$y?'selected':'';?>><?php echo $y;?></option><?php endforeach;?></select></div><div class="form-group"><label>Quarter</label><select name="quarter" id="adjustmentQuarter"><option value="0" <?php echo !$filters['quarter']?'selected':'';?>>All Quarters</option><?php for($q=1;$q<=4;$q++):?><option value="<?php echo $q;?>" <?php echo $filters['quarter']===$q?'selected':'';?>>Q<?php echo $q;?></option><?php endfor;?></select></div><?php $monthOptions=[];for($m=1;$m<=12;$m++)$monthOptions[$m]=arm_month_name($m);$monthOptions[-1]='Unmapped Month';arm_multiselect('months','Month',$monthOptions,$filters['months'],'All Months','Months');arm_multiselect('companies','Company',['SW'=>'SW','OCAMPOS'=>'OCAMPOS'],$filters['companies'],'All Companies','Companies');$locOpts=[];foreach($locations as $v)$locOpts[$v]=$v;arm_multiselect('locations','Transacting Location',$locOpts,$filters['locations'],'All Locations','Locations','Search locations...');$whOpts=[];foreach($warehouses as $v)$whOpts[$v]=$v;arm_multiselect('warehouses','Warehouse',$whOpts,$filters['warehouses'],'All Warehouses','Warehouses','Search warehouses...');$reasonOpts=[];foreach($fixed['REASON'] as $v)$reasonOpts[arm_canon($v)]=$v;arm_multiselect('reasons','Reason',$reasonOpts,$filters['reasons'],'All Reasons','Reasons','Search reasons...');$typeOpts=[];foreach($fixed['ADJUSTMENT_TYPE'] as $v)$typeOpts[arm_canon($v)]=$v;arm_multiselect('types','Adjustment Type',$typeOpts,$filters['types'],'All Types','Types','Search types...');arm_multiselect('sources','Source',['EXCEL_IMPORT'=>'Excel Import','SYSTEM_ENTRY'=>'New Entry','BULK_ENTRY'=>'Bulk Entry'],$filters['sources'],'All Sources','Sources');?><div class="filter-apply"><button class="btn btn-primary" type="submit">Apply Filters</button></div></form><div class="dashboard-filter-actions"><span class="dashboard-year-note">Available reporting years: <?php echo $years?arm_h(implode(', ',array_map(function($r){return intval($r['report_year']);},$years))):'-';?></span><a class="btn btn-light btn-sm" href="adjustment_report.php?view=dashboard&year=<?php echo intval($dashboardYear);?>">Reset</a></div></details>
 
 <div class="adjustment-dashboard">
-<?php if($workspace==='overview'):?>
-<section class="panel adjustment-kpi-panel"><div class="adjustment-kpi-grid">
-<article class="adjustment-kpi records"><span class="kpi-icon"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg></span><div><span>Records</span><strong><?php echo number_format((int)$kpis['records']);?></strong><small>Posted records</small></div></article>
-<article class="adjustment-kpi net"><span class="kpi-icon"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v5c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 11v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/></svg></span><div><span>Net Amount</span><strong><?php echo arm_money($kpis['net']);?></strong><small>Positive + negative</small></div></article>
-<article class="adjustment-kpi positive"><span class="kpi-icon"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></span><div><span>Positive</span><strong><?php echo arm_money($kpis['positive']);?></strong><small>Valid positive amounts</small></div></article>
-<article class="adjustment-kpi negative"><span class="kpi-icon"><svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg></span><div><span>Negative</span><strong><?php echo arm_money($kpis['negative']);?></strong><small>Valid negative amounts</small></div></article>
-<article class="adjustment-kpi sku"><span class="kpi-icon"><svg viewBox="0 0 24 24"><path d="m4 8 8-4 8 4-8 4zM4 8v8l8 4 8-4V8M12 12v8"/></svg></span><div><span>Total SKUs</span><strong><?php echo arm_num($kpis['sku_total']);?></strong><small>Numeric SKU cells</small></div></article>
-<article class="adjustment-kpi qty"><span class="kpi-icon"><svg viewBox="0 0 24 24"><path d="M5 7h14M7 4v6M17 4v6M5 12h14M5 17h14"/></svg></span><div><span>Item Qty</span><strong><?php echo arm_num($kpis['qty_total']);?></strong><small>Numeric quantity cells</small></div></article>
-</div></section>
-<?php endif;?>
+<?php if ($workspace === 'overview'): ?>
+<section class="panel adjustment-kpi-panel">
+    <div class="adjustment-kpi-grid">
+        <article class="adjustment-kpi records">
+            <span class="kpi-icon">
+                <svg viewBox="0 0 24 24">
+                    <path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/>
+                </svg>
+            </span>
+            <div>
+                <span>Records</span>
+                <strong><?php echo number_format((int) $kpis['records']); ?></strong>
+                <small>Posted records</small>
+            </div>
+        </article>
 
-<?php if(in_array($workspace,['overview','trends'],true)):?>
-<section class="panel approved-adjustment-trend"><div class="panel-head trend-panel-head"><div><h2><?php echo intval($dashboardYear);?> Adjustment Trend</h2><div class="sub">Net amount and record count using the same active Adjustment Report filters.</div></div><div class="trend-toolbar"><div class="trend-control"><span class="trend-control-label">Trend Period</span><div class="trend-switch"><a class="<?php echo $trendPeriod==='monthly'?'active':'';?>" href="adjustment_report.php?<?php echo arm_h(http_build_query(array_merge($dashboardQueryBase,['workspace'=>$workspace,'trend_period'=>'monthly'])));?>">Monthly</a><a class="<?php echo $trendPeriod==='quarterly'?'active':'';?>" href="adjustment_report.php?<?php echo arm_h(http_build_query(array_merge($dashboardQueryBase,['workspace'=>$workspace,'trend_period'=>'quarterly'])));?>">Quarterly</a></div></div></div></div><div class="approved-bars" style="grid-template-columns:repeat(<?php echo max(1,count($trendSeries));?>,minmax(0,1fr))"><?php foreach($trendSeries as $row):$h=max(7,(int)round(abs((float)$row['net'])/$trendSeriesMax*175));?><div class="bar-col"><span class="bar-value"><?php echo arm_money($row['net']);?></span><div class="bar-stick <?php echo $row['net']<0?'neg':'';?>" style="height:<?php echo $h;?>px" title="<?php echo arm_h($row['full_label'].' • '.arm_money($row['net']).' • '.number_format($row['records']).' records');?>"></div><span class="bar-label"><?php echo arm_h($row['label']);?><small><?php echo number_format($row['records']);?> records</small></span></div><?php endforeach;?></div></section>
-<?php endif;?>
+        <article class="adjustment-kpi net">
+            <span class="kpi-icon">
+                <svg viewBox="0 0 24 24">
+                    <ellipse cx="12" cy="6" rx="7" ry="3"/>
+                    <path d="M5 6v5c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 11v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/>
+                </svg>
+            </span>
+            <div>
+                <span><?php echo arm_h($movementNetLabel); ?></span>
+                <strong>
+                    <?php echo arm_h(arm_dashboard_movement_value($kpis['net'], $dashboardUsesQuantityMovement)); ?>
+                </strong>
+                <small><?php echo arm_h($movementSubtitle); ?></small>
+            </div>
+        </article>
 
-<?php if($workspace==='overview'):?>
-<div class="overview-lower"><section class="panel overview-card"><div class="panel-head"><div><h2>Transacting Location Performance</h2><div class="sub">Top locations by absolute net adjustment movement.</div></div><a class="view-all" href="adjustment_report.php?<?php echo arm_h(http_build_query(array_merge($dashboardQueryBase,['workspace'=>'location_company'])));?>">View All <span>→</span></a></div><div class="rank-table"><div class="rank-row rank-head"><span>Rank</span><span>Location</span><span>Records</span><span>Net Amount</span><span></span></div><?php foreach(array_slice($allLocations,0,5) as $idx=>$r):$pct=max(2,min(100,abs((float)$r['total'])/$locationMax*100));?><div class="rank-row"><span class="rank-pill rank-<?php echo min($idx+1,4);?>"><?php echo $idx+1;?></span><b><?php echo arm_h($r['label']);?></b><span><?php echo number_format($r['records']);?></span><strong><?php echo arm_money($r['total']);?></strong><span class="progress-track"><i style="width:<?php echo $pct;?>%"></i></span></div><?php endforeach;if(!$allLocations):?><div class="empty">No location data available for the selected filters.</div><?php endif;?></div></section>
-<section class="panel overview-card"><div class="panel-head"><div><h2>Company Breakdown</h2><div class="sub">Net adjustment movement by company.</div></div><a class="view-all" href="adjustment_report.php?<?php echo arm_h(http_build_query(array_merge($dashboardQueryBase,['workspace'=>'location_company'])));?>">View All <span>→</span></a></div><div class="breakdown-table"><div class="breakdown-row breakdown-head"><span>Company</span><span>Records</span><span>Net Amount</span><span>Share</span></div><?php $companyAbsTotal=0;foreach($companyTotals as $cr)$companyAbsTotal+=abs((float)$cr['total']);foreach($companyTotals as $r):$share=$companyAbsTotal>0?abs((float)$r['total'])/$companyAbsTotal*100:0;?><div class="breakdown-row"><span class="breakdown-name"><?php echo arm_h($r['label']);?></span><span><?php echo number_format($r['records']);?></span><strong><?php echo arm_money($r['total']);?></strong><span class="share-cell"><b><?php echo number_format($share,1);?>%</b><span class="progress-track"><i style="width:<?php echo max(1,min(100,$share));?>%"></i></span></span></div><?php endforeach;if(!$companyTotals):?><div class="empty">No company data available for the selected filters.</div><?php endif;?></div></section></div>
-<?php endif;?>
+        <article class="adjustment-kpi positive">
+            <span class="kpi-icon">
+                <svg viewBox="0 0 24 24">
+                    <path d="M12 19V5M6 11l6-6 6 6"/>
+                </svg>
+            </span>
+            <div>
+                <span><?php echo arm_h($movementPositiveLabel); ?></span>
+                <strong>
+                    <?php echo arm_h(arm_dashboard_movement_value($kpis['positive'], $dashboardUsesQuantityMovement)); ?>
+                </strong>
+                <small>
+                    <?php echo $dashboardUsesQuantityMovement
+                        ? 'Positive inventory quantity'
+                        : 'Valid positive amounts'; ?>
+                </small>
+            </div>
+        </article>
 
-<?php if($workspace==='trends'):?>
-<section class="panel"><div class="panel-head"><div><h2><?php echo $trendPeriod==='quarterly'?'Quarterly':'Monthly';?> Calculation</h2><div class="sub">Records, positive, negative and net values from the same filtered adjustment dataset.</div></div></div><div class="table-wrap"><table class="month-calc-table"><thead><tr><th>Period</th><th>Records</th><th>Positive</th><th>Negative</th><th>Net</th></tr></thead><tbody><?php foreach($trendSeries as $row):?><tr><td><b><?php echo arm_h($row['full_label']);?></b></td><td><?php echo number_format($row['records']);?></td><td class="money-pos"><?php echo arm_money($row['positive']);?></td><td class="money-neg"><?php echo arm_money($row['negative']);?></td><td><b><?php echo arm_money($row['net']);?></b></td></tr><?php endforeach;?></tbody></table></div></section>
-<?php endif;?>
+        <article class="adjustment-kpi negative">
+            <span class="kpi-icon">
+                <svg viewBox="0 0 24 24">
+                    <path d="M12 5v14M6 13l6 6 6-6"/>
+                </svg>
+            </span>
+            <div>
+                <span><?php echo arm_h($movementNegativeLabel); ?></span>
+                <strong>
+                    <?php echo arm_h(arm_dashboard_movement_value($kpis['negative'], $dashboardUsesQuantityMovement)); ?>
+                </strong>
+                <small>
+                    <?php echo $dashboardUsesQuantityMovement
+                        ? 'Negative inventory quantity'
+                        : 'Valid negative amounts'; ?>
+                </small>
+            </div>
+        </article>
 
-<?php if($workspace==='location_company'):?>
-<div class="workspace-two-column"><section class="panel full-breakdown-panel"><div class="panel-head"><div><h2>All Transacting Locations</h2><div class="sub">Locations matching the current dashboard filters.</div></div><span class="full-list-count"><?php echo number_format(count($allLocations));?> locations</span></div><div class="full-breakdown-list"><?php foreach($allLocations as $r):$pct=abs((float)$r['total'])>0?max(2,abs((float)$r['total'])/$locationMax*100):0;?><div class="hbar-row"><span class="hbar-name"><?php echo arm_h($r['label']);?><small><?php echo number_format($r['records']);?> records</small></span><div class="hbar-track"><div class="hbar-fill" style="width:<?php echo $pct;?>%"></div></div><span class="hbar-value"><?php echo arm_money($r['total']);?></span></div><?php endforeach;if(!$allLocations):?><div class="empty">No location data.</div><?php endif;?></div></section>
-<section class="panel full-breakdown-panel"><div class="panel-head"><div><h2>Company Summary</h2><div class="sub">Company totals follow the same year and active filters.</div></div><span class="full-list-count"><?php echo number_format(count($companyTotals));?> companies</span></div><div class="company-summary full-company-summary"><?php foreach($companyTotals as $r):?><div class="company-card"><span><?php echo arm_h($r['label']);?></span><strong><?php echo arm_money($r['total']);?></strong><small><?php echo number_format($r['records']);?> records</small><div class="company-split"><em class="money-pos">+ <?php echo arm_money($r['positive']??0);?></em><em class="money-neg"><?php echo arm_money($r['negative']??0);?></em></div></div><?php endforeach;if(!$companyTotals):?><div class="empty">No company data.</div><?php endif;?></div></section></div>
-<?php endif;?>
+        <article class="adjustment-kpi sku">
+            <span class="kpi-icon">
+                <svg viewBox="0 0 24 24">
+                    <path d="m4 8 8-4 8 4-8 4zM4 8v8l8 4 8-4V8M12 12v8"/>
+                </svg>
+            </span>
+            <div>
+                <span>Total SKUs</span>
+                <strong><?php echo arm_h(arm_num($kpis['sku_total'])); ?></strong>
+                <small>Numeric SKU cells</small>
+            </div>
+        </article>
 
-<?php if($workspace==='analysis'):?>
-<div class="workspace-two-column"><section class="panel full-breakdown-panel"><div class="panel-head"><div><h2>Reason Breakdown</h2><div class="sub">Adjustment reasons ranked by absolute net movement.</div></div></div><div class="full-breakdown-list"><?php foreach($allReasons as $r):$pct=abs((float)$r['total'])>0?max(2,abs((float)$r['total'])/$reasonMax*100):0;?><div class="hbar-row"><span class="hbar-name"><?php echo arm_h($r['label']);?><small><?php echo number_format($r['records']);?> records</small></span><div class="hbar-track"><div class="hbar-fill" style="width:<?php echo $pct;?>%"></div></div><span class="hbar-value"><?php echo arm_money($r['total']);?></span></div><?php endforeach;if(!$allReasons):?><div class="empty">No reason data.</div><?php endif;?></div></section>
-<section class="panel full-breakdown-panel"><div class="panel-head"><div><h2>Adjustment Type Breakdown</h2><div class="sub">Adjustment types ranked by absolute net movement.</div></div></div><div class="full-breakdown-list"><?php foreach($allTypes as $r):$pct=abs((float)$r['total'])>0?max(2,abs((float)$r['total'])/$typeMax*100):0;?><div class="hbar-row"><span class="hbar-name"><?php echo arm_h($r['label']);?><small><?php echo number_format($r['records']);?> records</small></span><div class="hbar-track"><div class="hbar-fill" style="width:<?php echo $pct;?>%"></div></div><span class="hbar-value"><?php echo arm_money($r['total']);?></span></div><?php endforeach;if(!$allTypes):?><div class="empty">No adjustment type data.</div><?php endif;?></div></section></div>
-<?php endif;?>
+        <article class="adjustment-kpi qty">
+            <span class="kpi-icon">
+                <svg viewBox="0 0 24 24">
+                    <path d="M5 7h14M7 4v6M17 4v6M5 12h14M5 17h14"/>
+                </svg>
+            </span>
+            <div>
+                <span>Item Qty</span>
+                <strong><?php echo arm_h(arm_num($kpis['qty_total'])); ?></strong>
+                <small>Numeric quantity cells</small>
+            </div>
+        </article>
+    </div>
+</section>
+<?php endif; ?>
 
-<?php if($workspace==='management'):?>
-<section class="panel"><div class="panel-head"><div><h2>Management Summary</h2><div class="sub">Operational indicators for the selected Adjustment Report filters.</div></div></div><div class="management-grid"><div class="summary-box"><span>Records</span><b><?php echo number_format((int)$kpis['records']);?></b><small>Posted records</small></div><div class="summary-box"><span>Net Amount</span><b><?php echo arm_money($kpis['net']);?></b><small>Positive + negative</small></div><div class="summary-box"><span>Warnings</span><b><?php echo number_format((int)($kpis['warnings']??0));?></b><small>Non-valid quality rows</small></div><div class="summary-box"><span>Errors</span><b><?php echo number_format((int)($kpis['errors']??0));?></b><small>Rows marked ERROR</small></div></div></section>
-<div class="workspace-two-column"><section class="panel full-breakdown-panel"><div class="panel-head"><div><h2>Warehouse Summary</h2><div class="sub">Warehouses ranked by absolute net movement.</div></div></div><div class="full-breakdown-list"><?php foreach($warehouseTotals as $r):$pct=abs((float)$r['total'])>0?max(2,abs((float)$r['total'])/$warehouseMax*100):0;?><div class="hbar-row"><span class="hbar-name"><?php echo arm_h($r['label']);?><small><?php echo number_format($r['records']);?> records</small></span><div class="hbar-track"><div class="hbar-fill" style="width:<?php echo $pct;?>%"></div></div><span class="hbar-value"><?php echo arm_money($r['total']);?></span></div><?php endforeach;if(!$warehouseTotals):?><div class="empty">No warehouse data.</div><?php endif;?></div></section>
-<section class="panel full-breakdown-panel"><div class="panel-head"><div><h2>Source Summary</h2><div class="sub">Excel import and ORDESK entry sources for the selected filters.</div></div></div><div class="full-breakdown-list"><?php foreach($sourceTotals as $r):$pct=abs((float)$r['total'])>0?max(2,abs((float)$r['total'])/$sourceMax*100):0;?><div class="hbar-row"><span class="hbar-name"><?php echo arm_h(str_replace('_',' ',$r['label']));?><small><?php echo number_format($r['records']);?> records</small></span><div class="hbar-track"><div class="hbar-fill" style="width:<?php echo $pct;?>%"></div></div><span class="hbar-value"><?php echo arm_money($r['total']);?></span></div><?php endforeach;if(!$sourceTotals):?><div class="empty">No source data.</div><?php endif;?></div></section></div>
-<?php endif;?>
+<?php if (in_array($workspace, ['overview', 'trends'], true)): ?>
+<section class="panel approved-adjustment-trend">
+    <div class="panel-head trend-panel-head">
+        <div>
+            <h2><?php echo intval($dashboardYear); ?> Adjustment Trend</h2>
+            <div class="sub">
+                Net <?php echo arm_h($movementUnitDescription); ?> and record count using the same active Adjustment Report filters.
+            </div>
+        </div>
+        <div class="trend-toolbar">
+            <div class="trend-control">
+                <span class="trend-control-label">Trend Period</span>
+                <div class="trend-switch">
+                    <a
+                        class="<?php echo $trendPeriod === 'monthly' ? 'active' : ''; ?>"
+                        href="adjustment_report.php?<?php echo arm_h(http_build_query(array_merge(
+                            $dashboardQueryBase,
+                            ['workspace' => $workspace, 'trend_period' => 'monthly']
+                        ))); ?>"
+                    >Monthly</a>
+                    <a
+                        class="<?php echo $trendPeriod === 'quarterly' ? 'active' : ''; ?>"
+                        href="adjustment_report.php?<?php echo arm_h(http_build_query(array_merge(
+                            $dashboardQueryBase,
+                            ['workspace' => $workspace, 'trend_period' => 'quarterly']
+                        ))); ?>"
+                    >Quarterly</a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div
+        class="approved-bars"
+        style="grid-template-columns:repeat(<?php echo max(1, count($trendSeries)); ?>,minmax(0,1fr))"
+    >
+        <?php foreach ($trendSeries as $row): ?>
+            <?php
+            $trendHeight = max(
+                7,
+                (int) round(abs((float) $row['net']) / $trendSeriesMax * 175)
+            );
+            $trendDisplayValue = arm_dashboard_movement_value(
+                $row['net'],
+                $dashboardUsesQuantityMovement
+            );
+            ?>
+            <div class="bar-col">
+                <span class="bar-value"><?php echo arm_h($trendDisplayValue); ?></span>
+                <div
+                    class="bar-stick <?php echo $row['net'] < 0 ? 'neg' : ''; ?>"
+                    style="height:<?php echo $trendHeight; ?>px"
+                    title="<?php echo arm_h(
+                        $row['full_label']
+                        . ' • '
+                        . $trendDisplayValue
+                        . ' • '
+                        . number_format($row['records'])
+                        . ' records'
+                    ); ?>"
+                ></div>
+                <span class="bar-label">
+                    <?php echo arm_h($row['label']); ?>
+                    <small><?php echo number_format($row['records']); ?> records</small>
+                </span>
+            </div>
+        <?php endforeach; ?>
+    </div>
+</section>
+<?php endif; ?>
+
+<?php if ($workspace === 'overview'): ?>
+<div class="overview-lower">
+    <section class="panel overview-card">
+        <div class="panel-head">
+            <div>
+                <h2>Transacting Location Performance</h2>
+                <div class="sub">Top locations by absolute net adjustment movement.</div>
+            </div>
+            <a
+                class="view-all"
+                href="adjustment_report.php?<?php echo arm_h(http_build_query(array_merge(
+                    $dashboardQueryBase,
+                    ['workspace' => 'location_company']
+                ))); ?>"
+            >View All <span>→</span></a>
+        </div>
+        <div class="rank-table">
+            <div class="rank-row rank-head">
+                <span>Rank</span>
+                <span>Location</span>
+                <span>Records</span>
+                <span><?php echo arm_h($movementNetLabel); ?></span>
+                <span></span>
+            </div>
+            <?php foreach (array_slice($allLocations, 0, 5) as $index => $row): ?>
+                <?php
+                $percentage = max(
+                    2,
+                    min(100, abs((float) $row['total']) / $locationMax * 100)
+                );
+                ?>
+                <div class="rank-row">
+                    <span class="rank-pill rank-<?php echo min($index + 1, 4); ?>">
+                        <?php echo $index + 1; ?>
+                    </span>
+                    <b><?php echo arm_h($row['label']); ?></b>
+                    <span><?php echo number_format($row['records']); ?></span>
+                    <strong>
+                        <?php echo arm_h(arm_dashboard_movement_value(
+                            $row['total'],
+                            $dashboardUsesQuantityMovement
+                        )); ?>
+                    </strong>
+                    <span class="progress-track">
+                        <i style="width:<?php echo $percentage; ?>%"></i>
+                    </span>
+                </div>
+            <?php endforeach; ?>
+            <?php if (!$allLocations): ?>
+                <div class="empty">Location ranking is loaded only in the Location &amp; Company tab to keep the main dashboard fast.</div>
+            <?php endif; ?>
+        </div>
+    </section>
+
+    <section class="panel overview-card">
+        <div class="panel-head">
+            <div>
+                <h2>Company Breakdown</h2>
+                <div class="sub">Net adjustment movement by company.</div>
+            </div>
+            <a
+                class="view-all"
+                href="adjustment_report.php?<?php echo arm_h(http_build_query(array_merge(
+                    $dashboardQueryBase,
+                    ['workspace' => 'location_company']
+                ))); ?>"
+            >View All <span>→</span></a>
+        </div>
+        <div class="breakdown-table">
+            <div class="breakdown-row breakdown-head">
+                <span>Company</span>
+                <span>Records</span>
+                <span><?php echo arm_h($movementNetLabel); ?></span>
+                <span>Share</span>
+            </div>
+            <?php
+            $companyAbsTotal = 0;
+            foreach ($companyTotals as $companyRow) {
+                $companyAbsTotal += abs((float) $companyRow['total']);
+            }
+            ?>
+            <?php foreach ($companyTotals as $row): ?>
+                <?php
+                $share = $companyAbsTotal > 0
+                    ? abs((float) $row['total']) / $companyAbsTotal * 100
+                    : 0;
+                ?>
+                <div class="breakdown-row">
+                    <span class="breakdown-name"><?php echo arm_h($row['label']); ?></span>
+                    <span><?php echo number_format($row['records']); ?></span>
+                    <strong>
+                        <?php echo arm_h(arm_dashboard_movement_value(
+                            $row['total'],
+                            $dashboardUsesQuantityMovement
+                        )); ?>
+                    </strong>
+                    <span class="share-cell">
+                        <b><?php echo number_format($share, 1); ?>%</b>
+                        <span class="progress-track">
+                            <i style="width:<?php echo max(1, min(100, $share)); ?>%"></i>
+                        </span>
+                    </span>
+                </div>
+            <?php endforeach; ?>
+            <?php if (!$companyTotals): ?>
+                <div class="empty">Company breakdown is loaded only in the Location &amp; Company tab to keep the main dashboard fast.</div>
+            <?php endif; ?>
+        </div>
+    </section>
+</div>
+<?php endif; ?>
+
+<?php if ($workspace === 'trends'): ?>
+<section class="panel">
+    <div class="panel-head">
+        <div>
+            <h2><?php echo $trendPeriod === 'quarterly' ? 'Quarterly' : 'Monthly'; ?> Calculation</h2>
+            <div class="sub">
+                Records, positive, negative and net <?php echo arm_h($movementUnitDescription); ?> from the same filtered dataset.
+            </div>
+        </div>
+    </div>
+    <div class="table-wrap">
+        <table class="month-calc-table">
+            <thead>
+                <tr>
+                    <th>Period</th>
+                    <th>Records</th>
+                    <th><?php echo arm_h($movementPositiveLabel); ?></th>
+                    <th><?php echo arm_h($movementNegativeLabel); ?></th>
+                    <th><?php echo arm_h($movementNetLabel); ?></th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php foreach ($trendSeries as $row): ?>
+                    <tr>
+                        <td><b><?php echo arm_h($row['full_label']); ?></b></td>
+                        <td><?php echo number_format($row['records']); ?></td>
+                        <td class="money-pos">
+                            <?php echo arm_h(arm_dashboard_movement_value(
+                                $row['positive'],
+                                $dashboardUsesQuantityMovement
+                            )); ?>
+                        </td>
+                        <td class="money-neg">
+                            <?php echo arm_h(arm_dashboard_movement_value(
+                                $row['negative'],
+                                $dashboardUsesQuantityMovement
+                            )); ?>
+                        </td>
+                        <td>
+                            <b><?php echo arm_h(arm_dashboard_movement_value(
+                                $row['net'],
+                                $dashboardUsesQuantityMovement
+                            )); ?></b>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
+</section>
+<?php endif; ?>
+
+<?php if ($workspace === 'location_company'): ?>
+<div class="workspace-two-column">
+    <section class="panel full-breakdown-panel">
+        <div class="panel-head">
+            <div>
+                <h2>All Transacting Locations</h2>
+                <div class="sub">Locations matching the current dashboard filters.</div>
+            </div>
+            <span class="full-list-count">
+                <?php echo number_format(count($allLocations)); ?> locations
+            </span>
+        </div>
+        <div class="full-breakdown-list">
+            <?php foreach ($allLocations as $row): ?>
+                <?php
+                $percentage = abs((float) $row['total']) > 0
+                    ? max(2, abs((float) $row['total']) / $locationMax * 100)
+                    : 0;
+                ?>
+                <div class="hbar-row">
+                    <span class="hbar-name">
+                        <?php echo arm_h($row['label']); ?>
+                        <small><?php echo number_format($row['records']); ?> records</small>
+                    </span>
+                    <div class="hbar-track">
+                        <div class="hbar-fill" style="width:<?php echo $percentage; ?>%"></div>
+                    </div>
+                    <span class="hbar-value">
+                        <?php echo arm_h(arm_dashboard_movement_value(
+                            $row['total'],
+                            $dashboardUsesQuantityMovement
+                        )); ?>
+                    </span>
+                </div>
+            <?php endforeach; ?>
+            <?php if (!$allLocations): ?>
+                <div class="empty">No location data.</div>
+            <?php endif; ?>
+        </div>
+    </section>
+
+    <section class="panel full-breakdown-panel">
+        <div class="panel-head">
+            <div>
+                <h2>Company Summary</h2>
+                <div class="sub">Company totals follow the same year and active filters.</div>
+            </div>
+            <span class="full-list-count">
+                <?php echo number_format(count($companyTotals)); ?> companies
+            </span>
+        </div>
+        <div class="company-summary full-company-summary">
+            <?php foreach ($companyTotals as $row): ?>
+                <div class="company-card">
+                    <span><?php echo arm_h($row['label']); ?></span>
+                    <strong>
+                        <?php echo arm_h(arm_dashboard_movement_value(
+                            $row['total'],
+                            $dashboardUsesQuantityMovement
+                        )); ?>
+                    </strong>
+                    <small><?php echo number_format($row['records']); ?> records</small>
+                    <div class="company-split">
+                        <em class="money-pos">
+                            + <?php echo arm_h(arm_dashboard_movement_value(
+                                $row['positive'] ?? 0,
+                                $dashboardUsesQuantityMovement
+                            )); ?>
+                        </em>
+                        <em class="money-neg">
+                            <?php echo arm_h(arm_dashboard_movement_value(
+                                $row['negative'] ?? 0,
+                                $dashboardUsesQuantityMovement
+                            )); ?>
+                        </em>
+                    </div>
+                </div>
+            <?php endforeach; ?>
+            <?php if (!$companyTotals): ?>
+                <div class="empty">No company data.</div>
+            <?php endif; ?>
+        </div>
+    </section>
+</div>
+<?php endif; ?>
+
+<?php if ($workspace === 'analysis'): ?>
+<div class="workspace-two-column">
+    <section class="panel full-breakdown-panel">
+        <div class="panel-head">
+            <div>
+                <h2>Reason Breakdown</h2>
+                <div class="sub">Adjustment reasons ranked by absolute net movement.</div>
+            </div>
+        </div>
+        <div class="full-breakdown-list">
+            <?php foreach ($allReasons as $row): ?>
+                <?php
+                $percentage = abs((float) $row['total']) > 0
+                    ? max(2, abs((float) $row['total']) / $reasonMax * 100)
+                    : 0;
+                ?>
+                <div class="hbar-row">
+                    <span class="hbar-name">
+                        <?php echo arm_h($row['label']); ?>
+                        <small><?php echo number_format($row['records']); ?> records</small>
+                    </span>
+                    <div class="hbar-track">
+                        <div class="hbar-fill" style="width:<?php echo $percentage; ?>%"></div>
+                    </div>
+                    <span class="hbar-value">
+                        <?php echo arm_h(arm_dashboard_movement_value(
+                            $row['total'],
+                            $dashboardUsesQuantityMovement
+                        )); ?>
+                    </span>
+                </div>
+            <?php endforeach; ?>
+            <?php if (!$allReasons): ?>
+                <div class="empty">No reason data.</div>
+            <?php endif; ?>
+        </div>
+    </section>
+
+    <section class="panel full-breakdown-panel">
+        <div class="panel-head">
+            <div>
+                <h2>Adjustment Type Breakdown</h2>
+                <div class="sub">Adjustment types ranked by absolute net movement.</div>
+            </div>
+        </div>
+        <div class="full-breakdown-list">
+            <?php foreach ($allTypes as $row): ?>
+                <?php
+                $percentage = abs((float) $row['total']) > 0
+                    ? max(2, abs((float) $row['total']) / $typeMax * 100)
+                    : 0;
+                ?>
+                <div class="hbar-row">
+                    <span class="hbar-name">
+                        <?php echo arm_h($row['label']); ?>
+                        <small><?php echo number_format($row['records']); ?> records</small>
+                    </span>
+                    <div class="hbar-track">
+                        <div class="hbar-fill" style="width:<?php echo $percentage; ?>%"></div>
+                    </div>
+                    <span class="hbar-value">
+                        <?php echo arm_h(arm_dashboard_movement_value(
+                            $row['total'],
+                            $dashboardUsesQuantityMovement
+                        )); ?>
+                    </span>
+                </div>
+            <?php endforeach; ?>
+            <?php if (!$allTypes): ?>
+                <div class="empty">No adjustment type data.</div>
+            <?php endif; ?>
+        </div>
+    </section>
+</div>
+<?php endif; ?>
+
+<?php if ($workspace === 'management'): ?>
+<section class="panel">
+    <div class="panel-head">
+        <div>
+            <h2>Management Summary</h2>
+            <div class="sub">Operational indicators for the selected Adjustment Report filters.</div>
+        </div>
+    </div>
+    <div class="management-grid">
+        <div class="summary-box">
+            <span>Records</span>
+            <b><?php echo number_format((int) $kpis['records']); ?></b>
+            <small>Posted records</small>
+        </div>
+        <div class="summary-box">
+            <span><?php echo arm_h($movementNetLabel); ?></span>
+            <b>
+                <?php echo arm_h(arm_dashboard_movement_value(
+                    $kpis['net'],
+                    $dashboardUsesQuantityMovement
+                )); ?>
+            </b>
+            <small><?php echo arm_h($movementSubtitle); ?></small>
+        </div>
+        <div class="summary-box">
+            <span>Warnings</span>
+            <b><?php echo number_format((int) ($kpis['warnings'] ?? 0)); ?></b>
+            <small>Non-valid quality rows</small>
+        </div>
+        <div class="summary-box">
+            <span>Errors</span>
+            <b><?php echo number_format((int) ($kpis['errors'] ?? 0)); ?></b>
+            <small>Rows marked ERROR</small>
+        </div>
+    </div>
+</section>
+
+<div class="workspace-two-column">
+    <section class="panel full-breakdown-panel">
+        <div class="panel-head">
+            <div>
+                <h2>Warehouse Summary</h2>
+                <div class="sub">Warehouses ranked by absolute net movement.</div>
+            </div>
+        </div>
+        <div class="full-breakdown-list">
+            <?php foreach ($warehouseTotals as $row): ?>
+                <?php
+                $percentage = abs((float) $row['total']) > 0
+                    ? max(2, abs((float) $row['total']) / $warehouseMax * 100)
+                    : 0;
+                ?>
+                <div class="hbar-row">
+                    <span class="hbar-name">
+                        <?php echo arm_h($row['label']); ?>
+                        <small><?php echo number_format($row['records']); ?> records</small>
+                    </span>
+                    <div class="hbar-track">
+                        <div class="hbar-fill" style="width:<?php echo $percentage; ?>%"></div>
+                    </div>
+                    <span class="hbar-value">
+                        <?php echo arm_h(arm_dashboard_movement_value(
+                            $row['total'],
+                            $dashboardUsesQuantityMovement
+                        )); ?>
+                    </span>
+                </div>
+            <?php endforeach; ?>
+            <?php if (!$warehouseTotals): ?>
+                <div class="empty">No warehouse data.</div>
+            <?php endif; ?>
+        </div>
+    </section>
+
+    <section class="panel full-breakdown-panel">
+        <div class="panel-head">
+            <div>
+                <h2>Source Summary</h2>
+                <div class="sub">Excel import and ORDESK entry sources for the selected filters.</div>
+            </div>
+        </div>
+        <div class="full-breakdown-list">
+            <?php foreach ($sourceTotals as $row): ?>
+                <?php
+                $percentage = abs((float) $row['total']) > 0
+                    ? max(2, abs((float) $row['total']) / $sourceMax * 100)
+                    : 0;
+                ?>
+                <div class="hbar-row">
+                    <span class="hbar-name">
+                        <?php echo arm_h(str_replace('_', ' ', $row['label'])); ?>
+                        <small><?php echo number_format($row['records']); ?> records</small>
+                    </span>
+                    <div class="hbar-track">
+                        <div class="hbar-fill" style="width:<?php echo $percentage; ?>%"></div>
+                    </div>
+                    <span class="hbar-value">
+                        <?php echo arm_h(arm_dashboard_movement_value(
+                            $row['total'],
+                            $dashboardUsesQuantityMovement
+                        )); ?>
+                    </span>
+                </div>
+            <?php endforeach; ?>
+            <?php if (!$sourceTotals): ?>
+                <div class="empty">No source data.</div>
+            <?php endif; ?>
+        </div>
+    </section>
+</div>
+<?php endif; ?>
 </div>
 <?php endif; ?>
 
 <?php if($view==='monitoring'): ?>
-<div class="panel"><div class="section-title"><div><h2>Adjustment Monitoring</h2><div class="meta">Daily Audit workspace for current entries, corrections, and source activity.</div></div><div class="actions" style="margin-top:0"><a class="btn btn-primary" href="adjustment_report.php?view=entry">+ New Entry</a><a class="btn btn-light" href="adjustment_report.php?view=bulk">Bulk Entry</a><a class="btn btn-light" href="adjustment_report.php?view=import">Import Excel</a></div></div><div class="grid" style="grid-template-columns:repeat(4,1fr)"><div class="stat"><span>This Month</span><strong><?php echo number_format((int)($monitorStats['total']??0));?></strong></div><div class="stat"><span>Net Amount</span><strong><?php echo arm_money($monitorStats['net']??0);?></strong></div><div class="stat"><span>Needs Review</span><strong><?php echo number_format((int)($monitorStats['review']??0));?></strong></div><div class="stat"><span>Posted Entries</span><strong><?php echo number_format((int)($monitorStats['posted']??0));?></strong></div></div></div>
+<div class="panel"><div class="section-title"><div><h2>Adjustment Monitoring</h2><div class="meta">Daily Audit workspace for current entries, corrections, and source activity.</div></div><div class="actions" style="margin-top:0"><a class="btn btn-primary" href="adjustment_report.php?view=entry">+ New Entry</a><a class="btn btn-light" href="adjustment_report.php?view=bulk">Bulk Entry</a><a class="btn btn-light" href="adjustment_report.php?view=import">Import Excel</a></div></div><div class="grid" style="grid-template-columns:repeat(4,1fr)"><div class="stat"><span>This Month</span><strong><?php echo number_format((int)($monitorStats['total']??0));?></strong></div><div class="stat">
+    <span><?php echo $monitorUsesQuantityMovement ? 'Net Qty' : 'Net Amount'; ?></span>
+    <strong>
+        <?php echo arm_h(arm_dashboard_movement_value(
+            $monitorStats['net'] ?? 0,
+            $monitorUsesQuantityMovement
+        )); ?>
+    </strong>
+</div><div class="stat"><span>Needs Review</span><strong><?php echo number_format((int)($monitorStats['review']??0));?></strong></div><div class="stat"><span>Posted Entries</span><strong><?php echo number_format((int)($monitorStats['posted']??0));?></strong></div></div></div>
 <?php $monitorRows=arm_rows($conn,"SELECT * FROM audit_adjustment_records ORDER BY updated_at DESC,id DESC LIMIT 15");?><div class="panel"><div class="section-title"><div><h2>Recent Adjustment Entries</h2><div class="meta">Newest system and imported activity.</div></div><a class="btn btn-light" href="adjustment_report.php?view=records">Open All Records</a></div><?php echo arm_render_records_table($monitorRows);?></div>
 <?php endif; ?>
 
 <?php if($view==='records'): ?>
 <div class="panel"><div class="section-title"><div><h2>Adjustment Records</h2><div class="meta">Universal ORDESK compact list: smart search, automatic filters, pagination, and dedicated details.</div></div><div class="actions" style="margin-top:0"><a class="btn btn-primary" href="adjustment_report.php?view=entry">New Entry</a><a class="btn btn-success" href="adjustment_report.php?<?php echo arm_h(http_build_query(array_merge($_GET,['export'=>'xlsx'])));?>">Export Excel</a></div></div>
-<form method="GET" class="filter-bar auto-filter"><input type="hidden" name="view" value="records"><div class="smart-search"><input id="smartSearch" name="q" value="<?php echo arm_h($filters['search']);?>" placeholder="Search ref, branch/location, warehouse, reason..."><div id="suggestions" class="suggestions"></div></div><select name="year"><option value="0">All Years</option><?php foreach($years as $y):?><option value="<?php echo intval($y['report_year']);?>" <?php echo $filters['year']==intval($y['report_year'])?'selected':'';?>><?php echo intval($y['report_year']);?></option><?php endforeach;?></select><select name="month"><option value="0">All Months</option><?php for($m=1;$m<=12;$m++):?><option value="<?php echo $m;?>" <?php echo $filters['month']===$m?'selected':'';?>><?php echo arm_h(arm_month_name($m));?></option><?php endfor;?><option value="-1" <?php echo $filters['month']===-1?'selected':'';?>>Unmapped Month</option></select><select name="company"><option value="">All Companies</option><option <?php echo $filters['company']==='SW'?'selected':'';?>>SW</option><option <?php echo $filters['company']==='OCAMPOS'?'selected':'';?>>OCAMPOS</option></select><select name="location"><option value="">All Locations</option><?php foreach($locations as $v):?><option value="<?php echo arm_h($v);?>" <?php echo $filters['location']===$v?'selected':'';?>><?php echo arm_h($v);?></option><?php endforeach;?></select><select name="status"><option value="">All Statuses</option><?php foreach(['DRAFT','POSTED','VOIDED'] as $s):?><option <?php echo $filters['status']===$s?'selected':'';?>><?php echo $s;?></option><?php endforeach;?></select><select name="quality"><option value="">All Quality</option><?php foreach(['VALID','WARNING','ERROR'] as $s):?><option <?php echo $filters['quality']===$s?'selected':'';?>><?php echo $s;?></option><?php endforeach;?></select><select name="per_page"><option value="15" <?php echo $perPage===15?'selected':'';?>>15 / page</option><option value="25" <?php echo $perPage===25?'selected':'';?>>25 / page</option><option value="50" <?php echo $perPage===50?'selected':'';?>>50 / page</option></select></form></div>
-<div class="panel"><?php echo arm_render_records_table($recordRows);?><div class="footer"><div class="meta">Showing <?php echo $totalRecords?number_format($offset+1):0;?>–<?php echo number_format(min($totalRecords,$offset+$perPage));?> of <?php echo number_format($totalRecords);?> records</div><div class="pagination"><?php if($page>1):$qq=array_merge($_GET,['page'=>$page-1]);?><a href="adjustment_report.php?<?php echo arm_h(http_build_query($qq));?>">‹ Previous</a><?php endif;?><?php $start=max(1,$page-2);$end=min($pages,$page+2);if($start>1):?><a href="adjustment_report.php?<?php echo arm_h(http_build_query(array_merge($_GET,['page'=>1])));?>">1</a><?php if($start>2):?><span>…</span><?php endif;?><?php endif;?><?php for($p=$start;$p<=$end;$p++):?><a class="<?php echo $p===$page?'active':'';?>" href="adjustment_report.php?<?php echo arm_h(http_build_query(array_merge($_GET,['page'=>$p])));?>"><?php echo $p;?></a><?php endfor;?><?php if($end<$pages):if($end<$pages-1):?><span>…</span><?php endif;?><a href="adjustment_report.php?<?php echo arm_h(http_build_query(array_merge($_GET,['page'=>$pages])));?>"><?php echo $pages;?></a><?php endif;?><?php if($page<$pages):?><a href="adjustment_report.php?<?php echo arm_h(http_build_query(array_merge($_GET,['page'=>$page+1])));?>">Next ›</a><?php endif;?></div></div></div>
+<form method="GET" class="filter-bar auto-filter">
+    <input type="hidden" name="view" value="records">
+
+    <div class="smart-search">
+        <input
+            id="smartSearch"
+            name="q"
+            value="<?php echo arm_h($filters['search']); ?>"
+            placeholder="Search ref, document, item, category, location, reason..."
+        >
+        <div id="suggestions" class="suggestions"></div>
+    </div>
+
+    <select name="year">
+        <option value="0">All Years</option>
+        <?php foreach ($years as $yearRow): ?>
+            <option
+                value="<?php echo intval($yearRow['report_year']); ?>"
+                <?php echo $filters['year'] == intval($yearRow['report_year']) ? 'selected' : ''; ?>
+            >
+                <?php echo intval($yearRow['report_year']); ?>
+            </option>
+        <?php endforeach; ?>
+    </select>
+
+    <select name="month">
+        <option value="0">All Months</option>
+        <?php for ($monthOption = 1; $monthOption <= 12; $monthOption++): ?>
+            <option
+                value="<?php echo $monthOption; ?>"
+                <?php echo $filters['month'] === $monthOption ? 'selected' : ''; ?>
+            >
+                <?php echo arm_h(arm_month_name($monthOption)); ?>
+            </option>
+        <?php endfor; ?>
+        <option value="-1" <?php echo $filters['month'] === -1 ? 'selected' : ''; ?>>
+            Unmapped Month
+        </option>
+    </select>
+
+    <select name="company">
+        <option value="">All Companies</option>
+        <option <?php echo $filters['company'] === 'SW' ? 'selected' : ''; ?>>SW</option>
+        <option <?php echo $filters['company'] === 'OCAMPOS' ? 'selected' : ''; ?>>OCAMPOS</option>
+    </select>
+
+    <select name="location">
+        <option value="">All Locations</option>
+        <?php foreach ($locations as $locationOption): ?>
+            <option
+                value="<?php echo arm_h($locationOption); ?>"
+                <?php echo $filters['location'] === $locationOption ? 'selected' : ''; ?>
+            >
+                <?php echo arm_h($locationOption); ?>
+            </option>
+        <?php endforeach; ?>
+    </select>
+
+    <select name="record_type">
+        <option value="">All Record Types</option>
+        <?php foreach ($recordTypeOptions as $recordTypeOption): ?>
+            <option
+                value="<?php echo arm_h($recordTypeOption); ?>"
+                <?php echo $filters['recordType'] === $recordTypeOption ? 'selected' : ''; ?>
+            >
+                <?php echo arm_h(ail_display_type($recordTypeOption)); ?>
+            </option>
+        <?php endforeach; ?>
+    </select>
+
+    <select name="status">
+        <option value="">All Statuses</option>
+        <?php foreach (['DRAFT', 'POSTED', 'VOIDED'] as $statusOption): ?>
+            <option <?php echo $filters['status'] === $statusOption ? 'selected' : ''; ?>>
+                <?php echo $statusOption; ?>
+            </option>
+        <?php endforeach; ?>
+    </select>
+
+    <select name="quality">
+        <option value="">All Quality</option>
+        <?php foreach (['VALID', 'WARNING', 'ERROR'] as $qualityOption): ?>
+            <option <?php echo $filters['quality'] === $qualityOption ? 'selected' : ''; ?>>
+                <?php echo $qualityOption; ?>
+            </option>
+        <?php endforeach; ?>
+    </select>
+
+    <select name="per_page">
+        <option value="15" <?php echo $perPage === 15 ? 'selected' : ''; ?>>15 / page</option>
+        <option value="25" <?php echo $perPage === 25 ? 'selected' : ''; ?>>25 / page</option>
+        <option value="50" <?php echo $perPage === 50 ? 'selected' : ''; ?>>50 / page</option>
+    </select>
+</form>
+</div>
+<div class="panel">
+    <?php echo arm_render_records_table($recordRows); ?>
+    <div class="footer">
+        <div class="meta">
+            <?php if ($recordRows): ?>
+                Showing <?php echo number_format($offset + 1); ?>–<?php echo number_format($offset + count($recordRows)); ?>
+                • Page <?php echo number_format($page); ?>
+            <?php else: ?>
+                No records on this page.
+            <?php endif; ?>
+        </div>
+        <div class="pagination">
+            <?php if ($page > 1): ?>
+                <?php $qq = array_merge($_GET, ['page' => $page - 1]); ?>
+                <a href="adjustment_report.php?<?php echo arm_h(http_build_query($qq)); ?>">‹ Previous</a>
+            <?php endif; ?>
+
+            <a class="active" href="javascript:void(0)" aria-current="page">
+                <?php echo number_format($page); ?>
+            </a>
+
+            <?php if ($hasMoreRecords): ?>
+                <?php $qq = array_merge($_GET, ['page' => $page + 1]); ?>
+                <a href="adjustment_report.php?<?php echo arm_h(http_build_query($qq)); ?>">Next ›</a>
+            <?php endif; ?>
+        </div>
+    </div>
+</div>
 <?php endif; ?>
 
 <?php if($view==='entry'): ?>
@@ -295,22 +2365,583 @@ $importResetSummary=arm_excel_import_summary($conn);
 
 <?php if($view==='import'): ?>
 <div class="panel"><div class="section-title"><div><h2>Import Excel</h2><div class="meta">Upload the Adjustment Report workbook once. ORDESK reads the official yearly sources in the workbook together and reconciles each year/month before commit.</div></div></div>
-<div class="source-note" style="margin-bottom:14px;border-color:#ef9a9a;background:#fff4f4"><div style="display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap"><div><b>Reset Imported Excel Data</b><div class="meta" style="margin-top:4px">Use this only when you want to start the Excel import from a clean state. This removes Excel-imported Adjustment records and import batches only. New Entry and Bulk Entry records are kept.</div><div class="meta" style="margin-top:5px">Current imported records: <b><?php echo number_format((int)($importResetSummary['records']??0));?></b> • Import batches: <b><?php echo number_format((int)($importResetSummary['batches']??0));?></b> • Imported years: <b><?php echo arm_h(($importResetSummary['years_label']??'None'));?></b></div></div><form method="POST" class="actions" style="margin:0" onsubmit="return confirm('Delete ALL Excel-imported Adjustment data and import history? New Entry and Bulk Entry records will NOT be deleted.');"><?php echo csrf_field();?><input type="hidden" name="action" value="reset_excel_imports"><input name="reset_confirm" required placeholder="Type DELETE IMPORTED DATA" autocomplete="off" style="min-width:220px"><button class="btn btn-danger" type="submit">Delete Imported Data</button></form></div></div>
+<?php if ($isSystemAdminActor): ?>
+    <div
+        class="source-note"
+        style="margin-bottom:14px;border-color:#d92d20;background:#fff1f1"
+    >
+        <div
+            style="display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap"
+        >
+            <div>
+                <b>Clean Slate — Delete ALL Adjustment Data</b>
+                <div class="meta" style="margin-top:4px">
+                    Use this before loading the new Inventory Adjustment workbook. This removes ALL Adjustment records, Excel imports, New Entry/Bulk Entry records, import history, and record-derived Adjustment masters.
+                </div>
+                <div class="meta" style="margin-top:5px">
+                    Current Adjustment records:
+                    <b><?php echo $allAdjustmentSummary['records'] === null ? 'Count deferred' : number_format((int) $allAdjustmentSummary['records']); ?></b>
+                </div>
+            </div>
+
+            <form
+                method="POST"
+                class="actions"
+                style="margin:0"
+                onsubmit="return confirm('This will permanently delete ALL Adjustment data. Continue?');"
+            >
+                <?php echo csrf_field(); ?>
+                <input type="hidden" name="action" value="reset_all_adjustments">
+                <input
+                    name="reset_confirm"
+                    required
+                    placeholder="Type DELETE ALL ADJUSTMENT DATA"
+                    autocomplete="off"
+                    style="min-width:270px"
+                >
+                <button class="btn btn-danger" type="submit">
+                    Delete ALL Adjustment Data
+                </button>
+            </form>
+        </div>
+    </div>
+<?php endif; ?>
+<div class="source-note" style="margin-bottom:14px;border-color:#ef9a9a;background:#fff4f4"><div style="display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap"><div><b>Reset Imported Excel Data</b><div class="meta" style="margin-top:4px">Use this only when you want to start the Excel import from a clean state. This removes Excel-imported Adjustment records and import batches only. New Entry and Bulk Entry records are kept.</div><div class="meta" style="margin-top:5px">Large-dataset mode: exact imported record/batch counts are deferred until an explicit action so this page can open quickly.</div></div><form method="POST" class="actions" style="margin:0" onsubmit="return confirm('Delete ALL Excel-imported Adjustment data and import history? New Entry and Bulk Entry records will NOT be deleted.');"><?php echo csrf_field();?><input type="hidden" name="action" value="reset_excel_imports"><input name="reset_confirm" required placeholder="Type DELETE IMPORTED DATA" autocomplete="off" style="min-width:220px"><button class="btn btn-danger" type="submit">Delete Imported Data</button></form></div></div>
 <?php if($missingImportYears):?><div class="source-note" style="margin-bottom:14px;border-color:#f0c36a;background:#fff8df"><b>Missing reporting years detected:</b> <?php echo arm_h(implode(', ',$missingImportYears));?>. <?php if($repairWorkbook):?>You can rebuild only the missing years, or use Reset Imported Excel Data above to clear old Excel imports and start fresh.<form method="POST" style="display:inline-block;margin-left:10px" onsubmit="return confirm('Create a recovery preview for <?php echo arm_h(implode(', ',$missingImportYears));?> from the latest stored workbook?');"><?php echo csrf_field();?><input type="hidden" name="action" value="repair_missing_years"><button class="btn btn-light" type="submit">Repair Missing Years</button></form><?php else:?>Upload the workbook again to restore them.<?php endif;?></div><?php else:?><div class="source-note" style="margin-bottom:14px;border-color:#9bd9ad;background:#effbf2"><b>Reporting years complete:</b> 2024, 2025, and 2026 are available in posted Adjustment records.</div><?php endif;?>
-<div class="import-steps"><div class="step"><b>1. Upload Workbook</b><div class="meta">One XLSX file only. No worksheet selection is required.</div></div><div class="step"><b>2. Auto Detect Years</b><div class="meta">Official yearly sources are detected by workbook sheet name: 2024 Monitoring, 2025 Summary Monitoring, 2026 Monitoring, plus future Monitoring YYYY sheets.</div></div><div class="step"><b>3. Validate & Reconcile</b><div class="meta">Records, numeric rows, positive, negative, net, SKU and Qty are checked per month and year.</div></div><div class="step"><b>4. Commit Safely</b><div class="meta">Zero-row imports are blocked. Database totals are reconciled again before commit.</div></div></div><form method="POST" enctype="multipart/form-data" class="upload"><?php echo csrf_field();?><input type="hidden" name="action" value="upload_import"><div class="form-grid"><div class="form-group two"><label>Adjustment Report XLSX *</label><input type="file" name="import_file" accept=".xlsx" required></div><div class="form-group two"><label>Automatic Source Detection</label><input value="All official yearly worksheets in this workbook" readonly></div></div><div class="source-note" style="margin-top:12px"><b>Workbook rule:</b> one upload imports the official yearly set together. For this workbook: 2024 Monitoring + 2025 Summary Monitoring + 2026 Monitoring. The hidden 2025 archive/candidate and helper sheet stay excluded to prevent double-counting.</div><div class="actions"><button class="btn btn-primary">Read Workbook + Preview</button></div></form></div>
-<?php if($importBatch):$sourceM=json_decode((string)$importBatch['source_metrics_json'],true)?:arm_metrics_init();$previewM=json_decode((string)$importBatch['preview_metrics_json'],true)?:arm_metrics_init();$reconciled=arm_metrics_equal($sourceM,$previewM);$blocking=0;foreach($importRows as $r)if($r['validation_status']==='ERROR'||in_array($r['import_action'],['DUPLICATE','POSSIBLE_DUPLICATE'],true))$blocking++;?>
-<div class="panel"><div class="section-title"><div><h2>Import Batch #<?php echo intval($importBatch['id']);?></h2><div class="meta"><?php echo arm_h($importBatch['original_file_name']);?> • Automatic workbook import</div></div><span class="pill <?php echo $importBatch['status']==='COMMITTED'?'green':($importBatch['status']==='ROLLED_BACK'?'gray':'blue');?>"><?php echo arm_h($importBatch['status']);?></span></div><?php if($importSheetSummary):?><div class="sheet-grid" style="margin-bottom:14px"><?php foreach($importSheetSummary as $ss):?><div class="sheet-card"><b>✓ <?php echo arm_h($ss['source_sheet']);?></b><div class="meta"><?php echo number_format((int)$ss['total_rows']);?> transaction rows • <?php echo number_format((int)$ss['new_rows']);?> new • <?php echo number_format((int)$ss['update_rows']);?> update • <?php echo number_format((int)$ss['warning_rows']);?> warnings<?php if(intval($ss['source_duplicate_rows']??0)>0):?> • <?php echo number_format((int)$ss['source_duplicate_rows']);?> exact source duplicate preserved<?php endif;?></div></div><?php endforeach;?></div><?php endif;?><div class="recon <?php echo $reconciled?'ok':'';?>"><div><label>Records</label><strong><?php echo number_format($sourceM['records']??0);?></strong></div><div><label>Numeric Amount Rows</label><strong><?php echo number_format($sourceM['numeric_amount_rows']??0);?></strong></div><div><label>Positive</label><strong><?php echo arm_money($sourceM['positive']??0);?></strong></div><div><label>Negative</label><strong><?php echo arm_money($sourceM['negative']??0);?></strong></div><div><label>Net</label><strong><?php echo arm_money($sourceM['net']??0);?></strong></div><div><label>SKUs / Qty</label><strong><?php echo arm_num($sourceM['sku_total']??0);?> / <?php echo arm_num($sourceM['qty_total']??0);?></strong></div></div><div class="meta" style="margin-top:10px">Placeholder rows excluded: <?php echo number_format($sourceM['placeholders']??0);?> • Source vs ORDESK Preview: <b><?php echo $reconciled?'MATCHED':'NOT RECONCILED';?></b> • Blocking issues: <?php echo number_format($blocking);?></div>
+<div class="import-steps">
+    <div class="step">
+        <b>1. Upload Workbook</b>
+        <div class="meta">XLSX up to 100 MB. The new Inventory workbook is supported.</div>
+    </div>
+    <div class="step">
+        <b>2. Auto Detect Source</b>
+        <div class="meta">
+            ORDESK recognizes 2022-2024, 2025 and 2026 Inventory sheets and preserves Inventory Worksheet vs Inventory Adjustment.
+        </div>
+    </div>
+    <div class="step">
+        <b>3. Validate &amp; Reconcile</b>
+        <div class="meta">
+            Date, source type, item, quantity, category and source references are validated and reconciled by year/month.
+        </div>
+    </div>
+    <div class="step">
+        <b>4. Commit Safely</b>
+        <div class="meta">
+            The 1M+ row Inventory workbook uses a streamlined bulk importer instead of staging every row as JSON.
+        </div>
+    </div>
+</div>
+
+<form method="POST" enctype="multipart/form-data" class="upload">
+    <?php echo csrf_field(); ?>
+    <input type="hidden" name="action" value="upload_import">
+
+    <div class="form-grid">
+        <div class="form-group two">
+            <label>Adjustment Report XLSX *</label>
+            <input type="file" name="import_file" accept=".xlsx" required>
+        </div>
+
+        <div class="form-group two">
+            <label>Automatic Source Detection</label>
+            <input value="All official yearly worksheets in this workbook" readonly>
+        </div>
+    </div>
+
+    <div class="source-note" style="margin-top:12px">
+        <b>New Inventory workbook rule:</b>
+        ORDESK imports the 2022-2024, 2025 and 2026 sheets together. Columns preserved include Subsidiary, Location, Date, Type, No., Document Number, Adjustment Reason, Item, Quantity, Alliance Reference Code, Memo and Category 1. Legacy Adjustment Monitoring workbooks remain supported.
+    </div>
+
+    <div class="actions">
+        <button class="btn btn-primary">Upload & Process Workbook</button>
+    </div>
+</form>
+</div>
+<?php if ($importBatch): ?>
+    <?php
+    $sourceM = json_decode(
+        (string) $importBatch['source_metrics_json'],
+        true
+    ) ?: arm_metrics_init();
+
+    $previewM = json_decode(
+        (string) $importBatch['preview_metrics_json'],
+        true
+    ) ?: arm_metrics_init();
+
+    if (
+        $inventoryBatchMode
+        && $inventoryAsyncStatus === 'PROCESSING'
+        && is_array($sourceM['metrics'] ?? null)
+    ) {
+        // During resumable preview, the current running totals live inside the
+        // processing state. Show those totals instead of misleading zero cards.
+        $sourceM = $sourceM['metrics'];
+        $previewM = $sourceM;
+    }
+
+    $reconciled = arm_metrics_equal($sourceM, $previewM);
+    $blocking = $inventoryBatchMode
+        ? intval($sourceM['errors'] ?? 0)
+        : 0;
+
+    if (!$inventoryBatchMode) {
+        foreach ($importRows as $importRow) {
+            $isBlockingValidation = $importRow['validation_status'] === 'ERROR';
+            $isBlockingAction = in_array(
+                $importRow['import_action'],
+                ['DUPLICATE', 'POSSIBLE_DUPLICATE'],
+                true
+            );
+
+            if ($isBlockingValidation || $isBlockingAction) {
+                $blocking++;
+            }
+        }
+    }
+    ?>
+
+    <div class="panel">
+        <div class="section-title">
+            <div>
+                <h2>Import Batch #<?php echo intval($importBatch['id']); ?></h2>
+                <div class="meta">
+                    <?php echo arm_h($importBatch['original_file_name']); ?> • Automatic workbook import
+                </div>
+            </div>
+
+            <?php
+            $batchStatusClass = $importBatch['status'] === 'COMMITTED'
+                ? 'green'
+                : ($importBatch['status'] === 'ROLLED_BACK' ? 'gray' : 'blue');
+            ?>
+            <span class="pill <?php echo $batchStatusClass; ?>">
+                <?php echo arm_h($importBatch['status']); ?>
+            </span>
+        </div>
+
+        <?php if ($inventoryBatchMode): ?>
+            <div
+                class="source-note"
+                style="margin-bottom:14px;border-color:#9bc4ff;background:#f2f7ff"
+            >
+                <b>Inventory Ledger Mode:</b>
+                Inventory Worksheet and Inventory Adjustment are preserved as separate record types. Commit requires a clean Adjustment dataset, so use <b>Delete ALL Adjustment Data</b> before committing if old records still exist.
+            </div>
+
+            <?php if ($inventoryAsyncActive): ?>
+                <?php
+                $inventoryProgressProcessed = intval(
+                    $inventoryAsyncState['processed_records']
+                        ?? $inventoryAsyncState['inserted']
+                        ?? 0
+                );
+                $inventoryProgressEstimated = max(
+                    1,
+                    intval($inventoryAsyncState['estimated_total'] ?? 0)
+                );
+                $inventoryProgressPercent = min(
+                    99.8,
+                    ($inventoryProgressProcessed / $inventoryProgressEstimated) * 100
+                );
+                $inventoryProgressSources = (array) ($inventoryAsyncState['sources'] ?? []);
+                $inventoryProgressSheetIndex = intval($inventoryAsyncState['sheet_index'] ?? 0);
+                $inventoryProgressSheet = $inventoryProgressSources[$inventoryProgressSheetIndex]['name'] ?? '';
+                ?>
+
+                <div
+                    id="inventoryAsyncProgress"
+                    data-batch-id="<?php echo intval($importBatch['id']); ?>"
+                    data-csrf="<?php echo arm_h(csrf_token()); ?>"
+                    style="margin-bottom:14px;padding:15px;border:1px solid #b9d3f7;border-radius:13px;background:#f8fbff"
+                >
+                    <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap">
+                        <div>
+                            <b id="inventoryProgressTitle" style="color:#174793">
+                                <?php
+                                echo $inventoryAsyncStatus === 'COMMITTING'
+                                    ? 'Saving Inventory Records'
+                                    : 'Reading Inventory Workbook';
+                                ?>
+                            </b>
+                            <div id="inventoryProgressMessage" class="meta" style="margin-top:5px">
+                                Processing in short resumable batches. Keep this page open; a temporary request failure will retry from the last saved position.
+                            </div>
+                        </div>
+
+                        <span class="pill blue" id="inventoryProgressPercent">
+                            <?php echo number_format($inventoryProgressPercent, 1); ?>%
+                        </span>
+                    </div>
+
+                    <div
+                        style="height:10px;background:#e7eef8;border-radius:999px;overflow:hidden;margin-top:12px"
+                    >
+                        <div
+                            id="inventoryProgressBar"
+                            style="height:100%;width:<?php echo number_format($inventoryProgressPercent, 2, '.', ''); ?>%;background:#2f6fd2;border-radius:999px;transition:width .25s ease"
+                        ></div>
+                    </div>
+
+                    <div
+                        id="inventoryProgressDetail"
+                        class="meta"
+                        style="margin-top:8px"
+                    >
+                        <?php
+                        echo number_format($inventoryProgressProcessed)
+                            . ' of approximately '
+                            . number_format($inventoryProgressEstimated)
+                            . ' rows';
+                        if ($inventoryProgressSheet !== '') {
+                            echo ' • ' . arm_h($inventoryProgressSheet);
+                        }
+                        ?>
+                    </div>
+
+                    <button
+                        type="button"
+                        class="btn btn-light btn-sm"
+                        id="inventoryProgressRetry"
+                        style="display:none;margin-top:10px"
+                    >
+                        Retry Processing
+                    </button>
+                </div>
+            <?php endif; ?>
+        <?php endif; ?>
+
+        <?php if ($importSheetSummary): ?>
+            <div class="sheet-grid" style="margin-bottom:14px">
+                <?php foreach ($importSheetSummary as $sheetSummary): ?>
+                    <div class="sheet-card">
+                        <b>✓ <?php echo arm_h($sheetSummary['source_sheet']); ?></b>
+                        <div class="meta">
+                            <?php echo number_format((int) $sheetSummary['total_rows']); ?> transaction rows •
+                            <?php echo number_format((int) $sheetSummary['new_rows']); ?> new •
+                            <?php echo number_format((int) $sheetSummary['update_rows']); ?> update •
+                            <?php echo number_format((int) $sheetSummary['warning_rows']); ?> warnings
+                            <?php if (intval($sheetSummary['source_duplicate_rows'] ?? 0) > 0): ?>
+                                • <?php echo number_format((int) $sheetSummary['source_duplicate_rows']); ?> exact source duplicate preserved
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
+
+        <div class="recon <?php echo $reconciled ? 'ok' : ''; ?>">
+            <div>
+                <label>Records</label>
+                <strong><?php echo number_format($sourceM['records'] ?? 0); ?></strong>
+            </div>
+            <div>
+                <label>Numeric Amount Rows</label>
+                <strong><?php echo number_format($sourceM['numeric_amount_rows'] ?? 0); ?></strong>
+            </div>
+            <div>
+                <label>Positive</label>
+                <strong><?php echo arm_money($sourceM['positive'] ?? 0); ?></strong>
+            </div>
+            <div>
+                <label>Negative</label>
+                <strong><?php echo arm_money($sourceM['negative'] ?? 0); ?></strong>
+            </div>
+            <div>
+                <label>Net</label>
+                <strong><?php echo arm_money($sourceM['net'] ?? 0); ?></strong>
+            </div>
+            <div>
+                <label>SKUs / Qty</label>
+                <strong>
+                    <?php echo arm_num($sourceM['sku_total'] ?? 0); ?> /
+                    <?php echo arm_num($sourceM['qty_total'] ?? 0); ?>
+                </strong>
+            </div>
+        </div>
+
+        <div class="meta" style="margin-top:10px">
+            Placeholder rows excluded: <?php echo number_format($sourceM['placeholders'] ?? 0); ?> •
+            Source vs ORDESK Preview:
+            <b><?php echo $reconciled ? 'MATCHED' : 'NOT RECONCILED'; ?></b> •
+            Blocking issues: <?php echo number_format($blocking); ?>
+        </div>
 <div class="table-wrap" style="margin-top:14px"><table><thead><tr><th>Year</th><th>Reporting Month</th><th>Source Records</th><th>Preview Records</th><th>Positive</th><th>Negative</th><th>Source Net</th><th>Preview Net</th><th>Status</th></tr></thead><tbody><?php $yearKeys=array_values(array_unique(array_merge(array_map('intval',array_keys((array)($sourceM['years']??[]))),array_map('intval',array_keys((array)($previewM['years']??[]))))));sort($yearKeys);foreach($yearKeys as $yr):$sy=$sourceM['years'][$yr]??[];$py=$previewM['years'][$yr]??[];$monthKeys=array_values(array_unique(array_merge(array_map('intval',array_keys((array)($sy['months']??[]))),array_map('intval',array_keys((array)($py['months']??[]))))));sort($monthKeys);foreach($monthKeys as $mo):$sm=$sy['months'][$mo]??[];$pm=$py['months'][$mo]??[];$monthOk=arm_metrics_compare_bucket($sm,$pm);?><tr><td><b><?php echo intval($yr);?></b></td><td><?php echo $mo===0?'Unmapped Month':arm_h(arm_month_name($mo));?></td><td><?php echo number_format($sm['records']??0);?></td><td><?php echo number_format($pm['records']??0);?></td><td><?php echo arm_money($sm['positive']??0);?></td><td><?php echo arm_money($sm['negative']??0);?></td><td><?php echo arm_money($sm['net']??0);?></td><td><?php echo arm_money($pm['net']??0);?></td><td><span class="pill <?php echo $monthOk?'green':'red';?>"><?php echo $monthOk?'MATCHED':'DIFFERENCE';?></span></td></tr><?php endforeach;endforeach;if(!$yearKeys):?><tr><td colspan="9" class="empty">No year/month source metrics.</td></tr><?php endif;?></tbody></table></div>
-<?php if($importBatch['status']==='PREVIEW'):?><?php if(!$reconciled||$blocking>0):?><div class="alert error" style="margin-top:14px"><b>Commit is currently unavailable.</b> <?php echo !$reconciled?'At least one year/month does not reconcile with the Excel source. ':'';?><?php echo $blocking>0?number_format($blocking).' blocking row(s) still need review. ':'';?>Rows marked as exact source duplicates are preserved automatically and are not blocking.<br><span class="meta">If this preview was created before the latest import fix, rebuild it so the stored source/preview totals are recalculated with the current rules.</span></div><?php endif;?><div class="actions"><?php if(!$reconciled||$blocking>0):?><form method="POST" onsubmit="return confirm('Rebuild this preview from the same stored Excel workbook using the latest import rules?');"><?php echo csrf_field();?><input type="hidden" name="action" value="rebuild_import_preview"><input type="hidden" name="batch_id" value="<?php echo intval($importBatch['id']);?>"><button class="btn btn-primary" type="submit">Rebuild Preview</button></form><button class="btn btn-light" type="button" disabled title="Commit is enabled only after every year/month is matched.">Commit Reconciled Import</button><?php else:?><form method="POST" onsubmit="return confirm('Commit this reconciled Adjustment import?');"><?php echo csrf_field();?><input type="hidden" name="action" value="commit_import"><input type="hidden" name="batch_id" value="<?php echo intval($importBatch['id']);?>"><button class="btn btn-success">Commit Reconciled Import</button></form><?php endif;?></div><?php elseif($importBatch['status']==='COMMITTED'&&$isSystemAdminActor):?><form method="POST" class="actions" onsubmit="return confirm('Rollback this entire Adjustment import batch?');"><?php echo csrf_field();?><input type="hidden" name="action" value="rollback_import"><input type="hidden" name="batch_id" value="<?php echo intval($importBatch['id']);?>"><button class="btn btn-danger">Rollback Batch</button></form><?php endif;?></div>
-<div class="panel"><div class="section-title"><div><h2>Preview / Issues</h2><div class="meta">First 200 rows, with exact source row and action.</div></div></div><div class="table-wrap"><table><thead><tr><th style="width:8%">Row</th><th style="width:12%">Action</th><th style="width:12%">Quality</th><th style="width:22%">Ref / Location</th><th style="width:16%">Amount</th><th>Message</th></tr></thead><tbody><?php foreach($importRows as $r):$p=json_decode((string)$r['payload_json'],true)?:[];?><tr><td><?php echo intval($r['source_row']);?></td><td><span class="pill blue"><?php echo arm_h($r['import_action']);?></span></td><td><span class="pill <?php echo $r['validation_status']==='ERROR'?'red':($r['validation_status']==='WARNING'?'orange':'green');?>"><?php echo arm_h($r['validation_status']);?></span></td><td><strong><?php echo arm_h(($p['ref_no']??'')?:($p['ref_code']??'-'));?></strong><div class="sub"><?php echo arm_h(($p['company']??'-').' • '.($p['transacting_location']??'-'));?></div></td><td><?php echo $p['total_amount']===null?'<span class="pill orange">Excluded: text/problem</span>':arm_h(arm_money($p['total_amount']));?></td><td><?php echo arm_h($r['validation_message']);?></td></tr><?php endforeach;if(!$importRows):?><tr><td colspan="6" class="empty">No preview rows.</td></tr><?php endif;?></tbody></table></div></div>
+<?php if ($importBatch['status'] === 'PREVIEW'): ?>
+    <?php if (!$reconciled || $blocking > 0): ?>
+        <div class="alert error" style="margin-top:14px">
+            <b>Commit is currently unavailable.</b>
+            <?php if (!$reconciled): ?>
+                At least one year/month does not reconcile with the Excel source.
+            <?php endif; ?>
+            <?php if ($blocking > 0): ?>
+                <?php echo number_format($blocking); ?> blocking row(s) still need review.
+            <?php endif; ?>
+            Rows marked as exact source duplicates are preserved automatically and are not blocking.
+            <br>
+            <span class="meta">
+                If this preview was created before the latest import fix, rebuild it so the stored source/preview totals are recalculated with the current rules.
+            </span>
+        </div>
+    <?php endif; ?>
+
+    <div class="actions">
+        <?php if (!$reconciled || $blocking > 0): ?>
+            <form
+                method="POST"
+                onsubmit="return confirm('Rebuild this preview from the same stored Excel workbook using the latest import rules?');"
+            >
+                <?php echo csrf_field(); ?>
+                <input type="hidden" name="action" value="rebuild_import_preview">
+                <input
+                    type="hidden"
+                    name="batch_id"
+                    value="<?php echo intval($importBatch['id']); ?>"
+                >
+                <button class="btn btn-primary" type="submit">Rebuild Preview</button>
+            </form>
+
+            <button
+                class="btn btn-light"
+                type="button"
+                disabled
+                title="Commit is enabled only after every year/month is matched."
+            >
+                Commit Reconciled Import
+            </button>
+        <?php else: ?>
+            <form
+                method="POST"
+                onsubmit="return confirm('Commit this reconciled Adjustment import?');"
+            >
+                <?php echo csrf_field(); ?>
+                <input type="hidden" name="action" value="commit_import">
+                <input
+                    type="hidden"
+                    name="batch_id"
+                    value="<?php echo intval($importBatch['id']); ?>"
+                >
+                <button class="btn btn-success">Commit Reconciled Import</button>
+            </form>
+        <?php endif; ?>
+    </div>
+<?php elseif ($importBatch['status'] === 'COMMITTED' && $isSystemAdminActor): ?>
+    <form
+        method="POST"
+        class="actions"
+        onsubmit="return confirm('Rollback this entire Adjustment import batch?');"
+    >
+        <?php echo csrf_field(); ?>
+        <input type="hidden" name="action" value="rollback_import">
+        <input
+            type="hidden"
+            name="batch_id"
+            value="<?php echo intval($importBatch['id']); ?>"
+        >
+        <button class="btn btn-danger">Rollback Batch</button>
+    </form>
+<?php endif; ?>
+</div>
+<div class="panel">
+    <div class="section-title">
+        <div>
+            <h2>Preview / Issues</h2>
+            <div class="meta">First 200 rows, with exact source row and action.</div>
+        </div>
+    </div>
+
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th style="width:8%">Row</th>
+                    <th style="width:12%">Action</th>
+                    <th style="width:12%">Quality</th>
+                    <th style="width:22%">Ref / Location</th>
+                    <th style="width:16%">Amount</th>
+                    <th>Message</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php foreach ($importRows as $importRow): ?>
+                    <?php
+                    $previewPayload = json_decode(
+                        (string) $importRow['payload_json'],
+                        true
+                    ) ?: [];
+
+                    $previewQualityClass = $importRow['validation_status'] === 'ERROR'
+                        ? 'red'
+                        : ($importRow['validation_status'] === 'WARNING' ? 'orange' : 'green');
+                    ?>
+                    <tr>
+                        <td><?php echo intval($importRow['source_row']); ?></td>
+                        <td>
+                            <span class="pill blue">
+                                <?php echo arm_h($importRow['import_action']); ?>
+                            </span>
+                        </td>
+                        <td>
+                            <span class="pill <?php echo $previewQualityClass; ?>">
+                                <?php echo arm_h($importRow['validation_status']); ?>
+                            </span>
+                        </td>
+                        <td>
+                            <strong>
+                                <?php
+                                echo arm_h(
+                                    ($previewPayload['ref_no'] ?? '')
+                                    ?: ($previewPayload['ref_code'] ?? '-')
+                                );
+                                ?>
+                            </strong>
+                            <div class="sub">
+                                <?php
+                                echo arm_h(
+                                    ($previewPayload['company'] ?? '-')
+                                    . ' • '
+                                    . ($previewPayload['transacting_location'] ?? '-')
+                                );
+                                ?>
+                            </div>
+                        </td>
+                        <td>
+                            <?php if ($previewPayload['total_amount'] === null): ?>
+                                <?php if ($inventoryBatchMode): ?>
+                                    <span class="pill gray">No amount in source</span>
+                                <?php else: ?>
+                                    <span class="pill orange">Excluded: text/problem</span>
+                                <?php endif; ?>
+                            <?php else: ?>
+                                <?php echo arm_h(arm_money($previewPayload['total_amount'])); ?>
+                            <?php endif; ?>
+                        </td>
+                        <td><?php echo arm_h($importRow['validation_message']); ?></td>
+                    </tr>
+                <?php endforeach; ?>
+
+                <?php if (!$importRows): ?>
+                    <tr>
+                        <td colspan="6" class="empty">No preview rows.</td>
+                    </tr>
+                <?php endif; ?>
+            </tbody>
+        </table>
+    </div>
+</div>
 <?php endif;?>
 <div class="panel"><h2>Recent Import Batches</h2><div class="mini-list"><?php foreach($recentBatches as $b):?><div class="mini-row"><div><a href="adjustment_report.php?view=import&batch=<?php echo intval($b['id']);?>"><b>#<?php echo intval($b['id']);?> • Workbook Import</b></a><div class="meta"><?php echo arm_h($b['original_file_name']);?> • <?php echo arm_h($b['created_at']);?></div></div><span class="pill <?php echo $b['status']==='COMMITTED'?'green':'blue';?>"><?php echo arm_h($b['status']);?></span></div><?php endforeach;if(!$recentBatches):?><div class="empty">No imports yet.</div><?php endif;?></div></div>
 <?php endif; ?>
 
 <?php if($view==='detail'&&$detail):$back=$_GET;$back['view']='records';unset($back['id']);?>
 <div class="hero"><div><a href="adjustment_report.php?<?php echo arm_h(http_build_query($back));?>" style="text-decoration:none;font-weight:800;color:#2453a5">← Back to Adjustment Records</a><h1 style="margin-top:12px"><?php echo arm_h($detail['record_no']);?></h1><p><?php echo arm_h(($detail['company']?:'-').' • '.($detail['transacting_location']?:'-').' • '.arm_month_name($detail['report_month']).' '.$detail['report_year']);?></p></div><div><span class="pill <?php echo $detail['record_status']==='POSTED'?'green':($detail['record_status']==='VOIDED'?'red':'orange');?>"><?php echo arm_h($detail['record_status']);?></span> <span class="pill <?php echo $detail['data_quality_status']==='VALID'?'green':'orange';?>"><?php echo arm_h($detail['data_quality_status']);?></span></div></div>
-<div class="panel"><div class="section-title"><div><h2>Adjustment Details</h2><div class="meta">Complete information stays on this dedicated page; the list remains compact and easy to scan.</div></div></div><div class="detail-grid"><?php $boxes=['Posted Month'=>arm_month_name($detail['report_month']).' '.$detail['report_year'],'Created Date'=>$detail['adjustment_created_date']?:'-','Posted Date'=>$detail['adjustment_posted_date']?:'-','Findings Of'=>$detail['findings_of']?:'-','Area / Section'=>$detail['area_section']?:'-','Company'=>$detail['company']?:'-','Transacting Branch'=>$detail['transacting_location']?:'-','Warehouse To Adjust'=>$detail['warehouse']?:'-','Reason'=>$detail['adjustment_reason']?:'-','Adjustment Type'=>$detail['adjustment_type']?:'-','Ref Code'=>$detail['ref_code']?:'-','Ref No.'=>$detail['ref_no']?:'-','No. of SKUs'=>arm_num($detail['sku_count']),'Item Qty'=>arm_num($detail['item_qty']),'Total Amount'=>$detail['total_amount']===null?'Excluded from financial total':arm_money($detail['total_amount']),'Source'=>$detail['source_type']];foreach($boxes as $label=>$value):?><div class="detail-box"><label><?php echo arm_h($label);?></label><b><?php echo arm_h($value);?></b></div><?php endforeach;?></div><?php if($detail['quality_message']):?><div class="source-note" style="margin-top:12px"><?php echo arm_h($detail['quality_message']);?></div><?php endif;?></div>
-<div class="panel"><div class="section-title"><div><h2>Source Traceability</h2><div class="meta">Raw source values remain preserved even when canonical values are used for analytics.</div></div></div><div class="detail-grid"><div class="detail-box"><label>Raw Company</label><b><?php echo arm_h($detail['company_raw']?:'-');?></b></div><div class="detail-box"><label>Raw Location</label><b><?php echo arm_h($detail['transacting_location_raw']?:'-');?></b></div><div class="detail-box"><label>Raw Amount</label><b><?php echo arm_h($detail['total_amount_raw']?:'-');?></b></div><div class="detail-box"><label>Amount Cell Kind</label><b><?php echo arm_h($detail['amount_kind']);?></b></div><div class="detail-box"><label>Source File</label><b><?php echo arm_h($detail['source_file']?:'-');?></b></div><div class="detail-box"><label>Source Sheet</label><b><?php echo arm_h($detail['source_sheet']?:'-');?></b></div><div class="detail-box"><label>Source Row</label><b><?php echo intval($detail['source_row'])?:'-';?></b></div><div class="detail-box"><label>Remarks</label><b><?php echo arm_h($detail['remarks']?:'-');?></b></div></div></div>
+<div class="panel">
+    <div class="section-title">
+        <div>
+            <h2>Adjustment Details</h2>
+            <div class="meta">
+                Complete information stays on this dedicated page; the list remains compact and easy to scan.
+            </div>
+        </div>
+    </div>
+
+    <div class="detail-grid">
+        <?php
+        $boxes = [
+            'Posted Month' => arm_month_name($detail['report_month']) . ' ' . $detail['report_year'],
+            'Created Date' => $detail['adjustment_created_date'] ?: '-',
+            'Posted Date' => $detail['adjustment_posted_date'] ?: '-',
+            'Record Type' => ail_display_type($detail['source_record_type'] ?? ''),
+            'Source No.' => ($detail['source_no'] ?? '') ?: '-',
+            'Document Number' => ($detail['document_number'] ?? '') ?: '-',
+            'Findings Of' => $detail['findings_of'] ?: '-',
+            'Area / Section' => $detail['area_section'] ?: '-',
+            'Subsidiary / Raw Company' => $detail['company_raw'] ?: '-',
+            'Company' => $detail['company'] ?: '-',
+            'Transacting Branch / Location' => $detail['transacting_location'] ?: '-',
+            'Warehouse To Adjust' => $detail['warehouse'] ?: '-',
+            'Reason' => $detail['adjustment_reason'] ?: '-',
+            'Adjustment Type' => $detail['adjustment_type'] ?: '-',
+            'Item' => ($detail['item_code'] ?? '') ?: '-',
+            'Category 1' => ($detail['category_1'] ?? '') ?: '-',
+            'Alliance Reference Code' => $detail['ref_code'] ?: '-',
+            'Ref No.' => $detail['ref_no'] ?: '-',
+            'No. of SKUs' => arm_num($detail['sku_count']),
+            'Item Qty' => arm_num($detail['item_qty']),
+            'Total Amount' => $detail['total_amount'] === null
+                ? 'No amount in source workbook'
+                : arm_money($detail['total_amount']),
+            'Memo' => ($detail['memo'] ?? '') ?: ($detail['remarks'] ?: '-'),
+            'Source' => $detail['source_type'],
+        ];
+        ?>
+
+        <?php foreach ($boxes as $label => $value): ?>
+            <div class="detail-box">
+                <label><?php echo arm_h($label); ?></label>
+                <b><?php echo arm_h($value); ?></b>
+            </div>
+        <?php endforeach; ?>
+    </div>
+
+    <?php if ($detail['quality_message']): ?>
+        <div class="source-note" style="margin-top:12px">
+            <?php echo arm_h($detail['quality_message']); ?>
+        </div>
+    <?php endif; ?>
+</div>
+
+<div class="panel">
+    <div class="section-title">
+        <div>
+            <h2>Source Traceability</h2>
+            <div class="meta">
+                Raw source values remain preserved even when canonical values are used for analytics.
+            </div>
+        </div>
+    </div>
+
+    <div class="detail-grid">
+        <div class="detail-box">
+            <label>Raw Record Type</label>
+            <b><?php echo arm_h(($detail['source_record_type_raw'] ?? '') ?: '-'); ?></b>
+        </div>
+        <div class="detail-box">
+            <label>Raw Company</label>
+            <b><?php echo arm_h($detail['company_raw'] ?: '-'); ?></b>
+        </div>
+        <div class="detail-box">
+            <label>Raw Location</label>
+            <b><?php echo arm_h($detail['transacting_location_raw'] ?: '-'); ?></b>
+        </div>
+        <div class="detail-box">
+            <label>Raw Amount</label>
+            <b><?php echo arm_h($detail['total_amount_raw'] ?: '-'); ?></b>
+        </div>
+        <div class="detail-box">
+            <label>Amount Cell Kind</label>
+            <b><?php echo arm_h($detail['amount_kind']); ?></b>
+        </div>
+        <div class="detail-box">
+            <label>Source File</label>
+            <b><?php echo arm_h($detail['source_file'] ?: '-'); ?></b>
+        </div>
+        <div class="detail-box">
+            <label>Source Sheet</label>
+            <b><?php echo arm_h($detail['source_sheet'] ?: '-'); ?></b>
+        </div>
+        <div class="detail-box">
+            <label>Source Row</label>
+            <b><?php echo intval($detail['source_row']) ?: '-'; ?></b>
+        </div>
+        <div class="detail-box">
+            <label>Remarks</label>
+            <b><?php echo arm_h($detail['remarks'] ?: '-'); ?></b>
+        </div>
+    </div>
+</div>
 <div class="panel"><div class="section-title"><div><h2>History</h2><div class="meta">Changes are retained instead of silently overwriting the audit trail.</div></div></div><div class="timeline"><?php foreach($logs as $l):?><div class="timeline-item"><b><?php echo arm_h($l['action']);?></b><div class="meta"><?php echo arm_h($l['details']);?> • <?php echo arm_h($l['user_email']);?> • <?php echo arm_h($l['created_at']);?></div></div><?php endforeach;if(!$logs):?><div class="empty">No manual history entries yet.</div><?php endif;?></div><?php if($detail['record_status']==='DRAFT'):?><form method="POST" class="actions"><?php echo csrf_field();?><input type="hidden" name="action" value="post_record"><input type="hidden" name="record_id" value="<?php echo intval($detail['id']);?>"><a class="btn btn-light" href="adjustment_report.php?view=entry&id=<?php echo intval($detail['id']);?>">Edit Draft</a><button class="btn btn-primary">Post Draft</button></form><?php elseif($detail['record_status']==='POSTED'):?><form method="POST" class="actions" onsubmit="return confirm('Void this Adjustment record while preserving history?');"><?php echo csrf_field();?><input type="hidden" name="action" value="void_record"><input type="hidden" name="record_id" value="<?php echo intval($detail['id']);?>"><input name="void_reason" required placeholder="Void reason" style="max-width:420px"><button class="btn btn-danger">Void Record</button></form><?php endif;?></div>
 <?php endif; ?>
 </div>
@@ -321,6 +2952,140 @@ $importResetSummary=arm_excel_import_summary($conn);
   const quarterSelect=document.getElementById('adjustmentQuarter'),monthField=document.querySelector('.ms-field[data-filter-name="months"]');if(quarterSelect&&monthField){const syncQuarterMonths=()=>{const q=parseInt(quarterSelect.value||'0',10),start=q?((q-1)*3)+1:1,end=q?start+2:12;[...monthField.querySelectorAll('.ms-value')].forEach(row=>{const cb=row.querySelector('input'),m=parseInt(cb.value||'0',10),allowed=!q||(m>=start&&m<=end);row.classList.toggle('quarter-hidden',!allowed);cb.disabled=!allowed;if(!allowed)cb.checked=false;});updateMs(monthField);};quarterSelect.addEventListener('change',syncQuarterMonths);syncQuarterMonths();}
   const s=document.getElementById('smartSearch'),box=document.getElementById('suggestions');if(s&&box){let t;s.addEventListener('input',()=>{clearTimeout(t);const q=s.value.trim();if(q.length<2){box.classList.remove('open');box.innerHTML='';return;}t=setTimeout(async()=>{try{const r=await fetch('adjustment_report.php?ajax=suggest&q='+encodeURIComponent(q),{headers:{'X-Requested-With':'fetch'}});const j=await r.json();box.innerHTML=(j.results||[]).map(x=>'<a class="suggestion" href="adjustment_report.php?view=detail&id='+x.id+'"><b>'+esc(x.title)+'</b><span>'+esc(x.subtitle)+' • '+esc(x.status)+'</span></a>').join('');box.classList.toggle('open',(j.results||[]).length>0);}catch(e){box.classList.remove('open');}},280);});document.addEventListener('click',e=>{if(!e.target.closest('.smart-search'))box.classList.remove('open');});}
   function esc(v){return String(v??'').replace(/[&<>'"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[m]));}
+
+  // PATCH V2 437: Process 1M+ row Inventory workbooks through short, resumable
+  // requests so the browser never waits on one long PHP/Nginx request.
+  const inventoryProgress = document.getElementById('inventoryAsyncProgress');
+
+  if (inventoryProgress) {
+    const batchId = inventoryProgress.dataset.batchId || '';
+    const csrfToken = inventoryProgress.dataset.csrf || '';
+    const title = document.getElementById('inventoryProgressTitle');
+    const message = document.getElementById('inventoryProgressMessage');
+    const percentLabel = document.getElementById('inventoryProgressPercent');
+    const bar = document.getElementById('inventoryProgressBar');
+    const detail = document.getElementById('inventoryProgressDetail');
+    const retryButton = document.getElementById('inventoryProgressRetry');
+    let stopped = false;
+    let consecutiveFailures = 0;
+
+    function setInventoryProgress(result) {
+      const percent = Math.max(0, Math.min(100, Number(result.percent || 0)));
+      const processed = Number(result.processed || 0);
+      const estimated = Number(result.estimated_total || 0);
+      const status = String(result.status || '').toUpperCase();
+      const sheet = String(result.sheet || '');
+
+      if (bar) {
+        bar.style.width = percent.toFixed(2) + '%';
+      }
+
+      if (percentLabel) {
+        percentLabel.textContent = percent.toFixed(1) + '%';
+      }
+
+      if (title) {
+        title.textContent = status === 'COMMITTING'
+          ? 'Saving Inventory Records'
+          : 'Reading Inventory Workbook';
+      }
+
+      if (message && result.message) {
+        message.textContent = result.message;
+      }
+
+      if (detail) {
+        let text = processed.toLocaleString() + ' rows processed';
+
+        if (estimated > 0) {
+          text += ' of approximately ' + estimated.toLocaleString();
+        }
+
+        if (sheet) {
+          text += ' • ' + sheet;
+        }
+
+        detail.textContent = text;
+      }
+    }
+
+    async function runInventoryStep() {
+      if (stopped) {
+        return;
+      }
+
+      if (retryButton) {
+        retryButton.style.display = 'none';
+      }
+
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), 70000);
+      const body = new URLSearchParams();
+
+      body.set('action', 'inventory_async_step');
+      body.set('batch_id', batchId);
+      body.set('csrf_token', csrfToken);
+
+      try {
+        const response = await fetch('adjustment_report.php', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+            'X-Requested-With': 'fetch'
+          },
+          body: body.toString(),
+          signal: controller.signal,
+          credentials: 'same-origin'
+        });
+
+        const result = await response.json();
+
+        if (!response.ok || !result.ok) {
+          throw new Error(result.message || 'Inventory processing request failed.');
+        }
+
+        consecutiveFailures = 0;
+        setInventoryProgress(result);
+
+        if (result.done) {
+          window.setTimeout(() => window.location.reload(), 700);
+          return;
+        }
+
+        window.setTimeout(runInventoryStep, 180);
+      } catch (error) {
+        consecutiveFailures++;
+
+        if (message) {
+          message.textContent = consecutiveFailures < 4
+            ? 'Connection interrupted. Retrying from the last saved position…'
+            : 'Processing paused after repeated connection errors. Click Retry Processing to continue from the last saved position.';
+        }
+
+        if (consecutiveFailures < 4) {
+          window.setTimeout(runInventoryStep, 1800);
+          return;
+        }
+
+        stopped = true;
+        if (retryButton) {
+          retryButton.style.display = 'inline-flex';
+        }
+      } finally {
+        window.clearTimeout(timeoutId);
+      }
+    }
+
+    if (retryButton) {
+      retryButton.addEventListener('click', () => {
+        stopped = false;
+        consecutiveFailures = 0;
+        runInventoryStep();
+      });
+    }
+
+    runInventoryStep();
+  }
 
   // PATCH V2 434: Preserve the approved one-line KPI design while keeping
   // long counts/amounts fully visible inside the card at every responsive width.
@@ -342,7 +3107,133 @@ $importResetSummary=arm_excel_import_summary($conn);
 })();
 </script></body></html>
 <?php
-function arm_render_records_table($rows){ob_start();?>
-<div class="table-wrap"><table class="records-table"><thead><tr><th class="c-ref">Ref / Date</th><th class="c-location">Company / Location</th><th class="c-reason">Reason / Type</th><th class="c-qty">SKU / Qty</th><th class="c-amount">Amount</th><th class="c-state">Status / Quality</th><th class="c-action">Action</th></tr></thead><tbody><?php foreach($rows as $r):?><tr><td data-label="Ref / Date"><strong title="<?php echo arm_h(($r['ref_no']?:$r['ref_code']));?>"><?php echo arm_h(($r['ref_no']?:($r['ref_code']?:$r['record_no'])));?></strong><div class="sub"><?php echo arm_h(($r['adjustment_posted_date']?:arm_month_name($r['report_month']).' '.$r['report_year']).' • '.$r['record_no']);?></div></td><td data-label="Company / Location"><strong><?php echo arm_h($r['company']?:'-');?></strong><div class="sub"><?php echo arm_h(($r['transacting_location']?:'-').' • '.($r['warehouse']?:'-'));?></div></td><td data-label="Reason / Type"><strong><?php echo arm_h($r['adjustment_reason']?:'-');?></strong><div class="sub"><?php echo arm_h($r['adjustment_type']?:'-');?></div></td><td data-label="SKU / Qty"><strong><?php echo arm_num($r['sku_count']);?> SKU</strong><div class="sub">Qty <?php echo arm_num($r['item_qty']);?></div></td><td data-label="Amount"><strong><?php echo $r['total_amount']===null?'Excluded':arm_h(arm_money($r['total_amount']));?></strong><div class="sub"><?php echo arm_h($r['source_type']);?></div></td><td data-label="Status / Quality"><span class="pill <?php echo $r['record_status']==='POSTED'?'green':($r['record_status']==='VOIDED'?'red':'orange');?>"><?php echo arm_h($r['record_status']);?></span> <span class="pill <?php echo $r['data_quality_status']==='VALID'?'green':'orange';?>"><?php echo arm_h($r['data_quality_status']);?></span></td><td data-label="Action" class="c-action"><a class="btn btn-light btn-sm" href="adjustment_report.php?view=detail&id=<?php echo intval($r['id']);?>">View</a></td></tr><?php endforeach;if(!$rows):?><tr><td colspan="7" class="empty">No adjustment records found.</td></tr><?php endif;?></tbody></table></div>
-<?php return ob_get_clean();}
+function arm_render_records_table($rows)
+{
+    ob_start();
+    ?>
+    <div class="table-wrap">
+        <table class="records-table">
+            <thead>
+                <tr>
+                    <th class="c-ref">Ref / Date</th>
+                    <th class="c-type">Type / Document</th>
+                    <th class="c-location">Company / Location</th>
+                    <th class="c-item">Item / Category</th>
+                    <th class="c-reason">Reason / Alliance</th>
+                    <th class="c-qty">Qty / Amount</th>
+                    <th class="c-state">Status / Quality</th>
+                    <th class="c-action">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php foreach ($rows as $row): ?>
+                    <?php
+                    $referenceTitle = $row['source_no']
+                        ?: ($row['ref_no'] ?: $row['ref_code']);
+                    $referenceDisplay = $row['source_no']
+                        ?: ($row['ref_no']
+                            ?: ($row['ref_code'] ?: $row['record_no']));
+                    $postedDate = $row['adjustment_posted_date']
+                        ?: arm_month_name($row['report_month']) . ' ' . $row['report_year'];
+                    $statusClass = $row['record_status'] === 'POSTED'
+                        ? 'green'
+                        : ($row['record_status'] === 'VOIDED' ? 'red' : 'orange');
+                    $qualityClass = $row['data_quality_status'] === 'VALID'
+                        ? 'green'
+                        : 'orange';
+                    ?>
+                    <tr>
+                        <td data-label="Ref / Date">
+                            <strong title="<?php echo arm_h($referenceTitle); ?>">
+                                <?php echo arm_h($referenceDisplay); ?>
+                            </strong>
+                            <div class="sub">
+                                <?php echo arm_h($postedDate . ' • ' . $row['record_no']); ?>
+                            </div>
+                        </td>
+
+                        <td data-label="Type / Document">
+                            <strong>
+                                <?php echo arm_h(ail_display_type($row['source_record_type'] ?? '')); ?>
+                            </strong>
+                            <div
+                                class="sub"
+                                title="<?php echo arm_h($row['document_number'] ?? ''); ?>"
+                            >
+                                <?php echo arm_h(($row['document_number'] ?? '') ?: '-'); ?>
+                            </div>
+                        </td>
+
+                        <td data-label="Company / Location">
+                            <strong><?php echo arm_h($row['company'] ?: '-'); ?></strong>
+                            <div class="sub">
+                                <?php
+                                echo arm_h(
+                                    ($row['transacting_location'] ?: '-')
+                                    . ' • '
+                                    . (($row['company_raw'] ?? '') ?: '-')
+                                );
+                                ?>
+                            </div>
+                        </td>
+
+                        <td data-label="Item / Category">
+                            <strong title="<?php echo arm_h($row['item_code'] ?? ''); ?>">
+                                <?php echo arm_h(($row['item_code'] ?? '') ?: '-'); ?>
+                            </strong>
+                            <div class="sub">
+                                <?php echo arm_h(($row['category_1'] ?? '') ?: '-'); ?>
+                            </div>
+                        </td>
+
+                        <td data-label="Reason / Alliance">
+                            <strong><?php echo arm_h($row['adjustment_reason'] ?: '-'); ?></strong>
+                            <div class="sub">
+                                <?php echo arm_h($row['ref_code'] ?: '-'); ?>
+                            </div>
+                        </td>
+
+                        <td data-label="Qty / Amount">
+                            <strong>Qty <?php echo arm_num($row['item_qty']); ?></strong>
+                            <div class="sub">
+                                <?php
+                                echo $row['total_amount'] === null
+                                    ? 'No amount'
+                                    : arm_h(arm_money($row['total_amount']));
+                                ?>
+                            </div>
+                        </td>
+
+                        <td data-label="Status / Quality">
+                            <span class="pill <?php echo $statusClass; ?>">
+                                <?php echo arm_h($row['record_status']); ?>
+                            </span>
+                            <span class="pill <?php echo $qualityClass; ?>">
+                                <?php echo arm_h($row['data_quality_status']); ?>
+                            </span>
+                        </td>
+
+                        <td data-label="Action" class="c-action">
+                            <a
+                                class="btn btn-light btn-sm"
+                                href="adjustment_report.php?view=detail&id=<?php echo intval($row['id']); ?>"
+                            >
+                                View
+                            </a>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+
+                <?php if (!$rows): ?>
+                    <tr>
+                        <td colspan="8" class="empty">No adjustment records found.</td>
+                    </tr>
+                <?php endif; ?>
+            </tbody>
+        </table>
+    </div>
+    <?php
+
+    return ob_get_clean();
+}
 ?>
