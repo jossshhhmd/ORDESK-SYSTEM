@@ -1,4 +1,7 @@
 <?php
+/* PATCH V2 458: Year/month/Type quantity reconciliation; retains V2.456 import reliability. */
+require_once __DIR__ . '/adjustment_import_runtime.php';
+require_once __DIR__ . '/adjustment_inventory_controls.php';
 /* PATCH V2 445: Cached record-type metadata for large Adjustment datasets. */
 /* PATCH V2 439: Header-based Audit Inventory workbook detection for renamed yearly sheets. */
 /* PATCH V2 437: Resumable chunked Inventory import engine. */
@@ -1148,7 +1151,7 @@ if (!function_exists('ail_metrics_from_batch_records')) {
                   AND record_status='POSTED'
                 GROUP BY report_year, report_month";
 
-        foreach (arm_rows($conn, $sql) as $row) {
+        foreach (ail_runtime_rows($conn, $sql) as $row) {
             $year = intval($row['report_year']);
             $month = intval($row['report_month']);
 
@@ -1818,7 +1821,7 @@ if (!function_exists('ail_async_read_chunk')) {
         $fallbackRowNumber = 0;
         $eof = false;
         $startedAt = microtime(true);
-        $maxSeconds = 12.0;
+        $maxSeconds = 6.0;
 
         try {
             while ($dataRowCount < $maxDataRows && (microtime(true) - $startedAt) < $maxSeconds) {
@@ -2247,12 +2250,18 @@ if (!function_exists('ail_process_async_preview_step')) {
             $state['headers'] ?? null,
             intval($state['header_scan_count'] ?? 0),
             $shared,
-            3500
+            ail_runtime_chunk_rows('PREVIEW')
         );
+
+        unset($shared);
 
         $metrics = is_array($state['metrics'] ?? null)
             ? $state['metrics']
             : arm_metrics_init();
+        if (intval($state['processed_records'] ?? 0) === 0 && !isset($metrics['inventory_controls_version'])) {
+            $metrics['inventory_controls_version'] = 1;
+            $metrics['inventory_controls'] = [];
+        }
         $sheetStats = is_array($state['sheet_stats'] ?? null)
             ? $state['sheet_stats']
             : ail_async_initial_sheet_stats();
@@ -2271,6 +2280,7 @@ if (!function_exists('ail_process_async_preview_step')) {
             $state['processed_records'] = intval($state['processed_records'] ?? 0) + 1;
             $sheetStats['records']++;
             arm_metrics_add($metrics, $payload);
+            ail_controls_add_payload($metrics, $payload);
 
             $recordType = (string) ($payload['source_record_type'] ?? 'UNMAPPED');
             $recordYear = intval($payload['report_year'] ?? 0);
@@ -2313,10 +2323,6 @@ if (!function_exists('ail_process_async_preview_step')) {
             }
         }
 
-        if ($samples) {
-            arm_stage_import_rows($conn, intval($batch['id']), $samples);
-        }
-
         $state['offset'] = intval($chunk['next_offset']);
         $state['headers'] = $chunk['headers'];
         $state['header_scan_count'] = intval($chunk['header_scan_count']);
@@ -2331,147 +2337,125 @@ if (!function_exists('ail_process_async_preview_step')) {
             $state['headers'] = null;
             $state['header_scan_count'] = 0;
             $state['sheet_stats'] = ail_async_initial_sheet_stats();
-            @unlink($xmlPath);
         }
 
-        if (intval($state['sheet_index']) >= count($sources)) {
-            $metrics = $state['metrics'];
-            $metrics['placeholders'] = intval($state['placeholder_count'] ?? 0);
-            $metrics['import_mode'] = ail_async_import_mode();
-            $metrics['estimated_total'] = intval($state['estimated_total'] ?? 0);
-
-            $metricsJson = arm_q(
-                $conn,
-                json_encode($metrics, JSON_UNESCAPED_SLASHES)
-            );
-
-            if (!mysqli_query(
-                $conn,
-                "UPDATE audit_adjustment_import_batches
-                 SET status='PREVIEW',
-                     source_metrics_json={$metricsJson},
-                     preview_metrics_json={$metricsJson}
-                 WHERE id=" . intval($batch['id'])
-            )) {
-                throw new Exception('Unable to finalize the chunked Inventory preview.');
+        // Preview samples and the matching byte offset are one transaction.
+        ail_runtime_begin($conn);
+        try {
+            if ($samples) { arm_stage_import_rows($conn, intval($batch['id']), $samples); }
+            if (intval($state['sheet_index']) >= count($sources)) {
+                $metrics = $state['metrics'];
+                $metrics['placeholders'] = intval($state['placeholder_count'] ?? 0);
+                $metrics['import_mode'] = ail_async_import_mode();
+                $metrics['estimated_total'] = intval($state['estimated_total'] ?? 0);
+                ail_runtime_checkpoint($conn, intval($batch['id']), 'source_metrics_json', $metrics, 'PROCESSING', 'PREVIEW');
+                ail_runtime_commit($conn);
+                ail_async_remove_work_dir(intval($batch['id']));
+                $batch['status'] = 'PREVIEW';
+                return [
+                    'ok' => true, 'batch_id' => intval($batch['id']), 'status' => 'PREVIEW',
+                    'phase' => 'PREVIEW_READY', 'processed' => intval($metrics['records'] ?? 0),
+                    'estimated_total' => intval($metrics['records'] ?? 0), 'percent' => 100.0,
+                    'sheet' => '', 'sheet_index' => count($sources), 'sheet_count' => count($sources),
+                    'message' => 'Workbook preview completed. Review reconciliation before commit.', 'done' => true,
+                ];
             }
-
-            ail_async_remove_work_dir(intval($batch['id']));
-            $batch['status'] = 'PREVIEW';
-
-            return [
-                'ok' => true,
-                'batch_id' => intval($batch['id']),
-                'status' => 'PREVIEW',
-                'phase' => 'PREVIEW_READY',
-                'processed' => intval($metrics['records'] ?? 0),
-                'estimated_total' => intval($metrics['records'] ?? 0),
-                'percent' => 100.0,
-                'sheet' => '',
-                'sheet_index' => count($sources),
-                'sheet_count' => count($sources),
-                'message' => 'Workbook preview completed. Review reconciliation before commit.',
-                'done' => true,
-            ];
+            ail_runtime_checkpoint($conn, intval($batch['id']), 'source_metrics_json', $state, 'PROCESSING');
+            ail_runtime_commit($conn);
+        } catch (Throwable $e) {
+            mysqli_rollback($conn);
+            throw $e;
         }
-
-        $stateJson = arm_q(
-            $conn,
-            json_encode($state, JSON_UNESCAPED_SLASHES)
-        );
-
-        if (!mysqli_query(
-            $conn,
-            "UPDATE audit_adjustment_import_batches
-             SET source_metrics_json={$stateJson}
-             WHERE id=" . intval($batch['id'])
-        )) {
-            throw new Exception('Unable to save Inventory preview progress.');
-        }
-
+        if ($chunk['eof']) { @unlink($xmlPath); }
         $batch['status'] = 'PROCESSING';
-        return ail_async_progress_payload(
-            $batch,
-            $state,
-            'Reading and validating the Inventory workbook in resumable chunks.'
-        );
+        return ail_async_progress_payload($batch, $state, 'Reading and validating the Inventory workbook in bounded chunks.');
     }
 }
+
 
 if (!function_exists('ail_begin_async_commit')) {
     function ail_begin_async_commit($conn, $batchId, $userId, $userEmail)
     {
-        $batch = ail_get_batch($conn, $batchId);
+        $startLock = ail_runtime_start_lock($conn);
+        try {
+            if (!ail_async_acquire_lock($conn, $batchId)) {
+                throw new Exception('This Inventory batch is processing in another request. Retry after it finishes.');
+            }
+            try {
+                $batch = ail_get_batch($conn, $batchId);
 
-        if (!$batch || !ail_is_inventory_batch_row($batch)) {
-            throw new Exception('Inventory import batch not found.');
+                if (!$batch || !ail_is_inventory_batch_row($batch)) {
+                    throw new Exception('Inventory import batch not found.');
+                }
+
+                if (($batch['status'] ?? '') !== 'PREVIEW') {
+                    throw new Exception('This Inventory import batch is not ready for commit.');
+                }
+
+                $sourceMetrics = json_decode(
+                    (string) $batch['source_metrics_json'],
+                    true
+                ) ?: arm_metrics_init();
+
+                if (intval($sourceMetrics['errors'] ?? 0) > 0) {
+                    throw new Exception('Inventory workbook contains validation errors.');
+                }
+
+                if (intval($sourceMetrics['inventory_controls_version'] ?? 0) !== 1
+                    || !is_array($sourceMetrics['inventory_controls'] ?? null)) {
+                    throw new Exception('Rebuild this Inventory preview with V2.458 before starting commit. Existing records were not changed.');
+                }
+
+                $activeBatches = ail_runtime_rows($conn,
+                    "SELECT id FROM audit_adjustment_import_batches WHERE status='COMMITTING' AND id<>" . intval($batch['id']) . ' LIMIT 1');
+                if ($activeBatches) {
+                    throw new Exception('Another Inventory batch is committing. Finish that batch before starting this one.');
+                }
+
+                $existingRows = ail_runtime_rows(
+                    $conn,
+                    'SELECT COUNT(*) c FROM audit_adjustment_records'
+                );
+
+                if (intval($existingRows[0]['c'] ?? 0) > 0) {
+                    throw new Exception(
+                        'Clean-slate import requires the existing Adjustment Records to be deleted first.'
+                    );
+                }
+
+                $relativePath = ltrim((string) $batch['stored_file_path'], '/');
+                $localPath = realpath(__DIR__ . '/../' . $relativePath);
+
+                if (!$localPath || !is_file($localPath)) {
+                    throw new Exception('Stored Inventory workbook is no longer available. Upload it again.');
+                }
+
+                [$sources, $estimatedTotal] = ail_async_source_meta($localPath);
+
+                $state = [
+                    'import_mode' => ail_async_import_mode(),
+                    'phase' => 'COMMIT',
+                    'sheet_index' => 0,
+                    'offset' => 0,
+                    'headers' => null,
+                    'header_scan_count' => 0,
+                    'inserted' => 0,
+                    'processed_records' => 0,
+                    'estimated_total' => intval($estimatedTotal),
+                    'sources' => $sources,
+                    'started_by' => intval($userId),
+                    'started_by_email' => (string) $userEmail,
+                ];
+
+                ail_runtime_checkpoint($conn, intval($batch['id']), 'committed_metrics_json', $state, 'PREVIEW', 'COMMITTING');
+
+                return true;
+            } finally {
+                ail_async_release_lock($conn, $batchId);
+            }
+        } finally {
+            @mysqli_query($conn, 'DO RELEASE_LOCK(' . arm_q($conn, $startLock) . ')');
         }
-
-        if (($batch['status'] ?? '') !== 'PREVIEW') {
-            throw new Exception('This Inventory import batch is not ready for commit.');
-        }
-
-        $sourceMetrics = json_decode(
-            (string) $batch['source_metrics_json'],
-            true
-        ) ?: arm_metrics_init();
-
-        if (intval($sourceMetrics['errors'] ?? 0) > 0) {
-            throw new Exception('Inventory workbook contains validation errors.');
-        }
-
-        $existingRows = arm_rows(
-            $conn,
-            'SELECT COUNT(*) c FROM audit_adjustment_records'
-        );
-
-        if (intval($existingRows[0]['c'] ?? 0) > 0) {
-            throw new Exception(
-                'Clean-slate import requires the existing Adjustment Records to be deleted first.'
-            );
-        }
-
-        $relativePath = ltrim((string) $batch['stored_file_path'], '/');
-        $localPath = realpath(__DIR__ . '/../' . $relativePath);
-
-        if (!$localPath || !is_file($localPath)) {
-            throw new Exception('Stored Inventory workbook is no longer available. Upload it again.');
-        }
-
-        [$sources, $estimatedTotal] = ail_async_source_meta($localPath);
-
-        $state = [
-            'import_mode' => ail_async_import_mode(),
-            'phase' => 'COMMIT',
-            'sheet_index' => 0,
-            'offset' => 0,
-            'headers' => null,
-            'header_scan_count' => 0,
-            'inserted' => 0,
-            'processed_records' => 0,
-            'estimated_total' => intval($estimatedTotal),
-            'sources' => $sources,
-            'started_by' => intval($userId),
-            'started_by_email' => (string) $userEmail,
-        ];
-
-        $stateSql = arm_q(
-            $conn,
-            json_encode($state, JSON_UNESCAPED_SLASHES)
-        );
-
-        if (!mysqli_query(
-            $conn,
-            "UPDATE audit_adjustment_import_batches
-             SET status='COMMITTING',
-                 committed_metrics_json={$stateSql}
-             WHERE id=" . intval($batch['id']) . "
-               AND status='PREVIEW'"
-        )) {
-            throw new Exception('Unable to start the resumable Inventory commit.');
-        }
-
-        return true;
     }
 }
 
@@ -2481,34 +2465,22 @@ if (!function_exists('ail_fail_async_commit')) {
         $batchId = intval($batchId);
         $message = trim((string) $message);
 
-        // The Inventory import is clean-slate and all imported rows carry the batch id,
-        // so partial chunks can be safely removed if final reconciliation fails.
-        mysqli_query(
-            $conn,
-            "DELETE FROM audit_adjustment_records WHERE source_batch_id={$batchId}"
-        );
-
-        $payload = [
-            'import_mode' => ail_async_import_mode(),
-            'phase' => 'FAILED',
-            'message' => $message,
-        ];
-
-        $payloadSql = arm_q(
-            $conn,
-            json_encode($payload, JSON_UNESCAPED_SLASHES)
-        );
-
-        mysqli_query(
-            $conn,
-            "UPDATE audit_adjustment_import_batches
-             SET status='FAILED', committed_metrics_json={$payloadSql}
-             WHERE id={$batchId}"
-        );
-
+        $payload = ['import_mode' => ail_async_import_mode(), 'phase' => 'FAILED', 'message' => $message];
+        ail_runtime_begin($conn);
+        try {
+            // Retain the existing policy: remove ONLY this batch on a genuine mismatch.
+            ail_runtime_query($conn, "DELETE FROM audit_adjustment_records WHERE source_batch_id={$batchId}",
+                'Unable to roll back the Inventory batch. Contact the administrator before retrying.');
+            ail_runtime_checkpoint($conn, $batchId, 'committed_metrics_json', $payload, 'COMMITTING', 'FAILED');
+            ail_runtime_commit($conn);
+        } catch (Throwable $e) {
+            mysqli_rollback($conn);
+            throw $e;
+        }
         ail_async_remove_work_dir($batchId);
     }
 }
+
 
 if (!function_exists('ail_process_async_commit_step')) {
     function ail_process_async_commit_step($conn, $batchId, $userId, $userEmail)
@@ -2577,31 +2549,30 @@ if (!function_exists('ail_process_async_commit_step')) {
                 );
             }
 
+            $actualMetrics = ail_controls_reconcile($conn, $batch, $actualMetrics);
+            $state['inventory_controls_verified'] = 1;
             $state['phase'] = 'FINALIZE_MASTERS';
             $state['actual_metrics'] = $actualMetrics;
 
-            $stateSql = arm_q(
-                $conn,
-                json_encode($state, JSON_UNESCAPED_SLASHES)
-            );
-
-            mysqli_query(
-                $conn,
-                "UPDATE audit_adjustment_import_batches
-                 SET committed_metrics_json={$stateSql}
-                 WHERE id=" . intval($batch['id'])
-            );
+            ail_runtime_checkpoint($conn, intval($batch['id']), 'committed_metrics_json', $state, 'COMMITTING');
 
             $batch['status'] = 'COMMITTING';
             return ail_async_progress_payload(
                 $batch,
                 $state,
-                'Database totals matched the workbook. Finalizing master values.'
+                ($actualMetrics['inventory_control_scope'] ?? '') === 'LEGACY_TYPE_COUNTS_ONLY'
+                    ? 'Legacy year/month totals and Type counts matched. Finalizing master values.'
+                    : 'Year/month/Type counts, blank quantities and signed quantities matched. Finalizing master values.'
             );
         }
 
         if (($state['phase'] ?? '') === 'FINALIZE_MASTERS') {
-            arm_refresh_import_masters($conn, intval($batch['id']));
+            // Also check a legacy batch paused in this phase before the patch.
+            if (intval($state['inventory_controls_verified'] ?? 0) !== 1) {
+                $state['actual_metrics'] = ail_controls_reconcile($conn, $batch,
+                    is_array($state['actual_metrics'] ?? null) ? $state['actual_metrics'] : ail_metrics_from_batch_records($conn, intval($batch['id'])));
+            }
+            ail_runtime_refresh_masters($conn, intval($batch['id']));
 
             $actualMetrics = is_array($state['actual_metrics'] ?? null)
                 ? $state['actual_metrics']
@@ -2610,7 +2581,7 @@ if (!function_exists('ail_process_async_commit_step')) {
 
             $metricsSql = arm_q(
                 $conn,
-                json_encode($actualMetrics, JSON_UNESCAPED_SLASHES)
+                ail_runtime_json($actualMetrics)
             );
             $emailSql = arm_q($conn, $userEmail);
 
@@ -2622,11 +2593,14 @@ if (!function_exists('ail_process_async_commit_step')) {
                      committed_by=" . intval($userId) . ",
                      committed_by_email={$emailSql},
                      committed_at=NOW()
-                 WHERE id=" . intval($batch['id'])
+                 WHERE id=" . intval($batch['id']) . " AND status='COMMITTING'"
             )) {
                 throw new Exception('Unable to finalize the Inventory import batch.');
             }
 
+            if (mysqli_affected_rows($conn) !== 1) {
+                throw new Exception('Inventory batch status changed before finalization. Reload the import page.');
+            }
             ail_async_remove_work_dir(intval($batch['id']));
 
             return [
@@ -2650,17 +2624,7 @@ if (!function_exists('ail_process_async_commit_step')) {
 
         if ($sheetIndex >= count($sources)) {
             $state['phase'] = 'FINALIZE_METRICS';
-            $stateSql = arm_q(
-                $conn,
-                json_encode($state, JSON_UNESCAPED_SLASHES)
-            );
-
-            mysqli_query(
-                $conn,
-                "UPDATE audit_adjustment_import_batches
-                 SET committed_metrics_json={$stateSql}
-                 WHERE id=" . intval($batch['id'])
-            );
+            ail_runtime_checkpoint($conn, intval($batch['id']), 'committed_metrics_json', $state, 'COMMITTING');
 
             $batch['status'] = 'COMMITTING';
             return ail_async_progress_payload(
@@ -2684,10 +2648,11 @@ if (!function_exists('ail_process_async_commit_step')) {
             $state['headers'] ?? null,
             intval($state['header_scan_count'] ?? 0),
             $shared,
-            2500
+            ail_runtime_chunk_rows('COMMIT')
         );
 
-        mysqli_begin_transaction($conn);
+        unset($shared);
+        ail_runtime_begin($conn);
 
         try {
             $tuples = [];
@@ -2739,33 +2704,22 @@ if (!function_exists('ail_process_async_commit_step')) {
                 $state['offset'] = 0;
                 $state['headers'] = null;
                 $state['header_scan_count'] = 0;
-                @unlink($xmlPath);
             }
 
             if (intval($state['sheet_index']) >= count($sources)) {
                 $state['phase'] = 'FINALIZE_METRICS';
             }
 
-            $stateSql = arm_q(
-                $conn,
-                json_encode($state, JSON_UNESCAPED_SLASHES)
-            );
+            ail_runtime_checkpoint($conn, intval($batch['id']), 'committed_metrics_json', $state, 'COMMITTING');
 
-            if (!mysqli_query(
-                $conn,
-                "UPDATE audit_adjustment_import_batches
-                 SET committed_metrics_json={$stateSql}
-                 WHERE id=" . intval($batch['id']) . "
-                   AND status='COMMITTING'"
-            )) {
-                throw new Exception('Unable to save Inventory commit progress.');
-            }
 
-            mysqli_commit($conn);
+            ail_runtime_commit($conn);
         } catch (Throwable $e) {
             mysqli_rollback($conn);
             throw $e;
         }
+
+        if ($chunk['eof']) { @unlink($xmlPath); }
 
         $batch['status'] = 'COMMITTING';
         return ail_async_progress_payload(
@@ -2779,71 +2733,73 @@ if (!function_exists('ail_process_async_commit_step')) {
 if (!function_exists('ail_restart_async_preview')) {
     function ail_restart_async_preview($conn, $batchId)
     {
-        $batch = ail_get_batch($conn, $batchId);
-
-        if (!$batch || !ail_is_inventory_batch_row($batch)) {
-            throw new Exception('Inventory import batch not found.');
+        if (!ail_async_acquire_lock($conn, $batchId)) {
+            throw new Exception('This Inventory batch is processing in another request. Retry after it finishes.');
         }
+        try {
+            $batch = ail_get_batch($conn, $batchId);
 
-        if (!in_array(($batch['status'] ?? ''), ['PREVIEW', 'FAILED', 'PROCESSING'], true)) {
-            throw new Exception('This Inventory batch cannot be rebuilt in its current status.');
+            if (!$batch || !ail_is_inventory_batch_row($batch)) {
+                throw new Exception('Inventory import batch not found.');
+            }
+
+            if (!in_array(($batch['status'] ?? ''), ['PREVIEW', 'FAILED', 'PROCESSING'], true)) {
+                throw new Exception('This Inventory batch cannot be rebuilt in its current status.');
+            }
+
+            $relativePath = ltrim((string) $batch['stored_file_path'], '/');
+            $localPath = realpath(__DIR__ . '/../' . $relativePath);
+
+            if (!$localPath || !is_file($localPath)) {
+                throw new Exception('Stored Inventory workbook is no longer available.');
+            }
+
+            [$sources, $estimatedTotal] = ail_async_source_meta($localPath);
+            $metrics = arm_metrics_init();
+            $metrics['types'] = [];
+            $metrics['sheets'] = [];
+
+            $state = [
+                'import_mode' => ail_async_import_mode(),
+                'phase' => 'PREVIEW',
+                'sheet_index' => 0,
+                'offset' => 0,
+                'headers' => null,
+                'header_scan_count' => 0,
+                'sample_count' => 0,
+                'processed_records' => 0,
+                'processed_rows' => 0,
+                'placeholder_count' => 0,
+                'estimated_total' => intval($estimatedTotal),
+                'sources' => $sources,
+                'metrics' => $metrics,
+                'sheet_stats' => ail_async_initial_sheet_stats(),
+            ];
+
+            ail_runtime_begin($conn);
+            try {
+                ail_runtime_query($conn, 'DELETE FROM audit_adjustment_import_rows WHERE batch_id=' . intval($batch['id']),
+                    'Unable to rebuild Inventory preview samples.');
+                $stateJson = arm_q($conn, ail_runtime_json($state));
+                ail_runtime_query($conn,
+                    "UPDATE audit_adjustment_import_batches SET status='PROCESSING', source_metrics_json={$stateJson},
+                     preview_metrics_json=NULL, committed_metrics_json=NULL WHERE id=" . intval($batch['id'])
+                     . " AND status IN ('PREVIEW','FAILED','PROCESSING')",
+                    'Unable to restart the Inventory preview.');
+                if (mysqli_affected_rows($conn) !== 1) { throw new Exception('Inventory preview state did not change. Reload the import page.'); }
+                ail_runtime_commit($conn);
+            } catch (Throwable $e) {
+                mysqli_rollback($conn);
+                throw $e;
+            }
+            ail_async_remove_work_dir(intval($batch['id']));
+            return true;
+        } finally {
+            ail_async_release_lock($conn, $batchId);
         }
-
-        $relativePath = ltrim((string) $batch['stored_file_path'], '/');
-        $localPath = realpath(__DIR__ . '/../' . $relativePath);
-
-        if (!$localPath || !is_file($localPath)) {
-            throw new Exception('Stored Inventory workbook is no longer available.');
-        }
-
-        [$sources, $estimatedTotal] = ail_async_source_meta($localPath);
-        $metrics = arm_metrics_init();
-        $metrics['types'] = [];
-        $metrics['sheets'] = [];
-
-        $state = [
-            'import_mode' => ail_async_import_mode(),
-            'phase' => 'PREVIEW',
-            'sheet_index' => 0,
-            'offset' => 0,
-            'headers' => null,
-            'header_scan_count' => 0,
-            'sample_count' => 0,
-            'processed_records' => 0,
-            'processed_rows' => 0,
-            'placeholder_count' => 0,
-            'estimated_total' => intval($estimatedTotal),
-            'sources' => $sources,
-            'metrics' => $metrics,
-            'sheet_stats' => ail_async_initial_sheet_stats(),
-        ];
-
-        mysqli_query(
-            $conn,
-            'DELETE FROM audit_adjustment_import_rows WHERE batch_id=' . intval($batch['id'])
-        );
-        ail_async_remove_work_dir(intval($batch['id']));
-
-        $stateSql = arm_q(
-            $conn,
-            json_encode($state, JSON_UNESCAPED_SLASHES)
-        );
-
-        if (!mysqli_query(
-            $conn,
-            "UPDATE audit_adjustment_import_batches
-             SET status='PROCESSING',
-                 source_metrics_json={$stateSql},
-                 preview_metrics_json=NULL,
-                 committed_metrics_json=NULL
-             WHERE id=" . intval($batch['id'])
-        )) {
-            throw new Exception('Unable to restart the Inventory preview.');
-        }
-
-        return true;
     }
 }
+
 
 if (!function_exists('ail_async_acquire_lock')) {
     function ail_async_acquire_lock($conn, $batchId)
@@ -2853,21 +2809,14 @@ if (!function_exists('ail_async_acquire_lock')) {
         $result = @mysqli_query($conn, $sql);
 
         if (!$result) {
-            // Do not make the import unusable on a host that restricts advisory
-            // locks. The browser still sends steps sequentially and record_no is
-            // unique, so this remains safe with the normal single-tab workflow.
-            error_log(
-                'ORDESK Inventory import advisory lock unavailable: '
-                . mysqli_error($conn)
-            );
-            return true;
+            throw new Exception('Inventory processing requires a database batch lock. Contact the administrator; no step was started.');
         }
 
         $row = mysqli_fetch_assoc($result) ?: [];
         mysqli_free_result($result);
 
         if (!array_key_exists('acquired', $row) || $row['acquired'] === null) {
-            return true;
+            throw new Exception('Unable to confirm the Inventory batch lock. No step was started.');
         }
 
         return intval($row['acquired']) === 1;

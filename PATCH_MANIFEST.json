@@ -1,0 +1,39 @@
+{
+  "patch": "ORDESK Audit Performance V2.454",
+  "base": "User-supplied ORDESK SYSTEM.zip (V2.453 Adjustment Report)",
+  "server_test": "Pending; no live database migration or deployment performed",
+  "files": [
+    {
+      "path": "adjustment_report.php",
+      "action": "replace",
+      "bytes": 183284,
+      "sha256": "ff2efffaf8af96dde55e1bf824155ebf23ab32d1eed348ad8ede7846d5175177",
+      "base_sha256": "7b8fc7196e1c400811210514bb5552fc36c53890e20f65a3cf97fea50d3e823b"
+    },
+    {
+      "path": "helpers/adjustment_report.php",
+      "action": "replace",
+      "bytes": 80479,
+      "sha256": "9c3c9ffd0c2e6b6a195af5d8d220afde4657557d66cebcd58e35893c08de8cf7",
+      "base_sha256": "2aae98cadbd4840f44eda7bbacdab6679e76a74d7133a5e38e5b85957829f0d4"
+    },
+    {
+      "path": "helpers/adjustment_performance.php",
+      "action": "add",
+      "bytes": 13565,
+      "sha256": "661dbce14ff82a1712002254a11b82a3885ccff1d70f42cbbb6f39a36d5dbe09"
+    },
+    {
+      "path": "adjustment_performance_setup.php",
+      "action": "add",
+      "bytes": 9186,
+      "sha256": "d7334a4320325399b470b0d8437960134be9ea4aa9702e3a10281e7fe5a2af60"
+    },
+    {
+      "path": "README_PATCH_V2_454.md",
+      "action": "add",
+      "bytes": 7351,
+      "sha256": "f4a0ba980f46a161e7465c6fc39c57646e257d989640cb7d8dfd9b77f3efd905"
+    }
+  ]
+}

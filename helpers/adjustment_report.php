@@ -1,4 +1,6 @@
 <?php
+require_once __DIR__ . '/adjustment_performance.php';
+require_once __DIR__ . '/adjustment_years.php';
 /* PATCH V2 378: Audit Adjustment Report / Monitoring canonical data + Excel reconciliation engine. */
 
 if (!function_exists('arm_h')) {
@@ -534,12 +536,11 @@ if (!function_exists('arm_metrics_from_batch_db')) {
 if (!function_exists('arm_available_years')) {
     function arm_available_years($conn) {
         $set = [];
-        foreach (arm_rows($conn, "SELECT DISTINCT report_year FROM audit_adjustment_records WHERE report_year>=2000 AND report_year<=2100") as $r) {
-            $y=intval($r['report_year']??0); if($y>=2000&&$y<=2100)$set[$y]=true;
-        }
+        // V2.463: seek one visible record per year instead of DISTINCT across all rows.
+        foreach (arm_years_record_years($conn) as $y) $set[$y]=true;
         // Also read committed reconciliation snapshots. This keeps the year selector honest
         // even after a deployment while an old batch is being rechecked/repaired.
-        foreach (arm_rows($conn, "SELECT committed_metrics_json,source_metrics_json FROM audit_adjustment_import_batches WHERE status='COMMITTED' ORDER BY id DESC LIMIT 30") as $b) {
+        foreach (arm_perf_rows($conn, "SELECT committed_metrics_json,source_metrics_json FROM audit_adjustment_import_batches WHERE status='COMMITTED' ORDER BY id DESC LIMIT 30") as $b) {
             $j=(string)($b['committed_metrics_json']??''); if($j==='')$j=(string)($b['source_metrics_json']??'');
             $m=json_decode($j,true); if(!is_array($m))continue;
             foreach(array_keys((array)($m['years']??[])) as $yk){$y=intval($yk);if($y>=2000&&$y<=2100)$set[$y]=true;}
@@ -650,7 +651,7 @@ if (!function_exists('arm_import_expected_years')) {
 if (!function_exists('arm_missing_reporting_years')) {
     function arm_missing_reporting_years($conn,$expected=null) {
         if($expected===null)$expected=arm_import_expected_years();$have=[];
-        foreach(arm_rows($conn,"SELECT DISTINCT report_year FROM audit_adjustment_records WHERE record_status='POSTED' AND report_year BETWEEN 2000 AND 2100") as $r){$have[intval($r['report_year'])]=true;}
+        foreach(arm_rows($conn,"SELECT DISTINCT r.report_year FROM audit_adjustment_records r WHERE r.record_status='POSTED' AND r.report_year BETWEEN 2000 AND 2100 AND " . arm_perf_visibility_sql()) as $r){$have[intval($r['report_year'])]=true;}
         $missing=[];foreach((array)$expected as $y){$y=intval($y);if($y>=2000&&!isset($have[$y]))$missing[]=$y;}sort($missing);return$missing;
     }
 }
