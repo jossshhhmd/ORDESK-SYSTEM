@@ -68,24 +68,57 @@ function arm_mix_sets($f)
     $sets['quality_key']=in_array($f['quality']??'',['VALID','WARNING','UNMAPPED','ERROR'],true)?[$f['quality']=>true]:[];
     return $sets;
 }
-function arm_mix_add(&$target,$key,$row,$units,$monthly=false,$type=false)
+function arm_mix_add(&$target, $key, $row, $units, $monthly = false, $type = false)
 {
-    if(!isset($target[$key]))$target[$key]=$monthly?['report_month'=>intval($key),'records'=>0]:['label'=>$key,'records'=>0];
-    $r=&$target[$key];$r['records']+=intval($row['records']);
-    $counts=$monthly?['numeric_amount_rows','numeric_qty_rows','warnings','errors']:($type?['blank_qty_rows']:[]);
-    foreach($counts as $field)$r[$field]=intval($r[$field]??0)+intval($row[$field]);
-    $fields=$type?['qty_net']:['amount_positive','amount_negative','qty_positive','qty_negative'];if($monthly)$fields[]='sku_total';
-    foreach($fields as $field)$r[$field]=ail_controls_add_units($r[$field]??'0',$units[$field]);unset($r);
+    if (!isset($target[$key])) {
+        $target[$key] = $monthly
+            ? ['report_month' => intval($key), 'records' => 0]
+            : ['label' => $key, 'records' => 0];
+    }
+
+    $r =& $target[$key];
+    $r['records'] += intval($row['records']);
+
+    $counts = $monthly
+        ? ['numeric_amount_rows', 'numeric_qty_rows', 'warnings', 'errors']
+        : ($type ? ['blank_qty_rows'] : []);
+
+    foreach ($counts as $field) {
+        $r[$field] = intval($r[$field] ?? 0) + intval($row[$field]);
+    }
+
+    $fields = $type
+        ? ['qty_net', 'sku_total']
+        : ['amount_positive', 'amount_negative', 'qty_positive', 'qty_negative', 'sku_total'];
+
+    foreach ($fields as $field) {
+        $r[$field] = ail_controls_add_units($r[$field] ?? '0', $units[$field]);
+    }
+
+    unset($r);
 }
 function arm_mix_finish($rows,$monthly=false,$type=false,$quantity=false)
 {
     foreach($rows as &$r){
-        if($type){$r['qty_total']=ail_controls_decimal($r['qty_net']);unset($r['qty_net']);continue;}
+        if($type){
+            $r['qty_total']=ail_controls_decimal($r['qty_net']);
+            $r['sku_total']=ail_controls_decimal($r['sku_total']??'0');
+            unset($r['qty_net']);
+            continue;
+        }
         foreach(['amount','qty'] as $prefix){$net=ail_controls_add_units($r[$prefix.'_positive'],$r[$prefix.'_negative']);
             $r[$prefix.'_net']=ail_controls_decimal($net);$r[$prefix.'_positive']=ail_controls_decimal($r[$prefix.'_positive']);$r[$prefix.'_negative']=ail_controls_decimal($r[$prefix.'_negative']);
         }
         if($monthly){$r['sku_total']=ail_controls_decimal($r['sku_total']);$r['qty_total']=$r['qty_net'];}
-        else{$r['amount_total']=$r['amount_net'];$r['qty_total']=$r['qty_net'];$prefix=$quantity?'qty':'amount';$r['total']=$r[$prefix.'_net'];$r['positive']=$r[$prefix.'_positive'];$r['negative']=$r[$prefix.'_negative'];}
+        else{
+            $r['sku_total']=ail_controls_decimal($r['sku_total']??'0');
+            $r['amount_total']=$r['amount_net'];
+            $r['qty_total']=$r['qty_net'];
+            $prefix=$quantity?'qty':'amount';
+            $r['total']=$r[$prefix.'_net'];
+            $r['positive']=$r[$prefix.'_positive'];
+            $r['negative']=$r[$prefix.'_negative'];
+        }
     }unset($r);
     if(!$monthly&&!$type)usort($rows,function($a,$b){return abs((float)$b['total'])<=>abs((float)$a['total'])?:intval($b['records'])<=>intval($a['records'])?:strcmp($a['label'],$b['label']);});
     return array_values($rows);

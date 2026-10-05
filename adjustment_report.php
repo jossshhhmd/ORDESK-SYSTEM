@@ -1,4 +1,6 @@
 <?php
+/* PATCH V2 478: Adjustment Summary shows main monthly movement above each bar, with Total Quantity and Total SKU below. */
+/* PATCH V2 477: Overview cleanup — remove record clutter and move % beside movement values. */
 /* PATCH V2 475: Remove duplicate Overview display control and add Total SKU to Adjustment Summary buckets. */
 /* PATCH V2 471: Company/Category dashboards and prepared Year/Quarter checkboxes. */
 /* PATCH V2 470: Overview Reason/Adjustment Type charts from current Analysis summaries. */
@@ -1208,6 +1210,8 @@ if ($view === 'dashboard') {
                 'report_month' => intval($monthlyMovementRow['report_month'] ?? 0),
                 'records' => intval($monthlyMovementRow['records'] ?? 0),
                 'sku_total' => (float) ($monthlyMovementRow['sku_total'] ?? 0),
+                'quantity_total' => abs((float) ($monthlyMovementRow['qty_positive'] ?? 0))
+                    + abs((float) ($monthlyMovementRow['qty_negative'] ?? 0)),
                 'positive' => $dashboardUsesQuantityMovement
                     ? (float) ($monthlyMovementRow['qty_positive'] ?? 0)
                     : (float) ($monthlyMovementRow['amount_positive'] ?? 0),
@@ -1265,6 +1269,7 @@ if ($view === 'dashboard') {
                 $bucket = [
                     'records' => 0,
                     'sku_total' => 0.0,
+                    'quantity_total' => 0.0,
                     'positive' => 0.0,
                     'negative' => 0.0,
                     'net' => 0.0,
@@ -1274,6 +1279,7 @@ if ($view === 'dashboard') {
                     $trendRow = $trendMap[$monthNumber] ?? [];
                     $bucket['records'] += intval($trendRow['records'] ?? 0);
                     $bucket['sku_total'] += (float) ($trendRow['sku_total'] ?? 0);
+                    $bucket['quantity_total'] += (float) ($trendRow['quantity_total'] ?? 0);
                     $bucket['positive'] += (float) ($trendRow['positive'] ?? 0);
                     $bucket['negative'] += (float) ($trendRow['negative'] ?? 0);
                     $bucket['net'] += (float) ($trendRow['net'] ?? 0);
@@ -1284,6 +1290,7 @@ if ($view === 'dashboard') {
                     'full_label' => 'Q' . $quarter,
                     'records' => $bucket['records'],
                     'sku_total' => $bucket['sku_total'],
+                    'quantity_total' => $bucket['quantity_total'],
                     'positive' => $bucket['positive'],
                     'negative' => $bucket['negative'],
                     'net' => $bucket['net'],
@@ -1297,6 +1304,7 @@ if ($view === 'dashboard') {
                     'full_label' => arm_month_name($monthNumber),
                     'records' => intval($trendRow['records'] ?? 0),
                     'sku_total' => (float) ($trendRow['sku_total'] ?? 0),
+                    'quantity_total' => (float) ($trendRow['quantity_total'] ?? 0),
                     'positive' => (float) ($trendRow['positive'] ?? 0),
                     'negative' => (float) ($trendRow['negative'] ?? 0),
                     'net' => (float) ($trendRow['net'] ?? 0),
@@ -1601,6 +1609,43 @@ if ($armOpenProfile && !headers_sent()) {
 .adjustment-kpi strong>.adjustment-record-value,.summary-box b>.adjustment-record-value{display:inline;font:inherit;color:inherit;text-transform:none}
 .adjustment-kpi strong{white-space:normal;line-height:1.15}
 @media(max-width:700px){.adjustment-record-display .adjustment-display-switch{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.adjustment-display-bar .adjustment-record-display{width:100%}}
+
+/* V2.477: Overview keeps counts simple and places % beside movement values only. */
+.approved-adjustment-trend{min-height:370px}
+.approved-bars{height:270px;padding-bottom:10px}
+.approved-bars .bar-label{min-height:48px;line-height:1.15}
+.approved-bars .bar-value{font-size:8px;letter-spacing:-.08px}
+.approved-bars .bar-value .adjustment-record-value{display:inline-block;max-width:100%;white-space:nowrap;font:inherit;color:inherit}
+.trend-bucket-metrics{display:grid;gap:2px;margin-top:4px;min-width:0}
+.trend-bucket-metric{display:flex!important;align-items:baseline;justify-content:center;gap:3px;margin-top:0!important;min-width:0;color:#7c899b;font-size:8px!important;font-weight:750;line-height:1.15;white-space:nowrap}
+.trend-bucket-metric-label{display:inline!important;color:#60728e;font-size:7px!important;font-weight:900;text-transform:uppercase;letter-spacing:.02em}
+.overview-analysis .hbar-name small{white-space:normal;line-height:1.2}
+.overview-analysis .hbar-row{grid-template-columns:minmax(90px,1fr) minmax(0,1fr) minmax(118px,138px)}
+.overview-analysis .hbar-value .adjustment-record-value{display:inline-block;max-width:100%;white-space:nowrap;font:inherit;color:inherit}
+.overview-lower .rank-row{grid-template-columns:42px minmax(100px,1fr) 76px 132px minmax(82px,1fr)}
+.overview-lower .breakdown-row{grid-template-columns:minmax(130px,1.35fr) 76px 132px minmax(105px,1fr)}
+.overview-lower .rank-row strong .adjustment-record-value,.overview-lower .breakdown-row strong .adjustment-record-value{display:inline-block;white-space:nowrap;font:inherit;color:inherit}
+.share-cell-bar-only{grid-template-columns:minmax(60px,1fr)}
+@media(max-width:1180px){
+    .approved-bars{height:285px}
+    .overview-lower .rank-row{grid-template-columns:40px minmax(90px,1fr) 70px 122px minmax(76px,1fr);gap:7px}
+    .overview-lower .breakdown-row{grid-template-columns:minmax(115px,1.25fr) 70px 122px minmax(95px,1fr);gap:7px}
+}
+@media(max-width:1000px){
+    .overview-lower .rank-row{grid-template-columns:42px minmax(100px,1fr) 76px 132px minmax(90px,1fr)}
+    .overview-lower .breakdown-row{grid-template-columns:minmax(130px,1.4fr) 76px 132px minmax(105px,1fr)}
+}
+@media(max-width:700px){
+    .approved-adjustment-trend{min-height:390px}
+    .approved-bars{height:295px;gap:5px}
+    .approved-bars .bar-value{font-size:7.5px}
+    .trend-bucket-metric{font-size:7.5px}
+    .overview-lower .rank-row,.overview-lower .breakdown-row{grid-template-columns:1fr;gap:4px;padding:9px}
+    .overview-lower .rank-head,.overview-lower .breakdown-head{display:none}
+    .overview-analysis .hbar-row{grid-template-columns:1fr;gap:6px;padding:6px 0}
+    .overview-analysis .hbar-value{text-align:left}
+    .overview-lower .share-cell{grid-template-columns:minmax(80px,1fr)}
+}
 </style></head><body>
 <?php include __DIR__ . '/sidebar.php'; arm_open_mark('sidebar'); ?>
 <div class="main">

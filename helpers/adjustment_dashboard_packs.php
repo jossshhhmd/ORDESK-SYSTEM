@@ -50,11 +50,11 @@ function arm_pack_validate($pack, $year, $workspace)
     $monthlyFields=['report_month','records','numeric_amount_rows','numeric_qty_rows','amount_positive','amount_negative','amount_net',
         'qty_positive','qty_negative','qty_net','sku_total','qty_total','warnings','errors'];
     $records=arm_pack_record_count($pack['monthly'],$monthlyFields);
-    if (arm_pack_record_count($pack['types'],['label','records','qty_total','blank_qty_rows'])!==$records) throw new ArmDashboardPackException('Prepared monthly/Type counts differ.');
+    if (arm_pack_record_count($pack['types'],['label','records','sku_total','qty_total','blank_qty_rows'])!==$records) throw new ArmDashboardPackException('Prepared monthly/Type counts differ.');
     $columns=arm_dashboard_breakdown_sql($workspace,'1=0','r.item_qty');
     if (!is_array($pack['breakdowns']) || array_keys($pack['breakdowns'])!==array_keys($columns)) throw new ArmDashboardPackException('Prepared breakdowns are incomplete.');
     foreach ($columns as $name=>$sql) {
-        $required=['label','records','total'];
+        $required=['label','records','sku_total','total'];
         if ($name==='companyTotals') $required=array_merge($required,['positive','negative']);
         if (arm_pack_record_count($pack['breakdowns'][$name],$required)!==$records) throw new ArmDashboardPackException('Prepared breakdown counts differ.');
     }

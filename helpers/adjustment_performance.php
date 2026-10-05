@@ -194,7 +194,8 @@ function arm_perf_monthly_sql($where)
 function arm_perf_type_sql($where)
 {
     return "SELECT COALESCE(NULLIF(TRIM(source_record_type),''),'SYSTEM / LEGACY ENTRY') AS label,
-        COUNT(*) AS records, COALESCE(SUM(item_qty),0) AS qty_total,
+        COUNT(*) AS records, COALESCE(SUM(sku_count),0) AS sku_total,
+        COALESCE(SUM(item_qty),0) AS qty_total,
         SUM(item_qty IS NULL) AS blank_qty_rows
         FROM audit_adjustment_records r WHERE {$where}
         GROUP BY COALESCE(NULLIF(TRIM(source_record_type),''),'SYSTEM / LEGACY ENTRY') ORDER BY label";

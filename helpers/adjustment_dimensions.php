@@ -127,7 +127,7 @@ function arm_dims_breakdown_sql($conn,$name,$where,$catalog,$quantity)
 {
     $labels=arm_dims_labels($conn,$catalog);if(!isset($labels[$name]))throw new InvalidArgumentException('Unknown reporting dimension.');
     $label=$labels[$name];$col=$quantity?'item_qty':'total_amount';
-    return "SELECT {$label} label,COUNT(*) records,COALESCE(SUM({$col}),0) total,
+    return "SELECT {$label} label,COUNT(*) records,COALESCE(SUM(r.sku_count),0) sku_total,COALESCE(SUM({$col}),0) total,
         COALESCE(SUM(CASE WHEN {$col}>=0 THEN {$col} ELSE 0 END),0) positive,
         COALESCE(SUM(CASE WHEN {$col}<0 THEN {$col} ELSE 0 END),0) negative
         FROM audit_adjustment_records r WHERE {$where} GROUP BY {$label} ORDER BY ABS(COALESCE(SUM({$col}),0)) DESC,records DESC,label";
