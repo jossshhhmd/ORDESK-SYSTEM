@@ -1,19 +1,59 @@
 <?php
+/* V2.475: Remove duplicate Overview display toolbar and show Total SKU in Summary buckets. */
+/* V2.474: KPI display control and Adjustment Summary title. */
+/* V2.473: Interactive record display and Net Qty last. */
+/* V2.472: Every dashboard record count includes its share of the applied result. */
+/* V2.471: Corporate Company, Inventory Category and separate SW/Ocampos dashboards. */
+/* V2.470: Compact Reason/Adjustment Type dashboards on Overview. */
 /* V2.460: One shared renderer for full page and authenticated tab responses. */
 if (!defined('ORDESK_ADJUSTMENT_TAB_VIEW') || ORDESK_ADJUSTMENT_TAB_VIEW !== true) {
     http_response_code(404);
     exit;
 }
+// Keep the renderer readable while the Admin uploads this helper before the controller.
+$dashboardYearLabel=$dashboardYearLabel??(string)intval($dashboardYear);
+$categoryTotals=$categoryTotals??[];$businessGroupTotals=$businessGroupTotals??[];
+$categoryMax=$categoryMax??1;$businessGroupMax=$businessGroupMax??1;
+$recordShareTotal=intval($kpis['records']??0);
+$metricDisplay=function($total,$value,$denominator,$basis){
+    $ratio=$denominator>0?round(100*(float)$value/(float)$denominator,2):0;
+    if(abs($ratio)<0.005)$ratio=0;
+    $percent=number_format($ratio,2).'%';
+    return '<span class="adjustment-record-value" data-adjustment-record-value data-total="'.arm_h($total).'" data-percent="'.arm_h($percent).'" title="'.arm_h($basis).'">'.arm_h($total).'</span>';
+};
+$grossMovement=abs((float)($kpis['positive']??0))+abs((float)($kpis['negative']??0));
+$grossQuantity=abs((float)($movementStats['qty_positive']??0))+abs((float)($movementStats['qty_negative']??0));
+$movementValueDisplay=function($value)use($metricDisplay,$grossMovement,$dashboardUsesQuantityMovement){
+    return $metricDisplay(arm_dashboard_movement_value($value,$dashboardUsesQuantityMovement),$value,$grossMovement,'Signed Qty/Amount divided by positive plus absolute negative movement');
+};
+$recordCountDisplay=function($count)use($recordShareTotal){
+    $total=number_format(intval($count));
+    $percent=$recordShareTotal>0?number_format(100*intval($count)/$recordShareTotal,2).'%':'0.00%';
+    return '<span class="adjustment-record-value" data-adjustment-record-value data-total="'.arm_h($total).'" data-percent="'.arm_h($percent).'" title="'.arm_h($percent.' of records in current results').'">'.arm_h($total).'</span>';
+};
+$skuShareTotal=(float)($kpis['sku_total']??0);
+$skuCountDisplay=function($count)use($skuShareTotal){
+    $total=arm_num((float)$count);
+    $percent=$skuShareTotal>0?number_format(100*(float)$count/$skuShareTotal,2).'%':'0.00%';
+    return '<span class="adjustment-record-value" data-adjustment-record-value data-total="'.arm_h($total).'" data-percent="'.arm_h($percent).'" title="'.arm_h($percent.' of Total SKU in current results').'">'.arm_h($total).'</span>';
+};
+$recordDisplayControl=function(){
+    echo '<div class="trend-control adjustment-record-display"><span class="trend-control-label">Display</span><div class="adjustment-display-switch" role="group" aria-label="Dashboard value display">';
+    foreach(['total'=>'Total','percent'=>'%','both'=>'Total + %'] as $mode=>$label)echo '<button type="button" data-adjustment-display-mode="'.$mode.'" aria-pressed="'.($mode==='total'?'true':'false').'" class="'.($mode==='total'?'active':'').'">'.$label.'</button>';
+    echo '</div></div>';
+};
 ?>
 <div class="adjustment-dashboard" id="adjustmentDashboardContent" data-workspace="<?php echo arm_h($workspace); ?>">
+<?php if(!in_array($workspace,['overview','trends'],true)): ?><div class="adjustment-display-bar"><?php $recordDisplayControl(); ?></div><?php endif; ?>
+<p class="meta">Record % uses current filtered records. KPI Qty/Amount % uses positive + absolute negative movement; Net/Item Qty keeps its sign. SKU % is the SKU-to-record ratio. Rounded to 2 decimals.</p>
 <?php if ($workspace === 'overview'): ?>
 <section class="panel"><h2>Records by Type</h2><div class="table-wrap"><table>
 <thead><tr><th>Record Type</th><th>Records</th><th>Quantity Total</th><th>Blank Quantity</th></tr></thead><tbody>
 <?php foreach ($recordTypeTotals as $typeTotal): ?><tr>
 <td><?php echo arm_h(ail_display_type($typeTotal['label'])); ?></td>
-<td><?php echo number_format((int)$typeTotal['records']); ?></td>
+<td><?php echo $recordCountDisplay($typeTotal['records']); ?></td>
 <td><?php echo arm_num($typeTotal['qty_total']); ?></td>
-<td><?php echo number_format((int)$typeTotal['blank_qty_rows']); ?></td></tr><?php endforeach; ?>
+<td><?php echo $recordCountDisplay($typeTotal['blank_qty_rows']); ?></td></tr><?php endforeach; ?>
 <?php if (!$recordTypeTotals): ?><tr><td colspan="4">No posted records match these filters.</td></tr><?php endif; ?>
 </tbody></table></div></section>
 <section class="panel adjustment-kpi-panel">
@@ -26,24 +66,8 @@ if (!defined('ORDESK_ADJUSTMENT_TAB_VIEW') || ORDESK_ADJUSTMENT_TAB_VIEW !== tru
             </span>
             <div>
                 <span>Records</span>
-                <strong><?php echo number_format((int) $kpis['records']); ?></strong>
+                <strong><?php echo $recordCountDisplay($kpis['records']); ?></strong>
                 <small>Posted records</small>
-            </div>
-        </article>
-
-        <article class="adjustment-kpi net">
-            <span class="kpi-icon">
-                <svg viewBox="0 0 24 24">
-                    <ellipse cx="12" cy="6" rx="7" ry="3"/>
-                    <path d="M5 6v5c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 11v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/>
-                </svg>
-            </span>
-            <div>
-                <span><?php echo arm_h($movementNetLabel); ?></span>
-                <strong>
-                    <?php echo arm_h(arm_dashboard_movement_value($kpis['net'], $dashboardUsesQuantityMovement)); ?>
-                </strong>
-                <small><?php echo arm_h($movementSubtitle); ?></small>
             </div>
         </article>
 
@@ -56,7 +80,7 @@ if (!defined('ORDESK_ADJUSTMENT_TAB_VIEW') || ORDESK_ADJUSTMENT_TAB_VIEW !== tru
             <div>
                 <span><?php echo arm_h($movementPositiveLabel); ?></span>
                 <strong>
-                    <?php echo arm_h(arm_dashboard_movement_value($kpis['positive'], $dashboardUsesQuantityMovement)); ?>
+                    <?php echo $movementValueDisplay($kpis['positive']); ?>
                 </strong>
                 <small>
                     <?php echo $dashboardUsesQuantityMovement
@@ -75,7 +99,7 @@ if (!defined('ORDESK_ADJUSTMENT_TAB_VIEW') || ORDESK_ADJUSTMENT_TAB_VIEW !== tru
             <div>
                 <span><?php echo arm_h($movementNegativeLabel); ?></span>
                 <strong>
-                    <?php echo arm_h(arm_dashboard_movement_value($kpis['negative'], $dashboardUsesQuantityMovement)); ?>
+                    <?php echo $movementValueDisplay($kpis['negative']); ?>
                 </strong>
                 <small>
                     <?php echo $dashboardUsesQuantityMovement
@@ -93,8 +117,8 @@ if (!defined('ORDESK_ADJUSTMENT_TAB_VIEW') || ORDESK_ADJUSTMENT_TAB_VIEW !== tru
             </span>
             <div>
                 <span>Total SKUs</span>
-                <strong><?php echo arm_h(arm_num($kpis['sku_total'])); ?></strong>
-                <small>Numeric SKU cells</small>
+                <strong><?php echo $metricDisplay(arm_num($kpis['sku_total']),$kpis['sku_total'],$recordShareTotal,'SKU-to-record ratio: total SKUs divided by current filtered records'); ?></strong>
+                <small>SKU %: SKU-to-record ratio</small>
             </div>
         </article>
 
@@ -106,10 +130,26 @@ if (!defined('ORDESK_ADJUSTMENT_TAB_VIEW') || ORDESK_ADJUSTMENT_TAB_VIEW !== tru
             </span>
             <div>
                 <span>Item Qty</span>
-                <strong><?php echo arm_h(arm_num($kpis['qty_total'])); ?></strong>
+                <strong><?php echo $metricDisplay(arm_num($kpis['qty_total']),$kpis['qty_total'],$grossQuantity,'Signed Item Qty divided by positive plus absolute negative Qty'); ?></strong>
                 <small>Numeric quantity cells</small>
             </div>
         </article>
+        <article class="adjustment-kpi net">
+            <span class="kpi-icon">
+                <svg viewBox="0 0 24 24">
+                    <ellipse cx="12" cy="6" rx="7" ry="3"/>
+                    <path d="M5 6v5c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 11v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/>
+                </svg>
+            </span>
+            <div>
+                <span><?php echo arm_h($movementNetLabel); ?></span>
+                <strong>
+                    <?php echo $movementValueDisplay($kpis['net']); ?>
+                </strong>
+                <small><?php echo arm_h($movementSubtitle); ?></small>
+            </div>
+        </article>
+
     </div>
 </section>
 <?php endif; ?>
@@ -118,7 +158,7 @@ if (!defined('ORDESK_ADJUSTMENT_TAB_VIEW') || ORDESK_ADJUSTMENT_TAB_VIEW !== tru
 <section class="panel approved-adjustment-trend">
     <div class="panel-head trend-panel-head">
         <div>
-            <h2><?php echo intval($dashboardYear); ?> Adjustment Trend</h2>
+            <h2><?php echo arm_h($dashboardYearLabel); ?> Adjustment Summary</h2>
             <div class="sub">
                 Net <?php echo arm_h($movementUnitDescription); ?> and record count using the same active Adjustment Report filters.
             </div>
@@ -143,6 +183,7 @@ if (!defined('ORDESK_ADJUSTMENT_TAB_VIEW') || ORDESK_ADJUSTMENT_TAB_VIEW !== tru
                     >Quarterly</a>
                 </div>
             </div>
+            <?php $recordDisplayControl(); ?>
         </div>
     </div>
 
@@ -171,13 +212,14 @@ if (!defined('ORDESK_ADJUSTMENT_TAB_VIEW') || ORDESK_ADJUSTMENT_TAB_VIEW !== tru
                         . ' • '
                         . $trendDisplayValue
                         . ' • '
-                        . number_format($row['records'])
+                        . number_format(intval($row['records']))
                         . ' records'
                     ); ?>"
                 ></div>
                 <span class="bar-label">
                     <?php echo arm_h($row['label']); ?>
-                    <small><?php echo number_format($row['records']); ?> records</small>
+                    <small><?php echo $recordCountDisplay($row['records']); ?> records</small>
+                    <small>Total SKU: <?php echo $skuCountDisplay($row['sku_total'] ?? 0); ?></small>
                 </span>
             </div>
         <?php endforeach; ?>
@@ -186,6 +228,42 @@ if (!defined('ORDESK_ADJUSTMENT_TAB_VIEW') || ORDESK_ADJUSTMENT_TAB_VIEW !== tru
 <?php endif; ?>
 
 <?php if ($workspace === 'overview'): ?>
+<div class="overview-lower overview-analysis" id="adjustmentOverviewAnalysis">
+<?php foreach ([
+    ['id'=>'reasons','title'=>'Reasons of Adjustment','rows'=>$allReasons,'max'=>$reasonMax],
+    ['id'=>'types','title'=>'Adjustment Type','rows'=>$allTypes,'max'=>$typeMax],
+    ['id'=>'category','title'=>'Inventory Category','rows'=>$categoryTotals,'max'=>$categoryMax],
+    ['id'=>'business-group','title'=>'SW/Ocampos','rows'=>$businessGroupTotals,'max'=>$businessGroupMax],
+] as $overviewBreakdown): ?>
+    <section class="panel overview-card" id="overview-<?php echo arm_h($overviewBreakdown['id']); ?>-dashboard">
+        <div class="panel-head">
+            <div>
+                <h2><?php echo arm_h($overviewBreakdown['title']); ?></h2>
+                <div class="sub">Top 5 by absolute <?php echo arm_h($movementNetLabel); ?> · <?php echo number_format(count($overviewBreakdown['rows'])); ?> categories</div>
+            </div>
+            <a class="view-all" aria-label="<?php echo arm_h('View all '.$overviewBreakdown['title']); ?>"
+                href="adjustment_report.php?<?php echo arm_h(http_build_query(array_merge($dashboardQueryBase,['workspace'=>$overviewBreakdown['id']==='business-group'?'location_company':'analysis']))); ?>"
+            >View All <span aria-hidden="true">→</span></a>
+        </div>
+        <div class="meta">Records and <?php echo arm_h($movementNetLabel); ?> · Current filters</div>
+        <div class="full-breakdown-list">
+        <?php foreach (array_slice($overviewBreakdown['rows'],0,5) as $row): ?>
+            <?php $percentage=abs((float)$row['total'])>0
+                ? min(100,max(2,abs((float)$row['total'])/$overviewBreakdown['max']*100)) : 0; ?>
+            <div class="hbar-row">
+                <span class="hbar-name" title="<?php echo arm_h($row['label']); ?>">
+                    <?php echo arm_h($row['label']); ?>
+                    <small><?php echo $recordCountDisplay($row['records']); ?> records</small>
+                </span>
+                <div class="hbar-track" aria-hidden="true"><div class="hbar-fill" style="width:<?php echo number_format($percentage,3,'.',''); ?>%;<?php echo (float)$row['total']<0?'background:#c55353':''; ?>"></div></div>
+                <span class="hbar-value"><?php echo arm_h(arm_dashboard_movement_value($row['total'],$dashboardUsesQuantityMovement)); ?></span>
+            </div>
+        <?php endforeach; ?>
+        <?php if (!$overviewBreakdown['rows']): ?><div class="empty">No records match the current filters.</div><?php endif; ?>
+        </div>
+    </section>
+<?php endforeach; ?>
+</div>
 <div class="overview-lower">
     <section class="panel overview-card">
         <div class="panel-head">
@@ -221,7 +299,7 @@ if (!defined('ORDESK_ADJUSTMENT_TAB_VIEW') || ORDESK_ADJUSTMENT_TAB_VIEW !== tru
                         <?php echo $index + 1; ?>
                     </span>
                     <b><?php echo arm_h($row['label']); ?></b>
-                    <span><?php echo number_format($row['records']); ?></span>
+                    <span><?php echo $recordCountDisplay($row['records']); ?></span>
                     <strong>
                         <?php echo arm_h(arm_dashboard_movement_value(
                             $row['total'],
@@ -242,8 +320,8 @@ if (!defined('ORDESK_ADJUSTMENT_TAB_VIEW') || ORDESK_ADJUSTMENT_TAB_VIEW !== tru
     <section class="panel overview-card">
         <div class="panel-head">
             <div>
-                <h2>Company Breakdown</h2>
-                <div class="sub">Net adjustment movement by company.</div>
+                <h2>Company Performance</h2>
+                <div class="sub">Corporate Company from the same master as Charges.</div>
             </div>
             <a
                 class="view-all"
@@ -253,6 +331,8 @@ if (!defined('ORDESK_ADJUSTMENT_TAB_VIEW') || ORDESK_ADJUSTMENT_TAB_VIEW !== tru
                 ))); ?>"
             >View All <span>→</span></a>
         </div>
+        <?php $unmappedCompanyRecords=0;foreach($companyTotals as $companyRow)if($companyRow['label']==='UNMAPPED')$unmappedCompanyRecords+=(int)$companyRow['records']; ?>
+        <?php if($unmappedCompanyRecords>0): ?><p class="sub"><?php echo $recordCountDisplay($unmappedCompanyRecords); ?> records have no matched Corporate Company. They remain included as UNMAPPED.<?php if($isSystemAdminActor): ?> <a href="adjustment_dashboard_setup.php?year=<?php echo intval($dashboardYear); ?>">Map raw Subsidiaries in Dashboard Setup</a>.<?php endif; ?></p><?php endif; ?>
         <div class="breakdown-table">
             <div class="breakdown-row breakdown-head">
                 <span>Company</span>
@@ -274,7 +354,7 @@ if (!defined('ORDESK_ADJUSTMENT_TAB_VIEW') || ORDESK_ADJUSTMENT_TAB_VIEW !== tru
                 ?>
                 <div class="breakdown-row">
                     <span class="breakdown-name"><?php echo arm_h($row['label']); ?></span>
-                    <span><?php echo number_format($row['records']); ?></span>
+                    <span><?php echo $recordCountDisplay($row['records']); ?></span>
                     <strong>
                         <?php echo arm_h(arm_dashboard_movement_value(
                             $row['total'],
@@ -290,7 +370,7 @@ if (!defined('ORDESK_ADJUSTMENT_TAB_VIEW') || ORDESK_ADJUSTMENT_TAB_VIEW !== tru
                 </div>
             <?php endforeach; ?>
             <?php if (!$companyTotals): ?>
-                <div class="empty">Company breakdown is loaded only in the Location &amp; Company tab to keep the main dashboard fast.</div>
+                <div class="empty">No Company records match the current filters.</div>
             <?php endif; ?>
         </div>
     </section>
@@ -322,7 +402,7 @@ if (!defined('ORDESK_ADJUSTMENT_TAB_VIEW') || ORDESK_ADJUSTMENT_TAB_VIEW !== tru
                 <?php foreach ($trendSeries as $row): ?>
                     <tr>
                         <td><b><?php echo arm_h($row['full_label']); ?></b></td>
-                        <td><?php echo number_format($row['records']); ?></td>
+                        <td><?php echo $recordCountDisplay($row['records']); ?></td>
                         <td class="money-pos">
                             <?php echo arm_h(arm_dashboard_movement_value(
                                 $row['positive'],
@@ -371,7 +451,7 @@ if (!defined('ORDESK_ADJUSTMENT_TAB_VIEW') || ORDESK_ADJUSTMENT_TAB_VIEW !== tru
                 <div class="hbar-row">
                     <span class="hbar-name">
                         <?php echo arm_h($row['label']); ?>
-                        <small><?php echo number_format($row['records']); ?> records</small>
+                        <small><?php echo $recordCountDisplay($row['records']); ?> records</small>
                     </span>
                     <div class="hbar-track">
                         <div class="hbar-fill" style="width:<?php echo $percentage; ?>%"></div>
@@ -410,7 +490,7 @@ if (!defined('ORDESK_ADJUSTMENT_TAB_VIEW') || ORDESK_ADJUSTMENT_TAB_VIEW !== tru
                             $dashboardUsesQuantityMovement
                         )); ?>
                     </strong>
-                    <small><?php echo number_format($row['records']); ?> records</small>
+                    <small><?php echo $recordCountDisplay($row['records']); ?> records</small>
                     <div class="company-split">
                         <em class="money-pos">
                             + <?php echo arm_h(arm_dashboard_movement_value(
@@ -454,7 +534,7 @@ if (!defined('ORDESK_ADJUSTMENT_TAB_VIEW') || ORDESK_ADJUSTMENT_TAB_VIEW !== tru
                 <div class="hbar-row">
                     <span class="hbar-name">
                         <?php echo arm_h($row['label']); ?>
-                        <small><?php echo number_format($row['records']); ?> records</small>
+                        <small><?php echo $recordCountDisplay($row['records']); ?> records</small>
                     </span>
                     <div class="hbar-track">
                         <div class="hbar-fill" style="width:<?php echo $percentage; ?>%"></div>
@@ -490,7 +570,7 @@ if (!defined('ORDESK_ADJUSTMENT_TAB_VIEW') || ORDESK_ADJUSTMENT_TAB_VIEW !== tru
                 <div class="hbar-row">
                     <span class="hbar-name">
                         <?php echo arm_h($row['label']); ?>
-                        <small><?php echo number_format($row['records']); ?> records</small>
+                        <small><?php echo $recordCountDisplay($row['records']); ?> records</small>
                     </span>
                     <div class="hbar-track">
                         <div class="hbar-fill" style="width:<?php echo $percentage; ?>%"></div>
@@ -511,6 +591,14 @@ if (!defined('ORDESK_ADJUSTMENT_TAB_VIEW') || ORDESK_ADJUSTMENT_TAB_VIEW !== tru
 </div>
 <?php endif; ?>
 
+
+<?php if ($workspace==='analysis' || $workspace==='location_company'): ?>
+<?php $extraRows=$workspace==='analysis'?$categoryTotals:$businessGroupTotals;$extraTitle=$workspace==='analysis'?'Inventory Category Breakdown':'SW/Ocampos Breakdown';$extraMax=$workspace==='analysis'?$categoryMax:$businessGroupMax; ?>
+<section class="panel full-breakdown-panel"><div class="panel-head"><div><h2><?php echo arm_h($extraTitle); ?></h2><div class="sub">Records and <?php echo arm_h($movementNetLabel); ?> with the same active filters.</div></div><span class="full-list-count"><?php echo number_format(count($extraRows)); ?> categories</span></div>
+<div class="full-breakdown-list"><?php foreach($extraRows as $row):$percentage=abs((float)$row['total'])>0?min(100,max(2,abs((float)$row['total'])/$extraMax*100)):0; ?>
+<div class="hbar-row"><span class="hbar-name" title="<?php echo arm_h($row['label']); ?>"><?php echo arm_h($row['label']); ?><small><?php echo $recordCountDisplay($row['records']); ?> records</small></span><div class="hbar-track"><div class="hbar-fill" style="width:<?php echo number_format($percentage,3,'.',''); ?>%;<?php echo (float)$row['total']<0?'background:#c55353':''; ?>"></div></div><span class="hbar-value"><?php echo arm_h(arm_dashboard_movement_value($row['total'],$dashboardUsesQuantityMovement)); ?></span></div>
+<?php endforeach; ?><?php if(!$extraRows): ?><div class="empty">No records match the current filters.</div><?php endif; ?></div></section>
+<?php endif; ?>
 <?php if ($workspace === 'management'): ?>
 <section class="panel">
     <div class="panel-head">
@@ -522,27 +610,24 @@ if (!defined('ORDESK_ADJUSTMENT_TAB_VIEW') || ORDESK_ADJUSTMENT_TAB_VIEW !== tru
     <div class="management-grid">
         <div class="summary-box">
             <span>Records</span>
-            <b><?php echo number_format((int) $kpis['records']); ?></b>
+            <b><?php echo $recordCountDisplay($kpis['records']); ?></b>
             <small>Posted records</small>
         </div>
         <div class="summary-box">
             <span><?php echo arm_h($movementNetLabel); ?></span>
             <b>
-                <?php echo arm_h(arm_dashboard_movement_value(
-                    $kpis['net'],
-                    $dashboardUsesQuantityMovement
-                )); ?>
+                <?php echo $movementValueDisplay($kpis['net']); ?>
             </b>
             <small><?php echo arm_h($movementSubtitle); ?></small>
         </div>
         <div class="summary-box">
             <span>Warnings</span>
-            <b><?php echo number_format((int) ($kpis['warnings'] ?? 0)); ?></b>
+            <b><?php echo $recordCountDisplay($kpis['warnings']??0); ?></b>
             <small>Non-valid quality rows</small>
         </div>
         <div class="summary-box">
             <span>Errors</span>
-            <b><?php echo number_format((int) ($kpis['errors'] ?? 0)); ?></b>
+            <b><?php echo $recordCountDisplay($kpis['errors']??0); ?></b>
             <small>Rows marked ERROR</small>
         </div>
     </div>
@@ -566,7 +651,7 @@ if (!defined('ORDESK_ADJUSTMENT_TAB_VIEW') || ORDESK_ADJUSTMENT_TAB_VIEW !== tru
                 <div class="hbar-row">
                     <span class="hbar-name">
                         <?php echo arm_h($row['label']); ?>
-                        <small><?php echo number_format($row['records']); ?> records</small>
+                        <small><?php echo $recordCountDisplay($row['records']); ?> records</small>
                     </span>
                     <div class="hbar-track">
                         <div class="hbar-fill" style="width:<?php echo $percentage; ?>%"></div>
@@ -602,7 +687,7 @@ if (!defined('ORDESK_ADJUSTMENT_TAB_VIEW') || ORDESK_ADJUSTMENT_TAB_VIEW !== tru
                 <div class="hbar-row">
                     <span class="hbar-name">
                         <?php echo arm_h(str_replace('_', ' ', $row['label'])); ?>
-                        <small><?php echo number_format($row['records']); ?> records</small>
+                        <small><?php echo $recordCountDisplay($row['records']); ?> records</small>
                     </span>
                     <div class="hbar-track">
                         <div class="hbar-fill" style="width:<?php echo $percentage; ?>%"></div>

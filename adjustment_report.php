@@ -1,4 +1,9 @@
 <?php
+/* PATCH V2 475: Remove duplicate Overview display control and add Total SKU to Adjustment Summary buckets. */
+/* PATCH V2 471: Company/Category dashboards and prepared Year/Quarter checkboxes. */
+/* PATCH V2 470: Overview Reason/Adjustment Type charts from current Analysis summaries. */
+/* PATCH V2 469: Dashboard filter display labels only; retains V2.468 prepared reads. */
+/* PATCH V2 468: Prepared Overview/Trends on first full Dashboard access. */
 /* PATCH V2 467: Prepared Monitoring read path and Admin load details. */
 /* PATCH V2 466: Narrow Monitoring recent query, explicit setup link and stage timings. */
 /* PATCH V2 464: Use prepared revision-bound summaries on default detailed dashboards. */
@@ -33,6 +38,7 @@ require_once __DIR__ . '/helpers/adjustment_report.php';
 require_once __DIR__ . '/helpers/adjustment_dashboard_summaries.php';
 require_once __DIR__ . '/helpers/adjustment_dashboard_packs.php';
 require_once __DIR__ . '/helpers/adjustment_tabs.php';
+require_once __DIR__ . '/helpers/adjustment_dimensions.php';
 
 $inventoryLedgerHelperPath = __DIR__ . '/helpers/adjustment_inventory_ledger.php';
 
@@ -375,57 +381,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST'
     $GLOBALS['arm_perf_mutation_active'] = true;
     register_shutdown_function(function () use ($conn) { arm_perf_finish_write($conn); });
 }
-
-// Lightweight live suggestions for the universal ORDESK smart-search pattern.
-if (isset($_GET['ajax']) && $_GET['ajax'] === 'suggest') {
-    header('Content-Type: application/json; charset=utf-8');
-
-    $query = trim((string) ($_GET['q'] ?? ''));
-    $results = [];
-    // Free the session while the database looks up suggestions.
-    if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
-    if (strlen($query) >= 3 && arm_perf_search_mode($_GET['search_mode'] ?? 'code') === 'code') {
-        $suggestFilters = arm_filter_state($conn);
-        $suggestWhere = implode(' AND ', $suggestFilters['w']);
-        $rows = arm_rows($conn,
-            'SELECT ' . arm_perf_list_fields() . '
-             FROM audit_adjustment_records r WHERE ' . $suggestWhere . '
-             ORDER BY r.adjustment_posted_date DESC,r.id DESC LIMIT 8');
-
-        foreach ($rows as $row) {
-            $title = $row['source_no']
-                ?: ($row['document_number']
-                    ?: ($row['item_code']
-                        ?: ($row['ref_no']
-                            ?: ($row['ref_code'] ?: $row['record_no']))));
-
-            $subtitle = trim(
-                ail_display_type($row['source_record_type'])
-                . ' • '
-                . ($row['transacting_location'] ?: '-')
-                . ' • '
-                . ($row['item_code'] ?: ($row['adjustment_reason'] ?: '-'))
-            );
-
-            $results[] = [
-                'id' => intval($row['id']),
-                'title' => $title,
-                'subtitle' => $subtitle,
-                'status' => $row['record_status'],
-                'amount' => $row['total_amount'] === null
-                    ? null
-                    : (float) $row['total_amount'],
-            ];
-        }
-    }
-
-    echo json_encode(
-        ['results' => $results],
-        JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
-    );
-    exit;
-}
-
 
 /* PATCH V2 437: Short resumable AJAX steps for 1M+ row Inventory workbooks. */
 if (
@@ -775,6 +730,74 @@ if ($view === 'dashboard') {
     $filters = arm_filter_state($conn);
 }
 
+$armCompanyCatalog = null;
+if ($view === 'dashboard' || !empty($_GET['export'])) {
+    try {
+        $armCompanyCatalog = arm_dims_catalog($conn);
+        if ($view === 'dashboard') {
+            if (($_GET['period_mode']??'')==='multi' && empty($_GET['years'])) {
+                $dashboardAvailableYears = $dashboardAvailableYears ?? arm_available_years($conn);
+            }
+            $filters = arm_dims_filters($conn,$filters,$_GET,$dashboardAvailableYears??[],$armCompanyCatalog);
+        }
+    } catch (Throwable $e) {
+        http_response_code($e instanceof InvalidArgumentException?400:503);
+        exit(arm_h($e instanceof InvalidArgumentException?$e->getMessage():'Company master or Dashboard filters could not be read. Contact System Admin.'));
+    }
+}
+
+// Lightweight live suggestions for the universal ORDESK smart-search pattern.
+if (isset($_GET['ajax']) && $_GET['ajax'] === 'suggest') {
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: private, no-store');
+
+    $query = trim((string) ($_GET['q'] ?? ''));
+    $results = [];
+    // Free the session while the database looks up suggestions.
+    if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
+    if (strlen($query) >= 3 && arm_perf_search_mode($_GET['search_mode'] ?? 'code') === 'code') {
+        $suggestFilters = $filters;
+        $suggestWhere = implode(' AND ', $suggestFilters['w']);
+        $rows = arm_rows($conn,
+            'SELECT ' . arm_perf_list_fields() . '
+             FROM audit_adjustment_records r WHERE ' . $suggestWhere . '
+             ORDER BY r.adjustment_posted_date DESC,r.id DESC LIMIT 8');
+
+        foreach ($rows as $row) {
+            $title = $row['source_no']
+                ?: ($row['document_number']
+                    ?: ($row['item_code']
+                        ?: ($row['ref_no']
+                            ?: ($row['ref_code'] ?: $row['record_no']))));
+
+            $subtitle = trim(
+                ail_display_type($row['source_record_type'])
+                . ' • '
+                . ($row['transacting_location'] ?: '-')
+                . ' • '
+                . ($row['item_code'] ?: ($row['adjustment_reason'] ?: '-'))
+            );
+
+            $results[] = [
+                'id' => intval($row['id']),
+                'title' => $title,
+                'subtitle' => $subtitle,
+                'status' => $row['record_status'],
+                'amount' => $row['total_amount'] === null
+                    ? null
+                    : (float) $row['total_amount'],
+            ];
+        }
+    }
+
+    echo json_encode(
+        ['results' => $results],
+        JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+    );
+    exit;
+}
+
+
 arm_open_mark('default_year');
 
 if (!empty($_GET['export']) && $_GET['export'] === 'xlsx') {
@@ -816,6 +839,7 @@ if (!empty($_GET['export']) && $_GET['export'] === 'xlsx') {
             'Document Number',
             'Subsidiary',
             'Company',
+            'SW/Ocampos',
             'Location',
             'Adjustment Reason',
             'Adjustment Type',
@@ -831,6 +855,8 @@ if (!empty($_GET['export']) && $_GET['export'] === 'xlsx') {
             'Source',
         ];
 
+        $companyExportExpression=arm_dims_company_sql($conn,$armCompanyCatalog);
+        $businessExportExpression=arm_dims_group_sql();
         $exportSql = "SELECT
             report_year,
             report_month,
@@ -840,7 +866,8 @@ if (!empty($_GET['export']) && $_GET['export'] === 'xlsx') {
             source_no,
             document_number,
             company_raw,
-            company,
+            {$companyExportExpression} company,
+            {$businessExportExpression} business_group,
             transacting_location,
             adjustment_reason,
             adjustment_type,
@@ -859,7 +886,7 @@ if (!empty($_GET['export']) && $_GET['export'] === 'xlsx') {
          ORDER BY report_year DESC, report_month DESC, id DESC";
         // No further connection queries until this unbuffered result is consumed.
         $exportRows = arm_export_database_rows($conn, $exportSql);
-        $exportFile = arm_export_build_xlsx($headers, $exportRows, [0, 16, 17]);
+        $exportFile = arm_export_build_xlsx($headers, $exportRows, [0, 17, 18]);
         unset($exportRows);
         mysqli_query($conn, 'DO RELEASE_LOCK(' . arm_q($conn, $exportLock) . ')');
         $exportLock = null;
@@ -894,6 +921,8 @@ if (in_array($view, ['dashboard', 'records', 'monitoring'], true)) {
 $success = $armDashboardFragment ? '' : arm_take_flash('success');
 $error = $armDashboardFragment ? '' : arm_take_flash('error');
 $fixed = arm_fixed_options();
+// Finish session writes before a potentially slow read-only dashboard request.
+if($view==='dashboard'&&$_SERVER['REQUEST_METHOD']==='GET'&&session_status()===PHP_SESSION_ACTIVE){csrf_token();session_write_close();}
 
 // V2.442: Keep expensive database work scoped to the page that actually needs it.
 // Large Adjustment datasets can contain close to one million rows, so dashboard,
@@ -1052,12 +1081,31 @@ if ($view === 'dashboard') {
     $dashboardParts = $filters['w'];
     $dashboardWhere = implode(' AND ', $dashboardParts);
     $dashboardCacheable = $filters['search'] === '';
-    $dashboardPack = in_array($workspace,arm_pack_workspaces(),true) && arm_pack_default_filters($filters)
-        ? arm_pack_read($conn,intval($dashboardYear),$workspace) : null;
-    if(!headers_sent())header('X-ORDESK-Dashboard-Source: '.($dashboardPack!==null?'prepared':'standard'));
+    try {
+        $dimensionBundle = arm_dims_bundle($conn,$filters,$armCompanyCatalog,$workspace);
+        $dashboardDataSource=$dimensionBundle!==null?'prepared':'standard';
+        if($dimensionBundle===null){$dimensionBundle=arm_mix_live_bundle($conn,$filters,$armCompanyCatalog,$workspace);if($dimensionBundle!==null)$dashboardDataSource='filtered-summary';}
+    } catch(Throwable $e) {
+        error_log('[ORDESK V2.472 filtered-report] '.$e->getMessage());
+        http_response_code(503);header('Cache-Control: private, no-store');
+        exit('Report data could not be read consistently. Reload and apply the filters again. If this continues, contact System Admin.');
+    }
+    $dashboardRecordShares=$dimensionBundle['record_shares']??null;
+    $dashboardPack = null;
+    if ($dimensionBundle !== null) {
+        $dashboardPack = ['monthly'=>$dimensionBundle['monthly'],'types'=>$dimensionBundle['types'],
+            'breakdowns'=>$dimensionBundle['breakdowns'],'analysis_breakdowns'=>[
+                'allReasons'=>$dimensionBundle['breakdowns']['allReasons'],'allTypes'=>$dimensionBundle['breakdowns']['allTypes']]];
+    } elseif (count($filters['years'])===1 && !$filters['businessGroups'] && !$filters['categories'] && arm_pack_default_filters($filters)){
+        $dashboardPack = in_array($workspace,arm_pack_workspaces(),true)
+            ? arm_pack_read($conn,intval($dashboardYear),$workspace)
+            : arm_pack_read_core($conn,intval($dashboardYear),$workspace==='overview');
+    }
+    $dashboardPreparedComplete = $dimensionBundle !== null;
+    if(!headers_sent())header('X-ORDESK-Dashboard-Source: '.$dashboardDataSource);
 
     $recordTypeTotals = $workspace === 'overview'
-        ? arm_perf_rows($conn, arm_perf_type_sql($dashboardWhere), $dashboardCacheable) : [];
+        ? ($dashboardPack !== null ? $dashboardPack['types'] : arm_perf_rows($conn, arm_perf_type_sql($dashboardWhere), $dashboardCacheable)) : [];
 
     // V2.443: Overview/Trends use one monthly aggregate scan for both KPI and
     // trend data. This avoids scanning the same large year twice.
@@ -1159,6 +1207,7 @@ if ($view === 'dashboard') {
             $trendRow = [
                 'report_month' => intval($monthlyMovementRow['report_month'] ?? 0),
                 'records' => intval($monthlyMovementRow['records'] ?? 0),
+                'sku_total' => (float) ($monthlyMovementRow['sku_total'] ?? 0),
                 'positive' => $dashboardUsesQuantityMovement
                     ? (float) ($monthlyMovementRow['qty_positive'] ?? 0)
                     : (float) ($monthlyMovementRow['amount_positive'] ?? 0),
@@ -1215,6 +1264,7 @@ if ($view === 'dashboard') {
             foreach ($quarters as $quarter) {
                 $bucket = [
                     'records' => 0,
+                    'sku_total' => 0.0,
                     'positive' => 0.0,
                     'negative' => 0.0,
                     'net' => 0.0,
@@ -1223,6 +1273,7 @@ if ($view === 'dashboard') {
                 foreach (arm_quarter_months($quarter) as $monthNumber) {
                     $trendRow = $trendMap[$monthNumber] ?? [];
                     $bucket['records'] += intval($trendRow['records'] ?? 0);
+                    $bucket['sku_total'] += (float) ($trendRow['sku_total'] ?? 0);
                     $bucket['positive'] += (float) ($trendRow['positive'] ?? 0);
                     $bucket['negative'] += (float) ($trendRow['negative'] ?? 0);
                     $bucket['net'] += (float) ($trendRow['net'] ?? 0);
@@ -1232,6 +1283,7 @@ if ($view === 'dashboard') {
                     'label' => 'Q' . $quarter,
                     'full_label' => 'Q' . $quarter,
                     'records' => $bucket['records'],
+                    'sku_total' => $bucket['sku_total'],
                     'positive' => $bucket['positive'],
                     'negative' => $bucket['negative'],
                     'net' => $bucket['net'],
@@ -1244,6 +1296,7 @@ if ($view === 'dashboard') {
                     'label' => strtoupper(substr(arm_month_name($monthNumber), 0, 3)),
                     'full_label' => arm_month_name($monthNumber),
                     'records' => intval($trendRow['records'] ?? 0),
+                    'sku_total' => (float) ($trendRow['sku_total'] ?? 0),
                     'positive' => (float) ($trendRow['positive'] ?? 0),
                     'negative' => (float) ($trendRow['negative'] ?? 0),
                     'net' => (float) ($trendRow['net'] ?? 0),
@@ -1256,41 +1309,71 @@ if ($view === 'dashboard') {
         }
     }
 
+    if ($workspace === 'overview') {
+        // Default Overview reuses one current Analysis payload: monthly, Type,
+        // Reason and Adjustment Type all share its year, visibility and revision.
+        // Exact filtered/unprepared selections keep the existing cached SQL rules.
+        foreach (arm_dashboard_breakdown_sql('analysis', $dashboardWhere, $movementExpression) as $name => $sql) {
+            ${$name} = isset($dashboardPack['analysis_breakdowns'])
+                ? $dashboardPack['analysis_breakdowns'][$name]
+                : arm_perf_rows($conn, $sql, $dashboardCacheable);
+        }
+    }
+
     if (in_array($workspace, ['location_company', 'analysis', 'management'], true)) {
         foreach (arm_dashboard_breakdown_sql($workspace, $dashboardWhere, $movementExpression) as $name => $sql) {
+            if ($name==='companyTotals') continue; // Corporate Company is resolved below; avoid the old SW/Ocampos aggregate.
             // Names are fixed by the helper, never taken from request parameters.
             ${$name} = $dashboardPack !== null ? $dashboardPack['breakdowns'][$name] : arm_perf_rows($conn, $sql, $dashboardCacheable);
         }
     }
 
-    $trendPeriodLabel = $dashboardYear
-        . ($filters['quarter'] ? ' Q' . intval($filters['quarter']) : '');
+    $categoryTotals=[];$businessGroupTotals=[];
+    if ($dimensionBundle !== null) {
+        foreach ($dimensionBundle['breakdowns'] as $name=>$rows) ${$name}=$rows;
+        $inventoryCategoryOptions=$dimensionBundle['category_options'];
+    } else {
+        $needed=in_array($workspace,['overview','location_company'],true)?['companyTotals','categoryTotals','businessGroupTotals']:['categoryTotals'];
+        foreach ($needed as $name) ${$name}=arm_perf_rows($conn,arm_dims_breakdown_sql($conn,$name,$dashboardWhere,$armCompanyCatalog,$dashboardUsesQuantityMovement),$dashboardCacheable);
+        $inventoryCategoryOptions=array_column($categoryTotals,'label');
+    }
+    $inventoryCategoryOptions=array_values(array_unique(array_merge($inventoryCategoryOptions,$filters['categories'])));
+    sort($inventoryCategoryOptions);
+    $categoryMax=1;$businessGroupMax=1;
+    foreach($categoryTotals as $row)$categoryMax=max($categoryMax,abs((float)$row['total']));
+    foreach($businessGroupTotals as $row)$businessGroupMax=max($businessGroupMax,abs((float)$row['total']));
+    $dashboardYearLabel=implode(' / ',array_reverse($filters['years']));
+    $dashboardQuarterLabel=$filters['quarters']?implode(', ',array_map(function($q){return 'Q'.$q;},$filters['quarters'])):'All';
+    $trendPeriodLabel = $dashboardYearLabel . ($filters['quarters']?' '.$dashboardQuarterLabel:'');
     $trendColumnCount = max(1, count($trendDisplayMonths));
-    $dashboardMonthLabel = 'All Months';
+    $dashboardMonthLabel = 'All';
 
-    if (count($filters['months']) === 1) {
-        $selectedMonth = intval($filters['months'][0]);
+    if (count($filters['monthSelections']) === 1) {
+        $selectedMonth = intval($filters['monthSelections'][0]);
         $dashboardMonthLabel = $selectedMonth === -1
             ? 'Unmapped Month'
             : arm_month_name($selectedMonth);
-    } elseif (count($filters['months']) > 1) {
-        $dashboardMonthLabel = count($filters['months']) . ' Months';
+    } elseif (count($filters['monthSelections']) > 1) {
+        $dashboardMonthLabel = count($filters['monthSelections']) . ' Months';
     }
 
-    $dashboardQuarterLabel = $filters['quarter']
-        ? 'Q' . intval($filters['quarter'])
-        : 'All Quarters';
+    // Year/Quarter display labels were resolved from all checkbox selections above.
 
     $dashboardQueryBase = [
         'view' => 'dashboard',
         'year' => $dashboardYear,
-        'quarter' => $filters['quarter'],
+        'quarter' => 0,
+        'period_mode' => 'multi',
+        'years' => $filters['years'],
+        'quarters' => $filters['quarters'],
+        'business_groups' => $filters['businessGroups'],
+        'categories' => $filters['categories'],
         'q' => $filters['search'],
         'search_mode' => $filters['searchMode'],
         'record_types' => $filters['recordTypes'],
         'status' => $filters['status'],
         'quality' => $filters['quality'],
-        'months' => $filters['months'],
+        'months' => $filters['monthSelections'],
         'companies' => $filters['companies'],
         'locations' => $filters['locations'],
         'warehouses' => $filters['warehouses'],
@@ -1504,6 +1587,20 @@ if ($armOpenProfile && !headers_sent()) {
 @media(max-width:980px){.main{margin-left:0;padding:16px}.hero{flex-direction:column}.grid,.quality-strip{grid-template-columns:repeat(2,1fr)}.dashboard-filter-grid{grid-template-columns:repeat(2,1fr)}.sheet-grid,.company-summary{grid-template-columns:1fr 1fr}.filter-bar,.form-grid,.detail-grid{grid-template-columns:1fr 1fr}.trend{grid-template-columns:repeat(6,1fr)}.records-table thead{display:none}.records-table,.records-table tbody,.records-table tr,.records-table td{display:block;width:100%!important}.records-table tr{padding:10px;border-bottom:1px solid #e8eef7}.records-table td{border:0;padding:5px 8px;text-align:left!important}.records-table td:before{content:attr(data-label);font-size:10px;font-weight:900;color:#75839a;text-transform:uppercase;display:block;margin-bottom:2px}.footer{flex-direction:column;align-items:flex-start}.import-steps{grid-template-columns:1fr 1fr}}
 @media(max-width:600px){.grid,.quality-strip,.filter-bar,.form-grid,.detail-grid,.import-steps,.recon,.sheet-grid,.company-summary,.dashboard-filter-grid{grid-template-columns:1fr}.dashboard-filter-grid .search-wide{grid-column:auto}.filter-bar .smart-search,.two,.wide{grid-column:auto}.trend{grid-template-columns:repeat(3,1fr)}}
 .actions .btn[disabled]{opacity:.52;cursor:not-allowed;box-shadow:none;filter:grayscale(.15)}
+.overview-analysis .panel-head>div{min-width:0}.overview-analysis .sub{white-space:normal}.overview-analysis .view-all{flex:0 0 auto}.overview-analysis .hbar-row{grid-template-columns:minmax(90px,1fr) minmax(0,1fr) minmax(70px,110px)}
+
+/* V2.474: Self-contained display script. */
+/* V2.473: Display controls change already-rendered record values only. */
+.adjustment-display-bar,.adjustment-kpi-toolbar{display:flex;justify-content:flex-end}
+.adjustment-kpi-toolbar{margin-bottom:10px}
+.adjustment-display-switch{display:inline-flex;gap:3px;padding:2px;border:1px solid #dbe5f2;border-radius:9px;background:#f5f8fc}
+.adjustment-display-switch button{border:0;border-radius:7px;padding:7px 10px;background:transparent;color:#4a6485;font-size:10px;font-weight:900;font-family:inherit;cursor:pointer;min-height:32px;white-space:nowrap}
+.adjustment-display-switch button.active{background:#1767d5;color:white}
+.adjustment-display-switch button:focus-visible{outline:2px solid #174793;outline-offset:2px}
+.adjustment-record-value{display:inline}
+.adjustment-kpi strong>.adjustment-record-value,.summary-box b>.adjustment-record-value{display:inline;font:inherit;color:inherit;text-transform:none}
+.adjustment-kpi strong{white-space:normal;line-height:1.15}
+@media(max-width:700px){.adjustment-record-display .adjustment-display-switch{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.adjustment-display-bar .adjustment-record-display{width:100%}}
 </style></head><body>
 <?php include __DIR__ . '/sidebar.php'; arm_open_mark('sidebar'); ?>
 <div class="main">
@@ -1514,17 +1611,28 @@ if ($armOpenProfile && !headers_sent()) {
 <?php if($success!==''):?><div class="alert success"><?php echo arm_h($success);?></div><?php endif;?><?php if($error!==''):?><div class="alert error"><?php echo arm_h($error);?></div><?php endif;?>
 
 <?php if($view==='dashboard'): ?>
+<?php if($isSystemAdminActor && $armOpenProfile): ?><details class="panel"><summary>Dashboard first-open details</summary>
+<div class="meta">Initial full-page data source: <?php echo arm_h($dashboardDataSource); ?>. These timings belong to this first page request; later tab requests have separate timings. Server queue/network time is not included.</div>
+<?php foreach($armOpenTimings as $stage=>$ms): ?><div><?php echo arm_h($stage); ?>: <?php echo number_format($ms,2); ?> ms</div><?php endforeach; ?>
+</details><?php endif; ?>
 <header class="hero approved-adjustment-hero">
     <div class="hero-copy"><h1>Adjustment Report Dashboard</h1><p>Monitor and analyze adjustment activity, net movement, locations, companies, reasons, and operational indicators.</p></div>
-    <div class="hero-side"><div class="hero-info"><span class="hero-info-icon" aria-hidden="true">i</span><span>Detailed trends, location / company breakdown, adjustment analysis and management summaries are available in dedicated tabs.</span></div><div class="hero-actions"><?php if ($isSystemAdminActor && is_file(__DIR__ . '/adjustment_performance_check.php')): ?><a class="btn btn-light" href="adjustment_performance_check.php?year=<?php echo intval($dashboardYear); ?>">Performance Check</a><?php endif; ?><a class="btn btn-light" href="adjustment_report.php?view=records">Open Records</a><a class="btn btn-primary" id="adjustmentDashboardExport" href="adjustment_report.php?<?php echo arm_h(http_build_query(array_merge($dashboardQueryBase,['workspace'=>$workspace,'export'=>'xlsx'])));?>">Export Current View</a></div></div>
+    <div class="hero-side"><div class="hero-info"><span class="hero-info-icon" aria-hidden="true">i</span><span>Detailed trends, location / company breakdown, adjustment analysis and management summaries are available in dedicated tabs.</span></div><div class="hero-actions"><?php if ($isSystemAdminActor && is_file(__DIR__ . '/adjustment_performance_check.php')): ?><a class="btn btn-light" href="adjustment_performance_check.php?year=<?php echo intval($dashboardYear); ?>">Performance Check</a><a class="btn btn-light" href="adjustment_dashboard_setup.php?year=<?php echo intval($dashboardYear); ?>">Dashboard Setup</a><?php endif; ?><a class="btn btn-light" href="adjustment_report.php?view=records">Open Records</a><a class="btn btn-primary" id="adjustmentDashboardExport" href="adjustment_report.php?<?php echo arm_h(http_build_query(array_merge($dashboardQueryBase,['workspace'=>$workspace,'export'=>'xlsx'])));?>">Export Current View</a></div></div>
 </header>
 <nav class="workspace-tabs" id="adjustmentWorkspaceTabs" aria-label="Adjustment Report workspace">
 <?php foreach($workspaceItems as $workspaceKey=>$workspaceMeta):$workspaceUrl='adjustment_report.php?'.http_build_query(array_merge($dashboardQueryBase,['workspace'=>$workspaceKey]));?>
 <a class="workspace-tab <?php echo $workspace===$workspaceKey?'active':'';?>" href="<?php echo arm_h($workspaceUrl);?>"><span class="workspace-icon" aria-hidden="true"><?php if($workspaceMeta[1]==='home'):?><svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><?php elseif($workspaceMeta[1]==='chart'):?><svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg><?php elseif($workspaceMeta[1]==='building'):?><svg viewBox="0 0 24 24"><path d="M4 21h16M6 21V5l6-2v18M12 8h6v13M8 8h1M8 12h1M8 16h1M15 11h1M15 15h1"/></svg><?php elseif($workspaceMeta[1]==='grid'):?><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M10 4v16"/></svg><?php else:?><svg viewBox="0 0 24 24"><path d="M12 3v9h9A9 9 0 1 1 12 3z"/><path d="M15 3.5A8.5 8.5 0 0 1 20.5 9H15z"/></svg><?php endif;?></span><span><?php echo arm_h($workspaceMeta[0]);?></span></a>
 <?php endforeach;?>
 </nav>
-<details class="filter-panel filter-shell"><summary><span><b>Filters</b><small><?php echo intval($dashboardYear);?> • <?php echo arm_h($dashboardMonthLabel);?> • <?php echo arm_h($dashboardQuarterLabel);?></small></span><span class="filter-summary-action">Show / Hide</span></summary>
-<form method="GET" class="dashboard-filter-grid" id="adjustmentDashboardFilters"><input type="hidden" name="view" value="dashboard"><input type="hidden" name="workspace" value="<?php echo arm_h($workspace);?>"><input type="hidden" name="trend_period" value="<?php echo arm_h($trendPeriod);?>"><div class="form-group search-wide"><label>Search</label><div class="smart-search"><input id="smartSearch" name="q" value="<?php echo arm_h($filters['search']);?>" placeholder="Search using the selected mode..."><div id="suggestions" class="suggestions"></div></div></div><div class="form-group"><label>Search Mode</label><select name="search_mode" aria-label="Search mode"><option value="code" <?php echo $filters['searchMode']==='code'?'selected':'';?>>Reference / document / item prefix</option><option value="text" <?php echo $filters['searchMode']==='text'?'selected':'';?>>Contains text (location, reason, memo...)</option></select></div><div class="form-group"><label>Year</label><select name="year"><?php $dashYearOptions=[];foreach($years as $y)$dashYearOptions[]=intval($y['report_year']);if(!in_array($dashboardYear,$dashYearOptions,true))$dashYearOptions[]=$dashboardYear;rsort($dashYearOptions);foreach($dashYearOptions as $y):?><option value="<?php echo $y;?>" <?php echo $dashboardYear===$y?'selected':'';?>><?php echo $y;?></option><?php endforeach;?></select></div><div class="form-group"><label>Quarter</label><select name="quarter" id="adjustmentQuarter"><option value="0" <?php echo !$filters['quarter']?'selected':'';?>>All Quarters</option><?php for($q=1;$q<=4;$q++):?><option value="<?php echo $q;?>" <?php echo $filters['quarter']===$q?'selected':'';?>>Q<?php echo $q;?></option><?php endfor;?></select></div><?php $monthOptions=[];for($m=1;$m<=12;$m++)$monthOptions[$m]=arm_month_name($m);$monthOptions[-1]='Unmapped Month';arm_multiselect('months','Month',$monthOptions,$filters['months'],'All Months','Months');arm_multiselect('companies','Company',['SW'=>'SW','OCAMPOS'=>'OCAMPOS'],$filters['companies'],'All Companies','Companies');$locOpts=[];foreach($locations as $v)$locOpts[$v]=$v;arm_multiselect('locations','Transacting Location',$locOpts,$filters['locations'],'All Locations','Locations','Search locations...');$whOpts=[];foreach($warehouses as $v)$whOpts[$v]=$v;arm_multiselect('warehouses','Warehouse',$whOpts,$filters['warehouses'],'All Warehouses','Warehouses','Search warehouses...');$reasonOpts=[];foreach($fixed['REASON'] as $v)$reasonOpts[arm_canon($v)]=$v;arm_multiselect('reasons','Reason',$reasonOpts,$filters['reasons'],'All Reasons','Reasons','Search reasons...');$typeOpts=[];foreach($fixed['ADJUSTMENT_TYPE'] as $v)$typeOpts[arm_canon($v)]=$v;arm_multiselect('types','Adjustment Type',$typeOpts,$filters['types'],'All Types','Types','Search types...');$recordTypeLabels=[];foreach($recordTypeOptions as $v)$recordTypeLabels[$v]=ail_display_type($v);arm_multiselect('record_types','Record Type',$recordTypeLabels,$filters['recordTypes'],'All Record Types','Record Types');arm_multiselect('sources','Source',['EXCEL_IMPORT'=>'Excel Import','SYSTEM_ENTRY'=>'New Entry','BULK_ENTRY'=>'Bulk Entry'],$filters['sources'],'All Sources','Sources');?><div class="filter-apply"><button class="btn btn-primary" type="submit">Apply Filters</button></div></form><div class="dashboard-filter-actions"><span class="dashboard-year-note">Available reporting years: <?php echo $years?arm_h(implode(', ',array_map(function($r){return intval($r['report_year']);},$years))):'-';?></span><a class="btn btn-light btn-sm" href="adjustment_report.php?view=dashboard&year=<?php echo intval($dashboardYear);?>">Reset</a></div></details>
+<details class="filter-panel filter-shell"><summary><span><b>Filters</b><small><?php echo arm_h($dashboardYearLabel);?> • <?php echo arm_h($dashboardMonthLabel);?> • <?php echo arm_h($dashboardQuarterLabel);?></small></span><span class="filter-summary-action">Show / Hide</span></summary>
+<form method="GET" class="dashboard-filter-grid" id="adjustmentDashboardFilters"><input type="hidden" name="view" value="dashboard"><input type="hidden" name="workspace" value="<?php echo arm_h($workspace);?>"><input type="hidden" name="trend_period" value="<?php echo arm_h($trendPeriod);?>"><div class="form-group search-wide"><label>Search</label><div class="smart-search"><input id="smartSearch" name="q" value="<?php echo arm_h($filters['search']);?>" placeholder="Search using the selected mode..."><div id="suggestions" class="suggestions"></div></div></div><div class="form-group"><label>Search Mode</label><select name="search_mode" aria-label="Search mode"><option value="code" <?php echo $filters['searchMode']==='code'?'selected':'';?>>Reference / document / item prefix</option><option value="text" <?php echo $filters['searchMode']==='text'?'selected':'';?>>Contains text (location, reason, memo...)</option></select></div><?php $dashYearOptions=[];foreach($years as $y)$dashYearOptions[intval($y['report_year'])]=strval($y['report_year']);foreach($filters['years'] as $y)$dashYearOptions[$y]=strval($y);krsort($dashYearOptions);
+echo '<input type="hidden" name="year" value="'.intval($dashboardYear).'">';echo '<input type="hidden" name="period_mode" value="multi">';
+arm_multiselect('years','Year',arm_mix_option_labels('years',$dashYearOptions,$dashboardRecordShares,$filters['years']),$filters['years'],'All','Years');
+arm_multiselect('quarters','Quarter',arm_mix_option_labels('quarters',[1=>'Q1',2=>'Q2',3=>'Q3',4=>'Q4'],$dashboardRecordShares,$filters['years']),$filters['quarters'],'All','Quarters'); ?><?php $monthOptions=[];for($m=1;$m<=12;$m++)$monthOptions[$m]=arm_month_name($m);$monthOptions[-1]='Unmapped Month';arm_multiselect('months','Month',arm_mix_option_labels('months',$monthOptions,$dashboardRecordShares,$filters['years']),$filters['monthSelections'],'All','Months');$corpOptions=[];foreach(array_merge($armCompanyCatalog['names'],['UNMAPPED']) as $v)$corpOptions[$v]=$v;
+arm_multiselect('companies','Company',arm_mix_option_labels('companies',$corpOptions,$dashboardRecordShares,$filters['years']),$filters['companies'],'All','Companies','Search Company...');
+arm_multiselect('business_groups','SW/Ocampos',arm_mix_option_labels('business_groups',['SW'=>'SW','OCAMPOS'=>'OCAMPOS','UNMAPPED'=>'UNMAPPED'],$dashboardRecordShares,$filters['years']),$filters['businessGroups'],'All','Groups');
+$catOptions=[];foreach($inventoryCategoryOptions as $v)$catOptions[$v]=$v;
+arm_multiselect('categories','Inventory Category',arm_mix_option_labels('categories',$catOptions,$dashboardRecordShares,$filters['years']),$filters['categories'],'All','Categories','Search category...');$locOpts=[];foreach($locations as $v)$locOpts[$v]=$v;arm_multiselect('locations','Transacting Location',arm_mix_option_labels('locations',$locOpts,$dashboardRecordShares,$filters['years']),$filters['locations'],'All','Locations','Search locations...');$whOpts=[];foreach($warehouses as $v)$whOpts[$v]=$v;arm_multiselect('warehouses','Warehouse',arm_mix_option_labels('warehouses',$whOpts,$dashboardRecordShares,$filters['years']),$filters['warehouses'],'All','Warehouses','Search warehouses...');$reasonOpts=[];foreach($fixed['REASON'] as $v)$reasonOpts[arm_canon($v)]=$v;foreach(array_keys($dashboardRecordShares['counts']['reasons']??[]) as $v)if($v!=='')$reasonOpts[$v]=$v;arm_multiselect('reasons','Reasons of Adjustment',arm_mix_option_labels('reasons',$reasonOpts,$dashboardRecordShares,$filters['years']),$filters['reasons'],'All','Reasons','Search reasons...');$typeOpts=[];foreach($fixed['ADJUSTMENT_TYPE'] as $v)$typeOpts[arm_canon($v)]=$v;foreach(array_keys($dashboardRecordShares['counts']['types']??[]) as $v)if($v!=='')$typeOpts[$v]=$v;arm_multiselect('types','Adjustment Type',arm_mix_option_labels('types',$typeOpts,$dashboardRecordShares,$filters['years']),$filters['types'],'All','Types','Search types...');$recordTypeLabels=[];foreach($recordTypeOptions as $v)$recordTypeLabels[$v]=ail_display_type($v);arm_multiselect('record_types','Record Type',arm_mix_option_labels('record_types',$recordTypeLabels,$dashboardRecordShares,$filters['years']),$filters['recordTypes'],'All','Record Types');arm_multiselect('sources','Source',arm_mix_option_labels('sources',['EXCEL_IMPORT'=>'Excel Import','SYSTEM_ENTRY'=>'New Entry','BULK_ENTRY'=>'Bulk Entry'],$dashboardRecordShares,$filters['years']),$filters['sources'],'All','Sources');?><div class="filter-apply"><button class="btn btn-primary" type="submit">Apply Filters</button></div></form><p class="meta">% of records in the current applied results. — means outside the selected years or percentages unavailable; prepare each selected year in Dashboard Setup. Percentages update after Apply Filters; empty results: 0.00%.</p><div class="dashboard-filter-actions"><span class="dashboard-year-note">Available reporting years: <?php echo $years?arm_h(implode(', ',array_map(function($r){return intval($r['report_year']);},$years))):'-';?></span><a class="btn btn-light btn-sm" href="adjustment_report.php?view=dashboard&year=<?php echo intval($dashboardYear);?>">Reset</a></div></details>
 
 <?php include __DIR__ . '/helpers/adjustment_dashboard_view.php'; ?>
 <?php endif; ?>
@@ -2300,12 +2408,60 @@ if ($armOpenProfile && !headers_sent()) {
 <div class="panel"><div class="section-title"><div><h2>History</h2><div class="meta">Changes are retained instead of silently overwriting the audit trail.</div></div></div><div class="timeline"><?php foreach($logs as $l):?><div class="timeline-item"><b><?php echo arm_h($l['action']);?></b><div class="meta"><?php echo arm_h($l['details']);?> • <?php echo arm_h($l['user_email']);?> • <?php echo arm_h($l['created_at']);?></div></div><?php endforeach;if(!$logs):?><div class="empty">No manual history entries yet.</div><?php endif;?></div><?php if($detail['record_status']==='DRAFT'):?><form method="POST" class="actions"><?php echo csrf_field();?><input type="hidden" name="action" value="post_record"><input type="hidden" name="record_id" value="<?php echo intval($detail['id']);?>"><a class="btn btn-light" href="adjustment_report.php?view=entry&id=<?php echo intval($detail['id']);?>">Edit Draft</a><button class="btn btn-primary">Post Draft</button></form><?php elseif($detail['record_status']==='POSTED'):?><form method="POST" class="actions" onsubmit="return confirm('Void this Adjustment record while preserving history?');"><?php echo csrf_field();?><input type="hidden" name="action" value="void_record"><input type="hidden" name="record_id" value="<?php echo intval($detail['id']);?>"><input name="void_reason" required placeholder="Void reason" style="max-width:420px"><button class="btn btn-danger">Void Record</button></form><?php endif;?></div>
 <?php endif; ?>
 </div>
-<?php if ($view === 'dashboard'): ?><script src="assets/js/adjustment_tabs.js?v=2.460" defer></script><?php endif; ?>
+<?php if ($view === 'dashboard'): ?><script src="assets/js/adjustment_tabs.js?v=2.460" defer></script><script>
+/* V2.474: Embedded so a missing external display file cannot disable the buttons. */
+/* V2.473: Record display uses existing values; no request or aggregation. */
+(function () {
+  'use strict';
+  const modes = new Set(['total', 'percent', 'both']);
+  const storageKey = 'ordesk.adjustment.recordDisplay.v2.473';
+  let mode = 'total';
+  try {
+    const saved = window.sessionStorage.getItem(storageKey);
+    if (modes.has(saved)) mode = saved;
+  } catch (_) { /* Display still works when browser storage is unavailable. */ }
+  function dashboard() { return document.getElementById('adjustmentDashboardContent'); }
+  function render() {
+    const root = dashboard();
+    if (!root) return;
+    root.dataset.recordDisplay = mode;
+    root.querySelectorAll('[data-adjustment-record-value]').forEach(value => {
+      const total = value.dataset.total;
+      const percent = value.dataset.percent;
+      value.textContent = mode === 'percent' ? percent : mode === 'both' ? total + ' (' + percent + ')' : total;
+    });
+    root.querySelectorAll('[data-adjustment-display-mode]').forEach(button => {
+      const active = button.dataset.adjustmentDisplayMode === mode;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+  }
+  const root = dashboard();
+  if (!root) return;
+  document.addEventListener('click', event => {
+    const button = event.target.closest ? event.target.closest('[data-adjustment-display-mode]') : null;
+    const current = dashboard();
+    if (!button || !current || !current.contains(button) || !modes.has(button.dataset.adjustmentDisplayMode)) return;
+    mode = button.dataset.adjustmentDisplayMode;
+    try { window.sessionStorage.setItem(storageKey, mode); } catch (_) {}
+    render();
+  });
+  // Shared tab navigation replaces this root; preserve the choice on the new content.
+  if (window.MutationObserver && root.parentElement) {
+    const observer = new window.MutationObserver(changes => {
+      if (changes.some(change => Array.from(change.addedNodes).some(node => node.id === 'adjustmentDashboardContent'))) render();
+    });
+    observer.observe(root.parentElement, { childList: true });
+  }
+  render();
+}());
+
+</script><?php endif; ?>
 <script>
 (function(){
   const forms=document.querySelectorAll('.auto-filter');forms.forEach(form=>{form.querySelectorAll('select').forEach(el=>el.addEventListener('change',()=>{const p=form.querySelector('[name=page]');if(p)p.value=1;form.submit();}));const input=form.querySelector('input[name=q]');if(input){let t;input.addEventListener('input',()=>{clearTimeout(t);if(form.querySelector('[name=search_mode]')?.value==='text')return;t=setTimeout(()=>form.submit(),850);});}});
   const msFields=[...document.querySelectorAll('.ms-field')];const closeMs=(except)=>msFields.forEach(f=>{if(f!==except)f.classList.remove('open')});const updateMs=(f)=>{const rows=[...f.querySelectorAll('.ms-value')],selectable=rows.filter(r=>!r.querySelector('input').disabled),visible=selectable.filter(r=>!r.classList.contains('search-hidden')&&!r.classList.contains('quarter-hidden')),checked=selectable.filter(r=>r.querySelector('input').checked),all=f.querySelector('[data-select-all]'),sum=f.querySelector('.ms-summary');if(all){all.checked=selectable.length>0&&checked.length===selectable.length;all.indeterminate=checked.length>0&&checked.length<selectable.length;}if(sum){const labels=checked.map(r=>r.querySelector('span').textContent.trim());sum.textContent=!labels.length||labels.length===selectable.length?(f.dataset.allLabel||'All'):(labels.length<=2?labels.join(', '):labels.length+' '+(f.dataset.plural||'Items')+' Selected');}const empty=f.querySelector('.ms-empty');if(empty)empty.hidden=visible.length>0;};msFields.forEach(f=>{const trigger=f.querySelector('.ms-trigger'),all=f.querySelector('[data-select-all]'),search=f.querySelector('.ms-search');trigger&&trigger.addEventListener('click',e=>{e.stopPropagation();const open=!f.classList.contains('open');closeMs(f);f.classList.toggle('open',open);if(open&&search)search.focus();});all&&all.addEventListener('change',()=>{[...f.querySelectorAll('.ms-value input')].filter(cb=>!cb.disabled).forEach(cb=>cb.checked=all.checked);updateMs(f);});[...f.querySelectorAll('.ms-value input')].forEach(cb=>cb.addEventListener('change',()=>updateMs(f)));search&&search.addEventListener('input',()=>{const term=search.value.trim().toLowerCase();[...f.querySelectorAll('.ms-value')].forEach(r=>r.classList.toggle('search-hidden',term!==''&&!(r.dataset.search||'').includes(term)));updateMs(f);});updateMs(f);});document.addEventListener('click',e=>{if(!e.target.closest('.ms-field'))closeMs()});document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMs()});
-  const quarterSelect=document.getElementById('adjustmentQuarter'),monthField=document.querySelector('.ms-field[data-filter-name="months"]');if(quarterSelect&&monthField){const syncQuarterMonths=()=>{const q=parseInt(quarterSelect.value||'0',10),start=q?((q-1)*3)+1:1,end=q?start+2:12;[...monthField.querySelectorAll('.ms-value')].forEach(row=>{const cb=row.querySelector('input'),m=parseInt(cb.value||'0',10),allowed=!q||(m>=start&&m<=end);row.classList.toggle('quarter-hidden',!allowed);cb.disabled=!allowed;if(!allowed)cb.checked=false;});updateMs(monthField);};quarterSelect.addEventListener('change',syncQuarterMonths);syncQuarterMonths();}
+  const quarterField=document.querySelector('.ms-field[data-filter-name="quarters"]'),monthField=document.querySelector('.ms-field[data-filter-name="months"]');if(quarterField&&monthField){const syncQuarterMonths=()=>{const qs=[...quarterField.querySelectorAll('.ms-value input:checked')].map(cb=>parseInt(cb.value,10));[...monthField.querySelectorAll('.ms-value')].forEach(row=>{const cb=row.querySelector('input'),m=parseInt(cb.value||'0',10),allowed=!qs.length||(m>0&&qs.includes(Math.ceil(m/3)));row.classList.toggle('quarter-hidden',!allowed);cb.disabled=!allowed;if(!allowed)cb.checked=false;});updateMs(monthField);};quarterField.addEventListener('change',syncQuarterMonths);syncQuarterMonths();}
   const s=document.getElementById('smartSearch'),box=document.getElementById('suggestions');
   if(s&&box){let timer,controller,sequence=0;
     s.addEventListener('input',()=>{clearTimeout(timer);sequence++;if(controller)controller.abort();

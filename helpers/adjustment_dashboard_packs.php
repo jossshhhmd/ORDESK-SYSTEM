@@ -1,4 +1,6 @@
 <?php
+/* V2.470: Overview prefers the current Analysis payload for its two charts. */
+/* V2.468: Overview/Trends reuse verified monthly/Type data from any current detailed pack. */
 /* V2.464: explicitly prepared, revision-bound default dashboard summaries. */
 class ArmDashboardPackException extends RuntimeException {}
 function arm_pack_workspaces()
@@ -164,4 +166,37 @@ function arm_pack_query_rows($conn,$sql)
         if($row===false)throw new ArmDashboardPackException('A preparation result could not be read completely.');
         return $rows;
     }finally{mysqli_free_result($result);}
+}
+
+
+// Default Overview and Trends need the same monthly/Type results already saved
+// by every detailed workspace. Reuse them without an hourly-cache dependency.
+function arm_pack_read_core($conn,$year,$preferAnalysis=false)
+{
+    if(!is_int($year)||$year<2000||$year>2100)throw new InvalidArgumentException('Choose a valid reporting year.');
+    $result=null;
+    try{
+        // Only up to three bounded prepared rows for one year, no source scan.
+        // Overview prefers Analysis to reuse its two breakdowns in the same read.
+        // Trends keeps the smallest-payload preference; invalid candidates fall back.
+        $order=$preferAnalysis ? "CASE WHEN p.workspace='analysis' THEN 0 ELSE 1 END," : '';
+        $result=mysqli_query($conn,"SELECT p.workspace,p.payload_json FROM audit_adjustment_dashboard_packs p
+            JOIN audit_adjustment_perf_state s ON s.id=1 AND s.revision=p.revision
+            WHERE p.report_year={$year} AND p.workspace IN ('location_company','analysis','management')
+              AND p.format_version=1 AND OCTET_LENGTH(p.payload_json)<=3145728
+            ORDER BY {$order}OCTET_LENGTH(p.payload_json),p.workspace LIMIT 3");
+        if(!$result)return null;
+        while(($row=mysqli_fetch_assoc($result))!==null&&$row!==false){
+            $workspace=$row['workspace']??'';
+            if(!in_array($workspace,arm_pack_workspaces(),true))continue;
+            try{
+                $pack=json_decode($row['payload_json']??'',true);
+                arm_pack_validate($pack,$year,$workspace);
+                return ['monthly'=>$pack['monthly'],'types'=>$pack['types'],'source_workspace'=>$workspace,
+                    'analysis_breakdowns'=>$workspace==='analysis'?$pack['breakdowns']:null];
+            }catch(Throwable $invalid){ /* Keep searching only these bounded candidates. */ }
+        }
+        return null;
+    }catch(Throwable $e){return null;}
+    finally{if($result)mysqli_free_result($result);}
 }
