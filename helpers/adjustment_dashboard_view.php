@@ -1,5 +1,5 @@
 <?php
-/* V2.478: Adjustment Summary bar layout: main movement above, Total Quantity and Total SKU below. */
+/* V2.478: Explicit movement unit, period Qty and Total SKU; source values stay distinct. */
 /* V2.477: Remove Overview record clutter and place movement % beside Qty/Amount values. */
 /* V2.476: Prevent Total + % overlap and show Total SKU across every Overview breakdown. */
 /* V2.475: Remove duplicate Overview display toolbar and show Total SKU in Summary buckets. */
@@ -151,25 +151,11 @@ $recordDisplayControl=function(){
             </span>
             <div>
                 <span>Item Qty</span>
-                <strong><?php echo $metricDisplay(arm_num($kpis['qty_total']),$kpis['qty_total'],$grossQuantity,'Signed Item Qty divided by positive plus absolute negative Qty'); ?></strong>
-                <small>Numeric quantity cells</small>
+                <strong><?php echo $metricDisplay(arm_num($grossQuantity),$grossQuantity,$grossQuantity,'Total quantity movement: positive Qty plus absolute negative Qty'); ?></strong>
+                <small>Positive Qty + absolute Negative Qty</small>
             </div>
         </article>
-        <article class="adjustment-kpi net">
-            <span class="kpi-icon">
-                <svg viewBox="0 0 24 24">
-                    <ellipse cx="12" cy="6" rx="7" ry="3"/>
-                    <path d="M5 6v5c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 11v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/>
-                </svg>
-            </span>
-            <div>
-                <span><?php echo arm_h($movementNetLabel); ?></span>
-                <strong>
-                    <?php echo $movementValueDisplay($kpis['net']); ?>
-                </strong>
-                <small><?php echo arm_h($movementSubtitle); ?></small>
-            </div>
-        </article>
+
 
     </div>
 </section>
@@ -181,7 +167,7 @@ $recordDisplayControl=function(){
         <div>
             <h2><?php echo arm_h($dashboardYearLabel); ?> Adjustment Summary</h2>
             <div class="sub">
-                Net <?php echo arm_h($movementUnitDescription); ?>, Total Quantity and Total SKU using the same active Adjustment Report filters.
+                <?php echo arm_h($movementNetLabel); ?> by period · Qty and Total SKU use the current filters.
             </div>
         </div>
         <div class="trend-toolbar">
@@ -209,52 +195,37 @@ $recordDisplayControl=function(){
     </div>
 
     <?php $trendMovementShareTotal=$absoluteMovementTotal($trendSeries,'net'); ?>
-    <div
-        class="approved-bars"
-        style="grid-template-columns:repeat(<?php echo max(1, count($trendSeries)); ?>,minmax(0,1fr))"
-    >
-        <?php foreach ($trendSeries as $row): ?>
-            <?php
-            $trendHeight = max(
-                7,
-                (int) round(abs((float) $row['net']) / $trendSeriesMax * 175)
-            );
-            $trendDisplayValue = arm_dashboard_movement_value(
-                $row['net'],
-                $dashboardUsesQuantityMovement
-            );
-            ?>
-            <div class="bar-col">
-                <span class="bar-value"><?php echo $movementShareDisplay($row['net'],$trendMovementShareTotal,'Share of absolute movement across the displayed periods'); ?></span>
-                <div
-                    class="bar-stick <?php echo $row['net'] < 0 ? 'neg' : ''; ?>"
-                    style="height:<?php echo $trendHeight; ?>px"
-                    title="<?php echo arm_h(
-                        $row['full_label']
-                        . ' • '
-                        . $trendDisplayValue
-                        . ' • Total Quantity '
-                        . arm_num((float) ($row['quantity_total'] ?? 0))
-                        . ' • Total SKU '
-                        . arm_num((float) ($row['sku_total'] ?? 0))
-                    ); ?>"
-                ></div>
-                <span class="bar-label">
-                    <?php echo arm_h($row['label']); ?>
-                    <span class="trend-bucket-metrics">
-                        <small class="trend-bucket-metric">
-                            <span class="trend-bucket-metric-label">Total Qty</span>
-                            <?php echo arm_h(arm_num($row['quantity_total'] ?? 0)); ?>
-                        </small>
-                        <small class="trend-bucket-metric">
-                            <span class="trend-bucket-metric-label">Total SKU</span>
-                            <?php echo arm_h($plainSkuDisplay($row['sku_total'] ?? 0)); ?>
-                        </small>
+    <div class="adjustment-summary-scroll" tabindex="0" role="region" aria-label="Adjustment Summary by period">
+        <div class="summary-period-grid" style="--summary-periods:<?php echo max(1,count($trendSeries)); ?>">
+            <div class="summary-grid-axis" aria-hidden="true"></div>
+            <?php foreach ($trendSeries as $index=>$row): ?>
+                <?php
+                $summaryColumn=$index+2;
+                $trendHeight=max(7,(int)round(abs((float)$row['net'])/$trendSeriesMax*175));
+                $trendDisplayValue=arm_dashboard_movement_value($row['net'],$dashboardUsesQuantityMovement);
+                $summaryQtyMissing=intval($row['records']??0)>0 && intval($row['numeric_qty_rows']??0)===0;
+                $summaryQty=$summaryQtyMissing?'—':arm_num((float)($row['qty_total']??0));
+                ?>
+                <div class="summary-period-plot <?php echo (float)$row['net']<0?'negative':''; ?>" style="grid-column:<?php echo $summaryColumn; ?>;grid-row:1" data-summary-period="<?php echo $index; ?>">
+                    <span class="summary-period-value">
+                        <?php echo str_replace('data-adjustment-record-value','data-adjustment-summary-value data-adjustment-record-value',$movementShareDisplay($row['net'],$trendMovementShareTotal,'Share of absolute movement across the displayed periods')); ?>
                     </span>
-                </span>
-            </div>
-        <?php endforeach; ?>
+                    <div class="summary-period-bar" style="height:<?php echo $trendHeight; ?>px" title="<?php echo arm_h($row['full_label'].' • '.$movementNetLabel.' '.$trendDisplayValue.' • Qty '.$summaryQty.' • Total SKU '.arm_num((float)($row['sku_total']??0))); ?>"></div>
+                </div>
+                <div class="summary-period-heading" style="grid-column:<?php echo $summaryColumn; ?>;grid-row:2"><?php echo arm_h($row['label']); ?></div>
+                <div class="summary-period-cell summary-qty-cell <?php echo (float)($row['qty_total']??0)<0?'negative':''; ?>" style="grid-column:<?php echo $summaryColumn; ?>;grid-row:3" data-summary-period="<?php echo $index; ?>" aria-label="<?php echo arm_h($row['full_label'].' Qty '.$summaryQty); ?>">
+                    <strong data-summary-qty-total="<?php echo arm_h((string)($row['qty_total']??0)); ?>" title="Signed sum of Quantity for this period"><?php echo arm_h($summaryQty); ?></strong>
+                </div>
+                <div class="summary-period-cell summary-sku-cell" style="grid-column:<?php echo $summaryColumn; ?>;grid-row:4" data-summary-period="<?php echo $index; ?>" aria-label="<?php echo arm_h($row['full_label'].' Total SKU '.arm_num((float)($row['sku_total']??0))); ?>">
+                    <strong data-summary-sku-total="<?php echo arm_h((string)($row['sku_total']??0)); ?>" title="Sum of SKU counts for this period"><?php echo arm_h($plainSkuDisplay($row['sku_total']??0)); ?></strong>
+                </div>
+            <?php endforeach; ?>
+            <div class="summary-grid-label summary-label-period" style="grid-column:1;grid-row:2">Period</div>
+            <div class="summary-grid-label summary-qty-cell" style="grid-column:1;grid-row:3">Qty</div>
+            <div class="summary-grid-label summary-sku-cell" style="grid-column:1;grid-row:4">Total SKU</div>
+        </div>
     </div>
+    <p class="adjustment-summary-key">Qty is the signed quantity total. For Inventory imports, Total SKU counts rows with an Item.</p>
 </section>
 <?php endif; ?>
 
