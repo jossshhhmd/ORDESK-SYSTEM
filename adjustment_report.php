@@ -1093,6 +1093,9 @@ if ($view === 'dashboard') {
         exit('Report data could not be read consistently. Reload and apply the filters again. If this continues, contact System Admin.');
     }
     $dashboardRecordShares=$dimensionBundle['record_shares']??null;
+    // V2.482: Existing prepared facts supply all SKU cards; no additional source query.
+    $skuMovementStats=$dimensionBundle['sku_movements']??null;
+    $skuInvalidRows=intval($dimensionBundle['sku_invalid_rows']??0);
     $dashboardPack = null;
     if ($dimensionBundle !== null) {
         $dashboardPack = ['monthly'=>$dimensionBundle['monthly'],'types'=>$dimensionBundle['types'],
@@ -1670,8 +1673,80 @@ if ($armOpenProfile && !headers_sent()) {
 .summary-qty-cell{background:#f1f6fd}
 .summary-sku-cell{background:#f8f5fe}
 .summary-sku-cell strong{color:#72519d}
+/* V2.483: Stack Summary SKU totals and percentages within the shared row. */
+.summary-sku-cell .summary-movement-share{display:block;margin-top:2px;color:#827199;font-size:9px;font-weight:650;line-height:1.15;text-align:center}
 .adjustment-summary-key{margin:12px 0 0;font-size:10px;color:#718098;line-height:1.4}
 @media(max-width:700px){.summary-period-grid{grid-template-columns:66px repeat(var(--summary-periods),minmax(88px,1fr))}.approved-adjustment-trend .trend-panel-head{flex-direction:column}.approved-adjustment-trend .trend-toolbar{justify-content:flex-start;gap:10px}}
+/* V2.481: Quantity row and separate SKU row under Records. */
+.adjustment-sku-grid{margin-top:10px}
+.adjustment-kpi.sum{background:#f4f8ff}
+.adjustment-kpi.sum .kpi-icon{background:#e6efff;color:#2c65bf}
+/* V2.484: Separate metric and format controls; purple SKU bars and selected-row cue. */
+[data-adjustment-summary][data-summary-metric="sku"] .summary-period-bar{background:#8056cd}
+[data-adjustment-summary][data-summary-metric="sku"] .summary-period-value{color:#72519d}
+[data-adjustment-summary] .summary-period-plot.negative .summary-period-bar{background:#c55353}
+[data-adjustment-summary] .summary-period-plot.negative .summary-period-value{color:#b33d43}
+.summary-metric-control .adjustment-display-switch button.active[data-adjustment-graph-metric="sku"]{background:#8056cd;color:#fff}
+.summary-grid-label.is-selected-summary-row{box-shadow:inset 3px 0 #1767d5;color:#174793}
+.summary-grid-label.summary-sku-cell.is-selected-summary-row{box-shadow:inset 3px 0 #8056cd;color:#72519d}
+.summary-qty-cell .summary-movement-share{display:block;margin-top:2px;font-size:9px;font-weight:650;line-height:1.15;text-align:center;color:#718098}
+.summary-period-bar{transition:height 160ms ease,background-color 160ms ease}
+@media(prefers-reduced-motion:reduce){.summary-period-bar{transition:none}}
+@media(max-width:700px){.summary-metric-control .adjustment-display-switch{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* V2.485: Paired Qty/SKU bars, readable period width and explicit independent-scale legend. */
+.summary-primary-series,.summary-secondary-series{height:100%;min-width:0;width:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}
+[data-adjustment-summary] [hidden]{display:none!important}
+[data-adjustment-summary][data-summary-metric="both"] .summary-period-grid{grid-template-columns:72px repeat(var(--summary-periods),minmax(168px,1fr))}
+[data-adjustment-summary][data-summary-metric="both"] .summary-period-plot{flex-direction:row;align-items:flex-end;gap:8px}
+[data-adjustment-summary][data-summary-metric="both"] .summary-period-bar{width:54%;max-width:36px}
+[data-adjustment-summary][data-summary-metric="both"] .summary-period-value{font-size:10px}
+[data-adjustment-summary][data-summary-metric="both"] .summary-secondary-series .summary-period-bar{background:#8056cd}
+[data-adjustment-summary][data-summary-metric="both"] .summary-secondary-series .summary-period-value{color:#72519d}
+[data-adjustment-summary][data-summary-metric="both"] .summary-secondary-series.negative .summary-period-bar{background:#c55353}
+[data-adjustment-summary][data-summary-metric="both"] .summary-secondary-series.negative .summary-period-value{color:#b33d43}
+.summary-series-label{font-size:9px;color:#718098;font-weight:750;line-height:1.2;margin-bottom:3px}
+.summary-both-legend{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;margin-bottom:8px;font-size:10px;color:#536d90}
+.summary-both-legend>span{display:inline-flex;align-items:center;gap:5px;font-weight:850}
+.summary-both-legend i{width:8px;height:8px;border-radius:2px;background:#4d82dd}.summary-both-legend i.legend-sku{background:#8056cd}
+.summary-both-legend small{font-weight:650;color:#718098}
+@media(max-width:700px){.summary-metric-control .adjustment-display-switch{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* V2.486: All periods laid out within the panel; smaller screens wrap complete period cards. */
+[data-adjustment-summary] .adjustment-summary-scroll{overflow:visible;max-width:100%;padding-bottom:0}
+[data-adjustment-summary] .summary-period-grid,[data-adjustment-summary][data-summary-metric="both"] .summary-period-grid{grid-template-columns:60px repeat(var(--summary-periods),minmax(0,1fr));grid-template-rows:auto;gap:0;width:100%;min-width:0}
+.summary-period-card,.summary-axis{display:grid;grid-template-rows:235px 34px 44px 44px;min-width:0}
+.summary-axis .summary-grid-axis{grid-column:auto;grid-row:auto}
+.summary-period-card .summary-period-plot{padding:0 3px}
+.summary-period-card .summary-period-heading{letter-spacing:0}
+.summary-period-card .summary-period-cell{padding:0 2px;min-width:0;text-align:center}
+.summary-period-card .summary-period-cell strong{font-size:10px;min-width:0;overflow-wrap:anywhere;white-space:normal}
+.summary-inline-label{display:none}
+[data-adjustment-summary][data-summary-metric="both"] .summary-period-plot{gap:4px}
+[data-adjustment-summary][data-summary-metric="both"] .summary-period-plot .summary-period-value{display:none}
+[data-adjustment-summary][data-summary-metric="both"] .summary-period-plot .summary-series-label{font-size:8px}
+[data-adjustment-summary][data-summary-metric="both"] .summary-period-bar{max-width:22px;width:65%}
+@media(max-width:1400px){
+ [data-adjustment-summary] .summary-period-grid,[data-adjustment-summary][data-summary-metric="both"] .summary-period-grid{grid-template-columns:repeat(6,minmax(0,1fr));gap:14px 8px}
+ .summary-axis{display:none}
+ .summary-period-card{border:1px solid #e2eaf5;border-radius:9px;overflow:hidden}
+ .summary-inline-label{display:block;font-size:9px;color:#718098;font-weight:750;margin-right:5px}
+ .summary-period-card .summary-period-cell{justify-content:space-between;padding:0 6px}
+ .summary-period-card .summary-period-cell strong{font-size:11px;text-align:right}
+}
+@media(max-width:1000px){[data-adjustment-summary] .summary-period-grid,[data-adjustment-summary][data-summary-metric="both"] .summary-period-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){[data-adjustment-summary] .summary-period-grid,[data-adjustment-summary][data-summary-metric="both"] .summary-period-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:370px){[data-adjustment-summary] .summary-period-grid,[data-adjustment-summary][data-summary-metric="both"] .summary-period-grid{grid-template-columns:minmax(0,1fr)}}
+/* V2.488: Compact unit labels above bars; keep exact values in rows below. */
+[data-adjustment-summary][data-summary-metric="both"] .summary-series-label{font-size:8px;line-height:1.4;padding:1px 3px;border-radius:4px;background:#eef4ff;color:#26538f;margin-bottom:5px;white-space:nowrap}
+[data-adjustment-summary][data-summary-metric="both"] .summary-secondary-series .summary-series-label{background:#f4efff;color:#72519d}
+[data-adjustment-summary][data-summary-metric="both"] .summary-period-plot.negative .summary-primary-series .summary-series-label{background:#fff0f1;color:#b33d43}
+/* V2.490: Continuous Reason Summary chart and aligned rows, matching Adjustment Summary. */
+[data-summary-domain="reason"] .summary-period-card,[data-summary-domain="reason"] .summary-axis{grid-template-rows:235px 72px 44px 44px;border:0;border-radius:0;overflow:visible}
+[data-summary-domain="reason"] .summary-period-heading{white-space:normal;overflow-wrap:anywhere;line-height:1.35;padding:4px;font-size:10px;display:flex;align-items:center;justify-content:center}
+[data-summary-domain="reason"] .summary-label-period{font-size:9px}
+@media(max-width:1400px){
+ [data-summary-domain="reason"] .summary-period-grid,[data-summary-domain="reason"][data-summary-metric="both"] .summary-period-grid{gap:24px 0}
+ [data-summary-domain="reason"] .summary-period-cell{border-right:1px solid #e5ebf5}
+}
 </style></head><body>
 <?php include __DIR__ . '/sidebar.php'; arm_open_mark('sidebar'); ?>
 <div class="main">
@@ -2487,11 +2562,85 @@ arm_multiselect('categories','Inventory Category',arm_mix_option_labels('categor
   const modes = new Set(['total', 'percent', 'both']);
   const storageKey = 'ordesk.adjustment.recordDisplay.v2.473';
   let mode = 'total';
+  const metricStorageKey = 'ordesk.adjustment.summaryMetric.v2.484';
+  const metrics = new Set(['qty', 'sku', 'both']);
+  let metric = 'qty';
+  try {
+    const savedMetric = window.sessionStorage.getItem(metricStorageKey);
+    if (metrics.has(savedMetric)) metric = savedMetric;
+  } catch (_) { /* Graph selection still works without browser storage. */ }
   try {
     const saved = window.sessionStorage.getItem(storageKey);
     if (modes.has(saved)) mode = saved;
   } catch (_) { /* Display still works when browser storage is unavailable. */ }
   function dashboard() { return document.getElementById('adjustmentDashboardContent'); }
+  function summaryText(value, total, percent, available = true) {
+    if (!available) { value.textContent = '—'; return; }
+    if (mode === 'both') {
+      const share = document.createElement('small');
+      share.className = 'summary-movement-share';
+      share.textContent = '(' + percent + ')';
+      value.replaceChildren(document.createTextNode(total), share);
+    } else value.textContent = mode === 'percent' ? percent : total;
+  }
+  function renderGraph(root) {
+    root.querySelectorAll('[data-adjustment-summary]').forEach(summary => {
+      summary.dataset.summaryMetric = metric;
+      const legend = summary.querySelector('[data-summary-both-legend]');
+      if (legend) legend.hidden = metric !== 'both';
+      const plots = Array.from(summary.querySelectorAll('[data-summary-graph-period]'));
+      const primaryMetric = metric === 'both' ? 'qty' : metric;
+      const available = (plot, key = primaryMetric) => key === 'sku' ? plot.dataset.skuAvailable !== '0' : plot.dataset.qtyAvailable !== '0';
+      const rawValue = (plot, key = primaryMetric) => available(plot, key) ? Number(plot.dataset[key]) || 0 : 0;
+      const maximum = Math.max(1, ...plots.map(plot => Math.abs(rawValue(plot))));
+      const skuMaximum = Math.max(1, ...plots.map(plot => Math.abs(rawValue(plot, 'sku'))));
+      plots.forEach(plot => {
+        const raw = rawValue(plot);
+        const total = plot.dataset[primaryMetric + 'Total'];
+        const percent = plot.dataset[primaryMetric + 'Percent'];
+        const label = primaryMetric === 'sku' ? 'Total SKU' : 'Net Qty';
+        const value = plot.querySelector('[data-adjustment-graph-value]');
+        const bar = plot.querySelector('.summary-primary-series .summary-period-bar');
+        if (value) summaryText(value, total, percent, available(plot));
+        if (bar) {
+          bar.style.height = Math.max(7, Math.round(Math.abs(raw) / maximum * 175)) + 'px';
+          bar.title = plot.dataset.periodTitle + ' • ' + label + ' ' + total + ' • ' + percent;
+        }
+        const secondary = plot.querySelector('.summary-secondary-series');
+        const primaryLabel = plot.querySelector('[data-summary-primary-label]');
+        if (primaryLabel) primaryLabel.hidden = metric !== 'both';
+        if (secondary) {
+          secondary.hidden = metric !== 'both';
+          const skuRaw = rawValue(plot, 'sku');
+          secondary.classList.toggle('negative', skuRaw < 0);
+          const skuValue = secondary.querySelector('[data-adjustment-secondary-value]');
+          const skuBar = secondary.querySelector('.summary-period-bar');
+          if (skuValue) summaryText(skuValue, plot.dataset.skuTotal, plot.dataset.skuPercent, available(plot, 'sku'));
+          if (skuBar) {
+            skuBar.style.height = Math.max(7, Math.round(Math.abs(skuRaw) / skuMaximum * 175)) + 'px';
+            skuBar.title = plot.dataset.periodTitle + ' • Total SKU ' + plot.dataset.skuTotal + ' • ' + plot.dataset.skuPercent;
+          }
+        }
+        plot.classList.toggle('negative', raw < 0);
+        plot.setAttribute('aria-label', plot.dataset.periodTitle + ' ' + label + ' ' + total + ' (' + percent + ')' + (metric === 'both' ? ' • Total SKU ' + plot.dataset.skuTotal + ' (' + plot.dataset.skuPercent + ')' : ''));
+      });
+      summary.querySelectorAll('[data-summary-row-label]').forEach(label => label.classList.toggle('is-selected-summary-row', metric === 'both' || label.dataset.summaryRowLabel === metric));
+      const reasonDomain = summary.dataset.summaryDomain === 'reason';
+      const description = summary.querySelector('[data-summary-metric-description]');
+      if (description) description.textContent = metric === 'both' ? 'Qty and SKU by period · separate series scales' : metric === 'sku' ? 'SKU count by period · current filtered records' : 'Net Qty by period · signed inventory quantity';
+      const percentageDescription = summary.querySelector('[data-summary-percentage-description]');
+      if (percentageDescription) percentageDescription.textContent = metric === 'both' ? 'Qty % uses absolute net period Qty; SKU % uses filtered Total SKUs. Each series uses its own scale.' : metric === 'sku' ? 'SKU % uses period SKU count divided by Total SKUs in the current filtered results.' : 'Qty % uses signed period Qty divided by absolute net Qty across displayed periods.';
+      if (reasonDomain) {
+        if (description) description.textContent = metric === 'both' ? 'Qty and SKU by reason · separate series scales · current filters' : metric === 'sku' ? 'SKU count by reason · current filters' : 'Net Qty by reason · signed inventory quantity · current filters';
+        if (percentageDescription) percentageDescription.textContent = metric === 'both' ? 'Qty % uses signed reason Qty divided by absolute net Qty across reasons; SKU % uses filtered Total SKUs. Each series uses its own scale.' : metric === 'sku' ? 'SKU % uses reason SKU count divided by Total SKUs in the current filtered results.' : 'Qty % uses signed reason Qty divided by absolute net Qty across displayed reasons.';
+      }
+    });
+    root.querySelectorAll('[data-adjustment-graph-metric]').forEach(button => {
+      const active = button.dataset.adjustmentGraphMetric === metric;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+  }
   function render() {
     const root = dashboard();
     if (!root) return;
@@ -2514,12 +2663,20 @@ arm_multiselect('categories','Inventory Category',arm_mix_option_labels('categor
       button.classList.toggle('active', active);
       button.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
+    renderGraph(root);
   }
   const root = dashboard();
   if (!root) return;
   document.addEventListener('click', event => {
-    const button = event.target.closest ? event.target.closest('[data-adjustment-display-mode]') : null;
     const current = dashboard();
+    const metricButton = event.target.closest ? event.target.closest('[data-adjustment-graph-metric]') : null;
+    if (metricButton && current && current.contains(metricButton) && metrics.has(metricButton.dataset.adjustmentGraphMetric)) {
+      metric = metricButton.dataset.adjustmentGraphMetric;
+      try { window.sessionStorage.setItem(metricStorageKey, metric); } catch (_) {}
+      render();
+      return;
+    }
+    const button = event.target.closest ? event.target.closest('[data-adjustment-display-mode]') : null;
     if (!button || !current || !current.contains(button) || !modes.has(button.dataset.adjustmentDisplayMode)) return;
     mode = button.dataset.adjustmentDisplayMode;
     try { window.sessionStorage.setItem(storageKey, mode); } catch (_) {}

@@ -264,7 +264,7 @@ function arm_dims_prepare($conn,$year,$catalog)
         $revision=arm_perf_revision($conn);if($revision===null)throw new RuntimeException('Revision unavailable.');
         $rows=[];$total=0;foreach(arm_dims_prepare_sql($conn,$year,$catalog) as $key=>$sql){$rows[$key]=arm_dims_rows($conn,$sql.' LIMIT 16001',16000);$total+=count($rows[$key]);if($total>16000)throw new RuntimeException('Summary total group limit exceeded.');}
         $raw=arm_dims_rows($conn,"SELECT COALESCE(NULLIF(TRIM(r.company_raw),''),r.company,'') source_value,COUNT(*) records FROM audit_adjustment_records r WHERE r.report_year={$year} AND r.record_status='POSTED' AND ".arm_perf_visibility_sql()." GROUP BY COALESCE(NULLIF(TRIM(r.company_raw),''),r.company,'') ORDER BY records DESC LIMIT 1001",1000);
-        $p=['version'=>2,'year'=>$year,'catalog_hash'=>$catalog['hash'],'facts'=>$rows['facts'],'raw_companies'=>$raw];$records=arm_dims_validate($p,$year,$catalog['hash']);$json=json_encode($p,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);
+        $p=['version'=>2,'sku_split_version'=>1,'year'=>$year,'catalog_hash'=>$catalog['hash'],'facts'=>$rows['facts'],'raw_companies'=>$raw];$records=arm_dims_validate($p,$year,$catalog['hash']);$json=json_encode($p,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);
         if($json===false||strlen($json)>8388608)throw new RuntimeException('Prepared result exceeds 8 MB.');
         if(arm_perf_revision($conn)!==$revision||arm_dims_catalog($conn)['hash']!==$catalog['hash'])throw new RuntimeException('Records or Company mapping changed; retry preparation.');
         $rev=arm_q($conn,$revision);$hash=arm_q($conn,$catalog['hash']);$payload=arm_q($conn,$json);

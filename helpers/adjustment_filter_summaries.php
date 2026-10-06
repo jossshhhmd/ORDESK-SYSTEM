@@ -1,9 +1,11 @@
 <?php
+/* V2.482: Optional prepared SKU splits; old summaries remain usable without raw rescans. */
 /* V2.472: Joint prepared dimensions and one grouped query per year for typed searches. */
 
 class ArmMixLimitException extends RuntimeException {}
 class ArmMixUnavailableException extends RuntimeException {}
 
+function arm_mix_negate_units($units){return $units==='0'?'0':(strpos($units,'-')===0?substr($units,1):'-'.$units);}
 function arm_mix_columns()
 {
     return ['location_key'=>'transacting_location','warehouse_key'=>'warehouse','reason_key'=>'adjustment_reason',
@@ -22,6 +24,10 @@ function arm_mix_sql($conn,$where,$catalog)
         COALESCE(SUM(CASE WHEN r.item_qty>=0 THEN r.item_qty ELSE 0 END),0) qty_positive,
         COALESCE(SUM(CASE WHEN r.item_qty<0 THEN r.item_qty ELSE 0 END),0) qty_negative,COALESCE(SUM(r.item_qty),0) qty_net,
         COALESCE(SUM(r.sku_count),0) sku_total,COALESCE(SUM(r.item_qty),0) qty_total,
+        COALESCE(SUM(CASE WHEN r.item_qty>0 THEN r.sku_count ELSE 0 END),0) sku_positive,
+        -COALESCE(SUM(CASE WHEN r.item_qty<0 THEN r.sku_count ELSE 0 END),0) sku_negative,
+        COALESCE(SUM(CASE WHEN r.item_qty IS NULL OR r.item_qty=0 THEN r.sku_count ELSE 0 END),0) sku_neutral,
+        COALESCE(SUM(r.sku_count<0),0) sku_invalid_rows,
         COALESCE(SUM(r.data_quality_status<>'VALID'),0) warnings,COALESCE(SUM(r.data_quality_status='ERROR'),0) errors
         FROM audit_adjustment_records r WHERE {$where} GROUP BY ".implode(',',array_values($expressions));
 }
@@ -45,6 +51,16 @@ function arm_mix_validate_rows($rows)
             if(strpos(arm_dims_decimal($r[$prefix.'_positive']),'-')===0||(arm_dims_decimal($r[$prefix.'_negative'])!=='0'&&strpos(arm_dims_decimal($r[$prefix.'_negative']),'-')!==0))throw new RuntimeException('Invalid signed filter movement.');
             if(arm_dims_sum($r[$prefix.'_positive'],$r[$prefix.'_negative'])!==arm_dims_sum($r[$prefix.'_net'],'0'))throw new RuntimeException('Signed filter movements do not reconcile.');
         }
+        $splitFields=['sku_positive','sku_negative','sku_neutral','sku_invalid_rows'];
+        $present=0;foreach($splitFields as $field)if(array_key_exists($field,$r))$present++;
+        if($present&&$present!==count($splitFields))throw new RuntimeException('Incomplete SKU split.');
+        if($present){
+            foreach(['sku_positive','sku_negative','sku_neutral'] as $field)arm_dims_decimal($r[$field]);
+            $invalid=arm_dims_count($r['sku_invalid_rows']);if($invalid>$records)throw new RuntimeException('Invalid SKU control.');
+            $classified=arm_dims_sum($r['sku_positive'],ail_controls_decimal(ail_controls_add_units('0',arm_mix_negate_units(arm_dims_decimal($r['sku_negative'])))));
+            if(arm_dims_sum($classified,$r['sku_neutral'])!==arm_dims_sum($r['sku_total'],'0'))throw new RuntimeException('SKU split does not reconcile.');
+            if(!$invalid&&(strpos(arm_dims_decimal($r['sku_positive']),'-')===0||strpos(arm_dims_decimal($r['sku_neutral']),'-')===0||(arm_dims_decimal($r['sku_negative'])!=='0'&&strpos(arm_dims_decimal($r['sku_negative']),'-')!==0)))throw new RuntimeException('Invalid signed SKU split.');
+        }
         if(arm_dims_sum($r['qty_net'],'0')!==arm_dims_sum($r['qty_total'],'0'))throw new RuntimeException('Filter quantity controls do not reconcile.');
     }
     return $total;
@@ -53,6 +69,10 @@ function arm_mix_validate_payload($p,$year,$hash)
 {
     if(!is_array($p)||($p['version']??null)!==2||($p['year']??null)!==$year||($p['catalog_hash']??null)!==$hash||!isset($p['facts'],$p['raw_companies']))throw new RuntimeException('Incompatible filter summary.');
     $total=arm_mix_validate_rows($p['facts']);
+    if(isset($p['sku_split_version'])){
+        if($p['sku_split_version']!==1)throw new RuntimeException('Incompatible SKU summary.');
+        foreach($p['facts'] as $row)foreach(['sku_positive','sku_negative','sku_neutral','sku_invalid_rows'] as $field)if(!array_key_exists($field,$row))throw new RuntimeException('Missing prepared SKU split.');
+    }
     if(!is_array($p['raw_companies'])||count($p['raw_companies'])>1000)throw new RuntimeException('Invalid filter Company sources.');
     $seen=[];$count=0;foreach($p['raw_companies'] as $row){if(!is_string($row['source_value']??null)||strlen($row['source_value'])>512||isset($seen[$row['source_value']]))throw new RuntimeException('Invalid filter Company source.');
         $seen[$row['source_value']]=true;$count+=arm_dims_count($row['records']??null);
@@ -81,7 +101,7 @@ function arm_mix_add(&$target, $key, $row, $units, $monthly = false, $type = fal
 
     $counts = $monthly
         ? ['numeric_amount_rows', 'numeric_qty_rows', 'warnings', 'errors']
-        : ($type ? ['blank_qty_rows'] : []);
+        : ($type ? ['blank_qty_rows'] : ['numeric_qty_rows']);
 
     foreach ($counts as $field) {
         $r[$field] = intval($r[$field] ?? 0) + intval($row[$field]);
@@ -133,13 +153,23 @@ function arm_mix_collect($packs,$f,$catalog,$workspace='all',$alreadyFiltered=fa
         'allReasons'=>'reason_key','allTypes'=>'type_key','warehouseTotals'=>'warehouse_key','sourceTotals'=>'source_key'];
     $needed=$needed[$workspace]??array_keys($keys);
     $shares=['total'=>0,'counts'=>[]];
-    foreach($packs as $p){foreach($p['facts'] as $row){
+    $skuReady=true;$skuUnits=['positive'=>'0','negative'=>'0','neutral'=>'0'];$skuInvalid=0;
+    foreach($packs as $p){
+        // Check the whole pack, including empty/filtered-out years, before claiming complete SKU totals.
+        if(($p['sku_split_version']??null)!==1)$skuReady=false;
+        foreach($p['facts'] as $row){
         $categories[$row['category_label']]=true;
         if(!$alreadyFiltered){
             if($months&&!isset($months[intval($row['report_month'])?:-1]))continue;$match=true;
             foreach($sets as $key=>$selected)if($selected&&!isset($selected[arm_canon($row[$key])])){$match=false;break;}
             if(!$match)continue;
         }
+        foreach($skuUnits as $name=>$value){
+            if(!array_key_exists('sku_'.$name,$row))$skuReady=false;
+            else $skuUnits[$name]=ail_controls_add_units($value,arm_dims_decimal($row['sku_'.$name]));
+        }
+        if(!array_key_exists('sku_invalid_rows',$row))$skuReady=false;
+        else $skuInvalid+=intval($row['sku_invalid_rows']);
         $n=intval($row['records']);$shares['total']+=$n;
         $values=['years'=>$p['year'],'months'=>intval($row['report_month'])?:-1,
             'quarters'=>intval($row['report_month'])?intval(ceil(intval($row['report_month'])/3)):0,
@@ -155,7 +185,9 @@ function arm_mix_collect($packs,$f,$catalog,$workspace='all',$alreadyFiltered=fa
     ksort($monthly);$monthly=arm_mix_finish($monthly,true);$amount=0;$qty=0;foreach($monthly as $r){$amount+=$r['numeric_amount_rows'];$qty+=$r['numeric_qty_rows'];}$quantity=$amount===0&&$qty>0;
     foreach($keys as $name=>$key)$breakdowns[$name]=arm_mix_finish($breakdowns[$name]??[],false,false,$quantity);
     $categories=array_keys($categories);sort($categories);
-    return ['monthly'=>$monthly,'types'=>arm_mix_finish($types,false,true),'breakdowns'=>$breakdowns,'category_options'=>$categories,'record_shares'=>$shares];
+    $skuMovements=null;
+    if($skuReady&&$skuInvalid===0){$skuMovements=[];foreach($skuUnits as $name=>$value)$skuMovements[$name]=ail_controls_decimal($value);}
+    return ['sku_movements'=>$skuMovements,'sku_invalid_rows'=>$skuInvalid,'monthly'=>$monthly,'types'=>arm_mix_finish($types,false,true),'breakdowns'=>$breakdowns,'category_options'=>$categories,'record_shares'=>$shares];
 }
 function arm_mix_query_rows($conn,$sql)
 {
@@ -181,7 +213,7 @@ function arm_mix_live_bundle($conn,$f,$catalog,$workspace='all')
 {
     $revision=arm_perf_revision($conn);
     $packs=(function()use($conn,$f,$catalog){foreach($f['years'] as $year){$where=implode(' AND ',$f['w']).' AND r.report_year='.intval($year);
-        yield ['year'=>$year,'facts'=>arm_mix_query_rows($conn,arm_mix_sql($conn,$where,$catalog))];}})();
+        yield ['year'=>$year,'sku_split_version'=>1,'facts'=>arm_mix_query_rows($conn,arm_mix_sql($conn,$where,$catalog))];}})();
     try{$bundle=arm_mix_collect($packs,$f,$catalog,$workspace,true);
     }catch(ArmMixLimitException $e){return null;}
     if($revision!==null&&arm_perf_revision($conn)!==$revision)throw new RuntimeException('Report data changed during filtering. Reload and apply the filters again.');

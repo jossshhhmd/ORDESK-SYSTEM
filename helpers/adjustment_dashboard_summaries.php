@@ -13,7 +13,6 @@ function arm_dashboard_breakdown_sql($workspace, $dashboardWhere, $movementExpre
                 'allLocations' => "SELECT
                 COALESCE(NULLIF(TRIM(r.transacting_location), ''), 'UNMAPPED') AS label,
                 COUNT(*) AS records,
-                COALESCE(SUM(r.sku_count), 0) AS sku_total,
                 COALESCE(SUM({$movementExpression}), 0) AS total
              FROM audit_adjustment_records r
              WHERE {$dashboardWhere}
@@ -22,7 +21,6 @@ function arm_dashboard_breakdown_sql($workspace, $dashboardWhere, $movementExpre
                 'companyTotals' => "SELECT
                 COALESCE(NULLIF(TRIM(r.company), ''), 'UNMAPPED') AS label,
                 COUNT(*) AS records,
-                COALESCE(SUM(r.sku_count), 0) AS sku_total,
                 COALESCE(SUM({$movementExpression}), 0) AS total,
                 COALESCE(
                     SUM(CASE WHEN {$movementExpression} >= 0 THEN {$movementExpression} ELSE 0 END),
@@ -42,8 +40,10 @@ function arm_dashboard_breakdown_sql($workspace, $dashboardWhere, $movementExpre
                 'allReasons' => "SELECT
                 COALESCE(NULLIF(TRIM(r.adjustment_reason), ''), 'UNMAPPED') AS label,
                 COUNT(*) AS records,
-                COALESCE(SUM(r.sku_count), 0) AS sku_total,
-                COALESCE(SUM({$movementExpression}), 0) AS total
+                COALESCE(SUM({$movementExpression}), 0) AS total,
+                COALESCE(SUM(r.item_qty),0) AS qty_total,
+                SUM(r.item_qty IS NOT NULL) AS numeric_qty_rows,
+                COALESCE(SUM(r.sku_count),0) AS sku_total
              FROM audit_adjustment_records r
              WHERE {$dashboardWhere}
              GROUP BY COALESCE(NULLIF(TRIM(r.adjustment_reason), ''), 'UNMAPPED')
@@ -51,7 +51,6 @@ function arm_dashboard_breakdown_sql($workspace, $dashboardWhere, $movementExpre
                 'allTypes' => "SELECT
                 COALESCE(NULLIF(TRIM(r.adjustment_type), ''), 'UNMAPPED') AS label,
                 COUNT(*) AS records,
-                COALESCE(SUM(r.sku_count), 0) AS sku_total,
                 COALESCE(SUM({$movementExpression}), 0) AS total
              FROM audit_adjustment_records r
              WHERE {$dashboardWhere}
@@ -63,7 +62,6 @@ function arm_dashboard_breakdown_sql($workspace, $dashboardWhere, $movementExpre
                 'warehouseTotals' => "SELECT
                 COALESCE(NULLIF(TRIM(r.warehouse), ''), 'UNMAPPED') AS label,
                 COUNT(*) AS records,
-                COALESCE(SUM(r.sku_count), 0) AS sku_total,
                 COALESCE(SUM({$movementExpression}), 0) AS total
              FROM audit_adjustment_records r
              WHERE {$dashboardWhere}
@@ -72,7 +70,6 @@ function arm_dashboard_breakdown_sql($workspace, $dashboardWhere, $movementExpre
                 'sourceTotals' => "SELECT
                 COALESCE(NULLIF(TRIM(r.source_type), ''), 'UNMAPPED') AS label,
                 COUNT(*) AS records,
-                COALESCE(SUM(r.sku_count), 0) AS sku_total,
                 COALESCE(SUM({$movementExpression}), 0) AS total
              FROM audit_adjustment_records r
              WHERE {$dashboardWhere}
