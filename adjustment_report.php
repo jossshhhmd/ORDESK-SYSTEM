@@ -1796,6 +1796,43 @@ if ($armOpenProfile && !headers_sent()) {
 [data-summary-domain="company"] .summary-movement-share{font-size:9px;font-weight:500}
 [data-summary-domain="company"] .adjustment-summary-key{font-size:10px;font-weight:500;line-height:1.6;color:#62758e;margin-top:14px}
 @media(max-width:1400px){[data-summary-domain="company"] .company-name-primary{font-size:12px}[data-summary-domain="company"] .company-name-secondary{font-size:10px}}
+/* V2.505: Standalone lists fill the flex dashboard; location rows use the space. */
+.adjustment-dashboard > .full-breakdown-panel{align-self:stretch;width:100%;min-width:0;box-sizing:border-box}
+.locations-performance .panel-head{align-items:center;gap:12px;margin-bottom:16px}
+.locations-performance .panel-head h2{font-size:20px;line-height:1.35;margin-bottom:4px}
+.locations-performance .panel-head .sub{font-size:12px;font-weight:500;line-height:1.5}
+.locations-performance .full-list-count{font-size:11px;font-weight:650;padding:6px 10px}
+.locations-performance .location-list-head,.locations-performance .hbar-row{display:grid;grid-template-columns:minmax(120px,1fr) 110px minmax(120px,2fr) 150px;gap:20px;align-items:center}
+.locations-performance .location-list-head{margin-right:20px;padding:10px 14px;background:#f1f5fb;border-radius:8px 8px 0 0;font-size:11px;font-weight:650;color:#5a6c85}
+.locations-performance .location-list-head span:last-child{text-align:right}
+.locations-performance .location-performance-list{max-height:620px;overflow-x:hidden;overflow-y:auto;padding-right:4px;scrollbar-gutter:stable;outline-offset:4px}
+.locations-performance .hbar-row{min-height:46px;padding:9px 14px;border-bottom:1px solid #edf1f7}
+.locations-performance .hbar-row:nth-child(even){background:#fafbfd}
+.locations-performance .hbar-name{font-size:12px;font-weight:700;line-height:1.5;white-space:normal;overflow-wrap:anywhere}
+.locations-performance .location-records{font-size:11px;font-weight:500;color:#667991;font-variant-numeric:tabular-nums}
+.locations-performance .hbar-track{height:9px}
+.locations-performance .hbar-fill.location-negative{background:#c55353}
+.locations-performance .hbar-value{font-size:12px;font-weight:650;line-height:1.5;font-variant-numeric:tabular-nums}
+.locations-performance .location-inline-label{display:none}
+@media(max-width:850px){.locations-performance .location-list-head,.locations-performance .hbar-row{grid-template-columns:minmax(90px,1fr) 80px minmax(60px,1fr) 110px;gap:12px}}
+@media(max-width:600px){.locations-performance .panel-head{align-items:flex-start;flex-wrap:wrap}.locations-performance .panel-head>div{min-width:0;flex:1 1 190px}.locations-performance .panel-head h2{font-size:18px}.locations-performance .location-list-head{display:none}.locations-performance .hbar-row{grid-template-columns:minmax(0,1fr) 115px;grid-template-areas:"name value" "records records" "bar bar";gap:5px 12px;padding:12px 8px}.locations-performance .hbar-name{grid-area:name}.locations-performance .hbar-value{grid-area:value}.locations-performance .location-records{grid-area:records}.locations-performance .hbar-track{grid-area:bar;margin-top:3px}.locations-performance .location-inline-label{display:inline;font-size:10px;font-weight:500;margin-right:6px}.locations-performance .location-performance-list{padding-right:0}}
+/* V2.505: Compact list controls with optional percentage guidance. */
+.adjustment-view-tools{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;min-width:0;padding:2px 0}
+.adjustment-view-tools .adjustment-display-bar{margin:0;flex:0 0 auto}
+.adjustment-percentage-help{min-width:0;color:#64748b;font-size:12px;font-weight:500;line-height:1.5}
+.adjustment-percentage-help summary{cursor:pointer;padding:8px 4px;min-height:34px;box-sizing:border-box;color:#526783;font-size:12px;font-weight:600}
+.adjustment-percentage-help summary:focus-visible{outline:2px solid #2563eb;outline-offset:2px;border-radius:4px}
+.adjustment-percentage-help p{max-width:70ch;margin:4px 0 0;padding:10px 12px;background:#f1f5fb;border-radius:8px;font-size:12px;font-weight:400;line-height:1.6}
+@media(max-width:600px){.adjustment-view-tools{flex-wrap:wrap;gap:6px}.adjustment-view-tools .adjustment-display-bar{max-width:100%}.adjustment-percentage-help{flex:1 1 100%}}
+/* V2.505: Company-only period selectors and aligned summary. */
+.company-period-options{margin:4px 0 14px;display:flex;flex-direction:column;gap:8px}
+.company-period-buttons{display:flex;flex-wrap:wrap;gap:5px}.company-period-buttons[hidden]{display:none}
+.company-period-buttons button{border:1px solid #dce6f4;border-radius:7px;background:#f6f9fd;color:#526783;font-family:inherit;font-size:11px;font-weight:600;line-height:1.3;padding:8px 11px;cursor:pointer;min-height:34px}
+.company-period-buttons button.active{color:#fff;background:#2168d5;border-color:#2168d5}.company-period-buttons button:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
+.company-period-caption{font-size:11px;font-weight:500;color:#718098}
+.company-summary-panel{width:100%;min-width:0;box-sizing:border-box}.company-summary-head,.company-summary-row{display:grid;grid-template-columns:minmax(0,2fr) repeat(3,minmax(80px,1fr));gap:16px;padding:12px 14px;align-items:center}
+.company-summary-head{background:#f1f5fb;border-radius:8px 8px 0 0;font-size:11px;color:#64748b;font-weight:650}.company-summary-row{border-bottom:1px solid #edf1f7;font-size:12px;font-variant-numeric:tabular-nums}.company-summary-row:nth-child(even){background:#fafbfd}.company-summary-name{font-size:12px;font-weight:650;line-height:1.5;overflow-wrap:anywhere}.company-summary-row>span,.company-summary-head>span:not(:first-child){text-align:right}.company-summary-row small{display:none}.company-summary-row [data-company-summary-sku]{color:#7955b5}.company-summary-row .negative{color:#c55353}
+@media(max-width:600px){.company-summary-head{display:none}.company-summary-row{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:14px 8px}.company-summary-name{grid-column:1/-1}.company-summary-row>span{text-align:left;font-size:11px}.company-summary-row small{display:block;color:#718098;font-size:10px;margin-bottom:4px}.company-period-buttons button{padding:8px 10px}}
 </style></head><body>
 <?php include __DIR__ . '/sidebar.php'; arm_open_mark('sidebar'); ?>
 <div class="main">
@@ -2684,6 +2721,42 @@ arm_multiselect('categories','Inventory Category',arm_mix_option_labels('categor
   const categoryResize = typeof ResizeObserver === 'function' ? new ResizeObserver(scheduleCategoryLabels) : null;
   window.addEventListener('resize', scheduleCategoryLabels);
   if (document.fonts) document.fonts.ready.then(scheduleCategoryLabels);
+  // V2.507: Each Company period mode keeps its own multi-selection.
+  function companyPeriodSelection(summary) {
+    const quarterly=summary.dataset.companyPeriodMode==='quarterly';
+    const key=quarterly?'companySelectedQuarters':'companySelectedMonths';
+    const maximum=quarterly?4:12;
+    const selected=new Set((summary.dataset[key]||'').split(',').filter(v=>/^\d+$/.test(v)).map(Number).filter(v=>v>=1&&v<=maximum));
+    return {key, quarterly, selected};
+  }
+  function applyCompanyPeriod(summary, displayMode) {
+    if(summary.dataset.summaryDomain !== 'company' || !summary.dataset.companyMonths || summary.dataset.companyMonths === 'null') return;
+    let periods;try { periods=JSON.parse(summary.dataset.companyMonths); } catch (_) { return; }
+    const {selected, quarterly}=companyPeriodSelection(summary);
+    const selectionMode=summary.dataset.companyPeriodMode || 'monthly';
+    const totals=new Map();let skuBase=0;
+    Object.entries(periods).forEach(([m, rows])=>{
+      const month=Number(m);
+      if(selected.size && (month<1 || !selected.has(quarterly?Math.ceil(month/3):month)))return;
+      rows.forEach(row=>{const t=totals.get(row.label)||{qty:0,sku:0,records:0,qtyRows:0};t.qty+=Number(row.qty_total)||0;t.sku+=Number(row.sku_total)||0;t.records+=Number(row.records)||0;t.qtyRows+=Number(row.numeric_qty_rows)||0;totals.set(row.label,t);skuBase+=Number(row.sku_total)||0;});
+    });
+    const qtyBase=[...totals.values()].reduce((n,t)=>n+Math.abs(t.qty),0);
+    const num=n=>n.toLocaleString('en-US',{maximumFractionDigits:2});
+    const pct=(n,base)=>(base>0?100*n/base:0).toFixed(2)+'%';
+    summary.querySelectorAll('[data-summary-graph-period]').forEach(plot=>{
+      const t=totals.get(plot.dataset.periodTitle)||{qty:0,sku:0,records:0,qtyRows:0};
+      ['qty','sku'].forEach(key=>{plot.dataset[key]=String(t[key]);plot.dataset[key+'Total']=num(t[key]);plot.dataset[key+'Percent']=pct(t[key],key==='qty'?qtyBase:skuBase);plot.dataset[key+'Available']=key==='qty' && t.records>0 && !t.qtyRows?'0':'1';
+        const cell=plot.closest('.summary-period-card').querySelector('[data-summary-'+key+'-total]');if(cell){cell.dataset['summary'+(key==='qty'?'Qty':'Sku')+'Total']=String(t[key]);const value=cell.querySelector('[data-adjustment-summary-value]');if(value){value.dataset.total=plot.dataset[key+'Available']==='0'?'—':num(t[key]);value.dataset.percent=plot.dataset[key+'Available']==='0'?'—':plot.dataset[key+'Percent'];}}});
+    });
+    const root=dashboard();root.querySelectorAll('[data-company-summary-name]').forEach(row=>{const t=totals.get(row.dataset.companySummaryName)||{qty:0,sku:0,records:0,qtyRows:0};row.querySelector('[data-company-summary-records]').textContent=num(t.records);
+      ['qty','sku'].forEach(key=>{const value=row.querySelector('[data-company-summary-'+key+']');summaryText(value,num(t[key]),pct(t[key],key==='qty'?qtyBase:skuBase),key!=='qty'||!t.records||t.qtyRows>0,displayMode);value.classList.toggle('negative',t[key]<0);});});
+    summary.querySelectorAll('button[data-company-period]').forEach(b=>{const token=b.dataset.companyPeriod;const active=token==='all'?selected.size===0:selected.has(Number(token.slice(1)))&&token[0]===(quarterly?'q':'m');b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
+    summary.querySelectorAll('[data-company-period-mode]').forEach(b=>{const active=b.dataset.companyPeriodMode===selectionMode;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
+    summary.querySelectorAll('[data-company-period-list]').forEach(list=>list.hidden=list.dataset.companyPeriodList!==selectionMode);
+    const caption=summary.querySelector('[data-company-period-caption]');
+    const labels=[...selected].sort((a,b)=>a-b).map(v=>quarterly?'Q'+v:new Date(2000,v-1,1).toLocaleString('en-US',{month:'short'}));
+    if(caption)caption.textContent=(labels.length?labels.join(' + '):'All applied periods')+' · Click periods to add/remove · Company graph and Summary only';
+  }
   function renderGraph(root) {
     if (categoryResize && !categoryObserved.has(root)) { categoryResize.observe(root); categoryObserved.add(root); }
     scheduleCategoryLabels();
@@ -2692,6 +2765,7 @@ arm_multiselect('categories','Inventory Category',arm_mix_option_labels('categor
       const metric = choice.metric;
       const mode = choice.display;
       summary.dataset.recordDisplay = mode;
+      applyCompanyPeriod(summary, mode);
       summary.querySelectorAll('[data-adjustment-summary-value]').forEach(value => summaryText(value, value.dataset.total, value.dataset.percent, true, mode));
       summary.querySelectorAll('[data-adjustment-graph-metric]').forEach(button => {
         const active = button.dataset.adjustmentGraphMetric === metric;
@@ -2752,7 +2826,7 @@ arm_multiselect('categories','Inventory Category',arm_mix_option_labels('categor
       }
       if (summary.dataset.summaryDomain === 'company') {
         if (description) description.textContent = metric === 'both' ? 'Qty and SKU by company · separate scales · current filters' : metric === 'sku' ? 'SKU count by company · current filters' : 'Net Qty by company · current filters';
-        if (percentageDescription) percentageDescription.textContent = 'Qty % uses signed company Qty divided by absolute net Qty across companies. SKU % uses company SKU count divided by filtered Total SKUs. Each series uses its own scale.';
+        if (percentageDescription) percentageDescription.textContent = 'Qty % uses signed company Qty divided by absolute net Qty across companies. SKU % uses company SKU count divided by Total SKUs in the selected Company period. Each series uses its own scale.';
       }
       if (summary.dataset.summaryDomain === 'category') {
         if (description) description.textContent = metric === 'both' ? 'Qty and SKU by inventory category · separate scales · current filters' : metric === 'sku' ? 'SKU count by inventory category · current filters' : 'Net Qty by inventory category · current filters';
@@ -2794,6 +2868,22 @@ arm_multiselect('categories','Inventory Category',arm_mix_option_labels('categor
   if (!root) return;
   document.addEventListener('click', event => {
     const current = dashboard();
+    const periodButton=event.target.closest ? event.target.closest('button[data-company-period], button[data-company-period-mode]') : null;
+    if(periodButton && current && current.contains(periodButton)){const company=periodButton.closest('[data-summary-domain="company"]');if(!company)return;
+      if(periodButton.dataset.companyPeriodMode){company.dataset.companyPeriodMode=periodButton.dataset.companyPeriodMode;}
+      else {
+        const {key, quarterly, selected}=companyPeriodSelection(company);
+        const token=periodButton.dataset.companyPeriod;
+        if(token==='all')selected.clear();
+        else {
+          const number=Number(token.slice(1));
+          if(token[0]!==(quarterly?'q':'m')||!Number.isInteger(number)||number<1||number>(quarterly?4:12))return;
+          if(selected.has(number))selected.delete(number);else selected.add(number);
+        }
+        company.dataset[key]=[...selected].sort((a,b)=>a-b).join(',');
+      }
+      render();return;
+    }
     const metricButton = event.target.closest ? event.target.closest('[data-adjustment-graph-metric]') : null;
     if (metricButton && current && current.contains(metricButton) && metrics.has(metricButton.dataset.adjustmentGraphMetric)) {
       const summary = metricButton.closest('[data-adjustment-summary]');

@@ -148,7 +148,7 @@ function arm_mix_collect($packs,$f,$catalog,$workspace='all',$alreadyFiltered=fa
     $needed=['overview'=>['allLocations','companyTotals','categoryTotals','businessGroupTotals','allReasons','allTypes'],
         'trends'=>[],'location_company'=>['allLocations','companyTotals','businessGroupTotals'],
         'analysis'=>['allReasons','allTypes','categoryTotals'],'management'=>['warehouseTotals','sourceTotals']];
-    $monthly=[];$types=[];$breakdowns=[];$categories=[];$sets=arm_mix_sets($f);$months=array_fill_keys($f['months']??[],true);
+    $companyPeriods=[];$monthly=[];$types=[];$breakdowns=[];$categories=[];$sets=arm_mix_sets($f);$months=array_fill_keys($f['months']??[],true);
     $keys=['allLocations'=>'location_key','companyTotals'=>'company_label','categoryTotals'=>'category_label','businessGroupTotals'=>'business_group',
         'allReasons'=>'reason_key','allTypes'=>'type_key','warehouseTotals'=>'warehouse_key','sourceTotals'=>'source_key'];
     $needed=$needed[$workspace]??array_keys($keys);
@@ -179,6 +179,7 @@ function arm_mix_collect($packs,$f,$catalog,$workspace='all',$alreadyFiltered=fa
         foreach($values as $filter=>$value)$shares['counts'][$filter][$value]=($shares['counts'][$filter][$value]??0)+$n;
         $units=[];foreach(['amount_positive','amount_negative','qty_positive','qty_negative','qty_net','sku_total'] as $field)$units[$field]=arm_dims_decimal($row[$field]);
         arm_mix_add($monthly,intval($row['report_month']),$row,$units,true);
+        if($workspace==='location_company'){ $m=intval($row['report_month']);if(!isset($companyPeriods[$m]))$companyPeriods[$m]=[];arm_mix_add($companyPeriods[$m],trim($row['company_label'])?:'UNMAPPED',$row,$units); }
         if($workspace==='overview'||$workspace==='all')arm_mix_add($types,trim($row['record_type_key'])?:'SYSTEM / LEGACY ENTRY',$row,$units,false,true);
         foreach($needed as $name){$label=trim($row[$keys[$name]])?:'UNMAPPED';if(!isset($breakdowns[$name]))$breakdowns[$name]=[];arm_mix_add($breakdowns[$name],$label,$row,$units);}
     }unset($row,$p);}
@@ -187,7 +188,8 @@ function arm_mix_collect($packs,$f,$catalog,$workspace='all',$alreadyFiltered=fa
     $categories=array_keys($categories);sort($categories);
     $skuMovements=null;
     if($skuReady&&$skuInvalid===0){$skuMovements=[];foreach($skuUnits as $name=>$value)$skuMovements[$name]=ail_controls_decimal($value);}
-    return ['sku_movements'=>$skuMovements,'sku_invalid_rows'=>$skuInvalid,'monthly'=>$monthly,'types'=>arm_mix_finish($types,false,true),'breakdowns'=>$breakdowns,'category_options'=>$categories,'record_shares'=>$shares];
+    foreach($companyPeriods as &$companyPeriod)$companyPeriod=arm_mix_finish($companyPeriod,false,false,$quantity);unset($companyPeriod);
+    return ['company_periods'=>$companyPeriods,'sku_movements'=>$skuMovements,'sku_invalid_rows'=>$skuInvalid,'monthly'=>$monthly,'types'=>arm_mix_finish($types,false,true),'breakdowns'=>$breakdowns,'category_options'=>$categories,'record_shares'=>$shares];
 }
 function arm_mix_query_rows($conn,$sql)
 {

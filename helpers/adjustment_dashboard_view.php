@@ -58,15 +58,17 @@ $movementShareDisplay=function($value,$denominator,$basis)use($metricDisplay,$da
         $basis
     );
 };
-$recordDisplayControl=function(){
-    echo '<div class="trend-control adjustment-record-display"><span class="trend-control-label">Display</span><div class="adjustment-display-switch" role="group" aria-label="Dashboard value display">';
+$recordDisplayControl=function($controlLabel="Display"){
+    echo '<div class="trend-control adjustment-record-display"><span class="trend-control-label">'.arm_h($controlLabel).'</span><div class="adjustment-display-switch" role="group" aria-label="Dashboard value display">';
     foreach(['total'=>'Total','percent'=>'%','both'=>'Total + %'] as $mode=>$label)echo '<button type="button" data-adjustment-display-mode="'.$mode.'" aria-pressed="'.($mode==='total'?'true':'false').'" class="'.($mode==='total'?'active':'').'">'.$label.'</button>';
     echo '</div></div>';
 };
 ?>
 <div class="adjustment-dashboard" id="adjustmentDashboardContent" data-workspace="<?php echo arm_h($workspace); ?>">
-<?php if(!in_array($workspace,['overview','trends','analysis'],true)): ?><div class="adjustment-display-bar"><?php $recordDisplayControl(); ?></div><?php endif; ?>
-<p class="meta">Display % is shown beside Qty/Amount movement values. Records and the Total SKU KPI remain as totals. Summary SKU values follow Display using their share of filtered Total SKUs. Movement share uses absolute movement within the current chart or breakdown and keeps the value sign. Rounded to 2 decimals.</p>
+<div class="adjustment-view-tools">
+<details class="adjustment-percentage-help"><summary>About percentages</summary><p>Each chart has its own Graph Data and Display controls. List Display applies to the lists below. Qty percentages keep the positive or negative sign; the calculation basis is shown below each chart. SKU percentages use filtered total SKUs. Percentages are rounded to 2 decimals.</p></details>
+<?php if(!in_array($workspace,['overview','trends','analysis'],true)): ?><div class="adjustment-display-bar"><?php $recordDisplayControl('List Display'); ?></div><?php endif; ?>
+</div>
 <?php if ($workspace === 'overview'): ?>
 <section class="panel"><h2>Type Summary</h2><div class="table-wrap"><table>
 <thead><tr><th>Record Type</th><th>Total SKU</th><th>Quantity Total</th><th>Blank Quantity</th></tr></thead><tbody>
@@ -518,7 +520,7 @@ $recordDisplayControl=function(){
 $companySeries=[];
 foreach($companyTotals as $reasonRow){$reasonRow['full_label']=$reasonRow['label'];$companySeries[]=$reasonRow;}
 ?>
-<section id="company-performance" class="panel approved-adjustment-trend" data-adjustment-summary data-summary-metric="qty" data-summary-domain="company" data-alliance-many="<?php echo count($companySeries)>18?'true':'false'; ?>">
+<section id="company-performance" data-company-months="<?php echo arm_h(json_encode($dimensionBundle['company_periods']??null,JSON_UNESCAPED_UNICODE)); ?>" class="panel approved-adjustment-trend" data-adjustment-summary data-summary-metric="qty" data-summary-domain="company" data-alliance-many="<?php echo count($companySeries)>18?'true':'false'; ?>">
     <div class="panel-head trend-panel-head">
         <div>
             <h2>Company Performance</h2>
@@ -527,6 +529,8 @@ foreach($companyTotals as $reasonRow){$reasonRow['full_label']=$reasonRow['label
             </div>
         </div>
         <div class="trend-toolbar">
+            <?php if(isset($dimensionBundle['company_periods'])): ?><div class="trend-control"><span class="trend-control-label">Period</span><div class="adjustment-display-switch" role="group" aria-label="Company period selection"><button type="button" data-company-period-mode="monthly" class="active" aria-pressed="true">Monthly</button><button type="button" data-company-period-mode="quarterly" aria-pressed="false">Quarterly</button></div></div><?php endif; ?>
+
             <div class="trend-control summary-metric-control">
                 <span class="trend-control-label">Graph Data</span>
                 <div class="adjustment-display-switch" role="group" aria-label="Company Performance graph data">
@@ -539,6 +543,13 @@ foreach($companyTotals as $reasonRow){$reasonRow['full_label']=$reasonRow['label
         </div>
     </div>
 
+    <?php if(isset($dimensionBundle['company_periods'])): ?>
+    <div class="company-period-options" aria-label="Company period">
+        <div data-company-period-list="monthly" class="company-period-buttons"><button type="button" data-company-period="all" aria-pressed="true" class="active">All Months</button><?php for($m=1;$m<=12;$m++): ?><button type="button" data-company-period="m<?php echo $m; ?>" aria-pressed="false"><?php echo arm_h(strtoupper(substr(arm_month_name($m),0,3))); ?></button><?php endfor; ?></div>
+        <div data-company-period-list="quarterly" class="company-period-buttons" hidden><button type="button" data-company-period="all" aria-pressed="true" class="active">All Quarters</button><?php for($q=1;$q<=4;$q++): ?><button type="button" data-company-period="q<?php echo $q; ?>" aria-pressed="false">Q<?php echo $q; ?></button><?php endfor; ?></div>
+        <span class="company-period-caption" data-company-period-caption>All applied periods · Company graph and Summary only</span>
+    </div>
+<?php endif; ?>
     <div class="summary-both-legend" data-summary-both-legend hidden>
         <span><i class="legend-qty"></i>Qty <small>(negative: red)</small></span><span><i class="legend-sku"></i>SKU</span>
         <small>Each series uses its own scale. Compare exact values in the aligned rows below.</small>
@@ -599,10 +610,17 @@ foreach($companyTotals as $reasonRow){$reasonRow['full_label']=$reasonRow['label
     </div>
     <p class="adjustment-summary-key"><span data-summary-percentage-description>Qty % uses signed period Qty divided by absolute net Qty across displayed companies.</span> SKU counts rows with an Item for Inventory imports. Percentages are rounded to 2 decimals.</p>
 </section>
+<section id="company-summary" class="panel company-summary-panel">
+<div class="panel-head"><div><h2>Company Summary</h2><div class="sub">Same selected period as Company Performance</div></div></div>
+<div class="company-summary-head" aria-hidden="true"><span>Company</span><span>Records</span><span>Qty</span><span>SKU</span></div>
+<?php foreach($companySeries as $row): ?><div class="company-summary-row" data-company-summary-name="<?php echo arm_h($row['full_label']); ?>"><strong class="company-summary-name"><?php echo arm_h($row['full_label']); ?></strong><span><small>Records</small><span data-company-summary-records><?php echo number_format($row['records']); ?></span></span><span><small>Qty</small><span data-company-summary-qty><?php echo arm_num($row['qty_total']??0); ?></span></span><span><small>SKU</small><span data-company-summary-sku><?php echo arm_num($row['sku_total']??0); ?></span></span></div><?php endforeach; ?>
+<?php if(!$companySeries): ?><div class="empty">No companies match the current filters.</div><?php endif; ?>
+</section>
+
 <?php endif; ?>
 
 <?php if ($workspace === 'location_company'): ?>
-    <section class="panel full-breakdown-panel">
+    <section class="panel full-breakdown-panel locations-performance">
         <div class="panel-head">
             <div>
                 <h2>All Transacting Locations</h2>
@@ -612,7 +630,8 @@ foreach($companyTotals as $reasonRow){$reasonRow['full_label']=$reasonRow['label
                 <?php echo number_format(count($allLocations)); ?> locations
             </span>
         </div>
-        <div class="full-breakdown-list">
+        <div class="location-list-head" aria-hidden="true"><span>Location</span><span>Records</span><span>Movement</span><span><?php echo arm_h($movementNetLabel); ?></span></div>
+        <div class="full-breakdown-list location-performance-list" role="region" aria-label="Transacting locations and movement" tabindex="0">
             <?php foreach ($allLocations as $row): ?>
                 <?php
                 $percentage = abs((float) $row['total']) > 0
@@ -620,12 +639,13 @@ foreach($companyTotals as $reasonRow){$reasonRow['full_label']=$reasonRow['label
                     : 0;
                 ?>
                 <div class="hbar-row">
-                    <span class="hbar-name">
+                    <span class="hbar-name" title="<?php echo arm_h($row['label']); ?>">
                         <?php echo arm_h($row['label']); ?>
-                        <small><?php echo $recordCountDisplay($row['records']); ?> records</small>
+
                     </span>
-                    <div class="hbar-track">
-                        <div class="hbar-fill" style="width:<?php echo $percentage; ?>%"></div>
+                    <span class="location-records"><small class="location-inline-label">Records</small><?php echo $recordCountDisplay($row['records']); ?></span>
+                    <div class="hbar-track" aria-hidden="true">
+                        <div class="hbar-fill <?php echo (float)$row['total']<0?'location-negative':''; ?>" style="width:<?php echo $percentage; ?>%"></div>
                     </div>
                     <span class="hbar-value">
                         <?php echo arm_h(arm_dashboard_movement_value(
