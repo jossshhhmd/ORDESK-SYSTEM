@@ -1347,7 +1347,8 @@ if ($view === 'dashboard') {
     $allianceCode=''; // V2.500: Reason graph displays all matching prefixes; search UI removed.
     if(strlen($allianceCode)>128)$allianceCode=substr($allianceCode,0,128);
     $alliancePage=is_scalar($_GET['alliance_page']??null)?max(1,min(10000,intval($_GET['alliance_page']))):1;
-    if($workspace==='analysis'){
+    // V2.512: Overview preview shares the existing Analysis prefix query/cache.
+    if(in_array($workspace,['overview','analysis'],true)){
         require_once __DIR__.'/helpers/adjustment_alliance_summary.php';
         $allianceSummary=arm_alliance_page($conn,$dashboardWhere,$allianceCode,$alliancePage);
     }
@@ -1833,6 +1834,89 @@ if ($armOpenProfile && !headers_sent()) {
 .company-summary-panel{width:100%;min-width:0;box-sizing:border-box}.company-summary-head,.company-summary-row{display:grid;grid-template-columns:minmax(0,2fr) repeat(3,minmax(80px,1fr));gap:16px;padding:12px 14px;align-items:center}
 .company-summary-head{background:#f1f5fb;border-radius:8px 8px 0 0;font-size:11px;color:#64748b;font-weight:650}.company-summary-row{border-bottom:1px solid #edf1f7;font-size:12px;font-variant-numeric:tabular-nums}.company-summary-row:nth-child(even){background:#fafbfd}.company-summary-name{font-size:12px;font-weight:650;line-height:1.5;overflow-wrap:anywhere}.company-summary-row>span,.company-summary-head>span:not(:first-child){text-align:right}.company-summary-row small{display:none}.company-summary-row [data-company-summary-sku]{color:#7955b5}.company-summary-row .negative{color:#c55353}
 @media(max-width:600px){.company-summary-head{display:none}.company-summary-row{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:14px 8px}.company-summary-name{grid-column:1/-1}.company-summary-row>span{text-align:left;font-size:11px}.company-summary-row small{display:block;color:#718098;font-size:10px;margin-bottom:4px}.company-period-buttons button{padding:8px 10px}}
+/* V2.508: Company Summary gets aligned horizontal comparison bars. */
+.company-summary-panel .panel-head{display:block}.company-summary-panel .panel-head>div{width:100%;min-width:0}.company-summary-panel .panel-head .sub{white-space:normal;overflow-wrap:break-word;font-size:11px;font-weight:500;line-height:1.5}
+.company-summary-head,.company-summary-row{grid-template-columns:minmax(150px,2fr) 76px minmax(140px,2fr) 120px 100px;gap:18px}
+.company-summary-head [data-company-summary-movement-label]{text-align:left!important}
+.company-summary-bars{min-width:0;display:flex;flex-direction:column;gap:9px}
+.company-summary-bar-series{display:grid;grid-template-columns:28px minmax(0,1fr);align-items:center;gap:6px}
+.company-summary-bar-series[hidden]{display:none}
+.company-summary-bar-series small{display:block;font-size:9px;font-weight:600;color:#718098;line-height:1.4;margin:0}
+.company-summary-bar-track{height:9px;background:#edf3fc;border-radius:999px;overflow:hidden}
+.company-summary-bar-track i{display:block;height:100%;border-radius:999px;background:#3674dc}
+.company-summary-bar-track i.negative{background:#c55353}
+.company-summary-bar-track i[data-company-summary-bar="sku"]{background:#8057cc}
+@media(max-width:1200px){.company-summary-head,.company-summary-row{grid-template-columns:minmax(120px,2fr) 60px minmax(80px,1.5fr) 95px 80px;gap:12px}}
+@media(max-width:600px){.company-summary-row{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-areas:"name name name" "bars bars bars" "records qty sku";gap:12px}.company-summary-name{grid-area:name}.company-summary-bars{grid-area:bars}.company-summary-row>span:nth-child(2){grid-area:records}.company-summary-row>span:nth-child(4){grid-area:qty}.company-summary-row>span:nth-child(5){grid-area:sku}}
+/* V2.509: Location-only Qty / SKU bars and Display controls. */
+.locations-performance .location-heading{min-width:0;flex:1 1 220px}
+.locations-performance .panel-head{flex-wrap:wrap;align-items:flex-start}
+.locations-performance .trend-toolbar{max-width:100%;flex-wrap:wrap;gap:10px}
+.locations-performance .location-list-head,.locations-performance .hbar-row{grid-template-columns:minmax(110px,1fr) 80px minmax(120px,2fr) 130px 110px;gap:20px}
+.locations-performance .location-list-head span:nth-last-child(-n+2){text-align:right}
+.location-movement-bars{min-width:0;display:flex;flex-direction:column;gap:8px}
+.location-bar-series{display:grid;grid-template-columns:28px minmax(0,1fr);gap:6px;align-items:center}
+.location-bar-series[hidden]{display:none}
+.locations-performance .location-bar-series .hbar-track{grid-area:auto;margin-top:0}
+.location-bar-series small{font-size:9px;font-weight:600;color:#718098;line-height:1.4}
+.locations-performance [data-location-bar="sku"]{background:#8057cc}
+.locations-performance .location-sku-value{color:#7955b5}
+.locations-performance .location-qty-value.negative{color:#c55353}
+.locations-performance .location-controls-note{font-size:11px;font-weight:400;line-height:1.6;color:#718098;margin:12px 0 0;white-space:normal}
+.locations-performance [data-location-value] .summary-movement-share{display:block;margin-top:3px;font-size:10px;font-weight:500;color:#718098}
+@media(max-width:1200px){.locations-performance .location-list-head,.locations-performance .hbar-row{grid-template-columns:minmax(80px,1fr) 60px minmax(60px,1.5fr) 90px 80px;gap:12px}.locations-performance .hbar-value{font-size:11px}}
+@media(max-width:600px){.locations-performance .location-list-head{display:none}.locations-performance .hbar-row{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"name name" "records records" "bars bars" "qty sku";gap:9px 12px}.locations-performance .location-movement-bars{grid-area:bars}.locations-performance .location-qty-value{grid-area:qty;text-align:left}.locations-performance .location-sku-value{grid-area:sku;text-align:left}.locations-performance .hbar-value .location-inline-label{display:block;margin:0 0 4px;color:#718098}.locations-performance .hbar-name{grid-area:name}.locations-performance .location-records{grid-area:records}}
+#reason-of-adjustment-analysis{scroll-margin-top:84px}
+/* V2.513: Compact, independent per-panel color choices. */
+.palette-panel .panel-head{flex-wrap:wrap;gap:12px;align-items:flex-start}
+.palette-panel .panel-head>div:not(.trend-toolbar){min-width:0;flex:1 1 180px}
+.palette-panel .trend-toolbar{max-width:100%;flex-wrap:wrap}
+.chart-color-menu{color:#526783;max-width:100%;flex:0 0 auto;font-size:11px;line-height:1.5}
+.chart-color-menu summary{cursor:pointer;border:1px solid #dce6f4;border-radius:8px;background:#f5f8fd;padding:8px 11px;font-weight:650;min-height:34px;box-sizing:border-box;white-space:nowrap}
+.chart-color-menu summary:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
+.chart-color-menu[open]{flex:1 1 100%;width:100%;padding:10px;background:#f7f9fd;border:1px solid #e0e8f7;border-radius:10px}
+.chart-color-menu[open] summary{display:list-item;width:max-content;background:#fff}
+.chart-color-fields{display:flex;align-items:flex-end;flex-wrap:wrap;gap:12px;margin-top:12px}
+.chart-color-field{display:flex;flex-direction:column;gap:5px;flex:1 1 110px;max-width:180px;font-size:11px;font-weight:600;color:#526783}
+.chart-color-field input{cursor:pointer;width:100%;height:34px;min-width:0;border:1px solid #dce6f4;border-radius:6px;background:#fff;padding:3px}
+.chart-color-reset{border:1px solid #dce6f4;border-radius:7px;background:#fff;color:#365b8c;padding:8px 12px;min-height:34px;font-family:inherit;font-size:11px;font-weight:600;cursor:pointer}
+.chart-color-note{flex:1 1 100%;margin:0;color:#718098;font-size:10px;font-weight:400;line-height:1.5}
+@media(max-width:600px){.chart-color-field{flex-basis:100px}.palette-panel .panel-head>div:not(.trend-toolbar){flex-basis:100%}.chart-color-menu{margin-left:0}}
+/* V2.515: Dashboard customization belongs to Management. */
+#adjustmentDashboardCustomizer{scroll-margin-top:90px}
+.dashboard-layout-customizer fieldset{min-width:0;border:0;border-top:1px solid #e6edf7;margin:0;padding:16px 0}
+.dashboard-layout-customizer legend{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#516684;padding-bottom:6px}
+.dash-style-options{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.dash-layout-choice{display:block;min-width:0;position:relative;cursor:pointer;margin:0!important}
+.dash-layout-choice input{position:absolute;opacity:0;width:1px;height:1px}
+.dash-layout-choice span{display:flex;align-items:center;justify-content:center;min-height:40px;padding:10px;border:1px solid #dce6f5;border-radius:9px;text-align:center;color:#34577e;font-size:12px;font-weight:600;line-height:1.4}
+.dash-style-options .dash-layout-choice span{min-height:66px}
+.dash-layout-choice input:checked+span{background:#eff6ff;color:#174793;border-color:#2563eb;box-shadow:inset 0 0 0 1px #2563eb}
+.dash-layout-choice input:focus-visible+span{outline:2px solid #2563eb;outline-offset:3px}
+.dash-widget-options,.dash-layout-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.dash-layout-toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;border:1px solid #dce6f5;border-radius:9px;padding:12px;color:#34577e;font-size:12px;font-weight:600;cursor:pointer;margin:0!important}
+.dash-layout-toggle input{width:16px;height:16px;accent-color:#2563eb}
+.dash-layout-segments{display:flex;flex-wrap:wrap;gap:6px}.dash-layout-segments .dash-layout-choice{flex:1 1 70px}
+.dash-layout-actions{display:grid;gap:8px}.dash-layout-actions .btn{width:100%;justify-content:center}
+.dash-widget-hidden{display:none!important}
+#adjustmentDashboardContent .overview-lower[hidden],#adjustmentDashboardContent .workspace-two-column[hidden]{display:none!important}
+#adjustmentDashboardContent[data-dash-size="small"] section[data-dash-widget]{padding:12px}
+#adjustmentDashboardContent[data-dash-size="large"] section[data-dash-widget]{padding:24px}
+#adjustmentDashboardContent[data-dash-size="full"] section[data-dash-widget]{grid-column:1/-1;padding:24px}
+#adjustmentDashboardContent[data-dash-size="full"] .overview-lower,#adjustmentDashboardContent[data-dash-size="full"] .workspace-two-column{grid-template-columns:1fr}
+#adjustmentDashboardContent[data-dash-style="executive"] section[data-dash-widget] h2{font-size:21px}
+#adjustmentDashboardContent[data-dash-style="visual"] section[data-dash-widget]{box-shadow:0 6px 18px rgba(36,76,135,.08);border-top-width:3px}
+#adjustmentDashboardContent[data-dash-style="compact"] section[data-dash-widget]{padding:12px;margin-bottom:10px}
+#adjustmentDashboardContent[data-dash-style="compact"] .hbar-row{min-height:30px}
+#adjustmentDashboardContent[data-dash-style="branch_focus"] [data-dash-widget="locations"],#adjustmentDashboardContent[data-dash-style="branch_focus"] [data-dash-widget="business_group"]{border:2px solid #6699dd;background:#fafdff}
+#adjustmentDashboardContent[data-dash-style="audit_matrix"] .summary-period-cell{border:1px solid #e0e8f5}
+#adjustmentDashboardContent[data-dash-style="audit_matrix"] .hbar-row:nth-child(even){background:#f4f7fd}
+#adjustmentDashboardContent[data-dash-chart="table"] .summary-period-card,#adjustmentDashboardContent[data-dash-chart="table"] .summary-axis{grid-template-rows:0 72px 44px 44px}
+#adjustmentDashboardContent[data-dash-chart="table"] .summary-period-plot,#adjustmentDashboardContent[data-dash-chart="table"] .summary-grid-axis{visibility:hidden;overflow:hidden;height:0;min-height:0;padding:0;border:0}
+#adjustmentDashboardContent[data-dash-chart="table"] .summary-both-legend,#adjustmentDashboardContent[data-dash-chart="table"] .hbar-track,#adjustmentDashboardContent[data-dash-chart="table"] .progress-track,#adjustmentDashboardContent[data-dash-chart="table"] [data-company-summary-bar-series]{visibility:hidden}
+@media(max-width:1100px){.dash-style-options{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:650px){.dash-style-options{grid-template-columns:repeat(2,minmax(0,1fr))}.dash-widget-options,.dash-layout-columns{grid-template-columns:1fr}#adjustmentDashboardContent section[data-dash-widget]{padding:12px!important}}
+
 </style></head><body>
 <?php include __DIR__ . '/sidebar.php'; arm_open_mark('sidebar'); ?>
 <div class="main">
@@ -1849,7 +1933,7 @@ if ($armOpenProfile && !headers_sent()) {
 </details><?php endif; ?>
 <header class="hero approved-adjustment-hero">
     <div class="hero-copy"><h1>Adjustment Report Dashboard</h1><p>Monitor and analyze adjustment activity, net movement, locations, companies, reasons, and operational indicators.</p></div>
-    <div class="hero-side"><div class="hero-info"><span class="hero-info-icon" aria-hidden="true">i</span><span>Detailed trends, location / company breakdown, adjustment analysis and management summaries are available in dedicated tabs.</span></div><div class="hero-actions"><?php if ($isSystemAdminActor && is_file(__DIR__ . '/adjustment_performance_check.php')): ?><a class="btn btn-light" href="adjustment_performance_check.php?year=<?php echo intval($dashboardYear); ?>">Performance Check</a><a class="btn btn-light" href="adjustment_dashboard_setup.php?year=<?php echo intval($dashboardYear); ?>">Dashboard Setup</a><?php endif; ?><a class="btn btn-light" href="adjustment_report.php?view=records">Open Records</a><a class="btn btn-primary" id="adjustmentDashboardExport" href="adjustment_report.php?<?php echo arm_h(http_build_query(array_merge($dashboardQueryBase,['workspace'=>$workspace,'export'=>'xlsx'])));?>">Export Current View</a></div></div>
+    <div class="hero-side"><div class="hero-info"><span class="hero-info-icon" aria-hidden="true">i</span><span>Detailed trends, location / company breakdown, adjustment analysis and management summaries are available in dedicated tabs.</span></div><div class="hero-actions"><a class="btn btn-light" href="adjustment_report.php?<?php echo arm_h(http_build_query(array_merge($dashboardQueryBase,['workspace'=>'management']))); ?>#adjustmentDashboardCustomizer">Customize Dashboard</a><?php if ($isSystemAdminActor && is_file(__DIR__ . '/adjustment_performance_check.php')): ?><a class="btn btn-light" href="adjustment_performance_check.php?year=<?php echo intval($dashboardYear); ?>">Performance Check</a><a class="btn btn-light" href="adjustment_dashboard_setup.php?year=<?php echo intval($dashboardYear); ?>">Dashboard Setup</a><?php endif; ?><a class="btn btn-light" href="adjustment_report.php?view=records">Open Records</a><a class="btn btn-primary" id="adjustmentDashboardExport" href="adjustment_report.php?<?php echo arm_h(http_build_query(array_merge($dashboardQueryBase,['workspace'=>$workspace,'export'=>'xlsx'])));?>">Export Current View</a></div></div>
 </header>
 <nav class="workspace-tabs" id="adjustmentWorkspaceTabs" aria-label="Adjustment Report workspace">
 <?php foreach($workspaceItems as $workspaceKey=>$workspaceMeta):$workspaceUrl='adjustment_report.php?'.http_build_query(array_merge($dashboardQueryBase,['workspace'=>$workspaceKey]));?>
@@ -2757,15 +2841,55 @@ arm_multiselect('categories','Inventory Category',arm_mix_option_labels('categor
     const labels=[...selected].sort((a,b)=>a-b).map(v=>quarterly?'Q'+v:new Date(2000,v-1,1).toLocaleString('en-US',{month:'short'}));
     if(caption)caption.textContent=(labels.length?labels.join(' + '):'All applied periods')+' · Click periods to add/remove · Company graph and Summary only';
   }
+  function renderCompanySummaryBars(summary) {
+    if(summary.dataset.summaryDomain!=='company')return;
+    const plots=[...summary.querySelectorAll('[data-summary-graph-period]')];
+    const byName=new Map(plots.map(plot=>[plot.dataset.periodTitle,plot]));
+    const metric=chartChoice(summary).metric;
+    const maxima={qty:Math.max(1,...plots.map(p=>Math.abs(Number(p.dataset.qty)||0))),sku:Math.max(1,...plots.map(p=>Math.abs(Number(p.dataset.sku)||0)))};
+    const root=dashboard();const heading=root.querySelector('[data-company-summary-movement-label]');if(heading)heading.textContent='Movement · '+(metric==='both'?'Qty / SKU':metric==='sku'?'SKU':'Qty');
+    root.querySelectorAll('[data-company-summary-name]').forEach(row=>{
+      const plot=byName.get(row.dataset.companySummaryName);if(!plot)return;
+      ['qty','sku'].forEach(key=>{const series=row.querySelector('[data-company-summary-bar-series="'+key+'"]');const bar=row.querySelector('[data-company-summary-bar="'+key+'"]');if(!series||!bar)return;
+        series.hidden=metric!=='both'&&metric!==key;
+        const available=plot.dataset[key+'Available']!=='0';const value=available?(Number(plot.dataset[key])||0):0;
+        bar.style.width=(100*Math.abs(value)/maxima[key])+'%';bar.classList.toggle('negative',value<0);
+        bar.title=(key==='sku'?'SKU ':'Qty ')+(available?plot.dataset[key+'Total']:'—');
+      });
+    });
+  }
+  // V2.510: Horizontal panels share rendering, but keep separate chart domains/state.
+  function renderHorizontalBreakdown(summary) {
+    const choice=chartChoice(summary);summary.dataset.recordDisplay=choice.display;summary.dataset.summaryMetric=choice.metric;
+    const rows=[...summary.querySelectorAll('[data-location-row]')];
+    const available=(row,key)=>row.dataset['location'+(key==='qty'?'Qty':'Sku')+'Available']!=='0';
+    const raw=(row,key)=>available(row,key)?Number(row.dataset['location'+(key==='qty'?'Qty':'Sku')])||0:0;
+    const qtyBase=rows.reduce((n,r)=>n+Math.abs(raw(r,'qty')),0),skuBase=rows.reduce((n,r)=>n+raw(r,'sku'),0);
+    const maxima={qty:Math.max(1,...rows.map(r=>Math.abs(raw(r,'qty')))),sku:Math.max(1,...rows.map(r=>Math.abs(raw(r,'sku'))))};
+    summary.querySelectorAll('[data-adjustment-graph-metric]').forEach(b=>{const active=b.dataset.adjustmentGraphMetric===choice.metric;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
+    summary.querySelectorAll('[data-adjustment-display-mode]').forEach(b=>{const active=b.dataset.adjustmentDisplayMode===choice.display;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
+    const heading=summary.querySelector('[data-location-movement-heading]');if(heading)heading.textContent='Movement · '+(choice.metric==='both'?'Qty / SKU':choice.metric==='sku'?'SKU':'Qty');
+    rows.forEach(row=>['qty','sku'].forEach(key=>{
+      const value=raw(row,key),isAvailable=available(row,key),base=key==='qty'?qtyBase:skuBase;
+      let ratio=base>0?100*value/base:0;if(Math.abs(ratio)<0.005)ratio=0;
+      const total=row.dataset['location'+(key==='qty'?'Qty':'Sku')+'Total'];
+      const output=row.querySelector('[data-location-value="'+key+'"]');summaryText(output,total,ratio.toFixed(2)+'%',isAvailable,choice.display);
+      if(key==='qty')output.parentElement.classList.toggle('negative',value<0);
+      const series=row.querySelector('[data-location-series="'+key+'"]');series.hidden=choice.metric!=='both'&&choice.metric!==key;
+      const bar=row.querySelector('[data-location-bar="'+key+'"]');bar.style.width=(100*Math.abs(value)/maxima[key])+'%';bar.title=(key==='qty'?'Qty ':'SKU ')+(isAvailable?total:'—');
+    }));
+  }
   function renderGraph(root) {
     if (categoryResize && !categoryObserved.has(root)) { categoryResize.observe(root); categoryObserved.add(root); }
     scheduleCategoryLabels();
     root.querySelectorAll('[data-adjustment-summary]').forEach(summary => {
+      if(['locations','business_group'].includes(summary.dataset.summaryDomain)){renderHorizontalBreakdown(summary);return;}
       const choice = chartChoice(summary);
       const metric = choice.metric;
       const mode = choice.display;
       summary.dataset.recordDisplay = mode;
       applyCompanyPeriod(summary, mode);
+      renderCompanySummaryBars(summary);
       summary.querySelectorAll('[data-adjustment-summary-value]').forEach(value => summaryText(value, value.dataset.total, value.dataset.percent, true, mode));
       summary.querySelectorAll('[data-adjustment-graph-metric]').forEach(button => {
         const active = button.dataset.adjustmentGraphMetric === metric;
@@ -2838,6 +2962,103 @@ arm_multiselect('categories','Inventory Category',arm_mix_option_labels('categor
       }
     });
   }
+  // V2.513: Colors are cosmetic, per user/browser/workspace/panel.
+  const paletteDefaults={positive:'#4d82dd',negative:'#c55353',sku:'#8056cd'};
+  const panelPalettes=new Map(),paletteOriginals=new WeakMap();
+  const paletteHex=v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v);
+  const paletteBars='.summary-period-bar, .hbar-fill, .progress-track > i, [data-company-summary-bar]';
+  function paletteKey(panel,root){
+    const title=panel.querySelector('h2')?.textContent.trim()||'Graph';
+    return 'ordesk.adjustment.colors.v2.513.'+root.dataset.paletteOwner+'.'+root.dataset.workspace+'.'+(panel.dataset.summaryDomain||panel.id||title);
+  }
+  function panelPalette(key){
+    if(!panelPalettes.has(key)){let saved=null;try{const data=JSON.parse(localStorage.getItem(key)||'null');if(data&&Object.keys(paletteDefaults).every(k=>paletteHex(data[k])))saved=data;}catch(_){}panelPalettes.set(key,saved);}
+    return panelPalettes.get(key);
+  }
+  function paletteSeries(bar,panel){
+    if(bar.classList.contains('legend-sku')||bar.dataset.companySummaryBar==='sku'||bar.dataset.locationBar==='sku'||bar.closest('.summary-secondary-series'))return 'sku';
+    if(bar.classList.contains('legend-qty'))return 'positive';
+    if(bar.classList.contains('summary-period-bar')){
+      if(panel.dataset.summaryMetric==='sku')return 'sku';
+      return bar.closest('.summary-period-plot')?.classList.contains('negative')?'negative':'positive';
+    }
+    if(bar.dataset.companySummaryBar==='qty')return bar.classList.contains('negative')?'negative':'positive';
+    if(bar.dataset.locationBar==='qty'){const row=bar.closest('[data-location-row]');return Number(row?.dataset.locationQty)<0?'negative':'positive';}
+    return bar.dataset.graphSign==='negative'?'negative':'positive';
+  }
+  function colorPanel(panel,palette){
+    panel.querySelectorAll(paletteBars+', .legend-qty, .legend-sku').forEach(bar=>{
+      if(!paletteOriginals.has(bar))paletteOriginals.set(bar,{value:bar.style.getPropertyValue('background'),priority:bar.style.getPropertyPriority('background')});
+      if(palette){bar.style.setProperty('background',palette[paletteSeries(bar,panel)],'important');}
+      else {const original=paletteOriginals.get(bar);if(original.value)bar.style.setProperty('background',original.value,original.priority);else bar.style.removeProperty('background');}
+    });
+  }
+  function renderChartColors(root){
+    root.querySelectorAll('section.panel').forEach(panel=>{
+      if(!panel.querySelector(paletteBars))return;
+      const head=panel.querySelector('.panel-head');if(!head)return;
+      panel.classList.add('palette-panel');const key=paletteKey(panel,root);panel.dataset.colorPanelKey=key;
+      let menu=panel.querySelector('.chart-color-menu');
+      if(!menu){
+        menu=document.createElement('details');menu.className='chart-color-menu';
+        const summary=document.createElement('summary');summary.textContent='Colors';summary.setAttribute('aria-label','Customize '+(panel.querySelector('h2')?.textContent.trim()||'graph')+' colors');menu.append(summary);
+        const fields=document.createElement('div');fields.className='chart-color-fields';
+        const hasSku=!!panel.querySelector('[data-summary-graph-period], [data-location-bar="sku"], [data-company-summary-bar="sku"]');
+        Object.entries({positive:'Positive Qty / Movement',negative:'Negative Qty / Movement',sku:'SKU'}).forEach(([series,labelText])=>{
+          if(series==='sku'&&!hasSku)return;
+          const label=document.createElement('label');label.className='chart-color-field';const text=document.createElement('span');text.textContent=labelText;
+          const input=document.createElement('input');input.type='color';input.dataset.chartColorSeries=series;input.setAttribute('aria-label',labelText+' color');label.append(text,input);fields.append(label);
+        });
+        const reset=document.createElement('button');reset.type='button';reset.className='chart-color-reset';reset.dataset.chartColorReset='true';reset.textContent='Reset colors';fields.append(reset);
+        const note=document.createElement('p');note.className='chart-color-note';note.textContent='For this graph only. Saved for your account in this browser.';fields.append(note);menu.append(fields);
+        (head.querySelector('.trend-toolbar')||head).append(menu);
+      }
+      const palette=panelPalette(key);menu.querySelectorAll('[data-chart-color-series]').forEach(input=>input.value=(palette||paletteDefaults)[input.dataset.chartColorSeries]);colorPanel(panel,palette);
+    });
+  }
+  document.addEventListener('input',event=>{
+    const input=event.target;if(!input.matches?.('input[data-chart-color-series]')||!paletteHex(input.value))return;
+    const panel=input.closest('.palette-panel'),root=dashboard();if(!panel||!root||!root.contains(panel))return;
+    const key=paletteKey(panel,root),palette={...(panelPalette(key)||paletteDefaults),[input.dataset.chartColorSeries]:input.value};
+    panelPalettes.set(key,palette);try{localStorage.setItem(key,JSON.stringify(palette));}catch(_){}colorPanel(panel,palette);
+  });
+  document.addEventListener('click',event=>{
+    const button=event.target.closest?.('button[data-chart-color-reset]');if(!button)return;
+    const panel=button.closest('.palette-panel'),root=dashboard();if(!panel||!root||!root.contains(panel))return;
+    const key=paletteKey(panel,root);panelPalettes.set(key,null);try{localStorage.removeItem(key);}catch(_){}
+    panel.querySelectorAll('[data-chart-color-series]').forEach(input=>input.value=paletteDefaults[input.dataset.chartColorSeries]);colorPanel(panel,null);
+  });
+
+  const dashWidgets=['type_summary','kpi','summary','type','reason','category','company','company_summary','locations','business_group','calculation','management','warehouse','source'];
+  const dashDefaults={style:'analytics',chart:'bar',size:'medium',widgets:dashWidgets.slice()};
+  let dashLayout=null;
+  function dashLayoutKey(root){return 'ordesk.adjustment.dashboard.layout.v2.515.'+(root.dataset.paletteOwner||'0');}
+  function cleanDashLayout(raw){raw=raw&&typeof raw==='object'?raw:{};return {style:['executive','analytics','visual','compact','branch_focus','audit_matrix'].includes(raw.style)?raw.style:'analytics',chart:raw.chart==='table'?'table':'bar',size:['small','medium','large','full'].includes(raw.size)?raw.size:'medium',widgets:Array.isArray(raw.widgets)?dashWidgets.filter(k=>raw.widgets.includes(k)):dashWidgets.slice()};}
+  function dashWidgetKey(panel){
+    if(panel.classList.contains('adjustment-kpi-panel'))return 'kpi';
+    if(panel.hasAttribute('data-adjustment-summary')){const d=panel.dataset.summaryDomain;return ({reason:'type',alliance:'reason',category:'category',company:'company',locations:'locations',business_group:'business_group'})[d]||'summary';}
+    const title=panel.querySelector('h2')?.textContent.trim()||'';
+    if(/Calculation$/.test(title))return 'calculation';
+    return ({'Type Summary':'type_summary','Type of Adjustment':'type','Reason of Adjustment':'reason','Reasons of Adjustment':'reason','Inventory Category Breakdown':'category','Company Performance':'company','Company Summary':'company_summary','Transacting Location Performance':'locations','All Transacting Locations':'locations','SW/Ocampos':'business_group','SW/Ocampos Breakdown':'business_group','Management Summary':'management','Warehouse Summary':'warehouse','Source Summary':'source'})[title]||null;
+  }
+  function applyDashLayout(root){
+    root.dataset.dashStyle=dashLayout.style;root.dataset.dashChart=dashLayout.chart;root.dataset.dashSize=dashLayout.size;
+    root.querySelectorAll('section.panel').forEach(panel=>{const key=dashWidgetKey(panel);if(!key)return;panel.dataset.dashWidget=key;panel.classList.toggle('dash-widget-hidden',!dashLayout.widgets.includes(key));});
+    root.querySelectorAll('.overview-lower,.workspace-two-column').forEach(group=>{const panels=[...group.querySelectorAll('section.panel')];group.hidden=panels.length>0&&panels.every(panel=>panel.classList.contains('dash-widget-hidden'));});
+  }
+  function populateDashLayout(form){['style','chart','size'].forEach(k=>form.querySelectorAll('[name="dash_'+k+'"]').forEach(el=>el.checked=el.value===dashLayout[k]));form.querySelectorAll('[name="dash_widgets"]').forEach(el=>el.checked=dashLayout.widgets.includes(el.value));}
+  function renderDashboardLayout(root){
+    if(!dashLayout){let saved=null;try{saved=JSON.parse(localStorage.getItem(dashLayoutKey(root))||'null');}catch(e){}dashLayout=cleanDashLayout(saved);}
+    applyDashLayout(root);
+    const form=root.querySelector('#adjustmentLayoutForm');if(!form||form.dataset.layoutBound)return;
+    form.dataset.layoutBound='1';populateDashLayout(form);
+    const status=form.querySelector('#adjustmentLayoutStatus');
+    function read(){return cleanDashLayout({style:form.querySelector('[name="dash_style"]:checked')?.value,chart:form.querySelector('[name="dash_chart"]:checked')?.value,size:form.querySelector('[name="dash_size"]:checked')?.value,widgets:[...form.querySelectorAll('[name="dash_widgets"]:checked')].map(el=>el.value)});}
+    form.addEventListener('change',()=>{dashLayout=read();applyDashLayout(root);status.textContent='Preview updated. Save My Dashboard to keep these choices across dashboard tabs.';});
+    form.addEventListener('submit',e=>{e.preventDefault();dashLayout=read();applyDashLayout(root);try{localStorage.setItem(dashLayoutKey(root),JSON.stringify(dashLayout));status.textContent='Dashboard saved. These preferences apply across your dashboard tabs in this browser.';}catch(err){status.textContent='Preferences applied for this page. Browser storage is unavailable, so they could not be saved.';}});
+    form.querySelector('#adjustmentResetLayout').addEventListener('click',()=>{dashLayout=cleanDashLayout(dashDefaults);populateDashLayout(form);applyDashLayout(root);try{localStorage.removeItem(dashLayoutKey(root));status.textContent='Default layout restored. Your individual graph colors and data controls are preserved.';}catch(err){status.textContent='Defaults restored for this page. Browser storage is unavailable.';}});
+  }
+
   function render() {
     const root = dashboard();
     if (!root) return;
@@ -2863,6 +3084,8 @@ arm_multiselect('categories','Inventory Category',arm_mix_option_labels('categor
       button.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
     renderGraph(root);
+    renderChartColors(root);
+    renderDashboardLayout(root);
   }
   const root = dashboard();
   if (!root) return;
