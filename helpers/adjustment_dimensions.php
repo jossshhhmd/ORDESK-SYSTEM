@@ -15,6 +15,21 @@ function arm_dims_rows($conn,$sql,$limit=8000)
     finally{mysqli_free_result($r);}
 }
 
+function arm_dims_inventory_companies(){
+    return ['2L.O.G., INC.',
+        'ALMANDITE VENTURES INC',
+        'ARTCHIC VENTURES OPC',
+        'CORTONA TRADING CORPORATION',
+        'CRYSSOBERYL VENTURES INC.',
+        'MONTEPULCIANO TRADING CORPORATION',
+        'OCAMPO\'S VENTURES, INC.',
+        'ORVIETO TRADING CORPORATION',
+        'PERUGIA VENTURES, INC.',
+        'POSITANO TRADING CORPORATION',
+        'STERLING WAREHOUSE, INC.',
+        'VICENZA TRADING CORPORATION'];
+}
+
 function arm_dims_catalog($conn)
 {
     // Same names/codes/normalizer and legacy fallback as Charges; no schema initialization.
@@ -31,16 +46,22 @@ function arm_dims_catalog($conn)
     if(!$master&&acm_table_exists($conn,'audit_charge_monitoring')){
         foreach(arm_dims_rows($conn,"SELECT DISTINCT company FROM audit_charge_monitoring WHERE COALESCE(TRIM(company),'')<>'' AND UPPER(TRIM(COALESCE(category,'')))<>'EMPLOYEE' ORDER BY company",1000) as $row)$add($row['company']);
     }
+    // V2.503: Verified Inventory Subsidiaries must not depend on a partial Charges master.
+    // Use their complete Excel names for display; retain master code/spelling matching.
+    $inventory=[];
+    foreach(arm_dims_inventory_companies() as $name)$inventory[arm_dims_match_key($name)]=$name;
+    foreach($map as $key=>$target){$folded=arm_dims_match_key($target);if(isset($inventory[$folded]))$map[$key]=$inventory[$folded];}
+    foreach(arm_dims_inventory_companies() as $name){$map[acm_normalize_company($name)]=$name;$map[$name]=$name;}
     $names=array_values(array_unique(array_values($map)));sort($names,SORT_NATURAL|SORT_FLAG_CASE);
     // Add Charges' spelling variants, but only when their target is in its actual master.
     foreach(['CORTONA TRADING CORPORATION','CORTONA TRADINGS CORPORATION','CORTONAT TRADING CORP','2LOG','2 L.O.G. INC.','2 L.O.G. INC','2 L.O.G INC.',
         'OCAMPOS VENTURES INC',"OCAMPO'S VENTURES, INC.","OCAMPO'S VENTURES",'CRYSSOBERYL VENTURES INC','CRYSSOBERYL VENTURES INC.','CRYSSOBERYL VENTURES, INC','VICENZA'] as $alias){
-        $target=acm_normalize_company($alias);if(in_array($target,$names,true))$map[$alias]=$target;
+        $normalizedTarget=acm_normalize_company($alias);$target=$map[$normalizedTarget]??$normalizedTarget;if(in_array($target,$names,true))$map[$alias]=$target;
     }
     $aliases=[];
     try{$aliases=arm_dims_rows($conn,'SELECT source_key,company_name FROM audit_adjustment_company_aliases ORDER BY source_key',1000);}
     catch(Throwable $e){if(acm_table_exists($conn,'audit_adjustment_company_aliases'))throw $e;}
-    foreach($aliases as $row){$key=acm_normalize_company($row['source_key']);$target=acm_normalize_company($row['company_name']);
+    foreach($aliases as $row){$key=acm_normalize_company($row['source_key']);$normalizedTarget=acm_normalize_company($row['company_name']);$target=$map[$normalizedTarget]??$normalizedTarget;
         if($key!==''&&!in_array($key,['SW','OCAMPOS'],true)&&in_array($target,$names,true)&&(!isset($map[$key])||$map[$key]===$target))$map[$key]=$target;
     }
     // A business-group value cannot identify one of the many corporate companies.
@@ -102,7 +123,8 @@ function arm_dims_filters($conn,$base,$query,$availableYears,$catalog)
     // Old shared URLs carrying SW/Ocampos in companies still select the same group.
     foreach($companies as $i=>$v)if(in_array($v,['SW','OCAMPOS'],true)){$groups[]=$v;unset($companies[$i]);}
     $legacy=arm_canon($query['company']??'');if($legacy!==''){if(in_array($legacy,['SW','OCAMPOS'],true))$groups[]=$legacy;else $companies[]=$legacy;}
-    $companies=array_values(array_unique($companies));foreach($companies as $v)if($v!=='UNMAPPED'&&!in_array($v,$catalog['names'],true))throw new InvalidArgumentException('Select Company from the same master used by Charges.');
+    foreach($companies as $i=>$value){$resolved=arm_dims_match_company($value,$catalog);if($resolved!=='UNMAPPED')$companies[$i]=$resolved;}
+    $companies=array_values(array_unique($companies));foreach($companies as $v)if($v!=='UNMAPPED'&&!in_array($v,$catalog['names'],true))throw new InvalidArgumentException('Select Company from the Inventory Subsidiary / Company list.');
     $groups=array_values(array_unique($groups));foreach($groups as $v)if(!in_array($v,['SW','OCAMPOS','UNMAPPED'],true))throw new InvalidArgumentException('Invalid SW/Ocampos selection.');
     $w=[];foreach($base['w'] as $part){if(preg_match('/^r\.report_year=|^r\.report_month BETWEEN |^\(r\.report_month|^r\.company IN /',$part))continue;$w[]=$part;}
     $w[]='r.report_year IN ('.implode(',',$years).')';
@@ -275,12 +297,12 @@ function arm_dims_prepare($conn,$year,$catalog)
 }
 function arm_dims_save_alias($conn,$source,$target,$catalog)
 {
-    $source=acm_normalize_company($source);$target=acm_normalize_company($target);
-    if($source===''||strlen($source)>120||in_array($source,['SW','SW SM','OCAMPOS'],true)||!in_array($target,$catalog['names'],true))throw new InvalidArgumentException('Choose a specific raw Subsidiary and a Company from Charges. SW/Ocampos alone cannot identify a Company.');
+    $source=acm_normalize_company($source);$target=arm_dims_match_company($target,$catalog);
+    if($source===''||strlen($source)>120||in_array($source,['SW','SW SM','OCAMPOS'],true)||$target==='UNMAPPED'||!in_array($target,$catalog['names'],true))throw new InvalidArgumentException('Choose a specific raw Subsidiary and a Company from the Inventory/Charges catalog. SW/Ocampos alone cannot identify a Company.');
     $known=arm_dims_match_company($source,$catalog);
     if($known!=='UNMAPPED'&&$known!==$target&&!in_array($source,array_column($catalog['aliases'],'source_key'),true))throw new InvalidArgumentException('This source already identifies a different Company in the master.');
     if(!mysqli_query($conn,"CREATE TABLE IF NOT EXISTS audit_adjustment_company_aliases (source_key VARCHAR(120) PRIMARY KEY,company_name VARCHAR(255) NOT NULL,updated_at DATETIME NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"))throw new RuntimeException('Company mapping storage unavailable.');
     if(!mysqli_query($conn,'INSERT INTO audit_adjustment_company_aliases (source_key,company_name,updated_at) VALUES ('.arm_q($conn,$source).','.arm_q($conn,$target).',NOW()) ON DUPLICATE KEY UPDATE company_name=VALUES(company_name),updated_at=NOW()'))throw new RuntimeException('Company mapping was not saved.');
     $saved=arm_dims_rows($conn,'SELECT source_key,company_name FROM audit_adjustment_company_aliases WHERE source_key='.arm_q($conn,$source).' LIMIT 1',1);
-    if(count($saved)!==1||acm_normalize_company($saved[0]['company_name'])!==$target)throw new RuntimeException('Company mapping was not verified.');
+    if(count($saved)!==1||arm_dims_match_company($saved[0]['company_name'],$catalog)!==$target)throw new RuntimeException('Company mapping was not verified.');
 }

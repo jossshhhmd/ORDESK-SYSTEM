@@ -1343,6 +1343,14 @@ if ($view === 'dashboard') {
         }
     }
 
+    $allianceSummary=['rows'=>[],'has_next'=>false,'page'=>1,'code'=>''];
+    $allianceCode=''; // V2.500: Reason graph displays all matching prefixes; search UI removed.
+    if(strlen($allianceCode)>128)$allianceCode=substr($allianceCode,0,128);
+    $alliancePage=is_scalar($_GET['alliance_page']??null)?max(1,min(10000,intval($_GET['alliance_page']))):1;
+    if($workspace==='analysis'){
+        require_once __DIR__.'/helpers/adjustment_alliance_summary.php';
+        $allianceSummary=arm_alliance_page($conn,$dashboardWhere,$allianceCode,$alliancePage);
+    }
     $categoryTotals=[];$businessGroupTotals=[];
     if ($dimensionBundle !== null) {
         foreach ($dimensionBundle['breakdowns'] as $name=>$rows) ${$name}=$rows;
@@ -1396,6 +1404,8 @@ if ($view === 'dashboard') {
         'types' => $filters['types'],
         'sources' => $filters['sources'],
         'trend_period' => $trendPeriod,
+        'alliance_code' => $allianceCode,
+        'alliance_page' => $allianceSummary['page'],
     ];
 
     $workspaceItems = [
@@ -1740,13 +1750,52 @@ if ($armOpenProfile && !headers_sent()) {
 [data-adjustment-summary][data-summary-metric="both"] .summary-secondary-series .summary-series-label{background:#f4efff;color:#72519d}
 [data-adjustment-summary][data-summary-metric="both"] .summary-period-plot.negative .summary-primary-series .summary-series-label{background:#fff0f1;color:#b33d43}
 /* V2.490: Continuous Reason Summary chart and aligned rows, matching Adjustment Summary. */
-[data-summary-domain="reason"] .summary-period-card,[data-summary-domain="reason"] .summary-axis{grid-template-rows:235px 72px 44px 44px;border:0;border-radius:0;overflow:visible}
-[data-summary-domain="reason"] .summary-period-heading{white-space:normal;overflow-wrap:anywhere;line-height:1.35;padding:4px;font-size:10px;display:flex;align-items:center;justify-content:center}
-[data-summary-domain="reason"] .summary-label-period{font-size:9px}
+:is([data-summary-domain="reason"],[data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"]) .summary-period-card,:is([data-summary-domain="reason"],[data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"]) .summary-axis{grid-template-rows:235px 72px 44px 44px;border:0;border-radius:0;overflow:visible}
+:is([data-summary-domain="reason"],[data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"]) .summary-period-heading{white-space:normal;overflow-wrap:anywhere;line-height:1.35;padding:4px;font-size:10px;display:flex;align-items:center;justify-content:center}
+:is([data-summary-domain="reason"],[data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"]) .summary-label-period{font-size:9px}
 @media(max-width:1400px){
- [data-summary-domain="reason"] .summary-period-grid,[data-summary-domain="reason"][data-summary-metric="both"] .summary-period-grid{gap:24px 0}
- [data-summary-domain="reason"] .summary-period-cell{border-right:1px solid #e5ebf5}
+ :is([data-summary-domain="reason"],[data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"]) .summary-period-grid,:is([data-summary-domain="reason"],[data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"])[data-summary-metric="both"] .summary-period-grid{gap:24px 0}
+ :is([data-summary-domain="reason"],[data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"]) .summary-period-cell{border-right:1px solid #e5ebf5}
 }
+.alliance-navigation{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:12px 0}
+.alliance-search{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0}
+.alliance-search input[type="text"]{width:220px;max-width:100%}
+.alliance-code-label{font-family:ui-monospace,Consolas,monospace;font-size:10px;overflow-wrap:anywhere}
+.alliance-details{margin-top:12px}
+.alliance-details table{width:100%;table-layout:fixed}
+.alliance-details td{overflow-wrap:anywhere}
+/* V2.497: All Alliance prefixes in one panel; up to 18 fit together on wide desktop. */
+:is([data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"]) .summary-period-value{font-size:10px}
+:is([data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"])[data-alliance-many="true"] .summary-period-grid,:is([data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"])[data-alliance-many="true"][data-summary-metric="both"] .summary-period-grid{grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:20px 0}
+:is([data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"])[data-alliance-many="true"] .summary-axis{display:none}
+:is([data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"])[data-alliance-many="true"] .summary-inline-label{display:block;font-size:9px;color:#718098;font-weight:750;margin-right:4px}
+:is([data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"])[data-alliance-many="true"] .summary-period-cell{justify-content:space-between;padding:0 5px}
+:is([data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"])[data-alliance-many="true"] .summary-period-cell strong{text-align:right}
+@media(max-width:1400px){
+ :is([data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"]) .summary-period-grid,:is([data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"])[data-summary-metric="both"] .summary-period-grid{grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:20px 0}
+ :is([data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"]) .summary-axis{display:none}
+ :is([data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"]) .summary-inline-label{display:block;font-size:9px;color:#718098;font-weight:750;margin-right:4px}
+ :is([data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"]) .summary-period-cell{justify-content:space-between;padding:0 5px}
+ :is([data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"]) .summary-period-cell strong{text-align:right}
+}
+/* V2.501: Category names stay on one line, fully visible within their column. */
+[data-summary-domain="category"] .summary-period-heading{white-space:nowrap;overflow-wrap:normal;word-break:normal;padding:2px;font-size:8px;overflow:hidden}
+[data-summary-domain="category"] .summary-category-label{display:inline-block;flex:none;white-space:nowrap;transform-origin:center;line-height:1.35}
+/* V2.502: Full corporate names in the Company graph, with shared aligned rows. */
+[data-summary-domain="company"] .summary-period-card,[data-summary-domain="company"] .summary-axis{grid-template-rows:235px 104px 44px 44px}
+[data-summary-domain="company"] .summary-period-heading{white-space:normal;overflow-wrap:anywhere;font-size:10px;line-height:1.35;padding:4px}
+/* V2.504: Company-only typography and reserved label space, without changing data. */
+[data-summary-domain="company"] .summary-period-card,[data-summary-domain="company"] .summary-axis{grid-template-rows:235px 92px 48px 48px}
+[data-summary-domain="company"] .summary-period-heading.company-name-cell{flex-direction:column;justify-content:center;gap:5px;padding:10px 3px;white-space:normal;overflow-wrap:normal;word-break:normal;text-align:center;border-top:1px solid #e0e8f4;border-right:1px solid #e8edf5;background:#f7f9fc;line-height:1.4}
+[data-summary-domain="company"] .company-name-primary{display:block;max-width:100%;font-size:10px;font-weight:750;line-height:1.35;color:#25456e;white-space:nowrap;overflow-wrap:normal;letter-spacing:-.1px}
+[data-summary-domain="company"] .company-name-secondary{display:block;max-width:100%;font-size:9px;font-weight:600;line-height:1.5;color:#5e7088;overflow-wrap:normal}
+[data-summary-domain="company"] .summary-period-cell{border-right:1px solid #e8edf5}
+[data-summary-domain="company"] .summary-period-cell strong{font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.45}
+[data-summary-domain="company"] .summary-period-value{font-size:11px;font-weight:750;font-variant-numeric:tabular-nums}
+[data-summary-domain="company"] .summary-label-period{font-size:10px;font-weight:700;color:#5e7088}
+[data-summary-domain="company"] .summary-movement-share{font-size:9px;font-weight:500}
+[data-summary-domain="company"] .adjustment-summary-key{font-size:10px;font-weight:500;line-height:1.6;color:#62758e;margin-top:14px}
+@media(max-width:1400px){[data-summary-domain="company"] .company-name-primary{font-size:12px}[data-summary-domain="company"] .company-name-secondary{font-size:10px}}
 </style></head><body>
 <?php include __DIR__ . '/sidebar.php'; arm_open_mark('sidebar'); ?>
 <div class="main">
@@ -2573,18 +2622,85 @@ arm_multiselect('categories','Inventory Category',arm_mix_option_labels('categor
     const saved = window.sessionStorage.getItem(storageKey);
     if (modes.has(saved)) mode = saved;
   } catch (_) { /* Display still works when browser storage is unavailable. */ }
+  // V2.497: Choices belong to each graph, retained independently after tab replacement.
+  const chartChoices = new Map();
+  function chartChoice(summary) {
+    const key = summary.dataset.summaryDomain || 'summary';
+    if (!chartChoices.has(key)) {
+      const choice = {metric:key === 'summary' ? metric : 'qty', display:key === 'summary' ? mode : 'total'};
+      try {
+        const saved = JSON.parse(window.sessionStorage.getItem('ordesk.adjustment.chart.v2.497.' + key) || 'null');
+        if (saved && metrics.has(saved.metric)) choice.metric = saved.metric;
+        if (saved && modes.has(saved.display)) choice.display = saved.display;
+      } catch (_) {}
+      chartChoices.set(key, choice);
+    }
+    return chartChoices.get(key);
+  }
+  function saveChart(summary) {
+    const key = summary.dataset.summaryDomain || 'summary';
+    try { window.sessionStorage.setItem('ordesk.adjustment.chart.v2.497.' + key, JSON.stringify(chartChoice(summary))); } catch (_) {}
+  }
   function dashboard() { return document.getElementById('adjustmentDashboardContent'); }
-  function summaryText(value, total, percent, available = true) {
+  function summaryText(value, total, percent, available = true, displayMode = mode) {
     if (!available) { value.textContent = '—'; return; }
-    if (mode === 'both') {
+    if (displayMode === 'both') {
       const share = document.createElement('small');
       share.className = 'summary-movement-share';
       share.textContent = '(' + percent + ')';
       value.replaceChildren(document.createTextNode(total), share);
-    } else value.textContent = mode === 'percent' ? percent : total;
+    } else value.textContent = displayMode === 'percent' ? percent : total;
   }
+  // V2.501: Fit only category names; preserve full text and native title tooltip.
+  let categoryFitFrame = 0;
+  function fitCategoryLabels() {
+    const root = dashboard();
+    if (!root) return;
+    root.querySelectorAll('[data-summary-domain="category"] .summary-period-heading').forEach(label => {
+      let text = label.querySelector('.summary-category-label');
+      if (!text) {
+        text = document.createElement('span');
+        text.className = 'summary-category-label';
+        text.textContent = label.textContent;
+        label.replaceChildren(text);
+      }
+      const available = label.clientWidth - 4;
+      if (available <= 0) return;
+      text.style.transform = 'none';
+      text.style.fontSize = '10px';
+      let width = text.getBoundingClientRect().width;
+      if (width > available) {
+        text.style.fontSize = Math.max(8, 10 * available / width) + 'px';
+        width = text.getBoundingClientRect().width;
+      }
+      text.style.transform = 'scaleX(' + Math.min(1, available / Math.max(1, width)) + ')';
+    });
+  }
+  function scheduleCategoryLabels() {
+    cancelAnimationFrame(categoryFitFrame);
+    categoryFitFrame = requestAnimationFrame(fitCategoryLabels);
+  }
+  const categoryObserved = new WeakSet();
+  const categoryResize = typeof ResizeObserver === 'function' ? new ResizeObserver(scheduleCategoryLabels) : null;
+  window.addEventListener('resize', scheduleCategoryLabels);
+  if (document.fonts) document.fonts.ready.then(scheduleCategoryLabels);
   function renderGraph(root) {
+    if (categoryResize && !categoryObserved.has(root)) { categoryResize.observe(root); categoryObserved.add(root); }
+    scheduleCategoryLabels();
     root.querySelectorAll('[data-adjustment-summary]').forEach(summary => {
+      const choice = chartChoice(summary);
+      const metric = choice.metric;
+      const mode = choice.display;
+      summary.dataset.recordDisplay = mode;
+      summary.querySelectorAll('[data-adjustment-summary-value]').forEach(value => summaryText(value, value.dataset.total, value.dataset.percent, true, mode));
+      summary.querySelectorAll('[data-adjustment-graph-metric]').forEach(button => {
+        const active = button.dataset.adjustmentGraphMetric === metric;
+        button.classList.toggle('active', active);button.setAttribute('aria-pressed', String(active));
+      });
+      summary.querySelectorAll('[data-adjustment-display-mode]').forEach(button => {
+        const active = button.dataset.adjustmentDisplayMode === mode;
+        button.classList.toggle('active', active);button.setAttribute('aria-pressed', String(active));
+      });
       summary.dataset.summaryMetric = metric;
       const legend = summary.querySelector('[data-summary-both-legend]');
       if (legend) legend.hidden = metric !== 'both';
@@ -2601,7 +2717,7 @@ arm_multiselect('categories','Inventory Category',arm_mix_option_labels('categor
         const label = primaryMetric === 'sku' ? 'Total SKU' : 'Net Qty';
         const value = plot.querySelector('[data-adjustment-graph-value]');
         const bar = plot.querySelector('.summary-primary-series .summary-period-bar');
-        if (value) summaryText(value, total, percent, available(plot));
+        if (value) summaryText(value, total, percent, available(plot), mode);
         if (bar) {
           bar.style.height = Math.max(7, Math.round(Math.abs(raw) / maximum * 175)) + 'px';
           bar.title = plot.dataset.periodTitle + ' • ' + label + ' ' + total + ' • ' + percent;
@@ -2615,7 +2731,7 @@ arm_multiselect('categories','Inventory Category',arm_mix_option_labels('categor
           secondary.classList.toggle('negative', skuRaw < 0);
           const skuValue = secondary.querySelector('[data-adjustment-secondary-value]');
           const skuBar = secondary.querySelector('.summary-period-bar');
-          if (skuValue) summaryText(skuValue, plot.dataset.skuTotal, plot.dataset.skuPercent, available(plot, 'sku'));
+          if (skuValue) summaryText(skuValue, plot.dataset.skuTotal, plot.dataset.skuPercent, available(plot, 'sku'), mode);
           if (skuBar) {
             skuBar.style.height = Math.max(7, Math.round(Math.abs(skuRaw) / skuMaximum * 175)) + 'px';
             skuBar.title = plot.dataset.periodTitle + ' • Total SKU ' + plot.dataset.skuTotal + ' • ' + plot.dataset.skuPercent;
@@ -2630,15 +2746,22 @@ arm_multiselect('categories','Inventory Category',arm_mix_option_labels('categor
       if (description) description.textContent = metric === 'both' ? 'Qty and SKU by period · separate series scales' : metric === 'sku' ? 'SKU count by period · current filtered records' : 'Net Qty by period · signed inventory quantity';
       const percentageDescription = summary.querySelector('[data-summary-percentage-description]');
       if (percentageDescription) percentageDescription.textContent = metric === 'both' ? 'Qty % uses absolute net period Qty; SKU % uses filtered Total SKUs. Each series uses its own scale.' : metric === 'sku' ? 'SKU % uses period SKU count divided by Total SKUs in the current filtered results.' : 'Qty % uses signed period Qty divided by absolute net Qty across displayed periods.';
+      if (summary.dataset.summaryDomain === 'alliance') {
+        if (description) description.textContent = metric === 'both' ? 'Qty and SKU by Alliance prefix · separate scales · current filters' : metric === 'sku' ? 'SKU count by Alliance prefix · current filters' : 'Net Qty by Alliance prefix · current filters';
+        if (percentageDescription) percentageDescription.textContent = 'Qty % = signed prefix Qty / positive plus absolute negative Qty in all filtered records. SKU % = prefix SKU / filtered Total SKUs. Percentages use all filtered records; each series uses its own scale.';
+      }
+      if (summary.dataset.summaryDomain === 'company') {
+        if (description) description.textContent = metric === 'both' ? 'Qty and SKU by company · separate scales · current filters' : metric === 'sku' ? 'SKU count by company · current filters' : 'Net Qty by company · current filters';
+        if (percentageDescription) percentageDescription.textContent = 'Qty % uses signed company Qty divided by absolute net Qty across companies. SKU % uses company SKU count divided by filtered Total SKUs. Each series uses its own scale.';
+      }
+      if (summary.dataset.summaryDomain === 'category') {
+        if (description) description.textContent = metric === 'both' ? 'Qty and SKU by inventory category · separate scales · current filters' : metric === 'sku' ? 'SKU count by inventory category · current filters' : 'Net Qty by inventory category · current filters';
+        if (percentageDescription) percentageDescription.textContent = 'Qty % uses signed category Qty divided by absolute net Qty across categories. SKU % uses category SKU count divided by filtered Total SKUs. Each series uses its own scale.';
+      }
       if (reasonDomain) {
         if (description) description.textContent = metric === 'both' ? 'Qty and SKU by reason · separate series scales · current filters' : metric === 'sku' ? 'SKU count by reason · current filters' : 'Net Qty by reason · signed inventory quantity · current filters';
         if (percentageDescription) percentageDescription.textContent = metric === 'both' ? 'Qty % uses signed reason Qty divided by absolute net Qty across reasons; SKU % uses filtered Total SKUs. Each series uses its own scale.' : metric === 'sku' ? 'SKU % uses reason SKU count divided by Total SKUs in the current filtered results.' : 'Qty % uses signed reason Qty divided by absolute net Qty across displayed reasons.';
       }
-    });
-    root.querySelectorAll('[data-adjustment-graph-metric]').forEach(button => {
-      const active = button.dataset.adjustmentGraphMetric === metric;
-      button.classList.toggle('active', active);
-      button.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
   }
   function render() {
@@ -2646,6 +2769,7 @@ arm_multiselect('categories','Inventory Category',arm_mix_option_labels('categor
     if (!root) return;
     root.dataset.recordDisplay = mode;
     root.querySelectorAll('[data-adjustment-record-value]').forEach(value => {
+      if (value.closest('[data-adjustment-summary]')) return;
       const total = value.dataset.total;
       const percent = value.dataset.percent;
       // Summary columns keep large totals and percentages on separate lines.
@@ -2659,6 +2783,7 @@ arm_multiselect('categories','Inventory Category',arm_mix_option_labels('categor
       }
     });
     root.querySelectorAll('[data-adjustment-display-mode]').forEach(button => {
+      if (button.closest('[data-adjustment-summary]')) return;
       const active = button.dataset.adjustmentDisplayMode === mode;
       button.classList.toggle('active', active);
       button.setAttribute('aria-pressed', active ? 'true' : 'false');
@@ -2671,13 +2796,20 @@ arm_multiselect('categories','Inventory Category',arm_mix_option_labels('categor
     const current = dashboard();
     const metricButton = event.target.closest ? event.target.closest('[data-adjustment-graph-metric]') : null;
     if (metricButton && current && current.contains(metricButton) && metrics.has(metricButton.dataset.adjustmentGraphMetric)) {
-      metric = metricButton.dataset.adjustmentGraphMetric;
-      try { window.sessionStorage.setItem(metricStorageKey, metric); } catch (_) {}
+      const summary = metricButton.closest('[data-adjustment-summary]');
+      if (!summary) return;
+      chartChoice(summary).metric = metricButton.dataset.adjustmentGraphMetric;
+      saveChart(summary);
       render();
       return;
     }
     const button = event.target.closest ? event.target.closest('[data-adjustment-display-mode]') : null;
     if (!button || !current || !current.contains(button) || !modes.has(button.dataset.adjustmentDisplayMode)) return;
+    const summary = button.closest('[data-adjustment-summary]');
+    if (summary) {
+      chartChoice(summary).display = button.dataset.adjustmentDisplayMode;
+      saveChart(summary);render();return;
+    }
     mode = button.dataset.adjustmentDisplayMode;
     try { window.sessionStorage.setItem(storageKey, mode); } catch (_) {}
     render();
