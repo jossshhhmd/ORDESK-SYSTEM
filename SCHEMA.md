@@ -967,3 +967,27 @@ No table, column, index, migration, query or data mutation is introduced. The si
 ## V2.521 — Charges KPI color correction and single desktop row (7 October 2026)
 
 This is a presentation-only correction. No database table, column, index, query, migration, data mutation, session field or preference key changes. CSS custom properties for card tint, icon tint and icon color contain static visual presets only. Existing six KPI values/counts and employee reconciliation remain authoritative and unchanged.
+
+## V2.522 — Hide Adjustment dashboard diagnostic/help/type panels (7 October 2026)
+
+No database/schema/query change. Record-type totals, blank-quantity counts and first-open profiling remain internal existing data; their specified dashboard presentations are omitted. No new settings or browser storage keys are added. Previously saved type_summary layout keys are filtered out by the existing layout normalizer; other saved choices remain intact.
+
+## V2.523 — Adjustment Analysis Records (7 October 2026)
+
+No schema change or migration. Records comes from existing COUNT(*)/records aggregates over authorized posted audit_adjustment_records. It counts source rows rather than distinct item codes or SKU totals; group Records % divides by the existing filtered records KPI. Missing aggregate values remain unavailable rather than fabricated counts.
+
+## V2.524 — Adjustment Summary Records (7 October 2026)
+
+No schema change, migration or query change. Summary Records comes from existing authorized monthly/quarterly records aggregates; the share denominator is the existing filtered records KPI. Zero-record periods remain zero; unavailable counts remain unavailable.
+
+## V2.525 — Location Records and independent Analysis periods (7 October 2026)
+
+No schema migration or data mutation. Monthly aggregates use existing report_month, adjustment_reason, category_1, ref_code, item_qty and sku_count from posted audit_adjustment_records within the controller WHERE. New queries are grouped and bounded at 16,000 result groups, use the existing revision cache, and are executed only in Analysis. Record shares include rows without Item/Quantity. Unknown-month rows remain in All and are excluded from explicit month/quarter selections.
+
+## V2.526 — Adjustment graph button handling (7 October 2026)
+
+No schema, data or query change. V2.526 changes browser controller initialization, delegated click handling and local rendering only. All record/Qty/SKU values and monthly bases remain the V2.525 authorized models.
+
+## V2.527 — Analysis period identifiers (7 October 2026)
+
+No schema, query, cache or mutation changes. Analysis presentation uses existing authorized monthly group facts and monthly movement bases. Selected-period Qty/SKU/Records percentages retain V2.525 denominators. Per-plot analysisComparison metadata carries selected bucket values/shares only for browser rendering and report extraction; no new persisted preference keys.

@@ -2,7 +2,7 @@
     'use strict';
 
     const scriptUrl = new URL(document.currentScript.src, window.location.href);
-    const palette = { positive: '#4d82dd', negative: '#c55353', sku: '#8056cd' };
+    const palette = { positive: '#4d82dd', negative: '#c55353', sku: '#8056cd', records: '#168a86' };
     const dependencies = new Map();
 
     function text(element) {
@@ -44,7 +44,8 @@
         return {
             positive: panel.querySelector('[data-chart-color-series="positive"]')?.value || color('.summary-period-plot:not(.negative) .summary-primary-series .summary-period-bar, [data-location-qty]:not([data-location-qty^="-"]) [data-location-bar="qty"], [data-graph-sign="positive"]', palette.positive),
             negative: panel.querySelector('[data-chart-color-series="negative"]')?.value || color('.summary-period-plot.negative .summary-primary-series .summary-period-bar, [data-location-qty^="-"] [data-location-bar="qty"], [data-graph-sign="negative"]', palette.negative),
-            sku: panel.querySelector('[data-chart-color-series="sku"]')?.value || color('.summary-secondary-series .summary-period-bar, [data-location-bar="sku"], [data-company-summary-bar="sku"]', palette.sku)
+            sku: panel.querySelector('[data-chart-color-series="sku"]')?.value || color('.summary-secondary-series .summary-period-bar, [data-location-bar="sku"], [data-company-summary-bar="sku"]', palette.sku),
+            records: panel.querySelector('[data-chart-color-series="records"]')?.value || palette.records
         };
     }
 
@@ -73,7 +74,7 @@
             display: panel.dataset.recordDisplay || root.dataset.recordDisplay || 'total',
             colors: colors(panel)
         };
-        const caption = panel.querySelector('[data-company-period-caption]');
+        const caption = panel.querySelector('[data-company-period-caption], [data-local-period-caption]');
         if (caption) {
             block.subtitle += ' · ' + text(caption).split(' · ')[0];
         }
@@ -93,21 +94,47 @@
                     });
                 });
             });
+        } else if (panel.matches('[data-analysis-periods].analysis-comparing')) {
+            const plots = [...panel.querySelectorAll('[data-summary-graph-period]')];
+            const metrics = choice.metric === 'both' ? ['qty', 'sku'] : [choice.metric];
+            const labels = {qty:'Qty', sku:'SKU', records:'Records'};
+            const first = JSON.parse(plots[0]?.dataset.analysisComparison || '[]');
+            block.columns = [{key:'label', label:'Group'}];
+            metrics.forEach(metric => first.forEach((record, index) => {
+                block.columns.push({key:metric + index, label:record.period + ' ' + labels[metric], numeric:true, percentKey:metric + index + 'Pct'});
+            }));
+            plots.forEach(plot => {
+                const row = {label:plot.dataset.periodTitle};
+                JSON.parse(plot.dataset.analysisComparison || '[]').forEach((record, index) => {
+                    metrics.forEach(metric => {
+                        row[metric + index] = record[metric];
+                        row[metric + index + 'Pct'] = record[metric + 'Pct'];
+                    });
+                });
+                block.rows.push(row);
+            });
+            // Visual reports clone the visible comparison. Excel uses the labelled columns above.
         } else if (panel.querySelector('[data-summary-graph-period]')) {
+            const hasRecords = panel.hasAttribute('data-summary-records');
             block.columns = metricColumns(false);
+            if (hasRecords) block.columns.push({key:'records',label:'Records',numeric:true,percentKey:'recordsPct'});
             panel.querySelectorAll('[data-summary-graph-period]').forEach(plot => {
                 block.rows.push({
                     label: plot.dataset.periodTitle || text(plot.nextElementSibling),
                     qty: plot.dataset.qtyAvailable === '0' ? null : numeric(plot.dataset.qty),
                     sku: plot.dataset.skuAvailable === '0' ? null : numeric(plot.dataset.sku),
                     qtyPct: numeric((plot.dataset.qtyPercent || '').replace('%', '')),
-                    skuPct: numeric((plot.dataset.skuPercent || '').replace('%', ''))
+                    skuPct: numeric((plot.dataset.skuPercent || '').replace('%', '')),
+                    records: hasRecords && plot.dataset.recordsAvailable !== '0' ? numeric(plot.dataset.records) : null,
+                    recordsPct: hasRecords && plot.dataset.recordsAvailable !== '0' ? numeric((plot.dataset.recordsPercent || '').replace('%', '')) : null
                 });
             });
             block.chart = choice;
         } else if (panel.querySelector('[data-location-row]')) {
             block.columns = metricColumns(true);
+            if(panel.hasAttribute('data-summary-records'))block.columns.find(c=>c.key==='records').percentKey='recordsPct';
             const elements = [...panel.querySelectorAll('[data-location-row]')];
+            const recordBase = elements.reduce((sum,row)=>sum+(numeric(row.dataset.locationRecords)||0),0);
             const qtyBase = elements.reduce((sum, row) => sum + (row.dataset.locationQtyAvailable === '0' ? 0 : Math.abs(numeric(row.dataset.locationQty) || 0)), 0);
             const skuBase = elements.reduce((sum, row) => sum + (row.dataset.locationSkuAvailable === '0' ? 0 : numeric(row.dataset.locationSku) || 0), 0);
             elements.forEach(row => {
@@ -118,7 +145,8 @@
                     qty, sku,
                     qtyPct: qty === null ? null : qtyBase ? 100 * qty / qtyBase : 0,
                     skuPct: sku === null ? null : skuBase ? 100 * sku / skuBase : 0,
-                    records: sourceValue(row.querySelector('.location-records'))
+                    records: sourceValue(row.querySelector('.location-records')),
+                    recordsPct: recordBase?100*(numeric(row.dataset.locationRecords)||0)/recordBase:0
                 });
             });
             block.chart = choice;
@@ -394,7 +422,7 @@
             const block = blocks[index];
             const displayName = { total: 'Total', percent: '%', both: 'Total + %' };
             settings.textContent = block.chart ? 'Graph Data: ' + ({qty:'Qty',sku:'SKU',amount:'Amount',records:'Records',both:'Both'}[block.chart.metric]) + ' · Display: ' + displayName[block.chart.display] : 'Display: ' + (displayName[block.display] || 'Total');
-            const localPeriod = panel.querySelector('[data-company-period-caption]');
+            const localPeriod = panel.querySelector('[data-company-period-caption], [data-local-period-caption]');
             if (localPeriod) settings.textContent = 'Period: ' + text(localPeriod).split(' · ')[0] + ' · ' + settings.textContent;
             const chargesPeriod = panel.querySelector('[data-charges-period-control] .active');
             if (chargesPeriod) settings.textContent = 'Period: ' + text(chargesPeriod) + ' · ' + settings.textContent;

@@ -1,10 +1,13 @@
 <?php
 /* V2.499: Normalized ES prefix is included in SCA; existing families and original codes preserved. */
-function arm_alliance_page($conn,$where,$code,$page){
-    $page=max(1,min(10000,intval($page)));$offset=($page-1)*10;
+function arm_alliance_prefix_sql(){
     $normalized="UPPER(TRIM(COALESCE(r.ref_code,'')))";
     $plainPrefix="COALESCE(NULLIF(TRIM(REGEXP_REPLACE({$normalized},'[0-9]+$','')),''),'UNMAPPED')";
-    $key="CASE WHEN LEFT({$normalized},3)='BSR' THEN 'BSR' WHEN LEFT({$normalized},3)='RCC' THEN 'RCC' WHEN LEFT({$normalized},2)='SM' THEN 'SM' ELSE CASE WHEN {$plainPrefix}='A' THEN 'BCS-W' WHEN {$plainPrefix}='ES' THEN 'SCA' ELSE {$plainPrefix} END END";
+    return "CASE WHEN LEFT({$normalized},3)='BSR' THEN 'BSR' WHEN LEFT({$normalized},3)='RCC' THEN 'RCC' WHEN LEFT({$normalized},2)='SM' THEN 'SM' ELSE CASE WHEN {$plainPrefix}='A' THEN 'BCS-W' WHEN {$plainPrefix}='ES' THEN 'SCA' ELSE {$plainPrefix} END END";
+}
+function arm_alliance_page($conn,$where,$code,$page){
+    $page=max(1,min(10000,intval($page)));$offset=($page-1)*10;
+    $key=arm_alliance_prefix_sql();
     // Accept a prefix or a full code in search; the same suffix rule applies.
     $requestedCode=trim($code);
     $normalizedCode=strtoupper($requestedCode);

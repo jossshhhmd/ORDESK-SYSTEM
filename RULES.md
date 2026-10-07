@@ -601,3 +601,27 @@ Adjustment's existing rendered KPI appearance, quantity/SKU formatting and respo
 ## V2.521 — Charges KPI color correction and single desktop row (7 October 2026)
 
 Charges Overview shows all six KPI cards in ONE desktop row above 1024px, superseding the V2.520 three-column desktop rule. Retain two tablet columns and one column at 600px and below, with no horizontal sliding. All six cards must retain their semantic pastel backgrounds and colored rounded icon boxes, using the shared Adjustment KPI geometry/typography. Keep amounts, record counts, compact spacing, equal-height rows and existing functionality unchanged. When removing a CSS rule, match the complete selector; never remove a suffix selector from a longer semantic-color selector.
+
+## V2.522 — Hide Adjustment dashboard diagnostic/help/type panels (7 October 2026)
+
+Do not show Dashboard first-open details, About percentages or Type Summary in the Adjustment dashboard. Remove the complete presentation blocks rather than leaving invisible panels, empty spacing or selectable report widgets. Keep internal first-open profiling, calculations, record-type aggregates and the admin Performance Check unchanged. Type Summary is no longer a configurable dashboard widget. Existing saved layouts ignore its obsolete widget key.
+
+## V2.523 — Adjustment Analysis Records (7 October 2026)
+
+Analysis Records uses existing authorized group record counts, never SKU or quantity totals. Controls remain independent per graph. Both continues to mean Qty + SKU. Preserve all posting, import, access, history, filters and aggregation contracts. No local testing or deployment was performed, per current user instructions.
+
+## V2.524 — Adjustment Summary Records (7 October 2026)
+
+Adjustment Summary now also supports Records in Overview and Trends, using existing period record counts. Monthly/Quarterly filters, Qty/SKU calculations, independent graph selections and Both = Qty + SKU remain unchanged. Preserve Analysis Records from V2.523.
+
+## V2.525 — Location Records and independent Analysis periods (7 October 2026)
+
+All Transacting Locations and SW/Ocampos add independent Records selection, color, sorting and record shares; Both remains Qty + SKU. Each Analysis graph gets independent multiple Monthly/Quarterly selections, narrowing only its loaded graph within authorized global filters. Keep posted data, permissions, history, imports and other graphs unchanged. No local application tests or deployment were run.
+
+## V2.526 — Adjustment graph button handling (7 October 2026)
+
+Adjustment graph controls must initialize once and survive AJAX workspace replacement. Local Period/Graph Data/Display clicks redraw only their own graph. A missing node or failed period model in one panel must not stop other controls. Keep V2.525 data models, Queries, aggregation, colors, sorting and access contracts unchanged.
+
+## V2.527 — Analysis period identifiers (7 October 2026)
+
+Analysis explicit period selections display each selected month/quarter separately with period + metric identifiers. Only enabled Graph Data metrics appear (Both = Qty + SKU). All retains the existing filtered aggregate. Controls remain independent; preserve selected-period percentage bases, sorting by the combined selected metric, colors, authorization and filters.

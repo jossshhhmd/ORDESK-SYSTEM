@@ -565,3 +565,27 @@ Isolated before/after comparison covered 1920, 1366, 1024, 768, 600, 481, 390 an
 ## V2.521 — Charges KPI color correction and single desktop row (7 October 2026)
 
 Charges uses the same shared 94px-minimum-height cards, 12px padding, 10px grid gap, 36px rounded icon blocks and compact typography as Adjustment. All six sit in a continuous single desktop row above 1024px; two columns at tablet widths and one at 600px and below prevent clipping and horizontal sliding. Restore these card/icon/accent combinations: Total #f3f8ff/#e1edff/#1764d2; Employee #f3fbf7/#e3f6eb/#16884c; Lost #fff5f5/#ffe6e7/#d43e49; SR #f8f5ff/#eee7ff/#7745c8; Accountability #fffaf0/#fff0cc/#d39200; Other #f5f8fc/#e9eff7/#5d7493. Retain existing primary amount colors and labels. Isolated checks at 1920/1536/1366/1024/768/390/320px verified all color presets, desktop single-row layout, representative screenshot amounts, no page overflow and unchanged Adjustment KPI rendering.
+
+## V2.522 — Hide Adjustment dashboard diagnostic/help/type panels (7 October 2026)
+
+Remove the first-open diagnostic disclosure above the Adjustment header, the About percentages disclosure below filters, and the entire Type Summary panel with its Sort. Avoid blank wrapper rows or retained margins where these blocks previously appeared. Overview proceeds from the existing header/tabs/filters to the current KPI cards and summaries. Other workspaces retain their existing charts, toolbars, notes and independent controls. Management keeps List Display and the dashboard customizer, without a Type Summary toggle.
+
+## V2.523 — Adjustment Analysis Records (7 October 2026)
+
+Analysis keeps continuous charts with Qty, SKU and Records aligned beneath each category. Records uses a teal default (#168a86), its own color input, clear count label, tabular values and selected-row cue. Add one 44px aligned row to graph and table layouts; existing responsive wrapping and complete-label tooltips remain. The four Graph Data choices wrap into two columns on small screens. Existing Both retains Qty/SKU legend and separate scales. Do not add cards or horizontal chart sliding.
+
+## V2.524 — Adjustment Summary Records (7 October 2026)
+
+Adjustment Summary adds a Records choice and aligned teal Records row beneath SKU, using the same typography, independent color input and selected-row cue as Analysis. Keep the 34px period heading and append a 44px count row; preserve the existing table layout and responsive period wrapping. Both remains Qty + SKU, with no new cards or horizontal chart sliding.
+
+## V2.525 — Location Records and independent Analysis periods (7 October 2026)
+
+Reuse Company Performance’s Monthly/Quarterly segmented Period controls and wrapping month/quarter buttons in each Analysis panel. Use readable selection captions stating This graph only; selected controls have aria-pressed. Keep continuous graphs and aligned rows with existing responsive wrapping. Horizontal Locations/SW record bars use teal by default and their own color input; retain complete names and exact count cells, with Total + % stacked for Records mode. Both remains Qty + SKU.
+
+## V2.526 — Adjustment graph button handling (7 October 2026)
+
+Keep existing toolbar typography, button grouping, selected-state feedback, wrapping period buttons and continuous graphs. Update only the clicked graph, preserving independent states and nearby charts. Show a compact graph-specific status only on an update failure; avoid application-wide blocking overlays or technical diagnostics.
+
+## V2.527 — Analysis period identifiers (7 October 2026)
+
+Selected period comparisons use compact PERIOD METRIC chips under series and readable period-labelled numeric rows below each continuous group. Category headings retain complete names; exact values and shares wrap safely. Graph Data hides disabled metrics in comparisons. Group columns wrap responsively, without page overflow or a horizontal slider. Saved per-panel metric colors also apply to all comparison bars. Isolated checks covered 81 period/metric/display combinations across all three Analysis panels and 1536/1366/1024/768/390/320px layouts, plus saved colors, table mode, 12 selected months, workspace replacement, sorting, labelled export columns and baseline aggregate restoration. Live database data was not exercised.

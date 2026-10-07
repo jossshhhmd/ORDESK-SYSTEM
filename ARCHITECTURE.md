@@ -593,3 +593,27 @@ No controller query, authorization, import/export algorithm, report adapter, gra
 ## V2.521 — Charges KPI color correction and single desktop row (7 October 2026)
 
 The Charges semantic presets now live in assets/dashboard_kpi.css as card/icon tint and icon-color custom properties, selected by each existing Charges KPI semantic class. Shared component rules consume these properties on .kpi.ordesk-kpi-card only, preserving Adjustment styles. audit_dashboard.php removes the malformed inline color-selector chain and loads version 2.521 CSS; assets/charges_dashboard.css uses six desktop columns with existing tablet/phone fallbacks. No JavaScript, query, view-helper expression, report adapter or schema change is introduced.
+
+## V2.522 — Hide Adjustment dashboard diagnostic/help/type panels (7 October 2026)
+
+adjustment_report.php removes only the rendered first-open details block and retires type_summary from the client dashboard widget allowlist/title mapping. helpers/adjustment_dashboard_view.php omits the percentage-help disclosure and Type Summary panel, renders the tools wrapper only where List Display exists, and removes the obsolete customizer checkbox. The shared report engine discovers only rendered panels, so the removed Type Summary has no sort/export entry. Backend profiling, aggregations, authorization and report implementation are unchanged.
+
+## V2.523 — Adjustment Analysis Records (7 October 2026)
+
+The shared Adjustment view exposes existing records aggregates as raw/availability/formatted/share plot attributes and an aligned count row. The current client renderer accepts Records only for marked Analysis panels, retains per-domain selections, scales by the largest count, and adds a per-panel Records color. Old saved palettes gain the default Records color without losing existing choices. Shared sorting orders Records by raw count. Shared report extraction adds numeric Records and fractional Records % columns for marked panels; visual reports clone the current Records layout. No analytical query, cache rebuild or controller/security path is added.
+
+## V2.524 — Adjustment Summary Records (7 October 2026)
+
+The Summary view exposes existing trendSeries records aggregates as the same raw, availability, formatted and share attributes used by V2.523 Analysis. Monthly uses existing per-month counts; Quarterly uses the existing summed quarter bucket records. The existing Records renderer, palette, sort and shared report adapter are reused without new queries or dependencies. The period description falls back to period, and Summary retains its compact heading height.
+
+## V2.525 — Location Records and independent Analysis periods (7 October 2026)
+
+arm_mix_collect exposes monthly reason/category aggregates from already-authorized prepared/live dimension facts. New helpers/adjustment_analysis_periods.php reuses them where available and reads bounded, revision-cached monthly group aggregates otherwise; Alliance always uses a cached month/prefix aggregate. The authorized controller provides these models only in Analysis. arm_alliance_prefix_sql centralizes the unchanged BSR/RCC/SM/A→BCS-W/ES→SCA prefix expression. Client state and original values are isolated per panel; selected periods update raw counts/Qty/SKU, availability and shares before existing rendering/sort/colors. Period shares use the selected monthly global record/SKU bases; Alliance Qty uses selected gross movement. Default All restores original totals. Shared report extraction includes local period provenance, current values and record shares.
+
+## V2.526 — Adjustment graph button handling (7 October 2026)
+
+Move the existing Adjustment browser controller from inline PHP markup into versioned deferred assets/adjustment_dashboard_controls.js, without copying it into AJAX fragments. A once-only guard prevents duplicate initialization. Capturing delegation handles only known dashboard controls. render accepts a local panel and redraws that graph; full initialization still processes all panels. Normalize list/object month payloads, guard missing horizontal series/value nodes, and isolate per-graph render failures. Period failures do not block Graph Data/Display updates. Existing root-replacement observer, colors, customizer and shared Sort refresh remain. No backend query/schema or authorization changes.
+
+## V2.527 — Analysis period identifiers (7 October 2026)
+
+The Adjustment controller stylesheet and versioned client add a scoped Analysis comparison presentation. Existing monthly payloads supply each bucket; quarterly buckets sum their constituent months. Original plot aggregates continue to drive existing sorting; comparison markup travels inside the same category element. Shared report extraction branches only for active Analysis comparison panels and emits period + metric columns. No backend or query changes.

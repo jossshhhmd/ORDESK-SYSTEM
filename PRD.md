@@ -665,3 +665,27 @@ Acceptance: compare both components' geometry and typography at 1920/1366/1024/7
 ## V2.521 — Charges KPI color correction and single desktop row (7 October 2026)
 
 Restore the Charges KPI visual design: blue Total Charges, green Employee Charges, red Lost Product, purple SR Charges, amber Accountability and neutral Other Charges cards/icon boxes. Put all six in one desktop row; tablet/mobile remain responsive. This corrects the V2.520 CSS cleanup regression without changing financial calculations, reconciliation, counts, permissions, filters, graph logic or reporting behavior. Validate all six color presets and screenshot amounts, not just sizing.
+
+## V2.522 — Hide Adjustment dashboard diagnostic/help/type panels (7 October 2026)
+
+Adjustment users see the header, tabs, filters and relevant KPI/chart panels without the first-open diagnostic panel, percentage-help disclosure or Type Summary table/Sort control. The removal applies to full-page and workspace-fragment rendering. Management retains its applicable List Display controls, customization and summaries. Type Summary is omitted from Customize Dashboard and the rendered-section export scope. No source data or calculations are removed.
+
+## V2.523 — Adjustment Analysis Records (7 October 2026)
+
+Type of Adjustment, Reason of Adjustment and Inventory Category Breakdown each support Qty / SKU / Records / Both. Records plots the posted-row count for each group, including rows without Item or Quantity. Add an aligned Records row. Total / % / Total + % works independently; Records share uses all records in the active filtered results. Existing Both remains Qty + SKU. Other workspaces retain their metrics.
+
+## V2.524 — Adjustment Summary Records (7 October 2026)
+
+Adjustment Summary offers Qty / SKU / Records / Both for Monthly and Quarterly graphs. Records displays posted rows per selected period, an aligned Records row and Total / % / Total + %. Records % uses period count divided by all records in the active filtered results. Its selection, sorting and Records color remain independent from Analysis graphs.
+
+## V2.525 — Location Records and independent Analysis periods (7 October 2026)
+
+Locations and SW/Ocampos Graph Data offers Qty / SKU / Records / Both. Records bars use count scales and support Total/%/Total + %; counts remain totals when another metric is selected. Type of Adjustment, Reason of Adjustment and Inventory Category each offer Monthly/Quarterly plus multi-select Jan–Dec/Q1–Q4 and All. All restores existing filtered totals; selecting periods recalculates only that graph. Each mode retains its selections independently. Empty matching periods show zero counts; no invented records are introduced.
+
+## V2.526 — Adjustment graph button handling (7 October 2026)
+
+Fix unresponsive new controls in Analysis and Location & Company. Monthly/Quarterly and multi-period buttons, Qty/SKU/Records/Both and Total/%/Total + % use delegated local updates after full-page loads and tab changes. Preserve independent selections and existing controls. Display a short graph-specific status if a graph cannot update; other graphs remain usable.
+
+## V2.527 — Analysis period identifiers (7 October 2026)
+
+Every Analysis panel with a loaded period model shows JAN–DEC or Q1–Q4 identifiers on each enabled series and each aligned value row, including single-period selection. Multiple selections compare separate values rather than displaying only their combined total. Responsive continuous category groups wrap without horizontal sliding. Period-specific values remain present in table layout and exported spreadsheets.

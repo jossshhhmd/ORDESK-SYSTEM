@@ -60,6 +60,19 @@ $movementShareDisplay=function($value,$denominator,$basis)use($metricDisplay,$da
         $basis
     );
 };
+$analysisPeriods=$analysisPeriods??[];
+$analysisPeriodToolbar=function($domain)use($analysisPeriods){
+    if(!isset($analysisPeriods[$domain]))return;
+    echo '<div class="trend-control"><span class="trend-control-label">Period</span><div class="adjustment-display-switch" role="group" aria-label="Graph period"><button type="button" data-analysis-period-mode="monthly" class="active" aria-pressed="true">Monthly</button><button type="button" data-analysis-period-mode="quarterly" aria-pressed="false">Quarterly</button></div></div>';
+};
+$analysisPeriodOptions=function($domain)use($analysisPeriods){
+    if(!isset($analysisPeriods[$domain])){echo '<p class="analysis-period-note">Period selections are unavailable. Current filtered totals remain shown.</p>';return;}
+    echo '<div class="company-period-options" aria-label="Graph periods"><div data-analysis-period-list="monthly" class="company-period-buttons"><button type="button" data-analysis-period="all" class="active" aria-pressed="true">All Months</button>';
+    for($m=1;$m<=12;$m++)echo '<button type="button" data-analysis-period="m'.$m.'" aria-pressed="false">'.arm_h(strtoupper(substr(arm_month_name($m),0,3))).'</button>';
+    echo '</div><div data-analysis-period-list="quarterly" class="company-period-buttons" hidden><button type="button" data-analysis-period="all" class="active" aria-pressed="true">All Quarters</button>';
+    for($q=1;$q<=4;$q++)echo '<button type="button" data-analysis-period="q'.$q.'" aria-pressed="false">Q'.$q.'</button>';
+    echo '</div><span class="company-period-caption" data-local-period-caption>All applied periods · Click periods to add/remove · This graph only</span></div>';
+};
 $recordDisplayControl=function($controlLabel="Display"){
     echo '<div class="trend-control adjustment-record-display"><span class="trend-control-label">'.arm_h($controlLabel).'</span><div class="adjustment-display-switch" role="group" aria-label="Dashboard value display">';
     foreach(['total'=>'Total','percent'=>'%','both'=>'Total + %'] as $mode=>$label)echo '<button type="button" data-adjustment-display-mode="'.$mode.'" aria-pressed="'.($mode==='total'?'true':'false').'" class="'.($mode==='total'?'active':'').'">'.$label.'</button>';
@@ -70,22 +83,13 @@ $recordDisplayControl=function($controlLabel="Display"){
     arm_download_report_context($dashboardQueryBase, $workspace, $_SESSION, (float) ($kpis['sku_total'] ?? 0)),
     JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR
 )); ?>" data-palette-owner="<?php echo intval($userId??0); ?>" data-workspace="<?php echo arm_h($workspace); ?>">
-<?php if($workspace!=='location_company'): ?>
+<?php if(!in_array($workspace,['overview','trends','analysis','location_company'],true)): ?>
 <div class="adjustment-view-tools">
-<details class="adjustment-percentage-help"><summary>About percentages</summary><p>Each chart has its own Graph Data and Display controls. List Display applies to the lists below. Qty percentages keep the positive or negative sign; the calculation basis is shown below each chart. SKU percentages use filtered total SKUs. Percentages are rounded to 2 decimals.</p></details>
-<?php if(!in_array($workspace,['overview','trends','analysis'],true)): ?><div class="adjustment-display-bar"><?php $recordDisplayControl('List Display'); ?></div><?php endif; ?>
+    <div class="adjustment-display-bar"><?php $recordDisplayControl('List Display'); ?></div>
 </div>
 <?php endif; ?>
 <?php if ($workspace === 'overview'): ?>
-<section class="panel"><h2>Type Summary</h2><div class="table-wrap"><table>
-<thead><tr><th>Record Type</th><th>Total SKU</th><th>Quantity Total</th><th>Blank Quantity</th></tr></thead><tbody>
-<?php foreach ($recordTypeTotals as $typeTotal): ?><tr>
-<td><?php echo arm_h(ail_display_type($typeTotal['label'])); ?></td>
-<td><?php echo arm_h($plainSkuDisplay($typeTotal['sku_total'] ?? 0)); ?></td>
-<td><?php echo arm_num($typeTotal['qty_total']); ?></td>
-<td><?php echo number_format(intval($typeTotal['blank_qty_rows'])); ?></td></tr><?php endforeach; ?>
-<?php if (!$recordTypeTotals): ?><tr><td colspan="4">No posted data match these filters.</td></tr><?php endif; ?>
-</tbody></table></div></section>
+
 <section class="panel adjustment-kpi-panel ordesk-kpi-panel">
     <?php $signedQuantity=(float)($movementStats['qty_positive']??0)+(float)($movementStats['qty_negative']??0); ?>
     <div class="adjustment-kpi-grid ordesk-kpi-grid">
@@ -221,7 +225,7 @@ $recordDisplayControl=function($controlLabel="Display"){
 <?php endif; ?>
 
 <?php if (in_array($workspace, ['overview', 'trends'], true)): ?>
-<section class="panel approved-adjustment-trend" data-adjustment-summary data-summary-metric="qty">
+<section class="panel approved-adjustment-trend" data-adjustment-summary data-summary-metric="qty" data-summary-records>
     <div class="panel-head trend-panel-head">
         <div>
             <h2><?php echo arm_h($dashboardYearLabel); ?> Adjustment Summary</h2>
@@ -254,7 +258,8 @@ $recordDisplayControl=function($controlLabel="Display"){
                 <div class="adjustment-display-switch" role="group" aria-label="Adjustment Summary graph data">
                     <button type="button" data-adjustment-graph-metric="qty" class="active" aria-pressed="true">Qty</button>
                     <button type="button" data-adjustment-graph-metric="sku" aria-pressed="false">SKU</button>
-                    <button type="button" data-adjustment-graph-metric="both" aria-pressed="false">Both</button>
+                    <button type="button" data-adjustment-graph-metric="records" aria-pressed="false">Records</button>
+                    <button type="button" data-adjustment-graph-metric="both" aria-pressed="false" title="Qty and SKU">Both</button>
                 </div>
             </div>
             <?php $recordDisplayControl(); ?>
@@ -273,10 +278,14 @@ $recordDisplayControl=function($controlLabel="Display"){
                 <div class="summary-grid-label summary-label-period">Period</div>
                 <div class="summary-grid-label summary-qty-cell" data-summary-row-label="qty">Qty</div>
                 <div class="summary-grid-label summary-sku-cell" data-summary-row-label="sku">SKU</div>
+                <div class="summary-grid-label summary-records-cell" data-summary-row-label="records">Records</div>
             </div>
             <?php foreach ($trendSeries as $index=>$row): ?>
                 <?php
                 $summaryColumn=$index+2;
+                $summaryRecordsMissing=!array_key_exists('records',$row);
+                $summaryRecords=$summaryRecordsMissing?'—':number_format(intval($row['records']));
+                $summaryRecordsPercent=$summaryRecordsMissing?'—':number_format($recordShareTotal>0?100*intval($row['records'])/$recordShareTotal:0,2).'%';
                 $trendHeight=max(7,(int)round(abs((float)($row['qty_total']??0))/$trendQuantityMax*175));
                 $trendDisplayValue=arm_dashboard_movement_value($row['net'],$dashboardUsesQuantityMovement);
                 $summaryQtyMissing=intval($row['records']??0)>0 && intval($row['numeric_qty_rows']??0)===0;
@@ -288,7 +297,7 @@ $recordDisplayControl=function($controlLabel="Display"){
                 $summarySkuPercent=number_format($skuShareTotal>0?100*(float)($row['sku_total']??0)/$skuShareTotal:0,2).'%';
                 ?>
                 <div class="summary-period-card">
-                <div class="summary-period-plot <?php echo (float)($row['qty_total']??0)<0?'negative':''; ?>"  data-summary-period="<?php echo $index; ?>" data-summary-graph-period data-period-title="<?php echo arm_h($row['full_label']); ?>" data-qty="<?php echo arm_h((string)($row['qty_total']??0)); ?>" data-qty-available="<?php echo $summaryQtyMissing?'0':'1'; ?>" data-qty-total="<?php echo arm_h($summaryQty); ?>" data-qty-percent="<?php echo arm_h($summaryQtyPercent); ?>" data-sku="<?php echo arm_h((string)($row['sku_total']??0)); ?>" data-sku-total="<?php echo arm_h($summarySku); ?>" data-sku-percent="<?php echo arm_h($summarySkuPercent); ?>">
+                <div class="summary-period-plot <?php echo (float)($row['qty_total']??0)<0?'negative':''; ?>"  data-summary-period="<?php echo $index; ?>" data-summary-graph-period data-period-title="<?php echo arm_h($row['full_label']); ?>" data-records="<?php echo arm_h((string)($row['records']??0)); ?>" data-records-available="<?php echo $summaryRecordsMissing?'0':'1'; ?>" data-records-total="<?php echo arm_h($summaryRecords); ?>" data-records-percent="<?php echo arm_h($summaryRecordsPercent); ?>" data-qty="<?php echo arm_h((string)($row['qty_total']??0)); ?>" data-qty-available="<?php echo $summaryQtyMissing?'0':'1'; ?>" data-qty-total="<?php echo arm_h($summaryQty); ?>" data-qty-percent="<?php echo arm_h($summaryQtyPercent); ?>" data-sku="<?php echo arm_h((string)($row['sku_total']??0)); ?>" data-sku-total="<?php echo arm_h($summarySku); ?>" data-sku-percent="<?php echo arm_h($summarySkuPercent); ?>">
                     <div class="summary-primary-series">
                     <small class="summary-series-label" data-summary-primary-label hidden>Qty</small>
                     <span class="summary-period-value">
@@ -308,6 +317,9 @@ $recordDisplayControl=function($controlLabel="Display"){
                 </div>
                 <div class="summary-period-cell summary-sku-cell"  data-summary-period="<?php echo $index; ?>" aria-label="<?php echo arm_h($row['full_label'].' Total SKU '.arm_num((float)($row['sku_total']??0))); ?>">
                     <small class="summary-inline-label">SKU</small><strong data-summary-sku-total="<?php echo arm_h((string)($row['sku_total']??0)); ?>" title="Sum of SKU counts for this period"><?php echo str_replace('data-adjustment-record-value','data-adjustment-summary-value data-adjustment-record-value',$skuCountDisplay($row['sku_total']??0)); ?></strong>
+                </div>
+                <div class="summary-period-cell summary-records-cell" data-summary-period="<?php echo $index; ?>" aria-label="<?php echo arm_h($row['full_label'].' Records '.$summaryRecords); ?>">
+                    <small class="summary-inline-label">Records</small><strong data-summary-records-total="<?php echo arm_h((string)($row['records']??0)); ?>" title="Posted record count for this period; percentage of all filtered records"><?php echo $summaryRecordsMissing?'—':str_replace('data-adjustment-record-value','data-adjustment-summary-value data-adjustment-record-value',$recordCountDisplay($row['records'])); ?></strong>
                 </div>
                 </div>
             <?php endforeach; ?>
@@ -649,12 +661,12 @@ foreach($companyTotals as $reasonRow){$reasonRow['full_label']=$reasonRow['label
 <?php endif; ?>
 
 <?php if ($workspace === 'location_company'): ?>
-    <section class="panel full-breakdown-panel locations-performance" data-adjustment-summary data-summary-domain="locations">
+    <section class="panel full-breakdown-panel locations-performance" data-adjustment-summary data-summary-domain="locations" data-summary-records>
         <div class="panel-head trend-panel-head">
             <div class="location-heading"><h2>All Transacting Locations</h2><div class="sub">Qty and SKU matching the applied dashboard filters.</div></div>
             <div class="trend-toolbar">
                 <span class="full-list-count"><?php echo number_format(count($allLocations)); ?> locations</span>
-                <div class="trend-control"><span class="trend-control-label">Graph Data</span><div class="adjustment-display-switch" role="group" aria-label="Locations graph data"><button type="button" data-adjustment-graph-metric="qty" class="active" aria-pressed="true">Qty</button><button type="button" data-adjustment-graph-metric="sku" aria-pressed="false">SKU</button><button type="button" data-adjustment-graph-metric="both" aria-pressed="false">Both</button></div></div>
+                <div class="trend-control"><span class="trend-control-label">Graph Data</span><div class="adjustment-display-switch" role="group" aria-label="Locations graph data"><button type="button" data-adjustment-graph-metric="qty" class="active" aria-pressed="true">Qty</button><button type="button" data-adjustment-graph-metric="sku" aria-pressed="false">SKU</button><button type="button" data-adjustment-graph-metric="records" aria-pressed="false">Records</button><button type="button" data-adjustment-graph-metric="both" aria-pressed="false" title="Qty and SKU">Both</button></div></div>
                 <?php $recordDisplayControl(); ?>
             </div>
         </div>
@@ -663,12 +675,13 @@ foreach($companyTotals as $reasonRow){$reasonRow['full_label']=$reasonRow['label
         <div class="full-breakdown-list location-performance-list" role="region" aria-label="Transacting locations, Qty and SKU" tabindex="0">
             <?php foreach($allLocations as $row): ?>
                 <?php $locationQty=(float)($row['qty_total']??0);$locationSku=(float)($row['sku_total']??0);$locationQtyAvailable=array_key_exists('qty_total',$row)&&(!array_key_exists('numeric_qty_rows',$row)||(int)$row['records']===0||(int)$row['numeric_qty_rows']>0);$locationSkuAvailable=array_key_exists('sku_total',$row); ?>
-                <div class="hbar-row" data-location-row data-location-qty="<?php echo arm_h((string)$locationQty); ?>" data-location-sku="<?php echo arm_h((string)$locationSku); ?>" data-location-qty-total="<?php echo $locationQtyAvailable?arm_h(arm_num($locationQty)):'—'; ?>" data-location-sku-total="<?php echo $locationSkuAvailable?arm_h(arm_num($locationSku)):'—'; ?>" data-location-qty-available="<?php echo $locationQtyAvailable?'1':'0'; ?>" data-location-sku-available="<?php echo $locationSkuAvailable?'1':'0'; ?>">
+                <div class="hbar-row" data-location-row data-location-records="<?php echo intval($row['records']); ?>" data-location-records-total="<?php echo arm_h(number_format(intval($row['records']))); ?>" data-location-records-available="1" data-location-qty="<?php echo arm_h((string)$locationQty); ?>" data-location-sku="<?php echo arm_h((string)$locationSku); ?>" data-location-qty-total="<?php echo $locationQtyAvailable?arm_h(arm_num($locationQty)):'—'; ?>" data-location-sku-total="<?php echo $locationSkuAvailable?arm_h(arm_num($locationSku)):'—'; ?>" data-location-qty-available="<?php echo $locationQtyAvailable?'1':'0'; ?>" data-location-sku-available="<?php echo $locationSkuAvailable?'1':'0'; ?>">
                     <span class="hbar-name" title="<?php echo arm_h($row['label']); ?>"><?php echo arm_h($row['label']); ?></span>
-                    <span class="location-records"><small class="location-inline-label">Records</small><?php echo number_format($row['records']); ?></span>
+                    <span class="location-records"><small class="location-inline-label">Records</small><span data-location-value="records" data-total="<?php echo arm_h(number_format(intval($row['records']))); ?>"><?php echo number_format($row['records']); ?></span></span>
                     <div class="location-movement-bars" aria-hidden="true">
                         <div class="location-bar-series" data-location-series="qty"><small>Qty</small><div class="hbar-track"><div class="hbar-fill <?php echo $locationQty<0?'location-negative':''; ?>" data-location-bar="qty" style="width:<?php echo $locationQtyAvailable?100*abs($locationQty)/$locationQtyMax:0; ?>%"></div></div></div>
                         <div class="location-bar-series" data-location-series="sku" hidden><small>SKU</small><div class="hbar-track"><div class="hbar-fill" data-location-bar="sku" style="width:<?php echo $locationSkuAvailable?100*abs($locationSku)/$locationSkuMax:0; ?>%"></div></div></div>
+                        <div class="location-bar-series" data-location-series="records" hidden><small>Records</small><div class="hbar-track"><div class="hbar-fill" data-location-bar="records"></div></div></div>
                     </div>
                     <span class="hbar-value location-qty-value"><small class="location-inline-label">Qty</small><span data-location-value="qty"><?php echo $locationQtyAvailable?arm_h(arm_num($locationQty)):'—'; ?></span></span>
                     <span class="hbar-value location-sku-value"><small class="location-inline-label">SKU</small><span data-location-value="sku"><?php echo $locationSkuAvailable?arm_h(arm_num($locationSku)):'—'; ?></span></span>
@@ -676,7 +689,7 @@ foreach($companyTotals as $reasonRow){$reasonRow['full_label']=$reasonRow['label
             <?php endforeach; ?>
             <?php if(!$allLocations): ?><div class="empty">No location data.</div><?php endif; ?>
         </div>
-        <p class="location-controls-note">Controls apply to Locations only. Qty % uses signed location Qty / absolute net Qty across locations; SKU % uses location SKU / filtered total SKU. Each series has its own bar scale. Records stay as counts.</p>
+        <p class="location-controls-note">Controls apply to Locations only. Qty % uses signed location Qty / absolute net Qty across locations; SKU % uses location SKU / filtered total SKU. Each series has its own bar scale. Records % uses each group count divided by records across this list. Both shows Qty and SKU; each control applies to this panel only.</p>
     </section>
 <?php endif; ?>
 
@@ -685,7 +698,7 @@ foreach($companyTotals as $reasonRow){$reasonRow['full_label']=$reasonRow['label
 $reasonSeries=[];
 foreach($allReasons as $reasonRow){$reasonRow['full_label']=$reasonRow['label'];$reasonSeries[]=$reasonRow;}
 ?>
-<section class="panel approved-adjustment-trend" data-adjustment-summary data-summary-metric="qty" data-summary-domain="reason">
+<section class="panel approved-adjustment-trend" data-adjustment-summary data-summary-metric="qty" data-summary-domain="reason" data-analysis-periods="<?php echo arm_h(json_encode($analysisPeriods['reason']??null,JSON_UNESCAPED_UNICODE)); ?>" data-analysis-period-bases="<?php echo arm_h(json_encode($monthlyMovementRows,JSON_UNESCAPED_UNICODE)); ?>" data-summary-records>
     <div class="panel-head trend-panel-head">
         <div>
             <h2>Type of Adjustment</h2>
@@ -694,18 +707,21 @@ foreach($allReasons as $reasonRow){$reasonRow['full_label']=$reasonRow['label'];
             </div>
         </div>
         <div class="trend-toolbar">
+            <?php $analysisPeriodToolbar('reason'); ?>
             <div class="trend-control summary-metric-control">
                 <span class="trend-control-label">Graph Data</span>
                 <div class="adjustment-display-switch" role="group" aria-label="Type of Adjustment graph data">
                     <button type="button" data-adjustment-graph-metric="qty" class="active" aria-pressed="true">Qty</button>
                     <button type="button" data-adjustment-graph-metric="sku" aria-pressed="false">SKU</button>
-                    <button type="button" data-adjustment-graph-metric="both" aria-pressed="false">Both</button>
+                    <button type="button" data-adjustment-graph-metric="records" aria-pressed="false">Records</button>
+                    <button type="button" data-adjustment-graph-metric="both" aria-pressed="false" title="Qty and SKU">Both</button>
                 </div>
             </div>
             <?php $recordDisplayControl(); ?>
         </div>
     </div>
 
+    <?php $analysisPeriodOptions('reason'); ?>
     <div class="summary-both-legend" data-summary-both-legend hidden>
         <span><i class="legend-qty"></i>Qty <small>(negative: red)</small></span><span><i class="legend-sku"></i>SKU</span>
         <small>Each series uses its own scale. Compare exact values in the aligned rows below.</small>
@@ -719,10 +735,14 @@ foreach($allReasons as $reasonRow){$reasonRow['full_label']=$reasonRow['label'];
                 <div class="summary-grid-label summary-label-period">Reason</div>
                 <div class="summary-grid-label summary-qty-cell" data-summary-row-label="qty">Qty</div>
                 <div class="summary-grid-label summary-sku-cell" data-summary-row-label="sku">SKU</div>
+                <div class="summary-grid-label summary-records-cell" data-summary-row-label="records">Records</div>
             </div>
             <?php foreach ($reasonSeries as $index=>$row): ?>
                 <?php
                 $summaryColumn=$index+2;
+                $summaryRecordsMissing=!array_key_exists('records',$row);
+                $summaryRecords=$summaryRecordsMissing?'—':number_format(intval($row['records']));
+                $summaryRecordsPercent=$summaryRecordsMissing?'—':number_format($recordShareTotal>0?100*intval($row['records'])/$recordShareTotal:0,2).'%';
                 $trendHeight=max(7,(int)round(abs((float)($row['qty_total']??0))/$trendQuantityMax*175));
                 
                 $summaryQtyMissing=!array_key_exists('qty_total',$row) || !array_key_exists('numeric_qty_rows',$row) || (intval($row['records']??0)>0 && intval($row['numeric_qty_rows'])===0);
@@ -735,7 +755,7 @@ foreach($allReasons as $reasonRow){$reasonRow['full_label']=$reasonRow['label'];
                 $summarySkuPercent=$summarySkuMissing?'—':number_format($skuShareTotal>0?100*(float)$row['sku_total']/$skuShareTotal:0,2).'%';
                 ?>
                 <div class="summary-period-card">
-                <div class="summary-period-plot <?php echo (float)($row['qty_total']??0)<0?'negative':''; ?>"  data-summary-period="<?php echo $index; ?>" data-summary-graph-period data-period-title="<?php echo arm_h($row['full_label']); ?>" data-qty="<?php echo arm_h((string)($row['qty_total']??0)); ?>" data-qty-available="<?php echo $summaryQtyMissing?'0':'1'; ?>" data-qty-total="<?php echo arm_h($summaryQty); ?>" data-qty-percent="<?php echo arm_h($summaryQtyPercent); ?>" data-sku-available="<?php echo $summarySkuMissing?'0':'1'; ?>" data-sku="<?php echo arm_h((string)($row['sku_total']??0)); ?>" data-sku-total="<?php echo arm_h($summarySku); ?>" data-sku-percent="<?php echo arm_h($summarySkuPercent); ?>">
+                <div class="summary-period-plot <?php echo (float)($row['qty_total']??0)<0?'negative':''; ?>"  data-summary-period="<?php echo $index; ?>" data-summary-graph-period data-period-title="<?php echo arm_h($row['full_label']); ?>" data-records="<?php echo arm_h((string)($row['records']??0)); ?>" data-records-available="<?php echo $summaryRecordsMissing?'0':'1'; ?>" data-records-total="<?php echo arm_h($summaryRecords); ?>" data-records-percent="<?php echo arm_h($summaryRecordsPercent); ?>" data-qty="<?php echo arm_h((string)($row['qty_total']??0)); ?>" data-qty-available="<?php echo $summaryQtyMissing?'0':'1'; ?>" data-qty-total="<?php echo arm_h($summaryQty); ?>" data-qty-percent="<?php echo arm_h($summaryQtyPercent); ?>" data-sku-available="<?php echo $summarySkuMissing?'0':'1'; ?>" data-sku="<?php echo arm_h((string)($row['sku_total']??0)); ?>" data-sku-total="<?php echo arm_h($summarySku); ?>" data-sku-percent="<?php echo arm_h($summarySkuPercent); ?>">
                     <div class="summary-primary-series">
                     <small class="summary-series-label" data-summary-primary-label hidden>Qty</small>
                     <span class="summary-period-value">
@@ -756,6 +776,9 @@ foreach($allReasons as $reasonRow){$reasonRow['full_label']=$reasonRow['label'];
                 <div class="summary-period-cell summary-sku-cell"  data-summary-period="<?php echo $index; ?>" aria-label="<?php echo arm_h($row['full_label'].' Total SKU '.arm_num((float)($row['sku_total']??0))); ?>">
                     <small class="summary-inline-label">SKU</small><strong data-summary-sku-total="<?php echo arm_h((string)($row['sku_total']??0)); ?>" title="Sum of SKU counts for this reason"><?php echo $summarySkuMissing?'—':str_replace('data-adjustment-record-value','data-adjustment-summary-value data-adjustment-record-value',$skuCountDisplay($row['sku_total'])); ?></strong>
                 </div>
+                <div class="summary-period-cell summary-records-cell" data-summary-period="<?php echo $index; ?>" aria-label="<?php echo arm_h($row['full_label'].' Records '.$summaryRecords); ?>">
+                    <small class="summary-inline-label">Records</small><strong data-summary-records-total="<?php echo arm_h((string)($row['records']??0)); ?>" title="Posted record count for this group; percentage of all filtered records"><?php echo $summaryRecordsMissing?'—':str_replace('data-adjustment-record-value','data-adjustment-summary-value data-adjustment-record-value',$recordCountDisplay($row['records'])); ?></strong>
+                </div>
                 </div>
             <?php endforeach; ?>
         </div>
@@ -766,7 +789,7 @@ foreach($allReasons as $reasonRow){$reasonRow['full_label']=$reasonRow['label'];
 $allianceSeries=[];foreach($allianceSummary['rows'] as $codeRow){$codeRow['full_label']=$codeRow['label'];$allianceSeries[]=$codeRow;}
 $allianceQuery=array_merge($dashboardQueryBase,['workspace'=>'analysis']);
 ?>
-<section id="reason-of-adjustment-analysis" class="panel approved-adjustment-trend" data-adjustment-summary data-summary-metric="qty" data-summary-domain="alliance" data-alliance-many="<?php echo count($allianceSeries)>18?'true':'false'; ?>">
+<section id="reason-of-adjustment-analysis" class="panel approved-adjustment-trend" data-adjustment-summary data-summary-metric="qty" data-summary-domain="alliance" data-analysis-periods="<?php echo arm_h(json_encode($analysisPeriods['alliance']??null,JSON_UNESCAPED_UNICODE)); ?>" data-analysis-period-bases="<?php echo arm_h(json_encode($monthlyMovementRows,JSON_UNESCAPED_UNICODE)); ?>" data-summary-records data-alliance-many="<?php echo count($allianceSeries)>18?'true':'false'; ?>">
     <div class="panel-head trend-panel-head">
         <div>
             <h2>Reason of Adjustment</h2>
@@ -775,12 +798,14 @@ $allianceQuery=array_merge($dashboardQueryBase,['workspace'=>'analysis']);
             </div>
         </div>
         <div class="trend-toolbar">
+            <?php $analysisPeriodToolbar('alliance'); ?>
             <div class="trend-control summary-metric-control">
                 <span class="trend-control-label">Graph Data</span>
                 <div class="adjustment-display-switch" role="group" aria-label="Reason of Adjustment graph data">
                     <button type="button" data-adjustment-graph-metric="qty" class="active" aria-pressed="true">Qty</button>
                     <button type="button" data-adjustment-graph-metric="sku" aria-pressed="false">SKU</button>
-                    <button type="button" data-adjustment-graph-metric="both" aria-pressed="false">Both</button>
+                    <button type="button" data-adjustment-graph-metric="records" aria-pressed="false">Records</button>
+                    <button type="button" data-adjustment-graph-metric="both" aria-pressed="false" title="Qty and SKU">Both</button>
                 </div>
             </div>
             <?php $recordDisplayControl(); ?>
@@ -788,6 +813,7 @@ $allianceQuery=array_merge($dashboardQueryBase,['workspace'=>'analysis']);
     </div>
 
 
+    <?php $analysisPeriodOptions('alliance'); ?>
     <div class="summary-both-legend" data-summary-both-legend hidden>
         <span><i class="legend-qty"></i>Qty <small>(negative: red)</small></span><span><i class="legend-sku"></i>SKU</span>
         <small>Each series uses its own scale. Compare exact values in the aligned rows below.</small>
@@ -802,10 +828,14 @@ $allianceQuery=array_merge($dashboardQueryBase,['workspace'=>'analysis']);
                 <div class="summary-grid-label summary-label-period">Prefix</div>
                 <div class="summary-grid-label summary-qty-cell" data-summary-row-label="qty">Qty</div>
                 <div class="summary-grid-label summary-sku-cell" data-summary-row-label="sku">SKU</div>
+                <div class="summary-grid-label summary-records-cell" data-summary-row-label="records">Records</div>
             </div>
             <?php foreach ($allianceSeries as $index=>$row): ?>
                 <?php
                 $summaryColumn=$index+2;
+                $summaryRecordsMissing=!array_key_exists('records',$row);
+                $summaryRecords=$summaryRecordsMissing?'—':number_format(intval($row['records']));
+                $summaryRecordsPercent=$summaryRecordsMissing?'—':number_format($recordShareTotal>0?100*intval($row['records'])/$recordShareTotal:0,2).'%';
                 $trendHeight=max(7,(int)round(abs((float)($row['qty_total']??0))/$trendQuantityMax*175));
                 
                 $summaryQtyMissing=!array_key_exists('qty_total',$row) || !array_key_exists('numeric_qty_rows',$row) || (intval($row['records']??0)>0 && intval($row['numeric_qty_rows'])===0);
@@ -818,7 +848,7 @@ $allianceQuery=array_merge($dashboardQueryBase,['workspace'=>'analysis']);
                 $summarySkuPercent=$summarySkuMissing?'—':number_format($skuShareTotal>0?100*(float)$row['sku_total']/$skuShareTotal:0,2).'%';
                 ?>
                 <div class="summary-period-card">
-                <div class="summary-period-plot <?php echo (float)($row['qty_total']??0)<0?'negative':''; ?>"  data-summary-period="<?php echo $index; ?>" data-summary-graph-period data-period-title="<?php echo arm_h($row['full_label']); ?>" data-qty="<?php echo arm_h((string)($row['qty_total']??0)); ?>" data-qty-available="<?php echo $summaryQtyMissing?'0':'1'; ?>" data-qty-total="<?php echo arm_h($summaryQty); ?>" data-qty-percent="<?php echo arm_h($summaryQtyPercent); ?>" data-sku-available="<?php echo $summarySkuMissing?'0':'1'; ?>" data-sku="<?php echo arm_h((string)($row['sku_total']??0)); ?>" data-sku-total="<?php echo arm_h($summarySku); ?>" data-sku-percent="<?php echo arm_h($summarySkuPercent); ?>">
+                <div class="summary-period-plot <?php echo (float)($row['qty_total']??0)<0?'negative':''; ?>"  data-summary-period="<?php echo $index; ?>" data-summary-graph-period data-period-title="<?php echo arm_h($row['full_label']); ?>" data-records="<?php echo arm_h((string)($row['records']??0)); ?>" data-records-available="<?php echo $summaryRecordsMissing?'0':'1'; ?>" data-records-total="<?php echo arm_h($summaryRecords); ?>" data-records-percent="<?php echo arm_h($summaryRecordsPercent); ?>" data-qty="<?php echo arm_h((string)($row['qty_total']??0)); ?>" data-qty-available="<?php echo $summaryQtyMissing?'0':'1'; ?>" data-qty-total="<?php echo arm_h($summaryQty); ?>" data-qty-percent="<?php echo arm_h($summaryQtyPercent); ?>" data-sku-available="<?php echo $summarySkuMissing?'0':'1'; ?>" data-sku="<?php echo arm_h((string)($row['sku_total']??0)); ?>" data-sku-total="<?php echo arm_h($summarySku); ?>" data-sku-percent="<?php echo arm_h($summarySkuPercent); ?>">
                     <div class="summary-primary-series">
                     <small class="summary-series-label" data-summary-primary-label hidden>Qty</small>
                     <span class="summary-period-value">
@@ -839,6 +869,9 @@ $allianceQuery=array_merge($dashboardQueryBase,['workspace'=>'analysis']);
                 <div class="summary-period-cell summary-sku-cell"  data-summary-period="<?php echo $index; ?>" aria-label="<?php echo arm_h($row['full_label'].' Total SKU '.arm_num((float)($row['sku_total']??0))); ?>">
                     <small class="summary-inline-label">SKU</small><strong data-summary-sku-total="<?php echo arm_h((string)($row['sku_total']??0)); ?>" title="Sum of SKU counts for this reason"><?php echo $summarySkuMissing?'—':str_replace('data-adjustment-record-value','data-adjustment-summary-value data-adjustment-record-value',$skuCountDisplay($row['sku_total'])); ?></strong>
                 </div>
+                <div class="summary-period-cell summary-records-cell" data-summary-period="<?php echo $index; ?>" aria-label="<?php echo arm_h($row['full_label'].' Records '.$summaryRecords); ?>">
+                    <small class="summary-inline-label">Records</small><strong data-summary-records-total="<?php echo arm_h((string)($row['records']??0)); ?>" title="Posted record count for this group; percentage of all filtered records"><?php echo $summaryRecordsMissing?'—':str_replace('data-adjustment-record-value','data-adjustment-summary-value data-adjustment-record-value',$recordCountDisplay($row['records'])); ?></strong>
+                </div>
                 </div>
             <?php endforeach; ?>
         </div>
@@ -855,7 +888,7 @@ $allianceQuery=array_merge($dashboardQueryBase,['workspace'=>'analysis']);
 $categorySeries=[];
 foreach($categoryTotals as $reasonRow){$reasonRow['full_label']=$reasonRow['label'];$categorySeries[]=$reasonRow;}
 ?>
-<section class="panel approved-adjustment-trend" data-adjustment-summary data-summary-metric="qty" data-summary-domain="category" data-alliance-many="<?php echo count($categorySeries)>18?'true':'false'; ?>">
+<section class="panel approved-adjustment-trend" data-adjustment-summary data-summary-metric="qty" data-summary-domain="category" data-analysis-periods="<?php echo arm_h(json_encode($analysisPeriods['category']??null,JSON_UNESCAPED_UNICODE)); ?>" data-analysis-period-bases="<?php echo arm_h(json_encode($monthlyMovementRows,JSON_UNESCAPED_UNICODE)); ?>" data-summary-records data-alliance-many="<?php echo count($categorySeries)>18?'true':'false'; ?>">
     <div class="panel-head trend-panel-head">
         <div>
             <h2>Inventory Category Breakdown</h2>
@@ -864,18 +897,21 @@ foreach($categoryTotals as $reasonRow){$reasonRow['full_label']=$reasonRow['labe
             </div>
         </div>
         <div class="trend-toolbar">
+            <?php $analysisPeriodToolbar('category'); ?>
             <div class="trend-control summary-metric-control">
                 <span class="trend-control-label">Graph Data</span>
                 <div class="adjustment-display-switch" role="group" aria-label="Inventory Category Breakdown graph data">
                     <button type="button" data-adjustment-graph-metric="qty" class="active" aria-pressed="true">Qty</button>
                     <button type="button" data-adjustment-graph-metric="sku" aria-pressed="false">SKU</button>
-                    <button type="button" data-adjustment-graph-metric="both" aria-pressed="false">Both</button>
+                    <button type="button" data-adjustment-graph-metric="records" aria-pressed="false">Records</button>
+                    <button type="button" data-adjustment-graph-metric="both" aria-pressed="false" title="Qty and SKU">Both</button>
                 </div>
             </div>
             <?php $recordDisplayControl(); ?>
         </div>
     </div>
 
+    <?php $analysisPeriodOptions('category'); ?>
     <div class="summary-both-legend" data-summary-both-legend hidden>
         <span><i class="legend-qty"></i>Qty <small>(negative: red)</small></span><span><i class="legend-sku"></i>SKU</span>
         <small>Each series uses its own scale. Compare exact values in the aligned rows below.</small>
@@ -889,10 +925,14 @@ foreach($categoryTotals as $reasonRow){$reasonRow['full_label']=$reasonRow['labe
                 <div class="summary-grid-label summary-label-period">Category</div>
                 <div class="summary-grid-label summary-qty-cell" data-summary-row-label="qty">Qty</div>
                 <div class="summary-grid-label summary-sku-cell" data-summary-row-label="sku">SKU</div>
+                <div class="summary-grid-label summary-records-cell" data-summary-row-label="records">Records</div>
             </div>
             <?php foreach ($categorySeries as $index=>$row): ?>
                 <?php
                 $summaryColumn=$index+2;
+                $summaryRecordsMissing=!array_key_exists('records',$row);
+                $summaryRecords=$summaryRecordsMissing?'—':number_format(intval($row['records']));
+                $summaryRecordsPercent=$summaryRecordsMissing?'—':number_format($recordShareTotal>0?100*intval($row['records'])/$recordShareTotal:0,2).'%';
                 $trendHeight=max(7,(int)round(abs((float)($row['qty_total']??0))/$trendQuantityMax*175));
                 
                 $summaryQtyMissing=!array_key_exists('qty_total',$row) || (array_key_exists('numeric_qty_rows',$row) && intval($row['records']??0)>0 && intval($row['numeric_qty_rows'])===0);
@@ -905,7 +945,7 @@ foreach($categoryTotals as $reasonRow){$reasonRow['full_label']=$reasonRow['labe
                 $summarySkuPercent=$summarySkuMissing?'—':number_format($skuShareTotal>0?100*(float)$row['sku_total']/$skuShareTotal:0,2).'%';
                 ?>
                 <div class="summary-period-card">
-                <div class="summary-period-plot <?php echo (float)($row['qty_total']??0)<0?'negative':''; ?>"  data-summary-period="<?php echo $index; ?>" data-summary-graph-period data-period-title="<?php echo arm_h($row['full_label']); ?>" data-qty="<?php echo arm_h((string)($row['qty_total']??0)); ?>" data-qty-available="<?php echo $summaryQtyMissing?'0':'1'; ?>" data-qty-total="<?php echo arm_h($summaryQty); ?>" data-qty-percent="<?php echo arm_h($summaryQtyPercent); ?>" data-sku-available="<?php echo $summarySkuMissing?'0':'1'; ?>" data-sku="<?php echo arm_h((string)($row['sku_total']??0)); ?>" data-sku-total="<?php echo arm_h($summarySku); ?>" data-sku-percent="<?php echo arm_h($summarySkuPercent); ?>">
+                <div class="summary-period-plot <?php echo (float)($row['qty_total']??0)<0?'negative':''; ?>"  data-summary-period="<?php echo $index; ?>" data-summary-graph-period data-period-title="<?php echo arm_h($row['full_label']); ?>" data-records="<?php echo arm_h((string)($row['records']??0)); ?>" data-records-available="<?php echo $summaryRecordsMissing?'0':'1'; ?>" data-records-total="<?php echo arm_h($summaryRecords); ?>" data-records-percent="<?php echo arm_h($summaryRecordsPercent); ?>" data-qty="<?php echo arm_h((string)($row['qty_total']??0)); ?>" data-qty-available="<?php echo $summaryQtyMissing?'0':'1'; ?>" data-qty-total="<?php echo arm_h($summaryQty); ?>" data-qty-percent="<?php echo arm_h($summaryQtyPercent); ?>" data-sku-available="<?php echo $summarySkuMissing?'0':'1'; ?>" data-sku="<?php echo arm_h((string)($row['sku_total']??0)); ?>" data-sku-total="<?php echo arm_h($summarySku); ?>" data-sku-percent="<?php echo arm_h($summarySkuPercent); ?>">
                     <div class="summary-primary-series">
                     <small class="summary-series-label" data-summary-primary-label hidden>Qty</small>
                     <span class="summary-period-value">
@@ -926,6 +966,9 @@ foreach($categoryTotals as $reasonRow){$reasonRow['full_label']=$reasonRow['labe
                 <div class="summary-period-cell summary-sku-cell"  data-summary-period="<?php echo $index; ?>" aria-label="<?php echo arm_h($row['full_label'].' Total SKU '.arm_num((float)($row['sku_total']??0))); ?>">
                     <small class="summary-inline-label">SKU</small><strong data-summary-sku-total="<?php echo arm_h((string)($row['sku_total']??0)); ?>" title="Sum of SKU counts for this inventory category"><?php echo $summarySkuMissing?'—':str_replace('data-adjustment-record-value','data-adjustment-summary-value data-adjustment-record-value',$skuCountDisplay($row['sku_total'])); ?></strong>
                 </div>
+                <div class="summary-period-cell summary-records-cell" data-summary-period="<?php echo $index; ?>" aria-label="<?php echo arm_h($row['full_label'].' Records '.$summaryRecords); ?>">
+                    <small class="summary-inline-label">Records</small><strong data-summary-records-total="<?php echo arm_h((string)($row['records']??0)); ?>" title="Posted record count for this group; percentage of all filtered records"><?php echo $summaryRecordsMissing?'—':str_replace('data-adjustment-record-value','data-adjustment-summary-value data-adjustment-record-value',$recordCountDisplay($row['records'])); ?></strong>
+                </div>
                 </div>
             <?php endforeach; ?>
         </div>
@@ -935,12 +978,12 @@ foreach($categoryTotals as $reasonRow){$reasonRow['full_label']=$reasonRow['labe
 <?php endif; ?>
 
 <?php if ($workspace==='location_company'): ?>
-<section id="business-group-breakdown" class="panel full-breakdown-panel locations-performance business-group-performance" data-adjustment-summary data-summary-domain="business_group">
+<section id="business-group-breakdown" class="panel full-breakdown-panel locations-performance business-group-performance" data-adjustment-summary data-summary-domain="business_group" data-summary-records>
         <div class="panel-head trend-panel-head">
             <div class="location-heading"><h2>SW/Ocampos Breakdown</h2><div class="sub">Qty and SKU by SW/Ocampos group · current applied filters.</div></div>
             <div class="trend-toolbar">
                 <span class="full-list-count"><?php echo number_format(count($businessGroupTotals)); ?> groups</span>
-                <div class="trend-control"><span class="trend-control-label">Graph Data</span><div class="adjustment-display-switch" role="group" aria-label="SW/Ocampos graph data"><button type="button" data-adjustment-graph-metric="qty" class="active" aria-pressed="true">Qty</button><button type="button" data-adjustment-graph-metric="sku" aria-pressed="false">SKU</button><button type="button" data-adjustment-graph-metric="both" aria-pressed="false">Both</button></div></div>
+                <div class="trend-control"><span class="trend-control-label">Graph Data</span><div class="adjustment-display-switch" role="group" aria-label="SW/Ocampos graph data"><button type="button" data-adjustment-graph-metric="qty" class="active" aria-pressed="true">Qty</button><button type="button" data-adjustment-graph-metric="sku" aria-pressed="false">SKU</button><button type="button" data-adjustment-graph-metric="records" aria-pressed="false">Records</button><button type="button" data-adjustment-graph-metric="both" aria-pressed="false" title="Qty and SKU">Both</button></div></div>
                 <?php $recordDisplayControl(); ?>
             </div>
         </div>
@@ -949,12 +992,13 @@ foreach($categoryTotals as $reasonRow){$reasonRow['full_label']=$reasonRow['labe
         <div class="full-breakdown-list location-performance-list" role="region" aria-label="SW/Ocampos groups, Qty and SKU" tabindex="0">
             <?php foreach($businessGroupTotals as $row): ?>
                 <?php $groupQty=(float)($row['qty_total']??0);$groupSku=(float)($row['sku_total']??0);$groupQtyAvailable=array_key_exists('qty_total',$row)&&(!array_key_exists('numeric_qty_rows',$row)||(int)$row['records']===0||(int)$row['numeric_qty_rows']>0);$groupSkuAvailable=array_key_exists('sku_total',$row); ?>
-                <div class="hbar-row" data-location-row data-location-qty="<?php echo arm_h((string)$groupQty); ?>" data-location-sku="<?php echo arm_h((string)$groupSku); ?>" data-location-qty-total="<?php echo $groupQtyAvailable?arm_h(arm_num($groupQty)):'—'; ?>" data-location-sku-total="<?php echo $groupSkuAvailable?arm_h(arm_num($groupSku)):'—'; ?>" data-location-qty-available="<?php echo $groupQtyAvailable?'1':'0'; ?>" data-location-sku-available="<?php echo $groupSkuAvailable?'1':'0'; ?>">
+                <div class="hbar-row" data-location-row data-location-records="<?php echo intval($row['records']); ?>" data-location-records-total="<?php echo arm_h(number_format(intval($row['records']))); ?>" data-location-records-available="1" data-location-qty="<?php echo arm_h((string)$groupQty); ?>" data-location-sku="<?php echo arm_h((string)$groupSku); ?>" data-location-qty-total="<?php echo $groupQtyAvailable?arm_h(arm_num($groupQty)):'—'; ?>" data-location-sku-total="<?php echo $groupSkuAvailable?arm_h(arm_num($groupSku)):'—'; ?>" data-location-qty-available="<?php echo $groupQtyAvailable?'1':'0'; ?>" data-location-sku-available="<?php echo $groupSkuAvailable?'1':'0'; ?>">
                     <span class="hbar-name" title="<?php echo arm_h($row['label']); ?>"><?php echo arm_h($row['label']); ?></span>
-                    <span class="location-records"><small class="location-inline-label">Records</small><?php echo number_format($row['records']); ?></span>
+                    <span class="location-records"><small class="location-inline-label">Records</small><span data-location-value="records" data-total="<?php echo arm_h(number_format(intval($row['records']))); ?>"><?php echo number_format($row['records']); ?></span></span>
                     <div class="location-movement-bars" aria-hidden="true">
                         <div class="location-bar-series" data-location-series="qty"><small>Qty</small><div class="hbar-track"><div class="hbar-fill <?php echo $groupQty<0?'location-negative':''; ?>" data-location-bar="qty" style="width:<?php echo $groupQtyAvailable?100*abs($groupQty)/$groupQtyMax:0; ?>%"></div></div></div>
                         <div class="location-bar-series" data-location-series="sku" hidden><small>SKU</small><div class="hbar-track"><div class="hbar-fill" data-location-bar="sku" style="width:<?php echo $groupSkuAvailable?100*abs($groupSku)/$groupSkuMax:0; ?>%"></div></div></div>
+                        <div class="location-bar-series" data-location-series="records" hidden><small>Records</small><div class="hbar-track"><div class="hbar-fill" data-location-bar="records"></div></div></div>
                     </div>
                     <span class="hbar-value location-qty-value"><small class="location-inline-label">Qty</small><span data-location-value="qty"><?php echo $groupQtyAvailable?arm_h(arm_num($groupQty)):'—'; ?></span></span>
                     <span class="hbar-value location-sku-value"><small class="location-inline-label">SKU</small><span data-location-value="sku"><?php echo $groupSkuAvailable?arm_h(arm_num($groupSku)):'—'; ?></span></span>
@@ -962,7 +1006,7 @@ foreach($categoryTotals as $reasonRow){$reasonRow['full_label']=$reasonRow['labe
             <?php endforeach; ?>
             <?php if(!$businessGroupTotals): ?><div class="empty">No SW/Ocampos group data.</div><?php endif; ?>
         </div>
-        <p class="location-controls-note">Controls apply to SW/Ocampos only. Qty % uses signed group Qty / absolute net Qty across groups; SKU % uses group SKU / filtered total SKU. Each series has its own bar scale. Records stay as counts.</p>
+        <p class="location-controls-note">Controls apply to SW/Ocampos only. Qty % uses signed group Qty / absolute net Qty across groups; SKU % uses group SKU / filtered total SKU. Each series has its own bar scale. Records % uses each group count divided by records across this list. Both shows Qty and SKU; each control applies to this panel only.</p>
     </section>
 <?php endif; ?>
 <?php if ($workspace === 'management'): ?>
@@ -975,7 +1019,7 @@ foreach($categoryTotals as $reasonRow){$reasonRow['full_label']=$reasonRow['labe
 <label class="dash-layout-choice"><input type="radio" name="dash_style" value="<?php echo $key; ?>" <?php echo $key==='analytics'?'checked':''; ?>><span><?php echo arm_h($label); ?></span></label>
 <?php endforeach; ?></div></fieldset>
 <fieldset><legend>Widget Controls</legend><div class="dash-widget-options">
-<?php foreach(['type_summary'=>'Type Summary','kpi'=>'KPI Cards','summary'=>'Adjustment Summary','type'=>'Type of Adjustment','reason'=>'Reason of Adjustment','category'=>'Inventory Category Breakdown','company'=>'Company Performance','company_summary'=>'Company Summary','locations'=>'Transacting Locations','business_group'=>'SW/Ocampos Breakdown','calculation'=>'Monthly / Quarterly Calculation','management'=>'Management Summary','warehouse'=>'Warehouse Summary','source'=>'Source Summary'] as $key=>$label): ?>
+<?php foreach(['kpi'=>'KPI Cards','summary'=>'Adjustment Summary','type'=>'Type of Adjustment','reason'=>'Reason of Adjustment','category'=>'Inventory Category Breakdown','company'=>'Company Performance','company_summary'=>'Company Summary','locations'=>'Transacting Locations','business_group'=>'SW/Ocampos Breakdown','calculation'=>'Monthly / Quarterly Calculation','management'=>'Management Summary','warehouse'=>'Warehouse Summary','source'=>'Source Summary'] as $key=>$label): ?>
 <label class="dash-layout-toggle"><span><?php echo arm_h($label); ?></span><input type="checkbox" name="dash_widgets" value="<?php echo $key; ?>" checked></label>
 <?php endforeach; ?></div><p class="sub">Widget choices apply wherever that widget appears. Your graph data, display and color controls stay independent.</p></fieldset>
 <div class="dash-layout-columns"><fieldset><legend>Chart View</legend><div class="dash-layout-segments">

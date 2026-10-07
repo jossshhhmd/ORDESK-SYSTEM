@@ -21,18 +21,18 @@
         if (panel.querySelector('[data-company-summary-name]')) {
             summaryMetric = panel.closest('.adjustment-dashboard')?.querySelector('[data-summary-domain="company"]')?.dataset.summaryMetric;
         }
-        return summaryMetric === 'sku' ? 'sku' : 'amount';
+        return summaryMetric === 'records' ? 'records' : summaryMetric === 'sku' ? 'sku' : 'amount';
     };
 
     function rowValue(row, panel) {
         const selected = metric(panel);
         const plot = row.querySelector('[data-summary-graph-period]');
         if (plot) {
-            const key = selected === 'sku' ? 'sku' : 'qty';
+            const key = selected === 'records' ? 'records' : selected === 'sku' ? 'sku' : 'qty';
             return plot.dataset[key + 'Available'] === '0' ? null : Number(plot.dataset[key]);
         }
         if (row.hasAttribute('data-location-row')) {
-            const key = selected === 'sku' ? 'Sku' : 'Qty';
+            const key = selected === 'records' ? 'Records' : selected === 'sku' ? 'Sku' : 'Qty';
             return row.dataset['location' + key + 'Available'] === '0' ? null : Number(row.dataset['location' + key]);
         }
         if (row.hasAttribute('data-company-summary-name')) {
