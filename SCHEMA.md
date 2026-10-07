@@ -951,3 +951,19 @@ The header uses two aligned columns; export status stays within the actions colu
 No table, column, index, migration or ledger update is introduced. Preview models read only the existing authorized dashboard aggregates/rendered rows. Charges trend bars and donut values expose their existing raw totals/counts/share values as HTML data attributes; these are presentation metadata, not database fields. Detailed Audit Report retains its existing latest-40-record bound.
 
 New ephemeral session key: `ordesk_report_signing_key` (random HMAC key). Existing CSRF/session identity remains authoritative. A manifest records account/module/workspace, normalized filter labels/values, valid rendered section identities, issue time and expiry; it contains no signing key. Browser selection key: `ordesk-report-v518:<account>:<module>:<workspace>`, stored only in sessionStorage. Preview blobs and snapshots are page-memory state and are released when changed/closed. Existing saved dashboard preferences, financial reconciliation rules and import data remain unchanged.
+
+## V2.519 — Client-only chart and ordering state (7 October 2026)
+
+No new table, column, index, migration or data update is introduced. Existing Charges initialization and aggregation remain in place; this patch adds no DDL. Amount/record models are derived from existing authorized trend, branch and company aggregates. Adjustment source values and query sequence are unchanged.
+
+Charges presentation models contain label, signed numeric amount and integer records. Amount share divides each signed group net amount by the sum of absolute group net amounts within the same panel; Records share divides by that panel's grouped record total. These values do not replace ledger totals or existing financial category denominators. Donut geometry uses absolute magnitude, with signed values retained in displayed/exported data.
+
+New HTML metadata includes independent selected metric/display, current sorted model and sort order. Browser localStorage keys `ordesk.charges.visual.v519:<account>:<panel>` and `ordesk.dashboard.sort.v519:<account>:<module>:<section>` hold validated presentation preferences only. No account role or permission is stored there. Existing HMAC manifests, CSRF validation, session selection state and dashboard preference tables remain authoritative for their existing purposes.
+
+## V2.520 — KPI sizing has no data/schema impact (7 October 2026)
+
+No table, column, index, migration, query or data mutation is introduced. The six Charges amounts/counts and Adjustment quantities/SKU counts use their existing calculations and formatting. Employee rounding reconciliation is unchanged. Shared `ordesk-kpi-*` classes and a versioned CSS asset are presentation metadata only. There are no new browser preference keys, session fields or report data fields.
+
+## V2.521 — Charges KPI color correction and single desktop row (7 October 2026)
+
+This is a presentation-only correction. No database table, column, index, query, migration, data mutation, session field or preference key changes. CSS custom properties for card tint, icon tint and icon color contain static visual presets only. Existing six KPI values/counts and employee reconciliation remain authoritative and unchanged.

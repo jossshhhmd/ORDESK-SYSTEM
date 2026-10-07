@@ -571,3 +571,25 @@ The header uses two aligned columns; export status stays within the actions colu
 - Local html2canvas 1.4.1, JSZip 3.10.1 and PDF-lib 1.17.1 plus licenses are supplied under `assets/vendor/report/`; dependencies load when needed, with bounded failure handling.
 
 Section/format changes do not fetch analytics. Update Preview and Download each perform a small authorization request; rendering uses already-loaded values. The client bounds summary extraction at 20,000 rows and visual output at 100 pages, yields between cards, frees canvas surfaces and revokes preview object URLs on invalidation/close. No new background job, polling loop, cache rebuild, import change or full-table export path. Existing raw Charges Excel remains a separate Tools action.
+
+## V2.519 — Charges view adapter and stable client sorting (7 October 2026)
+
+`audit_dashboard.php` keeps its existing controller/query path and adds `helpers/charges_dashboard_view.php` for safe rendering of already-authorized aggregates. The helper emits escaped labels, numeric JSON presentation models, server fallback rows, independent controls and calculation notes. `assets/charges_dashboard.js` renders continuous Bar/Line/Donut/Table views, grouped performance bars, per-panel colors/display settings and stable signed sorting. `assets/charges_dashboard.css` scopes typography, responsive layouts, bounded lists and normalized export staging to Charges.
+
+`assets/dashboard_sort.js` adds local Sort controls to comparable `section.panel` content inside registered report roots. Charges panels dispatch a local sort event and redraw from their original model; other panels reorder complete existing groups and refresh when the Adjustment renderer updates. A WeakMap retains original node order for Default and stable ties. It sorts selected raw metric values, excludes blank/share columns when choosing table values and puts unavailable values last. `assets/dashboard_sort.css` styles controls and small-screen ranking layouts. Both dashboard pages load these assets; Adjustment calls the optional refresh hook after its existing render operation.
+
+Charges preference storage is `ordesk.charges.visual.v519:<account>:<panel>` in localStorage. Other panel order preferences use `ordesk.dashboard.sort.v519:<account>:<module>:<section>`. Validate enum/color values and tolerate unavailable storage. These preferences are browser-local, not shared server preferences. Existing dashboard customization persistence is unchanged.
+
+The shared `assets/dashboard_report_export.js` adds a Charges aggregate adapter and records sort provenance. It exports the already-rendered row order; Shares use the same panel basis as the live view. Interactive sorting/chart controls are removed from visual clones. PNG/PDF still consume cached approved preview images; Excel keeps numeric cells. Report signing, CSRF, authorization endpoint, dependencies and raw export paths are unchanged. No added analytics request, polling loop, background job or database query is introduced.
+
+## V2.520 — Shared KPI presentation component (7 October 2026)
+
+`assets/dashboard_kpi.css` extracts the current Adjustment KPI card rules into a reusable component: `ordesk-kpi-grid`, `ordesk-kpi-card` and `ordesk-kpi-panel`. Both `audit_dashboard.php` and `adjustment_report.php` load it after existing styles. Charges markup in `audit_dashboard.php` and Adjustment markup in `helpers/adjustment_dashboard_view.php` retain existing semantic classes and gain the shared classes. This includes both Adjustment Qty and SKU grids, including AJAX workspace fragments.
+
+The old common Adjustment card declarations and superseded Charges KPI size/typography declarations are removed from their existing styles. Module-specific colors and grid-column behavior remain local. `assets/charges_dashboard.css` retains the three/two/one layout and equal-height grid rows. The legacy Charges text-fit routine skips shared cards, preserving the component's readable 15px minimum instead of shrinking to 8.5px. It does not change formatted amounts or source aggregates.
+
+No controller query, authorization, import/export algorithm, report adapter, graph logic or saved preference is changed. Existing Preview & Download clones retain the shared card classes and use the loaded stylesheet; the engine and its dependencies are unchanged. New CSS is presentation-only and requires no backend service or schema update.
+
+## V2.521 — Charges KPI color correction and single desktop row (7 October 2026)
+
+The Charges semantic presets now live in assets/dashboard_kpi.css as card/icon tint and icon-color custom properties, selected by each existing Charges KPI semantic class. Shared component rules consume these properties on .kpi.ordesk-kpi-card only, preserving Adjustment styles. audit_dashboard.php removes the malformed inline color-selector chain and loads version 2.521 CSS; assets/charges_dashboard.css uses six desktop columns with existing tablet/phone fallbacks. No JavaScript, query, view-helper expression, report adapter or schema change is introduced.

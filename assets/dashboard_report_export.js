@@ -202,7 +202,12 @@
         context.rootData = Object.fromEntries(Object.entries(root.dataset).filter(([key]) => key.startsWith('dash') || key === 'recordDisplay'));
         const panels = selectedPanels(root);
         if (!panels.length) throw new Error('Select at least one report section.');
-        const blocks = panels.map(panel => context.module === 'charges' ? extractCharges(panel, root, context) : extractPanel(panel, root, context));
+        const blocks = panels.map(panel => {
+            const block = context.module === 'charges' ? extractCharges(panel, root, context) : extractPanel(panel, root, context);
+            const order = panel.querySelector('[data-dashboard-sort]');
+            if (order) block.subtitle += ' · Sort: ' + order.selectedOptions[0].textContent;
+            return block;
+        });
         if (!blocks.length) blocks.push({ title: 'No visible widgets', columns: [], rows: [], empty: 'All widgets are hidden. Enable widgets in Management to include them in this report.' });
         const rowCount = blocks.reduce((sum, block) => sum + block.rows.length, 0);
         if (rowCount > 20000) throw new Error('Narrow the report filters before downloading this summary.');
@@ -372,7 +377,7 @@
         return panels.flatMap((panel, index) => {
             const clone = panel.cloneNode(true);
             preserveDrawing(panel, clone);
-            clone.querySelectorAll('.trend-toolbar, .trend-control, .chart-color-menu, .view-all, .btn, button, form, input, select, textarea, .branch-head, .trend-head-actions, .trend-switch, [data-company-period-list], [data-company-period-caption], .company-period-buttons, details').forEach(element => element.remove());
+            clone.querySelectorAll('[data-dashboard-sort-ui], .charges-controls, .charges-trend-toolbar, .trend-toolbar, .trend-control, .chart-color-menu, .view-all, .btn, button, form, input, select, textarea, .branch-head, .trend-head-actions, .trend-switch, [data-company-period-list], [data-company-period-caption], .company-period-buttons, details').forEach(element => element.remove());
             const trendNote = clone.querySelector('.trend-note');
             if (trendNote) trendNote.textContent = text(trendNote).replace('Switch data view to compare separately.', '').trim();
             clone.querySelectorAll('[id]').forEach(element => element.removeAttribute('id'));
@@ -388,15 +393,19 @@
             settings.className = 'report-card-settings';
             const block = blocks[index];
             const displayName = { total: 'Total', percent: '%', both: 'Total + %' };
-            settings.textContent = block.chart ? 'Graph Data: ' + ({qty:'Qty',sku:'SKU',both:'Both'}[block.chart.metric]) + ' · Display: ' + displayName[block.chart.display] : 'Display: ' + (displayName[block.display] || 'Total');
+            settings.textContent = block.chart ? 'Graph Data: ' + ({qty:'Qty',sku:'SKU',amount:'Amount',records:'Records',both:'Both'}[block.chart.metric]) + ' · Display: ' + displayName[block.chart.display] : 'Display: ' + (displayName[block.display] || 'Total');
             const localPeriod = panel.querySelector('[data-company-period-caption]');
             if (localPeriod) settings.textContent = 'Period: ' + text(localPeriod).split(' · ')[0] + ' · ' + settings.textContent;
+            const chargesPeriod = panel.querySelector('[data-charges-period-control] .active');
+            if (chargesPeriod) settings.textContent = 'Period: ' + text(chargesPeriod) + ' · ' + settings.textContent;
             const period = context.module === 'charges' ? [...panel.querySelectorAll('.trend-control')].find(control => text(control.querySelector('.trend-control-label')) === 'Trend Period')?.querySelector('.active') : panel.querySelector('.trend-switch .active');
             if (period) settings.textContent = 'Period: ' + text(period) + ' · ' + settings.textContent;
+            const sortControl = panel.querySelector('[data-dashboard-sort]');
+            if (sortControl) settings.textContent += ' · Sort: ' + sortControl.selectedOptions[0].textContent;
             (clone.querySelector('.panel-head') || clone).append(settings);
             const rows = [...clone.querySelectorAll('.full-breakdown-list .hbar-row, .company-summary-row, [data-location-row], table tbody tr')];
             // Long rankings keep their original row design and continue on another card.
-            if (rows.length > 12 && !clone.querySelector('[data-summary-graph-period]')) {
+            if (rows.length > 12 && !clone.querySelector('[data-summary-graph-period]') && !clone.querySelector('[data-charges-kind="trend"]')) {
                 const cards = [];
                 for (let start = 0; start < rows.length; start += 12) {
                     const part = clone.cloneNode(true);
@@ -544,6 +553,31 @@
 
     function extractCharges(panel, root, context) {
         const block = {title:text(panel.querySelector('h2')) || 'KPI Summary',subtitle:text(panel.querySelector('.sub')),display:'total',columns:[],rows:[],chart:null};
+        if (panel.hasAttribute('data-charges-panel')) {
+            const modelElement = panel.querySelector('[data-charges-model]') || panel;
+            const rows = JSON.parse(panel.dataset.chargesSortedModel || modelElement.dataset.chargesModel || '[]');
+            const amountBase = rows.reduce((sum, row) => sum + Math.abs(row.amount), 0);
+            const recordsBase = rows.reduce((sum, row) => sum + row.records, 0);
+            block.display = panel.dataset.chargesDisplay || 'total';
+            block.chart = { metric: panel.dataset.chargesMetric || 'amount', display: block.display };
+            block.columns = [
+                { key: 'label', label: 'Period / Group' },
+                { key: 'amount', label: 'Amount (PHP)', numeric: true },
+                { key: 'records', label: 'Records', numeric: true },
+                { key: 'amountShare', label: 'Amount share %', percentage: true },
+                { key: 'recordsShare', label: 'Records share %', percentage: true }
+            ];
+            block.rows = rows.map(row => ({
+                ...row,
+                amountShare: amountBase ? row.amount / amountBase * 100 : 0,
+                recordsShare: recordsBase ? row.records / recordsBase * 100 : 0
+            }));
+            block.subtitle += ' · Graph Data: ' + ({amount:'Amount', records:'Records', both:'Both'}[block.chart.metric]);
+            block.subtitle += ' · Colors: ' + [...panel.querySelectorAll('[data-charges-color]')].map(input => input.dataset.chargesColor + ' ' + input.value).join(', ');
+            block.subtitle += ' · ' + text(panel.querySelector('.charges-basis'));
+            if (!rows.length) block.empty = 'No activity matches the current filters.';
+            return block;
+        }
         const valueColumns = [{key:'label',label:'Indicator / Group'},{key:'value',label:'Value'},{key:'records',label:'Records',numeric:true},{key:'amount',label:'Amount (PHP)',numeric:true},{key:'share',label:'Share %',percentage:true}];
         block.columns=valueColumns;
         const count = value => numeric((String(value).match(/([\d,]+)\s*records/i)||[])[1]);

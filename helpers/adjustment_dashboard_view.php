@@ -86,10 +86,10 @@ $recordDisplayControl=function($controlLabel="Display"){
 <td><?php echo number_format(intval($typeTotal['blank_qty_rows'])); ?></td></tr><?php endforeach; ?>
 <?php if (!$recordTypeTotals): ?><tr><td colspan="4">No posted data match these filters.</td></tr><?php endif; ?>
 </tbody></table></div></section>
-<section class="panel adjustment-kpi-panel">
+<section class="panel adjustment-kpi-panel ordesk-kpi-panel">
     <?php $signedQuantity=(float)($movementStats['qty_positive']??0)+(float)($movementStats['qty_negative']??0); ?>
-    <div class="adjustment-kpi-grid">
-        <article class="adjustment-kpi records">
+    <div class="adjustment-kpi-grid ordesk-kpi-grid">
+        <article class="adjustment-kpi records ordesk-kpi-card">
             <span class="kpi-icon">
                 <svg viewBox="0 0 24 24">
                     <path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/>
@@ -102,7 +102,7 @@ $recordDisplayControl=function($controlLabel="Display"){
             </div>
         </article>
 
-        <article class="adjustment-kpi qty">
+        <article class="adjustment-kpi qty ordesk-kpi-card">
             <span class="kpi-icon">
                 <svg viewBox="0 0 24 24">
                     <path d="M5 7h14M7 4v6M17 4v6M5 12h14M5 17h14"/>
@@ -115,7 +115,7 @@ $recordDisplayControl=function($controlLabel="Display"){
             </div>
         </article>
 
-        <article class="adjustment-kpi positive">
+        <article class="adjustment-kpi positive ordesk-kpi-card">
             <span class="kpi-icon">
                 <svg viewBox="0 0 24 24">
                     <path d="M12 19V5M6 11l6-6 6 6"/>
@@ -132,7 +132,7 @@ $recordDisplayControl=function($controlLabel="Display"){
             </div>
         </article>
 
-        <article class="adjustment-kpi negative">
+        <article class="adjustment-kpi negative ordesk-kpi-card">
             <span class="kpi-icon">
                 <svg viewBox="0 0 24 24">
                     <path d="M12 5v14M6 13l6 6 6-6"/>
@@ -149,7 +149,7 @@ $recordDisplayControl=function($controlLabel="Display"){
             </div>
         </article>
 
-        <article class="adjustment-kpi sum">
+        <article class="adjustment-kpi sum ordesk-kpi-card">
             <span class="kpi-icon"><svg viewBox="0 0 24 24"><path d="M6 5h12M6 19h12M17 5l-7 7 7 7"/></svg></span>
             <div>
                 <span>Total Sum</span>
@@ -168,8 +168,8 @@ $recordDisplayControl=function($controlLabel="Display"){
         return $skuSplitReady?$metricDisplay(arm_num($value),$value,$skuGross,$basis):'—';
     };
     ?>
-    <div class="adjustment-kpi-grid adjustment-sku-grid">
-        <article class="adjustment-kpi sku">
+    <div class="adjustment-kpi-grid adjustment-sku-grid ordesk-kpi-grid">
+        <article class="adjustment-kpi sku ordesk-kpi-card">
             <span class="kpi-icon">
                 <svg viewBox="0 0 24 24">
                     <path d="m4 8 8-4 8 4-8 4zM4 8v8l8 4 8-4V8M12 12v8"/>
@@ -181,28 +181,28 @@ $recordDisplayControl=function($controlLabel="Display"){
                 <small>Total SKU in current filters</small>
             </div>
         </article>
-        <article class="adjustment-kpi qty sku-qty" data-sku-metric="qty">
+        <article class="adjustment-kpi qty sku-qty ordesk-kpi-card" data-sku-metric="qty">
             <span class="kpi-icon"><svg viewBox="0 0 24 24"><path d="M5 8h14M5 16h14M9 5v6M15 13v6"/></svg></span>
             <div><span>Item Qty</span>
                 <strong><?php echo $skuMetric($skuGross,'SKU count: positive + absolute negative; percentage of positive plus absolute negative SKU counts'); ?></strong>
                 <small>SKU count: positive + absolute negative</small>
             </div>
         </article>
-        <article class="adjustment-kpi positive sku-positive" data-sku-metric="positive">
+        <article class="adjustment-kpi positive sku-positive ordesk-kpi-card" data-sku-metric="positive">
             <span class="kpi-icon"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></span>
             <div><span>Positive Qty</span>
                 <strong><?php echo $skuMetric($skuPositive,'SKU count on positive Quantity records; percentage of positive plus absolute negative SKU counts'); ?></strong>
                 <small>SKU count on positive Quantity records</small>
             </div>
         </article>
-        <article class="adjustment-kpi negative sku-negative" data-sku-metric="negative">
+        <article class="adjustment-kpi negative sku-negative ordesk-kpi-card" data-sku-metric="negative">
             <span class="kpi-icon"><svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg></span>
             <div><span>Negative Qty</span>
                 <strong><?php echo $skuMetric($skuNegative,'SKU count on negative Quantity records; percentage of positive plus absolute negative SKU counts'); ?></strong>
                 <small>SKU count on negative Quantity records</small>
             </div>
         </article>
-        <article class="adjustment-kpi sum sku-sum" data-sku-metric="sum">
+        <article class="adjustment-kpi sum sku-sum ordesk-kpi-card" data-sku-metric="sum">
             <span class="kpi-icon"><svg viewBox="0 0 24 24"><path d="M6 5h12M6 19h12M17 5l-7 7 7 7"/></svg></span>
             <div><span>Total Sum</span>
                 <strong><?php echo $skuMetric($skuSigned,'SKU count: positive + negative; percentage of positive plus absolute negative SKU counts'); ?></strong>

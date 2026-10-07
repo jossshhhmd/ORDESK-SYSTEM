@@ -643,3 +643,25 @@ Adjustment workspaces: Overview, Trends, Location & Company, Analysis, Managemen
 PNG/PDF preview uses the selected actual dashboard cards, including current colors, Qty/SKU modes, percentages and local Company month/quarter selections. Long lists continue in complete row groups with repeated titles. PNG produces one image or numbered images in a ZIP. PDF embeds the exact cached preview images with aspect-preserving placement. Excel preview lists the actual selected sheet names and row/column counts; the workbook contains Summary/filter provenance plus only the selected sections, numeric amounts/counts/percentages, frozen headers and filters. Percentage cells are fractional numeric values; PHP money columns use peso formats and count columns use integer formats.
 
 Changing selection/format marks the preview stale and disables Download until Update Preview succeeds. Success uses an automatically dismissed toast. Header actions are Open Records, Download Report and Dashboard Tools; existing secondary actions remain available within Tools. No separate Report Center.
+
+## V2.519 — Charges dashboard and dashboard sorting (7 October 2026)
+
+Charges Overview, Trends, Branch & Company, Audit Matrix and Management retain their existing workspace routes and scopes. The header, filters, six existing KPIs, controls and full lists use a consistent visual hierarchy. Charges Summary supports the existing Monthly/Quarterly and Total Charges/Employee Charges selectors, plus independent Amount/Records/Both, Total/%/Total + % and series colors. Preserve Bar, Line, Donut and Table preferences, focused Branch Dashboard, employee/management summaries, customization, Matrix and latest-40 detailed report.
+
+Full Branch/Company lists retain every authorized group, including zero values and complete company names. Use stacked full-width tables, sticky headings, bounded scrolling and responsive labels. Main plots remain continuous; smaller screens wrap period groups without horizontal chart sliding. Keep the Audit Matrix as an accessible bounded table on small screens.
+
+Add independent Default order / Highest to Lowest / Lowest to Highest to comparable panels across Charges and Adjustment workspaces. Use the currently selected raw metric; Both uses Amount/Qty. Signed values, counts, stable ties and missing values have defined ordering. Fixed mixed KPI cards stay in their existing positions. Changing one panel's order does not change another panel's selection or source data.
+
+Shared PNG/PDF previews preserve the current sorted visual layout, chosen colors and shares. Excel includes Summary provenance and selected sections with numeric amounts, record counts and fractional shares; panel sort appears in provenance. Existing permissions, imports, records, raw Excel export, historical data and financial aggregation remain unchanged. Live database and deployment verification remain the operator's responsibility after uploading the patch.
+
+## V2.520 — Compact Charges Overview KPIs (7 October 2026)
+
+The six Charges Overview metrics remain Total Charges, Employee Charges, Lost Product, SR Charges, Accountability and Other Charges, with existing icons, amounts and counts. Use the same compact KPI component as Adjustment instead of the larger V2.519 Charges typography/padding. Preserve a clear label/value/records hierarchy and equal card heights. Currency stays on one readable line at supported widths.
+
+Charges uses three columns above 1024px, two columns at tablet widths and one column at 600px and below. Its KPI section uses 12px padding and 16px radius; card gaps are 10px. Adjustment retains its existing five/three/two/one column rules and all calculations. No other dashboard section or workflow is redesigned in this refinement.
+
+Acceptance: compare both components' geometry and typography at 1920/1366/1024/768px and phone widths; preserve the Adjustment before/after rendering; ensure all six Charges values/counts remain visible, with no horizontal page overflow and equal heights. Verify modified PHP syntax, shared CSS parsing and existing KPI Preview & Download behavior using isolated fixtures before changed-file-only delivery.
+
+## V2.521 — Charges KPI color correction and single desktop row (7 October 2026)
+
+Restore the Charges KPI visual design: blue Total Charges, green Employee Charges, red Lost Product, purple SR Charges, amber Accountability and neutral Other Charges cards/icon boxes. Put all six in one desktop row; tablet/mobile remain responsive. This corrects the V2.520 CSS cleanup regression without changing financial calculations, reconciliation, counts, permissions, filters, graph logic or reporting behavior. Validate all six color presets and screenshot amounts, not just sizing.

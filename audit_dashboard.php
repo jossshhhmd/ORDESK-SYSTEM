@@ -16,6 +16,7 @@ require_once __DIR__ . '/helpers/access.php';
 require_once __DIR__ . '/helpers/security.php';
 require_once __DIR__ . '/helpers/charges_monitoring.php';
 require_once __DIR__ . '/helpers/dashboard_report_export.php';
+require_once __DIR__ . '/helpers/charges_dashboard_view.php';
 require_once __DIR__ . '/helpers/audit_dashboard_dataset.php';
 require_once __DIR__ . '/helpers/audit_branch_catalog.php';
 
@@ -1028,7 +1029,17 @@ $filterParams = [
 .workspace-tabs{display:flex;align-items:center;gap:6px;border-bottom:1px solid #dce6f5;margin:0 0 14px;padding:0 4px;overflow-x:auto;scrollbar-width:thin}.workspace-tab{display:inline-flex;align-items:center;gap:8px;min-height:46px;padding:0 18px;text-decoration:none;color:#536987;font-size:12px;font-weight:850;border-bottom:3px solid transparent;white-space:nowrap;border-radius:10px 10px 0 0}.workspace-tab:hover{background:#f3f7fd;color:#245eaf}.workspace-tab.active{background:#edf5ff;color:#1763cf;border-bottom-color:#1763cf}.workspace-icon{width:20px;height:20px;display:inline-flex}.workspace-icon svg,.kpi-icon svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .filter-shell{padding:0;margin-bottom:14px;overflow:visible}.filter-shell>summary{list-style:none;cursor:pointer;padding:11px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;color:#284e84}.filter-shell>summary::-webkit-details-marker{display:none}.filter-shell>summary span:first-child{display:flex;align-items:center;gap:10px;min-width:0}.filter-shell>summary b{font-size:12px}.filter-shell>summary small{font-size:10px;color:#7b899d;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.filter-summary-action{font-size:10px;font-weight:850;color:#1e64c5}.filter-shell[open]>summary{border-bottom:1px solid #e8eef7}.filter-shell .filter-grid{padding:14px}
 .dashboard-layout,.dashboard-layout.viewer-only{display:block}.dashboard-content{gap:14px}.panel{border-radius:16px;box-shadow:none;padding:16px}.panel h2{font-size:18px;color:#14478f}.panel .sub{font-size:11px}.panel-head{margin-bottom:12px;align-items:center}
-.approved-kpi-panel{padding:12px}.approved-kpi-grid{grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}.approved-kpi-grid .kpi{display:flex;align-items:flex-start;gap:10px;padding:14px;border-radius:13px;box-shadow:none}.approved-kpi-grid .kpi:before{display:none}.approved-kpi-grid .kpi>div{min-width:0}.approved-kpi-grid .kpi span:not(.kpi-icon){font-size:9px;min-height:0;color:#36557f}.approved-kpi-grid .kpi strong{font-size:clamp(15px,1.05vw,18px);margin-top:8px;white-space:nowrap;overflow-wrap:normal;word-break:normal;letter-spacing:-.25px}.approved-kpi-grid .kpi small{font-size:10px;margin-top:5px}.kpi-icon{width:36px;height:36px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;padding:8px}.kpi.total{background:#f3f8ff}.kpi.total .kpi-icon{background:#e1edff;color:#1764d2}.kpi.employee{background:#f3fbf7}.kpi.employee .kpi-icon{background:#e3f6eb;color:#16884c}.kpi.lost{background:#fff5f5}.kpi.lost .kpi-icon{background:#ffe6e7;color:#d43e49}.kpi.sr{background:#f8f5ff}.kpi.sr .kpi-icon{background:#eee7ff;color:#7745c8}.kpi.account{background:#fffaf0}.kpi.account .kpi-icon{background:#fff0cc;color:#d39200}.kpi.other{background:#f5f8fc}.kpi.other .kpi-icon{background:#e9eff7;color:#5d7493}
+/* V2.521: Geometry and semantic colors use the shared KPI component. */
+.approved-kpi-panel {
+    padding: 12px;
+}
+.approved-kpi-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 10px;
+}
+.approved-kpi-grid .kpi:before {
+    display: none;
+}
 .approved-trend-panel{min-height:330px;padding:17px}.trend-panel-head{align-items:flex-start}.trend-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:flex-end}.trend-control{display:flex;align-items:center;gap:7px}.trend-control-label{font-size:10px;font-weight:900;color:#284e84;white-space:nowrap}.trend-divider{width:1px;height:26px;background:#dbe5f2}.trend-switch{padding:2px;border:1px solid #dbe5f2;background:#f5f8fc;border-radius:9px}.trend-switch a{padding:7px 11px;font-size:10px}.trend-switch a.active{background:#1767d5;color:#fff;box-shadow:none}.trend-note{display:flex;align-items:center;justify-content:flex-end;min-height:22px;margin:-4px 0 2px;color:#6b7d96;font-size:10px;font-weight:700}.approved-bars{height:230px;padding:18px 4px 0;gap:8px}.approved-bars .bar-stick{background:#4d82dd;border-radius:5px 5px 1px 1px;width:58%}.approved-bars .bar-value{font-size:9px;color:#224d8c}.approved-bars .bar-label{font-size:9px;color:#385983}.approved-bars .bar-label small{display:block;margin-top:3px;color:#7c899b;font-size:8px;font-weight:750}.trend-label-grid{display:grid;gap:5px;margin-top:7px}.trend-label-grid>div{text-align:center;font-size:9px;color:#667892;min-width:0}.trend-label-grid b{display:block;color:#234f8e}.trend-label-grid span,.trend-label-grid small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.trend-label-grid small{font-size:8px;margin-top:2px}
 .overview-lower,.workspace-two-column{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.overview-card{min-height:260px}.view-all{display:inline-flex;align-items:center;gap:6px;color:#1764c8;text-decoration:none;font-size:10px;font-weight:900;padding:7px 10px;border:1px solid #d9e6f6;border-radius:9px}.view-all:hover{background:#f1f6fd}
 .rank-table,.category-table{display:grid;gap:0}.rank-row{display:grid;grid-template-columns:52px minmax(80px,1fr) 72px 104px minmax(100px,1fr);gap:10px;align-items:center;min-height:34px;padding:6px 8px;border-bottom:1px solid #edf1f7;font-size:10px;color:#415c81}.rank-row strong{color:#183f7d;text-align:right}.rank-head{min-height:28px;background:#f4f7fc;border-radius:7px;text-transform:uppercase;color:#718099;font-size:8px;font-weight:900}.rank-pill{width:24px;height:24px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:900;background:#e8f1fd;color:#285caa}.rank-1{background:#fff1bf;color:#8f6500}.rank-2{background:#edf2f7;color:#627187}.rank-3{background:#f7e6d4;color:#8d5a27}.progress-track{display:block;height:8px;background:#edf3fb;border-radius:99px;overflow:hidden}.progress-track i{display:block;height:100%;background:#4b83df;border-radius:99px}.category-row{display:grid;grid-template-columns:minmax(130px,1.4fr) 70px 112px minmax(115px,1fr);gap:10px;align-items:center;min-height:39px;padding:7px 8px;border-bottom:1px solid #edf1f7;font-size:10px;color:#456084}.category-head{min-height:28px;background:#f4f7fc;border-radius:7px;text-transform:uppercase;color:#718099;font-size:8px;font-weight:900}.category-name{display:flex;align-items:center;gap:8px;font-weight:850;color:#284e84}.category-dot{width:8px;height:8px;border-radius:50%;background:#7f90a8}.cat-lost_product{background:#e84e58}.cat-other_charges{background:#7e8da5}.cat-sr{background:#7848c7}.cat-accountability{background:#e6a400}.cat-employee{background:#1a9b55}.category-row strong{color:#173f7c}.share-cell{display:grid;grid-template-columns:42px minmax(60px,1fr);gap:7px;align-items:center}.share-cell b{font-size:9px;color:#60728e}.category-overview-card .progress-track i{background:#68a0ed}
@@ -1037,20 +1048,25 @@ $filterParams = [
 @media(max-width:1320px){.approved-kpi-grid,.style-executive .approved-kpi-grid,.style-analytics .approved-kpi-grid,.style-visual .approved-kpi-grid,.style-compact .approved-kpi-grid,.style-branch_focus .approved-kpi-grid,.style-audit_matrix .approved-kpi-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.hero-side{max-width:520px}.management-customizer .style-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:1000px){.approved-hero{align-items:flex-start}.hero-side{max-width:100%;width:100%;justify-content:flex-start}.workspace-tabs{padding-bottom:1px}.overview-lower,.workspace-two-column{grid-template-columns:1fr}.trend-panel-head{flex-direction:column;align-items:flex-start}.trend-toolbar{justify-content:flex-start}.approved-bars{overflow-x:auto}.rank-row{grid-template-columns:44px minmax(80px,1fr) 64px 96px minmax(80px,1fr)}.custom-widget-grid,.customizer-controls{grid-template-columns:1fr}}
 @media(max-width:700px){.approved-kpi-grid,.style-executive .approved-kpi-grid,.style-analytics .approved-kpi-grid,.style-visual .approved-kpi-grid,.style-compact .approved-kpi-grid,.style-branch_focus .approved-kpi-grid,.style-audit_matrix .approved-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.approved-hero h1{font-size:24px}.hero-info{max-width:100%}.trend-toolbar{width:100%;display:grid;grid-template-columns:1fr}.trend-divider{display:none}.trend-control{align-items:flex-start;flex-direction:column}.trend-switch{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.trend-switch a{width:100%}.rank-row{grid-template-columns:34px minmax(72px,1fr) 62px 90px}.rank-row>span:last-child{display:none}.category-row{grid-template-columns:minmax(120px,1fr) 60px 96px}.category-row>span:last-child{display:none}.filter-shell>summary small{display:none}.management-customizer .style-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:480px){.approved-kpi-grid,.style-executive .approved-kpi-grid,.style-analytics .approved-kpi-grid,.style-visual .approved-kpi-grid,.style-compact .approved-kpi-grid,.style-branch_focus .approved-kpi-grid,.style-audit_matrix .approved-kpi-grid{grid-template-columns:1fr}.workspace-tab{padding:0 13px}.workspace-tab span:last-child{font-size:11px}.approved-kpi-grid .kpi{min-height:84px}.hero-actions{width:100%}.hero-actions .btn{flex:1}.rank-row{grid-template-columns:34px minmax(70px,1fr) 84px}.rank-row>span:nth-child(3){display:none}.category-row{grid-template-columns:minmax(100px,1fr) 92px}.category-row>span:nth-child(2){display:none}.approved-bars{min-width:0}}
+@media(max-width:480px){.approved-kpi-grid,.style-executive .approved-kpi-grid,.style-analytics .approved-kpi-grid,.style-visual .approved-kpi-grid,.style-compact .approved-kpi-grid,.style-branch_focus .approved-kpi-grid,.style-audit_matrix .approved-kpi-grid{grid-template-columns:1fr}.workspace-tab{padding:0 13px}.workspace-tab span:last-child{font-size:11px}.hero-actions{width:100%}.hero-actions .btn{flex:1}.rank-row{grid-template-columns:34px minmax(70px,1fr) 84px}.rank-row>span:nth-child(3){display:none}.category-row{grid-template-columns:minmax(100px,1fr) 92px}.category-row>span:nth-child(2){display:none}.approved-bars{min-width:0}}
 
 </style>
 <link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.518">
-<script src="assets/dashboard_report_export.js?v=2.518" defer></script>
+<script src="assets/dashboard_report_export.js?v=2.519" defer></script>
+<link rel="stylesheet" href="assets/charges_dashboard.css?v=2.521">
+<script src="assets/charges_dashboard.js?v=2.519" defer></script>
+<link rel="stylesheet" href="assets/dashboard_sort.css?v=2.519">
+<script src="assets/dashboard_sort.js?v=2.519" defer></script>
+<link rel="stylesheet" href="assets/dashboard_kpi.css?v=2.521">
 </head>
 <body>
 <?php include __DIR__ . '/sidebar.php'; ?>
-<div class="main style-<?php echo acm_h($dashboardStyle); ?> widget-<?php echo acm_h($widgetSize); ?>">
+<div class="main charges-dashboard-shell style-<?php echo acm_h($dashboardStyle); ?> widget-<?php echo acm_h($widgetSize); ?>">
     <?php
     $workspaceItems = [
         'overview' => ['Overview', 'home'],
         'trends' => ['Trends', 'chart'],
-        'branch_company' => ['Branch / Section & Company', 'building'],
+        'branch_company' => ['Branch & Company', 'building'],
         'matrix' => ['Audit Matrix', 'grid'],
         'management' => ['Management', 'pie'],
     ];
@@ -1064,7 +1080,10 @@ $filterParams = [
     ?>
 
     <header class="hero approved-hero report-dashboard-header">
-        <div class="hero-copy"><h1>Charges Monitoring Dashboard</h1><p>Monitor charges, branch performance and audit indicators.</p></div>
+        <div class="hero-copy">
+            <h1>Charges Monitoring Dashboard</h1>
+            <p>Monitor charges, branches, companies and key analytics for the selected period.</p>
+        </div>
         <?php if ($canManageChargesDashboard): ?>
         <div class="hero-actions">
             <a class="btn btn-light" href="charges_monitoring.php?view=records&type=EMPLOYEE">Open Records</a>
@@ -1084,7 +1103,7 @@ $filterParams = [
         <?php foreach ($workspaceItems as $workspaceKey => $workspaceMeta):
             $workspaceUrl = ad_filter_url(array_merge($filterParams, ['workspace'=>$workspaceKey]));
         ?>
-        <a class="workspace-tab <?php echo $workspace===$workspaceKey?'active':''; ?>" href="<?php echo acm_h($workspaceUrl); ?>">
+        <a class="workspace-tab <?php echo $workspace===$workspaceKey?'active':''; ?>" <?php echo $workspace===$workspaceKey?'aria-current="page"':''; ?> href="<?php echo acm_h($workspaceUrl); ?>">
             <span class="workspace-icon" aria-hidden="true">
                 <?php if($workspaceMeta[1]==='home'): ?><svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
                 <?php elseif($workspaceMeta[1]==='chart'): ?><svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>
@@ -1131,34 +1150,34 @@ $filterParams = [
         <div class="dashboard-content" data-workspace="<?php echo acm_h($workspace); ?>">
 
             <?php if($workspace==='overview' && ad_widget($preferences,'kpis')): ?>
-            <section class="panel kpi-panel approved-kpi-panel">
-                <div class="kpi-grid approved-kpi-grid">
-                    <article class="kpi total">
+            <section class="panel kpi-panel approved-kpi-panel ordesk-kpi-panel">
+                <div class="kpi-grid approved-kpi-grid ordesk-kpi-grid">
+                    <article class="kpi total ordesk-kpi-card">
                         <span class="kpi-icon"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v5c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 11v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/></svg></span>
                         <div><span>Total Charges</span><strong><?php echo ad_money($kpi['total_charges']); ?></strong><small><?php echo ad_int($kpi['records']); ?> records</small></div>
                     </article>
                     <?php $empRow=$categoryMap['EMPLOYEE']??['records'=>0,'total'=>0]; ?>
-                    <article class="kpi employee">
+                    <article class="kpi employee ordesk-kpi-card">
                         <span class="kpi-icon"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3.5 19c.7-3.3 2.6-5 5.5-5s4.8 1.7 5.5 5M14 15c2.8-.7 5.2.7 6.5 4"/></svg></span>
                         <div><span>Employee Charges</span><strong title="<?php echo $employeeRoundingIgnored ? acm_h('Raw source total '.ad_money($employeeRawTotal).' • '.number_format($employeeRoundingVarianceCentavos/100,2).' rounding variance ignored') : ''; ?>"><?php echo ad_money($employeeDisplayTotal); ?></strong><small><?php echo ad_int($empRow['records']); ?> records<?php echo $employeeRoundingIgnored ? ' • rounding matched' : ''; ?></small></div>
                     </article>
                     <?php $lostRow=$categoryMap['LOST_PRODUCT']??['records'=>0,'total'=>0]; ?>
-                    <article class="kpi lost">
+                    <article class="kpi lost ordesk-kpi-card">
                         <span class="kpi-icon"><svg viewBox="0 0 24 24"><path d="m4 8 8-4 8 4-8 4zM4 8v8l8 4 8-4V8M12 12v8"/></svg></span>
                         <div><span>Lost Product</span><strong><?php echo ad_money($lostRow['total']); ?></strong><small><?php echo ad_int($lostRow['records']); ?> records</small></div>
                     </article>
                     <?php $srRow=$categoryMap['SR']??['records'=>0,'total'=>0]; ?>
-                    <article class="kpi sr">
+                    <article class="kpi sr ordesk-kpi-card">
                         <span class="kpi-icon"><svg viewBox="0 0 24 24"><path d="M6 3h9l3 3v15H6zM15 3v4h4M9 11h6M9 15h6"/></svg></span>
                         <div><span>SR Charges</span><strong><?php echo ad_money($srRow['total']); ?></strong><small><?php echo ad_int($srRow['records']); ?> records</small></div>
                     </article>
                     <?php $accountRow=$categoryMap['ACCOUNTABILITY']??['records'=>0,'total'=>0]; ?>
-                    <article class="kpi account">
+                    <article class="kpi account ordesk-kpi-card">
                         <span class="kpi-icon"><svg viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.5 2.8 7.8 7 10 4.2-2.2 7-5.5 7-10V6zM9 12l2 2 4-4"/></svg></span>
                         <div><span>Accountability</span><strong><?php echo ad_money($accountRow['total']); ?></strong><small><?php echo ad_int($accountRow['records']); ?> records</small></div>
                     </article>
                     <?php $otherRow=$categoryMap['OTHER_CHARGES']??['records'=>0,'total'=>0]; ?>
-                    <article class="kpi other">
+                    <article class="kpi other ordesk-kpi-card">
                         <span class="kpi-icon"><svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18" cy="12" r="1.5"/></svg></span>
                         <div><span>Other Charges</span><strong><?php echo ad_money($otherRow['total']); ?></strong><small><?php echo ad_int($otherRow['records']); ?> records</small></div>
                     </article>
@@ -1167,31 +1186,47 @@ $filterParams = [
             <?php endif; ?>
 
             <?php if(in_array($workspace,['overview','trends'],true) && ad_widget($preferences,'quarterly')): ?>
-            <section class="panel chart-panel trend-panel approved-trend-panel">
-                <div class="panel-head trend-panel-head">
-                    <div><h2><?php echo acm_h($trendTitle); ?></h2><div class="sub"><?php echo acm_h($trendSub); ?></div></div>
-                    <div class="trend-toolbar">
-                        <div class="trend-control"><span class="trend-control-label">Trend Data</span><div class="trend-switch"><a class="<?php echo $trendDataMode==='total'?'active':''; ?>" href="<?php echo acm_h($trendTotalUrl); ?>">Total Charges</a><a class="<?php echo $trendDataMode==='employee'?'active':''; ?>" href="<?php echo acm_h($trendEmployeeUrl); ?>">Employee Charges</a></div></div>
-                        <span class="trend-divider"></span>
-                        <div class="trend-control"><span class="trend-control-label">Trend Period</span><div class="trend-switch"><a class="<?php echo $trendPeriod==='monthly'?'active':''; ?>" href="<?php echo acm_h($monthlyTrendUrl); ?>">Monthly</a><a class="<?php echo $trendPeriod==='quarterly'?'active':''; ?>" href="<?php echo acm_h($quarterlyTrendUrl); ?>">Quarterly</a></div></div>
-                        <?php if($chartType==='donut'): ?><span class="trend-divider"></span><form method="POST" class="trend-control donut-display-form"><?php echo csrf_field(); ?><input type="hidden" name="action" value="save_donut_value_display"><span class="trend-control-label">Display</span><div class="trend-switch"><button type="submit" name="donut_value_display" value="amount" class="<?php echo $donutValueDisplay==='amount'?'active':''; ?>" title="Show amount only">Total</button><button type="submit" name="donut_value_display" value="percentage" class="<?php echo $donutValueDisplay==='percentage'?'active':''; ?>" title="Show percentage only">%</button><button type="submit" name="donut_value_display" value="both" class="<?php echo $donutValueDisplay==='both'?'active':''; ?>" title="Show amount and percentage">Total + %</button></div></form><?php endif; ?>
+            <section class="panel chart-panel trend-panel approved-trend-panel" data-charges-panel="summary-<?php echo acm_h($trendDataMode); ?>" data-charges-period="<?php echo acm_h($trendPeriod); ?>">
+                <div class="panel-head charges-panel-head">
+                    <div>
+                        <h2><?php echo acm_h($trendYearLabel . ' Charges Summary' . $trendCategoryTitleSuffix); ?></h2>
+                        <div class="sub"><?php echo acm_h($trendSeriesLabel); ?> movement and activity for the selected period.</div>
                     </div>
                 </div>
-                <div class="trend-note"><?php echo $trendDataMode==='total' ? 'Total Charges excludes Employee Charges. Switch data view to compare separately.' : 'Employee Charges uses the Audit rounding rule: variances below ₱0.05 are treated as matched; source amounts remain unchanged.'; ?></div>
-                <?php if($chartType==='line'): ?>
-                    <svg class="line-chart" viewBox="0 0 <?php echo $lineWidth; ?> <?php echo $lineHeight; ?>" preserveAspectRatio="none" aria-label="<?php echo acm_h($trendSeriesLabel . ' trend line chart'); ?>">
-                        <line x1="24" y1="156" x2="<?php echo $lineWidth-24; ?>" y2="156" stroke="#dbe5f3" stroke-width="1"/>
-                        <polyline points="<?php echo acm_h($linePointsAttr); ?>"></polyline>
-                        <?php foreach($trendPositions as $i=>$periodNo):$pt=explode(',',$linePoints[$i]);?><circle cx="<?php echo $pt[0]; ?>" cy="<?php echo $pt[1]; ?>" r="<?php echo $trendIsMonthly ? 4 : 5; ?>"></circle><?php endforeach;?>
-                    </svg>
-                    <div class="trend-label-grid" style="grid-template-columns:repeat(<?php echo count($trendPositions); ?>,minmax(0,1fr))"><?php foreach($trendPositions as $periodNo):$periodLabel=$trendIsMonthly?substr(acm_month_name($periodNo),0,3):('Q'.$periodNo);?><div><b><?php echo acm_h($periodLabel); ?></b><span><?php echo ad_money($trendData[$periodNo]['total']); ?></span><small><?php echo ad_int($trendData[$periodNo]['records']); ?> records</small></div><?php endforeach;?></div>
-                <?php elseif($chartType==='donut'): ?>
-                    <div class="donut-wrap"><div class="donut" style="background:conic-gradient(<?php echo acm_h($trendDonutGradient); ?>)"><div class="donut-center"><b><?php echo ad_money($trendKpi['total_charges']); ?></b><span><?php echo acm_h($trendSeriesLabel); ?></span></div></div><div class="mini-list trend-donut-list"><?php foreach($trendPositions as $periodNo):$periodLabel=$trendIsMonthly?strtoupper(substr(acm_month_name($periodNo),0,3)):('Q'.$periodNo);$periodTotal=(float)$trendData[$periodNo]['total'];$periodShare=$trendSelectedTotal>0?($periodTotal/$trendSelectedTotal)*100:0;?><div class="mini-row"><div class="trend-period-summary"><span class="trend-period-label"><?php echo acm_h($periodLabel); ?>:</span><span class="trend-period-records"><?php echo ad_int($trendData[$periodNo]['records']); ?> records</span></div><div class="trend-period-value" data-total="<?php echo $periodTotal; ?>" data-percent="<?php echo $periodShare; ?>"><?php if($donutValueDisplay==='amount'||$donutValueDisplay==='both'): ?><span><?php echo ad_money($periodTotal); ?></span><?php endif; ?><?php if($donutValueDisplay==='percentage'||$donutValueDisplay==='both'): ?><span class="trend-period-pct"><?php echo $donutValueDisplay==='both'?'• ':''; ?><?php echo number_format($periodShare,2); ?>%</span><?php endif; ?></div></div><?php endforeach;?></div></div>
-                <?php elseif($chartType==='table'): ?>
-                    <div class="branch-kpis trend-table-cards"><?php foreach($trendPositions as $periodNo):$periodLabel=$trendIsMonthly?acm_month_name($periodNo):('Q'.$periodNo);?><div class="summary-box"><span><?php echo acm_h($periodLabel); ?></span><b><?php echo ad_money($trendData[$periodNo]['total']); ?></b><small><?php echo ad_int($trendData[$periodNo]['records']); ?> records</small></div><?php endforeach;?></div>
-                <?php else: ?>
-                    <div class="bars approved-bars"><?php foreach($trendPositions as $periodNo):$periodLabel=$trendIsMonthly?substr(acm_month_name($periodNo),0,3):('Q'.$periodNo);$height=max(7,(int)round(($trendData[$periodNo]['total']/$trendMax)*175));?><div class="bar-col" data-report-value="<?php echo (float)$trendData[$periodNo]['total']; ?>" data-report-records="<?php echo (int)$trendData[$periodNo]['records']; ?>"><span class="bar-value"><?php echo $trendData[$periodNo]['total']>0?ad_money($trendData[$periodNo]['total']):'₱0.00'; ?></span><div class="bar-stick" style="height:<?php echo $height; ?>px" title="<?php echo acm_h($periodLabel.' • '.ad_money($trendData[$periodNo]['total']).' • '.ad_int($trendData[$periodNo]['records']).' records'); ?>"></div><span class="bar-label"><?php echo acm_h($periodLabel); ?><small><?php echo ad_int($trendData[$periodNo]['records']); ?> records</small></span></div><?php endforeach;?></div>
-                <?php endif; ?>
+                <div class="charges-trend-toolbar">
+                    <div class="charges-link-control">
+                        <span>Trend Data</span>
+                        <div class="charges-link-switch">
+                            <a class="<?php echo $trendDataMode === 'total' ? 'active' : ''; ?>" href="<?php echo acm_h($trendTotalUrl); ?>">Total Charges</a>
+                            <a class="<?php echo $trendDataMode === 'employee' ? 'active' : ''; ?>" href="<?php echo acm_h($trendEmployeeUrl); ?>">Employee Charges</a>
+                        </div>
+                    </div>
+                    <div class="charges-link-control" data-charges-period-control>
+                        <span>Trend Period</span>
+                        <div class="charges-link-switch">
+                            <a class="<?php echo $trendPeriod === 'monthly' ? 'active' : ''; ?>" href="<?php echo acm_h($monthlyTrendUrl); ?>">Monthly</a>
+                            <a class="<?php echo $trendPeriod === 'quarterly' ? 'active' : ''; ?>" href="<?php echo acm_h($quarterlyTrendUrl); ?>">Quarterly</a>
+                        </div>
+                    </div>
+                    <?php cdv_controls(); ?>
+                </div>
+                <div class="trend-note"><?php echo $trendDataMode === 'total'
+                    ? 'Total Charges excludes Employee Charges.'
+                    : 'Employee Charges retains the Audit rounding rule for variances below ₱0.05; source amounts remain unchanged.'; ?></div>
+                <?php
+                $chargesTrendModel = [];
+                foreach ($trendPositions as $periodNo) {
+                    $chargesTrendModel[] = [
+                        'label' => $trendIsMonthly ? strtoupper(substr(acm_month_name($periodNo), 0, 3)) : 'Q' . $periodNo,
+                        'amount' => (float)$trendData[$periodNo]['total'],
+                        'records' => (int)$trendData[$periodNo]['records'],
+                    ];
+                }
+                $chargesInitialDisplay = $chartType === 'donut'
+                    ? (['amount' => 'total', 'percentage' => 'percent', 'both' => 'both'][$donutValueDisplay] ?? 'total')
+                    : 'total';
+                cdv_trend($chargesTrendModel, $chartType, $chargesInitialDisplay);
+                ?>
             </section>
             <?php endif; ?>
 
@@ -1226,10 +1261,10 @@ $filterParams = [
             <?php if($workspace==='branch_company'): ?>
                 <div class="workspace-two-column">
                     <?php if(ad_widget($preferences,'branches')): ?>
-                    <section class="panel chart-panel branches-panel full-breakdown-panel"><div class="panel-head"><div><h2>All Branch / Section Performance</h2><div class="sub"><?php echo $employeeMonitoringView ? 'All branches / sections for the current Employee Charges filters, including zero activity.' : 'All branches / sections for the current filters, including zero activity.'; ?></div></div><span class="full-list-count"><?php echo ad_int(count($branchTotals)); ?> branches / sections</span></div><div class="chart-legend full-breakdown-list"><?php foreach($branchTotals as $row):$pct=(float)$row['total']>0?max(2,($row['total']/$branchMax)*100):0;?><div class="hbar-row<?php echo (float)$row['total']<=0?' zero-activity':''; ?>"><span class="hbar-name" title="<?php echo acm_h($row['branch_section']); ?>"><?php echo acm_h($row['branch_section']); ?><small><?php echo ad_int($row['records']); ?> records</small></span><div class="hbar-track"><div class="hbar-fill" style="width:<?php echo $pct; ?>%"></div></div><span class="hbar-value"><?php echo ad_money($row['total']); ?></span></div><?php endforeach;if(!$branchTotals):?><div class="empty">No branches / sections are available for the current filter.</div><?php endif;?></div></section>
+                    <?php cdv_performance($branchTotals, 'branch_section', 'All Branch / Section Performance', 'branches', 'branches / sections'); ?>
                     <?php endif; ?>
                     <?php if(ad_widget($preferences,'companies')): ?>
-                    <section class="panel chart-panel companies-panel full-breakdown-panel"><div class="panel-head"><div><h2>All Company Breakdown</h2><div class="sub"><?php echo $employeeMonitoringView ? 'All companies for the current Employee Charges filters, including zero activity.' : 'All companies for the current filters, including zero activity.'; ?></div></div><span class="full-list-count"><?php echo ad_int(count($companyTotals)); ?> companies</span></div><div class="chart-legend full-breakdown-list"><?php foreach($companyTotals as $row):$pct=(float)$row['total']>0?max(2,($row['total']/$companyMax)*100):0;?><div class="hbar-row<?php echo (float)$row['total']<=0?' zero-activity':''; ?>"><span class="hbar-name" title="<?php echo acm_h($row['company']); ?>"><?php echo acm_h($row['company']); ?><small><?php echo ad_int($row['records']); ?> records</small></span><div class="hbar-track"><div class="hbar-fill" style="width:<?php echo $pct; ?>%"></div></div><span class="hbar-value"><?php echo ad_money($row['total']); ?></span></div><?php endforeach;if(!$companyTotals):?><div class="empty">No companies are available for the current filter.</div><?php endif;?></div></section>
+                    <?php cdv_performance($companyTotals, 'company', 'All Company Breakdown', 'companies', 'companies'); ?>
                     <?php endif; ?>
                 </div>
                 <?php if(ad_widget($preferences,'branch_dashboard')): ?>
@@ -1431,6 +1466,8 @@ $filterParams = [
     var kpiFitFrame = 0;
     function fitAuditKpiValues(){
         document.querySelectorAll('.approved-kpi-grid .kpi strong').forEach(function(value){
+            // Shared compact KPI typography already fits the supported money range.
+            if (value.closest('.ordesk-kpi-card')) return;
             value.style.removeProperty('font-size');
             value.style.removeProperty('letter-spacing');
             var available = value.clientWidth;
