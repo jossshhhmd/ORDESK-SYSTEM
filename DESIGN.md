@@ -523,3 +523,13 @@ When the Charges Trend chart type is Donut, provide a compact `Display` segmente
 - Trend Period supports **Monthly** and **Quarterly** presentation without changing the underlying Adjustment Report calculations or filters.
 - Existing Year, Quarter, Month, Company, Location, Warehouse, Reason, Adjustment Type, Source, Search, export, and Month↔Quarter behavior remain authoritative.
 - Other Adjustment Report screens (Monitoring, Records, New Entry, Bulk Entry, Import Excel, Detail) retain their existing workflows and business logic.
+
+## V2.516 — Adjustment Download Report UX
+
+Replace the dashboard's Export Current View action with one upper-right Download Report control. Its anchored, keyboard-accessible dropdown offers PNG Image, PDF Report and Excel Data, identifies the active tab and remains responsive. Only this trigger is disabled during generation; progress and friendly error/success feedback use a live status region. Reports have white/blue ORDESK headers, full group/company names, filter provenance, readable row values and independent series scales. Dedicated report tables use horizontal movement bars and complete values, retaining graph metric/display/color selections without copying application chrome. PDF uses landscape pages, repeated table headers and Page X of Y; PNG uses matching readable pages, zipped for long reports. XLSX keeps underlying totals and numeric percentages in separate columns regardless of display mode. Never include the customizer, navigation, color picker or admin banner in official output.
+
+## V2.517 — Selected visual dashboard exports (supersedes V2.516 rendering)
+
+PNG/PDF preserve selected live dashboard components: KPI cards, vertical charts, ranking bars, complete labels and Qty/SKU summary rows. Export-safe DOM clones remove interactive controls and application chrome; report metadata records current selections. Excel remains structured numeric data and uses the same section selection. One contextual Download Report dropdown offers Select all/Clear and per-section checkboxes. No selection produces a useful validation message.
+
+The header uses two aligned columns; export status stays within the actions column and does not displace the title/buttons. Local html2canvas 1.4.1 is loaded only for visual downloads. PDF uses PNG images with aspect-ratio-preserving placement and intact chart cards; long ranking lists paginate by complete rows. No analytical recalculation, database query, schema migration, permission change or deployment. All export files use existing authorized dashboard state. V2.516 prerequisites remain installed.

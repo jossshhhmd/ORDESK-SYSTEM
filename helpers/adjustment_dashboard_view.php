@@ -64,7 +64,10 @@ $recordDisplayControl=function($controlLabel="Display"){
     echo '</div></div>';
 };
 ?>
-<div class="adjustment-dashboard" id="adjustmentDashboardContent" data-palette-owner="<?php echo intval($userId??0); ?>" data-workspace="<?php echo arm_h($workspace); ?>">
+<div class="adjustment-dashboard" id="adjustmentDashboardContent" data-report-context="<?php echo arm_h(json_encode(
+    arm_download_report_context($dashboardQueryBase, $workspace, $_SESSION, (float) ($kpis['sku_total'] ?? 0)),
+    JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR
+)); ?>" data-palette-owner="<?php echo intval($userId??0); ?>" data-workspace="<?php echo arm_h($workspace); ?>">
 <?php if($workspace!=='location_company'): ?>
 <div class="adjustment-view-tools">
 <details class="adjustment-percentage-help"><summary>About percentages</summary><p>Each chart has its own Graph Data and Display controls. List Display applies to the lists below. Qty percentages keep the positive or negative sign; the calculation basis is shown below each chart. SKU percentages use filtered total SKUs. Percentages are rounded to 2 decimals.</p></details>

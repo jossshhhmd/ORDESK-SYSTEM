@@ -625,3 +625,13 @@ Adjustment Report Dashboard shall follow the established Charges Monitoring dash
 The dashboard provides five workspaces: **Overview**, **Trends**, **Location & Company**, **Analysis**, and **Management**. Overview shows Records, Net Amount, Positive, Negative, Total SKUs, and Item Qty; Trends supports Monthly/Quarterly views and calculation transparency; Location & Company shows filtered transacting-location and company summaries; Analysis shows Reason and Adjustment Type breakdowns; Management shows operational indicators plus Warehouse and Source summaries.
 
 All workspaces must preserve the current Year/Quarter/Month synchronization, multi-select filters, search, export scope, posted-record computation, and responsive behavior. No adjustment record, import, posting, correction, permission, or database semantics are changed by this dashboard alignment.
+
+## V2.516 — Workspace report downloads
+
+Adjustment dashboards offer contextual PNG Image, PDF Report and Excel Data from one header control. All five workspaces use their active filtered, visible summaries and independent graph settings. PDF is paginated; long PNG reports download as a ZIP of readable image pages; XLSX contains Summary plus relevant workspace sheets, numeric values, percentage columns, formatting and frozen headers. Report headers show workspace, applied filters, generated-by and Asia/Manila time. No separate Report Center or raw-record replication is added.
+
+## V2.517 — Selected visual dashboard exports (supersedes V2.516 rendering)
+
+PNG/PDF preserve selected live dashboard components: KPI cards, vertical charts, ranking bars, complete labels and Qty/SKU summary rows. Export-safe DOM clones remove interactive controls and application chrome; report metadata records current selections. Excel remains structured numeric data and uses the same section selection. One contextual Download Report dropdown offers Select all/Clear and per-section checkboxes. No selection produces a useful validation message.
+
+The header uses two aligned columns; export status stays within the actions column and does not displace the title/buttons. Local html2canvas 1.4.1 is loaded only for visual downloads. PDF uses PNG images with aspect-ratio-preserving placement and intact chart cards; long ranking lists paginate by complete rows. No analytical recalculation, database query, schema migration, permission change or deployment. All export files use existing authorized dashboard state. V2.516 prerequisites remain installed.

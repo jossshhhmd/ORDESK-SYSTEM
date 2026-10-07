@@ -552,3 +552,12 @@ The dedicated Audit `All Company Breakdown` panel uses the latest successfully c
 ## Audit donut display preference (V2 431)
 Audit Charges Trend donut values are presentation-configurable per user. The saved preference controls only the right-side period values (`Total`, `%`, or `Total + %`) and never changes charge calculations, filters, reconciliation, or source data. The preference is stored in `audit_dashboard_preferences.donut_value_display` and defaults to `both`.
 
+## V2.516 — Client-side summary report rendering
+
+`helpers/adjustment_download_report.php` produces report context from normalized dashboard filter state after existing controller authorization. The shared view exposes it as HTML-escaped JSON attributes, including authenticated display identity. `assets/adjustment_download_report.js` snapshots authorized rendered summaries, current graph data/display/color choices and local Company period totals. It draws a dedicated paginated report on Canvas, independent of application chrome. Local, lazily loaded PDF-lib 1.17.1 creates PDF; JSZip 3.10.1 creates genuine multi-sheet OOXML workbooks and long-report PNG ZIPs. No CDN, report query, server-side job, session payload cache, background polling or report POST is added. Large summary generation is bounded at 20,000 rows and yields between sections/pages. The normal dashboard tab asset URL matches the asset path in the uploaded source (`assets/adjustment_tabs.js`).
+
+## V2.517 — Selected visual dashboard exports (supersedes V2.516 rendering)
+
+PNG/PDF preserve selected live dashboard components: KPI cards, vertical charts, ranking bars, complete labels and Qty/SKU summary rows. Export-safe DOM clones remove interactive controls and application chrome; report metadata records current selections. Excel remains structured numeric data and uses the same section selection. One contextual Download Report dropdown offers Select all/Clear and per-section checkboxes. No selection produces a useful validation message.
+
+The header uses two aligned columns; export status stays within the actions column and does not displace the title/buttons. Local html2canvas 1.4.1 is loaded only for visual downloads. PDF uses PNG images with aspect-ratio-preserving placement and intact chart cards; long ranking lists paginate by complete rows. No analytical recalculation, database query, schema migration, permission change or deployment. All export files use existing authorized dashboard state. V2.516 prerequisites remain installed.

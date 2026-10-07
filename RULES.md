@@ -562,3 +562,16 @@ Never hardcode the Charges Trend year or category label. Build the title from th
 - `Total + %` shows both and is the default.
 - The setting is per user and must not alter dataset selection, accounting totals, rounding reconciliation, records, exports, or chart source data.
 
+## V2.516 — Contextual Adjustment dashboard downloads
+
+- One Download Report control exports the authorized active workspace only, with server-normalized applied filters and current graph/display/company-period choices.
+- Export visible widgets, not sidebar, navigation, administrative controls or raw unfiltered records.
+- Summary downloads reuse the loaded canonical dashboard data. No export-only SQL or second aggregation is introduced.
+- Existing Records raw Excel export and all record-management permissions remain unchanged.
+- Client-only file generation makes no mutating request; no new export endpoint or CSRF exception is introduced.
+
+## V2.517 — Selected visual dashboard exports (supersedes V2.516 rendering)
+
+PNG/PDF preserve selected live dashboard components: KPI cards, vertical charts, ranking bars, complete labels and Qty/SKU summary rows. Export-safe DOM clones remove interactive controls and application chrome; report metadata records current selections. Excel remains structured numeric data and uses the same section selection. One contextual Download Report dropdown offers Select all/Clear and per-section checkboxes. No selection produces a useful validation message.
+
+The header uses two aligned columns; export status stays within the actions column and does not displace the title/buttons. Local html2canvas 1.4.1 is loaded only for visual downloads. PDF uses PNG images with aspect-ratio-preserving placement and intact chart cards; long ranking lists paginate by complete rows. No analytical recalculation, database query, schema migration, permission change or deployment. All export files use existing authorized dashboard state. V2.516 prerequisites remain installed.
