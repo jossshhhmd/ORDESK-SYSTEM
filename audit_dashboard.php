@@ -15,6 +15,7 @@ require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/helpers/access.php';
 require_once __DIR__ . '/helpers/security.php';
 require_once __DIR__ . '/helpers/charges_monitoring.php';
+require_once __DIR__ . '/helpers/dashboard_report_export.php';
 require_once __DIR__ . '/helpers/audit_dashboard_dataset.php';
 require_once __DIR__ . '/helpers/audit_branch_catalog.php';
 
@@ -1039,6 +1040,8 @@ $filterParams = [
 @media(max-width:480px){.approved-kpi-grid,.style-executive .approved-kpi-grid,.style-analytics .approved-kpi-grid,.style-visual .approved-kpi-grid,.style-compact .approved-kpi-grid,.style-branch_focus .approved-kpi-grid,.style-audit_matrix .approved-kpi-grid{grid-template-columns:1fr}.workspace-tab{padding:0 13px}.workspace-tab span:last-child{font-size:11px}.approved-kpi-grid .kpi{min-height:84px}.hero-actions{width:100%}.hero-actions .btn{flex:1}.rank-row{grid-template-columns:34px minmax(70px,1fr) 84px}.rank-row>span:nth-child(3){display:none}.category-row{grid-template-columns:minmax(100px,1fr) 92px}.category-row>span:nth-child(2){display:none}.approved-bars{min-width:0}}
 
 </style>
+<link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.518">
+<script src="assets/dashboard_report_export.js?v=2.518" defer></script>
 </head>
 <body>
 <?php include __DIR__ . '/sidebar.php'; ?>
@@ -1060,23 +1063,18 @@ $filterParams = [
     $quarterlyTrendUrl = ad_filter_url(array_merge($filterParams, ['workspace'=>$workspace, 'trend_period'=>'quarterly']));
     ?>
 
-    <header class="hero approved-hero">
-        <div class="hero-copy">
-            <h1>Charges Monitoring Dashboard</h1>
-            <p>Monitor and analyze employee charges, branch performance, and audit indicators.</p>
+    <header class="hero approved-hero report-dashboard-header">
+        <div class="hero-copy"><h1>Charges Monitoring Dashboard</h1><p>Monitor charges, branch performance and audit indicators.</p></div>
+        <?php if ($canManageChargesDashboard): ?>
+        <div class="hero-actions">
+            <a class="btn btn-light" href="charges_monitoring.php?view=records&type=EMPLOYEE">Open Records</a>
+            <button class="btn btn-primary" type="button" data-open-report aria-haspopup="dialog">Download Report</button>
+            <details class="report-dashboard-tools"><summary class="btn btn-light">Dashboard Tools <span aria-hidden="true">▾</span></summary><div>
+                <a href="<?php echo acm_h(ad_filter_url(array_merge($filterParams,['workspace'=>'management']))); ?>#chargesDashboardCustomizer">Customize Dashboard</a>
+                <a href="<?php echo acm_h(ad_filter_url(array_merge($filterParams,['export'=>'xlsx']))); ?>">Export Raw Filtered Excel</a>
+            </div></details>
         </div>
-        <div class="hero-side">
-            <div class="hero-info">
-                <span class="hero-info-icon" aria-hidden="true">i</span>
-                <span>Detailed analytics, branch / section breakdown, audit matrix and management reports are available in dedicated tabs.</span>
-            </div>
-            <?php if ($canManageChargesDashboard): ?>
-            <div class="hero-actions">
-                <a class="btn btn-light" href="charges_monitoring.php?view=records&type=EMPLOYEE">Open Records</a>
-                <a class="btn btn-primary" href="<?php echo acm_h(ad_filter_url(array_merge($filterParams,['export'=>'xlsx']))); ?>">Export Filtered Excel</a>
-            </div>
-            <?php endif; ?>
-        </div>
+        <?php endif; ?>
     </header>
 
     <?php if($success!==''): ?><div class="alert success"><?php echo acm_h($success); ?></div><?php endif; ?>
@@ -1129,7 +1127,8 @@ $filterParams = [
     </details>
 
     <div class="dashboard-layout viewer-only">
-        <div class="dashboard-content">
+        <?php ob_start(); ?>
+        <div class="dashboard-content" data-workspace="<?php echo acm_h($workspace); ?>">
 
             <?php if($workspace==='overview' && ad_widget($preferences,'kpis')): ?>
             <section class="panel kpi-panel approved-kpi-panel">
@@ -1187,11 +1186,11 @@ $filterParams = [
                     </svg>
                     <div class="trend-label-grid" style="grid-template-columns:repeat(<?php echo count($trendPositions); ?>,minmax(0,1fr))"><?php foreach($trendPositions as $periodNo):$periodLabel=$trendIsMonthly?substr(acm_month_name($periodNo),0,3):('Q'.$periodNo);?><div><b><?php echo acm_h($periodLabel); ?></b><span><?php echo ad_money($trendData[$periodNo]['total']); ?></span><small><?php echo ad_int($trendData[$periodNo]['records']); ?> records</small></div><?php endforeach;?></div>
                 <?php elseif($chartType==='donut'): ?>
-                    <div class="donut-wrap"><div class="donut" style="background:conic-gradient(<?php echo acm_h($trendDonutGradient); ?>)"><div class="donut-center"><b><?php echo ad_money($trendKpi['total_charges']); ?></b><span><?php echo acm_h($trendSeriesLabel); ?></span></div></div><div class="mini-list trend-donut-list"><?php foreach($trendPositions as $periodNo):$periodLabel=$trendIsMonthly?strtoupper(substr(acm_month_name($periodNo),0,3)):('Q'.$periodNo);$periodTotal=(float)$trendData[$periodNo]['total'];$periodShare=$trendSelectedTotal>0?($periodTotal/$trendSelectedTotal)*100:0;?><div class="mini-row"><div class="trend-period-summary"><span class="trend-period-label"><?php echo acm_h($periodLabel); ?>:</span><span class="trend-period-records"><?php echo ad_int($trendData[$periodNo]['records']); ?> records</span></div><div class="trend-period-value"><?php if($donutValueDisplay==='amount'||$donutValueDisplay==='both'): ?><span><?php echo ad_money($periodTotal); ?></span><?php endif; ?><?php if($donutValueDisplay==='percentage'||$donutValueDisplay==='both'): ?><span class="trend-period-pct"><?php echo $donutValueDisplay==='both'?'• ':''; ?><?php echo number_format($periodShare,2); ?>%</span><?php endif; ?></div></div><?php endforeach;?></div></div>
+                    <div class="donut-wrap"><div class="donut" style="background:conic-gradient(<?php echo acm_h($trendDonutGradient); ?>)"><div class="donut-center"><b><?php echo ad_money($trendKpi['total_charges']); ?></b><span><?php echo acm_h($trendSeriesLabel); ?></span></div></div><div class="mini-list trend-donut-list"><?php foreach($trendPositions as $periodNo):$periodLabel=$trendIsMonthly?strtoupper(substr(acm_month_name($periodNo),0,3)):('Q'.$periodNo);$periodTotal=(float)$trendData[$periodNo]['total'];$periodShare=$trendSelectedTotal>0?($periodTotal/$trendSelectedTotal)*100:0;?><div class="mini-row"><div class="trend-period-summary"><span class="trend-period-label"><?php echo acm_h($periodLabel); ?>:</span><span class="trend-period-records"><?php echo ad_int($trendData[$periodNo]['records']); ?> records</span></div><div class="trend-period-value" data-total="<?php echo $periodTotal; ?>" data-percent="<?php echo $periodShare; ?>"><?php if($donutValueDisplay==='amount'||$donutValueDisplay==='both'): ?><span><?php echo ad_money($periodTotal); ?></span><?php endif; ?><?php if($donutValueDisplay==='percentage'||$donutValueDisplay==='both'): ?><span class="trend-period-pct"><?php echo $donutValueDisplay==='both'?'• ':''; ?><?php echo number_format($periodShare,2); ?>%</span><?php endif; ?></div></div><?php endforeach;?></div></div>
                 <?php elseif($chartType==='table'): ?>
                     <div class="branch-kpis trend-table-cards"><?php foreach($trendPositions as $periodNo):$periodLabel=$trendIsMonthly?acm_month_name($periodNo):('Q'.$periodNo);?><div class="summary-box"><span><?php echo acm_h($periodLabel); ?></span><b><?php echo ad_money($trendData[$periodNo]['total']); ?></b><small><?php echo ad_int($trendData[$periodNo]['records']); ?> records</small></div><?php endforeach;?></div>
                 <?php else: ?>
-                    <div class="bars approved-bars"><?php foreach($trendPositions as $periodNo):$periodLabel=$trendIsMonthly?substr(acm_month_name($periodNo),0,3):('Q'.$periodNo);$height=max(7,(int)round(($trendData[$periodNo]['total']/$trendMax)*175));?><div class="bar-col"><span class="bar-value"><?php echo $trendData[$periodNo]['total']>0?ad_money($trendData[$periodNo]['total']):'₱0.00'; ?></span><div class="bar-stick" style="height:<?php echo $height; ?>px" title="<?php echo acm_h($periodLabel.' • '.ad_money($trendData[$periodNo]['total']).' • '.ad_int($trendData[$periodNo]['records']).' records'); ?>"></div><span class="bar-label"><?php echo acm_h($periodLabel); ?><small><?php echo ad_int($trendData[$periodNo]['records']); ?> records</small></span></div><?php endforeach;?></div>
+                    <div class="bars approved-bars"><?php foreach($trendPositions as $periodNo):$periodLabel=$trendIsMonthly?substr(acm_month_name($periodNo),0,3):('Q'.$periodNo);$height=max(7,(int)round(($trendData[$periodNo]['total']/$trendMax)*175));?><div class="bar-col" data-report-value="<?php echo (float)$trendData[$periodNo]['total']; ?>" data-report-records="<?php echo (int)$trendData[$periodNo]['records']; ?>"><span class="bar-value"><?php echo $trendData[$periodNo]['total']>0?ad_money($trendData[$periodNo]['total']):'₱0.00'; ?></span><div class="bar-stick" style="height:<?php echo $height; ?>px" title="<?php echo acm_h($periodLabel.' • '.ad_money($trendData[$periodNo]['total']).' • '.ad_int($trendData[$periodNo]['records']).' records'); ?>"></div><span class="bar-label"><?php echo acm_h($periodLabel); ?><small><?php echo ad_int($trendData[$periodNo]['records']); ?> records</small></span></div><?php endforeach;?></div>
                 <?php endif; ?>
             </section>
             <?php endif; ?>
@@ -1237,7 +1236,7 @@ $filterParams = [
                 <section class="panel branch-dashboard-panel"><div class="panel-head"><div><h2>Branch / Section Dashboard</h2><div class="sub">Focused branch / section view within the current multi-filter selection.</div></div><form method="GET" class="branch-head"><input type="hidden" name="filters_submitted" value="1"><?php ad_hidden_values('year',$yearsSelected); ad_hidden_values('months',$months); ad_hidden_values('quarters',$quarters); ad_hidden_values('business_group',$businessGroups); ad_hidden_values('area_ho',$areas); ad_hidden_values('branch',$branches); ad_hidden_values('company',$companies); ad_hidden_values('category',$categoryFilters); ad_hidden_values('detail_category',$detailCategories); ad_hidden_values('employee_status',$employeeStatuses); ?><input type="hidden" name="style" value="<?php echo acm_h($dashboardStyle); ?>"><input type="hidden" name="chart" value="<?php echo acm_h($chartType); ?>"><input type="hidden" name="size" value="<?php echo acm_h($widgetSize); ?>"><input type="hidden" name="trend_period" value="<?php echo acm_h($trendPeriod); ?>"><input type="hidden" name="trend_data" value="<?php echo acm_h($trendDataMode); ?>"><input type="hidden" name="workspace" value="branch_company"><select name="focus_branch" onchange="this.form.submit()"><option value="">Auto-select Branch / Section</option><?php foreach($focusBranchOptions as $v):?><option value="<?php echo acm_h($v); ?>" <?php echo $selectedBranch===$v?'selected':''; ?>><?php echo acm_h($v); ?></option><?php endforeach;?></select></form></div>
                     <?php if($selectedBranch!==''): ?>
                     <div class="branch-kpis"><div class="summary-box"><span>Branch / Section</span><b><?php echo acm_h($selectedBranch); ?></b><small>Selected branch / section</small></div><div class="summary-box"><span>Charges</span><b><?php echo ad_money($branchKpi['total']); ?></b><small>Active charges</small></div><div class="summary-box"><span>Records</span><b><?php echo ad_int($branchKpi['records']); ?></b><small>Matching records</small></div><div class="summary-box"><span>Share of Filtered Total</span><b><?php echo ad_percent($branchKpi['total'],$analyticsKpi['total_charges']); ?></b><small>Current filter scope</small></div></div>
-                    <div class="chart-grid" style="margin-top:14px"><div><div class="sub" style="margin-bottom:8px;font-weight:900;color:#31558d">Monthly Trend</div><div class="month-bars"><?php for($m=1;$m<=12;$m++):$height=max(5,(int)round(($branchMonthData[$m]['total']/$branchMonthMax)*120));?><div class="bar-col"><div class="bar-stick" style="height:<?php echo $height; ?>px"></div><span class="bar-label"><?php echo substr(acm_month_name($m),0,3); ?></span></div><?php endfor;?></div></div><div><div class="sub" style="margin-bottom:8px;font-weight:900;color:#31558d">Category Mix</div><div class="mini-list"><?php foreach($branchCategoryRows as $row):?><div class="mini-row"><div><b><?php echo acm_h(acm_category_label($row['category'])); ?></b><span><?php echo ad_int($row['records']); ?> records</span></div><b><?php echo ad_money($row['total']); ?></b></div><?php endforeach;if(!$branchCategoryRows):?><div class="empty">No branch category data.</div><?php endif;?></div></div></div>
+                    <div class="chart-grid" style="margin-top:14px"><div><div class="sub" style="margin-bottom:8px;font-weight:900;color:#31558d">Monthly Trend</div><div class="month-bars"><?php for($m=1;$m<=12;$m++):$height=max(5,(int)round(($branchMonthData[$m]['total']/$branchMonthMax)*120));?><div class="bar-col" data-report-value="<?php echo (float)$branchMonthData[$m]['total']; ?>" data-report-records="<?php echo (int)$branchMonthData[$m]['records']; ?>"><div class="bar-stick" style="height:<?php echo $height; ?>px"></div><span class="bar-label"><?php echo substr(acm_month_name($m),0,3); ?></span></div><?php endfor;?></div></div><div><div class="sub" style="margin-bottom:8px;font-weight:900;color:#31558d">Category Mix</div><div class="mini-list"><?php foreach($branchCategoryRows as $row):?><div class="mini-row"><div><b><?php echo acm_h(acm_category_label($row['category'])); ?></b><span><?php echo ad_int($row['records']); ?> records</span></div><b><?php echo ad_money($row['total']); ?></b></div><?php endforeach;if(!$branchCategoryRows):?><div class="empty">No branch category data.</div><?php endif;?></div></div></div>
                     <?php else: ?><div class="empty">No branch available for the current filter.</div><?php endif; ?>
                 </section>
                 <?php endif; ?>
@@ -1264,7 +1263,7 @@ $filterParams = [
                 <?php endif; ?>
 
                 <?php if ($canManageChargesDashboard): ?>
-                <section class="panel customizer management-customizer">
+                <section class="panel customizer management-customizer" id="chargesDashboardCustomizer">
                     <div class="panel-head"><div><h2>Customize Dashboard</h2><div class="sub">Visual preferences only. Data permissions and calculations remain unchanged.</div></div></div>
                     <form method="POST">
                         <?php echo csrf_field(); ?><input type="hidden" name="action" value="save_dashboard_preferences"><input type="hidden" name="default_year" value="<?php echo intval($yearsSelected[0] ?? $latestYearOption); ?>"><?php foreach(($quarters ?: [1,2,3,4]) as $q):?><input type="hidden" name="default_quarters[]" value="<?php echo $q; ?>"><?php endforeach;?>
@@ -1280,6 +1279,7 @@ $filterParams = [
             <?php endif; ?>
 
         </div>
+        <?php echo odr_register_html(ob_get_clean(), odr_charges_context($filterParams, $workspace, $_SESSION)); ?>
     </div>
 </div>
 

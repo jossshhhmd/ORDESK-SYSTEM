@@ -1,0 +1,748 @@
+(function () {
+    'use strict';
+
+    const scriptUrl = new URL(document.currentScript.src, window.location.href);
+    const palette = { positive: '#4d82dd', negative: '#c55353', sku: '#8056cd' };
+    const dependencies = new Map();
+
+    function text(element) {
+        return element ? element.textContent.replace(/\s+/g, ' ').trim() : '';
+    }
+
+    function ownText(element) {
+        if (!element) return '';
+        const copy = element.cloneNode(true);
+        copy.querySelectorAll('small, svg, button').forEach(child => child.remove());
+        return text(copy);
+    }
+
+    function numeric(value) {
+        if (value === undefined || value === null || value === '' || value === '—') return null;
+        const cleaned = String(value).replace(/[,₱\s]/g, '').replace(/^\((.*)\)$/, '-$1');
+        return /^-?\d+(?:\.\d+)?$/.test(cleaned) ? Number(cleaned) : null;
+    }
+
+    function sourceValue(element) {
+        const value = element?.matches('[data-total]') ? element : element?.querySelector('[data-total]');
+        return numeric(value ? value.dataset.total : ownText(element));
+    }
+
+    function percentage(element) {
+        const value = element?.matches('[data-percent]') ? element : element?.querySelector('[data-percent]');
+        return value ? numeric(value.dataset.percent.replace('%', '')) : null;
+    }
+
+    function selectedText(panel, attribute) {
+        return text(panel.querySelector('[' + attribute + '][aria-pressed="true"]'));
+    }
+
+    function colors(panel) {
+        const color = (selector, fallback) => {
+            const element = panel.querySelector(selector);
+            return element ? getComputedStyle(element).backgroundColor : fallback;
+        };
+        return {
+            positive: panel.querySelector('[data-chart-color-series="positive"]')?.value || color('.summary-period-plot:not(.negative) .summary-primary-series .summary-period-bar, [data-location-qty]:not([data-location-qty^="-"]) [data-location-bar="qty"], [data-graph-sign="positive"]', palette.positive),
+            negative: panel.querySelector('[data-chart-color-series="negative"]')?.value || color('.summary-period-plot.negative .summary-primary-series .summary-period-bar, [data-location-qty^="-"] [data-location-bar="qty"], [data-graph-sign="negative"]', palette.negative),
+            sku: panel.querySelector('[data-chart-color-series="sku"]')?.value || color('.summary-secondary-series .summary-period-bar, [data-location-bar="sku"], [data-company-summary-bar="sku"]', palette.sku)
+        };
+    }
+
+    function metricColumns(includeRecords) {
+        const columns = [
+            { key: 'label', label: 'Period / Group' },
+            { key: 'qty', label: 'Qty', numeric: true, percentKey: 'qtyPct' },
+            { key: 'sku', label: 'SKU', numeric: true, percentKey: 'skuPct' }
+        ];
+        if (includeRecords) columns.push({ key: 'records', label: 'Records', numeric: true });
+        return columns;
+    }
+
+    function extractPanel(panel, root, context) {
+        const heading = panel.querySelector('h2');
+        const block = {
+            title: text(heading) || 'KPI Summary',
+            subtitle: text(panel.querySelector('.panel-head .sub')),
+            columns: [],
+            rows: [],
+            chart: null,
+            display: panel.dataset.recordDisplay || root.dataset.recordDisplay || 'total'
+        };
+        const choice = {
+            metric: panel.dataset.summaryMetric || 'qty',
+            display: panel.dataset.recordDisplay || root.dataset.recordDisplay || 'total',
+            colors: colors(panel)
+        };
+        const caption = panel.querySelector('[data-company-period-caption]');
+        if (caption) {
+            block.subtitle += ' · ' + text(caption).split(' · ')[0];
+        }
+
+        if (panel.classList.contains('adjustment-kpi-panel')) {
+            block.title = 'KPI Summary';
+            block.columns = [{ key: 'label', label: 'Indicator' }, { key: 'value', label: 'Value', numeric: true, percentKey: 'valuePct' }, { key: 'basis', label: 'Basis' }];
+            panel.querySelectorAll('.adjustment-kpi-grid').forEach((grid, index) => {
+                grid.querySelectorAll('.adjustment-kpi').forEach(card => {
+                    const body = card.querySelector('div');
+                    const label = text(body?.querySelector('span'));
+                    block.rows.push({
+                        label: label === 'Records' ? label : (index === 1 ? 'SKU · ' : 'Quantity · ') + label,
+                        value: sourceValue(body?.querySelector('strong')),
+                        valuePct: percentage(body?.querySelector('strong')),
+                        basis: text(body?.querySelector('small'))
+                    });
+                });
+            });
+        } else if (panel.querySelector('[data-summary-graph-period]')) {
+            block.columns = metricColumns(false);
+            panel.querySelectorAll('[data-summary-graph-period]').forEach(plot => {
+                block.rows.push({
+                    label: plot.dataset.periodTitle || text(plot.nextElementSibling),
+                    qty: plot.dataset.qtyAvailable === '0' ? null : numeric(plot.dataset.qty),
+                    sku: plot.dataset.skuAvailable === '0' ? null : numeric(plot.dataset.sku),
+                    qtyPct: numeric((plot.dataset.qtyPercent || '').replace('%', '')),
+                    skuPct: numeric((plot.dataset.skuPercent || '').replace('%', ''))
+                });
+            });
+            block.chart = choice;
+        } else if (panel.querySelector('[data-location-row]')) {
+            block.columns = metricColumns(true);
+            const elements = [...panel.querySelectorAll('[data-location-row]')];
+            const qtyBase = elements.reduce((sum, row) => sum + (row.dataset.locationQtyAvailable === '0' ? 0 : Math.abs(numeric(row.dataset.locationQty) || 0)), 0);
+            const skuBase = elements.reduce((sum, row) => sum + (row.dataset.locationSkuAvailable === '0' ? 0 : numeric(row.dataset.locationSku) || 0), 0);
+            elements.forEach(row => {
+                const qty = row.dataset.locationQtyAvailable === '0' ? null : numeric(row.dataset.locationQty);
+                const sku = row.dataset.locationSkuAvailable === '0' ? null : numeric(row.dataset.locationSku);
+                block.rows.push({
+                    label: ownText(row.querySelector('.hbar-name')),
+                    qty, sku,
+                    qtyPct: qty === null ? null : qtyBase ? 100 * qty / qtyBase : 0,
+                    skuPct: sku === null ? null : skuBase ? 100 * sku / skuBase : 0,
+                    records: sourceValue(row.querySelector('.location-records'))
+                });
+            });
+            block.chart = choice;
+        } else if (panel.querySelector('[data-company-summary-name]')) {
+            block.columns = metricColumns(true);
+            const company = root.querySelector('[data-summary-domain="company"]');
+            const plots = new Map([...company?.querySelectorAll('[data-summary-graph-period]') || []].map(plot => [plot.dataset.periodTitle, plot]));
+            panel.querySelectorAll('[data-company-summary-name]').forEach(row => {
+                const plot = plots.get(row.dataset.companySummaryName);
+                block.rows.push({
+                    label: row.dataset.companySummaryName,
+                    qty: plot?.dataset.qtyAvailable === '0' ? null : numeric(plot?.dataset.qty),
+                    sku: plot?.dataset.skuAvailable === '0' ? null : numeric(plot?.dataset.sku),
+                    qtyPct: numeric((plot?.dataset.qtyPercent || '').replace('%', '')),
+                    skuPct: numeric((plot?.dataset.skuPercent || '').replace('%', '')),
+                    records: sourceValue(row.querySelector('[data-company-summary-records]'))
+                });
+            });
+            block.chart = { metric: company?.dataset.summaryMetric || 'qty', display: company?.dataset.recordDisplay || 'total', colors: colors(panel) };
+        } else if (panel.querySelector('table')) {
+            const table = panel.querySelector('table');
+            block.columns = [...table.querySelectorAll('thead th')].map((cell, index) => ({ key: 'c' + index, label: text(cell) }));
+            table.querySelectorAll('tbody tr').forEach(row => {
+                const cells = [...row.querySelectorAll('td')];
+                if (cells.length !== block.columns.length) return;
+                const result = {};
+                cells.forEach((cell, index) => {
+                    const value = sourceValue(cell);
+                    result['c' + index] = index > 0 && value !== null ? value : text(cell);
+                    if (index > 0 && value !== null) block.columns[index].numeric = true;
+                    const share = percentage(cell);
+                    if (share !== null) {
+                        block.columns[index].percentKey = 'p' + index;
+                        result['p' + index] = share;
+                    }
+                });
+                block.rows.push(result);
+            });
+        } else if (panel.querySelector('.summary-box')) {
+            block.columns = [{ key: 'label', label: 'Indicator' }, { key: 'value', label: 'Value', numeric: true }, { key: 'basis', label: 'Context' }];
+            panel.querySelectorAll('.summary-box').forEach(box => {
+                block.rows.push({ label: text(box.querySelector('span')), value: sourceValue(box.querySelector('b')), basis: text(box.querySelector('small')) });
+            });
+        } else {
+            block.columns = metricColumns(true);
+            panel.querySelectorAll('.hbar-row, .rank-row:not(.rank-head), .breakdown-row:not(.breakdown-head)').forEach(row => {
+                const name = row.querySelector('.hbar-name, .breakdown-name') || row.querySelector('b');
+                const value = row.querySelector('.hbar-value, strong');
+                const skuText = text(row.querySelector('.hbar-name small')).match(/SKU:\s*([\d,.-]+)/i);
+                const cells = [...row.children];
+                const sku = skuText ? numeric(skuText[1]) : row.matches('.rank-row, .breakdown-row') ? sourceValue(cells[row.matches('.rank-row') ? 2 : 1]) : null;
+                block.rows.push({
+                    label: ownText(name),
+                    qty: sourceValue(value),
+                    qtyPct: percentage(value),
+                    sku,
+                    skuPct: sku === null ? null : context.skuTotal ? 100 * sku / context.skuTotal : 0,
+                    records: numeric((text(name?.querySelector('small')).match(/([\d,]+) records/) || [])[1])
+                });
+            });
+            if (block.rows.length) block.chart = choice;
+        }
+        if (block.chart) {
+            block.subtitle += ' · Graph Data: ' + (selectedText(panel, 'data-adjustment-graph-metric') || block.chart.metric.toUpperCase());
+            block.subtitle += ' · Display: ' + ({ total: 'Total', percent: '%', both: 'Total + %' }[block.chart.display] || 'Total');
+        }
+        if (!block.rows.length) block.empty = text(panel.querySelector('.empty')) || 'No data match the current filters.';
+        return block;
+    }
+
+    function collectSnapshot(root) {
+        if (!root || root.getAttribute('aria-busy') === 'true') throw new Error('Wait for the dashboard to finish loading.');
+        const context = JSON.parse(root.dataset.reportContext || '{}');
+        if (context.version !== 1 || !context.sections || !['adjustment','charges'].includes(context.module) || context.workspace !== root.dataset.workspace) {
+            throw new Error('Reload the dashboard before downloading this report.');
+        }
+        const generated = new Date();
+        context.generated = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Manila', dateStyle: 'long', timeStyle: 'short' }).format(generated);
+        context.filenameStamp = generated.toISOString().replace(/[:.]/g, '-');
+        context.chartView = context.module === 'charges' ? context.chartView : root.dataset.dashChart === 'table' ? 'Table' : 'Bar';
+        context.rootData = Object.fromEntries(Object.entries(root.dataset).filter(([key]) => key.startsWith('dash') || key === 'recordDisplay'));
+        const panels = selectedPanels(root);
+        if (!panels.length) throw new Error('Select at least one report section.');
+        const blocks = panels.map(panel => context.module === 'charges' ? extractCharges(panel, root, context) : extractPanel(panel, root, context));
+        if (!blocks.length) blocks.push({ title: 'No visible widgets', columns: [], rows: [], empty: 'All widgets are hidden. Enable widgets in Management to include them in this report.' });
+        const rowCount = blocks.reduce((sum, block) => sum + block.rows.length, 0);
+        if (rowCount > 20000) throw new Error('Narrow the report filters before downloading this summary.');
+        return { context, blocks, visualCards: visualCards(panels, blocks, context) };
+    }
+
+    function loadDependency(name) {
+        if (name === 'zip' && window.JSZip) return Promise.resolve();
+        if (name === 'canvas' && window.html2canvas) return Promise.resolve();
+        if (name === 'pdf' && window.PDFLib) return Promise.resolve();
+        if (!dependencies.has(name)) {
+            const files = { canvas: 'vendor/report/html2canvas-1.4.1.min.js', zip: 'vendor/report/jszip-3.10.1.min.js', pdf: 'vendor/report/pdf-lib-1.17.1.min.js' };
+            dependencies.set(name, new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                script.src = new URL(files[name], scriptUrl).href;
+                const failure = () => {
+                    clearTimeout(timeout);
+                    dependencies.delete(name);
+                    script.remove();
+                    reject(new Error('Report assets could not load. Please reload and retry.'));
+                };
+                const timeout = setTimeout(failure, 20000);
+                script.onload = () => { clearTimeout(timeout); resolve(); };
+                script.onerror = failure;
+                document.head.append(script);
+            }));
+        }
+        return dependencies.get(name);
+    }
+
+    function xml(value) {
+        return String(value ?? '').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]/g, '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[character]));
+    }
+
+    function columnName(index) {
+        let result = '';
+        for (index += 1; index > 0; index = Math.floor((index - 1) / 26)) result = String.fromCharCode(65 + (index - 1) % 26) + result;
+        return result;
+    }
+
+    function excelStyle(column, value, module) {
+        if (column?.percentage) return 3;
+        if (typeof value !== 'number') return 0;
+        if (/records|sku|count|blank quantity/i.test(column?.label || '')) return 4;
+        if (module === 'charges' && /amount|charges|outstanding|settled|^Q[1-4]$|^Total$/i.test(column?.label || '')) return 5;
+        return 2;
+    }
+
+    function cell(value, reference, style) {
+        if (value === null || value === undefined || value === '') return '<c r="' + reference + '" s="' + style + '"/>';
+        if (typeof value === 'number' && Number.isFinite(value)) return '<c r="' + reference + '" s="' + style + '"><v>' + value + '</v></c>';
+        return '<c r="' + reference + '" s="' + style + '" t="inlineStr"><is><t xml:space="preserve">' + xml(value) + '</t></is></c>';
+    }
+
+    function workbookSheets(snapshot) {
+        const metadataRows = [
+            ['Report', 'ORDESK ' + snapshot.context.reportTitle],
+            ['Workspace', snapshot.context.workspaceName],
+            ['Generated (Asia/Manila)', snapshot.context.generated],
+            ['Generated By', snapshot.context.generatedBy],
+            ['Scope', snapshot.context.dataScope],
+            ['Chart View', snapshot.context.chartView],
+            ...snapshot.context.filters.map(filter => [filter.label, filter.value]),
+            ...snapshot.blocks.map(block => [block.title + ' settings', block.subtitle + ' · Display: ' + (block.chart?.display || block.display)])
+        ];
+        const sheets = [{ name: 'Summary', columns: [{ label: 'Field' }, { label: 'Value' }], rows: metadataRows }];
+        const usedNames = new Set(['Summary']);
+        snapshot.blocks.forEach(block => {
+            const columns = [];
+            block.columns.forEach(column => {
+                columns.push(column);
+                if (column.percentKey) columns.push({ key: column.percentKey, label: column.label + ' %', percentage: true });
+            });
+            let name = block.title.replace(/[\\/*?:[\]]/g, ' ').slice(0, 31) || 'Data';
+            const original = name;
+            let suffix = 2;
+            while (usedNames.has(name)) name = original.slice(0, 27) + ' ' + suffix++;
+            usedNames.add(name);
+            sheets.push({
+                name,
+                columns: columns.length ? columns : [{ key: 'message', label: 'Message' }],
+                rows: block.rows.length ? block.rows.map(row => columns.map(column => column.percentage && row[column.key] !== null && row[column.key] !== undefined ? row[column.key] / 100 : row[column.key])) : [[block.empty]]
+            });
+        });
+        return sheets;
+    }
+
+    async function createExcel(snapshot) {
+        await loadDependency('zip');
+        const zip = new window.JSZip();
+        const sheets = workbookSheets(snapshot);
+        let types = '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>';
+        let workbook = '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>';
+        let relationships = '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">';
+        sheets.forEach((sheet, index) => {
+            const id = index + 1;
+            types += '<Override PartName="/xl/worksheets/sheet' + id + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
+            workbook += '<sheet name="' + xml(sheet.name) + '" sheetId="' + id + '" r:id="rId' + id + '"/>';
+            relationships += '<Relationship Id="rId' + id + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + id + '.xml"/>';
+            let content = '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>';
+            sheet.columns.forEach((column, columnIndex) => {
+                const width = index === 0 ? columnIndex === 0 ? 30 : 100 : column.numeric || column.percentage ? 20 : columnIndex === 0 ? 46 : 65;
+                content += '<col min="' + (columnIndex + 1) + '" max="' + (columnIndex + 1) + '" width="' + width + '" customWidth="1"/>';
+            });
+            content += '</cols><sheetData><row r="1" ht="28" customHeight="1">' + sheet.columns.map((column, i) => cell(column.label, columnName(i) + '1', 1)).join('') + '</row>';
+            sheet.rows.forEach((row, rowIndex) => {
+                const number = rowIndex + 2;
+                content += '<row r="' + number + '">' + row.map((value, i) => cell(value, columnName(i) + number, excelStyle(sheet.columns[i], value, snapshot.context.module))).join('') + '</row>';
+            });
+            content += '</sheetData><autoFilter ref="A1:' + columnName(sheet.columns.length - 1) + Math.max(1, sheet.rows.length + 1) + '"/></worksheet>';
+            zip.file('xl/worksheets/sheet' + id + '.xml', content);
+        });
+        relationships += '<Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>';
+        zip.file('[Content_Types].xml', types + '</Types>');
+        zip.file('xl/workbook.xml', workbook + '</sheets></workbook>');
+        zip.file('xl/_rels/workbook.xml.rels', relationships);
+        zip.file('_rels/.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
+        zip.file('xl/styles.xml', '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="₱#,##0.00;[Red]-₱#,##0.00"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF244A95"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="6"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="10" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>');
+        return zip.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    }
+
+    function wrappedLines(ctx, value, width) {
+        const lines = [];
+        let current = '';
+        for (const word of String(value ?? '—').split(/\s+/)) {
+            if (ctx.measureText(word).width > width) {
+                if (current) lines.push(current);
+                current = '';
+                for (const character of word) {
+                    if (ctx.measureText(current + character).width > width && current) { lines.push(current); current = ''; }
+                    current += character;
+                }
+            } else if (ctx.measureText(current ? current + ' ' + word : word).width > width && current) {
+                lines.push(current);
+                current = word;
+            } else current = current ? current + ' ' + word : word;
+        }
+        if (current) lines.push(current);
+        return lines.length ? lines : [''];
+    }
+
+    const selections = new Map();
+    function reportRoot() { return document.querySelector('[data-ordesk-report-root]'); }
+    function selectionKey(root) {
+        const context = JSON.parse(root.dataset.reportContext);
+        return 'ordesk-report-v518:' + context.accountId + ':' + context.module + ':' + context.workspace;
+    }
+    function visiblePanels(root) {
+        return [...root.querySelectorAll('[data-report-section-id]')].filter(panel => !panel.hidden && !panel.classList.contains('dash-widget-hidden') && getComputedStyle(panel).display !== 'none');
+    }
+    function currentSelection(root) {
+        const key = selectionKey(root);
+        if (!selections.has(key)) {
+            let saved;
+            try { saved = JSON.parse(sessionStorage.getItem(key)); } catch (_) { /* private browser storage may be unavailable */ }
+            const available = visiblePanels(root).map(panel => panel.dataset.reportSectionId);
+            selections.set(key, new Set(Array.isArray(saved) ? saved.filter(id => available.includes(id)) : available.slice(0, 3)));
+        }
+        return selections.get(key);
+    }
+    function remember(root) {
+        try { sessionStorage.setItem(selectionKey(root), JSON.stringify([...currentSelection(root)])); } catch (_) { /* selection still works for this page */ }
+    }
+    function selectedPanels(root) { return visiblePanels(root).filter(panel => currentSelection(root).has(panel.dataset.reportSectionId)); }
+
+    function visualCards(panels, blocks, context) {
+        return panels.flatMap((panel, index) => {
+            const clone = panel.cloneNode(true);
+            preserveDrawing(panel, clone);
+            clone.querySelectorAll('.trend-toolbar, .trend-control, .chart-color-menu, .view-all, .btn, button, form, input, select, textarea, .branch-head, .trend-head-actions, .trend-switch, [data-company-period-list], [data-company-period-caption], .company-period-buttons, details').forEach(element => element.remove());
+            const trendNote = clone.querySelector('.trend-note');
+            if (trendNote) trendNote.textContent = text(trendNote).replace('Switch data view to compare separately.', '').trim();
+            clone.querySelectorAll('[id]').forEach(element => element.removeAttribute('id'));
+            clone.removeAttribute('id');
+            const computed = getComputedStyle(panel);
+            for (const property of computed) {
+                if (property.startsWith('--')) clone.style.setProperty(property, computed.getPropertyValue(property));
+            }
+            clone.classList.add('report-visual-card');
+            clone.style.width = '100%';
+            clone.style.maxWidth = 'none';
+            const settings = document.createElement('p');
+            settings.className = 'report-card-settings';
+            const block = blocks[index];
+            const displayName = { total: 'Total', percent: '%', both: 'Total + %' };
+            settings.textContent = block.chart ? 'Graph Data: ' + ({qty:'Qty',sku:'SKU',both:'Both'}[block.chart.metric]) + ' · Display: ' + displayName[block.chart.display] : 'Display: ' + (displayName[block.display] || 'Total');
+            const localPeriod = panel.querySelector('[data-company-period-caption]');
+            if (localPeriod) settings.textContent = 'Period: ' + text(localPeriod).split(' · ')[0] + ' · ' + settings.textContent;
+            const period = context.module === 'charges' ? [...panel.querySelectorAll('.trend-control')].find(control => text(control.querySelector('.trend-control-label')) === 'Trend Period')?.querySelector('.active') : panel.querySelector('.trend-switch .active');
+            if (period) settings.textContent = 'Period: ' + text(period) + ' · ' + settings.textContent;
+            (clone.querySelector('.panel-head') || clone).append(settings);
+            const rows = [...clone.querySelectorAll('.full-breakdown-list .hbar-row, .company-summary-row, [data-location-row], table tbody tr')];
+            // Long rankings keep their original row design and continue on another card.
+            if (rows.length > 12 && !clone.querySelector('[data-summary-graph-period]')) {
+                const cards = [];
+                for (let start = 0; start < rows.length; start += 12) {
+                    const part = clone.cloneNode(true);
+                    const partRows = [...part.querySelectorAll('.full-breakdown-list .hbar-row, .company-summary-row, [data-location-row], table tbody tr')];
+                    partRows.forEach((row, number) => { if (number < start || number >= start + 12) row.remove(); });
+                    const caption = part.querySelector('.report-card-settings');
+                    if (caption) caption.textContent += ' · Rows ' + (start + 1) + '–' + Math.min(start + 12, rows.length) + ' of ' + rows.length;
+                    cards.push(part.outerHTML);
+                }
+                return cards;
+            }
+            return [clone.outerHTML];
+        });
+    }
+
+    function reportHeader(ctx, snapshot) {
+        ctx.fillStyle = '#244a95';
+        ctx.font = '700 30px "Segoe UI", Arial, sans-serif';
+        ctx.fillText('ORDESK', 54, 48);
+        ctx.font = '16px "Segoe UI", Arial, sans-serif';
+        ctx.fillStyle = '#60718b';
+        ctx.fillText('Office Request & Dispatch System', 54, 74);
+        ctx.font = '700 24px "Segoe UI", Arial, sans-serif';
+        ctx.fillStyle = '#183b75';
+        ctx.fillText(snapshot.context.reportTitle.toUpperCase() + ' · ' + snapshot.context.workspaceName, 54, 113);
+        ctx.font = '16px "Segoe UI", Arial, sans-serif';
+        ctx.fillStyle = '#60718b';
+        ctx.fillText('Generated ' + snapshot.context.generated + ' (Asia/Manila)', 54, 140);
+        wrappedLines(ctx, 'Generated By: ' + snapshot.context.generatedBy, 520).forEach((line, index) => ctx.fillText(line, 1000, 47 + 23 * index));
+        const filters = snapshot.context.filters.filter(filter => filter.value !== 'All').map(filter => filter.label + ': ' + filter.value);
+        const lines = wrappedLines(ctx, 'Filters: ' + (filters.join(' · ') || 'All applied filters') + ' · Other filters: All', 1492);
+        let y = 172;
+        for (const line of lines) { ctx.fillText(line, 54, y); y += 23; }
+        return y + 18;
+    }
+
+    async function* renderReportPages(snapshot, maxHeight = 1700) {
+        await loadDependency('canvas');
+        const staging = document.createElement('div');
+        staging.className = 'adjustment-dashboard dashboard-content report-export-mode style-' + (snapshot.context.style || 'executive');
+        Object.assign(staging.dataset, snapshot.context.rootData || {});
+        staging.dataset.reportModule = snapshot.context.module;
+        staging.dataset.dashChart = snapshot.context.chartView.toLowerCase();
+        staging.style.cssText = 'position:absolute;left:-20000px;top:0;width:1280px;padding:0;background:#fff;pointer-events:none;';
+        staging.setAttribute('aria-hidden', 'true');
+        document.body.append(staging);
+        const probe = document.createElement('canvas').getContext('2d');
+        const headerHeight = reportHeader(probe, snapshot);
+        let pieces = [];
+        let used = headerHeight;
+        let number = 0;
+        function completePage() {
+            number += 1;
+            const canvas = document.createElement('canvas');
+            canvas.width = 3200;
+            canvas.height = Math.ceil((used + 60) * 2);
+            const ctx = canvas.getContext('2d');
+            ctx.scale(2, 2);
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(0, 0, 1600, canvas.height / 2);
+            let y = reportHeader(ctx, snapshot);
+            for (const piece of pieces) {
+                ctx.drawImage(piece.canvas, 54, y, 1492, piece.height);
+                y += piece.height + 20;
+                piece.canvas.width = 0;
+                piece.canvas.height = 0;
+            }
+            ctx.font = '14px "Segoe UI", Arial, sans-serif';
+            ctx.fillStyle = '#60718b';
+            ctx.fillText('ORDESK ' + snapshot.context.reportTitle + ' · ' + snapshot.context.workspaceName, 54, used + 34);
+            ctx.textAlign = 'right';
+            ctx.fillText('Page ' + number, 1546, used + 34);
+            pieces = [];
+            used = headerHeight;
+            return canvas;
+        }
+        try {
+            if (document.fonts?.ready) await document.fonts.ready;
+            for (const html of snapshot.visualCards) {
+                staging.innerHTML = html;
+                const card = staging.firstElementChild;
+                card.querySelectorAll('.full-breakdown-list, .location-performance-list, .table-wrap, .responsive-table').forEach(element => {
+                    element.style.maxHeight = 'none';
+                    element.style.height = 'auto';
+                    element.style.overflow = 'visible';
+                });
+                const canvas = await window.html2canvas(card, {
+                    scale: 2,
+                    backgroundColor: '#ffffff',
+                    logging: false,
+                    windowWidth: 1600,
+                    windowHeight: 1000,
+                    scrollX: 0,
+                    scrollY: 0,
+                    useCORS: false,
+                    allowTaint: false,
+                    removeContainer: true
+                });
+                const height = canvas.height / canvas.width * 1492;
+                if (height > 3000) { canvas.width = 0; throw new Error('Narrow the selected sections before exporting this visual report.'); }
+                if (pieces.length && used + height + 80 > maxHeight) yield completePage();
+                pieces.push({ canvas, height });
+                used += height + 20;
+                await new Promise(resolve => setTimeout(resolve, 0));
+            }
+            if (!pieces.length && number === 0) throw new Error('Select at least one report section.');
+            if (pieces.length) yield completePage();
+        } finally {
+            staging.remove();
+            pieces.forEach(piece => { piece.canvas.width = 0; piece.canvas.height = 0; });
+        }
+    }
+
+    function canvasBlob(canvas, type = 'image/png') {
+        return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('The report image could not be generated.')), type, .96));
+    }
+
+    async function createPdf(snapshot, pages) {
+        await loadDependency('pdf');
+        const pdf = await window.PDFLib.PDFDocument.create();
+        pdf.setTitle('ORDESK ' + snapshot.context.reportTitle + ' — ' + snapshot.context.workspaceName);
+        pdf.setAuthor(snapshot.context.generatedBy);
+        // Exact page images already approved in the preview. No second render.
+        for (const item of pages) {
+            const image = await pdf.embedPng(await item.blob.arrayBuffer());
+            const dimensions = item.width >= item.height ? [841.89,595.28] : [595.28,841.89];
+            const page = pdf.addPage(dimensions);
+            const scale = Math.min((dimensions[0]-32)/image.width,(dimensions[1]-32)/image.height);
+            page.drawImage(image,{x:(dimensions[0]-image.width*scale)/2,y:(dimensions[1]-image.height*scale)/2,width:image.width*scale,height:image.height*scale});
+        }
+        return new Blob([await pdf.save()],{type:'application/pdf'});
+    }
+
+    function saveBlob(blob, name) {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = name;
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+    }
+
+
+    function extractCharges(panel, root, context) {
+        const block = {title:text(panel.querySelector('h2')) || 'KPI Summary',subtitle:text(panel.querySelector('.sub')),display:'total',columns:[],rows:[],chart:null};
+        const valueColumns = [{key:'label',label:'Indicator / Group'},{key:'value',label:'Value'},{key:'records',label:'Records',numeric:true},{key:'amount',label:'Amount (PHP)',numeric:true},{key:'share',label:'Share %',percentage:true}];
+        block.columns=valueColumns;
+        const count = value => numeric((String(value).match(/([\d,]+)\s*records/i)||[])[1]);
+        const append = (label, value, records=null, share=null, basis='') => {
+            const amount=numeric(value);
+            block.rows.push({label,value:amount===null?value:'',records,amount,share,basis});
+        };
+        if (panel.querySelector('.kpi')) {
+            panel.querySelectorAll('.kpi').forEach(card=>append(text(card.querySelector('div > span')),text(card.querySelector('strong')),count(text(card.querySelector('small')))));
+        } else if (panel.querySelector('table')) {
+            // Existing authorised, bounded table; retain text identifiers and numeric amounts/counts.
+            return extractPanel(panel,root,context);
+        } else if (panel.classList.contains('trend-panel')) {
+            const display=text(panel.querySelector('.donut-display-form .active'));
+            block.display=display==='%'?'percent':display==='Total + %'?'both':'total';
+            const donut=panel.querySelectorAll('.trend-donut-list .mini-row');
+            const line=panel.querySelectorAll('.trend-label-grid > div');
+            const bars=panel.querySelectorAll('.bar-col');
+            if(donut.length) donut.forEach(row=>append(text(row.querySelector('.trend-period-label')).replace(/:$/,''),row.querySelector('.trend-period-value').dataset.total,count(text(row)),numeric(row.querySelector('.trend-period-value').dataset.percent)));
+            else if(line.length) line.forEach(row=>append(text(row.querySelector('b')),text(row.querySelector('span')),count(text(row.querySelector('small')))));
+            else if(bars.length) bars.forEach(row=>append(ownText(row.querySelector('.bar-label')),row.dataset.reportValue,numeric(row.dataset.reportRecords)));
+            else panel.querySelectorAll('.summary-box').forEach(row=>append(text(row.querySelector('span')),text(row.querySelector('b')),count(text(row.querySelector('small')))));
+            block.subtitle+=' · Chart: '+context.chartView+' · '+text(panel.querySelector('.trend-toolbar'));
+        } else {
+            panel.querySelectorAll('.hbar-row, .rank-row:not(.rank-head), .category-row:not(.category-head)').forEach(row=>{
+                const cells=[...row.children];
+                const name=row.querySelector('.hbar-name,.category-name') || cells[1];
+                const value=row.querySelector('.hbar-value,strong') || cells[3];
+                append(ownText(name),ownText(value),row.matches('.hbar-row')?count(text(name)):sourceValue(cells[row.matches('.rank-row')?2:1]), numeric(text(row.querySelector('.share-cell b')).replace('%','')));
+            });
+            panel.querySelectorAll('.summary-box').forEach(box=>{
+                const label=text(box.querySelector('span')); const value=text(box.querySelector('b')); const basis=text(box.querySelector('small'));
+                const money=value.includes('₱')?numeric(value):basis.includes('₱')?numeric((basis.match(/₱\s*[-\d,.]+/)||[])[0]):null;
+                block.rows.push({label,value:value.includes('₱')?'':numeric(value)??value,amount:money,records:null,share:value.endsWith('%')?numeric(value.replace('%','')):null,basis});
+            });
+            panel.querySelectorAll('.month-bars .bar-col').forEach(row=>append('Monthly Trend · '+text(row.querySelector('.bar-label')),row.dataset.reportValue,numeric(row.dataset.reportRecords)));
+            panel.querySelectorAll('.mini-list .mini-row').forEach(row=>append(ownText(row.firstElementChild.querySelector('b')||row.firstElementChild),text(row.lastElementChild),count(text(row.firstElementChild))));
+        }
+        block.columns.push({key:'basis',label:'Context'});
+        if(!block.rows.length) block.empty=text(panel.querySelector('.empty'))||'No data match the current filters.';
+        return block;
+    }
+
+    function preserveDrawing(original, clone) {
+        // html2canvas serialises SVG separately; embed the live drawing styles.
+        const originals=[...original.querySelectorAll('svg,svg *')];
+        clone.querySelectorAll('svg,svg *').forEach((node,index)=>{
+            const style=getComputedStyle(originals[index]);
+            ['fill','stroke','stroke-width','stroke-linecap','stroke-linejoin','opacity','font-family','font-size'].forEach(property=>node.style.setProperty(property,style.getPropertyValue(property)));
+        });
+        const originalsDonut=[...original.querySelectorAll('.donut')];
+        clone.querySelectorAll('.donut').forEach((node,index)=>{
+            // Draw the already calculated colour stops; no financial calculation here.
+            const gradient=originalsDonut[index].getAttribute('style') || getComputedStyle(originalsDonut[index]).backgroundImage;
+            const stops=[...gradient.matchAll(/(#[\da-f]{3,8}|rgba?\([^)]+\))\s+([-\d.]+)%\s+([-\d.]+)%/gi)];
+            if(!stops.length) return;
+            const canvas=document.createElement('canvas');canvas.width=400;canvas.height=400;const ctx=canvas.getContext('2d');
+            stops.forEach(stop=>{ctx.beginPath();ctx.moveTo(200,200);ctx.arc(200,200,200,(Number(stop[2])/100)*Math.PI*2-Math.PI/2,(Number(stop[3])/100)*Math.PI*2-Math.PI/2);ctx.closePath();ctx.fillStyle=stop[1];ctx.fill();});
+            node.style.background='url("'+canvas.toDataURL('image/png')+'") center/cover no-repeat';
+            canvas.width=0;
+        });
+    }
+
+    let dialog, currentRoot, cached, generation=0, busy=false, opener, toastTimer;
+    function element(tag, className, content) { const node=document.createElement(tag);if(className)node.className=className;if(content!==undefined)node.textContent=content;return node; }
+    function toast(message) {
+        let node=document.querySelector('.ordesk-report-toast');
+        if(!node){node=element('div','ordesk-report-toast');node.setAttribute('role','status');document.body.append(node);}
+        (dialog?.open ? dialog : document.body).append(node);node.textContent=message;node.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>node.hidden=true,4500);
+    }
+    function releasePreview() {
+        if(cached)cached.pages.forEach(page=>URL.revokeObjectURL(page.url));
+        cached=null;
+    }
+    function reportError(error) {
+        const message=String(error?.message || '');
+        return /^(Reload|Report |Your |Invalid |Choose |Select |Wait |Narrow |The report|No report)/.test(message) ? message : 'Unable to prepare this report. Please try again.';
+    }
+    function setMessage(message,error=false) {
+        const node=dialog.querySelector('[data-preview-status]');node.textContent=message;node.dataset.error=String(error);
+    }
+    function format() { return dialog.querySelector('input[name="report-format"]:checked').value; }
+    function countSelection() { return selectedPanels(currentRoot).length; }
+    function updateButtons() {
+        const count=countSelection();dialog.querySelector('[data-selected-count]').textContent=count+' section'+(count===1?'':'s')+' selected';
+        dialog.querySelector('[data-update-preview]').disabled=busy||!count;
+        dialog.querySelector('[data-download]').disabled=busy||!count||!cached;
+        dialog.querySelectorAll('[data-report-section-id],input[name="report-format"],[data-selection-action],[data-reset-report]').forEach(node=>node.disabled=busy);
+    }
+    function dirty() {
+        generation++;releasePreview();dialog.querySelector('[data-preview-pages]').replaceChildren();
+        setMessage(countSelection()?'Preview has changes. Click Update Preview.':'Select at least one section to preview or download.');
+        updateButtons();
+    }
+    async function authorize(root,chosenFormat,ids) {
+        const context=JSON.parse(root.dataset.reportContext);
+        const body=new URLSearchParams({csrf_token:root.dataset.reportCsrf,manifest:root.dataset.reportManifest,module:context.module,workspace:context.workspace,format:chosenFormat});
+        ids.forEach(id=>body.append('sections[]',id));
+        const response=await fetch(new URL('../dashboard_report_authorize.php',scriptUrl),{method:'POST',credentials:'same-origin',body,headers:{'Accept':'application/json'}});
+        let result;try{result=await response.json();}catch(_){throw new Error('Your report session changed. Reload the dashboard and retry.');}
+        if(!response.ok||!result.ok)throw new Error(result.message||'Report access could not be confirmed.');
+    }
+    async function updatePreview() {
+        if(busy||!countSelection())return;
+        const run=++generation;busy=true;releasePreview();updateButtons();
+        const pane=dialog.querySelector('[data-preview-pages]');pane.replaceChildren();setMessage('Preparing preview…');
+        const pages=[];const selectedFormat=format();
+        try {
+            const root=currentRoot;const ids=selectedPanels(root).map(panel=>panel.dataset.reportSectionId);
+            await authorize(root,selectedFormat,ids);
+            if(run!==generation||!dialog.open)return;
+            const snapshot=collectSnapshot(root);
+            if(selectedFormat==='xlsx') {
+                const sheets=workbookSheets(snapshot);
+                const list=element('div','report-sheet-preview');
+                list.append(element('h3','', 'Excel workbook · '+sheets.length+' sheets'));
+                sheets.forEach(sheet=>{const row=element('div','report-sheet');row.append(element('strong','',sheet.name),element('small','',sheet.rows.length+' rows · '+sheet.columns.map(column=>column.label).join(', ')));list.append(row);});
+                pane.append(list);
+                setMessage('Ready · Excel contains only the selected sections and filter summary.');
+            } else {
+                for await(const canvas of renderReportPages(snapshot,selectedFormat==='pdf'?1050:1700)) {
+                    if(run!==generation||!dialog.open){canvas.width=0;break;}
+                    const blob=await canvasBlob(canvas);const item={blob,width:canvas.width,height:canvas.height,url:URL.createObjectURL(blob)};
+                    canvas.width=0;canvas.height=0;pages.push(item);
+                    if(pages.length>100)throw new Error('Choose fewer sections to keep the report readable.');
+                    const page=element('figure','report-preview-page');const image=element('img');image.src=item.url;image.alt='Report page '+pages.length;
+                    page.append(element('figcaption','', 'Page '+pages.length),image);pane.append(page);setMessage('Preparing preview · '+pages.length+' page'+(pages.length===1?'':'s')+'…');
+                }
+                if(run===generation&&dialog.open)setMessage('Ready · '+pages.length+' page'+(pages.length===1?'':'s')+(selectedFormat==='png'&&pages.length>1?' · PNG pages download as a ZIP.': ' · Download matches this preview.'));
+            }
+            if(run!==generation||!dialog.open){pages.forEach(page=>URL.revokeObjectURL(page.url));return;}
+            cached={snapshot,pages,format:selectedFormat,ids,root};
+        } catch(error) {
+            pages.forEach(page=>URL.revokeObjectURL(page.url));pane.replaceChildren();if(run===generation)setMessage(reportError(error),true);
+        } finally { busy=false;if(dialog.open)updateButtons(); }
+    }
+    async function download() {
+        if(busy||!cached)return;
+        const ready=cached;busy=true;updateButtons();setMessage('Preparing download…');
+        try {
+            await authorize(ready.root,ready.format,ready.ids);
+            const name='ORDESK-'+ready.snapshot.context.module+'-'+ready.snapshot.context.workspace+'-'+ready.snapshot.context.filenameStamp;
+            let blob,extension=ready.format;
+            if(ready.format==='xlsx')blob=await createExcel(ready.snapshot);
+            else if(ready.format==='pdf')blob=await createPdf(ready.snapshot,ready.pages);
+            else if(ready.pages.length===1)blob=ready.pages[0].blob;
+            else {
+                await loadDependency('zip');const zip=new window.JSZip();ready.pages.forEach((page,index)=>zip.file(name+'-page-'+(index+1)+'.png',page.blob));blob=await zip.generateAsync({type:'blob',compression:'STORE'});extension='zip';
+            }
+            saveBlob(blob,name+'.'+extension);setMessage('Ready · Download matches this preview.');toast('Report ready. Download started.');
+        } catch(error){setMessage(reportError(error),true);}finally{busy=false;if(dialog.open)updateButtons();}
+    }
+    function makeDialog() {
+        dialog=element('dialog','ordesk-report-dialog');dialog.setAttribute('aria-labelledby','ordeskReportTitle');
+        dialog.innerHTML=`<div class="report-dialog-shell">
+            <header class="report-dialog-header"><div><h2 id="ordeskReportTitle">Preview &amp; Download Report</h2><p data-report-subtitle></p></div><button type="button" data-close-report aria-label="Close report preview">✕</button></header>
+            <div class="report-dialog-body"><aside class="report-options" aria-label="Report options">
+                <h3>Report content</h3><details class="report-filter-details"><summary>View active filters</summary><dl data-report-filters></dl></details>
+                <div class="report-selection-actions"><button type="button" data-selection-action="all">Select all</button><button type="button" data-selection-action="none">Clear</button></div>
+                <div class="report-section-list" data-section-list></div>
+                <fieldset class="report-formats"><legend>File format</legend><label><input type="radio" name="report-format" value="pdf" checked> PDF <small>Page preview</small></label><label><input type="radio" name="report-format" value="png"> PNG <small>Image pages</small></label><label><input type="radio" name="report-format" value="xlsx"> Excel <small>Selected sheets</small></label></fieldset>
+                <button class="btn btn-light" type="button" data-update-preview>Update Preview</button>
+            </aside><section class="report-preview" aria-label="Report output preview"><div class="report-preview-heading"><h3>Output preview</h3><p data-preview-status role="status" aria-live="polite"></p></div><div data-preview-pages></div></section></div>
+            <footer class="report-dialog-footer"><div class="report-footer-info"><button type="button" data-reset-report>Reset</button><span data-selected-count></span></div><div><button class="btn btn-light" type="button" data-close-report>Cancel</button><button class="btn btn-primary" type="button" data-download disabled>Download</button></div></footer>
+        </div>`;
+        document.body.append(dialog);
+        dialog.addEventListener('click',event=>{
+            if(event.target.closest('[data-close-report]'))dialog.close();
+            if(event.target.closest('[data-update-preview]'))updatePreview();
+            if(event.target.closest('[data-download]'))download();
+            if(event.target.closest('[data-reset-report]')){const set=currentSelection(currentRoot);set.clear();visiblePanels(currentRoot).slice(0,3).forEach(panel=>set.add(panel.dataset.reportSectionId));dialog.querySelectorAll('input[data-report-section-id]').forEach(input=>input.checked=set.has(input.dataset.reportSectionId));dialog.querySelector('input[name="report-format"][value="pdf"]').checked=true;remember(currentRoot);dirty();}
+            const action=event.target.closest('[data-selection-action]');
+            if(action){const set=currentSelection(currentRoot);set.clear();if(action.dataset.selectionAction==='all')visiblePanels(currentRoot).forEach(panel=>set.add(panel.dataset.reportSectionId));dialog.querySelectorAll('input[data-report-section-id]').forEach(input=>input.checked=set.has(input.dataset.reportSectionId));remember(currentRoot);dirty();}
+        });
+        dialog.addEventListener('change',event=>{
+            const input=event.target;
+            if(input.matches('input[data-report-section-id]')){const set=currentSelection(currentRoot);input.checked?set.add(input.dataset.reportSectionId):set.delete(input.dataset.reportSectionId);remember(currentRoot);}
+            dirty();
+        });
+        dialog.addEventListener('close',()=>{generation++;releasePreview();dialog.querySelector('[data-preview-pages]').replaceChildren();document.body.classList.remove('report-modal-open');opener?.focus();});
+        dialog.addEventListener('keydown',event=>{
+            if(event.key!=='Tab')return;
+            const nodes=[...dialog.querySelectorAll('button:not(:disabled),input:not(:disabled),summary,a[href]')].filter(node=>node.getClientRects().length);
+            const first=nodes[0],last=nodes[nodes.length-1];if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
+        });
+    }
+    function openReport(trigger) {
+        if(busy){toast('Please wait for the report operation to finish.');return;}
+        currentRoot=reportRoot();if(!currentRoot){toast('Wait for the dashboard to finish loading.');return;}
+        if(!dialog)makeDialog();opener=trigger;releasePreview();
+        const context=JSON.parse(currentRoot.dataset.reportContext);
+        dialog.querySelector('[data-report-subtitle]').textContent=context.reportTitle+' · '+context.workspaceName;
+        const filters=dialog.querySelector('[data-report-filters]');filters.replaceChildren();
+        context.filters.forEach(filter=>filters.append(element('dt','',filter.label),element('dd','',filter.value)));
+        const list=dialog.querySelector('[data-section-list]');list.replaceChildren();
+        const chosen=currentSelection(currentRoot);
+        visiblePanels(currentRoot).forEach(panel=>{const label=element('label');const input=element('input');input.type='checkbox';input.dataset.reportSectionId=panel.dataset.reportSectionId;input.checked=chosen.has(panel.dataset.reportSectionId);const item=context.sections.find(section=>section.id===panel.dataset.reportSectionId);label.append(input,element('span','',item?.name||text(panel.querySelector('h2'))||'KPI Summary'));list.append(label);});
+        document.body.classList.add('report-modal-open');dialog.showModal();dirty();if(countSelection())updatePreview();
+    }
+    document.addEventListener('click',event=>{const trigger=event.target.closest('[data-open-report]');if(trigger)openReport(trigger);});
+    window.ORDESKDashboardReports={collectSnapshot,workbookSheets,createExcel,renderReportPages};
+})();

@@ -13,6 +13,8 @@ if (!defined('ORDESK_ADJUSTMENT_TAB_VIEW') || ORDESK_ADJUSTMENT_TAB_VIEW !== tru
     http_response_code(404);
     exit;
 }
+require_once __DIR__ . '/dashboard_report_export.php';
+ob_start();
 // Keep the renderer readable while the Admin uploads this helper before the controller.
 $dashboardYearLabel=$dashboardYearLabel??(string)intval($dashboardYear);
 $categoryTotals=$categoryTotals??[];$businessGroupTotals=$businessGroupTotals??[];
@@ -1096,3 +1098,12 @@ foreach($categoryTotals as $reasonRow){$reasonRow['full_label']=$reasonRow['labe
 </div>
 <?php endif; ?>
 </div>
+
+<?php
+$reportHtml = ob_get_clean();
+$reportContext = arm_download_report_context($dashboardQueryBase, $workspace, $_SESSION, (float) ($kpis['sku_total'] ?? 0));
+$reportContext['module'] = 'adjustment';
+$reportContext['reportTitle'] = 'Adjustment Report';
+echo odr_register_html($reportHtml, $reportContext);
+?>
+
