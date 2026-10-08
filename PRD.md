@@ -705,3 +705,19 @@ Employee Charges KPI supporting text displays only the record count, matching ot
 ## V2.531 — Unified Charges Details (8 October 2026)
 
 Charges Details is the unified New Entry workflow. Default Employee Code, Employee Name, Employee Status and Charges Status remain visible. Shared transaction, branch, area, company, control, amount, attachment and remarks fields remain. Choosing Lost Product or Other Charges adds Category, Code/Description, Particular/Details and Quantity; Accountability requires Particular and Quantity; SR adds its existing negative and positive category/code/quantity fields. One Save Draft or Save & Post creates a financial row plus a linked EMPLOYEE row with the same amount. The canonical Total Charges dashboard continues counting only its four financial categories, with Employee Charges separate. Editing, posting, cancellation, reversal and settlements made from either linked record resolve to the financial record and synchronize its employee counterpart. Existing unlinked drafts remain editable without converting history. Services history, bulk entry and import remain available.
+
+## V2.532 — Directory mapping and type categories (8 October 2026)
+
+SW/Ocampos filters Branch/Section in Charges Details. Selecting a Directory branch automatically selects its group, Area/H.O and Company and replaces stale values from the previous branch. All 79 Directory codes are available without requiring historical charge records. New branches outside the Directory are rejected; an existing linked draft with a branch absent from the current Directory remains editable without inventing a mapping. Category options change with Charges Type: Lost Product (23), Accountability (1), Other Charges (6), SR Negative (13) and SR Positive (14). Other Charges retains SERVICES CHARGES as a source category; SERVICES remains excluded from the top-level Charges Type dropdown.
+
+## V2.533 — Charges Details controls correction (8 October 2026)
+
+Corrected the V2.532 SW/Ocampos dropdown markup which prevented mapping initialization. Group filtering, branch Area/H.O and Company auto-fill, and type-specific Category selection retain the approved V2.532 behavior.
+
+## V2.534 — Restored and unified Charges Categories (8 October 2026)
+
+Charges Details offers 22 identical product categories for Lost Product, SR Negative and SR Positive. EARRING is consolidated into EARRINGS; SAMPLE and SAMPLES are consolidated into SAMPLES across these choices. Accountability restores its ten original categories: OFFICE SUPPLIES, OFFICE EQUIPMENT, COMPUTER EQUIPMENT & SYSTEM, COMPUTER PERIPHERALS, COMMUNICATION DEVICE, CAMERA ACCESSORIES, PAYMENT GATEWAY DISPLAY, FURNITURE & FIXTURES, TRANSPORTATION EQUIPMENT and MARKETING COLLATERALS. Other Charges choices remain unchanged.
+
+## V2.535 — Multiple Charges Details items (8 October 2026)
+
+Charges Details supports Add Item and Remove Item for all four Charges Types. Each item has its own category/details and quantity; non-SR items have Unit Price and computed Item Amount. SR items retain independent negative/positive categories, codes and quantities and add a manual Amount. Total Charge Amount is read-only and sums all rounded item amounts. Employee details, mapping, attachment and remarks remain shared. Unsaved rows persist during type switching; validation failures retain scalar item inputs for retry. Record Details displays each saved item for financial and linked employee views; draft Edit reloads all items. One submission remains one financial record and one linked employee record, regardless of item count.

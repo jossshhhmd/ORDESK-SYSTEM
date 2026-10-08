@@ -14,6 +14,7 @@ require_once __DIR__ . '/helpers/security.php';
 require_once __DIR__ . '/helpers/upload.php';
 require_once __DIR__ . '/helpers/charges_monitoring.php';
 require_once __DIR__ . '/helpers/charges_details.php';
+require_once __DIR__ . '/helpers/charges_items.php';
 require_once __DIR__ . '/helpers/admin_user_control.php';
 
 ordesk_require_module_access('CHARGES_MONITORING', 'Only Audit and System Admin accounts can open Charges Report.');
@@ -34,6 +35,7 @@ $systemAdminActionEmail = ($isSystemAdminActor && function_exists('ordesk_admin_
 try {
     acm_ensure_schema($conn);
     acd_ensure_schema($conn);
+    aci_ensure_schema($conn);
 } catch (Throwable $e) {
     http_response_code(500);
     exit(ordesk_is_production() ? 'Unable to initialize Charges Report.' : acm_h($e->getMessage()));
@@ -250,6 +252,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $area = acm_normalize_area_ho($_POST['area_ho'] ?? '');
             $branch = strtoupper(trim((string)($_POST['branch_section'] ?? '')));
             $company = acm_normalize_company($_POST['company'] ?? '');
+            if ($detailsEntry) {
+                $entryBranches = acd_entry_catalog()['branches'];
+                $mappedBranch = $entryBranches[$branch] ?? null;
+                if (!$mappedBranch && (!$existing || strtoupper(trim($existing['branch_section'])) !== $branch)) {
+                    throw new Exception('Select a Branch / Section from the Directory.');
+                }
+                if ($mappedBranch) {
+                    if ($businessGroup !== '' && $businessGroup !== $mappedBranch['group']) {
+                        throw new Exception('The selected Branch / Section does not belong to this SW / Ocampos group.');
+                    }
+                    $businessGroup = $mappedBranch['group'];
+                    $area = $mappedBranch['area'];
+                    $company = acm_normalize_company($mappedBranch['company']);
+                }
+            }
             $controlNo = trim((string)($_POST['control_no'] ?? ''));
             $employeeCode = trim((string)($_POST['employee_code'] ?? ''));
             $employeeName = trim((string)($_POST['employee_name'] ?? ''));
@@ -271,6 +288,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $status = $postNow ? 'POSTED' : 'DRAFT';
             $allowDuplicate = !empty($_POST['allow_duplicate']) ? 1 : 0;
 
+            $chargeItems = null;
+            if ($detailsEntry && isset($_POST['items'])) {
+                if (!is_array($_POST['items']) || !isset($_POST['item_count']) ||
+                    !is_scalar($_POST['item_count']) || intval($_POST['item_count']) !== count($_POST['items'])) {
+                    throw new Exception('Incomplete item submission. Reload and submit all items again.');
+                }
+                $oldItems = $existing ? aci_load($conn, $recordId) : [];
+                [$chargeItems, $itemSummary] = aci_prepare($category, $_POST['items'], $oldItems, $existing);
+                $detailCategory = $itemSummary['detail_category'];
+                $negativeCategory = $itemSummary['negative_category'];
+                $positiveCategory = $itemSummary['positive_category'];
+                $code = $itemSummary['code'];
+                $particular = $itemSummary['particular'];
+                $codeNegative = $itemSummary['code_negative'];
+                $codePositive = $itemSummary['code_positive'];
+                $qtyNegative = $itemSummary['qty_negative'];
+                $qtyPositive = $itemSummary['qty_positive'];
+                $quantity = $itemSummary['quantity'];
+                $amount = $itemSummary['charge_amount'];
+            } elseif ($detailsEntry) {
+                throw new Exception('Reload Charges Details to edit its item rows.');
+            }
+
             if ($branch === '') throw new Exception('Branch / Section is required.');
             if ($company !== '' && !isset($companyOptionMap[$company])) throw new Exception('Select a valid Company from the Audit Company masterlist.');
             if ($amount <= 0) throw new Exception('Charge amount must be greater than zero. Use Reverse for corrections, not a negative manual amount.');
@@ -279,7 +319,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($category === 'ACCOUNTABILITY' && $particular === '') throw new Exception('Accountable particular is required.');
             if (in_array($category, ['LOST_PRODUCT', 'SERVICES', 'OTHER_CHARGES'], true) && $code === '' && $particular === '') throw new Exception('Code or particular is required.');
             if ($category === 'EMPLOYEE' && $quantity <= 0) $quantity = 1;
-            if ($category === 'SR') $quantity = max($qtyNegative, $qtyPositive);
+            if ($category === 'SR' && $chargeItems === null) $quantity = max($qtyNegative, $qtyPositive);
             if ($detailsEntry && $quantity <= 0) throw new Exception('Quantity must be greater than zero.');
             if (!$existing && !$detailsEntry) throw new Exception('Use Charges Details for new entries.');
             if ($detailsEntry) {
@@ -290,6 +330,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $codeNegative = ''; $codePositive = ''; $qtyNegative = 0; $qtyPositive = 0;
                 }
             }
+
+            if ($detailsEntry && $chargeItems === null) acd_entry_validate($category, $detailCategory, $negativeCategory, $positiveCategory, $existing);
 
             $dupParts = [
                 "category=" . acm_q($conn, $category),
@@ -331,6 +373,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $savedId = intval(mysqli_insert_id($conn));
                 acd_log($conn, $savedId, $recordNo, $postNow ? 'CREATE_AND_POST' : 'CREATE_DRAFT', '', $status, $remarks, $userId, $userEmail);
             }
+            if ($chargeItems !== null) aci_save($conn, $savedId, $chargeItems, $userId, $userEmail, $status);
             unset($_SESSION['acd_entry_retry']);
             acd_sync($conn, $savedId, $userId, $userEmail, $postNow ? 'DETAILS_SAVE_AND_POST' : 'DETAILS_SAVE_DRAFT', $detailsEntry);
             if (!mysqli_commit($conn)) throw new Exception('Unable to commit Charges Details.');
@@ -588,6 +631,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'code_positive','qty_positive','particular','quantity','charge_amount','remarks','category','record_id','allow_duplicate'];
             $retry = [];
             foreach ($entryFields as $field) if (isset($_POST[$field]) && is_scalar($_POST[$field])) $retry[$field] = (string)$_POST[$field];
+            if (isset($_POST['items']) && is_array($_POST['items'])) {
+                $retry['items'] = [];
+                foreach (array_slice($_POST['items'], 0, 100) as $item) {
+                    if (!is_array($item)) continue;
+                    $retry['items'][] = array_map(function ($value) { return is_scalar($value) ? substr((string)$value, 0, 1024) : ''; },
+                        array_intersect_key($item, array_flip(['detail_category','negative_category','positive_category','code','code_negative','code_positive','particular','quantity','qty_negative','qty_positive','unit_price','amount'])));
+                }
+            }
             $_SESSION['acd_entry_retry'] = $retry;
             $redirect['type'] = $_POST['category'] ?? '';
             if (!empty($_POST['record_id'])) {
@@ -826,7 +877,7 @@ if ($view === 'import' && $isSystemAdminActor) {
 @media(max-width:980px){.main{margin-left:0;padding:16px}.two-col{grid-template-columns:1fr}.hero{flex-direction:column}.import-summary{grid-template-columns:repeat(2,1fr)}.mobile-note{display:block}.trend{grid-template-columns:repeat(6,1fr)}}
 @media(max-width:560px){.record-drawer{width:100vw}.drawer-money-grid{grid-template-columns:1fr}.drawer-info-grid,.drawer-source,.drawer-form-grid{grid-template-columns:1fr}.record-drawer-foot{justify-content:stretch;flex-wrap:wrap}.record-drawer-foot .btn{flex:1}.import-steps,.sheet-grid{grid-template-columns:1fr}.grid,.form-grid,.detail-grid{grid-template-columns:1fr}.tabs .tab{flex:1}.actions .btn{width:100%}.bar-value{font-size:8px}.import-summary{grid-template-columns:1fr}.trend{grid-template-columns:repeat(3,1fr)}}
 </style>
-<link rel="stylesheet" href="assets/charges_details.css?v=531">
+<link rel="stylesheet" href="assets/charges_details.css?v=535">
 </head>
 <body>
 <?php include __DIR__ . '/sidebar.php'; ?>
@@ -966,6 +1017,8 @@ $recordBranchOptions=[];foreach($branches as $r){$b=strtoupper(trim((string)$r['
       </div>
     </section>
 
+    <?php aci_render($conn, $selectedRecord); ?>
+
     <section class="drawer-section">
       <h3>Source Information</h3>
       <?php if($sourceIsImport): ?>
@@ -1104,7 +1157,7 @@ const branchDirectory=<?php echo json_encode($branchDirectory,JSON_UNESCAPED_UNI
 const employeeDirectory=<?php echo json_encode($employeeDirectory,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES); ?>;
 const branch=document.getElementById('branchSection'),area=document.getElementById('areaHo'),company=document.getElementById('company'),group=document.getElementById('businessGroup');
 function fillBranch(){if(!branch)return;const key=String(branch.value||'').trim().toUpperCase(),info=branchDirectory[key];if(!info)return;if(area&&!area.value)area.value=info.area||'';if(company&&!company.value)company.value=info.company||'';if(group&&!group.value)group.value=info.group||'';}
-if(branch){branch.addEventListener('change',fillBranch);branch.addEventListener('blur',fillBranch);}
+if(branch&&!document.getElementById('chargesType')){branch.addEventListener('change',fillBranch);branch.addEventListener('blur',fillBranch);}
 const employeeCode=document.getElementById('employeeCode'),employeeName=document.getElementById('employeeName'),employeeStatus=document.getElementById('employeeStatus');
 function fillEmployee(){if(!employeeCode)return;const info=employeeDirectory[String(employeeCode.value||'').trim()];if(!info)return;if(employeeName&&!employeeName.value)employeeName.value=info.name||'';if(employeeStatus&&!employeeStatus.value)employeeStatus.value=info.status||'';}
 if(employeeCode){employeeCode.addEventListener('change',fillEmployee);employeeCode.addEventListener('blur',fillEmployee);}

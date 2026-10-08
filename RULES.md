@@ -641,3 +641,19 @@ Do not show the rounding matched annotation in the Employee Charges KPI. Preserv
 ## V2.531 — Unified Charges Details (8 October 2026)
 
 New manual Charges Report entries use one Charges Details form. Employee fields are always visible; Charges Type is limited to LOST_PRODUCT, SR, ACCOUNTABILITY and OTHER_CHARGES. EMPLOYEE is created automatically and SERVICES is excluded from new manual entry choices. Save the financial record, linked employee record and both histories atomically. Lock linked records in financial/employee order before editing or transitioning. Existing manage permission, Audit/System Admin access, CSRF, upload validation, duplicate review and allowed status transitions remain authoritative. Bulk/import and historical unlinked drafts retain their independent workflows. No automatic migration or pairing of historical records.
+
+## V2.532 — Directory mapping and type categories (8 October 2026)
+
+Charges Details uses DIRECTORY.xlsx as the authoritative current branch/area/company catalog; old transaction metadata must not override it. The previous general-charges workbook supplies type-specific Category choices only. Filter branches by SW/OCAMPOS and enforce mapped dimensions on the server for unified entry saves. Preserve amount/quantity calculations, linked transactions, access/CSRF, history, bulk/import and historical data. Allow unchanged saved legacy categories when editing their original type; new category choices come only from their own source lists.
+
+## V2.533 — Charges Details controls correction (8 October 2026)
+
+Charges Details controls must have exactly one HTML id attribute and matching label targets. Resolve Directory mapping controls inside chargeForm by their canonical form-field names so decorative IDs cannot break initialization. Keep existing Directory/category and save contracts unchanged.
+
+## V2.534 — Restored and unified Charges Categories (8 October 2026)
+
+The approved V2.534 category masterlist supersedes the V2.532 Excel-only categories for Charges Details. Use EARRINGS and SAMPLES as the product choices; Lost Product and both SR sides share one identical product list. Restore the ten original Accountability choices. Preserve historical values and unchanged saved legacy categories; do not rewrite stored records or alter calculations.
+
+## V2.535 — Multiple Charges Details items (8 October 2026)
+
+Unified Charges Details accepts 1–100 item rows of one selected Charges Type. Derive totals on the server from validated item quantities and prices, never trust posted subtotals or charge_amount. Lost Product/Accountability/Other Charges use Quantity × Unit Price; SR uses a manual positive Amount per item. Save item details, aggregate financial charge, linked employee copy and checked history in the same transaction. Keep shared dimensions, permissions, CSRF, attachments and existing transitions. Item storage is additive; no historical backfill or automatic rewriting.

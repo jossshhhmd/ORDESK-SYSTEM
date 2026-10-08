@@ -284,6 +284,8 @@ if (!function_exists('acm_company_master_map')) {
         };
 
         foreach ((acm_master_catalog()['COMPANY'] ?? []) as $value) $add($value);
+        require_once __DIR__ . '/charges_entry_catalog.php';
+        foreach (acd_entry_catalog()['branches'] as $entryBranch) $add($entryBranch['company']);
 
         $hasAuthoritativeMaster = false;
         if (acm_table_exists($conn, 'audit_companies')) {

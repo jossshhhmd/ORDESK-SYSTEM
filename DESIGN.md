@@ -605,3 +605,19 @@ Keep the Employee Charges label, amount and record count hierarchy. Omit roundin
 ## V2.531 — Unified Charges Details (8 October 2026)
 
 New Entry displays Charges Details with four grouped areas: Employee details, Charge information, selected-type details, and Amount/supporting details. Employee fields remain visible as the default; the dropdown contains only Lost Product, SR, Accountability and Other Charges. Selected type fields appear in one continuous, outlined group; inactive groups are hidden and disabled so their required fields do not block saving. Per-type unsaved values are retained while switching within the form. Labels are associated with controls; selection titles expose full option text. Grid columns adapt from desktop (4 employee / 3 shared) to tablet (2) and mobile (1), with min-width:0, wrapped action buttons and full-width remarks. Existing shared typography and buttons are reused. PHP syntax lint and JS syntax validation only; no database/browser/runtime tests or deployment, per user instruction. Responsive behavior reviewed statically, not visually verified.
+
+## V2.532 — Directory mapping and type categories (8 October 2026)
+
+Retain the V2.531 Charges Details layout, typography, responsive field grids and button styles. Directory branches filter immediately on group selection. Auto-mapped Area/H.O and Company show only the branch's mapped choice; full selected text is available in the title tooltip. Switching to an incompatible group clears the branch and stale mapped fields. Category dropdowns rebuild for each selected charge type, including independent SR negative/positive options. Saved legacy values can be shown with a saved label on initial editing; they are not added to the new-entry catalog. PHP/JS syntax validation passed; no database, browser, responsive runtime testing or deployment was performed per user instruction.
+
+## V2.533 — Charges Details controls correction (8 October 2026)
+
+The SW/Ocampos label now targets its single businessGroup ID. Existing layout, typography, responsive grids and mapped-value tooltips remain intact. Static markup/control review and PHP/JS syntax checks completed; no application, database, browser or responsive runtime tests or deployment were performed, per the user instruction.
+
+## V2.534 — Restored and unified Charges Categories (8 October 2026)
+
+Lost Product and both SR Category selectors show the same 22 product choices without duplicate singular/plural options. Accountability shows its restored ten choices. Existing saved legacy choices can still appear with the saved indicator while editing; they are excluded from new-entry choices. Preserve the current form hierarchy, responsive grids, labels and full-value tooltips. PHP lint and static catalog/consumer review completed; no application, database, browser or responsive runtime testing or deployment performed.
+
+## V2.535 — Multiple Charges Details items (8 October 2026)
+
+Selected-type items form one continuous responsive section with numbered rows, separators and Add Item/Remove Item controls. The last remaining row cannot be removed. Each row has unique input IDs and associated labels, tabular numeric values, full selection tooltips and clear computed Item Amount. Existing three/two/one-column form grids adapt for desktop/tablet/mobile. Total Charge Amount is visually read-only, with a concise computation hint and live item status; partial or invalid item amounts leave the total blank. Switching Charges Type retains that type’s unsaved rows. SR instructions explicitly state that Amount is entered manually. Saved items appear in the record drawer as escaped category/code/quantity/price/amount details. PHP lint and JS syntax checks passed; static responsive/data-flow review only, no application/database/browser runtime tests or deployment per user instruction.

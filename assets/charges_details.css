@@ -65,3 +65,11 @@
     .charges-details .acd-actions .checkline { flex-basis: 100%; }
     .charges-details .acd-actions .btn { flex: 1 1 140px; text-align: center; }
 }
+
+.charges-details .acd-item { padding: 18px 0; border-top: 1px solid #dfe8f6; }
+.charges-details .acd-item:first-child { border-top: 0; padding-top: 4px; }
+.charges-details .acd-item-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.charges-details .acd-item-head h4 { margin: 0; color: #234f89; font-size: 14px; }
+.charges-details input[readonly] { background: #edf3fc; color: #234f89; font-weight: 700; }
+.charges-details #chargeItemStatus { margin-top: 10px; }
+.charges-details .acd-item .btn:disabled { opacity: .5; }
