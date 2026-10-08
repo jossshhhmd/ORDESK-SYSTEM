@@ -94,26 +94,6 @@
                     });
                 });
             });
-        } else if (panel.matches('[data-analysis-periods].analysis-comparing')) {
-            const plots = [...panel.querySelectorAll('[data-summary-graph-period]')];
-            const metrics = choice.metric === 'both' ? ['qty', 'sku'] : [choice.metric];
-            const labels = {qty:'Qty', sku:'SKU', records:'Records'};
-            const first = JSON.parse(plots[0]?.dataset.analysisComparison || '[]');
-            block.columns = [{key:'label', label:'Group'}];
-            metrics.forEach(metric => first.forEach((record, index) => {
-                block.columns.push({key:metric + index, label:record.period + ' ' + labels[metric], numeric:true, percentKey:metric + index + 'Pct'});
-            }));
-            plots.forEach(plot => {
-                const row = {label:plot.dataset.periodTitle};
-                JSON.parse(plot.dataset.analysisComparison || '[]').forEach((record, index) => {
-                    metrics.forEach(metric => {
-                        row[metric + index] = record[metric];
-                        row[metric + index + 'Pct'] = record[metric + 'Pct'];
-                    });
-                });
-                block.rows.push(row);
-            });
-            // Visual reports clone the visible comparison. Excel uses the labelled columns above.
         } else if (panel.querySelector('[data-summary-graph-period]')) {
             const hasRecords = panel.hasAttribute('data-summary-records');
             block.columns = metricColumns(false);
@@ -405,6 +385,18 @@
         return panels.flatMap((panel, index) => {
             const clone = panel.cloneNode(true);
             preserveDrawing(panel, clone);
+            // Exact period tables remain in official output even if collapsed on screen.
+            clone.querySelectorAll('details.cov-period-values').forEach(details => {
+                const values = document.createElement('div');
+                values.className = 'cov-export-values';
+                details.querySelector('summary')?.remove();
+                while (details.firstChild) values.append(details.firstChild);
+                values.querySelectorAll('.cov-values-scroll').forEach(wrapper => {
+                    wrapper.style.maxHeight = 'none'; wrapper.style.overflow = 'visible';
+                });
+                values.querySelectorAll('thead th').forEach(cell => { cell.style.position = 'static'; });
+                details.replaceWith(values);
+            });
             clone.querySelectorAll('[data-dashboard-sort-ui], .charges-controls, .charges-trend-toolbar, .trend-toolbar, .trend-control, .chart-color-menu, .view-all, .btn, button, form, input, select, textarea, .branch-head, .trend-head-actions, .trend-switch, [data-company-period-list], [data-company-period-caption], .company-period-buttons, details').forEach(element => element.remove());
             const trendNote = clone.querySelector('.trend-note');
             if (trendNote) trendNote.textContent = text(trendNote).replace('Switch data view to compare separately.', '').trim();
@@ -581,6 +573,34 @@
 
     function extractCharges(panel, root, context) {
         const block = {title:text(panel.querySelector('h2')) || 'KPI Summary',subtitle:text(panel.querySelector('.sub')),display:'total',columns:[],rows:[],chart:null};
+        if (panel.querySelector('[data-cov-chart]')) {
+            const element = panel.querySelector('[data-cov-chart]');
+            const model = JSON.parse(element.dataset.covChart);
+            const rows = JSON.parse(panel.dataset.chargesSortedModel || '[]');
+            block.display = panel.dataset.chargesDisplay || 'total';
+            block.chart = {metric: panel.dataset.chargesMetric || 'amount', display: block.display};
+            block.columns = [{key:'label', label:'Period / Group'}];
+            const prefixes = model.compare ? ['', 'previous_'] : [''];
+            // Excel retains both numeric metrics, irrespective of visible graph selection.
+            ['amount', 'records'].forEach(metric => prefixes.forEach(prefix => {
+                const key = prefix + metric;
+                const period = prefix ? model.previous : model.current;
+                block.columns.push({key, label:period + ' ' + (metric === 'amount' ? 'Amount (PHP)' : 'Records'), numeric:true});
+                block.columns.push({key:key + '_share', label:period + ' ' + metric + ' share %', percentage:true});
+            }));
+            block.rows = rows.map(row => {
+                const result = {...row};
+                ['amount', 'records'].forEach(metric => prefixes.forEach(prefix => {
+                    const key = prefix + metric;
+                    const base = model.rows.reduce((sum, item) => sum + Math.abs(item[key]), 0);
+                    result[key + '_share'] = base ? row[key] / base * 100 : 0;
+                }));
+                return result;
+            });
+            block.subtitle += ' · Chart: ' + panel.dataset.covType + ' · Graph Data: ' + block.chart.metric + ' · Display: ' + block.display;
+            if (!rows.length) block.empty = 'No activity matches the current filters.';
+            return block;
+        }
         if (panel.hasAttribute('data-charges-panel')) {
             const modelElement = panel.querySelector('[data-charges-model]') || panel;
             const rows = JSON.parse(panel.dataset.chargesSortedModel || modelElement.dataset.chargesModel || '[]');

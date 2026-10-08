@@ -1023,3 +1023,31 @@ V2.534 changes the configured choices only, with no schema migration or record b
 ## V2.535 — Multiple Charges Details items (8 October 2026)
 
 V2.535 adds audit_charge_item_details (InnoDB/utf8mb4): charge_id INT PRIMARY KEY referencing audit_charge_monitoring(id) ON DELETE RESTRICT, items_json LONGTEXT NOT NULL. Only financial IDs own item payloads; linked employee views resolve to that financial ID. Payload rows contain detail_category, negative_category, positive_category, code, code_negative, code_positive, particular, quantity, qty_negative, qty_positive, unit_price (null for SR), and amount. New money and quantities accept at most two decimal places; positive amounts are required. Each non-SR subtotal is half-up rounded to cents before summing; SR Amount is summed directly. No historical data is migrated. Legacy linked drafts without items become one editable row; a two-decimal unit price is proposed only when it reproduces the stored total exactly, otherwise Audit must explicitly enter/review the price. Higher-precision historical SR amounts likewise require explicit review instead of silent rounding. Existing parent reporting, settlement/status, link and history schemas remain unchanged. Payload is capped at 60,000 bytes to fit the existing TEXT history snapshot; descriptions retain existing field-length bounds. Authorized administrative hard deletion must explicitly handle the item child table and existing link table within its transaction.
+
+## V2.536 — Charges Overview period comparison (8 October 2026)
+
+V2.536 adds no table, column, migration or stored amount changes. Comparison filters clone the full current filter set and replace only year with year-1. Year sets can overlap when multiple consecutive years are selected; each side remains an independently aggregated period set. Canonical record counts and active amount semantics are unchanged. Employee KPI and period comparisons reuse the existing whole-peso display helpers on each side independently, not forced equality with Total Charges. Percentage changes use (current - prior) / abs(prior) x 100 and are unavailable at a zero base. Display shares are calculated separately per year-side and metric; Amount uses absolute aggregate values as its denominator and Records uses its period-side record count. Current raw exports remain current-filter rows only; visual report capture includes the displayed overview comparisons.
+
+## V2.537 — Charges Overview UI/UX polish (8 October 2026)
+
+V2.537 introduces no schema or data contract changes. Amounts, records, periods and comparison values remain the existing authorized aggregates. Category share annotations reuse the existing current-side Amount absolute-sum and Records count denominators, independently per metric. New Entry item tables, linked transactions, imports, settlements and raw exports are unchanged.
+
+## V2.538 — Audit-approved Charges Overview (8 October 2026)
+
+No schema, stored amount, category, mapping or charge-item changes in V2.538. Employee period projections use ad_reconcile_period_totals exactly as the existing trend implementation; raw records remain untouched. Total Charges still excludes Employee Charges. Company summaries retain the existing display-only company exclusions. Current/prior period projections use identically filtered canonical sources; comparison is not a second financial dataset for posting/settlement. Semi-donut fill is the magnitude of a signed panel share; exact signed values and percentages remain readable. Matrix preview shows the first five existing matrix rows and selected quarter columns, without fabricated total rows.
+
+## V2.539 — Overview chart proportions and Display controls (8 October 2026)
+
+V2.539 adds no schema or analytical calculation. Current/prior amounts/counts and shares still use V2.538 prepared models and denominators. Plot padding, numerical ticks and compact comparison text are presentation only. Category prior-year data remains in its model, compact comparison labels and existing numeric export columns; removing the second arc does not remove data.
+
+## V2.540 — Compact trend period-value tables (8 October 2026)
+
+V2.540 changes no schema, filters, canonical amount/counts, employee rounding or comparison/share calculations. Presentation tables consume the same existing current/prior rows and denominators. Total/%/Total+% and Amount/Records/Both retain their existing meaning. Excel keeps the existing raw numeric current/prior columns independently of the on-screen disclosure state.
+
+## V2.541 — Overview spacing cleanup (8 October 2026)
+
+V2.541 is presentation-only. No schema, persisted records, rounding, financial totals, record counts, percentages, period filters, comparison aggregation or report numeric data changes. Resizing affects only SVG pixel positions.
+
+## V2.542 — Respect selected years in Overview (8 October 2026)
+
+No schema or stored-data change. Existing multi-year sums, category classification, employee rounding, counts, percentages and intersections of month/quarter/branch/company filters are preserved. The correction removes the unintended shifted multi-year comparison dataset; it does not split or alter the selected-year aggregate. Numeric exports already obey the model comparison flag and therefore omit prior columns for multi-year selection.

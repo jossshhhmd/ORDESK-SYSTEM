@@ -657,3 +657,31 @@ The approved V2.534 category masterlist supersedes the V2.532 Excel-only categor
 ## V2.535 — Multiple Charges Details items (8 October 2026)
 
 Unified Charges Details accepts 1–100 item rows of one selected Charges Type. Derive totals on the server from validated item quantities and prices, never trust posted subtotals or charge_amount. Lost Product/Accountability/Other Charges use Quantity × Unit Price; SR uses a manual positive Amount per item. Save item details, aggregate financial charge, linked employee copy and checked history in the same transaction. Keep shared dimensions, permissions, CSRF, attachments and existing transitions. Item storage is additive; no historical backfill or automatic rewriting.
+
+## V2.536 — Charges Overview period comparison (8 October 2026)
+
+Charges Report Overview opens/reset to the latest actual report_year in the existing data-year query, without comparison. Apply Filters explicitly sets overview_compare=1; navigation and chart links preserve it, and Reset clears it. Compare each selected year against year minus one with exactly the same month/quarter intersection and business-group/area/branch/company/category/detail-category/employee-status filters. Preserve canonical financial/employee classification, rounding, active-amount/count semantics, exports and settlement totals. Comparison is presentation only; no stored-data or calculation change.
+
+## V2.537 — Charges Overview UI/UX polish (8 October 2026)
+
+Overview layout polish is scoped to dashboard-content[data-workspace="overview"]. Preserve the V2.536 latest-data-year default, explicit filter comparison state, canonical amounts/counts, shared category/rounding contracts and independent graph controls. Do not change other workspace layouts or shared KPI CSS to implement Overview-only styling.
+
+## V2.538 — Audit-approved Charges Overview (8 October 2026)
+
+Charges Overview follows the Audit-approved V2.538 layout. Every section remains inside the existing sidebar-aware main/dashboard-content containers. Do not change shared sidebar geometry or Adjustment Report to style this page. Reuse authorized filtered aggregates, canonical category exclusions, company display exclusions and existing rounding helpers; no new query or financial calculation. Do not copy illustrative company/matrix values from generated designs into production. Independent chart preferences are presentation only. User performs runtime/live verification; agent delivers changed files without local application testing or deployment.
+
+## V2.539 — Overview chart proportions and Display controls (8 October 2026)
+
+Charges Overview control delegation must target button[data-charges-metric] and button[data-charges-display], never generic ancestor attributes: panel state carries the same attribute names and can intercept the wrong command. Keep approved independent states and source calculations. Correct Charges Trend and Employee Charges Trend together through the shared presentation renderer. Maintain the original sidebar-aware container and no-local-runtime-testing instruction.
+
+## V2.540 — Compact trend period-value tables (8 October 2026)
+
+Charges Overview period values are optional display disclosures, not a data filter. Preserve all authorized periods/metrics, canonical totals, sorting, independent controls and numeric export data when simplifying their layout. Never remove exact values from reports because their on-screen disclosure is collapsed. Scope changes to the two Overview trend panels and their specific export-clone handling; no local application testing or deployment.
+
+## V2.541 — Overview spacing cleanup (8 October 2026)
+
+Remove redundant Overview comparison prose while retaining filters, year legends, scope tooltips and exact period values. Paired cards align their lower edges and use available space for continuous plots. No calculation, database or unrelated workspace change.
+
+## V2.542 — Respect selected years in Overview (8 October 2026)
+
+An explicit multi-year Charges Overview filter must not silently introduce unselected prior years. Automatic same-period previous-year comparison applies only to a single effective year when comparison is requested. Multi-year totals retain their existing additive meaning.

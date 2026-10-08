@@ -721,3 +721,31 @@ Charges Details offers 22 identical product categories for Lost Product, SR Nega
 ## V2.535 — Multiple Charges Details items (8 October 2026)
 
 Charges Details supports Add Item and Remove Item for all four Charges Types. Each item has its own category/details and quantity; non-SR items have Unit Price and computed Item Amount. SR items retain independent negative/positive categories, codes and quantities and add a manual Amount. Total Charge Amount is read-only and sums all rounded item amounts. Employee details, mapping, attachment and remarks remain shared. Unsaved rows persist during type switching; validation failures retain scalar item inputs for retry. Record Details displays each saved item for financial and linked employee views; draft Edit reloads all items. One submission remains one financial record and one linked employee record, regardless of item count.
+
+## V2.536 — Charges Overview period comparison (8 October 2026)
+
+Overview defaults to the latest year containing charge records, all months and quarters, showing current values only. After Apply Filters, KPI cards show the prior amount and currency/percentage difference, Charges Summary compares matching month/quarter positions, and Branch/Section and Category previews show paired current/prior bars with exact values. Example JAN–FEB 2026 compares with JAN–FEB 2025; Q1 2026 compares with Q1 2025; 2025 compares with 2024. Multiple selected years compare their aggregate with the matching shifted-year set. No previous matching records displays No comparison data; a zero previous amount with existing records has no percentage rate. Reset returns to the current-only latest-year overview. View All continues navigating to the existing detailed workspaces with current filters.
+
+## V2.537 — Charges Overview UI/UX polish (8 October 2026)
+
+Charges Report Overview uses six compact semantic KPI tiles on wide desktop, a full-width Charges Summary, then side-by-side Branch/Section Performance and Category Breakdown. Narrow content widths adapt to three/two/one KPI columns and stacked graph panels. Branch rows display their sorted position. Category rows display current Amount and/or Records share according to Graph Data. Exact values and prior-period comparisons stay visible with full-value tooltips. View All, widget visibility and existing visual preferences remain available.
+
+## V2.538 — Audit-approved Charges Overview (8 October 2026)
+
+Charges Overview contains a continuous six-indicator summary; paired Charges Trend and Category Breakdown; full-width top-five Branch/Section Performance; Employee Charges Trend and top-five Company Performance; and Audit Matrix Summary. The category default is a semi-donut share view, employee default is Line, main trend default is Bar, branch/company default is horizontal Bar. Each graph has independent Graph Options for compatible chart types, Amount/Records/Both, Total/%/Total+%, Colors, Sort and Reset, persisted per signed-in account in the browser. View All opens detailed Trends, Branch & Company or Audit Matrix with filters retained. Existing Management widget visibility controls still govern the sections (the quarterly/trend widget governs both trend previews). The matrix preview uses actual quarter columns from the existing Audit Matrix, not invented category matrix values. Latest-data-year opening and previous-year comparison after explicit filter application remain V2.536 behavior.
+
+## V2.539 — Overview chart proportions and Display controls (8 October 2026)
+
+Charges Trend and Employee Charges Trend use a larger readable plot with numerical axes, quarter/month labels, current/prior series identity and complete aligned values. Quarterly plots also display exact values above the corresponding period groups; current/prior value labels occupy separate vertical lanes. Category Breakdown shows one current-period semi-donut per enabled metric for each category, with compact prior-year amount/percentage text rather than a duplicate prior-year gauge. Four categories therefore occupy a compact two-by-two layout in Amount mode. Display Total/%/Total+% must change independently from Amount/Records/Both. Explicit Monthly selection is retained; Quarterly is already the default in the source and is not forced over selected filters.
+
+## V2.540 — Compact trend period-value tables (8 October 2026)
+
+Charges Trend and Employee Charges Trend replace repetitive period/year value blocks with one collapsible Period values comparison table. Default is collapsed for a cleaner Overview. Expanded state displays period rows with Current and Previous columns, complete amounts/counts or selected percentages, and the year scope once above the table. Both uses separate Amount and Records tables inside the same disclosure. The expanded table state survives per-panel control redraws while on the page; reopening the page starts collapsed. All filtered periods remain accessible through bounded vertical scrolling. Existing Graph Options/Table mode, sorting, colors, reset, View All, category gauges and other workspaces remain.
+
+## V2.541 — Overview spacing cleanup (8 October 2026)
+
+Charges Report Overview removes the comparison sentence between Filters and KPI cards. Charges Trend/Category Breakdown and Employee Charges Trend/Company Performance align at their lower edges; trend plots adapt to available paired-panel space. Company rows use tighter spacing, with full names and exact values preserved. Period values remains optional and collapsed initially. Independent controls and reports retain their existing behavior.
+
+## V2.542 — Respect selected years in Overview (8 October 2026)
+
+Selecting 2026 + 2025 displays the combined selected-year totals and activity only. Do not add a 2025 + 2024 comparison series, KPI comparison amounts/change percentages, category prior captions or previous-value columns. This applies to every Overview chart and table, including Company and Employee trends, and report output. A single effective year retains the existing requested same-period previous-year comparison. The initial latest-year view remains governed by the existing comparison-request flag.
