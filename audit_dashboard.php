@@ -18,6 +18,8 @@ require_once __DIR__ . '/helpers/charges_monitoring.php';
 require_once __DIR__ . '/helpers/dashboard_report_export.php';
 require_once __DIR__ . '/helpers/charges_dashboard_view.php';
 require_once __DIR__ . '/helpers/charges_overview.php';
+require_once __DIR__ . '/helpers/charges_overview_years.php';
+require_once __DIR__ . '/helpers/charges_audit_report.php';
 require_once __DIR__ . '/helpers/audit_dashboard_dataset.php';
 require_once __DIR__ . '/helpers/audit_branch_catalog.php';
 
@@ -667,12 +669,11 @@ $quarterLabel = implode(' + ', array_map(function($q){ return 'Q' . $q; }, $disp
  * valid row keeps its own Main Category and remains countable; Control No.
  * relationships are used only for safe fallback/filter context.
  */
-$overviewComparisonRequested = ($_GET['overview_compare'] ?? '') === '1';
-/* V2.542: Multiple selected years are one explicit reporting scope.
-   Never shift that scope backwards and introduce unselected years. */
-$overviewCompare = $workspace === 'overview' && $filtersSubmitted && $overviewComparisonRequested && count($effectiveYears) === 1;
-$overviewPreviousYears = $overviewCompare ? [intval($effectiveYears[0]) - 1] : [];
-$scopeFilters = ['year' => $overviewCompare ? array_values(array_unique(array_merge($effectiveYears, $overviewPreviousYears))) : $effectiveYears];
+/* V2.543: Only explicitly selected years are queried; comparison is by year. */
+$overviewComparisonRequested = false;
+$overviewCompare = false;
+$overviewPreviousYears = [];
+$scopeFilters = ['year' => $effectiveYears];
 [$scopeWhereSql, $scopeWhereTypes, $scopeWhereParams] = ad_build_where($scopeFilters, false);
 $scopeRows = ad_prepared_rows(
     $conn,
@@ -994,78 +995,41 @@ if ($trendSelectedTotal > 0) {
 }
 $trendDonutGradient = $trendDonutParts ? implode(',', $trendDonutParts) : '#e9eff8 0 100%';
 
-/* V2.536: same canonical classification/filtering for the prior-year view. */
+/* V2.543: Project filtered canonical data once per selected year; no extra SQL. */
 $covCurrentLabel = implode(' + ', $effectiveYears) . ' · ' . $monthLabel . ' · ' . $quarterLabel;
-$covPreviousLabel = implode(' + ', $overviewPreviousYears) . ' · ' . $monthLabel . ' · ' . $quarterLabel;
-$covBranchRows = $covCategoryRows = $covTrendRows = [];
-$covKpis = [];
-$covHasPrevious = false;
+$covPreviousLabel = '';
+$covSeries = $covYearData = $covTrendRows = $covEmployeeRows = $covBranchRows = $covCategoryRows = $covCompanyRows = [];
+$covKpiPayload = [];
 if ($workspace === 'overview') {
-    $covPreviousFinancial = $covPreviousEmployee = $covPreviousTotal = $covPreviousAnalytics = [];
-    if ($overviewCompare) {
-        $covFilters = $filters;
-        $covFilters['year'] = $overviewPreviousYears;
-        $covPreviousFinancial = ad_filter_financial_rows($covUniverse['financial_rows'], $covUniverse['employee_rows'], $covFilters);
-        $covPreviousEmployee = ad_filter_employee_rows($covUniverse['employee_rows'], $covFilters, 'auto');
-        $covPreviousTotal = array_values(array_filter($covPreviousFinancial, function ($row) use ($totalChargeCategories) {
-            return in_array(ad_upper($row['category'] ?? ''), $totalChargeCategories, true);
-        }));
-        $covPreviousAnalytics = $employeeMonitoringView ? $covPreviousFinancial : $covPreviousTotal;
-    }
-    $covPreviousKpi = ada_kpi($covPreviousTotal);
-    $covPreviousCategoryMap = [];
-    foreach (ada_category_totals($covPreviousFinancial) as $row) $covPreviousCategoryMap[$row['category']] = $row;
-    $covEmployeeRaw = (float)($covPreviousCategoryMap['EMPLOYEE']['total'] ?? 0);
-    $covEmployeeDisplay = ad_reconciled_display_amount((float)$covPreviousKpi['total_charges'], $covEmployeeRaw)['display'];
-    $covKpis['total'] = ['amount'=>$covPreviousKpi['total_charges'], 'available'=>$covPreviousKpi['records'] > 0];
-    $covKpis['employee'] = ['amount'=>$covEmployeeDisplay, 'available'=>($covPreviousCategoryMap['EMPLOYEE']['records'] ?? 0) > 0];
-    foreach (['lost'=>'LOST_PRODUCT','sr'=>'SR','account'=>'ACCOUNTABILITY','other'=>'OTHER_CHARGES'] as $key=>$category) {
-        $row = $covPreviousCategoryMap[$category] ?? ['records'=>0,'total'=>0];
-        $covKpis[$key] = ['amount'=>$row['total'],'available'=>$row['records'] > 0];
-    }
-    $covHasPrevious = ada_kpi($covPreviousAnalytics)['records'] > 0;
-    $covBranchRows = cov_rows($branchTotals, ada_group_totals($covPreviousAnalytics, 'branch_section'), 'branch_section');
-    $covCategoryRows = cov_rows($categoryTotals, ada_category_totals($covPreviousAnalytics), 'category', true);
-    $covPreviousMonth = ada_month_totals($covPreviousTotal);
-    $covPreviousQuarter = ada_quarter_totals($covPreviousTotal);
-    if ($trendDataMode === 'employee') {
-        $covPreviousMonth = ad_reconcile_period_totals($covPreviousMonth, ada_month_totals($covPreviousEmployee));
-        $covPreviousQuarter = ad_reconcile_period_totals($covPreviousQuarter, ada_quarter_totals($covPreviousEmployee));
-    }
-    $covPriorTrend = $trendIsMonthly ? $covPreviousMonth : $covPreviousQuarter;
-    $covPositions = $trendIsMonthly ? $effectiveMonths : $effectiveQuarters;
-    foreach ($covPositions as $position) {
-        if ($trendIsMonthly && !in_array(intval(ceil($position / 3)), $effectiveQuarters, true)) continue;
-        if (!$trendIsMonthly && !array_intersect($effectiveMonths, range(($position - 1) * 3 + 1, $position * 3))) continue;
-        $current = $trendData[$position];
-        $previous = $covPriorTrend[$position];
-        $covTrendRows[] = ['label'=>$trendIsMonthly ? strtoupper(substr(acm_month_name($position),0,3)) : 'Q'.$position,
-            'amount'=>(float)$current['total'],'records'=>intval($current['records']),
-            'previous_amount'=>(float)$previous['total'],'previous_records'=>intval($previous['records'])];
-    }
-}
-
-/* V2.538: Overview projections reuse already-filtered canonical rows. */
-$covCompanyRows = $covEmployeeRows = [];
-if ($workspace === 'overview') {
-    $previousCompanies = array_values(array_filter(ada_group_totals($covPreviousAnalytics, 'company'), function ($row) use ($companyBreakdownIsHidden) {
-        return !$companyBreakdownIsHidden($row['company']);
+    foreach ($effectiveYears as $year) $covSeries[] = ['id'=>(string)$year, 'label'=>(string)$year,
+        'scope'=>$year . ' · ' . $monthLabel . ' · ' . $quarterLabel];
+    $covYearData = cov_year_data($effectiveYears, $financialRows, $totalChargeRows, $employeeRows, $analyticsRows, $filters);
+    $covBranchRows = cov_year_group_rows($branchTotals, $covYearData, $effectiveYears, 'branches', 'branch_section');
+    $covCategoryRows = cov_year_group_rows($categoryTotals, $covYearData, $effectiveYears, 'categories', 'category', true);
+    $covCompanyRows = cov_year_group_rows($companyTotals, $covYearData, $effectiveYears, 'companies', 'company');
+    $covPositions = array_values(array_filter($trendIsMonthly ? $effectiveMonths : $effectiveQuarters, function ($position) use ($trendIsMonthly, $effectiveQuarters, $effectiveMonths) {
+        return $trendIsMonthly ? in_array(intval(ceil($position / 3)), $effectiveQuarters, true)
+            : (bool)array_intersect($effectiveMonths, range(($position - 1) * 3 + 1, $position * 3));
     }));
-    $covCompanyRows = cov_rows($companyTotals, $previousCompanies, 'company');
+    $periodKind = $trendIsMonthly ? 'month' : 'quarter';
+    $trendKind = ($trendDataMode === 'employee' ? 'employee_' : '') . $periodKind;
+    $covTrendRows = cov_year_period_rows($trendData, $covYearData, $effectiveYears, $trendKind, $covPositions, $trendIsMonthly);
     $employeePeriods = $trendIsMonthly
         ? ad_reconcile_period_totals($totalMonthData, ada_month_totals($employeeRows))
         : ad_reconcile_period_totals($totalQuarterData, ada_quarter_totals($employeeRows));
-    $previousEmployeePeriods = $trendIsMonthly
-        ? ad_reconcile_period_totals(ada_month_totals($covPreviousTotal), ada_month_totals($covPreviousEmployee))
-        : ad_reconcile_period_totals(ada_quarter_totals($covPreviousTotal), ada_quarter_totals($covPreviousEmployee));
-    foreach ($covPositions as $position) {
-        if ($trendIsMonthly && !in_array(intval(ceil($position / 3)), $effectiveQuarters, true)) continue;
-        if (!$trendIsMonthly && !array_intersect($effectiveMonths, range(($position - 1) * 3 + 1, $position * 3))) continue;
-        $current = $employeePeriods[$position];
-        $previous = $previousEmployeePeriods[$position];
-        $covEmployeeRows[] = ['label'=>$trendIsMonthly ? strtoupper(substr(acm_month_name($position), 0, 3)) : 'Q'.$position,
-            'amount'=>(float)$current['total'], 'records'=>(int)$current['records'],
-            'previous_amount'=>(float)$previous['total'], 'previous_records'=>(int)$previous['records']];
+    $covEmployeeRows = cov_year_period_rows($employeePeriods, $covYearData, $effectiveYears, 'employee_'.$periodKind, $covPositions, $trendIsMonthly);
+    $combinedIndicators = [
+        'total'=>['label'=>'Total Charges', 'amount'=>(float)$kpi['total_charges'], 'records'=>(int)$kpi['records']],
+        'employee'=>['label'=>'Employee Charges', 'amount'=>(float)$employeeDisplayTotal, 'records'=>(int)($categoryMap['EMPLOYEE']['records'] ?? 0)],
+    ];
+    foreach (['lost'=>['LOST_PRODUCT','Lost Product'], 'sr'=>['SR','SR Charges'], 'account'=>['ACCOUNTABILITY','Accountability'], 'other'=>['OTHER_CHARGES','Other Charges']] as $key=>$category) {
+        $value = $categoryMap[$category[0]] ?? ['total'=>0.0, 'records'=>0];
+        $combinedIndicators[$key] = ['label'=>$category[1], 'amount'=>(float)$value['total'], 'records'=>(int)$value['records']];
+    }
+    foreach ($combinedIndicators as $key=>$indicator) {
+        $indicator['years'] = [];
+        foreach ($effectiveYears as $year) $indicator['years'][(string)$year] = $covYearData[$year]['kpis'][$key];
+        $covKpiPayload[] = $indicator;
     }
 }
 
@@ -1073,7 +1037,6 @@ $styles = acm_dashboard_styles();
 $widgets = acm_dashboard_widgets();
 $filterParams = [
     'filters_submitted'=>1,
-    'overview_compare'=>$overviewComparisonRequested ? '1' : '0',
     'year'=>$yearsSelected,
     'months'=>$months,
     'quarters'=>$quarters,
@@ -1143,15 +1106,15 @@ $filterParams = [
 @media(max-width:480px){.approved-kpi-grid,.style-executive .approved-kpi-grid,.style-analytics .approved-kpi-grid,.style-visual .approved-kpi-grid,.style-compact .approved-kpi-grid,.style-branch_focus .approved-kpi-grid,.style-audit_matrix .approved-kpi-grid{grid-template-columns:1fr}.workspace-tab{padding:0 13px}.workspace-tab span:last-child{font-size:11px}.hero-actions{width:100%}.hero-actions .btn{flex:1}.rank-row{grid-template-columns:34px minmax(70px,1fr) 84px}.rank-row>span:nth-child(3){display:none}.category-row{grid-template-columns:minmax(100px,1fr) 92px}.category-row>span:nth-child(2){display:none}.approved-bars{min-width:0}}
 
 </style>
-<link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.518">
-<script src="assets/dashboard_report_export.js?v=2.540" defer></script>
+<link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.549">
+<script src="assets/dashboard_report_export.js?v=2.549" defer></script>
 <link rel="stylesheet" href="assets/charges_dashboard.css?v=2.521">
-<script src="assets/charges_overview.js?v=542" defer></script>
+<script src="assets/charges_overview.js?v=546" defer></script>
 <script src="assets/charges_dashboard.js?v=2.519" defer></script>
 <link rel="stylesheet" href="assets/dashboard_sort.css?v=2.519">
 <script src="assets/dashboard_sort.js?v=2.519" defer></script>
 <link rel="stylesheet" href="assets/dashboard_kpi.css?v=2.521">
-<link rel="stylesheet" href="assets/charges_overview.css?v=541">
+<link rel="stylesheet" href="assets/charges_overview.css?v=546">
 </head>
 <body>
 <?php include __DIR__ . '/sidebar.php'; ?>
@@ -1216,7 +1179,6 @@ $filterParams = [
             <span class="filter-summary-action">Show / Hide</span>
         </summary>
         <form method="GET" class="filter-grid" id="auditFilterForm">
-            <input type="hidden" name="overview_compare" value="1">
             <input type="hidden" name="filters_submitted" value="1">
             <?php
             ad_multiselect('year', 'Year', ad_option_map($yearOptions), $yearsSelected, 'All Years', 'Year', 'Years');
@@ -1247,38 +1209,40 @@ $filterParams = [
 
 
             <?php if($workspace==='overview' && ad_widget($preferences,'kpis')): ?>
-            <section class="panel kpi-panel approved-kpi-panel ordesk-kpi-panel">
+            <section class="panel kpi-panel approved-kpi-panel ordesk-kpi-panel" data-cov-kpis="<?php echo cdv_payload(['series'=>$covSeries, 'rows'=>$covKpiPayload]); ?>">
+                <p class="cov-kpi-heading"><?php echo count($covSeries) > 1 ? 'Selected Years Total · ' : 'Year · '; ?><?php echo acm_h($yearLabel); ?></p>
                 <div class="kpi-grid approved-kpi-grid ordesk-kpi-grid">
                     <article class="kpi total ordesk-kpi-card">
                         <span class="kpi-icon"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v5c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 11v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/></svg></span>
-                        <div><span>Total Charges</span><strong><?php echo ad_money($kpi['total_charges']); ?></strong><small><?php echo ad_int($kpi['records']); ?> records</small><?php if ($overviewCompare) cov_kpi($kpi['total_charges'], $covKpis['total']['amount'], $covKpis['total']['available'], implode(' + ', $overviewPreviousYears)); ?></div>
+                        <div><span>Total Charges</span><strong><?php echo ad_money($kpi['total_charges']); ?></strong><small><?php echo ad_int($kpi['records']); ?> records</small></div>
                     </article>
                     <?php $empRow=$categoryMap['EMPLOYEE']??['records'=>0,'total'=>0]; ?>
                     <article class="kpi employee ordesk-kpi-card">
                         <span class="kpi-icon"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3.5 19c.7-3.3 2.6-5 5.5-5s4.8 1.7 5.5 5M14 15c2.8-.7 5.2.7 6.5 4"/></svg></span>
-                        <div><span>Employee Charges</span><strong title="<?php echo acm_h('Raw source total '.ad_money($employeeRawTotal).' • Display rounded to the nearest whole peso'); ?>"><?php echo ad_money($employeeDisplayTotal); ?></strong><small><?php echo ad_int($empRow['records']); ?> records</small><?php if ($overviewCompare) cov_kpi($employeeDisplayTotal, $covKpis['employee']['amount'], $covKpis['employee']['available'], implode(' + ', $overviewPreviousYears)); ?></div>
+                        <div><span>Employee Charges</span><strong title="<?php echo acm_h('Raw source total '.ad_money($employeeRawTotal).' • Display rounded to the nearest whole peso'); ?>"><?php echo ad_money($employeeDisplayTotal); ?></strong><small><?php echo ad_int($empRow['records']); ?> records</small></div>
                     </article>
                     <?php $lostRow=$categoryMap['LOST_PRODUCT']??['records'=>0,'total'=>0]; ?>
                     <article class="kpi lost ordesk-kpi-card">
                         <span class="kpi-icon"><svg viewBox="0 0 24 24"><path d="m4 8 8-4 8 4-8 4zM4 8v8l8 4 8-4V8M12 12v8"/></svg></span>
-                        <div><span>Lost Product</span><strong><?php echo ad_money($lostRow['total']); ?></strong><small><?php echo ad_int($lostRow['records']); ?> records</small><?php if ($overviewCompare) cov_kpi($lostRow['total'], $covKpis['lost']['amount'], $covKpis['lost']['available'], implode(' + ', $overviewPreviousYears)); ?></div>
+                        <div><span>Lost Product</span><strong><?php echo ad_money($lostRow['total']); ?></strong><small><?php echo ad_int($lostRow['records']); ?> records</small></div>
                     </article>
                     <?php $srRow=$categoryMap['SR']??['records'=>0,'total'=>0]; ?>
                     <article class="kpi sr ordesk-kpi-card">
                         <span class="kpi-icon"><svg viewBox="0 0 24 24"><path d="M6 3h9l3 3v15H6zM15 3v4h4M9 11h6M9 15h6"/></svg></span>
-                        <div><span>SR Charges</span><strong><?php echo ad_money($srRow['total']); ?></strong><small><?php echo ad_int($srRow['records']); ?> records</small><?php if ($overviewCompare) cov_kpi($srRow['total'], $covKpis['sr']['amount'], $covKpis['sr']['available'], implode(' + ', $overviewPreviousYears)); ?></div>
+                        <div><span>SR Charges</span><strong><?php echo ad_money($srRow['total']); ?></strong><small><?php echo ad_int($srRow['records']); ?> records</small></div>
                     </article>
                     <?php $accountRow=$categoryMap['ACCOUNTABILITY']??['records'=>0,'total'=>0]; ?>
                     <article class="kpi account ordesk-kpi-card">
                         <span class="kpi-icon"><svg viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.5 2.8 7.8 7 10 4.2-2.2 7-5.5 7-10V6zM9 12l2 2 4-4"/></svg></span>
-                        <div><span>Accountability</span><strong><?php echo ad_money($accountRow['total']); ?></strong><small><?php echo ad_int($accountRow['records']); ?> records</small><?php if ($overviewCompare) cov_kpi($accountRow['total'], $covKpis['account']['amount'], $covKpis['account']['available'], implode(' + ', $overviewPreviousYears)); ?></div>
+                        <div><span>Accountability</span><strong><?php echo ad_money($accountRow['total']); ?></strong><small><?php echo ad_int($accountRow['records']); ?> records</small></div>
                     </article>
                     <?php $otherRow=$categoryMap['OTHER_CHARGES']??['records'=>0,'total'=>0]; ?>
                     <article class="kpi other ordesk-kpi-card">
                         <span class="kpi-icon"><svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18" cy="12" r="1.5"/></svg></span>
-                        <div><span>Other Charges</span><strong><?php echo ad_money($otherRow['total']); ?></strong><small><?php echo ad_int($otherRow['records']); ?> records</small><?php if ($overviewCompare) cov_kpi($otherRow['total'], $covKpis['other']['amount'], $covKpis['other']['available'], implode(' + ', $overviewPreviousYears)); ?></div>
+                        <div><span>Other Charges</span><strong><?php echo ad_money($otherRow['total']); ?></strong><small><?php echo ad_int($otherRow['records']); ?> records</small></div>
                     </article>
                 </div>
+                <?php if (count($covSeries) > 1) cov_kpi_breakdown($covKpiPayload, $covSeries); ?>
             </section>
             <?php endif; ?>
 
@@ -1336,33 +1300,26 @@ $filterParams = [
                         'summary-'.$trendDataMode, ad_filter_url(array_merge($filterParams, ['workspace'=>'trends'])), 0, 'bar', 'Selected period movement · '.$trendSeriesLabel, [
                             'Period'=>['Monthly'=>$monthlyTrendUrl, 'Quarterly'=>$quarterlyTrendUrl],
                             'Trend Data'=>['Total Charges'=>$trendTotalUrl, 'Employee Charges'=>$trendEmployeeUrl]
-                        ]);
+                        ], $covSeries);
                 }
                 if (ad_widget($preferences, 'categories')) {
                     cov_panel('Category Breakdown', $covCategoryRows, $covCurrentLabel, $covPreviousLabel, $overviewCompare,
-                        'categories', $matrixUrl, 0, 'gauge', 'Share of filtered activity · category amount and records');
+                        'categories', $matrixUrl, 0, 'gauge', 'Share of filtered activity · category amount and records', [], $covSeries);
                 } ?>
             </div>
             <?php if (ad_widget($preferences, 'branches')) {
                 cov_panel('Branch / Section Performance', $covBranchRows, $covCurrentLabel, $covPreviousLabel,
-                    $overviewCompare, 'branches', $branchCompanyUrl, 5, 'horizontal', 'Top five branches / sections · current filtered activity');
+                    $overviewCompare, 'branches', $branchCompanyUrl, 5, 'horizontal', 'Top five branches / sections · current filtered activity', [], $covSeries);
             } ?>
-            <?php if (ad_widget($preferences, 'quarterly') || ad_widget($preferences, 'companies') || ad_widget($preferences, 'matrix')): ?>
+            <?php if (ad_widget($preferences, 'companies') || ad_widget($preferences, 'matrix')): ?>
             <h2 class="cov-insights-title">More insights</h2>
             <?php endif; ?>
-            <div class="cov-overview-grid">
-                <?php if (ad_widget($preferences, 'quarterly')) {
-                    cov_panel('Employee Charges Trend', $covEmployeeRows, $covCurrentLabel, $covPreviousLabel,
-                        $overviewCompare, 'employee-trend', ad_filter_url(array_merge($filterParams, ['workspace'=>'trends', 'trend_data'=>'employee'])), 0, 'line', 'Employee Charges · existing period rounding rules', [
-                            'Period'=>['Monthly'=>$monthlyTrendUrl, 'Quarterly'=>$quarterlyTrendUrl]
-                        ]);
-                }
-                if (ad_widget($preferences, 'companies')) {
-                    cov_panel('Company Performance', $covCompanyRows, $covCurrentLabel, $covPreviousLabel,
-                        $overviewCompare, 'companies', $branchCompanyUrl, 5, 'horizontal', 'Top five companies · complete names and exact values');
-                } ?>
-            </div>
-            <?php if (ad_widget($preferences, 'matrix')) cov_matrix_preview($matrixRows, $matrixUrl, $effectiveQuarters); ?>
+            <?php if (ad_widget($preferences, 'companies')) {
+                cov_panel('Company Performance', $covCompanyRows, $covCurrentLabel, $covPreviousLabel,
+                    $overviewCompare, 'companies', $branchCompanyUrl, 5, 'horizontal', 'Top five companies · complete names and exact values', [], $covSeries);
+            } ?>
+            <?php if (ad_widget($preferences, 'matrix')) cov_year_matrix_preview($matrixRows, $matrixUrl, $effectiveQuarters, $covYearData, $covSeries); ?>
+            <?php cov_audit_report_sources($covSeries, $covKpiPayload, $covCompanyRows, $analyticsRows, $totalChargeRows, $effectiveYears, $covPositions, $trendIsMonthly); ?>
             <?php endif; ?>            <?php if($workspace==='branch_company'): ?>
                 <div class="workspace-two-column">
                     <?php if(ad_widget($preferences,'branches')): ?>

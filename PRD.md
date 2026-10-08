@@ -749,3 +749,37 @@ Charges Report Overview removes the comparison sentence between Filters and KPI 
 ## V2.542 — Respect selected years in Overview (8 October 2026)
 
 Selecting 2026 + 2025 displays the combined selected-year totals and activity only. Do not add a 2025 + 2024 comparison series, KPI comparison amounts/change percentages, category prior captions or previous-value columns. This applies to every Overview chart and table, including Company and Employee trends, and report output. A single effective year retains the existing requested same-period previous-year comparison. The initial latest-year view remains governed by the existing comparison-request flag.
+
+## V2.543 — Explicit selected-year comparisons (8 October 2026)
+
+Default Overview shows the latest data year alone. Selecting 2026 shows only 2026; selecting 2026 + 2025 shows separate 2026/2025 series, values and records; three or more years show only those years. The same month/quarter and organizational/category filters apply to every year. KPI cards label their overall amount Selected Years Total for multiple years and show per-year amounts/counts below; exactly two selected years also show an explicitly labeled newer-year vs older-year amount/% change. A zero comparison base has no percentage. No automatic previous-year data is added. Charges Trend, Employee Charges Trend, Category Breakdown, Branch/Section, Company and Audit Matrix previews follow the same year scope. Existing independent controls and selected-period navigation remain.
+
+
+## V2.544 — Compact Overview KPI breakdown (8 October 2026)
+
+The Charges Report Overview summary shows six headline totals/counts and one scope label. Multiple selected years enable a collapsed Year breakdown with year amounts/counts and two-year change. Single-year view has no comparison disclosure.
+
+
+## V2.545 — Full-width Company Performance (8 October 2026)
+
+Overview More insights now contains full-width Company Performance and Audit Matrix Summary. Company Chart Type supports Bar, Line and Table. Employee Charges remain available in the KPI strip and existing Trends workspace.
+
+
+## V2.546 — Compact Company chart sizing (8 October 2026)
+
+Company Line view uses a 300px desktop plot and 250px smaller-screen plot, instead of increasing height with panel width. Both retains separate compact metric plots.
+
+
+## V2.547 — Audit Report download layout (8 October 2026)
+
+Audit Report provides Executive Overview (KPI, Charges Trend, Category, Company, SW/Ocampos) and Detailed Performance (Charges Summary, Branch/Section, Area/H.O). Landscape continuation pages retain complete rows. Preview navigation shows one page at a time. PDF/PNG download the cached preview images; Excel includes corresponding numeric sheets. Area/H.O is the existing data dimension, not a new department field.
+
+
+## V2.548 — Report activation fix (8 October 2026)
+
+V2.548 makes Audit/Custom selection visible by the authenticated Charges Overview context. The modal subtitle shows V2.548 for upload verification. Incomplete report sources trigger an actionable message naming the required PHP files.
+
+
+## V2.549 — Report gauge preview repair (8 October 2026)
+
+V2.549 fixes cropped Category Breakdown gauges in Audit Report and removes the version subtitle. Opening the dialog or navigating pages resets the relevant scroll position. Actual page count includes continuation tables.

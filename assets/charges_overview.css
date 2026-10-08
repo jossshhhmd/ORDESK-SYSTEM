@@ -348,3 +348,132 @@
     .dashboard-content[data-workspace="overview"] .cov-overview-grid .cov-plot-section { min-height:220px; }
     .dashboard-content[data-workspace="overview"] .cov-overview-grid .cov-plot-section > svg { min-height:220px; }
 }
+
+/* V2.543: Explicit year labels and complete one-line amounts. */
+.dashboard-content[data-workspace="overview"] .cov-legend span::before { background:var(--cov-year-color, #4c80df); opacity:1; }
+.dashboard-content[data-workspace="overview"] .cov-category-years span::before { display:none; }
+.dashboard-content[data-workspace="overview"] .cov-options-body label[hidden] { display:none; }
+.dashboard-content[data-workspace="overview"] .ordesk-kpi-grid { grid-template-columns:repeat(3,minmax(0,1fr)); gap:0; }
+.dashboard-content[data-workspace="overview"] .ordesk-kpi-card { border-right:1px solid #e4ecf7; border-bottom:1px solid #e4ecf7; padding:16px; }
+.dashboard-content[data-workspace="overview"] .ordesk-kpi-card strong,
+.dashboard-content[data-workspace="overview"] .ordesk-kpi-card:is(.total,.employee) strong {
+    grid-row:3; white-space:nowrap; overflow-wrap:normal; word-break:normal; font-size:clamp(20px, 1.9vw, 26px);
+}
+.dashboard-content[data-workspace="overview"] .ordesk-kpi-card > div > small:not(.cov-kpi-scope) { grid-row:4; }
+.dashboard-content[data-workspace="overview"] .ordesk-kpi-card .cov-kpi-scope { grid-row:2; color:#63758e; font-size:11px; }
+.cov-kpi-years { grid-column:1/-1; grid-row:5; min-width:0; border-top:1px solid #e4ecf7; padding-top:8px; }
+.cov-kpi-year,.cov-kpi-change { display:grid; grid-template-columns:auto minmax(0,1fr); gap:3px 10px; padding:7px 0; font-size:12px; line-height:1.5; }
+.cov-kpi-year > span,.cov-kpi-change > span { color:#63758e; font-weight:600; }
+.cov-year-amount { white-space:nowrap; overflow-wrap:normal; font-variant-numeric:tabular-nums; font-size:13px; text-align:right; color:#244a95; }
+.dashboard-content[data-workspace="overview"] .cov-kpi-years small { grid-row:auto; grid-column:2; text-align:right; font-size:11px; }
+.cov-kpi-change { border-top:1px solid #e4ecf7; margin-top:4px; }
+.cov-kpi-change > span,.cov-kpi-change > b { grid-column:1/-1; text-align:left; }
+.dashboard-content[data-workspace="overview"] .cov-kpi-change small { grid-column:1/-1; text-align:left; }
+.cov-gauge-year { border-top:1px solid #e4ecf7; margin-top:8px; padding-top:8px; text-align:left; }
+.cov-gauge-year-head { display:flex; justify-content:space-between; gap:8px; font-size:12px; margin-bottom:5px; color:#63758e; }
+.cov-gauge-year-value { display:block; margin-top:5px; color:#244a95; font-size:13px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.dashboard-content[data-workspace="overview"] .cov-gauge-value,
+.dashboard-content[data-workspace="overview"] .cov-value { white-space:nowrap; overflow-wrap:normal; word-break:normal; }
+.dashboard-content[data-workspace="overview"] .cov-series { grid-template-columns:minmax(75px,.6fr) minmax(35px,1fr) max-content; }
+.cov-year-table td { white-space:nowrap; overflow-wrap:normal; }
+.cov-many-years th:first-child { width:30%; }
+.cov-many-years th:nth-child(2) { width:18%; }
+.cov-year-cell { text-align:left !important; }
+.cov-year-matrix td:not(:first-child) { white-space:nowrap; }
+@container charges-overview (min-width:1100px) {
+    .dashboard-content[data-workspace="overview"] .ordesk-kpi-grid { grid-template-columns:repeat(6,minmax(0,1fr)); }
+    .dashboard-content[data-workspace="overview"] .ordesk-kpi-card strong,
+    .dashboard-content[data-workspace="overview"] .ordesk-kpi-card:is(.total,.employee) strong { font-size:18px; }
+}
+@container charges-overview (max-width:799px) {
+    .dashboard-content[data-workspace="overview"] .ordesk-kpi-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@container charges-overview (max-width:600px) {
+    .dashboard-content[data-workspace="overview"] .cov-gauges { grid-template-columns:minmax(0,1fr); }
+    .dashboard-content[data-workspace="overview"] .cov-series { grid-template-columns:1fr; }
+    .dashboard-content[data-workspace="overview"] .cov-value { text-align:left; }
+    .cov-year-table thead { display:none; }
+    .cov-year-table tbody tr { display:block; padding:10px; border-bottom:1px solid #e4ecf7; }
+    .cov-year-table tbody th,.cov-year-table tbody td { display:block; width:auto; text-align:left; border:0; padding:3px 0; }
+    .cov-year-table tbody th:first-child { width:100%; }
+    .cov-year-table td[data-year-label]::before { content:attr(data-year-label); display:block; color:#63758e; font-size:11px; white-space:normal; }
+    .cov-year-table .cov-year-cell { display:none; }
+}
+@container charges-overview (max-width:519px) {
+    .dashboard-content[data-workspace="overview"] .ordesk-kpi-grid { grid-template-columns:1fr; }
+}
+@media(max-width:600px) {
+    .dashboard-content[data-workspace="overview"] .ordesk-kpi-grid { grid-template-columns:1fr; }
+    .dashboard-content[data-workspace="overview"] .cov-gauges { grid-template-columns:1fr; }
+    .dashboard-content[data-workspace="overview"] .cov-series { grid-template-columns:1fr; }
+}
+
+
+/* V2.544: One optional year breakdown, keeping the KPI strip easy to scan. */
+.dashboard-content[data-workspace="overview"] .cov-kpi-heading {
+    margin:4px 16px 8px; color:#63758e; font-size:12px; font-weight:600; line-height:1.5;
+}
+.dashboard-content[data-workspace="overview"] .ordesk-kpi-card { min-height:0; gap:8px; border-bottom:0; }
+.dashboard-content[data-workspace="overview"] .ordesk-kpi-card strong,
+.dashboard-content[data-workspace="overview"] .ordesk-kpi-card:is(.total,.employee) strong { grid-row:2; }
+.dashboard-content[data-workspace="overview"] .ordesk-kpi-card > div > small { grid-row:3; }
+.dashboard-content[data-workspace="overview"] .cov-kpi-breakdown { margin:8px 4px 0; border-top:1px solid #e4ecf7; }
+.cov-kpi-breakdown > summary { padding:12px; color:#244a95; font-size:13px; font-weight:650; cursor:pointer; border-radius:6px; }
+.cov-kpi-breakdown > summary:hover { background:#f4f8ff; }
+.cov-kpi-breakdown > summary:focus-visible { outline:2px solid #1764d9; outline-offset:2px; }
+.cov-kpi-breakdown > summary > span { margin-left:8px; color:#63758e; font-size:12px; font-weight:400; }
+.cov-kpi-breakdown-content { padding:0 12px 12px; }
+.cov-kpi-table { width:100%; border-collapse:collapse; font-size:13px; line-height:1.5; }
+.cov-kpi-table caption { text-align:left; padding:8px 0; color:#63758e; font-size:12px; }
+.cov-kpi-table th,.cov-kpi-table td { padding:10px 12px; border-bottom:1px solid #e4ecf7; vertical-align:top; }
+.cov-kpi-table thead th { background:#edf3fd; color:#244a95; font-size:12px; font-weight:650; }
+.cov-kpi-table th { text-align:left; }
+.cov-kpi-table td,.cov-kpi-table thead th:not(:first-child) { text-align:right; }
+.cov-kpi-table td b { display:block; white-space:nowrap; font-variant-numeric:tabular-nums; color:#244a95; font-weight:650; }
+.cov-kpi-table td small { display:block; margin-top:3px; color:#63758e; font-size:11px; }
+@container charges-overview (max-width:799px) {
+    .cov-kpi-table thead { display:none; }
+    .cov-kpi-table tbody tr { display:block; padding:10px 0; border-bottom:1px solid #e4ecf7; }
+    .cov-kpi-table tbody th,.cov-kpi-table tbody td { display:block; width:auto; padding:4px 0; border:0; text-align:left; }
+    .cov-kpi-table tbody td::before { content:attr(data-label); display:block; color:#63758e; font-size:11px; }
+    .cov-kpi-breakdown > summary > span { display:block; margin:4px 0 0 16px; }
+}
+@media(max-width:600px) {
+    .cov-kpi-table thead { display:none; }
+    .cov-kpi-table tbody tr { display:block; padding:10px 0; border-bottom:1px solid #e4ecf7; }
+    .cov-kpi-table tbody th,.cov-kpi-table tbody td { display:block; width:auto; padding:4px 0; border:0; text-align:left; }
+    .cov-kpi-table tbody td::before { content:attr(data-label); display:block; color:#63758e; font-size:11px; }
+}
+
+
+/* V2.545: Company Performance occupies the complete Overview content width. */
+.dashboard-content[data-workspace="overview"] [data-charges-panel="overview-companies"] { width:100%; min-width:0; box-sizing:border-box; }
+.dashboard-content[data-workspace="overview"] [data-cov-id="companies"] .cov-name { overflow-wrap:anywhere; }
+.dashboard-content[data-workspace="overview"] .cov-company-key {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 32px;
+    margin:12px 0 0; padding:12px 12px 0 30px; border-top:1px solid #e4ecf7;
+    color:#244a95; font-size:12px; line-height:1.5;
+}
+.cov-company-key li { padding-left:4px; overflow-wrap:anywhere; }
+.cov-company-key li::marker { font-weight:700; }
+@container charges-overview (max-width:600px) {
+    .dashboard-content[data-workspace="overview"] .cov-company-key { grid-template-columns:minmax(0,1fr); }
+}
+@media(max-width:600px) {
+    .dashboard-content[data-workspace="overview"] .cov-company-key { grid-template-columns:minmax(0,1fr); }
+}
+
+
+/* V2.546: Full-width Company panel with a compact plot and normal-size labels. */
+.dashboard-content[data-workspace="overview"] [data-cov-id="companies"] .cov-plot-section {
+    display:block; flex:none; min-height:0; margin-top:8px;
+}
+.dashboard-content[data-workspace="overview"] [data-cov-id="companies"] .cov-plot-section > svg {
+    display:block; width:100%; height:300px; min-height:0; max-height:300px; flex:none;
+}
+@container charges-overview (max-width:600px) {
+    .dashboard-content[data-workspace="overview"] [data-cov-id="companies"] .cov-plot-section > svg { height:250px; max-height:250px; }
+}
+@media(max-width:600px) {
+    .dashboard-content[data-workspace="overview"] [data-cov-id="companies"] .cov-plot-section > svg { height:250px; max-height:250px; }
+}

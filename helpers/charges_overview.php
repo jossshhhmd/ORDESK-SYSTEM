@@ -17,18 +17,24 @@ function cov_rows($current, $previous, $key, $categoryLabels = false) {
     return $rows;
 }
 
-function cov_chart($rows, $currentLabel, $previousLabel, $compare, $id, $limit = 0) {
-    $payload = ['rows'=>$rows,'current'=>$currentLabel,'previous'=>$previousLabel,'compare'=>$compare,'limit'=>$limit];
+function cov_chart($rows, $currentLabel, $previousLabel, $compare, $id, $limit = 0, $series = []) {
+    $payload = ['rows'=>$rows,'current'=>$currentLabel,'previous'=>$previousLabel,'compare'=>$compare,'limit'=>$limit,'series'=>$series];
     echo '<div class="cov-chart" data-cov-chart="' . cdv_payload($payload) . '" data-cov-id="' . acm_h($id) . '">';
-    echo '<div class="cov-legend"><span>' . acm_h($currentLabel) . '</span>';
-    if ($compare) echo '<span class="cov-prior">' . acm_h($previousLabel) . '</span>';
+    echo '<div class="cov-legend">';
+    if ($series) {
+        foreach ($series as $year) echo '<span title="'.acm_h($year['scope']).'">'.acm_h($year['label']).'</span>';
+    } else {
+        echo '<span>'.acm_h($currentLabel).'</span>';
+        if ($compare) echo '<span class="cov-prior">'.acm_h($previousLabel).'</span>';
+    }
     echo '</div><div data-cov-rows></div><noscript>Enable JavaScript to view the period chart.</noscript></div>';
 }
 
-function cov_panel($title, $rows, $currentLabel, $previousLabel, $compare, $id, $url, $limit = 0, $chart = 'horizontal', $subtitle = '', $links = []) {
+function cov_panel($title, $rows, $currentLabel, $previousLabel, $compare, $id, $url, $limit = 0, $chart = 'horizontal', $subtitle = '', $links = [], $series = []) {
     $types = in_array($chart, ['bar', 'line'], true)
         ? ['bar'=>'Bar', 'line'=>'Line', 'table'=>'Table']
         : ($chart === 'gauge' ? ['gauge'=>'Semi-donut', 'horizontal'=>'Bar', 'table'=>'Table'] : ['horizontal'=>'Bar', 'table'=>'Table']);
+    if ($id === 'companies') $types = ['horizontal'=>'Bar', 'line'=>'Line', 'table'=>'Table'];
     echo '<section class="panel overview-card cov-panel" data-charges-panel="overview-'.acm_h($id).'" data-cov-default="'.acm_h($chart).'">';
     echo '<div class="panel-head"><div><h2>'.acm_h($title).'</h2><div class="sub">'.acm_h($subtitle).'</div></div><div class="cov-head-actions">';
     echo '<details class="cov-options"><summary>Graph Options</summary><div class="cov-options-body">';
@@ -43,7 +49,7 @@ function cov_panel($title, $rows, $currentLabel, $previousLabel, $compare, $id, 
     cdv_controls();
     echo '<button type="button" class="cov-reset" data-cov-reset>Reset graph</button></div></details>';
     echo '<a class="view-all" href="'.acm_h($url).'">View All →</a></div></div>';
-    cov_chart($rows, $currentLabel, $previousLabel, $compare, $id, $limit);
+    cov_chart($rows, $currentLabel, $previousLabel, $compare, $id, $limit, $series);
     echo '<p class="charges-basis">Amount share uses signed amount / sum of absolute amounts in this panel. Records share uses records / panel records. Both uses separate metric scales. Semi-donut fill shows magnitude; exact signed values remain visible.</p></section>';
 }
 

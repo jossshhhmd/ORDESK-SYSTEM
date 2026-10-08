@@ -1,3 +1,217 @@
+// V2.548: Audit template bundled with the primary exporter to avoid silent dependency fallback.
+(function () {
+    'use strict';
+    const money = new Intl.NumberFormat('en-PH', {style:'currency', currency:'PHP'});
+    const count = new Intl.NumberFormat('en-PH', {maximumFractionDigits:0});
+    const colors = ['#4c80df', '#a6c2f1', '#168a86', '#8056cd', '#d9a22b'];
+    const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+    const value = (row, year) => row.years?.[year.id] || {amount:0, records:0};
+    const sources = root => [...root.querySelectorAll('[data-audit-part]')];
+    // Availability comes from the report context, not an optional script or node count.
+    const eligible = root => {
+        if (!root) return false;
+        try {
+            const context = JSON.parse(root.dataset.reportContext || '{}');
+            return context.module === 'charges' && context.workspace === 'overview';
+        } catch (_) { return false; }
+    };
+
+    function snapshot(root, context) {
+        const panels = sources(root);
+        const required = ['kpi','trend','category','company','business','summary','branch','area'];
+        const allowed = new Set(context.sections.map(section => section.id));
+        if (panels.length !== required.length || required.some(key => panels.filter(panel => panel.dataset.auditPart === key).length !== 1)
+            || panels.some(panel => !allowed.has(panel.dataset.reportSectionId))) {
+            throw new Error('Report data is incomplete. Upload the latest audit_dashboard.php and helpers/charges_audit_report.php, then reload the dashboard.');
+        }
+        const parts = panels.map(panel => ({id:panel.dataset.reportSectionId, ...JSON.parse(panel.dataset.auditModel)}));
+        const series = parts[0].series;
+        const blocks = parts.map(part => {
+            const columns = [{key:'label', label:part.key === 'summary' ? 'Period' : 'Indicator / Group'}];
+            series.forEach(year => columns.push({key:'amount_' + year.id, label:year.label + ' Amount (PHP)', numeric:true},
+                {key:'records_' + year.id, label:year.label + ' Records', numeric:true}));
+            return {title:part.title, subtitle:'Audit Report · selected years and applied filters', display:'total', columns,
+                rows:part.rows.map(row => {
+                    const result = {label:row.label};
+                    series.forEach(year => {result['amount_' + year.id] = value(row, year).amount; result['records_' + year.id] = value(row, year).records;});
+                    return result;
+                }), empty:'No activity matches the selected filters.'};
+        });
+        if (blocks.reduce((sum, block) => sum + block.rows.length, 0) > 20000) throw new Error('Narrow the report filters before downloading this summary.');
+        return {context:{...context, reportLayout:'audit', chartView:'Audit Report', dataScope:'Selected Charges years and applied filters; canonical totals, complete detailed group rows.'},
+            blocks, auditParts:parts, series, visualCards:[]};
+    }
+
+    function legend(series) {
+        return '<div class="ar-legend">' + series.map((year, index) => '<span><i style="background:' + colors[index % colors.length] + '"></i>' + escape(year.label) + '</span>').join('') + '</div>';
+    }
+    function kpis(part, series) {
+        return '<div class="ar-kpis">' + part.rows.map((row, index) => '<div><span class="ar-kpi-mark ar-mark-' + index + '">●</span><h3>' + escape(row.label) + '</h3>' +
+            series.map((year, i) => '<div class="ar-kpi-value' + (i ? ' ar-secondary' : '') + '"><small>' + escape(year.label) + '</small><strong>' + money.format(value(row, year).amount) + '</strong><span>' + count.format(value(row, year).records) + ' records</span></div>').join('') + '</div>').join('') + '</div>';
+    }
+    function trend(part, series) {
+        const rows = part.rows;
+        const max = Math.max(1, ...rows.flatMap(row => series.map(year => Math.abs(value(row, year).amount))));
+        const step = 510 / Math.max(1, rows.length), bar = Math.min(25, step / (series.length + 1));
+        let svg = '<svg viewBox="0 0 600 230" role="img" aria-label="Charges Trend by selected year">';
+        for (let i = 0; i <= 4; i++) {
+            const y = 180 - i * 38;
+            svg += '<line x1="75" x2="585" y1="' + y + '" y2="' + y + '" stroke="#e4ecf7"/><text x="67" y="' + (y + 4) + '" text-anchor="end" font-size="10" fill="#63758e">' + escape(new Intl.NumberFormat('en-PH',{notation:'compact',maximumFractionDigits:1}).format(max * i / 4)) + '</text>';
+        }
+        rows.forEach((row, index) => {
+            const center = 75 + (index + .5) * step;
+            svg += '<text x="' + center + '" y="202" text-anchor="middle" font-size="10" fill="#244a95">' + escape(row.label) + '</text>';
+            series.forEach((year, i) => {
+                const amount = value(row, year).amount, height = Math.abs(amount) / max * 152;
+                svg += '<rect x="' + (center + (i - series.length / 2) * bar) + '" y="' + (180 - height) + '" width="' + Math.max(1, bar - 2) + '" height="' + height + '" rx="2" fill="' + colors[i % colors.length] + '"><title>' + escape(row.label + ' · ' + year.label + ' · ' + money.format(amount)) + '</title></rect>';
+            });
+        });
+        return legend(series) + '<p class="ar-note">Amount (PHP) · bar height shows magnitude; signed values in Charges Summary.</p>' + svg + '</svg>';
+    }
+    function gaugeImage(magnitude, shade) {
+        // Use explicit raster dimensions: HTML-to-canvas SVG sizing can crop small gauges.
+        const canvas = document.createElement('canvas');
+        canvas.width = 460;
+        canvas.height = 252;
+        const ctx = canvas.getContext('2d');
+        ctx.scale(2, 2);
+        ctx.lineWidth = 22;
+        ctx.strokeStyle = '#e5edf6';
+        ctx.beginPath();
+        ctx.arc(115, 115, 90, Math.PI, Math.PI * 2);
+        ctx.stroke();
+        if (magnitude > 0) {
+            ctx.strokeStyle = shade;
+            ctx.beginPath();
+            ctx.arc(115, 115, 90, Math.PI, Math.PI + magnitude / 100 * Math.PI);
+            ctx.stroke();
+        }
+        const url = canvas.toDataURL('image/png');
+        canvas.width = 0;
+        canvas.height = 0;
+        return url;
+    }
+    function category(part, series) {
+        const shadeFor = label => /lost/i.test(label) ? '#df5968' : /^sr/i.test(label) ? '#8056cd'
+            : /accountability/i.test(label) ? '#e8b22e' : '#8299b4';
+        return '<div class="ar-gauges">' + part.rows.map(row => {
+            const base = part.rows.reduce((sum, item) => sum + Math.abs(value(item, series[0]).amount), 0);
+            const share = base ? value(row, series[0]).amount / base * 100 : 0;
+            const magnitude = Math.min(100, Math.abs(share));
+            const description = row.label + ' ' + series[0].label + ' share ' + share.toFixed(1) + '%';
+            return '<div><h3>' + escape(row.label) + '</h3><div class="ar-gauge-drawing" role="img" aria-label="' + escape(description) + '"><img src="' + gaugeImage(magnitude, shadeFor(row.label)) + '" width="115" height="63" alt=""><strong>' + share.toFixed(1) + '%</strong></div>' +
+                series.map((year, i) => '<p class="ar-gauge-value' + (i ? ' ar-secondary' : '') + '">' + escape(year.label) + ': ' + money.format(value(row, year).amount) + '</p>').join('') + '</div>';
+        }).join('') + '</div><p class="ar-note">Share of ' + escape(series[0].label) + ' Charges · signed amount / sum of absolute category amounts.</p>';
+    }
+    function bars(part, series, limit) {
+        const rows = part.rows.slice(0, limit);
+        const max = Math.max(1, ...rows.flatMap(row => series.map(year => Math.abs(value(row, year).amount))));
+        return legend(series) + (rows.length ? rows.map((row, index) => '<div class="ar-bar-row"><h3>' + (part.key === 'company' ? (index + 1) + '. ' : '') + escape(row.label) + '</h3>' + series.map((year, i) => '<div class="ar-bar-series"><small>' + escape(year.label) + '</small><div class="ar-track"><span style="width:' + (Math.abs(value(row, year).amount) / max * 100) + '%;background:' + colors[i % colors.length] + '"></span></div><b>' + money.format(value(row, year).amount) + '</b></div>').join('') + '</div>').join('') : '<p class="ar-note">No activity matches the selected filters.</p>');
+    }
+    function table(part, rows, series, continuation) {
+        // Long names wrap; amounts and records always keep their own aligned columns.
+        return '<section class="ar-table-section"><h2>' + escape(part.title) + (continuation ? ' · continued' : '') + '</h2><table><thead><tr><th>' + (part.key === 'summary' ? 'Period' : part.title.replace(' Performance', '')) + '</th>' + series.map(year => '<th>' + escape(year.label) + ' Amount</th><th>' + escape(year.label) + ' Records</th>').join('') + '</tr></thead><tbody>' + (rows.length ? rows.map(row => '<tr><th scope="row">' + escape(row.label) + '</th>' + series.map(year => '<td>' + money.format(value(row, year).amount) + '</td><td>' + count.format(value(row, year).records) + '</td>').join('') + '</tr>').join('') : '<tr><td colspan="' + (1 + series.length * 2) + '">No activity matches the selected filters.</td></tr>') + '</tbody></table></section>';
+    }
+    async function* render(snapshot) {
+        const parts = Object.fromEntries(snapshot.auditParts.map(part => [part.key, part]));
+        const staging = document.createElement('div');
+        staging.className = 'ar-staging';
+        staging.style.cssText = 'position:absolute;left:-20000px;top:0;width:1280px;background:#fff;pointer-events:none;';
+        staging.setAttribute('aria-hidden','true');
+        document.body.append(staging);
+        const header = title => '<header class="ar-header"><strong>ORDESK</strong><h1>CHARGES REPORT</h1><h2>' + title + '</h2><p>' + snapshot.context.filters.filter(filter => !['Trend Series','Trend Period','Focused Branch'].includes(filter.label)).map(filter => escape(filter.label + ': ' + filter.value)).join(' · ') + '</p></header>';
+        let page, number = 0;
+        function begin(title) {page = document.createElement('article'); page.className = 'ar-page'; page.innerHTML = header(title); staging.replaceChildren(page);}
+        async function capture() {
+            number++;
+            const footer = document.createElement('footer'); footer.className = 'ar-footer';
+            footer.innerHTML = '<span>Audit Department · Generated by ' + escape(snapshot.context.generatedBy) + '<br>' + escape(snapshot.context.generated) + ' (Asia/Manila)</span><span>Page ' + number + '</span>';
+            page.append(footer);
+            page.style.minHeight = '904px';
+            return window.html2canvas(page, {scale:2,backgroundColor:'#ffffff',logging:false,windowWidth:1600,windowHeight:1100,scrollX:0,scrollY:0,useCORS:false,allowTaint:false,removeContainer:true});
+        }
+        async function* addBlock(node, title) {
+            page.append(node);
+            if (page.scrollHeight > 852 && page.children.length > 2) {
+                node.remove(); yield await capture(); begin(title); page.append(node);
+            }
+            // Split table rows after measuring, repeating headers without cutting values.
+            const tbody = node.querySelector('tbody');
+            if (!tbody) {
+                if (page.scrollHeight > 852) throw new Error('Narrow the selected years to keep the Audit Report readable.');
+                return;
+            }
+            while (page.scrollHeight > 852 && tbody.children.length > 1) {
+                const rest = [];
+                while (page.scrollHeight > 852 && tbody.children.length > 1) {
+                    rest.unshift(tbody.lastElementChild.cloneNode(true));
+                    tbody.lastElementChild.remove();
+                }
+                yield await capture(); begin(title);
+                const next = node.cloneNode(true); next.querySelector('tbody').replaceChildren(...rest);
+                next.querySelector('h2').textContent = node.querySelector('h2').textContent.replace(' · continued','') + ' · continued';
+                page.append(next); node = next;
+                // Continue with the new tbody, preserving the remaining rows in order.
+                yield* splitContinuation(node, title);
+                return;
+            }
+            if (page.scrollHeight > 852) throw new Error('Narrow the selected years to keep the Audit Report readable.');
+        }
+        async function* splitContinuation(node, title) {
+            const body = node.querySelector('tbody');
+            if (page.scrollHeight <= 852) return;
+            const rest = [];
+            while (page.scrollHeight > 852 && body.children.length > 1) {rest.unshift(body.lastElementChild.cloneNode(true));body.lastElementChild.remove();}
+            if (page.scrollHeight > 852) throw new Error('Narrow the selected years to keep the Audit Report readable.');
+            yield await capture(); begin(title);
+            const next = node.cloneNode(true); next.querySelector('tbody').replaceChildren(...rest);page.append(next);
+            yield* splitContinuation(next, title);
+        }
+        try {
+            if (document.fonts?.ready) await document.fonts.ready;
+            begin('Executive Overview');
+            const summary = document.createElement('div'); summary.innerHTML = kpis(parts.kpi,snapshot.series);
+            yield* addBlock(summary, 'Executive Overview · continued');
+            const cards = [
+                ['Charges Trend', trend(parts.trend,snapshot.series)],
+                ['Category Breakdown', category(parts.category,snapshot.series)],
+                ['Company Performance', bars(parts.company,snapshot.series,5)],
+                ['SW / Ocampos Breakdown', bars(parts.business,snapshot.series,parts.business.rows.length)]
+            ];
+            for (let i = 0; i < cards.length; i += 2) {
+                const grid = document.createElement('div'); grid.className = 'ar-grid';
+                grid.innerHTML = cards.slice(i,i+2).map(([title,content]) => '<section class="ar-card"><h2>' + title + '</h2>' + content + '</section>').join('');
+                yield* addBlock(grid, 'Executive Overview · continued');
+            }
+            yield await capture(); begin('Detailed Performance');
+            for (const key of ['summary','branch','area']) {
+                const part = parts[key];
+                const total = {label:'Total', years:{}};
+                snapshot.series.forEach(year => {
+                    total.years[year.id] = part.rows.reduce((sum, row) => ({amount:sum.amount + value(row,year).amount,
+                        records:sum.records + value(row,year).records}), {amount:0,records:0});
+                });
+                let rows = part.rows.length ? [...part.rows,total] : [];
+                let tableSeries = snapshot.series;
+                // Large year selections use a vertical Year column instead of tiny columns.
+                if (snapshot.series.length > 3) {
+                    rows = rows.flatMap(row => snapshot.series.map(year => ({label:row.label + ' · ' + year.label, years:{selected:value(row,year)}})));
+                    tableSeries = [{id:'selected',label:'Selected Year'}];
+                }
+                // Bound measuring work per chunk; do not lay out a 20,000-row DOM table.
+                for (let offset = 0; offset < Math.max(1,rows.length); offset += 24) {
+                    const wrapper = document.createElement('div');
+                    wrapper.innerHTML = table(part,rows.slice(offset,offset+24),tableSeries,offset > 0);
+                    yield* addBlock(wrapper, 'Detailed Performance · continued');
+                }
+            }
+            yield await capture();
+        } finally {staging.remove();}
+    }
+    window.ORDESKChargesAuditReports = {eligible,sources,snapshot,render};
+})();
+
+
 (function () {
     'use strict';
 
@@ -208,6 +422,7 @@
         context.filenameStamp = generated.toISOString().replace(/[:.]/g, '-');
         context.chartView = context.module === 'charges' ? context.chartView : root.dataset.dashChart === 'table' ? 'Table' : 'Bar';
         context.rootData = Object.fromEntries(Object.entries(root.dataset).filter(([key]) => key.startsWith('dash') || key === 'recordDisplay'));
+        if (auditMode(root)) return window.ORDESKChargesAuditReports.snapshot(root, context);
         const panels = selectedPanels(root);
         if (!panels.length) throw new Error('Select at least one report section.');
         const blocks = panels.map(panel => {
@@ -379,14 +594,40 @@
     function remember(root) {
         try { sessionStorage.setItem(selectionKey(root), JSON.stringify([...currentSelection(root)])); } catch (_) { /* selection still works for this page */ }
     }
-    function selectedPanels(root) { return visiblePanels(root).filter(panel => currentSelection(root).has(panel.dataset.reportSectionId)); }
+    function auditMode(root) {
+        return Boolean(root && dialog?.open && dialog.querySelector('input[name="report-layout"]:checked')?.value === 'audit'
+            && window.ORDESKChargesAuditReports?.eligible(root));
+    }
+    function selectedPanels(root) {
+        return auditMode(root) ? window.ORDESKChargesAuditReports.sources(root)
+            : visiblePanels(root).filter(panel => currentSelection(root).has(panel.dataset.reportSectionId));
+    }
+    function syncLayout() {
+        const audit = auditMode(currentRoot);
+        dialog.querySelector('[data-audit-included]').hidden = !audit;
+        dialog.querySelector('[data-custom-content]').hidden = audit;
+        dialog.querySelector('[data-content-title]').textContent = audit ? 'Included sections' : 'Report content';
+    }
+    let previewIndex = 0;
+    function navigatePreview(delta = 0) {
+        const pages = [...dialog.querySelectorAll('.report-preview-page')];
+        previewIndex = Math.max(0, Math.min(pages.length - 1, previewIndex + delta));
+        const paginated = dialog.dataset.auditEnabled === 'true';
+        pages.forEach((page, index) => {page.hidden = paginated && index !== previewIndex;});
+        const nav = dialog.querySelector('[data-page-navigation]');
+        nav.hidden = !paginated || !pages.length;
+        nav.querySelector('[data-page-position]').textContent = 'Page ' + (previewIndex + 1) + ' of ' + pages.length;
+        nav.querySelector('[data-page-prev]').disabled = previewIndex === 0;
+        nav.querySelector('[data-page-next]').disabled = previewIndex >= pages.length - 1;
+        if (paginated) dialog.querySelector('.report-preview').scrollTop = 0;
+    }
 
     function visualCards(panels, blocks, context) {
         return panels.flatMap((panel, index) => {
             const clone = panel.cloneNode(true);
             preserveDrawing(panel, clone);
-            // Exact period tables remain in official output even if collapsed on screen.
-            clone.querySelectorAll('details.cov-period-values').forEach(details => {
+            // Exact period and KPI year tables remain in official output even if collapsed on screen.
+            clone.querySelectorAll('details.cov-period-values, details.cov-kpi-breakdown').forEach(details => {
                 const values = document.createElement('div');
                 values.className = 'cov-export-values';
                 details.querySelector('summary')?.remove();
@@ -464,6 +705,7 @@
 
     async function* renderReportPages(snapshot, maxHeight = 1700) {
         await loadDependency('canvas');
+        if (snapshot.context.reportLayout === 'audit') { yield* window.ORDESKChargesAuditReports.render(snapshot); return; }
         const staging = document.createElement('div');
         staging.className = 'adjustment-dashboard dashboard-content report-export-mode style-' + (snapshot.context.style || 'executive');
         Object.assign(staging.dataset, snapshot.context.rootData || {});
@@ -573,6 +815,45 @@
 
     function extractCharges(panel, root, context) {
         const block = {title:text(panel.querySelector('h2')) || 'KPI Summary',subtitle:text(panel.querySelector('.sub')),display:'total',columns:[],rows:[],chart:null};
+        if (panel.hasAttribute('data-cov-kpis')) {
+            const model = JSON.parse(panel.dataset.covKpis);
+            block.columns = [{key:'label', label:'Indicator'}];
+            if (model.series.length > 1) {
+                block.columns.push({key:'amount', label:'Selected Years Total (PHP)', numeric:true}, {key:'records', label:'Selected Years Records', numeric:true});
+            }
+            model.series.forEach(year => {
+                block.columns.push({key:'year_' + year.id + '_amount', label:year.label + ' Amount (PHP)', numeric:true},
+                    {key:'year_' + year.id + '_records', label:year.label + ' Records', numeric:true});
+            });
+            if (model.series.length === 2) {
+                const label = model.series[0].label + ' vs ' + model.series[1].label;
+                block.columns.push({key:'change', label:label + ' Change (PHP)', numeric:true}, {key:'change_percent', label:label + ' Change %', percentage:true});
+            }
+            block.rows = model.rows.map(row => {
+                const value = {label:row.label, amount:row.amount, records:row.records};
+                model.series.forEach(year => {
+                    value['year_' + year.id + '_amount'] = row.years[year.id].amount;
+                    value['year_' + year.id + '_records'] = row.years[year.id].records;
+                });
+                if (model.series.length === 2) {
+                    const current = row.years[model.series[0].id].amount, previous = row.years[model.series[1].id].amount;
+                    value.change = current - previous;
+                    value.change_percent = Math.abs(previous) > .000001 ? value.change / Math.abs(previous) * 100 : null;
+                }
+                return value;
+            });
+            return block;
+        }
+        if (panel.querySelector('.cov-year-matrix')) {
+            const table = panel.querySelector('.cov-year-matrix');
+            block.columns = [...table.querySelectorAll('thead th')].map((cell, index) => ({key:'c' + index, label:text(cell), numeric:index > 1}));
+            table.querySelectorAll('tbody tr').forEach(row => {
+                const cells = [...row.children];
+                if (cells.length !== block.columns.length) return;
+                block.rows.push(Object.fromEntries(cells.map((cell, index) => ['c' + index, index > 1 ? sourceValue(cell) : text(cell)])));
+            });
+            return block;
+        }
         if (panel.querySelector('[data-cov-chart]')) {
             const element = panel.querySelector('[data-cov-chart]');
             const model = JSON.parse(element.dataset.covChart);
@@ -580,6 +861,27 @@
             block.display = panel.dataset.chargesDisplay || 'total';
             block.chart = {metric: panel.dataset.chargesMetric || 'amount', display: block.display};
             block.columns = [{key:'label', label:'Period / Group'}];
+            if (Array.isArray(model.series) && model.series.length) {
+                ['amount', 'records'].forEach(metric => model.series.forEach(year => {
+                    const key = 'year_' + year.id + '_' + metric;
+                    block.columns.push({key, label:year.scope + ' ' + (metric === 'amount' ? 'Amount (PHP)' : 'Records'), numeric:true});
+                    block.columns.push({key:key + '_share', label:year.scope + ' ' + metric + ' share %', percentage:true});
+                }));
+                block.rows = rows.map(row => {
+                    const value = {label:row.label};
+                    ['amount', 'records'].forEach(metric => model.series.forEach(year => {
+                        const key = 'year_' + year.id + '_' + metric;
+                        const base = model.rows.reduce((sum, item) => sum + Math.abs(item.years[year.id][metric]), 0);
+                        value[key] = row.years[year.id][metric];
+                        value[key + '_share'] = base ? value[key] / base * 100 : 0;
+                    }));
+                    return value;
+                });
+                block.subtitle += ' · Selected years: ' + model.series.map(year => year.label).join(', ')
+                    + ' · Chart: ' + panel.dataset.covType + ' · Graph Data: ' + block.chart.metric + ' · Display: ' + block.display;
+                if (!rows.length) block.empty = 'No activity matches the selected filters.';
+                return block;
+            }
             const prefixes = model.compare ? ['', 'previous_'] : [''];
             // Excel retains both numeric metrics, irrespective of visible graph selection.
             ['amount', 'records'].forEach(metric => prefixes.forEach(prefix => {
@@ -710,14 +1012,14 @@
     function format() { return dialog.querySelector('input[name="report-format"]:checked').value; }
     function countSelection() { return selectedPanels(currentRoot).length; }
     function updateButtons() {
-        const count=countSelection();dialog.querySelector('[data-selected-count]').textContent=count+' section'+(count===1?'':'s')+' selected';
-        dialog.querySelector('[data-update-preview]').disabled=busy||!count;
+        const count=countSelection();dialog.querySelector('[data-selected-count]').textContent=auditMode(currentRoot)?'Audit Report'+(cached?.pages.length?' · '+cached.pages.length+' pages':''):count+' section'+(count===1?'':'s')+' selected';
+        dialog.querySelector('[data-update-preview]').disabled=busy||(!count&&!auditMode(currentRoot));
         dialog.querySelector('[data-download]').disabled=busy||!count||!cached;
-        dialog.querySelectorAll('[data-report-section-id],input[name="report-format"],[data-selection-action],[data-reset-report]').forEach(node=>node.disabled=busy);
+        dialog.querySelectorAll('[data-report-section-id],input[name="report-format"],input[name="report-layout"],[data-selection-action],[data-reset-report]').forEach(node=>node.disabled=busy);
     }
     function dirty() {
-        generation++;releasePreview();dialog.querySelector('[data-preview-pages]').replaceChildren();
-        setMessage(countSelection()?'Preview has changes. Click Update Preview.':'Select at least one section to preview or download.');
+        generation++;releasePreview();dialog.querySelector('[data-preview-pages]').replaceChildren();previewIndex=0;navigatePreview();
+        setMessage((countSelection()||auditMode(currentRoot))?'Preview has changes. Click Update Preview.':'Select at least one section to preview or download.');
         updateButtons();
     }
     async function authorize(root,chosenFormat,ids) {
@@ -729,15 +1031,16 @@
         if(!response.ok||!result.ok)throw new Error(result.message||'Report access could not be confirmed.');
     }
     async function updatePreview() {
-        if(busy||!countSelection())return;
+        if(busy||(!countSelection()&&!auditMode(currentRoot)))return;
         const run=++generation;busy=true;releasePreview();updateButtons();
         const pane=dialog.querySelector('[data-preview-pages]');pane.replaceChildren();setMessage('Preparing preview…');
         const pages=[];const selectedFormat=format();
         try {
-            const root=currentRoot;const ids=selectedPanels(root).map(panel=>panel.dataset.reportSectionId);
+            const root=currentRoot;
+            const snapshot=collectSnapshot(root);
+            const ids=selectedPanels(root).map(panel=>panel.dataset.reportSectionId);
             await authorize(root,selectedFormat,ids);
             if(run!==generation||!dialog.open)return;
-            const snapshot=collectSnapshot(root);
             if(selectedFormat==='xlsx') {
                 const sheets=workbookSheets(snapshot);
                 const list=element('div','report-sheet-preview');
@@ -752,12 +1055,12 @@
                     canvas.width=0;canvas.height=0;pages.push(item);
                     if(pages.length>100)throw new Error('Choose fewer sections to keep the report readable.');
                     const page=element('figure','report-preview-page');const image=element('img');image.src=item.url;image.alt='Report page '+pages.length;
-                    page.append(element('figcaption','', 'Page '+pages.length),image);pane.append(page);setMessage('Preparing preview · '+pages.length+' page'+(pages.length===1?'':'s')+'…');
+                    page.append(element('figcaption','', 'Page '+pages.length),image);pane.append(page);navigatePreview();setMessage('Preparing preview · '+pages.length+' page'+(pages.length===1?'':'s')+'…');
                 }
                 if(run===generation&&dialog.open)setMessage('Ready · '+pages.length+' page'+(pages.length===1?'':'s')+(selectedFormat==='png'&&pages.length>1?' · PNG pages download as a ZIP.': ' · Download matches this preview.'));
             }
             if(run!==generation||!dialog.open){pages.forEach(page=>URL.revokeObjectURL(page.url));return;}
-            cached={snapshot,pages,format:selectedFormat,ids,root};
+            cached={snapshot,pages,format:selectedFormat,ids,root};previewIndex=0;navigatePreview();
         } catch(error) {
             pages.forEach(page=>URL.revokeObjectURL(page.url));pane.replaceChildren();if(run===generation)setMessage(reportError(error),true);
         } finally { busy=false;if(dialog.open)updateButtons(); }
@@ -783,12 +1086,14 @@
         dialog.innerHTML=`<div class="report-dialog-shell">
             <header class="report-dialog-header"><div><h2 id="ordeskReportTitle">Preview &amp; Download Report</h2><p data-report-subtitle></p></div><button type="button" data-close-report aria-label="Close report preview">✕</button></header>
             <div class="report-dialog-body"><aside class="report-options" aria-label="Report options">
-                <h3>Report content</h3><details class="report-filter-details"><summary>View active filters</summary><dl data-report-filters></dl></details>
-                <div class="report-selection-actions"><button type="button" data-selection-action="all">Select all</button><button type="button" data-selection-action="none">Clear</button></div>
-                <div class="report-section-list" data-section-list></div>
+                <fieldset class="report-layouts" data-report-layouts hidden><legend>Report layout</legend><label><input type="radio" name="report-layout" value="audit"><strong>Audit Report</strong><small>Standard layout for Audit</small></label><label><input type="radio" name="report-layout" value="custom" checked><strong>Custom Sections</strong><small>Choose report sections</small></label></fieldset>
+                <h3 data-content-title>Report content</h3><details class="report-filter-details"><summary>View active filters</summary><dl data-report-filters></dl></details>
+                <div data-custom-content><div class="report-selection-actions"><button type="button" data-selection-action="all">Select all</button><button type="button" data-selection-action="none">Clear</button></div>
+                <div class="report-section-list" data-section-list></div></div>
+                <div class="report-audit-included" data-audit-included hidden><h4>Page 1 · Overview</h4><ul><li>KPI Summary</li><li>Charges Trend</li><li>Category Breakdown</li><li>Company Performance</li><li>SW / Ocampos Breakdown</li></ul><h4>Page 2 · Detailed Performance</h4><ul><li>Charges Summary</li><li>Branch / Section Performance</li><li>Area / H.O Performance</li></ul><small>Long tables continue on additional pages.</small></div>
                 <fieldset class="report-formats"><legend>File format</legend><label><input type="radio" name="report-format" value="pdf" checked> PDF <small>Page preview</small></label><label><input type="radio" name="report-format" value="png"> PNG <small>Image pages</small></label><label><input type="radio" name="report-format" value="xlsx"> Excel <small>Selected sheets</small></label></fieldset>
                 <button class="btn btn-light" type="button" data-update-preview>Update Preview</button>
-            </aside><section class="report-preview" aria-label="Report output preview"><div class="report-preview-heading"><h3>Output preview</h3><p data-preview-status role="status" aria-live="polite"></p></div><div data-preview-pages></div></section></div>
+            </aside><section class="report-preview" aria-label="Report output preview"><div class="report-preview-heading"><h3>Output preview</h3><p data-preview-status role="status" aria-live="polite"></p></div><nav class="report-page-navigation" data-page-navigation aria-label="Report pages" hidden><span data-page-position></span><button type="button" data-page-prev>‹ Previous</button><button type="button" data-page-next>Next ›</button><span>Fit page</span></nav><div data-preview-pages></div></section></div>
             <footer class="report-dialog-footer"><div class="report-footer-info"><button type="button" data-reset-report>Reset</button><span data-selected-count></span></div><div><button class="btn btn-light" type="button" data-close-report>Cancel</button><button class="btn btn-primary" type="button" data-download disabled>Download</button></div></footer>
         </div>`;
         document.body.append(dialog);
@@ -796,12 +1101,15 @@
             if(event.target.closest('[data-close-report]'))dialog.close();
             if(event.target.closest('[data-update-preview]'))updatePreview();
             if(event.target.closest('[data-download]'))download();
-            if(event.target.closest('[data-reset-report]')){const set=currentSelection(currentRoot);set.clear();visiblePanels(currentRoot).slice(0,3).forEach(panel=>set.add(panel.dataset.reportSectionId));dialog.querySelectorAll('input[data-report-section-id]').forEach(input=>input.checked=set.has(input.dataset.reportSectionId));dialog.querySelector('input[name="report-format"][value="pdf"]').checked=true;remember(currentRoot);dirty();}
+            if(event.target.closest('[data-page-prev]'))navigatePreview(-1);
+            if(event.target.closest('[data-page-next]'))navigatePreview(1);
+            if(event.target.closest('[data-reset-report]')){dialog.querySelector('input[name="report-layout"][value="'+(window.ORDESKChargesAuditReports?.eligible(currentRoot)?'audit':'custom')+'"]').checked=true;syncLayout();const set=currentSelection(currentRoot);set.clear();visiblePanels(currentRoot).slice(0,3).forEach(panel=>set.add(panel.dataset.reportSectionId));dialog.querySelectorAll('input[data-report-section-id]').forEach(input=>input.checked=set.has(input.dataset.reportSectionId));dialog.querySelector('input[name="report-format"][value="pdf"]').checked=true;remember(currentRoot);dirty();}
             const action=event.target.closest('[data-selection-action]');
             if(action){const set=currentSelection(currentRoot);set.clear();if(action.dataset.selectionAction==='all')visiblePanels(currentRoot).forEach(panel=>set.add(panel.dataset.reportSectionId));dialog.querySelectorAll('input[data-report-section-id]').forEach(input=>input.checked=set.has(input.dataset.reportSectionId));remember(currentRoot);dirty();}
         });
         dialog.addEventListener('change',event=>{
             const input=event.target;
+            if(input.matches('input[name="report-layout"]'))syncLayout();
             if(input.matches('input[data-report-section-id]')){const set=currentSelection(currentRoot);input.checked?set.add(input.dataset.reportSectionId):set.delete(input.dataset.reportSectionId);remember(currentRoot);}
             dirty();
         });
@@ -823,7 +1131,11 @@
         const list=dialog.querySelector('[data-section-list]');list.replaceChildren();
         const chosen=currentSelection(currentRoot);
         visiblePanels(currentRoot).forEach(panel=>{const label=element('label');const input=element('input');input.type='checkbox';input.dataset.reportSectionId=panel.dataset.reportSectionId;input.checked=chosen.has(panel.dataset.reportSectionId);const item=context.sections.find(section=>section.id===panel.dataset.reportSectionId);label.append(input,element('span','',item?.name||text(panel.querySelector('h2'))||'KPI Summary'));list.append(label);});
-        document.body.classList.add('report-modal-open');dialog.showModal();dirty();if(countSelection())updatePreview();
+        const auditEnabled=Boolean(window.ORDESKChargesAuditReports?.eligible(currentRoot));
+        dialog.dataset.auditEnabled=String(auditEnabled);
+        dialog.querySelector('[data-report-layouts]').hidden=!auditEnabled;
+        dialog.querySelector('input[name="report-layout"][value="'+(auditEnabled?'audit':'custom')+'"]').checked=true;
+        document.body.classList.add('report-modal-open');dialog.showModal();dialog.querySelector('.report-options').scrollTop=0;syncLayout();dirty();if(countSelection()||auditMode(currentRoot))updatePreview();
     }
     document.addEventListener('click',event=>{const trigger=event.target.closest('[data-open-report]');if(trigger)openReport(trigger);});
     window.ORDESKDashboardReports={collectSnapshot,workbookSheets,createExcel,renderReportPages};

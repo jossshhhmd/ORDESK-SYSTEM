@@ -16,3 +16,83 @@
 .report-export-mode table th,.report-export-mode table td{font-size:13px;line-height:1.45;padding:10px 8px}.report-export-mode .hbar-name,.report-export-mode .hbar-value{font-size:13px}.report-export-mode .hbar-row{min-height:38px}
 
 .ordesk-report-dialog .ordesk-report-toast{position:absolute;bottom:76px;right:20px;max-width:calc(100% - 40px);z-index:10}
+
+/* V2.547: Audit template preview controls, scoped to Charges Overview. */
+.ordesk-report-dialog[data-audit-enabled="true"] {width:min(1440px,calc(100vw - 40px));}
+.ordesk-report-dialog[data-audit-enabled="true"] .report-dialog-body {grid-template-columns:minmax(260px,28%) minmax(0,1fr);}
+.report-layouts {border:0;margin:0 0 16px;padding:0;}
+.report-layouts legend {font-size:14px;font-weight:650;margin-bottom:10px;color:#244a95;}
+.report-layouts label {display:grid;grid-template-columns:18px 1fr;gap:3px 8px;padding:12px;border:1px solid #dce6f5;border-radius:9px;margin-bottom:8px;font-size:13px;color:#244a95;cursor:pointer;}
+.report-layouts label:has(input:checked) {background:#f4f8ff;border-color:#1559c6;}
+.report-layouts small {grid-column:2;color:#63758e;font-size:11px;}
+.report-layouts input {margin:2px 0 0;accent-color:#1559c6;}
+.report-audit-included {margin:14px 0 18px;font-size:12px;color:#244a95;}
+.report-audit-included h4 {margin:0;background:#edf4ff;padding:9px 10px;font-size:12px;}
+.report-audit-included ul {list-style:none;margin:0 0 10px;padding:8px 10px;border:1px solid #dce6f5;border-radius:0 0 8px 8px;}
+.report-audit-included li {padding:4px 0;line-height:1.4;}
+.report-page-navigation {display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-bottom:14px;}
+.report-page-navigation span {font-size:12px;color:#63758e;}
+.report-page-navigation button {border:1px solid #dce6f5;padding:8px 12px;border-radius:8px;background:#fff;color:#244a95;cursor:pointer;}
+.ordesk-report-dialog [hidden] {display:none!important;}
+@media(max-width:700px) {
+    .ordesk-report-dialog[data-audit-enabled="true"] {width:calc(100vw - 16px);}
+    .ordesk-report-dialog[data-audit-enabled="true"] .report-dialog-body {display:block;}
+    .report-page-navigation {justify-content:flex-start;flex-wrap:wrap;}
+}
+/* Fixed A4 landscape composition; UI viewport size never changes the output. */
+.ar-staging {font-family:'Segoe UI',Arial,sans-serif;color:#244a95;font-size:13px;}
+.ar-page {box-sizing:border-box;width:1280px;padding:26px 28px;display:flex;flex-direction:column;background:#fff;}
+.ar-page * {box-sizing:border-box;}
+.ar-header {margin-bottom:12px;}
+.ar-header>strong {display:block;font-size:20px;line-height:1.2;color:#1764d9;}
+.ar-header h1 {font-size:22px;line-height:1.25;margin:5px 0 0;color:#173a75;}
+.ar-header h2 {font-size:14px;margin:2px 0 0;color:#63758e;}
+.ar-header p {margin:6px 0 0;font-size:10px;line-height:1.4;color:#63758e;overflow-wrap:anywhere;}
+.ar-kpis {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));border:1px solid #dce6f5;border-radius:10px;padding:10px 0;margin-bottom:12px;}
+.ar-kpis>div {padding:0 10px;border-right:1px solid #e4ecf7;min-width:0;}
+.ar-kpis>div:last-child {border:0;}
+.ar-kpis h3 {font-size:12px;line-height:1.4;margin:4px 0 6px;}
+.ar-kpi-mark {display:inline-block;font-size:11px;padding:3px 6px;background:#edf4ff;border-radius:6px;}
+.ar-mark-2 {color:#df5968;background:#fff0f2;}.ar-mark-3 {color:#8056cd;background:#f4edff;}.ar-mark-4 {color:#d9a22b;background:#fff7df;}
+.ar-kpi-value {display:grid;grid-template-columns:28px minmax(0,1fr);gap:2px;font-size:13px;line-height:1.4;}
+.ar-kpi-value strong {white-space:nowrap;font-size:14px;letter-spacing:-.3px;}
+.ar-kpi-value small {font-size:10px;align-self:center;}
+.ar-kpi-value>span {grid-column:2;font-size:9px;color:#63758e;}
+.ar-secondary {color:#63758e;font-size:10px!important;font-weight:400!important;}
+.ar-kpi-value.ar-secondary {margin-top:4px;}
+.ar-kpi-value.ar-secondary strong {font-size:11px;}
+.ar-kpi-value.ar-secondary>span {display:none;}
+.ar-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:12px;}
+.ar-card {padding:12px;border:1px solid #dce6f5;border-radius:10px;min-width:0;}
+.ar-card h2 {font-size:16px;line-height:1.3;margin:0 0 6px;}
+.ar-card h3 {font-size:11px;line-height:1.4;margin:0 0 3px;overflow-wrap:anywhere;}
+.ar-card>svg {display:block;width:100%;height:190px;}
+.ar-legend {display:flex;gap:12px;flex-wrap:wrap;margin-bottom:4px;font-size:10px;}
+.ar-legend span {display:inline-flex;gap:5px;align-items:center;}
+.ar-legend i {width:7px;height:7px;border-radius:50%;}
+.ar-note {font-size:9px;line-height:1.35;margin:4px 0;color:#63758e;}
+.ar-gauges {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;text-align:center;}
+.ar-gauges svg {display:block;width:115px;height:63px;margin:0 auto;}
+.ar-gauge-value {font-size:10px;font-weight:650;line-height:1.3;margin:2px 0;white-space:nowrap;}
+.ar-bar-row {padding:4px 0;border-bottom:1px solid #edf1f7;}
+.ar-bar-row:last-child {border-bottom:0;}
+.ar-bar-series {display:grid;grid-template-columns:30px minmax(25px,1fr) 105px;gap:7px;align-items:center;margin:2px 0;font-size:10px;}
+.ar-bar-series small {font-size:9px;color:#63758e;}
+.ar-bar-series b {white-space:nowrap;text-align:right;font-weight:600;}
+.ar-track {height:6px;background:#eef3fa;border-radius:4px;overflow:hidden;}
+.ar-track span {display:block;height:100%;border-radius:4px;}
+.ar-table-section {margin:0 0 14px;}
+.ar-table-section h2 {font-size:16px;margin:0 0 7px;}
+.ar-table-section table {width:100%;border-collapse:collapse;table-layout:auto;font-size:12px;}
+.ar-table-section th,.ar-table-section td {padding:7px 9px;border-bottom:1px solid #e4ecf7;line-height:1.4;}
+.ar-table-section thead th {background:#edf4ff;color:#244a95;font-size:11px;}
+.ar-table-section tbody tr:nth-child(even) {background:#f8faff;}
+.ar-table-section th {text-align:left;overflow-wrap:anywhere;max-width:300px;}
+.ar-table-section td,.ar-table-section thead th:not(:first-child) {text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;}
+.ar-footer {margin-top:auto;padding-top:12px;border-top:1px solid #dce6f5;display:flex;justify-content:space-between;gap:12px;font-size:9px;line-height:1.4;color:#63758e;}
+
+
+/* V2.549: Explicit image bounds and independent gauge percentage typography. */
+.ar-gauge-drawing {position:relative;width:115px;height:63px;margin:0 auto;overflow:visible;}
+.ar-gauge-drawing img {display:block;width:115px!important;height:63px!important;max-width:none!important;object-fit:contain;}
+.ar-gauge-drawing strong {position:absolute;left:0;right:0;bottom:9px;display:block;text-align:center;font:700 15px/1.2 'Segoe UI',Arial,sans-serif;color:#244a95;white-space:nowrap;}

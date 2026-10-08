@@ -1051,3 +1051,37 @@ V2.541 is presentation-only. No schema, persisted records, rounding, financial t
 ## V2.542 — Respect selected years in Overview (8 October 2026)
 
 No schema or stored-data change. Existing multi-year sums, category classification, employee rounding, counts, percentages and intersections of month/quarter/branch/company filters are preserved. The correction removes the unintended shifted multi-year comparison dataset; it does not split or alter the selected-year aggregate. Numeric exports already obey the model comparison flag and therefore omit prior columns for multi-year selection.
+
+## V2.543 — Explicit selected-year comparisons (8 October 2026)
+
+No schema or persisted-data change. Existing financial category inclusion, active/cancelled/reversed handling, record counts, ownership/company mapping and all filters remain. Year splits reuse canonical aggregation methods; Employee amounts keep nearest-whole-peso rounding at each completed year/period, and combined Employee totals keep the original aggregate rounding rather than forcing a match to the sum of rounded parts. Amount share remains signed amount divided by sum of absolute displayed-panel amounts, now calculated independently within each year. Records share uses that year's panel record base. Sorting/ranking stays based on the existing combined selected-year amount/count; it does not change accounting totals. KPI change uses newer minus older and absolute older amount as percentage base only when exactly two years are selected.
+
+
+## V2.544 — Compact Overview KPI breakdown (8 October 2026)
+
+No schema or data-contract changes. The existing indicator years map supplies the compact KPI breakdown; source values, record counts and zero-base percentage handling are preserved.
+
+
+## V2.545 — Full-width Company Performance (8 October 2026)
+
+No schema/data-contract changes. Company Performance uses the existing combined ranking and prepared per-year amount/record values; employee data is retained.
+
+
+## V2.546 — Compact Company chart sizing (8 October 2026)
+
+No schema or calculation changes. V2.546 adjusts Company chart geometry and CSS only; amounts, records, percentages, ranking and selected-year filters are untouched.
+
+
+## V2.547 — Audit Report download layout (8 October 2026)
+
+No schema changes. Report groups business_group, area_ho and branch_section via existing ada_group_totals with Unspecified retaining blank dimensions. Year projections use canonical active-charge totals and record counts. Charges Summary uses filtered total-charge period aggregates. Employee KPI continues existing rounded display values. Report-only data is not a new source of truth.
+
+
+## V2.548 — Report activation fix (8 October 2026)
+
+No schema, financial/filter/rounding or report data changes. Activation fix changes module loading and source validation only.
+
+
+## V2.549 — Report gauge preview repair (8 October 2026)
+
+No data or calculation changes. Gauge magnitude still uses absolute signed share capped at 100; percentage text retains the signed share. Category colors now match labels independently of category order.

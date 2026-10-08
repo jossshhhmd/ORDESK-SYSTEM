@@ -649,3 +649,37 @@ V2.541 removes the redundant comparison context strip above KPIs. Paired Overvie
 ## V2.542 — Respect selected years in Overview (8 October 2026)
 
 For a multi-year selected scope, show the selected years with Selected Period, without a Previous Year legend. Period values shows Selected scope and one Amount or Records column per enabled metric; no hidden-period comparison caption. KPI prior amounts/change percentages and category prior captions are absent for this scope. Single-year comparison retains its Current/Previous wording. Approved layout, responsive styling, exact value disclosure and independent controls remain unchanged. Verification: PHP/JS syntax and static data-path review only; no local runtime/browser testing or deployment.
+
+## V2.543 — Explicit selected-year comparisons (8 October 2026)
+
+Maintain the approved Overview composition and continuous charts. Single year has one year legend/series. Two years use a strong blue and light blue default with labeled, customizable year colours; more years receive distinct series colours and line dash patterns. Category gauges identify the newest selected year and show each additional selected year as a compact labeled share bar with exact amount/count rather than duplicating large gauges. Year labels also appear in horizontal rankings and Audit Matrix rows. For one/two years, Period values uses explicit year Amount/Records columns; three or more years use readable Period/Year/value rows to prevent squeezed columns. Both has separate Amount and Records tables. Small tables stack values with year labels; no horizontal graph sliding. KPI combined totals are explicitly labeled, year values and two-year change are aligned, and amounts stay on one line. The continuous KPI strip uses six columns at 1100px content width and above, then three/two/one as width decreases; graphs retain V2.541 paired-card sizing. Exact long plot values stay in titles/tables if inline labels would overlap. Only PHP/JS syntax and static review were performed; no browser, responsive visual, application/database tests or deployment per user instruction.
+
+
+## V2.544 — Compact Overview KPI breakdown (8 October 2026)
+
+KPI scope appears once above the continuous strip. Per-year detail is grouped in a keyboard-accessible native Year breakdown, closed by default. Expanded values align in a table; narrow layouts stack labeled cells. Money stays on one line.
+
+
+## V2.545 — Full-width Company Performance (8 October 2026)
+
+Company Performance spans the content area formerly shared with Employee Charges Trend. Line plots show numbered company positions, tooltips and a responsive full-name key to prevent axis-label overlap. Bar remains the default; year legends, exact values and graph controls are preserved.
+
+
+## V2.546 — Compact Company chart sizing (8 October 2026)
+
+Company Performance fills content width without an oversized plot. Line chart height is 300px desktop and 250px on small screens; axis labels retain 12–14px sizes. Full-name key, tooltips and exact-value disclosure remain available.
+
+
+## V2.547 — Audit Report download layout (8 October 2026)
+
+Approved Download Report modal retains blue/white styling, layout radio cards, included-page lists, file formats and footer actions. Audit pages use continuous KPI summary, compact quarterly/monthly bars, category semi-gauges, full-name company bars and SW/Ocampos comparison. Tables align year amount/record columns; long names wrap, values stay on one line. Up to three years use columns; larger selections use labeled year rows. Page navigation and Fit page replace long preview scrolling. Additional pages are expected for long tables.
+
+
+## V2.548 — Report activation fix (8 October 2026)
+
+Audit Report and Custom Sections cannot disappear because an optional script or strict DOM-count gate failed. The visible V2.548 subtitle identifies the active exporter; incomplete source errors appear in the existing preview status.
+
+
+## V2.549 — Report gauge preview repair (8 October 2026)
+
+Report subtitle contains product/workspace only. All four category semi-gauges use fixed 115×63 display bounds with full track and visible percentage. Colors: Lost Product red, SR purple, Accountability amber, Other gray-blue. Preview page navigation starts at the top.

@@ -24,13 +24,15 @@
         try { model = JSON.parse(root.dataset.covChart); } catch (_) { return; }
         const panel = root.closest('section.panel');
         if (!panel || !Array.isArray(model.rows)) return;
+        const series = (Array.isArray(model.series) && model.series.length ? model.series : [
+            {id:'current', label:model.current.split(' · ')[0], scope:model.current, prefix:''},
+            ...(model.compare ? [{id:'previous', label:model.previous.split(' · ')[0], scope:model.previous, prefix:'previous_'}] : [])
+        ]).map((year, index) => ({...year, index}));
+        const yearPalette = ['#4c80df', '#a7c3f0', '#169a9a', '#8054cc', '#ac7623', '#bb557a'];
+        const yearDefaults = Object.fromEntries(series.map(year => [year.id, yearPalette[year.index % yearPalette.length]]));
+
         let account = 0;
         try { account = JSON.parse(panel.closest('[data-report-context]')?.dataset.reportContext || '{}').accountId || 0; } catch (_) { /* Optional context. */ }
-        root.querySelectorAll('.cov-legend span').forEach((chip, index) => {
-            const scope = index ? model.previous : model.current;
-            chip.title = scope;
-            chip.textContent = scope.split(' · ')[0] + (index ? ' (Previous Year)' : model.compare ? ' (Current Period)' : ' (Selected Period)');
-        });
         const key = `ordesk.charges.visual.v519:${account}:${panel.dataset.chargesPanel}`;
         const select = panel.querySelector('[data-cov-type]');
         const allowedTypes = [...select.options].map(option => option.value);
@@ -38,7 +40,7 @@
             /lost/i.test(row.label) ? '#d95b66' : /other/i.test(row.label) ? '#8197b5'
                 : /account/i.test(row.label) ? '#d49c22' : /sr/i.test(row.label) ? '#8054cc' : palette[index % palette.length]]));
         const state = {metric: 'amount', display: 'total', sort: 'default', type: panel.dataset.covDefault,
-            colors: {...defaults}, categoryColors: {...categoryDefaults}};
+            colors: {...defaults}, categoryColors: {...categoryDefaults}, yearColors: {...yearDefaults}};
         try {
             const saved = JSON.parse(localStorage.getItem(key) || '{}');
             for (const [name, allowed] of Object.entries({metric: ['amount', 'records', 'both'], display: ['total', 'percent', 'both'], sort: ['default', 'descending', 'ascending'], type: allowedTypes})) {
@@ -46,6 +48,9 @@
             }
             Object.keys(defaults).forEach(name => {
                 if (/^#[0-9a-f]{6}$/i.test(saved.colors?.[name] || '')) state.colors[name] = saved.colors[name];
+            });
+            Object.keys(yearDefaults).forEach(name => {
+                if (/^#[0-9a-f]{6}$/i.test(saved.yearColors?.[name] || '')) state.yearColors[name] = saved.yearColors[name];
             });
             Object.keys(categoryDefaults).forEach(name => {
                 if (/^#[0-9a-f]{6}$/i.test(saved.categoryColors?.[name] || '')) state.categoryColors[name] = saved.categoryColors[name];
@@ -59,44 +64,77 @@
                 input.setAttribute('aria-label', row.label + ' chart color'); label.append(input); colors.append(label);
             });
         }
+        if (series.length > 1 && root.dataset.covId !== 'categories') {
+            const colors = panel.querySelector('.charges-color-popover');
+            colors.querySelectorAll('[data-charges-color="positive"], [data-charges-color="records"]').forEach(input => {
+                input.closest('label').hidden = true;
+            });
+            series.forEach(year => {
+                const label = make('label', '', year.label);
+                const input = make('input'); input.type = 'color'; input.dataset.covYearColor = year.id;
+                input.setAttribute('aria-label', year.label + ' series color'); label.append(input); colors.append(label);
+            });
+        }
         const metrics = () => state.metric === 'both' ? ['amount', 'records'] : [state.metric];
-        const prefixes = () => model.compare ? ['', 'previous_'] : [''];
         const metricName = metric => metric === 'amount' ? 'Amount' : 'Records';
-        const periodName = prefix => (prefix ? model.previous : model.current).split(' · ')[0];
         const exact = (value, metric) => metric === 'amount' ? money.format(value) : integer.format(value);
-        const base = (metric, prefix = '') => model.rows.reduce((sum, row) => sum + Math.abs(row[prefix + metric]), 0);
-        const share = (row, metric, prefix = '') => base(metric, prefix) ? row[prefix + metric] / base(metric, prefix) * 100 : 0;
-        const color = (row, metric) => metric === 'records' ? state.colors.records
-            : root.dataset.covId === 'categories' ? state.categoryColors[row.label]
-                : row.amount < 0 ? state.colors.negative : state.colors.positive;
-        const formatted = (row, metric, prefix = '') => {
-            const percent = share(row, metric, prefix).toFixed(2) + '%';
-            if (prefix && !row.previous_records) return 'No comparison data';
-            return state.display === 'percent' ? percent : exact(row[prefix + metric], metric) + (state.display === 'both' ? ` (${percent})` : '');
+        const valueOf = (row, metric, year) => Number(row.years?.[year.id]?.[metric] ?? row[(year.prefix || '') + metric] ?? 0);
+        const bases = Object.fromEntries(series.map(year => [year.id, Object.fromEntries(['amount', 'records'].map(metric => [metric,
+            model.rows.reduce((sum, row) => sum + Math.abs(valueOf(row, metric, year)), 0)]))]));
+        const share = (row, metric, year) => bases[year.id][metric] ? valueOf(row, metric, year) / bases[year.id][metric] * 100 : 0;
+        const color = (row, metric, year) => root.dataset.covId === 'categories' ? (metric === 'records' ? state.colors.records : state.categoryColors[row.label])
+            : series.length > 1 ? state.yearColors[year.id] : metric === 'records' ? state.colors.records
+                : valueOf(row, metric, year) < 0 ? state.colors.negative : state.colors.positive;
+        const formatted = (row, metric, year) => {
+            const percent = share(row, metric, year).toFixed(2) + '%';
+            return state.display === 'percent' ? percent : exact(valueOf(row, metric, year), metric) + (state.display === 'both' ? ` (${percent})` : '');
         };
-        const title = (row, metric, prefix = '') => `${row.label} · ${prefix ? model.previous : model.current} · ${metricName(metric)}: ${exact(row[prefix + metric], metric)}`;
+        const title = (row, metric, year) => `${row.label} · ${year.scope} · ${metricName(metric)}: ${exact(valueOf(row, metric, year), metric)}`;
+        function drawLegend() {
+            const legend = root.querySelector('.cov-legend');
+            legend.replaceChildren();
+            legend.classList.toggle('cov-category-years', root.dataset.covId === 'categories');
+            series.forEach(year => {
+                const chip = make('span', '', year.label);
+                chip.title = year.scope;
+                chip.style.setProperty('--cov-year-color', series.length > 1 ? state.yearColors[year.id]
+                    : state.metric === 'records' ? state.colors.records : state.colors.positive);
+                legend.append(chip);
+            });
+        }
         function drawGauge(output, rows) {
             const grid = make('div', 'cov-gauges');
             rows.forEach(row => {
                 const group = make('div', 'cov-gauge-group');
+                group.append(make('h3', 'cov-name', row.label));
                 metrics().forEach(metric => {
-                    const percent = share(row, metric);
-                    const svg = svgNode('svg', {viewBox: '0 0 200 110', role: 'img', 'aria-label': title(row, metric)});
+                    const first = series[0], percent = share(row, metric, first);
+                    group.append(make('span', 'cov-gauge-period', first.label + (state.metric === 'both' ? ' · ' + metricName(metric) : '')));
+                    const svg = svgNode('svg', {viewBox: '0 0 200 110', role: 'img', 'aria-label': title(row, metric, first)});
                     svg.append(svgNode('path', {d: 'M 20 95 A 80 80 0 0 1 180 95', fill: 'none', stroke: '#e6edf5', 'stroke-width': 22}));
-                    svg.append(svgNode('path', {d: 'M 20 95 A 80 80 0 0 1 180 95', fill: 'none', stroke: color(row, metric), 'stroke-width': 22,
+                    svg.append(svgNode('path', {d: 'M 20 95 A 80 80 0 0 1 180 95', fill: 'none', stroke: color(row, metric, first), 'stroke-width': 22,
                         pathLength: 100, 'stroke-dasharray': `${Math.min(100, Math.abs(percent))} 100`}));
                     const label = svgNode('text', {x: 100, y: 84, 'text-anchor': 'middle', fill: '#244a95', 'font-size': 23, 'font-weight': 700});
                     label.textContent = percent.toFixed(1) + '%'; svg.append(label);
-                    group.append(svg, make('h3', 'cov-name', row.label));
-                    if (state.metric === 'both') group.append(make('span', 'cov-gauge-period', metricName(metric)));
-                    const value = make('strong', 'cov-gauge-value', formatted(row, metric)); value.title = title(row, metric); group.append(value);
-                    if (metric === 'amount') group.append(make('small', 'cov-gauge-caption', integer.format(row.records) + ' records'));
-                    if (model.compare) {
-                        const old = make('small', 'cov-gauge-prior', periodName('previous_') + ': ' + formatted(row, metric, 'previous_'));
-                        old.title = title(row, metric, 'previous_'); group.append(old);
-                    }
+                    group.append(svg);
+                    const value = make('strong', 'cov-gauge-value', formatted(row, metric, first));
+                    value.title = title(row, metric, first); group.append(value);
+                    if (metric === 'amount') group.append(make('small', 'cov-gauge-caption', integer.format(valueOf(row, 'records', first)) + ' records'));
+                    series.slice(1).forEach(year => {
+                        const item = make('div', 'cov-gauge-year');
+                        const heading = make('div', 'cov-gauge-year-head');
+                        heading.append(make('b', '', year.label), make('span', '', share(row, metric, year).toFixed(1) + '%'));
+                        const track = make('span', 'cov-track'), fill = make('i', 'cov-fill');
+                        fill.style.width = Math.min(100, Math.abs(share(row, metric, year))) + '%';
+                        fill.style.backgroundColor = color(row, metric, year);
+                        track.append(fill);
+                        const amount = make('b', 'cov-gauge-year-value', formatted(row, metric, year)); amount.title = title(row, metric, year);
+                        item.append(heading, track, amount);
+                        if (metric === 'amount') item.append(make('small', 'cov-gauge-caption', integer.format(valueOf(row, 'records', year)) + ' records'));
+                        group.append(item);
+                    });
                 });
-                group.append(make('small', 'cov-gauge-caption', state.metric === 'records' ? 'Share of Records' : 'Share of filtered Charges'));
+                group.append(make('small', 'cov-gauge-caption', 'Share within each year'));
                 grid.append(group);
             });
             output.append(grid);
@@ -106,7 +144,7 @@
                 const section = make('div', 'cov-plot-section');
                 section.dataset.covPlotCount = String(rows.length);
                 if (state.metric === 'both') section.append(make('h3', 'cov-plot-title', metricName(metric) + ' · independent scale'));
-                const values = rows.flatMap(row => prefixes().map(prefix => state.display === 'percent' ? share(row, metric, prefix) : row[prefix + metric]));
+                const values = rows.flatMap(row => series.map(year => state.display === 'percent' ? share(row, metric, year) : valueOf(row, metric, year)));
                 const low = Math.min(0, ...values), high = Math.max(1, ...values);
                 const magnitude = Math.pow(10, Math.floor(Math.log10(Math.max(1, high - low))));
                 const step = Math.max(state.display === 'percent' ? .01 : metric === 'records' ? 1 : .01, Math.ceil((high - low) / 4 / magnitude * 10) / 10 * magnitude);
@@ -120,119 +158,128 @@
                     svg.append(svgNode('line', {x1: left, x2: right, y1: y(value), y2: y(value), stroke: Math.abs(value) < .001 ? '#ccd9eb' : '#edf1f7'}));
                     const label = svgNode('text', {x: left - 8, y: y(value) + 4, 'text-anchor': 'end', fill: '#627795', 'font-size': 12});
                     label.textContent = state.display === 'percent' ? value.toFixed(step < 1 ? 2 : 0) + '%'
+                        : Math.abs(value) >= 1000000 ? (metric === 'amount' ? '₱' : '') + new Intl.NumberFormat('en-PH', {notation:'compact', maximumFractionDigits:1}).format(value)
                         : metric === 'amount' && step < 1 ? money.format(value) : (metric === 'amount' ? '₱' : '') + integer.format(value);
                     svg.append(label);
                 }
                 rows.forEach((row, index) => {
                     const label = svgNode('text', {x: x(index), y: 310, 'text-anchor': 'middle', fill: '#244a95', 'font-size': rows.length > 6 ? 11 : 14, 'font-weight': 650});
-                    label.textContent = row.label; svg.append(label);
+                    label.textContent = root.dataset.covId === 'companies' ? String(index + 1) : row.label;
+                    if (root.dataset.covId === 'companies') {
+                        const companyTitle = svgNode('title', {});
+                        companyTitle.textContent = row.label;
+                        label.append(companyTitle);
+                    }
+                    svg.append(label);
                 });
-                prefixes().forEach(prefix => {
+                series.forEach(year => {
                     const points = [];
                     rows.forEach((row, index) => {
-                        if (prefix && !row.previous_records) return;
-                        const value = state.display === 'percent' ? share(row, metric, prefix) : row[prefix + metric];
-                        const barWidth = Math.min(28, slot / 3);
-                        const center = x(index) + (state.type === 'bar' && model.compare ? (prefix ? barWidth / 2 + 3 : -barWidth / 2 - 3) : 0);
-                        const tooltip = svgNode('title', {}); tooltip.textContent = title(row, metric, prefix);
+                        const value = state.display === 'percent' ? share(row, metric, year) : valueOf(row, metric, year);
+                        const barWidth = Math.min(28, slot / (series.length + 1) * .8);
+                        const center = x(index) + (state.type === 'bar' ? (year.index - (series.length - 1) / 2) * (barWidth + 2) : 0);
+                        const tooltip = svgNode('title', {}); tooltip.textContent = title(row, metric, year);
+                        const stroke = value < 0 && metric === 'amount' ? state.colors.negative : 'none';
                         if (state.type === 'line') {
                             points.push(`${center},${y(value)}`);
-                            const dot = svgNode('circle', {cx: center, cy: y(value), r: 4, fill: color(row, metric), opacity: prefix ? .45 : 1}); dot.append(tooltip); svg.append(dot);
+                            const dot = svgNode('circle', {cx: center, cy: y(value), r: 4, fill: color(row, metric, year), stroke}); dot.append(tooltip); svg.append(dot);
                         } else {
                             const rect = svgNode('rect', {x: center - barWidth / 2, y: Math.min(y(value), y(0)), width: barWidth,
-                                height: Math.abs(y(value) - y(0)), rx: 3, fill: value < 0 && metric === 'amount' ? state.colors.negative : color(row, metric), opacity: prefix ? .45 : 1});
+                                height: Math.abs(y(value) - y(0)), rx: 3, fill: color(row, metric, year), stroke});
                             rect.append(tooltip); svg.append(rect);
                         }
-                        if (rows.length <= 4) {
-                            const pairTop = Math.min(y(0), ...prefixes().map(side => y(state.display === 'percent' ? share(row, metric, side) : row[side + metric])));
-                            const offset = prefix ? 16 : 0;
-                            const label = svgNode('text', {x: x(index), y: pairTop - 8 - offset, 'text-anchor': 'middle',
-                                fill: prefix ? '#6d8eb9' : '#244a95', 'font-size': 11, 'font-weight': 650});
-                            label.dataset.covLabelAnchor = String(pairTop);
-                            label.dataset.covLabelOffset = String(-8 - offset);
-                            // Complete values stay in the aligned value rows, even for large amounts.
-                            label.textContent = state.display === 'percent' ? share(row, metric, prefix).toFixed(1) + '%' : exact(row[prefix + metric], metric);
-                            svg.append(label);
+                        if (rows.length <= 4 && series.length <= 2) {
+                            const pairTop = Math.min(y(0), ...series.map(side => y(state.display === 'percent' ? share(row, metric, side) : valueOf(row, metric, side))));
+                            const offset = -8 - year.index * 16;
+                            const label = svgNode('text', {x: x(index), y: pairTop + offset, 'text-anchor': 'middle',
+                                fill: color(row, metric, year), 'font-size': 11, 'font-weight': 650});
+                            label.dataset.covLabelAnchor = String(pairTop); label.dataset.covLabelOffset = String(offset);
+                            // Values identify their year; full precision stays in Period values.
+                            label.textContent = year.label + ': ' + (state.display === 'percent' ? share(row, metric, year).toFixed(1) + '%' : exact(valueOf(row, metric, year), metric));
+                            if (label.textContent.length * 6 <= slot - 4) svg.append(label);
                         }
                     });
-                    if (state.type === 'line') svg.insertBefore(svgNode('polyline', {points: points.join(' '), fill: 'none', stroke: metric === 'records' ? state.colors.records : state.colors.positive,
-                        'stroke-width': 3, 'stroke-dasharray': prefix ? '7 5' : 'none', opacity: prefix ? .45 : 1}), svg.firstChild);
+                    if (state.type === 'line') svg.insertBefore(svgNode('polyline', {points: points.join(' '), fill: 'none',
+                        stroke: root.dataset.covId === 'categories' ? state.colors.positive : color(rows[0], metric, year),
+                        'stroke-width': 3, 'stroke-dasharray': year.index % 3 === 1 ? '7 5' : year.index % 3 === 2 ? '2 4' : 'none'}), svg.firstChild);
                 });
-                section.append(svg);
-                output.append(section);
+                section.append(svg); output.append(section);
             });
             drawPeriodValues(output, rows);
         }
+        function valueTable(rows, metric, periodTable) {
+            const table = make('table', 'cov-values-table cov-year-table');
+            const head = make('thead'), header = make('tr');
+            const compact = series.length > 2;
+            const name = make('th', '', periodTable ? 'Period' : 'Group'); name.scope = 'col'; header.append(name);
+            if (compact) {
+                header.append(make('th', '', 'Year'), make('th', '', metricName(metric)));
+            } else series.forEach(year => {
+                const cell = make('th', '', year.label + ' ' + metricName(metric)); cell.scope = 'col'; cell.title = year.scope; header.append(cell);
+            });
+            head.append(header); table.append(head);
+            const body = make('tbody');
+            rows.forEach(row => {
+                const appendValue = (tr, year) => {
+                    const cell = make('td', '', formatted(row, metric, year));
+                    cell.title = title(row, metric, year); cell.dataset.yearLabel = year.label + ' ' + metricName(metric);
+                    cell.setAttribute('aria-label', year.label + ' ' + metricName(metric) + ': ' + formatted(row, metric, year)); tr.append(cell);
+                };
+                if (compact) series.forEach(year => {
+                    const tr = make('tr'), label = make('th', '', row.label); label.scope = 'row';
+                    tr.append(label, make('td', 'cov-year-cell', year.label)); appendValue(tr, year); body.append(tr);
+                });
+                else {
+                    const tr = make('tr'), label = make('th', '', row.label); label.scope = 'row'; tr.append(label);
+                    series.forEach(year => appendValue(tr, year)); body.append(tr);
+                }
+            });
+            table.classList.toggle('cov-many-years', compact);
+            table.append(body); return table;
+        }
         function drawPeriodValues(output, rows) {
-            const details = make('details', 'cov-period-values');
-            details.open = root.dataset.covValuesOpen === 'true';
+            const details = make('details', 'cov-period-values'); details.open = root.dataset.covValuesOpen === 'true';
             const summary = make('summary');
             summary.append(make('strong', '', 'Period values'), make('span', 'cov-period-count', '(' + rows.length + ' periods)'));
             details.append(summary);
-            const scope = make('div', 'cov-values-scope', (model.compare ? 'Current: ' : 'Selected: ') + periodName('') + (model.compare ? ' · Previous: ' + periodName('previous_') : ''));
-            scope.title = model.current + (model.compare ? ' compared with ' + model.previous : '');
-            details.append(scope);
+            const scope = make('div', 'cov-values-scope', 'Selected years: ' + series.map(year => year.label).join(', '));
+            scope.title = model.current; details.append(scope);
             metrics().forEach(metric => {
                 if (state.metric === 'both') details.append(make('h3', 'cov-values-metric', metricName(metric)));
                 const wrapper = make('div', 'cov-values-scroll');
                 wrapper.tabIndex = 0; wrapper.setAttribute('role', 'region');
-                wrapper.setAttribute('aria-label', panel.querySelector('h2').textContent + ' ' + metricName(metric) + ' period values');
-                const table = make('table', 'cov-values-table');
-                const head = make('thead'), header = make('tr');
-                const periodHeader = make('th', '', 'Period'); periodHeader.scope = 'col'; header.append(periodHeader);
-                prefixes().forEach(prefix => {
-                    const cell = make('th', '', (prefix ? 'Previous ' : model.compare ? 'Current ' : '') + metricName(metric).toLowerCase());
-                    cell.scope = 'col'; cell.title = prefix ? model.previous : model.current; header.append(cell);
-                });
-                head.append(header); table.append(head);
-                const body = make('tbody');
-                rows.forEach(row => {
-                    const tr = make('tr'), name = make('th', '', row.label); name.scope = 'row'; tr.append(name);
-                    prefixes().forEach(prefix => {
-                        const cell = make('td', prefix ? 'cov-muted' : '', formatted(row, metric, prefix));
-                        cell.title = title(row, metric, prefix); tr.append(cell);
-                    });
-                    body.append(tr);
-                });
-                table.append(body); wrapper.append(table); details.append(wrapper);
+                wrapper.setAttribute('aria-label', panel.querySelector('h2').textContent + ' ' + metricName(metric) + ' by selected year');
+                wrapper.append(valueTable(rows, metric, true)); details.append(wrapper);
             });
-            details.addEventListener('toggle', () => {
-                if (details.isConnected) root.dataset.covValuesOpen = String(details.open);
-            });
+            details.addEventListener('toggle', () => { if (details.isConnected) root.dataset.covValuesOpen = String(details.open); });
             output.append(details);
         }
         function drawRows(output, rows) {
             rows.forEach((row, index) => {
-                const group = make('div', 'cov-row');
-                const name = make('h3', 'cov-name');
+                const group = make('div', 'cov-row'), name = make('h3', 'cov-name');
                 if (['branches', 'companies'].includes(root.dataset.covId)) name.append(make('span', 'cov-rank', String(index + 1)));
                 name.append(document.createTextNode(row.label)); name.title = row.label; group.append(name);
                 metrics().forEach(metric => {
-                    const maximum = Math.max(1, ...model.rows.flatMap(item => prefixes().map(prefix => Math.abs(item[prefix + metric]))));
-                    prefixes().forEach(prefix => {
-                        const line = make('div', 'cov-series'); line.append(make('span', 'cov-series-label', periodName(prefix) + ' · ' + metricName(metric)));
+                    const maximum = Math.max(1, ...model.rows.flatMap(item => series.map(year => Math.abs(valueOf(item, metric, year)))));
+                    series.forEach(year => {
+                        const line = make('div', 'cov-series'); line.append(make('span', 'cov-series-label', year.label + ' · ' + metricName(metric)));
                         const track = make('span', 'cov-track'), fill = make('i', 'cov-fill');
-                        fill.style.width = Math.abs(row[prefix + metric]) / maximum * 100 + '%'; fill.style.backgroundColor = row[prefix + metric] < 0 && metric === 'amount' ? state.colors.negative : color(row, metric); fill.style.opacity = prefix ? '.45' : '1';
+                        fill.style.width = Math.abs(valueOf(row, metric, year)) / maximum * 100 + '%'; fill.style.backgroundColor = color(row, metric, year);
                         track.append(fill); line.append(track);
-                        const value = make('span', 'cov-value', formatted(row, metric, prefix)); value.title = title(row, metric, prefix); line.append(value); group.append(line);
+                        const value = make('span', 'cov-value', formatted(row, metric, year)); value.title = title(row, metric, year);
+                        line.append(value); group.append(line);
                     });
                 });
                 output.append(group);
             });
         }
         function drawTable(output, rows) {
-            const wrapper = make('div', 'responsive-table'); wrapper.tabIndex = 0;
-            const table = make('table', 'cov-data-table'), head = make('thead'), header = make('tr');
-            header.append(make('th', '', 'Period / Group'));
-            metrics().forEach(metric => prefixes().forEach(prefix => header.append(make('th', '', periodName(prefix) + ' ' + metricName(metric)))));
-            head.append(header); table.append(head);
-            const body = make('tbody');
-            rows.forEach(row => {
-                const tr = make('tr'); tr.append(make('td', '', row.label));
-                metrics().forEach(metric => prefixes().forEach(prefix => { const cell = make('td', '', formatted(row, metric, prefix)); cell.title = title(row, metric, prefix); tr.append(cell); }));
-                body.append(tr);
+            metrics().forEach(metric => {
+                if (state.metric === 'both') output.append(make('h3', 'cov-values-metric', metricName(metric)));
+                const wrapper = make('div', 'cov-values-scroll'); wrapper.tabIndex = 0;
+                wrapper.setAttribute('role', 'region'); wrapper.setAttribute('aria-label', panel.querySelector('h2').textContent + ' ' + metricName(metric) + ' by year');
+                wrapper.append(valueTable(rows, metric, false)); output.append(wrapper);
             });
-            table.append(body); wrapper.append(table); output.append(wrapper);
         }
         // Fit the plot geometry to its paired panel without stretching SVG text.
         // Cache original coordinates: repeated resizing must never accumulate rounding.
@@ -241,31 +288,39 @@
         function schedulePlotFit() {
             cancelAnimationFrame(fitFrame);
             fitFrame = requestAnimationFrame(() => {
+                const basis = panel.querySelector('[data-dashboard-sort-basis]');
+                if (basis) basis.textContent = 'By ' + (series.length > 1 ? 'selected-years total ' : series[0].label + ' ')
+                    + (state.metric === 'records' ? 'Records' : 'signed Amount');
                 root.querySelectorAll('.cov-plot-section > svg').forEach(svg => {
                     const bounds = svg.getBoundingClientRect();
                     if (!bounds.width || !bounds.height) return;
-                    const height = Math.max(200, 640 * bounds.height / bounds.width);
+                    const companyPlot = root.dataset.covId === 'companies';
+                    // Match company SVG units to CSS pixels so full width does not enlarge text.
+                    const width = companyPlot ? bounds.width : 640;
+                    const horizontalScale = width / 640;
+                    const height = companyPlot ? bounds.height : Math.max(200, 640 * bounds.height / bounds.width);
                     const scale = (height - 65 - 52) / (285 - 52);
                     const project = value => value < 52 ? value : value > 285 ? value + height - 350 : 52 + (value - 52) * scale;
                     if (!plotCoordinates.has(svg)) {
                         plotCoordinates.set(svg, [...svg.querySelectorAll('line, text, rect, circle, polyline')].map(node => ({
                             node,
-                            values: Object.fromEntries(['y', 'y1', 'y2', 'cy', 'height'].filter(name => node.hasAttribute(name))
+                            values: Object.fromEntries(['x', 'x1', 'x2', 'cx', 'width', 'y', 'y1', 'y2', 'cy', 'height'].filter(name => node.hasAttribute(name))
                                 .map(name => [name, Number(node.getAttribute(name))])),
                             points: node.hasAttribute('points') ? node.getAttribute('points') : null
                         })));
                     }
-                    svg.setAttribute('viewBox', `0 0 640 ${height}`);
+                    svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
                     plotCoordinates.get(svg).forEach(({node, values, points}) => {
                         Object.entries(values).forEach(([name, value]) => {
-                            node.setAttribute(name, String(name === 'height' ? value * scale : project(value)));
+                            const horizontal = ['x', 'x1', 'x2', 'cx', 'width'].includes(name);
+                            node.setAttribute(name, String(horizontal ? value * horizontalScale : name === 'height' ? value * scale : project(value)));
                         });
                         if (node.dataset.covLabelAnchor !== undefined) {
                             node.setAttribute('y', String(project(Number(node.dataset.covLabelAnchor)) + Number(node.dataset.covLabelOffset)));
                         }
                         if (points !== null) node.setAttribute('points', points.trim().split(/\s+/).filter(Boolean).map(point => {
                             const [x, y] = point.split(',').map(Number);
-                            return `${x},${project(y)}`;
+                            return `${x * horizontalScale},${project(y)}`;
                         }).join(' '));
                     });
                 });
@@ -285,11 +340,26 @@
             const oldValues = root.querySelector('.cov-period-values');
             if (oldValues) root.dataset.covValuesOpen = String(oldValues.open);
             const output = root.querySelector('[data-cov-rows]'); output.replaceChildren();
-            if (model.compare && !model.rows.some(row => row.previous_records > 0)) output.append(make('p', 'cov-empty', 'No comparison data for ' + model.previous));
+            drawLegend();
+            if (series.length > 1) series.forEach(year => {
+                if (!model.rows.some(row => valueOf(row, 'records', year) > 0)) output.append(make('p', 'cov-empty', year.label + ': No activity matches the selected filters.'));
+            });
             if (shown.length && !model.rows.some(row => row.records > 0)) output.append(make('p', 'cov-empty', 'No current-period activity matches the selected filters.'));
             if (!shown.length) output.append(make('p', 'cov-empty', 'No activity matches the selected filters.'));
             else if (state.type === 'gauge') drawGauge(output, shown);
-            else if (state.type === 'bar' || state.type === 'line') drawPlot(output, shown);
+            else if (state.type === 'bar' || state.type === 'line') {
+                drawPlot(output, shown);
+                if (root.dataset.covId === 'companies') {
+                    const key = make('ol', 'cov-company-key');
+                    key.setAttribute('aria-label', 'Companies shown in the graph');
+                    shown.forEach(row => {
+                        const item = make('li', '', row.label);
+                        item.title = row.label;
+                        key.append(item);
+                    });
+                    output.append(key);
+                }
+            }
             else if (state.type === 'table') drawTable(output, shown);
             else drawRows(output, shown);
             panel.dataset.chargesMetric = state.metric; panel.dataset.chargesDisplay = state.display;
@@ -298,6 +368,7 @@
             panel.querySelectorAll('[data-charges-metric]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.chargesMetric === state.metric)));
             panel.querySelectorAll('[data-charges-display]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.chargesDisplay === state.display)));
             panel.querySelectorAll('[data-charges-color]').forEach(input => { input.value = state.colors[input.dataset.chargesColor]; });
+            panel.querySelectorAll('[data-cov-year-color]').forEach(input => { input.value = state.yearColors[input.dataset.covYearColor]; });
             panel.querySelectorAll('[data-cov-category-color]').forEach(input => { input.value = state.categoryColors[input.dataset.covCategoryColor]; });
             select.value = state.type;
             schedulePlotFit();
@@ -308,14 +379,15 @@
             const metric = event.target.closest('button[data-charges-metric]'), display = event.target.closest('button[data-charges-display]');
             if (metric) state.metric = metric.dataset.chargesMetric;
             else if (display) state.display = display.dataset.chargesDisplay;
-            else if (event.target.closest('[data-cov-reset]')) Object.assign(state, {metric: 'amount', display: 'total', sort: 'default', type: panel.dataset.covDefault, colors: {...defaults}, categoryColors: {...categoryDefaults}});
-            else if (event.target.closest('[data-charges-reset-colors]')) { state.colors = {...defaults}; state.categoryColors = {...categoryDefaults}; }
+            else if (event.target.closest('[data-cov-reset]')) Object.assign(state, {metric: 'amount', display: 'total', sort: 'default', type: panel.dataset.covDefault, colors: {...defaults}, categoryColors: {...categoryDefaults}, yearColors: {...yearDefaults}});
+            else if (event.target.closest('[data-charges-reset-colors]')) { state.colors = {...defaults}; state.categoryColors = {...categoryDefaults}; state.yearColors = {...yearDefaults}; }
             else return;
             render();
         });
         panel.addEventListener('change', event => { if (event.target === select) { state.type = select.value; render(); } });
         panel.addEventListener('input', event => {
             if (event.target.matches('[data-charges-color]')) state.colors[event.target.dataset.chargesColor] = event.target.value;
+            else if (event.target.matches('[data-cov-year-color]')) state.yearColors[event.target.dataset.covYearColor] = event.target.value;
             else if (event.target.matches('[data-cov-category-color]')) state.categoryColors[event.target.dataset.covCategoryColor] = event.target.value;
             else return;
             render();

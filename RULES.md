@@ -685,3 +685,37 @@ Remove redundant Overview comparison prose while retaining filters, year legends
 ## V2.542 — Respect selected years in Overview (8 October 2026)
 
 An explicit multi-year Charges Overview filter must not silently introduce unselected prior years. Automatic same-period previous-year comparison applies only to a single effective year when comparison is requested. Multi-year totals retain their existing additive meaning.
+
+## V2.543 — Explicit selected-year comparisons (8 October 2026)
+
+V2.543 supersedes the automatic previous-year comparison behavior in V2.536–V2.542. In Charges Report Overview, use only effective selected years, including a single-year view. Never shift selected years backward or infer an unselected comparison year. Give each year its own identified values and percentage denominator. Keep combined totals explicitly labeled, preserve canonical employee filtering/rounding, shared authorization, existing graph controls and report contracts.
+
+
+## V2.544 — Compact Overview KPI breakdown (8 October 2026)
+
+Overview KPI details use one collapsed Year breakdown. Keep combined totals/counts visible and year identification accessible; selected-year/filter/rounding contracts remain unchanged.
+
+
+## V2.545 — Full-width Company Performance (8 October 2026)
+
+Employee Charges Trend is removed only from Charges Report Overview. Preserve employee totals, the Trends workspace and all canonical calculations. Company Performance uses the full content width with independent controls.
+
+
+## V2.546 — Compact Company chart sizing (8 October 2026)
+
+Company Performance remains full-width, but its plot must stay compact with readable normal-size SVG labels. Preserve graph data, controls and all other charts.
+
+
+## V2.547 — Audit Report download layout (8 October 2026)
+
+Charges Overview Download Report defaults to Audit Report with standard section grouping; Custom Sections retains existing visible-widget selection. Use only applied filters and selected-year data; never add a previous year implicitly. Export access/CSRF and signed section manifest remain mandatory.
+
+
+## V2.548 — Report activation fix (8 October 2026)
+
+Charges Overview must show the Audit Report layout even when report-only data is missing. Incomplete uploads must produce a specific error instead of silently reverting to Custom Sections. Signed manifest validation and server authorisation remain required.
+
+
+## V2.549 — Report gauge preview repair (8 October 2026)
+
+Remove implementation versions from the report subtitle. Category gauges and percentage labels must render completely in preview and downloaded pages; continuation tables remain legible.
