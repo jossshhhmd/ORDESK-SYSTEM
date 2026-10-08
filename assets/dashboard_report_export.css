@@ -96,3 +96,56 @@
 .ar-gauge-drawing {position:relative;width:115px;height:63px;margin:0 auto;overflow:visible;}
 .ar-gauge-drawing img {display:block;width:115px!important;height:63px!important;max-width:none!important;object-fit:contain;}
 .ar-gauge-drawing strong {position:absolute;left:0;right:0;bottom:9px;display:block;text-align:center;font:700 15px/1.2 'Segoe UI',Arial,sans-serif;color:#244a95;white-space:nowrap;}
+
+
+/* V2.550: Independent report-only chart settings, collapsed by default. */
+.report-chart-status {background:#edf4ff;color:#244a95;padding:10px;border-radius:8px;font-size:12px;line-height:1.4;margin:12px 0;}
+.report-chart-editor {border:1px solid #dce6f5;border-radius:9px;padding:10px;margin-bottom:16px;font-size:12px;}
+.report-chart-editor>summary,.report-audit-included>summary {cursor:pointer;color:#244a95;font-size:13px;font-weight:650;line-height:1.5;}
+.report-chart-editor>p {font-size:11px;color:#63758e;margin:5px 0 12px;}
+.report-chart-editor label {display:block;font-size:12px;line-height:1.5;color:#244a95;font-weight:600;margin:10px 0;}
+.report-chart-editor select {display:block;width:100%;min-height:34px;margin-top:4px;padding:6px 8px;background:#f7faff;border:1px solid #dce6f5;border-radius:7px;color:#244a95;font-size:12px;}
+.report-chart-editor small {display:block;color:#63758e;font-size:11px;}
+.report-chart-editor fieldset {border:0;padding:0;margin:10px 0;}
+.report-chart-editor legend {font-size:12px;font-weight:600;color:#244a95;margin-bottom:4px;}
+.report-chart-switch {display:flex;gap:0;border:1px solid #dce6f5;border-radius:7px;overflow:hidden;}
+.report-chart-switch button {flex:1;padding:7px 3px;background:#fff;color:#244a95;border:0;font-size:11px;cursor:pointer;}
+.report-chart-switch button[aria-pressed="true"] {background:#1764d9;color:#fff;}
+.report-chart-colors>summary {cursor:pointer;color:#244a95;font-weight:600;}
+.report-chart-colors label {display:flex;align-items:center;justify-content:space-between;gap:8px;overflow-wrap:anywhere;}
+.report-chart-colors input {width:42px;min-width:42px;height:30px;padding:2px;border:1px solid #dce6f5;border-radius:4px;}
+.report-chart-editor>[data-reset-report-charts] {width:100%;margin-top:10px;font-size:11px;}
+.report-audit-included[open]>summary {margin-bottom:8px;}
+.ar-plot-image {display:block;width:100%;height:auto;max-width:100%;}
+.ar-single-chart {width:600px;max-width:100%;box-sizing:border-box;}
+.ar-metric-title {margin:5px 0;font-size:11px;line-height:1.5;}
+.ar-company-key {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 20px;padding-left:20px;font-size:9px;line-height:1.4;}
+.ar-company-key li {overflow-wrap:anywhere;}
+.ar-chart-values {width:100%;border-collapse:collapse;margin-top:8px;font-size:10px;line-height:1.4;}
+.ar-chart-values th,.ar-chart-values td {padding:4px 5px;border-bottom:1px solid #e4ecf7;}
+.ar-chart-values th {text-align:left;overflow-wrap:anywhere;font-weight:600;}
+.ar-chart-values thead th {background:#edf4ff;font-size:9px;}
+.ar-chart-values td {text-align:right;font-variant-numeric:tabular-nums;white-space:normal;}
+.ar-bar-series {grid-template-columns:30px minmax(15px,1fr) max-content;}
+.ar-bar-series b {max-width:220px;white-space:normal;overflow-wrap:normal;text-align:right;}
+
+
+/* V2.551: Audit's grouped first page, followed directly by detailed performance. */
+.ar-executive-page .ar-header {margin-bottom:8px;}
+.ar-executive-page .ar-kpis {padding:7px 0;margin-bottom:8px;}
+.ar-executive-page .ar-kpi-mark {padding:1px 4px;}
+.ar-executive-page .ar-kpis h3 {margin:3px 0;font-size:11px;}
+.ar-executive-page .ar-grid {gap:10px;margin-bottom:8px;align-items:stretch;}
+.ar-executive-page .ar-card {padding:8px;}
+.ar-executive-page .ar-card h2 {font-size:15px;margin-bottom:4px;}
+.ar-executive-page .ar-plot-image {height:188px;object-fit:contain;}
+.ar-executive-page .ar-bar-row {padding:2px 0;}
+.ar-executive-page .ar-bar-series {margin:1px 0;line-height:1.3;}
+.ar-executive-page .ar-company-key {margin:3px 0;font-size:10px;}
+.ar-executive-page .ar-chart-values th,.ar-executive-page .ar-chart-values td {padding:3px 4px;}
+.ar-metric-columns {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+.ar-metric-column {min-width:0;}
+.ar-executive-page .ar-metric-columns .ar-plot-image {height:170px;}
+.ar-executive-page .ar-metric-columns .ar-bar-series {grid-template-columns:28px minmax(12px,1fr);}
+.ar-executive-page .ar-metric-columns .ar-bar-series b {grid-column:2;font-size:10px;}
+.ar-executive-page .ar-metric-columns .ar-gauge-value {white-space:normal;overflow-wrap:anywhere;}

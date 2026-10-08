@@ -1085,3 +1085,8 @@ No schema, financial/filter/rounding or report data changes. Activation fix chan
 ## V2.549 — Report gauge preview repair (8 October 2026)
 
 No data or calculation changes. Gauge magnitude still uses absolute signed share capped at 100; percentage text retains the signed share. Category colors now match labels independently of category order.
+
+
+## V2.550 — Overview settings and report customization (8 October 2026)
+
+No schema or source financial changes. Additional period choices reuse totalMonthData/totalQuarterData, existing employee reconciliation and covYearData, with selected month/quarter intersection. Shares use full-panel absolute metric denominators before top-five limits; presentation sort/type does not alter canonical values.

@@ -683,3 +683,13 @@ Audit Report and Custom Sections cannot disappear because an optional script or 
 ## V2.549 — Report gauge preview repair (8 October 2026)
 
 Report subtitle contains product/workspace only. All four category semi-gauges use fixed 115×63 display bounds with full track and visible percentage. Colors: Lost Product red, SR purple, Accountability amber, Other gray-blue. Preview page navigation starts at the top.
+
+
+## V2.550 — Overview settings and report customization (8 October 2026)
+
+Included sections and chart customization are collapsed by default. Graph selector edits only one graph; report status identifies overrides. Blue/white controls preserve existing modal hierarchy and keyboard focus. Line/Bar charts include exact-value tables, year legends and full-name company keys. Both uses independent metric scales; long chart tables continue with repeated context/headers.
+
+
+## V2.551 — Audit report page grouping (8 October 2026)
+
+The grouped Audit Page 1 uses compact charts and consistent spacing. Native line/bar plots include compact value labels. Table chart types remain inside their respective Page 1 card. Page 2 detailed tables retain complete values and repeated headers on continuation pages. This supersedes V2.550 standalone chart-value pages.

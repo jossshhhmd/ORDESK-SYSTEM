@@ -1004,6 +1004,21 @@ if ($workspace === 'overview') {
     foreach ($effectiveYears as $year) $covSeries[] = ['id'=>(string)$year, 'label'=>(string)$year,
         'scope'=>$year . ' · ' . $monthLabel . ' · ' . $quarterLabel];
     $covYearData = cov_year_data($effectiveYears, $financialRows, $totalChargeRows, $employeeRows, $analyticsRows, $filters);
+    // Report controls switch periods using the same filtered aggregates and rounding helpers.
+    $covReportPeriods = [];
+    foreach (['monthly'=>'month', 'quarterly'=>'quarter'] as $reportPeriod=>$reportKind) {
+        $reportMonthly = $reportPeriod === 'monthly';
+        $reportPositions = array_values(array_filter($reportMonthly ? $effectiveMonths : $effectiveQuarters,
+            static function ($position) use ($reportMonthly, $effectiveMonths, $effectiveQuarters) {
+                return $reportMonthly ? in_array(intval(ceil($position / 3)), $effectiveQuarters, true)
+                    : (bool)array_intersect($effectiveMonths, range(($position - 1) * 3 + 1, $position * 3));
+            }));
+        $reportTotal = $reportMonthly ? $totalMonthData : $totalQuarterData;
+        $reportEmployee = ad_reconcile_period_totals($reportTotal, $reportMonthly ? ada_month_totals($employeeRows) : ada_quarter_totals($employeeRows));
+        $covReportPeriods[$reportPeriod.'_total'] = cov_year_period_rows($reportTotal, $covYearData, $effectiveYears, $reportKind, $reportPositions, $reportMonthly);
+        $covReportPeriods[$reportPeriod.'_employee'] = cov_year_period_rows($reportEmployee, $covYearData, $effectiveYears, 'employee_'.$reportKind, $reportPositions, $reportMonthly);
+    }
+
     $covBranchRows = cov_year_group_rows($branchTotals, $covYearData, $effectiveYears, 'branches', 'branch_section');
     $covCategoryRows = cov_year_group_rows($categoryTotals, $covYearData, $effectiveYears, 'categories', 'category', true);
     $covCompanyRows = cov_year_group_rows($companyTotals, $covYearData, $effectiveYears, 'companies', 'company');
@@ -1106,8 +1121,8 @@ $filterParams = [
 @media(max-width:480px){.approved-kpi-grid,.style-executive .approved-kpi-grid,.style-analytics .approved-kpi-grid,.style-visual .approved-kpi-grid,.style-compact .approved-kpi-grid,.style-branch_focus .approved-kpi-grid,.style-audit_matrix .approved-kpi-grid{grid-template-columns:1fr}.workspace-tab{padding:0 13px}.workspace-tab span:last-child{font-size:11px}.hero-actions{width:100%}.hero-actions .btn{flex:1}.rank-row{grid-template-columns:34px minmax(70px,1fr) 84px}.rank-row>span:nth-child(3){display:none}.category-row{grid-template-columns:minmax(100px,1fr) 92px}.category-row>span:nth-child(2){display:none}.approved-bars{min-width:0}}
 
 </style>
-<link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.549">
-<script src="assets/dashboard_report_export.js?v=2.549" defer></script>
+<link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.551">
+<script src="assets/dashboard_report_export.js?v=2.551" defer></script>
 <link rel="stylesheet" href="assets/charges_dashboard.css?v=2.521">
 <script src="assets/charges_overview.js?v=546" defer></script>
 <script src="assets/charges_dashboard.js?v=2.519" defer></script>
@@ -1319,7 +1334,7 @@ $filterParams = [
                     $overviewCompare, 'companies', $branchCompanyUrl, 5, 'horizontal', 'Top five companies · complete names and exact values', [], $covSeries);
             } ?>
             <?php if (ad_widget($preferences, 'matrix')) cov_year_matrix_preview($matrixRows, $matrixUrl, $effectiveQuarters, $covYearData, $covSeries); ?>
-            <?php cov_audit_report_sources($covSeries, $covKpiPayload, $covCompanyRows, $analyticsRows, $totalChargeRows, $effectiveYears, $covPositions, $trendIsMonthly); ?>
+            <?php cov_audit_report_sources($covSeries, $covKpiPayload, $covCompanyRows, $analyticsRows, $totalChargeRows, $effectiveYears, $covPositions, $trendIsMonthly, $covReportPeriods); ?>
             <?php endif; ?>            <?php if($workspace==='branch_company'): ?>
                 <div class="workspace-two-column">
                     <?php if(ad_widget($preferences,'branches')): ?>

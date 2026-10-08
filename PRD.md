@@ -783,3 +783,13 @@ V2.548 makes Audit/Custom selection visible by the authenticated Charges Overvie
 ## V2.549 — Report gauge preview repair (8 October 2026)
 
 V2.549 fixes cropped Category Breakdown gauges in Audit Report and removes the version subtitle. Opening the dialog or navigating pages resets the relevant scroll position. Actual page count includes continuation tables.
+
+
+## V2.550 — Overview settings and report customization (8 October 2026)
+
+Download modal adds collapsed Customize report charts: per-graph Type, Graph Data, Display, Sort, Colors, and Trend Period/Total or Employee. Reset to Overview settings re-reads current dashboard values. SW/Ocampos has independent report defaults. Update Preview applies overrides; PDF/PNG uses cached preview. Custom Sections retains current dashboard visuals.
+
+
+## V2.551 — Audit report page grouping (8 October 2026)
+
+Audit Report Page 1 groups KPI Summary, Charges Trend, Category Breakdown, Company Performance and SW/Ocampos Breakdown. Page 2 begins Charges Summary, Branch/Section Performance and Area/H.O Performance. Only detailed tables continue; duplicate standalone Chart Values pages are removed. Per-graph report customization remains available.

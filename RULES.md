@@ -719,3 +719,8 @@ Charges Overview must show the Audit Report layout even when report-only data is
 ## V2.549 — Report gauge preview repair (8 October 2026)
 
 Remove implementation versions from the report subtitle. Category gauges and percentage labels must render completely in preview and downloaded pages; continuation tables remain legible.
+
+
+## V2.550 — Overview settings and report customization (8 October 2026)
+
+Audit Report defaults to current Overview chart settings. Report-only overrides must never change dashboard DOM controls or persisted preferences. Signed data and financial contracts remain unchanged.

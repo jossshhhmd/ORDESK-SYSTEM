@@ -1,6 +1,6 @@
 <?php
 /** V2.547: Report-only projections of already-filtered rows. No SQL or writes. */
-function cov_audit_report_sources($series, $kpis, $companies, $analyticsRows, $totalRows, $years, $positions, $monthly) {
+function cov_audit_report_sources($series, $kpis, $companies, $analyticsRows, $totalRows, $years, $positions, $monthly, $periodChoices = []) {
     $partitions = cov_year_partition($analyticsRows, $years);
     $data = [];
     foreach ($years as $year) {
@@ -28,6 +28,6 @@ function cov_audit_report_sources($series, $kpis, $companies, $analyticsRows, $t
     ];
     foreach ($parts as $key=>$part) {
         // Registration adds these IDs to the signed manifest; they stay off the dashboard.
-        echo '<section class="panel audit-report-source" hidden data-audit-part="'.acm_h($key).'" data-audit-model="'.cdv_payload(['key'=>$key, 'title'=>$part['title'], 'series'=>$series, 'rows'=>$part['rows']]).'"><h2>'.acm_h($part['title']).'</h2></section>';
+        echo '<section class="panel audit-report-source" hidden data-audit-part="'.acm_h($key).'" data-audit-model="'.cdv_payload(['key'=>$key, 'title'=>$part['title'], 'series'=>$series, 'rows'=>$part['rows'], 'periodChoices'=>in_array($key, ['trend','summary'], true) ? $periodChoices : []]).'"><h2>'.acm_h($part['title']).'</h2></section>';
     }
 }
