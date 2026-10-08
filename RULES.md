@@ -625,3 +625,19 @@ Adjustment graph controls must initialize once and survive AJAX workspace replac
 ## V2.527 — Analysis period identifiers (7 October 2026)
 
 Analysis explicit period selections display each selected month/quarter separately with period + metric identifiers. Only enabled Graph Data metrics appear (Both = Qty + SKU). All retains the existing filtered aggregate. Controls remain independent; preserve selected-period percentage bases, sorting by the combined selected metric, colors, authorization and filters.
+
+## V2.528 — Charges Report module name (8 October 2026)
+
+The user-facing module name is Charges Report. This is a naming-only change. Keep existing routes, CHARGES_MONITORING permission key, database contracts, category names and historical workbook labels unchanged.
+
+## V2.529 — Employee Charges whole-peso display (8 October 2026)
+
+Employee Charges dashboard comparison totals use nearest-whole-peso PHP_ROUND_HALF_UP rounding for all filtered years, superseding the V2.424 1–4-centavo display tolerance. Round the final aggregate, never individual records. Do not force materially different totals to equal financial Total Charges. Preserve raw amounts and record counts.
+
+## V2.530 — Hide rounding annotation (8 October 2026)
+
+Do not show the rounding matched annotation in the Employee Charges KPI. Preserve the whole-peso display rule and raw data.
+
+## V2.531 — Unified Charges Details (8 October 2026)
+
+New manual Charges Report entries use one Charges Details form. Employee fields are always visible; Charges Type is limited to LOST_PRODUCT, SR, ACCOUNTABILITY and OTHER_CHARGES. EMPLOYEE is created automatically and SERVICES is excluded from new manual entry choices. Save the financial record, linked employee record and both histories atomically. Lock linked records in financial/employee order before editing or transitioning. Existing manage permission, Audit/System Admin access, CSRF, upload validation, duplicate review and allowed status transitions remain authoritative. Bulk/import and historical unlinked drafts retain their independent workflows. No automatic migration or pairing of historical records.

@@ -50,18 +50,19 @@ function ad_percent($part, $whole) {
     if ($whole <= 0) return '0.0%';
     return number_format(((float)$part / $whole) * 100, 1) . '%';
 }
-/* PATCH V2 424: Audit Manager-approved rounding tolerance.
-   Source/database amounts remain untouched. Only comparison/reconciliation
-   presentation treats a variance of 1-4 centavos as matched. A variance of
-   5 centavos or more remains a real variance. */
+/* V2.529: Employee comparison totals use nearest-whole-peso rounding.
+   Round the completed aggregate, not individual records. Source/database
+   amounts and raw exports remain unchanged; real differences are not forced
+   to match the financial Total Charges. */
 function ad_reconciliation_variance_centavos($referenceAmount, $candidateAmount) {
     return (int)round(abs((float)$candidateAmount - (float)$referenceAmount) * 100);
 }
 function ad_reconciled_display_amount($referenceAmount, $candidateAmount) {
     $varianceCentavos = ad_reconciliation_variance_centavos($referenceAmount, $candidateAmount);
-    $ignored = ($varianceCentavos > 0 && $varianceCentavos < 5);
+    $roundedAmount = round((float)$candidateAmount, 0, PHP_ROUND_HALF_UP);
+    $ignored = ($varianceCentavos > 0 && abs($roundedAmount - (float)$referenceAmount) < 0.005);
     return [
-        'display' => $ignored ? (float)$referenceAmount : (float)$candidateAmount,
+        'display' => $roundedAmount,
         'raw' => (float)$candidateAmount,
         'variance_centavos' => $varianceCentavos,
         'ignored' => $ignored,
@@ -693,7 +694,7 @@ $dashboardModeDescription = $employeeMonitoringView
 
 if (!empty($_GET['export']) && strtolower((string)$_GET['export']) === 'xlsx') {
     if (!$canManageChargesDashboard) {
-        ordesk_forbidden('Export is available only to Audit/System Admin Charges Monitoring managers.');
+        ordesk_forbidden('Export is available only to Audit/System Admin Charges Report managers.');
     }
     /* Export uses the exact rows currently represented by the dashboard. */
     $exportRows = $dashboardRows;
@@ -732,10 +733,9 @@ $totalCategoryTotals = ada_category_totals($totalChargeRows);
 $categoryMap = [];
 foreach ($allCategoryTotals as $row) $categoryMap[$row['category']] = $row;
 
-/* PATCH V2 424: The Audit Manager allows centavo rounding differences below
-   ₱0.05 to reconcile as matched. Keep the raw Employee Charges amount in the
-   dataset/database/export, but use the financial Total Charges amount as the
-   dashboard comparison display only when the absolute difference is 1-4 cents. */
+/* V2.529: Apply the same whole-peso display rule for every selected year:
+   positive totals below .50 round down; .50 and above round up. Keep the
+   original Employee aggregate available for source auditing and raw exports. */
 $employeeRawTotal = (float)($categoryMap['EMPLOYEE']['total'] ?? 0.0);
 $employeeReconciliation = ad_reconciled_display_amount((float)$kpi['total_charges'], $employeeRawTotal);
 $employeeDisplayTotal = (float)$employeeReconciliation['display'];
@@ -1007,7 +1007,7 @@ $filterParams = [
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Charges Monitoring Dashboard | ORDESK</title>
+<title>Charges Report Dashboard | ORDESK</title>
 <link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=20260608">
 <style>
 :root{--blue:#1559c6;--deep:#123f86;--text:#183a70;--muted:#6d7a90;--line:#dce6f5;--bg:#f4f7fb;--green:#15864a;--orange:#e47a11;--red:#d13e4d;--purple:#7848c7;--cyan:#1198ab}
@@ -1081,7 +1081,7 @@ $filterParams = [
 
     <header class="hero approved-hero report-dashboard-header">
         <div class="hero-copy">
-            <h1>Charges Monitoring Dashboard</h1>
+            <h1>Charges Report Dashboard</h1>
             <p>Monitor charges, branches, companies and key analytics for the selected period.</p>
         </div>
         <?php if ($canManageChargesDashboard): ?>
@@ -1099,7 +1099,7 @@ $filterParams = [
     <?php if($success!==''): ?><div class="alert success"><?php echo acm_h($success); ?></div><?php endif; ?>
     <?php if($error!==''): ?><div class="alert error"><?php echo acm_h($error); ?></div><?php endif; ?>
 
-    <nav class="workspace-tabs" aria-label="Charges Monitoring workspace">
+    <nav class="workspace-tabs" aria-label="Charges Report workspace">
         <?php foreach ($workspaceItems as $workspaceKey => $workspaceMeta):
             $workspaceUrl = ad_filter_url(array_merge($filterParams, ['workspace'=>$workspaceKey]));
         ?>
@@ -1159,7 +1159,7 @@ $filterParams = [
                     <?php $empRow=$categoryMap['EMPLOYEE']??['records'=>0,'total'=>0]; ?>
                     <article class="kpi employee ordesk-kpi-card">
                         <span class="kpi-icon"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3.5 19c.7-3.3 2.6-5 5.5-5s4.8 1.7 5.5 5M14 15c2.8-.7 5.2.7 6.5 4"/></svg></span>
-                        <div><span>Employee Charges</span><strong title="<?php echo $employeeRoundingIgnored ? acm_h('Raw source total '.ad_money($employeeRawTotal).' • '.number_format($employeeRoundingVarianceCentavos/100,2).' rounding variance ignored') : ''; ?>"><?php echo ad_money($employeeDisplayTotal); ?></strong><small><?php echo ad_int($empRow['records']); ?> records<?php echo $employeeRoundingIgnored ? ' • rounding matched' : ''; ?></small></div>
+                        <div><span>Employee Charges</span><strong title="<?php echo acm_h('Raw source total '.ad_money($employeeRawTotal).' • Display rounded to the nearest whole peso'); ?>"><?php echo ad_money($employeeDisplayTotal); ?></strong><small><?php echo ad_int($empRow['records']); ?> records</small></div>
                     </article>
                     <?php $lostRow=$categoryMap['LOST_PRODUCT']??['records'=>0,'total'=>0]; ?>
                     <article class="kpi lost ordesk-kpi-card">

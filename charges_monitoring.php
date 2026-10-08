@@ -13,9 +13,10 @@ require_once __DIR__ . '/helpers/access.php';
 require_once __DIR__ . '/helpers/security.php';
 require_once __DIR__ . '/helpers/upload.php';
 require_once __DIR__ . '/helpers/charges_monitoring.php';
+require_once __DIR__ . '/helpers/charges_details.php';
 require_once __DIR__ . '/helpers/admin_user_control.php';
 
-ordesk_require_module_access('CHARGES_MONITORING', 'Only Audit and System Admin accounts can open Charges Monitoring.');
+ordesk_require_module_access('CHARGES_MONITORING', 'Only Audit and System Admin accounts can open Charges Report.');
 ordesk_require_module_manage_on_post("CHARGES_MONITORING");
 require_csrf_for_post();
 
@@ -24,7 +25,7 @@ $userEmail = trim((string)($_SESSION['email'] ?? ''));
 $role = strtoupper(trim((string)($_SESSION['role'] ?? '')));
 $department = strtoupper(trim((string)($_SESSION['department'] ?? '')));
 $isAudit = ($role === 'ADMIN') || (in_array($role, ['STAFF', 'MANAGER'], true) && $department === 'AUDIT');
-if (!$isAudit) ordesk_forbidden('Only Audit and System Admin accounts can open Charges Monitoring.');
+if (!$isAudit) ordesk_forbidden('Only Audit and System Admin accounts can open Charges Report.');
 
 $isSystemAdminActor = ($role === 'ADMIN') || (function_exists('ordesk_admin_mode_active') && ordesk_admin_mode_active() && function_exists('ordesk_workspace_actor_is_system_admin') && ordesk_workspace_actor_is_system_admin());
 $systemAdminActionUserId = ($isSystemAdminActor && function_exists('ordesk_admin_mode_active') && ordesk_admin_mode_active()) ? intval(ordesk_admin_actor_id()) : $userId;
@@ -32,9 +33,10 @@ $systemAdminActionEmail = ($isSystemAdminActor && function_exists('ordesk_admin_
 
 try {
     acm_ensure_schema($conn);
+    acd_ensure_schema($conn);
 } catch (Throwable $e) {
     http_response_code(500);
-    exit(ordesk_is_production() ? 'Unable to initialize Charges Monitoring.' : acm_h($e->getMessage()));
+    exit(ordesk_is_production() ? 'Unable to initialize Charges Report.' : acm_h($e->getMessage()));
 }
 
 // Shared authoritative Company list used by entry, bulk entry and validation.
@@ -236,6 +238,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $category = strtoupper(trim((string)($_POST['category'] ?? '')));
             if (!acm_valid_category($category)) throw new Exception('Invalid charge category.');
             $recordId = intval($_POST['record_id'] ?? 0);
+            mysqli_begin_transaction($conn);
+            if ($recordId > 0) $recordId = acd_lock($conn, $recordId);
+            $detailsEntry = !empty($_POST['charges_details']) || ($recordId > 0 && acd_pair($conn, $recordId));
+            if ($detailsEntry && !in_array($category, ['LOST_PRODUCT','SR','ACCOUNTABILITY','OTHER_CHARGES'], true)) throw new Exception('Select a valid Charges Type.');
             $existing = $recordId > 0 ? acm_get_record($conn, $recordId) : null;
             if ($recordId > 0 && (!$existing || $existing['status'] !== 'DRAFT')) throw new Exception('Only Draft records can be edited.');
 
@@ -268,12 +274,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($branch === '') throw new Exception('Branch / Section is required.');
             if ($company !== '' && !isset($companyOptionMap[$company])) throw new Exception('Select a valid Company from the Audit Company masterlist.');
             if ($amount <= 0) throw new Exception('Charge amount must be greater than zero. Use Reverse for corrections, not a negative manual amount.');
-            if ($category === 'EMPLOYEE' && $employeeName === '') throw new Exception('Employee name is required.');
+            if (($detailsEntry || $category === 'EMPLOYEE') && $employeeName === '') throw new Exception('Employee name is required.');
             if ($category === 'SR' && ($codeNegative === '' || $codePositive === '' || $qtyNegative <= 0 || $qtyPositive <= 0)) throw new Exception('SR requires negative/positive codes and quantities.');
             if ($category === 'ACCOUNTABILITY' && $particular === '') throw new Exception('Accountable particular is required.');
             if (in_array($category, ['LOST_PRODUCT', 'SERVICES', 'OTHER_CHARGES'], true) && $code === '' && $particular === '') throw new Exception('Code or particular is required.');
             if ($category === 'EMPLOYEE' && $quantity <= 0) $quantity = 1;
             if ($category === 'SR') $quantity = max($qtyNegative, $qtyPositive);
+            if ($detailsEntry && $quantity <= 0) throw new Exception('Quantity must be greater than zero.');
+            if (!$existing && !$detailsEntry) throw new Exception('Use Charges Details for new entries.');
+            if ($detailsEntry) {
+                if ($category === 'SR') {
+                    $detailCategory = ''; $code = ''; $particular = '';
+                } else {
+                    $negativeCategory = ''; $positiveCategory = '';
+                    $codeNegative = ''; $codePositive = ''; $qtyNegative = 0; $qtyPositive = 0;
+                }
+            }
 
             $dupParts = [
                 "category=" . acm_q($conn, $category),
@@ -293,7 +309,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             [$attachmentPath, $attachmentName] = acm_save_attachment('attachment', $existing['attachment_path'] ?? '', $existing['attachment_name'] ?? '');
             $dateSql = $transactionDate ? acm_q($conn, $transactionDate) : 'NULL';
             $postedSql = $postNow ? 'NOW()' : 'NULL';
-            mysqli_begin_transaction($conn);
             if ($existing) {
                 $sql = "UPDATE audit_charge_monitoring SET
                     category=" . acm_q($conn, $category) . ", detail_category=" . acm_q($conn, $detailCategory) . ", negative_category=" . acm_q($conn, $negativeCategory) . ", positive_category=" . acm_q($conn, $positiveCategory) . ", transaction_date={$dateSql}, report_year={$year}, report_month={$month}, report_quarter={$quarter},
@@ -304,8 +319,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     attachment_path=" . acm_q($conn, $attachmentPath) . ", attachment_name=" . acm_q($conn, $attachmentName) . ", duplicate_override={$allowDuplicate},
                     posted_by=" . ($postNow ? $userId : 'NULL') . ", posted_by_email=" . ($postNow ? acm_q($conn, $userEmail) : 'NULL') . ", posted_at={$postedSql}
                     WHERE id={$recordId} AND status='DRAFT'";
-                if (!mysqli_query($conn, $sql) || mysqli_affected_rows($conn) !== 1) throw new Exception('Unable to update the Draft record.');
-                acm_log($conn, $recordId, $existing['record_no'], $postNow ? 'UPDATE_AND_POST' : 'UPDATE_DRAFT', 'DRAFT', $status, $remarks, $userId, $userEmail);
+                if (!mysqli_query($conn, $sql)) throw new Exception('Unable to update the Draft record.');
+                acd_log($conn, $recordId, $existing['record_no'], $postNow ? 'UPDATE_AND_POST' : 'UPDATE_DRAFT', 'DRAFT', $status, $remarks, $userId, $userEmail);
                 $savedId = $recordId;
             } else {
                 $recordNo = acm_record_no($conn, $category);
@@ -314,15 +329,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     VALUES (" . acm_q($conn, $recordNo) . ',' . acm_q($conn, $category) . ',' . acm_q($conn, $detailCategory) . ',' . acm_q($conn, $negativeCategory) . ',' . acm_q($conn, $positiveCategory) . ",{$dateSql},{$year},{$month},{$quarter}," . acm_q($conn, $businessGroup) . ',' . acm_q($conn, $area) . ',' . acm_q($conn, $branch) . ',' . acm_q($conn, $company) . ',' . acm_q($conn, $controlNo) . ',' . acm_q($conn, $employeeCode) . ',' . acm_q($conn, $employeeName) . ',' . acm_q($conn, $employeeStatus) . ',' . acm_q($conn, $chargeStatus) . ',' . acm_q($conn, $code) . ',' . acm_q($conn, $codeNegative) . ",{$qtyNegative}," . acm_q($conn, $codePositive) . ",{$qtyPositive}," . acm_q($conn, $particular) . ",{$quantity},{$amount}," . acm_q($conn, $status) . ',' . acm_q($conn, $remarks) . ',' . acm_q($conn, $attachmentPath) . ',' . acm_q($conn, $attachmentName) . ",{$allowDuplicate},{$userId}," . acm_q($conn, $userEmail) . ',' . ($postNow ? $userId : 'NULL') . ',' . ($postNow ? acm_q($conn, $userEmail) : 'NULL') . ",{$postedSql})";
                 if (!mysqli_query($conn, $sql)) throw new Exception('Unable to save charge: ' . mysqli_error($conn));
                 $savedId = intval(mysqli_insert_id($conn));
-                acm_log($conn, $savedId, $recordNo, $postNow ? 'CREATE_AND_POST' : 'CREATE_DRAFT', '', $status, $remarks, $userId, $userEmail);
+                acd_log($conn, $savedId, $recordNo, $postNow ? 'CREATE_AND_POST' : 'CREATE_DRAFT', '', $status, $remarks, $userId, $userEmail);
             }
-            mysqli_commit($conn);
+            unset($_SESSION['acd_entry_retry']);
+            acd_sync($conn, $savedId, $userId, $userEmail, $postNow ? 'DETAILS_SAVE_AND_POST' : 'DETAILS_SAVE_DRAFT', $detailsEntry);
+            if (!mysqli_commit($conn)) throw new Exception('Unable to commit Charges Details.');
             acm_flash('success', $postNow ? 'Charge posted successfully.' : 'Draft saved successfully.');
             acm_redirect(['view' => 'records', 'type' => $category, 'record' => $savedId]);
         }
 
         if (in_array($action, ['post_record', 'cancel_record', 'reverse_record'], true)) {
             $recordId = intval($_POST['record_id'] ?? 0);
+            mysqli_begin_transaction($conn);
+            $recordId = acd_lock($conn, $recordId);
             $record = acm_get_record($conn, $recordId);
             if (!$record) throw new Exception('Charge record not found.');
             $oldStatus = strtoupper((string)$record['status']);
@@ -342,13 +361,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $reasonSql = $reason !== '' ? ', remarks=CONCAT(COALESCE(remarks,\'\'), ' . acm_q($conn, "\n{$logAction}: {$reason}") . ')' : '';
             if (!mysqli_query($conn, "UPDATE audit_charge_monitoring SET status=" . acm_q($conn, $newStatus) . "{$extra}{$reasonSql} WHERE id={$recordId} AND status=" . acm_q($conn, $oldStatus)) || mysqli_affected_rows($conn) !== 1) throw new Exception('Unable to update charge status.');
-            acm_log($conn, $recordId, $record['record_no'], $logAction, $oldStatus, $newStatus, $reason, $userId, $userEmail);
+            acd_log($conn, $recordId, $record['record_no'], $logAction, $oldStatus, $newStatus, $reason, $userId, $userEmail);
+            acd_sync($conn, $recordId, $userId, $userEmail, $logAction);
+            if (!mysqli_commit($conn)) throw new Exception('Unable to commit charge status.');
             acm_flash('success', acm_display_status($newStatus) . ' saved.');
             acm_redirect(['view' => 'records', 'type' => $record['category'], 'record' => $recordId]);
         }
 
         if ($action === 'add_settlement') {
             $recordId = intval($_POST['record_id'] ?? 0);
+            mysqli_begin_transaction($conn);
+            $recordId = acd_lock($conn, $recordId);
             $record = acm_get_record($conn, $recordId);
             if (!$record || !in_array($record['status'], ['POSTED', 'CLOSED'], true)) throw new Exception('Settlement can only be recorded against a Posted charge.');
             $settlementType = strtoupper(trim((string)($_POST['settlement_type'] ?? '')));
@@ -363,16 +386,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $existingSettled = max(0, (float)$record['settled_amount']);
             if (($existingSettled + $amount) > ($chargeAmount + 0.005)) throw new Exception('Settlement exceeds the remaining balance of ' . acm_money(max(0, $chargeAmount - $existingSettled)) . '.');
 
-            mysqli_begin_transaction($conn);
             $stmt = mysqli_prepare($conn, "INSERT INTO audit_charge_monitoring_settlements (charge_id, settlement_type, amount, settlement_date, reference_no, remarks, created_by, created_by_email) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+            if (!$stmt) throw new Exception('Unable to prepare settlement.');
             mysqli_stmt_bind_param($stmt, 'isdsssis', $recordId, $settlementType, $amount, $date, $reference, $remarks, $userId, $userEmail);
             if (!mysqli_stmt_execute($stmt)) throw new Exception('Unable to save settlement.');
+            $settlementId = intval(mysqli_insert_id($conn));
             mysqli_stmt_close($stmt);
+            acd_sync_settlement($conn, $recordId, $settlementId);
             $newSettled = $existingSettled + $amount;
             $newStatus = $newSettled + 0.005 >= $chargeAmount ? 'CLOSED' : 'POSTED';
-            mysqli_query($conn, "UPDATE audit_charge_monitoring SET status=" . acm_q($conn, $newStatus) . ', closed_at=' . ($newStatus === 'CLOSED' ? 'NOW()' : 'NULL') . " WHERE id={$recordId}");
-            acm_log($conn, $recordId, $record['record_no'], 'ADD_SETTLEMENT', $record['status'], $newStatus, $settlementType . ' ' . acm_money($amount) . ($reference ? ' / ' . $reference : ''), $userId, $userEmail);
-            mysqli_commit($conn);
+            acd_query($conn, "UPDATE audit_charge_monitoring SET status=" . acm_q($conn, $newStatus) . ', closed_at=' . ($newStatus === 'CLOSED' ? 'NOW()' : 'NULL') . " WHERE id={$recordId}");
+            acd_log($conn, $recordId, $record['record_no'], 'ADD_SETTLEMENT', $record['status'], $newStatus, $settlementType . ' ' . acm_money($amount) . ($reference ? ' / ' . $reference : ''), $userId, $userEmail);
+            acd_sync($conn, $recordId, $userId, $userEmail, 'ADD_SETTLEMENT');
+            if (!mysqli_commit($conn)) throw new Exception('Unable to commit settlement.');
             acm_flash('success', 'Settlement recorded. Remaining balance updated automatically.');
             acm_redirect(['view' => 'records', 'type' => $record['category'], 'record' => $recordId]);
         }
@@ -547,7 +573,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($action === 'undo_import') {
             $batchId = intval($_POST['batch_id'] ?? 0);
             $removed = acm_undo_import_batch($conn, $batchId, $userId, $userEmail);
-            acm_flash('success', number_format($removed) . ' imported records were removed. Other Charges Monitoring records were not changed.');
+            acm_flash('success', number_format($removed) . ' imported records were removed. Other Charges Report records were not changed.');
             acm_redirect(['view' => 'import', 'batch' => $batchId]);
         }
     } catch (Throwable $e) {
@@ -555,6 +581,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         acm_flash('error', $e->getMessage());
         $redirect = ['view' => $view];
         if (in_array($view, ['entry', 'bulk', 'records'], true)) $redirect = ['view' => $view, 'type' => $type ?: ($_POST['category'] ?? 'EMPLOYEE')];
+        if ($view === 'entry' && !empty($_POST['charges_details'])) {
+            $entryFields = ['transaction_date','business_group','branch_section','area_ho','company','control_no',
+                'employee_code','employee_name','employee_status','charge_status','detail_category',
+                'negative_category','positive_category','code','code_negative','qty_negative',
+                'code_positive','qty_positive','particular','quantity','charge_amount','remarks','category','record_id','allow_duplicate'];
+            $retry = [];
+            foreach ($entryFields as $field) if (isset($_POST[$field]) && is_scalar($_POST[$field])) $retry[$field] = (string)$_POST[$field];
+            $_SESSION['acd_entry_retry'] = $retry;
+            $redirect['type'] = $_POST['category'] ?? '';
+            if (!empty($_POST['record_id'])) {
+                $redirect['record'] = intval($_POST['record_id']);
+                $redirect['edit'] = 1;
+            }
+        }
         if ($view === 'import') $redirect = ['view' => 'import', 'batch' => intval($_POST['batch_id'] ?? 0)];
         acm_redirect($redirect);
     }
@@ -715,6 +755,11 @@ $selectedImportMeta = $selectedRecord ? (acm_rows($conn, 'SELECT ir.batch_id,ir.
 $settlements = $selectedRecord ? acm_rows($conn, 'SELECT * FROM audit_charge_monitoring_settlements WHERE charge_id=' . intval($selectedRecord['id']) . ' ORDER BY settlement_date DESC,id DESC') : [];
 $logs = $selectedRecord ? acm_rows($conn, 'SELECT * FROM audit_charge_monitoring_logs WHERE charge_id=' . intval($selectedRecord['id']) . ' ORDER BY id DESC LIMIT 30') : [];
 $editRecord = ($view === 'entry' && !empty($_GET['edit']) && $selectedRecord && $selectedRecord['status'] === 'DRAFT') ? $selectedRecord : null;
+if ($editRecord) {
+    $editPair = acd_pair($conn, intval($editRecord['id']));
+    if ($editPair) $editRecord = acm_get_record($conn, intval($editPair['financial_charge_id']));
+    $type = $editRecord['category'];
+}
 $recordBaseParams = $_GET;
 unset($recordBaseParams['record'], $recordBaseParams['edit']);
 $recordBaseParams['view'] = 'records';
@@ -746,7 +791,7 @@ if ($view === 'import' && $isSystemAdminActor) {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Charges Monitoring | ORDESK</title>
+<title>Charges Report | ORDESK</title>
 <link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=20260608">
 <style>
 *{box-sizing:border-box;font-family:Inter,"Segoe UI",Arial,sans-serif}html,body{max-width:100%;overflow-x:hidden}body{margin:0;background:#f4f7fb;color:#15366b}.main{margin-left:260px;padding:28px}.hero,.panel{background:#fff;border:1px solid #e0e8f7;border-radius:20px;box-shadow:0 10px 28px rgba(18,61,120,.07);padding:22px;margin-bottom:18px}.hero{display:flex;justify-content:space-between;align-items:flex-start;gap:18px}.hero h1{margin:0;color:#174793;font-size:30px}.hero p{margin:8px 0 0;color:#667085;font-weight:600}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}.tab,.btn{border:0;border-radius:11px;padding:10px 14px;font-weight:800;text-decoration:none;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:7px}.tab{background:#eef4ff;color:#2453a5}.tab.active,.btn-primary{background:#245ac4;color:#fff}.btn-success{background:#178a4b;color:#fff}.btn-warning{background:#d97706;color:#fff}.btn-danger{background:#c93636;color:#fff}.btn-light{background:#eef3fb;color:#254b8f}.btn-sm{padding:7px 10px;font-size:12px}.grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}.stat{background:#fff;border:1px solid #e0e8f7;border-radius:17px;padding:15px 13px;min-width:0;min-height:122px;display:flex;flex-direction:column;justify-content:center}.stat span{display:block;color:#6b7890;font-weight:800;font-size:11px;line-height:1.25;text-transform:uppercase;min-height:28px}.stat strong{font-size:clamp(17px,1.2vw,22px);line-height:1.08;letter-spacing:-.65px;color:#174793;display:block;max-width:100%;margin-top:7px;white-space:nowrap;overflow:visible;overflow-wrap:normal;word-break:normal;font-variant-numeric:tabular-nums}.form-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.form-group label{display:block;font-size:12px;font-weight:900;color:#46566f;margin-bottom:6px}input,select,textarea{width:100%;border:1px solid #ced9ea;border-radius:10px;padding:10px;background:#fff;color:#203b68}textarea{min-height:85px;resize:vertical}.table-wrap{overflow:auto;border:1px solid #e0e8f7;border-radius:14px}table{width:100%;border-collapse:collapse;min-width:1160px}th{background:#edf4ff;color:#244e96;font-size:11px;text-transform:uppercase;text-align:left;padding:11px;white-space:nowrap}td{padding:11px;border-bottom:1px solid #edf1f7;vertical-align:top;color:#33445f}.pill{display:inline-flex;padding:6px 9px;border-radius:999px;font-size:11px;font-weight:900}.pill.green{background:#dcf7e8;color:#13733c}.pill.orange{background:#fff0d4;color:#a45b00}.pill.blue{background:#e4efff;color:#1851a4}.pill.red{background:#ffe2e2;color:#a82121}.pill.gray{background:#edf0f5;color:#5e6879}.alert{padding:13px 15px;border-radius:12px;margin-bottom:14px;font-weight:800}.alert.success{background:#e2f8ea;color:#157541}.alert.error{background:#ffe4e4;color:#ac2424}.section-title{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px}.section-title h2{margin:0;color:#174793}.meta{color:#68768c;font-size:12px;font-weight:700;margin-top:5px}.inline-form{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}.inline-form .form-group{min-width:135px;flex:1}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:13px}.two-col{display:grid;grid-template-columns:1.25fr .75fr;gap:16px}.three-col{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}.empty{text-align:center;padding:25px;color:#738096;font-weight:800}.bars{display:flex;align-items:flex-end;gap:10px;min-height:230px;padding:20px 8px 0}.bar-item{flex:1;min-width:36px;text-align:center}.bar-value{font-size:10px;font-weight:900;color:#315786;display:block;margin-bottom:5px;white-space:nowrap}.bar{height:8px;min-height:8px;background:linear-gradient(180deg,#2867d4,#7aa9f4);border-radius:8px 8px 3px 3px;transition:.2s}.bar-label{display:block;font-size:10px;font-weight:900;color:#667085;margin-top:7px}.trend{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:7px;align-items:end;min-height:210px;padding-top:16px}.monthbar{text-align:center;min-width:0}.trend-value{display:block;font-size:10px;font-weight:900;color:#315786;margin-bottom:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.barwrap{height:150px;display:flex;align-items:flex-end;justify-content:center}.trend .bar{width:70%;min-height:4px;border-radius:7px 7px 2px 2px;background:#2d67c7}.monthbar small{display:block;font-weight:800;color:#6b7890;margin-top:6px}.trend-records{display:block;font-size:10px;color:#7a8799;font-weight:800;margin-top:3px}.mini-list{display:grid;gap:8px}.mini-row{display:grid;grid-template-columns:1fr auto;gap:12px;padding:10px 0;border-bottom:1px solid #edf1f7}.mini-row:last-child{border-bottom:0}.detail-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.detail-box{background:#f6f9fe;border-radius:12px;padding:12px}.detail-box label{font-size:10px;font-weight:900;text-transform:uppercase;color:#738096;display:block}.detail-box b{display:block;color:#193f7a;margin-top:5px;overflow-wrap:anywhere}.warning-box{background:#fff8e7;border:1px solid #f0d79b;color:#875a00;border-radius:12px;padding:12px;font-weight:700}.import-summary{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}.import-status{font-size:11px;font-weight:900}.import-status.ERROR{color:#b42318}.import-status.DUPLICATE{color:#a15c00}.import-status.WARNING{color:#9a6700}.import-status.VALID,.import-status.IMPORTED{color:#13733c}.pagination{display:flex;gap:6px;flex-wrap:wrap;margin-top:14px}.pagination a{padding:8px 11px;background:#eef4ff;color:#2453a5;border-radius:9px;text-decoration:none;font-weight:800}.pagination a.active{background:#245ac4;color:#fff}.record-link{color:#174793;font-weight:900;text-decoration:none}.source{font-size:11px;color:#728098;max-width:190px;overflow-wrap:anywhere}.category-fields{display:none}.category-fields.active{display:contents}.checkline{display:flex;gap:8px;align-items:center;font-size:12px;font-weight:800;color:#55647b}.checkline input{width:auto}.category-nav{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}.category-nav a{padding:9px 12px;border-radius:10px;background:#fff;border:1px solid #dce6f5;color:#315792;font-size:12px;font-weight:900;text-decoration:none}.category-nav a.active{background:#174793;color:#fff;border-color:#174793}.bulk-wrap{overflow:auto;border:1px solid #dce6f5;border-radius:14px}.bulk-table{min-width:1500px}.bulk-table th{position:sticky;top:0;z-index:2}.bulk-table td{padding:7px}.bulk-table input,.bulk-table select{min-width:105px;padding:8px;border-radius:8px}.bulk-table .wide{min-width:170px}.bulk-table .amount{min-width:120px}.bulk-row-no{font-weight:900;color:#174793;text-align:center;min-width:42px}.bulk-summary{display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-top:14px;padding:12px;background:#f4f8ff;border-radius:12px}.bulk-summary strong{color:#174793}.mobile-note{display:none}
@@ -781,11 +826,12 @@ if ($view === 'import' && $isSystemAdminActor) {
 @media(max-width:980px){.main{margin-left:0;padding:16px}.two-col{grid-template-columns:1fr}.hero{flex-direction:column}.import-summary{grid-template-columns:repeat(2,1fr)}.mobile-note{display:block}.trend{grid-template-columns:repeat(6,1fr)}}
 @media(max-width:560px){.record-drawer{width:100vw}.drawer-money-grid{grid-template-columns:1fr}.drawer-info-grid,.drawer-source,.drawer-form-grid{grid-template-columns:1fr}.record-drawer-foot{justify-content:stretch;flex-wrap:wrap}.record-drawer-foot .btn{flex:1}.import-steps,.sheet-grid{grid-template-columns:1fr}.grid,.form-grid,.detail-grid{grid-template-columns:1fr}.tabs .tab{flex:1}.actions .btn{width:100%}.bar-value{font-size:8px}.import-summary{grid-template-columns:1fr}.trend{grid-template-columns:repeat(3,1fr)}}
 </style>
+<link rel="stylesheet" href="assets/charges_details.css?v=531">
 </head>
 <body>
 <?php include __DIR__ . '/sidebar.php'; ?>
 <div class="main">
-<div class="hero"><div><h1>Audit Charges Monitoring</h1><p>Six charge categories, automatic period totals, monthly/quarterly dashboard, historical Excel migration, and export.</p>
+<div class="hero"><div><h1>Charges Report</h1><p>Charges Details, automatic period totals, monthly/quarterly dashboard, historical Excel migration, and export.</p>
 <div class="tabs">
 <a class="tab <?php echo $view==='dashboard'?'active':''; ?>" href="audit_dashboard.php">Dashboard</a>
 <a class="tab <?php echo $view==='entry'?'active':''; ?>" href="charges_monitoring.php?view=entry&type=<?php echo acm_h($type); ?>">New Entry</a>
@@ -793,7 +839,7 @@ if ($view === 'import' && $isSystemAdminActor) {
 <a class="tab <?php echo $view==='records'?'active':''; ?>" href="charges_monitoring.php?view=records&type=<?php echo acm_h($type); ?>">Records</a>
 <a class="tab <?php echo $view==='import'?'active':''; ?>" href="charges_monitoring.php?view=import">Import / Export</a>
 </div></div><span class="pill blue">AUDIT WORKSPACE</span></div>
-<?php if(in_array($view,['entry','bulk','records'],true)): ?><?php $categoryNavBase=[];if($view==='records'){$categoryNavBase=$_GET;unset($categoryNavBase['record'],$categoryNavBase['edit'],$categoryNavBase['page'],$categoryNavBase['export']);$categoryNavBase['view']='records';} ?><div class="category-nav"><?php foreach($categories as $key=>$meta): ?><?php $categoryHref=$view==='records'?'charges_monitoring.php?'.http_build_query(array_merge($categoryNavBase,['type'=>$key])):'charges_monitoring.php?view='.rawurlencode($view).'&type='.rawurlencode($key); ?><a class="<?php echo $type===$key?'active':''; ?>" href="<?php echo acm_h($categoryHref); ?>"><?php echo acm_h($meta['label']); ?></a><?php endforeach; ?><?php if($view==='records'): ?><?php $allHref='charges_monitoring.php?'.http_build_query(array_merge($categoryNavBase,['type'=>'ALL'])); ?><a class="<?php echo $isAllRecords?'active':''; ?>" href="<?php echo acm_h($allHref); ?>">All</a><?php endif; ?></div><?php endif; ?>
+<?php if(in_array($view,['bulk','records'],true)): ?><?php $categoryNavBase=[];if($view==='records'){$categoryNavBase=$_GET;unset($categoryNavBase['record'],$categoryNavBase['edit'],$categoryNavBase['page'],$categoryNavBase['export']);$categoryNavBase['view']='records';} ?><div class="category-nav"><?php foreach($categories as $key=>$meta): ?><?php $categoryHref=$view==='records'?'charges_monitoring.php?'.http_build_query(array_merge($categoryNavBase,['type'=>$key])):'charges_monitoring.php?view='.rawurlencode($view).'&type='.rawurlencode($key); ?><a class="<?php echo $type===$key?'active':''; ?>" href="<?php echo acm_h($categoryHref); ?>"><?php echo acm_h($meta['label']); ?></a><?php endforeach; ?><?php if($view==='records'): ?><?php $allHref='charges_monitoring.php?'.http_build_query(array_merge($categoryNavBase,['type'=>'ALL'])); ?><a class="<?php echo $isAllRecords?'active':''; ?>" href="<?php echo acm_h($allHref); ?>">All</a><?php endif; ?></div><?php endif; ?>
 <?php if($success!==''): ?><div class="alert success"><?php echo acm_h($success); ?></div><?php endif; ?>
 <?php if($error!==''): ?><div class="alert error"><?php echo acm_h($error); ?></div><?php endif; ?>
 
@@ -809,7 +855,10 @@ if ($view === 'import' && $isSystemAdminActor) {
 <div class="three-col"><div class="panel"><h2>Charges by Category</h2><div class="mini-list"><?php foreach($categoryTotals as $row):?><div class="mini-row"><div><b><?php echo acm_h(acm_category_label($row['category'])); ?></b><div class="meta"><?php echo number_format($row['records']); ?> records</div></div><b><?php echo acm_money($row['total']); ?></b></div><?php endforeach;if(!$categoryTotals):?><div class="empty">No data.</div><?php endif;?></div></div><div class="panel"><h2>Top Branches / Sections</h2><div class="mini-list"><?php foreach($branchTotals as $row):?><div class="mini-row"><div><b><?php echo acm_h($row['branch_section']?:'UNASSIGNED'); ?></b><div class="meta"><?php echo number_format($row['records']); ?> records</div></div><b><?php echo acm_money($row['total']); ?></b></div><?php endforeach;if(!$branchTotals):?><div class="empty">No data.</div><?php endif;?></div></div><div class="panel"><h2>Most Charged Employees</h2><div class="mini-list"><?php foreach($employeeTotals as $row):?><div class="mini-row"><div><b><?php echo acm_h($row['employee_name']); ?></b><div class="meta"><?php echo acm_h($row['employee_code']); ?> • <?php echo number_format($row['records']); ?> records</div></div><b><?php echo acm_money($row['total']); ?></b></div><?php endforeach;if(!$employeeTotals):?><div class="empty">No employee charge data.</div><?php endif;?></div></div></div>
 <?php endif; ?>
 
-<?php if($view==='entry'): ?>
+<?php if($view==='entry' && (!$editRecord || acd_pair($conn, intval($editRecord['id'])))): ?>
+<?php require __DIR__ . '/helpers/charges_details_form.php'; ?>
+<?php endif; ?>
+<?php if($view==='entry' && $editRecord && !acd_pair($conn, intval($editRecord['id']))): ?>
 <?php $form=$editRecord?:[]; ?>
 <div class="panel"><div class="section-title"><div><h2><?php echo $editRecord?'Edit Draft':'New ' . acm_h(acm_category_label($type)); ?></h2><div class="meta">Entry form only. Saved data is reviewed separately in Records.</div></div><a class="btn btn-light" href="charges_monitoring.php?view=records&type=<?php echo acm_h($type); ?>">Open Records</a></div>
 <form method="POST" enctype="multipart/form-data" id="chargeForm"><?php echo csrf_field(); ?><input type="hidden" name="action" value="save_record"><input type="hidden" name="category" value="<?php echo acm_h($type); ?>"><input type="hidden" name="record_id" value="<?php echo intval($editRecord['id']??0); ?>">
@@ -1042,7 +1091,7 @@ $recordBranchOptions=[];foreach($branches as $r){$b=strtoupper(trim((string)$r['
 <?php elseif($importBatch['status']==='COMPLETED'):?>
 <div class="result-banner" style="margin-top:14px"><b>Safe Import Complete</b><div style="margin-top:5px"><?php echo number_format($importBatch['new_rows']); ?> new record(s) added, <?php echo number_format($importBatch['updated_rows']); ?> existing record(s) updated, and <?php echo number_format($importBatch['unchanged_rows']); ?> already-current record(s) left unchanged. No matching record was inserted twice.<?php if((int)$importBatch['warning_rows']>0):?> <?php echo number_format($importBatch['warning_rows']); ?> non-blocking review note(s) were retained.<?php endif;?><?php if((int)$importBatch['error_rows']>0):?> <?php echo number_format($importBatch['error_rows']); ?> error row(s) still need correction.<?php endif;?><?php if((int)$importBatch['duplicate_rows']>0):?> <?php echo number_format($importBatch['duplicate_rows']); ?> duplicate/conflict row(s) were skipped.<?php endif;?></div></div>
 <div class="import-actions-box" style="margin-top:12px"><a class="btn btn-primary" href="charges_monitoring.php?view=records&type=EMPLOYEE">View in Records</a><?php if(((int)$importBatch['warning_rows']+(int)$importBatch['duplicate_rows']+(int)$importBatch['error_rows'])>0):?><a class="btn btn-light" href="charges_monitoring.php?view=import&batch=<?php echo intval($importBatch['id']); ?>&download=issues">Download Issues CSV</a><?php endif;?><?php [$undoAllowed,$undoReason]=acm_import_batch_undo_check($conn,intval($importBatch['id'])); if($undoAllowed):?><form method="POST" onsubmit="return confirm('Undo this import batch? Only records from this batch will be removed.');"><?php echo csrf_field(); ?><input type="hidden" name="action" value="undo_import"><input type="hidden" name="batch_id" value="<?php echo intval($importBatch['id']); ?>"><button class="btn btn-light">Undo Import Batch</button></form><?php else:?><span class="meta"><?php echo acm_h($undoReason); ?></span><?php endif;?></div>
-<?php elseif($importBatch['status']==='ROLLED_BACK'):?><div class="alert" style="margin-top:14px">This import batch was undone. Its imported records were removed without changing other Charges Monitoring records.</div><?php endif;?></div>
+<?php elseif($importBatch['status']==='ROLLED_BACK'):?><div class="alert" style="margin-top:14px">This import batch was undone. Its imported records were removed without changing other Charges Report records.</div><?php endif;?></div>
 <div class="panel"><div class="section-title"><div><h2>Preview & Validation Results</h2><div class="meta">Issues appear first. Preview shows up to 250 rows; totals above cover the full workbook.</div></div></div><div class="table-wrap"><table class="import-table"><thead><tr><th>Sheet / Row</th><th>Category</th><th>Import Action</th><th>Validation</th><th>Issue</th><th>Branch / Section</th><th>Control</th><th>Employee / Code</th><th>Amount</th></tr></thead><tbody><?php foreach($importRows as $row):$payload=json_decode($row['payload_json'],true)?:[];?><tr><td><b><?php echo acm_h($row['source_sheet']); ?></b><div class="meta">Row <?php echo intval($row['source_row']); ?></div></td><td><?php echo acm_h(acm_category_label($row['category'])); ?></td><td><b><?php echo acm_h(acm_import_action_label($row['import_action'] ?? 'NEW')); ?></b></td><td><span class="import-status <?php echo acm_h($row['validation_status']); ?>"><?php echo acm_h(acm_import_status_label($row['validation_status'])); ?></span></td><td><?php echo acm_h($row['validation_message']?:'Ready'); ?></td><td><?php echo acm_h($payload['branch_section']??''); ?></td><td><?php echo acm_h($payload['control_no']??''); ?></td><td><?php echo acm_h(($payload['employee_name']??'')?:(($payload['code']??'')?:($payload['code_negative']??''))); ?></td><td><?php echo acm_money($payload['charge_amount']??0); ?></td></tr><?php endforeach;if(!$importRows):?><tr><td colspan="9" class="empty">No preview rows.</td></tr><?php endif;?></tbody></table></div></div>
 <?php endif; ?>
 <div class="panel"><h2>Recent Import Batches</h2><div class="table-wrap"><table class="import-table"><thead><tr><th>File</th><th>Status</th><th>Total</th><th>New</th><th>Updated</th><th>Unchanged</th><th>Review</th><th>Duplicates</th><th>Errors</th><th>Date</th><th>Action</th></tr></thead><tbody><?php foreach($recentBatches as $batch):?><tr><td><b><?php echo acm_h($batch['original_file_name']); ?></b><div class="meta">Batch #<?php echo intval($batch['id']); ?></div></td><td><span class="pill <?php echo $batch['status']==='COMPLETED'?'green':'orange'; ?>"><?php echo acm_h(acm_display_status($batch['status'])); ?></span></td><td><?php echo number_format($batch['total_rows']); ?></td><td><?php echo number_format($batch['new_rows'] ?? 0); ?></td><td><?php echo number_format($batch['updated_rows'] ?? 0); ?></td><td><?php echo number_format($batch['unchanged_rows'] ?? 0); ?></td><td><?php echo number_format($batch['warning_rows']); ?></td><td><?php echo number_format($batch['duplicate_rows']); ?></td><td><?php echo number_format($batch['error_rows']); ?></td><td><?php echo acm_h($batch['created_at']); ?></td><td><div class="batch-actions"><a class="btn btn-light btn-sm" href="charges_monitoring.php?view=import&batch=<?php echo intval($batch['id']); ?>">Open</a></div></td></tr><?php endforeach;if(!$recentBatches):?><tr><td colspan="11" class="empty">No import batches yet.</td></tr><?php endif;?></tbody></table></div></div>

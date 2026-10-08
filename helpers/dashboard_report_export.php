@@ -56,5 +56,5 @@ function odr_charges_context(array $query, string $workspace, array $session): a
         if ($key==='months') $values=array_map(static function($v){return [1=>'JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'][(int)$v]??$v;},$values);
         $filters[]=['label'=>$label,'value'=>$values?implode(' + ',$values):'All'];
     }
-    return ['version'=>1,'module'=>'charges','reportTitle'=>'Charges Monitoring','workspace'=>$workspace,'workspaceName'=>$names[$workspace]??'Overview','generatedBy'=>trim((string)($session['full_name']??$session['name']??'Audit User'))?:'Audit User','filters'=>$filters,'chartView'=>ucfirst($query['chart']??'bar'),'style'=>$query['style']??'executive','dataScope'=>'Current applied Charges dashboard filters and visible widgets; existing canonical financial totals.'];
+    return ['version'=>1,'module'=>'charges','reportTitle'=>'Charges Report','workspace'=>$workspace,'workspaceName'=>$names[$workspace]??'Overview','generatedBy'=>trim((string)($session['full_name']??$session['name']??'Audit User'))?:'Audit User','filters'=>$filters,'chartView'=>ucfirst($query['chart']??'bar'),'style'=>$query['style']??'executive','dataScope'=>'Current applied Charges dashboard filters and visible widgets; existing canonical financial totals.'];
 }

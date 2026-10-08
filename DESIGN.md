@@ -589,3 +589,19 @@ Keep existing toolbar typography, button grouping, selected-state feedback, wrap
 ## V2.527 — Analysis period identifiers (7 October 2026)
 
 Selected period comparisons use compact PERIOD METRIC chips under series and readable period-labelled numeric rows below each continuous group. Category headings retain complete names; exact values and shares wrap safely. Graph Data hides disabled metrics in comparisons. Group columns wrap responsively, without page overflow or a horizontal slider. Saved per-panel metric colors also apply to all comparison bars. Isolated checks covered 81 period/metric/display combinations across all three Analysis panels and 1536/1366/1024/768/390/320px layouts, plus saved colors, table mode, 12 selected months, workspace replacement, sorting, labelled export columns and baseline aggregate restoration. Live database data was not exercised.
+
+## V2.528 — Charges Report module name (8 October 2026)
+
+Use Charges Report for the module navigation and Charges Report Dashboard for its dashboard heading. Reuse existing typography, icons, spacing and responsive rules. The shorter name fits the current UI without changing its layout. PHP syntax checks passed; no local application/browser testing or deployment was performed for this label-only patch.
+
+## V2.529 — Employee Charges whole-peso display (8 October 2026)
+
+Keep the existing Charges Report KPI and trend layout, typography, currency format and record counts. Rounded Employee totals still display two decimal places (.00), consistent with the financial KPI. The KPI tooltip identifies its raw source aggregate. No local application/browser testing or deployment was performed; modified PHP passed syntax lint.
+
+## V2.530 — Hide rounding annotation (8 October 2026)
+
+Keep the Employee Charges label, amount and record count hierarchy. Omit rounding matched supporting text to avoid unnecessary wrapping. Existing spacing, colors, typography and raw-total tooltip remain. PHP syntax lint passed; no application testing or deployment.
+
+## V2.531 — Unified Charges Details (8 October 2026)
+
+New Entry displays Charges Details with four grouped areas: Employee details, Charge information, selected-type details, and Amount/supporting details. Employee fields remain visible as the default; the dropdown contains only Lost Product, SR, Accountability and Other Charges. Selected type fields appear in one continuous, outlined group; inactive groups are hidden and disabled so their required fields do not block saving. Per-type unsaved values are retained while switching within the form. Labels are associated with controls; selection titles expose full option text. Grid columns adapt from desktop (4 employee / 3 shared) to tablet (2) and mobile (1), with min-width:0, wrapped action buttons and full-width remarks. Existing shared typography and buttons are reused. PHP syntax lint and JS syntax validation only; no database/browser/runtime tests or deployment, per user instruction. Responsive behavior reviewed statically, not visually verified.

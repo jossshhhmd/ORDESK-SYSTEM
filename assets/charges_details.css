@@ -1,0 +1,67 @@
+.charges-details .acd-heading,
+.charges-details .acd-type legend {
+    color: #234f89;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.5;
+}
+.charges-details .acd-heading {
+    margin: 24px 0 12px;
+    padding-top: 18px;
+    border-top: 1px solid #e7eef8;
+}
+.charges-details .form-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px 20px;
+}
+.charges-details .form-group { min-width: 0; }
+.charges-details .acd-employee-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.charges-details .form-group label {
+    display: block;
+    margin-bottom: 7px;
+    font-size: 13px;
+    line-height: 1.5;
+    font-weight: 600;
+}
+.charges-details .form-group input,
+.charges-details .form-group select,
+.charges-details .form-group textarea {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    font-size: 14px;
+    line-height: 1.5;
+}
+.charges-details .form-group input[type="number"] { font-variant-numeric: tabular-nums; }
+.charges-details .acd-type {
+    margin: 24px 0 0;
+    padding: 18px;
+    border: 1px solid #dfe8f6;
+    border-radius: 12px;
+    background: #f8faff;
+    min-width: 0;
+}
+.charges-details .acd-type[hidden] { display: none; }
+.charges-details .acd-type legend { padding: 0 8px; }
+.charges-details .acd-wide { grid-column: 1 / -1; }
+.charges-details .acd-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin-top: 24px;
+}
+.charges-details .acd-actions .checkline { margin-right: auto; }
+@media (max-width: 1050px) {
+    .charges-details .form-grid,
+    .charges-details .acd-employee-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+    .charges-details .form-grid,
+    .charges-details .acd-employee-grid { grid-template-columns: minmax(0, 1fr); }
+    .charges-details .section-title { flex-wrap: wrap; gap: 12px; }
+    .charges-details .acd-type { padding: 14px; }
+    .charges-details .acd-actions .checkline { flex-basis: 100%; }
+    .charges-details .acd-actions .btn { flex: 1 1 140px; text-align: center; }
+}

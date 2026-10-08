@@ -310,7 +310,7 @@ if (!function_exists('ordesk_admin_access_modules_for_user')) {
         if ($dep === 'ADL') return ['Home','Supply Approval','Branch Overview','Reports'];
         if (in_array($dep, ['PMMD','PMDD'], true)) return ['Home','Pouch Courier Queue','Pouch Tracking'];
         if ($dep === 'HR') return ['Home','HR Inventory','HR Ticketing','Secure Storage'];
-        if ($dep === 'AUDIT') return ['Home','Audit Notices','Charges Monitoring','Reports'];
+        if ($dep === 'AUDIT') return ['Home','Audit Notices','Charges Report','Reports'];
         if (in_array($dep, ['CREATIVES / MARKETING','CREATIVE MARKETING / ONLINE'], true)) return ['Home','Materials','Requests','Secure Storage','Reports'];
         return ['Home','Profile'];
     }

@@ -991,3 +991,19 @@ No schema, data or query change. V2.526 changes browser controller initializatio
 ## V2.527 — Analysis period identifiers (7 October 2026)
 
 No schema, query, cache or mutation changes. Analysis presentation uses existing authorized monthly group facts and monthly movement bases. Selected-period Qty/SKU/Records percentages retain V2.525 denominators. Per-plot analysisComparison metadata carries selected bucket values/shares only for browser rendering and report extraction; no new persisted preference keys.
+
+## V2.528 — Charges Report module name (8 October 2026)
+
+The Charges Report rename has no schema, migration, query, calculation or data changes. CHARGES_MONITORING stays the canonical permission key. Employee Charges Monitoring remains an existing category label; historical workbook/sheet names remain supported.
+
+## V2.529 — Employee Charges whole-peso display (8 October 2026)
+
+No migration or data mutation. Employee raw monetary values, raw aggregate metadata, financial Total Charges and category calculations remain unchanged. Rounding applies only to completed Employee KPI and monthly/quarterly comparison aggregates; PHP_ROUND_HALF_UP retains standard negative tie handling away from zero. Raw-record exports retain original centavos.
+
+## V2.530 — Hide rounding annotation (8 October 2026)
+
+This annotation removal has no schema, query, mutation, calculation or monetary rounding changes.
+
+## V2.531 — Unified Charges Details (8 October 2026)
+
+Additive table audit_charge_details_links (InnoDB, utf8mb4): financial_charge_id INT PRIMARY KEY, employee_charge_id INT UNIQUE NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP. Both charge IDs reference audit_charge_monitoring(id) with ON DELETE RESTRICT, preventing accidental removal of one linked charge. The table initializes automatically through the existing Charges Report initialization path; no data backfill. New unified manual entries create one selected financial-category row and one EMPLOYEE row; existing category codes and imported identities are preserved. Employee quantity remains 1, while selected-type quantity follows existing rules (SR uses max of the two quantities). Shared amount/date/dimensions/status/attachment references are copied; record IDs, record numbers and creation metadata remain distinct. Each mirrored settlement is stored against its own charge ID. Financial report totals exclude employee copies under the existing canonical contract. Administrative hard deletion of linked records must explicitly handle their link in one transaction; ordinary cancellation/reversal preserves both records and history.

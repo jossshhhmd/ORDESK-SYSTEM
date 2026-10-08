@@ -617,3 +617,19 @@ Move the existing Adjustment browser controller from inline PHP markup into vers
 ## V2.527 — Analysis period identifiers (7 October 2026)
 
 The Adjustment controller stylesheet and versioned client add a scoped Analysis comparison presentation. Existing monthly payloads supply each bucket; quarterly buckets sum their constituent months. Original plot aggregates continue to drive existing sorting; comparison markup travels inside the same category element. Shared report extraction branches only for active Analysis comparison panels and emits period + metric columns. No backend or query changes.
+
+## V2.528 — Charges Report module name (8 October 2026)
+
+V2.528 replaces presentation strings in sidebar.php, audit_dashboard.php, charges_monitoring.php, dashboard.php, helpers/access.php, helpers/admin_user_control.php and helpers/dashboard_report_export.php. Existing file paths, authorization identifiers and execution logic remain unchanged. No CSS, JS or query changes.
+
+## V2.529 — Employee Charges whole-peso display (8 October 2026)
+
+audit_dashboard.php updates the existing ad_reconciled_display_amount helper to round candidate Employee aggregates with PHP_ROUND_HALF_UP at precision zero. Existing KPI and period reconciliation call sites reuse it. The ignored flag only indicates when the rounded Employee amount equals the actual financial reference. No new query, dependency, year-specific branch or source mutation.
+
+## V2.530 — Hide rounding annotation (8 October 2026)
+
+audit_dashboard.php removes only the conditional rounding matched text from the Employee Charges record-count line. Existing reconciliation helpers, values, filters and reporting remain unchanged.
+
+## V2.531 — Unified Charges Details (8 October 2026)
+
+charges_monitoring.php retains centralized access/security/CSRF and existing financial validation. It loads helpers/charges_details.php, which creates an additive link table, resolves linked identity, obtains row locks, synchronizes employee copies and writes checked history using the existing audit_charge_monitoring_logs table. helpers/charges_details_form.php reuses authoritative masterlists and existing field contracts; assets/charges_details.js switches fieldsets without navigation and disables inactive fields; assets/charges_details.css is scoped to this form. Manual saves and linked actions use a single transaction with rollback on required-step failure. Settlements are mirrored per charge so both record balances stay equal; financial dashboard settlement totals continue selecting only financial IDs. No dashboard aggregation, Excel contract, bulk/import or unrelated module code changes. Validation failures retain scalar form inputs in the session for the immediate retry; CSRF tokens and file contents are excluded.

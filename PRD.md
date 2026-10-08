@@ -689,3 +689,19 @@ Fix unresponsive new controls in Analysis and Location & Company. Monthly/Quarte
 ## V2.527 — Analysis period identifiers (7 October 2026)
 
 Every Analysis panel with a loaded period model shows JAN–DEC or Q1–Q4 identifiers on each enabled series and each aligned value row, including single-period selection. Multiple selections compare separate values rather than displaying only their combined total. Responsive continuous category groups wrap without horizontal sliding. Period-specific values remain present in table layout and exported spreadsheets.
+
+## V2.528 — Charges Report module name (8 October 2026)
+
+Sidebar navigation displays Charges Report and the dashboard heading/browser title displays Charges Report Dashboard. Charges entry/records pages, Home links, permission display labels and report titles use the same module name. Existing features and access remain unchanged.
+
+## V2.529 — Employee Charges whole-peso display (8 October 2026)
+
+Employee Charges KPI and Employee monthly/quarterly trend totals use whole-peso display rounding for all years: .00–.49 down, .50–.99 up for positive amounts. Example: 828,819.89 displays 828,820.00 and naturally matches financial Total Charges of 828,820.00. Original source amounts remain available in the KPI tooltip and raw records/exports.
+
+## V2.530 — Hide rounding annotation (8 October 2026)
+
+Employee Charges KPI supporting text displays only the record count, matching other KPI cards. Its existing rounded amount and raw-total tooltip remain.
+
+## V2.531 — Unified Charges Details (8 October 2026)
+
+Charges Details is the unified New Entry workflow. Default Employee Code, Employee Name, Employee Status and Charges Status remain visible. Shared transaction, branch, area, company, control, amount, attachment and remarks fields remain. Choosing Lost Product or Other Charges adds Category, Code/Description, Particular/Details and Quantity; Accountability requires Particular and Quantity; SR adds its existing negative and positive category/code/quantity fields. One Save Draft or Save & Post creates a financial row plus a linked EMPLOYEE row with the same amount. The canonical Total Charges dashboard continues counting only its four financial categories, with Employee Charges separate. Editing, posting, cancellation, reversal and settlements made from either linked record resolve to the financial record and synchronize its employee counterpart. Existing unlinked drafts remain editable without converting history. Services history, bulk entry and import remain available.
