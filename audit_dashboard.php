@@ -1134,15 +1134,15 @@ $filterParams = [
 
 </style>
 <link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.565">
-<script src="assets/dashboard_report_export.js?v=2.571" defer></script>
+<script src="assets/dashboard_report_export.js?v=2.580" defer></script>
 <link rel="stylesheet" href="assets/charges_dashboard.css?v=2.521">
-<script src="assets/charges_overview.js?v=573" defer></script>
+<script src="assets/charges_overview.js?v=580" defer></script>
 <script src="assets/charges_dashboard.js?v=2.519" defer></script>
 <link rel="stylesheet" href="assets/dashboard_sort.css?v=2.519">
 <script src="assets/dashboard_sort.js?v=2.519" defer></script>
 <link rel="stylesheet" href="assets/dashboard_kpi.css?v=2.521">
-<link rel="stylesheet" href="assets/charges_overview.css?v=572">
-<link rel="stylesheet" href="assets/charges_graph_options.css?v=570">
+<link rel="stylesheet" href="assets/charges_overview.css?v=580">
+<link rel="stylesheet" href="assets/charges_graph_options.css?v=579">
 </head>
 <body>
 <?php include __DIR__ . '/sidebar.php'; ?>
@@ -1292,6 +1292,8 @@ $filterParams = [
 
             <?php if ($workspace === 'overview'): ?>
             <div class="cov-overview-simple">
+                <?php if (ad_widget($preferences, 'quarterly') || ad_widget($preferences, 'companies')): ?>
+                <div class="cov-overview-column">
                 <?php if (ad_widget($preferences, 'quarterly')) {
                     cov_panel('Charges Trend', $covTrendRows, $covCurrentLabel, '', false,
                         'summary-'.$trendDataMode, ad_filter_url(array_merge($filterParams, ['workspace'=>'trends'])),
@@ -1299,17 +1301,21 @@ $filterParams = [
                             'Period'=>['Monthly'=>$monthlyTrendUrl, 'Quarterly'=>$quarterlyTrendUrl],
                             'Trend Data'=>['Total Charges'=>$trendTotalUrl, 'Employee Charges'=>$trendEmployeeUrl]
                         ], $covSeries);
-                }
-                if (ad_widget($preferences, 'categories')) {
-                    cov_panel('Category Breakdown', $covCategoryRows, $covCurrentLabel, '', false,
-                        'categories', $matrixUrl, 0, 'gauge', 'Share within each selected year', [], $covSeries);
                 } ?>
                 <?php if (ad_widget($preferences, 'companies')) {
                     cov_panel('Company Performance', $covCompanyRows, $covCurrentLabel, '', false,
-                        'companies', $branchCompanyUrl, 0, 'horizontal', 'All filtered companies · complete names and exact values', [], $covSeries);
-                }
-                cov_panel('SW / Ocampos Breakdown', $covBusinessRows, $covCurrentLabel, '', false,
-                    'business-groups', $branchCompanyUrl, 0, 'horizontal', 'Business groups · same selected filters', [], $covSeries); ?>
+                        'companies', $branchCompanyUrl, 0, 'bar', 'All filtered companies · monthly / quarterly comparison', [], $covSeries);
+                } ?>
+                </div>
+                <?php endif; ?>
+                <div class="cov-overview-column">
+                <?php if (ad_widget($preferences, 'categories')) {
+                    cov_panel('Category Breakdown', $covCategoryRows, $covCurrentLabel, '', false,
+                        'categories', $matrixUrl, 0, 'gauge', 'Overall · applied filters', [], $covSeries);
+                } ?>
+                <?php cov_panel('SW / Ocampos Breakdown', $covBusinessRows, $covCurrentLabel, '', false,
+                    'business-groups', $branchCompanyUrl, 0, 'bar', 'Business groups · monthly / quarterly comparison', [], $covSeries); ?>
+                </div>
             </div>
             <?php cov_audit_report_sources($covSeries, $covKpiPayload, $covCompanyRows, $analyticsRows, $totalChargeRows, $effectiveYears, $covPositions, $trendIsMonthly, $covReportPeriods); ?>
             <?php endif; ?>            <?php if($workspace==='branch_company'): ?>
@@ -1318,7 +1324,7 @@ $filterParams = [
                     <?php cov_panel('All Branch / Section Performance', $covBranchRows, $covCurrentLabel, '', false, 'branches', $branchCompanyUrl, 0, 'horizontal', 'All filtered branches / sections · separate selected-year values', [], $covSeries); ?>
                     <?php endif; ?>
                     <?php if(ad_widget($preferences,'companies')): ?>
-                    <?php cov_panel('All Company Breakdown', $covCompanyRows, $covCurrentLabel, '', false, 'companies', $branchCompanyUrl, 0, 'horizontal', 'All filtered companies · complete names', [], $covSeries); ?>
+                    <?php cov_panel('All Company Breakdown', $covCompanyRows, $covCurrentLabel, '', false, 'companies', $branchCompanyUrl, 0, 'bar', 'All filtered companies · monthly / quarterly comparison', [], $covSeries); ?>
                     <?php endif; ?>
                 </div>
                 <?php cov_panel('Area / H.O Performance', $covAreaRows, $covCurrentLabel, '', false, 'areas', $branchCompanyUrl, 0, 'horizontal', 'All filtered areas / departments · separate selected-year values', [], $covSeries); ?>

@@ -34,8 +34,10 @@ function cov_chart($rows, $currentLabel, $previousLabel, $compare, $id, $limit =
 function cov_panel($title, $rows, $currentLabel, $previousLabel, $compare, $id, $url, $limit = 0, $chart = 'horizontal', $subtitle = '', $links = [], $series = []) {
     $types = in_array($chart, ['bar', 'line'], true)
         ? ['bar'=>'Bar', 'line'=>'Line', 'table'=>'Table']
-        : ($chart === 'gauge' ? ['gauge'=>'Semi-donut', 'horizontal'=>'Bar', 'table'=>'Table'] : ['horizontal'=>'Bar', 'table'=>'Table']);
+        : ($chart === 'gauge' ? ['gauge'=>'Semi-donut', 'horizontal'=>'Bar', 'line'=>'Line', 'table'=>'Table'] : ['horizontal'=>'Bar', 'table'=>'Table']);
     if (in_array($id, ['companies','branches','areas','business-groups'], true)) $types = ['horizontal'=>'Bar', 'line'=>'Line', 'table'=>'Table'];
+    if ($id === 'business-groups') $types = ['bar'=>'Bar', 'horizontal'=>'Horizontal Bar', 'line'=>'Line', 'table'=>'Table'];
+    if ($id === 'companies') $types = ['bar'=>'Bar', 'horizontal'=>'Horizontal Bar', 'line'=>'Line', 'table'=>'Table'];
     if ($id === 'detail-summary') $types = ['bar'=>'Bar', 'line'=>'Line', 'table'=>'Table'];
     echo '<section class="panel overview-card cov-panel" data-charges-panel="overview-'.acm_h($id).'" data-cov-default="'.acm_h($chart).'">';
     echo '<div class="panel-head"><div><h2>'.acm_h($title).'</h2><div class="sub">'.acm_h($subtitle).'</div></div><div class="cov-head-actions">';
@@ -43,11 +45,15 @@ function cov_panel($title, $rows, $currentLabel, $previousLabel, $compare, $id, 
     echo '<label class="cov-type-label">Chart Type<select data-cov-type aria-label="Chart type for '.acm_h($title).'">';
     foreach ($types as $value=>$label) echo '<option value="'.$value.'"'.($value === $chart ? ' selected' : '').'>'.$label.'</option>';
     echo '</select></label>';
-    // Shared Period controls change only this chart; the current dataset remains intact.
-    foreach (['period'=>['Period',['monthly'=>'Monthly','quarterly'=>'Quarterly']]] as $key=>$group) {
+    // Only Charges Trend exposes a dataset switch; other charts retain their dataset.
+    $groups = ['period'=>['Period',['monthly'=>'Monthly','quarterly'=>'Quarterly']]];
+    if (in_array($id, ['summary-total', 'summary-employee'], true)) {
+        $groups['data'] = ['Trend Data',['total'=>'Total Charges','employee'=>'Employee Charges']];
+    }
+    foreach ($groups as $key=>$group) {
         echo '<div class="cov-option-links"><span>'.acm_h($group[0]).'</span><div class="cov-option-choices">';
         foreach ($group[1] as $value=>$label) echo '<button type="button" data-cov-'.$key.'="'.$value.'" aria-pressed="false">'.acm_h($label).'</button>';
-        if ($key==='period') echo '<label class="cov-period-scope" data-cov-scope-wrap hidden>Period scope<select data-cov-scope aria-label="Period scope for '.acm_h($title).'"></select></label>';
+        if ($key === 'period') echo '<div data-cov-period-picker></div>';
         echo '</div></div>';
     }
     cdv_controls();

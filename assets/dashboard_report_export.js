@@ -31,14 +31,14 @@
             const chart=root.querySelector(match),panel=chart?.closest('section');
             const id=key==='trend'?(chart?.dataset.covId||(selectedMode==='employee'?'summary-employee':'summary-total')):ids[key];
             const tab=['summary','branch'].includes(key)?'Trends':key==='area'?'Branch & Company':'Overview';
-            const setting={valueLabels:'on',type:key==='trend'?'bar':key==='category'?'gauge':['summary','branch','area'].includes(key)?'table':'horizontal',metric:'amount',display:'total',sort:'default',period,periodScope:'all',
+            const setting={valueLabels:'on',type:['trend','business'].includes(key)?'bar':key==='category'?'gauge':['summary','branch','area'].includes(key)?'table':'horizontal',metric:'amount',display:'total',sort:'default',period,periodScope:'all',
                 trendData:selectedMode==='employee'?'employee':'total',colors:{positive:'#4c80df',negative:'#c65054',records:'#8054cc'},yearColors:{},categoryColors:{},source:'Report default'};
             const prepared=JSON.parse(root.querySelector('[data-audit-part="'+key+'"]')?.dataset.auditModel||'{}').graphChoices;
             if(prepared){setting.period=prepared.defaultPeriod;setting.trendData=prepared.defaultData;}
             // Current DOM wins. Absent charts read their saved tab controls, never report overrides.
             try {
                 const saved=JSON.parse(localStorage.getItem('ordesk.charges.visual.v519:'+(context.accountId||0)+':overview-'+id)||'{}');
-                const types=key==='category'?['gauge','horizontal','table']:['trend','summary'].includes(key)?['bar','line','table']:['horizontal','line','table'];
+                const types=key==='category'?['gauge','horizontal','line','table']:['company','business'].includes(key)?['bar','horizontal','line','table']:['trend','summary'].includes(key)?['bar','line','table']:['horizontal','line','table'];
                 const allowed={valueLabels:['on','off'],type:types,metric:['amount','records','both'],display:['total','percent','both'],sort:['default','descending','ascending'],period:['monthly','quarterly'],trendData:['total','employee']};
                 Object.entries(allowed).forEach(([name,choices])=>{if(choices.includes(saved[name]))setting[name]=saved[name];});
                 if(typeof saved.periodScope==='string')setting.periodScope=saved.periodScope;
@@ -810,7 +810,7 @@
             : visiblePanels(root).filter(panel => currentSelection(root).has(panel.dataset.reportSectionId));
     }
     let reportChartSettings = {}, reportChartBaseline = {}, reportGraph = 'trend';
-    const reportGraphTypes = {trend:{bar:'Bar',line:'Line',table:'Table'},category:{gauge:'Semi-donut',horizontal:'Bar',table:'Table'},company:{horizontal:'Bar',line:'Line',table:'Table'},business:{horizontal:'Bar',line:'Line',table:'Table'},summary:{bar:'Bar',line:'Line',table:'Table'},branch:{horizontal:'Bar',line:'Line',table:'Table'},area:{horizontal:'Bar',line:'Line',table:'Table'}};
+    const reportGraphTypes = {trend:{bar:'Bar',line:'Line',table:'Table'},category:{gauge:'Semi-donut',horizontal:'Bar',line:'Line',table:'Table'},company:{bar:'Bar',horizontal:'Horizontal Bar',line:'Line',table:'Table'},business:{bar:'Bar',horizontal:'Horizontal Bar',line:'Line',table:'Table'},summary:{bar:'Bar',line:'Line',table:'Table'},branch:{horizontal:'Bar',line:'Line',table:'Table'},area:{horizontal:'Bar',line:'Line',table:'Table'}};
     const reportGraphTitles = {trend:'Charges Trend',category:'Category Breakdown',company:'Company Performance',business:'SW / Ocampos Breakdown',summary:'Charges Summary',branch:'Branch / Section Performance',area:'Area / H.O Performance'};
     function reportEditorMarkup() {
         return `<div data-report-chart-tools hidden><p class="report-chart-status" data-chart-status>Using chart settings from dashboard tabs</p>
@@ -820,7 +820,7 @@
             <fieldset><legend>Graph Data</legend><div class="report-chart-switch">${[['amount','Amount'],['records','Records'],['both','Both']].map(([key,label])=>`<button type="button" data-report-setting="metric" data-report-value="${key}">${label}</button>`).join('')}</div></fieldset>
             <fieldset data-report-line-labels hidden><legend>Value Labels</legend><div class="report-chart-switch">${[['on','ON'],['off','OFF']].map(([key,label])=>`<button type="button" data-report-setting="valueLabels" data-report-value="${key}">${label}</button>`).join('')}</div></fieldset>
             <fieldset><legend>Display</legend><div class="report-chart-switch">${[['total','Total'],['percent','%'],['both','Total + %']].map(([key,label])=>`<button type="button" data-report-setting="display" data-report-value="${key}">${label}</button>`).join('')}</div></fieldset>
-            <div data-report-trend-settings><label>Period<select data-report-setting="period"><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option></select></label><label>Period scope<select data-report-setting="periodScope" data-report-period-scope></select></label></div>
+            <div data-report-trend-settings><label>Period<select data-report-setting="period"><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option></select></label><label hidden>Period scope<select data-report-setting="periodScope" data-report-period-scope></select></label><label data-report-dataset-control>Trend Data<select data-report-setting="trendData"><option value="total">Total Charges</option><option value="employee">Employee Charges</option></select></label></div>
             <label>Sort<select data-report-setting="sort"><option value="default">Default order</option><option value="descending">Highest to Lowest</option><option value="ascending">Lowest to Highest</option></select></label>
             <details class="report-chart-colors"><summary>Colors</summary><div data-report-colors></div></details>
             <button class="btn btn-light" type="button" data-reset-report-charts>Reset to tab settings</button></details></div>`;
@@ -837,8 +837,9 @@
         tools.querySelectorAll('select[data-report-setting]').forEach(select=>select.value=setting[select.dataset.reportSetting]);
         tools.querySelectorAll('button[data-report-setting]').forEach(button=>button.setAttribute('aria-pressed',String(setting[button.dataset.reportSetting]===button.dataset.reportValue)));
         tools.querySelector('[data-report-trend-settings]').hidden=false;
+        tools.querySelector('[data-report-dataset-control]').hidden = reportGraph !== 'trend';
         const graph=JSON.parse(currentRoot.querySelector('[data-audit-part="'+reportGraph+'"]')?.dataset.auditModel||'{}').graphChoices;
-        const scope=tools.querySelector('[data-report-period-scope]');scope.replaceChildren();scope.closest('label').hidden=graph?.kind!=='group';
+        const scope=tools.querySelector('[data-report-period-scope]');scope.replaceChildren();scope.closest('label').hidden=true;setting.periodScope='all';
         const all=element('option','','All filtered periods');all.value='all';scope.append(all);
         Object.entries(graph?.periodOptions?.[setting.period]||{}).forEach(([value,label])=>{const option=element('option','',label);option.value=value;scope.append(option);});
         if(![...scope.options].some(option=>option.value===setting.periodScope))setting.periodScope='all';scope.value=setting.periodScope;

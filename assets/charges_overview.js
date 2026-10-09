@@ -1,23 +1,95 @@
 /** V2.538: Independent Overview charts over authorised prepared aggregates. */
 (() => {
     'use strict';
+    const monthNames = ['January', 'February', 'March', 'April', 'May', 'June',
+        'July', 'August', 'September', 'October', 'November', 'December'];
+    const periodLabel = (period, label) => period === 'monthly' ? label.slice(0, 3).toUpperCase() : label;
+    // Plot-only choices intersect existing filter-applied bins; amounts are never recomputed.
+    function periodChoices(graph, setting) {
+        const period = setting.period === 'quarterly' ? 'quarterly' : 'monthly';
+        const options = graph.periodOptions?.[period] || {};
+        const saved = setting.selectedPeriods?.[period];
+        const selected = Array.isArray(saved) ? new Set(saved.map(String)) : null;
+        const entries = Object.entries(options).filter(([position]) => !selected || selected.has(position));
+        const names = period === 'monthly' ? monthNames : ['Q1', 'Q2', 'Q3', 'Q4'];
+        const items = names.map((name, index) => ({position: String(index + 1),
+            label: periodLabel(period, name), fullLabel: name,
+            available: Object.hasOwn(options, String(index + 1))}));
+        return {entries, items, options};
+    }
+
     function resolveGraphChoice(graph, setting) {
         if (!graph) return null;
-        const period = setting.period === 'quarterly' ? 'quarterly' : 'monthly';
-        const data = setting.trendData === 'employee' ? 'employee' : 'total';
-        const options = graph.periodOptions?.[period] || {};
-        const scope = String(setting.periodScope || 'all');
-        const validScope = Object.prototype.hasOwnProperty.call(options,scope) ? scope : 'all';
-        const key = graph.kind === 'trend' ? period+'_'+data : data+'_'+(validScope==='all'?'all':period+'_'+validScope);
-        if (!Object.prototype.hasOwnProperty.call(graph.choices,key)) throw new Error('Missing filtered graph data: '+key);
-        return {rows:graph.choices[key],scope:validScope,options,
-            caption:(data==='employee'?'Employee Charges':'Total Charges')+' · '+(graph.kind==='trend'?(period==='monthly'?'Monthly':'Quarterly'):(validScope==='all'?'All filtered periods':options[validScope]))};
+        const period=setting.period==='quarterly'?'quarterly':'monthly';
+        const data=setting.trendData==='employee'?'employee':'total';
+        const selection = periodChoices(graph, setting);
+        const options = selection.options;
+        const entries = selection.entries;
+        const isSubset = entries.length !== Object.keys(options).length;
+        const names = entries.map(([, label]) => periodLabel(period, label));
+        const selectionCaption = !entries.length ? ' · Select periods'
+            : isSubset ? ' · ' + (names.length <= 2 ? names.join(' + ') : names.length + ' selected periods') : '';
+        if(graph.kind==='trend') {
+            const rows=graph.choices[period+'_'+data];
+            if(!rows)throw new Error('Missing filtered temporal data');
+            const labels = new Set(names);
+            const visibleRows = rows.filter(row => labels.has(row.label));
+            return {rows:visibleRows,baseRows:rows,empty:!entries.length,scope:'all',options,
+                caption:(data==='employee'?'Employee Charges':'Total Charges')+' · '+
+                    (period==='monthly'?'Monthly':'Quarterly')+selectionCaption};
+        }
+        const annual=graph.choices[data+'_all']||[];
+        const years=graph.years||Object.keys(annual[0]?.years||{});
+        const series=[];
+        entries.forEach(([position,label])=>years.forEach(year=>series.push({id:year+'__'+position,yearId:year,position,label:year+' · '+(period==='monthly'?label.slice(0,3).toUpperCase():label),periodLabel:period==='monthly'?label.slice(0,3).toUpperCase():label,scope:year+' · '+label,prefix:''})));
+        const index=new Map(annual.map(row=>[row.label,{...row,years:{...row.years}}]));
+        entries.forEach(([position,label])=>{
+            const values=graph.choices[data+'_'+period+'_'+position];
+            if(!values)throw new Error('Missing filtered group period: '+position);
+            values.forEach(row=>{
+                if(!index.has(row.label))index.set(row.label,{label:row.label,amount:0,records:0,years:{}});
+                const target=index.get(row.label);
+                years.forEach(year=>target.years[year+'__'+position]=row.years?.[year]||{amount:0,records:0});
+            });
+        });
+        const rows=[...index.values()];
+        rows.forEach(row=>series.forEach(s=>{if(!row.years[s.id])row.years[s.id]={amount:0,records:0};}));
+        return {rows,series,comparison:true,empty:!entries.length,scope:'all',options,caption:(data==='employee'?'Employee Charges':'Total Charges')+' · '+(period==='monthly'?'Monthly':'Quarterly')+' comparison'+selectionCaption};
     }
-    window.ORDESKChargesGraphChoices = {resolve:resolveGraphChoice};
+    // Transpose groups x periods into period-axis lines without replacing values with totals.
+    function groupPeriodLines(groups, periodSeries, allGroups=groups) {
+        const years=[...new Set(periodSeries.map(s=>s.yearId))];
+        const lineSeries=groups.flatMap((group,g)=>years.map((year,y)=>({id:'group-'+g+'-'+year,label:group.label+' · '+year,company:group.label,yearId:year,scope:group.label+' · '+year,prefix:'',index:g*years.length+y})));
+        const positions=[...new Set(periodSeries.map(s=>s.position))];
+        const rows=positions.map(position=>{
+            const source=periodSeries.find(s=>s.position===position);
+            const row={label:source.periodLabel,amount:0,records:0,years:{},periodShares:{}};
+            lineSeries.forEach(s=>{
+                const group=groups.find(g=>g.label===s.company),id=s.yearId+'__'+position;
+                const value=group.years[id]||{amount:0,records:0};row.years[s.id]=value;
+                row.periodShares[s.id]=Object.fromEntries(['amount','records'].map(metric=>{
+                    const base=allGroups.reduce((sum,g)=>sum+Math.abs(Number(g.years[id]?.[metric]||0)),0);
+                    return [metric,base?Number(value[metric])/base*100:0];
+                }));
+                row.amount+=Number(value.amount);row.records+=Number(value.records);
+            });return row;
+        });
+        return {rows,series:lineSeries};
+    }
+    // A null Line selection follows the current sort. Explicit choices are never truncated.
+    function companyVisibility(rows, type, selected) {
+        if (type === 'horizontal' || type === 'table') return rows;
+        if (Array.isArray(selected)) return rows.filter(row => selected.includes(row.label));
+        return type === 'line' ? rows.slice(0, 3) : rows;
+    }
+    function companySearch(label, query) {
+        return label.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
+    }
+    window.ORDESKChargesGraphChoices = {resolve:resolveGraphChoice,lines:groupPeriodLines,companies:companyVisibility,search:companySearch,periods:periodChoices};
     const money = new Intl.NumberFormat('en-PH', {style: 'currency', currency: 'PHP', minimumFractionDigits: 2});
     const integer = new Intl.NumberFormat('en-PH', {maximumFractionDigits: 0});
     const defaults = {positive: '#4c80df', negative: '#c65054', records: '#8054cc'};
-    const palette = ['#d95b66', '#8054cc', '#d49c22', '#8197b5'];
+    const palette = ['#d95b66','#8054cc','#d49c22','#8197b5','#168a86','#3b70d9','#a34e94','#78851a','#bd6526','#257b80','#794f31','#577342','#b4485f'];
     const make = (tag, cls, text) => {
         const node = document.createElement(tag);
         node.className = cls || '';
@@ -51,10 +123,11 @@
         try { model = JSON.parse(root.dataset.covChart); } catch (_) { return; }
         const panel = root.closest('section.panel');
         if (!panel || !Array.isArray(model.rows)) return;
-        const series = (Array.isArray(model.series) && model.series.length ? model.series : [
+        let series = (Array.isArray(model.series) && model.series.length ? model.series : [
             {id:'current', label:model.current.split(' · ')[0], scope:model.current, prefix:''},
             ...(model.compare ? [{id:'previous', label:model.previous.split(' · ')[0], scope:model.previous, prefix:'previous_'}] : [])
         ]).map((year, index) => ({...year, index}));
+        const baseSeries=series;
         const yearPalette = ['#4c80df', '#a7c3f0', '#169a9a', '#8054cc', '#ac7623', '#bb557a'];
         const yearDefaults = Object.fromEntries(series.map(year => [year.id, yearPalette[year.index % yearPalette.length]]));
 
@@ -67,16 +140,29 @@
         const categoryDefaults = Object.fromEntries(categoryRows.map((row, index) => [row.label,
             /lost/i.test(row.label) ? '#d95b66' : /other/i.test(row.label) ? '#8197b5'
                 : /account/i.test(row.label) ? '#d49c22' : /sr/i.test(row.label) ? '#8054cc' : palette[index % palette.length]]));
-        const state = {period:model.graphChoices?.defaultPeriod||'monthly',trendData:model.graphChoices?.defaultData||'total',periodScope:'all',valueLabels:'on',metric: 'amount', display: 'total', sort: 'default', type: panel.dataset.covDefault,
+        const state = {period:model.graphChoices?.defaultPeriod||'monthly',trendData:model.graphChoices?.defaultData||'total',periodScope:'all',selectedPeriods:{monthly:null,quarterly:null},selectedGroups:null,valueLabels:'on',metric: 'amount', display: 'total', sort: 'default', type: panel.dataset.covDefault,
             colors: {...defaults}, categoryColors: {...categoryDefaults}, yearColors: {...yearDefaults}};
         try {
             const saved = JSON.parse(localStorage.getItem(key) || '{}');
             for (const [name, allowed] of Object.entries({period:['monthly','quarterly'],trendData:['total','employee'],valueLabels:['on','off'],metric: ['amount', 'records', 'both'], display: ['total', 'percent', 'both'], sort: ['default', 'descending', 'ascending'], type: allowedTypes})) {
                 if (allowed.includes(saved[name])) state[name] = saved[name];
             }
-            if(typeof saved.periodScope==='string')state.periodScope=saved.periodScope;
+            // Migrate stale single-period choices to full comparison; filters still constrain periods.
+            state.periodScope='all';
+            for (const mode of ['monthly', 'quarterly']) {
+                if (Array.isArray(saved.selectedPeriods?.[mode])) {
+                    state.selectedPeriods[mode] = [...new Set(saved.selectedPeriods[mode].map(String))];
+                }
+            }
+            // The old SW/Ocampos Bar meant horizontal; migrate that default once.
+            if (root.dataset.covId === 'business-groups' && saved.businessBarDefault !== 580
+                && (!saved.type || saved.type === 'horizontal')) state.type = 'bar';
+            state.selectedGroups=Array.isArray(saved.selectedGroups)?saved.selectedGroups.filter(label=>categoryRows.some(row=>row.label===label)):null;
             // One-time migration to the clearer company default; retain all other preferences.
-            if(root.dataset.covId==='companies'&&saved.companyBarDefault!==566)state.type='horizontal';
+            if (root.dataset.covId === 'companies' && saved.companyComparisonDefault !== 575) {
+                state.type = 'bar';
+                state.selectedGroups = null;
+            }
             Object.keys(defaults).forEach(name => {
                 if (/^#[0-9a-f]{6}$/i.test(saved.colors?.[name] || '')) state.colors[name] = saved.colors[name];
             });
@@ -87,7 +173,7 @@
                 if (/^#[0-9a-f]{6}$/i.test(saved.categoryColors?.[name] || '')) state.categoryColors[name] = saved.categoryColors[name];
             });
         } catch (_) { /* Storage is optional. */ }
-        if (root.dataset.covId === 'categories') {
+        if (['categories', 'companies', 'business-groups'].includes(root.dataset.covId)) {
             const colors = panel.querySelector('.charges-color-popover');
             categoryRows.forEach(row => {
                 const label = make('label', '', row.label);
@@ -112,21 +198,22 @@
         const valueOf = (row, metric, year) => Number(row.years?.[year.id]?.[metric] ?? row[(year.prefix || '') + metric] ?? 0);
         let bases = Object.fromEntries(series.map(year => [year.id, Object.fromEntries(['amount', 'records'].map(metric => [metric,
             model.rows.reduce((sum, row) => sum + Math.abs(valueOf(row, metric, year)), 0)]))]));
-        const share = (row, metric, year) => bases[year.id][metric] ? valueOf(row, metric, year) / bases[year.id][metric] * 100 : 0;
-        const color = (row, metric, year) => root.dataset.covId === 'categories' ? (metric === 'records' ? state.colors.records : state.categoryColors[row.label])
-            : series.length > 1 ? state.yearColors[year.id] : metric === 'records' ? state.colors.records
+        const share = (row, metric, year) => row.periodShares?.[year.id]?.[metric] ?? (bases[year.id]?.[metric] ? valueOf(row, metric, year) / bases[year.id][metric] * 100 : 0);
+        const color = (row, metric, year) => year.company ? (state.categoryColors[year.company]||state.colors.positive) : root.dataset.covId === 'categories' ? (metric === 'records' ? state.colors.records : state.categoryColors[row.label])
+            : baseSeries.length > 1 ? (state.yearColors[year.id]||state.yearColors[year.yearId]||state.colors.positive) : metric === 'records' ? state.colors.records
                 : valueOf(row, metric, year) < 0 ? state.colors.negative : state.colors.positive;
         const formatted = (row, metric, year) => {
             const percent = share(row, metric, year).toFixed(2) + '%';
             return state.display === 'percent' ? percent : exact(valueOf(row, metric, year), metric) + (state.display === 'both' ? ` (${percent})` : '');
         };
-        const title = (row, metric, year) => `${row.label} · ${year.scope} · ${resolveGraphChoice(model.graphChoices,state)?.caption || ""} · ${metricName(metric)}: ${exact(valueOf(row, metric, year), metric)} · Share: ${share(row,metric,year).toFixed(2)}%`;
+        let activeChoiceCaption='';
+        const title = (row, metric, year) => `${row.label} · ${year.scope} · ${activeChoiceCaption} · ${metricName(metric)}: ${exact(valueOf(row, metric, year), metric)} · Share: ${share(row,metric,year).toFixed(2)}%`;
         function yearMarker(year, categoryGauge = false) {
             const marker=svgNode('svg',{viewBox:'0 0 36 16',width:36,height:16,'aria-hidden':'true',focusable:'false'});
             marker.classList.add('cov-year-marker');
             const category=root.dataset.covId==='categories';
             const shade=category ? (state.type==='line'?state.colors.positive:'#63758e')
-                : series.length>1?state.yearColors[year.id]:state.metric==='records'?state.colors.records:state.colors.positive;
+                : series.length>1?(state.yearColors[year.id]||state.yearColors[year.yearId]||state.colors.positive):state.metric==='records'?state.colors.records:state.colors.positive;
             if(categoryGauge) {
                 if(year.index===0) marker.append(svgNode('path',{d:'M 9 13 A 9 9 0 0 1 27 13',fill:'none',stroke:shade,'stroke-width':3}));
                 else marker.append(svgNode('rect',{x:4,y:6,width:28,height:5,rx:2,fill:shade}));
@@ -147,6 +234,127 @@
                 chip.append(yearMarker(year,gauge),document.createTextNode(year.label+(gauge?' · '+(year.index===0?'Gauge':'Comparison bar'):'')));
                 legend.append(chip);
             });
+        }
+        // Category presentation uses the same cells, formatting and share denominators.
+        function drawBusinessLegend(groups) {
+            const legend = root.querySelector('.cov-legend');
+            legend.replaceChildren();
+            const periodPlot = ['bar', 'line'].includes(state.type);
+            const items = periodPlot ? groupPeriodLines(groups, series, model.rows).series : baseSeries;
+            items.forEach(year => {
+                const chip = make('span', 'cov-year-chip');
+                chip.title = year.scope;
+                if (periodPlot) {
+                    const shade = state.categoryColors[year.company] || state.colors.positive;
+                    const marker = state.type === 'line' ? companySeriesSample(year, shade)
+                        : svgNode('svg', {viewBox: '0 0 36 16', width: 36, height: 16,
+                            'aria-hidden': 'true', focusable: 'false'});
+                    if (state.type === 'bar') marker.append(svgNode('rect', {x: 12, y: 3, width: 12, height: 10, rx: 2, fill: shade}));
+                    marker.classList.add('cov-year-marker');
+                    chip.append(marker);
+                } else chip.append(yearMarker(year));
+                chip.append(document.createTextNode(year.label));
+                legend.append(chip);
+            });
+        }
+
+        function drawCategoryLegend(rows) {
+            const legend = root.querySelector('.cov-legend');
+            legend.replaceChildren();
+            const items = state.type === 'line' ? groupPeriodLines(rows, series, model.rows).series
+                : baseSeries;
+            items.filter(Boolean).forEach(year => {
+                const chip = make('span', 'cov-year-chip');
+                chip.title = year.scope;
+                const swatch = make('span', 'cov-category-swatch');
+                swatch.style.background = year.company ? state.categoryColors[year.company] : '#63758e';
+                swatch.setAttribute('aria-hidden', 'true');
+                chip.append(swatch, document.createTextNode(year.label + (state.type === 'gauge' ? ' · Overall' : '')));
+                legend.append(chip);
+            });
+        }
+        function drawCategoryGauge(output, rows) {
+            const grid = make('div', 'cov-gauges cov-category-gauges');
+            // Annual year keys already contain all applied-filter totals; do not sum period bins.
+            const periodSeries = series, periodBases = bases, periodCaption = activeChoiceCaption;
+            series = baseSeries;
+            bases = Object.fromEntries(series.map(year => [year.id,
+                Object.fromEntries(['amount', 'records'].map(metric => [metric,
+                    model.rows.reduce((sum, row) => sum + Math.abs(valueOf(row, metric, year)), 0)]))]));
+            activeChoiceCaption = 'Overall · applied filters';
+            try {
+                rows.forEach(row => {
+                    const group = make('div', 'cov-gauge-group');
+                    group.append(make('h3', 'cov-name', row.label));
+                    metrics().forEach(metric => {
+                        series.forEach(first => {
+                            if (state.metric === 'both' || series.length > 1) {
+                                group.append(make('span', 'cov-gauge-period',
+                                    (series.length > 1 ? first.label + ' · ' : '') + metricName(metric)));
+                            }
+                            const percent = share(row, metric, first);
+                            const svg = svgNode('svg', {viewBox: '0 0 200 110', role: 'img', 'aria-label': title(row, metric, first)});
+                            const tooltip = svgNode('title', {}); tooltip.textContent = title(row, metric, first);
+                            svg.append(tooltip);
+                            svg.append(svgNode('path', {d: 'M 20 95 A 80 80 0 0 1 180 95', fill: 'none', stroke: '#e6edf5', 'stroke-width': 22}));
+                            svg.append(svgNode('path', {d: 'M 20 95 A 80 80 0 0 1 180 95', fill: 'none',
+                                stroke: color(row, metric, first), 'stroke-width': 22, pathLength: 100,
+                                'stroke-dasharray': `${Math.min(100, Math.abs(percent))} 100`}));
+                            const label = svgNode('text', {x: 100, y: 84, 'text-anchor': 'middle',
+                                fill: '#244a95', 'font-size': 23, 'font-weight': 700});
+                            label.textContent = state.display === 'total' ? compactLabel(row, metric, first) : percent.toFixed(1) + '%';
+                            if (state.display === 'total') label.setAttribute('font-size', 20);
+                            svg.append(label);
+                            group.append(svg);
+                            // Percent already appears inside the gauge; do not print it twice.
+                            if (state.display === 'both') {
+                                const value = make('strong', 'cov-gauge-value', exact(valueOf(row, metric, first), metric));
+                                value.title = title(row, metric, first); group.append(value);
+                            }
+                            if (metric === 'amount' && state.metric !== 'both') {
+                                group.append(make('small', 'cov-gauge-caption', integer.format(valueOf(row, 'records', first)) + ' records'));
+                            }
+                        });
+                    });
+                    grid.append(group);
+                });
+            } finally {
+                series = periodSeries;
+                bases = periodBases;
+                activeChoiceCaption = periodCaption;
+            }
+            output.append(grid);
+            if (model.graphChoices?.kind === 'group') {
+                const details = make('details', 'cov-category-comparison');
+                details.open = root.dataset.covCategoryComparisonOpen === 'true';
+                const summary = make('summary'); summary.tabIndex = 0;
+                const chevron = make('span', 'cov-values-chevron', '›'); chevron.setAttribute('aria-hidden', 'true');
+                const periods = new Set(series.map(year => year.position || year.id)).size;
+                summary.append(chevron, make('strong', '', state.period === 'quarterly' ? 'Quarterly comparison' : 'Monthly comparison'),
+                    make('span', 'cov-period-count', '(' + periods + ' ' + (state.period === 'quarterly' ? 'quarter' : 'month') + (periods === 1 ? '' : 's') + ')'));
+                const body = make('div', 'cov-category-comparison-body');
+                body.id = 'cov-category-comparison-' + account + '-' + panel.dataset.chargesPanel;
+                summary.setAttribute('aria-controls', body.id);
+                if (series.length) drawRows(body, rows);
+                else body.append(make('p', 'cov-empty', 'Select at least one period in Graph Options.'));
+                details.append(summary, body);
+                const sync = () => {
+                    root.dataset.covCategoryComparisonOpen = String(details.open);
+                    summary.setAttribute('aria-expanded', String(details.open));
+                };
+                sync();
+                summary.addEventListener('click', event => {
+                    event.preventDefault(); event.stopPropagation();
+                    details.open = !details.open; sync();
+                });
+                summary.addEventListener('keydown', event => {
+                    if (event.key !== 'Enter' && event.key !== ' ') return;
+                    event.preventDefault(); event.stopPropagation();
+                    if (!event.repeat) summary.click();
+                });
+                details.addEventListener('toggle', () => { if (details.isConnected) sync(); });
+                output.append(details);
+            }
         }
         function drawGauge(output, rows) {
             const grid = make('div', 'cov-gauges');
@@ -180,7 +388,7 @@
                         group.append(item);
                     });
                 });
-                group.append(make('small', 'cov-gauge-caption', 'Share within each year'));
+                group.append(make('small', 'cov-gauge-caption', model.graphChoices?.kind==='group'?'Share within each period':'Share within each year'));
                 grid.append(group);
             });
             output.append(grid);
@@ -190,13 +398,15 @@
             const percent=share(row,metric,year).toFixed(1)+'%';
             return state.display==='percent'?percent:amount+(state.display==='both'?' · '+percent:'');
         }
+        let companyPlotRange = null;
         function drawPlot(output, rows) {
             metrics().forEach(metric => {
                 const section = make('div', 'cov-plot-section');
                 section.dataset.covPlotCount = String(rows.length);
                 if (state.metric === 'both') section.append(make('h3', 'cov-plot-title', metricName(metric) + ' · independent scale'));
                 const values = rows.flatMap(row => series.map(year => state.display === 'percent' ? share(row, metric, year) : valueOf(row, metric, year)));
-                const low = Math.min(0, ...values), high = Math.max(1, ...values);
+                const range = root.dataset.covId === 'companies' ? companyPlotRange?.[metric] : null;
+                const low = range?.low ?? Math.min(0, ...values), high = range?.high ?? Math.max(1, ...values);
                 const magnitude = Math.pow(10, Math.floor(Math.log10(Math.max(1, high - low))));
                 const step = Math.max(state.display === 'percent' ? .01 : metric === 'records' ? 1 : .01, Math.ceil((high - low) / 4 / magnitude * 10) / 10 * magnitude);
                 const minimum = Math.floor(low / step) * step, maximum = Math.ceil(high / step) * step;
@@ -215,11 +425,11 @@
                 }
                 rows.forEach((row, index) => {
                     const label = svgNode('text', {x: x(index), y: 310, 'text-anchor': 'middle', fill: '#244a95', 'font-size': rows.length > 6 ? 11 : 14, 'font-weight': 650});
-                    const named=['companies','branches','areas','business-groups'].includes(root.dataset.covId);
+                    const named=!row.periodShares&&['companies','branches','areas','business-groups'].includes(root.dataset.covId);
                     const tickEvery=Math.max(1,Math.ceil(rows.length/6));
                     label.textContent=named?(index%tickEvery===0?(row.label.length>17?row.label.slice(0,16)+'…':row.label):''):row.label;
                     if(named)label.setAttribute('font-size','11');
-                    if(root.dataset.covId==='companies'){label.textContent=row.label;label.dataset.covCompanyTick=String(index);label.dataset.covCompanyName=row.label;}
+                    if(root.dataset.covId==='companies'&&!row.periodShares){label.textContent=row.label;label.dataset.covCompanyTick=String(index);label.dataset.covCompanyName=row.label;}
                     if (['companies','branches','areas','business-groups'].includes(root.dataset.covId)) {
                         const companyTitle = svgNode('title', {});
                         companyTitle.textContent = row.label;
@@ -261,7 +471,7 @@
                         }
                     });
                     if (state.type === 'line') svg.insertBefore(svgNode('polyline', {points: points.join(' '), fill: 'none',
-                        stroke: root.dataset.covId === 'categories' ? state.colors.positive : color(rows[0], metric, year),
+                        stroke: root.dataset.covId === 'categories' && !year.company ? state.colors.positive : color(rows[0], metric, year),
                         'stroke-width': 3, 'stroke-dasharray': year.index % 3 === 1 ? '7 5' : year.index % 3 === 2 ? '2 4' : 'none'}), svg.firstChild);
                 });
                 section.append(svg); output.append(section);
@@ -274,7 +484,7 @@
             const compact = series.length > 2;
             const name = make('th', '', root.dataset.covId==='companies'?'Company':periodTable ? 'Period' : 'Group'); name.scope = 'col'; header.append(name);
             if (compact) {
-                header.append(make('th', '', 'Year'), make('th', '', metricName(metric)));
+                header.append(make('th', '', periodTable && root.dataset.covId === 'business-groups' ? 'Group / Year' : model.graphChoices?.kind==='group'?'Period':'Year'), make('th', '', metricName(metric)));
             } else series.forEach(year => {
                 const cell = make('th', '', year.label + ' ' + metricName(metric)); cell.scope = 'col'; cell.title = year.scope; header.append(cell);
             });
@@ -311,7 +521,7 @@
             details.append(summary);
             const body=make('div','cov-values-body');
             body.id='cov-values-'+account+'-'+panel.dataset.chargesPanel;summary.setAttribute('aria-controls',body.id);
-            const scope=make('div','cov-values-scope','Selected years: '+series.map(year=>year.label).join(', '));
+            const scope=make('div','cov-values-scope',(model.graphChoices?.kind==='group'?'Selected periods: ':'Selected years: ')+series.map(year=>year.label).join(', '));
             scope.title=model.current;body.append(scope);
             metrics().forEach(metric=>{
                 if(state.metric==='both')body.append(make('h3','cov-values-metric',metricName(metric)));
@@ -355,7 +565,7 @@
                 metrics().forEach(metric => {
                     const maximum=maxima[metric];
                     series.forEach(year => {
-                        const line = make('div', 'cov-series'); line.append(make('span', 'cov-series-label', year.label + ' · ' + metricName(metric)));
+                        const line = make('div', 'cov-series'); line.append(make('span', 'cov-series-label', (year.periodLabel && baseSeries.length===1 ? year.periodLabel : year.label) + ' · ' + metricName(metric)));
                         const track = make('span', 'cov-track'), fill = make('i', 'cov-fill');
                         const signed=state.display==='percent'?share(row,metric,year):valueOf(row,metric,year);
                         fill.style.width=Math.abs(signed)/maximum*100+'%';
@@ -451,39 +661,284 @@
         } else {
             window.addEventListener('resize', schedulePlotFit);
         }
+        function drawGroupLines(output, groups) {
+            const originalSeries=series, originalRows=model.rows;
+            const lines=groupPeriodLines(groups,series,model.rows);
+            series=lines.series;model.rows=lines.rows;
+            try {drawPlot(output,lines.rows);} finally {series=originalSeries;model.rows=originalRows;}
+        }
+        function drawCompanyBars(output, groups) {
+            const originalSeries = series, originalRows = model.rows;
+            companyPlotRange = Object.fromEntries(metrics().map(metric => {
+                const values = originalRows.flatMap(row => originalSeries.map(year =>
+                    state.display === 'percent' ? share(row, metric, year) : valueOf(row, metric, year)));
+                return [metric, {low: Math.min(0, ...values), high: Math.max(1, ...values)}];
+            }));
+            try {
+                groups.forEach(group => {
+                    const section = make('section', 'cov-company-period-plot');
+                    section.append(make('h3', 'cov-name', group.label));
+                    const periods = groupPeriodLines([group], originalSeries, originalRows);
+                    // Year colors and bar geometry match Charges Trend. Scope retains the full name.
+                    series = periods.series.map((year, index) => ({...year, company: null,
+                        label: year.yearId, index}));
+                    model.rows = periods.rows;
+                    drawPlot(section, periods.rows);
+                    output.append(section);
+                });
+            } finally {
+                series = originalSeries;
+                model.rows = originalRows;
+                companyPlotRange = null;
+            }
+        }
+        function companySeriesSample(year, shade) {
+            const marker = svgNode('svg', {viewBox: '0 0 36 16', width: 36, height: 16,
+                role: 'img', 'aria-label': year.scope, focusable: 'false'});
+            const tooltip = svgNode('title', {}); tooltip.textContent = year.scope;
+            marker.append(tooltip);
+            marker.append(svgNode('line', {x1: 2, x2: 34, y1: 8, y2: 8, stroke: shade,
+                'stroke-width': 2.5, 'stroke-dasharray': year.index % 3 === 1 ? '7 5' : year.index % 3 === 2 ? '2 4' : 'none'}));
+            marker.append(svgNode('circle', {cx: 18, cy: 8, r: 3, fill: shade}));
+            return marker;
+        }
+        function drawCompanyLegend(groups) {
+            const legend = root.querySelector('.cov-legend');
+            legend.replaceChildren();
+            baseSeries.forEach(year => {
+                const chip = make('span', 'cov-year-chip');
+                chip.title = year.scope;
+                if (state.type !== 'line') chip.append(yearMarker(year));
+                chip.append(document.createTextNode(year.label));
+                legend.append(chip);
+            });
+            if (state.type === 'line') {
+                const count = make('span', 'cov-company-series-count', groups.length + ' companies');
+                count.title = 'Full company names and line keys are in Compare companies';
+                legend.append(count);
+            }
+        }
+        function drawCompanySelector(rows, shown) {
+            let editor = root.querySelector('.cov-company-selector');
+            if (!editor) {
+                editor = make('details', 'cov-compare-select cov-company-selector');
+                editor.append(make('summary'));
+                const searchLabel = make('label', 'cov-company-search', 'Search companies');
+                const search = make('input');
+                search.type = 'search'; search.placeholder = 'Company name';
+                searchLabel.append(search); editor.append(searchLabel);
+                const actions = make('div', 'cov-company-actions');
+                [['auto', 'Top 3'], ['all', 'All'], ['none', 'Clear']].forEach(([action, text]) => {
+                    const button = make('button', '', text); button.type = 'button';
+                    button.addEventListener('click', () => {
+                        state.selectedGroups = action === 'auto' ? orderedCompanyRows.slice(0, 3).map(row => row.label)
+                            : action === 'all' ? orderedCompanyRows.map(row => row.label) : [];
+                        render();
+                    });
+                    actions.append(button);
+                });
+                editor.append(actions, make('p', 'cov-company-search-count'), make('div', 'cov-compare-choices'));
+                search.addEventListener('input', () => filterCompanyChoices(editor));
+                root.querySelector('.cov-legend').after(editor);
+            }
+            editor.hidden = !['bar', 'line'].includes(state.type);
+            editor.querySelector('summary').textContent = 'Compare companies · ' + shown.length + ' of ' + rows.length;
+            const list = editor.querySelector('.cov-compare-choices');
+            const labels = JSON.stringify(rows.map(row => row.label));
+            if (list.dataset.labels !== labels) {
+                list.dataset.labels = labels; list.replaceChildren();
+                rows.forEach(row => {
+                    const label = make('label'), input = make('input');
+                    input.type = 'checkbox'; input.value = row.label; input.dataset.covCompanySelect = '';
+                    const swatch = make('span', 'cov-group-swatch'); swatch.setAttribute('aria-hidden', 'true');
+                    const name = make('span', '', row.label);
+                    label.append(input, swatch, name); list.append(label);
+                });
+            }
+            editor.dataset.covCompanyLines = String(state.type === 'line');
+            const companyLines = state.type === 'line' ? groupPeriodLines(shown, series, model.rows).series : [];
+            const visible = new Set(shown.map(row => row.label));
+            list.querySelectorAll('[data-cov-company-select]').forEach(input => {
+                input.checked = visible.has(input.value);
+                const swatch = input.parentElement.querySelector('.cov-group-swatch');
+                const shade = state.categoryColors[input.value] || state.colors.positive;
+                const linked = companyLines.filter(year => year.company === input.value);
+                swatch.replaceChildren();
+                swatch.style.background = linked.length ? 'transparent' : shade;
+                swatch.classList.toggle('cov-company-line-swatch', linked.length > 0);
+                if (linked.length) {
+                    swatch.removeAttribute('aria-hidden');
+                    linked.forEach(year => swatch.append(companySeriesSample(year, shade)));
+                } else swatch.setAttribute('aria-hidden', 'true');
+            });
+            filterCompanyChoices(editor);
+        }
+        function filterCompanyChoices(editor) {
+            const query = editor.querySelector('input[type="search"]').value;
+            let matches = 0;
+            editor.querySelectorAll('[data-cov-company-select]').forEach(input => {
+                const match = companySearch(input.value, query);
+                input.parentElement.hidden = !match;
+                if (match) matches++;
+            });
+            const total = editor.querySelectorAll('[data-cov-company-select]').length;
+            editor.querySelector('.cov-company-search-count').textContent = matches === total ? ''
+                : matches ? matches + ' matching companies' : 'No matching companies';
+        }
+        let orderedCompanyRows = [];
+        function drawGroupSelector(rows) {
+            const category = root.dataset.covId === 'categories';
+            const colorsInOptions = category || root.dataset.covId === 'business-groups';
+            let editor = (category ? panel : root).querySelector('.cov-compare-select');
+            if(!editor){
+                editor=make('details','cov-compare-select');
+                editor.append(make('summary','','Compare '+(root.dataset.covId==='companies'?'companies':'groups')));
+                const all=make('button','','Select all');all.type='button';
+                all.addEventListener('click',()=>{state.selectedGroups=null;render();});editor.append(all);
+                const list=make('div','cov-compare-choices');editor.append(list);
+                if (category) {
+                    editor.classList.add('cov-category-selector');
+                    editor.querySelector('summary').textContent = 'Categories';
+                    panel.querySelector('.cov-options-body').insertBefore(editor, panel.querySelector('[data-cov-reset]'));
+                } else root.querySelector('.cov-legend').after(editor);
+            }
+            const list=editor.querySelector('.cov-compare-choices'),labels=JSON.stringify(rows.map(row=>row.label));
+            if(list.dataset.labels===labels){
+                list.querySelectorAll('[data-cov-group-select]').forEach(input => {
+                    input.checked = state.selectedGroups === null || state.selectedGroups.includes(input.value);
+                    if (colorsInOptions) input.parentElement.querySelector('.cov-group-swatch').style.background =
+                        state.categoryColors[input.value] || state.colors.positive;
+                });
+                list.querySelectorAll('[data-cov-category-color]').forEach(input=>{input.value=state.categoryColors[input.dataset.covCategoryColor]||state.colors.positive;input.parentElement.querySelector('.cov-group-swatch').style.background=input.value;});
+                return;
+            }
+            list.dataset.labels=labels;list.replaceChildren();
+            rows.forEach(row=>{
+                const label=make('label'),input=make('input');input.type='checkbox';input.value=row.label;input.dataset.covGroupSelect='';
+                input.checked=state.selectedGroups===null||state.selectedGroups.includes(row.label);
+                const swatch=make('span','cov-group-swatch');swatch.style.background=state.categoryColors[row.label]||state.colors.positive;
+                const name=make('span','',row.label);name.title=row.label;
+                const colorInput=make('input');colorInput.type='color';colorInput.dataset.covCategoryColor=row.label;colorInput.value=state.categoryColors[row.label]||state.colors.positive;
+                colorInput.setAttribute('aria-label',row.label+' line color');
+                label.append(input,swatch,name);
+                if (!colorsInOptions) label.append(colorInput);
+                list.append(label);
+            });
+        }
+        function drawPeriodPicker() {
+            const mount = panel.querySelector('[data-cov-period-picker]');
+            if (!mount || !model.graphChoices) return;
+            let editor = mount.querySelector('details');
+            if (!editor) {
+                editor = make('details', 'cov-period-picker');
+                const summary = make('summary');
+                summary.append(make('span', 'cov-period-picker-title', 'Compare periods'),
+                    make('span', 'cov-period-picker-status'));
+                editor.append(summary);
+                const actions = make('div', 'cov-period-picker-actions');
+                for (const [action, text] of [['all', 'All'], ['clear', 'Clear']]) {
+                    const button = make('button', '', text);
+                    button.type = 'button';
+                    button.dataset.covPeriodAction = action;
+                    button.setAttribute('aria-label', text + ' periods for this graph');
+                    actions.append(button);
+                }
+                editor.append(actions);
+                for (const mode of ['monthly', 'quarterly']) {
+                    const fieldset = make('fieldset', 'cov-period-picker-grid');
+                    fieldset.dataset.covPeriodChoices = mode;
+                    fieldset.append(make('legend', 'cov-sr-only',
+                        (mode === 'monthly' ? 'Months' : 'Quarters') + ' to compare'));
+                    periodChoices(model.graphChoices, {period: mode}).items.forEach(item => {
+                        const label = make('label', 'cov-period-chip');
+                        const input = make('input');
+                        input.type = 'checkbox';
+                        input.value = item.position;
+                        input.dataset.covPeriodSelect = mode;
+                        input.setAttribute('aria-label', item.fullLabel);
+                        label.append(input, make('span', '', item.label));
+                        fieldset.append(label);
+                    });
+                    editor.append(fieldset);
+                }
+                editor.append(make('p', 'cov-period-picker-hint', 'Choose one or more periods. Dashboard filters still apply.'));
+                editor.addEventListener('toggle', scheduleCovOptionsFit);
+                mount.append(editor);
+            }
+            const selection = periodChoices(model.graphChoices, state);
+            const selected = new Set(selection.entries.map(([position]) => position));
+            const available = new Set(selection.items.filter(item => item.available).map(item => item.position));
+            editor.querySelectorAll('[data-cov-period-choices]').forEach(fieldset => {
+                fieldset.hidden = fieldset.dataset.covPeriodChoices !== state.period;
+            });
+            editor.querySelectorAll('[data-cov-period-select]').forEach(input => {
+                if (input.dataset.covPeriodSelect !== state.period) return;
+                input.disabled = !available.has(input.value);
+                input.checked = selected.has(input.value);
+                input.parentElement.dataset.selected = String(input.checked);
+                input.parentElement.dataset.unavailable = String(input.disabled);
+                input.parentElement.title = input.disabled ? 'Outside the applied dashboard filters' : input.getAttribute('aria-label');
+            });
+            const names = selection.entries.map(([, label]) => periodLabel(state.period, label));
+            const status = editor.querySelector('.cov-period-picker-status');
+            const noun = state.period === 'monthly' ? 'month' : 'quarter';
+            status.textContent = selected.size === available.size && selected.size
+                ? 'All ' + selected.size + ' ' + noun + (selected.size === 1 ? '' : 's')
+                : names.length <= 2 ? names.join(' + ') || 'Select periods'
+                : names.length + ' ' + noun + 's selected';
+            status.title = names.join(', ');
+        }
+
         function render() {
-            const choice = resolveGraphChoice(model.graphChoices,state);
+            // Category retains annual gauge cells while its lower comparison uses selected bins.
+            const choice = resolveGraphChoice(model.graphChoices, state);
             if (choice) {
-                model.rows=choice.rows; state.periodScope=choice.scope;
+                model.rows=choice.rows; state.periodScope='all';
+                activeChoiceCaption=choice.caption;
+                series=choice.series?choice.series.map((s,index)=>({...s,index})):baseSeries;
+                model.series=series;
                 root.dataset.covChart=JSON.stringify(model);
                 panel.dataset.covPeriod=state.period; panel.dataset.covTrendData=state.trendData;
                 panel.dataset.covPeriodScope=state.periodScope;
                 let caption=root.querySelector('.cov-data-scope');
                 if(!caption){caption=make('p','cov-data-scope');root.prepend(caption);}
                 caption.textContent=choice.caption;
-                bases=Object.fromEntries(series.map(year=>[year.id,Object.fromEntries(['amount','records'].map(metric=>[metric,model.rows.reduce((sum,row)=>sum+Math.abs(valueOf(row,metric,year)),0)]))]));
+                caption.hidden = root.dataset.covId === 'categories';
+                bases=Object.fromEntries(series.map(year=>[year.id,Object.fromEntries(['amount','records'].map(metric=>[metric,(choice.baseRows || model.rows).reduce((sum,row)=>sum+Math.abs(valueOf(row,metric,year)),0)]))]));
                 panel.querySelectorAll('[data-cov-period]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.covPeriod===state.period)));
-                const scope=panel.querySelector('[data-cov-scope]');
-                panel.querySelector('[data-cov-scope-wrap]').hidden=model.graphChoices.kind==='trend';
-                scope.replaceChildren();
-                const all=make('option','','All filtered periods');all.value='all';scope.append(all);
-                Object.entries(choice.options).forEach(([value,label])=>{const option=make('option','',label);option.value=value;scope.append(option);});
-                scope.value=state.periodScope;
+                panel.querySelectorAll('[data-cov-data]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.covData===state.trendData)));
             }
 
+            drawPeriodPicker();
             const metric = state.metric === 'records' ? 'records' : 'amount';
             const rows = model.rows.map((row, index) => ({...row, index}));
             if (state.sort !== 'default') rows.sort((a, b) => (state.sort === 'descending' ? b[metric] - a[metric] : a[metric] - b[metric]) || a.index - b.index);
-            const shown = root.dataset.covId==='companies'?rows:model.limit ? rows.slice(0, model.limit) : rows;
+            const allShown=choice?.comparison?rows:(root.dataset.covId==='companies'?rows:model.limit?rows.slice(0,model.limit):rows);
+            const company = root.dataset.covId === 'companies';
+            const shown = company ? companyVisibility(allShown, state.type, state.selectedGroups)
+                : choice?.comparison && state.selectedGroups !== null
+                    ? allShown.filter(row => state.selectedGroups.includes(row.label)) : allShown;
+            if (company) {
+                orderedCompanyRows = allShown;
+                drawCompanySelector(allShown, shown);
+            } else if (choice?.comparison) drawGroupSelector(allShown);
             const oldValues = root.querySelector('.cov-period-values');
             if (oldValues) {root.dataset.covValuesOpen=String(oldValues.open);if(root.dataset.covId==='companies')oldValues.remove();}
             const output = root.querySelector('[data-cov-rows]'); output.replaceChildren();
-            drawLegend();
-            if (series.length > 1) series.forEach(year => {
+            if (company) drawCompanyLegend(shown);
+            else if (root.dataset.covId === 'categories') drawCategoryLegend(shown);
+            else if (root.dataset.covId === 'business-groups') drawBusinessLegend(shown);
+            else drawLegend();
+            if (!choice?.comparison && series.length > 1) series.forEach(year => {
                 if (!model.rows.some(row => valueOf(row, 'records', year) > 0)) output.append(make('p', 'cov-empty', year.label + ': No activity matches the selected filters.'));
             });
             if (shown.length && !model.rows.some(row => row.records > 0)) output.append(make('p', 'cov-empty', 'No current-period activity matches the selected filters.'));
-            if (!shown.length) output.append(make('p', 'cov-empty', 'No activity matches the selected filters.'));
+            if (choice?.empty && !(root.dataset.covId === 'categories' && state.type === 'gauge')) output.append(make('p', 'cov-empty', 'Select at least one period in Graph Options.'));
+            else if (!shown.length) output.append(make('p', 'cov-empty', state.selectedGroups?.length===0?(root.dataset.covId === 'categories' ? 'Select a category in Graph Options.' : 'No companies/groups selected. Open Compare companies/groups to select a series.'):'No activity matches the selected filters.'));
+            else if (company && choice?.comparison && state.type === 'bar') drawCompanyBars(output, shown);
+            else if (root.dataset.covId === 'business-groups' && choice?.comparison && state.type === 'bar') drawGroupLines(output, shown);
+            else if(choice?.comparison&&state.type==='line')drawGroupLines(output,shown);
+            else if (state.type === 'gauge' && root.dataset.covId === 'categories') drawCategoryGauge(output, shown);
             else if (state.type === 'gauge') drawGauge(output, shown);
             else if (state.type === 'bar' || state.type === 'line') {
                 drawPlot(output, shown);
@@ -500,7 +955,7 @@
             }
             else if (state.type === 'table') drawTable(output, shown);
             else drawRows(output, shown);
-            if(root.dataset.covId==='companies'&&state.type!=='table')drawPeriodValues(root,shown);
+            if(root.dataset.covId==='companies'&&state.type!=='table'&&!choice?.empty)drawPeriodValues(root,allShown);
             root.classList.toggle('cov-company-list',root.dataset.covId==='companies'&&state.type==='horizontal');
             let listHeader=root.querySelector('.cov-list-header');
             if(root.classList.contains('cov-company-list')) {
@@ -515,6 +970,14 @@
             panel.dataset.chargesSortedModel = JSON.stringify(shown);
             panel.querySelectorAll('[data-charges-metric]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.chargesMetric === state.metric)));
             panel.querySelectorAll('[data-charges-display]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.chargesDisplay === state.display)));
+            // Only show the color inputs used by SW/Ocampos's current visualization.
+            if (root.dataset.covId === 'business-groups') {
+                const groupedPlot = choice?.comparison && ['bar', 'line'].includes(state.type);
+                panel.querySelectorAll('[data-charges-color="positive"], [data-charges-color="records"], [data-cov-year-color]')
+                    .forEach(input => { input.closest('label').hidden = groupedPlot || (baseSeries.length > 1 && input.matches('[data-charges-color]')); });
+                panel.querySelectorAll('[data-cov-category-color]')
+                    .forEach(input => { input.closest('label').hidden = !groupedPlot; });
+            }
             panel.querySelectorAll('[data-charges-color]').forEach(input => { input.value = state.colors[input.dataset.chargesColor]; });
             panel.querySelectorAll('[data-cov-year-color]').forEach(input => { input.value = state.yearColors[input.dataset.covYearColor]; });
             panel.querySelectorAll('[data-cov-category-color]').forEach(input => { input.value = state.categoryColors[input.dataset.covCategoryColor]; });
@@ -524,23 +987,45 @@
             try {
                 const context=JSON.parse(panel.closest('[data-report-context]')?.dataset.reportContext||'{}');
                 const saved={...state};
-                if(root.dataset.covId==='companies')saved.companyBarDefault=566;
+                if (root.dataset.covId === 'companies') {
+                    saved.companyBarDefault = 566;
+                    saved.companyComparisonDefault = 575;
+                }
+                if (root.dataset.covId === 'business-groups') saved.businessBarDefault = 580;
                 localStorage.setItem(key,JSON.stringify(saved));
             } catch (_) { /* Optional. */ }
         }
         panel.addEventListener('click', event => {
             const metric = event.target.closest('button[data-charges-metric]'), display = event.target.closest('button[data-charges-display]');
             const periodButton=event.target.closest('button[data-cov-period]');
-            if(periodButton){state.period=periodButton.dataset.covPeriod;state.periodScope=model.graphChoices?.kind==='group'?String(Object.keys(model.graphChoices.periodOptions[state.period]||{})[0]||'all'):'all';}
+            const periodAction = event.target.closest('button[data-cov-period-action]');
+            if (periodAction) {
+                state.selectedPeriods[state.period] = periodAction.dataset.covPeriodAction === 'all' ? null : [];
+            } else if(periodButton){state.period=periodButton.dataset.covPeriod;state.periodScope='all';}
+            else if(event.target.closest('button[data-cov-data]'))state.trendData=event.target.closest('button[data-cov-data]').dataset.covData;
             else if(event.target.closest('button[data-cov-value-labels]'))state.valueLabels=event.target.closest('button[data-cov-value-labels]').dataset.covValueLabels;
             else if (metric) state.metric = metric.dataset.chargesMetric;
             else if (display) state.display = display.dataset.chargesDisplay;
-            else if (event.target.closest('[data-cov-reset]')) Object.assign(state, {period:model.graphChoices?.defaultPeriod||'monthly',trendData:model.graphChoices?.defaultData||'total',periodScope:'all',valueLabels:'on',metric: 'amount', display: 'total', sort: 'default', type: panel.dataset.covDefault, colors: {...defaults}, categoryColors: {...categoryDefaults}, yearColors: {...yearDefaults}});
+            else if (event.target.closest('[data-cov-reset]')) Object.assign(state, {period:model.graphChoices?.defaultPeriod||'monthly',trendData:model.graphChoices?.defaultData||'total',periodScope:'all',selectedPeriods:{monthly:null,quarterly:null},selectedGroups:null,valueLabels:'on',metric: 'amount', display: 'total', sort: 'default', type: panel.dataset.covDefault, colors: {...defaults}, categoryColors: {...categoryDefaults}, yearColors: {...yearDefaults}});
             else if (event.target.closest('[data-charges-reset-colors]')) { state.colors = {...defaults}; state.categoryColors = {...categoryDefaults}; state.yearColors = {...yearDefaults}; }
             else return;
             render();
         });
-        panel.addEventListener('change', event => { if(event.target.matches('[data-cov-scope]')){state.periodScope=event.target.value;render();} else if (event.target === select) { state.type = select.value; render(); } });
+        panel.addEventListener('change', event => {
+            if (event.target.matches('input[data-cov-period-select]')) {
+                const mode = event.target.dataset.covPeriodSelect;
+                state.selectedPeriods[mode] = [...panel.querySelectorAll('input[data-cov-period-select="' + mode + '"]:checked')]
+                    .filter(input => !input.disabled).map(input => input.value);
+            } else if (event.target.matches('[data-cov-company-select]')) {
+                state.selectedGroups = [...root.querySelectorAll('[data-cov-company-select]:checked')].map(input => input.value);
+            } else if (event.target.matches('[data-cov-group-select]')) {
+                const region = root.dataset.covId === 'categories' ? panel : root;
+                state.selectedGroups = [...region.querySelectorAll('[data-cov-group-select]:checked')].map(input => input.value);
+            } else if (event.target === select) {
+                state.type = select.value;
+            } else return;
+            render();
+        });
         panel.addEventListener('input', event => {
             if (event.target.matches('[data-charges-color]')) state.colors[event.target.dataset.chargesColor] = event.target.value;
             else if (event.target.matches('[data-cov-year-color]')) state.yearColors[event.target.dataset.covYearColor] = event.target.value;

@@ -6,7 +6,7 @@ function cov_graph_choices($totalRows, $employeeRows, $years, $months, $quarters
     foreach ($quarters as $q) if (array_intersect($months, range(($q-1)*3+1, $q*3))) $options['quarterly'][(string)$q] = 'Q'.$q;
     $result = [];
     $fields = ['categories'=>'category','companies'=>'company','branches'=>'branch_section','areas'=>'area_ho','business-groups'=>'business_group'];
-    foreach ($fields as $id=>$field) $result[$id] = ['kind'=>'group','periodOptions'=>$options,'defaultPeriod'=>$defaultPeriod,'defaultData'=>$defaultData,'choices'=>[]];
+    foreach ($fields as $id=>$field) $result[$id] = ['kind'=>'group','years'=>array_map('strval',$years),'periodOptions'=>$options,'defaultPeriod'=>$defaultPeriod,'defaultData'=>$defaultData,'choices'=>[]];
     foreach (['total'=>$totalRows,'employee'=>$employeeRows] as $mode=>$source) {
         $scopes = ['all'=>null];
         foreach ($options as $period=>$positions) foreach ($positions as $position=>$label) $scopes[$period.'_'.$position] = [$period,(int)$position];
