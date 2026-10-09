@@ -186,3 +186,104 @@
 .ar-presentation-detail .ar-presentation-branches>.ar-plot-image {height:460px;object-fit:contain;}
 .ar-presentation-detail .ar-company-key {grid-template-columns:repeat(3,minmax(0,1fr));font-size:12px;}
 .ar-presentation-detail .ar-footer {font-size:12px;}
+
+
+/* V2.562: Three 16:9 presentation slides with shared preview/download typography. */
+.ar-slide {width:1920px;height:1080px;min-height:1080px;padding:40px;overflow:visible;font-size:16px;}
+.ar-slide .ar-header {margin-bottom:16px;flex:none;}
+.ar-slide .ar-header>strong {font-size:24px;}
+.ar-slide .ar-header h1 {font-size:30px;}
+.ar-slide .ar-header h2 {font-size:22px;}
+.ar-slide .ar-header p {font-size:14px;line-height:1.5;}
+.ar-slide-content {display:flex;flex-direction:column;gap:16px;flex:none;min-width:0;}
+.ar-slide .ar-footer {font-size:14px;line-height:1.4;padding-top:12px;flex:none;}
+.ar-slide .ar-kpis {margin:0;padding:14px;gap:14px;}
+.ar-slide .ar-kpis h3 {font-size:16px;line-height:1.4;}
+.ar-slide .ar-kpi-value strong {font-size:22px;}
+.ar-slide .ar-kpi-value {grid-template-columns:45px minmax(0,1fr);gap:4px;}
+.ar-slide .ar-kpi-value small,.ar-slide .ar-kpi-value span {font-size:14px;}
+.ar-slide .ar-slide-card {padding:16px;margin:0;min-width:0;}
+.ar-slide .ar-slide-card h2 {font-size:24px;line-height:1.3;margin:0 0 10px;}
+.ar-slide-pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:stretch;}
+.ar-slide .ar-plot-image {width:100%;height:auto;object-fit:contain;}
+.ar-slide .ar-metric-title {font-size:16px;line-height:1.4;margin:8px 0;}
+.ar-slide .ar-legend {font-size:16px;gap:14px;margin:6px 0 10px;}
+.ar-slide .ar-note {font-size:14px;line-height:1.4;margin:6px 0;}
+.ar-slide .ar-bar-row {padding:5px 0;}
+.ar-slide .ar-bar-row h3 {font-size:16px;line-height:1.4;margin:0 0 4px;}
+.ar-slide .ar-bar-series {grid-template-columns:42px minmax(15px,1fr) max-content;font-size:16px;line-height:1.4;gap:10px;margin:3px 0;}
+.ar-slide .ar-bar-series small {font-size:14px;}
+.ar-slide .ar-bar-series b {max-width:240px;white-space:normal;overflow-wrap:anywhere;}
+.ar-slide .ar-track {height:8px;}
+.ar-slide .ar-company-key {font-size:15px;line-height:1.4;gap:5px 22px;}
+.ar-slide .ar-chart-values {font-size:16px;line-height:1.4;}
+.ar-slide .ar-chart-values thead th {font-size:14px;}
+.ar-slide .ar-chart-values th,.ar-slide .ar-chart-values td {padding:6px 8px;}
+.ar-slide .ar-chart-values tbody tr:nth-child(even) {background:#f7faff;}
+.ar-slide-summary .ar-gauges {grid-template-columns:repeat(4,minmax(0,1fr));gap:20px;}
+.ar-slide-summary .ar-gauges h3 {font-size:18px;margin:5px 0;}
+.ar-slide-summary .ar-gauge-value {font-size:16px;line-height:1.4;white-space:normal;}
+.ar-slide-summary .ar-gauge-drawing {width:165px;height:90px;}
+.ar-slide-summary .ar-gauge-drawing img {width:165px!important;height:90px!important;}
+.ar-slide-summary .ar-gauge-drawing strong {font-size:22px;bottom:12px;}
+.ar-slide-performance-grid {display:grid;grid-template-columns:minmax(0,30fr) minmax(0,70fr);gap:20px;align-items:start;}
+.ar-slide-performance .ar-branch-columns {gap:14px;}
+.ar-slide-performance .ar-section-branch .ar-company-key {grid-template-columns:repeat(4,minmax(0,1fr));font-size:14px;}
+.ar-slide-performance .ar-section-branch .ar-bar-row {padding:3px 0;}
+.ar-slide-performance .ar-section-branch .ar-bar-row h3 {font-size:15px;line-height:1.25;margin-bottom:2px;}
+.ar-slide-performance .ar-section-branch .ar-bar-series {font-size:14px;line-height:1.25;grid-template-columns:34px minmax(8px,1fr) max-content;gap:6px;margin:2px 0;}
+.ar-slide-performance .ar-section-branch .ar-bar-series small {font-size:13px;}
+.ar-slide-performance .ar-section-branch .ar-bar-series b {max-width:110px;}
+.ar-slide-performance .ar-section-branch .ar-chart-values {font-size:14px;}
+.ar-slide-performance .ar-section-branch .ar-chart-values thead th {font-size:13px;}
+.ordesk-report-dialog[data-audit-enabled="true"] .report-formats {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+.ordesk-report-dialog[data-audit-enabled="true"] .report-formats legend {grid-column:1/-1;}
+.ordesk-report-dialog[data-audit-enabled="true"] .report-formats label {margin:0;padding:10px;}
+.ordesk-report-dialog[data-audit-enabled="true"] .report-preview-page img {width:100%;height:auto;object-fit:contain;}
+@media(max-width:700px) {
+    .ordesk-report-dialog[data-audit-enabled="true"] .report-formats {grid-template-columns:minmax(0,1fr);}
+}
+
+
+/* V2.564: Fit ordinary Audit selections through compact spacing, not data removal. */
+.ar-slide-overview .ar-header {margin-bottom:12px;}
+.ar-slide-overview .ar-header>strong {font-size:22px;}
+.ar-slide-overview .ar-header h1 {font-size:26px;}
+.ar-slide-overview .ar-header h2 {font-size:20px;}
+.ar-slide-overview .ar-slide-content {gap:12px;}
+.ar-slide-overview .ar-kpis {padding:10px;gap:10px;}
+.ar-slide-overview .ar-kpi-value strong {font-size:19px;}
+.ar-slide-overview .ar-kpis h3 {margin:3px 0 5px;font-size:15px;}
+.ar-slide-overview .ar-slide-card {padding:12px;}
+.ar-slide-overview .ar-slide-card h2 {font-size:22px;margin-bottom:6px;}
+.ar-slide-overview .ar-bar-row {padding:3px 0;}
+.ar-slide-overview .ar-bar-row h3 {font-size:16px;line-height:1.25;margin-bottom:3px;}
+.ar-slide-overview .ar-bar-series {font-size:14px;line-height:1.25;margin:2px 0;}
+.ar-slide-overview .ar-legend {margin:4px 0 6px;font-size:15px;}
+.ar-slide-overview .ar-metric-title {margin:5px 0;}
+.ar-slide-overview .ar-company-key {margin:6px 0;}
+.ar-slide-compact .ar-slide-content {gap:10px;}
+.ar-slide-compact .ar-slide-card {padding:10px;}
+.ar-slide-compact .ar-header {margin-bottom:10px;}
+.ar-slide-compact .ar-header h1 {font-size:26px;}
+.ar-slide-compact .ar-header h2 {font-size:20px;}
+.ar-slide-compact .ar-slide-card h2 {font-size:20px;margin-bottom:5px;}
+.ar-slide-compact .ar-kpis {padding:8px;gap:8px;}
+.ar-slide-compact .ar-kpis h3 {font-size:14px;margin:3px 0;}
+.ar-slide-compact .ar-kpi-value strong {font-size:18px;}
+.ar-slide-compact .ar-legend {font-size:14px;margin:4px 0 5px;}
+.ar-slide-compact .ar-metric-title {font-size:14px;margin:4px 0;}
+.ar-slide-compact .ar-note {font-size:13px;margin:4px 0;}
+.ar-slide-compact .ar-bar-row {padding:2px 0;}
+.ar-slide-compact .ar-bar-row h3 {font-size:14px;line-height:1.25;margin-bottom:2px;}
+.ar-slide-compact .ar-bar-series {font-size:14px;line-height:1.25;margin:2px 0;}
+.ar-slide-compact .ar-chart-values {font-size:14px;line-height:1.3;}
+.ar-slide-compact .ar-chart-values th,.ar-slide-compact .ar-chart-values td {padding:4px 6px;}
+.ar-slide-compact .ar-company-key {font-size:14px;margin:5px 0;}
+
+/* V2.565: Full company groups in export; no scrolling/clipping on image pages. */
+.ar-company-columns {display:grid;gap:12px;align-items:start;}
+.ar-company-columns>div {min-width:0;}
+.ar-company-columns .ar-bar-row h3 {font-size:13px;line-height:1.3;}
+.ar-company-columns .ar-bar-series {font-size:12px;grid-template-columns:30px minmax(8px,1fr);gap:4px;}
+.ar-company-columns .ar-bar-series b {grid-column:2;max-width:none;font-size:12px;}

@@ -729,3 +729,13 @@ Audit Report defaults to current Overview chart settings. Report-only overrides 
 ## V2.559 — Canonical SOUTH Area filters (9 October 2026)
 
 SOUTH(M) and SOUTH (M) have one Area/H.O identity, SOUTH (M); SOUTH(P) and SOUTH (P) similarly map to SOUTH (P). Plain SOUTH and the M/P areas remain separate. Use the shared normalizer for option deduplication, submitted selections, canonical financial/employee row matching, branch compatibility and reporting. Queries expand the two historical spellings; do not bulk rewrite existing records or alter financial amounts.
+
+
+## V2.562 — Three-page presentation download (9 October 2026)
+
+Audit Download Report has exactly three presentation pages: Page 1 KPI/Trend/Company/SW-Ocampos; Page 2 Category/Summary; Page 3 Area/Branch. Use only applied filters and selected-year data. Current visible graph settings or validated saved tab settings supply defaults; report overrides remain ephemeral. PDF, PNG and PowerPoint use the same cached preview page images. PowerPoint authorization is restricted to Charges Overview with existing manager/session/CSRF/signed section checks retained.
+
+
+## V2.570 - Functional graph Period and dataset controls
+
+All Charges cov_panel menus now share eight working control groups, including independent Monthly/Quarterly and Total/Employee dataset switches. Trends plot the selected period bins from existing reconciled covReportPeriods. Group charts retain their category/company/location identity; their Period row adds a month/quarter scope selector. Initial All filtered periods preserves existing totals; choosing Monthly/Quarterly selects the first available filtered bin, and All filtered periods remains available. The period scope and data mode are shown above the chart and in tooltips; percentages and scales are recomputed over the selected full model. Group projections reuse canonical ada helpers over already-filtered rows; Employee selections use existing source/monitoring dimension matching, while grouped amounts keep their existing raw aggregate rules. Company catalog zeros and approved exclusions remain. Saved controls are independent; Reset restores the applied default dataset/period and full scope. Download Report shares prepared graph choices and scope, supports report-only overrides, and preserves signed export contracts. No SQL, records, permissions, imports or Adjustment changes. This supersedes earlier guidance limiting Period/Trend Data to temporal charts.

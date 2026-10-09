@@ -18,7 +18,8 @@ function odr_validate_request(array $post, array $session, int $now = 0): array 
     $now = $now ?: time();
     if (!is_array($context) || ($context['accountId'] ?? 0) !== (int)($session['user_id'] ?? 0) || empty($session['user_id']) || ($context['expires'] ?? 0) < $now || ($context['issued'] ?? 0) > $now + 30) throw new RuntimeException('Report access expired. Reload the dashboard.');
     if (!in_array($context['workspace'] ?? '', odr_workspaces($context['module'] ?? ''),true) || ($post['module'] ?? '') !== $context['module'] || ($post['workspace'] ?? '') !== $context['workspace']) throw new RuntimeException('Invalid report workspace.');
-    if (!in_array($post['format'] ?? '', ['png','pdf','xlsx'],true)) throw new RuntimeException('Choose PNG, PDF or Excel.');
+    if (!in_array($post['format'] ?? '', ['png','pdf','xlsx','pptx'],true)) throw new RuntimeException('Choose PNG, PDF, PowerPoint or Excel.');
+    if (($post['format'] ?? '') === 'pptx' && ($context['module'] !== 'charges' || $context['workspace'] !== 'overview')) throw new RuntimeException('PowerPoint is available for the Charges Overview Audit Report.');
     $selected = $post['sections'] ?? [];
     $allowed = array_column($context['sections'] ?? [],'id');
     if (!is_array($selected) || !$selected || count($selected) > count($allowed) || count(array_unique($selected, SORT_REGULAR)) !== count($selected)) throw new RuntimeException('Select at least one valid report section.');

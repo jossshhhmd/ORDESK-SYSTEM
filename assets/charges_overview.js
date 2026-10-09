@@ -1,6 +1,19 @@
 /** V2.538: Independent Overview charts over authorised prepared aggregates. */
 (() => {
     'use strict';
+    function resolveGraphChoice(graph, setting) {
+        if (!graph) return null;
+        const period = setting.period === 'quarterly' ? 'quarterly' : 'monthly';
+        const data = setting.trendData === 'employee' ? 'employee' : 'total';
+        const options = graph.periodOptions?.[period] || {};
+        const scope = String(setting.periodScope || 'all');
+        const validScope = Object.prototype.hasOwnProperty.call(options,scope) ? scope : 'all';
+        const key = graph.kind === 'trend' ? period+'_'+data : data+'_'+(validScope==='all'?'all':period+'_'+validScope);
+        if (!Object.prototype.hasOwnProperty.call(graph.choices,key)) throw new Error('Missing filtered graph data: '+key);
+        return {rows:graph.choices[key],scope:validScope,options,
+            caption:(data==='employee'?'Employee Charges':'Total Charges')+' · '+(graph.kind==='trend'?(period==='monthly'?'Monthly':'Quarterly'):(validScope==='all'?'All filtered periods':options[validScope]))};
+    }
+    window.ORDESKChargesGraphChoices = {resolve:resolveGraphChoice};
     const money = new Intl.NumberFormat('en-PH', {style: 'currency', currency: 'PHP', minimumFractionDigits: 2});
     const integer = new Intl.NumberFormat('en-PH', {maximumFractionDigits: 0});
     const defaults = {positive: '#4c80df', negative: '#c65054', records: '#8054cc'};
@@ -16,6 +29,20 @@
         Object.entries(attributes).forEach(([key, value]) => node.setAttribute(key, String(value)));
         return node;
     };
+    // Compact labels get a free lane; crowded values remain available in exact-value tooltips/tables.
+    function placeValueLabel(x,y,width,occupied,bounds) {
+        const height=14,gap=3;
+        for(const dy of [-12,-29,-46,20,37,54]) {
+            for(const dx of [0,-width/2,width/2]) {
+                const cx=Math.max(bounds.left+width/2,Math.min(bounds.right-width/2,x+dx));
+                const bottom=y+dy,box={left:cx-width/2,right:cx+width/2,top:bottom-height,bottom};
+                if(width>bounds.right-bounds.left||box.top<bounds.top||box.bottom>bounds.bottom)continue;
+                if(occupied.some(other=>box.left<other.right+gap&&box.right>other.left-gap&&box.top<other.bottom+gap&&box.bottom>other.top-gap))continue;
+                occupied.push(box);return {x:cx,y:bottom};
+            }
+        }
+        return null;
+    }
     document.querySelectorAll('.dashboard-content[data-workspace="overview"] .ordesk-kpi-card strong').forEach(value => {
         value.title = value.textContent.trim() + (value.title ? ' · ' + value.title : '');
     });
@@ -36,16 +63,20 @@
         const key = `ordesk.charges.visual.v519:${account}:${panel.dataset.chargesPanel}`;
         const select = panel.querySelector('[data-cov-type]');
         const allowedTypes = [...select.options].map(option => option.value);
-        const categoryDefaults = Object.fromEntries(model.rows.map((row, index) => [row.label,
+        const categoryRows = [...new Map([model.rows,...Object.values(model.graphChoices?.choices||{})].flat().map(row=>[row.label,row])).values()];
+        const categoryDefaults = Object.fromEntries(categoryRows.map((row, index) => [row.label,
             /lost/i.test(row.label) ? '#d95b66' : /other/i.test(row.label) ? '#8197b5'
                 : /account/i.test(row.label) ? '#d49c22' : /sr/i.test(row.label) ? '#8054cc' : palette[index % palette.length]]));
-        const state = {metric: 'amount', display: 'total', sort: 'default', type: panel.dataset.covDefault,
+        const state = {period:model.graphChoices?.defaultPeriod||'monthly',trendData:model.graphChoices?.defaultData||'total',periodScope:'all',valueLabels:'on',metric: 'amount', display: 'total', sort: 'default', type: panel.dataset.covDefault,
             colors: {...defaults}, categoryColors: {...categoryDefaults}, yearColors: {...yearDefaults}};
         try {
             const saved = JSON.parse(localStorage.getItem(key) || '{}');
-            for (const [name, allowed] of Object.entries({metric: ['amount', 'records', 'both'], display: ['total', 'percent', 'both'], sort: ['default', 'descending', 'ascending'], type: allowedTypes})) {
+            for (const [name, allowed] of Object.entries({period:['monthly','quarterly'],trendData:['total','employee'],valueLabels:['on','off'],metric: ['amount', 'records', 'both'], display: ['total', 'percent', 'both'], sort: ['default', 'descending', 'ascending'], type: allowedTypes})) {
                 if (allowed.includes(saved[name])) state[name] = saved[name];
             }
+            if(typeof saved.periodScope==='string')state.periodScope=saved.periodScope;
+            // One-time migration to the clearer company default; retain all other preferences.
+            if(root.dataset.covId==='companies'&&saved.companyBarDefault!==566)state.type='horizontal';
             Object.keys(defaults).forEach(name => {
                 if (/^#[0-9a-f]{6}$/i.test(saved.colors?.[name] || '')) state.colors[name] = saved.colors[name];
             });
@@ -58,7 +89,7 @@
         } catch (_) { /* Storage is optional. */ }
         if (root.dataset.covId === 'categories') {
             const colors = panel.querySelector('.charges-color-popover');
-            model.rows.forEach(row => {
+            categoryRows.forEach(row => {
                 const label = make('label', '', row.label);
                 const input = make('input'); input.type = 'color'; input.dataset.covCategoryColor = row.label;
                 input.setAttribute('aria-label', row.label + ' chart color'); label.append(input); colors.append(label);
@@ -79,7 +110,7 @@
         const metricName = metric => metric === 'amount' ? 'Amount' : 'Records';
         const exact = (value, metric) => metric === 'amount' ? money.format(value) : integer.format(value);
         const valueOf = (row, metric, year) => Number(row.years?.[year.id]?.[metric] ?? row[(year.prefix || '') + metric] ?? 0);
-        const bases = Object.fromEntries(series.map(year => [year.id, Object.fromEntries(['amount', 'records'].map(metric => [metric,
+        let bases = Object.fromEntries(series.map(year => [year.id, Object.fromEntries(['amount', 'records'].map(metric => [metric,
             model.rows.reduce((sum, row) => sum + Math.abs(valueOf(row, metric, year)), 0)]))]));
         const share = (row, metric, year) => bases[year.id][metric] ? valueOf(row, metric, year) / bases[year.id][metric] * 100 : 0;
         const color = (row, metric, year) => root.dataset.covId === 'categories' ? (metric === 'records' ? state.colors.records : state.categoryColors[row.label])
@@ -89,7 +120,7 @@
             const percent = share(row, metric, year).toFixed(2) + '%';
             return state.display === 'percent' ? percent : exact(valueOf(row, metric, year), metric) + (state.display === 'both' ? ` (${percent})` : '');
         };
-        const title = (row, metric, year) => `${row.label} · ${year.scope} · ${metricName(metric)}: ${exact(valueOf(row, metric, year), metric)}`;
+        const title = (row, metric, year) => `${row.label} · ${year.scope} · ${resolveGraphChoice(model.graphChoices,state)?.caption || ""} · ${metricName(metric)}: ${exact(valueOf(row, metric, year), metric)} · Share: ${share(row,metric,year).toFixed(2)}%`;
         function yearMarker(year, categoryGauge = false) {
             const marker=svgNode('svg',{viewBox:'0 0 36 16',width:36,height:16,'aria-hidden':'true',focusable:'false'});
             marker.classList.add('cov-year-marker');
@@ -154,6 +185,11 @@
             });
             output.append(grid);
         }
+        function compactLabel(row,metric,year) {
+            const amount=(metric==='amount'?'₱':'')+new Intl.NumberFormat('en-PH',{notation:'compact',maximumFractionDigits:1}).format(valueOf(row,metric,year));
+            const percent=share(row,metric,year).toFixed(1)+'%';
+            return state.display==='percent'?percent:amount+(state.display==='both'?' · '+percent:'');
+        }
         function drawPlot(output, rows) {
             metrics().forEach(metric => {
                 const section = make('div', 'cov-plot-section');
@@ -179,7 +215,11 @@
                 }
                 rows.forEach((row, index) => {
                     const label = svgNode('text', {x: x(index), y: 310, 'text-anchor': 'middle', fill: '#244a95', 'font-size': rows.length > 6 ? 11 : 14, 'font-weight': 650});
-                    label.textContent = ['companies','branches','areas','business-groups'].includes(root.dataset.covId) ? String(index + 1) : row.label;
+                    const named=['companies','branches','areas','business-groups'].includes(root.dataset.covId);
+                    const tickEvery=Math.max(1,Math.ceil(rows.length/6));
+                    label.textContent=named?(index%tickEvery===0?(row.label.length>17?row.label.slice(0,16)+'…':row.label):''):row.label;
+                    if(named)label.setAttribute('font-size','11');
+                    if(root.dataset.covId==='companies'){label.textContent=row.label;label.dataset.covCompanyTick=String(index);label.dataset.covCompanyName=row.label;}
                     if (['companies','branches','areas','business-groups'].includes(root.dataset.covId)) {
                         const companyTitle = svgNode('title', {});
                         companyTitle.textContent = row.label;
@@ -203,7 +243,13 @@
                                 height: Math.abs(y(value) - y(0)), rx: 3, fill: color(row, metric, year), stroke});
                             rect.append(tooltip); svg.append(rect);
                         }
-                        if (rows.length <= 4 && series.length <= 2) {
+                        if(state.type==='line'&&state.valueLabels==='on') {
+                            const label=svgNode('text',{x:center,y:y(value)-12,'text-anchor':'middle',fill:color(row,metric,year),'font-size':11,'font-weight':650});
+                            label.textContent=compactLabel(row,metric,year);
+                            label.dataset.covPointLabel='true';label.dataset.covPointX=String(center);label.dataset.covPointY=String(y(value));
+                            label.style.pointerEvents='none';svg.append(label);
+                        }
+                        if (state.type!=='line'&&rows.length <= 4 && series.length <= 2) {
                             const pairTop = Math.min(y(0), ...series.map(side => y(state.display === 'percent' ? share(row, metric, side) : valueOf(row, metric, side))));
                             const offset = -8 - year.index * 16;
                             const label = svgNode('text', {x: x(index), y: pairTop + offset, 'text-anchor': 'middle',
@@ -220,13 +266,13 @@
                 });
                 section.append(svg); output.append(section);
             });
-            drawPeriodValues(output, rows);
+            if(root.dataset.covId!=='companies')drawPeriodValues(output, rows);
         }
         function valueTable(rows, metric, periodTable) {
             const table = make('table', 'cov-values-table cov-year-table');
             const head = make('thead'), header = make('tr');
             const compact = series.length > 2;
-            const name = make('th', '', periodTable ? 'Period' : 'Group'); name.scope = 'col'; header.append(name);
+            const name = make('th', '', root.dataset.covId==='companies'?'Company':periodTable ? 'Period' : 'Group'); name.scope = 'col'; header.append(name);
             if (compact) {
                 header.append(make('th', '', 'Year'), make('th', '', metricName(metric)));
             } else series.forEach(year => {
@@ -253,23 +299,50 @@
             table.append(body); return table;
         }
         function drawPeriodValues(output, rows) {
-            const details = make('details', 'cov-period-values'); details.open = root.dataset.covValuesOpen === 'true';
-            const summary = make('summary');
-            summary.append(make('strong', '', 'Period values'), make('span', 'cov-period-count', '(' + rows.length + ' periods)'));
+            const company=root.dataset.covId==='companies';
+            const details=make('details','cov-period-values'+(company?' cov-company-values':''));
+            details.open=root.dataset.covValuesOpen==='true';
+            const summary=make('summary');
+            summary.tabIndex=0;
+            const chevron=make('span','cov-values-chevron','›');chevron.setAttribute('aria-hidden','true');
+            summary.append(chevron);
+            summary.append(make('strong','',company?'Company Values':'Period values'),
+                make('span','cov-period-count','('+rows.length+(company?' companies)':' periods)')));
             details.append(summary);
-            const scope = make('div', 'cov-values-scope', 'Selected years: ' + series.map(year => year.label).join(', '));
-            scope.title = model.current; details.append(scope);
-            metrics().forEach(metric => {
-                if (state.metric === 'both') details.append(make('h3', 'cov-values-metric', metricName(metric)));
-                const wrapper = make('div', 'cov-values-scroll');
-                wrapper.tabIndex = 0; wrapper.setAttribute('role', 'region');
-                wrapper.setAttribute('aria-label', panel.querySelector('h2').textContent + ' ' + metricName(metric) + ' by selected year');
-                wrapper.append(valueTable(rows, metric, true)); details.append(wrapper);
+            const body=make('div','cov-values-body');
+            body.id='cov-values-'+account+'-'+panel.dataset.chargesPanel;summary.setAttribute('aria-controls',body.id);
+            const scope=make('div','cov-values-scope','Selected years: '+series.map(year=>year.label).join(', '));
+            scope.title=model.current;body.append(scope);
+            metrics().forEach(metric=>{
+                if(state.metric==='both')body.append(make('h3','cov-values-metric',metricName(metric)));
+                const wrapper=make('div','cov-values-scroll');wrapper.tabIndex=0;wrapper.setAttribute('role','region');
+                wrapper.setAttribute('aria-label',panel.querySelector('h2').textContent+' '+metricName(metric)+' by selected year');
+                wrapper.append(valueTable(rows,metric,!company));body.append(wrapper);
             });
-            details.addEventListener('toggle', () => { if (details.isConnected) root.dataset.covValuesOpen = String(details.open); });
-            output.append(details);
+            details.append(body);
+            const sync=()=>{
+                if(!details.isConnected)return;
+                root.dataset.covValuesOpen=String(details.open);
+                summary.setAttribute('aria-expanded',String(details.open));
+            };
+            summary.setAttribute('aria-expanded',String(details.open));
+            // Own the transition without rerendering the chart or relying on native activation.
+            summary.addEventListener('click', event => {
+                event.preventDefault();
+                event.stopPropagation();
+                details.open = !details.open;
+                sync();
+            });
+            summary.addEventListener('keydown', event => {
+                if (event.key !== 'Enter' && event.key !== ' ') return;
+                event.preventDefault();
+                event.stopPropagation();
+                if (!event.repeat) summary.click();
+            });
+            details.addEventListener('toggle',sync);output.append(details);
         }
         function drawRows(output, rows) {
+            const maxima=Object.fromEntries(metrics().map(metric=>[metric,Math.max(1,...model.rows.flatMap(item=>series.map(year=>Math.abs(state.display==='percent'?share(item,metric,year):valueOf(item,metric,year)))))]));
             rows.forEach((row, index) => {
                 const group = make('div', 'cov-row'), name = make('h3', 'cov-name');
                 if (['branches', 'companies'].includes(root.dataset.covId)) {
@@ -278,13 +351,16 @@
                     // A real separator keeps copied/accessibility text readable too.
                     name.append(document.createTextNode(' '), make('span', 'cov-rank-label', row.label));
                 } else name.append(document.createTextNode(row.label));
-                name.title = row.label; group.append(name);
+                name.title = row.label; group.append(name);group.style.setProperty('--cov-series-count',String(metrics().length*series.length));
                 metrics().forEach(metric => {
-                    const maximum = Math.max(1, ...model.rows.flatMap(item => series.map(year => Math.abs(valueOf(item, metric, year)))));
+                    const maximum=maxima[metric];
                     series.forEach(year => {
                         const line = make('div', 'cov-series'); line.append(make('span', 'cov-series-label', year.label + ' · ' + metricName(metric)));
                         const track = make('span', 'cov-track'), fill = make('i', 'cov-fill');
-                        fill.style.width = Math.abs(valueOf(row, metric, year)) / maximum * 100 + '%'; fill.style.backgroundColor = color(row, metric, year);
+                        const signed=state.display==='percent'?share(row,metric,year):valueOf(row,metric,year);
+                        fill.style.width=Math.abs(signed)/maximum*100+'%';
+                        line.classList.toggle('cov-negative',signed<0);line.classList.toggle('cov-zero',signed===0);
+                        track.title=title(row,metric,year); fill.style.backgroundColor = color(row, metric, year);
                         track.append(fill); line.append(track);
                         const value = make('span', 'cov-value', formatted(row, metric, year)); value.title = title(row, metric, year);
                         line.append(value); group.append(line);
@@ -343,6 +419,29 @@
                             return `${x * horizontalScale},${project(y)}`;
                         }).join(' '));
                     });
+                    if(root.dataset.covId==='companies') {
+                        const ticks=[...svg.querySelectorAll('[data-cov-company-tick]')];
+                        const tickEvery=Math.max(1,Math.ceil(ticks.length/Math.max(1,Math.floor((545*horizontalScale)/120))));
+                        let lastRight=-Infinity;
+                        ticks.forEach((label,index)=>{
+                            const name=label.dataset.covCompanyName;
+                            const textNode=[...label.childNodes].find(node=>node.nodeType===3);
+                            if(!textNode)return;
+                            textNode.nodeValue=index%tickEvery===0?(name.length>19?name.slice(0,18)+'…':name):'';
+                            if(!textNode.nodeValue)return;
+                            const center=Number(label.getAttribute('x')),half=label.getComputedTextLength()/2;
+                            if(center-half<lastRight+8)textNode.nodeValue='';else lastRight=center+half;
+                        });
+                    }
+                    const occupied=[];
+                    svg.querySelectorAll('[data-cov-point-label]').forEach(label=>{
+                        label.style.display='';
+                        const anchorX=Number(label.dataset.covPointX)*horizontalScale;
+                        const anchorY=project(Number(label.dataset.covPointY));
+                        const position=placeValueLabel(anchorX,anchorY,label.getComputedTextLength()+4,occupied,{left:80*horizontalScale,right:625*horizontalScale,top:8,bottom:height-52});
+                        if(position){label.setAttribute('x',position.x);label.setAttribute('y',position.y);}
+                        else label.style.display='none';
+                    });
                 });
             });
         }
@@ -353,12 +452,31 @@
             window.addEventListener('resize', schedulePlotFit);
         }
         function render() {
+            const choice = resolveGraphChoice(model.graphChoices,state);
+            if (choice) {
+                model.rows=choice.rows; state.periodScope=choice.scope;
+                root.dataset.covChart=JSON.stringify(model);
+                panel.dataset.covPeriod=state.period; panel.dataset.covTrendData=state.trendData;
+                panel.dataset.covPeriodScope=state.periodScope;
+                let caption=root.querySelector('.cov-data-scope');
+                if(!caption){caption=make('p','cov-data-scope');root.prepend(caption);}
+                caption.textContent=choice.caption;
+                bases=Object.fromEntries(series.map(year=>[year.id,Object.fromEntries(['amount','records'].map(metric=>[metric,model.rows.reduce((sum,row)=>sum+Math.abs(valueOf(row,metric,year)),0)]))]));
+                panel.querySelectorAll('[data-cov-period]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.covPeriod===state.period)));
+                const scope=panel.querySelector('[data-cov-scope]');
+                panel.querySelector('[data-cov-scope-wrap]').hidden=model.graphChoices.kind==='trend';
+                scope.replaceChildren();
+                const all=make('option','','All filtered periods');all.value='all';scope.append(all);
+                Object.entries(choice.options).forEach(([value,label])=>{const option=make('option','',label);option.value=value;scope.append(option);});
+                scope.value=state.periodScope;
+            }
+
             const metric = state.metric === 'records' ? 'records' : 'amount';
             const rows = model.rows.map((row, index) => ({...row, index}));
             if (state.sort !== 'default') rows.sort((a, b) => (state.sort === 'descending' ? b[metric] - a[metric] : a[metric] - b[metric]) || a.index - b.index);
-            const shown = model.limit ? rows.slice(0, model.limit) : rows;
+            const shown = root.dataset.covId==='companies'?rows:model.limit ? rows.slice(0, model.limit) : rows;
             const oldValues = root.querySelector('.cov-period-values');
-            if (oldValues) root.dataset.covValuesOpen = String(oldValues.open);
+            if (oldValues) {root.dataset.covValuesOpen=String(oldValues.open);if(root.dataset.covId==='companies')oldValues.remove();}
             const output = root.querySelector('[data-cov-rows]'); output.replaceChildren();
             drawLegend();
             if (series.length > 1) series.forEach(year => {
@@ -369,7 +487,7 @@
             else if (state.type === 'gauge') drawGauge(output, shown);
             else if (state.type === 'bar' || state.type === 'line') {
                 drawPlot(output, shown);
-                if (['companies','branches','areas','business-groups'].includes(root.dataset.covId)) {
+                if (['branches','areas','business-groups'].includes(root.dataset.covId)) {
                     const key = make('ol', 'cov-company-key');
                     key.setAttribute('aria-label', 'Groups shown in the graph');
                     shown.forEach(row => {
@@ -382,6 +500,16 @@
             }
             else if (state.type === 'table') drawTable(output, shown);
             else drawRows(output, shown);
+            if(root.dataset.covId==='companies'&&state.type!=='table')drawPeriodValues(root,shown);
+            root.classList.toggle('cov-company-list',root.dataset.covId==='companies'&&state.type==='horizontal');
+            let listHeader=root.querySelector('.cov-list-header');
+            if(root.classList.contains('cov-company-list')) {
+                if(!listHeader){listHeader=make('div','cov-list-header');root.querySelector('.cov-legend').after(listHeader);}
+                listHeader.replaceChildren(make('span','',shown.length+' companies'),make('span','','Performance · '+({total:'Total',percent:'%',both:'Total + %'}[state.display])));
+            } else listHeader?.remove();
+            panel.querySelectorAll('[data-cov-value-labels]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.covValueLabels===state.valueLabels)));
+            const labelControls=panel.querySelector('[data-cov-line-controls]');if(labelControls)labelControls.hidden=state.type!=='line';
+            panel.dataset.covValueLabels=state.valueLabels;
             panel.dataset.chargesMetric = state.metric; panel.dataset.chargesDisplay = state.display;
             panel.dataset.dashboardSortOrder = state.sort; panel.dataset.covType = state.type;
             panel.dataset.chargesSortedModel = JSON.stringify(shown);
@@ -393,18 +521,26 @@
             select.value = state.type;
             schedulePlotFit();
             const sort = panel.querySelector('[data-dashboard-sort]'); if (sort) sort.value = state.sort;
-            try { localStorage.setItem(key, JSON.stringify(state)); } catch (_) { /* Optional. */ }
+            try {
+                const context=JSON.parse(panel.closest('[data-report-context]')?.dataset.reportContext||'{}');
+                const saved={...state};
+                if(root.dataset.covId==='companies')saved.companyBarDefault=566;
+                localStorage.setItem(key,JSON.stringify(saved));
+            } catch (_) { /* Optional. */ }
         }
         panel.addEventListener('click', event => {
             const metric = event.target.closest('button[data-charges-metric]'), display = event.target.closest('button[data-charges-display]');
-            if (metric) state.metric = metric.dataset.chargesMetric;
+            const periodButton=event.target.closest('button[data-cov-period]');
+            if(periodButton){state.period=periodButton.dataset.covPeriod;state.periodScope=model.graphChoices?.kind==='group'?String(Object.keys(model.graphChoices.periodOptions[state.period]||{})[0]||'all'):'all';}
+            else if(event.target.closest('button[data-cov-value-labels]'))state.valueLabels=event.target.closest('button[data-cov-value-labels]').dataset.covValueLabels;
+            else if (metric) state.metric = metric.dataset.chargesMetric;
             else if (display) state.display = display.dataset.chargesDisplay;
-            else if (event.target.closest('[data-cov-reset]')) Object.assign(state, {metric: 'amount', display: 'total', sort: 'default', type: panel.dataset.covDefault, colors: {...defaults}, categoryColors: {...categoryDefaults}, yearColors: {...yearDefaults}});
+            else if (event.target.closest('[data-cov-reset]')) Object.assign(state, {period:model.graphChoices?.defaultPeriod||'monthly',trendData:model.graphChoices?.defaultData||'total',periodScope:'all',valueLabels:'on',metric: 'amount', display: 'total', sort: 'default', type: panel.dataset.covDefault, colors: {...defaults}, categoryColors: {...categoryDefaults}, yearColors: {...yearDefaults}});
             else if (event.target.closest('[data-charges-reset-colors]')) { state.colors = {...defaults}; state.categoryColors = {...categoryDefaults}; state.yearColors = {...yearDefaults}; }
             else return;
             render();
         });
-        panel.addEventListener('change', event => { if (event.target === select) { state.type = select.value; render(); } });
+        panel.addEventListener('change', event => { if(event.target.matches('[data-cov-scope]')){state.periodScope=event.target.value;render();} else if (event.target === select) { state.type = select.value; render(); } });
         panel.addEventListener('input', event => {
             if (event.target.matches('[data-charges-color]')) state.colors[event.target.dataset.chargesColor] = event.target.value;
             else if (event.target.matches('[data-cov-year-color]')) state.yearColors[event.target.dataset.covYearColor] = event.target.value;
@@ -421,12 +557,69 @@
             document.querySelectorAll('.cov-options[open]').forEach(other => {
                 if (other !== event.currentTarget) other.open = false;
             });
+            scheduleCovOptionsFit();
         });
         render();
     });
+    // Keep desktop popovers inside the viewport; small screens use an inline panel.
+    function covOptionsPlacement(anchor, width, height, viewportWidth, viewportHeight, safeTop) {
+        const margin = 12, gap = 8;
+        const below = Math.max(0, viewportHeight - margin - anchor.bottom - gap);
+        const above = Math.max(0, anchor.top - safeTop - gap);
+        const upward = height > below && above > below;
+        const available = upward ? above : below;
+        const fittedHeight = Math.min(height, available);
+        return {
+            left: Math.max(margin, Math.min(anchor.right - width, viewportWidth - margin - width)),
+            top: upward ? anchor.top - gap - fittedHeight : anchor.bottom + gap,
+            maxHeight: available
+        };
+    }
+    function fitCovOptions(menu) {
+        const body = menu.querySelector('.cov-options-body');
+        if (!menu.open || !body) return;
+        for (const property of ['left', 'right', 'top', 'max-height']) body.style.removeProperty(property);
+        if (getComputedStyle(body).position === 'static') return;
+        const summary = menu.querySelector('summary');
+        const anchor = summary.getBoundingClientRect(), origin = menu.getBoundingClientRect();
+        // The live admin banner stays fixed above the dashboard.
+        const safeTop = 60;
+        if (anchor.bottom < safeTop || anchor.top > window.innerHeight - 12) {
+            menu.open = false;
+            return;
+        }
+        const position = covOptionsPlacement(anchor, body.getBoundingClientRect().width,
+            body.scrollHeight + 2, document.documentElement.clientWidth, window.innerHeight, safeTop);
+        body.style.right = 'auto';
+        body.style.left = (position.left - origin.left) + 'px';
+        body.style.top = (position.top - origin.top) + 'px';
+        body.style.maxHeight = position.maxHeight + 'px';
+    }
+    let covOptionsFrame = 0;
+    function scheduleCovOptionsFit() {
+        if (covOptionsFrame) return;
+        covOptionsFrame = requestAnimationFrame(() => {
+            covOptionsFrame = 0;
+            document.querySelectorAll('.dashboard-content .cov-options[open]').forEach(fitCovOptions);
+        });
+    }
     document.addEventListener('click', event => {
         document.querySelectorAll('.cov-options[open]').forEach(menu => {
             if (!menu.contains(event.target)) menu.open = false;
         });
+        if (event.target.closest?.('.dashboard-content .cov-options')) scheduleCovOptionsFit();
     });
+    // Nested Colors changes the menu height. Scroll/resize can change its available space.
+    document.addEventListener('toggle', event => {
+        if (event.target.matches?.('.dashboard-content .cov-options .charges-colors')) scheduleCovOptionsFit();
+    }, true);
+    document.addEventListener('change', event => {
+        if (event.target.closest?.('.dashboard-content .cov-options')) scheduleCovOptionsFit();
+    });
+    window.addEventListener('resize', scheduleCovOptionsFit);
+    window.addEventListener('scroll', event => {
+        // Scrolling inside a menu does not move its anchor.
+        if (event.target.closest?.('.cov-options-body')) return;
+        scheduleCovOptionsFit();
+    }, true);
 })();

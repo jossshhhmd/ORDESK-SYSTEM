@@ -18,7 +18,8 @@ function cov_rows($current, $previous, $key, $categoryLabels = false) {
 }
 
 function cov_chart($rows, $currentLabel, $previousLabel, $compare, $id, $limit = 0, $series = []) {
-    $payload = ['rows'=>$rows,'current'=>$currentLabel,'previous'=>$previousLabel,'compare'=>$compare,'limit'=>$limit,'series'=>$series];
+    global $covGraphChoices;
+    $payload = ['graphChoices'=>$covGraphChoices[$id] ?? null, 'rows'=>$rows,'current'=>$currentLabel,'previous'=>$previousLabel,'compare'=>$compare,'limit'=>$limit,'series'=>$series];
     echo '<div class="cov-chart" data-cov-chart="' . cdv_payload($payload) . '" data-cov-id="' . acm_h($id) . '">';
     echo '<div class="cov-legend">';
     if ($series) {
@@ -38,16 +39,23 @@ function cov_panel($title, $rows, $currentLabel, $previousLabel, $compare, $id, 
     if ($id === 'detail-summary') $types = ['bar'=>'Bar', 'line'=>'Line', 'table'=>'Table'];
     echo '<section class="panel overview-card cov-panel" data-charges-panel="overview-'.acm_h($id).'" data-cov-default="'.acm_h($chart).'">';
     echo '<div class="panel-head"><div><h2>'.acm_h($title).'</h2><div class="sub">'.acm_h($subtitle).'</div></div><div class="cov-head-actions">';
-    echo '<details class="cov-options"><summary>Graph Options</summary><div class="cov-options-body">';
+    echo '<details class="cov-options" data-cov-options-ui="shared"><summary aria-label="Graph Options for '.acm_h($title).'">Graph Options</summary><div class="cov-options-body">';
     echo '<label class="cov-type-label">Chart Type<select data-cov-type aria-label="Chart type for '.acm_h($title).'">';
     foreach ($types as $value=>$label) echo '<option value="'.$value.'"'.($value === $chart ? ' selected' : '').'>'.$label.'</option>';
     echo '</select></label>';
-    foreach ($links as $label=>$choices) {
-        echo '<div class="cov-option-links"><span>'.acm_h($label).'</span>';
-        foreach ($choices as $name=>$href) echo '<a href="'.acm_h($href).'">'.acm_h($name).'</a>';
-        echo '</div>';
+    // Shared Period controls change only this chart; the current dataset remains intact.
+    foreach (['period'=>['Period',['monthly'=>'Monthly','quarterly'=>'Quarterly']]] as $key=>$group) {
+        echo '<div class="cov-option-links"><span>'.acm_h($group[0]).'</span><div class="cov-option-choices">';
+        foreach ($group[1] as $value=>$label) echo '<button type="button" data-cov-'.$key.'="'.$value.'" aria-pressed="false">'.acm_h($label).'</button>';
+        if ($key==='period') echo '<label class="cov-period-scope" data-cov-scope-wrap hidden>Period scope<select data-cov-scope aria-label="Period scope for '.acm_h($title).'"></select></label>';
+        echo '</div></div>';
     }
     cdv_controls();
+    if (isset($types['line'])) {
+        echo '<div class="cov-label-controls" data-cov-line-controls hidden><span>Value Labels</span><div role="group" aria-label="Line value labels">';
+        foreach (['on'=>'ON','off'=>'OFF'] as $value=>$label) echo '<button type="button" data-cov-value-labels="'.$value.'" aria-pressed="'.($value === 'on' ? 'true' : 'false').'">'.$label.'</button>';
+        echo '</div><small>Exact values stay in point tooltips. Crowded labels use free lanes.</small></div>';
+    }
     echo '<button type="button" class="cov-reset" data-cov-reset>Reset graph</button></div></details>';
     echo '<a class="view-all" href="'.acm_h($url).'">View All →</a></div></div>';
     cov_chart($rows, $currentLabel, $previousLabel, $compare, $id, $limit, $series);

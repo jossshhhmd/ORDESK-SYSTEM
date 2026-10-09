@@ -19,6 +19,7 @@ require_once __DIR__ . '/helpers/dashboard_report_export.php';
 require_once __DIR__ . '/helpers/charges_dashboard_view.php';
 require_once __DIR__ . '/helpers/charges_overview.php';
 require_once __DIR__ . '/helpers/charges_overview_years.php';
+require_once __DIR__ . '/helpers/charges_graph_options.php';
 require_once __DIR__ . '/helpers/charges_audit_report.php';
 require_once __DIR__ . '/helpers/audit_dashboard_dataset.php';
 require_once __DIR__ . '/helpers/audit_branch_catalog.php';
@@ -1021,6 +1022,13 @@ if (in_array($workspace, ['overview','trends','branch_company'], true)) {
         $covReportPeriods[$reportPeriod.'_employee'] = cov_year_period_rows($reportEmployee, $covYearData, $effectiveYears, 'employee_'.$reportKind, $reportPositions, $reportMonthly);
     }
 
+    $covGraphChoices = cov_graph_choices($totalChargeRows, $employeeRows, $effectiveYears, $effectiveMonths, $effectiveQuarters, $filters,
+        ['companies'=>array_column($companyTotals,'company'),'branches'=>array_column($branchTotals,'branch_section'),
+         'categories'=>array_column($categoryTotals,'category'),'areas'=>[],'business-groups'=>[]],
+        $covReportPeriods, $trendPeriod, $employeeMonitoringView ? 'employee' : 'total');
+    // Existing Trend/Summary start with their already-applied dataset selection.
+    foreach (['summary-total','summary-employee','detail-summary'] as $graphId) $covGraphChoices[$graphId]['defaultData']=$trendDataMode;
+
     $covBusinessRows = cov_year_group_rows(ada_group_totals($analyticsRows, 'business_group', 'Unspecified'), $covYearData, $effectiveYears, 'business', 'business_group');
     $covAreaRows = cov_year_group_rows(ada_group_totals($analyticsRows, 'area_ho', 'Unspecified'), $covYearData, $effectiveYears, 'areas', 'area_ho');
     $covBranchRows = cov_year_group_rows($branchTotals, $covYearData, $effectiveYears, 'branches', 'branch_section');
@@ -1125,15 +1133,16 @@ $filterParams = [
 @media(max-width:480px){.approved-kpi-grid,.style-executive .approved-kpi-grid,.style-analytics .approved-kpi-grid,.style-visual .approved-kpi-grid,.style-compact .approved-kpi-grid,.style-branch_focus .approved-kpi-grid,.style-audit_matrix .approved-kpi-grid{grid-template-columns:1fr}.workspace-tab{padding:0 13px}.workspace-tab span:last-child{font-size:11px}.hero-actions{width:100%}.hero-actions .btn{flex:1}.rank-row{grid-template-columns:34px minmax(70px,1fr) 84px}.rank-row>span:nth-child(3){display:none}.category-row{grid-template-columns:minmax(100px,1fr) 92px}.category-row>span:nth-child(2){display:none}.approved-bars{min-width:0}}
 
 </style>
-<link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.553">
-<script src="assets/dashboard_report_export.js?v=2.555" defer></script>
+<link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.565">
+<script src="assets/dashboard_report_export.js?v=2.571" defer></script>
 <link rel="stylesheet" href="assets/charges_dashboard.css?v=2.521">
-<script src="assets/charges_overview.js?v=561" defer></script>
+<script src="assets/charges_overview.js?v=573" defer></script>
 <script src="assets/charges_dashboard.js?v=2.519" defer></script>
 <link rel="stylesheet" href="assets/dashboard_sort.css?v=2.519">
 <script src="assets/dashboard_sort.js?v=2.519" defer></script>
 <link rel="stylesheet" href="assets/dashboard_kpi.css?v=2.521">
-<link rel="stylesheet" href="assets/charges_overview.css?v=561">
+<link rel="stylesheet" href="assets/charges_overview.css?v=572">
+<link rel="stylesheet" href="assets/charges_graph_options.css?v=570">
 </head>
 <body>
 <?php include __DIR__ . '/sidebar.php'; ?>
@@ -1297,7 +1306,7 @@ $filterParams = [
                 } ?>
                 <?php if (ad_widget($preferences, 'companies')) {
                     cov_panel('Company Performance', $covCompanyRows, $covCurrentLabel, '', false,
-                        'companies', $branchCompanyUrl, 5, 'horizontal', 'Top five companies · complete names and exact values', [], $covSeries);
+                        'companies', $branchCompanyUrl, 0, 'horizontal', 'All filtered companies · complete names and exact values', [], $covSeries);
                 }
                 cov_panel('SW / Ocampos Breakdown', $covBusinessRows, $covCurrentLabel, '', false,
                     'business-groups', $branchCompanyUrl, 0, 'horizontal', 'Business groups · same selected filters', [], $covSeries); ?>
