@@ -320,9 +320,9 @@ if (!function_exists('abc_dependency_meta')) {
 if (!function_exists('abc_branch_is_compatible')) {
     function abc_branch_is_compatible($entry, $selectedGroups = [], $selectedAreas = []) {
         $groups = array_values(array_unique(array_filter(array_map('abc_normalize_business_group', (array)$selectedGroups))));
-        $areas = array_values(array_unique(array_filter(array_map(function($v){ return strtoupper(trim((string)$v)); }, (array)$selectedAreas))));
+        $areas = array_values(array_unique(array_filter(array_map(function($v){ return function_exists('acm_normalize_area_ho') ? acm_normalize_area_ho($v) : strtoupper(trim((string)$v)); }, (array)$selectedAreas))));
         $entryGroups = array_values(array_unique(array_filter(array_map('abc_normalize_business_group', (array)($entry['groups'] ?? [])))));
-        $entryAreas = array_values(array_unique(array_filter(array_map(function($v){ return strtoupper(trim((string)$v)); }, (array)($entry['areas'] ?? [])))));
+        $entryAreas = array_values(array_unique(array_filter(array_map(function($v){ return function_exists('acm_normalize_area_ho') ? acm_normalize_area_ho($v) : strtoupper(trim((string)$v)); }, (array)($entry['areas'] ?? [])))));
 
         if ($groups) {
             if (!$entryGroups || !array_intersect($groups, $entryGroups)) return false;
@@ -337,7 +337,7 @@ if (!function_exists('abc_branch_is_compatible')) {
             foreach ($pairs as $pair) {
                 $parts = explode('~', (string)$pair, 2);
                 $pairGroup = abc_normalize_business_group($parts[0] ?? '');
-                $pairArea = strtoupper(trim((string)($parts[1] ?? '')));
+                $pairArea = function_exists('acm_normalize_area_ho') ? acm_normalize_area_ho($parts[1] ?? '') : strtoupper(trim((string)($parts[1] ?? '')));
                 if (in_array($pairGroup, $groups, true) && in_array($pairArea, $areas, true)) {
                     $matched = true;
                     break;

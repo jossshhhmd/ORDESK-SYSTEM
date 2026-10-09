@@ -693,3 +693,53 @@ Included sections and chart customization are collapsed by default. Graph select
 ## V2.551 — Audit report page grouping (8 October 2026)
 
 The grouped Audit Page 1 uses compact charts and consistent spacing. Native line/bar plots include compact value labels. Table chart types remain inside their respective Page 1 card. Page 2 detailed tables retain complete values and repeated headers on continuation pages. This supersedes V2.550 standalone chart-value pages.
+
+
+## V2.552 — Grouped detail page (8 October 2026)
+
+Page 2 compact aligned tables present all three Audit-requested sections together. Company/branch/area names wrap. Remaining branch/area rows continue with repeated headings; a five-row preview is explicitly labeled. This refines V2.551, which could move an entire section to a later page.
+
+
+## V2.553 — Presentation graph options (9 October 2026)
+
+Graph controls are collapsed like Overview and each graph is independent. Presentation Page 2 stacks Summary and Area on the left, all Branch rows on the right in three columns or a continuous numbered Line with full-name key. Exact selected-year labels and values remain aligned; large selections fit proportionally. Page 1 composition is retained.
+
+
+## V2.554 — Year indicators and compact Summary (9 October 2026)
+
+Year legends use explicit color samples and solid/dashed/dotted line patterns matching rendered series in all Charges chart workspaces. Category semi-donut legend labels distinguish the first-year Gauge and later-year Comparison bars, with matching labels at the values. Charges Summary plots are 300px desktop/250px mobile and SVG coordinates match rendered width so labels retain normal font sizes.
+
+
+## V2.555 — Overview composition (9 October 2026)
+
+Overview is a responsive interactive composition, not a fixed two-page canvas. Panels align at the top with compact 300px plots (250px mobile), independent collapsed Graph Options, full names and matched year samples. Performance section uses 40/60 left/right proportions and stacks on smaller widths. Changes are scoped to Overview; Trends and report presentation sizing remain as approved.
+
+
+## V2.556 — Overview spacing (9 October 2026)
+
+Overview panels flow independently in two columns instead of waiting for the tallest panel in each row. Left: Trend, Company, Summary, Area. Right: Category, SW/Ocampos, Branch. Fixed row gaps are removed; 18px vertical spacing is retained. Smaller content widths use original DOM order in one column. Graph/Period-values changes remeasure panel heights, without clipping or hiding content.
+
+
+## V2.557 — Simplified Audit Overview (9 October 2026)
+
+Overview follows a single full-width vertical reading order: KPI, Trend, Category, Company, SW/Ocampos. Chart sections use 16px spacing and intrinsic content height; plots are compact (280px desktop, 250px small widths), with normal-size year samples and independent collapsed Graph Options. Category gauges use four columns at wide content widths, two at medium widths and one at narrow widths. Complete company names wrap in a compact key. No masonry positions, tallest-row gaps or extra performance previews remain. This supersedes V2.556's column flow.
+
+
+## V2.558 — Report-style Overview grid (9 October 2026)
+
+Overview follows the executive report grid: full-width KPI, then Trend/Category side by side, then Company/SW-Ocampos side by side. Equal-width grid cells stretch to their row height, with 16px spacing and intrinsic content height; chart plots retain V2.557 compact sizes and normal-size labels. Category uses a compact 2-by-2 gauge arrangement; full company names stay in one readable key column. Content widths below 900px stack sections in their existing reading order. No masonry positioning or fixed panel height is used. This supersedes V2.557 single-column desktop composition only.
+
+
+## V2.559 — Canonical SOUTH Area filters (9 October 2026)
+
+Area/H.O shows one readable SOUTH (M) option and one SOUTH (P) option. Keep SOUTH separate and preserve complete labels. Show the currently applied Area/H.O in the collapsed filter summary and Trends chart subtitle using existing wrapping typography. Selection changes remain explicit via Apply Filters; the subtitle does not claim unsaved selections are already applied. The approved Overview grid and independent chart controls are preserved.
+
+
+## V2.560 — Branch Performance in Trends (9 October 2026)
+
+Add Branch / Section Performance beneath Charges Summary in Trends, never in Overview. Keep a full-width compact panel, complete branch labels and matching year indicators. Horizontal bars use intrinsic content height for ten groups; Line uses a 300px plot (250px small screens) with numbered positions and a complete-name key that stacks on smaller screens. Header and controls wrap; per-graph settings remain in collapsed Graph Options. Applied Area/H.O appears in the subtitle.
+
+
+## V2.561 — Rank label spacing (9 October 2026)
+
+All horizontal Branch/Company rank labels in Charges workspaces use a shared layout: a non-shrinking numbered badge with period, 8px visual gap, and a separately wrapping complete label. Multi-digit ranks expand naturally without squeezing names. A literal separator retains readable text when copied or captured. Numbered Line-chart keys use outside markers and 6px label padding. Existing report-generated labels already use a period and space and are retained.

@@ -724,3 +724,8 @@ Remove implementation versions from the report subtitle. Category gauges and per
 ## V2.550 — Overview settings and report customization (8 October 2026)
 
 Audit Report defaults to current Overview chart settings. Report-only overrides must never change dashboard DOM controls or persisted preferences. Signed data and financial contracts remain unchanged.
+
+
+## V2.559 — Canonical SOUTH Area filters (9 October 2026)
+
+SOUTH(M) and SOUTH (M) have one Area/H.O identity, SOUTH (M); SOUTH(P) and SOUTH (P) similarly map to SOUTH (P). Plain SOUTH and the M/P areas remain separate. Use the shared normalizer for option deduplication, submitted selections, canonical financial/employee row matching, branch compatibility and reporting. Queries expand the two historical spellings; do not bulk rewrite existing records or alter financial amounts.

@@ -793,3 +793,33 @@ Download modal adds collapsed Customize report charts: per-graph Type, Graph Dat
 ## V2.551 — Audit report page grouping (8 October 2026)
 
 Audit Report Page 1 groups KPI Summary, Charges Trend, Category Breakdown, Company Performance and SW/Ocampos Breakdown. Page 2 begins Charges Summary, Branch/Section Performance and Area/H.O Performance. Only detailed tables continue; duplicate standalone Chart Values pages are removed. Per-graph report customization remains available.
+
+
+## V2.552 — Grouped detail page (8 October 2026)
+
+Page 2 must show Charges Summary in full plus Branch/Section and Area/H.O first five groups side by side. If a section exceeds five groups, a visible continuation note points to the following pages, which contain only remaining groups and the section total.
+
+
+## V2.553 — Presentation graph options (9 October 2026)
+
+Charges Trends Summary and Branch/Company/Area panels use independent collapsed Graph Options (Type, Graph Data, Display, Colors, Sort). Report customization now includes Charges Summary, Branch and Area. Audit export has exactly two presentation pages: accepted executive page plus complete summary/area/branch page, without first-five cutoff or continuation pages.
+
+
+## V2.555 — Overview composition (9 October 2026)
+
+Overview adopts the accepted report composition as a flexible interactive dashboard: compact KPI, Trend/Category, Company/SW-Ocampos, Summary/Area left and Branch right. Branch shows Top 10 in selected sort order with View All linking to complete Branch/Company workspace. Matrix remains accessible below. Widget visibility for existing panels is retained.
+
+
+## V2.557 — Simplified Audit Overview (9 October 2026)
+
+Overview shows only KPI Summary, Charges Trend, Category Breakdown, Company Performance and SW/Ocampos Breakdown, as requested by Audit. Detailed Charges Summary, Branch/Section, Area/H.O and Audit Matrix previews are removed from visible Overview; their dedicated workspaces and full report sources remain available. This supersedes the Overview additions in V2.555/V2.556.
+
+
+## V2.559 — Canonical SOUTH Area filters (9 October 2026)
+
+Area/H.O dropdown displays SOUTH (M) and SOUTH (P) once each. Each selection includes rows stored with or without the space before the parenthesis. Trends, Overview, Branch/Company and exports inherit the shared canonical filter identity. Checkbox edits still require Apply Filters. The filter summary and Trends chart subtitle identify the applied Area/H.O selection; All Areas remains valid for unrestricted/all-option selections.
+
+
+## V2.560 — Branch Performance in Trends (9 October 2026)
+
+Trends contains Charges Summary followed by full-width Branch / Section Performance. Branch shows the top ten groups in the selected sort order, with View All leading to the complete filtered Branch & Company workspace. Its existing branch widget visibility preference is respected. Each chart has independent Graph Options: Bar/Line/Table, Amount/Records/Both, Total/percent/both, colors, sort and reset. Branch uses the existing canonical branch analytics dataset (Total Charges normally, Employee Charges in the Employee-only category view) and the same applied filters and selected-year scope. Charges Summary Trend Data/Period controls remain independent.

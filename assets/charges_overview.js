@@ -90,15 +90,30 @@
             return state.display === 'percent' ? percent : exact(valueOf(row, metric, year), metric) + (state.display === 'both' ? ` (${percent})` : '');
         };
         const title = (row, metric, year) => `${row.label} · ${year.scope} · ${metricName(metric)}: ${exact(valueOf(row, metric, year), metric)}`;
+        function yearMarker(year, categoryGauge = false) {
+            const marker=svgNode('svg',{viewBox:'0 0 36 16',width:36,height:16,'aria-hidden':'true',focusable:'false'});
+            marker.classList.add('cov-year-marker');
+            const category=root.dataset.covId==='categories';
+            const shade=category ? (state.type==='line'?state.colors.positive:'#63758e')
+                : series.length>1?state.yearColors[year.id]:state.metric==='records'?state.colors.records:state.colors.positive;
+            if(categoryGauge) {
+                if(year.index===0) marker.append(svgNode('path',{d:'M 9 13 A 9 9 0 0 1 27 13',fill:'none',stroke:shade,'stroke-width':3}));
+                else marker.append(svgNode('rect',{x:4,y:6,width:28,height:5,rx:2,fill:shade}));
+            } else if(state.type==='line') {
+                marker.append(svgNode('line',{x1:2,x2:34,y1:8,y2:8,stroke:shade,'stroke-width':2.5,'stroke-dasharray':year.index%3===1?'7 5':year.index%3===2?'2 4':'none'}));
+                marker.append(svgNode('circle',{cx:18,cy:8,r:3,fill:shade}));
+            } else marker.append(svgNode('circle',{cx:18,cy:8,r:4,fill:shade}));
+            return marker;
+        }
         function drawLegend() {
-            const legend = root.querySelector('.cov-legend');
-            legend.replaceChildren();
-            legend.classList.toggle('cov-category-years', root.dataset.covId === 'categories');
-            series.forEach(year => {
-                const chip = make('span', '', year.label);
-                chip.title = year.scope;
-                chip.style.setProperty('--cov-year-color', series.length > 1 ? state.yearColors[year.id]
-                    : state.metric === 'records' ? state.colors.records : state.colors.positive);
+            const legend=root.querySelector('.cov-legend');legend.replaceChildren();
+            legend.classList.toggle('cov-category-years',root.dataset.covId==='categories');
+            series.forEach(year=>{
+                const gauge=root.dataset.covId==='categories' && state.type==='gauge';
+                const style=state.type==='line'?(year.index%3===1?'dashed line':year.index%3===2?'dotted line':'solid line'):gauge?(year.index===0?'gauge':'comparison bar'):'';
+                const chip=make('span','cov-year-chip');
+                chip.title=year.scope+(style?' · '+style:'');
+                chip.append(yearMarker(year,gauge),document.createTextNode(year.label+(gauge?' · '+(year.index===0?'Gauge':'Comparison bar'):'')));
                 legend.append(chip);
             });
         }
@@ -109,7 +124,7 @@
                 group.append(make('h3', 'cov-name', row.label));
                 metrics().forEach(metric => {
                     const first = series[0], percent = share(row, metric, first);
-                    group.append(make('span', 'cov-gauge-period', first.label + (state.metric === 'both' ? ' · ' + metricName(metric) : '')));
+                    group.append(make('span', 'cov-gauge-period', first.label + ' · Gauge' + (state.metric === 'both' ? ' · ' + metricName(metric) : '')));
                     const svg = svgNode('svg', {viewBox: '0 0 200 110', role: 'img', 'aria-label': title(row, metric, first)});
                     svg.append(svgNode('path', {d: 'M 20 95 A 80 80 0 0 1 180 95', fill: 'none', stroke: '#e6edf5', 'stroke-width': 22}));
                     svg.append(svgNode('path', {d: 'M 20 95 A 80 80 0 0 1 180 95', fill: 'none', stroke: color(row, metric, first), 'stroke-width': 22,
@@ -123,7 +138,7 @@
                     series.slice(1).forEach(year => {
                         const item = make('div', 'cov-gauge-year');
                         const heading = make('div', 'cov-gauge-year-head');
-                        heading.append(make('b', '', year.label), make('span', '', share(row, metric, year).toFixed(1) + '%'));
+                        heading.append(make('b', '', year.label+' · Comparison bar'), make('span', '', share(row, metric, year).toFixed(1) + '%'));
                         const track = make('span', 'cov-track'), fill = make('i', 'cov-fill');
                         fill.style.width = Math.min(100, Math.abs(share(row, metric, year))) + '%';
                         fill.style.backgroundColor = color(row, metric, year);
@@ -164,8 +179,8 @@
                 }
                 rows.forEach((row, index) => {
                     const label = svgNode('text', {x: x(index), y: 310, 'text-anchor': 'middle', fill: '#244a95', 'font-size': rows.length > 6 ? 11 : 14, 'font-weight': 650});
-                    label.textContent = root.dataset.covId === 'companies' ? String(index + 1) : row.label;
-                    if (root.dataset.covId === 'companies') {
+                    label.textContent = ['companies','branches','areas','business-groups'].includes(root.dataset.covId) ? String(index + 1) : row.label;
+                    if (['companies','branches','areas','business-groups'].includes(root.dataset.covId)) {
                         const companyTitle = svgNode('title', {});
                         companyTitle.textContent = row.label;
                         label.append(companyTitle);
@@ -257,8 +272,13 @@
         function drawRows(output, rows) {
             rows.forEach((row, index) => {
                 const group = make('div', 'cov-row'), name = make('h3', 'cov-name');
-                if (['branches', 'companies'].includes(root.dataset.covId)) name.append(make('span', 'cov-rank', String(index + 1)));
-                name.append(document.createTextNode(row.label)); name.title = row.label; group.append(name);
+                if (['branches', 'companies'].includes(root.dataset.covId)) {
+                    name.classList.add('cov-ranked-name');
+                    name.append(make('span', 'cov-rank', String(index + 1) + '.'));
+                    // A real separator keeps copied/accessibility text readable too.
+                    name.append(document.createTextNode(' '), make('span', 'cov-rank-label', row.label));
+                } else name.append(document.createTextNode(row.label));
+                name.title = row.label; group.append(name);
                 metrics().forEach(metric => {
                     const maximum = Math.max(1, ...model.rows.flatMap(item => series.map(year => Math.abs(valueOf(item, metric, year)))));
                     series.forEach(year => {
@@ -294,8 +314,8 @@
                 root.querySelectorAll('.cov-plot-section > svg').forEach(svg => {
                     const bounds = svg.getBoundingClientRect();
                     if (!bounds.width || !bounds.height) return;
-                    const companyPlot = root.dataset.covId === 'companies';
-                    // Match company SVG units to CSS pixels so full width does not enlarge text.
+                    const companyPlot = ['companies','branches','areas','business-groups','detail-summary'].includes(root.dataset.covId) || (panel.closest('.cov-overview-simple') && root.dataset.covId.startsWith('summary-'));
+                    // Match compact full-width plots to CSS pixels so labels retain their normal size.
                     const width = companyPlot ? bounds.width : 640;
                     const horizontalScale = width / 640;
                     const height = companyPlot ? bounds.height : Math.max(200, 640 * bounds.height / bounds.width);
@@ -349,9 +369,9 @@
             else if (state.type === 'gauge') drawGauge(output, shown);
             else if (state.type === 'bar' || state.type === 'line') {
                 drawPlot(output, shown);
-                if (root.dataset.covId === 'companies') {
+                if (['companies','branches','areas','business-groups'].includes(root.dataset.covId)) {
                     const key = make('ol', 'cov-company-key');
-                    key.setAttribute('aria-label', 'Companies shown in the graph');
+                    key.setAttribute('aria-label', 'Groups shown in the graph');
                     shown.forEach(row => {
                         const item = make('li', '', row.label);
                         item.title = row.label;

@@ -1090,3 +1090,8 @@ No data or calculation changes. Gauge magnitude still uses absolute signed share
 ## V2.550 — Overview settings and report customization (8 October 2026)
 
 No schema or source financial changes. Additional period choices reuse totalMonthData/totalQuarterData, existing employee reconciliation and covYearData, with selected month/quarter intersection. Shares use full-panel absolute metric denominators before top-five limits; presentation sort/type does not alter canonical values.
+
+
+## V2.559 — Canonical SOUTH Area filters (9 October 2026)
+
+No schema change, migration, bulk record update or financial amount/count modification. Existing SOUTH(M)/SOUTH(P) rows remain stored as-is and match canonical spaced Area/H.O selections. Shared normalization also applies to future imports/new-entry validation through existing helper callers. Canonical employee source fallback, rounding, selected-year scope and status rules are retained.

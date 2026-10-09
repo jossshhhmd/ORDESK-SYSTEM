@@ -149,3 +149,40 @@
 .ar-executive-page .ar-metric-columns .ar-bar-series {grid-template-columns:28px minmax(12px,1fr);}
 .ar-executive-page .ar-metric-columns .ar-bar-series b {grid-column:2;font-size:10px;}
 .ar-executive-page .ar-metric-columns .ar-gauge-value {white-space:normal;overflow-wrap:anywhere;}
+
+
+/* V2.552: Page 2 always includes summary, branch and area sections. */
+.ar-detail-pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start;}
+.ar-detail-pair>div {min-width:0;}
+.ar-detail-overview .ar-table-section {margin-bottom:10px;}
+.ar-detail-overview .ar-table-section h2 {font-size:15px;margin-bottom:5px;}
+.ar-detail-overview .ar-table-section table {font-size:11px;}
+.ar-detail-overview .ar-table-section th,.ar-detail-overview .ar-table-section td {padding:4px 6px;line-height:1.35;}
+.ar-detail-overview .ar-table-section thead th {font-size:10px;}
+.ar-detail-pair .ar-table-section td,.ar-detail-pair .ar-table-section thead th {white-space:normal;overflow-wrap:anywhere;}
+.ar-detail-pair .ar-table-section tbody th {min-width:100px;}
+
+
+/* V2.553: Screen presentation page; complete groups and independent chart settings. */
+.ar-presentation-detail {padding:40px;font-size:16px;}
+.ar-presentation-detail .ar-header h1 {font-size:28px;}
+.ar-presentation-detail .ar-header h2 {font-size:20px;}
+.ar-presentation-detail .ar-header p {font-size:13px;}
+.ar-presentation-layout {display:grid;grid-template-columns:minmax(0,30fr) minmax(0,70fr);gap:20px;}
+.ar-presentation-left {display:flex;flex-direction:column;gap:16px;min-width:0;}
+.ar-presentation-branches {min-width:0;}
+.ar-presentation-detail .ar-card {padding:14px;}
+.ar-presentation-detail .ar-card h2 {font-size:22px;margin-bottom:10px;}
+.ar-branch-columns {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;}
+.ar-branch-columns>div {min-width:0;}
+.ar-presentation-detail .ar-chart-values {font-size:16px;line-height:1.4;}
+.ar-presentation-detail .ar-chart-values thead th {font-size:14px;}
+.ar-presentation-detail .ar-chart-values th,.ar-presentation-detail .ar-chart-values td {padding:7px;}
+.ar-presentation-detail .ar-chart-values tbody tr:nth-child(even) {background:#f7faff;}
+.ar-presentation-detail .ar-note {font-size:12px;}
+.ar-presentation-detail .ar-bar-row h3 {font-size:13px;}
+.ar-presentation-detail .ar-bar-series {font-size:12px;grid-template-columns:32px minmax(20px,1fr) max-content;}
+.ar-presentation-detail .ar-bar-series b {max-width:160px;}
+.ar-presentation-detail .ar-presentation-branches>.ar-plot-image {height:460px;object-fit:contain;}
+.ar-presentation-detail .ar-company-key {grid-template-columns:repeat(3,minmax(0,1fr));font-size:12px;}
+.ar-presentation-detail .ar-footer {font-size:12px;}

@@ -721,3 +721,53 @@ Settings are copied from Overview panel datasets/color inputs into ephemeral mod
 ## V2.551 — Audit report page grouping (8 October 2026)
 
 The Audit renderer captures one grouped executive page, then paginates detailed tables using the existing measured row splitting. Both metrics use adjacent columns inside each chart. Unusual large selections fit the executive group proportionally as one page. Data preparation, signed section authorization, preview-image download and numeric Excel contracts are unchanged.
+
+
+## V2.552 — Grouped detail page (8 October 2026)
+
+The grouped detail page is captured before continuation pagination. Each branch/area source is partitioned into first five and remaining rows without sorting or recomputing source values. Canonical totals include all rows and appear once at the end. Existing signed authorization, Excel and preview-image export paths remain unchanged.
+
+
+## V2.553 — Presentation graph options (9 October 2026)
+
+Reuses cov_panel/cov year projections and chart renderer across Trends and Branch/Company. Areas project already-filtered analytics rows without SQL. Report-only settings remain ephemeral; missing detail panels may read validated saved dashboard preferences. PDF Audit page dimensions follow captured presentation images. Page 2 retains all groups and full per-year share denominators when split into three table/bar columns.
+
+
+## V2.554 — Year indicators and compact Summary (9 October 2026)
+
+Presentation-only change: legend samples derive from current chart type, year index and color settings. Detail Summary joins the existing pixel-coordinate plot fitting path. Financial calculations, source rows, persistence, filters, and two-page export are unchanged.
+
+
+## V2.555 — Overview composition (9 October 2026)
+
+SW/Ocampos year models reuse already-filtered analytics rows without SQL. New Overview panels reuse cov_panel, existing state/controls and full canonical models; limit 10 applies only to Branch presentation. Report business settings now read the visible Overview panel; report data, all-rows export and authorization are preserved.
+
+
+## V2.556 — Overview spacing (9 October 2026)
+
+Scoped Overview wrapper flattens existing layout wrappers via display:contents. A ResizeObserver schedules one animation-frame measurement of intrinsic panel heights and sets explicit one-pixel grid-track spans/positions. No source data, preference, filter, financial, authorization or report export changes. Layout adds no SQL and does not mutate chart models.
+
+
+## V2.557 — Simplified Audit Overview (9 October 2026)
+
+Visible Overview is reduced to its four cov_panel calls after KPI. The hidden cov_audit_report_sources invocation is retained unchanged for all eight signed report models, including Summary, Branch and Area. Removed visible preview settings continue using the existing export preference fallback. V2.556's pixel-track positioning observer is removed. Existing chart model, financial calculations, selected-year filters, chart controls, report layout and other workspace markup are unchanged. Scoped CSS controls compact plot sizes; Trend SVG coordinates are fitted to CSS pixels only in the simplified Overview to retain legible typography.
+
+
+## V2.558 — Report-style Overview grid (9 October 2026)
+
+V2.558 changes Overview CSS layout and its cache URL only. The four cov_panel calls, widget visibility, hidden signed report sources, chart renderer/preferences, selected-year data, dedicated workspaces and download report remain identical to V2.557. Container queries select two columns at 900px content width; older browsers fall back to a viewport breakpoint. Grid rows use intrinsic content size rather than JavaScript pixel positions.
+
+
+## V2.559 — Canonical SOUTH Area filters (9 October 2026)
+
+acm_normalize_area_ho canonicalizes only the approved SOUTH M/P spelling aliases (including whitespace around the parenthetical letter) and preserves existing H.O handling. acm_area_ho_query_values expands canonical SOUTH (M/P) to spaced/unspaced historical query values. abc_branch_is_compatible normalizes selected areas, entry areas and group/area pair metadata through the same helper. Existing dashboard options, GET parsing, financial/employee filtering and year/period chart models already consume this normalizer; no parallel trend filtering pipeline is added.
+
+
+## V2.560 — Branch Performance in Trends (9 October 2026)
+
+Trends reuses the already prepared covBranchRows and covSeries through cov_panel with id branches, top-ten presentation limit and horizontal default. Existing helper supplies Bar/Line/Table controls, shared renderer supplies colors/year markers/sort/metric/display/reset, and pixel-coordinate fitting already supports branches. Detail-summary and branches have separate preference keys; Branch settings continue to share the established branch identity with Branch & Company/report fallback. No extra SQL, data model, authorization or export implementation is introduced. Overview and Branch & Company markup are unchanged.
+
+
+## V2.561 — Rank label spacing (9 October 2026)
+
+The shared charges_overview drawRows renderer gives ranked Branch/Company names explicit cov-ranked-name and cov-rank-label elements. CSS applies rank spacing across Overview, Trends and Branch & Company rather than only Overview. Only presentation markup and dashboard asset cache URLs change; chart labels/models, rank order, sorting, financial values, year/filter scope, preferences, authorization and report data remain unchanged. Native chart captures inherit the shared presentation styling.

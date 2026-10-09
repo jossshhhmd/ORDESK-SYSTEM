@@ -37,6 +37,11 @@ if (!function_exists('acm_normalize_area_ho')) {
         // Treat punctuation-only variants of Head Office as one canonical value.
         $compact = preg_replace('/[^A-Z0-9]/', '', $value);
         if ($compact === 'HO') return 'H.O';
+        // V2.559: Only the two approved SOUTH aliases share one filter identity.
+        // SOUTH itself, SOUTH (M) and SOUTH (P) remain distinct areas.
+        if (preg_match('/^SOUTH\s*\(\s*([MP])\s*\)$/', $value, $match)) {
+            return 'SOUTH (' . $match[1] . ')';
+        }
         return $value;
     }
 }
@@ -51,6 +56,11 @@ if (!function_exists('acm_area_ho_query_values')) {
                 // Existing historical rows may still store either spelling.
                 $expanded['H.O'] = 'H.O';
                 $expanded['H.O.'] = 'H.O.';
+            } elseif ($canonical === 'SOUTH (M)' || $canonical === 'SOUTH (P)') {
+                // Query historical rows without rewriting stored Area/H.O values.
+                $expanded[$canonical] = $canonical;
+                $legacy = str_replace(' (', '(', $canonical);
+                $expanded[$legacy] = $legacy;
             } else {
                 $expanded[$canonical] = $canonical;
             }

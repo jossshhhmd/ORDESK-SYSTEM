@@ -660,6 +660,8 @@ $monthLabel = count($months) === 0 || count($months) === 12
     ? 'All Months'
     : implode(' + ', array_map(function($m){ return acm_month_name($m); }, $displayMonths));
 $quarterLabel = implode(' + ', array_map(function($q){ return 'Q' . $q; }, $displayQuarters));
+// V2.559: Show applied selection, not unsaved checkbox edits.
+$areaFilterLabel = !$areas || count($areas) === count($areaOptions) ? 'All Areas' : implode(' + ', $areas);
 
 /*
  * Canonical Audit dataset.
@@ -1000,7 +1002,7 @@ $covCurrentLabel = implode(' + ', $effectiveYears) . ' · ' . $monthLabel . ' ·
 $covPreviousLabel = '';
 $covSeries = $covYearData = $covTrendRows = $covEmployeeRows = $covBranchRows = $covCategoryRows = $covCompanyRows = [];
 $covKpiPayload = [];
-if ($workspace === 'overview') {
+if (in_array($workspace, ['overview','trends','branch_company'], true)) {
     foreach ($effectiveYears as $year) $covSeries[] = ['id'=>(string)$year, 'label'=>(string)$year,
         'scope'=>$year . ' · ' . $monthLabel . ' · ' . $quarterLabel];
     $covYearData = cov_year_data($effectiveYears, $financialRows, $totalChargeRows, $employeeRows, $analyticsRows, $filters);
@@ -1019,6 +1021,8 @@ if ($workspace === 'overview') {
         $covReportPeriods[$reportPeriod.'_employee'] = cov_year_period_rows($reportEmployee, $covYearData, $effectiveYears, 'employee_'.$reportKind, $reportPositions, $reportMonthly);
     }
 
+    $covBusinessRows = cov_year_group_rows(ada_group_totals($analyticsRows, 'business_group', 'Unspecified'), $covYearData, $effectiveYears, 'business', 'business_group');
+    $covAreaRows = cov_year_group_rows(ada_group_totals($analyticsRows, 'area_ho', 'Unspecified'), $covYearData, $effectiveYears, 'areas', 'area_ho');
     $covBranchRows = cov_year_group_rows($branchTotals, $covYearData, $effectiveYears, 'branches', 'branch_section');
     $covCategoryRows = cov_year_group_rows($categoryTotals, $covYearData, $effectiveYears, 'categories', 'category', true);
     $covCompanyRows = cov_year_group_rows($companyTotals, $covYearData, $effectiveYears, 'companies', 'company');
@@ -1121,15 +1125,15 @@ $filterParams = [
 @media(max-width:480px){.approved-kpi-grid,.style-executive .approved-kpi-grid,.style-analytics .approved-kpi-grid,.style-visual .approved-kpi-grid,.style-compact .approved-kpi-grid,.style-branch_focus .approved-kpi-grid,.style-audit_matrix .approved-kpi-grid{grid-template-columns:1fr}.workspace-tab{padding:0 13px}.workspace-tab span:last-child{font-size:11px}.hero-actions{width:100%}.hero-actions .btn{flex:1}.rank-row{grid-template-columns:34px minmax(70px,1fr) 84px}.rank-row>span:nth-child(3){display:none}.category-row{grid-template-columns:minmax(100px,1fr) 92px}.category-row>span:nth-child(2){display:none}.approved-bars{min-width:0}}
 
 </style>
-<link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.551">
-<script src="assets/dashboard_report_export.js?v=2.551" defer></script>
+<link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.553">
+<script src="assets/dashboard_report_export.js?v=2.555" defer></script>
 <link rel="stylesheet" href="assets/charges_dashboard.css?v=2.521">
-<script src="assets/charges_overview.js?v=546" defer></script>
+<script src="assets/charges_overview.js?v=561" defer></script>
 <script src="assets/charges_dashboard.js?v=2.519" defer></script>
 <link rel="stylesheet" href="assets/dashboard_sort.css?v=2.519">
 <script src="assets/dashboard_sort.js?v=2.519" defer></script>
 <link rel="stylesheet" href="assets/dashboard_kpi.css?v=2.521">
-<link rel="stylesheet" href="assets/charges_overview.css?v=546">
+<link rel="stylesheet" href="assets/charges_overview.css?v=561">
 </head>
 <body>
 <?php include __DIR__ . '/sidebar.php'; ?>
@@ -1190,7 +1194,7 @@ $filterParams = [
 
     <details class="filter-panel filter-shell">
         <summary>
-            <span><b>Filters</b><small><?php echo acm_h($yearLabel); ?> • <?php echo acm_h($monthLabel); ?> • <?php echo acm_h($quarterLabel); ?></small></span>
+            <span><b>Filters</b><small><?php echo acm_h($yearLabel); ?> • <?php echo acm_h($monthLabel); ?> • <?php echo acm_h($quarterLabel); ?> • Area / H.O: <?php echo acm_h($areaFilterLabel); ?></small></span>
             <span class="filter-summary-action">Show / Hide</span>
         </summary>
         <form method="GET" class="filter-grid" id="auditFilterForm">
@@ -1262,88 +1266,53 @@ $filterParams = [
             <?php endif; ?>
 
             <?php if($workspace === 'trends' && ad_widget($preferences,'quarterly')): ?>
-            <section class="panel chart-panel trend-panel approved-trend-panel" data-charges-panel="summary-<?php echo acm_h($trendDataMode); ?>" data-charges-period="<?php echo acm_h($trendPeriod); ?>">
-                <div class="panel-head charges-panel-head">
-                    <div>
-                        <h2><?php echo acm_h($trendYearLabel . ' Charges Summary' . $trendCategoryTitleSuffix); ?></h2>
-                        <div class="sub"><?php echo acm_h($trendSeriesLabel); ?> movement and activity for the selected period.</div>
-                    </div>
-                </div>
-                <div class="charges-trend-toolbar">
-                    <div class="charges-link-control">
-                        <span>Trend Data</span>
-                        <div class="charges-link-switch">
-                            <a class="<?php echo $trendDataMode === 'total' ? 'active' : ''; ?>" href="<?php echo acm_h($trendTotalUrl); ?>">Total Charges</a>
-                            <a class="<?php echo $trendDataMode === 'employee' ? 'active' : ''; ?>" href="<?php echo acm_h($trendEmployeeUrl); ?>">Employee Charges</a>
-                        </div>
-                    </div>
-                    <div class="charges-link-control" data-charges-period-control>
-                        <span>Trend Period</span>
-                        <div class="charges-link-switch">
-                            <a class="<?php echo $trendPeriod === 'monthly' ? 'active' : ''; ?>" href="<?php echo acm_h($monthlyTrendUrl); ?>">Monthly</a>
-                            <a class="<?php echo $trendPeriod === 'quarterly' ? 'active' : ''; ?>" href="<?php echo acm_h($quarterlyTrendUrl); ?>">Quarterly</a>
-                        </div>
-                    </div>
-                    <?php cdv_controls(); ?>
-                </div>
-                <div class="trend-note"><?php echo $trendDataMode === 'total'
-                    ? 'Total Charges excludes Employee Charges.'
-                    : 'Employee Charges retains the Audit rounding rule for variances below ₱0.05; source amounts remain unchanged.'; ?></div>
-                <?php
-                $chargesTrendModel = [];
-                foreach ($trendPositions as $periodNo) {
-                    $chargesTrendModel[] = [
-                        'label' => $trendIsMonthly ? strtoupper(substr(acm_month_name($periodNo), 0, 3)) : 'Q' . $periodNo,
-                        'amount' => (float)$trendData[$periodNo]['total'],
-                        'records' => (int)$trendData[$periodNo]['records'],
-                    ];
-                }
-                $chargesInitialDisplay = $chartType === 'donut'
-                    ? (['amount' => 'total', 'percentage' => 'percent', 'both' => 'both'][$donutValueDisplay] ?? 'total')
-                    : 'total';
-                if ($workspace === 'overview' && $overviewCompare) {
-                    cov_chart($covTrendRows, $covCurrentLabel, $covPreviousLabel, true, 'summary-' . $trendDataMode);
-                } else cdv_trend($chargesTrendModel, $chartType, $chargesInitialDisplay);
-                ?>
-            </section>
+            <?php cov_panel($trendYearLabel.' Charges Summary'.$trendCategoryTitleSuffix,
+                $covTrendRows, $covCurrentLabel, $covPreviousLabel, false, 'detail-summary', $overviewUrl ?? $monthlyTrendUrl,
+                0, 'bar', $trendSeriesLabel.' movement and activity for the selected period. · Area / H.O: '.$areaFilterLabel, [
+                    'Trend Data'=>['Total Charges'=>$trendTotalUrl, 'Employee Charges'=>$trendEmployeeUrl],
+                    'Period'=>['Monthly'=>$monthlyTrendUrl, 'Quarterly'=>$quarterlyTrendUrl]
+                ], $covSeries); ?>
+            <?php endif; ?>
+
+            <?php if ($workspace === 'trends' && ad_widget($preferences, 'branches')): ?>
+            <?php cov_panel('Branch / Section Performance', $covBranchRows, $covCurrentLabel, '', false,
+                'branches', $branchCompanyUrl, 10, 'horizontal',
+                'Top 10 in selected sort order · '.($employeeMonitoringView ? 'Employee Charges' : 'Total Charges').' · Area / H.O: '.$areaFilterLabel.' · View All for every branch',
+                [], $covSeries); ?>
             <?php endif; ?>
 
             <?php if ($workspace === 'overview'): ?>
-            <div class="cov-overview-grid">
+            <div class="cov-overview-simple">
                 <?php if (ad_widget($preferences, 'quarterly')) {
-                    cov_panel('Charges Trend', $covTrendRows, $covCurrentLabel, $covPreviousLabel, $overviewCompare,
-                        'summary-'.$trendDataMode, ad_filter_url(array_merge($filterParams, ['workspace'=>'trends'])), 0, 'bar', 'Selected period movement · '.$trendSeriesLabel, [
+                    cov_panel('Charges Trend', $covTrendRows, $covCurrentLabel, '', false,
+                        'summary-'.$trendDataMode, ad_filter_url(array_merge($filterParams, ['workspace'=>'trends'])),
+                        0, 'bar', 'Selected period movement · '.$trendSeriesLabel, [
                             'Period'=>['Monthly'=>$monthlyTrendUrl, 'Quarterly'=>$quarterlyTrendUrl],
                             'Trend Data'=>['Total Charges'=>$trendTotalUrl, 'Employee Charges'=>$trendEmployeeUrl]
                         ], $covSeries);
                 }
                 if (ad_widget($preferences, 'categories')) {
-                    cov_panel('Category Breakdown', $covCategoryRows, $covCurrentLabel, $covPreviousLabel, $overviewCompare,
-                        'categories', $matrixUrl, 0, 'gauge', 'Share of filtered activity · category amount and records', [], $covSeries);
+                    cov_panel('Category Breakdown', $covCategoryRows, $covCurrentLabel, '', false,
+                        'categories', $matrixUrl, 0, 'gauge', 'Share within each selected year', [], $covSeries);
                 } ?>
+                <?php if (ad_widget($preferences, 'companies')) {
+                    cov_panel('Company Performance', $covCompanyRows, $covCurrentLabel, '', false,
+                        'companies', $branchCompanyUrl, 5, 'horizontal', 'Top five companies · complete names and exact values', [], $covSeries);
+                }
+                cov_panel('SW / Ocampos Breakdown', $covBusinessRows, $covCurrentLabel, '', false,
+                    'business-groups', $branchCompanyUrl, 0, 'horizontal', 'Business groups · same selected filters', [], $covSeries); ?>
             </div>
-            <?php if (ad_widget($preferences, 'branches')) {
-                cov_panel('Branch / Section Performance', $covBranchRows, $covCurrentLabel, $covPreviousLabel,
-                    $overviewCompare, 'branches', $branchCompanyUrl, 5, 'horizontal', 'Top five branches / sections · current filtered activity', [], $covSeries);
-            } ?>
-            <?php if (ad_widget($preferences, 'companies') || ad_widget($preferences, 'matrix')): ?>
-            <h2 class="cov-insights-title">More insights</h2>
-            <?php endif; ?>
-            <?php if (ad_widget($preferences, 'companies')) {
-                cov_panel('Company Performance', $covCompanyRows, $covCurrentLabel, $covPreviousLabel,
-                    $overviewCompare, 'companies', $branchCompanyUrl, 5, 'horizontal', 'Top five companies · complete names and exact values', [], $covSeries);
-            } ?>
-            <?php if (ad_widget($preferences, 'matrix')) cov_year_matrix_preview($matrixRows, $matrixUrl, $effectiveQuarters, $covYearData, $covSeries); ?>
             <?php cov_audit_report_sources($covSeries, $covKpiPayload, $covCompanyRows, $analyticsRows, $totalChargeRows, $effectiveYears, $covPositions, $trendIsMonthly, $covReportPeriods); ?>
             <?php endif; ?>            <?php if($workspace==='branch_company'): ?>
                 <div class="workspace-two-column">
                     <?php if(ad_widget($preferences,'branches')): ?>
-                    <?php cdv_performance($branchTotals, 'branch_section', 'All Branch / Section Performance', 'branches', 'branches / sections'); ?>
+                    <?php cov_panel('All Branch / Section Performance', $covBranchRows, $covCurrentLabel, '', false, 'branches', $branchCompanyUrl, 0, 'horizontal', 'All filtered branches / sections · separate selected-year values', [], $covSeries); ?>
                     <?php endif; ?>
                     <?php if(ad_widget($preferences,'companies')): ?>
-                    <?php cdv_performance($companyTotals, 'company', 'All Company Breakdown', 'companies', 'companies'); ?>
+                    <?php cov_panel('All Company Breakdown', $covCompanyRows, $covCurrentLabel, '', false, 'companies', $branchCompanyUrl, 0, 'horizontal', 'All filtered companies · complete names', [], $covSeries); ?>
                     <?php endif; ?>
                 </div>
+                <?php cov_panel('Area / H.O Performance', $covAreaRows, $covCurrentLabel, '', false, 'areas', $branchCompanyUrl, 0, 'horizontal', 'All filtered areas / departments · separate selected-year values', [], $covSeries); ?>
                 <?php if(ad_widget($preferences,'branch_dashboard')): ?>
                 <section class="panel branch-dashboard-panel"><div class="panel-head"><div><h2>Branch / Section Dashboard</h2><div class="sub">Focused branch / section view within the current multi-filter selection.</div></div><form method="GET" class="branch-head"><input type="hidden" name="filters_submitted" value="1"><?php ad_hidden_values('year',$yearsSelected); ad_hidden_values('months',$months); ad_hidden_values('quarters',$quarters); ad_hidden_values('business_group',$businessGroups); ad_hidden_values('area_ho',$areas); ad_hidden_values('branch',$branches); ad_hidden_values('company',$companies); ad_hidden_values('category',$categoryFilters); ad_hidden_values('detail_category',$detailCategories); ad_hidden_values('employee_status',$employeeStatuses); ?><input type="hidden" name="style" value="<?php echo acm_h($dashboardStyle); ?>"><input type="hidden" name="chart" value="<?php echo acm_h($chartType); ?>"><input type="hidden" name="size" value="<?php echo acm_h($widgetSize); ?>"><input type="hidden" name="trend_period" value="<?php echo acm_h($trendPeriod); ?>"><input type="hidden" name="trend_data" value="<?php echo acm_h($trendDataMode); ?>"><input type="hidden" name="workspace" value="branch_company"><select name="focus_branch" onchange="this.form.submit()"><option value="">Auto-select Branch / Section</option><?php foreach($focusBranchOptions as $v):?><option value="<?php echo acm_h($v); ?>" <?php echo $selectedBranch===$v?'selected':''; ?>><?php echo acm_h($v); ?></option><?php endforeach;?></select></form></div>
                     <?php if($selectedBranch!==''): ?>

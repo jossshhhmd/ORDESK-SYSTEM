@@ -34,7 +34,8 @@ function cov_panel($title, $rows, $currentLabel, $previousLabel, $compare, $id, 
     $types = in_array($chart, ['bar', 'line'], true)
         ? ['bar'=>'Bar', 'line'=>'Line', 'table'=>'Table']
         : ($chart === 'gauge' ? ['gauge'=>'Semi-donut', 'horizontal'=>'Bar', 'table'=>'Table'] : ['horizontal'=>'Bar', 'table'=>'Table']);
-    if ($id === 'companies') $types = ['horizontal'=>'Bar', 'line'=>'Line', 'table'=>'Table'];
+    if (in_array($id, ['companies','branches','areas','business-groups'], true)) $types = ['horizontal'=>'Bar', 'line'=>'Line', 'table'=>'Table'];
+    if ($id === 'detail-summary') $types = ['bar'=>'Bar', 'line'=>'Line', 'table'=>'Table'];
     echo '<section class="panel overview-card cov-panel" data-charges-panel="overview-'.acm_h($id).'" data-cov-default="'.acm_h($chart).'">';
     echo '<div class="panel-head"><div><h2>'.acm_h($title).'</h2><div class="sub">'.acm_h($subtitle).'</div></div><div class="cov-head-actions">';
     echo '<details class="cov-options"><summary>Graph Options</summary><div class="cov-options-body">';

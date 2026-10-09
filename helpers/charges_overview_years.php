@@ -44,6 +44,8 @@ function cov_year_data($years, $financialRows, $totalRows, $employeeRows, $analy
             'kpis'=>$indicators,
             'categories'=>cov_year_index(ada_category_totals($analytics[$year]), 'category'),
             'branches'=>cov_year_index(ada_group_totals($analytics[$year], 'branch_section'), 'branch_section'),
+            'business'=>cov_year_index(ada_group_totals($analytics[$year], 'business_group', 'Unspecified'), 'business_group'),
+            'areas'=>cov_year_index(ada_group_totals($analytics[$year], 'area_ho', 'Unspecified'), 'area_ho'),
             'companies'=>cov_year_index(ada_group_totals($analytics[$year], 'company'), 'company'),
             'month'=>$month, 'quarter'=>$quarter,
             'employee_month'=>ad_reconcile_period_totals($month, ada_month_totals($yearEmployees)),
