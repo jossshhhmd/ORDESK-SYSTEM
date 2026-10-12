@@ -1965,7 +1965,8 @@ $jobStockStatusGroups = [
     ],
     "COMPLETED" => [
         "label" => "Completed",
-        "statuses" => ["COMPLETED"],
+        // Report-only: Ready for Release jobs have finished Goldsmith work and count as Completed for Stock Control.
+        "statuses" => ["COMPLETED", "FOR_BRANCH_RELEASE", "FOR_BRANCH_RECEIVE"],
     ],
     "CANCELLED" => [
         "label" => "Cancelled",
@@ -2287,7 +2288,9 @@ $jobSmProcessTotal = ($jobStatusCounts["FOR_GOLDSMITH"] ?? 0) + ($jobStatusCount
 $jobForBillingTotal = 0;
 $jobBillingDoneTotal = 0;
 $jobForBranchReleaseTotal = 0;
-$jobCompletedTotal = $jobStatusCounts["COMPLETED"] ?? 0;
+// Report-only: a Ready for Release job has finished Goldsmith work, so Stock Control reports count it as Completed.
+// The Job status and workflow are not changed; Ready for Release also stays visible as its own stage.
+$jobCompletedTotal = ($jobStatusCounts["COMPLETED"] ?? 0) + ($jobStatusCounts["FOR_BRANCH_RELEASE"] ?? 0) + ($jobStatusCounts["FOR_BRANCH_RECEIVE"] ?? 0);
 
 foreach ($jobRows as $jobRow) {
     $jobStatus = strtoupper($jobRow["status"] ?? "");
@@ -2405,6 +2408,21 @@ $jobWorkflowCounts = [
 ];
 
 // PATCH 233: Main SM workflow intentionally excludes cancelled/legacy states so the operational flow stays readable.
+// Report-only completed counts per Goldsmith Workspace and Actual Goldsmith (Ready for Release counts as completed).
+$jobWorkspaceDoneCounts = [];
+$jobActualDoneCounts = [];
+foreach ($jobRows as $jobRow) {
+    $doneStatus = strtoupper(trim((string)($jobRow["status"] ?? "")));
+    if (in_array($doneStatus, ["CANCELLED", "REJECTED"], true)) continue;
+    $goldsmithState = strtoupper(str_replace(" ", "_", trim((string)($jobRow["jobs_status_goldsmith"] ?? ""))));
+    if (!in_array($doneStatus, ["COMPLETED", "FOR_BRANCH_RELEASE", "FOR_BRANCH_RECEIVE"], true)
+        && empty($jobRow["goldsmith_completion_date"]) && !in_array($goldsmithState, ["COMPLETED", "COMPLETE"], true)) continue;
+    $doneWorkspace = ordesk_goldsmith_normalize_workspace($jobRow["process_goldsmith"] ?? $jobRow["goldsmith"] ?? "");
+    if ($doneWorkspace !== "") $jobWorkspaceDoneCounts[$doneWorkspace] = ($jobWorkspaceDoneCounts[$doneWorkspace] ?? 0) + 1;
+    $doneActual = trim((string)($jobRow["report_actual_goldsmith"] ?? ""));
+    if ($doneActual !== "") $jobActualDoneCounts[$doneActual] = ($jobActualDoneCounts[$doneActual] ?? 0) + 1;
+}
+
 $jobSmWorkflowCounts = [
     "Pending Goldsmith" => $jobPendingGoldsmithTotal,
     "In Progress" => $jobInProgressTotal,
@@ -3153,6 +3171,27 @@ $adminQueryString = http_build_query([
         .sm-kpi-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
         /* PATCH 302: Jobs KPI strip stays on one desktop row (7 cards, including No Charge). */
         .sm-kpi-grid.sm-job-kpi-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; }
+        .sm-panel-head .pill { white-space: nowrap; flex: none; }
+        .sm-breakdown-table { gap: 8px; }
+        .sm-breakdown-table .sm-bd-head,
+        .sm-breakdown-table .sm-breakdown-row { display: grid; grid-template-columns: minmax(96px, 1.1fr) minmax(56px, 1.2fr) 42px 50px 64px; gap: 10px; align-items: center; }
+        .sm-bd-head { padding-bottom: 6px; border-bottom: 1px solid #e9eef7; color: #8794a8; font-size: 10px; font-weight: 900; text-transform: uppercase; letter-spacing: .3px; }
+        .sm-bd-head span:nth-child(n+3) { text-align: right; }
+        .sm-breakdown-table .sm-breakdown-name { overflow-wrap: normal; word-break: normal; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+        .sm-bd-jobs { color: #173f88; font-size: 13px; font-weight: 900; text-align: right; font-variant-numeric: tabular-nums; }
+        .sm-bd-pct { color: #8794a8; font-size: 11px; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; }
+        .sm-bd-done { justify-self: end; min-width: 44px; padding: 2px 8px; border-radius: 999px; background: #e8f6ee; color: #15864a; font-size: 11px; font-weight: 900; text-align: center; font-variant-numeric: tabular-nums; }
+        .sm-bd-done::before { content: "✓ "; }
+        @media (max-width: 900px) {
+            .sm-breakdown-table .sm-bd-head,
+            .sm-breakdown-table .sm-breakdown-row { grid-template-columns: minmax(90px, 1.2fr) minmax(48px, 1fr) 40px 62px; }
+            .sm-bd-head span:nth-child(4), .sm-bd-pct { display: none; }
+        }
+        @media (max-width: 560px) {
+            .sm-breakdown-table .sm-bd-head,
+            .sm-breakdown-table .sm-breakdown-row { grid-template-columns: minmax(80px, 1fr) 38px 64px; }
+            .sm-breakdown-table .sm-breakdown-track, .sm-bd-head span:nth-child(2) { display: none; }
+        }
         .sm-kpi-card { background:#fff; border:1px solid #e7edf7; border-radius:16px; padding:14px; min-height:112px; box-shadow:0 7px 22px rgba(36,74,149,.055); display:grid; grid-template-columns:48px minmax(0,1fr); gap:12px; align-items:center; min-width:0; }
         .sm-kpi-icon { width:48px; height:48px; border-radius:14px; display:flex; align-items:center; justify-content:center; }
         .sm-kpi-icon svg { width:27px; height:27px; }
@@ -4620,7 +4659,7 @@ $adminQueryString = http_build_query([
             </div>
             <div class="sm-kpi-card tone-completed">
                 <div class="sm-kpi-icon"><?php echo reportSmIcon("completed"); ?></div>
-                <div><div class="sm-kpi-label">Completed</div><div class="sm-kpi-value"><?php echo intval($jobCompletedTotal); ?></div><div class="sm-kpi-note"><?php echo reportJobsPercent($jobCompletedTotal, $jobFilteredTotal); ?>% of filtered jobs</div></div>
+                <div><div class="sm-kpi-label">Completed</div><div class="sm-kpi-value"><?php echo intval($jobCompletedTotal); ?></div><div class="sm-kpi-note"><?php echo reportJobsPercent($jobCompletedTotal, $jobFilteredTotal); ?>% of filtered jobs · incl. <?php echo intval($jobReadyReleaseTotal); ?> ready for release</div></div>
             </div>
             <div class="sm-kpi-card tone-release">
                 <div class="sm-kpi-icon"><?php echo reportSmIcon("report"); ?></div>
@@ -4631,8 +4670,8 @@ $adminQueryString = http_build_query([
         <div class="sm-dashboard-grid">
             <section class="sm-panel">
                 <div class="sm-panel-head">
-                    <div><h2>Workflow Overview</h2><p>Operational stages only. Legacy and cancelled states stay outside the main workflow.</p></div>
-                    <span class="pill blue"><?php echo intval(array_sum($jobSmWorkflowCounts)); ?> operational</span>
+                    <div><h2>Workflow Overview</h2><p>Operational stages only. Ready for Release also counts as Completed because Goldsmith work is finished. Legacy and cancelled states stay outside the main workflow.</p></div>
+                    <span class="pill blue"><?php echo intval(array_sum($jobSmWorkflowCounts) - $jobReadyReleaseTotal); ?> operational</span>
                 </div>
                 <div class="sm-workflow">
                     <?php $stageIndex = 0; $stageClasses = ["pending","progress","billing","release","completed"]; $stageIcons = ["pending","progress","billing","release","completed"]; foreach ($jobSmWorkflowCounts as $workflowLabel => $workflowCount): ?>
@@ -4666,10 +4705,11 @@ $adminQueryString = http_build_query([
         <div class="sm-three-grid">
             <section class="sm-panel">
                 <div class="sm-panel-head"><div><h2>Goldsmith Workspace</h2><p>Work distribution across assigned workspaces.</p></div></div>
-                <div class="sm-breakdown-list">
+                <div class="sm-breakdown-list sm-breakdown-table">
+                <div class="sm-bd-head" aria-hidden="true"><span>Workspace</span><span></span><span>Jobs</span><span>Share</span><span>Completed</span></div>
                     <?php if (count($jobWorkspaceCounts) > 0): ?>
                         <?php $workspaceShown = 0; foreach ($jobWorkspaceCounts as $workspace => $count): $workspaceShown++; if ($workspaceShown > 5) break; $pct = floatval(reportJobsPercent($count, $jobFilteredTotal)); ?>
-                            <div class="sm-breakdown-row"><div class="sm-breakdown-name"><?php echo h(ordesk_goldsmith_workspace_label($workspace)); ?></div><div class="sm-breakdown-track"><span style="width:<?php echo min(100, max(2, $pct)); ?>%"></span></div><div class="sm-breakdown-value"><?php echo intval($count); ?> <small><?php echo number_format($pct,1); ?>%</small></div></div>
+                            <div class="sm-breakdown-row"><div class="sm-breakdown-name" title="<?php echo h(ordesk_goldsmith_workspace_label($workspace)); ?>"><?php echo h(ordesk_goldsmith_workspace_label($workspace)); ?></div><div class="sm-breakdown-track"><span style="width:<?php echo min(100, max(2, $pct)); ?>%"></span></div><div class="sm-bd-jobs"><?php echo intval($count); ?></div><div class="sm-bd-pct"><?php echo number_format($pct,1); ?>%</div><div class="sm-bd-done" title="Completed (includes Ready for Release)"><?php echo intval($jobWorkspaceDoneCounts[$workspace] ?? 0); ?></div></div>
                         <?php endforeach; ?>
                     <?php else: ?><div class="empty">No workspace data for the selected filters.</div><?php endif; ?>
                 </div>
@@ -4677,10 +4717,11 @@ $adminQueryString = http_build_query([
 
             <section class="sm-panel">
                 <div class="sm-panel-head"><div><h2>Actual Goldsmith</h2><p>Actual processor recorded in Goldsmith Processing.</p></div></div>
-                <div class="sm-breakdown-list">
+                <div class="sm-breakdown-list sm-breakdown-table">
+                <div class="sm-bd-head" aria-hidden="true"><span>Goldsmith</span><span></span><span>Jobs</span><span>Share</span><span>Completed</span></div>
                     <?php if (count($jobActualGoldsmithCounts) > 0): ?>
                         <?php $actualTotal = array_sum($jobActualGoldsmithCounts); $actualShown = 0; foreach ($jobActualGoldsmithCounts as $actualName => $count): $actualShown++; if ($actualShown > 5) break; $pct = floatval(reportJobsPercent($count, $actualTotal)); ?>
-                            <div class="sm-breakdown-row"><div class="sm-breakdown-name"><?php echo h($actualName); ?></div><div class="sm-breakdown-track"><span style="width:<?php echo min(100, max(2, $pct)); ?>%"></span></div><div class="sm-breakdown-value"><?php echo intval($count); ?> <small><?php echo number_format($pct,1); ?>%</small></div></div>
+                            <div class="sm-breakdown-row"><div class="sm-breakdown-name" title="<?php echo h($actualName); ?>"><?php echo h($actualName); ?></div><div class="sm-breakdown-track"><span style="width:<?php echo min(100, max(2, $pct)); ?>%"></span></div><div class="sm-bd-jobs"><?php echo intval($count); ?></div><div class="sm-bd-pct"><?php echo number_format($pct,1); ?>%</div><div class="sm-bd-done" title="Completed (includes Ready for Release)"><?php echo intval($jobActualDoneCounts[$actualName] ?? 0); ?></div></div>
                         <?php endforeach; ?>
                     <?php else: ?><div class="empty">No actual Goldsmith assignment recorded for these jobs.</div><?php endif; ?>
                 </div>

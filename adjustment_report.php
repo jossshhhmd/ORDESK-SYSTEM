@@ -1698,6 +1698,42 @@ if ($armOpenProfile && !headers_sent()) {
 @media(max-width:700px){.summary-period-grid{grid-template-columns:66px repeat(var(--summary-periods),minmax(88px,1fr))}.approved-adjustment-trend .trend-panel-head{flex-direction:column}.approved-adjustment-trend .trend-toolbar{justify-content:flex-start;gap:10px}}
 /* V2.481: Quantity row and separate SKU row under Records. */
 .adjustment-sku-grid{margin-top:10px}
+/* V2.591: Adjustment Summary shows only the rows of the selected Graph Data; Both shows all rows. */
+[data-adjustment-summary]:not([data-summary-domain])[data-summary-metric="qty"] :is(.summary-sku-cell,.summary-records-cell),
+[data-adjustment-summary]:not([data-summary-domain])[data-summary-metric="sku"] :is(.summary-qty-cell,.summary-records-cell),
+[data-adjustment-summary]:not([data-summary-domain])[data-summary-metric="records"] :is(.summary-qty-cell,.summary-sku-cell){display:none}
+[data-adjustment-summary]:not([data-summary-domain]):is([data-summary-metric="qty"],[data-summary-metric="sku"],[data-summary-metric="records"]) :is(.summary-period-card,.summary-axis){grid-template-rows:235px 34px 44px}
+/* V2.591: Graph Options popover for the Adjustment Summary. */
+.adjustment-graph-options{position:relative;margin-left:auto;flex:0 0 auto}
+.adjustment-graph-options>summary{list-style:none;display:inline-flex;align-items:center;gap:10px;cursor:pointer;min-height:38px;padding:4px 5px 4px 12px;border:1px solid #dce6f4;border-radius:10px;background:#f5f8fd;color:#526783;font-size:11px;font-weight:650;white-space:nowrap}
+.adjustment-graph-options>summary::-webkit-details-marker{display:none}
+.adjustment-graph-options>summary:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
+.adjustment-graph-chips{color:#5f7391}
+.adjustment-graph-options-label{display:inline-flex;align-items:center;gap:8px;min-height:28px;padding:0 10px;border:1px solid #dce6f4;border-radius:8px;background:#fff;color:#1764c8;font-weight:800}
+.adjustment-graph-options-label::after{content:"";width:6px;height:6px;margin-top:-3px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);transition:transform .15s}
+.adjustment-graph-options[open]>summary .adjustment-graph-options-label::after{margin-top:3px;transform:rotate(-135deg)}
+.adjustment-graph-options-body{position:absolute;right:0;top:calc(100% + 8px);z-index:30;width:min(470px,88vw);padding:14px;border:1px solid #dce6f4;border-radius:14px;background:#fff;box-shadow:0 12px 30px rgba(18,61,120,.14)}
+.adjustment-graph-options-body .trend-toolbar{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:12px;width:100%;max-width:100%}
+.adjustment-graph-options-body .trend-control{display:grid;grid-template-columns:92px minmax(0,1fr);align-items:center;gap:10px;width:100%}
+.adjustment-graph-options-body .trend-control-label{margin:0}
+.adjustment-graph-options-body .adjustment-display-switch,.adjustment-graph-options-body .trend-switch{width:100%}
+.adjustment-graph-options-body .trend-toolbar>*{min-width:0;max-width:100%}
+/* V2.592: Adjustment Summary period picker. */
+.summary-period-card[hidden]{display:none!important}
+/* Few periods still use the full panel width; bars keep their own 46px maximum. */
+.summary-period-picker{display:grid;gap:8px;min-width:0}
+.summary-period-picker-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.summary-period-picker-actions button{min-height:28px;padding:0 12px;border:1px solid #dce6f4;border-radius:8px;background:#fff;color:#1764c8;font-size:11px;font-weight:800;cursor:pointer}
+.summary-period-picker-actions button:hover{background:#f1f6fd}
+.summary-period-picker-actions span{margin-left:auto;color:#6d7a90;font-size:10px;font-weight:700}
+.summary-period-options{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:6px}
+.summary-period-options label{display:flex;align-items:center;gap:6px;min-height:32px;padding:0 9px;border:1px solid #dce6f4;border-radius:9px;background:#fff;color:#365983;font-size:11px;font-weight:800;cursor:pointer}
+.summary-period-options label:has(input:checked){background:#edf5ff;border-color:#8db2ea;color:#174793}
+.summary-period-options input{accent-color:#1764d5}
+.adjustment-graph-options-body .summary-period-control{align-items:start}
+
+@media(max-width:700px){.adjustment-graph-options{width:100%}.adjustment-graph-options>summary{width:100%;justify-content:space-between}.adjustment-graph-options-body{position:static;width:100%;margin-top:8px;box-shadow:none}.adjustment-graph-options-body .trend-control{grid-template-columns:minmax(0,1fr)}}
+
 .adjustment-kpi.sum{background:#f4f8ff}
 .adjustment-kpi.sum .kpi-icon{background:#e6efff;color:#2c65bf}
 /* V2.484: Separate metric and format controls; purple SKU bars and selected-row cue. */
@@ -2034,7 +2070,7 @@ if ($armOpenProfile && !headers_sent()) {
 
 </style><link rel="stylesheet" href="assets/dashboard_sort.css?v=2.519">
 <script src="assets/dashboard_sort.js?v=2.525" defer></script>
-<link rel="stylesheet" href="assets/dashboard_kpi.css?v=2.520">
+<link rel="stylesheet" href="assets/dashboard_kpi.css?v=2.588">
 </head><body>
 <?php include __DIR__ . '/sidebar.php'; arm_open_mark('sidebar'); ?>
 <div class="main">
@@ -2849,7 +2885,7 @@ arm_multiselect('categories','Inventory Category',arm_mix_option_labels('categor
 <div class="panel"><div class="section-title"><div><h2>History</h2><div class="meta">Changes are retained instead of silently overwriting the audit trail.</div></div></div><div class="timeline"><?php foreach($logs as $l):?><div class="timeline-item"><b><?php echo arm_h($l['action']);?></b><div class="meta"><?php echo arm_h($l['details']);?> • <?php echo arm_h($l['user_email']);?> • <?php echo arm_h($l['created_at']);?></div></div><?php endforeach;if(!$logs):?><div class="empty">No manual history entries yet.</div><?php endif;?></div><?php if($detail['record_status']==='DRAFT'):?><form method="POST" class="actions"><?php echo csrf_field();?><input type="hidden" name="action" value="post_record"><input type="hidden" name="record_id" value="<?php echo intval($detail['id']);?>"><a class="btn btn-light" href="adjustment_report.php?view=entry&id=<?php echo intval($detail['id']);?>">Edit Draft</a><button class="btn btn-primary">Post Draft</button></form><?php elseif($detail['record_status']==='POSTED'):?><form method="POST" class="actions" onsubmit="return confirm('Void this Adjustment record while preserving history?');"><?php echo csrf_field();?><input type="hidden" name="action" value="void_record"><input type="hidden" name="record_id" value="<?php echo intval($detail['id']);?>"><input name="void_reason" required placeholder="Void reason" style="max-width:420px"><button class="btn btn-danger">Void Record</button></form><?php endif;?></div>
 <?php endif; ?>
 </div>
-<?php if ($view === 'dashboard'): ?><script src="assets/dashboard_report_export.js?v=2.527" defer></script><script src="assets/adjustment_tabs.js?v=2.460" defer></script><script src="assets/adjustment_dashboard_controls.js?v=2.527" defer></script><?php endif; ?>
+<?php if ($view === 'dashboard'): ?><script src="assets/dashboard_report_export.js?v=2.592" defer></script><script src="assets/adjustment_tabs.js?v=2.460" defer></script><script src="assets/adjustment_dashboard_controls.js?v=2.593" defer></script><?php endif; ?>
 <script>
 (function(){
   const forms=document.querySelectorAll('.auto-filter');forms.forEach(form=>{form.querySelectorAll('select').forEach(el=>el.addEventListener('change',()=>{const p=form.querySelector('[name=page]');if(p)p.value=1;form.submit();}));const input=form.querySelector('input[name=q]');if(input){let t;input.addEventListener('input',()=>{clearTimeout(t);if(form.querySelector('[name=search_mode]')?.value==='text')return;t=setTimeout(()=>form.submit(),850);});}});

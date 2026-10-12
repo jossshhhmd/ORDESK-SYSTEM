@@ -92,17 +92,27 @@ $recordDisplayControl=function($controlLabel="Display"){
 
 <section class="panel adjustment-kpi-panel ordesk-kpi-panel">
     <?php $signedQuantity=(float)($movementStats['qty_positive']??0)+(float)($movementStats['qty_negative']??0); ?>
+    <div class="adjustment-kpi-grid adjustment-records-grid ordesk-kpi-grid">
+        <article class="adjustment-kpi records adjustment-records-bar ordesk-kpi-card">
+            <span class="kpi-icon"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg></span>
+            <div>
+                <span>Total Records</span>
+                <strong><?php echo number_format(intval($kpis['records'])); ?></strong>
+                <small>Posted records in current filters</small>
+            </div>
+        </article>
+    </div>
     <div class="adjustment-kpi-grid ordesk-kpi-grid">
-        <article class="adjustment-kpi records ordesk-kpi-card">
+        <article class="adjustment-kpi records total-qty ordesk-kpi-card">
             <span class="kpi-icon">
                 <svg viewBox="0 0 24 24">
-                    <path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/>
+                    <path d="m4 8 8-4 8 4-8 4zM4 12l8 4 8-4M4 16l8 4 8-4"/>
                 </svg>
             </span>
             <div>
-                <span>Records</span>
-                <strong><?php echo number_format(intval($kpis['records'])); ?></strong>
-                <small>Posted records</small>
+                <span>Total Quantity</span>
+                <strong><?php echo $metricDisplay(arm_num($grossQuantity),$grossQuantity,$grossQuantity,'Total quantity in current filters: positive Qty plus absolute negative Qty'); ?></strong>
+                <small>All quantity in current filters</small>
             </div>
         </article>
 
@@ -181,15 +191,15 @@ $recordDisplayControl=function($controlLabel="Display"){
             </span>
             <div>
                 <span>Total SKUs</span>
-                <strong><?php echo arm_h($plainSkuDisplay($kpis['sku_total'])); ?></strong>
-                <small>Total SKU in current filters</small>
+                <strong><?php echo arm_h($skuSplitReady?arm_num($skuGross):$plainSkuDisplay($kpis['sku_total'])); ?></strong>
+                <small><?php echo $skuSplitReady?'Total SKU in current filters · excludes zero/blank':'Total SKU in current filters'; ?></small>
             </div>
         </article>
         <article class="adjustment-kpi qty sku-qty ordesk-kpi-card" data-sku-metric="qty">
             <span class="kpi-icon"><svg viewBox="0 0 24 24"><path d="M5 8h14M5 16h14M9 5v6M15 13v6"/></svg></span>
-            <div><span>Item Qty</span>
-                <strong><?php echo $skuMetric($skuGross,'SKU count: positive + absolute negative; percentage of positive plus absolute negative SKU counts'); ?></strong>
-                <small>SKU count: positive + absolute negative</small>
+            <div><span>Item SKU</span>
+                <strong><?php echo $skuMetric($skuGross,'Item SKU: positive plus negative SKU count (Total SKUs minus zero/blank rows); percentage of positive plus absolute negative SKU counts'); ?></strong>
+                <small>Positive + negative SKUs · excludes zero/blank</small>
             </div>
         </article>
         <article class="adjustment-kpi positive sku-positive ordesk-kpi-card" data-sku-metric="positive">
@@ -218,7 +228,7 @@ $recordDisplayControl=function($controlLabel="Display"){
     <?php if(!$skuSplitReady): ?>
         <?php if(($skuInvalidRows??0)>0): ?>SKU split unavailable: negative SKU counts need review.<?php else: ?>SKU split not prepared. System Admin: prepare each selected year in Dashboard Setup.<?php endif; ?>
     <?php else: ?>
-        SKU row counts encoded SKUs, not inventory quantity or distinct item codes. Zero/blank Quantity: <?php echo arm_h(arm_num((float)$skuMovementStats['neutral'])); ?> SKUs remain in Total SKUs and are excluded from the positive/negative split.
+        SKU row counts encoded SKUs, not inventory quantity or distinct item codes. Total SKUs and Item SKU count only SKUs with positive or negative Quantity; <?php echo arm_h(arm_num((float)$skuMovementStats['neutral'])); ?> zero/blank Quantity SKUs are not counted in these cards.
     <?php endif; ?>
     </p>
 </section>
@@ -233,6 +243,9 @@ $recordDisplayControl=function($controlLabel="Display"){
                 <span data-summary-metric-description>Net Qty by period · signed inventory quantity</span>
             </div>
         </div>
+        <details class="adjustment-graph-options" data-graph-options>
+            <summary class="adjustment-graph-options-button" aria-label="Graph Options for the Adjustment Summary"><span class="adjustment-graph-chips" data-summary-chips><?php echo $trendPeriod === 'quarterly' ? 'Quarterly' : 'Monthly'; ?> · Qty · Total</span><span class="adjustment-graph-options-label">Graph Options</span></summary>
+            <div class="adjustment-graph-options-body">
         <div class="trend-toolbar">
             <div class="trend-control">
                 <span class="trend-control-label">Trend Period</span>
@@ -253,6 +266,15 @@ $recordDisplayControl=function($controlLabel="Display"){
                     >Quarterly</a>
                 </div>
             </div>
+            <div class="trend-control summary-period-control">
+                <span class="trend-control-label">Periods</span>
+                <div class="summary-period-picker" data-summary-period-picker>
+                    <div class="summary-period-picker-actions"><button type="button" data-summary-period-all>All</button><button type="button" data-summary-period-none>Clear</button><span data-summary-period-count><?php echo count($trendSeries); ?> of <?php echo count($trendSeries); ?> <?php echo $trendPeriod === 'quarterly' ? 'quarters' : 'months'; ?></span></div>
+                    <div class="summary-period-options" role="group" aria-label="Periods shown in the graph">
+                        <?php foreach ($trendSeries as $periodOption): ?><label><input type="checkbox" data-summary-period-option value="<?php echo arm_h($periodOption['label']); ?>" checked><span><?php echo arm_h($periodOption['label']); ?></span></label><?php endforeach; ?>
+                    </div>
+                </div>
+            </div>
             <div class="trend-control summary-metric-control">
                 <span class="trend-control-label">Graph Data</span>
                 <div class="adjustment-display-switch" role="group" aria-label="Adjustment Summary graph data">
@@ -264,6 +286,8 @@ $recordDisplayControl=function($controlLabel="Display"){
             </div>
             <?php $recordDisplayControl(); ?>
         </div>
+            </div>
+        </details>
     </div>
 
     <div class="summary-both-legend" data-summary-both-legend hidden>
@@ -325,6 +349,7 @@ $recordDisplayControl=function($controlLabel="Display"){
             <?php endforeach; ?>
         </div>
     </div>
+    <p class="analysis-period-note" data-summary-period-empty hidden>Choose at least one period in Graph Options to show the graph.</p>
     <p class="adjustment-summary-key"><span data-summary-percentage-description>Qty % uses signed period Qty divided by absolute net Qty across displayed periods.</span> SKU counts rows with an Item for Inventory imports. Percentages are rounded to 2 decimals.</p>
 </section>
 <?php endif; ?>

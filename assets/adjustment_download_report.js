@@ -94,7 +94,7 @@
                     const body = card.querySelector('div');
                     const label = text(body?.querySelector('span'));
                     block.rows.push({
-                        label: label === 'Records' ? label : (index === 1 ? 'SKU · ' : 'Quantity · ') + label,
+                        label: /^(Total )?Records$/.test(label) ? label : (grid.classList.contains('adjustment-sku-grid') ? 'SKU · ' : 'Quantity · ') + label,
                         value: sourceValue(body?.querySelector('strong')),
                         valuePct: percentage(body?.querySelector('strong')),
                         basis: text(body?.querySelector('small'))
@@ -103,7 +103,7 @@
             });
         } else if (panel.querySelector('[data-summary-graph-period]')) {
             block.columns = metricColumns(false);
-            panel.querySelectorAll('[data-summary-graph-period]').forEach(plot => {
+            [...panel.querySelectorAll('[data-summary-graph-period]')].filter(plot => panel.dataset.summaryDomain || !(plot.closest('.summary-period-card') || {}).hidden).forEach(plot => {
                 block.rows.push({
                     label: plot.dataset.periodTitle || text(plot.nextElementSibling),
                     qty: plot.dataset.qtyAvailable === '0' ? null : numeric(plot.dataset.qty),

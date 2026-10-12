@@ -147,3 +147,35 @@
     background: var(--kpi-icon-tint, #e1edff);
     color: var(--kpi-icon-color, #1764d2);
 }
+
+/* V2.588: Slim Total Records bar above the Adjustment KPI rows. */
+.ordesk-kpi-grid.adjustment-records-grid {
+    display: block;
+    margin-bottom: 10px;
+}
+
+.ordesk-kpi-grid .adjustment-records-bar {
+    min-height: 0;
+    padding: 8px 14px;
+    gap: 12px;
+}
+
+.ordesk-kpi-grid .adjustment-records-bar .kpi-icon {
+    width: 30px;
+    height: 30px;
+    padding: 6px;
+}
+
+.ordesk-kpi-grid .adjustment-records-bar > div {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 2px 14px;
+}
+
+.ordesk-kpi-grid .adjustment-records-bar > div > span,
+.ordesk-kpi-grid .adjustment-records-bar strong,
+.ordesk-kpi-grid .adjustment-records-bar small {
+    display: inline;
+    margin: 0;
+}

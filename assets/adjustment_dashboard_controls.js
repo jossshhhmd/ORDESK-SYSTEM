@@ -347,6 +347,59 @@
     if(!note){note=document.createElement('p');note.className='analysis-period-note';note.dataset.graphControlStatus='';note.setAttribute('role','status');(panel.querySelector('.panel-head')||panel).after(note);}
     note.textContent='This graph could not update. Refresh the dashboard and try again.';
   }
+  // V2.592: Adjustment Summary period picker. Unselected periods are hidden; data and filters are unchanged.
+  const summaryPeriodSelections = new Map();
+  function summaryPeriodMode(summary) {
+    const active = summary.querySelector('.trend-switch a.active');
+    return active && /quarter/i.test(active.textContent) ? 'quarterly' : 'monthly';
+  }
+  function summaryPeriodSaved(mode) {
+    if (!summaryPeriodSelections.has(mode)) {
+      let saved = null;
+      try { saved = JSON.parse(window.sessionStorage.getItem('ordesk.adjustment.summaryPeriods.v2.592.' + mode) || 'null'); } catch (_) {}
+      summaryPeriodSelections.set(mode, Array.isArray(saved) ? saved.filter(item => typeof item === 'string') : null);
+    }
+    return summaryPeriodSelections.get(mode);
+  }
+  function summaryPeriodSave(mode, selection) {
+    summaryPeriodSelections.set(mode, selection);
+    try { window.sessionStorage.setItem('ordesk.adjustment.summaryPeriods.v2.592.' + mode, JSON.stringify(selection)); } catch (_) {}
+  }
+  function applySummaryPeriods(summary) {
+    const grid = summary.querySelector('.summary-period-grid');
+    const cards = Array.from(summary.querySelectorAll('.summary-period-card'));
+    if (!grid || !cards.length) return;
+    const mode = summaryPeriodMode(summary);
+    const labels = cards.map(card => ((card.querySelector('.summary-period-heading') || {}).textContent || '').trim());
+    const saved = summaryPeriodSaved(mode);
+    const chosen = new Set(saved === null ? labels : saved.filter(label => labels.includes(label)));
+    cards.forEach((card, index) => { card.hidden = !chosen.has(labels[index]); });
+    const visible = cards.filter(card => !card.hidden);
+    grid.style.setProperty('--summary-periods', String(Math.max(1, visible.length)));
+    grid.removeAttribute('data-few');
+    const plotOf = card => card.querySelector('[data-summary-graph-period]');
+    // Qty % keeps its documented basis: signed period Qty / absolute net Qty across the displayed periods.
+    const base = visible.reduce((total, card) => { const plot = plotOf(card); return total + (!plot || plot.dataset.qtyAvailable === '0' ? 0 : Math.abs(Number(plot.dataset.qty) || 0)); }, 0);
+    cards.forEach(card => {
+      const plot = plotOf(card);
+      if (!plot) return;
+      let percent = '—';
+      if (plot.dataset.qtyAvailable !== '0') {
+        let ratio = base > 0 ? 100 * (Number(plot.dataset.qty) || 0) / base : 0;
+        if (Math.abs(ratio) < 0.005) ratio = 0;
+        percent = ratio.toFixed(2) + '%';
+      }
+      plot.dataset.qtyPercent = percent;
+      const cell = card.querySelector('.summary-qty-cell [data-adjustment-summary-value]');
+      if (cell) cell.dataset.percent = percent;
+    });
+    summary.querySelectorAll('[data-summary-period-option]').forEach(box => { box.checked = chosen.has(box.value); });
+    const count = summary.querySelector('[data-summary-period-count]');
+    if (count) count.textContent = visible.length + ' of ' + cards.length + ' ' + (mode === 'quarterly' ? 'quarters' : 'months');
+    const empty = summary.querySelector('[data-summary-period-empty]');
+    if (empty) empty.hidden = visible.length > 0;
+    summary.dataset.periodSubset = visible.length < cards.length ? visible.length + ' of ' + cards.length : '';
+  }
   function renderGraph(root) {
     if (categoryResize && !categoryObserved.has(root)) { categoryResize.observe(root); categoryObserved.add(root); }
     scheduleCategoryLabels();
@@ -360,6 +413,7 @@
       const mode = choice.display;
       summary.dataset.recordDisplay = mode;
       try{applyAnalysisPeriod(summary);}catch(error){graphError(summary,error);}
+      if(!summary.dataset.summaryDomain)applySummaryPeriods(summary);
       applyCompanyPeriod(summary, mode);
       renderCompanySummaryBars(summary);
       summary.querySelectorAll('[data-adjustment-summary-value]').forEach(value => summaryText(value, value.dataset.total, value.dataset.percent, true, mode));
@@ -411,6 +465,11 @@
         plot.setAttribute('aria-label', plot.dataset.periodTitle + ' ' + label + ' ' + total + ' (' + percent + ')' + (metric === 'both' ? ' • Total SKU ' + plot.dataset.skuTotal + ' (' + plot.dataset.skuPercent + ')' : ''));
       });
       summary.querySelectorAll('[data-summary-row-label]').forEach(label => label.classList.toggle('is-selected-summary-row', (metric === 'both' && ['qty','sku'].includes(label.dataset.summaryRowLabel)) || label.dataset.summaryRowLabel === metric));
+      const chips = summary.querySelector('[data-summary-chips]');
+      if (chips) {
+        const period = summary.querySelector('.trend-switch a.active');
+        chips.textContent = [(period ? period.textContent.trim() : 'Monthly') + (summary.dataset.periodSubset ? ' (' + summary.dataset.periodSubset + ')' : ''), ({qty:'Qty', sku:'SKU', records:'Records', both:'Both'})[metric] || 'Qty', ({total:'Total', percent:'%', both:'Total + %'})[mode] || 'Total'].join(' · ');
+      }
       const reasonDomain = summary.dataset.summaryDomain === 'reason';
       const description = summary.querySelector('[data-summary-metric-description]');
       if (description) description.textContent = metric === 'both' ? 'Qty and SKU by period · separate series scales' : metric === 'sku' ? 'SKU count by period · current filtered records' : 'Net Qty by period · signed inventory quantity';
@@ -638,5 +697,32 @@
     });
     observer.observe(root.parentElement, { childList: true });
   }
+  // V2.592: Period checklist and All / Clear actions.
+  document.addEventListener('change', event => {
+    const box = event.target.closest ? event.target.closest('[data-summary-period-option]') : null;
+    if (!box) return;
+    const summary = box.closest('[data-adjustment-summary]');
+    if (!summary) return;
+    const boxes = Array.from(summary.querySelectorAll('[data-summary-period-option]'));
+    const picked = boxes.filter(item => item.checked).map(item => item.value);
+    summaryPeriodSave(summaryPeriodMode(summary), picked.length === boxes.length ? null : picked);
+    render();
+  });
+  document.addEventListener('click', event => {
+    const target = event.target.closest ? event.target.closest('[data-summary-period-all], [data-summary-period-none]') : null;
+    if (!target) return;
+    const summary = target.closest('[data-adjustment-summary]');
+    if (!summary) return;
+    summaryPeriodSave(summaryPeriodMode(summary), target.hasAttribute('data-summary-period-all') ? null : []);
+    render();
+  });
+  // V2.591: Graph Options close on outside click and Escape.
+  document.addEventListener('click', event => {
+    document.querySelectorAll('details.adjustment-graph-options[open]').forEach(menu => { if (!menu.contains(event.target)) menu.open = false; });
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    document.querySelectorAll('details.adjustment-graph-options[open]').forEach(menu => { menu.open = false; const button = menu.querySelector('summary'); if (button) button.focus(); });
+  });
   render();
 }());

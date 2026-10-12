@@ -926,3 +926,12 @@
 .dashboard-content .cov-chart[data-cov-id="business-groups"] .cov-legend {gap: 6px 12px;}
 .dashboard-content .cov-chart[data-cov-id="business-groups"] .cov-legend .cov-year-chip {max-width: 100%; overflow-wrap: anywhere;}
 .dashboard-content .cov-chart[data-cov-id="business-groups"] .cov-compare-choices label {grid-template-columns: 16px 10px minmax(0, 1fr);}
+
+/* V2.585: Overview has three panels. Charges Trend fills the left column beside Category + SW / Ocampos. */
+.dashboard-content[data-workspace="overview"] .ccs-overview-link {display:flex;justify-content:flex-end;margin:-6px 0 -4px;}
+@container charges-overview (min-width:900px) {
+    .dashboard-content[data-workspace="overview"] .cov-overview-simple {align-items: stretch;}
+    .dashboard-content[data-workspace="overview"] .cov-overview-column:first-child {align-self: stretch;}
+    .dashboard-content[data-workspace="overview"] .cov-overview-column:first-child > .cov-panel:only-child {align-self: stretch; flex: 1 1 auto;}
+    .dashboard-content[data-workspace="overview"] .cov-overview-column:first-child > .cov-panel:only-child .cov-plot-section>svg {height:400px; max-height:400px;}
+}

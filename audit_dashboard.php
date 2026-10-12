@@ -1087,7 +1087,7 @@ $filterParams = [
 /* V2.583: Company KPI Cards live at the top of Branch & Company; Company
    Performance "View All" links there. Same filtered rows and company universe. No additional SQL. */
 $companyScorecards = null;
-if ($workspace === 'branch_company' && ad_widget($preferences, 'companies')) {
+if (in_array($workspace, ['overview', 'branch_company'], true) && ($workspace === 'overview' || ad_widget($preferences, 'companies'))) {
     $scorecardRecordsUrl = '';
     if ($canManageChargesDashboard) {
         $scorecardRecordsUrl = 'charges_monitoring.php?' . http_build_query([
@@ -1153,19 +1153,19 @@ if ($workspace === 'branch_company' && ad_widget($preferences, 'companies')) {
 @media(max-width:480px){.approved-kpi-grid,.style-executive .approved-kpi-grid,.style-analytics .approved-kpi-grid,.style-visual .approved-kpi-grid,.style-compact .approved-kpi-grid,.style-branch_focus .approved-kpi-grid,.style-audit_matrix .approved-kpi-grid{grid-template-columns:1fr}.workspace-tab{padding:0 13px}.workspace-tab span:last-child{font-size:11px}.hero-actions{width:100%}.hero-actions .btn{flex:1}.rank-row{grid-template-columns:34px minmax(70px,1fr) 84px}.rank-row>span:nth-child(3){display:none}.category-row{grid-template-columns:minmax(100px,1fr) 92px}.category-row>span:nth-child(2){display:none}.approved-bars{min-width:0}}
 
 </style>
-<link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.565">
-<script src="assets/dashboard_report_export.js?v=2.580" defer></script>
+<link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.586">
+<script src="assets/dashboard_report_export.js?v=2.586" defer></script>
 <link rel="stylesheet" href="assets/charges_dashboard.css?v=2.521">
 <script src="assets/charges_overview.js?v=581" defer></script>
 <script src="assets/charges_dashboard.js?v=2.519" defer></script>
 <link rel="stylesheet" href="assets/dashboard_sort.css?v=2.519">
 <script src="assets/dashboard_sort.js?v=2.519" defer></script>
 <link rel="stylesheet" href="assets/dashboard_kpi.css?v=2.521">
-<link rel="stylesheet" href="assets/charges_overview.css?v=580">
+<link rel="stylesheet" href="assets/charges_overview.css?v=585">
 <link rel="stylesheet" href="assets/charges_graph_options.css?v=579">
-<?php if ($companyScorecards): ?>
-<link rel="stylesheet" href="assets/company_scorecards.css?v=2.584">
-<script src="assets/company_scorecards.js?v=2.584" defer></script>
+<?php if ($companyScorecards && $workspace === 'branch_company'): ?>
+<link rel="stylesheet" href="assets/company_scorecards.css?v=2.585">
+<script src="assets/company_scorecards.js?v=2.585" defer></script>
 <?php endif; ?>
 </head>
 <body>
@@ -1315,8 +1315,11 @@ if ($workspace === 'branch_company' && ad_widget($preferences, 'companies')) {
             <?php endif; ?>
 
             <?php if ($workspace === 'overview'): ?>
+            <?php if (ad_widget($preferences, 'companies')): ?>
+            <div class="ccs-overview-link"><a class="view-all" href="<?php echo acm_h($branchCompanyUrl.'#company-kpis'); ?>">Company KPI Cards →</a></div>
+            <?php endif; ?>
             <div class="cov-overview-simple">
-                <?php if (ad_widget($preferences, 'quarterly') || ad_widget($preferences, 'companies')): ?>
+                <?php if (ad_widget($preferences, 'quarterly')): ?>
                 <div class="cov-overview-column">
                 <?php if (ad_widget($preferences, 'quarterly')) {
                     cov_panel('Charges Trend', $covTrendRows, $covCurrentLabel, '', false,
@@ -1325,10 +1328,6 @@ if ($workspace === 'branch_company' && ad_widget($preferences, 'companies')) {
                             'Period'=>['Monthly'=>$monthlyTrendUrl, 'Quarterly'=>$quarterlyTrendUrl],
                             'Trend Data'=>['Total Charges'=>$trendTotalUrl, 'Employee Charges'=>$trendEmployeeUrl]
                         ], $covSeries);
-                } ?>
-                <?php if (ad_widget($preferences, 'companies')) {
-                    cov_panel('Company Performance', $covCompanyRows, $covCurrentLabel, '', false,
-                        'companies', $branchCompanyUrl.'#company-kpis', 0, 'bar', 'All filtered companies · monthly / quarterly comparison', [], $covSeries);
                 } ?>
                 </div>
                 <?php endif; ?>
@@ -1341,7 +1340,7 @@ if ($workspace === 'branch_company' && ad_widget($preferences, 'companies')) {
                     'business-groups', $branchCompanyUrl, 0, 'bar', 'Business groups · monthly / quarterly comparison', [], $covSeries); ?>
                 </div>
             </div>
-            <?php cov_audit_report_sources($covSeries, $covKpiPayload, $covCompanyRows, $analyticsRows, $totalChargeRows, $effectiveYears, $covPositions, $trendIsMonthly, $covReportPeriods); ?>
+            <?php cov_audit_report_sources($covSeries, $covKpiPayload, $covCompanyRows, $analyticsRows, $totalChargeRows, $effectiveYears, $covPositions, $trendIsMonthly, $covReportPeriods, $companyScorecards ? ccs_report_model($companyScorecards) : null); ?>
             <?php endif; ?>            <?php if($workspace==='branch_company'): ?>
                 <?php ccs_render_section($companyScorecards); ?>
                 <div class="workspace-two-column">

@@ -1,6 +1,6 @@
 <?php
 /** V2.547: Report-only projections of already-filtered rows. No SQL or writes. */
-function cov_audit_report_sources($series, $kpis, $companies, $analyticsRows, $totalRows, $years, $positions, $monthly, $periodChoices = []) {
+function cov_audit_report_sources($series, $kpis, $companies, $analyticsRows, $totalRows, $years, $positions, $monthly, $periodChoices = [], $cards = null) {
     global $covGraphChoices;
     $partitions = cov_year_partition($analyticsRows, $years);
     $data = [];
@@ -21,7 +21,7 @@ function cov_audit_report_sources($series, $kpis, $companies, $analyticsRows, $t
         'kpi'=>['title'=>'KPI Summary', 'rows'=>$kpis],
         'trend'=>['title'=>'Charges Trend', 'rows'=>$periods],
         'category'=>['title'=>'Category Breakdown', 'rows'=>array_slice($kpis, 2)],
-        'company'=>['title'=>'Company Performance', 'rows'=>$companies],
+        'company_kpi'=>['title'=>'Company KPI Cards', 'rows'=>$companies, 'cards'=>$cards],
         'business'=>['title'=>'SW / Ocampos Breakdown', 'rows'=>$groups['business_group']],
         'summary'=>['title'=>'Charges Summary', 'rows'=>$periods],
         'branch'=>['title'=>'Branch / Section Performance', 'rows'=>$groups['branch_section']],
@@ -30,6 +30,6 @@ function cov_audit_report_sources($series, $kpis, $companies, $analyticsRows, $t
     $graphIds=['trend'=>'summary-total','summary'=>'detail-summary','category'=>'categories','company'=>'companies','business'=>'business-groups','branch'=>'branches','area'=>'areas'];
     foreach ($parts as $key=>$part) {
         // Registration adds these IDs to the signed manifest; they stay off the dashboard.
-        echo '<section class="panel audit-report-source" hidden data-audit-part="'.acm_h($key).'" data-audit-model="'.cdv_payload(['graphChoices'=>$covGraphChoices[$graphIds[$key]??'']??null, 'key'=>$key, 'title'=>$part['title'], 'series'=>$series, 'rows'=>$part['rows'], 'periodChoices'=>in_array($key, ['trend','summary'], true) ? $periodChoices : []]).'"><h2>'.acm_h($part['title']).'</h2></section>';
+        echo '<section class="panel audit-report-source" hidden data-audit-part="'.acm_h($key).'" data-audit-model="'.cdv_payload(['graphChoices'=>$covGraphChoices[$graphIds[$key]??'']??null, 'key'=>$key, 'title'=>$part['title'], 'series'=>$series, 'rows'=>$part['rows'], 'cards'=>$part['cards'] ?? null, 'periodChoices'=>in_array($key, ['trend','summary'], true) ? $periodChoices : []]).'"><h2>'.acm_h($part['title']).'</h2></section>';
     }
 }

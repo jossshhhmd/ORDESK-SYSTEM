@@ -179,3 +179,21 @@ function ccs_render_section(?array $payload): void
     echo '<div class="ccs-detail" data-ccs-detail hidden aria-label="Company details"></div>';
     echo '</div>';
 }
+
+/** V2.585: slim per-company model for Download Report page 4 (same filtered numbers as the cards). */
+function ccs_report_model(array $payload): array
+{
+    $companies = [];
+    foreach ($payload['companies'] as $company) {
+        $categories = [];
+        foreach ($company['categories'] as $category) {
+            $categories[] = ['key'=>$category['key'], 'label'=>$category['label'], 'amount'=>$category['amount']];
+        }
+        $companies[] = [
+            'name'=>$company['name'], 'amount'=>$company['amount'], 'records'=>$company['records'],
+            'branches'=>count($company['branches']), 'years'=>$company['years'],
+            'monthly'=>$company['monthly'], 'quarterly'=>$company['quarterly'], 'categories'=>$categories,
+        ];
+    }
+    return ['years'=>$payload['years'], 'defaultPeriod'=>$payload['defaultPeriod'], 'periods'=>$payload['periods'], 'companies'=>$companies];
+}

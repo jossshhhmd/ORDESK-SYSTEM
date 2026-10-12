@@ -873,3 +873,57 @@ Typography and density follow the V2.520 shared KPI rules: Segoe UI Variable sta
 The company detail panel gains an interactive graph. Quick controls above the chart: Group by (Month/Quarter, Category, Branch, and Year when two or more years are selected), Chart (Bar, Line, Area, Table) and Metric (Amount, Records). Graph Options holds Display (Total, %, Total + %), a Months/Quarters checklist with All/Clear/Reset, Compare with (selected years, or up to four other companies with selected years combined), Stack by category (single bar chart, selected years combined), Value labels, Sort and Top 5/10/All for Category and Branch grouping, series colors and Reset graph. Choices persist per browser and apply to every company. Line and Area apply to period grouping; Category, Branch and Year grouping render as bars, or ranked bars when there are more than eight rows. The popover stays open while options change, closes with Escape or Done, and opens inline under its button on small screens. Export graph downloads the plotted data as CSV; labels hide when crowded and exact values stay in tooltips. The category and branch lists beside the graph follow the chosen Metric and periods; the KPI tiles keep the full filtered scope.
 
 `ccs_payload` now carries amount and record arrays per period and selected year for each company, category and branch, built from the same filtered rows with no new SQL. Company, category and branch sums reconcile to the card totals. No schema, permission, import, export or financial rule changes. Typography stays on the V2.520 KPI scale (9px labels, 10px supporting text, 1px borders, no card shadow).
+
+
+## V2.585 - Overview without Company Performance, Download Report page 4 (12 October 2026)
+
+The Charges Overview shows three panels: Charges Trend, Category Breakdown and SW / Ocampos Breakdown. Charges Trend fills the left column beside Category and SW / Ocampos stacked on the right; a small Company KPI Cards link under the KPI row opens Branch & Company. Company Performance is removed from the Overview, from the Audit report and from Customize report charts. All Company Breakdown (Branch & Company) and Company KPI Cards are unchanged.
+
+Audit Download Report page 1 shows KPI Summary, Charges Trend and a full-width SW / Ocampos Breakdown. Pages 2 and 3 are unchanged. Page 4 (and following pages, 15 companies per page, 5 cards per row) shows Company KPI Cards: a summary strip (combined amount, active companies, top company, year change or average per active company) and a card per company with rank, share, name, amount, records, branches, share bar, mini trend with peak, category mix stripe and, for two or more selected years, per-year amounts with change. One category legend sits under the grid. Footers show Page X of N for the actual page count. PNG, PDF, PowerPoint and Excel include the added pages; Excel replaces the Company Performance sheet with a Company KPI Cards sheet using the same amount, records and per-year columns.
+
+Report options (Customize report charts > Company KPI Cards): Show (all or with activity), Sort (including biggest increase or decrease for 2+ years) and Mini trend (Monthly, Quarterly, Off). By default the page follows the choices last made on the Company KPI Cards page in the same browser. The existing fit check still stops an unreadable layout. The data comes from `ccs_payload` through `ccs_report_model`; no new SQL, schema, permission or financial rule changes.
+
+
+## V2.586 - Page-first report options (12 October 2026)
+
+The Audit Download Report options panel is organized by report page instead of one long list of chart settings. Four page cards (1 Executive Overview, 2 Category & Summary, 3 Area & Branch, 4 Company KPI Cards) each state what the page contains. Only one card is open at a time; opening it shows just that page's controls and moves the preview to that page when a current preview exists. Pages with two charts use a Chart selector inside the card.
+
+Everyday controls are always visible: Chart style, Show (Amount, Records, Both) and Values (Total, %, Total + %). Compare by (Monthly or Quarterly), Data (Charges Trend only), Value labels, Order and Colors sit under More options. Page 4 offers Show, Sort and Mini trend. Pages that differ from the dashboard settings show an Edited badge, the panel says how many pages are customized, each page has Reset this page, and the footer Reset restores everything. The old Included sections list is removed because the page cards replace it. Update Preview is pinned to the bottom of the options and shows changes pending when the preview is out of date.
+
+Presentation and interaction only: the same settings objects, report data, rendering, formats, permissions and downloads. No new SQL.
+
+
+## V2.587 - Adjustment Overview KPI cleanup (12 October 2026)
+
+At Audit's request the Adjustment Report Overview replaces the Records KPI card with Total Quantity as the first card of the Quantity row, mirroring Total SKUs at the start of the SKU row. Quantity row: Total Quantity, Item Qty, Positive Qty, Negative Qty, Total Sum. SKU row is unchanged. Total Quantity equals positive Qty plus absolute negative Qty and supports the existing Total, % and Total + % display switch; its supporting text reads All quantity in current filters. The card keeps the same size, color tint and one-line value fit as its neighbours. Records is no longer listed in the Overview KPI block or in the KPI Summary of Download Report; record counts remain in the other dashboard and report sections. No query, filter, calculation, permission, import or schema change.
+
+V2.587 follow-up: in the SKU row the second card is renamed from Item Qty to Item SKU (Positive + negative SKUs, excludes zero/blank) because it counts SKUs, not quantity; its value is Total SKUs minus zero/blank Quantity SKUs. The note under the KPI rows explains the difference. The SKU row names use SKU wording only because quantity is already shown in the row above. Values and calculations are unchanged.
+
+V2.587 follow-up 2: on the Adjustment Overview the Total SKUs KPI now equals Item SKU (positive SKUs plus absolute negative SKUs) so both cards match, mirroring Total Quantity and Item Qty. Both exclude SKUs whose Quantity is zero or blank; the note under the cards shows how many are not counted. Verified against the 2026 workbook: 178,896 positive plus 174,424 negative SKUs gives 353,320. Only the Overview KPI card and its note changed. SKU columns elsewhere (Adjustment Summary periods, Location, Company, Analysis and percentage bases) still count every encoded SKU row and are unchanged pending a decision on one SKU basis for the whole dashboard.
+
+
+## V2.588 - Total Records bar on the Adjustment Overview (12 October 2026)
+
+The Adjustment Overview KPI block starts with a slim full-width Total Records bar (icon, label, count and the text Posted records in current filters) above the Quantity and SKU rows. A bar was chosen instead of an extra card so both KPI rows keep five equal cards and the Total Quantity and Total SKUs pairing stays intact. The bar uses the existing KPI tint, border and typography, sits on one line on desktop and wraps on small screens. The count is the existing posted-record total for the current filters. Download Report KPI Summary lists Total Records first; Quantity and SKU row labels are now chosen by grid class instead of grid position. No query, filter, calculation, permission or schema change.
+
+
+## V2.589 - Ready for Release counts as Completed in Stock Control Jobs Reports (12 October 2026)
+
+In the Stock Control Jobs Reports, a job in Ready for Release (FOR_BRANCH_RELEASE or FOR_BRANCH_RECEIVE) has finished Goldsmith work and is counted as Completed. The Completed KPI, the Completed stage of Workflow Overview, the Completed Job Status filter group and the exported summary rows include these jobs; the Completed KPI note shows how many of them are waiting for release. Ready for Release remains its own KPI and stage, and the operational total in Workflow Overview does not double count it. Goldsmith Workspace and Actual Goldsmith rows show a completed count beside the job count, using the same rule. This is report counting only: Job status, the Branch release step, Billing and Audit gates, the Goldsmith Accomplishments queue and every workflow transition are unchanged, so a Ready for Release job still shows Ready for Release in its own record and list.
+
+
+## V2.590 - Cleaner Goldsmith Workspace and Actual Goldsmith panels (12 October 2026)
+
+In Stock Control Jobs Reports the Goldsmith Workspace and Actual Goldsmith panels are laid out as compact tables with a header row (Workspace or Goldsmith, Jobs, Share, Completed): name, share bar, bold job count, muted share percentage and a green check chip with the completed count. Numbers are right-aligned with tabular figures and no longer wrap; long names clamp to two lines with the full name in a tooltip. Share hides below 900px and the bar hides below 560px. The Workflow Overview and Job Aging count pills stay on one line. Counts and the Ready for Release completed rule from V2.589 are unchanged; presentation only.
+
+
+## V2.591 - Adjustment Summary rows and Graph Options (12 October 2026)
+
+The Adjustment Summary graph (Overview and Trends) now shows only the data rows of the selected Graph Data under the graph: Qty shows the Qty row, SKU the SKU row, Records the Records row, and Both shows Qty, SKU and Records together while the graph itself still plots Qty and SKU on separate scales. Hidden rows release their grid space so the label column and period columns stay aligned. All controls (Trend Period, Graph Data, Display, Sort and Colors) sit inside one Graph Options button; beside it a live summary such as Monthly · Qty · Total shows the current choice. The popover stays open while options change and closes on Escape, outside click or the button; on small screens it opens inline full width. The same toolbar element is reused, so Sort and Colors injection, saved choices and Download Report behave as before. Other Adjustment graphs (Analysis, Location, Company) are unchanged. No data, filter, calculation or permission change.
+
+
+## V2.592 - Period picker for the Adjustment Summary (12 October 2026)
+
+Inside Graph Options the Adjustment Summary adds a Periods checklist under Trend Period, like the Charges dashboard: All, Clear and one checkbox per period (JAN to DEC, or Q1 to Q4). Only the checked periods appear in the graph and in the rows below it, so a single month such as January can be shown on its own. Selections are kept per browser session separately for Monthly and Quarterly, the summary beside the button shows the state (for example Monthly (3 of 12) · Qty · Total) and an empty selection shows a hint. With four periods or fewer the graph keeps a readable width. Qty percentage keeps its documented basis (signed period Qty divided by absolute net Qty across the displayed periods) and is recalculated for the displayed periods; SKU and Records percentages keep their filtered bases. The period data, Dashboard filters, Trend Period links and the other Adjustment graphs are unchanged. Download Report previews and Excel include only the displayed periods of this graph.
+
+V2.592 follow-up: the Adjustment Summary keeps the full panel width when only a few periods are shown (for example four quarters or one month); the earlier narrower width was removed. Bars keep their own maximum width.
