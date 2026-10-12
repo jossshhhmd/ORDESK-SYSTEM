@@ -115,6 +115,36 @@
         }
         return null;
     }
+    // Bar values never disappear at high density: use separate lanes and grow only as needed.
+    function layoutBarLabels(items, bars, bounds) {
+        const gap = 4, occupied = [], positions = new Map();
+        const overlaps = (a, b) => a.left < b.right + gap && a.right > b.left - gap
+            && a.top < b.bottom + gap && a.bottom > b.top - gap;
+        const ordered = [...items].sort((a, b) => Number(a.negative) - Number(b.negative)
+            || (a.negative ? b.y - a.y : a.y - b.y) || a.x - b.x);
+        ordered.forEach(item => {
+            const x = Math.max(bounds.left + item.width / 2,
+                Math.min(bounds.right - item.width / 2, item.x));
+            let edge = item.y + (item.negative ? 8 : -8);
+            let box;
+            // Each collision moves past an obstacle; no label is omitted or font squeezed.
+            for (;;) {
+                box = {left: x - item.width / 2, right: x + item.width / 2,
+                    top: item.negative ? edge : edge - item.height,
+                    bottom: item.negative ? edge + item.height : edge};
+                const collisions = [...bars, ...occupied].filter(other => overlaps(box, other));
+                if (!collisions.length) break;
+                edge = item.negative ? Math.max(...collisions.map(other => other.bottom)) + gap + 1
+                    : Math.min(...collisions.map(other => other.top)) - gap - 1;
+            }
+            occupied.push(box);
+            positions.set(item.node, {x, y: box.top + 11, box});
+        });
+        return {positions,
+            above: Math.max(0, 8 - Math.min(bounds.top, ...occupied.map(box => box.top))),
+            below: Math.max(0, Math.max(bounds.bottom, ...occupied.map(box => box.bottom)) - bounds.bottom)};
+    }
+
     document.querySelectorAll('.dashboard-content[data-workspace="overview"] .ordesk-kpi-card strong').forEach(value => {
         value.title = value.textContent.trim() + (value.title ? ' · ' + value.title : '');
     });
@@ -398,6 +428,15 @@
             const percent=share(row,metric,year).toFixed(1)+'%';
             return state.display==='percent'?percent:amount+(state.display==='both'?' · '+percent:'');
         }
+        function barLabelLines(row, metric, year) {
+            const value = valueOf(row, metric, year);
+            const total = metric === 'amount' ? '₱' + new Intl.NumberFormat('en-PH',
+                {notation: 'compact', maximumFractionDigits: 1}).format(value) : integer.format(value);
+            const percent = share(row, metric, year).toFixed(1) + '%';
+            return state.display === 'percent' ? [percent]
+                : state.display === 'both' ? [total, percent] : [total];
+        }
+
         let companyPlotRange = null;
         function drawPlot(output, rows) {
             metrics().forEach(metric => {
@@ -415,6 +454,7 @@
                 const slot = (right - left) / Math.max(1, rows.length);
                 const x = index => left + (index + .5) * slot;
                 const svg = svgNode('svg', {viewBox: `0 0 ${width} ${height}`, role: 'img', 'aria-label': `${panel.querySelector('h2').textContent} · ${metricName(metric)} · ${model.current}`});
+                if (state.type === 'bar') svg.dataset.covBarLabels = 'true';
                 for (let value = minimum; value <= maximum + step / 100; value += step) {
                     svg.append(svgNode('line', {x1: left, x2: right, y1: y(value), y2: y(value), stroke: Math.abs(value) < .001 ? '#ccd9eb' : '#edf1f7'}));
                     const label = svgNode('text', {x: left - 8, y: y(value) + 4, 'text-anchor': 'end', fill: '#627795', 'font-size': 12});
@@ -425,6 +465,7 @@
                 }
                 rows.forEach((row, index) => {
                     const label = svgNode('text', {x: x(index), y: 310, 'text-anchor': 'middle', fill: '#244a95', 'font-size': rows.length > 6 ? 11 : 14, 'font-weight': 650});
+                    label.dataset.covPeriodTick = String(index);
                     const named=!row.periodShares&&['companies','branches','areas','business-groups'].includes(root.dataset.covId);
                     const tickEvery=Math.max(1,Math.ceil(rows.length/6));
                     label.textContent=named?(index%tickEvery===0?(row.label.length>17?row.label.slice(0,16)+'…':row.label):''):row.label;
@@ -451,6 +492,7 @@
                         } else {
                             const rect = svgNode('rect', {x: center - barWidth / 2, y: Math.min(y(value), y(0)), width: barWidth,
                                 height: Math.abs(y(value) - y(0)), rx: 3, fill: color(row, metric, year), stroke});
+                            rect.dataset.covBar = 'true';
                             rect.append(tooltip); svg.append(rect);
                         }
                         if(state.type==='line'&&state.valueLabels==='on') {
@@ -459,15 +501,29 @@
                             label.dataset.covPointLabel='true';label.dataset.covPointX=String(center);label.dataset.covPointY=String(y(value));
                             label.style.pointerEvents='none';svg.append(label);
                         }
-                        if (state.type!=='line'&&rows.length <= 4 && series.length <= 2) {
-                            const pairTop = Math.min(y(0), ...series.map(side => y(state.display === 'percent' ? share(row, metric, side) : valueOf(row, metric, side))));
-                            const offset = -8 - year.index * 16;
-                            const label = svgNode('text', {x: x(index), y: pairTop + offset, 'text-anchor': 'middle',
-                                fill: color(row, metric, year), 'font-size': 11, 'font-weight': 650});
-                            label.dataset.covLabelAnchor = String(pairTop); label.dataset.covLabelOffset = String(offset);
-                            // Values identify their year; full precision stays in Period values.
-                            label.textContent = year.label + ': ' + (state.display === 'percent' ? share(row, metric, year).toFixed(1) + '%' : exact(valueOf(row, metric, year), metric));
-                            if (label.textContent.length * 6 <= slot - 4) svg.append(label);
+                        if (state.type === 'bar') {
+                            const label = svgNode('text', {x: center, y: y(value) - 8,
+                                'text-anchor': 'middle', fill: color(row, metric, year),
+                                'font-size': 11, 'font-weight': 650, stroke: '#fff',
+                                'stroke-width': 3, 'stroke-linejoin': 'round', 'paint-order': 'stroke'});
+                            label.dataset.covBarLabel = 'true';
+                            label.dataset.covBarX = String(center);
+                            label.dataset.covBarY = String(y(value));
+                            label.dataset.covBarNegative = String(value < 0);
+                            barLabelLines(row, metric, year).forEach((text, line) => {
+                                const span = svgNode('tspan', {x: center, dy: line ? 14 : 0,
+                                    'font-size': line ? 10 : 11});
+                                span.textContent = text;
+                                label.append(span);
+                            });
+                            const fullValue = svgNode('title', {});
+                            fullValue.textContent = title(row, metric, year);
+                            label.append(fullValue);
+                            const leader = svgNode('line', {x1: center, x2: center,
+                                y1: y(value), y2: y(value) - 8, stroke: color(row, metric, year),
+                                'stroke-width': 1, opacity: 0, 'pointer-events': 'none'});
+                            leader.dataset.covBarLeader = 'true';
+                            svg.append(leader, label);
                         }
                     });
                     if (state.type === 'line') svg.insertBefore(svgNode('polyline', {points: points.join(' '), fill: 'none',
@@ -590,6 +646,96 @@
         // Fit the plot geometry to its paired panel without stretching SVG text.
         // Cache original coordinates: repeated resizing must never accumulate rounding.
         const plotCoordinates = new WeakMap();
+        const barPlotSizes = new WeakMap();
+        function coordinatesOf(svg) {
+            if (!plotCoordinates.has(svg)) {
+                plotCoordinates.set(svg, [...svg.querySelectorAll('line, text, rect, circle, polyline')].map(node => ({
+                    node,
+                    values: Object.fromEntries(['x', 'x1', 'x2', 'cx', 'width', 'y', 'y1', 'y2', 'cy', 'height'].filter(name => node.hasAttribute(name))
+                        .map(name => [name, Number(node.getAttribute(name))])),
+                    points: node.hasAttribute('points') ? node.getAttribute('points') : null
+                })));
+            }
+            return plotCoordinates.get(svg);
+        }
+        function fitBarPlot(svg, bounds) {
+            const previous = barPlotSizes.get(svg);
+            // Re-read the existing responsive CSS height only when the card width changes.
+            // ResizeObserver also sees label-driven growth; that must not compound the height.
+            if (previous && Math.abs(previous.width - bounds.width) > 1) {
+                svg.setAttribute('viewBox', '0 0 640 350');
+                svg.style.removeProperty('height');
+                svg.style.removeProperty('max-height');
+                svg.style.removeProperty('min-height');
+                bounds = svg.getBoundingClientRect();
+            }
+            const width = bounds.width;
+            const baseHeight = !previous || Math.abs(previous.width - width) > 1
+                ? Math.max(200, bounds.height) : previous.height;
+            barPlotSizes.set(svg, {width, height: baseHeight});
+            const left = Math.min(80, Math.max(68, width / 8)), right = width - 12;
+            const xScale = (right - left) / 545, yScale = (baseHeight - 117) / 233;
+            const x = value => left + (value - 80) * xScale;
+            const y = value => value < 52 ? value : value > 285 ? value + baseHeight - 350
+                : 52 + (value - 52) * yScale;
+            const coordinates = coordinatesOf(svg);
+            coordinates.forEach(({node, values}) => {
+                Object.entries(values).forEach(([name, value]) => {
+                    const horizontal = ['x', 'x1', 'x2', 'cx'].includes(name);
+                    node.setAttribute(name, String(horizontal ? x(value) : name === 'width' ? value * xScale
+                        : name === 'height' ? value * yScale : y(value)));
+                });
+            });
+            const bars = [...svg.querySelectorAll('[data-cov-bar]')].map(node => {
+                const left = Number(node.getAttribute('x')), top = Number(node.getAttribute('y'));
+                return {left, top, right: left + Number(node.getAttribute('width')),
+                    bottom: top + Number(node.getAttribute('height'))};
+            }).filter(box => box.bottom - box.top > .5);
+            const labels = [...svg.querySelectorAll('[data-cov-bar-label]')];
+            const items = labels.map(node => {
+                const spans = [...node.querySelectorAll('tspan')];
+                return {node, x: x(Number(node.dataset.covBarX)), y: y(Number(node.dataset.covBarY)),
+                    negative: node.dataset.covBarNegative === 'true',
+                    width: Math.max(...spans.map(span => span.getComputedTextLength())) + 4,
+                    height: spans.length * 14};
+            });
+            const layout = layoutBarLabels(items, bars, {left, right, top: 8, bottom: baseHeight - 65});
+            const ticks = [...svg.querySelectorAll('[data-cov-period-tick]')];
+            const slot = (right - left) / Math.max(1, ticks.length);
+            const rotated = ticks.some(tick => tick.getComputedTextLength() > slot - 4);
+            const tickRoom = rotated ? Math.max(0, ...ticks.map(tick => tick.getComputedTextLength() * .71 + 12 - 40)) : 0;
+            coordinates.forEach(({node, values}) => {
+                if (node.dataset.covBarLabel || node.dataset.covBarLeader) return;
+                Object.entries(values).forEach(([name, value]) => {
+                    if (['y', 'y1', 'y2', 'cy'].includes(name)) node.setAttribute(name,
+                        String(y(value) + layout.above + (node.dataset.covPeriodTick !== undefined ? layout.below : 0)));
+                });
+            });
+            const leaders = [...svg.querySelectorAll('[data-cov-bar-leader]')];
+            items.forEach((item, index) => {
+                const placed = layout.positions.get(item.node), baseline = placed.y + layout.above;
+                item.node.setAttribute('x', placed.x);
+                item.node.setAttribute('y', baseline);
+                item.node.querySelectorAll('tspan').forEach(span => span.setAttribute('x', placed.x));
+                const edge = item.negative ? placed.box.top : placed.box.bottom;
+                const leader = leaders[index];
+                leader.setAttribute('x1', item.x); leader.setAttribute('x2', placed.x);
+                leader.setAttribute('y1', item.y + layout.above);
+                leader.setAttribute('y2', edge + layout.above);
+                leader.setAttribute('opacity', Math.abs(edge - item.y) > 12 || Math.abs(placed.x - item.x) > 4 ? '.45' : '0');
+            });
+            ticks.forEach(tick => {
+                const cx = Number(tick.getAttribute('x')), cy = Number(tick.getAttribute('y'));
+                tick.setAttribute('text-anchor', rotated ? 'end' : 'middle');
+                tick.setAttribute('transform', rotated ? `rotate(-45 ${cx} ${cy})` : '');
+            });
+            const height = Math.ceil(baseHeight + layout.above + layout.below + tickRoom);
+            svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+            svg.style.height = height + 'px';
+            svg.style.maxHeight = 'none';
+            svg.style.minHeight = '0';
+        }
+
         let fitFrame = 0;
         function schedulePlotFit() {
             cancelAnimationFrame(fitFrame);
@@ -600,6 +746,7 @@
                 root.querySelectorAll('.cov-plot-section > svg').forEach(svg => {
                     const bounds = svg.getBoundingClientRect();
                     if (!bounds.width || !bounds.height) return;
+                    if (svg.dataset.covBarLabels === 'true') { fitBarPlot(svg, bounds); return; }
                     const companyPlot = ['companies','branches','areas','business-groups','detail-summary'].includes(root.dataset.covId) || (panel.closest('.cov-overview-simple') && root.dataset.covId.startsWith('summary-'));
                     // Match compact full-width plots to CSS pixels so labels retain their normal size.
                     const width = companyPlot ? bounds.width : 640;
@@ -607,14 +754,7 @@
                     const height = companyPlot ? bounds.height : Math.max(200, 640 * bounds.height / bounds.width);
                     const scale = (height - 65 - 52) / (285 - 52);
                     const project = value => value < 52 ? value : value > 285 ? value + height - 350 : 52 + (value - 52) * scale;
-                    if (!plotCoordinates.has(svg)) {
-                        plotCoordinates.set(svg, [...svg.querySelectorAll('line, text, rect, circle, polyline')].map(node => ({
-                            node,
-                            values: Object.fromEntries(['x', 'x1', 'x2', 'cx', 'width', 'y', 'y1', 'y2', 'cy', 'height'].filter(name => node.hasAttribute(name))
-                                .map(name => [name, Number(node.getAttribute(name))])),
-                            points: node.hasAttribute('points') ? node.getAttribute('points') : null
-                        })));
-                    }
+                    coordinatesOf(svg);
                     svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
                     plotCoordinates.get(svg).forEach(({node, values, points}) => {
                         Object.entries(values).forEach(([name, value]) => {

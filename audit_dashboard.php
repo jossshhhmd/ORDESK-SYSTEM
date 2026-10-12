@@ -21,6 +21,7 @@ require_once __DIR__ . '/helpers/charges_overview.php';
 require_once __DIR__ . '/helpers/charges_overview_years.php';
 require_once __DIR__ . '/helpers/charges_graph_options.php';
 require_once __DIR__ . '/helpers/charges_audit_report.php';
+require_once __DIR__ . '/helpers/company_scorecards.php';
 require_once __DIR__ . '/helpers/audit_dashboard_dataset.php';
 require_once __DIR__ . '/helpers/audit_branch_catalog.php';
 
@@ -1083,6 +1084,25 @@ $filterParams = [
     'workspace'=>$workspace
 ];
 
+/* V2.583: Company KPI Cards live at the top of Branch & Company; Company
+   Performance "View All" links there. Same filtered rows and company universe. No additional SQL. */
+$companyScorecards = null;
+if ($workspace === 'branch_company' && ad_widget($preferences, 'companies')) {
+    $scorecardRecordsUrl = '';
+    if ($canManageChargesDashboard) {
+        $scorecardRecordsUrl = 'charges_monitoring.php?' . http_build_query([
+            'view'=>'records',
+            'type'=>count($categoryFilters) === 1 ? $categoryFilters[0] : 'ALL',
+            'year'=>$yearsSelected,
+            'month'=>$months,
+            'quarter'=>$quarters,
+            'branch'=>$branches,
+        ]);
+    }
+    $companyScorecards = ccs_payload($analyticsRows, $companyTotals, $effectiveYears, $effectiveMonths, $effectiveQuarters, $trendIsMonthly,
+        $employeeMonitoringView ? 'Employee Charges' : 'Total Charges', $covCurrentLabel, $scorecardRecordsUrl);
+}
+
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -1136,13 +1156,17 @@ $filterParams = [
 <link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.565">
 <script src="assets/dashboard_report_export.js?v=2.580" defer></script>
 <link rel="stylesheet" href="assets/charges_dashboard.css?v=2.521">
-<script src="assets/charges_overview.js?v=580" defer></script>
+<script src="assets/charges_overview.js?v=581" defer></script>
 <script src="assets/charges_dashboard.js?v=2.519" defer></script>
 <link rel="stylesheet" href="assets/dashboard_sort.css?v=2.519">
 <script src="assets/dashboard_sort.js?v=2.519" defer></script>
 <link rel="stylesheet" href="assets/dashboard_kpi.css?v=2.521">
 <link rel="stylesheet" href="assets/charges_overview.css?v=580">
 <link rel="stylesheet" href="assets/charges_graph_options.css?v=579">
+<?php if ($companyScorecards): ?>
+<link rel="stylesheet" href="assets/company_scorecards.css?v=2.584">
+<script src="assets/company_scorecards.js?v=2.584" defer></script>
+<?php endif; ?>
 </head>
 <body>
 <?php include __DIR__ . '/sidebar.php'; ?>
@@ -1304,7 +1328,7 @@ $filterParams = [
                 } ?>
                 <?php if (ad_widget($preferences, 'companies')) {
                     cov_panel('Company Performance', $covCompanyRows, $covCurrentLabel, '', false,
-                        'companies', $branchCompanyUrl, 0, 'bar', 'All filtered companies · monthly / quarterly comparison', [], $covSeries);
+                        'companies', $branchCompanyUrl.'#company-kpis', 0, 'bar', 'All filtered companies · monthly / quarterly comparison', [], $covSeries);
                 } ?>
                 </div>
                 <?php endif; ?>
@@ -1319,12 +1343,13 @@ $filterParams = [
             </div>
             <?php cov_audit_report_sources($covSeries, $covKpiPayload, $covCompanyRows, $analyticsRows, $totalChargeRows, $effectiveYears, $covPositions, $trendIsMonthly, $covReportPeriods); ?>
             <?php endif; ?>            <?php if($workspace==='branch_company'): ?>
+                <?php ccs_render_section($companyScorecards); ?>
                 <div class="workspace-two-column">
                     <?php if(ad_widget($preferences,'branches')): ?>
                     <?php cov_panel('All Branch / Section Performance', $covBranchRows, $covCurrentLabel, '', false, 'branches', $branchCompanyUrl, 0, 'horizontal', 'All filtered branches / sections · separate selected-year values', [], $covSeries); ?>
                     <?php endif; ?>
                     <?php if(ad_widget($preferences,'companies')): ?>
-                    <?php cov_panel('All Company Breakdown', $covCompanyRows, $covCurrentLabel, '', false, 'companies', $branchCompanyUrl, 0, 'bar', 'All filtered companies · monthly / quarterly comparison', [], $covSeries); ?>
+                    <?php cov_panel('All Company Breakdown', $covCompanyRows, $covCurrentLabel, '', false, 'companies', $branchCompanyUrl.'#company-kpis', 0, 'bar', 'All filtered companies · monthly / quarterly comparison', [], $covSeries); ?>
                     <?php endif; ?>
                 </div>
                 <?php cov_panel('Area / H.O Performance', $covAreaRows, $covCurrentLabel, '', false, 'areas', $branchCompanyUrl, 0, 'horizontal', 'All filtered areas / departments · separate selected-year values', [], $covSeries); ?>
