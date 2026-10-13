@@ -44,6 +44,7 @@ require_once __DIR__ . '/helpers/adjustment_download_report.php';
 require_once __DIR__ . '/helpers/dashboard_report_export.php';
 require_once __DIR__ . '/helpers/adjustment_dimensions.php';
 require_once __DIR__ . '/helpers/adjustment_auto_prepare.php';
+require_once __DIR__ . '/helpers/adjustment_overview.php';
 
 $inventoryLedgerHelperPath = __DIR__ . '/helpers/adjustment_inventory_ledger.php';
 
@@ -1755,6 +1756,13 @@ if ($armOpenProfile && !headers_sent()) {
 .summary-period-options label:has(input:checked){background:#edf5ff;border-color:#8db2ea;color:#174793}
 .summary-period-options input{accent-color:#1764d5}
 .adjustment-graph-options-body .summary-period-control{align-items:start}
+/* V2.597: every breakdown panel now uses the same popover, so its period checklist and caption wrap
+   inside it instead of running across the panel head. */
+.adjustment-graph-options-body .company-period-options{display:grid;gap:8px;width:100%;margin:0}
+.adjustment-graph-options-body .company-period-buttons{display:flex;flex-wrap:wrap;gap:6px;width:100%}
+.adjustment-graph-options-body .company-period-buttons button{flex:0 0 auto}
+.adjustment-graph-options-body .company-period-caption,.adjustment-graph-options-body .analysis-period-note{display:block;width:100%;margin:0;white-space:normal;line-height:1.45}
+.panel-head .full-list-count{align-self:center;color:#6d7a90;font-size:11px;font-weight:750}
 
 @media(max-width:700px){.adjustment-graph-options{width:100%}.adjustment-graph-options>summary{width:100%;justify-content:space-between}.adjustment-graph-options-body{position:static;width:100%;margin-top:8px;box-shadow:none}.adjustment-graph-options-body .trend-control{grid-template-columns:minmax(0,1fr)}}
 
@@ -1833,20 +1841,23 @@ if ($armOpenProfile && !headers_sent()) {
 .alliance-details{margin-top:12px}
 .alliance-details table{width:100%;table-layout:fixed}
 .alliance-details td{overflow-wrap:anywhere}
-/* V2.497: All Alliance prefixes in one panel; up to 18 fit together on wide desktop. */
-:is([data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"]) .summary-period-value{font-size:10px}
-:is([data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"])[data-alliance-many="true"] .summary-period-grid,:is([data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"])[data-alliance-many="true"][data-summary-metric="both"] .summary-period-grid{grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:20px 0}
-:is([data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"])[data-alliance-many="true"] .summary-axis{display:none}
-:is([data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"])[data-alliance-many="true"] .summary-inline-label{display:block;font-size:9px;color:#718098;font-weight:750;margin-right:4px}
-:is([data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"])[data-alliance-many="true"] .summary-period-cell{justify-content:space-between;padding:0 5px}
-:is([data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"])[data-alliance-many="true"] .summary-period-cell strong{text-align:right}
-@media(max-width:1400px){
- :is([data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"]) .summary-period-grid,:is([data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"])[data-summary-metric="both"] .summary-period-grid{grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:20px 0}
- :is([data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"]) .summary-axis{display:none}
- :is([data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"]) .summary-inline-label{display:block;font-size:9px;color:#718098;font-weight:750;margin-right:4px}
- :is([data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"]) .summary-period-cell{justify-content:space-between;padding:0 5px}
- :is([data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"]) .summary-period-cell strong{text-align:right}
-}
+/* V2.597: Breakdown panels keep ONE row that fits inside the panel. The columns share the width, the
+   label column on the left stays pinned, and when there are too many groups to stay readable the panel
+   scrolls sideways instead of wrapping into a second band under the value rows. These rules come after
+   the generic layout above on purpose, so they also replace it on narrow screens. */
+:is([data-summary-domain="reason"],[data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"]) .adjustment-summary-scroll{overflow-x:auto;max-width:100%;padding-bottom:6px}
+:is([data-summary-domain="reason"],[data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"]) .summary-period-grid{grid-template-columns:64px repeat(var(--summary-periods),minmax(46px,1fr));grid-template-rows:auto;gap:0;width:100%}
+:is([data-summary-domain="reason"],[data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"])[data-summary-metric="both"] .summary-period-grid{grid-template-columns:64px repeat(var(--summary-periods),minmax(84px,1fr))}
+:is([data-summary-domain="reason"],[data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"]) .summary-axis{display:grid;position:sticky;left:0;z-index:2;background:#fff}
+:is([data-summary-domain="reason"],[data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"]) .summary-period-card{border:0;border-radius:0}
+:is([data-summary-domain="reason"],[data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"]) .summary-inline-label{display:none}
+:is([data-summary-domain="reason"],[data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"]) .summary-period-cell{justify-content:center;padding:0 3px}
+:is([data-summary-domain="reason"],[data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"]) .summary-period-cell strong{text-align:center;font-size:10px}
+:is([data-summary-domain="reason"],[data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"]) .summary-period-value{font-size:10px}
+/* Many groups: smaller type so the row still fits before any sideways scrolling starts. */
+:is([data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"])[data-alliance-many="true"] .summary-period-cell strong{font-size:9px}
+:is([data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"])[data-alliance-many="true"] .summary-period-heading{font-size:8.5px;padding:3px 1px}
+:is([data-summary-domain="alliance"],[data-summary-domain="category"],[data-summary-domain="company"])[data-alliance-many="true"] .summary-period-value{font-size:9px}
 /* V2.501: Category names stay on one line, fully visible within their column. */
 [data-summary-domain="category"] .summary-period-heading{white-space:nowrap;overflow-wrap:normal;word-break:normal;padding:2px;font-size:8px;overflow:hidden}
 [data-summary-domain="category"] .summary-category-label{display:inline-block;flex:none;white-space:nowrap;transform-origin:center;line-height:1.35}
@@ -2095,6 +2106,7 @@ if ($armOpenProfile && !headers_sent()) {
 </style><link rel="stylesheet" href="assets/dashboard_sort.css?v=2.519">
 <script src="assets/dashboard_sort.js?v=2.525" defer></script>
 <link rel="stylesheet" href="assets/dashboard_kpi.css?v=2.588">
+<link rel="stylesheet" href="assets/adjustment_overview.css?v=2.601">
 </head><body>
 <?php include __DIR__ . '/sidebar.php'; arm_open_mark('sidebar'); ?>
 <div class="main">
@@ -2133,9 +2145,9 @@ arm_multiselect('quarters','Quarter',arm_mix_option_labels('quarters',[1=>'Q1',2
 arm_multiselect('companies','Company',arm_mix_option_labels('companies',$corpOptions,$dashboardRecordShares,$filters['years']),$filters['companies'],'All','Companies','Search Company...');
 arm_multiselect('business_groups','SW/Ocampos',arm_mix_option_labels('business_groups',['SW'=>'SW','OCAMPOS'=>'OCAMPOS','UNMAPPED'=>'UNMAPPED'],$dashboardRecordShares,$filters['years']),$filters['businessGroups'],'All','Groups');
 $catOptions=[];foreach($inventoryCategoryOptions as $v)$catOptions[$v]=$v;
-arm_multiselect('categories','Inventory Category',arm_mix_option_labels('categories',$catOptions,$dashboardRecordShares,$filters['years']),$filters['categories'],'All','Categories','Search category...');$locOpts=[];foreach($locations as $v)$locOpts[$v]=$v;arm_multiselect('locations','Transacting Location',arm_mix_option_labels('locations',$locOpts,$dashboardRecordShares,$filters['years']),$filters['locations'],'All','Locations','Search locations...');$whOpts=[];foreach($warehouses as $v)$whOpts[$v]=$v;arm_multiselect('warehouses','Warehouse',arm_mix_option_labels('warehouses',$whOpts,$dashboardRecordShares,$filters['years']),$filters['warehouses'],'All','Warehouses','Search warehouses...');$reasonOpts=[];foreach($fixed['REASON'] as $v)$reasonOpts[arm_canon($v)]=$v;foreach(array_keys($dashboardRecordShares['counts']['reasons']??[]) as $v)if($v!=='')$reasonOpts[$v]=$v;arm_multiselect('reasons','Reasons of Adjustment',arm_mix_option_labels('reasons',$reasonOpts,$dashboardRecordShares,$filters['years']),$filters['reasons'],'All','Reasons','Search reasons...');$typeOpts=[];foreach($fixed['ADJUSTMENT_TYPE'] as $v)$typeOpts[arm_canon($v)]=$v;foreach(array_keys($dashboardRecordShares['counts']['types']??[]) as $v)if($v!=='')$typeOpts[$v]=$v;arm_multiselect('types','Adjustment Type',arm_mix_option_labels('types',$typeOpts,$dashboardRecordShares,$filters['years']),$filters['types'],'All','Types','Search types...');$recordTypeLabels=[];foreach($recordTypeOptions as $v)$recordTypeLabels[$v]=ail_display_type($v);arm_multiselect('record_types','Record Type',arm_mix_option_labels('record_types',$recordTypeLabels,$dashboardRecordShares,$filters['years']),$filters['recordTypes'],'All','Record Types');arm_multiselect('sources','Source',arm_mix_option_labels('sources',['EXCEL_IMPORT'=>'Excel Import','SYSTEM_ENTRY'=>'New Entry','BULK_ENTRY'=>'Bulk Entry'],$dashboardRecordShares,$filters['years']),$filters['sources'],'All','Sources');?><div class="filter-apply"><button class="btn btn-primary" type="submit">Apply Filters</button></div></form><p class="meta">% of records in the current applied results. — means outside the selected years or percentages unavailable; prepare each selected year in Dashboard Setup. Percentages update after Apply Filters; empty results: 0.00%.</p><div class="dashboard-filter-actions"><span class="dashboard-year-note">Available reporting years: <?php echo $years?arm_h(implode(', ',array_map(function($r){return intval($r['report_year']);},$years))):'-';?></span><a class="btn btn-light btn-sm" href="adjustment_report.php?view=dashboard&year=<?php echo intval($dashboardYear);?>">Reset</a></div></details>
+arm_multiselect('categories','Inventory Category',arm_mix_option_labels('categories',$catOptions,$dashboardRecordShares,$filters['years']),$filters['categories'],'All','Categories','Search category...');$locOpts=[];foreach($locations as $v)$locOpts[$v]=$v;arm_multiselect('locations','Transacting Location',arm_mix_option_labels('locations',$locOpts,$dashboardRecordShares,$filters['years']),$filters['locations'],'All','Locations','Search locations...');$whOpts=[];foreach($warehouses as $v)$whOpts[$v]=$v;arm_multiselect('warehouses','Warehouse',arm_mix_option_labels('warehouses',$whOpts,$dashboardRecordShares,$filters['years']),$filters['warehouses'],'All','Warehouses','Search warehouses...');$reasonOpts=[];foreach($fixed['REASON'] as $v)$reasonOpts[arm_canon($v)]=$v;foreach(array_keys($dashboardRecordShares['counts']['reasons']??[]) as $v)if($v!=='')$reasonOpts[$v]=$v;arm_multiselect('reasons','Reasons of Adjustment',arm_mix_option_labels('reasons',$reasonOpts,$dashboardRecordShares,$filters['years']),$filters['reasons'],'All','Reasons','Search reasons...');$typeOpts=[];foreach($fixed['ADJUSTMENT_TYPE'] as $v)$typeOpts[arm_canon($v)]=$v;foreach(array_keys($dashboardRecordShares['counts']['types']??[]) as $v)if($v!=='')$typeOpts[$v]=$v;arm_multiselect('types','Adjustment Type',arm_mix_option_labels('types',$typeOpts,$dashboardRecordShares,$filters['years']),$filters['types'],'All','Types','Search types...');$recordTypeLabels=[];foreach($recordTypeOptions as $v)$recordTypeLabels[$v]=ail_display_type($v);arm_multiselect('record_types','Record Type',arm_mix_option_labels('record_types',$recordTypeLabels,$dashboardRecordShares,$filters['years']),$filters['recordTypes'],'All','Record Types');arm_multiselect('sources','Source',arm_mix_option_labels('sources',['EXCEL_IMPORT'=>'Excel Import','SYSTEM_ENTRY'=>'New Entry','BULK_ENTRY'=>'Bulk Entry'],$dashboardRecordShares,$filters['years']),$filters['sources'],'All','Sources');?><div class="filter-apply"><button class="btn btn-primary" type="submit">Apply Filters</button></div></form><p class="meta">Choose any combination of filters, then press Apply Filters. The panels below show the record shares for the applied results.</p><div class="dashboard-filter-actions"><span class="dashboard-year-note">Available reporting years: <?php echo $years?arm_h(implode(', ',array_map(function($r){return intval($r['report_year']);},$years))):'-';?></span><a class="btn btn-light btn-sm" href="adjustment_report.php?view=dashboard&year=<?php echo intval($dashboardYear);?>">Reset</a></div></details>
 
-<?php if($isSystemAdminActor && isset($dashboardDataSource)): ?><p class="meta" data-dashboard-load>Load: <?php echo arm_h($dashboardDataSource); ?> · <?php echo number_format((microtime(true)-$armTabRequestStarted)*1000); ?> ms before page render<?php echo $dashboardDataSource==='prepared'?'':' · not from the prepared summary'; ?></p><?php endif; ?>
+<?php /* V2.597: the load line is no longer printed on the page. The same source and timing stay in the Server-Timing response header for System Admin. */ ?>
 <?php include __DIR__ . '/helpers/adjustment_dashboard_view.php'; ?>
 <?php endif; ?>
 
@@ -2910,7 +2922,7 @@ arm_multiselect('categories','Inventory Category',arm_mix_option_labels('categor
 <div class="panel"><div class="section-title"><div><h2>History</h2><div class="meta">Changes are retained instead of silently overwriting the audit trail.</div></div></div><div class="timeline"><?php foreach($logs as $l):?><div class="timeline-item"><b><?php echo arm_h($l['action']);?></b><div class="meta"><?php echo arm_h($l['details']);?> • <?php echo arm_h($l['user_email']);?> • <?php echo arm_h($l['created_at']);?></div></div><?php endforeach;if(!$logs):?><div class="empty">No manual history entries yet.</div><?php endif;?></div><?php if($detail['record_status']==='DRAFT'):?><form method="POST" class="actions"><?php echo csrf_field();?><input type="hidden" name="action" value="post_record"><input type="hidden" name="record_id" value="<?php echo intval($detail['id']);?>"><a class="btn btn-light" href="adjustment_report.php?view=entry&id=<?php echo intval($detail['id']);?>">Edit Draft</a><button class="btn btn-primary">Post Draft</button></form><?php elseif($detail['record_status']==='POSTED'):?><form method="POST" class="actions" onsubmit="return confirm('Void this Adjustment record while preserving history?');"><?php echo csrf_field();?><input type="hidden" name="action" value="void_record"><input type="hidden" name="record_id" value="<?php echo intval($detail['id']);?>"><input name="void_reason" required placeholder="Void reason" style="max-width:420px"><button class="btn btn-danger">Void Record</button></form><?php endif;?></div>
 <?php endif; ?>
 </div>
-<?php if ($view === 'dashboard'): ?><script src="assets/dashboard_report_export.js?v=2.592" defer></script><script src="assets/adjustment_tabs.js?v=2.460" defer></script><script src="assets/adjustment_dashboard_controls.js?v=2.593" defer></script><?php endif; ?>
+<?php if ($view === 'dashboard'): ?><script src="assets/dashboard_report_export.js?v=2.592" defer></script><script src="assets/adjustment_tabs.js?v=2.460" defer></script><script src="assets/adjustment_dashboard_controls.js?v=2.597" defer></script><script src="assets/adjustment_overview.js?v=2.601" defer></script><?php endif; ?>
 <script>
 (function(){
   const forms=document.querySelectorAll('.auto-filter');forms.forEach(form=>{form.querySelectorAll('select').forEach(el=>el.addEventListener('change',()=>{const p=form.querySelector('[name=page]');if(p)p.value=1;form.submit();}));const input=form.querySelector('input[name=q]');if(input){let t;input.addEventListener('input',()=>{clearTimeout(t);if(form.querySelector('[name=search_mode]')?.value==='text')return;t=setTimeout(()=>form.submit(),850);});}});

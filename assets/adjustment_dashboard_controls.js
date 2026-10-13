@@ -467,8 +467,16 @@
       summary.querySelectorAll('[data-summary-row-label]').forEach(label => label.classList.toggle('is-selected-summary-row', (metric === 'both' && ['qty','sku'].includes(label.dataset.summaryRowLabel)) || label.dataset.summaryRowLabel === metric));
       const chips = summary.querySelector('[data-summary-chips]');
       if (chips) {
-        const period = summary.querySelector('.trend-switch a.active');
-        chips.textContent = [(period ? period.textContent.trim() : 'Monthly') + (summary.dataset.periodSubset ? ' (' + summary.dataset.periodSubset + ')' : ''), ({qty:'Qty', sku:'SKU', records:'Records', both:'Both'})[metric] || 'Qty', ({total:'Total', percent:'%', both:'Total + %'})[mode] || 'Total'].join(' · ');
+        // V2.597: breakdown panels switch periods with [data-analysis-period-mode] buttons instead of
+        // the Trend Period links, so read whichever control this panel actually has.
+        const period = summary.querySelector('.trend-switch a.active')
+          || summary.querySelector('[data-analysis-period-mode].active')
+          || summary.querySelector('[data-company-period-mode].active');
+        const parts = [];
+        if (period) parts.push(period.textContent.trim() + (summary.dataset.periodSubset ? ' (' + summary.dataset.periodSubset + ')' : ''));
+        parts.push(({qty:'Qty', sku:'SKU', records:'Records', both:'Both'})[metric] || 'Qty');
+        parts.push(({total:'Total', percent:'%', both:'Total + %'})[mode] || 'Total');
+        chips.textContent = parts.join(' · ');
       }
       const reasonDomain = summary.dataset.summaryDomain === 'reason';
       const description = summary.querySelector('[data-summary-metric-description]');
@@ -583,6 +591,8 @@
   function dashLayoutKey(root){return 'ordesk.adjustment.dashboard.layout.v2.515.'+(root.dataset.paletteOwner||'0');}
   function cleanDashLayout(raw){raw=raw&&typeof raw==='object'?raw:{};return {style:['executive','analytics','visual','compact','branch_focus','audit_matrix'].includes(raw.style)?raw.style:'analytics',chart:raw.chart==='table'?'table':'bar',size:['small','medium','large','full'].includes(raw.size)?raw.size:'medium',widgets:Array.isArray(raw.widgets)?dashWidgets.filter(k=>raw.widgets.includes(k)):dashWidgets.slice()};}
   function dashWidgetKey(panel){
+    // V2.598: engine-drawn Overview panels name their own widget key.
+    if(panel.dataset.aovWidget)return panel.dataset.aovWidget;
     if(panel.classList.contains('adjustment-kpi-panel'))return 'kpi';
     if(panel.hasAttribute('data-adjustment-summary')){const d=panel.dataset.summaryDomain;return ({reason:'type',alliance:'reason',category:'category',company:'company',locations:'locations',business_group:'business_group'})[d]||'summary';}
     const title=panel.querySelector('h2')?.textContent.trim()||'';

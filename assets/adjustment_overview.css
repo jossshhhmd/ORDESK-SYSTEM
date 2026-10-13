@@ -1,0 +1,87 @@
+/* V2.598: Adjustment Overview chart panels.
+   Same tokens and spacing as the Charges Report chart panels, so both reports read the same way.
+   Scoped under .adjustment-dashboard; no Charges rule is changed or overridden. */
+
+.adjustment-dashboard .aov-chart { margin-top: 16px; min-width: 0; }
+
+.adjustment-dashboard .aov-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.adjustment-dashboard .aov-legend-chip { display: inline-flex; align-items: center; gap: 7px; background: #edf3ff; border: 1px solid #dbe6fa; border-radius: 8px; padding: 6px 9px; font-size: 12px; font-weight: 650; color: #17376c; overflow-wrap: anywhere; }
+.adjustment-dashboard .aov-legend-chip i { width: 11px; height: 11px; border-radius: 3px; flex: 0 0 auto; }
+.adjustment-dashboard .aov-legend small { color: #6d7a90; font-size: 11px; font-weight: 600; }
+
+/* Bar and Line */
+.adjustment-dashboard .aov-plot { width: 100%; height: auto; display: block; overflow: visible; max-height: 340px; }
+.adjustment-dashboard .aov-grid { stroke: #eef3fa; stroke-width: 1; }
+.adjustment-dashboard .aov-axis { stroke: #cfdcef; stroke-width: 1; }
+.adjustment-dashboard .aov-tick { fill: #6d7a90; font-size: 11px; font-weight: 650; font-family: inherit; }
+.adjustment-dashboard .aov-value { fill: #17376c; font-size: 12px; font-weight: 750; font-family: inherit; font-variant-numeric: tabular-nums; }
+.adjustment-dashboard .aov-bar { transition: opacity .15s ease; }
+.adjustment-dashboard .aov-bar:hover { opacity: .82; }
+
+/* Horizontal bars */
+.adjustment-dashboard .aov-rows { display: block; }
+.adjustment-dashboard .aov-row { display: grid; grid-template-columns: minmax(110px, 190px) minmax(0, 1fr); align-items: center; gap: 14px; border-top: 1px solid #e7eef8; padding: 12px 0; }
+.adjustment-dashboard .aov-row:first-child { border-top: 0; }
+.adjustment-dashboard .aov-row-name { font-size: 12px; font-weight: 700; color: #17376c; overflow-wrap: anywhere; }
+.adjustment-dashboard .aov-row-tracks { display: grid; gap: 8px; min-width: 0; }
+.adjustment-dashboard .aov-row-series { display: grid; grid-template-columns: minmax(0, 1fr) minmax(86px, auto); align-items: center; gap: 10px; min-width: 0; }
+.adjustment-dashboard .aov-row-series > small { grid-column: 1 / -1; color: #6d7a90; font-size: 10px; font-weight: 750; }
+.adjustment-dashboard .aov-track { display: block; background: #eef3fa; border-radius: 8px; height: 10px; overflow: hidden; min-width: 0; }
+.adjustment-dashboard .aov-fill { display: block; height: 100%; border-radius: inherit; }
+.adjustment-dashboard .aov-row-value { text-align: right; font-size: 12px; font-weight: 650; color: #17376c; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+/* Semi-donut */
+.adjustment-dashboard .aov-gauge-wrap { display: grid; gap: 12px; justify-items: center; }
+.adjustment-dashboard .aov-gauge { width: min(420px, 100%); height: auto; display: block; }
+.adjustment-dashboard .aov-gauge-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+
+/* Table */
+.adjustment-dashboard .aov-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.adjustment-dashboard .aov-table th, .adjustment-dashboard .aov-table td { border-bottom: 1px solid #e7eef8; padding: 9px 10px; text-align: right; font-variant-numeric: tabular-nums; }
+.adjustment-dashboard .aov-table th { color: #6d7a90; font-size: 11px; font-weight: 750; text-transform: uppercase; letter-spacing: .02em; }
+.adjustment-dashboard .aov-table th:first-child, .adjustment-dashboard .aov-table td:first-child { text-align: left; font-weight: 700; color: #17376c; overflow-wrap: anywhere; }
+.adjustment-dashboard .aov-table tbody tr:hover { background: #f7faff; }
+
+/* Graph Options extras used only by these panels */
+.adjustment-graph-options-body .aov-period-control { align-items: start; }
+.adjustment-graph-options-body .aov-period-picker { display: grid; gap: 8px; min-width: 0; }
+.adjustment-graph-options-body .aov-period-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.adjustment-graph-options-body .aov-period-actions button { min-height: 28px; padding: 0 12px; border: 1px solid #dce6f4; border-radius: 8px; background: #fff; color: #1764c8; font-size: 11px; font-weight: 800; cursor: pointer; }
+.adjustment-graph-options-body .aov-period-actions button:hover { background: #f1f6fd; }
+.adjustment-graph-options-body .aov-period-actions span { margin-left: auto; color: #6d7a90; font-size: 10px; font-weight: 700; }
+.adjustment-graph-options-body .aov-period-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; max-height: 190px; overflow-y: auto; }
+.adjustment-graph-options-body .aov-period-options label { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 9px; border: 1px solid #dce6f4; border-radius: 9px; background: #fff; color: #365983; font-size: 11px; font-weight: 800; cursor: pointer; }
+.adjustment-graph-options-body .aov-period-options label:has(input:checked) { background: #edf5ff; border-color: #8db2ea; color: #174793; }
+.adjustment-graph-options-body .aov-period-options input { accent-color: #1764d5; }
+.adjustment-graph-options-body select[data-aov-type] { width: 100%; min-height: 34px; padding: 0 9px; border: 1px solid #dce6f4; border-radius: 9px; background: #fff; color: #17376c; font-size: 12px; font-weight: 700; }
+.adjustment-graph-options-body .aov-colors { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.adjustment-graph-options-body .aov-colors label { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; color: #365983; }
+.adjustment-graph-options-body .aov-colors input[type="color"] { width: 30px; height: 26px; padding: 0; border: 1px solid #dce6f4; border-radius: 7px; background: #fff; cursor: pointer; }
+.adjustment-graph-options-body .aov-colors button { min-height: 28px; padding: 0 10px; border: 1px solid #dce6f4; border-radius: 8px; background: #fff; color: #1764c8; font-size: 11px; font-weight: 800; cursor: pointer; }
+.adjustment-graph-options-body .aov-reset { justify-self: start; min-height: 32px; padding: 0 14px; border: 1px solid #dce6f4; border-radius: 9px; background: #f7faff; color: #1764c8; font-size: 12px; font-weight: 800; cursor: pointer; }
+.adjustment-graph-options-body .aov-reset:hover { background: #eef5ff; }
+
+@media (max-width: 700px) {
+    .adjustment-dashboard .aov-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+    .adjustment-dashboard .aov-row-series { grid-template-columns: minmax(0, 1fr); }
+    .adjustment-dashboard .aov-row-value { text-align: left; }
+}
+
+/* Aligned value rows under Bar and Line charts: one row per metric, one cell under every column,
+   the same look as the Adjustment Summary and Company Performance rows. */
+.adjustment-dashboard .aov-values { margin-top: 4px; }
+.adjustment-dashboard .aov-values-row { display: grid; align-items: stretch; min-height: 42px; border-top: 1px solid #e7eef8; }
+.adjustment-dashboard .aov-values-label { display: flex; align-items: center; padding: 0 10px; font-size: 11px; font-weight: 800; letter-spacing: .02em; text-transform: uppercase; color: #365983; background: #f3f7fd; border-left: 3px solid #4c80df; }
+.adjustment-dashboard .aov-values-sku .aov-values-label { background: #f6f1ff; border-left-color: #8054cc; color: #5b3d99; }
+.adjustment-dashboard .aov-values-records .aov-values-label { background: #eef8f3; border-left-color: #2f8f6b; color: #226b50; }
+.adjustment-dashboard .aov-values-cell { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 0; padding: 4px 3px; border-left: 1px solid #eef3fa; font-size: 12px; color: #17376c; text-align: center; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.adjustment-dashboard .aov-values-cell strong { font-weight: 700; }
+.adjustment-dashboard .aov-values-cell small { color: #6d7a90; font-size: 10px; font-weight: 650; }
+.adjustment-dashboard .aov-values-qty .aov-values-cell { background: #f9fbff; }
+.adjustment-dashboard .aov-values-sku .aov-values-cell { background: #fbf9ff; }
+.adjustment-dashboard .aov-values-records .aov-values-cell { background: #f7fcfa; }
+.adjustment-dashboard .aov-values-cell.negative { color: #b33d43; }
+@media (max-width: 700px) {
+    .adjustment-dashboard .aov-values { overflow-x: auto; }
+    .adjustment-dashboard .aov-values-row { min-width: 640px; }
+}

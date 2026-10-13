@@ -2110,9 +2110,10 @@ if (!function_exists('ail_async_progress_payload')) {
                 ?? $state['inserted']
                 ?? 0
         );
-        // V2.595: While reading the workbook, progress counts every scanned row (skipped Inventory
-        // Worksheet rows included), because the estimate is the total row count of the workbook.
-        if (($state['phase'] ?? '') === 'PREVIEW' && isset($state['processed_rows'])) {
+        // V2.595: Progress counts every scanned row (skipped Inventory Worksheet rows included),
+        // because the estimate is the total row count of the workbook. This applies to reading and
+        // to saving. States saved before this patch have no counter and keep the previous behavior.
+        if (isset($state['processed_rows'])) {
             $processed = intval($state['processed_rows']);
         }
         $estimated = max(1, intval($state['estimated_total'] ?? 0));
@@ -2452,6 +2453,7 @@ if (!function_exists('ail_begin_async_commit')) {
                     'header_scan_count' => 0,
                     'inserted' => 0,
                     'processed_records' => 0,
+                    'processed_rows' => 0,
                     'estimated_total' => intval($estimatedTotal),
                     'sources' => $sources,
                     'started_by' => intval($userId),
@@ -2528,6 +2530,12 @@ if (!function_exists('ail_process_async_commit_step')) {
         $state = ail_async_batch_state($batch, 'committed_metrics_json');
         if (($state['import_mode'] ?? '') !== ail_async_import_mode()) {
             throw new Exception('Invalid resumable Inventory commit state.');
+        }
+
+        // A commit that started before V2.595 has no scanned-row counter. Continue from the saved
+        // record count so the progress figure keeps rising instead of restarting at zero.
+        if (!isset($state['processed_rows'])) {
+            $state['processed_rows'] = intval($state['processed_records'] ?? 0);
         }
 
         $relativePath = ltrim((string) $batch['stored_file_path'], '/');
@@ -2669,6 +2677,8 @@ if (!function_exists('ail_process_async_commit_step')) {
             $tuples = [];
 
             foreach ($chunk['rows'] as $row) {
+                // Counted before the skip test so saving progress keeps moving through skipped rows.
+                $state['processed_rows'] = intval($state['processed_rows'] ?? 0) + 1;
                 [$payload, $errors] = ail_payload_from_row($row);
 
                 if ($payload === null) {

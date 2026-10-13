@@ -225,11 +225,11 @@ function arm_mix_live_bundle($conn,$f,$catalog,$workspace='all')
 }
 
 function arm_mix_percent($count,$total){return $total>0?number_format(100*intval($count)/intval($total),2).'%':'0.00%';}
+// V2.596: Filter options show the plain value. Audit reads the shares from the dashboard panels,
+// so the per-option percentage only made the lists harder to scan. Record shares are still
+// computed by the prepared summary and remain available to other callers.
 function arm_mix_option_labels($name,$options,$shares,$years=[])
 {
-    foreach($options as $value=>&$label){
-        $percent=$shares===null||($name==='years'&&!in_array(intval($value),$years,true))?'—':arm_mix_percent($shares['counts'][$name][$value]??0,$shares['total']);
-        $label.=' · '.$percent;
-    }unset($label);return $options;
+    return $options;
 }
 function arm_mix_record_display($count,$total){return number_format(intval($count)).' ('.arm_mix_percent($count,$total).')';}

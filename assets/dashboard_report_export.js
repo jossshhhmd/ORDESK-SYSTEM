@@ -655,6 +655,38 @@
             block.subtitle += ' · ' + text(caption).split(' · ')[0];
         }
 
+        // V2.598: panels drawn by the Adjustment chart engine publish exactly what is on screen in
+        // data-adj-shown, so the report uses the same rows, metrics and order the reader sees.
+        const adjustmentChart = panel.querySelector('[data-adj-shown]');
+        if (adjustmentChart) {
+            let shown = null;
+            try { shown = JSON.parse(adjustmentChart.dataset.adjShown); } catch (_) { shown = null; }
+            if (shown && Array.isArray(shown.rows) && Array.isArray(shown.metricDefs)) {
+                const keys = shown.metricDefs.map(def => def.key);
+                const bases = {};
+                keys.forEach(key => {
+                    bases[key] = shown.rows.reduce((total, row) => total + (row[key] === null || row[key] === undefined ? 0 : Math.abs(Number(row[key]))), 0);
+                });
+                block.columns = [{ key: 'label', label: shown.seriesNoun === 'group' ? 'Group' : 'Period' }].concat(
+                    shown.metricDefs.map(def => ({ key: def.key, label: def.label, numeric: true, percentKey: def.key + 'Pct' }))
+                );
+                block.rows = shown.rows.map(row => {
+                    const out = { label: row.full_label || row.label };
+                    keys.forEach(key => {
+                        const value = row[key] === null || row[key] === undefined ? null : Number(row[key]);
+                        out[key] = value;
+                        out[key + 'Pct'] = value === null || bases[key] <= 0 ? '' : (100 * value / bases[key]).toFixed(2) + '%';
+                    });
+                    return out;
+                });
+                choice.metric = shown.metric === 'both' ? 'qty' : shown.metric;
+                choice.display = shown.display || choice.display;
+                block.display = choice.display;
+                block.chart = choice;
+                return block;
+            }
+        }
+
         if (panel.classList.contains('adjustment-kpi-panel')) {
             block.title = 'KPI Summary';
             block.columns = [{ key: 'label', label: 'Indicator' }, { key: 'value', label: 'Value', numeric: true, percentKey: 'valuePct' }, { key: 'basis', label: 'Basis' }];

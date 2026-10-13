@@ -234,7 +234,32 @@ $recordDisplayControl=function($controlLabel="Display"){
 </section>
 <?php endif; ?>
 
-<?php if (in_array($workspace, ['overview', 'trends'], true)): ?>
+<?php if ($workspace === 'overview'): ?>
+<?php
+// V2.598: Overview draws the summary with the Adjustment chart engine (Bar by default), so it reads
+// like the Charges Report. Trends keeps the period-card markup below.
+$aovPeriodLink = function ($mode) use ($dashboardQueryBase, $trendPeriod) {
+    return '<a class="' . ($trendPeriod === $mode ? 'active' : '') . '" href="adjustment_report.php?'
+        . arm_h(http_build_query(array_merge($dashboardQueryBase, ['workspace' => 'overview', 'trend_period' => $mode])))
+        . '">' . ($mode === 'monthly' ? 'Monthly' : 'Quarterly') . '</a>';
+};
+aov_panel([
+    'id' => 'summary',
+    'widget' => 'summary',
+    'title' => $dashboardYearLabel . ' Adjustment Summary',
+    'subtitle' => 'Net Qty by period · signed inventory quantity',
+    'rows' => aov_rows($trendSeries),
+    'default' => 'bar',
+    'seriesNoun' => 'period',
+    'periodNoun' => $trendPeriod === 'quarterly' ? 'quarters' : 'months',
+    'periodLinks' => '<div class="trend-control"><span class="trend-control-label">Trend Period</span><div class="trend-switch">'
+        . $aovPeriodLink('monthly') . $aovPeriodLink('quarterly') . '</div></div>',
+    'basis' => 'Qty % uses signed period Qty divided by the absolute Qty across the displayed periods. SKU counts rows with an Item for Inventory imports.',
+]);
+?>
+<?php endif; ?>
+
+<?php if ($workspace === 'trends'): ?>
 <section class="panel approved-adjustment-trend" data-adjustment-summary data-summary-metric="qty" data-summary-records>
     <div class="panel-head trend-panel-head">
         <div>
@@ -355,174 +380,22 @@ $recordDisplayControl=function($controlLabel="Display"){
 <?php endif; ?>
 
 <?php if ($workspace === 'overview'): ?>
-<div class="overview-lower overview-analysis" id="adjustmentOverviewAnalysis">
-<?php foreach ([
-    ['id'=>'reasons','title'=>'Type of Adjustment','rows'=>$allReasons,'max'=>$reasonMax],
-    ['id'=>'category','title'=>'Inventory Category','rows'=>$categoryTotals,'max'=>$categoryMax],
-    ['id'=>'business-group','title'=>'SW/Ocampos','rows'=>$businessGroupTotals,'max'=>$businessGroupMax],
-] as $overviewBreakdown): ?>
-    <section class="panel overview-card" id="overview-<?php echo arm_h($overviewBreakdown['id']); ?>-dashboard">
-        <div class="panel-head">
-            <div>
-                <h2><?php echo arm_h($overviewBreakdown['title']); ?></h2>
-                <div class="sub">Top 5 by absolute <?php echo arm_h($movementNetLabel); ?> · <?php echo number_format(count($overviewBreakdown['rows'])); ?> categories</div>
-            </div>
-            <a class="view-all" aria-label="<?php echo arm_h('View all '.$overviewBreakdown['title']); ?>"
-                href="adjustment_report.php?<?php echo arm_h(http_build_query(array_merge($dashboardQueryBase,['workspace'=>$overviewBreakdown['id']==='business-group'?'location_company':'analysis']))); ?>"
-            >View All <span aria-hidden="true">→</span></a>
-        </div>
-        <div class="meta">Total SKU and <?php echo arm_h($movementNetLabel); ?> · Current filters</div>
-        <?php $overviewMovementShareTotal=$absoluteMovementTotal($overviewBreakdown['rows']); ?>
-        <div class="full-breakdown-list">
-        <?php foreach (array_slice($overviewBreakdown['rows'],0,5) as $row): ?>
-            <?php $percentage=abs((float)$row['total'])>0
-                ? min(100,max(2,abs((float)$row['total'])/$overviewBreakdown['max']*100)) : 0; ?>
-            <div class="hbar-row">
-                <span class="hbar-name" title="<?php echo arm_h($row['label']); ?>">
-                    <?php echo arm_h($row['label']); ?>
-                    <small>Total SKU: <?php echo arm_h($plainSkuDisplay($row['sku_total'] ?? 0)); ?></small>
-                </span>
-                <div class="hbar-track" aria-hidden="true"><div class="hbar-fill" data-graph-sign="<?php echo (float)($row['total']??$row['qty_total']??0)<0?'negative':'positive'; ?>" style="width:<?php echo number_format($percentage,3,'.',''); ?>%;<?php echo (float)$row['total']<0?'background:#c55353':''; ?>"></div></div>
-                <span class="hbar-value"><?php echo $movementShareDisplay($row['total'],$overviewMovementShareTotal,'Share of absolute movement in this breakdown'); ?></span>
-            </div>
-        <?php endforeach; ?>
-        <?php if (!$overviewBreakdown['rows']): ?><div class="empty">No data match the current filters.</div><?php endif; ?>
-        </div>
-    </section>
-<?php endforeach; ?>
-<section class="panel overview-card" id="overview-alliance-dashboard">
-    <?php $overviewAllianceRows=$allianceSummary['rows']??[];$overviewAllianceMax=1;$overviewAllianceQtyBase=0;foreach($overviewAllianceRows as $prefixRow){$overviewAllianceMax=max($overviewAllianceMax,abs((float)($prefixRow['qty_total']??0)));$overviewAllianceQtyBase+=abs((float)($prefixRow['qty_total']??0));} ?>
-    <div class="panel-head">
-        <div><h2>Reason of Adjustment</h2><div class="sub">Top 5 by absolute Net Qty · <?php echo number_format(count($overviewAllianceRows)); ?> prefixes</div></div>
-        <a class="view-all" aria-label="View all Reasons of Adjustment in Analysis" href="adjustment_report.php?<?php echo arm_h(http_build_query(array_merge($dashboardQueryBase,['workspace'=>'analysis','alliance_page'=>1,'alliance_code'=>'']))); ?>#reason-of-adjustment-analysis">View All <span aria-hidden="true">→</span></a>
-    </div>
-    <div class="meta">SKU and Net Qty · Current filters</div>
-    <div class="full-breakdown-list">
-        <?php foreach(array_slice($overviewAllianceRows,0,5) as $row): ?>
-        <?php $prefixQty=(float)($row['qty_total']??0);$prefixQtyAvailable=array_key_exists('qty_total',$row)&&(!array_key_exists('numeric_qty_rows',$row)||(int)$row['records']===0||(int)$row['numeric_qty_rows']>0);$prefixBarWidth=$prefixQtyAvailable?100*abs($prefixQty)/$overviewAllianceMax:0; ?>
-        <div class="hbar-row">
-            <span class="hbar-name" title="<?php echo arm_h($row['label']); ?>"><?php echo arm_h($row['label']); ?><small>SKU: <?php echo array_key_exists('sku_total',$row)?arm_h($plainSkuDisplay($row['sku_total'])):'—'; ?></small></span>
-            <div class="hbar-track" aria-hidden="true"><div class="hbar-fill" data-graph-sign="<?php echo (float)($row['total']??$row['qty_total']??0)<0?'negative':'positive'; ?>" style="width:<?php echo number_format($prefixBarWidth,3,'.',''); ?>%;<?php echo $prefixQty<0?'background:#c55353':''; ?>"></div></div>
-            <span class="hbar-value"><?php echo $prefixQtyAvailable?$metricDisplay(arm_num($prefixQty),$prefixQty,$overviewAllianceQtyBase,'Signed prefix Qty divided by absolute net Qty across matching prefixes'):'—'; ?></span>
-        </div>
-        <?php endforeach; ?>
-        <?php if(!empty($allianceSummary['error'])): ?><div class="empty">Reason summary is unavailable. Please check the Analysis report.</div><?php elseif(!$overviewAllianceRows): ?><div class="empty">No Alliance prefixes match the current filters.</div><?php endif; ?>
-    </div>
-</section>
-</div>
-<div class="overview-lower">
-    <section class="panel overview-card">
-        <div class="panel-head">
-            <div>
-                <h2>Transacting Location Performance</h2>
-                <div class="sub">Top locations by absolute net adjustment movement.</div>
-            </div>
-            <a
-                class="view-all"
-                href="adjustment_report.php?<?php echo arm_h(http_build_query(array_merge(
-                    $dashboardQueryBase,
-                    ['workspace' => 'location_company']
-                ))); ?>"
-            >View All <span>→</span></a>
-        </div>
-        <div class="rank-table">
-            <div class="rank-row rank-head">
-                <span>Rank</span>
-                <span>Location</span>
-                <span>Total SKU</span>
-                <span><?php echo arm_h($movementNetLabel); ?></span>
-                <span></span>
-            </div>
-            <?php $locationMovementShareTotal=$absoluteMovementTotal($allLocations); ?>
-            <?php foreach (array_slice($allLocations, 0, 5) as $index => $row): ?>
-                <?php
-                $percentage = max(
-                    2,
-                    min(100, abs((float) $row['total']) / $locationMax * 100)
-                );
-                ?>
-                <div class="rank-row">
-                    <span class="rank-pill rank-<?php echo min($index + 1, 4); ?>">
-                        <?php echo $index + 1; ?>
-                    </span>
-                    <b><?php echo arm_h($row['label']); ?></b>
-                    <span><?php echo arm_h($plainSkuDisplay($row['sku_total'] ?? 0)); ?></span>
-                    <strong>
-                        <?php echo $movementShareDisplay(
-                            $row['total'],
-                            $locationMovementShareTotal,
-                            'Share of absolute movement across all transacting locations'
-                        ); ?>
-                    </strong>
-                    <span class="progress-track">
-                        <i data-graph-sign="<?php echo (float)($row['total']??$row['qty_total']??0)<0?'negative':'positive'; ?>" style="width:<?php echo $percentage; ?>%"></i>
-                    </span>
-                </div>
-            <?php endforeach; ?>
-            <?php if (!$allLocations): ?>
-                <div class="empty">Location ranking is loaded only in the Location &amp; Company tab to keep the main dashboard fast.</div>
-            <?php endif; ?>
-        </div>
-    </section>
-
-    <section class="panel overview-card">
-        <div class="panel-head">
-            <div>
-                <h2>Company Performance</h2>
-                <div class="sub">Subsidiary / Company from Inventory Excel; Charges names and codes are matched where available.</div>
-            </div>
-            <a
-                class="view-all"
-                href="adjustment_report.php?<?php echo arm_h(http_build_query(array_merge(
-                    $dashboardQueryBase,
-                    ['workspace' => 'location_company']
-                ))); ?>"
-            >View All <span>→</span></a>
-        </div>
-        <?php $unmappedCompanyRecords=0;foreach($companyTotals as $companyRow)if($companyRow['label']==='UNMAPPED')$unmappedCompanyRecords+=(int)$companyRow['records']; ?>
-        <?php if($unmappedCompanyRecords>0): ?><p class="sub">Unmapped entries remain included under UNMAPPED.<?php if($isSystemAdminActor): ?> <a href="adjustment_dashboard_setup.php?year=<?php echo intval($dashboardYear); ?>">Map raw Subsidiaries in Dashboard Setup</a>.<?php endif; ?></p><?php endif; ?>
-        <div class="breakdown-table">
-            <div class="breakdown-row breakdown-head">
-                <span>Company</span>
-                <span>Total SKU</span>
-                <span><?php echo arm_h($movementNetLabel); ?></span>
-                <span>Distribution</span>
-            </div>
-            <?php
-            $companyAbsTotal = 0;
-            foreach ($companyTotals as $companyRow) {
-                $companyAbsTotal += abs((float) $companyRow['total']);
-            }
-            ?>
-            <?php foreach ($companyTotals as $row): ?>
-                <?php
-                $share = $companyAbsTotal > 0
-                    ? abs((float) $row['total']) / $companyAbsTotal * 100
-                    : 0;
-                ?>
-                <div class="breakdown-row">
-                    <span class="breakdown-name"><?php echo arm_h($row['label']); ?></span>
-                    <span><?php echo arm_h($plainSkuDisplay($row['sku_total'] ?? 0)); ?></span>
-                    <strong>
-                        <?php echo $movementShareDisplay(
-                            $row['total'],
-                            $companyAbsTotal,
-                            'Share of absolute movement across all companies'
-                        ); ?>
-                    </strong>
-                    <span class="share-cell share-cell-bar-only">
-                        <span class="progress-track">
-                            <i data-graph-sign="<?php echo (float)($row['total']??$row['qty_total']??0)<0?'negative':'positive'; ?>" style="width:<?php echo max(1, min(100, $share)); ?>%"></i>
-                        </span>
-                    </span>
-                </div>
-            <?php endforeach; ?>
-            <?php if (!$companyTotals): ?>
-                <div class="empty">No company data match the current filters.</div>
-            <?php endif; ?>
-        </div>
-    </section>
-</div>
+<?php
+// V2.598: Type of Adjustment, Inventory Category, Reason of Adjustment, Transacting Location and
+// Company Performance were removed from Overview only. They are unchanged in Analysis and in
+// Location & Company, so no breakdown is lost.
+aov_panel([
+    'id' => 'business-group',
+    'widget' => 'business_group',
+    'title' => 'SW/Ocampos',
+    'subtitle' => 'Qty and SKU by SW/Ocampos group · current applied filters',
+    'rows' => aov_rows($businessGroupTotals),
+    'default' => 'bar',
+    'seriesNoun' => 'group',
+    'periodNoun' => 'groups',
+    'basis' => 'Share uses the group value divided by the absolute total across the displayed groups.',
+]);
+?>
 <?php endif; ?>
 
 <?php if ($workspace === 'trends'): ?>
@@ -590,6 +463,9 @@ foreach($companyTotals as $reasonRow){$reasonRow['full_label']=$reasonRow['label
                 <span data-summary-metric-description>Net Qty by company · current applied filters</span>
             </div>
         </div>
+        <details class="adjustment-graph-options" data-graph-options>
+            <summary class="adjustment-graph-options-button" aria-label="Graph Options for Company Performance"><span class="adjustment-graph-chips" data-summary-chips>Qty · Total</span><span class="adjustment-graph-options-label">Graph Options</span></summary>
+            <div class="adjustment-graph-options-body">
         <div class="trend-toolbar">
             <?php if(isset($dimensionBundle['company_periods'])): ?><div class="trend-control"><span class="trend-control-label">Period</span><div class="adjustment-display-switch" role="group" aria-label="Company period selection"><button type="button" data-company-period-mode="monthly" class="active" aria-pressed="true">Monthly</button><button type="button" data-company-period-mode="quarterly" aria-pressed="false">Quarterly</button></div></div><?php endif; ?>
 
@@ -603,6 +479,8 @@ foreach($companyTotals as $reasonRow){$reasonRow['full_label']=$reasonRow['label
             </div>
             <?php $recordDisplayControl(); ?>
         </div>
+            </div>
+        </details>
     </div>
 
     <?php if(isset($dimensionBundle['company_periods'])): ?>
@@ -689,11 +567,16 @@ foreach($companyTotals as $reasonRow){$reasonRow['full_label']=$reasonRow['label
     <section class="panel full-breakdown-panel locations-performance" data-adjustment-summary data-summary-domain="locations" data-summary-records>
         <div class="panel-head trend-panel-head">
             <div class="location-heading"><h2>All Transacting Locations</h2><div class="sub">Qty and SKU matching the applied dashboard filters.</div></div>
+            <span class="full-list-count"><?php echo number_format(count($allLocations)); ?> locations</span>
+            <details class="adjustment-graph-options" data-graph-options>
+                <summary class="adjustment-graph-options-button" aria-label="Graph Options for All Transacting Locations"><span class="adjustment-graph-chips" data-summary-chips>Qty · Total</span><span class="adjustment-graph-options-label">Graph Options</span></summary>
+                <div class="adjustment-graph-options-body">
             <div class="trend-toolbar">
-                <span class="full-list-count"><?php echo number_format(count($allLocations)); ?> locations</span>
                 <div class="trend-control"><span class="trend-control-label">Graph Data</span><div class="adjustment-display-switch" role="group" aria-label="Locations graph data"><button type="button" data-adjustment-graph-metric="qty" class="active" aria-pressed="true">Qty</button><button type="button" data-adjustment-graph-metric="sku" aria-pressed="false">SKU</button><button type="button" data-adjustment-graph-metric="records" aria-pressed="false">Records</button><button type="button" data-adjustment-graph-metric="both" aria-pressed="false" title="Qty and SKU">Both</button></div></div>
                 <?php $recordDisplayControl(); ?>
             </div>
+                </div>
+            </details>
         </div>
         <?php $locationQtyMax=1;$locationSkuMax=1;foreach($allLocations as $locationRow){$locationQtyMax=max($locationQtyMax,abs((float)($locationRow['qty_total']??0)));$locationSkuMax=max($locationSkuMax,abs((float)($locationRow['sku_total']??0)));} ?>
         <div class="location-list-head" aria-hidden="true"><span>Location</span><span>Records</span><span data-location-movement-heading>Movement · Qty</span><span>Qty</span><span>SKU</span></div>
@@ -731,6 +614,9 @@ foreach($allReasons as $reasonRow){$reasonRow['full_label']=$reasonRow['label'];
                 <span data-summary-metric-description>Net Qty by reason · current applied filters</span>
             </div>
         </div>
+        <details class="adjustment-graph-options" data-graph-options>
+            <summary class="adjustment-graph-options-button" aria-label="Graph Options for Type of Adjustment"><span class="adjustment-graph-chips" data-summary-chips>Qty · Total</span><span class="adjustment-graph-options-label">Graph Options</span></summary>
+            <div class="adjustment-graph-options-body">
         <div class="trend-toolbar">
             <?php $analysisPeriodToolbar('reason'); ?>
             <div class="trend-control summary-metric-control">
@@ -744,9 +630,11 @@ foreach($allReasons as $reasonRow){$reasonRow['full_label']=$reasonRow['label'];
             </div>
             <?php $recordDisplayControl(); ?>
         </div>
+        <?php $analysisPeriodOptions('reason'); ?>
+            </div>
+        </details>
     </div>
 
-    <?php $analysisPeriodOptions('reason'); ?>
     <div class="summary-both-legend" data-summary-both-legend hidden>
         <span><i class="legend-qty"></i>Qty <small>(negative: red)</small></span><span><i class="legend-sku"></i>SKU</span>
         <small>Each series uses its own scale. Compare exact values in the aligned rows below.</small>
@@ -822,6 +710,9 @@ $allianceQuery=array_merge($dashboardQueryBase,['workspace'=>'analysis']);
                 <span data-summary-metric-description>Net Qty by Alliance Reference Code · current filters</span>
             </div>
         </div>
+        <details class="adjustment-graph-options" data-graph-options>
+            <summary class="adjustment-graph-options-button" aria-label="Graph Options for Reason of Adjustment"><span class="adjustment-graph-chips" data-summary-chips>Qty · Total</span><span class="adjustment-graph-options-label">Graph Options</span></summary>
+            <div class="adjustment-graph-options-body">
         <div class="trend-toolbar">
             <?php $analysisPeriodToolbar('alliance'); ?>
             <div class="trend-control summary-metric-control">
@@ -835,10 +726,12 @@ $allianceQuery=array_merge($dashboardQueryBase,['workspace'=>'analysis']);
             </div>
             <?php $recordDisplayControl(); ?>
         </div>
+        <?php $analysisPeriodOptions('alliance'); ?>
+            </div>
+        </details>
     </div>
 
 
-    <?php $analysisPeriodOptions('alliance'); ?>
     <div class="summary-both-legend" data-summary-both-legend hidden>
         <span><i class="legend-qty"></i>Qty <small>(negative: red)</small></span><span><i class="legend-sku"></i>SKU</span>
         <small>Each series uses its own scale. Compare exact values in the aligned rows below.</small>
@@ -921,6 +814,9 @@ foreach($categoryTotals as $reasonRow){$reasonRow['full_label']=$reasonRow['labe
                 <span data-summary-metric-description>Net Qty by inventory category · current applied filters</span>
             </div>
         </div>
+        <details class="adjustment-graph-options" data-graph-options>
+            <summary class="adjustment-graph-options-button" aria-label="Graph Options for Inventory Category Breakdown"><span class="adjustment-graph-chips" data-summary-chips>Qty · Total</span><span class="adjustment-graph-options-label">Graph Options</span></summary>
+            <div class="adjustment-graph-options-body">
         <div class="trend-toolbar">
             <?php $analysisPeriodToolbar('category'); ?>
             <div class="trend-control summary-metric-control">
@@ -934,9 +830,11 @@ foreach($categoryTotals as $reasonRow){$reasonRow['full_label']=$reasonRow['labe
             </div>
             <?php $recordDisplayControl(); ?>
         </div>
+        <?php $analysisPeriodOptions('category'); ?>
+            </div>
+        </details>
     </div>
 
-    <?php $analysisPeriodOptions('category'); ?>
     <div class="summary-both-legend" data-summary-both-legend hidden>
         <span><i class="legend-qty"></i>Qty <small>(negative: red)</small></span><span><i class="legend-sku"></i>SKU</span>
         <small>Each series uses its own scale. Compare exact values in the aligned rows below.</small>
@@ -1006,11 +904,16 @@ foreach($categoryTotals as $reasonRow){$reasonRow['full_label']=$reasonRow['labe
 <section id="business-group-breakdown" class="panel full-breakdown-panel locations-performance business-group-performance" data-adjustment-summary data-summary-domain="business_group" data-summary-records>
         <div class="panel-head trend-panel-head">
             <div class="location-heading"><h2>SW/Ocampos Breakdown</h2><div class="sub">Qty and SKU by SW/Ocampos group · current applied filters.</div></div>
+            <span class="full-list-count"><?php echo number_format(count($businessGroupTotals)); ?> groups</span>
+            <details class="adjustment-graph-options" data-graph-options>
+                <summary class="adjustment-graph-options-button" aria-label="Graph Options for SW/Ocampos Breakdown"><span class="adjustment-graph-chips" data-summary-chips>Qty · Total</span><span class="adjustment-graph-options-label">Graph Options</span></summary>
+                <div class="adjustment-graph-options-body">
             <div class="trend-toolbar">
-                <span class="full-list-count"><?php echo number_format(count($businessGroupTotals)); ?> groups</span>
                 <div class="trend-control"><span class="trend-control-label">Graph Data</span><div class="adjustment-display-switch" role="group" aria-label="SW/Ocampos graph data"><button type="button" data-adjustment-graph-metric="qty" class="active" aria-pressed="true">Qty</button><button type="button" data-adjustment-graph-metric="sku" aria-pressed="false">SKU</button><button type="button" data-adjustment-graph-metric="records" aria-pressed="false">Records</button><button type="button" data-adjustment-graph-metric="both" aria-pressed="false" title="Qty and SKU">Both</button></div></div>
                 <?php $recordDisplayControl(); ?>
             </div>
+                </div>
+            </details>
         </div>
         <?php $groupQtyMax=1;$groupSkuMax=1;foreach($businessGroupTotals as $groupRow){$groupQtyMax=max($groupQtyMax,abs((float)($groupRow['qty_total']??0)));$groupSkuMax=max($groupSkuMax,abs((float)($groupRow['sku_total']??0)));} ?>
         <div class="location-list-head" aria-hidden="true"><span>Group</span><span>Records</span><span data-location-movement-heading>Movement · Qty</span><span>Qty</span><span>SKU</span></div>
