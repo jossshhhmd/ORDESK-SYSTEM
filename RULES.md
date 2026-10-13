@@ -880,3 +880,12 @@ V2.614 RULE: there is one chart panel for the whole dashboard. A new chart goes 
 
 
 V2.615 RULE: a chart that cannot show its groups legibly must switch to the Horizontal Bar list instead of drawing a smear.
+
+
+V2.616 RULE: never swap the chart type behind the user's back; scroll instead.
+
+
+V2.617 RULE: every Bar chart type is drawn through the shared 3D bar routine (bar3d in the Adjustment engine, decorateBars3d in the Charges engine). Do not draw a plain rect for a Bar chart.
+
+
+V2.618 RULE: every Semi-donut is drawn through gauge3d (gauge3d in both engines). Do not append a bare stroked arc for a Semi-donut; the Donut style control is separate from Bar style.

@@ -125,3 +125,22 @@
 
 /* V2.614: a long list of groups (for example every transacting location) scrolls inside the panel. */
 .adjustment-dashboard .aov-rows { max-height: 560px; overflow-y: auto; padding-right: 6px; }
+
+/* V2.616: a Bar or Line chart with many groups keeps its type and scrolls sideways inside the panel. The
+   row names under the chart (Qty / SKU / Records) stay pinned on the left while it scrolls. */
+.adjustment-dashboard [data-aov-rows] { min-width: 0; overflow-x: auto; overflow-y: hidden; }
+.adjustment-dashboard .aov-values { box-sizing: border-box; }
+.adjustment-dashboard .aov-values-label { position: sticky; left: 0; z-index: 2; }
+.adjustment-dashboard [data-aov-rows] .aov-rows { overflow-x: hidden; }
+
+/* V2.617: 3D bars. */
+.adjustment-dashboard .aov-bar3d { transition: opacity .15s ease; }
+.adjustment-dashboard .aov-bar3d:hover { opacity: .85; }
+.adjustment-dashboard .aov-bar-shadow { fill: #000; opacity: .12; }
+.adjustment-dashboard .aov-floor { fill: #8a97ad; opacity: .13; }
+.adjustment-dashboard .aov-floor-line { stroke: #8a97ad; stroke-width: 1; opacity: .25; }
+.adjustment-graph-options-body select[data-aov-bar-style] { width: 100%; min-height: 34px; padding: 0 9px; border: 1px solid #dce6f4; border-radius: 9px; background: #fff; color: #17376c; font-size: 12px; font-weight: 700; }
+
+/* V2.618: 3D semi-donut control. */
+.adjustment-graph-options-body select[data-aov-donut-style] { width: 100%; min-height: 34px; padding: 0 9px; border: 1px solid #dce6f4; border-radius: 9px; background: #fff; color: #17376c; font-size: 12px; font-weight: 700; }
+.adjustment-dashboard .aov-gauge { max-width: 460px; }

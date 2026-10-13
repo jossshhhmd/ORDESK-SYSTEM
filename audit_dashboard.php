@@ -1154,9 +1154,9 @@ if (in_array($workspace, ['overview', 'branch_company'], true) && ($workspace ==
 
 </style>
 <link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.586">
-<script src="assets/dashboard_report_export.js?v=2.586" defer></script>
+<script src="assets/dashboard_report_export.js?v=2.617" defer></script>
 <link rel="stylesheet" href="assets/charges_dashboard.css?v=2.521">
-<script src="assets/charges_overview.js?v=581" defer></script>
+<script src="assets/charges_overview.js?v=618" defer></script>
 <script src="assets/charges_dashboard.js?v=2.519" defer></script>
 <link rel="stylesheet" href="assets/dashboard_sort.css?v=2.519">
 <script src="assets/dashboard_sort.js?v=2.519" defer></script>

@@ -170,11 +170,11 @@
         const categoryDefaults = Object.fromEntries(categoryRows.map((row, index) => [row.label,
             /lost/i.test(row.label) ? '#d95b66' : /other/i.test(row.label) ? '#8197b5'
                 : /account/i.test(row.label) ? '#d49c22' : /sr/i.test(row.label) ? '#8054cc' : palette[index % palette.length]]));
-        const state = {period:model.graphChoices?.defaultPeriod||'monthly',trendData:model.graphChoices?.defaultData||'total',periodScope:'all',selectedPeriods:{monthly:null,quarterly:null},selectedGroups:null,valueLabels:'on',metric: 'amount', display: 'total', sort: 'default', type: panel.dataset.covDefault,
+        const state = {donutStyle:'tilt',barStyle:'extruded',period:model.graphChoices?.defaultPeriod||'monthly',trendData:model.graphChoices?.defaultData||'total',periodScope:'all',selectedPeriods:{monthly:null,quarterly:null},selectedGroups:null,valueLabels:'on',metric: 'amount', display: 'total', sort: 'default', type: panel.dataset.covDefault,
             colors: {...defaults}, categoryColors: {...categoryDefaults}, yearColors: {...yearDefaults}};
         try {
             const saved = JSON.parse(localStorage.getItem(key) || '{}');
-            for (const [name, allowed] of Object.entries({period:['monthly','quarterly'],trendData:['total','employee'],valueLabels:['on','off'],metric: ['amount', 'records', 'both'], display: ['total', 'percent', 'both'], sort: ['default', 'descending', 'ascending'], type: allowedTypes})) {
+            for (const [name, allowed] of Object.entries({donutStyle:['tilt','face','deep','flat'],barStyle:['flat','extruded','deep','floor'],period:['monthly','quarterly'],trendData:['total','employee'],valueLabels:['on','off'],metric: ['amount', 'records', 'both'], display: ['total', 'percent', 'both'], sort: ['default', 'descending', 'ascending'], type: allowedTypes})) {
                 if (allowed.includes(saved[name])) state[name] = saved[name];
             }
             // Migrate stale single-period choices to full comparison; filters still constrain periods.
@@ -326,10 +326,7 @@
                             const svg = svgNode('svg', {viewBox: '0 0 200 110', role: 'img', 'aria-label': title(row, metric, first)});
                             const tooltip = svgNode('title', {}); tooltip.textContent = title(row, metric, first);
                             svg.append(tooltip);
-                            svg.append(svgNode('path', {d: 'M 20 95 A 80 80 0 0 1 180 95', fill: 'none', stroke: '#e6edf5', 'stroke-width': 22}));
-                            svg.append(svgNode('path', {d: 'M 20 95 A 80 80 0 0 1 180 95', fill: 'none',
-                                stroke: color(row, metric, first), 'stroke-width': 22, pathLength: 100,
-                                'stroke-dasharray': `${Math.min(100, Math.abs(percent))} 100`}));
+                            gauge3d(svg, color(row, metric, first), percent);
                             const label = svgNode('text', {x: 100, y: 84, 'text-anchor': 'middle',
                                 fill: '#244a95', 'font-size': 23, 'font-weight': 700});
                             label.textContent = state.display === 'total' ? compactLabel(row, metric, first) : percent.toFixed(1) + '%';
@@ -395,9 +392,7 @@
                     const first = series[0], percent = share(row, metric, first);
                     group.append(make('span', 'cov-gauge-period', first.label + ' · Gauge' + (state.metric === 'both' ? ' · ' + metricName(metric) : '')));
                     const svg = svgNode('svg', {viewBox: '0 0 200 110', role: 'img', 'aria-label': title(row, metric, first)});
-                    svg.append(svgNode('path', {d: 'M 20 95 A 80 80 0 0 1 180 95', fill: 'none', stroke: '#e6edf5', 'stroke-width': 22}));
-                    svg.append(svgNode('path', {d: 'M 20 95 A 80 80 0 0 1 180 95', fill: 'none', stroke: color(row, metric, first), 'stroke-width': 22,
-                        pathLength: 100, 'stroke-dasharray': `${Math.min(100, Math.abs(percent))} 100`}));
+                    gauge3d(svg, color(row, metric, first), percent);
                     const label = svgNode('text', {x: 100, y: 84, 'text-anchor': 'middle', fill: '#244a95', 'font-size': 23, 'font-weight': 700});
                     label.textContent = percent.toFixed(1) + '%'; svg.append(label);
                     group.append(svg);
@@ -658,6 +653,68 @@
             }
             return plotCoordinates.get(svg);
         }
+        // V2.617: 3D bars. The front faces are the existing rects (their geometry is already mapped by fitBarPlot);
+        // the side and top faces are drawn after every fit from the final rect geometry, so they always match.
+        const BAR_DEPTHS = {flat: 0, extruded: 8, deep: 16, floor: 9};
+        const shadeHex = (hex, factor) => {
+            const match = /^#([0-9a-f]{6})$/i.exec(String(hex));
+            if (!match) return hex;
+            const n = parseInt(match[1], 16);
+            return 'rgb(' + [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(c => Math.max(0, Math.min(255, Math.round(factor >= 0 ? c + (255 - c) * factor : c * (1 + factor))))).join(',') + ')';
+        };
+        // V2.618: 3D semi-donut. The ring is drawn as before (one track arc, one value arc); for the 3D styles it is
+        // tilted (ry < 80), extruded downwards with a few darker copies, lit with a thin light edge on top, and the
+        // Deep style stands on a soft floor shadow. Flat appends exactly the two original paths.
+        const DONUT_STYLES = {tilt: {ry: 62, depth: 9, floor: false}, face: {ry: 80, depth: 9, floor: false}, deep: {ry: 62, depth: 15, floor: true}, flat: {ry: 80, depth: 0, floor: false}};
+        function gauge3d(svg, arcColor, percent) {
+            const style = DONUT_STYLES[state.type === 'gauge' ? state.donutStyle : 'flat'] || DONUT_STYLES.flat;
+            const length = Math.min(100, Math.abs(percent));
+            const path = attrs => svgNode('path', Object.assign({fill: 'none', 'stroke-width': 22}, attrs));
+            const d = 'M 20 95 A 80 ' + style.ry + ' 0 0 1 180 95';
+            if (!style.depth) {
+                svg.append(path({d, stroke: '#e6edf5'}));
+                svg.append(path({d, stroke: arcColor, pathLength: 100, 'stroke-dasharray': length + ' 100'}));
+                return;
+            }
+            const top = Math.max(0, 95 - style.ry - 13), bottom = 95 + 11 + style.depth + (style.floor ? 14 : 3);
+            svg.setAttribute('viewBox', '0 ' + top + ' 200 ' + (bottom - top));
+            if (style.floor) svg.append(svgNode('ellipse', {cx: 100, cy: 95 + style.depth + 9, rx: 92, ry: 8, fill: '#000', opacity: .11}));
+            const copies = Math.ceil(style.depth / 3);
+            for (let i = copies; i >= 1; i--) svg.append(path({d, stroke: '#cdd8e6', transform: 'translate(0 ' + i * 3 + ')'}));
+            svg.append(path({d, stroke: '#e6edf5'}));
+            const dash = {pathLength: 100, 'stroke-dasharray': length + ' 100'};
+            for (let i = copies; i >= 1; i--) svg.append(path(Object.assign({d, stroke: shadeHex(arcColor, -.3), transform: 'translate(0 ' + i * 3 + ')'}, dash)));
+            svg.append(path(Object.assign({d, stroke: arcColor}, dash)));
+            svg.append(path(Object.assign({d, stroke: shadeHex(arcColor, .38), 'stroke-width': 3, transform: 'translate(0 -9)', opacity: .9}, dash)));
+        }
+        const barDepthNow = () => (state.type === 'bar' ? BAR_DEPTHS[state.barStyle] || 0 : 0);
+        function decorateBars3d(svg) {
+            svg.querySelectorAll('[data-cov-3d]').forEach(node => node.remove());
+            const depth = barDepthNow();
+            if (!depth) return;
+            const rects = [...svg.querySelectorAll('rect[data-cov-bar]')].filter(rect => Number(rect.getAttribute('height')) > .5);
+            if (!rects.length) return;
+            const mark = node => { node.setAttribute('data-cov-3d', '1'); node.style.pointerEvents = 'none'; return node; };
+            let zeroLine = null;
+            svg.querySelectorAll('line').forEach(line => { if (line.getAttribute('stroke') === '#ccd9eb') zeroLine = line; });
+            if (state.barStyle === 'floor' && zeroLine) {
+                const zero = Number(zeroLine.getAttribute('y1')), left = Number(zeroLine.getAttribute('x1')), right = Number(zeroLine.getAttribute('x2'));
+                const floor = mark(svgNode('polygon', {points: [left, zero, left + depth, zero - depth, right, zero - depth, right - depth, zero].join(' '), fill: '#8a97ad', opacity: .13}));
+                svg.insertBefore(floor, rects[0]);
+            }
+            rects.forEach(rect => {
+                const x = Number(rect.getAttribute('x')), y = Number(rect.getAttribute('y')), w = Number(rect.getAttribute('width')), h = Number(rect.getAttribute('height'));
+                if (!(w > 0)) return;
+                const d = Math.min(depth, w * .5), fill = rect.getAttribute('fill');
+                rect.setAttribute('rx', '0');
+                const side = mark(svgNode('polygon', {points: [x + w, y, x + w + d, y - d, x + w + d, y + h - d, x + w, y + h].join(' '), fill: shadeHex(fill, -.28)}));
+                const top = mark(svgNode('polygon', {points: [x, y, x + d, y - d, x + w + d, y - d, x + w, y].join(' '), fill: shadeHex(fill, .28)}));
+                rect.after(side, top);
+                if (state.barStyle === 'deep' && rect.dataset.covBarNegative !== 'true' && zeroLine && Math.abs(y + h - Number(zeroLine.getAttribute('y1'))) < 2) {
+                    svg.insertBefore(mark(svgNode('ellipse', {cx: x + w / 2 + d / 2, cy: y + h + d * .3, rx: w * .72 + d / 2, ry: Math.max(2, d * .45), fill: '#000', opacity: .12})), rect);
+                }
+            });
+        }
         function fitBarPlot(svg, bounds) {
             const previous = barPlotSizes.get(svg);
             // Re-read the existing responsive CSS height only when the card width changes.
@@ -688,7 +745,8 @@
             });
             const bars = [...svg.querySelectorAll('[data-cov-bar]')].map(node => {
                 const left = Number(node.getAttribute('x')), top = Number(node.getAttribute('y'));
-                return {left, top, right: left + Number(node.getAttribute('width')),
+                const faceDepth = Math.min(barDepthNow(), Number(node.getAttribute('width')) * .5);
+                return {left, top: top - faceDepth, right: left + Number(node.getAttribute('width')) + faceDepth,
                     bottom: top + Number(node.getAttribute('height'))};
             }).filter(box => box.bottom - box.top > .5);
             const labels = [...svg.querySelectorAll('[data-cov-bar-label]')];
@@ -734,6 +792,7 @@
             svg.style.height = height + 'px';
             svg.style.maxHeight = 'none';
             svg.style.minHeight = '0';
+            decorateBars3d(svg);
         }
 
         let fitFrame = 0;
@@ -1107,6 +1166,9 @@
             panel.dataset.covValueLabels=state.valueLabels;
             panel.dataset.chargesMetric = state.metric; panel.dataset.chargesDisplay = state.display;
             panel.dataset.dashboardSortOrder = state.sort; panel.dataset.covType = state.type;
+            // V2.617: the export reads this to draw the same 3D bars.
+            panel.dataset.covBar3d = state.type === 'bar' ? state.barStyle : 'flat';
+            panel.dataset.covDonut3d = state.type === 'gauge' ? state.donutStyle : 'flat';
             panel.dataset.chargesSortedModel = JSON.stringify(shown);
             panel.querySelectorAll('[data-charges-metric]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.chargesMetric === state.metric)));
             panel.querySelectorAll('[data-charges-display]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.chargesDisplay === state.display)));
@@ -1122,6 +1184,10 @@
             panel.querySelectorAll('[data-cov-year-color]').forEach(input => { input.value = state.yearColors[input.dataset.covYearColor]; });
             panel.querySelectorAll('[data-cov-category-color]').forEach(input => { input.value = state.categoryColors[input.dataset.covCategoryColor]; });
             select.value = state.type;
+            const barStyleSelect = panel.querySelector('[data-cov-bar-style]');
+            if (barStyleSelect) { barStyleSelect.value = state.barStyle; const host = barStyleSelect.closest('[data-cov-bar-style-host]'); if (host) host.hidden = state.type !== 'bar'; }
+            const donutStyleSelect = panel.querySelector('[data-cov-donut-style]');
+            if (donutStyleSelect) { donutStyleSelect.value = state.donutStyle; const host = donutStyleSelect.closest('[data-cov-donut-style-host]'); if (host) host.hidden = state.type !== 'gauge'; }
             schedulePlotFit();
             const sort = panel.querySelector('[data-dashboard-sort]'); if (sort) sort.value = state.sort;
             try {
@@ -1146,7 +1212,7 @@
             else if(event.target.closest('button[data-cov-value-labels]'))state.valueLabels=event.target.closest('button[data-cov-value-labels]').dataset.covValueLabels;
             else if (metric) state.metric = metric.dataset.chargesMetric;
             else if (display) state.display = display.dataset.chargesDisplay;
-            else if (event.target.closest('[data-cov-reset]')) Object.assign(state, {period:model.graphChoices?.defaultPeriod||'monthly',trendData:model.graphChoices?.defaultData||'total',periodScope:'all',selectedPeriods:{monthly:null,quarterly:null},selectedGroups:null,valueLabels:'on',metric: 'amount', display: 'total', sort: 'default', type: panel.dataset.covDefault, colors: {...defaults}, categoryColors: {...categoryDefaults}, yearColors: {...yearDefaults}});
+            else if (event.target.closest('[data-cov-reset]')) Object.assign(state, {donutStyle:'tilt',barStyle:'extruded',period:model.graphChoices?.defaultPeriod||'monthly',trendData:model.graphChoices?.defaultData||'total',periodScope:'all',selectedPeriods:{monthly:null,quarterly:null},selectedGroups:null,valueLabels:'on',metric: 'amount', display: 'total', sort: 'default', type: panel.dataset.covDefault, colors: {...defaults}, categoryColors: {...categoryDefaults}, yearColors: {...yearDefaults}});
             else if (event.target.closest('[data-charges-reset-colors]')) { state.colors = {...defaults}; state.categoryColors = {...categoryDefaults}; state.yearColors = {...yearDefaults}; }
             else return;
             render();
@@ -1163,6 +1229,10 @@
                 state.selectedGroups = [...region.querySelectorAll('[data-cov-group-select]:checked')].map(input => input.value);
             } else if (event.target === select) {
                 state.type = select.value;
+            } else if (event.target.matches('[data-cov-donut-style]')) {
+                if (DONUT_STYLES[event.target.value]) state.donutStyle = event.target.value;
+            } else if (event.target.matches('[data-cov-bar-style]')) {
+                if (BAR_DEPTHS[event.target.value] !== undefined) state.barStyle = event.target.value;
             } else return;
             render();
         });

@@ -233,6 +233,7 @@ if (!function_exists("ordesk_module_catalog")) {
             "CHARGES_DASHBOARD" => ["label" => "Charges Dashboard", "route" => "audit_dashboard.php", "icon" => "reports", "always_on" => true],
             "CHARGES_MONITORING" => ["label" => "Charges Report", "route" => "charges_monitoring.php", "icon" => "audit"],
             "ADJUSTMENT_REPORT" => ["label" => "Adjustment Report", "route" => "adjustment_report.php", "icon" => "reports"],
+            "DORM" => ["label" => "Dorm", "route" => "dorm.php", "icon" => "reports"],
             "BILLING" => ["label" => "Billing Ticketing", "route" => "billing_ticketing.php", "icon" => "billing"],
             "CARD_TICKETING" => ["label" => "Sales Payment Approval", "route" => "card_ticketing.php", "icon" => "card"],
             "SECURE_STORAGE" => ["label" => "Secure Storage", "route" => "secure_storage.php", "icon" => "inventory"],
@@ -430,6 +431,9 @@ if (!function_exists("ordesk_legacy_can_access_module")) {
         }
         if ($module === "ADJUSTMENT_REPORT") {
             return ordesk_is_audit_team();
+        }
+        if ($module === "DORM") {
+            return ordesk_is_admin_office_team();
         }
         if ($module === "AUDIT") {
             return ordesk_is_branch_user() || ordesk_is_staff_department(["AUDIT"]);

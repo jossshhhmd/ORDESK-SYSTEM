@@ -89,6 +89,63 @@
         Object.entries(attributes || {}).forEach(([key, value]) => node.setAttribute(key, value));
         return node;
     };
+    // V2.617: 3D bars. Flat fills only (no gradients) so the SVG and the exported canvas look the same.
+    const BAR_STYLES = {
+        flat: {label: 'Flat', depth: 0},
+        extruded: {label: 'Extruded', depth: 8},
+        deep: {label: 'Deep block', depth: 16},
+        floor: {label: 'Floor grid', depth: 9},
+    };
+    const shadeHex = (hex, factor) => {
+        const match = /^#([0-9a-f]{6})$/i.exec(String(hex));
+        if (!match) return hex;
+        const n = parseInt(match[1], 16);
+        const channels = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(c => Math.max(0, Math.min(255, Math.round(factor >= 0 ? c + (255 - c) * factor : c * (1 + factor)))));
+        return 'rgb(' + channels.join(',') + ')';
+    };
+    // One bar = one group: front face, darker right face, lighter top face (and a soft floor shadow for Deep block).
+    // y is the top edge of the front face and h its height, for positive and negative bars alike.
+    function bar3d(svg, x, y, w, h, color, depth, title, shadow) {
+        const group = svgNode('g', {class: 'aov-bar3d'});
+        if (shadow && depth > 0) group.append(svgNode('ellipse', {cx: x + w / 2 + depth / 2, cy: y + h + depth * 0.3, rx: w * 0.72 + depth / 2, ry: Math.max(2, depth * 0.45), class: 'aov-bar-shadow'}));
+        group.append(svgNode('rect', {x: x, y: y, width: w, height: h, rx: depth > 0 ? 0 : 3, fill: color, class: 'aov-bar'}));
+        if (depth > 0) {
+            group.append(svgNode('polygon', {points: [x + w, y, x + w + depth, y - depth, x + w + depth, y + h - depth, x + w, y + h].join(' '), fill: shadeHex(color, -0.28), class: 'aov-bar-side'}));
+            group.append(svgNode('polygon', {points: [x, y, x + depth, y - depth, x + w + depth, y - depth, x + w, y].join(' '), fill: shadeHex(color, 0.28), class: 'aov-bar-top'}));
+        }
+        const tip = svgNode('title', {});
+        tip.textContent = title;
+        group.append(tip);
+        svg.append(group);
+        return group;
+    }
+    // V2.618: 3D semi-donut. Tilted ring (ry < 80), extruded downwards with a few darker copies, a thin light edge
+    // on top, and for the Deep style a soft floor shadow. Flat keeps the previous drawing untouched.
+    const DONUT_STYLES = {
+        tilt: {label: 'Tilted 3D', ry: 62, depth: 9, floor: false},
+        face: {label: 'Face-on 3D', ry: 80, depth: 9, floor: false},
+        deep: {label: 'Deep block + floor 3D', ry: 62, depth: 15, floor: true},
+        flat: {label: 'Flat', ry: 80, depth: 0, floor: false},
+    };
+    // arcs: [{stroke, length, offset, title}] along one ring whose baseline is y0. Returns nothing; appends to svg.
+    function gauge3d(svg, style, y0, arcs) {
+        const top = Math.max(0, y0 - style.ry - 13), bottom = y0 + 11 + style.depth + (style.floor ? 14 : 3);
+        svg.setAttribute('viewBox', '0 ' + top + ' 200 ' + (bottom - top));
+        const d = 'M 20 ' + y0 + ' A 80 ' + style.ry + ' 0 0 1 180 ' + y0;
+        const path = attrs => svgNode('path', Object.assign({d: d, fill: 'none', 'stroke-width': 22}, attrs));
+        const copies = Math.ceil(style.depth / 3);
+        if (style.floor) svg.append(svgNode('ellipse', {cx: 100, cy: y0 + style.depth + 9, rx: 92, ry: 8, class: 'aov-bar-shadow'}));
+        for (let i = copies; i >= 1; i--) svg.append(path({stroke: '#cdd8e6', transform: 'translate(0 ' + i * 3 + ')'}));
+        svg.append(path({stroke: '#e6edf5'}));
+        const dash = arc => ({pathLength: 100, 'stroke-dasharray': arc.length + ' 100', 'stroke-dashoffset': -arc.offset});
+        arcs.forEach(arc => { for (let i = copies; i >= 1; i--) svg.append(path(Object.assign({stroke: shadeHex(arc.stroke, -.3), transform: 'translate(0 ' + i * 3 + ')'}, dash(arc)))); });
+        arcs.forEach(arc => {
+            const front = path(Object.assign({stroke: arc.stroke}, dash(arc)));
+            if (arc.title) { const tip = svgNode('title', {}); tip.textContent = arc.title; front.append(tip); }
+            svg.append(front);
+        });
+        arcs.forEach(arc => svg.append(path(Object.assign({stroke: shadeHex(arc.stroke, .38), 'stroke-width': 3, transform: 'translate(0 -9)', opacity: .9}, dash(arc)))));
+    }
     const el = (name, className, text) => {
         const node = document.createElement(name);
         if (className) node.className = className;
@@ -157,7 +214,7 @@
 
         let account = 0;
         try { account = JSON.parse(panel.closest('[data-report-context]')?.dataset.reportContext || '{}').accountId || 0; } catch (_) { /* optional */ }
-        const storeKey = ['ordesk.adjustment.visual.v607', account, model.id].join(':');
+        const storeKey = ['ordesk.adjustment.visual.v617', account, model.id].join(':');
         const defaults = () => ({
             type: TYPES[model.defaultType] ? model.defaultType : 'bar',
             metric: primaryKey,
@@ -167,6 +224,8 @@
             pmode: 'monthly',
             psel: {monthly: null, quarterly: null},
             compare: null,
+            barStyle: 'extruded',
+            donutStyle: 'tilt',
         });
         const metricKeys = () => model.metricDefs.map(def => def.key);
         const readState = () => {
@@ -177,6 +236,8 @@
             if (TYPES[saved.type]) state.type = saved.type;
             if (saved.metric === 'both' || metricKeys().includes(saved.metric)) state.metric = saved.metric;
             if (DISPLAYS[saved.display]) state.display = saved.display;
+            if (BAR_STYLES[saved.barStyle]) state.barStyle = saved.barStyle;
+            if (DONUT_STYLES[saved.donutStyle]) state.donutStyle = saved.donutStyle;
             if (saved.colors && typeof saved.colors === 'object') {
                 Object.keys(DEFAULT_COLORS).forEach(key => {
                     if (typeof saved.colors[key] === 'string' && /^#[0-9a-f]{6}$/i.test(saved.colors[key])) state.colors[key] = saved.colors[key];
@@ -369,29 +430,28 @@
          * real low and high of the data, so a small negative value next to a large positive one is
          * still visible, and the left margin is sized from the widest tick label so nothing is cut off.
          */
-        // Bars need room: under about 40px per group the names, numbers and value cells turn into an unreadable
-        // smear (for example every transacting location). Then the same data is shown as the Horizontal Bar
-        // list, which scrolls, and a short note says so. Fewer groups (Groups checklist) bring the bars back.
-        function tooCrowdedForBars(rows) {
-            if (state.type !== 'bar' && state.type !== 'line') return false;
-            return rows.length > 0 && ((plotWidthNow() - 130) / rows.length) < 40;
-        }
-
         function plotWidthNow() {
             const measured = Math.round(mount.getBoundingClientRect().width) || mount.clientWidth || 0;
             return Math.max(320, measured || 900);
         }
 
         function drawPlot(rows, kind) {
-            const width = plotWidthNow();
+            const panelWidth = plotWidthNow();
+            // Every group keeps a readable minimum slot (52px, or 13px per bar plus 10px when several bars share
+            // a group). If the panel cannot give that, the chart is drawn at the width it needs and scrolls.
+            const minSlot = Math.max(52, 13 * seriesKeys().length + 10);
+            const width = Math.max(panelWidth, 108 + 26 + rows.length * minSlot);
             // Two series with value + percent need a second text line above and below the bars.
             const twoLines = seriesKeys().length > 1 && state.display === 'both';
             const extra = twoLines ? 14 : 0;
             const hasSub = rows.some(row => row.sub);
             const subRoom = hasSub ? 14 : 0;
+            // 3D bars: depth of the chosen style (0 for Flat, and for Line charts). The room for it is added above the
+            // plot and to the right, so the plot itself keeps its size.
+            const styleDepth = kind === 'bar' ? BAR_STYLES[state.barStyle].depth : 0;
             // Axis names wrap, so the room under the plot depends on the longest name. The column width is
             // estimated from the widest possible left margin, which keeps the layout stable.
-            const estSlot = Math.max(20, (width - 108 - 26) / Math.max(1, rows.length));
+            const estSlot = Math.max(20, (width - 108 - 26 - styleDepth) / Math.max(1, rows.length));
             const estEvery = estSlot < 34 ? Math.ceil(34 / estSlot) : 1;
             const wrapWidth = estSlot * estEvery - 6;
             // Names that fit one line at 11px stay as they are; otherwise every name wraps at 9px.
@@ -404,7 +464,7 @@
             const compactLabels = labelScale < 1;
             const maxLines = Math.max(1, ...labelLines.filter((_, index) => index % estEvery === 0).map(lines => lines.length));
             const lineRoom = (maxLines - 1) * 12;
-            const baseHeight = 320 + extra + subRoom + lineRoom;
+            const baseHeight = 320 + extra + subRoom + lineRoom + styleDepth;
             const keys = seriesKeys();
             const shared = keys.every(key => metricOf(key) === metricOf(keys[0]));
 
@@ -444,7 +504,7 @@
             const placement = new Map();
             let topRoom = 0, botRoom = 0;
             if (tiered) {
-                const plot0 = baseHeight - (30 + extra) - (76 + subRoom + lineRoom);
+                const plot0 = baseHeight - (30 + extra + styleDepth) - (76 + subRoom + lineRoom);
                 const zero0 = hasNegativeValue(keys, rows) ? Math.min(plot0 * zeroFraction, plot0 - 34 - extra) : plot0 * zeroFraction;
                 const above0 = Math.max(1, zero0), below0 = Math.max(1, plot0 - zero0);
                 const lengthRel = (key, value) => {
@@ -454,6 +514,7 @@
                 };
                 const limit = Math.max(24, Math.min(72, estSlot * 0.92));
                 const widthBar = Math.min(66, Math.max(5, (estSlot * 0.9 - (keys.length - 1) * 4) / keys.length));
+                const depthEst = Math.min(styleDepth, widthBar * 0.5);
                 const placed = {up: [], down: []};
                 rows.forEach((row, rowIndex) => {
                     keys.forEach((key, keyIndex) => {
@@ -467,7 +528,7 @@
                         const half = textWidth(text) * 0.95 / 2 + 2;
                         const side = value >= 0 ? placed.up : placed.down;
                         const length = lengthRel(key, value);
-                        const start = value >= 0 ? length + 5 : length + 12;
+                        const start = value >= 0 ? length + 5 + depthEst : length + 12;
                         let push = 0;
                         for (let guard = 0; guard < 24; guard++) {
                             const low = start + push - 2, high = start + push + 10;
@@ -478,7 +539,7 @@
                         const low = start + push - 2, high = start + push + 10;
                         side.push({x, half, low, high});
                         placement.set(rowIndex + '|' + key, {text, push});
-                        if (value >= 0) topRoom = Math.max(topRoom, high + 2 - (above0 + 30 + extra));
+                        if (value >= 0) topRoom = Math.max(topRoom, high + 2 - (above0 + 30 + extra + styleDepth));
                         else botRoom = Math.max(botRoom, high + 2 - (below0 + 24));
                     });
                 });
@@ -486,7 +547,7 @@
                 botRoom = Math.max(0, Math.ceil(botRoom));
             }
             const height = baseHeight + topRoom + botRoom;
-            const right = 26, top = 30 + extra + topRoom, bottom = 76 + subRoom + lineRoom + botRoom;
+            const right = 26 + styleDepth, top = 30 + extra + styleDepth + topRoom, bottom = 76 + subRoom + lineRoom + botRoom;
             const plotArea = Math.max(80, width - left - right);
             const plotHeight = height - top - bottom;
             // With any negative value, keep at least 34px under the zero line so the negative bar and its
@@ -508,6 +569,7 @@
             };
 
             const svg = svgNode('svg', {viewBox: '0 0 ' + width + ' ' + height, class: 'aov-plot', role: 'img'});
+            if (width > panelWidth) { svg.style.width = width + 'px'; svg.style.maxWidth = 'none'; }
             const caption = svgNode('title', {});
             caption.textContent = (panel.querySelector('h2')?.textContent || 'Chart') + ' · ' + (model.current || '');
             svg.append(caption);
@@ -538,6 +600,16 @@
 
             const slot = plotArea / Math.max(1, rows.length);
             const barWidth = Math.min(keys.length > 1 ? 66 : 46, Math.max(5, (slot * 0.9 - (keys.length - 1) * 4) / keys.length));
+            // Depth of the bars actually drawn: never more than half the bar width, so thin bars stay tidy.
+            const bd = Math.min(styleDepth, barWidth * 0.5);
+            if (state.barStyle === 'floor' && styleDepth > 0 && kind === 'bar') {
+                // Floor plane behind the bars with a small depth tick between groups.
+                svg.append(svgNode('polygon', {points: [left, zeroY, left + styleDepth, zeroY - styleDepth, width - right, zeroY - styleDepth, width - right - styleDepth, zeroY].join(' '), class: 'aov-floor'}));
+                for (let tick = 0; tick <= rows.length; tick++) {
+                    const tx = left + slot * tick;
+                    svg.append(svgNode('line', {x1: tx, y1: zeroY, x2: tx + styleDepth, y2: zeroY - styleDepth, class: 'aov-floor-line'}));
+                }
+            }
             const labelEvery = slot < 34 ? Math.ceil(34 / slot) : 1;
             // Pick the longest text that fits the slot: full, value only, compact (K/M), or none.
             // Exact values are always in the tooltip, the Table view and Download Report.
@@ -564,16 +636,8 @@
                     if (value === null || kind !== 'bar') return;
                     const length = lengthFor(key, value);
                     const offset = keys.length === 1 ? 0 : (keyIndex - (keys.length - 1) / 2) * (barWidth + 4);
-                    const rect = svgNode('rect', {
-                        x: centre + offset - barWidth / 2,
-                        y: value < 0 ? zeroY : zeroY - length,
-                        width: barWidth, height: Math.max(2, length), rx: 3,
-                        fill: colorFor(key, value), class: 'aov-bar',
-                    });
-                    const tip = svgNode('title', {});
-                    tip.textContent = row.full_label + ' · ' + (defs[key] ? defs[key].label : key) + ' ' + format(value, key);
-                    rect.append(tip);
-                    svg.append(rect);
+                    bar3d(svg, centre + offset - barWidth / 2, value < 0 ? zeroY : zeroY - length, barWidth, Math.max(2, length), colorFor(key, value), bd,
+                        row.full_label + ' · ' + (defs[key] ? defs[key].label : key) + ' ' + format(value, key), state.barStyle === 'deep' && value >= 0);
 
                     // Two series: every bar carries its own number (and %) in its series colour, so the
                     // reader always knows which bar is Qty and which is SKU. Short text, so neighbours never touch.
@@ -583,9 +647,9 @@
                             const x = centre + offset;
                             const above = value >= 0;
                             const barEnd = above ? zeroY - length : zeroY + length;
-                            const y = above ? barEnd - 5 - place.push : barEnd + 12 + place.push;
+                            const y = above ? barEnd - 5 - bd - place.push : barEnd + 12 + place.push;
                             if (place.push > 0) {
-                                svg.append(svgNode('line', {x1: x, x2: x, y1: above ? y + 2 : y - 9, y2: barEnd, class: 'aov-tier-line', stroke: colorFor(key, value)}));
+                                svg.append(svgNode('line', {x1: x, x2: x, y1: above ? y + 2 : y - 9, y2: above ? barEnd - bd : barEnd, class: 'aov-tier-line', stroke: colorFor(key, value)}));
                             }
                             const node = svgNode('text', {x: x, y: y, class: 'aov-value aov-value-tier', 'text-anchor': 'middle', fill: colorFor(key, value)});
                             node.textContent = place.text;
@@ -613,7 +677,7 @@
                         lines.forEach((text, lineIndex) => {
                             const above = value >= 0;
                             const y = above
-                                ? zeroY - length - 6 - (lines.length - 1 - lineIndex) * 12
+                                ? zeroY - length - 6 - bd - (lines.length - 1 - lineIndex) * 12
                                 : zeroY + length + 13 + lineIndex * 12;
                             const node = svgNode('text', {x: x, y: y, class: 'aov-value aov-value-small', 'text-anchor': 'middle', fill: colorFor(key, value)});
                             node.textContent = text;
@@ -654,7 +718,7 @@
                     const length = lengthFor(keys[0], value);
                     const text = svgNode('text', {
                         // Centred over the first series' own bar when two series share the slot.
-                        x: centre + (keys.length === 1 ? 0 : -(barWidth + 4) / 2), y: value < 0 ? zeroY + length + 15 : zeroY - length - 8,
+                        x: centre + (keys.length === 1 ? 0 : -(barWidth + 4) / 2), y: value < 0 ? zeroY + length + 15 : zeroY - length - 8 - bd,
                         class: 'aov-value', 'text-anchor': 'middle',
                     });
                     text.textContent = shownText;
@@ -683,7 +747,7 @@
             }
 
             mount.append(svg);
-            return {left, right, slot};
+            return {left, right, slot, width};
         }
 
         /* Aligned value rows under the plot, like the Adjustment Summary and Company Performance panels:
@@ -692,6 +756,7 @@
             const keys = valueRowKeys();
             const wrap = el('div', 'aov-values');
             wrap.style.paddingRight = geometry.right + 'px';
+            if (geometry.width > plotWidthNow() + 1) wrap.style.width = geometry.width + 'px';
             const columns = geometry.left + 'px repeat(' + rows.length + ', minmax(0, 1fr))';
             const narrow = geometry.slot < 58;
             keys.forEach(key => {
@@ -764,8 +829,23 @@
             const base = baseFor(rows, key);
             const wrap = el('div', 'aov-gauge-wrap');
             const svg = svgNode('svg', {viewBox: '0 0 200 118', class: 'aov-gauge', role: 'img'});
+            const donut = DONUT_STYLES[state.donutStyle] || DONUT_STYLES.tilt;
+            if (donut.depth > 0) {
+                const arcs = [];
+                let running = 0;
+                rows.forEach((row, index) => {
+                    const value = valueOf(row, key);
+                    if (value === null || base <= 0) return;
+                    const length = Math.abs(value) / base * 100;
+                    arcs.push({stroke: row.color || PALETTE[index % PALETTE.length], length: length, offset: running,
+                        title: row.full_label + ' · ' + format(value, key) + ' · ' + percentOf(value, base)});
+                    running += length;
+                });
+                gauge3d(svg, donut, 100, arcs);
+            }
             let offset = 0;
             rows.forEach((row, index) => {
+                if (donut.depth > 0) return;
                 const value = valueOf(row, key);
                 if (value === null || base <= 0) return;
                 const length = Math.abs(value) / base * 100;
@@ -824,6 +904,14 @@
         function syncControls() {
             const typeSelect = panel.querySelector('[data-aov-type]');
             if (typeSelect) typeSelect.value = state.type;
+            const styleSelect = panel.querySelector('[data-aov-bar-style]');
+            if (styleSelect) styleSelect.value = state.barStyle;
+            const styleHost = panel.querySelector('[data-aov-bar-style-host]');
+            if (styleHost) styleHost.hidden = state.type !== 'bar';
+            const donutSelect = panel.querySelector('[data-aov-donut-style]');
+            if (donutSelect) donutSelect.value = state.donutStyle;
+            const donutHost = panel.querySelector('[data-aov-donut-style-host]');
+            if (donutHost) donutHost.hidden = state.type !== 'gauge';
             panel.querySelectorAll('[data-aov-metric]').forEach(button => {
                 const on = button.dataset.aovMetric === state.metric;
                 button.classList.toggle('active', on);
@@ -882,7 +970,7 @@
                 const metricLabel = state.metric === 'both'
                     ? (defs[primaryKey].label + ' + ' + defs[secondaryKey].label)
                     : (defs[state.metric] ? defs[state.metric].label : state.metric);
-                const parts = [(tooCrowdedForBars(visible()) ? TYPES.horizontal + ' (many groups)' : TYPES[state.type]) + subset, metricLabel, DISPLAYS[state.display]];
+                const parts = [TYPES[state.type] + (state.type === 'bar' && state.barStyle !== 'flat' || state.type === 'gauge' && state.donutStyle !== 'flat' ? ' 3D' : '') + subset, metricLabel, DISPLAYS[state.display]];
                 if (hasPeriods) parts.unshift((state.pmode === 'quarterly' ? 'Quarterly' : 'Monthly') + (sideOn() ? ' side by side' : ''));
                 chips.textContent = parts.join(' · ');
             }
@@ -899,9 +987,7 @@
             mount.textContent = '';
             syncControls();
             drawLegend(rows);
-            const crowded = tooCrowdedForBars(rows);
-            const kind = crowded ? 'horizontal' : state.type;
-            if (crowded && legendHost) legendHost.append(el('small', '', 'Showing ' + rows.length + ' groups as a Horizontal Bar list because they do not fit side by side. Choose fewer in Groups to see the bars.'));
+            const kind = state.type;
             if (!rows.length) {
                 mount.append(el('div', 'empty', 'Choose at least one ' + (model.seriesNoun === 'group' ? 'group' : 'period') + ' in Graph Options to show this graph.'));
             } else if (kind === 'table') drawTable(rows);
@@ -910,11 +996,14 @@
             else {
                 const geometry = drawPlot(rows, state.type === 'line' ? 'line' : 'bar');
                 drawValueRows(rows, geometry);
+                // More groups than the panel can show at a readable size: the chart keeps the type the user chose and
+                // scrolls sideways inside the panel (names, numbers and rows scroll together).
+                if (geometry.width > plotWidthNow() + 1 && legendHost) legendHost.append(el('small', '', rows.length + ' groups: scroll sideways to see them all, or choose Horizontal Bar for a list.'));
             }
             panel.dispatchEvent(new CustomEvent('aov:rows', {bubbles: true, detail: {id: model.id, metric: state.metric, rows: baseRows(), shown: rows}}));
             // What is on screen, for Download Report. Values only, no markup.
             root.dataset.adjShown = JSON.stringify({
-                metric: state.metric, display: state.display, type: kind,
+                metric: state.metric, display: state.display, type: kind, barStyle: kind === 'bar' ? state.barStyle : 'flat', donutStyle: kind === 'gauge' ? state.donutStyle : 'flat',
                 seriesNoun: model.seriesNoun, metricDefs: sideOn() ? valueRowKeys().map(key => defs[key]) : model.metricDefs, rows: rows,
                 period: hasPeriods ? (state.pmode === 'quarterly' ? 'Quarterly' : 'Monthly') + ' · ' + (state.psel[state.pmode] ? state.psel[state.pmode].map(n => (state.pmode === 'quarterly' ? 'Q' + n : MONTHS[n - 1])).join(', ') : (state.pmode === 'quarterly' ? 'All quarters' : 'All months')) : '',
             });
@@ -926,6 +1015,10 @@
         panel.addEventListener('change', event => {
             const type = event.target.closest('[data-aov-type]');
             if (type) { if (TYPES[type.value]) state.type = type.value; render(); return; }
+            const donutStyle = event.target.closest('[data-aov-donut-style]');
+            if (donutStyle) { if (DONUT_STYLES[donutStyle.value]) state.donutStyle = donutStyle.value; render(); return; }
+            const barStyle = event.target.closest('[data-aov-bar-style]');
+            if (barStyle) { if (BAR_STYLES[barStyle.value]) state.barStyle = barStyle.value; render(); return; }
             const colour = event.target.closest('[data-aov-color]');
             if (colour) { state.colors[colour.dataset.aovColor] = colour.value; render(); return; }
             const periodBox = event.target.closest('[data-aov-pperiod-option]');

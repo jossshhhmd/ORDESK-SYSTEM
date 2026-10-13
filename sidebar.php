@@ -2571,6 +2571,12 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             <a href="admin_supplies.php?mode=reports" class="<?php echo (sb_is_page("admin_supplies.php") && (($_GET["mode"] ?? "") === "reports")) ? "active" : ""; ?>">
                 <span class="nav-left"><?php echo sb_icon("reports"); ?><span class="nav-text">Reports</span></span>
             </a>
+
+            <?php if (!function_exists("ordesk_can_access_module") || ordesk_can_access_module("DORM")): ?>
+            <a href="dorm.php" class="<?php echo sb_is_page("dorm.php") ? "active" : ""; ?>">
+                <span class="nav-left"><?php echo sb_icon("inventory"); ?><span class="nav-text">Dorm</span></span>
+            </a>
+            <?php endif; ?>
         <?php endif; ?>
 
     <?php else: ?>

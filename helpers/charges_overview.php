@@ -45,6 +45,10 @@ function cov_panel($title, $rows, $currentLabel, $previousLabel, $compare, $id, 
     echo '<label class="cov-type-label">Chart Type<select data-cov-type aria-label="Chart type for '.acm_h($title).'">';
     foreach ($types as $value=>$label) echo '<option value="'.$value.'"'.($value === $chart ? ' selected' : '').'>'.$label.'</option>';
     echo '</select></label>';
+    // V2.617: 3D bars; Flat keeps the previous look. Only shown while Chart Type is Bar.
+    echo '<label class="cov-type-label" data-cov-bar-style-host>Bar style<select data-cov-bar-style aria-label="Bar style for '.acm_h($title).'"><option value="extruded" selected>Extruded 3D</option><option value="deep">Deep block 3D</option><option value="floor">Floor grid 3D</option><option value="flat">Flat</option></select></label>';
+    // V2.618: 3D semi-donut. Only shown while Chart Type is Semi-donut.
+    echo '<label class="cov-type-label" data-cov-donut-style-host hidden>Donut style<select data-cov-donut-style aria-label="Donut style for '.acm_h($title).'"><option value="tilt" selected>Tilted 3D</option><option value="face">Face-on 3D</option><option value="deep">Deep block + floor 3D</option><option value="flat">Flat</option></select></label>';
     // Only Charges Trend exposes a dataset switch; other charts retain their dataset.
     $groups = ['period'=>['Period',['monthly'=>'Monthly','quarterly'=>'Quarterly']]];
     if (in_array($id, ['summary-total', 'summary-employee'], true)) {

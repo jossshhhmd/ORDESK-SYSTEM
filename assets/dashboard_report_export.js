@@ -87,6 +87,18 @@
         }).join('')+'</div>';
     }
     // Compact labels get a free lane; crowded values remain available in exact-value tooltips/tables.
+    // V2.617: 3D bar for the audit report plots (same faces as the dashboard: front, darker right, lighter top).
+    function drawBar3d(ctx,x,y,w,h,style) {
+        const depth=Math.min({flat:0,extruded:6,deep:12,floor:7}[style]??6,w*.5);
+        if(!depth||!(h>0)){ctx.fillRect(x,y,w,h);return;}
+        const base=ctx.fillStyle;
+        const match=/^#([0-9a-f]{6})$/i.exec(String(base));
+        const shade=factor=>{if(!match)return base;const n=parseInt(match[1],16);return 'rgb('+[(n>>16)&255,(n>>8)&255,n&255].map(c=>Math.max(0,Math.min(255,Math.round(factor>=0?c+(255-c)*factor:c*(1+factor))))).join(',')+')';};
+        ctx.fillRect(x,y,w,h);
+        ctx.fillStyle=shade(-.28);ctx.beginPath();ctx.moveTo(x+w,y);ctx.lineTo(x+w+depth,y-depth);ctx.lineTo(x+w+depth,y+h-depth);ctx.lineTo(x+w,y+h);ctx.closePath();ctx.fill();
+        ctx.fillStyle=shade(.28);ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+depth,y-depth);ctx.lineTo(x+w+depth,y-depth);ctx.lineTo(x+w,y);ctx.closePath();ctx.fill();
+        ctx.fillStyle=base;
+    }
     function placeValueLabel(x,y,width,occupied,bounds) {
         const height=14,gap=3;
         for(const dy of [-12,-29,-46,20,37,54]) {
@@ -147,7 +159,7 @@
                         if (setting.display==='both') ctx.fillText(shareOf(part,row,year,metric).toFixed(1)+'%',labelX,Math.max(22,y(amount)+3-yearIndex*20));
                     }
                     if(setting.type==='line') {ctx.beginPath();ctx.arc(x(index),y(amount),3,0,Math.PI*2);ctx.fill();}
-                    else ctx.fillRect(x(index)+(yearIndex-series.length/2)*barWidth,Math.min(y(0),y(amount)),Math.max(1,barWidth-2),Math.abs(y(amount)-y(0)));
+                    else drawBar3d(ctx,x(index)+(yearIndex-series.length/2)*barWidth,Math.min(y(0),y(amount)),Math.max(1,barWidth-2),Math.abs(y(amount)-y(0)),setting.barStyle||'extruded');
                 });
             });
             const image=canvas.toDataURL('image/png');canvas.width=0;canvas.height=0;

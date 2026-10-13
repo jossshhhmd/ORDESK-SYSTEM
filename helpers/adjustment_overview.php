@@ -125,6 +125,24 @@ if (!function_exists('aov_panel')) {
                             <?php endforeach; ?>
                         </select>
                     </div>
+                    <div class="trend-control" data-aov-bar-style-host>
+                        <span class="trend-control-label">Bar style</span>
+                        <select data-aov-bar-style aria-label="Bar style for <?php echo arm_h($title); ?>">
+                            <option value="extruded" selected>Extruded 3D</option>
+                            <option value="deep">Deep block 3D</option>
+                            <option value="floor">Floor grid 3D</option>
+                            <option value="flat">Flat</option>
+                        </select>
+                    </div>
+                    <div class="trend-control" data-aov-donut-style-host hidden>
+                        <span class="trend-control-label">Donut style</span>
+                        <select data-aov-donut-style aria-label="Donut style for <?php echo arm_h($title); ?>">
+                            <option value="tilt" selected>Tilted 3D</option>
+                            <option value="face">Face-on 3D</option>
+                            <option value="deep">Deep block + floor 3D</option>
+                            <option value="flat">Flat</option>
+                        </select>
+                    </div>
                     <?php if (!empty($options['periodLinks'])) echo $options['periodLinks']; ?>
                     <?php if ($hasPeriods): ?>
                     <div class="trend-control" data-aov-pperiod-mode-host>
