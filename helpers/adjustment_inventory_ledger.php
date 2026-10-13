@@ -572,6 +572,12 @@ if (!function_exists('ail_payload_from_row')) {
         $typeRaw = $get('TYPE');
         $sourceRecordType = arm_canon($typeRaw);
 
+        // V2.593: Inventory Worksheet (IW) rows are opening-balance loads with no Alliance
+        // Reference Code. They are not imported, so they no longer appear as UNMAPPED.
+        if ($sourceRecordType === 'INVENTORY WORKSHEET' && !(defined('ORDESK_IMPORT_INVENTORY_WORKSHEET') && ORDESK_IMPORT_INVENTORY_WORKSHEET)) {
+            return [null, [], ['INVENTORY WORKSHEET SKIPPED']];
+        }
+
         if ($sourceRecordType === '') {
             $errors[] = 'Missing Type.';
         } elseif (!in_array(
@@ -2104,6 +2110,11 @@ if (!function_exists('ail_async_progress_payload')) {
                 ?? $state['inserted']
                 ?? 0
         );
+        // V2.595: While reading the workbook, progress counts every scanned row (skipped Inventory
+        // Worksheet rows included), because the estimate is the total row count of the workbook.
+        if (($state['phase'] ?? '') === 'PREVIEW' && isset($state['processed_rows'])) {
+            $processed = intval($state['processed_rows']);
+        }
         $estimated = max(1, intval($state['estimated_total'] ?? 0));
         $percent = min(99.8, ($processed / $estimated) * 100);
 

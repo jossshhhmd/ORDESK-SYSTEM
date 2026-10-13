@@ -43,6 +43,7 @@ require_once __DIR__ . '/helpers/adjustment_tabs.php';
 require_once __DIR__ . '/helpers/adjustment_download_report.php';
 require_once __DIR__ . '/helpers/dashboard_report_export.php';
 require_once __DIR__ . '/helpers/adjustment_dimensions.php';
+require_once __DIR__ . '/helpers/adjustment_auto_prepare.php';
 
 $inventoryLedgerHelperPath = __DIR__ . '/helpers/adjustment_inventory_ledger.php';
 
@@ -1088,7 +1089,29 @@ if ($view === 'dashboard') {
     try {
         $dimensionBundle = arm_dims_bundle($conn,$filters,$armCompanyCatalog,$workspace);
         $dashboardDataSource=$dimensionBundle!==null?'prepared':'standard';
-        if($dimensionBundle===null){$dimensionBundle=arm_mix_live_bundle($conn,$filters,$armCompanyCatalog,$workspace);if($dimensionBundle!==null)$dashboardDataSource='filtered-summary';}
+        if($dimensionBundle===null){
+            // V2.594: Prepare the summary once for everyone instead of letting every user run the heavy live scan.
+            $armAutoState=arm_dims_eligible($filters)?arm_auto_dashboard_state($conn,$armCompanyCatalog,$filters['years']):null;
+            $armWaitQuery=$_GET;unset($armWaitQuery['prepare']);
+            $armWaitUrl='adjustment_report.php?'.http_build_query($armWaitQuery);
+            // prepare=skip always opens the previous report, so waiting can never lock Audit out.
+            $armWaitSkip=(($_GET['prepare']??'')==='skip')||(defined('ORDESK_DISABLE_AUTO_PREPARE')&&ORDESK_DISABLE_AUTO_PREPARE);
+            $armWaitMode=null;$armWaitYears=[];
+            if($armAutoState!==null&&$armAutoState['defer']){$armWaitMode='refreshing';$armWaitYears=$armAutoState['years'];}
+            elseif(!$armWaitSkip&&!arm_auto_live_slot($conn)){$armWaitMode='busy';}
+            if($armWaitSkip)$armWaitMode=null;
+            if($armWaitMode!==null){
+                http_response_code(503);header('Cache-Control: private, no-store');header('Retry-After: 10');
+                if($armDashboardFragment){
+                    header('Content-Type: application/json; charset=utf-8');
+                    echo json_encode(['patch'=>'V2.594','workspace'=>$workspace,'html'=>arm_auto_waiting_html($armWaitMode,$armWaitYears,$armWaitUrl,false),'publication'=>''],JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);
+                }else{echo arm_auto_waiting_html($armWaitMode,$armWaitYears,$armWaitUrl,true);}
+                exit;
+            }
+            arm_auto_statement_limit($conn,90);
+            $dimensionBundle=arm_mix_live_bundle($conn,$filters,$armCompanyCatalog,$workspace);if($dimensionBundle!==null)$dashboardDataSource='filtered-summary';
+            arm_auto_statement_limit_off($conn);
+        }
     } catch(Throwable $e) {
         error_log('[ORDESK V2.472 filtered-report] '.$e->getMessage());
         http_response_code(503);header('Cache-Control: private, no-store');
@@ -1601,6 +1624,7 @@ if ($armOpenProfile && !headers_sent()) {
     $parts = [];
     foreach ($armOpenTimings as $label=>$duration) $parts[] = 'ordesk_' . $label . ';dur=' . number_format($duration,2,'.','');
     $parts[] = 'ordesk_before_html;dur=' . number_format((microtime(true)-$armTabRequestStarted)*1000,2,'.','');
+    if (isset($dashboardDataSource)) $parts[] = 'ordesk_source;desc="' . preg_replace('/[^a-z-]/', '', (string) $dashboardDataSource) . '"';
     header('Server-Timing: ' . implode(',',$parts));
 }
 ?>
@@ -2111,6 +2135,7 @@ arm_multiselect('business_groups','SW/Ocampos',arm_mix_option_labels('business_g
 $catOptions=[];foreach($inventoryCategoryOptions as $v)$catOptions[$v]=$v;
 arm_multiselect('categories','Inventory Category',arm_mix_option_labels('categories',$catOptions,$dashboardRecordShares,$filters['years']),$filters['categories'],'All','Categories','Search category...');$locOpts=[];foreach($locations as $v)$locOpts[$v]=$v;arm_multiselect('locations','Transacting Location',arm_mix_option_labels('locations',$locOpts,$dashboardRecordShares,$filters['years']),$filters['locations'],'All','Locations','Search locations...');$whOpts=[];foreach($warehouses as $v)$whOpts[$v]=$v;arm_multiselect('warehouses','Warehouse',arm_mix_option_labels('warehouses',$whOpts,$dashboardRecordShares,$filters['years']),$filters['warehouses'],'All','Warehouses','Search warehouses...');$reasonOpts=[];foreach($fixed['REASON'] as $v)$reasonOpts[arm_canon($v)]=$v;foreach(array_keys($dashboardRecordShares['counts']['reasons']??[]) as $v)if($v!=='')$reasonOpts[$v]=$v;arm_multiselect('reasons','Reasons of Adjustment',arm_mix_option_labels('reasons',$reasonOpts,$dashboardRecordShares,$filters['years']),$filters['reasons'],'All','Reasons','Search reasons...');$typeOpts=[];foreach($fixed['ADJUSTMENT_TYPE'] as $v)$typeOpts[arm_canon($v)]=$v;foreach(array_keys($dashboardRecordShares['counts']['types']??[]) as $v)if($v!=='')$typeOpts[$v]=$v;arm_multiselect('types','Adjustment Type',arm_mix_option_labels('types',$typeOpts,$dashboardRecordShares,$filters['years']),$filters['types'],'All','Types','Search types...');$recordTypeLabels=[];foreach($recordTypeOptions as $v)$recordTypeLabels[$v]=ail_display_type($v);arm_multiselect('record_types','Record Type',arm_mix_option_labels('record_types',$recordTypeLabels,$dashboardRecordShares,$filters['years']),$filters['recordTypes'],'All','Record Types');arm_multiselect('sources','Source',arm_mix_option_labels('sources',['EXCEL_IMPORT'=>'Excel Import','SYSTEM_ENTRY'=>'New Entry','BULK_ENTRY'=>'Bulk Entry'],$dashboardRecordShares,$filters['years']),$filters['sources'],'All','Sources');?><div class="filter-apply"><button class="btn btn-primary" type="submit">Apply Filters</button></div></form><p class="meta">% of records in the current applied results. — means outside the selected years or percentages unavailable; prepare each selected year in Dashboard Setup. Percentages update after Apply Filters; empty results: 0.00%.</p><div class="dashboard-filter-actions"><span class="dashboard-year-note">Available reporting years: <?php echo $years?arm_h(implode(', ',array_map(function($r){return intval($r['report_year']);},$years))):'-';?></span><a class="btn btn-light btn-sm" href="adjustment_report.php?view=dashboard&year=<?php echo intval($dashboardYear);?>">Reset</a></div></details>
 
+<?php if($isSystemAdminActor && isset($dashboardDataSource)): ?><p class="meta" data-dashboard-load>Load: <?php echo arm_h($dashboardDataSource); ?> · <?php echo number_format((microtime(true)-$armTabRequestStarted)*1000); ?> ms before page render<?php echo $dashboardDataSource==='prepared'?'':' · not from the prepared summary'; ?></p><?php endif; ?>
 <?php include __DIR__ . '/helpers/adjustment_dashboard_view.php'; ?>
 <?php endif; ?>
 
