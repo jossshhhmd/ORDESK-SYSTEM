@@ -148,7 +148,7 @@ function arm_mix_collect($packs,$f,$catalog,$workspace='all',$alreadyFiltered=fa
     $needed=['overview'=>['allLocations','companyTotals','categoryTotals','businessGroupTotals','allReasons','allTypes'],
         'trends'=>[],'location_company'=>['allLocations','companyTotals','businessGroupTotals'],
         'analysis'=>['allReasons','allTypes','categoryTotals'],'management'=>['warehouseTotals','sourceTotals']];
-    $analysisPeriods=[];$companyPeriods=[];$monthly=[];$types=[];$breakdowns=[];$categories=[];$sets=arm_mix_sets($f);$months=array_fill_keys($f['months']??[],true);
+    $analysisPeriods=[];$companyPeriods=[];$groupPeriods=[];$breakdownPeriods=[];$monthly=[];$types=[];$breakdowns=[];$categories=[];$sets=arm_mix_sets($f);$months=array_fill_keys($f['months']??[],true);
     $keys=['allLocations'=>'location_key','companyTotals'=>'company_label','categoryTotals'=>'category_label','businessGroupTotals'=>'business_group',
         'allReasons'=>'reason_key','allTypes'=>'type_key','warehouseTotals'=>'warehouse_key','sourceTotals'=>'source_key'];
     $needed=$needed[$workspace]??array_keys($keys);
@@ -180,18 +180,24 @@ function arm_mix_collect($packs,$f,$catalog,$workspace='all',$alreadyFiltered=fa
         $units=[];foreach(['amount_positive','amount_negative','qty_positive','qty_negative','qty_net','sku_total'] as $field)$units[$field]=arm_dims_decimal($row[$field]);
         arm_mix_add($monthly,intval($row['report_month']),$row,$units,true);
         if($workspace==='location_company'){ $m=intval($row['report_month']);if(!isset($companyPeriods[$m]))$companyPeriods[$m]=[];arm_mix_add($companyPeriods[$m],trim($row['company_label'])?:'UNMAPPED',$row,$units); }
+        // V2.604: SW/Ocampos by month, so its panel can offer Monthly / Quarterly and period selection.
+        if($workspace==='overview'||$workspace==='location_company'||$workspace==='all'){$m=intval($row['report_month']);if(!isset($groupPeriods[$m]))$groupPeriods[$m]=[];arm_mix_add($groupPeriods[$m],trim($row['business_group'])?:'UNMAPPED',$row,$units);}
         if($workspace==='analysis')foreach(['reason'=>'reason_key','category'=>'category_label'] as $domain=>$field){$m=intval($row['report_month']);if(!isset($analysisPeriods[$domain][$m]))$analysisPeriods[$domain][$m]=[];arm_mix_add($analysisPeriods[$domain][$m],trim($row[$field])?:'UNMAPPED',$row,$units);}
         if($workspace==='overview'||$workspace==='all')arm_mix_add($types,trim($row['record_type_key'])?:'SYSTEM / LEGACY ENTRY',$row,$units,false,true);
-        foreach($needed as $name){$label=trim($row[$keys[$name]])?:'UNMAPPED';if(!isset($breakdowns[$name]))$breakdowns[$name]=[];arm_mix_add($breakdowns[$name],$label,$row,$units);}
+        foreach($needed as $name){$label=trim($row[$keys[$name]])?:'UNMAPPED';if(!isset($breakdowns[$name]))$breakdowns[$name]=[];arm_mix_add($breakdowns[$name],$label,$row,$units);
+            // V2.614: the same groups by month, so Locations / Warehouse / Source get Monthly and Quarterly like every other chart.
+            if(in_array($name,['allLocations','warehouseTotals','sourceTotals'],true)){$bm=intval($row['report_month']);if(!isset($breakdownPeriods[$name][$bm]))$breakdownPeriods[$name][$bm]=[];arm_mix_add($breakdownPeriods[$name][$bm],$label,$row,$units);}}
     }unset($row,$p);}
     ksort($monthly);$monthly=arm_mix_finish($monthly,true);$amount=0;$qty=0;foreach($monthly as $r){$amount+=$r['numeric_amount_rows'];$qty+=$r['numeric_qty_rows'];}$quantity=$amount===0&&$qty>0;
     foreach($keys as $name=>$key)$breakdowns[$name]=arm_mix_finish($breakdowns[$name]??[],false,false,$quantity);
     $categories=array_keys($categories);sort($categories);
     $skuMovements=null;
     if($skuReady&&$skuInvalid===0){$skuMovements=[];foreach($skuUnits as $name=>$value)$skuMovements[$name]=ail_controls_decimal($value);}
+    foreach($groupPeriods as &$groupPeriod)$groupPeriod=arm_mix_finish($groupPeriod,false,false,$quantity);unset($groupPeriod);
+    foreach($breakdownPeriods as &$bdName){foreach($bdName as &$bdMonth)$bdMonth=arm_mix_finish($bdMonth,false,false,$quantity);unset($bdMonth);}unset($bdName);
     foreach($companyPeriods as &$companyPeriod)$companyPeriod=arm_mix_finish($companyPeriod,false,false,$quantity);unset($companyPeriod);
     foreach($analysisPeriods as &$domainPeriods){foreach($domainPeriods as &$periodRows)$periodRows=arm_mix_finish($periodRows,false,false,$quantity);unset($periodRows);}unset($domainPeriods);
-    return ['analysis_periods'=>$analysisPeriods,'company_periods'=>$companyPeriods,'sku_movements'=>$skuMovements,'sku_invalid_rows'=>$skuInvalid,'monthly'=>$monthly,'types'=>arm_mix_finish($types,false,true),'breakdowns'=>$breakdowns,'category_options'=>$categories,'record_shares'=>$shares];
+    return ['analysis_periods'=>$analysisPeriods,'company_periods'=>$companyPeriods,'group_periods'=>$groupPeriods,'breakdown_periods'=>$breakdownPeriods,'sku_movements'=>$skuMovements,'sku_invalid_rows'=>$skuInvalid,'monthly'=>$monthly,'types'=>arm_mix_finish($types,false,true),'breakdowns'=>$breakdowns,'category_options'=>$categories,'record_shares'=>$shares];
 }
 function arm_mix_query_rows($conn,$sql)
 {

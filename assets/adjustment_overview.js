@@ -16,6 +16,8 @@
     const TYPES = {bar: 'Bar', horizontal: 'Horizontal Bar', line: 'Line', gauge: 'Semi-donut', table: 'Table'};
     const DISPLAYS = {total: 'Total', percent: '%', both: 'Total + %'};
     const DEFAULT_COLORS = {qty: '#4c80df', negative: '#c65054', sku: '#8054cc', records: '#2f8f6b'};
+    // One colour per compared period (Q1..Q4, or up to six months), in this order.
+    const PERIOD_COLORS = ['#4c80df', '#8054cc', '#2f8f6b', '#d98324', '#c65054', '#4aa3c7'];
     const PALETTE = ['#4c80df', '#8054cc', '#2f8f6b', '#d98324', '#c65054', '#4aa3c7', '#9c6ad4', '#6b8f2f', '#c7576f', '#3f6fb5'];
     const integer = new Intl.NumberFormat('en-US');
     const decimal = new Intl.NumberFormat('en-US', {minimumFractionDigits: 0, maximumFractionDigits: 2});
@@ -25,6 +27,62 @@
         const body = abs >= 1e6 ? (abs / 1e6).toFixed(abs >= 1e7 ? 0 : 1) + 'M' : abs >= 1e4 ? (abs / 1e3).toFixed(abs >= 1e5 ? 0 : 1) + 'K' : decimal.format(abs);
         return (value < 0 ? '-' : '') + body;
     };
+
+    // Width of 10px bold text: digits are wide, separators are narrow. Slightly generous on purpose.
+    const textWidth = text => [...String(text)].reduce((total, ch) => total + (/[0-9]/.test(ch) ? 6.1 : /[.,-]/.test(ch) ? 3.4 : ch === '%' ? 9.4 : 6.8), 0);
+
+    // Second axis line (9px): try the text as given, then tighter spellings, else leave it out.
+    // 9px text is about 0.9 of the 10px estimate. Never overlaps; the full text is in the tooltip.
+    const fitSub = (text, room, alternatives) => {
+        const value = String(text || '').trim();
+        if (!value) return '';
+        if (Array.isArray(alternatives)) {
+            const first = [value, ...alternatives].find(candidate => textWidth(candidate) * 0.9 <= room);
+            if (first) return first;
+        }
+        const candidates = [value, value.replace(/\s*\/\s*/g, '/'), value.replace(/\s*\/\s*/g, '/').replace(/(\d{2})(\d{2})\/(\d{2})(\d{2})/, '$1$2/$4'), value.replace(/\s*[\/-]\s*/g, '-').replace(/20(\d{2})/g, "'$1")];
+        return candidates.find(candidate => textWidth(candidate) * 0.9 <= room) || '';
+    };
+
+    // Axis names are never cut to "ORVIETO TRA...": they wrap onto up to four lines inside their column.
+    // A word wider than the column is broken with a hyphen; only text that still does not fit in three
+    // lines gets an ellipsis. The full name is always in the tooltip. scale: 1.1 = 11px text, 0.9 = 9px.
+    const wrapLines = (text, maxWidth, scale) => {
+        const width = word => textWidth(word) * scale;
+        const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+        if (!words.length) return [''];
+        const lines = [];
+        let current = '';
+        const flush = () => { if (current) { lines.push(current); current = ''; } };
+        words.forEach(word => {
+            if (width(word) > maxWidth) {
+                flush();
+                let rest = word;
+                while (width(rest) > maxWidth && rest.length > 2) {
+                    let cut = rest.length - 1;
+                    while (cut > 1 && width(rest.slice(0, cut) + '-') > maxWidth) cut--;
+                    lines.push(rest.slice(0, cut) + '-');
+                    rest = rest.slice(cut);
+                }
+                current = rest;
+                return;
+            }
+            const test = current ? current + ' ' + word : word;
+            if (width(test) <= maxWidth || !current) current = test;
+            else { lines.push(current); current = word; }
+        });
+        flush();
+        const clip = line => {
+            if (width(line) <= maxWidth) return line;
+            let out = line;
+            while (out.length > 2 && width(out + '…') > maxWidth) out = out.slice(0, -1);
+            return out + '…';
+        };
+        if (lines.length > 4) { lines.length = 4; lines[3] = lines[3].replace(/-$/, '') + '…'; }
+        return lines.map(clip);
+    };
+
+    const hasNegativeValue = (keys, rows) => rows.some(row => keys.some(key => row[key] !== null && row[key] !== undefined && Number(row[key]) < 0));
 
     const svgNode = (name, attributes) => {
         const node = document.createElementNS(SVG, name);
@@ -38,7 +96,45 @@
         return node;
     };
 
-    document.querySelectorAll('[data-adj-chart]').forEach(root => {
+    /* Company Summary (a table under Company Performance) follows the chart's periods and Graph Data. */
+    document.addEventListener('aov:rows', event => {
+        const detail = event.detail || {};
+        if (detail.id !== 'company' || !Array.isArray(detail.rows)) return;
+        const byName = new Map(detail.rows.map(row => [row.label, row]));
+        const metric = detail.metric;
+        const maxima = {qty: 1, sku: 1};
+        detail.rows.forEach(row => {
+            maxima.qty = Math.max(maxima.qty, Math.abs(Number(row.qty) || 0));
+            maxima.sku = Math.max(maxima.sku, Math.abs(Number(row.sku) || 0));
+        });
+        const heading = document.querySelector('[data-company-summary-movement-label]');
+        if (heading) heading.textContent = 'Movement · ' + (metric === 'both' ? 'Qty / SKU' : metric === 'sku' ? 'SKU' : metric === 'records' ? 'Records' : 'Qty');
+        document.querySelectorAll('[data-company-summary-name]').forEach(row => {
+            const data = byName.get(row.dataset.companySummaryName);
+            if (!data) return;
+            const put = (selector, value, formatter) => {
+                const node = row.querySelector(selector);
+                if (node) node.textContent = value === null || value === undefined ? '—' : formatter.format(value);
+            };
+            put('[data-company-summary-records]', data.records, integer);
+            put('[data-company-summary-qty]', data.qty, decimal);
+            put('[data-company-summary-sku]', data.sku, integer);
+            ['qty', 'sku'].forEach(key => {
+                const series = row.querySelector('[data-company-summary-bar-series="' + key + '"]');
+                const bar = row.querySelector('[data-company-summary-bar="' + key + '"]');
+                if (!series || !bar) return;
+                series.hidden = metric !== 'both' && metric !== key;
+                const value = data[key] === null || data[key] === undefined ? 0 : Number(data[key]);
+                bar.style.width = (100 * Math.abs(value) / maxima[key]) + '%';
+                bar.classList.toggle('negative', value < 0);
+            });
+        });
+    });
+
+    // One panel. Called once at load and again for panels that arrive when a tab replaces the dashboard.
+    function initPanel(root) {
+        if (root.dataset.aovReady === '1') return;
+        root.dataset.aovReady = '1';
         let model;
         try { model = JSON.parse(root.dataset.adjChart); } catch (_) { return; }
         const panel = root.closest('section.panel');
@@ -48,6 +144,10 @@
         const legendHost = root.querySelector('[data-aov-legend]');
         if (!mount) return;
 
+        // Optional month-by-month data (V2.604): enables Monthly / Quarterly and a period checklist.
+        const periodData = model.periods && model.periods.data && typeof model.periods.data === 'object' ? model.periods.data : null;
+        const hasPeriods = !!periodData;
+        const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
         const defs = {};
         model.metricDefs.forEach(def => { defs[def.key] = def; });
         const primaryKey = model.metricDefs[0] ? model.metricDefs[0].key : 'qty';
@@ -57,15 +157,18 @@
 
         let account = 0;
         try { account = JSON.parse(panel.closest('[data-report-context]')?.dataset.reportContext || '{}').accountId || 0; } catch (_) { /* optional */ }
-        const storeKey = ['ordesk.adjustment.visual.v598', account, model.id].join(':');
+        const storeKey = ['ordesk.adjustment.visual.v607', account, model.id].join(':');
         const defaults = () => ({
             type: TYPES[model.defaultType] ? model.defaultType : 'bar',
             metric: primaryKey,
-            display: 'total',
+            display: DISPLAYS[model.defaultDisplay] ? model.defaultDisplay : 'total',
             colors: {...DEFAULT_COLORS},
             hidden: [],
+            pmode: 'monthly',
+            psel: {monthly: null, quarterly: null},
+            compare: null,
         });
-        const metricKeys = () => Object.keys(defs);
+        const metricKeys = () => model.metricDefs.map(def => def.key);
         const readState = () => {
             const state = defaults();
             let saved = null;
@@ -83,6 +186,15 @@
                 const known = model.rows.map(row => row.label);
                 state.hidden = saved.hidden.filter(label => typeof label === 'string' && known.includes(label));
             }
+            if (hasPeriods) {
+                if (saved.compare === 'combined' || saved.compare === 'side') state.compare = saved.compare;
+                if (saved.pmode === 'monthly' || saved.pmode === 'quarterly') state.pmode = saved.pmode;
+                const clean = (list, max) => Array.isArray(list) ? list.map(Number).filter(n => Number.isInteger(n) && n >= 1 && n <= max) : null;
+                if (saved.psel && typeof saved.psel === 'object') {
+                    const m = clean(saved.psel.monthly, 12), q = clean(saved.psel.quarterly, 4);
+                    state.psel = {monthly: m && m.length ? m : null, quarterly: q && q.length ? q : null};
+                }
+            }
             return state;
         };
         const state = readState();
@@ -92,18 +204,111 @@
 
         /* ---------- values ---------- */
 
-        const seriesKeys = () => (state.metric === 'both' ? [primaryKey, secondaryKey] : [state.metric]);
+        // The metrics a chart is about: one, or Qty + SKU for Both.
+        const combinedKeys = () => (state.metric === 'both' ? [primaryKey, secondaryKey] : [state.metric]);
+        const periodIds = () => {
+            if (!hasPeriods) return [];
+            const picked = state.psel[state.pmode];
+            return picked || (state.pmode === 'quarterly' ? [1, 2, 3, 4] : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+        };
+        const periodName = id => (state.pmode === 'quarterly' ? 'Q' + id : MONTHS[id - 1]);
+        // Side by side: every selected period is its own bar inside each group (default for Quarterly).
+        // More than six periods would be unreadable, so those stay combined.
+        const sideOn = () => {
+            if (!hasPeriods) return false;
+            const ids = periodIds();
+            if (ids.length < 2 || ids.length > 6) return false;
+            return state.compare ? state.compare === 'side' : state.pmode === 'quarterly';
+        };
+        // Virtual metrics "qty@2" = Qty of period 2. They live on every row, so the drawing code treats
+        // them like any other series.
+        const virtualKeys = metrics => {
+            const out = [];
+            metrics.forEach(metric => periodIds().forEach((id, index) => {
+                const key = metric + '@' + id;
+                defs[key] = {key, metric, period: id, index, label: periodName(id) + ' ' + (defs[metric] ? defs[metric].label : metric), format: defs[metric] ? defs[metric].format : 'decimal', signed: !!(defs[metric] && defs[metric].signed)};
+                out.push(key);
+            }));
+            return out;
+        };
+        const seriesKeys = () => (sideOn() ? virtualKeys([combinedKeys()[0]]) : combinedKeys());
+        // Rows under the chart: every metric for Both; in side mode one row per period and metric.
+        const valueRowKeys = () => (sideOn() ? virtualKeys(combinedKeys()) : (state.metric === 'both' ? metricKeys() : [state.metric]));
+        const metricOf = key => (defs[key] && defs[key].metric) || key;
         const valueOf = (row, key) => (row[key] === null || row[key] === undefined ? null : Number(row[key]));
         const format = (value, key) => {
             if (value === null) return '—';
             return (defs[key] && defs[key].format === 'integer' ? integer : decimal).format(value);
         };
-        const visible = () => model.rows.filter(row => !state.hidden.includes(row.label));
+        // The rows behind the chart: the base rows, or the sum of the selected months / quarters.
+        // A group with no numeric value in any selected period stays blank (null), never zero.
+        const periodMonths = () => {
+            if (!hasPeriods) return null;
+            const picked = state.psel[state.pmode];
+            if (state.pmode === 'quarterly') {
+                const quarters = picked || [1, 2, 3, 4];
+                return quarters.flatMap(q => [q * 3 - 2, q * 3 - 1, q * 3]);
+            }
+            return picked || [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+        };
+        // "JAN-DEC", "APR-JUN", "JAN, MAR", "Q2", "Q1-Q4": which months or quarters the numbers cover.
+        const periodText = () => {
+            if (!hasPeriods) return '';
+            const picked = state.psel[state.pmode];
+            const quarterly = state.pmode === 'quarterly';
+            const all = quarterly ? [1, 2, 3, 4] : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+            const list = (picked || all).slice().sort((a, b) => a - b);
+            const name = n => (quarterly ? 'Q' + n : MONTHS[n - 1]);
+            if (list.length === 1) return name(list[0]);
+            const contiguous = list.every((n, i) => i === 0 || n === list[i - 1] + 1);
+            return contiguous ? name(list[0]) + '-' + name(list[list.length - 1]) : list.map(name).join(', ');
+        };
+        const baseRows = () => {
+            if (!hasPeriods) return model.rows;
+            const months = periodMonths();
+            return model.rows.map(row => {
+                const total = {label: row.label, full_label: row.full_label, sub: row.sub || '', qty: null, sku: null, records: null};
+                if (!total.sub) {
+                    const scope = String(model.scope || '').trim();
+                    const part = periodText();
+                    total.sub = [scope, part].filter(Boolean).join(' · ');
+                    total.subAlt = [part, scope].filter(Boolean);
+                    total.full_label = (row.full_label || row.label) + ' · ' + total.sub;
+                }
+                months.forEach(month => {
+                    const match = (periodData[String(month)] || []).find(item => item.label === row.label);
+                    if (!match) return;
+                    ['qty', 'sku', 'records'].forEach(key => {
+                        if (match[key] === null || match[key] === undefined) return;
+                        total[key] = (total[key] === null ? 0 : total[key]) + Number(match[key]);
+                    });
+                });
+                // A group with no row in the chosen periods has no records there: that is a real zero.
+                if (total.records === null && months.length) total.records = 0;
+                if (sideOn()) {
+                    periodIds().forEach(id => {
+                        const ofMonths = state.pmode === 'quarterly' ? [id * 3 - 2, id * 3 - 1, id * 3] : [id];
+                        ['qty', 'sku', 'records'].forEach(metric => {
+                            let value = null;
+                            ofMonths.forEach(month => {
+                                const match = (periodData[String(month)] || []).find(item => item.label === row.label);
+                                if (!match || match[metric] === null || match[metric] === undefined) return;
+                                value = (value === null ? 0 : value) + Number(match[metric]);
+                            });
+                            if (value === null && metric === 'records') value = 0;
+                            total[metric + '@' + id] = value;
+                        });
+                    });
+                }
+                return total;
+            });
+        };
+        const visible = () => baseRows().filter(row => !state.hidden.includes(row.label));
         const ordered = () => {
             const rows = visible().slice();
             const order = panel.dataset.dashboardSortOrder || 'default';
             if (order === 'default') return rows;
-            const key = seriesKeys()[0];
+            const key = combinedKeys()[0];
             return rows.sort((a, b) => {
                 const first = valueOf(a, key);
                 const second = valueOf(b, key);
@@ -133,6 +338,7 @@
             return format(value, key);
         };
         const colorFor = (key, value) => {
+            if (defs[key] && defs[key].period !== undefined) return PERIOD_COLORS[defs[key].index % PERIOD_COLORS.length];
             if (key === primaryKey) return value !== null && value < 0 ? state.colors.negative : state.colors.qty;
             if (state.colors[key]) return state.colors[key];
             return PALETTE[metricKeys().indexOf(key) % PALETTE.length];
@@ -150,8 +356,9 @@
                 chip.append(swatch, document.createTextNode(defs[key] ? defs[key].label : key));
                 legendHost.append(chip);
             });
-            if (state.metric === 'both') legendHost.append(el('small', '', 'Each series uses its own scale. Exact values are in the Table view and in Download Report.'));
-            else if (defs[seriesKeys()[0]] && defs[seriesKeys()[0]].signed) legendHost.append(el('small', '', 'Negative values use the negative colour.'));
+            if (sideOn()) legendHost.append(el('small', '', 'Each colour is one period. Exact values are in the rows below.'));
+            else if (state.metric === 'both') legendHost.append(el('small', '', 'Each series uses its own scale. Exact values are in the Table view and in Download Report.'));
+            else if (defs[combinedKeys()[0]] && defs[combinedKeys()[0]].signed) legendHost.append(el('small', '', 'Negative values use the negative colour.'));
             if (!rows.length) legendHost.append(el('small', '', 'No ' + model.periodNoun + ' selected.'));
         }
 
@@ -162,6 +369,14 @@
          * real low and high of the data, so a small negative value next to a large positive one is
          * still visible, and the left margin is sized from the widest tick label so nothing is cut off.
          */
+        // Bars need room: under about 40px per group the names, numbers and value cells turn into an unreadable
+        // smear (for example every transacting location). Then the same data is shown as the Horizontal Bar
+        // list, which scrolls, and a short note says so. Fewer groups (Groups checklist) bring the bars back.
+        function tooCrowdedForBars(rows) {
+            if (state.type !== 'bar' && state.type !== 'line') return false;
+            return rows.length > 0 && ((plotWidthNow() - 130) / rows.length) < 40;
+        }
+
         function plotWidthNow() {
             const measured = Math.round(mount.getBoundingClientRect().width) || mount.clientWidth || 0;
             return Math.max(320, measured || 900);
@@ -169,9 +384,29 @@
 
         function drawPlot(rows, kind) {
             const width = plotWidthNow();
-            const height = 320;
+            // Two series with value + percent need a second text line above and below the bars.
+            const twoLines = seriesKeys().length > 1 && state.display === 'both';
+            const extra = twoLines ? 14 : 0;
+            const hasSub = rows.some(row => row.sub);
+            const subRoom = hasSub ? 14 : 0;
+            // Axis names wrap, so the room under the plot depends on the longest name. The column width is
+            // estimated from the widest possible left margin, which keeps the layout stable.
+            const estSlot = Math.max(20, (width - 108 - 26) / Math.max(1, rows.length));
+            const estEvery = estSlot < 34 ? Math.ceil(34 / estSlot) : 1;
+            const wrapWidth = estSlot * estEvery - 6;
+            // Names that fit one line at 11px stay as they are; otherwise every name wraps at 9px.
+            let labelScale = 1.1;
+            let labelLines = rows.map(row => wrapLines(row.label, wrapWidth, labelScale));
+            if (labelLines.some((lines, index) => index % estEvery === 0 && lines.length > 1)) {
+                labelScale = 0.9;
+                labelLines = rows.map(row => wrapLines(row.label, wrapWidth, labelScale));
+            }
+            const compactLabels = labelScale < 1;
+            const maxLines = Math.max(1, ...labelLines.filter((_, index) => index % estEvery === 0).map(lines => lines.length));
+            const lineRoom = (maxLines - 1) * 12;
+            const baseHeight = 320 + extra + subRoom + lineRoom;
             const keys = seriesKeys();
-            const shared = keys.length === 1;
+            const shared = keys.every(key => metricOf(key) === metricOf(keys[0]));
 
             // One honest axis for a single metric. For Both, each series keeps its own scale (Qty and
             // SKU are not comparable), but they share one zero line so the baseline still means zero.
@@ -182,6 +417,12 @@
                 const low = Math.min(0, ...values);
                 scales[key] = {high, low, span: (high - low) || 1};
             });
+            if (shared && keys.length > 1) {
+                // Same metric in every series: one common scale, so bars of different periods compare honestly.
+                const high = Math.max(...keys.map(key => scales[key].high));
+                const low = Math.min(...keys.map(key => scales[key].low));
+                keys.forEach(key => { scales[key] = {high, low, span: (high - low) || 1}; });
+            }
             const axisKey = keys[0];
             const zeroFraction = Math.max(...keys.map(key => scales[key].high / scales[key].span));
 
@@ -191,16 +432,68 @@
                 : [];
             const tickLabels = tickValues.map(value => format(value, axisKey));
             const widest = tickLabels.reduce((most, text) => Math.max(most, text.length), 3);
-            // At least 64px: the row names (Qty / SKU / Records) sit in this column under the plot.
-            const left = Math.max(64, shared ? Math.min(130, 24 + widest * 7) : 64);
-            const right = 26, top = 30, bottom = 76;
+            // At least 88px: the row names (Qty / SKU / Records) sit in this column under the plot.
+            const left = Math.max(88, shared ? Math.min(108, 24 + widest * 7) : 88);
+            // Three or more bars per group (Q1-Q4 side by side): every bar gets its number, written flat (never
+            // rotated). Numbers are placed one by one, left to right: each starts right beside its own bar and is
+            // pushed outward, one line at a time, until it touches no number already placed (this group or a
+            // neighbour). A thin line joins a pushed number to its bar and a white halo keeps it readable where
+            // it crosses a bar. The room this needs is added above and below the plot; the plot keeps its height.
+            const tiered = keys.length >= 3;
+            const lineStep = 11;
+            const placement = new Map();
+            let topRoom = 0, botRoom = 0;
+            if (tiered) {
+                const plot0 = baseHeight - (30 + extra) - (76 + subRoom + lineRoom);
+                const zero0 = hasNegativeValue(keys, rows) ? Math.min(plot0 * zeroFraction, plot0 - 34 - extra) : plot0 * zeroFraction;
+                const above0 = Math.max(1, zero0), below0 = Math.max(1, plot0 - zero0);
+                const lengthRel = (key, value) => {
+                    const scale = scales[key];
+                    if (value >= 0) return scale.high > 0 ? (value / scale.high) * above0 : 0;
+                    return scale.low < 0 ? (Math.abs(value) / Math.abs(scale.low)) * below0 : 0;
+                };
+                const limit = Math.max(24, Math.min(72, estSlot * 0.92));
+                const widthBar = Math.min(66, Math.max(5, (estSlot * 0.9 - (keys.length - 1) * 4) / keys.length));
+                const placed = {up: [], down: []};
+                rows.forEach((row, rowIndex) => {
+                    keys.forEach((key, keyIndex) => {
+                        const value = valueOf(row, key);
+                        if (value === null) return;
+                        const keyBase = baseFor(rows, key);
+                        let text = state.display === 'percent' ? percentOf(value, keyBase) : format(value, key);
+                        if (textWidth(text) * 0.95 > limit) text = compactNumber(value);
+                        if (textWidth(text) * 0.95 > limit) return;
+                        const x = (rowIndex + 0.5) * estSlot + (keyIndex - (keys.length - 1) / 2) * (widthBar + 4);
+                        const half = textWidth(text) * 0.95 / 2 + 2;
+                        const side = value >= 0 ? placed.up : placed.down;
+                        const length = lengthRel(key, value);
+                        const start = value >= 0 ? length + 5 : length + 12;
+                        let push = 0;
+                        for (let guard = 0; guard < 24; guard++) {
+                            const low = start + push - 2, high = start + push + 10;
+                            const clash = side.some(other => Math.abs(other.x - x) < other.half + half && low < other.high && other.low < high);
+                            if (!clash) break;
+                            push += lineStep;
+                        }
+                        const low = start + push - 2, high = start + push + 10;
+                        side.push({x, half, low, high});
+                        placement.set(rowIndex + '|' + key, {text, push});
+                        if (value >= 0) topRoom = Math.max(topRoom, high + 2 - (above0 + 30 + extra));
+                        else botRoom = Math.max(botRoom, high + 2 - (below0 + 24));
+                    });
+                });
+                topRoom = Math.max(0, Math.ceil(topRoom));
+                botRoom = Math.max(0, Math.ceil(botRoom));
+            }
+            const height = baseHeight + topRoom + botRoom;
+            const right = 26, top = 30 + extra + topRoom, bottom = 76 + subRoom + lineRoom + botRoom;
             const plotArea = Math.max(80, width - left - right);
             const plotHeight = height - top - bottom;
             // With any negative value, keep at least 34px under the zero line so the negative bar and its
             // label sit inside the plot and never touch the month labels underneath.
             const hasNegative = keys.some(key => scales[key].low < 0);
             const zeroY = hasNegative
-                ? Math.min(top + plotHeight * zeroFraction, top + plotHeight - 34)
+                ? Math.min(top + plotHeight * zeroFraction, top + plotHeight - 34 - extra)
                 : top + plotHeight * zeroFraction;
             const above = Math.max(1, zeroY - top);
             const below = Math.max(1, top + plotHeight - zeroY);
@@ -244,7 +537,7 @@
             }
 
             const slot = plotArea / Math.max(1, rows.length);
-            const barWidth = Math.min(46, Math.max(5, slot / (keys.length + 0.6)));
+            const barWidth = Math.min(keys.length > 1 ? 66 : 46, Math.max(5, (slot * 0.9 - (keys.length - 1) * 4) / keys.length));
             const labelEvery = slot < 34 ? Math.ceil(34 / slot) : 1;
             // Pick the longest text that fits the slot: full, value only, compact (K/M), or none.
             // Exact values are always in the tooltip, the Table view and Download Report.
@@ -281,16 +574,75 @@
                     tip.textContent = row.full_label + ' · ' + (defs[key] ? defs[key].label : key) + ' ' + format(value, key);
                     rect.append(tip);
                     svg.append(rect);
+
+                    // Two series: every bar carries its own number (and %) in its series colour, so the
+                    // reader always knows which bar is Qty and which is SKU. Short text, so neighbours never touch.
+                    if (tiered) {
+                        const place = placement.get(index + '|' + key);
+                        if (place) {
+                            const x = centre + offset;
+                            const above = value >= 0;
+                            const barEnd = above ? zeroY - length : zeroY + length;
+                            const y = above ? barEnd - 5 - place.push : barEnd + 12 + place.push;
+                            if (place.push > 0) {
+                                svg.append(svgNode('line', {x1: x, x2: x, y1: above ? y + 2 : y - 9, y2: barEnd, class: 'aov-tier-line', stroke: colorFor(key, value)}));
+                            }
+                            const node = svgNode('text', {x: x, y: y, class: 'aov-value aov-value-tier', 'text-anchor': 'middle', fill: colorFor(key, value)});
+                            node.textContent = place.text;
+                            svg.append(node);
+                        }
+                    }
+                    // Exactly two bars per group keep a number and a percentage above each bar (below).
+                    if (keys.length === 2) {
+                        const room = barWidth + 6;
+                        const base = baseFor(rows, key);
+                        const full = format(value, key);
+                        // Each line is shown only if it fits under its own bar; what does not fit stays in the
+                        // tooltip and in the aligned rows below, so neighbouring labels can never touch.
+                        const fits = text => textWidth(text) <= room;
+                        const lines = [];
+                        if (state.display !== 'percent') {
+                            const value1 = textWidth(full) <= room ? full : compactNumber(value);
+                            if (fits(value1)) lines.push(value1);
+                        }
+                        if (state.display !== 'total') {
+                            const share = percentOf(value, base);
+                            if (fits(share)) lines.push(share);
+                        }
+                        const x = centre + offset;
+                        lines.forEach((text, lineIndex) => {
+                            const above = value >= 0;
+                            const y = above
+                                ? zeroY - length - 6 - (lines.length - 1 - lineIndex) * 12
+                                : zeroY + length + 13 + lineIndex * 12;
+                            const node = svgNode('text', {x: x, y: y, class: 'aov-value aov-value-small', 'text-anchor': 'middle', fill: colorFor(key, value)});
+                            node.textContent = text;
+                            svg.append(node);
+                        });
+                    }
                 });
 
-                if (index % labelEvery === 0) {
-                    const maximum = Math.max(4, Math.floor(slot * labelEvery / 7));
-                    const label = svgNode('text', {x: centre, y: height - bottom + 34, class: 'aov-tick', 'text-anchor': 'middle'});
-                    label.textContent = row.label.length > maximum ? row.label.slice(0, maximum - 1) + '…' : row.label;
-                    const tip = svgNode('title', {});
-                    tip.textContent = row.full_label;
-                    label.append(tip);
-                    svg.append(label);
+                if (index % estEvery === 0) {
+                    const lines = labelLines[index];
+                    const firstY = height - bottom + 34 + botRoom;
+                    lines.forEach((line, lineIndex) => {
+                        const label = svgNode('text', {x: centre, y: firstY + lineIndex * 12, class: 'aov-tick' + (compactLabels ? ' aov-tick-wrap' : ''), 'text-anchor': 'middle'});
+                        label.textContent = line;
+                        const tip = svgNode('title', {});
+                        tip.textContent = row.full_label;
+                        label.append(tip);
+                        svg.append(label);
+                    });
+                    const subText = hasSub ? fitSub(row.sub, wrapWidth, row.subAlt) : '';
+                    if (subText) {
+                        // All second lines sit on one baseline, under the longest name.
+                        const subNode = svgNode('text', {x: centre, y: firstY + (maxLines - 1) * 12 + 13, class: 'aov-tick-sub', 'text-anchor': 'middle'});
+                        subNode.textContent = subText;
+                        const subTip = svgNode('title', {});
+                        subTip.textContent = row.full_label;
+                        subNode.append(subTip);
+                        svg.append(subNode);
+                    }
                 }
 
                 // Values for the first series only, so the plot stays readable.
@@ -337,13 +689,13 @@
         /* Aligned value rows under the plot, like the Adjustment Summary and Company Performance panels:
          * one row per metric, one cell per column, so every bar has its exact value straight below it. */
         function drawValueRows(rows, geometry) {
-            const keys = state.metric === 'both' ? metricKeys() : [state.metric];
+            const keys = valueRowKeys();
             const wrap = el('div', 'aov-values');
             wrap.style.paddingRight = geometry.right + 'px';
             const columns = geometry.left + 'px repeat(' + rows.length + ', minmax(0, 1fr))';
             const narrow = geometry.slot < 58;
             keys.forEach(key => {
-                const line = el('div', 'aov-values-row aov-values-' + key);
+                const line = el('div', 'aov-values-row aov-values-' + metricOf(key));
                 line.style.gridTemplateColumns = columns;
                 line.append(el('div', 'aov-values-label', defs[key] ? defs[key].label : key));
                 const base = baseFor(rows, key);
@@ -377,10 +729,15 @@
                     return value === null ? 0 : Math.abs(value);
                 }));
             });
+            if (keys.every(key => metricOf(key) === metricOf(keys[0]))) {
+                const common = Math.max(...keys.map(key => maxima[key]));
+                keys.forEach(key => { maxima[key] = common; });
+            }
             rows.forEach(row => {
                 const line = el('div', 'aov-row');
                 const name = el('span', 'aov-row-name', row.label);
                 name.title = row.full_label;
+                if (row.sub) name.append(el('small', 'aov-row-sub', row.sub));
                 line.append(name);
                 const tracks = el('div', 'aov-row-tracks');
                 keys.forEach(key => {
@@ -403,7 +760,7 @@
         }
 
         function drawGauge(rows) {
-            const key = seriesKeys()[0];
+            const key = combinedKeys()[0];
             const base = baseFor(rows, key);
             const wrap = el('div', 'aov-gauge-wrap');
             const svg = svgNode('svg', {viewBox: '0 0 200 118', class: 'aov-gauge', role: 'img'});
@@ -439,7 +796,7 @@
         }
 
         function drawTable(rows) {
-            const keys = metricKeys();
+            const keys = sideOn() ? valueRowKeys() : metricKeys();
             const table = el('table', 'aov-table');
             const head = el('thead');
             const headRow = el('tr');
@@ -453,6 +810,7 @@
                 const line = el('tr');
                 const name = el('td', '', row.label);
                 name.title = row.full_label;
+                if (row.sub) name.append(el('small', 'aov-table-sub', row.sub));
                 line.append(name);
                 keys.forEach(key => line.append(el('td', '', valueText(row, key, bases[key]))));
                 body.append(line);
@@ -477,6 +835,44 @@
                 button.setAttribute('aria-pressed', on ? 'true' : 'false');
             });
             panel.querySelectorAll('[data-aov-color]').forEach(input => { input.value = state.colors[input.dataset.aovColor] || input.value; });
+            if (hasPeriods) {
+                panel.querySelectorAll('[data-aov-compare]').forEach(button => {
+                    const on = button.dataset.aovCompare === (sideOn() ? 'side' : 'combined');
+                    button.classList.toggle('active', on);
+                    button.setAttribute('aria-pressed', on ? 'true' : 'false');
+                });
+                panel.querySelectorAll('[data-aov-pmode]').forEach(button => {
+                    const on = button.dataset.aovPmode === state.pmode;
+                    button.classList.toggle('active', on);
+                    button.setAttribute('aria-pressed', on ? 'true' : 'false');
+                });
+                const host = panel.querySelector('[data-aov-pperiod-options]');
+                if (host && host.dataset.mode !== state.pmode) {
+                    host.dataset.mode = state.pmode;
+                    host.textContent = '';
+                    const items = state.pmode === 'quarterly' ? [1, 2, 3, 4].map(n => [n, 'Q' + n]) : MONTHS.map((name, index) => [index + 1, name]);
+                    items.forEach(([value, label]) => {
+                        const wrap = document.createElement('label');
+                        const box = document.createElement('input');
+                        box.type = 'checkbox';
+                        box.value = String(value);
+                        box.setAttribute('data-aov-pperiod-option', '');
+                        const text = document.createElement('span');
+                        text.textContent = label;
+                        wrap.append(box, text);
+                        host.append(wrap);
+                    });
+                    const title = panel.querySelector('[data-aov-pperiod-host] .trend-control-label');
+                    if (title) title.textContent = state.pmode === 'quarterly' ? 'Quarters' : 'Months';
+                }
+                const picked = state.psel[state.pmode];
+                panel.querySelectorAll('[data-aov-pperiod-option]').forEach(box => { box.checked = !picked || picked.includes(Number(box.value)); });
+                const pcount = panel.querySelector('[data-aov-pperiod-count]');
+                if (pcount) {
+                    const total = state.pmode === 'quarterly' ? 4 : 12;
+                    pcount.textContent = (picked ? picked.length : total) + ' of ' + total + (state.pmode === 'quarterly' ? ' quarters' : ' months');
+                }
+            }
             panel.querySelectorAll('[data-aov-period-option]').forEach(box => { box.checked = !state.hidden.includes(box.value); });
             const count = panel.querySelector('[data-aov-period-count]');
             if (count) count.textContent = visible().length + ' of ' + model.rows.length + ' ' + model.periodNoun;
@@ -486,7 +882,9 @@
                 const metricLabel = state.metric === 'both'
                     ? (defs[primaryKey].label + ' + ' + defs[secondaryKey].label)
                     : (defs[state.metric] ? defs[state.metric].label : state.metric);
-                chips.textContent = [TYPES[state.type] + subset, metricLabel, DISPLAYS[state.display]].join(' · ');
+                const parts = [(tooCrowdedForBars(visible()) ? TYPES.horizontal + ' (many groups)' : TYPES[state.type]) + subset, metricLabel, DISPLAYS[state.display]];
+                if (hasPeriods) parts.unshift((state.pmode === 'quarterly' ? 'Quarterly' : 'Monthly') + (sideOn() ? ' side by side' : ''));
+                chips.textContent = parts.join(' · ');
             }
             // The shared sort script reads this to label its basis.
             panel.dataset.summaryMetric = state.metric === 'both' ? 'qty' : state.metric;
@@ -501,19 +899,24 @@
             mount.textContent = '';
             syncControls();
             drawLegend(rows);
+            const crowded = tooCrowdedForBars(rows);
+            const kind = crowded ? 'horizontal' : state.type;
+            if (crowded && legendHost) legendHost.append(el('small', '', 'Showing ' + rows.length + ' groups as a Horizontal Bar list because they do not fit side by side. Choose fewer in Groups to see the bars.'));
             if (!rows.length) {
                 mount.append(el('div', 'empty', 'Choose at least one ' + (model.seriesNoun === 'group' ? 'group' : 'period') + ' in Graph Options to show this graph.'));
-            } else if (state.type === 'table') drawTable(rows);
-            else if (state.type === 'horizontal') drawHorizontal(rows);
-            else if (state.type === 'gauge') drawGauge(rows);
+            } else if (kind === 'table') drawTable(rows);
+            else if (kind === 'horizontal') drawHorizontal(rows);
+            else if (kind === 'gauge') drawGauge(rows);
             else {
                 const geometry = drawPlot(rows, state.type === 'line' ? 'line' : 'bar');
                 drawValueRows(rows, geometry);
             }
+            panel.dispatchEvent(new CustomEvent('aov:rows', {bubbles: true, detail: {id: model.id, metric: state.metric, rows: baseRows(), shown: rows}}));
             // What is on screen, for Download Report. Values only, no markup.
             root.dataset.adjShown = JSON.stringify({
-                metric: state.metric, display: state.display, type: state.type,
-                seriesNoun: model.seriesNoun, metricDefs: model.metricDefs, rows: rows,
+                metric: state.metric, display: state.display, type: kind,
+                seriesNoun: model.seriesNoun, metricDefs: sideOn() ? valueRowKeys().map(key => defs[key]) : model.metricDefs, rows: rows,
+                period: hasPeriods ? (state.pmode === 'quarterly' ? 'Quarterly' : 'Monthly') + ' · ' + (state.psel[state.pmode] ? state.psel[state.pmode].map(n => (state.pmode === 'quarterly' ? 'Q' + n : MONTHS[n - 1])).join(', ') : (state.pmode === 'quarterly' ? 'All quarters' : 'All months')) : '',
             });
             saveState();
         }
@@ -525,6 +928,15 @@
             if (type) { if (TYPES[type.value]) state.type = type.value; render(); return; }
             const colour = event.target.closest('[data-aov-color]');
             if (colour) { state.colors[colour.dataset.aovColor] = colour.value; render(); return; }
+            const periodBox = event.target.closest('[data-aov-pperiod-option]');
+            if (periodBox) {
+                const max = state.pmode === 'quarterly' ? 4 : 12;
+                const picked = [...panel.querySelectorAll('[data-aov-pperiod-option]')].filter(box => box.checked).map(box => Number(box.value));
+                // Nothing ticked would mean an empty chart; treat it as all, like the Charges period picker.
+                state.psel[state.pmode] = picked.length === 0 || picked.length === max ? null : picked;
+                render();
+                return;
+            }
             const option = event.target.closest('[data-aov-period-option]');
             if (option) {
                 state.hidden = [...panel.querySelectorAll('[data-aov-period-option]')].filter(box => !box.checked).map(box => box.value);
@@ -533,6 +945,11 @@
         });
 
         panel.addEventListener('click', event => {
+            const compareButton = event.target.closest('[data-aov-compare]');
+            if (compareButton) { state.compare = compareButton.dataset.aovCompare === 'side' ? 'side' : 'combined'; render(); return; }
+            const modeButton = event.target.closest('[data-aov-pmode]');
+            if (modeButton) { state.pmode = modeButton.dataset.aovPmode === 'quarterly' ? 'quarterly' : 'monthly'; state.compare = null; render(); return; }
+            if (event.target.closest('[data-aov-pperiod-all]') || event.target.closest('[data-aov-pperiod-none]')) { state.psel[state.pmode] = null; render(); return; }
             const metricButton = event.target.closest('[data-aov-metric]');
             if (metricButton) { state.metric = metricButton.dataset.aovMetric; render(); return; }
             const displayButton = event.target.closest('[data-aov-display]');
@@ -569,5 +986,23 @@
                 timer = setTimeout(render, 120);
             }).observe(mount);
         }
-    });
+    }
+
+    function initAll() {
+        document.querySelectorAll('[data-adj-chart]').forEach(initPanel);
+        // The shared sort script adds its Sort control to panels it finds; ask it to look again.
+        if (window.ORDESKDashboardSort && typeof window.ORDESKDashboardSort.refresh === 'function') window.ORDESKDashboardSort.refresh();
+    }
+    initAll();
+
+    // The tab loader (adjustment_tabs.js) swaps the whole #adjustmentDashboardContent without running
+    // scripts, so watch for the new content and draw its charts straight away - no reload needed.
+    const dashboardRoot = document.getElementById('adjustmentDashboardContent');
+    if (window.MutationObserver && dashboardRoot && dashboardRoot.parentElement) {
+        new MutationObserver(changes => {
+            const added = changes.some(change => Array.from(change.addedNodes).some(node => node.nodeType === 1
+                && (node.id === 'adjustmentDashboardContent' || (node.querySelector && node.querySelector('[data-adj-chart]')))));
+            if (added) initAll();
+        }).observe(dashboardRoot.parentElement, {childList: true});
+    }
 })();

@@ -43,8 +43,9 @@ require_once __DIR__ . '/helpers/adjustment_tabs.php';
 require_once __DIR__ . '/helpers/adjustment_download_report.php';
 require_once __DIR__ . '/helpers/dashboard_report_export.php';
 require_once __DIR__ . '/helpers/adjustment_dimensions.php';
-require_once __DIR__ . '/helpers/adjustment_auto_prepare.php';
-require_once __DIR__ . '/helpers/adjustment_overview.php';
+// V2.610: optional helpers never turn a partial upload into HTTP 500; the page falls back to the previous behaviour.
+if (is_file(__DIR__ . '/helpers/adjustment_auto_prepare.php')) require_once __DIR__ . '/helpers/adjustment_auto_prepare.php';
+if (is_file(__DIR__ . '/helpers/adjustment_overview.php')) require_once __DIR__ . '/helpers/adjustment_overview.php';
 
 $inventoryLedgerHelperPath = __DIR__ . '/helpers/adjustment_inventory_ledger.php';
 
@@ -1092,14 +1093,14 @@ if ($view === 'dashboard') {
         $dashboardDataSource=$dimensionBundle!==null?'prepared':'standard';
         if($dimensionBundle===null){
             // V2.594: Prepare the summary once for everyone instead of letting every user run the heavy live scan.
-            $armAutoState=arm_dims_eligible($filters)?arm_auto_dashboard_state($conn,$armCompanyCatalog,$filters['years']):null;
+            $armAutoState=(function_exists('arm_auto_dashboard_state')&&arm_dims_eligible($filters))?arm_auto_dashboard_state($conn,$armCompanyCatalog,$filters['years']):null;
             $armWaitQuery=$_GET;unset($armWaitQuery['prepare']);
             $armWaitUrl='adjustment_report.php?'.http_build_query($armWaitQuery);
             // prepare=skip always opens the previous report, so waiting can never lock Audit out.
             $armWaitSkip=(($_GET['prepare']??'')==='skip')||(defined('ORDESK_DISABLE_AUTO_PREPARE')&&ORDESK_DISABLE_AUTO_PREPARE);
             $armWaitMode=null;$armWaitYears=[];
             if($armAutoState!==null&&$armAutoState['defer']){$armWaitMode='refreshing';$armWaitYears=$armAutoState['years'];}
-            elseif(!$armWaitSkip&&!arm_auto_live_slot($conn)){$armWaitMode='busy';}
+            elseif(!$armWaitSkip&&function_exists('arm_auto_live_slot')&&!arm_auto_live_slot($conn)){$armWaitMode='busy';}
             if($armWaitSkip)$armWaitMode=null;
             if($armWaitMode!==null){
                 http_response_code(503);header('Cache-Control: private, no-store');header('Retry-After: 10');
@@ -1109,9 +1110,9 @@ if ($view === 'dashboard') {
                 }else{echo arm_auto_waiting_html($armWaitMode,$armWaitYears,$armWaitUrl,true);}
                 exit;
             }
-            arm_auto_statement_limit($conn,90);
+            if(function_exists('arm_auto_statement_limit'))arm_auto_statement_limit($conn,90);
             $dimensionBundle=arm_mix_live_bundle($conn,$filters,$armCompanyCatalog,$workspace);if($dimensionBundle!==null)$dashboardDataSource='filtered-summary';
-            arm_auto_statement_limit_off($conn);
+            if(function_exists('arm_auto_statement_limit_off'))arm_auto_statement_limit_off($conn);
         }
     } catch(Throwable $e) {
         error_log('[ORDESK V2.472 filtered-report] '.$e->getMessage());
@@ -2106,7 +2107,7 @@ if ($armOpenProfile && !headers_sent()) {
 </style><link rel="stylesheet" href="assets/dashboard_sort.css?v=2.519">
 <script src="assets/dashboard_sort.js?v=2.525" defer></script>
 <link rel="stylesheet" href="assets/dashboard_kpi.css?v=2.588">
-<link rel="stylesheet" href="assets/adjustment_overview.css?v=2.601">
+<link rel="stylesheet" href="assets/adjustment_overview.css?v=2.615">
 </head><body>
 <?php include __DIR__ . '/sidebar.php'; arm_open_mark('sidebar'); ?>
 <div class="main">
@@ -2922,7 +2923,7 @@ arm_multiselect('categories','Inventory Category',arm_mix_option_labels('categor
 <div class="panel"><div class="section-title"><div><h2>History</h2><div class="meta">Changes are retained instead of silently overwriting the audit trail.</div></div></div><div class="timeline"><?php foreach($logs as $l):?><div class="timeline-item"><b><?php echo arm_h($l['action']);?></b><div class="meta"><?php echo arm_h($l['details']);?> • <?php echo arm_h($l['user_email']);?> • <?php echo arm_h($l['created_at']);?></div></div><?php endforeach;if(!$logs):?><div class="empty">No manual history entries yet.</div><?php endif;?></div><?php if($detail['record_status']==='DRAFT'):?><form method="POST" class="actions"><?php echo csrf_field();?><input type="hidden" name="action" value="post_record"><input type="hidden" name="record_id" value="<?php echo intval($detail['id']);?>"><a class="btn btn-light" href="adjustment_report.php?view=entry&id=<?php echo intval($detail['id']);?>">Edit Draft</a><button class="btn btn-primary">Post Draft</button></form><?php elseif($detail['record_status']==='POSTED'):?><form method="POST" class="actions" onsubmit="return confirm('Void this Adjustment record while preserving history?');"><?php echo csrf_field();?><input type="hidden" name="action" value="void_record"><input type="hidden" name="record_id" value="<?php echo intval($detail['id']);?>"><input name="void_reason" required placeholder="Void reason" style="max-width:420px"><button class="btn btn-danger">Void Record</button></form><?php endif;?></div>
 <?php endif; ?>
 </div>
-<?php if ($view === 'dashboard'): ?><script src="assets/dashboard_report_export.js?v=2.592" defer></script><script src="assets/adjustment_tabs.js?v=2.460" defer></script><script src="assets/adjustment_dashboard_controls.js?v=2.597" defer></script><script src="assets/adjustment_overview.js?v=2.601" defer></script><?php endif; ?>
+<?php if ($view === 'dashboard'): ?><script src="assets/dashboard_report_export.js?v=2.592" defer></script><script src="assets/adjustment_tabs.js?v=2.460" defer></script><script src="assets/adjustment_dashboard_controls.js?v=2.597" defer></script><script src="assets/adjustment_overview.js?v=2.615" defer></script><?php endif; ?>
 <script>
 (function(){
   const forms=document.querySelectorAll('.auto-filter');forms.forEach(form=>{form.querySelectorAll('select').forEach(el=>el.addEventListener('change',()=>{const p=form.querySelector('[name=page]');if(p)p.value=1;form.submit();}));const input=form.querySelector('input[name=q]');if(input){let t;input.addEventListener('input',()=>{clearTimeout(t);if(form.querySelector('[name=search_mode]')?.value==='text')return;t=setTimeout(()=>form.submit(),850);});}});

@@ -679,6 +679,7 @@
                     });
                     return out;
                 });
+                if (shown.period) block.subtitle += ' · ' + shown.period;
                 choice.metric = shown.metric === 'both' ? 'qty' : shown.metric;
                 choice.display = shown.display || choice.display;
                 block.display = choice.display;

@@ -39,6 +39,8 @@ if (!function_exists('aov_rows')) {
             $out[] = [
                 'label' => $label,
                 'full_label' => (string) ($row['full_label'] ?? $label),
+                // Optional second axis line: the months a quarter covers, or the year(s) a month belongs to.
+                'sub' => isset($row['sub']) ? (string) $row['sub'] : '',
                 'qty' => $qtyAvailable ? (float) ($row[$rowQtyKey] ?? 0) : null,
                 'sku' => array_key_exists($skuKey, $row) ? (float) $row[$skuKey] : null,
                 'records' => array_key_exists($recordsKey, $row) ? intval($row[$recordsKey]) : null,
@@ -81,8 +83,24 @@ if (!function_exists('aov_panel')) {
             'seriesNoun' => (string) ($options['seriesNoun'] ?? 'period'),
             'periodNoun' => $periodNoun,
             'defaultType' => $default,
+            'defaultDisplay' => in_array(($options['display'] ?? 'total'), ['total', 'percent', 'both'], true) ? ($options['display'] ?? 'total') : 'total',
             'current' => $subtitle,
+            'scope' => (string) ($options['scope'] ?? ''),
         ];
+        // Optional: the same rows split by month (1-12; 0 = rows with no month). The engine then offers
+        // Monthly / Quarterly and a period checklist, exactly like the Charges group panels.
+        $hasPeriods = false;
+        if (!empty($options['periods']) && is_array($options['periods'])) {
+            $data = [];
+            foreach ($options['periods'] as $month => $monthRows) {
+                $month = intval($month);
+                if ($month >= 0 && $month <= 12) $data[(string) $month] = aov_rows($monthRows);
+            }
+            if ($data) {
+                $payload['periods'] = ['data' => $data];
+                $hasPeriods = true;
+            }
+        }
         $json = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         if ($json === false) $json = '{}';
         ?>
@@ -108,8 +126,31 @@ if (!function_exists('aov_panel')) {
                         </select>
                     </div>
                     <?php if (!empty($options['periodLinks'])) echo $options['periodLinks']; ?>
+                    <?php if ($hasPeriods): ?>
+                    <div class="trend-control" data-aov-pperiod-mode-host>
+                        <span class="trend-control-label">Period</span>
+                        <div class="adjustment-display-switch" role="group" aria-label="Period for <?php echo arm_h($title); ?>">
+                            <button type="button" data-aov-pmode="monthly" class="active" aria-pressed="true">Monthly</button>
+                            <button type="button" data-aov-pmode="quarterly" aria-pressed="false">Quarterly</button>
+                        </div>
+                    </div>
+                    <div class="trend-control">
+                        <span class="trend-control-label">Show periods</span>
+                        <div class="adjustment-display-switch" role="group" aria-label="How the chosen periods are drawn for <?php echo arm_h($title); ?>">
+                            <button type="button" data-aov-compare="side" aria-pressed="false" title="One bar per period inside every group">Side by side</button>
+                            <button type="button" data-aov-compare="combined" class="active" aria-pressed="true" title="The chosen periods added together">Combined</button>
+                        </div>
+                    </div>
+                    <div class="trend-control aov-period-control" data-aov-pperiod-host>
+                        <span class="trend-control-label">Months</span>
+                        <div class="aov-period-picker">
+                            <div class="aov-period-actions"><button type="button" data-aov-pperiod-all>All</button><span data-aov-pperiod-count></span></div>
+                            <div class="aov-period-options" role="group" aria-label="Periods used by the chart" data-aov-pperiod-options></div>
+                        </div>
+                    </div>
+                    <?php endif; ?>
                     <div class="trend-control aov-period-control">
-                        <span class="trend-control-label">Periods</span>
+                        <span class="trend-control-label"><?php echo ($options['seriesNoun'] ?? 'period') === 'group' ? 'Groups' : 'Periods'; ?></span>
                         <div class="aov-period-picker" data-aov-period-picker>
                             <div class="aov-period-actions"><button type="button" data-aov-period-all>All</button><button type="button" data-aov-period-none>Clear</button><span data-aov-period-count><?php echo count($rows); ?> of <?php echo count($rows); ?> <?php echo arm_h($periodNoun); ?></span></div>
                             <div class="aov-period-options" role="group" aria-label="<?php echo arm_h($periodNoun); ?> shown in the graph">

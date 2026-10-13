@@ -854,3 +854,29 @@ V2.598 follow-up: the Adjustment chart plot is now drawn 1:1 in real pixels (vie
 
 
 V2.601: Overview charts keep the aligned value rows under the plot, as in the Adjustment Summary and Company Performance panels: one row per metric (Qty, SKU, Records; Both shows all three) with one cell under every column, honouring Display (Total, %, Total + %). When two series share a slot the value labels above the bars are removed so they cannot run into the neighbouring bar; the rows carry the values. The label column is at least 64px so the row names always fit.
+
+
+V2.602: Overview chart polish. The row-name column under the plot is at least 88px so RECORDS is never clipped, the checklist in Graph Options uses real equal-size 15px checkboxes (a global input rule was enlarging some of them) with wider chips so OCAMPOS is not cut off, and the checklist is titled Groups for group charts and Periods for period charts.
+
+
+V2.603: Adjustment Summary shows the numbers and percentages above the bars. When two series share a column (Graph Data Both), every bar carries its own number and its own percentage in its series colour (blue Qty, purple SKU, red for negative Qty), so the reader always knows which bar is which. Each line is drawn only if it fits under its own bar (full number, then compact such as 85.1K, then none), so neighbouring labels never touch; exact values stay in the tooltip and in the aligned Qty / SKU / Records rows. The Adjustment Summary now opens with Display set to Total + % (other panels keep Total), and the per-panel browser setting key was renewed so the new default applies once. Extra room is reserved above and below the plot for the second text line.
+
+V2.604 RULE: any patch that adds or changes a dashboard chart panel must follow "ORDESK Dashboard Panel Standard" in DESIGN.md (same header, same Graph Options order, same chart types, same value rows). Do not invent a new panel layout in a patch.
+
+
+V2.605 RULE: every period axis in a dashboard chart shows the period AND what it covers (months for a quarter, year(s) for a month); add it to any new chart.
+
+
+V2.607 RULE: a comparison of periods is always ONE chart with the periods side by side (one colour per period), never a grid of cards.
+
+
+V2.611 RULE: every bar shows its value; three or more bars per group use flat staggered labels. Charts must draw after a tab switch without a reload.
+
+
+V2.613 RULE: label placement is collision-checked, never fixed offsets. A new chart test must count overlaps with real dashboard numbers.
+
+
+V2.614 RULE: there is one chart panel for the whole dashboard. A new chart goes through aov_panel(); no panel-specific toolbar.
+
+
+V2.615 RULE: a chart that cannot show its groups legibly must switch to the Horizontal Bar list instead of drawing a smear.

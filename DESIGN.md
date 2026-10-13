@@ -944,3 +944,60 @@ V2.598 follow-up: the Adjustment chart plot is now drawn 1:1 in real pixels (vie
 
 
 V2.601: Overview charts keep the aligned value rows under the plot, as in the Adjustment Summary and Company Performance panels: one row per metric (Qty, SKU, Records; Both shows all three) with one cell under every column, honouring Display (Total, %, Total + %). When two series share a slot the value labels above the bars are removed so they cannot run into the neighbouring bar; the rows carry the values. The label column is at least 64px so the row names always fit.
+
+
+V2.602: Overview chart polish. The row-name column under the plot is at least 88px so RECORDS is never clipped, the checklist in Graph Options uses real equal-size 15px checkboxes (a global input rule was enlarging some of them) with wider chips so OCAMPOS is not cut off, and the checklist is titled Groups for group charts and Periods for period charts.
+
+
+V2.603: Adjustment Summary shows the numbers and percentages above the bars. When two series share a column (Graph Data Both), every bar carries its own number and its own percentage in its series colour (blue Qty, purple SKU, red for negative Qty), so the reader always knows which bar is which. Each line is drawn only if it fits under its own bar (full number, then compact such as 85.1K, then none), so neighbouring labels never touch; exact values stay in the tooltip and in the aligned Qty / SKU / Records rows. The Adjustment Summary now opens with Display set to Total + % (other panels keep Total), and the per-panel browser setting key was renewed so the new default applies once. Extra room is reserved above and below the plot for the second text line.
+
+## ORDESK Dashboard Panel Standard (V2.604) - applies to every dashboard patch from now on
+
+Audit and Stock Control read several dashboards. They must look and behave the same, so a user never has to relearn a panel. Every new or changed dashboard chart panel follows this, with no per-patch variations.
+
+1. Header: title, sub line, live state chips, one Graph Options button. Nothing else sits in the header except a count or a View All link.
+2. Inside Graph Options, always in this order (omit a row only if it truly does not apply): Chart Type, Trend Period or Period (Monthly / Quarterly), Periods / Months / Quarters checklist (with All), Groups checklist, Graph Data, Display, Colors, Sort, Reset graph.
+3. Chart Types: Bar (default), Horizontal Bar, Line, Semi-donut, Table.
+4. Graph Data and Display: Qty / SKU / Records / Both and Total / % / Total + % on Adjustment (Amount / Records / Both on Charges). Labels in the chips always reflect the current choice.
+5. Bar and Line charts end with aligned value rows (one row per metric, one cell per column, % under the value when Display includes it). With two series, every bar carries its own number and percent in its series colour, and a label is drawn only if it fits.
+6. Drawn at real pixel size with a fixed height, a left margin sized to the longest axis label, room under zero for negative values, and a redraw on width change.
+7. A blank value stays blank (a dash), never a zero. Exact values are always available in the rows, the tooltip, the Table view and Download Report.
+8. Download Report reads exactly what is on screen.
+9. Every patch that touches dashboard CSS or JS raises the asset version in the page (?v=), and the patch folder is a complete set.
+10. Browser choices are remembered per panel and per account; changing a default renews the storage key once.
+11. Period axes name the period and what it covers: a quarter shows its months (Q1 over JAN-MAR), a month shows its year(s). The second line is fitted to the column and never overlaps; the full wording is in the tooltip, the Table view and Download Report.
+12. Comparing periods (for example Quarterly) is ONE chart with the periods side by side inside each group, one colour per period, a legend and one aligned value row per period. Many groups default to Horizontal Bar. Never a grid of cards.
+13. Every bar shows its value. One or two bars per group: the number (and % for two bars) above the bar. Three or more bars per group: the number written flat on staggered levels above its own bar (below for negative bars) with a thin line to the bar. Never rotated text. Charts draw after a tab switch without a reload.
+
+
+V2.604: SW/Ocampos gets Period and a Months / Quarters checklist in Graph Options; the Dashboard Panel Standard below is now the fixed layout for every dashboard.
+
+
+V2.605: period axes show the covered months (quarters) or the year(s) (months) as a second line under the label.
+
+
+V2.607: The Analysis and Location & Company chart panels use the Adjustment chart engine and the Dashboard Panel Standard: Company Performance, Type of Adjustment, Reason of Adjustment (Alliance prefixes) and Inventory Category Breakdown. Choosing Quarterly no longer turns every group into its own card: all groups stay in ONE chart and Q1-Q4 are drawn side by side inside each group (one colour per period, a legend, one aligned value row per period), horizontal by default when there are more than eight groups. A new Show periods switch (Side by side / Combined) in Graph Options lets Monthly be compared the same way (up to six periods; more stays combined). Company Summary follows the chart periods and Graph Data through the aov:rows event. Download Report writes one column per period (for example Q1 Qty). The month rows come from the existing prepared summaries (company_periods, analysis_periods), so no total changes.
+
+
+V2.608: with three or more bars per group (Quarterly side by side) no numbers are drawn above the bars, because the bars are too narrow and the labels piled up; every value is in the aligned rows below (and the tooltip, Table view and Download Report).
+
+
+V2.609: names on the x axis are no longer cut to ORVIETO TRA... . Long names wrap onto up to four lines inside their own column (9px text when any name needs it, a word wider than the column is broken with a hyphen), neighbouring names never touch, the room under the plot grows with the longest name, and the full name stays in the tooltip. Only text that still does not fit in four lines (very narrow screens) ends with an ellipsis; Horizontal Bar is the better view there.
+
+
+V2.610: a partial or flattened upload can no longer turn the Adjustment page into HTTP 500. adjustment_report.php loads helpers/adjustment_auto_prepare.php and helpers/adjustment_overview.php only when they exist, the dashboard view loads its own chart helper and shows a short notice in place of a chart if that file is missing, and the automatic-preparation calls are skipped when their helper is missing. cPanel drag and drop of a folder can place files flat in the current directory instead of inside helpers/ and assets/, so patches are now also delivered as a ZIP to be extracted in the site root.
+
+
+V2.611: (1) Charts are drawn after a tab switch without a reload: the chart engine watches for the dashboard root that adjustment_tabs.js swaps in and draws the new panels, then asks the shared sort script to add its Sort control. (2) Every bar shows its number. Three or more bars per group (Quarterly side by side) write the value vertically above their own bar (below for negative bars), in the series colour, with room reserved above and below the plot so nothing leaves the chart or touches an axis name; with Display = % the number is the percentage. (3) Bar width is now computed so the bars of one group plus their gaps always fit inside the group slot, so groups can no longer overlap.
+
+
+V2.612: numbers for three or more bars per group (Quarterly side by side) are written flat, not rotated. The numbers of one group sit on staggered levels (one level per series) with a thin line joining each raised number to its own bar, a white halo keeps them readable where they cross a neighbouring bar, long numbers are shortened to fit the group (85.1K) or left to the rows below, and room is reserved above and below the plot. This replaces the vertical text of V2.611.
+
+
+V2.613: numbers over three or more bars per group no longer collide. They are placed one by one from left to right; each starts beside its own bar and is pushed outward one line at a time until it touches no number already placed (in its group or in a neighbour), a thin line joins a pushed number to its bar, and the room above and below the plot is computed from the final positions. The previous fixed staggering broke when neighbouring bars had different lengths. Checked on the Type of Adjustment numbers from the dashboard: 34 numbers, 0 overlaps, all inside the chart, at 760 to 1180 px, for Qty, Qty + SKU and %.
+
+
+V2.614: All Transacting Locations, SW/Ocampos Breakdown (Location & Company tab) and Warehouse Summary, Source Summary (Management tab) use the shared chart engine and Graph Options, so every chart panel in Overview, Analysis, Location & Company and Management follows the Dashboard Panel Standard (Chart Type, Period, Months/Quarters, Show periods, Groups, Graph Data, Display, Colors, Sort, Reset graph, aligned value rows). The collector now supplies those groups by month (breakdown_periods; the months add up exactly to each panel total), long lists such as every location scroll inside the panel, and Quarterly draws Q1-Q4 side by side. Only Trends (a table, not a chart) and the KPI cards keep their own layout.
+
+
+V2.615: when there are too many groups for a Bar or Line chart to stay readable (under about 40px per group, for example every transacting location), the panel shows the same data as the scrolling Horizontal Bar list, says so in a short note and in the chips (Horizontal Bar (many groups)), and the user chooses fewer groups in the Groups checklist to get the bars back. Before, 60 locations produced an unreadable smear of one-letter-per-line numbers and crowded names.

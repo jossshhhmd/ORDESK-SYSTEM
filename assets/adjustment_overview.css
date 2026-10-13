@@ -85,3 +85,43 @@
     .adjustment-dashboard .aov-values { overflow-x: auto; }
     .adjustment-dashboard .aov-values-row { min-width: 640px; }
 }
+
+/* V2.602: the row name column fits "RECORDS", and the popover checklists use real, equal-size checkboxes
+   (a global input rule was blowing some of them up). Applies to the Adjustment Summary picker too. */
+.adjustment-dashboard .aov-values-label { padding: 0 8px; font-size: 10.5px; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: clip; }
+.adjustment-graph-options-body .aov-period-options { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+.adjustment-graph-options-body .aov-period-options label,
+.adjustment-graph-options-body .summary-period-options label { min-width: 0; white-space: nowrap; }
+.adjustment-graph-options-body .aov-period-options label span,
+.adjustment-graph-options-body .summary-period-options label span { overflow: hidden; text-overflow: ellipsis; }
+.adjustment-graph-options-body .aov-period-options input[type="checkbox"],
+.adjustment-graph-options-body .summary-period-options input[type="checkbox"] {
+    -webkit-appearance: auto; appearance: auto;
+    width: 15px !important; height: 15px !important; min-width: 15px; min-height: 15px;
+    margin: 0; padding: 0; flex: 0 0 15px; box-shadow: none; border-radius: 3px;
+}
+
+/* V2.603: numbers above the bars when two series share a column - small, bold, in the series colour. */
+.adjustment-dashboard .aov-value-small { font-size: 10px; font-weight: 800; }
+
+/* V2.605: second axis line (months a quarter covers, year a month belongs to). */
+.adjustment-dashboard .aov-tick-sub { fill: #8a97ad; font-size: 9px; font-weight: 650; font-family: inherit; }
+.adjustment-dashboard .aov-table-sub, .adjustment-dashboard .aov-row-sub { display: block; color: #8a97ad; font-size: 10px; font-weight: 650; }
+
+/* V2.606: the chips never run under the Graph Options button. */
+.adjustment-graph-options > summary { max-width: 100%; }
+.adjustment-graph-options > summary .adjustment-graph-chips { min-width: 0; max-width: min(46vw, 440px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adjustment-graph-options > summary .adjustment-graph-options-label { flex: 0 0 auto; }
+
+/* V2.609: wrapped axis names are a touch smaller so three lines stay compact. */
+.adjustment-dashboard .aov-tick-wrap { font-size: 9px; font-weight: 650; }
+
+/* V2.611: vertical numbers above bars when three or more bars share a group. */
+.adjustment-dashboard .aov-value-vertical { font-size: 9px; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+/* V2.612: flat numbers on staggered levels for three or more bars per group (no rotated text). */
+.adjustment-dashboard .aov-value-tier { font-size: 9.5px; font-weight: 800; font-variant-numeric: tabular-nums; paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
+.adjustment-dashboard .aov-tier-line { stroke-width: 1; opacity: .5; }
+
+/* V2.614: a long list of groups (for example every transacting location) scrolls inside the panel. */
+.adjustment-dashboard .aov-rows { max-height: 560px; overflow-y: auto; padding-right: 6px; }
