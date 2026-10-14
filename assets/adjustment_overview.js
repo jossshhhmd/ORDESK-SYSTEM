@@ -18,10 +18,63 @@
     const DEFAULT_COLORS = {qty: '#4c80df', negative: '#c65054', sku: '#8054cc', records: '#2f8f6b'};
     // One colour per compared period (Q1..Q4, or up to six months), in this order.
     // V2.624: colours = metric colours + one colour per period label (Q1..Q4 / JAN..DEC) for side-by-side charts.
-    const freshColors = () => ({...DEFAULT_COLORS, periods: {}});
+    const freshColors = () => ({...DEFAULT_COLORS, periods: {}, years: {}});
     const PERIOD_LABELS = /^(Q[1-4]|JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)$/;
     const PERIOD_COLORS = ['#4c80df', '#8054cc', '#2f8f6b', '#d98324', '#c65054', '#4aa3c7'];
     const PALETTE = ['#4c80df', '#8054cc', '#2f8f6b', '#d98324', '#c65054', '#4aa3c7', '#9c6ad4', '#6b8f2f', '#c7576f', '#3f6fb5'];
+    // V2.637: one colour per year (newest = blue, then orange ...), the same as the Charges report, whatever order they are shown in.
+    const YEAR_COLORS = ['#4c80df', '#eb8a2f', '#169a9a', '#8054cc', '#ac7623', '#bb557a'];
+    const YEAR_LABEL = /^(20[0-9]{2}|2100)$/;
+    const yearRank = (years, year) => years.map(Number).sort((a, b) => b - a).indexOf(Number(year));
+
+    /* V2.637: when two or more years are chosen, every year is read from the same dashboard fragment the tabs
+     * already use, one request per year, so each year is drawn from its own numbers and never added to another.
+     * The result is shared by every panel of the page. */
+    const yearCache = new Map();
+    function yearConfigOf(root) {
+        const host = root.closest('[data-year-switch]');
+        if (!host) return null;
+        let config;
+        try { config = JSON.parse(host.getAttribute('data-year-switch') || '{}'); } catch (_) { return null; }
+        if (config.kind !== 'adjustment') return null;
+        const years = (Array.isArray(config.selected) ? config.selected : []).map(Number).filter(Boolean);
+        if (years.length < 2) return null;
+        return {years: years, workspace: host.dataset.workspace || 'overview'};
+    }
+    function loadYearData(config) {
+        const key = config.workspace + '|' + config.years.join(',') + '|' + window.location.search;
+        if (yearCache.has(key)) return yearCache.get(key);
+        const one = year => {
+            const url = new URL(window.location.href);
+            const params = url.searchParams;
+            ['year', 'years[]', 'years', 'year_order', 'export', 'ajax', 'workspace', 'view', 'prepare'].forEach(name => params.delete(name));
+            params.set('view', 'dashboard');
+            params.set('ajax', 'workspace');
+            params.set('workspace', config.workspace);
+            params.set('year', String(year));
+            params.append('years[]', String(year));
+            url.hash = '';
+            return fetch(url.toString(), {credentials: 'same-origin', headers: {Accept: 'application/json'}})
+                .then(response => { if (!response.ok) throw new Error('year ' + year); return response.json(); })
+                .then(payload => {
+                    const doc = new DOMParser().parseFromString(String(payload.html || ''), 'text/html');
+                    const found = {};
+                    doc.querySelectorAll('[data-adj-chart]').forEach(node => {
+                        try { const data = JSON.parse(node.getAttribute('data-adj-chart')); if (data && data.id) found[data.id] = data; } catch (_) { /* skip */ }
+                    });
+                    return found;
+                });
+        };
+        const promise = Promise.all(config.years.map(one)).then(list => {
+            const out = {};
+            config.years.forEach((year, index) => { out[year] = list[index]; });
+            return out;
+        });
+        yearCache.set(key, promise);
+        promise.catch(() => yearCache.delete(key));
+        return promise;
+    }
+
     const integer = new Intl.NumberFormat('en-US');
     const decimal = new Intl.NumberFormat('en-US', {minimumFractionDigits: 0, maximumFractionDigits: 2});
 
@@ -230,6 +283,8 @@
             barStyle: 'extruded',
             donutStyle: 'tilt',
             highlight: 'on',
+            ylayout: 'auto',
+            yview: 'compare',
         });
         const metricKeys = () => model.metricDefs.map(def => def.key);
         const readState = () => {
@@ -253,6 +308,13 @@
                     });
                 }
             }
+            if (saved.colors && saved.colors.years && typeof saved.colors.years === 'object') {
+                Object.keys(saved.colors.years).forEach(label => {
+                    if (YEAR_LABEL.test(label) && typeof saved.colors.years[label] === 'string' && /^#[0-9a-f]{6}$/i.test(saved.colors.years[label])) state.colors.years[label] = saved.colors.years[label];
+                });
+            }
+            if (saved.ylayout === 'auto' || saved.ylayout === 'side' || saved.ylayout === 'stack') state.ylayout = saved.ylayout;
+            if (saved.yview === 'compare' || saved.yview === 'separate') state.yview = saved.yview;
             if (Array.isArray(saved.hidden)) {
                 const known = model.rows.map(row => row.label);
                 state.hidden = saved.hidden.filter(label => typeof label === 'string' && known.includes(label));
@@ -269,6 +331,29 @@
             return state;
         };
         const state = readState();
+        // V2.637: the chosen years (in the order chosen), their separate data once loaded, and the drawing target / scale used while a year is drawn.
+        const yearCfg = yearConfigOf(root);
+        let yearSets = null, yearNote = yearCfg ? 'loading' : '';
+        let target = mount, sectionWidth = 0, scaleBasis = null;
+        // V2.638: Compare = every chosen year in ONE graph (bars side by side per row); only Bar, Line and Table can do it.
+        const yearCompare = () => !!yearSets && state.yview === 'compare' && (state.type === 'bar' || state.type === 'line' || state.type === 'table');
+        // Series like "qty~2025" or "qty@2~2025" (Qty of 2025, or of period 2 of 2025): one per year, in the order the years were chosen.
+        const yearKeys = metrics => {
+            const out = [];
+            metrics.forEach(metric => {
+                const ids = sideOn() ? periodIds() : [null];
+                ids.forEach((id, pindex) => yearSets.forEach(set => {
+                    const key = metric + (id === null ? '' : '@' + id) + '~' + set.label;
+                    const base = defs[metric];
+                    defs[key] = {key: key, metric: metric, year: set.label, period: id === null ? undefined : id, pindex: pindex,
+                        label: (id === null ? '' : periodName(id) + ' ') + (base ? base.label : metric) + ' ' + set.label,
+                        format: base ? base.format : 'decimal', signed: !!(base && base.signed)};
+                    out.push(key);
+                }));
+            });
+            return out;
+        };
+        const yearColor = label => state.colors.years[label] || YEAR_COLORS[Math.max(0, yearRank(yearCfg ? yearCfg.years : [Number(label)], label)) % YEAR_COLORS.length];
         const saveState = () => {
             try { localStorage.setItem(storeKey, JSON.stringify(state)); } catch (_) { /* optional storage */ }
         };
@@ -302,9 +387,10 @@
             }));
             return out;
         };
-        const seriesKeys = () => (sideOn() ? virtualKeys([combinedKeys()[0]]) : combinedKeys());
+        const seriesKeys = () => (yearCompare() ? yearKeys(sideOn() ? [combinedKeys()[0]] : combinedKeys()) : (sideOn() ? virtualKeys([combinedKeys()[0]]) : combinedKeys()));
         // Rows under the chart: every metric for Both; in side mode one row per period and metric.
-        const valueRowKeys = () => (sideOn() ? virtualKeys(combinedKeys()) : (state.metric === 'both' ? metricKeys() : [state.metric]));
+        const valueRowKeys0 = () => (sideOn() ? virtualKeys(combinedKeys()) : (state.metric === 'both' ? metricKeys() : [state.metric]));
+        const valueRowKeys = () => (yearCompare() ? yearKeys(sideOn() ? combinedKeys() : (state.metric === 'both' ? metricKeys() : [state.metric])) : valueRowKeys0());
         const metricOf = key => (defs[key] && defs[key].metric) || key;
         const valueOf = (row, key) => (row[key] === null || row[key] === undefined ? null : Number(row[key]));
         const format = (value, key) => {
@@ -334,10 +420,11 @@
             const contiguous = list.every((n, i) => i === 0 || n === list[i - 1] + 1);
             return contiguous ? name(list[0]) + '-' + name(list[list.length - 1]) : list.map(name).join(', ');
         };
-        const baseRows = () => {
-            if (!hasPeriods) return model.rows;
+        const baseRowsOf = source => {
+            if (!hasPeriods) return source.rows;
             const months = periodMonths();
-            return model.rows.map(row => {
+            const periodData = source.periodData;
+            return source.rows.map(row => {
                 const total = {label: row.label, full_label: row.full_label, sub: row.sub || '', qty: null, sku: null, records: null};
                 if (!total.sub) {
                     const scope = String(model.scope || '').trim();
@@ -372,6 +459,34 @@
                     });
                 }
                 return total;
+            });
+        };
+        const baseRows = () => baseRowsOf({rows: model.rows, periodData: periodData});
+        // V2.637: the rows of one year, in the order of the combined rows on screen, so the years line up under each other.
+        const yearRowsFor = (set, order) => {
+            const source = {rows: set.model.rows || [], periodData: set.model.periods && set.model.periods.data ? set.model.periods.data : {}};
+            const own = new Map(baseRowsOf(source).map(row => [row.label, row]));
+            return order.map(row => {
+                const mine = own.get(row.label);
+                if (mine) return Object.assign({}, mine, {year: set.label});
+                const blank = {label: row.label, full_label: row.full_label || row.label, sub: '', qty: null, sku: null, records: 0, year: set.label};
+                if (sideOn()) periodIds().forEach(id => { ['qty', 'sku', 'records'].forEach(metric => { blank[metric + '@' + id] = metric === 'records' ? 0 : null; }); });
+                return blank;
+            });
+        };
+        // V2.638: one row per group/period with the numbers of every chosen year on it (qty~2025, qty~2026 ...).
+        const compareRows = order => {
+            const parts = yearSets.map(set => ({set: set, rows: yearRowsFor(set, order)}));
+            return order.map((row, index) => {
+                const out = {label: row.label, full_label: row.full_label || row.label, sub: /^\s*20[0-9]{2}(\s*\/\s*20[0-9]{2})*\s*$/.test(String(row.sub || '')) ? '' : (row.sub || '')};
+                parts.forEach(part => {
+                    const mine = part.rows[index];
+                    ['qty', 'sku', 'records'].forEach(metric => {
+                        out[metric + '~' + part.set.label] = mine[metric];
+                        if (sideOn()) periodIds().forEach(id => { out[metric + '@' + id + '~' + part.set.label] = mine[metric + '@' + id]; });
+                    });
+                });
+                return out;
             });
         };
         const visible = () => baseRows().filter(row => !state.hidden.includes(row.label));
@@ -409,6 +524,12 @@
             return format(value, key);
         };
         const colorFor = (key, value) => {
+            if (defs[key] && defs[key].year !== undefined) {
+                let colour = yearColor(defs[key].year);
+                if (state.metric === 'both' && defs[key].metric !== primaryKey) colour = shadeHex(colour, 0.5);
+                if (defs[key].pindex) colour = shadeHex(colour, Math.min(0.6, defs[key].pindex * 0.14));
+                return colour;
+            }
             if (defs[key] && defs[key].period !== undefined) return state.colors.periods[periodName(defs[key].period)] || PERIOD_COLORS[defs[key].index % PERIOD_COLORS.length];
             if (key === primaryKey) return value !== null && value < 0 ? state.colors.negative : state.colors.qty;
             if (state.colors[key]) return state.colors[key];
@@ -427,7 +548,8 @@
                 chip.append(swatch, document.createTextNode(defs[key] ? defs[key].label : key));
                 legendHost.append(chip);
             });
-            if (sideOn()) legendHost.append(el('small', '', 'Each colour is one period. Exact values are in the rows below.'));
+            if (yearCompare()) legendHost.append(el('small', '', 'Each colour is a year' + (sideOn() ? '; lighter shades are later periods' : '') + (state.metric === 'both' ? '; the lighter bar of a year is ' + (defs[secondaryKey] ? defs[secondaryKey].label : 'SKU') : '') + '. Exact values are in the rows below.'));
+            else if (sideOn()) legendHost.append(el('small', '', 'Each colour is one period. Exact values are in the rows below.'));
             else if (state.metric === 'both') legendHost.append(el('small', '', 'Each series uses its own scale. Exact values are in the Table view and in Download Report.'));
             else if (defs[combinedKeys()[0]] && defs[combinedKeys()[0]].signed) legendHost.append(el('small', '', 'Negative values use the negative colour.'));
             if (!rows.length) legendHost.append(el('small', '', 'No ' + model.periodNoun + ' selected.'));
@@ -441,6 +563,7 @@
          * still visible, and the left margin is sized from the widest tick label so nothing is cut off.
          */
         function plotWidthNow() {
+            if (sectionWidth > 0) return sectionWidth;
             const measured = Math.round(mount.getBoundingClientRect().width) || mount.clientWidth || 0;
             return Math.max(320, measured || 900);
         }
@@ -482,7 +605,7 @@
             // SKU are not comparable), but they share one zero line so the baseline still means zero.
             const scales = {};
             keys.forEach(key => {
-                const values = rows.map(row => valueOf(row, key)).filter(value => value !== null);
+                const values = (scaleBasis || rows).map(row => valueOf(row, key)).filter(value => value !== null);
                 const high = Math.max(0, ...values);
                 const low = Math.min(0, ...values);
                 scales[key] = {high, low, span: (high - low) || 1};
@@ -515,7 +638,7 @@
             let topRoom = 0, botRoom = 0;
             if (tiered) {
                 const plot0 = baseHeight - (30 + extra + styleDepth) - (76 + subRoom + lineRoom);
-                const zero0 = hasNegativeValue(keys, rows) ? Math.min(plot0 * zeroFraction, plot0 - 34 - extra) : plot0 * zeroFraction;
+                const zero0 = hasNegativeValue(keys, scaleBasis || rows) ? Math.min(plot0 * zeroFraction, plot0 - 34 - extra) : plot0 * zeroFraction;
                 const above0 = Math.max(1, zero0), below0 = Math.max(1, plot0 - zero0);
                 const lengthRel = (key, value) => {
                     const scale = scales[key];
@@ -756,7 +879,7 @@
                 });
             }
 
-            mount.append(svg);
+            target.append(svg);
             return {left, right, slot, width};
         }
 
@@ -791,7 +914,7 @@
                 });
                 wrap.append(line);
             });
-            mount.append(wrap);
+            target.append(wrap);
         }
 
         function drawHorizontal(rows) {
@@ -799,7 +922,7 @@
             const list = el('div', 'aov-rows');
             const maxima = {};
             keys.forEach(key => {
-                maxima[key] = Math.max(1, ...rows.map(row => {
+                maxima[key] = Math.max(1, ...(scaleBasis || rows).map(row => {
                     const value = valueOf(row, key);
                     return value === null ? 0 : Math.abs(value);
                 }));
@@ -831,7 +954,7 @@
                 line.append(tracks);
                 list.append(line);
             });
-            mount.append(list);
+            target.append(list);
         }
 
         function drawGauge(rows) {
@@ -882,11 +1005,11 @@
                 legend.append(item);
             });
             wrap.append(legend);
-            mount.append(wrap);
+            target.append(wrap);
         }
 
         function drawTable(rows) {
-            const keys = sideOn() ? valueRowKeys() : metricKeys();
+            const keys = yearCompare() ? yearKeys(sideOn() ? combinedKeys() : metricKeys()) : (sideOn() ? valueRowKeys() : metricKeys());
             const table = el('table', 'aov-table');
             const head = el('thead');
             const headRow = el('tr');
@@ -926,7 +1049,7 @@
                 body.append(line);
             });
             table.append(head, body);
-            mount.append(table);
+            target.append(table);
         }
 
         /* ---------- render ---------- */
@@ -961,12 +1084,12 @@
             panel.querySelectorAll('[data-aov-color]').forEach(input => {
                 input.value = state.colors[input.dataset.aovColor] || input.value;
                 const label = input.closest('label');
-                if (label) label.hidden = side;
+                if (label) label.hidden = side || yearCompare();
             });
             const periodHost = panel.querySelector('[data-aov-period-colors]');
             if (periodHost) {
-                periodHost.hidden = !side;
-                if (side) {
+                periodHost.hidden = !side || yearCompare();
+                if (side && !yearCompare()) {
                     // Rebuilt only when the period list changes, so a picker that is open is never destroyed while dragging.
                     const signature = state.pmode + ':' + periodIds().join(',');
                     if (periodHost.dataset.signature !== signature) {
@@ -988,6 +1111,46 @@
                         input.value = state.colors.periods[input.dataset.aovPeriodColor] || PERIOD_COLORS[index % PERIOD_COLORS.length];
                     });
                 }
+            }
+            const yearHost = panel.querySelector('[data-aov-year-colors]');
+            if (yearHost) {
+                yearHost.hidden = !yearSets;
+                if (yearSets) {
+                    const signature = yearSets.map(set => set.label).join(',');
+                    if (yearHost.dataset.signature !== signature) {
+                        yearHost.dataset.signature = signature;
+                        yearHost.textContent = '';
+                        yearSets.forEach(set => {
+                            const label = document.createElement('label');
+                            label.append(document.createTextNode(set.label));
+                            const input = document.createElement('input');
+                            input.type = 'color';
+                            input.dataset.aovYearColor = set.label;
+                            input.setAttribute('aria-label', 'Colour for ' + set.label);
+                            label.append(input);
+                            yearHost.append(label);
+                        });
+                    }
+                    yearHost.querySelectorAll('[data-aov-year-color]').forEach(input => { input.value = yearColor(input.dataset.aovYearColor); });
+                }
+            }
+            const viewHost = panel.querySelector('[data-aov-yview-host]');
+            if (viewHost) {
+                viewHost.hidden = !yearSets;
+                panel.querySelectorAll('[data-aov-yview]').forEach(button => {
+                    const on = button.dataset.aovYview === state.yview;
+                    button.classList.toggle('active', on);
+                    button.setAttribute('aria-pressed', on ? 'true' : 'false');
+                });
+            }
+            const layoutHost = panel.querySelector('[data-aov-ylayout-host]');
+            if (layoutHost) {
+                layoutHost.hidden = !yearSets || yearCompare();
+                panel.querySelectorAll('[data-aov-ylayout]').forEach(button => {
+                    const on = button.dataset.aovYlayout === state.ylayout;
+                    button.classList.toggle('active', on);
+                    button.setAttribute('aria-pressed', on ? 'true' : 'false');
+                });
             }
             if (hasPeriods) {
                 panel.querySelectorAll('[data-aov-compare]').forEach(button => {
@@ -1048,14 +1211,85 @@
             panel.dataset.aovChartType = state.type;
         }
 
+        // V2.637: one block per year, each drawn from that year's own numbers on one shared scale, so the years compare honestly.
+        function drawKind(list, kind) {
+            if (kind === 'table') drawTable(list);
+            else if (kind === 'horizontal') drawHorizontal(list);
+            else if (kind === 'gauge') drawGauge(list);
+            else drawValueRows(list, drawPlot(list, kind === 'line' ? 'line' : 'bar'));
+        }
+        function drawYears(rows, kind) {
+            const count = yearSets.length;
+            const available = plotWidthNow();
+            const parts = yearSets.map(set => ({set: set, rows: yearRowsFor(set, rows)}));
+            scaleBasis = parts.reduce((all, part) => all.concat(part.rows), []);
+            const minSlot = Math.max(52, 13 * seriesKeys().length + 10);
+            const need = 108 + 26 + rows.length * minSlot + 24;
+            const gap = 14;
+            let side;
+            if (state.ylayout === 'side') side = true;
+            else if (state.ylayout === 'stack') side = false;
+            else if (kind === 'table') side = false;
+            else if (kind === 'bar' || kind === 'line') side = need * count + gap * (count - 1) <= available;
+            else side = available >= (kind === 'gauge' ? 320 : 520) * count;
+            const holder = el('div', 'aov-years ' + (side ? 'aov-years-side' : 'aov-years-stack'));
+            mount.append(holder);
+            const slotWidth = side ? Math.floor((available - gap * (count - 1)) / count) : available;
+            parts.forEach(part => {
+                const block = el('section', 'aov-year-block');
+                block.style.setProperty('--yc', yearColor(part.set.label));
+                block.dataset.year = part.set.label;
+                const head = el('header', 'aov-year-head');
+                const dot = el('i');
+                dot.style.background = yearColor(part.set.label);
+                head.append(dot, el('strong', '', part.set.label), el('small', '', part.set.label + ' only, not added to the other year'));
+                const body = el('div', 'aov-year-body');
+                block.append(head, body);
+                holder.append(block);
+                target = body;
+                sectionWidth = Math.max(300, slotWidth - 26);
+                try { drawKind(part.rows, kind); } finally { target = mount; sectionWidth = 0; }
+            });
+            scaleBasis = null;
+            return parts;
+        }
+
         function render() {
-            const rows = ordered();
+            // V2.637: saved first, so a drawing problem can never lose a colour or setting that was just chosen.
+            saveState();
+            const ordering = ordered();
+            const comparing = yearCompare();
+            const rows = comparing ? compareRows(ordering) : ordering;
             mount.textContent = '';
             syncControls();
             drawLegend(rows);
             const kind = state.type;
+            let yearParts = null;
+            // V2.639: a saved choice (a period or group switched off in Graph Options) is kept in this browser only, so two users can see different
+            // numbers. Say so on the chart itself, with one click back to everything.
+            if (legendHost) {
+                const hiddenNow = model.rows.filter(row => state.hidden.includes(row.label)).length;
+                const picked = hasPeriods ? state.psel[state.pmode] : null;
+                if (hiddenNow || picked) {
+                    const total = model.rows.length;
+                    const parts = [];
+                    if (hiddenNow) parts.push((total - hiddenNow) + ' of ' + total + ' ' + model.periodNoun + ' shown');
+                    if (picked) parts.push(periodText() + ' only');
+                    const note = el('span', 'aov-filter-note');
+                    note.append(document.createTextNode('Not everything is shown: ' + parts.join(', ') + '. '));
+                    const reset = el('button', 'aov-showall', 'Show all');
+                    reset.type = 'button';
+                    reset.setAttribute('data-aov-showall', '');
+                    note.append(reset);
+                    legendHost.append(note);
+                }
+            }
+            if (legendHost && yearCfg && yearNote === 'loading') legendHost.append(el('small', '', 'Loading each year separately...'));
+            if (legendHost && yearCfg && yearNote === 'failed') legendHost.append(el('small', '', 'The years could not be loaded separately, so these numbers are the selected years combined. Reload to try again.'));
             if (!rows.length) {
                 mount.append(el('div', 'empty', 'Choose at least one ' + (model.seriesNoun === 'group' ? 'group' : 'period') + ' in Graph Options to show this graph.'));
+            } else if (yearSets && !comparing) {
+                yearParts = drawYears(rows, kind);
             } else if (kind === 'table') drawTable(rows);
             else if (kind === 'horizontal') drawHorizontal(rows);
             else if (kind === 'gauge') drawGauge(rows);
@@ -1066,11 +1300,14 @@
                 // scrolls sideways inside the panel (names, numbers and rows scroll together).
                 if (geometry.width > plotWidthNow() + 1 && legendHost) legendHost.append(el('small', '', rows.length + ' groups: scroll sideways to see them all, or choose Horizontal Bar for a list.'));
             }
+            if (comparing) yearParts = yearSets.map(set => ({set: set, rows: yearRowsFor(set, ordering)}));
             panel.dispatchEvent(new CustomEvent('aov:rows', {bubbles: true, detail: {id: model.id, metric: state.metric, rows: baseRows(), shown: rows}}));
             // What is on screen, for Download Report. Values only, no markup.
             root.dataset.adjShown = JSON.stringify({
                 metric: state.metric, display: state.display, type: kind, barStyle: kind === 'bar' ? state.barStyle : 'flat', donutStyle: kind === 'gauge' ? state.donutStyle : 'flat', highlight: state.highlight, periodColors: sideOn() ? state.colors.periods : {},
-                seriesNoun: model.seriesNoun, metricDefs: sideOn() ? valueRowKeys().map(key => defs[key]) : model.metricDefs, rows: rows,
+                seriesNoun: model.seriesNoun, metricDefs: sideOn() ? valueRowKeys0().map(key => defs[key]) : model.metricDefs,
+                rows: yearParts ? yearParts.reduce((all, part) => all.concat(part.rows.map(row => Object.assign({}, row, {label: row.label + ' ' + part.set.label, full_label: (row.full_label || row.label) + ' · ' + part.set.label, sub: row.sub && row.sub !== part.set.label ? row.sub : part.set.label}))), []) : rows,
+                years: yearParts ? yearParts.map(part => part.set.label) : [],
                 period: hasPeriods ? (state.pmode === 'quarterly' ? 'Quarterly' : 'Monthly') + ' · ' + (state.psel[state.pmode] ? state.psel[state.pmode].map(n => (state.pmode === 'quarterly' ? 'Q' + n : MONTHS[n - 1])).join(', ') : (state.pmode === 'quarterly' ? 'All quarters' : 'All months')) : '',
             });
             saveState();
@@ -1083,7 +1320,9 @@
             const metricColour = event.target.closest('[data-aov-color]');
             if (metricColour) { state.colors[metricColour.dataset.aovColor] = metricColour.value; render(); return; }
             const periodColour = event.target.closest('[data-aov-period-color]');
-            if (periodColour && PERIOD_LABELS.test(periodColour.dataset.aovPeriodColor)) { state.colors.periods[periodColour.dataset.aovPeriodColor] = periodColour.value; render(); }
+            if (periodColour && PERIOD_LABELS.test(periodColour.dataset.aovPeriodColor)) { state.colors.periods[periodColour.dataset.aovPeriodColor] = periodColour.value; render(); return; }
+            const yearColour = event.target.closest('[data-aov-year-color]');
+            if (yearColour && YEAR_LABEL.test(yearColour.dataset.aovYearColor)) { state.colors.years[yearColour.dataset.aovYearColor] = yearColour.value; render(); }
         });
         panel.addEventListener('change', event => {
             const type = event.target.closest('[data-aov-type]');
@@ -1096,6 +1335,8 @@
             if (colour) { state.colors[colour.dataset.aovColor] = colour.value; render(); return; }
             const periodColour = event.target.closest('[data-aov-period-color]');
             if (periodColour && PERIOD_LABELS.test(periodColour.dataset.aovPeriodColor)) { state.colors.periods[periodColour.dataset.aovPeriodColor] = periodColour.value; render(); return; }
+            const yearColour = event.target.closest('[data-aov-year-color]');
+            if (yearColour && YEAR_LABEL.test(yearColour.dataset.aovYearColor)) { state.colors.years[yearColour.dataset.aovYearColor] = yearColour.value; render(); return; }
             const periodBox = event.target.closest('[data-aov-pperiod-option]');
             if (periodBox) {
                 const max = state.pmode === 'quarterly' ? 4 : 12;
@@ -1113,6 +1354,11 @@
         });
 
         panel.addEventListener('click', event => {
+            const viewButton = event.target.closest('[data-aov-yview]');
+            if (viewButton) { state.yview = viewButton.dataset.aovYview === 'separate' ? 'separate' : 'compare'; render(); return; }
+            if (event.target.closest('[data-aov-showall]')) { state.hidden = []; state.psel[state.pmode] = null; render(); return; }
+            const layoutButton = event.target.closest('[data-aov-ylayout]');
+            if (layoutButton) { state.ylayout = ['side', 'stack'].includes(layoutButton.dataset.aovYlayout) ? layoutButton.dataset.aovYlayout : 'auto'; render(); return; }
             const compareButton = event.target.closest('[data-aov-compare]');
             if (compareButton) { state.compare = compareButton.dataset.aovCompare === 'side' ? 'side' : 'combined'; render(); return; }
             const modeButton = event.target.closest('[data-aov-pmode]');
@@ -1143,6 +1389,15 @@
         window.addEventListener('pagehide', saveState);
 
         render();
+
+        // V2.637: fetch each chosen year on its own, then redraw with one block per year.
+        if (yearCfg) {
+            loadYearData(yearCfg).then(data => {
+                const sets = yearCfg.years.map(year => ({year: year, label: String(year), model: (data[year] || {})[model.id]})).filter(set => set.model);
+                if (sets.length === yearCfg.years.length) { yearSets = sets; yearNote = ''; } else yearNote = 'failed';
+                render();
+            }).catch(() => { yearNote = 'failed'; render(); });
+        }
 
         // The plot is drawn 1:1 in real pixels, so redraw when the panel width changes (window resize,
         // sidebar collapse). Width-only and debounced, so it never loops on its own height.

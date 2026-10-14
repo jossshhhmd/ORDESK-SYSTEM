@@ -623,7 +623,8 @@ $quarterRaw = $filtersSubmitted ? ($_GET['quarters'] ?? []) : ($workspace === 'o
 $yearsSelected = ad_allowed(array_map('intval', ad_values($yearRaw)), $yearOptions);
 $months = ad_allowed(array_map('intval', ad_values($monthRaw)), range(1,12));
 $quarters = ad_allowed(array_map('intval', ad_values($quarterRaw)), [1,2,3,4]);
-rsort($yearsSelected, SORT_NUMERIC); sort($months); sort($quarters);
+// V2.635: the years keep the order they were chosen in (year[]=2025&year[]=2026 shows 2025 first); a plain filter submit still lists newest first.
+sort($months); sort($quarters);
 $businessGroups = ad_allowed(ad_values($_GET['business_group'] ?? [], 'abc_normalize_business_group'), $businessGroupOptions);
 $areas = ad_allowed(ad_values($_GET['area_ho'] ?? [], 'acm_normalize_area_ho'), $areaOptions);
 $branches = ad_allowed(ad_values($_GET['branch'] ?? [], 'abc_normalize_branch_code'), $branchOptions);
@@ -1154,9 +1155,9 @@ if (in_array($workspace, ['overview', 'branch_company'], true) && ($workspace ==
 
 </style>
 <link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.629">
-<script src="assets/dashboard_report_export.js?v=2.634" defer></script>
+<script src="assets/dashboard_report_export.js?v=2.637" defer></script>
 <link rel="stylesheet" href="assets/charges_dashboard.css?v=2.521">
-<script src="assets/charges_overview.js?v=634" defer></script>
+<script src="assets/charges_overview.js?v=637" defer></script>
 <script src="assets/charges_dashboard.js?v=2.519" defer></script>
 <link rel="stylesheet" href="assets/dashboard_sort.css?v=2.519">
 <script src="assets/dashboard_sort.js?v=2.519" defer></script>
@@ -1165,11 +1166,11 @@ if (in_array($workspace, ['overview', 'branch_company'], true) && ($workspace ==
 <link rel="stylesheet" href="assets/charges_graph_options.css?v=579">
 <link rel="stylesheet" href="assets/kpi_peso.css?v=2.620">
 <script src="assets/kpi_peso.js?v=2.620" defer></script>
-<link rel="stylesheet" href="assets/dashboard_year_switch.css?v=2.629">
-<script src="assets/dashboard_year_switch.js?v=2.629" defer></script>
+<link rel="stylesheet" href="assets/dashboard_year_switch.css?v=2.636">
+<script src="assets/dashboard_year_switch.js?v=2.636" defer></script>
 <?php if ($companyScorecards && $workspace === 'branch_company'): ?>
 <link rel="stylesheet" href="assets/company_scorecards.css?v=2.585">
-<script src="assets/company_scorecards.js?v=2.634" defer></script>
+<script src="assets/company_scorecards.js?v=2.637" defer></script>
 <?php endif; ?>
 </head>
 <body>
@@ -1390,7 +1391,7 @@ if (in_array($workspace, ['overview', 'branch_company'], true) && ($workspace ==
                 <section class="panel customizer management-customizer" id="chargesDashboardCustomizer">
                     <div class="panel-head"><div><h2>Customize Dashboard</h2><div class="sub">Visual preferences only. Data permissions and calculations remain unchanged.</div></div></div>
                     <form method="POST">
-                        <?php echo csrf_field(); ?><input type="hidden" name="action" value="save_dashboard_preferences"><input type="hidden" name="default_year" value="<?php echo intval($yearsSelected[0] ?? $latestYearOption); ?>"><?php foreach(($quarters ?: [1,2,3,4]) as $q):?><input type="hidden" name="default_quarters[]" value="<?php echo $q; ?>"><?php endforeach;?>
+                        <?php echo csrf_field(); ?><input type="hidden" name="action" value="save_dashboard_preferences"><input type="hidden" name="default_year" value="<?php echo intval($yearsSelected ? max($yearsSelected) : $latestYearOption); ?>"><?php foreach(($quarters ?: [1,2,3,4]) as $q):?><input type="hidden" name="default_quarters[]" value="<?php echo $q; ?>"><?php endforeach;?>
                         <label class="section-label">Dashboard Style</label><div class="style-grid"><?php foreach($styles as $key=>$label):?><label class="style-choice"><input type="radio" name="dashboard_style" value="<?php echo acm_h($key); ?>" <?php echo $dashboardStyle===$key?'checked':''; ?>><span><?php echo acm_h($label); ?></span></label><?php endforeach;?></div>
                         <div class="custom-section"><label class="section-label">Widget Controls</label><div class="custom-widget-grid"><?php foreach($widgets as $key=>$label):?><label class="toggle-row"><span><?php echo acm_h($label); ?></span><input type="checkbox" name="visible_widgets[]" value="<?php echo acm_h($key); ?>" <?php echo ad_widget($preferences,$key)?'checked':''; ?>></label><?php endforeach;?></div></div>
                         <div class="customizer-controls"><div class="custom-section"><label class="section-label">Chart Type</label><div class="segmented"><?php foreach(['bar'=>'Bar','line'=>'Line','donut'=>'Donut','table'=>'Table'] as $key=>$label):?><label><input type="radio" name="chart_type" value="<?php echo $key; ?>" <?php echo $chartType===$key?'checked':''; ?>><span><?php echo $label; ?></span></label><?php endforeach;?></div></div><div class="custom-section"><label class="section-label">Widget Size</label><div class="segmented"><?php foreach(['small'=>'Small','medium'=>'Medium','large'=>'Large','full'=>'Full'] as $key=>$label):?><label><input type="radio" name="widget_size" value="<?php echo $key; ?>" <?php echo $widgetSize===$key?'checked':''; ?>><span><?php echo $label; ?></span></label><?php endforeach;?></div></div></div>

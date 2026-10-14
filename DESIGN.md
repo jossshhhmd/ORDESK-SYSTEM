@@ -1069,3 +1069,24 @@ V2.621: the Dorm Overview opens with a "per Floor" table under the KPI cards: Fl
 
 
 V2.622: Dorm page polish to match the Audit dashboards. dorm.css now carries the Graph Options popover rules that the Audit pages keep inline (so Dorm panels show the same "chips + Graph Options" button and popover), the hero uses hero-copy, workspace tabs have icons like Audit, and the Overview order is: KPI cards, per Floor table, Room | Floor, Collections by Month (full width), Gender | Upper and Lower Beds. Table panels (per Floor, Renter Head Count) carry kpi-panel so the shared Sort control is not added to them.
+
+
+V2.623: Dorm import replaces the year instead of merging: beds, per-bed payments and collection months that are not in the new file are removed on Commit (the preview shows how many), and Undo restores the previous state. A "Delete imported data" box on the Import page deletes one year after the user types the year; it is saved as an undoable "DELETE <year> data" entry in the import history.
+
+
+V2.624: the Dorm dashboard has a Report tab that mirrors the Excel BRINDISI REPORT sheet: Renter Head Count by Room (room x floor), Renter Head Count by Floor (floor x room) and the Collection Report by quarter (collected amount and share, quarters without a collection left blank). The tables use the report-table look (accent header, tabular numbers, highlighted Grand Total row), are included in Download Report, and print without the sidebar and tabs.
+
+
+V2.625: the Dorm Report tab opens with two universal chart panels above its tables: Head Count by Room (one bar per floor) and Collection by Quarter. They are normal dorm_panel charts, so they carry the standard Graph Options (Chart Type, Bar / Donut style, Groups, Graph Data, Display, Colors, Sort, Reset graph) and are part of Download Report like every other dashboard panel.
+
+
+V2.635: Year row shows an order number on each chosen year, a Swap button and a Shown as 2025 -> 2026 note.
+
+
+V2.626: "dashboard design overall" is one universal standard for every dashboard and report tab. The Dorm Report tab no longer hand-builds the Collection Report as a static table: it is a universal chart panel (Bar default, Table type available, Display % gives the share of each quarter). Head Count by Room is a universal panel too; the room-by-floor and floor-by-room pivot tables stay below as detail tables.
+
+
+V2.637: .aov-year-block (year title, tint, thick divider between years), Year layout control, Year colors pickers.
+
+
+V2.638: Year view control (Compare / Separate); compare series colour = year colour.

@@ -161,7 +161,12 @@
         ]).map((year, index) => ({...year, index}));
         const baseSeries=series;
         const yearPalette = ['#4c80df', '#eb8a2f', '#169a9a', '#8054cc', '#ac7623', '#bb557a'];
-        const yearDefaults = Object.fromEntries(series.map(year => [year.id, yearPalette[year.index % yearPalette.length]]));
+        // V2.637: the colour belongs to the YEAR (newest = blue, then orange ...), not to its place in the order, so Swap never changes it.
+        const yearNumbers = [...new Set(series.map(year => Number(year.yearId || year.id)).filter(Boolean))].sort((a, b) => b - a);
+        const yearDefaults = Object.fromEntries(series.map(year => {
+            const rank = yearNumbers.indexOf(Number(year.yearId || year.id));
+            return [year.id, yearPalette[(rank >= 0 ? rank : year.index) % yearPalette.length]];
+        }));
 
         let account = 0;
         try { account = JSON.parse(panel.closest('[data-report-context]')?.dataset.reportContext || '{}').accountId || 0; } catch (_) { /* Optional context. */ }
@@ -217,6 +222,14 @@
             Object.keys(categoryDefaults).forEach(name => {
                 if (/^#[0-9a-f]{6}$/i.test(saved.categoryColors?.[name] || '')) state.categoryColors[name] = saved.categoryColors[name];
             });
+        } catch (_) { /* Storage is optional. */ }
+        // V2.637: colours are restored by themselves, so a problem with any other saved setting can never drop them.
+        try {
+            const savedColors = JSON.parse(localStorage.getItem(key) || '{}');
+            const hex = /^#[0-9a-f]{6}$/i;
+            Object.keys(defaults).forEach(name => { if (hex.test(savedColors.colors?.[name] || '')) state.colors[name] = savedColors.colors[name]; });
+            Object.keys(yearDefaults).forEach(name => { if (hex.test(savedColors.yearColors?.[name] || '')) state.yearColors[name] = savedColors.yearColors[name]; });
+            Object.keys(categoryDefaults).forEach(name => { if (hex.test(savedColors.categoryColors?.[name] || '')) state.categoryColors[name] = savedColors.categoryColors[name]; });
         } catch (_) { /* Storage is optional. */ }
         if (['categories', 'companies', 'business-groups'].includes(root.dataset.covId)) {
             const colors = panel.querySelector('.charges-color-popover');
@@ -1385,7 +1398,20 @@
             status.title = names.join(', ');
         }
 
+        function persistVisual() {
+            try {
+                const saved = {...state};
+                if (root.dataset.covId === 'companies') {
+                    saved.companyBarDefault = 566;
+                    saved.companyComparisonDefault = 575;
+                }
+                if (root.dataset.covId === 'business-groups') saved.businessBarDefault = 580;
+                if (['branches', 'areas'].includes(root.dataset.covId)) saved.standingBarDefault = 625;
+                localStorage.setItem(key, JSON.stringify(saved));
+            } catch (_) { /* Optional. */ }
+        }
         function render() {
+            persistVisual();
             // Category retains annual gauge cells while its lower comparison uses selected bins.
             const choice = resolveGraphChoice(model.graphChoices, state);
             if (choice) {

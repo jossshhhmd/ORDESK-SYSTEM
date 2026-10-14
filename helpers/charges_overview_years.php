@@ -85,6 +85,12 @@ function cov_year_period_rows($combined, $data, $years, $kind, $positions, $mont
     }
     return $rows;
 }
+/* V2.635: the years can be shown in any order; the "vs" comparison always reads newest year first. */
+function cov_year_pair($series) {
+    $pair = array_values($series);
+    usort($pair, function ($a, $b) { return intval($b['label']) <=> intval($a['label']); });
+    return $pair;
+}
 
 function cov_year_kpi($data, $series, $key) {
     echo '<div class="cov-kpi-years">';
@@ -94,11 +100,12 @@ function cov_year_kpi($data, $series, $key) {
         echo '<small>'.ad_int($value['records']).' records</small></div>';
     }
     if (count($series) === 2) {
-        $new = $data[$series[0]['id']]['kpis'][$key]['amount'];
-        $old = $data[$series[1]['id']]['kpis'][$key]['amount'];
+        $pair = cov_year_pair($series);
+        $new = $data[$pair[0]['id']]['kpis'][$key]['amount'];
+        $old = $data[$pair[1]['id']]['kpis'][$key]['amount'];
         $difference = $new - $old;
         $percent = abs($old) > 0.000001 ? sprintf('%+.2f', $difference / abs($old) * 100).'%' : '% unavailable (zero base)';
-        echo '<div class="cov-kpi-change"><span>'.acm_h($series[0]['label'].' vs '.$series[1]['label']).'</span>';
+        echo '<div class="cov-kpi-change"><span>'.acm_h($pair[0]['label'].' vs '.$pair[1]['label']).'</span>';
         echo '<b class="cov-year-amount">'.acm_h(($difference > 0 ? '+' : '').ad_money($difference)).'</b><small>'.acm_h($percent).'</small></div>';
     }
     echo '</div>';
@@ -137,11 +144,12 @@ function cov_year_matrix_preview($rows, $url, $quarters, $data, $series) {
 /** Present prepared KPI values together; keep the summary strip compact. */
 function cov_kpi_breakdown($indicators, $series) {
     $paired = count($series) === 2;
+    $pair = cov_year_pair($series);
     echo '<details class="cov-kpi-breakdown"><summary>Year breakdown <span>Amounts, records and comparison</span></summary>';
     echo '<div class="cov-kpi-breakdown-content"><table class="cov-kpi-table"><caption>Charges by selected year</caption><thead><tr><th scope="col">Charges</th>';
     if ($paired) {
         foreach ($series as $year) echo '<th scope="col">'.acm_h($year['label']).'</th>';
-        echo '<th scope="col">Change · '.acm_h($series[0]['label'].' vs '.$series[1]['label']).'</th>';
+        echo '<th scope="col">Change · '.acm_h($pair[0]['label'].' vs '.$pair[1]['label']).'</th>';
     } else {
         echo '<th scope="col">Year</th><th scope="col">Amount / Records</th>';
     }
@@ -153,11 +161,11 @@ function cov_kpi_breakdown($indicators, $series) {
                 $value = $indicator['years'][$year['id']];
                 echo '<td data-label="'.acm_h($year['label']).'"><b>'.ad_money($value['amount']).'</b><small>'.ad_int($value['records']).' records</small></td>';
             }
-            $new = $indicator['years'][$series[0]['id']]['amount'];
-            $old = $indicator['years'][$series[1]['id']]['amount'];
+            $new = $indicator['years'][$pair[0]['id']]['amount'];
+            $old = $indicator['years'][$pair[1]['id']]['amount'];
             $difference = $new - $old;
             $percent = abs($old) > 0.000001 ? sprintf('%+.2f', $difference / abs($old) * 100).'%' : '% unavailable (zero base)';
-            echo '<td data-label="'.acm_h('Change · '.$series[0]['label'].' vs '.$series[1]['label']).'"><b>'.acm_h(($difference > 0 ? '+' : '').ad_money($difference)).'</b><small>'.acm_h($percent).'</small></td></tr>';
+            echo '<td data-label="'.acm_h('Change · '.$pair[0]['label'].' vs '.$pair[1]['label']).'"><b>'.acm_h(($difference > 0 ? '+' : '').ad_money($difference)).'</b><small>'.acm_h($percent).'</small></td></tr>';
         } else {
             foreach ($series as $year) {
                 $value = $indicator['years'][$year['id']];

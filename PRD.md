@@ -1086,3 +1086,21 @@ V2.634: with the peso sign OFF, Charges amounts on bars, points, category cards,
 
 
 V2.621 (4.18 Dorm): the Dorm Overview shows beds occupied and vacant per floor, with optional Lower / Upper columns.
+
+
+V2.624 (4.18 Dorm): Report tab with head count by room and by floor and the quarterly Collection Report, included in Download Report.
+
+
+V2.635 (Dashboards): the Year row in Graph Options keeps the order the years are chosen in (2025 then 2026, or 2026 then 2025) with a Swap button; Charges charts, tables, category cards and reports follow that order while "vs" changes always read newest year first. Adjustment carries the order as year_order (per-year split of Adjustment data is the next patch).
+
+
+V2.636 (Dashboards): Year row also in the Dorm panels (one year at a time) and in the Company KPI Cards options.
+
+
+V2.637 (Adjustment): with two or more years chosen, every Adjustment chart panel draws one block per year (title, tint, own numbers, shared scale) in the order chosen, fetched year by year through the dashboard fragment; Year layout Auto / Side by side / Stacked, one colour per year. Year colours in Charges, Company KPI Cards and Download Report follow the year, not its place in the order. Visual settings are saved before drawing.
+
+
+V2.638 (Adjustment): Year view Compare / Separate in Graph Options. Compare (default) draws every chosen year in one graph (bar, line, table), one colour per year, lighter shade for SKU or later periods; Separate keeps one block per year. Horizontal Bar and Semi-donut always use Separate.
+
+
+V2.639 (Adjustment): year bars keep full colour (only the second metric of Both is lighter); a notice with Show all appears when a saved choice hides periods or groups, because those choices live in each browser and can differ between users.

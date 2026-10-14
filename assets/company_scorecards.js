@@ -11,6 +11,8 @@
     const companies = Array.isArray(data.companies) ? data.companies : [];
     const years = Array.isArray(data.years) ? data.years : [];
     const multiYear = years.length > 1;
+    // V2.635: years can be shown in any order; the change always compares the newest year with the one before it.
+    const byNewest = years.slice().sort((a, b) => b - a), newestYear = byNewest[0], previousYear = byNewest[1];
     const PALETTE = ['#d95b66', '#8054cc', '#d49c22', '#3b70d9', '#168a86', '#a34e94', '#bd6526', '#257b80', '#78851a', '#b4485f', '#577342', '#794f31', '#8197b5'];
     const YEAR_COLORS = ['#3b70d9', '#d49c22', '#168a86', '#8054cc', '#bb557a', '#78851a'];
     const CATEGORY_COLORS = {EMPLOYEE: '#3b70d9', LOST_PRODUCT: '#d95b66', SR: '#8054cc', ACCOUNTABILITY: '#d49c22', SERVICES: '#168a86', OTHER_CHARGES: '#8197b5'};
@@ -61,7 +63,7 @@
         company.average = company.records > 0 ? company.amount / company.records : 0;
         company.change = null;
         if (multiYear) {
-            const current = company.years[years[0]].amount, previous = company.years[years[1]].amount;
+            const current = company.years[newestYear].amount, previous = company.years[previousYear].amount;
             company.change = {amount: current - previous, percent: Math.abs(previous) > 0.000001 ? (current - previous) / Math.abs(previous) * 100 : null};
         }
     });
@@ -116,7 +118,10 @@
     }
     const fmtValue = value => g.met === 'rec' ? int(Math.round(value)) : money(value);
     const fmtShort = value => g.met === 'rec' ? int(Math.round(value)) : compact(value);
-    const seriesColor = (index, company) => g.col[index] || (multiYear ? YEAR_COLORS[index % YEAR_COLORS.length] : company.accent);
+    // V2.637: a year keeps its colour (newest = first colour) whatever order the years are shown in; saved colours are stored by that rank.
+    const rankAt = index => (multiYear ? byNewest.indexOf(years[index]) : index);
+    const colorByRank = (rank, company) => g.col[rank] || (multiYear ? YEAR_COLORS[rank % YEAR_COLORS.length] : company.accent);
+    const seriesColor = (index, company) => colorByRank(rankAt(index), company);
     function peakPeriod(company) {
         const names = periodNames();
         const values = names.map((label, index) => sum(years.map(year => ((company[state.period] || {})[year] || [])[index])));
@@ -172,7 +177,7 @@
         } else {
             series.forEach((values, yearIndex) => {
                 const points = values.map((value, index) => (pad + step * index + step / 2).toFixed(1) + ',' + y(value).toFixed(1)).join(' ');
-                body += '<polyline points="' + points + '" fill="none" stroke="' + YEAR_COLORS[yearIndex % YEAR_COLORS.length] + '" stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke"' + (yearIndex ? ' stroke-dasharray="4 3"' : '') + '><title>' + esc(years[yearIndex]) + '</title></polyline>';
+                body += '<polyline points="' + points + '" fill="none" stroke="' + YEAR_COLORS[rankAt(yearIndex) % YEAR_COLORS.length] + '" stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke"' + (yearIndex ? ' stroke-dasharray="4 3"' : '') + '><title>' + esc(years[yearIndex]) + '</title></polyline>';
             });
         }
         return '<svg class="ccs-spark" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="' + esc(company.name + ' trend') + '">' + body + '</svg>';
@@ -182,7 +187,7 @@
         const direction = change.amount > 0.004 ? 'up' : change.amount < -0.004 ? 'down' : 'flat';
         const arrow = direction === 'up' ? '▲' : direction === 'down' ? '▼' : '■';
         const text = change.percent == null ? 'New' : (change.percent > 0 ? '+' : '') + change.percent.toFixed(1) + '%';
-        return '<span class="ccs-change ccs-change-' + direction + '" title="' + esc(years[0] + ' vs ' + years[1] + ': ' + (change.amount > 0 ? '+' : '') + money(change.amount)) + '">' + arrow + ' ' + esc(text) + '</span>';
+        return '<span class="ccs-change ccs-change-' + direction + '" title="' + esc(newestYear + ' vs ' + previousYear + ': ' + (change.amount > 0 ? '+' : '') + money(change.amount)) + '">' + arrow + ' ' + esc(text) + '</span>';
     }
 
     /* ---------- graph model ---------- */
@@ -323,8 +328,8 @@
     function optionsHtml(company) {
         const names = periodNames();
         const others = companies.filter(item => item !== company);
-        const colorRows = (multiYear ? years.slice(0, 4).map((year, index) => [index, String(year)]) : [[0, 'Main color']])
-            .map(item => '<label>' + esc(item[1]) + '<input type="color" data-g-col="' + item[0] + '" value="' + seriesColor(item[0], company) + '"></label>').join('');
+        const colorRows = (multiYear ? years.slice(0, 4).map((year, index) => [rankAt(index), String(year)]) : [[0, 'Main color']])
+            .map(item => '<label>' + esc(item[1]) + '<input type="color" data-g-col="' + item[0] + '" value="' + colorByRank(item[0], company) + '"></label>').join('');
         return '<div class="ccs-pop" id="ccsPop" role="dialog" aria-label="Graph options">' +
             '<div class="ccs-opt-row"><span>Display</span>' + seg('disp', [['tot', 'Total'], ['pct', '%'], ['both', 'Total + %']]) + '</div>' +
             '<div class="ccs-opt-row"><span>' + esc(state.period === 'monthly' ? 'Months' : 'Quarters') + '</span>' +
@@ -405,7 +410,7 @@
         const chosen = selectedIdx();
         el.detail.querySelectorAll('[data-g-per-i]').forEach(box => { box.checked = chosen.includes(Number(box.getAttribute('data-g-per-i'))); });
         el.detail.querySelectorAll('[data-g-co]').forEach(box => { box.checked = g.co.includes(box.getAttribute('data-g-co')); });
-        el.detail.querySelectorAll('[data-g-col]').forEach(input => { input.value = seriesColor(Number(input.getAttribute('data-g-col')), company); });
+        el.detail.querySelectorAll('[data-g-col]').forEach(input => { input.value = colorByRank(Number(input.getAttribute('data-g-col')), company); });
         const pop = el.detail.querySelector('#ccsPop'), toggle = el.detail.querySelector('.ccs-opt [data-g-toggle]');
         if (pop) pop.classList.toggle('is-open', state.optionsOpen);
         if (toggle) toggle.setAttribute('aria-expanded', String(state.optionsOpen));
@@ -461,7 +466,7 @@
         segmented('show', 'Show companies', [['all', 'All'], ['active', 'With activity'], ['zero', 'No activity']]) +
         segmented('period', 'Trend period', [['monthly', 'Monthly'], ['quarterly', 'Quarterly']]) +
         segmented('peso', 'Peso sign', [['on', '₱ ON'], ['off', '₱ OFF']]) +
-        (multiYear ? '<div class="ccs-legend">' + years.map((year, index) => '<span><i style="background:' + YEAR_COLORS[index % YEAR_COLORS.length] + '"></i>' + esc(year) + '</span>').join('') + '</div>' : '');
+        (multiYear ? '<div class="ccs-legend">' + years.map((year, index) => '<span><i style="background:' + YEAR_COLORS[rankAt(index) % YEAR_COLORS.length] + '"></i>' + esc(year) + '</span>').join('') + '</div>' : '');
     el.toolbar.hidden = false;
     el.exportButton.hidden = false;
     const search = el.toolbar.querySelector('[data-ccs-search]');
@@ -636,7 +641,7 @@
         }));
         const header = ['Rank', 'Company', 'Amount', 'Records', 'Share %', 'Average per Record'];
         if (multiYear) years.forEach(year => header.push(year + ' Amount', year + ' Records'));
-        if (multiYear) header.push('Change (' + years[0] + ' vs ' + years[1] + ')', 'Change %');
+        if (multiYear) header.push('Change (' + newestYear + ' vs ' + previousYear + ')', 'Change %');
         header.push('Peak ' + (state.period === 'monthly' ? 'Month' : 'Quarter'), 'Peak Amount', 'Branches');
         categoryKeys.forEach(key => header.push(categoryLabels[key] + ' Amount'));
         const lines = [['ORDESK Company KPI Cards'], ['Dataset', data.dataset || ''], ['Scope', data.scope || ''], ['Generated', data.generatedAt || ''], [], header];

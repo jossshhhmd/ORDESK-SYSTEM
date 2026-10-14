@@ -55,4 +55,13 @@
             try { localStorage.setItem(key, splitBox.checked ? '1' : '0'); } catch (_) { /* optional storage */ }
         });
     }
+    /* V2.623: deleting a year asks you to type the year first. */
+    document.querySelectorAll('.dorm-delete-form').forEach(form => {
+        form.addEventListener('submit', event => {
+            const year = form.dataset.deleteYear || '';
+            const typed = window.prompt('This deletes all ' + year + ' beds, payments and collections (Undo in the import history can restore it). Type ' + year + ' to confirm:');
+            if (typed === null || typed.trim() !== year) { event.preventDefault(); return; }
+            form.querySelector('[name="confirm_year"]').value = typed.trim();
+        });
+    });
 })();

@@ -58,6 +58,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             dorm_discard_batch($conn, (int) ($_POST['batch_id'] ?? 0));
             dorm_flash('success', 'Preview discarded.');
             dorm_redirect(['view' => 'import', 'dorm' => $dorm]);
+        } elseif ($action === 'delete_year') {
+            $delYear = (int) ($_POST['delete_year'] ?? 0);
+            if ((string) ($_POST['confirm_year'] ?? '') !== (string) $delYear) throw new Exception('Type the year to confirm the delete.');
+            dorm_delete_year($conn, $dorm, $delYear, $userId, $userName);
+            dorm_flash('success', $delYear . ' data deleted. You can bring it back with Undo in the import history, or import a new file.');
+            dorm_redirect(['view' => 'import', 'dorm' => $dorm]);
         } elseif ($action === 'undo_import') {
             dorm_undo_batch($conn, (int) ($_POST['batch_id'] ?? 0), $userId, $userName);
             dorm_flash('success', 'Import undone. The data is back to how it was before that import.');
@@ -120,6 +126,7 @@ if ($view === 'import') {
         if ($batch && $batch['dorm_code'] !== $dorm) $batch = null;
         if ($batch) $batchSummary = json_decode((string) $batch['summary_json'], true) ?: [];
     }
+    $yearCounts = dorm_year_counts($conn, $dorm);
     $batches = dorm_rows($conn, 'SELECT id, report_year, original_name, status, summary_json, created_by_name, created_at, committed_at FROM dorm_import_batches WHERE dorm_code=' . dorm_q($conn, $dorm) . ' ORDER BY id DESC LIMIT 15');
     $latestCommitted = [];
     foreach ($batches as $b) { if ($b['status'] === 'COMMITTED' && !isset($latestCommitted[$b['report_year']])) $latestCommitted[$b['report_year']] = (int) $b['id']; }
@@ -146,11 +153,12 @@ if ($view === 'records') {
 ?>
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dorm | ORDESK</title><link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=20260608">
 <link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.518">
-<link rel="stylesheet" href="assets/dorm.css?v=2.622">
+<link rel="stylesheet" href="assets/dorm.css?v=2.626">
 <link rel="stylesheet" href="assets/dashboard_sort.css?v=2.519">
 <script src="assets/dashboard_sort.js?v=2.525" defer></script>
 <link rel="stylesheet" href="assets/dashboard_kpi.css?v=2.588">
-<link rel="stylesheet" href="assets/adjustment_overview.css?v=2.618">
+<link rel="stylesheet" href="assets/adjustment_overview.css?v=2.639">
+<link rel="stylesheet" href="assets/dashboard_year_switch.css?v=2.636">
 </head><body>
 <?php include __DIR__ . '/sidebar.php'; ?>
 <div class="main">
@@ -200,7 +208,7 @@ if ($view === 'records') {
 
     <?php if ($batch && $batchSummary !== null): ?>
     <div class="panel">
-        <div class="section-title"><div><h2>Preview · <?php echo dorm_h($batch['original_name']); ?> · <?php echo intval($batch['report_year']); ?></h2><div class="meta">Status: <?php echo dorm_h($batch['status']); ?></div></div></div>
+        <div class="section-title"><div><h2>Preview · <?php echo dorm_h($batch['original_name']); ?> · <?php echo intval($batch['report_year']); ?></h2><div class="meta">Status: <?php echo dorm_h($batch['status']); ?> · Committing replaces the <?php echo intval($batch['report_year']); ?> data: beds and months that are not in this file are removed. Undo brings them back.</div></div></div>
         <div class="recon">
             <div><label>Beds in file</label><strong><?php echo number_format($batchSummary['beds'] ?? 0); ?></strong></div>
             <div><label>Occupied / Vacant</label><strong><?php echo number_format($batchSummary['occupied'] ?? 0); ?> / <?php echo number_format($batchSummary['vacant'] ?? 0); ?></strong></div>
@@ -208,6 +216,8 @@ if ($view === 'records') {
             <div><label>Collection months</label><strong><?php echo intval($batchSummary['collections'] ?? 0); ?></strong></div>
             <div><label>Collected total</label><strong><?php echo dorm_h(dorm_money_text($batchSummary['collected_total'] ?? 0)); ?></strong></div>
             <div><label>Collections new / update / same</label><strong><?php echo intval($batchSummary['collections_new'] ?? 0); ?> / <?php echo intval($batchSummary['collections_update'] ?? 0); ?> / <?php echo intval($batchSummary['collections_same'] ?? 0); ?></strong></div>
+            <div><label>Beds to remove (not in file)</label><strong><?php echo intval($batchSummary['beds_remove'] ?? 0); ?></strong></div>
+            <div><label>Collection months to remove</label><strong><?php echo intval($batchSummary['collections_remove'] ?? 0); ?></strong></div>
             <div><label>Per-renter payments</label><strong><?php echo intval($batchSummary['payments'] ?? 0); ?></strong></div>
         </div>
         <?php foreach ((array) ($batchSummary['warnings'] ?? []) as $warning): ?><div class="alert warn"><?php echo dorm_h($warning); ?></div><?php endforeach; ?>
@@ -217,6 +227,18 @@ if ($view === 'records') {
             <form method="post"><?php echo csrf_field(); ?><input type="hidden" name="action" value="discard_import"><input type="hidden" name="dorm" value="<?php echo dorm_h($dorm); ?>"><input type="hidden" name="batch_id" value="<?php echo intval($batch['id']); ?>"><button class="btn btn-light" type="submit">Discard</button></form>
         </div>
         <?php endif; ?>
+    </div>
+    <?php endif; ?>
+
+    <?php if ($canManage && $yearCounts): ?>
+    <div class="panel">
+        <div class="section-title"><div><h2>Delete imported data</h2><div class="meta">Removes every bed, payment and collection month of one year so you can start clean. It is saved first, so Undo in the import history restores it.</div></div></div>
+        <div class="table-wrap"><table><thead><tr><th>Year</th><th class="num">Beds</th><th class="num">Occupied</th><th class="num">Collection months</th><th></th></tr></thead><tbody>
+        <?php foreach ($yearCounts as $yr => $cnt): ?>
+            <tr><td><strong><?php echo intval($yr); ?></strong></td><td class="num"><?php echo number_format($cnt['beds']); ?></td><td class="num"><?php echo number_format($cnt['occupied']); ?></td><td class="num"><?php echo number_format($cnt['months']); ?></td>
+            <td><form method="post" class="dorm-delete-form" data-delete-year="<?php echo intval($yr); ?>"><?php echo csrf_field(); ?><input type="hidden" name="action" value="delete_year"><input type="hidden" name="dorm" value="<?php echo dorm_h($dorm); ?>"><input type="hidden" name="delete_year" value="<?php echo intval($yr); ?>"><input type="hidden" name="confirm_year" value=""><button class="btn btn-danger btn-sm" type="submit">Delete <?php echo intval($yr); ?> data</button></form></td></tr>
+        <?php endforeach; ?>
+        </tbody></table></div>
     </div>
     <?php endif; ?>
 
@@ -267,11 +289,12 @@ if ($view === 'records') {
 <?php else: /* dashboard */
     $f = $filters;
     $options = $years ? dorm_filter_options($conn, $dorm, $f['year']) : ['floors' => [], 'rooms' => [], 'genders' => [], 'beds' => []];
-    $workspaceItems = ['overview' => 'Overview', 'occupancy' => 'Occupancy', 'collections' => 'Collections'];
+    $workspaceItems = ['overview' => 'Overview', 'occupancy' => 'Occupancy', 'collections' => 'Collections', 'report' => 'Report'];
     $workspaceIcons = [
         'overview' => '<svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>',
         'occupancy' => '<svg viewBox="0 0 24 24"><path d="M4 21h16M6 21V5l6-2v18M12 8h6v13M8 8h1M8 12h1M8 16h1M15 11h1M15 15h1"/></svg>',
         'collections' => '<svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>',
+        'report' => '<svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7"/></svg>',
     ];
     $workspace = (string) ($_GET['workspace'] ?? 'overview');
     if (!isset($workspaceItems[$workspace])) $workspace = 'overview';
@@ -280,7 +303,7 @@ if ($view === 'records') {
     $filterLabel = function ($values, $empty = 'All') { return $values ? implode(' + ', $values) : $empty; };
     $hasData = (bool) $years;
     ?>
-<header class="hero report-dashboard-header">
+<header class="hero report-dashboard-header" data-year-switch="<?php echo dorm_h(json_encode(['kind' => 'dorm', 'single' => true, 'years' => array_values(array_map('intval', $f['years'])), 'selected' => [intval($f['year'])]])); ?>">
     <div class="hero-copy"><h1><?php echo dorm_h($dormName); ?> Dorm Dashboard</h1><p>Monitor occupancy, renters and monthly collections for <?php echo intval($f['year']); ?>.</p></div>
     <div class="hero-actions">
         <a class="btn btn-light" href="dorm.php?view=records&dorm=<?php echo dorm_h($dorm); ?>&year=<?php echo intval($f['year']); ?>">Open Records</a>
@@ -405,23 +428,71 @@ dorm_panel(['id' => 'collection-month', 'title' => 'Collections by Month', 'subt
     dorm_panel(['id' => 'gender-2', 'title' => 'Occupancy by Gender', 'subtitle' => 'Girls and boys rooms', 'rows' => $toOcc(dorm_group_counts($conn, $f, 'gender')), 'metrics' => $occMetrics, 'default' => 'gauge', 'periodNoun' => 'genders', 'scope' => $scope]);
     ?>
 </div>
+
+<?php elseif ($workspace === 'report'): ?>
 <?php
+    $floorRoom = dorm_floor_room_counts($conn, $f);
     $floorsShown = array_values(array_unique(array_column($floorRoom, 'floor')));
     $roomsShown = array_values(array_unique(array_column($floorRoom, 'room')));
     sort($roomsShown);
     $cell = [];
-    foreach ($floorRoom as $r) $cell[$r['room']][$r['floor']] = $r['renters'];
+    foreach ($floorRoom as $r) $cell[$r['room']][$r['floor']] = (int) $r['renters'];
+    $colTotals = array_fill_keys($floorsShown, 0);
+    $rowTotals = array_fill_keys($roomsShown, 0);
+    foreach ($roomsShown as $room) foreach ($floorsShown as $fl) { $v = $cell[$room][$fl] ?? 0; $colTotals[$fl] += $v; $rowTotals[$room] += $v; }
+    $grandHeadCount = array_sum($colTotals);
+    $quarterTotal = 0.0;
+    foreach ($byQuarter as $qr) $quarterTotal += (float) $qr['collected'];
+    $quarterByNo = [];
+    foreach ($byQuarter as $qr) $quarterByNo[(int) substr($qr['label'], 1)] = (float) $qr['collected'];
 ?>
-<section class="panel kpi-panel dorm-matrix-panel">
-    <div class="panel-head"><div><h2>Renter Head Count</h2><div class="sub">Renters per room and floor · current filters</div></div></div>
-    <div class="table-wrap"><table class="dorm-matrix"><thead><tr><th>Room</th><?php foreach ($floorsShown as $fl): ?><th class="num"><?php echo dorm_h($fl); ?></th><?php endforeach; ?><th class="num">Grand Total</th></tr></thead><tbody>
-    <?php $colTotals = array_fill_keys($floorsShown, 0); foreach ($roomsShown as $room): $rowTotal = 0; ?>
-        <tr><td><strong><?php echo dorm_h($room); ?></strong></td><?php foreach ($floorsShown as $fl): $v = (int) ($cell[$room][$fl] ?? 0); $rowTotal += $v; $colTotals[$fl] += $v; ?><td class="num"><?php echo $v; ?></td><?php endforeach; ?><td class="num"><?php echo $rowTotal; ?></td></tr>
+<?php
+// V2.625: the Report bars use the same universal chart panels (Graph Options, Sort, Download Report) as every dashboard.
+if ($floorRoom) {
+    $roomChartRows = [];
+    $roomChartMetrics = [];
+    if (count($floorsShown) >= 2 && count($floorsShown) <= 3) {
+        foreach ($floorsShown as $fl) $roomChartMetrics[] = ['label' => $fl, 'format' => 'integer'];
+        $slots = ['qty', 'sku', 'records'];
+        foreach ($roomsShown as $room) {
+            $row = ['label' => $room, 'full_label' => 'Room ' . $room];
+            foreach ($floorsShown as $i => $fl) $row[$slots[$i]] = $cell[$room][$fl] ?? 0;
+            $roomChartRows[] = $row;
+        }
+    } else {
+        $roomChartMetrics[] = ['label' => 'Renters', 'format' => 'integer'];
+        foreach ($roomsShown as $room) $roomChartRows[] = ['label' => $room, 'full_label' => 'Room ' . $room, 'qty' => $rowTotals[$room]];
+    }
+}
+?>
+<div class="overview-lower">
+    <?php
+    if ($floorRoom) dorm_panel(['id' => 'report-room', 'title' => 'Head Count by Room', 'subtitle' => 'Renters per room, one bar per floor · ' . $scope, 'rows' => $roomChartRows, 'metrics' => $roomChartMetrics, 'default' => 'bar', 'periodNoun' => 'rooms', 'scope' => $scope, 'basis' => 'Each value is the renters of that floor in the room. % divides by the total of the rooms shown.']);
+    if ($byQuarter) dorm_panel(['id' => 'report-quarter', 'title' => 'Collection Report', 'subtitle' => 'Collected amount per quarter · ' . $scope, 'rows' => $toCol($byQuarter), 'metrics' => $colMetrics, 'default' => 'bar', 'seriesNoun' => 'period', 'periodNoun' => 'quarters', 'scope' => $scope, 'basis' => $colBasis]);
+    ?>
+</div>
+<section class="panel kpi-panel dorm-report-panel">
+    <div class="panel-head"><div><h2>Renter Head Count by Room</h2><div class="sub">Renters per room and floor · <?php echo dorm_h($scope); ?> · current filters</div></div></div>
+    <?php if (!$floorRoom): ?><div class="empty">No beds match the current filters.</div><?php else: ?>
+    <div class="table-wrap"><table class="dorm-report-table"><thead><tr><th>Room</th><?php foreach ($floorsShown as $fl): ?><th class="num"><?php echo dorm_h($fl); ?></th><?php endforeach; ?><th class="num">Grand Total</th></tr></thead><tbody>
+    <?php foreach ($roomsShown as $room): ?>
+        <tr><td><strong><?php echo dorm_h($room); ?></strong></td><?php foreach ($floorsShown as $fl): ?><td class="num"><?php echo number_format($cell[$room][$fl] ?? 0); ?></td><?php endforeach; ?><td class="num"><?php echo number_format($rowTotals[$room]); ?></td></tr>
     <?php endforeach; ?>
-        <tr class="total"><td>Grand Total</td><?php foreach ($floorsShown as $fl): ?><td class="num"><?php echo $colTotals[$fl]; ?></td><?php endforeach; ?><td class="num"><?php echo array_sum($colTotals); ?></td></tr>
+        <tr class="total"><td>Grand Total</td><?php foreach ($floorsShown as $fl): ?><td class="num"><?php echo number_format($colTotals[$fl]); ?></td><?php endforeach; ?><td class="num"><?php echo number_format($grandHeadCount); ?></td></tr>
     </tbody></table></div>
+    <?php endif; ?>
 </section>
-
+<section class="panel kpi-panel dorm-report-panel">
+    <div class="panel-head"><div><h2>Renter Head Count by Floor</h2><div class="sub">The same numbers with floors down the side</div></div></div>
+    <?php if (!$floorRoom): ?><div class="empty">No beds match the current filters.</div><?php else: ?>
+    <div class="table-wrap"><table class="dorm-report-table"><thead><tr><th>Floor</th><?php foreach ($roomsShown as $room): ?><th class="num"><?php echo dorm_h($room); ?></th><?php endforeach; ?><th class="num">Grand Total</th></tr></thead><tbody>
+    <?php foreach ($floorsShown as $fl): ?>
+        <tr><td><strong><?php echo dorm_h($fl); ?></strong></td><?php foreach ($roomsShown as $room): ?><td class="num"><?php echo number_format($cell[$room][$fl] ?? 0); ?></td><?php endforeach; ?><td class="num"><?php echo number_format($colTotals[$fl]); ?></td></tr>
+    <?php endforeach; ?>
+        <tr class="total"><td>Grand Total</td><?php foreach ($roomsShown as $room): ?><td class="num"><?php echo number_format($rowTotals[$room]); ?></td><?php endforeach; ?><td class="num"><?php echo number_format($grandHeadCount); ?></td></tr>
+    </tbody></table></div>
+    <?php endif; ?>
+</section>
 <?php else: /* collections */ ?>
 <?php
     dorm_panel(['id' => 'collection-month-2', 'title' => 'Collections by Month', 'subtitle' => 'Collected vs expected rent · ' . $scope, 'rows' => $toCol($byMonth), 'metrics' => $colMetrics, 'default' => 'bar', 'seriesNoun' => 'period', 'periodNoun' => 'months', 'scope' => $scope, 'basis' => $colBasis]);
@@ -458,6 +529,6 @@ dorm_panel(['id' => 'collection-month', 'title' => 'Collections by Month', 'subt
 <?php endif; /* dashboard */ ?>
 <?php endif; /* not list */ ?>
 </div>
-<script src="assets/dorm.js?v=2.621" defer></script>
-<?php if ($view === 'dashboard'): ?><script src="assets/dashboard_report_export.js?v=2.619" defer></script><script src="assets/adjustment_overview.js?v=2.618" defer></script><?php endif; ?>
+<script src="assets/dorm.js?v=2.623" defer></script>
+<?php if ($view === 'dashboard'): ?><script src="assets/dashboard_report_export.js?v=2.637" defer></script><script src="assets/adjustment_overview.js?v=2.639" defer></script><script src="assets/dashboard_year_switch.js?v=2.636" defer></script><?php endif; ?>
 </body></html>

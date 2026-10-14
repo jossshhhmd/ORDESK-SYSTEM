@@ -193,6 +193,21 @@ if (!function_exists('aov_panel')) {
                             <button type="button" data-aov-display="both" aria-pressed="false">Total + %</button>
                         </div>
                     </div>
+                    <div class="trend-control" data-aov-yview-host hidden>
+                        <span class="trend-control-label">Year view</span>
+                        <div class="adjustment-display-switch" role="group" aria-label="How the chosen years are shown for <?php echo arm_h($title); ?>">
+                            <button type="button" data-aov-yview="compare" class="active" aria-pressed="true" title="All chosen years in one graph, side by side, to compare">Compare</button>
+                            <button type="button" data-aov-yview="separate" aria-pressed="false" title="One block per year">Separate</button>
+                        </div>
+                    </div>
+                    <div class="trend-control" data-aov-ylayout-host hidden>
+                        <span class="trend-control-label">Year layout</span>
+                        <div class="adjustment-display-switch" role="group" aria-label="How the years are laid out for <?php echo arm_h($title); ?>">
+                            <button type="button" data-aov-ylayout="auto" class="active" aria-pressed="true" title="Side by side when it fits, otherwise one under the other">Auto</button>
+                            <button type="button" data-aov-ylayout="side" aria-pressed="false" title="Years next to each other (scrolls sideways when wide)">Side by side</button>
+                            <button type="button" data-aov-ylayout="stack" aria-pressed="false" title="One year under the other">Stacked</button>
+                        </div>
+                    </div>
                     <div class="trend-control">
                         <span class="trend-control-label">Colors</span>
                         <div class="aov-colors">
@@ -201,6 +216,7 @@ if (!function_exists('aov_panel')) {
                             <label>SKU<input type="color" data-aov-color="sku" value="#8054cc"></label>
                             <label>Records<input type="color" data-aov-color="records" value="#2f8f6b"></label>
                             <span class="aov-period-colors" data-aov-period-colors hidden></span>
+                            <span class="aov-period-colors aov-year-colors" data-aov-year-colors hidden></span>
                             <button type="button" data-aov-reset-colors>Reset colors</button>
                         </div>
                     </div>

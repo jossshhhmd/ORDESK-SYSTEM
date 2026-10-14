@@ -2,7 +2,7 @@
 /** V2.518: Authorize a small, signed dashboard manifest; never read analytical rows. */
 function odr_escape($value): string { return htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
 function odr_workspaces(string $module): array {
-    if ($module === 'dorm') return ['overview','occupancy','collections'];
+    if ($module === 'dorm') return ['overview','occupancy','collections','report'];
     return $module === 'adjustment' ? ['overview','trends','location_company','analysis','management'] : ($module === 'charges' ? ['overview','trends','branch_company','matrix','management'] : []);
 }
 function odr_sign(array $context): string {

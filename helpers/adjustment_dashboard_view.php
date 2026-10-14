@@ -97,9 +97,10 @@ $recordDisplayControl=function($controlLabel="Display"){
 <?php
 // V2.629: the years offered by the Year row in every panel's Graph Options.
 $yearSwitchYears = !empty($dashYearOptions) ? array_keys($dashYearOptions) : array_map(function ($row) { return intval($row['report_year'] ?? 0); }, (array) ($dashboardAvailableYears ?? []));
-$yearSwitchYears = array_values(array_filter(array_map('intval', $yearSwitchYears)));
+$yearSwitchYears = array_values(array_unique(array_filter(array_map('intval', array_merge($yearSwitchYears, (array) ($filters['years'] ?? []))))));
+$yearSwitchSelected = array_values(array_map('intval', (array) ($filters['yearOrder'] ?? $filters['years'] ?? [])));
 ?>
-<div class="adjustment-dashboard" id="adjustmentDashboardContent" data-year-switch="<?php echo arm_h(json_encode(['kind' => 'adjustment', 'years' => $yearSwitchYears, 'selected' => array_values(array_map('intval', (array) ($filters['years'] ?? [])))], JSON_UNESCAPED_UNICODE)); ?>" data-report-context="<?php echo arm_h(json_encode(
+<div class="adjustment-dashboard" id="adjustmentDashboardContent" data-year-switch="<?php echo arm_h(json_encode(['kind' => 'adjustment', 'years' => $yearSwitchYears, 'selected' => $yearSwitchSelected], JSON_UNESCAPED_UNICODE)); ?>" data-report-context="<?php echo arm_h(json_encode(
     arm_download_report_context($dashboardQueryBase, $workspace, $_SESSION, (float) ($kpis['sku_total'] ?? 0)),
     JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR
 )); ?>" data-palette-owner="<?php echo intval($userId??0); ?>" data-workspace="<?php echo arm_h($workspace); ?>">

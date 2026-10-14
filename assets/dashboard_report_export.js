@@ -334,6 +334,8 @@
     const cardSettings = {show:null, sort:null, trend:null};
     const CARD_PALETTE = ['#d95b66','#8054cc','#d49c22','#3b70d9','#168a86','#a34e94','#bd6526','#257b80','#78851a','#b4485f','#577342','#794f31','#8197b5'];
     const CARD_YEAR_COLORS = ['#3b70d9','#d49c22','#168a86','#8056cd','#bb557a','#78851a'];
+    // V2.637: a year keeps its colour (newest first) whatever order the years are shown in.
+    const cardYearRank = (years, year) => Math.max(0, years.map(Number).sort((a, b) => b - a).indexOf(Number(year)));
     const CARD_CATEGORY_COLORS = {EMPLOYEE:'#3b70d9',LOST_PRODUCT:'#d95b66',SR:'#8054cc',ACCOUNTABILITY:'#d49c22',SERVICES:'#168a86',OTHER_CHARGES:'#8197b5'};
     const CARDS_PER_PAGE = 8;
     const sumOf = list => list.reduce((total, item) => total + (Number(item) || 0), 0);
@@ -360,6 +362,8 @@
         const model = part.cards || {years:[], periods:{}, companies:[]};
         const years = model.years || [];
         const multi = years.length > 1;
+        // V2.635: years can be shown in any order; changes compare the newest year with the one before it.
+        const byNewest = years.slice().sort((a, b) => b - a), newestYear = byNewest[0], previousYear = byNewest[1];
         const choice = cardChoices(model, multi);
         const all = (model.companies || []).map(company => ({...company, active:company.records > 0 || Math.abs(company.amount) > 0.004}));
         const absTotal = sumOf(all.map(company => Math.abs(company.amount)));
@@ -369,7 +373,7 @@
             company.share = absTotal > 0 ? company.amount / absTotal * 100 : 0;
             company.change = null;
             if (multi) {
-                const current = company.years[years[0]].amount, previous = company.years[years[1]].amount;
+                const current = company.years[newestYear].amount, previous = company.years[previousYear].amount;
                 company.change = {amount:current - previous, percent:Math.abs(previous) > 0.000001 ? (current - previous) / Math.abs(previous) * 100 : null};
             }
         });
@@ -408,7 +412,7 @@
             });
         } else {
             series.forEach((values, index) => {
-                ctx.strokeStyle = CARD_YEAR_COLORS[index % CARD_YEAR_COLORS.length]; ctx.lineWidth = 2.6; ctx.lineJoin = 'round';
+                ctx.strokeStyle = CARD_YEAR_COLORS[cardYearRank(layout.years, layout.years[index]) % CARD_YEAR_COLORS.length]; ctx.lineWidth = 2.6; ctx.lineJoin = 'round';
                 ctx.setLineDash(index ? [7, 5] : []); ctx.beginPath();
                 values.forEach((amount, position) => { const x = position * step + step / 2; if (position) ctx.lineTo(x, y(amount)); else ctx.moveTo(x, y(amount)); });
                 ctx.stroke();
@@ -432,7 +436,7 @@
             '<div class="ar-co-meta">' + count.format(company.records) + ' records · ' + count.format(company.branches) + ' branches' + (layout.multi ? ' ' + cardChange(company.change) : '') + '</div>';
         if (!company.active) return html + '<div class="ar-co-none">No activity in the selected filters</div></div>';
         if (layout.multi) {
-            html += layout.years.map((year, index) => '<div class="ar-co-year"><span><i class="ar-co-dot" style="background:' + CARD_YEAR_COLORS[index % CARD_YEAR_COLORS.length] + ';width:9px;height:9px;margin-right:6px"></i>' + escape(year) + '</span><b>' + money.format(company.years[year].amount) + '</b></div>').join('');
+            html += layout.years.map((year, index) => '<div class="ar-co-year"><span><i class="ar-co-dot" style="background:' + CARD_YEAR_COLORS[cardYearRank(layout.years, year) % CARD_YEAR_COLORS.length] + ';width:9px;height:9px;margin-right:6px"></i>' + escape(year) + '</span><b>' + money.format(company.years[year].amount) + '</b></div>').join('');
         } else {
             html += '<div class="ar-co-bar"><span style="width:' + Math.min(100, Math.abs(company.share)).toFixed(2) + '%;background:' + company.color + '"></span></div>';
         }
@@ -455,10 +459,10 @@
         const tile = (label, value, note) => '<div class="ar-co-tile"><span>' + escape(label) + '</span><b>' + escape(value) + '</b><small>' + escape(note) + '</small></div>';
         let fourth;
         if (layout.multi) {
-            const current = sumOf(layout.all.map(company => company.years[layout.years[0]].amount));
-            const previous = sumOf(layout.all.map(company => company.years[layout.years[1]].amount));
+            const newest = layout.years.slice().sort((a, b) => b - a), current = sumOf(layout.all.map(company => company.years[newest[0]].amount));
+            const previous = sumOf(layout.all.map(company => company.years[newest[1]].amount));
             const percent = Math.abs(previous) > 0.000001 ? (current - previous) / Math.abs(previous) * 100 : null;
-            fourth = tile('Year change · ' + layout.years[0] + ' vs ' + layout.years[1], (current - previous > 0 ? '+' : '') + money.format(current - previous), percent == null ? '% unavailable (zero base)' : (percent > 0 ? '+' : '') + percent.toFixed(1) + '%');
+            fourth = tile('Year change · ' + newest[0] + ' vs ' + newest[1], (current - previous > 0 ? '+' : '') + money.format(current - previous), percent == null ? '% unavailable (zero base)' : (percent > 0 ? '+' : '') + percent.toFixed(1) + '%');
         } else {
             fourth = tile('Average per active company', money.format(active.length ? total / active.length : 0), active.length + ' active companies');
         }
@@ -1494,7 +1498,7 @@
                     {key:'year_' + year.id + '_records', label:year.label + ' Records', numeric:true});
             });
             if (model.series.length === 2) {
-                const label = model.series[0].label + ' vs ' + model.series[1].label;
+                const pair = model.series.slice().sort((a, b) => Number(b.label) - Number(a.label)), label = pair[0].label + ' vs ' + pair[1].label;
                 block.columns.push({key:'change', label:label + ' Change (PHP)', numeric:true}, {key:'change_percent', label:label + ' Change %', percentage:true});
             }
             block.rows = model.rows.map(row => {
@@ -1504,7 +1508,7 @@
                     value['year_' + year.id + '_records'] = row.years[year.id].records;
                 });
                 if (model.series.length === 2) {
-                    const current = row.years[model.series[0].id].amount, previous = row.years[model.series[1].id].amount;
+                    const pair = model.series.slice().sort((a, b) => Number(b.label) - Number(a.label)); const current = row.years[pair[0].id].amount, previous = row.years[pair[1].id].amount;
                     value.change = current - previous;
                     value.change_percent = Math.abs(previous) > .000001 ? value.change / Math.abs(previous) * 100 : null;
                 }

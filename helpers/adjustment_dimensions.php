@@ -130,7 +130,10 @@ function arm_dims_filters($conn,$base,$query,$availableYears,$catalog)
     $w[]='r.report_year IN ('.implode(',',$years).')';
     if($months)$w[]='r.report_month IN ('.implode(',',array_map(function($m){return $m===-1?0:$m;},$months)).')';
     foreach([[arm_dims_company_sql($conn,$catalog),$companies],[arm_dims_group_sql(),$groups],[arm_dims_category_sql(),$categories]] as $spec){if($spec[1])$w[]=$spec[0].' IN ('.implode(',',array_map(function($v)use($conn){return arm_q($conn,$v);},$spec[1])).')';}
-    $base['w']=$w;$base['year']=$anchor;$base['years']=$years;$base['quarters']=$quarters;$base['quarter']=count($quarters)===1?$quarters[0]:0;
+    // V2.635: the order the years were chosen in (year_order=2025,2026); years not listed follow, newest first.
+    $yearOrder=[];foreach(explode(',',(string)($query['year_order']??'')) as $y){$y=intval($y);if($y&&in_array($y,$years,true)&&!in_array($y,$yearOrder,true))$yearOrder[]=$y;}
+    $rest=array_values(array_diff($years,$yearOrder));rsort($rest);$yearOrder=array_merge($yearOrder,$rest);
+    $base['w']=$w;$base['year']=$anchor;$base['years']=$years;$base['yearOrder']=$yearOrder;$base['quarters']=$quarters;$base['quarter']=count($quarters)===1?$quarters[0]:0;
     $base['months']=$months;$base['monthSelections']=$monthSelections;$base['companies']=$companies;$base['businessGroups']=$groups;$base['categories']=$categories;
     return $base;
 }

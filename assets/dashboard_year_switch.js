@@ -1,6 +1,8 @@
 /* V2.629: Year row inside every dashboard panel's Graph Options (Charges and Adjustment).
    The year is a page-wide filter: choosing it reloads the dashboard with the new year(s) and keeps every other filter,
-   the tab and the panel position. The years and the kind of page come from data-year-switch on the dashboard root. */
+   the tab and the panel position. The years and the kind of page come from data-year-switch on the dashboard root.
+   V2.635: the order the years are chosen in is the order they are shown in (2025 then 2026, or 2026 then 2025),
+   with a Swap button; the chips show the order number when two or more years are picked. */
 (function () {
     'use strict';
     var root = document.querySelector('[data-year-switch]');
@@ -11,12 +13,14 @@
     var current = Array.isArray(config.selected) ? config.selected.map(Number).filter(Boolean) : [];
     if (years.length < 1) return;
     years.sort(function (a, b) { return b - a; });
-    var pending = new Set(current.length ? current : [years[0]]);
+    var start = current.length ? current : [years[0]];
+    var pending = start.slice();
+    // V2.636: config.single = one year at a time (Dorm); the Company KPI Cards options and the Dorm panels get the row too.
+    var single = !!config.single;
     var SCROLL_KEY = 'ordesk.yearSwitch.panel';
 
     function sameAsCurrent() {
-        var now = Array.from(pending).sort().join(',');
-        return now === current.slice().sort(function (a, b) { return a - b; }).join(',');
+        return pending.join(',') === start.join(',');
     }
     function nodeOf(tag, className, text) {
         var node = document.createElement(tag);
@@ -27,21 +31,31 @@
     function sync() {
         document.querySelectorAll('[data-year-switch-row]').forEach(function (row) {
             row.querySelectorAll('[data-year-chip]').forEach(function (chip) {
-                chip.setAttribute('aria-pressed', String(pending.has(Number(chip.dataset.yearChip))));
+                var position = pending.indexOf(Number(chip.dataset.yearChip));
+                chip.setAttribute('aria-pressed', String(position >= 0));
+                var badge = chip.querySelector('.yr-order');
+                if (badge) badge.textContent = position >= 0 && pending.length > 1 ? String(position + 1) : '';
             });
             var apply = row.querySelector('[data-year-apply]');
             if (apply) apply.disabled = sameAsCurrent();
+            var swap = row.querySelector('[data-year-swap]');
+            if (swap) swap.disabled = pending.length < 2;
+            var order = row.querySelector('[data-year-order]');
+            if (order) order.textContent = pending.length > 1 ? 'Shown as ' + pending.join(' → ') : '';
         });
     }
     function targetUrl() {
         var url = new URL(window.location.href);
         var params = url.searchParams;
-        var chosen = Array.from(pending).sort(function (a, b) { return b - a; });
-        if (config.kind === 'adjustment') {
-            params.delete('year'); params.delete('years[]'); params.delete('years');
+        var chosen = pending.slice();
+        if (config.kind === 'dorm') {
             params.set('year', String(chosen[0]));
+        } else if (config.kind === 'adjustment') {
+            params.delete('year'); params.delete('years[]'); params.delete('years'); params.delete('year_order');
+            params.set('year', String(Math.max.apply(null, chosen)));
             params.set('period_mode', 'multi');
             chosen.forEach(function (year) { params.append('years[]', String(year)); });
+            params.set('year_order', chosen.join(','));
         } else {
             params.delete('year[]'); params.delete('year');
             chosen.forEach(function (year) { params.append('year[]', String(year)); });
@@ -51,7 +65,7 @@
         return url;
     }
     function apply(panel) {
-        if (!pending.size || sameAsCurrent()) return;
+        if (!pending.length || sameAsCurrent()) return;
         try {
             var key = panel && (panel.dataset.chargesPanel || panel.id);
             if (key) sessionStorage.setItem(SCROLL_KEY, key);
@@ -69,31 +83,47 @@
             var chip = nodeOf('button', 'yr-chip', String(year));
             chip.type = 'button';
             chip.dataset.yearChip = String(year);
+            chip.appendChild(nodeOf('span', 'yr-order', ''));
             chips.appendChild(chip);
         });
         row.appendChild(chips);
+        var swap = single ? null : nodeOf('button', 'yr-swap', '⇄ Swap');
+        if (swap) {
+        swap.type = 'button';
+        swap.title = 'Reverse the order of the chosen years';
+        swap.setAttribute('data-year-swap', '1');
+        row.appendChild(swap);
+        }
         var button = nodeOf('button', 'yr-apply', 'Apply');
         button.type = 'button';
         button.setAttribute('data-year-apply', '1');
         row.appendChild(button);
-        row.appendChild(nodeOf('small', 'yr-note', 'Applies to the whole dashboard. Pick two or more years to compare.'));
+        if (!single) {
+            var order = nodeOf('small', 'yr-note yr-order-note', '');
+            order.setAttribute('data-year-order', '1');
+            row.appendChild(order);
+        }
+        row.appendChild(nodeOf('small', 'yr-note', single ? 'Applies to the whole dashboard. Pick the year to show.' : 'Applies to the whole dashboard. Tap the years in the order you want them shown; Swap reverses it.'));
         row.addEventListener('click', function (event) {
             var chip = event.target.closest('[data-year-chip]');
             if (chip) {
                 var year = Number(chip.dataset.yearChip);
-                if (pending.has(year)) { if (pending.size > 1) pending.delete(year); } else pending.add(year);
+                var position = pending.indexOf(year);
+                if (single) pending = [year];
+                else if (position >= 0) { if (pending.length > 1) pending.splice(position, 1); } else pending.push(year);
                 sync();
                 return;
             }
+            if (event.target.closest('[data-year-swap]')) { pending.reverse(); sync(); return; }
             if (event.target.closest('[data-year-apply]')) apply(panel);
         });
         return row;
     }
     function install() {
-        document.querySelectorAll('.cov-options-body, .adjustment-graph-options-body').forEach(function (body) {
+        document.querySelectorAll('.cov-options-body, .adjustment-graph-options-body, .ccs-pop').forEach(function (body) {
             if (body.querySelector('[data-year-switch-row]')) return;
             var panel = body.closest('section');
-            var anchor = body.querySelector('.cov-option-links');
+            var anchor = body.classList.contains('ccs-pop') ? body.firstChild : body.querySelector('.cov-option-links');
             if (!anchor) {
                 var period = body.querySelector('[data-aov-pmode], [data-aov-metric]');
                 anchor = period ? period.closest('.trend-control') : null;

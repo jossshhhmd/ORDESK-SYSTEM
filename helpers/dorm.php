@@ -476,6 +476,11 @@ if (!function_exists('dorm_create_batch')) {
             elseif ($existingBeds[$key] !== $bed['hash']) $update++;
             else $same++;
         }
+        $fileKeys = [];
+        foreach ($parsed['beds'] as $bed) $fileKeys[$bed['floor'] . '|' . $bed['room'] . '|' . $bed['seq']] = true;
+        $bedsRemove = count(array_diff_key($existingBeds, $fileKeys));
+        $fileMonths = array_column($parsed['collections'], 'month');
+        $collectionsRemove = $fileMonths ? count(array_diff(array_keys($existingCollections), $fileMonths)) : 0;
         $cNew = $cUpdate = $cSame = 0;
         foreach ($parsed['collections'] as $c) {
             if (!isset($existingCollections[$c['month']])) $cNew++;
@@ -485,7 +490,7 @@ if (!function_exists('dorm_create_batch')) {
         $occupied = count(array_filter($parsed['beds'], function ($b) { return $b['status'] === 'OCCUPIED'; }));
         $summary = [
             'beds' => count($parsed['beds']), 'occupied' => $occupied, 'vacant' => count($parsed['beds']) - $occupied,
-            'beds_new' => $new, 'beds_update' => $update, 'beds_same' => $same,
+            'beds_new' => $new, 'beds_update' => $update, 'beds_same' => $same, 'beds_remove' => $bedsRemove, 'collections_remove' => $collectionsRemove,
             'collections' => count($parsed['collections']), 'collections_new' => $cNew, 'collections_update' => $cUpdate, 'collections_same' => $cSame,
             'collected_total' => round(array_sum(array_column($parsed['collections'], 'amount')), 2),
             'payments' => count($parsed['payments']),
@@ -573,7 +578,14 @@ if (!function_exists('dorm_commit_batch')) {
         $undo = json_encode(dorm_snapshot_year($conn, $dorm, $year), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
         mysqli_begin_transaction($conn);
         try {
-            foreach ($payload['beds'] as $bed) dorm_insert_bed($conn, $dorm, $year, $bed, $id);
+            $d = dorm_q($conn, $dorm);
+            // Replace, not merge: beds, per-bed payments and collection months that are not in this file are removed.
+            $keep = [];
+            foreach ($payload['beds'] as $bed) { dorm_insert_bed($conn, $dorm, $year, $bed, $id); $keep[$bed['floor'] . '|' . $bed['room'] . '|' . $bed['seq']] = true; }
+            foreach (dorm_rows($conn, "SELECT id, floor_label, room_label, bed_seq FROM dorm_beds WHERE dorm_code={$d} AND report_year={$year}") as $old) {
+                if (!isset($keep[$old['floor_label'] . '|' . $old['room_label'] . '|' . $old['bed_seq']])) mysqli_query($conn, 'DELETE FROM dorm_beds WHERE id=' . (int) $old['id']);
+            }
+            mysqli_query($conn, "DELETE FROM dorm_bed_payments WHERE dorm_code={$d} AND report_year={$year}");
             $stmt = mysqli_prepare($conn, 'INSERT INTO dorm_bed_payments (dorm_code, report_year, floor_label, room_label, bed_seq, pay_month, amount, batch_id) VALUES (?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE amount=VALUES(amount), batch_id=VALUES(batch_id)');
             $batchId = (int) $id;
             foreach ($payload['payments'] as $p) {
@@ -587,6 +599,10 @@ if (!function_exists('dorm_commit_batch')) {
                 mysqli_stmt_execute($stmt);
             }
             mysqli_stmt_close($stmt);
+            if ($payload['collections']) {
+                $months = array_map('intval', array_column($payload['collections'], 'month'));
+                mysqli_query($conn, "DELETE FROM dorm_collections WHERE dorm_code={$d} AND report_year={$year} AND pay_month NOT IN (" . implode(',', $months) . ')');
+            }
             $upd = mysqli_prepare($conn, "UPDATE dorm_import_batches SET status='COMMITTED', undo_json=?, committed_at=NOW(), payload_json=NULL WHERE id=?");
             $batchId = (int) $id;
             mysqli_stmt_bind_param($upd, 'si', $undo, $batchId);
@@ -869,5 +885,56 @@ if (!function_exists('dorm_floor_summary')) {
             $out[] = $row;
         }
         return [$out, $total];
+    }
+}
+
+if (!function_exists('dorm_year_counts')) {
+    /* What is stored per year, for the delete box on the Import page. */
+    function dorm_year_counts($conn, $dorm)
+    {
+        $d = dorm_q($conn, $dorm);
+        $out = [];
+        foreach (dorm_rows($conn, "SELECT report_year, COUNT(*) AS beds, SUM(status='OCCUPIED') AS occupied FROM dorm_beds WHERE dorm_code={$d} GROUP BY report_year") as $r) {
+            $out[(int) $r['report_year']] = ['beds' => (int) $r['beds'], 'occupied' => (int) $r['occupied'], 'months' => 0];
+        }
+        foreach (dorm_rows($conn, "SELECT report_year, COUNT(*) AS n FROM dorm_collections WHERE dorm_code={$d} GROUP BY report_year") as $r) {
+            $y = (int) $r['report_year'];
+            if (!isset($out[$y])) $out[$y] = ['beds' => 0, 'occupied' => 0, 'months' => 0];
+            $out[$y]['months'] = (int) $r['n'];
+        }
+        krsort($out);
+        return $out;
+    }
+}
+
+if (!function_exists('dorm_delete_year')) {
+    /* Deletes every imported row of one dorm + year. The rows are saved first as an undo snapshot in a batch
+     * named "DELETE <year>", so Undo in the import history brings them back. */
+    function dorm_delete_year($conn, $dorm, $year, $userId, $userName)
+    {
+        $year = (int) $year;
+        if ($year < 2000 || $year > 2100) throw new RuntimeException('Choose a valid year to delete.');
+        $d = dorm_q($conn, $dorm);
+        $snap = dorm_snapshot_year($conn, $dorm, $year);
+        if (!$snap['beds'] && !$snap['collections'] && !$snap['payments']) throw new RuntimeException('There is no ' . $year . ' data to delete.');
+        $undo = json_encode($snap, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+        $summary = json_encode(['type' => 'delete', 'beds' => count($snap['beds']), 'collections' => count($snap['collections']), 'warnings' => []], JSON_UNESCAPED_UNICODE);
+        $name = 'DELETE ' . $year . ' data';
+        mysqli_begin_transaction($conn);
+        try {
+            $stmt = mysqli_prepare($conn, "INSERT INTO dorm_import_batches (dorm_code, report_year, original_name, stored_path, status, summary_json, undo_json, created_by, created_by_name, committed_at) VALUES (?,?,?, '', 'COMMITTED', ?,?,?,?, NOW())");
+            $userId = (int) $userId;
+            mysqli_stmt_bind_param($stmt, 'sisssis', $dorm, $year, $name, $summary, $undo, $userId, $userName);
+            if (!mysqli_stmt_execute($stmt)) throw new RuntimeException('Unable to record the delete.');
+            mysqli_stmt_close($stmt);
+            foreach (['dorm_beds', 'dorm_bed_payments', 'dorm_collections'] as $table) {
+                if (!mysqli_query($conn, "DELETE FROM {$table} WHERE dorm_code={$d} AND report_year={$year}")) throw new RuntimeException('Delete failed: ' . mysqli_error($conn));
+            }
+            dorm_log($conn, $dorm, 'DATA_DELETE', $year . ' · ' . count($snap['beds']) . ' beds, ' . count($snap['collections']) . ' collection months', $userId, $userName);
+            mysqli_commit($conn);
+        } catch (Throwable $e) {
+            mysqli_rollback($conn);
+            throw $e;
+        }
     }
 }

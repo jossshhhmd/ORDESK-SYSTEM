@@ -155,3 +155,18 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .dorm-floor-panel .table-wrap,.dorm-matrix-panel .table-wrap{border-radius:12px}
 .dorm-floor-table td strong{color:#174793}
 .overview-full{display:block}
+
+/* V2.624: Report tab - report-style tables, same accent header / total row grammar as the Audit tables */
+.dorm-report-table{table-layout:auto}
+.dorm-report-table th{background:#edf4ff;color:#244e96}
+.dorm-report-table td,.dorm-report-table th{font-variant-numeric:tabular-nums}
+.dorm-report-table tr.total td{font-weight:900;background:#f4f7fc;color:#174793}
+.dorm-report-table td strong{color:#174793}
+.dorm-share-bar{display:inline-block;height:8px;min-width:2px;border-radius:4px;background:#4c80df;margin-right:8px;vertical-align:middle}
+@media print{
+    .sidebar,#sidebar,.workspace-tabs,.filter-shell,.hero-actions,.dorm-bedsplit-switch,.adjustment-graph-options{display:none!important}
+    .main{margin:0!important;padding:0!important}
+    body{background:#fff}
+    .panel,.hero{box-shadow:none!important;break-inside:avoid}
+    .overview-lower{grid-template-columns:1fr}
+}

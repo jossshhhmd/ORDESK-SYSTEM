@@ -150,3 +150,21 @@
 .adjustment-graph-options-body .aov-period-colors { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .adjustment-graph-options-body .aov-period-colors label { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; color: #365983; }
 .adjustment-graph-options-body .aov-period-colors input[type="color"] { width: 30px; height: 26px; padding: 0; border: 1px solid #dce6f4; border-radius: 7px; background: #fff; cursor: pointer; }
+
+/* V2.637: one block per year, each drawn from that year only, with the year as the title. */
+.aov-years{display:flex;gap:14px;align-items:stretch}
+.aov-years-stack{flex-direction:column}
+.aov-years-side .aov-year-block{flex:1 1 0;min-width:0}
+.aov-year-block{--yc:#4c80df;border:1px solid #dce6f4;border-top:4px solid var(--yc);border-radius:12px;background:#fff;padding:0 12px 10px;overflow-x:auto}
+@supports (background:color-mix(in srgb,red 10%,white)){.aov-year-block{border-color:color-mix(in srgb,var(--yc) 35%,#dce6f4);background:color-mix(in srgb,var(--yc) 6%,#fff)}}
+.aov-years-side .aov-year-block+.aov-year-block{border-left:4px solid var(--yc)}
+.aov-year-head{display:flex;align-items:center;gap:8px;padding:10px 0 2px;position:sticky;left:0}
+.aov-year-head i{display:inline-block;width:12px;height:12px;border-radius:50%}
+.aov-year-head strong{font-size:17px;color:var(--yc)}
+.aov-year-head small{color:#63758e;font-size:11px}
+.aov-year-body{min-width:0}
+.aov-year-colors{display:inline-flex;flex-wrap:wrap;gap:8px}
+
+/* V2.639: notice when a saved choice hides part of the data. */
+.aov-filter-note{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;padding:4px 10px;border:1px solid #f0d58a;border-radius:8px;background:#fff8e1;color:#6b4e00;font-size:12px}
+.aov-showall{border:0;border-radius:6px;background:#1764d9;color:#fff;padding:3px 10px;font:700 11px 'Segoe UI',Arial,sans-serif;cursor:pointer}
