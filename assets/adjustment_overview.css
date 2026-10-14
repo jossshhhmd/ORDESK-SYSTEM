@@ -144,3 +144,9 @@
 /* V2.618: 3D semi-donut control. */
 .adjustment-graph-options-body select[data-aov-donut-style] { width: 100%; min-height: 34px; padding: 0 9px; border: 1px solid #dce6f4; border-radius: 9px; background: #fff; color: #17376c; font-size: 12px; font-weight: 700; }
 .adjustment-dashboard .aov-gauge { max-width: 460px; }
+
+/* V2.624: colour pickers per period for side-by-side charts. */
+.adjustment-graph-options-body .aov-colors [hidden] { display: none !important; }
+.adjustment-graph-options-body .aov-period-colors { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.adjustment-graph-options-body .aov-period-colors label { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; color: #365983; }
+.adjustment-graph-options-body .aov-period-colors input[type="color"] { width: 30px; height: 26px; padding: 0; border: 1px solid #dce6f4; border-radius: 7px; background: #fff; cursor: pointer; }

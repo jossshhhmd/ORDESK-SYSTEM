@@ -94,7 +94,12 @@ $recordDisplayControl=function($controlLabel="Display"){
     echo '</div></div>';
 };
 ?>
-<div class="adjustment-dashboard" id="adjustmentDashboardContent" data-report-context="<?php echo arm_h(json_encode(
+<?php
+// V2.629: the years offered by the Year row in every panel's Graph Options.
+$yearSwitchYears = !empty($dashYearOptions) ? array_keys($dashYearOptions) : array_map(function ($row) { return intval($row['report_year'] ?? 0); }, (array) ($dashboardAvailableYears ?? []));
+$yearSwitchYears = array_values(array_filter(array_map('intval', $yearSwitchYears)));
+?>
+<div class="adjustment-dashboard" id="adjustmentDashboardContent" data-year-switch="<?php echo arm_h(json_encode(['kind' => 'adjustment', 'years' => $yearSwitchYears, 'selected' => array_values(array_map('intval', (array) ($filters['years'] ?? [])))], JSON_UNESCAPED_UNICODE)); ?>" data-report-context="<?php echo arm_h(json_encode(
     arm_download_report_context($dashboardQueryBase, $workspace, $_SESSION, (float) ($kpis['sku_total'] ?? 0)),
     JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR
 )); ?>" data-palette-owner="<?php echo intval($userId??0); ?>" data-workspace="<?php echo arm_h($workspace); ?>">
@@ -249,13 +254,14 @@ $recordDisplayControl=function($controlLabel="Display"){
 </section>
 <?php endif; ?>
 
-<?php if ($workspace === 'overview'): ?>
+<?php if (in_array($workspace, ['overview', 'trends'], true)): ?>
 <?php
+// V2.624: Overview and Trends draw the summary with the same chart engine (shared Graph Options).
 // V2.598: Overview draws the summary with the Adjustment chart engine (Bar by default), so it reads
 // like the Charges Report. Trends keeps the period-card markup below.
-$aovPeriodLink = function ($mode) use ($dashboardQueryBase, $trendPeriod) {
+$aovPeriodLink = function ($mode) use ($dashboardQueryBase, $trendPeriod, $workspace) {
     return '<a class="' . ($trendPeriod === $mode ? 'active' : '') . '" href="adjustment_report.php?'
-        . arm_h(http_build_query(array_merge($dashboardQueryBase, ['workspace' => 'overview', 'trend_period' => $mode])))
+        . arm_h(http_build_query(array_merge($dashboardQueryBase, ['workspace' => $workspace, 'trend_period' => $mode])))
         . '">' . ($mode === 'monthly' ? 'Monthly' : 'Quarterly') . '</a>';
 };
 aov_panel([
@@ -286,125 +292,7 @@ aov_panel([
 ?>
 <?php endif; ?>
 
-<?php if ($workspace === 'trends'): ?>
-<section class="panel approved-adjustment-trend" data-adjustment-summary data-summary-metric="qty" data-summary-records>
-    <div class="panel-head trend-panel-head">
-        <div>
-            <h2><?php echo arm_h($dashboardYearLabel); ?> Adjustment Summary</h2>
-            <div class="sub">
-                <span data-summary-metric-description>Net Qty by period · signed inventory quantity</span>
-            </div>
-        </div>
-        <details class="adjustment-graph-options" data-graph-options>
-            <summary class="adjustment-graph-options-button" aria-label="Graph Options for the Adjustment Summary"><span class="adjustment-graph-chips" data-summary-chips><?php echo $trendPeriod === 'quarterly' ? 'Quarterly' : 'Monthly'; ?> · Qty · Total</span><span class="adjustment-graph-options-label">Graph Options</span></summary>
-            <div class="adjustment-graph-options-body">
-        <div class="trend-toolbar">
-            <div class="trend-control">
-                <span class="trend-control-label">Trend Period</span>
-                <div class="trend-switch">
-                    <a
-                        class="<?php echo $trendPeriod === 'monthly' ? 'active' : ''; ?>"
-                        href="adjustment_report.php?<?php echo arm_h(http_build_query(array_merge(
-                            $dashboardQueryBase,
-                            ['workspace' => $workspace, 'trend_period' => 'monthly']
-                        ))); ?>"
-                    >Monthly</a>
-                    <a
-                        class="<?php echo $trendPeriod === 'quarterly' ? 'active' : ''; ?>"
-                        href="adjustment_report.php?<?php echo arm_h(http_build_query(array_merge(
-                            $dashboardQueryBase,
-                            ['workspace' => $workspace, 'trend_period' => 'quarterly']
-                        ))); ?>"
-                    >Quarterly</a>
-                </div>
-            </div>
-            <div class="trend-control summary-period-control">
-                <span class="trend-control-label">Periods</span>
-                <div class="summary-period-picker" data-summary-period-picker>
-                    <div class="summary-period-picker-actions"><button type="button" data-summary-period-all>All</button><button type="button" data-summary-period-none>Clear</button><span data-summary-period-count><?php echo count($trendSeries); ?> of <?php echo count($trendSeries); ?> <?php echo $trendPeriod === 'quarterly' ? 'quarters' : 'months'; ?></span></div>
-                    <div class="summary-period-options" role="group" aria-label="Periods shown in the graph">
-                        <?php foreach ($trendSeries as $periodOption): ?><label><input type="checkbox" data-summary-period-option value="<?php echo arm_h($periodOption['label']); ?>" checked><span><?php echo arm_h($periodOption['label']); ?></span></label><?php endforeach; ?>
-                    </div>
-                </div>
-            </div>
-            <div class="trend-control summary-metric-control">
-                <span class="trend-control-label">Graph Data</span>
-                <div class="adjustment-display-switch" role="group" aria-label="Adjustment Summary graph data">
-                    <button type="button" data-adjustment-graph-metric="qty" class="active" aria-pressed="true">Qty</button>
-                    <button type="button" data-adjustment-graph-metric="sku" aria-pressed="false">SKU</button>
-                    <button type="button" data-adjustment-graph-metric="records" aria-pressed="false">Records</button>
-                    <button type="button" data-adjustment-graph-metric="both" aria-pressed="false" title="Qty and SKU">Both</button>
-                </div>
-            </div>
-            <?php $recordDisplayControl(); ?>
-        </div>
-            </div>
-        </details>
-    </div>
-
-    <div class="summary-both-legend" data-summary-both-legend hidden>
-        <span><i class="legend-qty"></i>Qty <small>(negative: red)</small></span><span><i class="legend-sku"></i>SKU</span>
-        <small>Each series uses its own scale. Compare exact values in the aligned rows below.</small>
-    </div>
-    <?php $trendQuantityShareTotal=$absoluteMovementTotal($trendSeries,'qty_total');$trendQuantityMax=max(array_merge([1],array_map(function($r){return abs((float)($r['qty_total']??0));},$trendSeries))); ?>
-    <div class="adjustment-summary-scroll" role="region" aria-label="Adjustment Summary by period">
-        <div class="summary-period-grid" style="--summary-periods:<?php echo max(1,count($trendSeries)); ?>">
-            <div class="summary-axis">
-                <div class="summary-grid-axis" aria-hidden="true"></div>
-                <div class="summary-grid-label summary-label-period">Period</div>
-                <div class="summary-grid-label summary-qty-cell" data-summary-row-label="qty">Qty</div>
-                <div class="summary-grid-label summary-sku-cell" data-summary-row-label="sku">SKU</div>
-                <div class="summary-grid-label summary-records-cell" data-summary-row-label="records">Records</div>
-            </div>
-            <?php foreach ($trendSeries as $index=>$row): ?>
-                <?php
-                $summaryColumn=$index+2;
-                $summaryRecordsMissing=!array_key_exists('records',$row);
-                $summaryRecords=$summaryRecordsMissing?'—':number_format(intval($row['records']));
-                $summaryRecordsPercent=$summaryRecordsMissing?'—':number_format($recordShareTotal>0?100*intval($row['records'])/$recordShareTotal:0,2).'%';
-                $trendHeight=max(7,(int)round(abs((float)($row['qty_total']??0))/$trendQuantityMax*175));
-                $trendDisplayValue=arm_dashboard_movement_value($row['net'],$dashboardUsesQuantityMovement);
-                $summaryQtyMissing=intval($row['records']??0)>0 && intval($row['numeric_qty_rows']??0)===0;
-                $summaryQty=$summaryQtyMissing?'—':arm_num((float)($row['qty_total']??0));
-                $summaryQtyRatio=$trendQuantityShareTotal>0?100*(float)($row['qty_total']??0)/$trendQuantityShareTotal:0;
-                if(abs($summaryQtyRatio)<0.005)$summaryQtyRatio=0;
-                $summaryQtyPercent=$summaryQtyMissing?'—':number_format($summaryQtyRatio,2).'%';
-                $summarySku=arm_num((float)($row['sku_total']??0));
-                $summarySkuPercent=number_format($skuShareTotal>0?100*(float)($row['sku_total']??0)/$skuShareTotal:0,2).'%';
-                ?>
-                <div class="summary-period-card">
-                <div class="summary-period-plot <?php echo (float)($row['qty_total']??0)<0?'negative':''; ?>"  data-summary-period="<?php echo $index; ?>" data-summary-graph-period data-period-title="<?php echo arm_h($row['full_label']); ?>" data-records="<?php echo arm_h((string)($row['records']??0)); ?>" data-records-available="<?php echo $summaryRecordsMissing?'0':'1'; ?>" data-records-total="<?php echo arm_h($summaryRecords); ?>" data-records-percent="<?php echo arm_h($summaryRecordsPercent); ?>" data-qty="<?php echo arm_h((string)($row['qty_total']??0)); ?>" data-qty-available="<?php echo $summaryQtyMissing?'0':'1'; ?>" data-qty-total="<?php echo arm_h($summaryQty); ?>" data-qty-percent="<?php echo arm_h($summaryQtyPercent); ?>" data-sku="<?php echo arm_h((string)($row['sku_total']??0)); ?>" data-sku-total="<?php echo arm_h($summarySku); ?>" data-sku-percent="<?php echo arm_h($summarySkuPercent); ?>">
-                    <div class="summary-primary-series">
-                    <small class="summary-series-label" data-summary-primary-label hidden>Qty</small>
-                    <span class="summary-period-value">
-                        <span class="adjustment-record-value" data-adjustment-graph-value><?php echo arm_h($summaryQty); ?></span>
-                    </span>
-                    <div class="summary-period-bar" style="height:<?php echo $trendHeight; ?>px" title="<?php echo arm_h($row['full_label'].' • Net Qty '.$summaryQty.' • '.$summaryQtyPercent); ?>"></div>
-                    </div>
-                    <div class="summary-secondary-series" hidden>
-                        <small class="summary-series-label">SKU</small>
-                        <span class="summary-period-value"><span class="adjustment-record-value" data-adjustment-secondary-value></span></span>
-                        <div class="summary-period-bar"></div>
-                    </div>
-                </div>
-                <div class="summary-period-heading" ><?php echo arm_h($row['label']); ?></div>
-                <div class="summary-period-cell summary-qty-cell <?php echo (float)($row['qty_total']??0)<0?'negative':''; ?>"  data-summary-period="<?php echo $index; ?>" aria-label="<?php echo arm_h($row['full_label'].' Qty '.$summaryQty); ?>">
-                    <small class="summary-inline-label">Qty</small><strong data-summary-qty-total="<?php echo arm_h((string)($row['qty_total']??0)); ?>" title="Signed sum of Quantity for this period"><?php echo $summaryQtyMissing?'—':str_replace('data-adjustment-record-value','data-adjustment-summary-value data-adjustment-record-value',$metricDisplay($summaryQty,(float)($row['qty_total']??0),$trendQuantityShareTotal,'Signed period Qty divided by absolute net Qty across displayed periods')); ?></strong>
-                </div>
-                <div class="summary-period-cell summary-sku-cell"  data-summary-period="<?php echo $index; ?>" aria-label="<?php echo arm_h($row['full_label'].' Total SKU '.arm_num((float)($row['sku_total']??0))); ?>">
-                    <small class="summary-inline-label">SKU</small><strong data-summary-sku-total="<?php echo arm_h((string)($row['sku_total']??0)); ?>" title="Sum of SKU counts for this period"><?php echo str_replace('data-adjustment-record-value','data-adjustment-summary-value data-adjustment-record-value',$skuCountDisplay($row['sku_total']??0)); ?></strong>
-                </div>
-                <div class="summary-period-cell summary-records-cell" data-summary-period="<?php echo $index; ?>" aria-label="<?php echo arm_h($row['full_label'].' Records '.$summaryRecords); ?>">
-                    <small class="summary-inline-label">Records</small><strong data-summary-records-total="<?php echo arm_h((string)($row['records']??0)); ?>" title="Posted record count for this period; percentage of all filtered records"><?php echo $summaryRecordsMissing?'—':str_replace('data-adjustment-record-value','data-adjustment-summary-value data-adjustment-record-value',$recordCountDisplay($row['records'])); ?></strong>
-                </div>
-                </div>
-            <?php endforeach; ?>
-        </div>
-    </div>
-    <p class="analysis-period-note" data-summary-period-empty hidden>Choose at least one period in Graph Options to show the graph.</p>
-    <p class="adjustment-summary-key"><span data-summary-percentage-description>Qty % uses signed period Qty divided by absolute net Qty across displayed periods.</span> SKU counts rows with an Item for Inventory imports. Percentages are rounded to 2 decimals.</p>
-</section>
-<?php endif; ?>
+<?php /* V2.624: the legacy period-card summary was replaced by the shared panel above. */ ?>
 
 <?php if ($workspace === 'overview'): ?>
 <?php

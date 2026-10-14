@@ -889,3 +889,42 @@ V2.617 RULE: every Bar chart type is drawn through the shared 3D bar routine (ba
 
 
 V2.618 RULE: every Semi-donut is drawn through gauge3d (gauge3d in both engines). Do not append a bare stroked arc for a Semi-donut; the Donut style control is separate from Bar style.
+
+
+V2.620 RULE (Dorm): Dorm is an Admin Office module (module key DORM, ADMIN OFFICE STAFF/MANAGER and System Admin; assignable through Custom Access). Every Dorm table carries dorm_code so more dorms plug in without a new schema. Dorm panels follow the ORDESK Dashboard Panel Standard and reuse assets/adjustment_overview.js through helpers/dorm_overview.php (dorm_panel); do not fork the chart engine. Renter personal details (address, contact, email, emergency contact) appear only on the Records view and never on the dashboard or in Download Report. An import is previewed, committed and can be undone (newest import of a year first); blank values stay blank, never zero.
+
+
+V2.619 RULE: never hard-code the peso sign in the Charges engine; use pesoSign()/moneyNow() so the per-panel Peso sign switch is honoured (export: pesoOn via withPeso).
+
+
+V2.620 RULE: Company KPI Cards use pesoSign() (company_scorecards.js) and the Overview KPI strip uses kpi_peso.js; do not hard-code the peso sign there.
+
+
+V2.621 RULE: Charges report slides carry no header/footer/page number; do not stack several panels on one slide. Slides are laid out at their natural width then scaled to fill the 1920x1080 stage (fitSlide).
+
+
+V2.622 RULE: any new slide type must go through fitSlide (collision self-check) and may never throw for density; split the content instead.
+
+
+V2.623 RULE: draw chart value labels in a second pass after the bars.
+
+
+V2.624 RULE: Adjustment charts take every series colour from colorFor(); never hard-code PERIOD_COLORS in a drawing routine. Trends and Overview share the same aov_panel summary.
+
+
+V2.625 RULE: ranking plots (drawRanking) never draw more than one bar per branch unless six or fewer periods are ticked; wide plots scroll, they do not shrink the bars.
+
+
+V2.626 RULE: wrapped ranking rows must share one scale (companyPlotRange); never draw one scale per row.
+
+
+V2.627 RULE: Value Labels OFF never removes axis numbers or percent labels; periods are columns in comparison tables, never repeated rows.
+
+
+V2.628 RULE: Display changes labels only; the plotted values and the side axis follow state.axis (axisPercent()).
+
+
+V2.629 RULE: new dashboard panels get the Year row from dashboard_year_switch.js (no per-panel markup) and tables mark the highest value with cov-hi / aov-hi / ar-hi; do not invent another highlight style.
+
+
+V2.630 RULE: group panels sort by sortValue() (first-year total of the ticked periods); never sort comparison rows by row.amount.

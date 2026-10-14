@@ -1100,3 +1100,8 @@ No schema change, migration, bulk record update or financial amount/count modifi
 ## V2.562 — Three-page presentation download (9 October 2026)
 
 No schema, database write or financial source change. Three-page report reuses all eight canonical signed projections and existing periodChoices. Branch chunking retains every row, complete signed amounts/records and full-panel share denominators. Saved presentation metadata uses existing per-account per-panel localStorage keys. Report override changes do not write dashboard state.
+
+
+## V2.620 - Dorm (Admin Office)
+
+Created on demand by dorm_ensure_schema() (CREATE TABLE IF NOT EXISTS). dorm_beds: one row per dorm, year, floor, room and bed sequence (renter, bed type, gender, rental and electric amount, move-in/out date or text, status OCCUPIED/VACANT, row_hash). dorm_bed_payments: per-bed monthly payments (only when filled in the workbook). dorm_collections: dorm, year, month, quarter, total collected. dorm_import_batches: preview payload, summary and the undo snapshot of the year (status PREVIEW, COMMITTED, UNDONE). dorm_logs: commit and undo log. Uploaded workbooks are kept in uploads/dorm_imports/.

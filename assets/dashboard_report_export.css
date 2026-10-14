@@ -353,3 +353,45 @@
 .report-options>[data-update-preview] {position:sticky;bottom:0;width:100%;margin-top:8px;z-index:2;box-shadow:0 -8px 12px -8px rgba(18,61,120,.18);}
 .ordesk-report-dialog[data-stale="true"] [data-update-preview] {background:#1764d9;border-color:#1764d9;color:#fff;}
 .ordesk-report-dialog[data-stale="true"] [data-update-preview]::after {content:" · changes pending";font-weight:500;}
+
+/* V2.621: one panel per full slide. No header, filter line, footer or page number on the slide. */
+.ar-slide-full {position:relative;padding:0;overflow:hidden;width:1920px;height:1080px;min-height:1080px;background:#fff;}
+.ar-slide-full .ar-slide-content {position:absolute;left:0;top:0;gap:14px;}
+.ar-slide-full .ar-slide-card {border-color:#dce6f5;}
+.ar-slide-full .ar-slide-card h2 {font-size:24px;margin:0 0 12px;}
+.ar-slide-title {font-size:28px;line-height:1.25;margin:0 0 4px;color:#173a75;}
+.ar-slide-kpi .ar-kpis {gap:16px;}
+
+/* V2.622: KPI slide as a 3 x 2 grid of large cards; amounts stay on one line and never run into the next column. */
+.ar-slide-full .ar-kpis {grid-template-columns:repeat(3,minmax(0,1fr));gap:0;padding:0;margin:0;overflow:hidden;}
+.ar-slide-full .ar-kpis>div {padding:22px 26px;border-right:1px solid #e4ecf7;border-bottom:1px solid #e4ecf7;}
+.ar-slide-full .ar-kpis>div:nth-child(3n) {border-right:0;}
+.ar-slide-full .ar-kpis>div:nth-last-child(-n+3) {border-bottom:0;}
+.ar-slide-full .ar-kpis h3 {font-size:24px;line-height:1.3;margin:8px 0 12px;}
+.ar-slide-full .ar-kpi-mark {font-size:14px;padding:4px 8px;}
+.ar-slide-full .ar-kpi-value {grid-template-columns:62px minmax(0,1fr);column-gap:8px;align-items:baseline;}
+.ar-slide-full .ar-kpi-value strong {font-size:36px;line-height:1.2;letter-spacing:-.5px;}
+.ar-slide-full .ar-kpi-value small {font-size:18px;}
+.ar-slide-full .ar-kpi-value>span {grid-column:2;font-size:19px;}
+.ar-slide-full .ar-kpi-value.ar-secondary strong {font-size:26px;}
+
+/* V2.622: slide typography for tables, bars and gauges (sized for a full 16:9 slide, no dependency on the old stacked page rules). */
+.ar-slide-full .ar-chart-values {font-size:19px;line-height:1.3;margin-top:10px;}
+.ar-slide-full .ar-chart-values th,.ar-slide-full .ar-chart-values td {padding:9px 12px;}
+.ar-slide-full .ar-chart-values thead th {font-size:15px;}
+.ar-slide-full .ar-chart-values tbody tr:nth-child(even) {background:#f7faff;}
+.ar-slide-full .ar-gauges {grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 30px;}
+.ar-slide-full .ar-gauges h3 {font-size:22px;margin:6px 0 2px;}
+.ar-slide-full .ar-gauges .ar-note {font-size:16px;}
+.ar-slide-full .ar-gauge-drawing,.ar-slide-full .ar-gauge-drawing img {width:360px!important;height:197px!important;}
+.ar-slide-full .ar-gauge-drawing strong {font-size:42px;bottom:24px;}
+.ar-slide-full .ar-gauge-value {font-size:20px;line-height:1.35;white-space:normal;}
+.ar-slide-full .ar-bar-row h3 {font-size:20px;}
+.ar-slide-full .ar-bar-series {font-size:18px;grid-template-columns:52px minmax(20px,1fr) max-content;gap:10px;}
+.ar-slide-full .ar-bar-series small {font-size:15px;}
+.ar-slide-full .ar-track {height:12px;}
+.ar-slide-full .ar-legend {font-size:17px;}
+.ar-slide-full .ar-company-columns {gap:24px;}
+
+/* V2.629: highest value of a row in report tables. */
+.ar-hi {background:#fff3c4;color:#5a4300;font-weight:700;}

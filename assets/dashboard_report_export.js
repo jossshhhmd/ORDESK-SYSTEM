@@ -1,7 +1,11 @@
 // V2.548: Audit template bundled with the primary exporter to avoid silent dependency fallback.
 (function () {
     'use strict';
-    const money = new Intl.NumberFormat('en-PH', {style:'currency', currency:'PHP'});
+    const moneyReal = new Intl.NumberFormat('en-PH', {style:'currency', currency:'PHP'});
+    // V2.619: a panel with Peso sign OFF exports without the sign (pesoOn is set around each panel render).
+    let pesoOn = true;
+    const money = {format: amount => pesoOn ? moneyReal.format(amount) : moneyReal.format(amount).replace('₱', '')};
+    function withPeso(setting, render) { const previous = pesoOn; pesoOn = !setting || setting.peso !== 'off'; try { return render(); } finally { pesoOn = previous; } }
     const count = new Intl.NumberFormat('en-PH', {maximumFractionDigits:0});
     const colors = ['#4c80df', '#a6c2f1', '#168a86', '#8056cd', '#d9a22b'];
     const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
@@ -31,7 +35,7 @@
             const chart=root.querySelector(match),panel=chart?.closest('section');
             const id=key==='trend'?(chart?.dataset.covId||(selectedMode==='employee'?'summary-employee':'summary-total')):ids[key];
             const tab=['summary','branch'].includes(key)?'Trends':key==='area'?'Branch & Company':'Overview';
-            const setting={valueLabels:'on',type:['trend','business'].includes(key)?'bar':key==='category'?'gauge':['summary','branch','area'].includes(key)?'table':'horizontal',metric:'amount',display:'total',sort:'default',period,periodScope:'all',
+            const setting={axis:'amount',valueLabels:'on',type:['trend','business'].includes(key)?'bar':key==='category'?'gauge':['summary','branch','area'].includes(key)?'table':'horizontal',metric:'amount',display:'total',sort:'default',period,periodScope:'all',
                 trendData:selectedMode==='employee'?'employee':'total',colors:{positive:'#4c80df',negative:'#c65054',records:'#8054cc'},yearColors:{},categoryColors:{},source:'Report default'};
             const prepared=JSON.parse(root.querySelector('[data-audit-part="'+key+'"]')?.dataset.auditModel||'{}').graphChoices;
             if(prepared){setting.period=prepared.defaultPeriod;setting.trendData=prepared.defaultData;}
@@ -39,14 +43,14 @@
             try {
                 const saved=JSON.parse(localStorage.getItem('ordesk.charges.visual.v519:'+(context.accountId||0)+':overview-'+id)||'{}');
                 const types=key==='category'?['gauge','horizontal','line','table']:['company','business'].includes(key)?['bar','horizontal','line','table']:['trend','summary'].includes(key)?['bar','line','table']:['horizontal','line','table'];
-                const allowed={valueLabels:['on','off'],type:types,metric:['amount','records','both'],display:['total','percent','both'],sort:['default','descending','ascending'],period:['monthly','quarterly'],trendData:['total','employee']};
+                const allowed={axis:['amount','percent'],valueLabels:['on','off'],type:types,metric:['amount','records','both'],display:['total','percent','both'],sort:['default','descending','ascending'],period:['monthly','quarterly'],trendData:['total','employee']};
                 Object.entries(allowed).forEach(([name,choices])=>{if(choices.includes(saved[name]))setting[name]=saved[name];});
                 if(typeof saved.periodScope==='string')setting.periodScope=saved.periodScope;
                 ['colors','yearColors','categoryColors'].forEach(map=>Object.entries(saved[map]||{}).forEach(([name,color])=>{if(/^#[0-9a-f]{6}$/i.test(color))setting[map][name]=color;}));
                 if(Object.keys(saved).length)setting.source='Saved '+tab+' settings';
             } catch (_) { /* Valid defaults remain available if storage is unavailable. */ }
             if(panel) {
-                Object.assign(setting,{valueLabels:panel.dataset.covValueLabels||setting.valueLabels,type:panel.dataset.covType||setting.type,metric:panel.dataset.chargesMetric||'amount',display:panel.dataset.chargesDisplay||'total',sort:panel.dataset.dashboardSortOrder||'default',source:context.workspace==='overview'?'Overview':'Current tab'});
+                Object.assign(setting,{highlight:panel.dataset.covHiMode||'on',axis:panel.dataset.covAxisMode||setting.axis,peso:panel.dataset.covPeso||'on',valueLabels:panel.dataset.covValueLabels||setting.valueLabels,type:panel.dataset.covType||setting.type,metric:panel.dataset.chargesMetric||'amount',display:panel.dataset.chargesDisplay||'total',sort:panel.dataset.dashboardSortOrder||'default',source:context.workspace==='overview'?'Overview':'Current tab'});
                 panel.querySelectorAll('[data-charges-color]').forEach(input=>setting.colors[input.dataset.chargesColor]=input.value);
                 panel.querySelectorAll('[data-cov-year-color]').forEach(input=>setting.yearColors[input.dataset.covYearColor]=input.value);
                 panel.querySelectorAll('[data-cov-category-color]').forEach(input=>setting.categoryColors[input.dataset.covCategoryColor]=input.value);
@@ -118,9 +122,9 @@
         return reportLegend(series,setting) + metricsFor(setting).map(metric => {
             const canvas = document.createElement('canvas');
             const plotWidth=setting.plotWidth||600,plotHeight=setting.plotHeight||240;
-            canvas.width=plotWidth*2;canvas.height=plotHeight*2;
-            const ctx=canvas.getContext('2d');ctx.scale(2,2);
-            const vals=rows.flatMap(row => series.map(year => setting.display === 'percent' ? shareOf(part,row,year,metric) : value(row,year)[metric]));
+            const ratio=setting.pixelRatio||2;canvas.width=plotWidth*ratio;canvas.height=plotHeight*ratio;
+            const ctx=canvas.getContext('2d');ctx.scale(ratio,ratio);
+            const vals=rows.flatMap(row => series.map(year => setting.axis === 'percent' ? shareOf(part,row,year,metric) : value(row,year)[metric]));
             const low=Math.min(0,...vals),high=Math.max(1,...vals),left=94,right=plotWidth-18,top=62,bottom=plotHeight-32;
             const y=amount => bottom-(amount-low)/(high-low)*(bottom-top);
             const step=(right-left)/Math.max(1,rows.length),x=index=>left+(index+.5)*step;
@@ -129,49 +133,67 @@
                 const amount=low+(high-low)*i/4,position=y(amount);
                 ctx.strokeStyle='#e4ecf7';ctx.beginPath();ctx.moveTo(left,position);ctx.lineTo(right,position);ctx.stroke();
                 ctx.textAlign='right';ctx.fillStyle='#63758e';
-                ctx.fillText(setting.display==='percent'?amount.toFixed(1)+'%':(metric==='amount'?'₱':'')+new Intl.NumberFormat('en-PH',{notation:'compact',maximumFractionDigits:1}).format(amount),left-8,position+3);
+                ctx.fillText(setting.axis==='percent'?amount.toFixed(1)+'%':(metric==='amount'&&pesoOn?'₱':'')+new Intl.NumberFormat('en-PH',{notation:'compact',maximumFractionDigits:1}).format(amount),left-8,position+3);
             }
             rows.forEach((row,index)=>{ctx.textAlign='center';ctx.fillStyle='#244a95';ctx.fillText(company?(index%Math.max(1,Math.ceil(rows.length/6))===0?row.label.slice(0,17)+(row.label.length>17?'…':''):''):row.label,x(index),plotHeight-10);});
-            const occupied=[];
+            const occupied=[],barLabels=[];
             series.forEach((year,yearIndex)=>{
                 const barWidth=Math.min(24,step/(series.length+1));
                 if(setting.type==='line') {
                     ctx.strokeStyle=seriesColor(part,rows[0]||{years:{}},year,yearIndex,metric,setting,series);ctx.lineWidth=2;
                     ctx.setLineDash(yearIndex%3===1?[7,5]:yearIndex%3===2?[2,4]:[]);ctx.beginPath();
                     rows.forEach((row,index)=>{
-                        const amount=setting.display==='percent'?shareOf(part,row,year,metric):value(row,year)[metric];
+                        const amount=setting.axis==='percent'?shareOf(part,row,year,metric):value(row,year)[metric];
                         index?ctx.lineTo(x(index),y(amount)):ctx.moveTo(x(index),y(amount));
                     });ctx.stroke();ctx.setLineDash([]);
                 }
                 rows.forEach((row,index)=>{
-                    const amount=setting.display==='percent'?shareOf(part,row,year,metric):value(row,year)[metric];
+                    const amount=setting.axis==='percent'?shareOf(part,row,year,metric):value(row,year)[metric];
                     ctx.fillStyle=seriesColor(part,row,year,yearIndex,metric,setting,series);
-                    const label = setting.display==='percent' ? amount.toFixed(1)+'%' : new Intl.NumberFormat('en-PH',{notation:'compact',maximumFractionDigits:1}).format(amount);
+                    const label = setting.display==='percent' ? shareOf(part,row,year,metric).toFixed(1)+'%' : new Intl.NumberFormat('en-PH',{notation:'compact',maximumFractionDigits:1}).format(value(row,year)[metric]);
                     ctx.font='13px Segoe UI, Arial';ctx.textAlign='center';
                     const labelX=setting.type==='line'?x(index):x(index)+(yearIndex-series.length/2+.5)*barWidth;
-                    if(setting.type==='line'&&setting.valueLabels!=='off') {
-                        const text=setting.display==='percent'?label:(metric==='amount'?'₱':'')+label+(setting.display==='both'?' · '+shareOf(part,row,year,metric).toFixed(1)+'%':'');
+                    if(setting.type==='line'&&(setting.valueLabels!=='off'||setting.display!=='total')) {
+                        const percentText=shareOf(part,row,year,metric).toFixed(1)+'%';
+                        const text=setting.display==='percent'?label:setting.valueLabels==='off'?percentText:(metric==='amount'&&pesoOn?'₱':'')+label+(setting.display==='both'?' · '+percentText:'');
                         const position=placeValueLabel(labelX,y(amount),ctx.measureText(text).width+4,occupied,{left,right,top:8,bottom:bottom+12});
                         if(position)ctx.fillText(text,position.x,position.y);
                     }
-                    if (setting.type!=='line'&&step / Math.max(1,series.length) >= 34) {
-                        ctx.fillText(label,labelX,Math.max(12,y(amount)-7-yearIndex*20));
-                        if (setting.display==='both') ctx.fillText(shareOf(part,row,year,metric).toFixed(1)+'%',labelX,Math.max(22,y(amount)+3-yearIndex*20));
-                    }
                     if(setting.type==='line') {ctx.beginPath();ctx.arc(x(index),y(amount),3,0,Math.PI*2);ctx.fill();}
-                    else drawBar3d(ctx,x(index)+(yearIndex-series.length/2)*barWidth,Math.min(y(0),y(amount)),Math.max(1,barWidth-2),Math.abs(y(amount)-y(0)),setting.barStyle||'extruded');
+                    else {
+                        drawBar3d(ctx,x(index)+(yearIndex-series.length/2)*barWidth,Math.min(y(0),y(amount)),Math.max(1,barWidth-2),Math.abs(y(amount)-y(0)),setting.barStyle||'extruded');
+                        if ((setting.valueLabels!=='off'||setting.display!=='total')&&step / Math.max(1,series.length) >= 34) barLabels.push({x:labelX,amount,label:setting.valueLabels==='off'&&setting.display==='both'?'':label,share:setting.display==='both'?shareOf(part,row,year,metric).toFixed(1)+'%':'',yearIndex,index,color:seriesColor(part,row,year,yearIndex,metric,setting,series)});
+                    }
                 });
             });
+            if(barLabels.length) {
+                // Labels are drawn after every bar, with a white halo, stacked above (or below a negative) bar; neighbours that would touch are staggered.
+                const slot=step/Math.max(1,series.length),lineHeight=14;
+                ctx.font=(slot>=52?13:11)+'px Segoe UI, Arial';ctx.textAlign='center';ctx.lineJoin='round';ctx.lineWidth=3;ctx.strokeStyle='#ffffff';
+                for(const item of barLabels) {
+                    const lines=(item.share?[item.label,item.share]:[item.label]).filter(Boolean);
+                    const widest=Math.max(...lines.map(text=>ctx.measureText(text).width));
+                    const lift=(widest>slot-1&&item.index%2?lines.length*lineHeight:0)+item.yearIndex*lines.length*lineHeight*(widest>slot-1?1:0);
+                    ctx.fillStyle=item.color;
+                    lines.forEach((text,lineIndex)=>{
+                        const fromBar=lines.length-1-lineIndex;
+                        const baseline=item.amount>=0?y(item.amount)-8-fromBar*lineHeight-lift:y(item.amount)+lineHeight+lineIndex*lineHeight+lift;
+                        const clamped=Math.min(plotHeight-4,Math.max(12,baseline));
+                        ctx.strokeText(text,item.x,clamped);ctx.fillText(text,item.x,clamped);
+                    });
+                }
+            }
             const image=canvas.toDataURL('image/png');canvas.width=0;canvas.height=0;
             return '<h3 class="ar-metric-title">'+metricName(metric)+(setting.metric==='both'?' · independent scale':'')+'</h3><img class="ar-plot-image" width="'+plotWidth+'" height="'+plotHeight+'" src="'+image+'" alt="'+escape(part.title+' '+metricName(metric)+' by selected year')+'">';
         }).join('')+(company?'<ol class="ar-company-key">'+rows.map(row=>'<li>'+escape(row.label)+'</li>').join(''):'')+
             '<p class="ar-note">'+escape(setting.period === 'quarterly' ? 'Quarterly' : 'Monthly')+' · '+escape(setting.display === 'percent' ? 'Share %' : setting.display === 'both' ? 'Total + share %' : 'Total')+'</p>';
     }
-    function reportValueTable(part,rows,series,setting) {
+    function reportValueTable(part,rows,series,setting) { return withPeso(setting,()=>reportValueTableRaw(part,rows,series,setting)); }
+    function reportValueTableRaw(part,rows,series,setting) {
         if (series.length > 3) {
             return '<table class="ar-chart-values"><thead><tr><th>Period / Group</th><th>Year</th>'+metricsFor(setting).map(metric=>'<th>'+metricName(metric)+'</th>').join('')+'</tr></thead><tbody>'+rows.flatMap(row=>series.map(year=>'<tr><th>'+escape(row.label)+'</th><th>'+escape(year.label)+'</th>'+metricsFor(setting).map(metric=>'<td>'+escape(exactValue(part,row,year,metric,setting))+'</td>').join('')+'</tr>')).join('')+'</tbody></table>';
         }
-        return '<table class="ar-chart-values"><thead><tr><th>Period / Group</th>'+metricsFor(setting).flatMap(metric=>series.map(year=>'<th>'+escape(year.label+' '+metricName(metric))+'</th>')).join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr><th>'+escape(row.label)+'</th>'+metricsFor(setting).flatMap(metric=>series.map(year=>'<td>'+escape(exactValue(part,row,year,metric,setting))+'</td>')).join('')+'</tr>').join('')+'</tbody></table>';
+        return '<table class="ar-chart-values"><thead><tr><th>Period / Group</th>'+metricsFor(setting).flatMap(metric=>series.map(year=>'<th>'+escape(year.label+' '+metricName(metric))+'</th>')).join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr><th>'+escape(row.label)+'</th>'+metricsFor(setting).flatMap(metric=>{const numbers=series.map(year=>value(row,year)[metric]),top=Math.max(...numbers);return series.map((year,index)=>'<td'+(setting.highlight!=='off'&&series.length>1&&top>0&&top>Math.min(...numbers)&&numbers[index]===top?' class="ar-hi"':'')+'>'+escape(exactValue(part,row,year,metric,setting))+'</td>');}).join('')+'</tr>').join('')+'</tbody></table>';
     }
     function reportBars(part,series,setting) {
         const rows=sortedRows(part,setting);
@@ -191,7 +213,8 @@
             return '<div><h3>'+escape(row.label)+'</h3><p class="ar-note">'+escape(series[0].label)+' share</p><div class="ar-gauge-drawing" role="img" aria-label="'+escape(row.label+' '+share.toFixed(2)+'%')+'"><img width="115" height="63" alt="" src="'+gaugeImage(Math.min(100,Math.abs(share)),seriesColor(part,row,series[0],0,metric,setting,series))+'"><strong>'+share.toFixed(1)+'%</strong></div>'+series.map((year,i)=>'<p class="ar-gauge-value'+(i?' ar-secondary':'')+'">'+escape(year.label)+': '+escape(exactValue(part,row,year,metric,setting))+'</p>').join('')+'</div>';
         }).join('')+'</div>').join('');
     }
-    function reportChart(part,series,setting) {
+    function reportChart(part,series,setting) { return withPeso(setting,()=>reportChartRaw(part,series,setting)); }
+    function reportChartRaw(part,series,setting) {
         if(!part.rows.length)return '<p class="ar-note">No activity matches the selected filters.</p>';
         if(setting.type==='table')return reportValueTable(part,sortedRows(part,setting),series,setting);
         if(setting.type==='gauge')return reportGauges(part,series,setting);
@@ -264,10 +287,10 @@
     function gaugeImage(magnitude, shade) {
         // Use explicit raster dimensions: HTML-to-canvas SVG sizing can crop small gauges.
         const canvas = document.createElement('canvas');
-        canvas.width = 460;
-        canvas.height = 252;
+        canvas.width = 920;
+        canvas.height = 504;
         const ctx = canvas.getContext('2d');
-        ctx.scale(2, 2);
+        ctx.scale(4, 4);
         ctx.lineWidth = 22;
         ctx.strokeStyle = '#e5edf6';
         ctx.beginPath();
@@ -310,14 +333,14 @@
     const CARD_PALETTE = ['#d95b66','#8054cc','#d49c22','#3b70d9','#168a86','#a34e94','#bd6526','#257b80','#78851a','#b4485f','#577342','#794f31','#8197b5'];
     const CARD_YEAR_COLORS = ['#3b70d9','#d49c22','#168a86','#8056cd','#bb557a','#78851a'];
     const CARD_CATEGORY_COLORS = {EMPLOYEE:'#3b70d9',LOST_PRODUCT:'#d95b66',SR:'#8054cc',ACCOUNTABILITY:'#d49c22',SERVICES:'#168a86',OTHER_CHARGES:'#8197b5'};
-    const CARDS_PER_PAGE = 15;
+    const CARDS_PER_PAGE = 8;
     const sumOf = list => list.reduce((total, item) => total + (Number(item) || 0), 0);
     function compactMoney(amount) {
         const abs = Math.abs(Number(amount) || 0), sign = amount < 0 ? '-' : '';
-        if (abs >= 1e9) return sign + '₱' + (abs / 1e9).toFixed(1) + 'B';
-        if (abs >= 1e6) return sign + '₱' + (abs / 1e6).toFixed(1) + 'M';
-        if (abs >= 1e3) return sign + '₱' + (abs / 1e3).toFixed(1) + 'K';
-        return sign + '₱' + Math.round(abs);
+        if (abs >= 1e9) return sign + (pesoOn ? '₱' : '') + (abs / 1e9).toFixed(1) + 'B';
+        if (abs >= 1e6) return sign + (pesoOn ? '₱' : '') + (abs / 1e6).toFixed(1) + 'M';
+        if (abs >= 1e3) return sign + (pesoOn ? '₱' : '') + (abs / 1e3).toFixed(1) + 'K';
+        return sign + (pesoOn ? '₱' : '') + Math.round(abs);
     }
     function cardChoices(model, multi) {
         let saved = {};
@@ -421,7 +444,8 @@
         html += '<div class="ar-co-mix">' + (base > 0 ? company.categories.map(item => '<span style="width:' + (Math.abs(item.amount) / base * 100).toFixed(2) + '%;background:' + (CARD_CATEGORY_COLORS[item.key] || '#63758e') + '"></span>').join('') : '') + '</div>';
         return html + '</div>';
     }
-    function companyStrip(layout) {
+    function companyStrip(layout) { return withPeso(kpiPesoSetting(), () => companyStripRaw(layout)); }
+    function companyStripRaw(layout) {
         const active = layout.all.filter(company => company.active);
         const total = sumOf(layout.all.map(company => company.amount)), records = sumOf(layout.all.map(company => company.records));
         const top = active[0];
@@ -439,7 +463,9 @@
             tile('Companies with activity', active.length + ' of ' + layout.all.length, 'in the selected filters') +
             tile('Top company', top ? top.name : '—', top ? money.format(top.amount) + ' · ' + top.share.toFixed(1) + '% share' : 'No activity') + fourth + '</div>';
     }
-    function companyGrid(layout, pageIndex) {
+    function kpiPesoSetting() { try { return {peso: localStorage.getItem('ordesk.kpiPeso.v1') === 'off' ? 'off' : 'on'}; } catch (error) { return {peso: 'on'}; } }
+    function companyGrid(layout, pageIndex) { return withPeso(kpiPesoSetting(), () => companyGridRaw(layout, pageIndex)); }
+    function companyGridRaw(layout, pageIndex) {
         const grid = document.createElement('div');
         grid.className = 'ar-co-grid';
         const slice = layout.list.slice(pageIndex * CARDS_PER_PAGE, (pageIndex + 1) * CARDS_PER_PAGE);
@@ -455,26 +481,26 @@
             'Share = company amount ÷ combined amount of all companies. Mini trend: ' + escape(trend) + '. Companies with no activity show as No activity.</div>';
     }
 
+    /* V2.621: one panel per full 16:9 slide. No header, filter line, footer or page number on the slide;
+       the filters and generation details travel in the PowerPoint notes / file properties instead. */
     async function* render(snapshot) {
         const parts = Object.fromEntries(snapshot.auditParts.map(part => [part.key,part]));
         const staging=document.createElement('div');staging.className='ar-staging';
         staging.style.cssText='position:absolute;left:-20000px;top:0;width:1920px;background:#fff;pointer-events:none;';
         staging.setAttribute('aria-hidden','true');document.body.append(staging);
+        const AREA_W=1840,AREA_H=1000,MARGIN=40;
+        const cardLayout=companyCards(parts.company_kpi);
         let number=0;
-        const cardLayout=companyCards(parts.company_kpi);const totalPages=3+cardLayout.pageCount;
-        const header=title=>'<header class="ar-header"><strong>ORDESK</strong><h1>CHARGES REPORT</h1><h2>'+escape(title)+'</h2><p>'+snapshot.context.filters.filter(filter=>!['Trend Series','Trend Period','Focused Branch'].includes(filter.label)).map(filter=>escape(filter.label+': '+filter.value)).join(' · ')+'</p></header>';
+        function makeSlide(cls) {
+            number+=1;
+            const page=document.createElement('article');page.className='ar-page ar-slide ar-slide-full '+cls;
+            const content=document.createElement('div');content.className='ar-slide-content';page.append(content);
+            staging.replaceChildren(page);return {page,content};
+        }
         function totalFor(part) {
             const total={label:'Total',years:{}};
             snapshot.series.forEach(year=>total.years[year.id]=part.rows.reduce((sum,row)=>({amount:sum.amount+value(row,year).amount,records:sum.records+value(row,year).records}),{amount:0,records:0}));
             return total;
-        }
-        function makePage(title,cls) {
-            const page=document.createElement('article');page.className='ar-page ar-slide '+cls;
-            page.innerHTML=header(title);
-            const content=document.createElement('div');content.className='ar-slide-content';page.append(content);
-            const footer=document.createElement('footer');footer.className='ar-footer';
-            footer.innerHTML='<span>Audit Department · Generated by '+escape(snapshot.context.generatedBy)+'<br>'+escape(snapshot.context.generated)+' (Asia/Manila)</span><span>Page '+(++number)+' of '+totalPages+'</span>';
-            page.append(footer);staging.replaceChildren(page);return {page,content};
         }
         function metricColumns(card,key) {
             if(snapshot.charts[key].metric!=='both'||snapshot.charts[key].type==='table')return;
@@ -485,100 +511,136 @@
             }
             if(columns.children.length)card.append(columns);
         }
-        function cardFor(key,width,plotHeight=290,totals=false) {
+        function cardFor(key,width,plotHeight,options={}) {
+            const part=options.rows?{...parts[key],visibleRows:options.rows}:parts[key];
             const card=document.createElement('section');card.className='ar-card ar-slide-card ar-section-'+key;
-            const setting={...snapshot.charts[key],plotWidth:snapshot.charts[key].metric==='both'?Math.floor((width-64)/2):width-40,plotHeight};
-            card.innerHTML='<h2>'+escape(parts[key].title)+'</h2>';
-            if(key==='company'&&setting.type!=='line'&&parts[key].rows.length>10) {
-                const rows=sortedRows(parts[key],setting).map((row,index)=>({...row,exportRank:index+1})),columns=Math.min(4,Math.ceil(rows.length/10)),count=Math.ceil(rows.length/columns);
+            const setting={...snapshot.charts[key],plotWidth:snapshot.charts[key].metric==='both'?Math.floor((width-64)/2):width-40,plotHeight,pixelRatio:2.5};
+            if(options.rows)setting.sort='default';
+            card.innerHTML='<h2>'+escape(parts[key].title)+(options.suffix||'')+'</h2>';
+            const listRows=options.rows||sortedRows(parts[key],setting);
+            if(['horizontal','table'].includes(setting.type)&&listRows.length>12) {
+                // Long lists run in up to three columns so a slide stays readable.
+                const columns=Math.min(3,Math.ceil(listRows.length/12)),per=Math.ceil(listRows.length/columns);
                 const grid=document.createElement('div');grid.className='ar-company-columns';grid.style.gridTemplateColumns='repeat('+columns+',minmax(0,1fr))';
-                for(let offset=0;offset<rows.length;offset+=count) {
-                    const column=document.createElement('div'),subset=rows.slice(offset,offset+count);
-                    column.innerHTML=setting.type==='table'?reportValueTable(parts[key],subset,snapshot.series,setting):reportChart({...parts[key],visibleRows:subset},snapshot.series,{...setting,sort:'default'});grid.append(column);
+                for(let offset=0;offset<listRows.length;offset+=per) {
+                    const column=document.createElement('div'),subset=listRows.slice(offset,offset+per);
+                    column.innerHTML=setting.type==='table'?reportValueTable(parts[key],subset,snapshot.series,setting):reportChart({...parts[key],visibleRows:subset},snapshot.series,{...setting,sort:'default'});
+                    grid.append(column);
                 }
                 card.append(grid);
-            } else card.insertAdjacentHTML('beforeend',reportChart(parts[key],snapshot.series,setting));
+            } else card.insertAdjacentHTML('beforeend',reportChart(part,snapshot.series,setting));
             metricColumns(card,key);
-            if(totals)card.insertAdjacentHTML('beforeend',reportValueTable(parts[key],[totalFor(parts[key])],snapshot.series,setting));
+            card.querySelectorAll('.ar-gauges').forEach(grid=>{grid.style.gridTemplateColumns='repeat('+(grid.children.length>4?3:2)+',minmax(0,1fr))';});
+            if(options.totals)card.insertAdjacentHTML('beforeend',reportValueTable(parts[key],[totalFor(parts[key])],snapshot.series,setting));
             return card;
         }
-        function fitContent(page,content) {
-            const style=getComputedStyle(page);
-            const paddingTop=parseFloat(style.paddingTop)||0,paddingBottom=parseFloat(style.paddingBottom)||0;
-            function dimensions() {
-                const header=page.querySelector('header'),footer=page.querySelector('footer');
-                const hs=getComputedStyle(header),fs=getComputedStyle(footer);
-                const reserved=header.getBoundingClientRect().height+footer.getBoundingClientRect().height
-                    +(parseFloat(hs.marginBottom)||0)+(parseFloat(fs.marginBottom)||0)+12;
-                return {available:page.clientHeight-paddingTop-paddingBottom-reserved,height:content.getBoundingClientRect().height};
-            }
-            let measured=dimensions();
-            // Reflow spacing and typography before considering uniform scaling.
-            if(measured.height>measured.available) {
-                page.classList.add('ar-slide-compact');measured=dimensions();
-            }
-            const {available,height}=measured;
-            if(available<=0||!height)throw new Error('Report slide dimensions could not be measured. Reload after uploading all report files.');
-            if(height>available) {
-                const scale=available/height;
-                if(scale<0.72)throw new Error('This selection is too dense for readable slides. Reduce the selected years/groups or choose Excel for the complete data.');
-                const width=content.getBoundingClientRect().width;
-                const holder=document.createElement('div');holder.style.cssText='position:relative;flex:none;overflow:hidden;height:'+available+'px;min-height:0;';
-                content.replaceWith(holder);holder.append(content);
-                content.style.width=width+'px';content.style.transformOrigin='top left';
-                content.style.transform='translateX('+(width*(1-scale)/2)+'px) scale('+scale+')';
-                // Transformed children must not contribute their unscaled height to scroll bounds.
-                content.style.position='absolute';content.style.top='0';content.style.left='0';
-            }
-            if(page.scrollHeight>page.clientHeight+2)throw new Error('Report content exceeds its slide. Reduce the selected filters before downloading.');
+        // Long group lists continue on the next slide (header and title repeat) instead of shrinking below readable size.
+        function chunksFor(key) {
+            const setting=snapshot.charts[key];
+            const rows=sortedRows(parts[key],setting);
+            const limit=['bar','line'].includes(setting.type)?20:36;
+            if(rows.length<=limit)return [{rows:null,suffix:'',last:true}];
+            const total=Math.ceil(rows.length/limit);
+            return Array.from({length:total},(_,index)=>({rows:rows.slice(index*limit,(index+1)*limit),suffix:' · '+(index+1)+' of '+total,last:index===total-1}));
         }
-        async function capture(page,content) {
-            await Promise.all([...page.querySelectorAll('img')].map(image=>image.decode?image.decode():Promise.resolve()));
+        // Count text boxes that overlap each other or are cut by their own column (measured at natural size).
+        function collisions(content) {
+            const boxes=[];
+            for(const el of [content,...content.querySelectorAll('*')]) {
+                if(['SCRIPT','STYLE','CANVAS','IMG','svg','path','rect','line','title'].includes(el.tagName))continue;
+                if(![...el.childNodes].some(node=>node.nodeType===3&&node.nodeValue.trim()))continue;
+                const box=el.getBoundingClientRect();
+                if(box.width<1||box.height<1)continue;
+                boxes.push({el,box});
+            }
+            let bad=0;
+            for(const item of boxes)if(item.el.clientWidth>0&&item.el.scrollWidth>item.el.clientWidth+1&&getComputedStyle(item.el).display!=='inline')bad++;
+            for(let i=0;i<boxes.length;i++)for(let j=i+1;j<boxes.length;j++) {
+                const a=boxes[i],b=boxes[j];
+                if(a.el.contains(b.el)||b.el.contains(a.el))continue;
+                if(Math.min(a.box.right,b.box.right)-Math.max(a.box.left,b.box.left)>1.5&&Math.min(a.box.bottom,b.box.bottom)-Math.max(a.box.top,b.box.top)>2)bad++;
+            }
+            return bad;
+        }
+        // Scale the natural layout up (or down) to fill the slide area, centred; text stays proportionally large.
+        function fitSlide(slide,requested) {
+            const {page,content}=slide;
+            let natural=requested,best={natural,bad:Infinity};
+            for(let attempt=0;attempt<6;attempt++) {
+                content.style.cssText='position:absolute;left:0;top:0;width:'+natural+'px;transform-origin:top left;';
+                const bad=collisions(content);
+                if(bad<best.bad)best={natural,bad};
+                if(!bad)break;
+                natural=Math.round(natural*1.15);
+            }
+            natural=best.natural;
+            content.style.cssText='position:absolute;left:0;top:0;width:'+natural+'px;transform-origin:top left;';
+            if(best.bad===0) {
+                const fillOf=width=>{const h=content.getBoundingClientRect().height;return h*Math.min(AREA_W/width,AREA_H/h,1.9)/AREA_H;};
+                let fill=fillOf(natural);
+                while(fill<0.84&&natural>840) {
+                    const smaller=Math.max(840,Math.round(natural*0.88));
+                    content.style.width=smaller+'px';
+                    const height=content.getBoundingClientRect().height;
+                    if(collisions(content)||height*Math.min(AREA_W/smaller,1.9)>AREA_H*0.96){content.style.width=natural+'px';break;}
+                    natural=smaller;fill=fillOf(natural);
+                }
+            }
+            const height=content.getBoundingClientRect().height;
+            if(!height)throw new Error('Report slide dimensions could not be measured. Reload after uploading all report files.');
+            const scale=Math.min(AREA_W/natural,AREA_H/height,1.9);
+            if(scale<0.6){const dense=new Error('This selection is too dense for readable slides. Reduce the selected years/groups or choose Excel for the complete data.');dense.dense=true;throw dense;}
+            const left=MARGIN+(AREA_W-natural*scale)/2,top=MARGIN+(AREA_H-height*scale)/2;
+            content.style.transform='translate('+left+'px,'+top+'px) scale('+scale+')';
+        }
+        async function capture(slide,natural) {
+            await Promise.all([...slide.page.querySelectorAll('img')].map(image=>image.decode?Promise.race([image.decode().catch(()=>{}),new Promise(resolve=>setTimeout(resolve,2500))]):Promise.resolve()));
             if(document.fonts?.ready)await document.fonts.ready;
-            try { fitContent(page,content); }
-            catch(error) { throw new Error('Report page '+number+': '+String(error.message||'Layout could not be measured.')); }
-            try { return await window.html2canvas(page,{scale:1.5,width:1920,height:1080,backgroundColor:'#ffffff',logging:false,windowWidth:2000,windowHeight:1200,scrollX:0,scrollY:0,useCORS:false,allowTaint:false,removeContainer:true}); }
-            catch(error) { throw new Error('Report page '+number+' image: '+String(error.message||'Image rendering failed.').slice(0,240)); }
+            try { fitSlide(slide,natural); }
+            catch(error) { const wrapped=new Error('Report slide '+number+': '+String(error.message||'Layout could not be measured.'));wrapped.dense=Boolean(error.dense);throw wrapped; }
+            try { return await window.html2canvas(slide.page,{scale:1.5,width:1920,height:1080,backgroundColor:'#ffffff',logging:false,windowWidth:2000,windowHeight:1200,scrollX:0,scrollY:0,useCORS:false,allowTaint:false,removeContainer:true}); }
+            catch(error) { throw new Error('Report slide '+number+' image: '+String(error.message||'Image rendering failed.').slice(0,240)); }
         }
         try {
             if(document.fonts?.ready)await document.fonts.ready;
-            let slide=makePage('Executive Overview','ar-slide-overview');
-            const kpi=document.createElement('div');kpi.innerHTML=kpis(parts.kpi,snapshot.series);slide.content.append(kpi);
-            slide.content.append(cardFor('trend',1840,255));
-            slide.content.append(cardFor('business',1840,250));
-            yield await capture(slide.page,slide.content);
-
-            slide=makePage('Category & Charges Summary','ar-slide-summary');
-            slide.content.append(cardFor('category',1840,240),cardFor('summary',1840,340,true));
-            yield await capture(slide.page,slide.content);
-
-            slide=makePage('Area & Branch Performance','ar-slide-performance');
-            const grid=document.createElement('div');grid.className='ar-slide-performance-grid';
-            const area=cardFor('area',560,330,true),branch=document.createElement('section');branch.className='ar-card ar-slide-card ar-section-branch';
-            const setting={...snapshot.charts.branch,plotWidth:snapshot.charts.branch.metric==='both'?600:1200,plotHeight:390};
-            branch.innerHTML='<h2>'+escape(parts.branch.title)+'</h2><p class="ar-note">'+parts.branch.rows.length+' branches / sections · all selected groups</p>';
-            grid.append(area,branch);slide.content.append(grid);
-            if(setting.type==='line') {
-                branch.insertAdjacentHTML('beforeend',reportChart(parts.branch,snapshot.series,setting));metricColumns(branch,'branch');
-            } else {
-                const groups=document.createElement('div');groups.className='ar-branch-columns';branch.append(groups);
-                const rows=sortedRows(parts.branch,setting);
-                const columns=Math.min(6,Math.max(1,Math.ceil(rows.length/(setting.metric==='both'?12:18))));
-                const count=Math.ceil(rows.length/columns)||1;groups.style.gridTemplateColumns='repeat('+columns+',minmax(0,1fr))';
-                if(!rows.length)groups.innerHTML='<p class="ar-note">No activity matches the selected filters.</p>';
-                for(let offset=0;offset<rows.length;offset+=count) {
-                    const column=document.createElement('div'),subset=rows.slice(offset,offset+count);
-                    column.innerHTML=setting.type==='table'?reportValueTable(parts.branch,subset,snapshot.series,setting):reportChart({...parts.branch,visibleRows:subset},snapshot.series,{...setting,sort:'default'});
-                    groups.append(column);
+            let slide=makeSlide('ar-slide-kpi');
+            const kpiCard=document.createElement('section');kpiCard.className='ar-card ar-slide-card ar-section-kpi';
+            kpiCard.innerHTML='<h2>'+escape(parts.kpi.title||'Key Indicators')+'</h2>'+kpis(parts.kpi,snapshot.series);
+            slide.content.append(kpiCard);
+            yield await capture(slide,1100);
+            for(const key of ['trend','category','business']) {
+                slide=makeSlide('ar-slide-'+key);
+                slide.content.append(cardFor(key,1200,460));
+                yield await capture(slide,1200);
+            }
+            for(const key of ['summary','area','branch']) {
+                // A slide that is still too dense is split in two (more slides, never smaller text).
+                const queue=chunksFor(key);
+                const renumber=()=>queue.forEach((item,index)=>{item.suffix=queue.length>1?' · '+(index+1)+' of '+queue.length:'';item.last=index===queue.length-1;});
+                for(let index=0;index<queue.length;) {
+                    const chunk=queue[index];
+                    slide=makeSlide('ar-slide-'+key);
+                    slide.content.append(cardFor(key,1200,420,{rows:chunk.rows,suffix:chunk.suffix,totals:chunk.last}));
+                    let shot;
+                    try { shot=await capture(slide,1200); }
+                    catch(error) {
+                        const rows=chunk.rows||sortedRows(parts[key],snapshot.charts[key]);
+                        if(!error.dense||rows.length<2)throw error;
+                        const half=Math.ceil(rows.length/2);
+                        queue.splice(index,1,{rows:rows.slice(0,half)},{rows:rows.slice(half)});
+                        renumber();continue;
+                    }
+                    yield shot;index++;
                 }
             }
-            branch.insertAdjacentHTML('beforeend',reportValueTable(parts.branch,[totalFor(parts.branch)],snapshot.series,setting));
-            yield await capture(slide.page,slide.content);
             for(let pageIndex=0;pageIndex<cardLayout.pageCount;pageIndex++) {
-                slide=makePage('Company KPI Cards'+(cardLayout.pageCount>1?' · '+(pageIndex+1)+' of '+cardLayout.pageCount:''),'ar-slide-companies');
+                slide=makeSlide('ar-slide-companies');
+                const title=document.createElement('h2');title.className='ar-slide-title';
+                title.textContent='Company KPI Cards'+(cardLayout.pageCount>1?' · '+(pageIndex+1)+' of '+cardLayout.pageCount:'');
+                slide.content.append(title);
                 slide.content.insertAdjacentHTML('beforeend',companyStrip(cardLayout));slide.content.append(companyGrid(cardLayout,pageIndex));
                 slide.content.insertAdjacentHTML('beforeend',companyNote(cardLayout));
-                yield await capture(slide.page,slide.content);
+                yield await capture(slide,1840);
             }
         } finally {staging.remove();}
     }
@@ -821,7 +883,7 @@
     function collectSnapshot(root) {
         if (!root || root.getAttribute('aria-busy') === 'true') throw new Error('Wait for the dashboard to finish loading.');
         const context = JSON.parse(root.dataset.reportContext || '{}');
-        if (context.version !== 1 || !context.sections || !['adjustment','charges'].includes(context.module) || context.workspace !== root.dataset.workspace) {
+        if (context.version !== 1 || !context.sections || !['adjustment','charges','dorm'].includes(context.module) || context.workspace !== root.dataset.workspace) {
             throw new Error('Reload the dashboard before downloading this report.');
         }
         const generated = new Date();
@@ -1149,10 +1211,14 @@
         populateReportEditor();
     }
 
+    function reportModule() { try { return JSON.parse(currentRoot.dataset.reportContext || '{}').module || ''; } catch (_) { return ''; } }
     function syncLayout() {
         const audit = auditMode(currentRoot);
-        dialog.querySelector('[data-ppt-format]').hidden=!audit;
-        if(!audit && format()==='pptx')dialog.querySelector('input[name="report-format"][value="pdf"]').checked=true;
+        const charges=reportModule()==='charges';
+        dialog.querySelector('[data-ppt-format]').hidden=!charges;
+        dialog.querySelector('[data-jpg-format]').hidden=!charges;
+        dialog.querySelector('[data-png-format]').hidden=charges;
+        if(dialog.querySelector('input[name="report-format"]:checked').closest('label').hidden)dialog.querySelector('input[name="report-format"][value="'+(charges?'pptx':'pdf')+'"]').checked=true;
         dialog.querySelector('[data-audit-included]').hidden = !audit;
         dialog.querySelector('[data-custom-content]').hidden = audit;
         dialog.querySelector('[data-content-title]').textContent = audit ? 'Report filters' : 'Report content';
@@ -1266,6 +1332,32 @@
         staging.style.cssText = 'position:absolute;left:-20000px;top:0;width:1280px;padding:0;background:#fff;pointer-events:none;';
         staging.setAttribute('aria-hidden', 'true');
         document.body.append(staging);
+        if (snapshot.context.slides) {
+            try {
+                if (document.fonts?.ready) await document.fonts.ready;
+                if (!snapshot.visualCards.length) throw new Error('Select at least one report section.');
+                for (const html of snapshot.visualCards) {
+                    staging.innerHTML = html;
+                    const card = staging.firstElementChild;
+                    card.querySelectorAll('.full-breakdown-list, .location-performance-list, .table-wrap, .responsive-table').forEach(element => {
+                        element.style.maxHeight = 'none'; element.style.height = 'auto'; element.style.overflow = 'visible';
+                    });
+                    const shot = await window.html2canvas(card, {scale: 2.2, backgroundColor: '#ffffff', logging: false, windowWidth: 1600, windowHeight: 1000, scrollX: 0, scrollY: 0, useCORS: false, allowTaint: false, removeContainer: true});
+                    const slide = document.createElement('canvas');
+                    slide.width = 2880; slide.height = 1620;
+                    const ctx = slide.getContext('2d');
+                    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, slide.width, slide.height);
+                    const scale = Math.min((slide.width - 120) / shot.width, (slide.height - 120) / shot.height);
+                    const width = shot.width * scale, height = shot.height * scale;
+                    ctx.imageSmoothingQuality = 'high';
+                    ctx.drawImage(shot, (slide.width - width) / 2, (slide.height - height) / 2, width, height);
+                    shot.width = 0; shot.height = 0;
+                    yield slide;
+                    await new Promise(resolve => setTimeout(resolve, 0));
+                }
+            } finally { staging.remove(); }
+            return;
+        }
         const probe = document.createElement('canvas').getContext('2d');
         const headerHeight = reportHeader(probe, snapshot);
         let pieces = [];
@@ -1334,7 +1426,7 @@
     }
 
     function canvasBlob(canvas, type = 'image/png') {
-        return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('The report image could not be generated.')), type, .96));
+        return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('The report image could not be generated.')), type, type === 'image/jpeg' ? .92 : .96));
     }
 
     async function createPdf(snapshot, pages) {
@@ -1344,7 +1436,7 @@
         pdf.setAuthor(snapshot.context.generatedBy);
         // Exact page images already approved in the preview. No second render.
         for (const item of pages) {
-            const image = await pdf.embedPng(await item.blob.arrayBuffer());
+            const image = item.blob.type === 'image/jpeg' ? await pdf.embedJpg(await item.blob.arrayBuffer()) : await pdf.embedPng(await item.blob.arrayBuffer());
             const dimensions = snapshot.context.reportLayout === 'audit' ? [960,960*item.height/item.width] : item.width >= item.height ? [841.89,595.28] : [595.28,841.89];
             const page = pdf.addPage(dimensions);
             const padding=snapshot.context.reportLayout==='audit'?0:32;
@@ -1368,8 +1460,8 @@
             const slide=pptx.addSlide();slide.background={color:'FFFFFF'};
             const slideWidth=13.333333,slideHeight=7.5;
             const scale=Math.min(slideWidth/page.width,slideHeight/page.height),w=page.width*scale,h=page.height*scale;
-            slide.addImage({data,x:(slideWidth-w)/2,y:(slideHeight-h)/2,w,h,altText:'ORDESK report page '+(index+1)});
-            slide.addNotes('ORDESK report page '+(index+1)+'. Generated '+snapshot.context.generated+'. Charts match the approved preview; customize them in Download Report before exporting.');
+            slide.addImage({data,x:(slideWidth-w)/2,y:(slideHeight-h)/2,w,h,altText:'ORDESK report slide '+(index+1)});
+            slide.addNotes('ORDESK '+snapshot.context.reportTitle+' · '+snapshot.context.workspaceName+' · slide '+(index+1)+' of '+pages.length+'. Filters: '+(snapshot.context.filters||[]).map(filter=>filter.label+': '+filter.value).join(' · ')+'. Generated '+snapshot.context.generated+' (Asia/Manila) by '+snapshot.context.generatedBy+'.');
         }
         return pptx.write({outputType:'blob',compression:true});
     }
@@ -1585,7 +1677,7 @@
     function format() { return dialog.querySelector('input[name="report-format"]:checked').value; }
     function countSelection() { return selectedPanels(currentRoot).length; }
     function updateButtons() {
-        const count=countSelection();dialog.querySelector('[data-selected-count]').textContent=auditMode(currentRoot)?'Audit Report'+(cached?.pages.length?' · '+cached.pages.length+' pages':''):count+' section'+(count===1?'':'s')+' selected';
+        const count=countSelection();dialog.querySelector('[data-selected-count]').textContent=auditMode(currentRoot)?'Audit Report'+(cached?.pages.length?' · '+cached.pages.length+' slides':''):count+' section'+(count===1?'':'s')+' selected';
         dialog.querySelector('[data-update-preview]').disabled=busy||(!count&&!auditMode(currentRoot));
         dialog.querySelector('[data-download]').disabled=busy||!count||!cached;
         dialog.querySelectorAll('[data-report-section-id],input[name="report-format"],input[name="report-layout"],[data-selection-action],[data-reset-report],[data-reset-report-charts],[data-report-setting],[data-report-graph],[data-report-color-map],[data-report-cards],[data-reset-report-cards],[data-reset-report-page],[data-page-graph]').forEach(node=>node.disabled=busy);
@@ -1624,15 +1716,17 @@
                 pane.append(list);
                 setMessage('Ready · Excel contains only the selected sections and filter summary.');
             } else {
+                const slideMode=auditMode(root)||['pptx','jpg'].includes(selectedFormat);
+                snapshot.context.slides=!auditMode(root)&&['pptx','jpg'].includes(selectedFormat);
                 for await(const canvas of renderReportPages(snapshot,selectedFormat==='pdf'?1050:1700)) {
                     if(run!==generation||!dialog.open){canvas.width=0;break;}
-                    const blob=await canvasBlob(canvas);const item={blob,width:canvas.width,height:canvas.height,url:URL.createObjectURL(blob)};
+                    const blob=await canvasBlob(canvas,slideMode?'image/jpeg':'image/png');const item={blob,width:canvas.width,height:canvas.height,url:URL.createObjectURL(blob)};
                     canvas.width=0;canvas.height=0;pages.push(item);
                     if(pages.length>100)throw new Error('Choose fewer sections to keep the report readable.');
                     const page=element('figure','report-preview-page');const image=element('img');image.src=item.url;image.alt='Report page '+pages.length;
-                    page.append(element('figcaption','', 'Page '+pages.length),image);pane.append(page);navigatePreview();setMessage('Preparing preview · '+pages.length+' page'+(pages.length===1?'':'s')+'…');
+                    page.append(element('figcaption','', (slideMode?'Slide ':'Page ')+pages.length),image);pane.append(page);navigatePreview();setMessage('Preparing preview · '+pages.length+(slideMode?' slide':' page')+(pages.length===1?'':'s')+'…');
                 }
-                if(run===generation&&dialog.open)setMessage('Ready · '+pages.length+' page'+(pages.length===1?'':'s')+(selectedFormat==='png'&&pages.length>1?' · PNG pages download as a ZIP.': ' · Download matches this preview.'));
+                if(run===generation&&dialog.open)setMessage('Ready · '+pages.length+(slideMode?' slide':' page')+(pages.length===1?'':'s')+((selectedFormat==='png'||selectedFormat==='jpg')&&pages.length>1?' · Images download as a ZIP.': ' · Download matches this preview.'));
             }
             if(run!==generation||!dialog.open){pages.forEach(page=>URL.revokeObjectURL(page.url));return;}
             cached={snapshot,pages,format:selectedFormat,ids,root};delete dialog.dataset.stale;previewIndex=0;navigatePreview();
@@ -1658,7 +1752,7 @@
             else if(ready.format==='pptx')blob=await createPowerPoint(ready.snapshot,ready.pages);
             else if(ready.pages.length===1)blob=ready.pages[0].blob;
             else {
-                await loadDependency('zip');const zip=new window.JSZip();ready.pages.forEach((page,index)=>zip.file(name+'-page-'+(index+1)+'.png',page.blob));blob=await zip.generateAsync({type:'blob',compression:'STORE'});extension='zip';
+                await loadDependency('zip');const zip=new window.JSZip();ready.pages.forEach((page,index)=>zip.file(name+(ready.format==='jpg'?'-slide-':'-page-')+(index+1)+'.'+(ready.format==='jpg'?'jpg':'png'),page.blob));blob=await zip.generateAsync({type:'blob',compression:'STORE'});extension='zip';
             }
             saveBlob(blob,name+'.'+extension);setMessage('Ready · Download matches this preview.');toast('Report ready. Download started.');
         } catch(error){setMessage(reportError(error),true);}finally{busy=false;if(dialog.open)updateButtons();}
@@ -1674,7 +1768,7 @@
                 <div class="report-section-list" data-section-list></div></div>
                 <span data-audit-included hidden></span>
                 ${reportEditorMarkup()}
-                <fieldset class="report-formats"><legend>File format</legend><label><input type="radio" name="report-format" value="pdf" checked> PDF <small>Page preview</small></label><label><input type="radio" name="report-format" value="png"> PNG <small>Pages as images / ZIP</small></label><label data-ppt-format hidden><input type="radio" name="report-format" value="pptx"> PowerPoint <small>Slides matching preview</small></label><label><input type="radio" name="report-format" value="xlsx"> Excel <small>Selected sheets</small></label></fieldset>
+                <fieldset class="report-formats"><legend>File format</legend><label data-ppt-format hidden><input type="radio" name="report-format" value="pptx"> PowerPoint <small>One panel per full slide</small></label><label><input type="radio" name="report-format" value="pdf" checked> PDF <small>Page preview</small></label><label data-jpg-format hidden><input type="radio" name="report-format" value="jpg"> JPEG <small>Slides as images / ZIP</small></label><label data-png-format><input type="radio" name="report-format" value="png"> PNG <small>Pages as images / ZIP</small></label><label><input type="radio" name="report-format" value="xlsx"> Excel <small>Selected sheets</small></label></fieldset>
                 <button class="btn btn-light" type="button" data-update-preview>Update Preview</button>
             </aside><section class="report-preview" aria-label="Report output preview"><div class="report-preview-heading"><h3>Output preview</h3><p data-preview-status role="status" aria-live="polite"></p></div><nav class="report-page-navigation" data-page-navigation aria-label="Report pages" hidden><span data-page-position></span><button type="button" data-page-prev>‹ Previous</button><button type="button" data-page-next>Next ›</button><span>Fit page</span></nav><div data-preview-pages></div></section></div>
             <footer class="report-dialog-footer"><div class="report-footer-info"><button type="button" data-reset-report>Reset</button><span data-selected-count></span></div><div><button class="btn btn-light" type="button" data-close-report>Cancel</button><button class="btn btn-primary" type="button" data-download disabled>Download</button></div></footer>
@@ -1731,6 +1825,7 @@
         dialog.dataset.auditEnabled=String(auditEnabled);
         dialog.querySelector('[data-report-layouts]').hidden=!auditEnabled;
         dialog.querySelector('input[name="report-layout"][value="'+(auditEnabled?'audit':'custom')+'"]').checked=true;
+        dialog.querySelector('input[name="report-format"][value="'+(reportModule()==='charges'?'pptx':'pdf')+'"]').checked=true;
         document.body.classList.add('report-modal-open');dialog.showModal();initializeReportEditor();openReportPage(0);dialog.querySelector('.report-options').scrollTop=0;syncLayout();dirty();if(countSelection()||auditMode(currentRoot))updatePreview();
     }
     document.addEventListener('click',event=>{const trigger=event.target.closest('[data-open-report]');if(trigger)openReport(trigger);});

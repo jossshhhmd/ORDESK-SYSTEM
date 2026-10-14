@@ -1,0 +1,13 @@
+/* V2.629: Year row in Graph Options, and the highlighted highest value in tables. */
+.yr-switch { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:10px 0; font-size:12px; }
+.yr-switch .yr-label { font-weight:700; color:#365983; min-width:64px; }
+.yr-switch .yr-chips { display:inline-flex; flex-wrap:wrap; gap:3px; padding:3px; border:1px solid #dce6f5; border-radius:8px; background:#f5f8ff; }
+.yr-switch button { border:0; background:transparent; color:#527099; border-radius:5px; padding:5px 10px; font:700 11px 'Segoe UI',Arial,sans-serif; cursor:pointer; }
+.yr-switch .yr-chip[aria-pressed="true"] { background:#1764d9; color:#fff; }
+.yr-switch .yr-apply { background:#1764d9; color:#fff; padding:6px 12px; }
+.yr-switch .yr-apply[disabled] { opacity:.4; cursor:default; }
+.yr-switch .yr-note { flex-basis:100%; color:#63758e; font-size:11px; line-height:1.4; }
+/* Highest value of a row (or column) in a table. */
+.cov-hi, .aov-hi { background:#fff3c4 !important; color:#5a4300 !important; font-weight:700; }
+.cov-pivot-table tbody tr:nth-child(even) .cov-hi { background:#ffeeb0 !important; }
+.ar-hi { background:#fff3c4; color:#5a4300; font-weight:700; }

@@ -1153,19 +1153,23 @@ if (in_array($workspace, ['overview', 'branch_company'], true) && ($workspace ==
 @media(max-width:480px){.approved-kpi-grid,.style-executive .approved-kpi-grid,.style-analytics .approved-kpi-grid,.style-visual .approved-kpi-grid,.style-compact .approved-kpi-grid,.style-branch_focus .approved-kpi-grid,.style-audit_matrix .approved-kpi-grid{grid-template-columns:1fr}.workspace-tab{padding:0 13px}.workspace-tab span:last-child{font-size:11px}.hero-actions{width:100%}.hero-actions .btn{flex:1}.rank-row{grid-template-columns:34px minmax(70px,1fr) 84px}.rank-row>span:nth-child(3){display:none}.category-row{grid-template-columns:minmax(100px,1fr) 92px}.category-row>span:nth-child(2){display:none}.approved-bars{min-width:0}}
 
 </style>
-<link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.586">
-<script src="assets/dashboard_report_export.js?v=2.617" defer></script>
+<link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.629">
+<script src="assets/dashboard_report_export.js?v=2.629" defer></script>
 <link rel="stylesheet" href="assets/charges_dashboard.css?v=2.521">
-<script src="assets/charges_overview.js?v=618" defer></script>
+<script src="assets/charges_overview.js?v=630" defer></script>
 <script src="assets/charges_dashboard.js?v=2.519" defer></script>
 <link rel="stylesheet" href="assets/dashboard_sort.css?v=2.519">
 <script src="assets/dashboard_sort.js?v=2.519" defer></script>
 <link rel="stylesheet" href="assets/dashboard_kpi.css?v=2.521">
-<link rel="stylesheet" href="assets/charges_overview.css?v=585">
+<link rel="stylesheet" href="assets/charges_overview.css?v=630">
 <link rel="stylesheet" href="assets/charges_graph_options.css?v=579">
+<link rel="stylesheet" href="assets/kpi_peso.css?v=2.620">
+<script src="assets/kpi_peso.js?v=2.620" defer></script>
+<link rel="stylesheet" href="assets/dashboard_year_switch.css?v=2.629">
+<script src="assets/dashboard_year_switch.js?v=2.629" defer></script>
 <?php if ($companyScorecards && $workspace === 'branch_company'): ?>
 <link rel="stylesheet" href="assets/company_scorecards.css?v=2.585">
-<script src="assets/company_scorecards.js?v=2.585" defer></script>
+<script src="assets/company_scorecards.js?v=2.620" defer></script>
 <?php endif; ?>
 </head>
 <body>
@@ -1256,7 +1260,7 @@ if (in_array($workspace, ['overview', 'branch_company'], true) && ($workspace ==
 
     <div class="dashboard-layout viewer-only">
         <?php ob_start(); ?>
-        <div class="dashboard-content" data-workspace="<?php echo acm_h($workspace); ?>">
+        <div class="dashboard-content" data-workspace="<?php echo acm_h($workspace); ?>" data-year-switch="<?php echo cdv_payload(['kind' => 'charges', 'years' => array_values(array_map('intval', $yearOptions)), 'selected' => array_values(array_map('intval', $displayYears))]); ?>">
 
 
 
@@ -1309,8 +1313,8 @@ if (in_array($workspace, ['overview', 'branch_company'], true) && ($workspace ==
 
             <?php if ($workspace === 'trends' && ad_widget($preferences, 'branches')): ?>
             <?php cov_panel('Branch / Section Performance', $covBranchRows, $covCurrentLabel, '', false,
-                'branches', $branchCompanyUrl, 10, 'horizontal',
-                'Top 10 in selected sort order · '.($employeeMonitoringView ? 'Employee Charges' : 'Total Charges').' · Area / H.O: '.$areaFilterLabel.' · View All for every branch',
+                'branches', $branchCompanyUrl, 0, 'bar',
+                'All branches in selected sort order · '.($employeeMonitoringView ? 'Employee Charges' : 'Total Charges').' · Area / H.O: '.$areaFilterLabel.' · View All for every branch',
                 [], $covSeries); ?>
             <?php endif; ?>
 
@@ -1345,13 +1349,13 @@ if (in_array($workspace, ['overview', 'branch_company'], true) && ($workspace ==
                 <?php ccs_render_section($companyScorecards); ?>
                 <div class="workspace-two-column">
                     <?php if(ad_widget($preferences,'branches')): ?>
-                    <?php cov_panel('All Branch / Section Performance', $covBranchRows, $covCurrentLabel, '', false, 'branches', $branchCompanyUrl, 0, 'horizontal', 'All filtered branches / sections · separate selected-year values', [], $covSeries); ?>
+                    <?php cov_panel('All Branch / Section Performance', $covBranchRows, $covCurrentLabel, '', false, 'branches', $branchCompanyUrl, 0, 'bar', 'All filtered branches / sections · separate selected-year values', [], $covSeries); ?>
                     <?php endif; ?>
                     <?php if(ad_widget($preferences,'companies')): ?>
                     <?php cov_panel('All Company Breakdown', $covCompanyRows, $covCurrentLabel, '', false, 'companies', $branchCompanyUrl.'#company-kpis', 0, 'bar', 'All filtered companies · monthly / quarterly comparison', [], $covSeries); ?>
                     <?php endif; ?>
                 </div>
-                <?php cov_panel('Area / H.O Performance', $covAreaRows, $covCurrentLabel, '', false, 'areas', $branchCompanyUrl, 0, 'horizontal', 'All filtered areas / departments · separate selected-year values', [], $covSeries); ?>
+                <?php cov_panel('Area / H.O Performance', $covAreaRows, $covCurrentLabel, '', false, 'areas', $branchCompanyUrl, 0, 'bar', 'All filtered areas / departments · separate selected-year values', [], $covSeries); ?>
                 <?php if(ad_widget($preferences,'branch_dashboard')): ?>
                 <section class="panel branch-dashboard-panel"><div class="panel-head"><div><h2>Branch / Section Dashboard</h2><div class="sub">Focused branch / section view within the current multi-filter selection.</div></div><form method="GET" class="branch-head"><input type="hidden" name="filters_submitted" value="1"><?php ad_hidden_values('year',$yearsSelected); ad_hidden_values('months',$months); ad_hidden_values('quarters',$quarters); ad_hidden_values('business_group',$businessGroups); ad_hidden_values('area_ho',$areas); ad_hidden_values('branch',$branches); ad_hidden_values('company',$companies); ad_hidden_values('category',$categoryFilters); ad_hidden_values('detail_category',$detailCategories); ad_hidden_values('employee_status',$employeeStatuses); ?><input type="hidden" name="style" value="<?php echo acm_h($dashboardStyle); ?>"><input type="hidden" name="chart" value="<?php echo acm_h($chartType); ?>"><input type="hidden" name="size" value="<?php echo acm_h($widgetSize); ?>"><input type="hidden" name="trend_period" value="<?php echo acm_h($trendPeriod); ?>"><input type="hidden" name="trend_data" value="<?php echo acm_h($trendDataMode); ?>"><input type="hidden" name="workspace" value="branch_company"><select name="focus_branch" onchange="this.form.submit()"><option value="">Auto-select Branch / Section</option><?php foreach($focusBranchOptions as $v):?><option value="<?php echo acm_h($v); ?>" <?php echo $selectedBranch===$v?'selected':''; ?>><?php echo acm_h($v); ?></option><?php endforeach;?></select></form></div>
                     <?php if($selectedBranch!==''): ?>

@@ -29,16 +29,21 @@
     };
 
     /* ---------- formatting ---------- */
+    // V2.620: Peso sign ON/OFF, shared with the Overview KPI strip through one browser preference.
+    const PESO_KEY = 'ordesk.kpiPeso.v1';
+    let pesoOn = true;
+    try { pesoOn = localStorage.getItem(PESO_KEY) !== 'off'; } catch (error) { /* default ON */ }
+    const pesoSign = () => pesoOn ? '₱' : '';
     const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[ch]));
-    const money = value => (value < 0 ? '-₱' : '₱') + Math.abs(Number(value) || 0).toLocaleString('en-PH', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    const money = value => (value < 0 ? '-' : '') + pesoSign() + Math.abs(Number(value) || 0).toLocaleString('en-PH', {minimumFractionDigits: 2, maximumFractionDigits: 2});
     const int = value => (Number(value) || 0).toLocaleString('en-PH');
     const pct = value => (value == null || !isFinite(value)) ? '—' : value.toFixed(1) + '%';
     function compact(value) {
         const abs = Math.abs(Number(value) || 0), sign = value < 0 ? '-' : '';
-        if (abs >= 1e9) return sign + '₱' + (abs / 1e9).toFixed(1) + 'B';
-        if (abs >= 1e6) return sign + '₱' + (abs / 1e6).toFixed(1) + 'M';
-        if (abs >= 1e3) return sign + '₱' + (abs / 1e3).toFixed(1) + 'K';
-        return sign + '₱' + Math.round(abs);
+        if (abs >= 1e9) return sign + pesoSign() + (abs / 1e9).toFixed(1) + 'B';
+        if (abs >= 1e6) return sign + pesoSign() + (abs / 1e6).toFixed(1) + 'M';
+        if (abs >= 1e3) return sign + pesoSign() + (abs / 1e3).toFixed(1) + 'K';
+        return sign + pesoSign() + Math.round(abs);
     }
     const sum = list => list.reduce((total, value) => total + (Number(value) || 0), 0);
 
@@ -453,6 +458,7 @@
         '<select class="ccs-select" aria-label="Sort companies" data-ccs-sort>' + SORTS.map(item => '<option value="' + item[0] + '">' + esc(item[1]) + '</option>').join('') + '</select>' +
         segmented('show', 'Show companies', [['all', 'All'], ['active', 'With activity'], ['zero', 'No activity']]) +
         segmented('period', 'Trend period', [['monthly', 'Monthly'], ['quarterly', 'Quarterly']]) +
+        segmented('peso', 'Peso sign', [['on', '₱ ON'], ['off', '₱ OFF']]) +
         (multiYear ? '<div class="ccs-legend">' + years.map((year, index) => '<span><i style="background:' + YEAR_COLORS[index % YEAR_COLORS.length] + '"></i>' + esc(year) + '</span>').join('') + '</div>' : '');
     el.toolbar.hidden = false;
     el.exportButton.hidden = false;
@@ -462,6 +468,7 @@
 
     /* ---------- cards ---------- */
     function syncControls() {
+        root.querySelectorAll('[data-ccs-peso]').forEach(button => button.setAttribute('aria-pressed', String(button.getAttribute('data-ccs-peso') === (pesoOn ? 'on' : 'off'))));
         root.querySelectorAll('[data-ccs-show],[data-ccs-period]').forEach(button => {
             const key = button.hasAttribute('data-ccs-show') ? 'show' : 'period';
             button.setAttribute('aria-pressed', String(button.getAttribute('data-ccs-' + key) === state[key]));
@@ -587,6 +594,13 @@
                 select(state.selected === name ? null : name, state.selected !== name);
             }
         }
+    });
+    root.addEventListener('click', event => {
+        const button = event.target.closest('[data-ccs-peso]');
+        if (!button) return;
+        pesoOn = button.getAttribute('data-ccs-peso') !== 'off';
+        try { localStorage.setItem(PESO_KEY, pesoOn ? 'on' : 'off'); } catch (error) { /* not remembered */ }
+        syncControls(); renderList(); renderDetail();
     });
     search.addEventListener('input', () => { state.query = search.value; renderList(); renderDetail(); });
     sort.addEventListener('change', () => { state.sort = sort.value; persist(); renderList(); renderDetail(); });

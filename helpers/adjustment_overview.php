@@ -200,7 +200,15 @@ if (!function_exists('aov_panel')) {
                             <label>Negative Qty<input type="color" data-aov-color="negative" value="#c65054"></label>
                             <label>SKU<input type="color" data-aov-color="sku" value="#8054cc"></label>
                             <label>Records<input type="color" data-aov-color="records" value="#2f8f6b"></label>
+                            <span class="aov-period-colors" data-aov-period-colors hidden></span>
                             <button type="button" data-aov-reset-colors>Reset colors</button>
+                        </div>
+                    </div>
+                    <div class="trend-control">
+                        <span class="trend-control-label">Highlight highest</span>
+                        <div class="adjustment-display-switch" role="group" aria-label="Highlight the highest value in tables for <?php echo arm_h($title); ?>">
+                            <button type="button" data-aov-hi="on" class="active" aria-pressed="true">ON</button>
+                            <button type="button" data-aov-hi="off" aria-pressed="false">OFF</button>
                         </div>
                     </div>
                     <button type="button" class="aov-reset" data-aov-reset>Reset graph</button>

@@ -935,3 +935,58 @@
     .dashboard-content[data-workspace="overview"] .cov-overview-column:first-child > .cov-panel:only-child {align-self: stretch; flex: 1 1 auto;}
     .dashboard-content[data-workspace="overview"] .cov-overview-column:first-child > .cov-panel:only-child .cov-plot-section>svg {height:400px; max-height:400px;}
 }
+
+/* V2.625: ranking bars scroll sideways inside the panel when there are many branches. */
+.cov-plot-section.cov-plot-scroll { overflow-x:auto; padding-bottom:6px; }
+.cov-plot-section.cov-plot-scroll > svg { max-width:none; flex:none; }
+
+/* V2.625: the hidden attribute must win over the grid layout of the option labels (Bar style / Donut style / Show). */
+.cov-type-label[hidden] { display:none!important; }
+
+/* V2.626: wrapped ranking rows (10 branches per row, one shared scale). */
+.cov-rank-caption { margin:12px 0 0; font-size:12px; font-weight:700; color:#527099; }
+.dashboard-content[data-workspace] .cov-chart[data-cov-id] .cov-plot-section.cov-rank-section { margin-top:0; }
+.dashboard-content[data-workspace] .cov-chart[data-cov-id] .cov-plot-section.cov-rank-section > svg { height:205px; max-height:205px; min-height:0; }
+@media (max-width:700px) { .dashboard-content[data-workspace] .cov-chart[data-cov-id] .cov-plot-section.cov-rank-section > svg { height:210px; max-height:210px; } }
+
+/* V2.627: pivot table (Group | Q1 | Q2 | Q3 | Q4 | Total | Share). */
+.cov-values-scroll.cov-pivot-scroll { overflow-x:auto; max-height:420px; }
+.cov-values-scroll.cov-pivot-scroll.cov-pivot-tall { max-height:620px; }
+.cov-pivot-table { border-collapse:separate; border-spacing:0; min-width:100%; color:#244a95; font-size:12.5px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.cov-pivot-table th, .cov-pivot-table td { padding:8px 10px; border-bottom:1px solid #e8eef7; text-align:right; background:#fff; }
+.cov-pivot-table thead th { position:sticky; top:0; z-index:3; background:#edf4fd; font-weight:650; }
+.cov-pivot-table thead tr:nth-child(2) th { top:34px; }
+.cov-pivot-table thead .cov-pv-year { text-align:center; border-left:1px solid #d6e2f4; }
+.cov-pivot-table .cov-pv-rank { position:sticky; left:0; z-index:2; width:34px; min-width:34px; text-align:center; color:#7a8aa5; }
+.cov-pivot-table .cov-pv-name { position:sticky; left:34px; z-index:2; text-align:left; min-width:110px; max-width:190px; overflow:hidden; text-overflow:ellipsis; font-weight:650; }
+.cov-pivot-table thead .cov-pv-rank, .cov-pivot-table thead .cov-pv-name { z-index:4; background:#edf4fd; }
+.cov-pivot-table tbody tr:nth-child(even) th, .cov-pivot-table tbody tr:nth-child(even) td { background:#f7faff; }
+.cov-pivot-table .cov-pv-total { font-weight:700; background:#f2f6fc; }
+.cov-pivot-table tbody tr:nth-child(even) .cov-pv-total { background:#eaf1fb; }
+.cov-pivot-table .cov-pv-neg { color:#c65054; }
+.cov-pivot-table tfoot td, .cov-pivot-table tfoot th { position:sticky; bottom:0; z-index:3; background:#edf4fd; font-weight:700; border-top:2px solid #cfdcf0; border-bottom:0; }
+@media (max-width:700px) { .cov-pivot-table { font-size:12px; } .cov-pivot-table th, .cov-pivot-table td { padding:7px 7px; } }
+
+/* V2.630: pivot header sort / filter, gap between years, two-line cells. */
+.cov-pivot-table thead tr:first-child th { height:38px; }
+.cov-pivot-table thead tr:nth-child(2) th { top:38px; }
+.cov-pivot-table thead th.cov-pv-y0 { background:#dbe8fb; }
+.cov-pivot-table thead th.cov-pv-y1 { background:#e6e9ef; color:#4a5568; }
+.cov-pivot-table .cov-pv-gap { width:22px; min-width:22px; max-width:22px; padding:0; background:#f4f7fb !important; border-left:1px solid #dfe7f3; border-right:1px solid #dfe7f3; }
+.cov-pivot-table tbody tr:nth-child(even) td.cov-pv-gap, .cov-pivot-table tfoot td.cov-pv-gap { background:#f4f7fb !important; }
+.cov-pivot-table .cov-pv-sort { border:0; background:transparent; color:inherit; font:inherit; font-weight:700; cursor:pointer; padding:0 2px; }
+.cov-pivot-table .cov-pv-sort:hover { text-decoration:underline; }
+.cov-pivot-table .cov-pv-arrow { color:#1764d9; font-size:11px; }
+.cov-pivot-table .cov-pv-fun { border:0; background:transparent; color:#8aa0c4; cursor:pointer; font-size:12px; padding:0 3px; }
+.cov-pivot-table .cov-pv-fun.is-on { color:#1764d9; }
+.cov-pivot-table th.cov-pv-sorted { box-shadow:inset 0 -3px 0 #1764d9; }
+.cov-pivot-table th { position:sticky; }
+.cov-pivot-table .cov-pv-menu { position:absolute; right:0; top:100%; z-index:10; min-width:190px; text-align:left; white-space:normal; background:#fff; border:1px solid #cfdcf0; border-radius:10px; box-shadow:0 8px 24px rgba(23,58,117,.18); padding:10px 12px; font-weight:400; color:#244a95; display:grid; gap:7px; }
+.cov-pivot-table .cov-pv-menu input[type="number"] { width:90px; padding:3px 6px; border:1px solid #dce6f5; border-radius:6px; }
+.cov-pivot-table .cov-pv-menu select { padding:2px 4px; border:1px solid #dce6f5; border-radius:6px; }
+.cov-pivot-table .cov-pv-clear, .cov-pivot-table .cov-pv-clear-all { border:1px solid #dce6f5; background:#f5f8ff; color:#1764d9; border-radius:6px; padding:3px 9px; font:700 11px 'Segoe UI',Arial,sans-serif; cursor:pointer; }
+.cov-pivot-table .cov-pv-caption { caption-side:top; text-align:left; padding:6px 8px; font-size:12px; color:#527099; position:sticky; left:0; }
+.cov-pivot-table .cov-pv-caption .cov-pv-clear-all { margin-left:10px; }
+.cov-pivot-table td .cov-pv-amount { display:block; line-height:1.25; }
+.cov-pivot-table td .cov-pv-pct { display:block; font-size:10.5px; color:#6d7f9b; line-height:1.2; }
+.cov-pivot-table .cov-hi .cov-pv-pct { color:#7a5d10; }

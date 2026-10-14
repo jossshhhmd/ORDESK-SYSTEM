@@ -17,6 +17,9 @@
     const DISPLAYS = {total: 'Total', percent: '%', both: 'Total + %'};
     const DEFAULT_COLORS = {qty: '#4c80df', negative: '#c65054', sku: '#8054cc', records: '#2f8f6b'};
     // One colour per compared period (Q1..Q4, or up to six months), in this order.
+    // V2.624: colours = metric colours + one colour per period label (Q1..Q4 / JAN..DEC) for side-by-side charts.
+    const freshColors = () => ({...DEFAULT_COLORS, periods: {}});
+    const PERIOD_LABELS = /^(Q[1-4]|JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)$/;
     const PERIOD_COLORS = ['#4c80df', '#8054cc', '#2f8f6b', '#d98324', '#c65054', '#4aa3c7'];
     const PALETTE = ['#4c80df', '#8054cc', '#2f8f6b', '#d98324', '#c65054', '#4aa3c7', '#9c6ad4', '#6b8f2f', '#c7576f', '#3f6fb5'];
     const integer = new Intl.NumberFormat('en-US');
@@ -219,13 +222,14 @@
             type: TYPES[model.defaultType] ? model.defaultType : 'bar',
             metric: primaryKey,
             display: DISPLAYS[model.defaultDisplay] ? model.defaultDisplay : 'total',
-            colors: {...DEFAULT_COLORS},
+            colors: freshColors(),
             hidden: [],
             pmode: 'monthly',
             psel: {monthly: null, quarterly: null},
             compare: null,
             barStyle: 'extruded',
             donutStyle: 'tilt',
+            highlight: 'on',
         });
         const metricKeys = () => model.metricDefs.map(def => def.key);
         const readState = () => {
@@ -238,10 +242,16 @@
             if (DISPLAYS[saved.display]) state.display = saved.display;
             if (BAR_STYLES[saved.barStyle]) state.barStyle = saved.barStyle;
             if (DONUT_STYLES[saved.donutStyle]) state.donutStyle = saved.donutStyle;
+            if (saved.highlight === 'on' || saved.highlight === 'off') state.highlight = saved.highlight;
             if (saved.colors && typeof saved.colors === 'object') {
                 Object.keys(DEFAULT_COLORS).forEach(key => {
                     if (typeof saved.colors[key] === 'string' && /^#[0-9a-f]{6}$/i.test(saved.colors[key])) state.colors[key] = saved.colors[key];
                 });
+                if (saved.colors.periods && typeof saved.colors.periods === 'object') {
+                    Object.keys(saved.colors.periods).forEach(label => {
+                        if (PERIOD_LABELS.test(label) && typeof saved.colors.periods[label] === 'string' && /^#[0-9a-f]{6}$/i.test(saved.colors.periods[label])) state.colors.periods[label] = saved.colors.periods[label];
+                    });
+                }
             }
             if (Array.isArray(saved.hidden)) {
                 const known = model.rows.map(row => row.label);
@@ -399,7 +409,7 @@
             return format(value, key);
         };
         const colorFor = (key, value) => {
-            if (defs[key] && defs[key].period !== undefined) return PERIOD_COLORS[defs[key].index % PERIOD_COLORS.length];
+            if (defs[key] && defs[key].period !== undefined) return state.colors.periods[periodName(defs[key].period)] || PERIOD_COLORS[defs[key].index % PERIOD_COLORS.length];
             if (key === primaryKey) return value !== null && value < 0 ? state.colors.negative : state.colors.qty;
             if (state.colors[key]) return state.colors[key];
             return PALETTE[metricKeys().indexOf(key) % PALETTE.length];
@@ -886,13 +896,33 @@
             const body = el('tbody');
             const bases = {};
             keys.forEach(key => { bases[key] = baseFor(rows, key); });
+            // V2.629: highest value highlighted - per row among the periods of one metric, or per column when every column is a different metric.
+            const metricGroups = {};
+            keys.forEach(key => { const metric = metricOf(key); (metricGroups[metric] = metricGroups[metric] || []).push(key); });
+            const rowWise = Object.keys(metricGroups).some(metric => metricGroups[metric].length > 1);
+            const columnTop = {}, columnLow = {};
+            if (!rowWise) keys.forEach(key => { const numbers = rows.map(item => valueOf(item, key)).filter(number => number !== null && isFinite(number)); columnTop[key] = numbers.length ? Math.max(...numbers) : 0; columnLow[key] = numbers.length ? Math.min(...numbers) : 0; });
             rows.forEach(row => {
                 const line = el('tr');
                 const name = el('td', '', row.label);
                 name.title = row.full_label;
                 if (row.sub) name.append(el('small', 'aov-table-sub', row.sub));
                 line.append(name);
-                keys.forEach(key => line.append(el('td', '', valueText(row, key, bases[key]))));
+                keys.forEach(key => {
+                    const cell = el('td', '', valueText(row, key, bases[key]));
+                    if (state.highlight !== 'off') {
+                        const number = valueOf(row, key);
+                        let highest = false;
+                        if (number !== null) {
+                            if (rowWise) {
+                                const group = metricGroups[metricOf(key)];
+                                if (group.length > 1) { const known = group.map(item => valueOf(row, item)).filter(item => item !== null); const top = Math.max(...known); highest = top > 0 && top > Math.min(...known) && number === top; }
+                            } else highest = columnTop[key] > 0 && columnTop[key] > columnLow[key] && number === columnTop[key];
+                        }
+                        if (highest) cell.classList.add('aov-hi');
+                    }
+                    line.append(cell);
+                });
                 body.append(line);
             });
             table.append(head, body);
@@ -922,7 +952,43 @@
                 button.classList.toggle('active', on);
                 button.setAttribute('aria-pressed', on ? 'true' : 'false');
             });
-            panel.querySelectorAll('[data-aov-color]').forEach(input => { input.value = state.colors[input.dataset.aovColor] || input.value; });
+            panel.querySelectorAll('[data-aov-hi]').forEach(button => {
+                const on = button.dataset.aovHi === state.highlight;
+                button.classList.toggle('active', on);
+                button.setAttribute('aria-pressed', on ? 'true' : 'false');
+            });
+            const side = sideOn();
+            panel.querySelectorAll('[data-aov-color]').forEach(input => {
+                input.value = state.colors[input.dataset.aovColor] || input.value;
+                const label = input.closest('label');
+                if (label) label.hidden = side;
+            });
+            const periodHost = panel.querySelector('[data-aov-period-colors]');
+            if (periodHost) {
+                periodHost.hidden = !side;
+                if (side) {
+                    // Rebuilt only when the period list changes, so a picker that is open is never destroyed while dragging.
+                    const signature = state.pmode + ':' + periodIds().join(',');
+                    if (periodHost.dataset.signature !== signature) {
+                        periodHost.dataset.signature = signature;
+                        periodHost.textContent = '';
+                        periodIds().forEach((id, index) => {
+                            const name = periodName(id);
+                            const label = document.createElement('label');
+                            label.append(document.createTextNode(name));
+                            const input = document.createElement('input');
+                            input.type = 'color';
+                            input.dataset.aovPeriodColor = name;
+                            input.setAttribute('aria-label', 'Colour for ' + name);
+                            label.append(input);
+                            periodHost.append(label);
+                        });
+                    }
+                    periodHost.querySelectorAll('[data-aov-period-color]').forEach((input, index) => {
+                        input.value = state.colors.periods[input.dataset.aovPeriodColor] || PERIOD_COLORS[index % PERIOD_COLORS.length];
+                    });
+                }
+            }
             if (hasPeriods) {
                 panel.querySelectorAll('[data-aov-compare]').forEach(button => {
                     const on = button.dataset.aovCompare === (sideOn() ? 'side' : 'combined');
@@ -1003,7 +1069,7 @@
             panel.dispatchEvent(new CustomEvent('aov:rows', {bubbles: true, detail: {id: model.id, metric: state.metric, rows: baseRows(), shown: rows}}));
             // What is on screen, for Download Report. Values only, no markup.
             root.dataset.adjShown = JSON.stringify({
-                metric: state.metric, display: state.display, type: kind, barStyle: kind === 'bar' ? state.barStyle : 'flat', donutStyle: kind === 'gauge' ? state.donutStyle : 'flat',
+                metric: state.metric, display: state.display, type: kind, barStyle: kind === 'bar' ? state.barStyle : 'flat', donutStyle: kind === 'gauge' ? state.donutStyle : 'flat', highlight: state.highlight, periodColors: sideOn() ? state.colors.periods : {},
                 seriesNoun: model.seriesNoun, metricDefs: sideOn() ? valueRowKeys().map(key => defs[key]) : model.metricDefs, rows: rows,
                 period: hasPeriods ? (state.pmode === 'quarterly' ? 'Quarterly' : 'Monthly') + ' · ' + (state.psel[state.pmode] ? state.psel[state.pmode].map(n => (state.pmode === 'quarterly' ? 'Q' + n : MONTHS[n - 1])).join(', ') : (state.pmode === 'quarterly' ? 'All quarters' : 'All months')) : '',
             });
@@ -1012,6 +1078,13 @@
 
         /* ---------- events ---------- */
 
+        // Colour pickers apply live while dragging (input) and are saved on every render.
+        panel.addEventListener('input', event => {
+            const metricColour = event.target.closest('[data-aov-color]');
+            if (metricColour) { state.colors[metricColour.dataset.aovColor] = metricColour.value; render(); return; }
+            const periodColour = event.target.closest('[data-aov-period-color]');
+            if (periodColour && PERIOD_LABELS.test(periodColour.dataset.aovPeriodColor)) { state.colors.periods[periodColour.dataset.aovPeriodColor] = periodColour.value; render(); }
+        });
         panel.addEventListener('change', event => {
             const type = event.target.closest('[data-aov-type]');
             if (type) { if (TYPES[type.value]) state.type = type.value; render(); return; }
@@ -1021,6 +1094,8 @@
             if (barStyle) { if (BAR_STYLES[barStyle.value]) state.barStyle = barStyle.value; render(); return; }
             const colour = event.target.closest('[data-aov-color]');
             if (colour) { state.colors[colour.dataset.aovColor] = colour.value; render(); return; }
+            const periodColour = event.target.closest('[data-aov-period-color]');
+            if (periodColour && PERIOD_LABELS.test(periodColour.dataset.aovPeriodColor)) { state.colors.periods[periodColour.dataset.aovPeriodColor] = periodColour.value; render(); return; }
             const periodBox = event.target.closest('[data-aov-pperiod-option]');
             if (periodBox) {
                 const max = state.pmode === 'quarterly' ? 4 : 12;
@@ -1045,11 +1120,13 @@
             if (event.target.closest('[data-aov-pperiod-all]') || event.target.closest('[data-aov-pperiod-none]')) { state.psel[state.pmode] = null; render(); return; }
             const metricButton = event.target.closest('[data-aov-metric]');
             if (metricButton) { state.metric = metricButton.dataset.aovMetric; render(); return; }
+            const highlightButton = event.target.closest('[data-aov-hi]');
+            if (highlightButton) { state.highlight = highlightButton.dataset.aovHi === 'off' ? 'off' : 'on'; render(); return; }
             const displayButton = event.target.closest('[data-aov-display]');
             if (displayButton) { state.display = displayButton.dataset.aovDisplay; render(); return; }
             if (event.target.closest('[data-aov-period-all]')) { state.hidden = []; render(); return; }
             if (event.target.closest('[data-aov-period-none]')) { state.hidden = model.rows.map(row => row.label); render(); return; }
-            if (event.target.closest('[data-aov-reset-colors]')) { state.colors = {...DEFAULT_COLORS}; render(); return; }
+            if (event.target.closest('[data-aov-reset-colors]')) { state.colors = freshColors(); render(); return; }
             if (event.target.closest('[data-aov-reset]')) {
                 const fresh = defaults();
                 Object.keys(fresh).forEach(key => { state[key] = fresh[key]; });
@@ -1063,6 +1140,7 @@
         // dashboard_sort.js leaves panels flagged data-charges-panel alone and tells them instead,
         // which is what this engine needs: it re-orders its own model rather than the DOM.
         panel.addEventListener('charges:sort-change', render);
+        window.addEventListener('pagehide', saveState);
 
         render();
 
