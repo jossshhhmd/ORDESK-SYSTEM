@@ -5,9 +5,11 @@
     // V2.619: a panel with Peso sign OFF exports without the sign (pesoOn is set around each panel render).
     let pesoOn = true;
     const money = {format: amount => pesoOn ? moneyReal.format(amount) : moneyReal.format(amount).replace('₱', '')};
+    // V2.634: peso OFF writes amounts in full (no K / M).
+    const compactNumber = (number, metric) => metric === 'amount' && !pesoOn ? new Intl.NumberFormat('en-PH', {maximumFractionDigits: 0}).format(Math.round(number)) : new Intl.NumberFormat('en-PH', {notation: 'compact', maximumFractionDigits: 1}).format(number);
     function withPeso(setting, render) { const previous = pesoOn; pesoOn = !setting || setting.peso !== 'off'; try { return render(); } finally { pesoOn = previous; } }
     const count = new Intl.NumberFormat('en-PH', {maximumFractionDigits:0});
-    const colors = ['#4c80df', '#a6c2f1', '#168a86', '#8056cd', '#d9a22b'];
+    const colors = ['#4c80df', '#eb8a2f', '#169a9a', '#8054cc', '#ac7623'];
     const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
     const value = (row, year) => row.years?.[year.id] || {amount:0, records:0};
     const sources = root => [...root.querySelectorAll('[data-audit-part]')];
@@ -133,7 +135,7 @@
                 const amount=low+(high-low)*i/4,position=y(amount);
                 ctx.strokeStyle='#e4ecf7';ctx.beginPath();ctx.moveTo(left,position);ctx.lineTo(right,position);ctx.stroke();
                 ctx.textAlign='right';ctx.fillStyle='#63758e';
-                ctx.fillText(setting.axis==='percent'?amount.toFixed(1)+'%':(metric==='amount'&&pesoOn?'₱':'')+new Intl.NumberFormat('en-PH',{notation:'compact',maximumFractionDigits:1}).format(amount),left-8,position+3);
+                ctx.fillText(setting.axis==='percent'?amount.toFixed(1)+'%':(metric==='amount'&&pesoOn?'₱':'')+compactNumber(amount,metric),left-8,position+3);
             }
             rows.forEach((row,index)=>{ctx.textAlign='center';ctx.fillStyle='#244a95';ctx.fillText(company?(index%Math.max(1,Math.ceil(rows.length/6))===0?row.label.slice(0,17)+(row.label.length>17?'…':''):''):row.label,x(index),plotHeight-10);});
             const occupied=[],barLabels=[];
@@ -150,7 +152,7 @@
                 rows.forEach((row,index)=>{
                     const amount=setting.axis==='percent'?shareOf(part,row,year,metric):value(row,year)[metric];
                     ctx.fillStyle=seriesColor(part,row,year,yearIndex,metric,setting,series);
-                    const label = setting.display==='percent' ? shareOf(part,row,year,metric).toFixed(1)+'%' : new Intl.NumberFormat('en-PH',{notation:'compact',maximumFractionDigits:1}).format(value(row,year)[metric]);
+                    const label = setting.display==='percent' ? shareOf(part,row,year,metric).toFixed(1)+'%' : compactNumber(value(row,year)[metric],metric);
                     ctx.font='13px Segoe UI, Arial';ctx.textAlign='center';
                     const labelX=setting.type==='line'?x(index):x(index)+(yearIndex-series.length/2+.5)*barWidth;
                     if(setting.type==='line'&&(setting.valueLabels!=='off'||setting.display!=='total')) {
@@ -336,6 +338,7 @@
     const CARDS_PER_PAGE = 8;
     const sumOf = list => list.reduce((total, item) => total + (Number(item) || 0), 0);
     function compactMoney(amount) {
+        if (!pesoOn) return (amount < 0 ? '-' : '') + Math.round(Math.abs(Number(amount) || 0)).toLocaleString('en-PH');
         const abs = Math.abs(Number(amount) || 0), sign = amount < 0 ? '-' : '';
         if (abs >= 1e9) return sign + (pesoOn ? '₱' : '') + (abs / 1e9).toFixed(1) + 'B';
         if (abs >= 1e6) return sign + (pesoOn ? '₱' : '') + (abs / 1e6).toFixed(1) + 'M';

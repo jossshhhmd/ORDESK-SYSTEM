@@ -39,6 +39,8 @@
     const int = value => (Number(value) || 0).toLocaleString('en-PH');
     const pct = value => (value == null || !isFinite(value)) ? '—' : value.toFixed(1) + '%';
     function compact(value) {
+        // V2.634: peso sign OFF also writes the figures in full (no K / M).
+        if (!pesoOn) return (value < 0 ? '-' : '') + Math.round(Math.abs(Number(value) || 0)).toLocaleString('en-PH');
         const abs = Math.abs(Number(value) || 0), sign = value < 0 ? '-' : '';
         if (abs >= 1e9) return sign + pesoSign() + (abs / 1e9).toFixed(1) + 'B';
         if (abs >= 1e6) return sign + pesoSign() + (abs / 1e6).toFixed(1) + 'M';

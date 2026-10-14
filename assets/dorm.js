@@ -40,4 +40,19 @@
             if (button) { button.disabled = true; button.textContent = 'Working...'; }
         });
     });
+
+    /* V2.621: optional Lower / Upper columns of the per-floor table, remembered per browser. */
+    const splitTable = document.querySelector('[data-dorm-floor-table]');
+    const splitBox = document.querySelector('[data-dorm-bedsplit]');
+    if (splitTable && splitBox) {
+        const key = 'ordesk.dorm.bedsplit.v621';
+        let stored = '0';
+        try { stored = localStorage.getItem(key) || '0'; } catch (_) { /* optional storage */ }
+        const apply = on => { splitTable.classList.toggle('show-bedsplit', on); splitBox.checked = on; };
+        apply(stored === '1');
+        splitBox.addEventListener('change', () => {
+            apply(splitBox.checked);
+            try { localStorage.setItem(key, splitBox.checked ? '1' : '0'); } catch (_) { /* optional storage */ }
+        });
+    }
 })();

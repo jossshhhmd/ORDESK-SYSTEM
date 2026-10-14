@@ -928,3 +928,6 @@ V2.629 RULE: new dashboard panels get the Year row from dashboard_year_switch.js
 
 
 V2.630 RULE: group panels sort by sortValue() (first-year total of the ticked periods); never sort comparison rows by row.amount.
+
+
+V2.631 RULE: a series that is a year is coloured by its year colour (state.yearColors / yearDefaults), never by its group; groups are named, not coloured, in year comparisons.

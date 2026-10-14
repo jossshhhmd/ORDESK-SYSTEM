@@ -115,3 +115,43 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 @media(max-width:1000px){.overview-lower{grid-template-columns:1fr}.panel-head{flex-direction:column}.trend-toolbar{justify-content:flex-start}.dashboard-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.records-filter{grid-template-columns:repeat(2,minmax(0,1fr))}.import-form{grid-template-columns:1fr}.recon{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:980px){.main{margin-left:0;padding:16px}.hero{flex-direction:column}}
 @media(max-width:600px){.adjustment-kpi-grid{grid-template-columns:1fr}.dashboard-filter-grid,.records-filter{grid-template-columns:1fr}.trend-control{width:100%;align-items:flex-start;flex-direction:column}}
+
+/* V2.621: Brindisi per Floor table - Lower / Upper columns are optional */
+.dorm-floor-table .bedsplit{display:none}
+.dorm-floor-table.show-bedsplit .bedsplit{display:table-cell}
+.dorm-bedsplit-switch{display:inline-flex;align-items:center;gap:7px;padding:7px 10px;border:1px solid #dbe5f2;border-radius:9px;background:#f5f8fc;color:#4a6485;font-size:10px;font-weight:900;cursor:pointer;white-space:nowrap}
+.dorm-bedsplit-switch input{width:15px;height:15px;min-height:0;margin:0;accent-color:#1767d5}
+
+/* V2.622: UI polish - same Graph Options popover and page grammar as the Audit dashboards.
+   (The Audit pages carry these base rules inline in adjustment_report.php; Dorm needs its own copy.) */
+.adjustment-graph-options{position:relative;margin-left:auto;flex:0 0 auto}
+.adjustment-graph-options>summary{list-style:none;display:inline-flex;align-items:center;gap:10px;cursor:pointer;min-height:38px;padding:4px 5px 4px 12px;border:1px solid #dce6f4;border-radius:10px;background:#f5f8fd;color:#526783;font-size:11px;font-weight:650;white-space:nowrap}
+.adjustment-graph-options>summary::-webkit-details-marker{display:none}
+.adjustment-graph-options>summary:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
+.adjustment-graph-chips{color:#5f7391}
+.adjustment-graph-options-label{display:inline-flex;align-items:center;gap:8px;min-height:28px;padding:0 10px;border:1px solid #dce6f4;border-radius:8px;background:#fff;color:#1764c8;font-weight:800}
+.adjustment-graph-options-label::after{content:"";width:6px;height:6px;margin-top:-3px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);transition:transform .15s}
+.adjustment-graph-options[open]>summary .adjustment-graph-options-label::after{margin-top:3px;transform:rotate(-135deg)}
+.adjustment-graph-options-body{position:absolute;right:0;top:calc(100% + 8px);z-index:30;width:min(470px,88vw);padding:14px;border:1px solid #dce6f4;border-radius:14px;background:#fff;box-shadow:0 12px 30px rgba(18,61,120,.14)}
+.adjustment-graph-options-body .trend-toolbar{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:12px;width:100%;max-width:100%}
+.adjustment-graph-options-body .trend-control{display:grid;grid-template-columns:92px minmax(0,1fr);align-items:center;gap:10px;width:100%}
+.adjustment-graph-options-body .trend-control-label{margin:0}
+.adjustment-graph-options-body .adjustment-display-switch{width:100%}
+.adjustment-graph-options-body .adjustment-display-switch button{flex:1 1 auto}
+.adjustment-graph-options-body .trend-toolbar>*{min-width:0;max-width:100%}
+.adjustment-graph-options-body .trend-control select{width:100%}
+.panel-head .full-list-count{align-self:center;color:#6d7a90;font-size:11px;font-weight:750}
+.adjustment-summary-key{margin:10px 2px 0;color:#7a879a;font-size:10.5px;font-weight:650;line-height:1.45}
+@media(max-width:700px){.adjustment-graph-options{width:100%}.adjustment-graph-options>summary{width:100%;justify-content:space-between}.adjustment-graph-options-body{position:static;width:100%;margin-top:8px;box-shadow:none}.adjustment-graph-options-body .trend-control{grid-template-columns:minmax(0,1fr)}}
+
+/* hero + workspace tabs like Audit */
+.hero-copy{min-width:0}
+.report-dashboard-header h1{font-size:26px;line-height:1.2}
+.workspace-icon{width:18px;height:18px;display:inline-flex;align-items:center;justify-content:center}
+.workspace-icon svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+/* per-floor table switch, same look as the Display switches */
+.dorm-bedsplit-switch{align-self:flex-start;min-height:34px;padding:0 12px;border-radius:9px}
+.dorm-floor-panel .table-wrap,.dorm-matrix-panel .table-wrap{border-radius:12px}
+.dorm-floor-table td strong{color:#174793}
+.overview-full{display:block}

@@ -1154,14 +1154,14 @@ if (in_array($workspace, ['overview', 'branch_company'], true) && ($workspace ==
 
 </style>
 <link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.629">
-<script src="assets/dashboard_report_export.js?v=2.629" defer></script>
+<script src="assets/dashboard_report_export.js?v=2.634" defer></script>
 <link rel="stylesheet" href="assets/charges_dashboard.css?v=2.521">
-<script src="assets/charges_overview.js?v=630" defer></script>
+<script src="assets/charges_overview.js?v=634" defer></script>
 <script src="assets/charges_dashboard.js?v=2.519" defer></script>
 <link rel="stylesheet" href="assets/dashboard_sort.css?v=2.519">
 <script src="assets/dashboard_sort.js?v=2.519" defer></script>
 <link rel="stylesheet" href="assets/dashboard_kpi.css?v=2.521">
-<link rel="stylesheet" href="assets/charges_overview.css?v=630">
+<link rel="stylesheet" href="assets/charges_overview.css?v=631">
 <link rel="stylesheet" href="assets/charges_graph_options.css?v=579">
 <link rel="stylesheet" href="assets/kpi_peso.css?v=2.620">
 <script src="assets/kpi_peso.js?v=2.620" defer></script>
@@ -1169,7 +1169,7 @@ if (in_array($workspace, ['overview', 'branch_company'], true) && ($workspace ==
 <script src="assets/dashboard_year_switch.js?v=2.629" defer></script>
 <?php if ($companyScorecards && $workspace === 'branch_company'): ?>
 <link rel="stylesheet" href="assets/company_scorecards.css?v=2.585">
-<script src="assets/company_scorecards.js?v=2.620" defer></script>
+<script src="assets/company_scorecards.js?v=2.634" defer></script>
 <?php endif; ?>
 </head>
 <body>

@@ -146,7 +146,7 @@ if ($view === 'records') {
 ?>
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dorm | ORDESK</title><link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=20260608">
 <link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.518">
-<link rel="stylesheet" href="assets/dorm.css?v=2.620">
+<link rel="stylesheet" href="assets/dorm.css?v=2.622">
 <link rel="stylesheet" href="assets/dashboard_sort.css?v=2.519">
 <script src="assets/dashboard_sort.js?v=2.525" defer></script>
 <link rel="stylesheet" href="assets/dashboard_kpi.css?v=2.588">
@@ -268,6 +268,11 @@ if ($view === 'records') {
     $f = $filters;
     $options = $years ? dorm_filter_options($conn, $dorm, $f['year']) : ['floors' => [], 'rooms' => [], 'genders' => [], 'beds' => []];
     $workspaceItems = ['overview' => 'Overview', 'occupancy' => 'Occupancy', 'collections' => 'Collections'];
+    $workspaceIcons = [
+        'overview' => '<svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5v8a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>',
+        'occupancy' => '<svg viewBox="0 0 24 24"><path d="M4 21h16M6 21V5l6-2v18M12 8h6v13M8 8h1M8 12h1M8 16h1M15 11h1M15 15h1"/></svg>',
+        'collections' => '<svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>',
+    ];
     $workspace = (string) ($_GET['workspace'] ?? 'overview');
     if (!isset($workspaceItems[$workspace])) $workspace = 'overview';
     $queryBase = array_filter(['view' => 'dashboard', 'dorm' => $dorm, 'year' => $f['year'], 'floors' => $f['floors'], 'rooms' => $f['rooms'], 'genders' => $f['genders'], 'beds' => $f['beds'], 'months' => $f['months'], 'quarters' => $f['quarters']], function ($v) { return $v !== [] && $v !== ''; });
@@ -276,7 +281,7 @@ if ($view === 'records') {
     $hasData = (bool) $years;
     ?>
 <header class="hero report-dashboard-header">
-    <div><h1><?php echo dorm_h($dormName); ?> Dorm Dashboard</h1><p>Occupancy, renters and monthly collections for <?php echo intval($f['year']); ?>.</p></div>
+    <div class="hero-copy"><h1><?php echo dorm_h($dormName); ?> Dorm Dashboard</h1><p>Monitor occupancy, renters and monthly collections for <?php echo intval($f['year']); ?>.</p></div>
     <div class="hero-actions">
         <a class="btn btn-light" href="dorm.php?view=records&dorm=<?php echo dorm_h($dorm); ?>&year=<?php echo intval($f['year']); ?>">Open Records</a>
         <?php if ($canManage): ?><a class="btn btn-light" href="dorm.php?view=import&dorm=<?php echo dorm_h($dorm); ?>">Import Excel</a><?php endif; ?>
@@ -290,7 +295,7 @@ if ($view === 'records') {
 <?php else: ?>
 <nav class="workspace-tabs" aria-label="Dorm workspace">
     <?php foreach ($workspaceItems as $key => $label): ?>
-    <a class="workspace-tab <?php echo $workspace === $key ? 'active' : ''; ?>" href="dorm.php?<?php echo dorm_h(http_build_query(array_merge($queryBase, ['workspace' => $key]))); ?>"><span><?php echo dorm_h($label); ?></span></a>
+    <a class="workspace-tab <?php echo $workspace === $key ? 'active' : ''; ?>" href="dorm.php?<?php echo dorm_h(http_build_query(array_merge($queryBase, ['workspace' => $key]))); ?>"><span class="workspace-icon" aria-hidden="true"><?php echo $workspaceIcons[$key]; ?></span><span><?php echo dorm_h($label); ?></span></a>
     <?php endforeach; ?>
 </nav>
 <details class="filter-panel filter-shell"><summary><span><b>Filters</b><small><?php echo intval($f['year']); ?> • <?php echo dorm_h($filterLabel($f['floors'], 'All floors')); ?> • <?php echo dorm_h($filterLabel($monthLabels, 'All months')); ?></small></span><span class="filter-summary-action">Show / Hide</span></summary>
@@ -340,12 +345,51 @@ if ($view === 'records') {
         ?>
     </div>
 </section>
+<?php
+// V2.621: a problem in this one table (for example an old helpers/dorm.php) must never blank the rest of the dashboard.
+$floorSummary = [];
+$floorTotal = ['beds' => 0, 'occupied' => 0, 'vacant' => 0, 'lower_occupied' => 0, 'lower_vacant' => 0, 'upper_occupied' => 0, 'upper_vacant' => 0];
+$floorError = '';
+try {
+    if (!function_exists('dorm_floor_summary')) throw new RuntimeException('Upload the latest helpers/dorm.php to show this table.');
+    [$floorSummary, $floorTotal] = dorm_floor_summary($conn, $f);
+} catch (Throwable $e) {
+    error_log('ORDESK Dorm floor table: ' . $e->getMessage());
+    $floorError = 'This table could not be loaded. The rest of the dashboard is unaffected.';
+}
+?>
+<section class="panel kpi-panel dorm-floor-panel">
+    <div class="panel-head">
+        <div><h2><?php echo dorm_h($dormName); ?> per Floor</h2><div class="sub">Beds occupied and vacant on each floor · current filters</div></div>
+        <label class="dorm-bedsplit-switch"><input type="checkbox" data-dorm-bedsplit> <span>Show Lower / Upper</span></label>
+    </div>
+    <div class="table-wrap"><table class="dorm-matrix dorm-floor-table" data-dorm-floor-table>
+        <thead><tr><th>Floor</th><th class="num">Occupied</th><th class="num">Vacant</th><th class="num">Total Beds</th><th class="num bedsplit">Lower Occupied</th><th class="num bedsplit">Lower Vacant</th><th class="num bedsplit">Upper Occupied</th><th class="num bedsplit">Upper Vacant</th></tr></thead>
+        <tbody>
+        <?php foreach ($floorSummary as $row): ?>
+            <tr><td><strong><?php echo dorm_h($row['floor']); ?></strong></td><td class="num"><?php echo number_format($row['occupied']); ?></td><td class="num"><?php echo number_format($row['vacant']); ?></td><td class="num"><?php echo number_format($row['beds']); ?></td><td class="num bedsplit"><?php echo number_format($row['lower_occupied']); ?></td><td class="num bedsplit"><?php echo number_format($row['lower_vacant']); ?></td><td class="num bedsplit"><?php echo number_format($row['upper_occupied']); ?></td><td class="num bedsplit"><?php echo number_format($row['upper_vacant']); ?></td></tr>
+        <?php endforeach; ?>
+        <?php if ($floorSummary): ?>
+            <tr class="total"><td>Grand Total</td><td class="num"><?php echo number_format($floorTotal['occupied']); ?></td><td class="num"><?php echo number_format($floorTotal['vacant']); ?></td><td class="num"><?php echo number_format($floorTotal['beds']); ?></td><td class="num bedsplit"><?php echo number_format($floorTotal['lower_occupied']); ?></td><td class="num bedsplit"><?php echo number_format($floorTotal['lower_vacant']); ?></td><td class="num bedsplit"><?php echo number_format($floorTotal['upper_occupied']); ?></td><td class="num bedsplit"><?php echo number_format($floorTotal['upper_vacant']); ?></td></tr>
+        <?php else: ?>
+            <tr><td colspan="8" class="empty"><?php echo dorm_h($floorError !== '' ? $floorError : 'No beds match the current filters.'); ?></td></tr>
+        <?php endif; ?>
+        </tbody>
+    </table></div>
+</section>
 <div class="overview-lower">
     <?php
     dorm_panel(['id' => 'room', 'title' => 'Occupancy by Room', 'subtitle' => 'Renters, beds and vacant beds per room · current filters', 'rows' => $toOcc(dorm_group_counts($conn, $f, 'room_label')), 'metrics' => $occMetrics, 'default' => 'bar', 'periodNoun' => 'rooms', 'scope' => $scope, 'basis' => 'Rooms add up across the chosen floors. % uses each value divided by the total shown.']);
-    dorm_panel(['id' => 'collection-month', 'title' => 'Collections by Month', 'subtitle' => 'Collected vs expected rent · ' . $scope, 'rows' => $toCol($byMonth), 'metrics' => $colMetrics, 'default' => 'bar', 'seriesNoun' => 'period', 'periodNoun' => 'months', 'scope' => $scope, 'basis' => $colBasis]);
     dorm_panel(['id' => 'floor', 'title' => 'Occupancy by Floor', 'subtitle' => 'Renters, beds and vacant beds per floor', 'rows' => $toOcc(dorm_group_counts($conn, $f, 'floor_label')), 'metrics' => $occMetrics, 'default' => 'bar', 'periodNoun' => 'floors', 'scope' => $scope]);
+    ?>
+</div>
+<?php
+dorm_panel(['id' => 'collection-month', 'title' => 'Collections by Month', 'subtitle' => 'Collected vs expected rent · ' . $scope, 'rows' => $toCol($byMonth), 'metrics' => $colMetrics, 'default' => 'bar', 'seriesNoun' => 'period', 'periodNoun' => 'months', 'scope' => $scope, 'basis' => $colBasis]);
+?>
+<div class="overview-lower">
+    <?php
     dorm_panel(['id' => 'gender', 'title' => 'Occupancy by Gender', 'subtitle' => 'Girls and boys rooms', 'rows' => $toOcc(dorm_group_counts($conn, $f, 'gender')), 'metrics' => $occMetrics, 'default' => 'gauge', 'periodNoun' => 'genders', 'scope' => $scope]);
+    dorm_panel(['id' => 'bed-type-ov', 'title' => 'Upper and Lower Beds', 'subtitle' => 'Renters per bed type', 'rows' => $toOcc(dorm_group_counts($conn, $f, 'bed_type')), 'metrics' => $occMetrics, 'default' => 'bar', 'periodNoun' => 'bed types', 'scope' => $scope]);
     ?>
 </div>
 
@@ -368,7 +412,7 @@ if ($view === 'records') {
     $cell = [];
     foreach ($floorRoom as $r) $cell[$r['room']][$r['floor']] = $r['renters'];
 ?>
-<section class="panel">
+<section class="panel kpi-panel dorm-matrix-panel">
     <div class="panel-head"><div><h2>Renter Head Count</h2><div class="sub">Renters per room and floor · current filters</div></div></div>
     <div class="table-wrap"><table class="dorm-matrix"><thead><tr><th>Room</th><?php foreach ($floorsShown as $fl): ?><th class="num"><?php echo dorm_h($fl); ?></th><?php endforeach; ?><th class="num">Grand Total</th></tr></thead><tbody>
     <?php $colTotals = array_fill_keys($floorsShown, 0); foreach ($roomsShown as $room): $rowTotal = 0; ?>
@@ -414,6 +458,6 @@ if ($view === 'records') {
 <?php endif; /* dashboard */ ?>
 <?php endif; /* not list */ ?>
 </div>
-<script src="assets/dorm.js?v=2.620" defer></script>
+<script src="assets/dorm.js?v=2.621" defer></script>
 <?php if ($view === 'dashboard'): ?><script src="assets/dashboard_report_export.js?v=2.619" defer></script><script src="assets/adjustment_overview.js?v=2.618" defer></script><?php endif; ?>
 </body></html>

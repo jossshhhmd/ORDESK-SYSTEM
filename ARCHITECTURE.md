@@ -1044,3 +1044,15 @@ V2.629: (1) Every dashboard panel (Charges and Adjustment) has a Year row in Gra
 
 
 V2.630: Branch / Section style tables (pivot) in a Monthly/Quarterly comparison: the Sort setting now works (the sort value is the first year total of the ticked periods, and Default order means Highest to Lowest in these group panels); click a column header to sort by it (descending, ascending, clear) with an arrow; a funnel in every column header filters by Only with activity, Above amount, or Top 10/20 of that column, with a counter (x of N shown) and Clear filters and sort; two years are separated by a spacer column with a blue (first year) and grey (second year) header tint; with Total + % the percent sits under the amount in a smaller line. Sort and filters are saved per panel and Reset graph clears them.
+
+
+V2.631: (1) Category Breakdown draws one card per category: a single 3D gauge (first-year share, amount in the middle, records under it) and, below it, one row per year with its quarters or months as small bars and amounts in the year colour (the highest period highlighted); the separate gauge per year is gone. (2) Year colours are universal: 2026 blue, 2025 orange, then teal, purple, brown, pink (editable in Colors; saved choices are kept), also in Download Report. (3) SW / Ocampos Breakdown (Bar, comparison) puts the groups side by side with a divider and the group name under each cluster, the periods inside each group and the older year first inside each period, coloured by year; many bars hide the amount labels (axis and tooltips stay); Colors shows year pickers for Bar and group pickers for Line.
+
+
+V2.632: SW / Ocampos Breakdown (Bar) with ONE year selected colours the bars by group (SW and OCAMPOS each have their own colour, changeable in Graph Options > Colors); with two or more years the bars are coloured by year and the groups are named under their cluster.
+
+
+V2.633: Category Breakdown has one colour picker per year in Graph Options > Colors (next to its category pickers); the gauge rows, the legend chips and the mini bars follow it, it is saved per panel and Reset colors restores the defaults.
+
+
+V2.634: with the peso sign OFF, Charges amounts on bars, points, category cards, gauge centres and the side axis are written in full (239,035) instead of compact (239K); with it ON they stay compact. Download Report follows the same rule.

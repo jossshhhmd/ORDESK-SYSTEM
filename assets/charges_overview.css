@@ -990,3 +990,20 @@
 .cov-pivot-table td .cov-pv-amount { display:block; line-height:1.25; }
 .cov-pivot-table td .cov-pv-pct { display:block; font-size:10.5px; color:#6d7f9b; line-height:1.2; }
 .cov-pivot-table .cov-hi .cov-pv-pct { color:#7a5d10; }
+
+/* V2.631: Category card (gauge + a row per year) and group labels. */
+.cov-category-card { display:flex; flex-direction:column; align-items:center; }
+.cov-category-card .cov-cat-years { width:100%; margin-top:8px; display:grid; gap:6px; }
+.cov-cat-year { display:grid; grid-template-columns:42px minmax(0,1fr); align-items:end; gap:6px; text-align:left; }
+.cov-cat-year-tag { font-size:12px; line-height:1.2; padding-bottom:16px; }
+.cov-cat-year-total { font-size:12px; color:#244a95; font-weight:700; }
+.cov-cat-cells { display:flex; gap:4px; align-items:flex-end; min-width:0; }
+.cov-cat-cell { flex:1 1 0; min-width:0; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:1px; padding:2px 1px 3px; border-radius:6px; }
+.cov-cat-bar { display:block; width:62%; max-width:30px; border-radius:3px 3px 0 0; }
+.cov-cat-period { font-size:10px; color:#627795; }
+.cov-cat-value { font-size:10.5px; font-weight:700; color:#244a95; white-space:nowrap; }
+.cov-cat-pct { font-size:9.5px; color:#6d7f9b; }
+.cov-cat-cells.is-dense .cov-cat-value, .cov-cat-cells.is-dense .cov-cat-pct { display:none; }
+.cov-cat-cells.is-dense .cov-cat-period { font-size:8.5px; }
+.cov-cat-cell.cov-hi { background:#fff3c4; }
+.cov-cat-cell.cov-hi .cov-cat-value { color:#5a4300; }

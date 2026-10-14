@@ -844,3 +844,30 @@ if (!function_exists('dorm_filter_options')) {
         return ['floors' => $col('floor_label'), 'rooms' => $col('room_label'), 'genders' => $col('gender'), 'beds' => $col('bed_type')];
     }
 }
+
+if (!function_exists('dorm_floor_summary')) {
+    /* V2.621: beds per floor - occupied, vacant, total, plus Lower / Upper occupied and vacant.
+     * Returns [rows, total]; floors follow 2ND, 3RD, 4TH order. */
+    function dorm_floor_summary($conn, array $f)
+    {
+        $where = dorm_bed_where($conn, $f);
+        $rows = dorm_rows($conn, "SELECT floor_label, COUNT(*) AS beds, SUM(status='OCCUPIED') AS occ,
+            SUM(bed_type='LOWER') AS lower_beds, SUM(bed_type='LOWER' AND status='OCCUPIED') AS lower_occ,
+            SUM(bed_type='UPPER') AS upper_beds, SUM(bed_type='UPPER' AND status='OCCUPIED') AS upper_occ
+            FROM dorm_beds WHERE {$where} GROUP BY floor_label ORDER BY FIELD(floor_label,'2ND','3RD','4TH'), floor_label");
+        $keys = ['beds', 'occupied', 'vacant', 'lower_occupied', 'lower_vacant', 'upper_occupied', 'upper_vacant'];
+        $total = array_fill_keys($keys, 0);
+        $out = [];
+        foreach ($rows as $r) {
+            $row = [
+                'floor' => $r['floor_label'] === '' ? 'UNSPECIFIED' : $r['floor_label'],
+                'beds' => (int) $r['beds'], 'occupied' => (int) $r['occ'], 'vacant' => (int) $r['beds'] - (int) $r['occ'],
+                'lower_occupied' => (int) $r['lower_occ'], 'lower_vacant' => (int) $r['lower_beds'] - (int) $r['lower_occ'],
+                'upper_occupied' => (int) $r['upper_occ'], 'upper_vacant' => (int) $r['upper_beds'] - (int) $r['upper_occ'],
+            ];
+            foreach ($keys as $k) $total[$k] += $row[$k];
+            $out[] = $row;
+        }
+        return [$out, $total];
+    }
+}
