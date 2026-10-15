@@ -12,13 +12,17 @@
     const colors = ['#4c80df', '#eb8a2f', '#169a9a', '#8054cc', '#ac7623'];
     const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
     const value = (row, year) => row.years?.[year.id] || {amount:0, records:0};
-    const sources = root => [...root.querySelectorAll('[data-audit-part]')];
+    const moduleOf = root => { try { return JSON.parse(root?.dataset?.reportContext || '{}').module || ''; } catch (_) { return ''; } };
+    // V2.656: the Adjustment Audit Report uses the panels of the page itself as its manifest sources (the other tabs are copied from the live dashboard).
+    const sources = root => moduleOf(root) === 'adjustment'
+        ? [...root.querySelectorAll('[data-report-section-id]')].filter(panel => !panel.hidden && !panel.classList.contains('dash-widget-hidden') && getComputedStyle(panel).display !== 'none')
+        : [...root.querySelectorAll('[data-audit-part]')];
     // Availability comes from the report context, not an optional script or node count.
     const eligible = root => {
         if (!root) return false;
         try {
             const context = JSON.parse(root.dataset.reportContext || '{}');
-            return context.module === 'charges' && context.workspace === 'overview';
+            return context.module === 'adjustment' || (context.module === 'charges' && context.workspace === 'overview');
         } catch (_) { return false; }
     };
 
@@ -242,7 +246,30 @@
     }
 
     // The dashboard fits and decorates (3D faces) a chart when the card is laid out, so each card is brought into view first, then copied.
-    async function resolveLive(root, specs) {
+    // V2.656 (Adjustment): options.parallel loads every needed tab at once; spec.find(doc) finds a panel without a selector; spec.override sets the
+    // panel's own Graph Options inside an off-screen copy of the page (never the dashboard on screen) and options.lockStorage switches off that copy's
+    // storage writes, so saved dashboard settings are not touched; options.extract(panel, doc, spec) reads the panel's rows (Excel) while the copy is alive.
+    function driveAov(panel, setting) {
+        const win = panel.ownerDocument.defaultView;
+        const fire = (element, type) => element.dispatchEvent(new win.Event(type, {bubbles: true}));
+        const choose = (selector, value) => {
+            const element = panel.querySelector(selector);
+            if (element && value && [...element.options].some(option => option.value === value)) { element.value = value; fire(element, 'change'); }
+        };
+        const press = selector => { panel.querySelector(selector)?.click(); };
+        choose('[data-aov-type]', setting.type);
+        choose('[data-aov-bar-style]', setting.barStyle);
+        choose('[data-aov-donut-style]', setting.donutStyle);
+        if (setting.period) press('[data-aov-pmode="' + setting.period + '"]');
+        if (setting.metric) press('[data-aov-metric="' + setting.metric + '"]');
+        if (setting.display) press('[data-aov-display="' + setting.display + '"]');
+        if (setting.highlight) press('[data-aov-hi="' + setting.highlight + '"]');
+        Object.entries(setting.colors || {}).forEach(([name, color]) => {
+            const input = panel.querySelector('[data-aov-color="' + name + '"]');
+            if (input && /^#[0-9a-f]{6}$/i.test(color)) { input.value = color; fire(input, 'input'); }
+        });
+    }
+    async function resolveLive(root, specs, options = {}) {
         const result = {};
         const x = window.scrollX, y = window.scrollY;
         const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -263,21 +290,25 @@
             const loaded = new Promise(resolve => { frame.addEventListener('load', resolve, {once: true}); setTimeout(resolve, 25000); });
             frame.src = url.toString();
             await loaded;
+            if (options.lockStorage) { try { frame.contentWindow.Storage.prototype.setItem = function () {}; } catch (_) { /* the copy may stay writable */ } }
             const entry = {frame, doc: frame.contentDocument};
             frameFor.set(workspace, entry);
             return entry;
         };
+        const wantsFrame = spec => Boolean(spec.override && Object.keys(spec.override).length) || Boolean(spec.workspace && spec.workspace !== here);
         try {
+            if (options.parallel) await Promise.all([...new Set(Object.values(specs || {}).filter(spec => spec && wantsFrame(spec)).map(spec => spec.workspace || here))].map(workspace => openFrame(workspace).catch(() => null)));
             for (const [key, spec] of Object.entries(specs || {})) {
                 if (!spec || !root?.isConnected) { result[key] = null; continue; }
                 let doc = document;
-                if (spec.workspace && spec.workspace !== here) {
-                    try { doc = (await openFrame(spec.workspace)).doc; } catch (_) { result[key] = null; continue; }
+                if (wantsFrame(spec)) {
+                    try { doc = (await openFrame(spec.workspace || here)).doc; } catch (_) { result[key] = null; continue; }
                     if (!doc) { result[key] = null; continue; }
                 }
                 let found = null;
-                for (let attempt = 0; attempt < 48 && !found; attempt++) { found = doc.querySelector(spec.selector); if (!found) await sleep(250); }
-                const panel = spec.kind === 'kpi' ? found : found?.closest('section');
+                for (let attempt = 0; attempt < 48 && !found; attempt++) { found = spec.find ? spec.find(doc) : doc.querySelector(spec.selector); if (!found) await sleep(250); }
+                const panel = spec.kind === 'kpi' || spec.find ? found : found?.closest('section');
+                if (panel && spec.override) driveAov(panel, spec.override);
                 if (panel) {
                     panel.scrollIntoView({block: 'center', behavior: 'instant'});
                     // Wait until the dashboard has finished fitting / decorating the chart (its SVG stops changing).
@@ -292,7 +323,8 @@
                         previous = size;
                     }
                 }
-                result[key] = liveCard(doc, spec.selector, spec.kind);
+                result[key] = liveCard(doc, spec.selector, spec.kind, panel);
+                if (result[key] && options.extract) { try { result[key].block = options.extract(panel, doc, spec); } catch (_) { result[key].block = null; } }
             }
         } finally {
             frameFor.forEach(entry => entry.frame.remove());
@@ -302,10 +334,10 @@
     }
     // V2.650: the KPI strip, Charges Trend, Category Breakdown and SW / Ocampos cards are copied from the live dashboard (same SVG, 3D, labels,
     // colors, peso), so the slide is the card the user sees. A card falls back to the report renderer only when the dialog changed its settings.
-    function liveCard(root, selector, kind) {
+    function liveCard(root, selector, kind, element) {
         const doc = root.nodeType === 9 ? root : root.ownerDocument, win = doc.defaultView || window;
-        const found = root.querySelector(selector);
-        const panel = kind === 'kpi' ? found : found?.closest('section');
+        const found = element || root.querySelector(selector);
+        const panel = element || (kind === 'kpi' ? found : found?.closest('section'));
         if (!panel || panel.hidden || panel.classList.contains('dash-widget-hidden') || win.getComputedStyle(panel).display === 'none') return null;
         const rect = panel.getBoundingClientRect();
         if (rect.width < 80 || rect.height < 40) return null;
@@ -624,12 +656,12 @@
     /* V2.621: one panel per full 16:9 slide. No header, filter line, footer or page number on the slide;
        the filters and generation details travel in the PowerPoint notes / file properties instead. */
     async function* render(snapshot) {
-        const parts = Object.fromEntries(snapshot.auditParts.map(part => [part.key,part]));
+        const parts = Object.fromEntries((snapshot.auditParts || []).map(part => [part.key,part]));
         const staging=document.createElement('div');staging.className='ar-staging';
         staging.style.cssText='position:absolute;left:-20000px;top:0;width:1920px;background:#fff;pointer-events:none;';
         staging.setAttribute('aria-hidden','true');document.body.append(staging);
         const AREA_W=1840,AREA_H=1000,MARGIN=40;
-        const cardLayout=companyCards(parts.company_kpi);
+        const cardLayout=parts.company_kpi?companyCards(parts.company_kpi):null;
         let number=0;
         function makeSlide(cls) {
             number+=1;
@@ -715,7 +747,16 @@
             }
             natural=best.natural;
             content.style.cssText='position:absolute;left:0;top:0;width:'+natural+'px;transform-origin:top left;';
-            if(best.bad===0) {
+            // V2.654: the fallback Category Breakdown (gauge grids) gets the same stage-covering layout search as the live-card copy.
+            const gaugeGrids=best.bad===0&&page.classList.contains('ar-slide-category')?[...content.querySelectorAll('.ar-gauges')]:[];
+            if(gaugeGrids.length&&content.firstElementChild) {
+                const setWidth=width=>{content.style.width=width+'px';};
+                const chosen=fillGauges({grids:gaugeGrids,card:content.firstElementChild,content,setWidth,baseWidth:natural,cap:1.9});
+                natural=chosen.width;
+                page.dataset.arColumns=String(chosen.columns||getComputedStyle(gaugeGrids[0]).gridTemplateColumns.split(' ').length);
+                page.dataset.arZoom=chosen.zoom.toFixed(1);
+                content.style.width=natural+'px';
+            } else if(best.bad===0) {
                 const fillOf=width=>{const h=content.getBoundingClientRect().height;return h*Math.min(AREA_W/width,AREA_H/h,1.9)/AREA_H;};
                 let fill=fillOf(natural);
                 while(fill<0.84&&natural>840) {
@@ -742,7 +783,7 @@
             const card = box.firstElementChild;
             card.querySelectorAll('.cov-values-scroll, .cov-company-list, [data-cov-rows], .cov-list-scroll').forEach(element => { element.style.maxHeight = 'none'; element.style.height = 'auto'; element.style.overflow = 'visible'; });
             card.querySelectorAll('thead th').forEach(cell => { cell.style.position = 'static'; });
-            const groups = [{selector: 'table tbody tr', limit: 13}, {selector: '.cov-row', limit: 6}, {selector: '.cov-rank-section', limit: 3}];
+            const groups = [{selector: 'table tbody tr', limit: 13}, {selector: '.cov-row', limit: 6}, {selector: '.cov-rank-section', limit: 3}, {selector: '.cov-category-card', limit: 12}, {selector: '.aov-row', limit: 10}, {selector: '.company-summary-row', limit: 10}];
             const group = groups.find(entry => card.querySelectorAll(entry.selector).length > entry.limit);
             if (!group) return [{...item, html: card.outerHTML}];
             const total = Math.ceil(card.querySelectorAll(group.selector).length / group.limit);
@@ -771,8 +812,10 @@
                 const wide = item.width * 2 - 12, delta = wide - item.width;
                 item = {...item, width: wide, chain: item.chain.map(entry => ({...entry, width: (entry.width || item.width) + delta}))};
             }
+            const chainElements = [];
             item.chain.forEach(entry => {
                 const element = document.createElement(entry.tag);
+                chainElements.push({element, width: entry.width || item.width});
                 element.className = entry.cls;
                 Object.entries(entry.data).forEach(([name, text]) => element.setAttribute(name, text));
                 element.style.cssText = 'display:block;width:' + (entry.width || item.width) + 'px;height:auto;margin:0;padding:0;border:0;background:none;box-shadow:none;position:static;overflow:visible;';
@@ -800,6 +843,7 @@
                 host.style.display = 'grid'; host.style.gridTemplateColumns = 'repeat(2, minmax(0, 1fr))'; host.style.gap = '28px'; host.style.alignItems = 'start';
             }
             if (item.kind === 'kpi') card.querySelectorAll('.approved-kpi-grid').forEach(grid => { grid.style.gridTemplateColumns = 'repeat(3, minmax(0, 1fr))'; grid.style.gap = '14px'; });
+            if (item.adj) card.querySelectorAll('.adjustment-kpi-grid').forEach(grid => { if (grid.classList.contains('adjustment-records-grid')) return; grid.style.gridTemplateColumns = 'repeat(3, minmax(0, 1fr))'; grid.style.gap = '14px'; });
             parent.append(card);
             // The dashboard sizes these SVGs with CSS only; html2canvas needs real width / height attributes to place them.
             card.querySelectorAll('svg').forEach(svg => {
@@ -829,18 +873,132 @@
                 svg.replaceWith(image);
             });
             slide.card = card;
+            slide.chainElements = chainElements;
+            // V2.654: the Category Breakdown gauge grid is re-flowed to cover the stage (see fillGauges / fitLive).
+            slide.categoryGrid = card.querySelector('.cov-category-gauges');
             slide.natural = item.width;
             return slide;
+        }
+        // V2.654: gauge-card grids (Category Breakdown: one gauge card per category) are laid out to cover the whole 1840x1000 stage, not
+        // just scaled. A 2x2 grid is nearly square and a 4-column row is 3:1, so neither fills a 16:9 slide. The search below tries
+        // columns x card width x text zoom, measures the real card box and keeps the layout that covers the most of the stage. Text and
+        // gauge sizes are zoomed with inline styles (no CSS zoom / transform, which html2canvas draws unreliably); data is never touched.
+        // Used for the live-card copy (fitLive) and for the fallback renderer's .ar-gauges grids (fitSlide).
+        const zoomBases = new WeakMap();
+        function zoomGauges(grids, zoom) {
+            const items = grids.flatMap(grid => [...grid.querySelectorAll('*')]).filter(element => !element.closest('svg'));
+            const px = value => { const number = parseFloat(value); return Number.isFinite(number) ? number : null; };
+            items.forEach(element => {
+                if (zoomBases.has(element)) return;
+                const css = getComputedStyle(element);
+                const base = {font: px(css.fontSize), mt: px(css.marginTop), mb: px(css.marginBottom), pt: px(css.paddingTop), pb: px(css.paddingBottom), rg: px(css.rowGap), cg: px(css.columnGap)};
+                if (element.tagName === 'IMG' || element.classList.contains('ar-gauge-drawing')) { base.w = px(css.width); base.h = px(css.height); }
+                if (element.classList.contains('cov-cat-bar')) { base.h = px(css.height); base.mw = px(css.maxWidth); }
+                if (css.position === 'absolute') base.bottom = px(css.bottom);
+                if (element.classList.contains('cov-cat-year')) base.col = px(css.gridTemplateColumns);
+                zoomBases.set(element, base);
+            });
+            const size = value => (value * zoom).toFixed(2) + 'px';
+            items.forEach(element => {
+                const base = zoomBases.get(element), style = element.style;
+                if (base.font) style.fontSize = size(base.font);
+                if (base.mt !== null) style.marginTop = size(base.mt);
+                if (base.mb !== null) style.marginBottom = size(base.mb);
+                if (base.pt !== null) style.paddingTop = size(base.pt);
+                if (base.pb !== null) style.paddingBottom = size(base.pb);
+                if (base.rg !== null) style.rowGap = size(base.rg);
+                if (base.cg !== null) style.columnGap = size(base.cg);
+                if (base.bottom !== undefined && base.bottom !== null) style.bottom = size(base.bottom);
+                if (base.w) style.setProperty('width', size(base.w), 'important');
+                if (base.h) style.setProperty('height', size(base.h), 'important');
+                if (base.mw) style.maxWidth = size(base.mw);
+                if (base.col) style.gridTemplateColumns = size(base.col) + ' minmax(0, 1fr)';
+                // A chart image keeps side margins from the card width it was cut at; centring is left to its flex / block parent.
+                if (element.tagName === 'IMG') { style.marginLeft = '0px'; style.marginRight = '0px'; }
+            });
+        }
+        // grids: the gauge grids inside `card`; setWidth(px) sets the card width (the caller keeps ancestors in step); baseWidth: current width.
+        // Returns {width, columns, zoom} of the layout it left in place (zoom 1 and columns 0 when the starting layout is kept).
+        function fillGauges({grids, card, content, setWidth, baseWidth, cap}) {
+            const first = grids[0];
+            const count = Math.max(...grids.map(grid => grid.children.length));
+            const startColumns = first.style.gridTemplateColumns;
+            const gap = parseFloat(getComputedStyle(first).columnGap) || 16;
+            const measure = () => {
+                const box = card.getBoundingClientRect();
+                if (!box.width || !box.height) return null;
+                const scale = Math.min(AREA_W / box.width, AREA_H / box.height, cap);
+                return {scale, fill: Math.min(1, box.width * scale / AREA_W) * Math.min(1, box.height * scale / AREA_H)};
+            };
+            const columnsOf = columns => { grids.forEach(grid => { grid.style.gridTemplateColumns = 'repeat(' + columns + ', minmax(0, 1fr))'; }); };
+            setWidth(baseWidth);
+            const start = measure();
+            if (!count || !start) return {width: baseWidth, columns: 0, zoom: 1};
+            const startBad = collisions(content);
+            const baseCell = Math.max(200, first.children[0].getBoundingClientRect().width);
+            // How far the grid grows per px of card width (1 for a plain card, about 0.5 when two metric columns share the card).
+            const grid0 = first.clientWidth;
+            setWidth(baseWidth + 100);
+            const slope = Math.max(0.2, (first.clientWidth - grid0) / 100);
+            setWidth(baseWidth);
+            const widthFor = (columns, cell) => baseWidth + (columns * cell + gap * (columns - 1) - grid0) / slope;
+            const layouts = [];
+            for (const zoom of [1, 1.2, 1.4, 1.7, 2, 2.3]) {
+                zoomGauges(grids, zoom);
+                for (let columns = 1; columns <= Math.min(8, count); columns++) {
+                    columnsOf(columns);
+                    for (const wide of [1, 1.2, 1.4, 1.6, 1.8, 2, 2.2, 2.5, 2.8, 3.2]) {
+                        const width = Math.round(widthFor(columns, baseCell * zoom * wide));
+                        if (width < 200 || width > 6000) continue;
+                        setWidth(width);
+                        const result = measure();
+                        // Text may not end up much smaller on the slide than it is in the starting layout.
+                        if (!result || result.scale < 0.7 || result.scale * zoom < start.scale * 0.75) continue;
+                        // Wide cells are only used as far as needed to match the 16:9 shape and empty grid cells are avoided (small penalties); bigger text is preferred.
+                        const cells = columns * Math.ceil(count / columns);
+                        layouts.push({zoom, columns, width, fill: result.fill, score: result.fill + 0.04 * result.scale * zoom - 0.05 * (wide - 1) - 0.25 * (cells - count) / cells});
+                    }
+                }
+            }
+            layouts.sort((a, b) => b.score - a.score);
+            for (const layout of layouts.slice(0, 8)) {
+                if (layout.fill < start.fill + 0.02) break;
+                zoomGauges(grids, layout.zoom); columnsOf(layout.columns); setWidth(layout.width);
+                if (collisions(content) <= startBad) return layout;
+            }
+            zoomGauges(grids, 1);
+            grids.forEach(grid => { grid.style.gridTemplateColumns = startColumns; });
+            setWidth(baseWidth);
+            return {width: baseWidth, columns: 0, zoom: 1};
+        }
+        function reflowCategory(slide) {
+            const {content, card, categoryGrid: grid} = slide;
+            const base = Math.round(card.getBoundingClientRect().width);
+            const setWidth = width => {
+                card.style.width = width + 'px';
+                (slide.chainElements || []).forEach(entry => { entry.element.style.width = (entry.width + (width - base)) + 'px'; });
+            };
+            const chosen = fillGauges({grids: [grid], card, content, setWidth, baseWidth: base, cap: 2.6});
+            slide.page.dataset.arColumns = String(chosen.columns || getComputedStyle(grid).gridTemplateColumns.split(' ').length);
+            slide.page.dataset.arZoom = chosen.zoom.toFixed(1);
         }
         function fitLive(slide) {
             const {content, card} = slide;
             content.style.cssText = 'position:absolute;left:0;top:0;width:auto;transform-origin:top left;';
+            if (slide.categoryGrid) reflowCategory(slide);
             const box = card.getBoundingClientRect(), origin = content.getBoundingClientRect();
             if (!box.height || !box.width) throw new Error('Report slide dimensions could not be measured. Reload after uploading all report files.');
             const scale = Math.min(AREA_W / box.width, AREA_H / box.height, 2.6);
             const left = MARGIN + (AREA_W - box.width * scale) / 2 - (box.left - origin.left) * scale;
             const top = MARGIN + (AREA_H - box.height * scale) / 2 - (box.top - origin.top) * scale;
             content.style.transform = 'translate(' + left + 'px,' + top + 'px) scale(' + scale + ')';
+            // How much of the slide the card covers (1 = fills the stage); visible in the browser console for checking slide sizes.
+            // arFill = area; arWidth / arHeight = share of the 1840x1000 stage in each direction (one should be ~100%, the other 85%+).
+            slide.page.dataset.arScale = scale.toFixed(2);
+            slide.page.dataset.arWidth = Math.round(box.width * scale / AREA_W * 100) + '%';
+            slide.page.dataset.arHeight = Math.round(box.height * scale / AREA_H * 100) + '%';
+            slide.page.dataset.arFill = Math.round(box.width * scale * box.height * scale / (AREA_W * AREA_H) * 100) + '%';
+            try { console.info('[ORDESK report] slide ' + number + ' ' + (slide.page.className.match(/ar-slide-(\w+)/)?.[1] || '') + ': scale ' + scale.toFixed(2) + ', fill ' + slide.page.dataset.arFill + ' (w ' + slide.page.dataset.arWidth + ', h ' + slide.page.dataset.arHeight + ')' + (slide.page.dataset.arColumns ? ', columns ' + slide.page.dataset.arColumns + ', zoom ' + slide.page.dataset.arZoom : '')); } catch (_) { /* console is optional */ }
         }
         async function capture(slide,natural,fit) {
             await Promise.all([...slide.page.querySelectorAll('img')].map(image=>image.decode?Promise.race([image.decode().catch(()=>{}),new Promise(resolve=>setTimeout(resolve,2500))]):Promise.resolve()));
@@ -850,8 +1008,23 @@
             try { return await window.html2canvas(slide.page,{scale:1.5,width:1920,height:1080,backgroundColor:'#ffffff',logging:false,windowWidth:2000,windowHeight:1200,scrollX:0,scrollY:0,useCORS:false,allowTaint:false,removeContainer:true}); }
             catch(error) { throw new Error('Report slide '+number+' image: '+String(error.message||'Image rendering failed.').slice(0,240)); }
         }
+        // V2.656: Adjustment deck = the same engine as Charges (live copy of each dashboard panel, same fit / fill, long lists continue on the next slide).
+        async function* adjustmentDeck() {
+            let made = 0;
+            for (const spec of ADJ_PANELS) {
+                const item = snapshot.adjustmentLive[spec.key];
+                if (!item) continue;
+                for (const part of splitLive(item)) {
+                    made += 1;
+                    const slide = liveSlide(part, 'ar-slide-' + spec.key.replace(/-/g, '_') + ' ar-slide-live');
+                    yield await capture(slide, part.width, fitLive);
+                }
+            }
+            if (!made) throw new Error('No Adjustment panels are visible. Enable widgets in Management, then update the preview.');
+        }
         try {
             if(document.fonts?.ready)await document.fonts.ready;
+            if (snapshot.adjustmentLive) { yield* adjustmentDeck(); return; }
             const live = await resolveLive(snapshot.liveRoot, snapshot.live);
             let slide;
             if (live.kpi) { slide = liveSlide(live.kpi, 'ar-slide-kpi ar-slide-live'); yield await capture(slide, live.kpi.width, fitLive); }
@@ -900,7 +1073,78 @@
             }
         } finally {staging.remove();}
     }
-    window.ORDESKChargesAuditReports = {eligible,sources,snapshot,render,overviewSettings,cardSettings};
+    // V2.656: Adjustment Audit Report. Slides follow the page order of the dashboard tabs; every slide is a live copy of the dashboard panel.
+    const aovPanel = id => doc => doc.querySelector('[data-aov-id="' + id + '"]')?.closest('section.panel');
+    const headed = pattern => doc => [...doc.querySelectorAll('section.panel')].find(panel => pattern.test((panel.querySelector('h2')?.textContent || '').replace(/\s+/g, ' ').trim()));
+    const ADJ_PANELS = [
+        {key: 'kpi', workspace: 'overview', kind: 'kpi', find: doc => doc.querySelector('.adjustment-kpi-panel')},
+        {key: 'summary', workspace: 'overview', find: aovPanel('summary')},
+        {key: 'business-group', workspace: 'overview', find: aovPanel('business-group')},
+        {key: 'calculation', workspace: 'trends', find: headed(/^(Monthly|Quarterly) Calculation$/)},
+        {key: 'company', workspace: 'location_company', find: aovPanel('company')},
+        {key: 'company-summary', workspace: 'location_company', find: doc => doc.querySelector('#company-summary')},
+        {key: 'locations', workspace: 'location_company', find: aovPanel('locations')},
+        {key: 'business-group-breakdown', workspace: 'location_company', find: aovPanel('business-group-breakdown')},
+        {key: 'type', workspace: 'analysis', find: aovPanel('type')},
+        {key: 'reason', workspace: 'analysis', find: aovPanel('reason')},
+        {key: 'category', workspace: 'analysis', find: aovPanel('category')},
+        {key: 'management', workspace: 'management', find: headed(/^Management Summary$/)},
+        {key: 'warehouse', workspace: 'management', find: aovPanel('warehouse')},
+        {key: 'source', workspace: 'management', find: aovPanel('source')}
+    ];
+    const ADJ_CHARTS = ['summary', 'business-group', 'company', 'locations', 'business-group-breakdown', 'type', 'reason', 'category', 'warehouse', 'source'];
+    const ADJ_CHOICES = {type: ['bar', 'horizontal', 'line', 'gauge', 'table'], metric: ['qty', 'sku', 'records', 'both'], display: ['total', 'percent', 'both'], barStyle: ['extruded', 'deep', 'floor', 'flat'], donutStyle: ['tilt', 'face', 'deep', 'flat'], highlight: ['on', 'off'], period: ['monthly', 'quarterly']};
+    // Settings each Adjustment chart starts from: the dashboard card on screen first, then what the dashboard saved for it, then its default.
+    // Type 'auto' = "as the dashboard draws it" (the default depends on how many rows the card has, which only its own tab knows).
+    function adjustmentSettings(root) {
+        const context = JSON.parse(root.dataset.reportContext);
+        const result = {};
+        ADJ_CHARTS.forEach(key => {
+            const setting = {type: 'auto', metric: 'qty', display: ['summary', 'business-group'].includes(key) ? 'both' : 'total', barStyle: 'extruded', donutStyle: 'tilt', highlight: 'on', period: 'monthly',
+                colors: {qty: '#4c80df', negative: '#c65054', sku: '#8054cc', records: '#2f8f6b'}, source: 'Report default'};
+            const take = (name, value) => { if (ADJ_CHOICES[name].includes(value)) setting[name] = value; };
+            try {
+                const saved = JSON.parse(localStorage.getItem(['ordesk.adjustment.visual.v617', context.accountId || 0, key].join(':')) || 'null');
+                if (saved && typeof saved === 'object') {
+                    ['type', 'metric', 'display', 'barStyle', 'donutStyle', 'highlight'].forEach(name => take(name, saved[name]));
+                    take('period', saved.pmode);
+                    Object.keys(setting.colors).forEach(name => { if (/^#[0-9a-f]{6}$/i.test(saved.colors?.[name] || '')) setting.colors[name] = saved.colors[name]; });
+                    setting.source = 'Saved dashboard settings';
+                }
+            } catch (_) { /* Valid defaults remain available if storage is unavailable. */ }
+            const panel = aovPanel(key)(root);
+            if (panel) {
+                take('type', panel.dataset.aovChartType);
+                take('metric', panel.querySelector('[data-aov-metric][aria-pressed="true"]')?.dataset.aovMetric);
+                take('display', panel.querySelector('[data-aov-display][aria-pressed="true"]')?.dataset.aovDisplay);
+                take('highlight', panel.querySelector('[data-aov-hi][aria-pressed="true"]')?.dataset.aovHi);
+                take('period', panel.querySelector('[data-aov-pmode][aria-pressed="true"]')?.dataset.aovPmode);
+                take('barStyle', panel.querySelector('[data-aov-bar-style]')?.value);
+                take('donutStyle', panel.querySelector('[data-aov-donut-style]')?.value);
+                panel.querySelectorAll('[data-aov-color]').forEach(input => { if (setting.colors[input.dataset.aovColor] !== undefined && /^#[0-9a-f]{6}$/i.test(input.value)) setting.colors[input.dataset.aovColor] = input.value; });
+                setting.source = 'Current tab';
+            }
+            result[key] = setting;
+        });
+        return result;
+    }
+    // Only what the reader changed in the Report pages editor is applied; everything else stays exactly as the dashboard draws it.
+    function adjustmentOverrides(settings, baseline) {
+        const out = {};
+        Object.keys(settings || {}).forEach(key => {
+            const diff = {}, now = settings[key], was = baseline[key] || {};
+            ['type', 'metric', 'display', 'barStyle', 'donutStyle', 'highlight', 'period'].forEach(name => { if (now[name] && now[name] !== 'auto' && now[name] !== was[name]) diff[name] = now[name]; });
+            Object.keys(now.colors || {}).forEach(name => { if (now.colors[name] !== was.colors?.[name]) (diff.colors = diff.colors || {})[name] = now.colors[name]; });
+            if (Object.keys(diff).length) out[key] = diff;
+        });
+        return out;
+    }
+    function adjustmentLive(root, overrides, extract) {
+        const specs = {};
+        ADJ_PANELS.forEach(spec => { specs[spec.key] = {workspace: spec.workspace, kind: spec.kind, find: spec.find, override: overrides[spec.key]}; });
+        return resolveLive(root, specs, {parallel: true, lockStorage: true, extract}).then(live => { if (live.kpi) live.kpi.adj = true; return live; });
+    }
+    window.ORDESKChargesAuditReports = {eligible,sources,snapshot,render,overviewSettings,cardSettings,adjustmentSettings,adjustmentOverrides,adjustmentLive,adjustmentOrder:ADJ_PANELS.map(spec => spec.key)};
 })();
 
 
@@ -1329,18 +1573,51 @@
             : visiblePanels(root).filter(panel => currentSelection(root).has(panel.dataset.reportSectionId));
     }
     let reportChartSettings = {}, reportChartBaseline = {}, reportGraph = 'trend';
-    const reportGraphTypes = {trend:{bar:'Bar',horizontal:'Horizontal Bar',line:'Line',table:'Table'},category:{gauge:'Semi-donut',bar:'Bar',horizontal:'Horizontal Bar',line:'Line',table:'Table'},business:{bar:'Bar',horizontal:'Horizontal Bar',line:'Line',table:'Table'},summary:{bar:'Bar',horizontal:'Horizontal Bar',line:'Line',table:'Table'},branch:{bar:'Bar',horizontal:'Horizontal Bar',line:'Line',table:'Table'},area:{bar:'Bar',horizontal:'Horizontal Bar',line:'Line',table:'Table'}};
-    const reportGraphTitles = {trend:'Charges Trend',category:'Category Breakdown',business:'SW / Ocampos Breakdown',summary:'Charges Summary',branch:'Branch / Section Performance',area:'Area / H.O Performance'};
+    let reportGraphTypes = {trend:{bar:'Bar',horizontal:'Horizontal Bar',line:'Line',table:'Table'},category:{gauge:'Semi-donut',bar:'Bar',horizontal:'Horizontal Bar',line:'Line',table:'Table'},business:{bar:'Bar',horizontal:'Horizontal Bar',line:'Line',table:'Table'},summary:{bar:'Bar',horizontal:'Horizontal Bar',line:'Line',table:'Table'},branch:{bar:'Bar',horizontal:'Horizontal Bar',line:'Line',table:'Table'},area:{bar:'Bar',horizontal:'Horizontal Bar',line:'Line',table:'Table'}};
+    let reportGraphTitles = {trend:'Charges Trend',category:'Category Breakdown',business:'SW / Ocampos Breakdown',summary:'Charges Summary',branch:'Branch / Section Performance',area:'Area / H.O Performance'};
     /* V2.586: Page-first report options. Pick a page, then change only what that page shows. */
-    const reportPageDefs = [
+    let reportPageDefs = [
         {id:1, title:'Executive Overview', summary:'KPIs · Charges Trend · SW / Ocampos', graphs:['trend','business']},
         {id:2, title:'Category & Summary', summary:'Category Breakdown · Charges Summary', graphs:['category','summary']},
         {id:3, title:'Area & Branch', summary:'Area / H.O · Branch / Section', graphs:['area','branch']},
         {id:4, title:'Company KPI Cards', summary:'One card for every company', cards:true}
     ];
-    const reportGraphShort = {trend:'Charges Trend', business:'SW / Ocampos', category:'Category', summary:'Charges Summary', area:'Area / H.O', branch:'Branch / Section'};
+    let reportGraphShort = {trend:'Charges Trend', business:'SW / Ocampos', category:'Category', summary:'Charges Summary', area:'Area / H.O', branch:'Branch / Section'};
+    // V2.656: the Adjustment Report pages. Same editor, same behaviour; the pages group the Adjustment dashboard tabs and the settings are the
+    // panels' own Graph Options (Chart Type, Bar / Donut style, Graph Data Qty / SKU / Records, Display, period, colors).
+    const adjustmentPageDefs = [
+        {id:1, title:'Executive Overview', summary:'KPIs · Adjustment Summary · SW / Ocampos', graphs:['summary','business-group']},
+        {id:2, title:'Trends', summary:'Monthly / Quarterly Calculation', graphs:[], note:'This page is the Monthly / Quarterly Calculation table. It follows your dashboard (Trend Period) and has no chart settings.'},
+        {id:3, title:'Company & Location', summary:'Company Performance · Company Summary · Locations · SW / Ocampos Breakdown', graphs:['company','locations','business-group-breakdown']},
+        {id:4, title:'Analysis', summary:'Type · Reason · Inventory Category', graphs:['type','reason','category']},
+        {id:5, title:'Management', summary:'Management Summary · Warehouse · Source', graphs:['warehouse','source']}
+    ];
+    const adjustmentGraphShort = {summary:'Adjustment Summary','business-group':'SW / Ocampos',company:'Company Performance',locations:'Locations','business-group-breakdown':'SW / Ocampos Breakdown',type:'Type',reason:'Reason',category:'Category',warehouse:'Warehouse',source:'Source'};
+    function useReportProfile() {
+        if (reportModule() !== 'adjustment') return;
+        reportPageDefs = adjustmentPageDefs;
+        reportGraphShort = adjustmentGraphShort;
+        reportGraphTitles = adjustmentGraphShort;
+        reportGraphTypes = Object.fromEntries(Object.keys(adjustmentGraphShort).map(key => [key, {bar:'Bar',horizontal:'Horizontal Bar',line:'Line',gauge:'Semi-donut',table:'Table'}]));
+    }
+    function adjustmentControlsMarkup() {
+        const switchOf = (name, pairs) => '<div class="report-chart-switch">' + pairs.map(([key, label]) => '<button type="button" data-report-setting="' + name + '" data-report-value="' + key + '">' + label + '</button>').join('') + '</div>';
+        return '<div class="report-chart-editor report-page-controls" data-page-controls>'
+            + '<p data-chart-source></p>'
+            + '<label>Chart Type<select data-report-setting="type"></select></label>'
+            + '<label data-report-bar-style hidden>Bar style<select data-report-setting="barStyle"><option value="extruded">Extruded 3D</option><option value="deep">Deep block 3D</option><option value="floor">Floor grid 3D</option><option value="flat">Flat</option></select></label>'
+            + '<label data-report-donut-style hidden>Donut style<select data-report-setting="donutStyle"><option value="tilt">Tilted 3D</option><option value="face">Face-on 3D</option><option value="deep">Deep block + floor 3D</option><option value="flat">Flat</option></select></label>'
+            + '<fieldset data-report-highlight hidden><legend>Highlight highest</legend>' + switchOf('highlight', [['on', 'ON'], ['off', 'OFF']]) + '</fieldset>'
+            + '<fieldset><legend>Graph Data</legend>' + switchOf('metric', [['qty', 'Qty'], ['sku', 'SKU'], ['records', 'Records'], ['both', 'Qty + SKU']]) + '</fieldset>'
+            + '<fieldset><legend>Display</legend>' + switchOf('display', [['total', 'Total'], ['percent', '%'], ['both', 'Total + %']]) + '</fieldset>'
+            + '<details class="report-more"><summary>More options</summary>'
+            + '<fieldset data-report-period hidden><legend>Compare by</legend>' + switchOf('period', [['monthly', 'Monthly'], ['quarterly', 'Quarterly']]) + '</fieldset>'
+            + '<details class="report-chart-colors"><summary>Colors</summary><div data-report-colors></div></details></details>'
+            + '<div class="report-chart-actions"><button class="btn btn-light" type="button" data-reset-report-page>Reset graph</button><button class="btn btn-light" type="button" data-report-done>Done</button></div></div>';
+    }
     let activeReportPage = 0;
     function reportEditorMarkup() {
+        useReportProfile();
         const controls = `<div class="report-chart-editor report-page-controls" data-page-controls>
             <p data-chart-source></p>
             <label>Chart Type<select data-report-setting="type"></select></label>
@@ -1359,6 +1636,7 @@
                 <details class="report-chart-colors"><summary>Colors</summary><div data-report-colors></div></details>
             </details>
             <div class="report-chart-actions"><button class="btn btn-light" type="button" data-reset-report-page>Reset graph</button><button class="btn btn-light" type="button" data-report-done>Done</button></div></div>`;
+        const editorControls = reportModule() === 'adjustment' ? adjustmentControlsMarkup() : controls;
         const cardsControls = `<div class="report-chart-editor report-page-controls report-cards-editor">
             <p>By default this page follows what you chose in Company KPI Cards.</p>
             <label>Show<select data-report-cards="show"><option value="">Follow Company KPI Cards</option><option value="all">All companies</option><option value="active">With activity only</option></select></label>
@@ -1369,8 +1647,8 @@
             <p class="report-chart-status" data-chart-status></p>
             <div class="report-pages">${reportPageDefs.map(page=>`<section class="report-page-card" data-report-page="${page.id}">
                 <button type="button" class="report-page-head" data-report-page-toggle="${page.id}" aria-expanded="false" aria-controls="reportPageBody${page.id}"><span class="report-page-num">${page.id}</span><span class="report-page-text"><strong>${page.title}</strong><small data-page-summary>${page.summary}</small></span><span class="report-page-badge" data-page-badge hidden>Edited</span><span class="report-page-chev" aria-hidden="true"></span></button>
-                <div class="report-page-body" id="reportPageBody${page.id}" data-page-body hidden>${page.cards ? cardsControls : ''}</div></section>`).join('')}</div>
-            <div hidden data-controls-store>${controls}</div></div>`;
+                <div class="report-page-body" id="reportPageBody${page.id}" data-page-body hidden>${page.cards ? cardsControls : page.note ? '<p class="report-chart-status">' + page.note + '</p>' : ''}</div></section>`).join('')}</div>
+            <div hidden data-controls-store>${editorControls}</div></div>`;
     }
     function pageEdited(page) {
         if (page.cards) {
@@ -1408,7 +1686,7 @@
         });
         const page = reportPageDefs.find(item => item.id === id);
         if (!page) return;
-        if (!page.cards) {
+        if (!page.cards && page.graphs.length) {
             if (!page.graphs.includes(reportGraph)) reportGraph = page.graphs[0];
             const body = tools.querySelector('[data-report-page="' + id + '"] [data-page-body]');
             body.querySelector('[data-page-picker]')?.remove();
@@ -1428,7 +1706,38 @@
         const previewPages = dialog.querySelectorAll('.report-preview-page').length;
         if (id && previewPages) { previewIndex = Math.min(id - 1, previewPages - 1); navigatePreview(); }
     }
+    function populateAdjustmentEditor() {
+        const setting = reportChartSettings[reportGraph];
+        if (!setting) return;
+        const tools = dialog.querySelector('[data-report-chart-tools]');
+        tools.querySelectorAll('[data-page-graph]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.pageGraph === reportGraph)));
+        tools.querySelector('[data-chart-source]').textContent = setting.source === 'Report default' ? 'Using the dashboard default for this chart.' : 'Starts from your ' + String(setting.source).toLowerCase() + '.';
+        const showFor = (selector, types) => { const holder = tools.querySelector(selector); if (holder) holder.hidden = !types.includes(setting.type); };
+        showFor('[data-report-bar-style]', ['bar', 'auto']);
+        showFor('[data-report-donut-style]', ['gauge']);
+        showFor('[data-report-highlight]', ['table']);
+        const period = tools.querySelector('[data-report-period]');
+        if (period) period.hidden = reportGraph === 'summary';
+        const types = tools.querySelector('[data-report-setting="type"]');
+        types.replaceChildren();
+        Object.entries({auto:'As the dashboard draws it',bar:'Bar',horizontal:'Horizontal Bar',line:'Line',gauge:'Semi-donut',table:'Table'})
+            .filter(([key]) => key !== 'auto' || reportChartBaseline[reportGraph]?.type === 'auto')
+            .forEach(([key, label]) => { const option = element('option', '', label); option.value = key; types.append(option); });
+        tools.querySelectorAll('select[data-report-setting]').forEach(select => { select.value = setting[select.dataset.reportSetting]; });
+        tools.querySelectorAll('button[data-report-setting]').forEach(button => button.setAttribute('aria-pressed', String(setting[button.dataset.reportSetting] === button.dataset.reportValue)));
+        updateReportPages();
+        const colorList = tools.querySelector('[data-report-colors]');
+        colorList.replaceChildren();
+        [['qty', 'Qty'], ['negative', 'Negative Qty'], ['sku', 'SKU'], ['records', 'Records']].forEach(([key, label]) => {
+            const wrap = element('label', '', label), input = element('input');
+            input.type = 'color'; input.value = setting.colors[key];
+            input.dataset.reportColorMap = 'colors'; input.dataset.reportColorKey = key;
+            input.setAttribute('aria-label', label + ' report color');
+            wrap.append(input); colorList.append(wrap);
+        });
+    }
     function populateReportEditor() {
+        if (reportModule() === 'adjustment') { populateAdjustmentEditor(); return; }
         const setting = reportChartSettings[reportGraph];
         if (!setting) return;
         const tools=dialog.querySelector('[data-report-chart-tools]');
@@ -1470,19 +1779,39 @@
     }
     function initializeReportEditor() {
         if(!window.ORDESKChargesAuditReports.eligible(currentRoot))return;
-        reportChartBaseline=window.ORDESKChargesAuditReports.overviewSettings(currentRoot);
-        reportChartSettings=JSON.parse(JSON.stringify(reportChartBaseline));reportGraph='trend';resetCardSettings();
+        const adjustment=reportModule()==='adjustment';
+        reportChartBaseline=adjustment?window.ORDESKChargesAuditReports.adjustmentSettings(currentRoot):window.ORDESKChargesAuditReports.overviewSettings(currentRoot);
+        reportChartSettings=JSON.parse(JSON.stringify(reportChartBaseline));reportGraph=adjustment?reportPageDefs[0].graphs[0]:'trend';resetCardSettings();
         populateReportEditor();
     }
 
+    async function adjustmentSnapshot(root) {
+        if (!root || root.getAttribute('aria-busy') === 'true') throw new Error('Wait for the dashboard to finish loading.');
+        const context = JSON.parse(root.dataset.reportContext || '{}');
+        if (context.version !== 1 || !context.sections || context.module !== 'adjustment' || context.workspace !== root.dataset.workspace) throw new Error('Reload the dashboard before downloading this report.');
+        const engine = window.ORDESKChargesAuditReports;
+        const generated = new Date();
+        context.generated = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Manila', dateStyle: 'long', timeStyle: 'short' }).format(generated);
+        context.filenameStamp = generated.toISOString().replace(/[:.]/g, '-');
+        context.chartView = 'Audit Report';
+        context.rootData = Object.fromEntries(Object.entries(root.dataset).filter(([key]) => key.startsWith('dash') || key === 'recordDisplay'));
+        const overrides = engine.adjustmentOverrides(reportChartSettings, reportChartBaseline);
+        const live = await engine.adjustmentLive(root, overrides, (panel, doc) => extractPanel(panel, doc.querySelector('[data-ordesk-report-root]') || root, context));
+        if (!engine.adjustmentOrder.some(key => live[key])) throw new Error('No Adjustment panels are visible. Enable widgets in Management, then update the preview.');
+        const blocks = engine.adjustmentOrder.map(key => live[key]?.block).filter(Boolean);
+        if (blocks.reduce((sum, block) => sum + block.rows.length, 0) > 20000) throw new Error('Narrow the report filters before downloading this summary.');
+        return {context: {...context, reportLayout: 'audit', dataScope: 'Current applied dashboard filters and visible widgets, copied from the Adjustment dashboard tabs. Dashboard records follow the existing posted-record scope.'}, blocks, visualCards: [], adjustmentLive: live};
+    }
+    // V2.655: modules whose Download Report can make PowerPoint / JPEG slides (one panel per slide). Same list as odr_validate_request().
+    function reportSlides() { return ['charges', 'adjustment'].includes(reportModule()); }
     function reportModule() { try { return JSON.parse(currentRoot.dataset.reportContext || '{}').module || ''; } catch (_) { return ''; } }
     function syncLayout() {
         const audit = auditMode(currentRoot);
-        const charges=reportModule()==='charges';
-        dialog.querySelector('[data-ppt-format]').hidden=!charges;
-        dialog.querySelector('[data-jpg-format]').hidden=!charges;
+        const charges=reportModule()==='charges',slides=reportSlides();
+        dialog.querySelector('[data-ppt-format]').hidden=!slides;
+        dialog.querySelector('[data-jpg-format]').hidden=!slides;
         dialog.querySelector('[data-png-format]').hidden=charges;
-        if(dialog.querySelector('input[name="report-format"]:checked').closest('label').hidden)dialog.querySelector('input[name="report-format"][value="'+(charges?'pptx':'pdf')+'"]').checked=true;
+        if(dialog.querySelector('input[name="report-format"]:checked').closest('label').hidden)dialog.querySelector('input[name="report-format"][value="'+(slides?'pptx':'pdf')+'"]').checked=true;
         dialog.querySelector('[data-audit-included]').hidden = !audit;
         dialog.querySelector('[data-custom-content]').hidden = audit;
         dialog.querySelector('[data-content-title]').textContent = audit ? 'Report filters' : 'Report content';
@@ -1587,6 +1916,28 @@
         return y + 18;
     }
 
+    // V2.655: one dashboard panel per 16:9 slide (Adjustment; same 1840x1000 stage as the Charges slides). A panel is not a fixed shape: a KPI strip
+    // is wide and short, a ranking list is tall and narrow. So the card is laid out at the width (720-1760px) whose shape covers the most of the
+    // stage, measured on the real card. Widths where the card overflows (a chart that scrolls sideways) are skipped, and 1280px (the old width)
+    // is the fallback. Only the layout width changes; the panel, its numbers and its colours are the dashboard's. The console shows each slide.
+    function fitPanelSlide(staging, card, number) {
+        const AREA_W = 1840, AREA_H = 1000;
+        let best = null;
+        for (const width of [720, 840, 960, 1080, 1200, 1280, 1400, 1560, 1760]) {
+            staging.style.width = width + 'px';
+            const box = card.getBoundingClientRect();
+            if (!box.width || !box.height || card.scrollWidth > card.clientWidth + 2) continue;
+            const scale = Math.min(AREA_W / box.width, AREA_H / box.height, 2.6);
+            if (scale < 1) continue;
+            const wide = Math.min(1, box.width * scale / AREA_W), tall = Math.min(1, box.height * scale / AREA_H);
+            // Prefer the best fill; at equal fill stay close to the dashboard width.
+            const score = wide * tall - 0.1 * Math.abs(Math.log(width / 1280));
+            if (!best || score > best.score) best = {width, scale, wide, tall, score};
+        }
+        staging.style.width = (best ? best.width : 1280) + 'px';
+        try { console.info('[ORDESK report] slide ' + number + ' ' + (card.querySelector('h2')?.textContent.trim().slice(0, 40) || '') + ': width ' + (best ? best.width : 1280) + ', scale ' + (best ? best.scale.toFixed(2) : '?') + ', fill ' + (best ? Math.round(best.wide * best.tall * 100) : '?') + '% (w ' + (best ? Math.round(best.wide * 100) : '?') + '%, h ' + (best ? Math.round(best.tall * 100) : '?') + '%)'); } catch (_) { /* console is optional */ }
+    }
+
     async function* renderReportPages(snapshot, maxHeight = 1700) {
         await loadDependency('canvas');
         if (snapshot.context.reportLayout === 'audit') { yield* window.ORDESKChargesAuditReports.render(snapshot); return; }
@@ -1599,6 +1950,7 @@
         staging.setAttribute('aria-hidden', 'true');
         document.body.append(staging);
         if (snapshot.context.slides) {
+            let slideNumber = 0;
             try {
                 if (document.fonts?.ready) await document.fonts.ready;
                 if (!snapshot.visualCards.length) throw new Error('Select at least one report section.');
@@ -1608,12 +1960,17 @@
                     card.querySelectorAll('.full-breakdown-list, .location-performance-list, .table-wrap, .responsive-table').forEach(element => {
                         element.style.maxHeight = 'none'; element.style.height = 'auto'; element.style.overflow = 'visible';
                     });
-                    const shot = await window.html2canvas(card, {scale: 2.2, backgroundColor: '#ffffff', logging: false, windowWidth: 1600, windowHeight: 1000, scrollX: 0, scrollY: 0, useCORS: false, allowTaint: false, removeContainer: true});
+                    slideNumber += 1;
+                    // Charges custom-section slides keep their V2.622 behaviour; the stage fit is for the other slide modules (Adjustment).
+                    const stageFit = snapshot.context.module !== 'charges';
+                    if (stageFit) fitPanelSlide(staging, card, slideNumber);
+                    const shot = await window.html2canvas(card, {scale: 2.2, backgroundColor: '#ffffff', logging: false, windowWidth: Math.max(1600, Math.ceil(card.getBoundingClientRect().width) + 40), windowHeight: 1000, scrollX: 0, scrollY: 0, useCORS: false, allowTaint: false, removeContainer: true});
                     const slide = document.createElement('canvas');
                     slide.width = 2880; slide.height = 1620;
                     const ctx = slide.getContext('2d');
                     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, slide.width, slide.height);
-                    const scale = Math.min((slide.width - 120) / shot.width, (slide.height - 120) / shot.height);
+                    // Same 1840x1000 stage (40px margin) as the Charges slides, at 1.5x; a very small card is not blown up past 2.6x.
+                    const scale = Math.min((slide.width - 120) / shot.width, (slide.height - 120) / shot.height, stageFit ? 2.6 * 1.5 / 2.2 : Infinity);
                     const width = shot.width * scale, height = shot.height * scale;
                     ctx.imageSmoothingQuality = 'high';
                     ctx.drawImage(shot, (slide.width - width) / 2, (slide.height - height) / 2, width, height);
@@ -1968,7 +2325,13 @@
         const pages=[];const selectedFormat=format();let previewPhase='data';
         try {
             const root=currentRoot;
-            const snapshot=collectSnapshot(root);
+            let snapshot;
+            if(auditMode(root)&&reportModule()==='adjustment') {
+                setMessage('Loading the other Adjustment tabs… this can take up to a minute.');
+                snapshot=await adjustmentSnapshot(root);
+                if(run!==generation||!dialog.open)return;
+                setMessage('Preparing preview…');
+            } else snapshot=collectSnapshot(root);
             const ids=selectedPanels(root).map(panel=>panel.dataset.reportSectionId);
             previewPhase='authorization';
             await authorize(root,selectedFormat,ids);
@@ -2092,7 +2455,7 @@
         dialog.dataset.auditEnabled=String(auditEnabled);
         dialog.querySelector('[data-report-layouts]').hidden=!auditEnabled;
         dialog.querySelector('input[name="report-layout"][value="'+(auditEnabled?'audit':'custom')+'"]').checked=true;
-        dialog.querySelector('input[name="report-format"][value="'+(reportModule()==='charges'?'pptx':'pdf')+'"]').checked=true;
+        dialog.querySelector('input[name="report-format"][value="'+(reportSlides()?'pptx':'pdf')+'"]').checked=true;
         document.body.classList.add('report-modal-open');dialog.showModal();initializeReportEditor();openReportPage(0);dialog.querySelector('.report-options').scrollTop=0;syncLayout();dirty();if(countSelection()||auditMode(currentRoot))updatePreview();
     }
     document.addEventListener('click',event=>{const trigger=event.target.closest('[data-open-report]');if(trigger)openReport(trigger);});
