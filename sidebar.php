@@ -148,6 +148,7 @@ if (!function_exists("sb_svg_path")) {
             "reports" => '<path d="M4 19V5"></path><path d="M8 19v-7"></path><path d="M12 19V9"></path><path d="M16 19v-4"></path><path d="M20 19V3"></path>',
             "cleanup" => '<path d="M3 6h18"></path><path d="M8 6V4h8v2"></path><path d="M7 6l1 14h8l1-14"></path><path d="M10 11v5"></path><path d="M14 11v5"></path>',
             "masterlist" => '<path d="M8 6h13"></path><path d="M8 12h13"></path><path d="M8 18h13"></path><path d="M3 6h.01"></path><path d="M3 12h.01"></path><path d="M3 18h.01"></path>',
+            "calendar" => '<rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M16 3v4"></path><path d="M8 3v4"></path><path d="M3 10h18"></path><path d="M8 14h2"></path><path d="M14 14h2"></path><path d="M8 17h2"></path>',
             "inventory" => '<path d="M4 7 12 3l8 4-8 4-8-4Z"></path><path d="M4 7v10l8 4 8-4V7"></path><path d="M12 11v10"></path>',
             "ticket" => '<path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3a2 2 0 1 0 0 4v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3a2 2 0 1 0 0-4V7Z"></path><path d="M12 7v10"></path>',
             "notifications" => '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z"></path><path d="M10 21h4"></path>',
@@ -2454,6 +2455,12 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
                 <a href="adjustment_report.php?view=import" class="<?php echo (sb_is_page("adjustment_report.php") && ($_GET["view"] ?? "") === "import") ? "active" : ""; ?>">Import Excel</a>
             </div>
         </details>
+
+        <?php if (!function_exists("ordesk_can_access_module") || ordesk_can_access_module("AUDIT_CALENDAR")): ?>
+        <a href="audit_calendar.php" class="<?php echo sb_is_page("audit_calendar.php") ? "active" : ""; ?>">
+            <span class="nav-left"><?php echo sb_icon("calendar"); ?><span class="nav-text">Audit Calendar</span></span>
+        </a>
+        <?php endif; ?>
 
         <details class="side-dropdown" <?php echo (sb_is_page("audit.php") && ($_GET["mode"] ?? "") === "branch_responses") ? "open" : ""; ?>>
             <summary>

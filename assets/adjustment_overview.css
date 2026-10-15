@@ -168,3 +168,8 @@
 /* V2.639: notice when a saved choice hides part of the data. */
 .aov-filter-note{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;padding:4px 10px;border:1px solid #f0d58a;border-radius:8px;background:#fff8e1;color:#6b4e00;font-size:12px}
 .aov-showall{border:0;border-radius:6px;background:#1764d9;color:#fff;padding:3px 10px;font:700 11px 'Segoe UI',Arial,sans-serif;cursor:pointer}
+
+/* V2.641: compare table - gap between periods, totals and change at the end. */
+.aov-table th.aov-gap,.aov-table td.aov-gap{border-left:3px solid #c5d3ea}
+.aov-table th.aov-extra,.aov-table td.aov-extra{background:#f4f8ff;font-weight:700}
+.aov-table td.aov-extra.negative{color:#b3262c}

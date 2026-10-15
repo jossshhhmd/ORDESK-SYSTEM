@@ -1105,3 +1105,7 @@ No schema, database write or financial source change. Three-page report reuses a
 ## V2.620 - Dorm (Admin Office)
 
 Created on demand by dorm_ensure_schema() (CREATE TABLE IF NOT EXISTS). dorm_beds: one row per dorm, year, floor, room and bed sequence (renter, bed type, gender, rental and electric amount, move-in/out date or text, status OCCUPIED/VACANT, row_hash). dorm_bed_payments: per-bed monthly payments (only when filled in the workbook). dorm_collections: dorm, year, month, quarter, total collected. dorm_import_batches: preview payload, summary and the undo snapshot of the year (status PREVIEW, COMMITTED, UNDONE). dorm_logs: commit and undo log. Uploaded workbooks are kept in uploads/dorm_imports/.
+
+
+## V2.643 Audit Calendar
+Created on demand by acal_ensure_schema() (CREATE TABLE IF NOT EXISTS). audit_cal_inventories: one row per branch inventory slot (schedule_year, month_no, quarter_no, area, branch_code, company, outlet_type, inventory_date, inventory_end_date, inventory_text, inventory_type, physical_by, reporting_by, closed_report_date, remarks, source IMPORT or MANUAL, source_sheet, batch_id). audit_cal_import_batches: preview payload, summary and the undo snapshot of the year (status PREVIEW, COMMITTED, UNDONE). audit_cal_settings: report_due_days. audit_cal_logs: who added, edited, deleted or imported. Uploaded workbooks are kept in uploads/audit_calendar_imports/. Re-importing a year replaces only IMPORT rows; rows added or edited in the system are MANUAL and are kept.

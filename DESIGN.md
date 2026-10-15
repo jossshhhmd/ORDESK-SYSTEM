@@ -1090,3 +1090,12 @@ V2.637: .aov-year-block (year title, tint, thick divider between years), Year la
 
 
 V2.638: Year view control (Compare / Separate); compare series colour = year colour.
+
+
+V2.640: .opt-sec fold-away sections in Graph Options.
+
+
+V2.643: Audit Calendar uses the Dorm / Charges page grammar (hero, workspace tabs, filter shell, KPI strip, shared chart panels with Graph Options, schedule table with status pills).
+
+
+V2.644: Audit Calendar Calendar tab. Month cells are rounded cards on a 7-column grid with up to 3 event chips and +N more; a chip has a 4px status bar, the branch, up to 3 auditor avatars and ! for Late; type is shown by shape (plain Regular, striped T.O / Special, outlined Closed branch). Status colours: Planned #4c80df, Today #1767d5, Reporting #8054cc, Late #c65054, Closed #2f8f6b, Not yet scheduled #9aa8bf. Drawers are 420px (details) and 500px (add / edit), closed with Esc or the scrim. Phones open in Agenda. New rules use the shared Segoe UI Variable stack with letter-spacing 0.

@@ -47,7 +47,9 @@
         const one = year => {
             const url = new URL(window.location.href);
             const params = url.searchParams;
-            ['year', 'years[]', 'years', 'year_order', 'export', 'ajax', 'workspace', 'view', 'prepare'].forEach(name => params.delete(name));
+            // V2.642: the address can carry the years as years[0]=2025&years[1]=2026 (PHP writes lists that way). Every spelling is removed,
+            // otherwise each "single year" request would still ask for all the years and come back combined.
+            Array.from(params.keys()).forEach(name => { if (/^(years?|year_order)(\[.*\])?$/.test(name) || ['export', 'ajax', 'workspace', 'view', 'prepare'].includes(name)) params.delete(name); });
             params.set('view', 'dashboard');
             params.set('ajax', 'workspace');
             params.set('workspace', config.workspace);
@@ -55,21 +57,23 @@
             params.append('years[]', String(year));
             url.hash = '';
             return fetch(url.toString(), {credentials: 'same-origin', headers: {Accept: 'application/json'}})
-                .then(response => { if (!response.ok) throw new Error('year ' + year); return response.json(); })
-                .then(payload => {
+                .then(response => {
+                    if (!response.ok) throw new Error('year ' + year);
+                    const source = response.headers && response.headers.get ? (response.headers.get('X-ORDESK-Dashboard-Source') || '') : '';
+                    return response.json().then(payload => ({payload: payload, source: source}));
+                })
+                .then(answer => {
+                    const payload = answer.payload;
                     const doc = new DOMParser().parseFromString(String(payload.html || ''), 'text/html');
-                    const found = {};
+                    const found = {__source: answer.source};
                     doc.querySelectorAll('[data-adj-chart]').forEach(node => {
                         try { const data = JSON.parse(node.getAttribute('data-adj-chart')); if (data && data.id) found[data.id] = data; } catch (_) { /* skip */ }
                     });
                     return found;
                 });
         };
-        const promise = Promise.all(config.years.map(one)).then(list => {
-            const out = {};
-            config.years.forEach((year, index) => { out[year] = list[index]; });
-            return out;
-        });
+        const out = {};
+        const promise = config.years.reduce((chain, year) => chain.then(() => one(year).then(found => { out[year] = found; })), Promise.resolve()).then(() => out);
         yearCache.set(key, promise);
         promise.catch(() => yearCache.delete(key));
         return promise;
@@ -538,6 +542,23 @@
 
         /* ---------- drawings ---------- */
 
+        // V2.640: with Display = %, the BAR HEIGHT is the % too (not only the written label), so two bars with different % never
+        // look equal. Each series is turned into its share of its own total, and the side axis is written in %.
+        function plotRows(list) {
+            if (state.display !== 'percent') return list;
+            const keys = seriesKeys();
+            const bases = {};
+            keys.forEach(key => { bases[key] = baseFor(list, key); });
+            return list.map(row => {
+                const out = Object.assign({}, row);
+                keys.forEach(key => {
+                    const value = valueOf(row, key);
+                    out[key] = value === null ? null : (bases[key] > 0 ? value * 100 / bases[key] : 0);
+                });
+                return out;
+            });
+        }
+
         function drawLegend(rows) {
             if (!legendHost) return;
             legendHost.textContent = '';
@@ -623,7 +644,7 @@
                 ? [scales[axisKey].high, scales[axisKey].high / 2, 0, scales[axisKey].low / 2, scales[axisKey].low]
                     .filter((value, index, all) => all.indexOf(value) === index)
                 : [];
-            const tickLabels = tickValues.map(value => format(value, axisKey));
+            const tickLabels = tickValues.map(value => format(value, axisKey) + (state.display === 'percent' ? '%' : ''));
             const widest = tickLabels.reduce((most, text) => Math.max(most, text.length), 3);
             // At least 88px: the row names (Qty / SKU / Records) sit in this column under the plot.
             const left = Math.max(88, shared ? Math.min(108, 24 + widest * 7) : 88);
@@ -1013,8 +1034,38 @@
             const table = el('table', 'aov-table');
             const head = el('thead');
             const headRow = el('tr');
+            // V2.641: with the years compared, a small gap separates each period (or metric) and the end of the table carries
+            // the totals per year and the change between the two years.
+            const gapBefore = new Set();
+            const extras = [];
+            if (yearCompare()) {
+                keys.forEach((key, index) => { if (index && (defs[key].metric !== defs[keys[index - 1]].metric || defs[key].period !== defs[keys[index - 1]].period)) gapBefore.add(key); });
+                const labels = yearSets.map(set => set.label);
+                const newest = labels.slice().sort((a, b) => Number(b) - Number(a));
+                (sideOn() ? combinedKeys() : metricKeys()).forEach(metric => {
+                    const name = defs[metric] ? defs[metric].label : metric;
+                    const totalOf = (row, label) => {
+                        let sum = null;
+                        (sideOn() ? periodIds() : [null]).forEach(id => {
+                            const value = valueOf(row, metric + (id === null ? '' : '@' + id) + '~' + label);
+                            if (value !== null) sum = (sum === null ? 0 : sum) + value;
+                        });
+                        return sum;
+                    };
+                    if (sideOn()) labels.forEach(label => extras.push({head: 'Total ' + name + ' ' + label, metric: metric, get: row => totalOf(row, label), kind: 'total'}));
+                    if (labels.length === 2) {
+                        const diff = row => { const a = totalOf(row, newest[0]), b = totalOf(row, newest[1]); return a === null || b === null ? null : a - b; };
+                        extras.push({head: name + ' change ' + newest[0] + ' vs ' + newest[1], metric: metric, get: diff, kind: 'change'});
+                        extras.push({head: name + ' change %', metric: metric, kind: 'pct', get: row => {
+                            const a = totalOf(row, newest[0]), b = totalOf(row, newest[1]);
+                            return a === null || b === null || Math.abs(b) < 1e-9 ? null : (a - b) / Math.abs(b) * 100;
+                        }});
+                    }
+                });
+            }
             headRow.append(el('th', '', model.seriesNoun === 'group' ? 'Group' : 'Period'));
-            keys.forEach(key => headRow.append(el('th', '', defs[key].label)));
+            keys.forEach(key => { const th = el('th', gapBefore.has(key) ? 'aov-gap' : '', defs[key].label); headRow.append(th); });
+            extras.forEach((extra, index) => headRow.append(el('th', 'aov-extra' + (index === 0 || extras[index - 1].metric !== extra.metric ? ' aov-gap' : ''), extra.head)));
             head.append(headRow);
             const body = el('tbody');
             const bases = {};
@@ -1032,7 +1083,7 @@
                 if (row.sub) name.append(el('small', 'aov-table-sub', row.sub));
                 line.append(name);
                 keys.forEach(key => {
-                    const cell = el('td', '', valueText(row, key, bases[key]));
+                    const cell = el('td', gapBefore.has(key) ? 'aov-gap' : '', valueText(row, key, bases[key]));
                     if (state.highlight !== 'off') {
                         const number = valueOf(row, key);
                         let highest = false;
@@ -1044,6 +1095,12 @@
                         }
                         if (highest) cell.classList.add('aov-hi');
                     }
+                    line.append(cell);
+                });
+                extras.forEach((extra, index) => {
+                    const value = extra.get(row);
+                    const cell = el('td', 'aov-extra' + (index === 0 || extras[index - 1].metric !== extra.metric ? ' aov-gap' : '') + (extra.kind !== 'total' && value !== null && value < 0 ? ' negative' : ''));
+                    cell.textContent = value === null ? '\u2014' : extra.kind === 'pct' ? (value > 0 ? '+' : '') + value.toFixed(1) + '%' : (extra.kind === 'change' && value > 0 ? '+' : '') + format(value, extra.metric);
                     line.append(cell);
                 });
                 body.append(line);
@@ -1214,15 +1271,15 @@
         // V2.637: one block per year, each drawn from that year's own numbers on one shared scale, so the years compare honestly.
         function drawKind(list, kind) {
             if (kind === 'table') drawTable(list);
-            else if (kind === 'horizontal') drawHorizontal(list);
+            else if (kind === 'horizontal') drawHorizontal(plotRows(list));
             else if (kind === 'gauge') drawGauge(list);
-            else drawValueRows(list, drawPlot(list, kind === 'line' ? 'line' : 'bar'));
+            else drawValueRows(list, drawPlot(plotRows(list), kind === 'line' ? 'line' : 'bar'));
         }
         function drawYears(rows, kind) {
             const count = yearSets.length;
             const available = plotWidthNow();
             const parts = yearSets.map(set => ({set: set, rows: yearRowsFor(set, rows)}));
-            scaleBasis = parts.reduce((all, part) => all.concat(part.rows), []);
+            scaleBasis = parts.reduce((all, part) => all.concat(plotRows(part.rows)), []);
             const minSlot = Math.max(52, 13 * seriesKeys().length + 10);
             const need = 108 + 26 + rows.length * minSlot + 24;
             const gap = 14;
@@ -1286,15 +1343,20 @@
             }
             if (legendHost && yearCfg && yearNote === 'loading') legendHost.append(el('small', '', 'Loading each year separately...'));
             if (legendHost && yearCfg && yearNote === 'failed') legendHost.append(el('small', '', 'The years could not be loaded separately, so these numbers are the selected years combined. Reload to try again.'));
+            if (legendHost && yearCfg && yearNote.indexOf('same') === 0) legendHost.append(el('small', 'aov-filter-note', 'The server returned the same numbers for every year, so the years are NOT split here. These numbers are the selected years combined. Please tell the developer' + (yearNote.indexOf(':') > 0 ? ' (source: ' + yearNote.slice(5) + ')' : '') + '.'));
+            if (legendHost && yearCfg && yearNote.indexOf('wrong:') === 0) {
+                const bits = yearNote.split(':');
+                legendHost.append(el('small', 'aov-filter-note', 'Asked for ' + bits[1] + ' only, but the server answered with ' + bits[2] + '. The years are NOT split here; these numbers are the selected years combined. Please tell the developer.'));
+            }
             if (!rows.length) {
                 mount.append(el('div', 'empty', 'Choose at least one ' + (model.seriesNoun === 'group' ? 'group' : 'period') + ' in Graph Options to show this graph.'));
             } else if (yearSets && !comparing) {
                 yearParts = drawYears(rows, kind);
             } else if (kind === 'table') drawTable(rows);
-            else if (kind === 'horizontal') drawHorizontal(rows);
+            else if (kind === 'horizontal') drawHorizontal(plotRows(rows));
             else if (kind === 'gauge') drawGauge(rows);
             else {
-                const geometry = drawPlot(rows, state.type === 'line' ? 'line' : 'bar');
+                const geometry = drawPlot(plotRows(rows), state.type === 'line' ? 'line' : 'bar');
                 drawValueRows(rows, geometry);
                 // More groups than the panel can show at a readable size: the chart keeps the type the user chose and
                 // scrolls sideways inside the panel (names, numbers and rows scroll together).
@@ -1394,7 +1456,17 @@
         if (yearCfg) {
             loadYearData(yearCfg).then(data => {
                 const sets = yearCfg.years.map(year => ({year: year, label: String(year), model: (data[year] || {})[model.id]})).filter(set => set.model);
-                if (sets.length === yearCfg.years.length) { yearSets = sets; yearNote = ''; } else yearNote = 'failed';
+                let note = sets.length === yearCfg.years.length ? '' : 'failed';
+                // V2.641: never draw two years that the server did not really separate.
+                if (!note) {
+                    const wrong = sets.find(set => Array.isArray(set.model.years) && set.model.years.length && JSON.stringify(set.model.years.map(Number)) !== JSON.stringify([set.year]));
+                    if (wrong) note = 'wrong:' + wrong.label + ':' + wrong.model.years.join('+');
+                }
+                if (!note && sets.length > 1) {
+                    const signature = set => JSON.stringify([set.model.rows, set.model.periods && set.model.periods.data]);
+                    if (sets.every(set => signature(set) === signature(sets[0]))) note = 'same:' + yearCfg.years.map(year => year + '=' + ((data[year] || {}).__source || '?')).join(', ');
+                }
+                if (note) yearNote = note; else { yearSets = sets; yearNote = ''; }
                 render();
             }).catch(() => { yearNote = 'failed'; render(); });
         }

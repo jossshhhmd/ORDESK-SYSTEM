@@ -86,6 +86,8 @@ if (!function_exists('aov_panel')) {
             'defaultDisplay' => in_array(($options['display'] ?? 'total'), ['total', 'percent', 'both'], true) ? ($options['display'] ?? 'total') : 'total',
             'current' => $subtitle,
             'scope' => (string) ($options['scope'] ?? ''),
+            // V2.641: the years these numbers really cover, so the page can check each per-year request came back with that year only.
+            'years' => array_values(array_map('intval', (array) ($GLOBALS['aov_years'] ?? []))),
         ];
         // Optional: the same rows split by month (1-12; 0 = rows with no month). The engine then offers
         // Monthly / Quarterly and a period checklist, exactly like the Charges group panels.

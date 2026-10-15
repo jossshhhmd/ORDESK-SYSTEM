@@ -157,8 +157,8 @@ if ($view === 'records') {
 <link rel="stylesheet" href="assets/dashboard_sort.css?v=2.519">
 <script src="assets/dashboard_sort.js?v=2.525" defer></script>
 <link rel="stylesheet" href="assets/dashboard_kpi.css?v=2.588">
-<link rel="stylesheet" href="assets/adjustment_overview.css?v=2.639">
-<link rel="stylesheet" href="assets/dashboard_year_switch.css?v=2.636">
+<link rel="stylesheet" href="assets/adjustment_overview.css?v=2.642">
+<link rel="stylesheet" href="assets/dashboard_year_switch.css?v=2.636"><link rel="stylesheet" href="assets/dashboard_options_compact.css?v=2.642">
 </head><body>
 <?php include __DIR__ . '/sidebar.php'; ?>
 <div class="main">
@@ -530,5 +530,5 @@ if ($floorRoom) {
 <?php endif; /* not list */ ?>
 </div>
 <script src="assets/dorm.js?v=2.623" defer></script>
-<?php if ($view === 'dashboard'): ?><script src="assets/dashboard_report_export.js?v=2.637" defer></script><script src="assets/adjustment_overview.js?v=2.639" defer></script><script src="assets/dashboard_year_switch.js?v=2.636" defer></script><?php endif; ?>
+<?php if ($view === 'dashboard'): ?><script src="assets/dashboard_report_export.js?v=2.637" defer></script><script src="assets/adjustment_overview.js?v=2.642" defer></script><script src="assets/dashboard_year_switch.js?v=2.642" defer></script><script src="assets/dashboard_options_compact.js?v=2.640" defer></script><?php endif; ?>
 </body></html>

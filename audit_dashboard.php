@@ -1166,8 +1166,8 @@ if (in_array($workspace, ['overview', 'branch_company'], true) && ($workspace ==
 <link rel="stylesheet" href="assets/charges_graph_options.css?v=579">
 <link rel="stylesheet" href="assets/kpi_peso.css?v=2.620">
 <script src="assets/kpi_peso.js?v=2.620" defer></script>
-<link rel="stylesheet" href="assets/dashboard_year_switch.css?v=2.636">
-<script src="assets/dashboard_year_switch.js?v=2.636" defer></script>
+<link rel="stylesheet" href="assets/dashboard_year_switch.css?v=2.636"><link rel="stylesheet" href="assets/dashboard_options_compact.css?v=2.642">
+<script src="assets/dashboard_year_switch.js?v=2.642" defer></script><script src="assets/dashboard_options_compact.js?v=2.640" defer></script>
 <?php if ($companyScorecards && $workspace === 'branch_company'): ?>
 <link rel="stylesheet" href="assets/company_scorecards.css?v=2.585">
 <script src="assets/company_scorecards.js?v=2.637" defer></script>

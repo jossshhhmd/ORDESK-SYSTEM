@@ -44,11 +44,16 @@
             if (order) order.textContent = pending.length > 1 ? 'Shown as ' + pending.join(' → ') : '';
         });
     }
+    function clearYears(params) {
+        // V2.642: years can sit in the address as year, year[], years[], years[0], years[1] ... and year_order; remove every spelling.
+        Array.from(params.keys()).forEach(function (name) { if (/^(years?|year_order)(\[.*\])?$/.test(name)) params.delete(name); });
+    }
     function targetUrl() {
         var url = new URL(window.location.href);
         var params = url.searchParams;
+        clearYears(params);
         var chosen = pending.slice();
-        if (config.kind === 'dorm') {
+        if (config.kind === 'dorm' || config.kind === 'single') {
             params.set('year', String(chosen[0]));
         } else if (config.kind === 'adjustment') {
             params.delete('year'); params.delete('years[]'); params.delete('years'); params.delete('year_order');

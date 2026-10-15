@@ -99,6 +99,8 @@ $recordDisplayControl=function($controlLabel="Display"){
 $yearSwitchYears = !empty($dashYearOptions) ? array_keys($dashYearOptions) : array_map(function ($row) { return intval($row['report_year'] ?? 0); }, (array) ($dashboardAvailableYears ?? []));
 $yearSwitchYears = array_values(array_unique(array_filter(array_map('intval', array_merge($yearSwitchYears, (array) ($filters['years'] ?? []))))));
 $yearSwitchSelected = array_values(array_map('intval', (array) ($filters['yearOrder'] ?? $filters['years'] ?? [])));
+// V2.642: the years these panels really cover (the chart script checks every per-year request against this).
+$GLOBALS['aov_years'] = array_values(array_map('intval', (array) ($filters['years'] ?? [])));
 ?>
 <div class="adjustment-dashboard" id="adjustmentDashboardContent" data-year-switch="<?php echo arm_h(json_encode(['kind' => 'adjustment', 'years' => $yearSwitchYears, 'selected' => $yearSwitchSelected], JSON_UNESCAPED_UNICODE)); ?>" data-report-context="<?php echo arm_h(json_encode(
     arm_download_report_context($dashboardQueryBase, $workspace, $_SESSION, (float) ($kpis['sku_total'] ?? 0)),

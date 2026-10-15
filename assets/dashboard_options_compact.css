@@ -1,0 +1,21 @@
+/* V2.640: fold-away sections in Graph Options. */
+.opt-sec { border:1px solid #dce6f4; border-radius:10px; margin:0 0 6px; background:#fff; }
+.opt-sec[hidden] { display:none; }
+.opt-sec-head { display:flex; align-items:center; gap:8px; width:100%; padding:8px 10px; border:0; background:transparent; font:700 12px 'Segoe UI',Arial,sans-serif; color:#244a95; cursor:pointer; text-align:left; }
+.opt-sec-head small { margin-left:auto; max-width:58%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:500; font-size:11px; color:#63758e; }
+.opt-sec-head::after { content:"\25BE"; color:#527099; transition:transform .15s; }
+.opt-sec.is-open > .opt-sec-head::after { transform:rotate(180deg); }
+.opt-sec.is-open > .opt-sec-head { border-bottom:1px solid #e8eef8; }
+.opt-sec-body { display:flex; flex-direction:column; gap:10px; padding:10px; }
+.opt-sec:not(.is-open) > .opt-sec-body { display:none; }
+.opt-sec-body > .charges-control, .opt-sec-body > .cov-label-controls, .opt-sec-body > .cov-option-links, .opt-sec-body > .cov-type-label { margin:0; }
+
+/* V2.642: tighter content inside the sections, so the panel is really short. */
+.opt-sec-body .yr-switch { margin:0; gap:6px; }
+.opt-sec-body .yr-switch .yr-note:not(.yr-order-note) { display:none; }
+.opt-sec-body .yr-switch .yr-label { min-width:0; }
+.adjustment-graph-options-body .opt-sec-body .aov-period-options { grid-template-columns:repeat(auto-fill,minmax(58px,1fr)); gap:4px; max-height:112px; }
+.adjustment-graph-options-body .opt-sec-body .aov-period-options label { min-height:24px; padding:0 6px; font-size:11px; border-radius:7px; }
+.adjustment-graph-options-body .opt-sec-body .aov-period-actions button { min-height:24px; padding:0 9px; }
+.adjustment-graph-options-body .opt-sec-body .trend-control { gap:6px; }
+.opt-sec-body .trend-control, .opt-sec-body .charges-control, .opt-sec-body .cov-label-controls, .opt-sec-body .cov-option-links { margin:0; }

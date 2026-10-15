@@ -1056,3 +1056,7 @@ V2.633: Category Breakdown has one colour picker per year in Graph Options > Col
 
 
 V2.634: with the peso sign OFF, Charges amounts on bars, points, category cards, gauge centres and the side axis are written in full (239,035) instead of compact (239K); with it ON they stay compact. Download Report follows the same rule.
+
+
+## V2.644 Audit Calendar - Calendar tab
+audit_calendar.php renders the Calendar workspace from the same rows as the Schedule tab (acal_load_rows then acal_apply_filters) and embeds them as JSON (acal_calendar_payload) for assets/audit_calendar.js, which draws Month / Week / Agenda / Year and the drawers on the client. Saving uses the existing save_entry / delete_entry handlers (acal_save_entry, acal_delete_entry); the new close_report action (acal_close_report) only sets the Closed Report Date. acal_row_status uses acal_add_working_days for the report due date. No schema change.

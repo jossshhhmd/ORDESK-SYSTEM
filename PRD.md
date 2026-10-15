@@ -1104,3 +1104,27 @@ V2.638 (Adjustment): Year view Compare / Separate in Graph Options. Compare (def
 
 
 V2.639 (Adjustment): year bars keep full colour (only the second metric of Both is lighter); a notice with Show all appears when a saved choice hides periods or groups, because those choices live in each browser and can differ between users.
+
+
+V2.640 (Dashboards): Graph Options folds into five sections (Chart, Period & Year, Data & Display, Colors, Sort & Highlight) on Charges, Adjustment and Dorm panels, one open at a time with a summary on each header; Adjustment bars follow the % when Display is %, and the side axis is written in %.
+
+
+V2.641 (Adjustment): per-year requests run one after another and are checked (the answer must cover only that year, and the years must differ); otherwise the panel says so and shows the combined numbers instead of two identical years. Compare table: gap between periods, Total per year and change (value and %) at the end.
+
+
+V2.642 (Adjustment): fixed the cause of identical years - the page address can hold the years as years[0], years[1]; every spelling is now removed before asking for one year (per-year requests and the Year row Apply). Graph Options sections are tighter.
+
+
+V2.643 (Audit Calendar): new module AUDIT_CALENDAR for the Audit team (audit_calendar.php). First patch = Branch Inventory Schedule: KPIs, filters, status (Planned / Reporting / Closed / Late / Not yet scheduled / No schedule), add and edit by the whole Audit team, Coverage by Area, Inventories by Month, Auditor Workload and the QTR Report pivot, and Excel import (MONTHLY and QUARTERLY BRANCH SCHEDULE sheets) with preview, commit and undo. Late = report not closed N days after the last inventory day (setting, default 2, to be confirmed by Audit). Daily Schedule, Month Calendar and Transpo / Liquidation follow in later patches.
+
+
+V2.644 (Audit Calendar, Calendar tab): new default Calendar tab on the Audit Calendar page with Month, Week, Agenda and Year views of the filtered Branch Inventory Schedule rows (no new tables), auditor chips, a right rail (mini month, Today, Not yet scheduled tray), a detail drawer (timeline, Close report, Reschedule, Edit), a day drawer and an Add / Edit drawer that posts the same fields and handlers as before. The hero shows a progress bar of the filtered period. Late rule changed: a report is due 2 WORKING days (Saturday and Sunday skipped; a holiday list can be added later) after the last inventory day, confirmed by the owner; setting report_due_days stays 2. Editing a row that came from an import keeps it from being added a second time on re-import. Read-only users see no Add, Import, Edit or Close report controls and the server rejects their POSTs. Team Roster and Transpo are not part of this patch.
+
+
+V2.644 correction: the Calendar page layout now follows the approved mockup exactly (hero with progress panel, tabs, Filters panel with area chips and a More filters toggle, KPI cards, calendar and rail); the design rules live in assets/audit_calendar_mock.css, scoped under .mk. The page keeps the real ORDESK sidebar and the same font as the other dashboards (Inter, then Segoe UI, Arial).
+
+
+V2.644 fix: assets/audit_calendar.css started with a stray comment tail that made the browser drop the first rule (box-sizing), so the sidebar of the Audit Calendar page was wider than 260px and covered the left edge of the content. Removed.
+
+
+V2.645: the Calendar design rules are now inside assets/audit_calendar.css (one file, v=2.645); the separate audit_calendar_mock.css is no longer used, so a missing or cached second file can no longer leave the page unstyled.
