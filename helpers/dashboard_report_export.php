@@ -3,6 +3,7 @@
 function odr_escape($value): string { return htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
 function odr_workspaces(string $module): array {
     if ($module === 'dorm') return ['overview','occupancy','collections','report'];
+    if ($module === 'audit_calendar') return ['report'];
     return $module === 'adjustment' ? ['overview','trends','location_company','analysis','management'] : ($module === 'charges' ? ['overview','trends','branch_company','matrix','management'] : []);
 }
 function odr_sign(array $context): string {

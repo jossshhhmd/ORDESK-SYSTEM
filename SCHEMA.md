@@ -1109,3 +1109,11 @@ Created on demand by dorm_ensure_schema() (CREATE TABLE IF NOT EXISTS). dorm_bed
 
 ## V2.643 Audit Calendar
 Created on demand by acal_ensure_schema() (CREATE TABLE IF NOT EXISTS). audit_cal_inventories: one row per branch inventory slot (schedule_year, month_no, quarter_no, area, branch_code, company, outlet_type, inventory_date, inventory_end_date, inventory_text, inventory_type, physical_by, reporting_by, closed_report_date, remarks, source IMPORT or MANUAL, source_sheet, batch_id). audit_cal_import_batches: preview payload, summary and the undo snapshot of the year (status PREVIEW, COMMITTED, UNDONE). audit_cal_settings: report_due_days. audit_cal_logs: who added, edited, deleted or imported. Uploaded workbooks are kept in uploads/audit_calendar_imports/. Re-importing a year replaces only IMPORT rows; rows added or edited in the system are MANUAL and are kept.
+
+## V2.646 Audit Calendar - branch status
+
+`audit_cal_inventories.branch_status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE'` holds the Status column of the workbook, trimmed and uppercase (ACTIVE, CLOSED, CL, NOT OPEN). The column is added with `ALTER TABLE` on first open when it is missing (`acal_ensure_schema`; `acal_schema_ready` checks it). Rows with CLOSED, CL or NOT OPEN are never deleted; the application leaves them out of every KPI, calendar, list and report. Import identity of a row is the sheet name, month, branch and inventory date (the new workbook has one row per count day). No other table changed.
+
+## V2.647 Audit Calendar - name aliases
+
+No table or column changed. `audit_cal_settings` gets one more key, `auditor_aliases`: lines of `WRONG=Right` (uppercase wrong spelling, title-case right name), applied on top of the built-in spellings in `acal_auditor_aliases()`.

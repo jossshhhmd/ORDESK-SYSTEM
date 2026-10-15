@@ -1,6 +1,8 @@
 <?php
 /* V2.643: Audit Calendar (Audit team): Branch Inventory Schedule with coverage, QTR report, add / edit and Excel import (preview / commit / undo).
- * V2.644: Calendar tab (Month / Week / Agenda / Year, detail drawer, add / edit drawer, close report). Team Roster and Transpo come in later patches. */
+ * V2.644: Calendar tab (Month / Week / Agenda / Year, detail drawer, add / edit drawer, close report).
+ * V2.646: Report tab (replaces Coverage & QTR Report, with Download Report) and the new single-sheet workbook import.
+ * V2.647: Report charts use the Charges Monitoring chart engine with Graph Options per card; auditor name alias list in Settings. Team Roster and Transpo come in later patches. */
 require_once __DIR__ . '/helpers/bootstrap.php';
 ordesk_start_session();
 require_once __DIR__ . '/config/database.php';
@@ -9,11 +11,13 @@ require_once __DIR__ . '/helpers/security.php';
 require_once __DIR__ . '/helpers/upload.php';
 require_once __DIR__ . '/helpers/audit_calendar.php';
 require_once __DIR__ . '/helpers/audit_calendar_overview.php';
+require_once __DIR__ . '/helpers/dashboard_report_export.php';
 
 ordesk_require_module_access('AUDIT_CALENDAR', 'Only Audit and System Admin accounts can open the Audit Calendar.');
 ordesk_require_module_manage_on_post('AUDIT_CALENDAR');
 require_csrf_for_post();
 
+try { acal_load_aliases($conn); } catch (Throwable $e) { /* the built-in spellings still work */ }
 $userId = intval($_SESSION['user_id'] ?? 0);
 $userName = trim((string) ($_SESSION['full_name'] ?? $_SESSION['email'] ?? 'User'));
 $canManage = function_exists('ordesk_can_manage_module') ? ordesk_can_manage_module('AUDIT_CALENDAR') : true;
@@ -39,7 +43,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         if ($action === 'upload_import') {
             $year = (int) ($_POST['schedule_year'] ?? 0);
-            if ($year < 2000 || $year > 2100) throw new Exception('Enter a valid schedule year.');
+            if ($year !== 0 && ($year < 2000 || $year > 2100)) throw new Exception('Enter a valid schedule year, or leave it empty to read it from the dates.');
             [$original, $stored, $local] = acal_save_import_upload('import_file');
             $batchId = acal_create_batch($conn, $year, $original, $stored, $local, $userId, $userName);
             acal_flash('success', 'File read. Review the preview, then press Commit Import.');
@@ -63,6 +67,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             acal_set_setting($conn, 'report_due_days', (string) $days, $userName);
             acal_log($conn, 'SETTING', 'Report due days = ' . $days, null, $userId, $userName);
             acal_flash('success', 'Saved. A report is Late when it is not closed ' . $days . ' working day(s) after the last inventory day (Saturday and Sunday do not count).');
+            acal_redirect(['view' => 'import']);
+        } elseif ($action === 'save_aliases') {
+            $text = mb_substr(trim((string) ($_POST['auditor_aliases'] ?? '')), 0, 4000);
+            $clean = [];
+            foreach (acal_parse_alias_text($text) as $wrong => $right) $clean[] = $wrong . '=' . $right;
+            acal_set_setting($conn, 'auditor_aliases', implode("\n", $clean), $userName);
+            acal_log($conn, 'SETTING', 'Auditor name aliases = ' . count($clean) . ' line(s)', null, $userId, $userName);
+            acal_flash('success', 'Saved. ' . count($clean) . ' name alias(es) are used in the filters, workload and Report.');
             acal_redirect(['view' => 'import']);
         } elseif ($action === 'save_entry') {
             $entryYear = (int) ($_POST['year'] ?? 0);
@@ -128,6 +140,11 @@ function acal_kpi($label, $value, $note, $tone, $icon)
     echo '<article class="adjustment-kpi ordesk-kpi-card ' . acal_h($tone) . '"><span class="kpi-icon"><svg viewBox="0 0 24 24">' . ($icons[$icon] ?? $icons['list']) . '</svg></span><div><span>' . acal_h($label) . '</span><strong>' . acal_h($value) . '</strong><small>' . acal_h($note) . '</small></div></article>';
 }
 
+function acal_rep_head($w, array $d)
+{
+    echo '<div class="panel-head rep-head"><div><h2>' . acal_h($d[0]) . '</h2><div class="sub" data-sub>' . acal_h($d[1]) . '</div></div><div class="cov-head-actions"><details class="gopt cov-options" data-gopt="' . acal_h($w) . '"><summary aria-label="Graph Options for ' . acal_h($d[0]) . '">Graph Options</summary><div class="gbody cov-options-body"><div data-go></div><div class="gfoot"><button class="btn sm" type="button" data-greset="' . acal_h($w) . '">Reset graph</button><button class="btn sm primary" type="button" data-gdone>Done</button></div></div></details></div></div>';
+}
+
 function acal_status_pill($status, $closedLate = 0)
 {
     $labels = acal_status_labels();
@@ -174,10 +191,9 @@ if ($view === 'entry') {
 
 ?>
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Audit Calendar | ORDESK</title><link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=20260608">
-<link rel="stylesheet" href="assets/audit_calendar.css?v=2.645">
+<link rel="stylesheet" href="assets/audit_calendar.css?v=2.648">
 <link rel="stylesheet" href="assets/dashboard_kpi.css?v=2.588">
-<link rel="stylesheet" href="assets/adjustment_overview.css?v=2.642">
-<link rel="stylesheet" href="assets/dashboard_year_switch.css?v=2.636"><link rel="stylesheet" href="assets/dashboard_options_compact.css?v=2.642">
+<link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.518">
 </head><body>
 <?php include __DIR__ . '/sidebar.php'; ?>
 <div class="main">
@@ -185,7 +201,7 @@ if ($view === 'entry') {
 <?php if ($error !== ''): ?><div class="alert error"><?php echo acal_h($error); ?></div><?php endif; ?>
 
 <?php if ($view === 'import'): ?>
-<div class="hero"><div><h1>Audit Calendar · Import Excel</h1><p>Reads the MONTHLY BRANCH SCHEDULE and QUARTERLY BRANCH SCHEDULE sheets of your calendar workbook.</p>
+<div class="hero"><div><h1>Audit Calendar · Import Excel</h1><p>Reads the BRANCH INVENTORY SCHEDULE sheet of your calendar workbook (the older MONTHLY and QUARTERLY BRANCH SCHEDULE sheets still work).</p>
     <div class="tabs"><a class="tab" href="audit_calendar.php?view=dashboard">Schedule</a><a class="tab active" href="audit_calendar.php?view=import">Import Excel</a></div></div><span class="pill blue">AUDIT</span></div>
 
     <?php if ($canManage): ?>
@@ -194,7 +210,7 @@ if ($view === 'entry') {
         <form method="post" enctype="multipart/form-data" class="upload import-form" data-busy-submit>
             <?php echo csrf_field(); ?>
             <input type="hidden" name="action" value="upload_import">
-            <div class="form-group"><label>Schedule year</label><input type="number" name="schedule_year" min="2000" max="2100" value="<?php echo intval($years[0] ?? date('Y')); ?>" required></div>
+            <div class="form-group"><label>Schedule year (optional)</label><input type="number" name="schedule_year" min="2000" max="2100" placeholder="From the dates" value=""></div>
             <div class="form-group"><label>Calendar workbook (.xlsx)</label><input type="file" name="import_file" accept=".xlsx" required></div>
             <button class="btn btn-primary" type="submit">Read file</button>
         </form>
@@ -206,7 +222,8 @@ if ($view === 'entry') {
         <div class="section-title"><div><h2>Preview · <?php echo acal_h($batch['original_name']); ?> · <?php echo intval($batch['schedule_year']); ?></h2><div class="meta">Status: <?php echo acal_h($batch['status']); ?> · Committing replaces the <?php echo intval($batchSummary['replace'] ?? 0); ?> imported row(s) of <?php echo intval($batch['schedule_year']); ?>; <?php echo intval($batchSummary['manual_kept'] ?? 0); ?> row(s) added by hand are kept.</div></div></div>
         <div class="recon">
             <div><label>Rows in file</label><strong><?php echo number_format($batchSummary['rows'] ?? 0); ?></strong></div>
-            <div><label>Monthly / Quarterly</label><strong><?php echo number_format($batchSummary['monthly'] ?? 0); ?> / <?php echo number_format($batchSummary['quarterly'] ?? 0); ?></strong></div>
+            <div><label>Sheet read</label><strong style="font-size:13px"><?php echo acal_h($batchSummary['format'] ?? '—'); ?></strong></div>
+            <div><label>Closed / not open branches (kept, not counted)</label><strong><?php echo number_format($batchSummary['inactive'] ?? 0); ?></strong></div>
             <div><label>With / without inventory date</label><strong><?php echo number_format($batchSummary['with_date'] ?? 0); ?> / <?php echo number_format($batchSummary['without_date'] ?? 0); ?></strong></div>
             <div><label>Branches</label><strong><?php echo number_format($batchSummary['branches'] ?? 0); ?></strong></div>
         </div>
@@ -235,6 +252,14 @@ if ($view === 'entry') {
             <?php echo csrf_field(); ?><input type="hidden" name="action" value="save_setting">
             <div class="form-group"><label>Working days after inventory</label><input type="number" name="report_due_days" min="0" max="60" value="<?php echo intval($dueDays); ?>" required></div>
             <button class="btn btn-primary" type="submit">Save</button>
+        </form>
+    </div>
+    <div class="panel">
+        <div class="section-title"><div><h2>Auditor name aliases</h2><div class="meta">Names in the workbook are not always spelled the same. Write one line per spelling as <b>WRONG=Right</b> (for example <b>CJAY=C-Jay</b>) so the person is counted once in the filters, the Auditor Workload and the Report. The common ones are already built in. Slash, comma and &amp; split two people in one cell.</div></div></div>
+        <form method="post">
+            <?php echo csrf_field(); ?><input type="hidden" name="action" value="save_aliases">
+            <div class="form-group"><label>Alias list</label><textarea name="auditor_aliases" rows="5" placeholder="NRO=Neo"><?php echo acal_h(acal_setting($conn, 'auditor_aliases', '')); ?></textarea></div>
+            <div class="actions"><button class="btn btn-primary" type="submit">Save aliases</button></div>
         </form>
     </div>
     <?php endif; ?>
@@ -299,8 +324,9 @@ if ($view === 'entry') {
     $options = acal_filter_options($allRows);
     $rows = acal_apply_filters($allRows, $f);
     $kpis = acal_kpis($rows);
-    $workspaceItems = ['calendar' => 'Calendar', 'schedule' => 'Schedule', 'coverage' => 'Coverage & QTR Report'];
+    $workspaceItems = ['calendar' => 'Calendar', 'schedule' => 'Schedule', 'report' => 'Report'];
     $workspace = (string) ($_GET['workspace'] ?? 'calendar');
+    if ($workspace === 'coverage') $workspace = 'report';
     if (!isset($workspaceItems[$workspace])) $workspace = 'calendar';
     $progress = acal_progress($rows);
     $progressTotal = array_sum($progress);
@@ -338,6 +364,7 @@ if ($view === 'entry') {
     <?php foreach ($workspaceItems as $key => $label): ?><a class="wtab<?php echo $workspace === $key ? ' on' : ''; ?>" role="tab" aria-selected="<?php echo $workspace === $key ? 'true' : 'false'; ?>" href="audit_calendar.php?<?php echo acal_h(http_build_query(array_merge($queryBase, ['workspace' => $key]))); ?>"><?php echo acal_h($label); ?></a><?php endforeach; ?>
 </nav>
 
+<?php if ($workspace !== 'report'): ?>
 <div class="panel filters">
     <div><b>Filters</b><small><?php echo intval($f['year']); ?> · <?php echo acal_h($f['quarters'] ? implode(' + ', array_map(function ($q) { return 'Q' . $q; }, $f['quarters'])) : $filterLabel($monthLabels, 'All months')); ?> · <?php echo acal_h($filterLabel($f['areas'], 'All areas')); ?> · <?php echo acal_h($filterLabel($f['auditors'], 'All auditors')); ?> · <?php echo count($rows); ?> slots</small></div>
     <div class="fchips" aria-label="Quick area filter">
@@ -369,6 +396,8 @@ if ($view === 'entry') {
     </div>
 </div>
 
+<?php endif; /* filters */ ?>
+<?php if ($workspace !== 'report'): ?>
 <section class="kpis" aria-label="Summary">
     <div class="kpi"><label>Scheduled slots</label><strong><?php echo number_format($kpis['total']); ?></strong><span><?php echo intval($kpis['branches']); ?> branches</span></div>
     <div class="kpi green"><label>Inventory done</label><strong><?php echo number_format($kpis['done']); ?></strong><span>Count day passed</span></div>
@@ -377,6 +406,7 @@ if ($view === 'entry') {
     <div class="kpi red"><label>Late reports</label><strong><?php echo number_format($kpis['late']); ?></strong><span>Not closed <?php echo intval($dueDays); ?> working days after count</span></div>
     <div class="kpi amber"><label>Not yet scheduled</label><strong><?php echo number_format($kpis['noschedule']); ?></strong><span>No inventory date yet</span></div>
 </section>
+<?php endif; ?>
 
 <div id="acalDashboardContent" data-workspace="<?php echo acal_h($workspace); ?>">
 <?php if ($workspace === 'calendar'): ?>
@@ -448,40 +478,71 @@ if ($view === 'entry') {
     <?php endif; ?>
 </section>
 
-<?php else: /* coverage */ ?>
+<?php else: /* report */ ?>
 <?php
-    $scope = (string) $f['year'];
-    $area = acal_area_coverage($rows);
-    acal_panel(['id' => 'area', 'title' => 'Coverage by Area', 'subtitle' => 'Scheduled slots, inventories done and late reports per area · current filters', 'rows' => array_map(function ($a) { return ['label' => $a['label'], 'full_label' => $a['label'], 'qty' => $a['slots'], 'sku' => $a['done'], 'records' => $a['late']]; }, $area), 'metrics' => [['label' => 'Slots', 'format' => 'integer'], ['label' => 'Done', 'format' => 'integer', 'color' => '#2f8f6b'], ['label' => 'Late', 'format' => 'integer', 'color' => '#c65054']], 'default' => 'bar', 'periodNoun' => 'areas', 'scope' => $scope, 'basis' => 'Slots = rows of the schedule. Done = inventory date passed. Late = report not closed after ' . $dueDays . ' working day(s).']);
+    $repLevel = ob_get_level();
+    try {
+    $repRows = acal_report_rows($allRows);
+    $repYears = $f['years'] ?: [$f['year']];
+    $repPanels = [
+        'trend' => ['Inventory Trend', 'Report status per period'],
+        'area' => ['Area Coverage', 'Counted vs planned slots per area'],
+        'aud' => ['Auditor Workload', 'Physical counts plus reports handled'],
+        'tim' => ['Report Timeliness', 'Closed reports vs the ' . $dueDays . ' working day rule'],
+        'qtr' => ['QTR Report', 'Counted and planned slots by area and period'],
+    ];
+    $repContext = ['version' => 1, 'module' => 'audit_calendar', 'reportTitle' => 'Audit Calendar Report', 'workspace' => 'report', 'workspaceName' => 'Report',
+        'generatedBy' => $userName ?: 'Audit User',
+        'filters' => [['label' => 'Year', 'value' => (string) $f['year']], ['label' => 'Area', 'value' => 'All'], ['label' => 'Company', 'value' => 'All'], ['label' => 'Auditor', 'value' => 'All']],
+        'dataScope' => 'Active branches of the selected year. Branches that are CLOSED, CL or NOT OPEN are not counted.'];
+    ob_start();
 ?>
-<div class="overview-lower">
-    <?php
-    $months = acal_month_counts($rows);
-    acal_panel(['id' => 'month', 'title' => 'Inventories by Month', 'subtitle' => 'Slots, scheduled and done per month · ' . $scope, 'rows' => array_map(function ($m) { return ['label' => $m['label'], 'full_label' => $m['full_label'], 'qty' => $m['slots'], 'sku' => $m['scheduled'], 'records' => $m['done']]; }, $months), 'metrics' => [['label' => 'Slots', 'format' => 'integer'], ['label' => 'Scheduled', 'format' => 'integer', 'color' => '#8054cc'], ['label' => 'Done', 'format' => 'integer', 'color' => '#2f8f6b']], 'default' => 'bar', 'seriesNoun' => 'period', 'periodNoun' => 'months', 'scope' => $scope, 'basis' => 'Scheduled = rows with an inventory date.']);
-    $load = acal_workload($rows);
-    acal_panel(['id' => 'workload', 'title' => 'Auditor Workload', 'subtitle' => 'Physical inventories and reports per auditor · ' . $scope, 'rows' => array_map(function ($w) { return ['label' => $w['label'], 'full_label' => $w['label'], 'qty' => $w['physical'], 'sku' => $w['reporting']]; }, $load), 'metrics' => [['label' => 'Physical', 'format' => 'integer'], ['label' => 'Reports', 'format' => 'integer', 'color' => '#8054cc']], 'default' => count($load) > 8 ? 'horizontal' : 'bar', 'periodNoun' => 'auditors', 'scope' => $scope, 'basis' => 'Counts each name written in Physical Inventory or Reporting. Names are matched to the known auditors; others stay as written.']);
-    ?>
+<div class="adjustment-dashboard" id="acalReportContent" data-report-context="{}" data-workspace="report" data-due="<?php echo intval($dueDays); ?>">
+<div class="rep">
+    <div class="panel">
+        <div class="rep-head"><div><h2>Inventory Report</h2><div class="sub">Counts, report timeliness and workload for the selected year. A report is on time when it is closed within <?php echo intval($dueDays); ?> working days after the last count day. Closed or not-open branches are not counted.</div></div>
+            <div class="dlmenu"><button class="btn primary" type="button" id="acalDlBtn" aria-haspopup="true" aria-expanded="false">Download Report &#9662;</button>
+                <div class="dlpop" id="acalDlPop" hidden role="menu">
+                    <button type="button" role="menuitem" data-open-report data-fmt="png">PNG Image<small>Visual snapshot of the selected sections</small></button>
+                    <button type="button" role="menuitem" data-open-report data-fmt="pdf">PDF Report<small>Print-ready pages</small></button>
+                    <button type="button" role="menuitem" data-open-report data-fmt="xlsx">Excel Data<small>The numbers behind the charts</small></button>
+                </div></div></div>
+    </div>
+    <details class="fshell" id="acalRepF"><summary>Filters <small id="acalRepFs"></small></summary>
+        <div class="fgrid">
+            <div class="ffield"><label for="acalFYear">Year</label><select id="acalFYear"><?php foreach ($repYears as $y): ?><option value="<?php echo intval($y); ?>"<?php echo (int) $y === (int) $f['year'] ? ' selected' : ''; ?>><?php echo intval($y); ?></option><?php endforeach; ?></select></div>
+            <div class="ffield"><label for="acalFArea">Area</label><select id="acalFArea"></select></div>
+            <div class="ffield"><label for="acalFCo">Company</label><select id="acalFCo"></select></div>
+            <div class="ffield"><label for="acalFAud">Auditor</label><select id="acalFAud"></select></div>
+        </div>
+    </details>
+    <section class="panel adjustment-kpi-panel ordesk-kpi-panel" aria-label="Report summary"><div class="adjustment-kpi-grid ordesk-kpi-grid" id="acalRepK" data-label-plain></div></section>
+    <?php foreach (['trend'] as $w): ?>
+    <section class="panel" data-w="<?php echo $w; ?>"><?php acal_rep_head($w, $repPanels[$w]); ?><div data-qk></div><div data-box></div></section>
+    <?php endforeach; ?>
+    <?php foreach (['area', 'aud', 'tim', 'qtr'] as $w): ?>
+    <section class="panel" data-w="<?php echo $w; ?>"><?php acal_rep_head($w, $repPanels[$w]); ?><div data-qk></div><div data-box style="margin-top:12px"></div></section>
+    <?php endforeach; ?>
 </div>
-<?php $pivot = acal_pivot($rows); ?>
-<section class="panel kpi-panel acal-table-panel">
-    <div class="panel-head"><div><h2>QTR Report</h2><div class="sub">Inventories per branch per month (rows with an inventory date) · <?php echo acal_h($scope); ?> · current filters</div></div></div>
-    <?php if (!$pivot): ?><div class="empty">No inventory dates match the current filters.</div><?php else: ?>
-    <div class="table-wrap"><table class="acal-table acal-pivot"><thead><tr><th>Branch</th><th>Area</th><?php for ($m = 1; $m <= 12; $m++): ?><th class="num"><?php echo acal_h(substr(acal_month_names()[$m], 0, 3)); ?></th><?php endfor; ?><th class="num">Total</th></tr></thead><tbody>
-    <?php $colTotals = array_fill(1, 12, 0); $grand = 0; foreach ($pivot as $p): ?>
-        <tr><td><strong><?php echo acal_h($p['branch']); ?></strong></td><td><?php echo acal_h($p['area'] ?: '—'); ?></td>
-        <?php for ($m = 1; $m <= 12; $m++): $v = $p['months'][$m]; $colTotals[$m] += $v; ?><td class="num<?php echo $v > 1 ? ' acal-hi' : ''; ?>"><?php echo $v > 0 ? $v : ''; ?></td><?php endfor; ?>
-        <td class="num"><strong><?php echo $p['total']; ?></strong></td></tr>
-    <?php $grand += $p['total']; endforeach; ?>
-        <tr class="total"><td>Grand Total</td><td></td><?php for ($m = 1; $m <= 12; $m++): ?><td class="num"><?php echo $colTotals[$m]; ?></td><?php endfor; ?><td class="num"><?php echo $grand; ?></td></tr>
-    </tbody></table></div>
-    <?php endif; ?>
-</section>
+</div>
+<?php
+    $repJson = json_encode(['rows' => $repRows, 'due' => (int) $dueDays, 'year' => (int) $f['year']], JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    $repHtml = ob_get_clean();
+    $repOut = odr_register_html($repHtml, $repContext);
+    echo $repOut !== '' ? $repOut : $repHtml;
+    echo '<script type="application/json" id="acalRepData">' . ($repJson ?: '{"rows":[],"due":2,"year":0}') . '</script>';
+    } catch (Throwable $e) {
+        while (ob_get_level() > $repLevel) ob_end_clean();
+        error_log('Audit Calendar report: ' . $e->getMessage() . ' @' . $e->getFile() . ':' . $e->getLine());
+        echo '<div class="panel"><div class="empty">The Report could not be built: ' . acal_h($e->getMessage()) . ' (' . acal_h(basename($e->getFile())) . ':' . (int) $e->getLine() . ')</div></div>';
+    }
+?>
 <?php endif; ?>
 </div>
 <?php endif; /* hasData */ ?>
 </div><!-- .mk -->
 <?php endif; /* view */ ?>
 </div>
-<script src="assets/audit_calendar.js?v=2.644" defer></script>
-<?php if ($view === 'dashboard'): ?><script src="assets/adjustment_overview.js?v=2.642" defer></script><script src="assets/dashboard_year_switch.js?v=2.642" defer></script><script src="assets/dashboard_options_compact.js?v=2.640" defer></script><?php endif; ?>
+<script src="assets/audit_calendar.js?v=2.648" defer></script>
+<?php if ($view === 'dashboard' && $workspace === 'report'): ?><script src="assets/dashboard_report_export.js?v=2.647" defer></script><?php endif; ?>
 </body></html>

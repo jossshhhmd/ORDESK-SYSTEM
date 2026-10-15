@@ -1060,3 +1060,17 @@ V2.634: with the peso sign OFF, Charges amounts on bars, points, category cards,
 
 ## V2.644 Audit Calendar - Calendar tab
 audit_calendar.php renders the Calendar workspace from the same rows as the Schedule tab (acal_load_rows then acal_apply_filters) and embeds them as JSON (acal_calendar_payload) for assets/audit_calendar.js, which draws Month / Week / Agenda / Year and the drawers on the client. Saving uses the existing save_entry / delete_entry handlers (acal_save_entry, acal_delete_entry); the new close_report action (acal_close_report) only sets the Closed Report Date. acal_row_status uses acal_add_working_days for the report due date. No schema change.
+
+## V2.646 Audit Calendar - Report tab and importer
+
+- `helpers/audit_calendar.php`: `acal_parse_branch_sheet` reads BRANCH INVENTORY SCHEDULE (dates as Excel serials, dotted text or two dates in one cell; Status; rows without Month are ignored); `acal_parse_workbook` falls back to the older MONTHLY / QUARTERLY sheets; `acal_create_batch` takes the year from the dates when 0 is passed. `acal_branch_inactive` and `acal_apply_filters` drop CLOSED / CL / NOT OPEN rows. `acal_working_days_between` and `acal_add_working_days` skip Saturday and Sunday (`acal_holidays()` is the place to add holidays). `acal_report_data` returns the KPIs, trend months, areas, workload, timeliness buckets and QTR pivot for the filtered rows.
+- `audit_calendar.php`: workspace `report` (the old key `coverage` opens it) renders the panels inside `div.adjustment-dashboard#acalReportContent` and passes them through `odr_register_html` with module `audit_calendar`, so the shared Download Report dialog signs and lists the sections.
+- Download Report: `helpers/dashboard_report_export.php` (`odr_workspaces` knows `audit_calendar` -> `report`), `dashboard_report_authorize.php` (module `AUDIT_CALENDAR`), `assets/dashboard_report_export.js` (module whitelist; KPI labels without the Quantity prefix when the grid has `data-label-plain`). Excel and PDF read each panel's table; the Inventory Trend keeps its calculation table in the page for that reason.
+- `assets/audit_calendar.js`: Trend IIFE draws the stacked bars with DOM elements (so PNG capture works) and rebuilds the calculation table for Monthly / Quarterly.
+
+## V2.647 Audit Calendar - Report chart engine
+
+- `audit_calendar.php`: Report workspace renders only the shell (Download menu, filter shell, KPI panel, five `section.panel[data-w]` cards with Graph Options markup) and a JSON block `#acalRepData` produced by `acal_report_rows()` (one compact row per active slot: month, area, company, state C / R / P / N, working days to close, physical and reporting names). The Calendar filters do not apply to the Report.
+- `assets/audit_calendar.js`: the Report IIFE is the Charges Monitoring chart engine ported from the approved mockup (drawPlot, bars3d, drawRows, drawTable, gauge3d); KPIs, options and charts are drawn in the browser from the JSON. Each card also keeps a hidden `table.acal-export[data-export-only]` with the numbers behind the chart; the shared Download Report reads it (Excel, PDF) and `visualCards` removes it from PNG cards. The export context filters are refreshed whenever a Report filter changes.
+- `helpers/audit_calendar.php`: `acal_auditor_aliases()` = built-in spellings + Settings list (`acal_load_aliases($conn)` once per request); `acal_report_rows()`.
+- Settings: Import Excel page, Auditor name aliases (action `save_aliases`, manage permission, CSRF).

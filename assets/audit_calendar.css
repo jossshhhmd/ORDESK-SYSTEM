@@ -563,3 +563,133 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 /* the fixed notification bell sits in the top-right corner: keep the drawer header clear of it */
 .mk .drawer .dhead{padding-right:76px}
 
+/* V2.647 Report tab - Charges Monitoring chart engine styles (ported from the approved Report mockup), scoped under .mk */
+.mk .rep .panel{border-radius:18px;padding:20px;border-color:#dce6f5;box-shadow:0 4px 16px rgba(30,66,124,.035);min-width:0}
+.mk .rep .panel h2{margin:0;font-size:20px;line-height:1.35}
+.mk .rep .sub{margin-top:3px;font-size:12px;line-height:1.5;font-weight:500;color:var(--muted)}
+.mk .rep{display:flex;flex-direction:column;gap:18px}
+.mk .rep-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+.mk .rep-head h2{margin:0;font-size:20px}
+.mk .fshell{border:1px solid #dce6f5;border-radius:14px;background:#fff}
+.mk .fshell>summary{list-style:none;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 16px;cursor:pointer;font-size:12px;font-weight:800}
+.mk .fshell>summary::-webkit-details-marker{display:none}
+.mk .fshell>summary small{font-size:11px;color:var(--muted);font-weight:650}
+.mk .fshell>summary:after{content:"Show filters";margin-left:auto;color:var(--accent2);font-weight:800}
+.mk .fshell[open]>summary:after{content:"Hide filters"}
+.mk .fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;padding:0 16px 16px}
+.mk .ffield label{display:block;margin-bottom:5px;font-size:11px;font-weight:900;text-transform:uppercase;color:#4b5c75}
+.mk .ffield select{width:100%;min-height:42px;border:1px solid #cfdcf0;border-radius:8px;padding:0 10px;font:650 13px var(--f);background:#fff;color:#1d2f4b}
+.mk .ffield select:focus-visible{outline:3px solid #8bb9ff;outline-offset:2px}
+.mk .ctl{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin:16px 0}
+.mk .ctl .c{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px;font-weight:650}
+.mk .csw{display:inline-flex;padding:3px;border:1px solid #dce6f5;border-radius:10px;background:#f5f8fd}
+.mk .csw button{min-height:34px;border:0;padding:8px 12px;border-radius:7px;background:transparent;color:#526c92;font:650 12px var(--f);cursor:pointer;white-space:nowrap}
+.mk .csw button[aria-pressed="true"]{background:#1765db;color:#fff}
+.mk .csw button:focus-visible{outline:3px solid #8bb9ff;outline-offset:2px}
+.mk .tmr{display:grid;gap:10px}
+.mk .tmr .big{font-size:clamp(24px,2.2vw,30px);font-weight:900;color:var(--title);line-height:1.1}
+.mk .tmr .row3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.mk .tmr .row3 div{border:1px solid #e0e9f6;border-radius:12px;padding:10px;background:#f7faff}
+.mk .tmr .row3 b{display:block;font-size:18px;color:var(--title)}
+.mk .tmr .row3 span{font-size:10.5px;font-weight:800;color:var(--muted);text-transform:uppercase}
+.mk .rep .tbl-wrap{overflow:auto}
+.mk .dlmenu{position:relative}
+.mk .dlpop{position:absolute;right:0;top:calc(100% + 6px);z-index:40;min-width:210px;background:#fff;border:1px solid #dce6f5;border-radius:12px;box-shadow:0 12px 30px rgba(30,66,124,.16);padding:6px}
+.mk .dlpop[hidden]{display:none}
+.mk .dlpop button{display:flex;width:100%;gap:10px;align-items:center;text-align:left;border:0;background:none;padding:10px 12px;border-radius:8px;font:700 13px var(--f);color:#1d2f4b;cursor:pointer}
+.mk .dlpop button:hover,.mk .dlpop button:focus-visible{background:#eef4ff}
+.mk .dlpop small{display:block;color:var(--muted);font-weight:600;font-size:11px}
+.mk .modal{position:fixed;inset:0;z-index:2000;display:grid;place-items:center;padding:16px}
+.mk .modal[hidden]{display:none}
+.mk .modal .mscrim{position:absolute;inset:0;background:rgba(15,35,80,.45)}
+.mk .modal .mbox{position:relative;background:#fff;border-radius:18px;width:min(640px,100%);max-height:92vh;overflow:auto;padding:22px;box-shadow:0 24px 60px rgba(15,35,80,.28)}
+.mk .modal h2{margin:0 0 2px;font-size:21px}
+.mk .modal h4{margin:16px 0 8px;font-size:15px}
+.mk .modal .opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}
+.mk .modal .opts label{display:flex;gap:9px;align-items:center;border:1px solid #dce6f5;border-radius:10px;padding:10px 12px;font-size:13px;font-weight:700;cursor:pointer}
+.mk .modal .opts label:has(input:checked){background:#eef4ff;border-color:#9fc0f5}
+.mk .modal .mfoot{display:flex;justify-content:flex-end;gap:8px;margin-top:18px;flex-wrap:wrap}
+@media(max-width:640px){.mk .rep .panel{padding:14px}}
+.mk .gopt{position:relative}
+.mk .gopt>summary{list-style:none;box-sizing:border-box;min-height:36px;padding:8px 12px;border:1px solid #d9e6f6;border-radius:8px;background:#fff;color:#244a95;font:650 13px/1.4 var(--f);cursor:pointer;display:inline-flex;align-items:center;gap:8px;touch-action:manipulation}
+.mk .gopt>summary::-webkit-details-marker{display:none}
+.mk .gopt>summary:hover,.mk .gopt[open]>summary{background:#f0f5ff;border-color:#aac8f3}
+.mk .gopt>summary:focus-visible{outline:3px solid #8bb9ff;outline-offset:2px}
+.mk .gopt .bd{display:none;font-size:10px;font-weight:900;text-transform:uppercase;background:#fff0cc;color:#8a5d00;border-radius:999px;padding:2px 7px}
+.mk .gopt[data-edited="1"] .bd{display:inline}
+.mk .gbody{position:absolute;right:0;top:calc(100% + 6px);z-index:50;box-sizing:border-box;width:340px;max-width:calc(100vw - 24px);max-height:70vh;overflow:auto;padding:14px;background:#fff;border:1px solid #dfe7f3;border-radius:10px;box-shadow:0 8px 24px rgba(15,35,80,.12);font:400 13px/1.45 var(--f);color:#244a95}
+.mk .gc{display:grid;grid-template-columns:84px minmax(0,1fr);gap:8px;align-items:center;margin:0 0 10px;font-size:13px;font-weight:650}
+.mk .gc>span:first-child{color:#31598c}
+.mk .gc select{box-sizing:border-box;width:100%;min-height:36px;padding:6px 28px 6px 10px;border:1px solid #dce6f5;border-radius:8px;background:#f5f8fd;color:#284b82;font:600 12px/1.4 var(--f)}
+.mk .gc select:focus-visible,.mk .gc input:focus-visible{outline:3px solid #8bb9ff;outline-offset:2px}
+.mk .gc .csw{justify-self:start;max-width:100%;flex-wrap:wrap}
+.mk .gc .csw button{min-height:32px;padding:6px 10px}
+.mk .gchk{display:flex;flex-wrap:wrap;gap:6px}
+.mk .gchk label{display:inline-flex;align-items:center;gap:6px;padding:5px 8px;border:1px solid #dce6f5;border-radius:6px;background:#f5f8fd;font-size:12px;font-weight:650;cursor:pointer}
+.mk .gchk label:has(input:checked){background:#eef4ff;border-color:#9fc0f5}
+.mk .gcol{display:flex;flex-wrap:wrap;gap:10px}
+.mk .gcol label{display:inline-flex;align-items:center;gap:6px;font-size:12px}
+.mk .gcol input{width:36px;height:28px;padding:2px;border:1px solid #dce6f5;border-radius:6px;background:#fff}
+.mk .gdet{margin:0 0 10px;border:1px solid #e3ebf7;border-radius:8px;padding:6px 10px}
+.mk .gdet>summary{cursor:pointer;font-size:12px;font-weight:700;color:#31598c}
+.mk .gdet .gchk{margin-top:8px}
+.mk .gmini{display:inline-flex;gap:6px;margin-left:8px}
+.mk .gmini a{font-size:11px;font-weight:700;color:var(--accent2);cursor:pointer;text-decoration:underline}
+.mk .gfoot{display:flex;justify-content:space-between;gap:8px;margin-top:6px}
+.mk .gnote{font-size:11.5px;color:var(--muted);font-weight:600;margin:0 0 10px}
+@media(max-width:640px){.mk .gbody{position:static;width:100%;max-width:100%;margin-top:8px}.mk .gopt{width:100%}.mk .gopt>summary{width:100%;justify-content:space-between}.mk .gc{grid-template-columns:1fr}}
+.mk .cov-legend svg{width:36px;height:16px;display:block;flex:0 0 36px;min-height:0}
+.mk .cov-legend{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.mk .cov-legend .cov-year-chip{display:inline-flex;align-items:center;gap:5px;background:transparent;border:0;padding:4px 0;font-size:12px;line-height:1.5;font-weight:600}
+.mk .cov-plot-section{min-width:0}
+.mk .cov-plot-section>svg{width:100%;height:auto;display:block;min-width:0;min-height:270px}
+.mk .cov-rank-caption{margin:12px 0 0;font-size:12px;font-weight:700;color:#527099}
+.mk .cov-rank-section>svg{height:205px;max-height:205px;min-height:0}
+.mk .cov-row{border-top:1px solid #e7eef8;padding:16px 0}
+.mk .cov-row:last-child{padding-bottom:0}
+.mk .cov-row-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;margin-bottom:10px}
+.mk .cov-name{display:flex;align-items:center;gap:8px;font-size:13px;line-height:1.5;font-weight:650;margin:0;min-width:0;overflow-wrap:anywhere}
+.mk .cov-rank{display:inline-flex;align-items:center;justify-content:center;flex:0 0 26px;width:26px;height:26px;background:#edf3fd;color:#31598c;border-radius:50%;font-size:11px;font-weight:700}
+.mk .cov-row:first-child .cov-rank{background:#fff1c2;color:#87610d}
+.mk .cov-series{display:grid;grid-template-columns:minmax(78px,.85fr) minmax(65px,1.55fr) minmax(125px,1.2fr);gap:8px 12px;margin:9px 0;align-items:center}
+.mk .cov-series-label{font-size:11px;line-height:1.5;color:#5f6f86;font-weight:600}
+.mk .cov-track{display:block;background:#edf2fa;border-radius:8px;height:9px;overflow:hidden}
+.mk .cov-fill{display:block;height:100%;border-radius:inherit}
+.mk .cov-value{font-size:12px;line-height:1.5;font-weight:650;text-align:right;color:#244a95;font-variant-numeric:tabular-nums}
+.mk .cov-values-scroll{max-height:280px;overflow-y:auto;overflow-x:auto;width:100%;min-width:0;border:1px solid #e4ecf7;border-radius:8px}
+.mk .cov-values-table{width:100%;border-collapse:separate;border-spacing:0;color:#244a95;font-size:13px;font-variant-numeric:tabular-nums}
+.mk .cov-values-table th,.mk .cov-values-table td{padding:9px 10px;border-bottom:1px solid #e8eef7;line-height:1.5;text-align:right;vertical-align:top;white-space:nowrap}
+.mk .cov-values-table thead th{position:sticky;top:0;z-index:1;background:#edf4fd;font-weight:650}
+.mk .cov-values-table th:first-child{text-align:left;width:19%}
+.mk .cov-values-table tbody th{font-weight:600}
+.mk .cov-values-table tbody tr:nth-child(even){background:#f7faff}
+.mk .cov-values-table tbody tr:last-child>*{border-bottom:0}
+.mk .cov-values-table td.cov-hi{background:#fff3c4;color:#5a4300}
+.mk .cov-gauges{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 18px}
+.mk .cov-gauge-group{min-width:0;text-align:center;padding:4px 0 12px}
+.mk .cov-gauge-group .cov-name{display:block;text-align:center;font-size:14px;margin:0 0 4px}
+.mk .cov-gauge-group svg{display:block;width:100%;max-width:180px;margin:0 auto;height:auto}
+.mk .cov-gauge-period,.mk .cov-gauge-value,.mk .cov-gauge-caption{display:block;overflow-wrap:anywhere}
+.mk .cov-gauge-period,.mk .cov-gauge-caption{font-size:12px;color:#5f6f86;margin:5px 0}
+.mk .cov-gauge-value{font-size:15px;color:#244a95;font-variant-numeric:tabular-nums}
+.mk .cov-empty{margin:12px 0;color:#5f6f86;font-size:13px;font-weight:600}
+.mk .cov-label-controls{display:grid;grid-template-columns:72px minmax(0,1fr);align-items:center;gap:8px;margin:0 0 10px;font-size:13px;font-weight:650}
+.mk .cov-label-controls>div{display:flex;flex-wrap:wrap;align-items:stretch;justify-self:start;padding:3px;border:1px solid #dce6f5;border-radius:10px;background:#f5f8fd}
+.mk .cov-label-controls>div button{min-height:32px;padding:6px 10px;border:0;border-radius:7px;background:transparent;color:#526c92;font:650 12px var(--f);cursor:pointer}
+.mk .cov-label-controls>div button[aria-pressed="true"]{background:#1765db;color:#fff}
+.mk .cov-label-controls span{color:#31598c}
+.mk .cov-type-label{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin:0 0 10px;font-size:13px;font-weight:650;color:#31598c}
+.mk .cov-type-label select{box-sizing:border-box;width:100%;min-height:36px;padding:8px 28px 8px 12px;border:1px solid #dce6f5;border-radius:8px;background:#f5f8fd;color:#284b82;font:600 12px/1.4 var(--f)}
+.mk .cov-note{display:block;margin:-4px 0 10px;font-size:11.5px;color:var(--muted);font-weight:600}
+.mk .cov-colors{display:grid;grid-template-columns:72px minmax(0,1fr);gap:8px;align-items:start;margin:0 0 10px;font-size:13px;font-weight:650}
+.mk .cov-colors>span{color:#31598c}
+.mk .cov-head-actions{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px;max-width:100%}
+.mk [hidden]{display:none!important}
+@media(max-width:700px){.mk .cov-gauges{grid-template-columns:1fr}.mk .cov-series{grid-template-columns:1fr 1fr}.mk .cov-series .cov-track{grid-column:1/-1;order:3}.mk .cov-rank-section>svg{height:210px;max-height:210px}.mk .cov-label-controls,.mk .cov-colors{grid-template-columns:1fr}}
+.mk .rep .panel-head.rep-head{flex-direction:row;margin:0}
+.mk .rep>.adjustment-kpi-panel{padding:12px}
+.mk .rep .adjustment-kpi-grid{margin:0}
+.mk .acal-export{display:none}
+/* V2.647: charts keep a readable size on wide cards (the 640x350 plot is centered, not stretched or shrunk) */
+.mk .rep .cov-plot-section>svg{min-height:300px;max-height:440px}
+.mk .rep .cov-rank-section>svg{height:auto;min-height:300px;max-height:440px}

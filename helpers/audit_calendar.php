@@ -354,9 +354,29 @@ if (!function_exists('acal_type_group')) {
 
 if (!function_exists('acal_auditor_aliases')) {
     /* Short names used in the Excel => the name shown. One place to extend when a new auditor appears. */
-    function acal_auditor_aliases()
+    /* Built-in spellings plus the Audit alias list from Settings (one "WRONG=Right" per line). Pass an array once per request to load the extra list. */
+    function acal_auditor_aliases($extra = null)
     {
-        return ['ANNIE' => 'Anne', 'ANNE' => 'Anne', 'BEA' => 'Beatrice', 'BEATRICE' => 'Beatrice', 'GLAIZA' => 'Glaiza', 'ROSELLA' => 'Rosella', 'HAYDEN' => 'Hayden', 'JANELLE' => 'Janelle'];
+        static $custom = [];
+        if (is_array($extra)) $custom = $extra;
+        return array_merge(['ANNIE' => 'Anne', 'ANNE' => 'Anne', 'BEA' => 'Beatrice', 'BEATRICE' => 'Beatrice', 'GLAIZA' => 'Glaiza', 'ROSELLA' => 'Rosella', 'HAYDEN' => 'Hayden', 'JANELLE' => 'Janelle',
+            'C-JAY' => 'C-Jay', 'CJAY' => 'C-Jay', 'C-JAYR' => 'C-Jay', 'MARJORE' => 'Marjorie', 'MARJORIE' => 'Marjorie', 'JESSA' => 'Jessa', 'JOEL' => 'Joel', 'NEO' => 'Neo', 'AKYZZA' => 'Akyzza'], $custom);
+    }
+    function acal_parse_alias_text($text)
+    {
+        $out = [];
+        foreach (preg_split('/\R/', (string) $text) as $line) {
+            if (strpos($line, '=') === false) continue;
+            list($wrong, $right) = array_map('trim', explode('=', $line, 2));
+            $wrong = strtoupper($wrong);
+            $right = mb_convert_case(mb_strtolower($right), MB_CASE_TITLE);
+            if ($wrong !== '' && $right !== '' && mb_strlen($wrong) <= 40 && mb_strlen($right) <= 40) $out[$wrong] = $right;
+        }
+        return $out;
+    }
+    function acal_load_aliases($conn)
+    {
+        acal_auditor_aliases(acal_parse_alias_text(acal_setting($conn, 'auditor_aliases', '')));
     }
 }
 
@@ -1273,6 +1293,31 @@ if (!function_exists('acal_working_days_between')) {
             if ((int) date('N', $d) < 6) $n++;
         }
         return $n;
+    }
+}
+
+if (!function_exists('acal_report_rows')) {
+    /* One compact row per active slot for the Report tab (the browser draws every chart from these). s: C closed, R counted with report open, P planned (date ahead), N no date yet. d: working days to close (-1 when open). */
+    function acal_report_rows(array $rows)
+    {
+        $out = [];
+        foreach ($rows as $r) {
+            if (!empty($r['inactive'])) continue;
+            $st = $r['status'];
+            $state = $st === 'CLOSED' ? 'C' : ($st === 'REPORTING' || $st === 'LATE' ? 'R' : ($st === 'PLANNED' ? 'P' : 'N'));
+            $last = $r['inventory_end_date'] ?: $r['inventory_date'];
+            $m = (int) ($r['inventory_date'] ? substr($r['inventory_date'], 5, 2) : $r['month_no']);
+            $out[] = [
+                'm' => $m >= 1 && $m <= 12 ? $m - 1 : -1,
+                'a' => $r['area'] !== '' ? $r['area'] : 'UNSPECIFIED',
+                'c' => $r['company'],
+                's' => $state,
+                'd' => $state === 'C' && $last && $r['closed_report_date'] ? acal_working_days_between($last, $r['closed_report_date']) : -1,
+                'p' => acal_auditor_names($r['physical_by']),
+                'r' => acal_auditor_names($r['reporting_by']),
+            ];
+        }
+        return $out;
     }
 }
 

@@ -1154,8 +1154,8 @@ if (in_array($workspace, ['overview', 'branch_company'], true) && ($workspace ==
 @media(max-width:480px){.approved-kpi-grid,.style-executive .approved-kpi-grid,.style-analytics .approved-kpi-grid,.style-visual .approved-kpi-grid,.style-compact .approved-kpi-grid,.style-branch_focus .approved-kpi-grid,.style-audit_matrix .approved-kpi-grid{grid-template-columns:1fr}.workspace-tab{padding:0 13px}.workspace-tab span:last-child{font-size:11px}.hero-actions{width:100%}.hero-actions .btn{flex:1}.rank-row{grid-template-columns:34px minmax(70px,1fr) 84px}.rank-row>span:nth-child(3){display:none}.category-row{grid-template-columns:minmax(100px,1fr) 92px}.category-row>span:nth-child(2){display:none}.approved-bars{min-width:0}}
 
 </style>
-<link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.629">
-<script src="assets/dashboard_report_export.js?v=2.637" defer></script>
+<link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.652">
+<script src="assets/dashboard_report_export.js?v=2.652" defer></script>
 <link rel="stylesheet" href="assets/charges_dashboard.css?v=2.521">
 <script src="assets/charges_overview.js?v=637" defer></script>
 <script src="assets/charges_dashboard.js?v=2.519" defer></script>
@@ -1201,7 +1201,7 @@ if (in_array($workspace, ['overview', 'branch_company'], true) && ($workspace ==
         <?php if ($canManageChargesDashboard): ?>
         <div class="hero-actions">
             <a class="btn btn-light" href="charges_monitoring.php?view=records&type=EMPLOYEE">Open Records</a>
-            <button class="btn btn-primary" type="button" data-open-report aria-haspopup="dialog">Download Report</button>
+            <?php if ($workspace === 'overview'): ?><button class="btn btn-primary" type="button" data-open-report aria-haspopup="dialog">Download Report</button><?php endif; ?>
             <details class="report-dashboard-tools"><summary class="btn btn-light">Dashboard Tools <span aria-hidden="true">▾</span></summary><div>
                 <a href="<?php echo acm_h(ad_filter_url(array_merge($filterParams,['workspace'=>'management']))); ?>#chargesDashboardCustomizer">Customize Dashboard</a>
                 <a href="<?php echo acm_h(ad_filter_url(array_merge($filterParams,['export'=>'xlsx']))); ?>">Export Raw Filtered Excel</a>

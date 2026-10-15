@@ -23,6 +23,13 @@
     };
 
     const copy = object => JSON.parse(JSON.stringify(object));
+    // V2.649: the KPI Peso toggle on the dashboard (live attribute first, then its saved value). Read every time the report is built.
+    let kpiPesoLive = null;
+    function readKpiPeso(root) {
+        const live = root?.querySelector('[data-kpi-peso]')?.getAttribute('data-kpi-peso');
+        if (live === 'on' || live === 'off') return live;
+        try { return localStorage.getItem('ordesk.kpiPeso.v1') === 'off' ? 'off' : 'on'; } catch (_) { return 'on'; }
+    }
     const chartKeys = ['trend','category','business','summary','branch','area'];
     const chartTitles = {trend:'Charges Trend',category:'Category Breakdown',business:'SW / Ocampos Breakdown',summary:'Charges Summary',branch:'Branch / Section Performance',area:'Area / H.O Performance'};
     function overviewSettings(root) {
@@ -31,28 +38,34 @@
         const period=selectedPeriod==='quarterly'?'quarterly':'monthly';
         const selectedMode=context.filters.find(item=>item.label==='Trend Series')?.value;
         const result={};
+        const kpiPeso=readKpiPeso(root);kpiPesoLive=kpiPeso;
         const ids={category:'categories',business:'business-groups',summary:'detail-summary',branch:'branches',area:'areas'};
         chartKeys.forEach(key=>{
             const match=key==='trend'?'[data-cov-id^="summary-"]':'[data-cov-id="'+ids[key]+'"]';
             const chart=root.querySelector(match),panel=chart?.closest('section');
             const id=key==='trend'?(chart?.dataset.covId||(selectedMode==='employee'?'summary-employee':'summary-total')):ids[key];
             const tab=['summary','branch'].includes(key)?'Trends':key==='area'?'Branch & Company':'Overview';
-            const setting={axis:'amount',valueLabels:'on',type:['trend','business'].includes(key)?'bar':key==='category'?'gauge':['summary','branch','area'].includes(key)?'table':'horizontal',metric:'amount',display:'total',sort:'default',period,periodScope:'all',
+            const setting={axis:'amount',valueLabels:'on',type:key==='category'?'gauge':'bar',barStyle:'extruded',donutStyle:'tilt',topN:'default',rowMode:'total',highlight:'on',peso:kpiPeso,metric:'amount',display:'total',sort:'default',period,periodScope:'all',
                 trendData:selectedMode==='employee'?'employee':'total',colors:{positive:'#4c80df',negative:'#c65054',records:'#8054cc'},yearColors:{},categoryColors:{},source:'Report default'};
             const prepared=JSON.parse(root.querySelector('[data-audit-part="'+key+'"]')?.dataset.auditModel||'{}').graphChoices;
             if(prepared){setting.period=prepared.defaultPeriod;setting.trendData=prepared.defaultData;}
             // Current DOM wins. Absent charts read their saved tab controls, never report overrides.
             try {
                 const saved=JSON.parse(localStorage.getItem('ordesk.charges.visual.v519:'+(context.accountId||0)+':overview-'+id)||'{}');
-                const types=key==='category'?['gauge','horizontal','line','table']:['company','business'].includes(key)?['bar','horizontal','line','table']:['trend','summary'].includes(key)?['bar','line','table']:['horizontal','line','table'];
-                const allowed={axis:['amount','percent'],valueLabels:['on','off'],type:types,metric:['amount','records','both'],display:['total','percent','both'],sort:['default','descending','ascending'],period:['monthly','quarterly'],trendData:['total','employee']};
+                const types=key==='category'?['gauge','bar','horizontal','line','table']:['bar','horizontal','line','table'];
+                const allowed={rowMode:['total','every'],barStyle:['extruded','deep','floor','flat'],donutStyle:['tilt','face','deep','flat'],topN:['default','10','20','50','all'],highlight:['on','off'],peso:['on','off'],axis:['amount','percent'],valueLabels:['on','off'],type:types,metric:['amount','records','both'],display:['total','percent','both'],sort:['default','descending','ascending'],period:['monthly','quarterly'],trendData:['total','employee']};
                 Object.entries(allowed).forEach(([name,choices])=>{if(choices.includes(saved[name]))setting[name]=saved[name];});
                 if(typeof saved.periodScope==='string')setting.periodScope=saved.periodScope;
                 ['colors','yearColors','categoryColors'].forEach(map=>Object.entries(saved[map]||{}).forEach(([name,color])=>{if(/^#[0-9a-f]{6}$/i.test(color))setting[map][name]=color;}));
                 if(Object.keys(saved).length)setting.source='Saved '+tab+' settings';
             } catch (_) { /* Valid defaults remain available if storage is unavailable. */ }
             if(panel) {
-                Object.assign(setting,{highlight:panel.dataset.covHiMode||'on',axis:panel.dataset.covAxisMode||setting.axis,peso:panel.dataset.covPeso||'on',valueLabels:panel.dataset.covValueLabels||setting.valueLabels,type:panel.dataset.covType||setting.type,metric:panel.dataset.chargesMetric||'amount',display:panel.dataset.chargesDisplay||'total',sort:panel.dataset.dashboardSortOrder||'default',source:context.workspace==='overview'?'Overview':'Current tab'});
+                Object.assign(setting,{highlight:panel.dataset.covHiMode||'on',axis:panel.dataset.covAxisMode||setting.axis,peso:panel.dataset.covPeso||setting.peso,valueLabels:panel.dataset.covValueLabels||setting.valueLabels,type:panel.dataset.covType||setting.type,metric:panel.dataset.chargesMetric||'amount',display:panel.dataset.chargesDisplay||'total',sort:panel.dataset.dashboardSortOrder||'default',source:context.workspace==='overview'?'Overview':'Current tab'});
+                // V2.648: Bar style, Donut style and Top N follow the live dashboard card.
+                const pick=(selector,list,fallback)=>{const found=panel.querySelector(selector)?.value;return list.includes(found)?found:fallback;};
+                setting.barStyle=pick('[data-cov-bar-style]',['extruded','deep','floor','flat'],setting.barStyle);
+                setting.donutStyle=pick('[data-cov-donut-style]',['tilt','face','deep','flat'],setting.donutStyle);
+                setting.topN=pick('[data-cov-topn]',['default','10','20','50','all'],setting.topN);
                 panel.querySelectorAll('[data-charges-color]').forEach(input=>setting.colors[input.dataset.chargesColor]=input.value);
                 panel.querySelectorAll('[data-cov-year-color]').forEach(input=>setting.yearColors[input.dataset.covYearColor]=input.value);
                 panel.querySelectorAll('[data-cov-category-color]').forEach(input=>setting.categoryColors[input.dataset.covCategoryColor]=input.value);
@@ -68,7 +81,9 @@
         const metric = setting.metric === 'records' ? 'records' : 'amount';
         const rows = (part.visibleRows || part.rows).map((row,index) => ({...row,index}));
         if (setting.sort !== 'default') rows.sort((a,b) => (setting.sort === 'descending' ? b[metric]-a[metric] : a[metric]-b[metric]) || a.index-b.index);
-        return limit ? rows.slice(0,limit) : rows;
+        const top=['bar','horizontal','table'].includes(setting.type)&&/^\d+$/.test(String(setting.topN||''))?Number(setting.topN):0;
+        const cap=limit||top;
+        return cap ? rows.slice(0,cap) : rows;
     }
     function shareOf(part,row,year,metric) {
         const base = part.rows.reduce((sum,item) => sum + Math.abs(value(item,year)[metric]),0);
@@ -94,9 +109,10 @@
     }
     // Compact labels get a free lane; crowded values remain available in exact-value tooltips/tables.
     // V2.617: 3D bar for the audit report plots (same faces as the dashboard: front, darker right, lighter top).
-    function drawBar3d(ctx,x,y,w,h,style) {
-        const depth=Math.min({flat:0,extruded:6,deep:12,floor:7}[style]??6,w*.5);
+    function drawBar3d(ctx,x,y,w,h,style,zero) {
+        const depth=Math.min({flat:0,extruded:8,deep:16,floor:9}[style]??8,w*.5);
         if(!depth||!(h>0)){ctx.fillRect(x,y,w,h);return;}
+        if(style==='deep'&&zero!==undefined&&Math.abs(y+h-zero)<2){ctx.save();ctx.globalAlpha=.12;ctx.fillStyle='#000';ctx.beginPath();ctx.ellipse(x+w/2+depth/2,y+h+depth*.3,w*.72+depth/2,Math.max(2,depth*.45),0,0,Math.PI*2);ctx.fill();ctx.restore();}
         const base=ctx.fillStyle;
         const match=/^#([0-9a-f]{6})$/i.exec(String(base));
         const shade=factor=>{if(!match)return base;const n=parseInt(match[1],16);return 'rgb('+[(n>>16)&255,(n>>8)&255,n&255].map(c=>Math.max(0,Math.min(255,Math.round(factor>=0?c+(255-c)*factor:c*(1+factor))))).join(',')+')';};
@@ -139,6 +155,7 @@
             }
             rows.forEach((row,index)=>{ctx.textAlign='center';ctx.fillStyle='#244a95';ctx.fillText(company?(index%Math.max(1,Math.ceil(rows.length/6))===0?row.label.slice(0,17)+(row.label.length>17?'…':''):''):row.label,x(index),plotHeight-10);});
             const occupied=[],barLabels=[];
+            if(setting.type==='bar'&&setting.barStyle==='floor'){const fd=9,zero=y(0);ctx.save();ctx.globalAlpha=.13;ctx.fillStyle='#8a97ad';ctx.beginPath();ctx.moveTo(left,zero);ctx.lineTo(left+fd,zero-fd);ctx.lineTo(right,zero-fd);ctx.lineTo(right-fd,zero);ctx.closePath();ctx.fill();ctx.restore();}
             series.forEach((year,yearIndex)=>{
                 const barWidth=Math.min(24,step/(series.length+1));
                 if(setting.type==='line') {
@@ -163,7 +180,7 @@
                     }
                     if(setting.type==='line') {ctx.beginPath();ctx.arc(x(index),y(amount),3,0,Math.PI*2);ctx.fill();}
                     else {
-                        drawBar3d(ctx,x(index)+(yearIndex-series.length/2)*barWidth,Math.min(y(0),y(amount)),Math.max(1,barWidth-2),Math.abs(y(amount)-y(0)),setting.barStyle||'extruded');
+                        drawBar3d(ctx,x(index)+(yearIndex-series.length/2)*barWidth,Math.min(y(0),y(amount)),Math.max(1,barWidth-2),Math.abs(y(amount)-y(0)),setting.barStyle||'extruded',y(0));
                         if ((setting.valueLabels!=='off'||setting.display!=='total')&&step / Math.max(1,series.length) >= 34) barLabels.push({x:labelX,amount,label:setting.valueLabels==='off'&&setting.display==='both'?'':label,share:setting.display==='both'?shareOf(part,row,year,metric).toFixed(1)+'%':'',yearIndex,index,color:seriesColor(part,row,year,yearIndex,metric,setting,series)});
                     }
                 });
@@ -212,7 +229,7 @@
         const rows=sortedRows(part,setting);
         return metricsFor(setting).map(metric=>'<h3 class="ar-metric-title">'+metricName(metric)+'</h3><div class="ar-gauges">'+rows.map(row=>{
             const share=shareOf(part,row,series[0],metric);
-            return '<div><h3>'+escape(row.label)+'</h3><p class="ar-note">'+escape(series[0].label)+' share</p><div class="ar-gauge-drawing" role="img" aria-label="'+escape(row.label+' '+share.toFixed(2)+'%')+'"><img width="115" height="63" alt="" src="'+gaugeImage(Math.min(100,Math.abs(share)),seriesColor(part,row,series[0],0,metric,setting,series))+'"><strong>'+share.toFixed(1)+'%</strong></div>'+series.map((year,i)=>'<p class="ar-gauge-value'+(i?' ar-secondary':'')+'">'+escape(year.label)+': '+escape(exactValue(part,row,year,metric,setting))+'</p>').join('')+'</div>';
+            return '<div><h3>'+escape(row.label)+'</h3><p class="ar-note">'+escape(series[0].label)+' share</p><div class="ar-gauge-drawing" role="img" aria-label="'+escape(row.label+' '+share.toFixed(2)+'%')+'"><img width="115" height="65" alt="" src="'+gaugeImage(Math.min(100,Math.abs(share)),seriesColor(part,row,series[0],0,metric,setting,series),setting.donutStyle)+'"><strong>'+share.toFixed(1)+'%</strong></div>'+series.map((year,i)=>'<p class="ar-gauge-value'+(i?' ar-secondary':'')+'">'+escape(year.label)+': '+escape(exactValue(part,row,year,metric,setting))+'</p>').join('')+'</div>';
         }).join('')+'</div>').join('');
     }
     function reportChart(part,series,setting) { return withPeso(setting,()=>reportChartRaw(part,series,setting)); }
@@ -224,7 +241,99 @@
         return reportBars(part,series,setting);
     }
 
+    // The dashboard fits and decorates (3D faces) a chart when the card is laid out, so each card is brought into view first, then copied.
+    async function resolveLive(root, specs) {
+        const result = {};
+        const x = window.scrollX, y = window.scrollY;
+        const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+        const frames = () => Promise.race([new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))), sleep(400)]);
+        const frameFor = new Map();
+        const here = root?.dataset?.workspace || 'overview';
+        // Cards that live on another tab (Charges Summary, Branch / Section, Area / H.O) are read from that tab, loaded off-screen with the same filters and saved Graph Options.
+        const openFrame = async workspace => {
+            if (frameFor.has(workspace)) return frameFor.get(workspace);
+            const url = new URL(location.href);
+            url.searchParams.set('workspace', workspace);
+            url.hash = '';
+            const frame = document.createElement('iframe');
+            frame.setAttribute('aria-hidden', 'true');
+            frame.tabIndex = -1;
+            frame.style.cssText = 'position:fixed;left:0;top:0;width:1480px;height:900px;border:0;opacity:0;pointer-events:none;z-index:-1;';
+            document.body.append(frame);
+            const loaded = new Promise(resolve => { frame.addEventListener('load', resolve, {once: true}); setTimeout(resolve, 25000); });
+            frame.src = url.toString();
+            await loaded;
+            const entry = {frame, doc: frame.contentDocument};
+            frameFor.set(workspace, entry);
+            return entry;
+        };
+        try {
+            for (const [key, spec] of Object.entries(specs || {})) {
+                if (!spec || !root?.isConnected) { result[key] = null; continue; }
+                let doc = document;
+                if (spec.workspace && spec.workspace !== here) {
+                    try { doc = (await openFrame(spec.workspace)).doc; } catch (_) { result[key] = null; continue; }
+                    if (!doc) { result[key] = null; continue; }
+                }
+                let found = null;
+                for (let attempt = 0; attempt < 48 && !found; attempt++) { found = doc.querySelector(spec.selector); if (!found) await sleep(250); }
+                const panel = spec.kind === 'kpi' ? found : found?.closest('section');
+                if (panel) {
+                    panel.scrollIntoView({block: 'center', behavior: 'instant'});
+                    // Wait until the dashboard has finished fitting / decorating the chart (its SVG stops changing).
+                    let previous = -1;
+                    for (let attempt = 0; attempt < 14; attempt++) {
+                        await frames(); await sleep(150);
+                        const size = panel.querySelectorAll('svg *').length + ':' + panel.querySelectorAll('tbody tr, .cov-row').length + ':' + [...panel.querySelectorAll('svg')].map(svg => svg.getAttribute('viewBox') || '').join('|');
+                        const needs3d = panel.dataset.covType === 'bar' && panel.dataset.covBar3d && panel.dataset.covBar3d !== 'flat';
+                        const plots = [...panel.querySelectorAll('.cov-plot-section > svg')];
+                        const decorated = !needs3d || !plots.length || plots.every(svg => svg.querySelector('polygon') || !svg.querySelector('rect[data-cov-bar]'));
+                        if (size === previous && attempt >= 2 && (decorated || attempt >= 13)) break;
+                        previous = size;
+                    }
+                }
+                result[key] = liveCard(doc, spec.selector, spec.kind);
+            }
+        } finally {
+            frameFor.forEach(entry => entry.frame.remove());
+            window.scrollTo(x, y);
+        }
+        return result;
+    }
+    // V2.650: the KPI strip, Charges Trend, Category Breakdown and SW / Ocampos cards are copied from the live dashboard (same SVG, 3D, labels,
+    // colors, peso), so the slide is the card the user sees. A card falls back to the report renderer only when the dialog changed its settings.
+    function liveCard(root, selector, kind) {
+        const doc = root.nodeType === 9 ? root : root.ownerDocument, win = doc.defaultView || window;
+        const found = root.querySelector(selector);
+        const panel = kind === 'kpi' ? found : found?.closest('section');
+        if (!panel || panel.hidden || panel.classList.contains('dash-widget-hidden') || win.getComputedStyle(panel).display === 'none') return null;
+        const rect = panel.getBoundingClientRect();
+        if (rect.width < 80 || rect.height < 40) return null;
+        const clone = panel.cloneNode(true);
+        clone.querySelectorAll('.cov-head-actions, details, button, input, select, textarea, form, script, noscript, [data-cov-options-ui], .view-all, .kpi-peso-switch, .kpi-peso-segment, [data-kpi-peso-btn]').forEach(element => element.remove());
+        clone.querySelectorAll('[id]').forEach(element => element.removeAttribute('id'));
+        const chain = [];
+        for (let element = panel.parentElement; element && element !== doc.body && element !== doc.documentElement; element = element.parentElement) {
+            chain.unshift({width: Math.round(element.getBoundingClientRect().width), tag: element.tagName.toLowerCase(), cls: String(element.getAttribute('class') || ''), data: Object.fromEntries([...element.attributes].filter(attribute => /^data-(workspace|report-module|dash)/.test(attribute.name)).map(attribute => [attribute.name, attribute.value]))});
+        }
+        const vars = {};
+        const computed = win.getComputedStyle(panel);
+        for (const property of computed) if (property.startsWith('--')) vars[property] = computed.getPropertyValue(property);
+        return {html: clone.outerHTML, width: Math.round(rect.width), chain, vars, kind};
+    }
+    function liveCards(root, charts, settings) {
+        const baseline = overviewSettings(root);
+        const live = {kpi: {selector: '.approved-kpi-panel, [data-cov-kpis]', kind: 'kpi'}};
+        const selectors = {trend:['[data-cov-id^="summary-"]'], category:['[data-cov-id="categories"]'], business:['[data-cov-id="business-groups"]'],
+            summary:['[data-cov-id="detail-summary"]', 'trends'], area:['[data-cov-id="areas"]', 'branch_company'], branch:['[data-cov-id="branches"]', 'branch_company']};
+        Object.entries(selectors).forEach(([key, [selector, workspace]]) => {
+            const changed = settings && JSON.stringify(settings[key]) !== JSON.stringify(baseline[key]);
+            live[key] = changed ? null : {selector, kind: 'chart', workspace};
+        });
+        return live;
+    }
     function snapshot(root, context, settings) {
+        kpiPesoLive = readKpiPeso(root);
         const panels = sources(root);
         const required = ['kpi','trend','category','company_kpi','business','summary','branch','area'];
         const allowed = new Set(context.sections.map(section => section.id));
@@ -235,6 +344,8 @@
         const parts = panels.map(panel => ({id:panel.dataset.reportSectionId, ...JSON.parse(panel.dataset.auditModel)}));
         const series = parts[0].series;
         const charts = copy(settings || overviewSettings(root));
+        // Excel number format: no peso sign only when the KPI strip and every chart have it OFF.
+        window.ORDESKChargesAuditReports.workbookPesoOff = kpiPesoLive === 'off' && Object.values(charts).every(item => item.peso === 'off');
         const trendPart = parts.find(part => part.key === 'trend');
         const summaryPart = parts.find(part => part.key === 'summary');
         parts.forEach(part=>{
@@ -257,15 +368,25 @@
         });
         if (blocks.reduce((sum, block) => sum + block.rows.length, 0) > 20000) throw new Error('Narrow the report filters before downloading this summary.');
         return {context:{...context, reportLayout:'audit', chartView:'Audit Report', dataScope:'Selected Charges years and applied filters; canonical totals, complete detailed group rows.'},
-            blocks, auditParts:parts, series, charts, visualCards:[]};
+            blocks, auditParts:parts, series, charts, live:liveCards(root, charts, settings), liveRoot:root, visualCards:[]};
     }
 
     function legend(series) {
         return '<div class="ar-legend">' + series.map((year, index) => '<span><i style="background:' + colors[index % colors.length] + '"></i>' + escape(year.label) + '</span>').join('') + '</div>';
     }
     function kpis(part, series) {
-        return '<div class="ar-kpis">' + part.rows.map((row, index) => '<div><span class="ar-kpi-mark ar-mark-' + index + '">●</span><h3>' + escape(row.label) + '</h3>' +
-            series.map((year, i) => '<div class="ar-kpi-value' + (i ? ' ar-secondary' : '') + '"><small>' + escape(year.label) + '</small><strong>' + money.format(value(row, year).amount) + '</strong><span>' + count.format(value(row, year).records) + ' records</span></div>').join('') + '</div>').join('') + '</div>';
+        // V2.648: the same cards as the dashboard (icon tile, label, value, records), one value block per selected year.
+        const look = [['total','<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v5c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 11v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/>'],
+            ['employee','<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3.5 19c.7-3.3 2.6-5 5.5-5s4.8 1.7 5.5 5M14 15c2.8-.7 5.2.7 6.5 4"/>'],
+            ['lost','<path d="m4 8 8-4 8 4-8 4zM4 8v8l8 4 8-4V8M12 12v8"/>'],
+            ['sr','<path d="M6 3h9l3 3v15H6zM15 3v4h4M9 11h6M9 15h6"/>'],
+            ['account','<path d="M12 3 5 6v5c0 4.5 2.8 7.8 7 10 4.2-2.2 7-5.5 7-10V6zM9 12l2 2 4-4"/>'],
+            ['other','<circle cx="6" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18" cy="12" r="1.5"/>']];
+        return '<div class="ar-kpi-cards">' + part.rows.map((row, index) => {
+            const tone = look[Math.min(index, look.length - 1)];
+            return '<article class="ar-kpi-card ar-kpi-' + tone[0] + '"><span class="ar-kpi-icon"><svg viewBox="0 0 24 24">' + tone[1] + '</svg></span><div><span class="ar-kpi-label">' + escape(row.label) + '</span>' +
+                series.map((year, i) => '<div class="ar-kpi-year' + (i ? ' ar-secondary' : '') + '">' + (series.length > 1 ? '<small>' + escape(year.label) + '</small>' : '') + '<strong>' + money.format(value(row, year).amount) + '</strong><span>' + count.format(value(row, year).records) + ' records</span></div>').join('') + '</div></article>';
+        }).join('') + '</div>';
     }
     function trend(part, series) {
         const rows = part.rows;
@@ -286,23 +407,35 @@
         });
         return legend(series) + '<p class="ar-note">Amount (PHP) · bar height shows magnitude; signed values in Charges Summary.</p>' + svg + '</svg>';
     }
-    function gaugeImage(magnitude, shade) {
-        // Use explicit raster dimensions: HTML-to-canvas SVG sizing can crop small gauges.
+    function gaugeImage(magnitude, shade, style) {
+        // V2.648: same shapes as the dashboard semi-donut: tilted ring, darker extruded copies, light top edge, floor shadow for Deep.
+        const st = {tilt:{ry:70, depth:10, floor:false, cy:108}, face:{ry:90, depth:10, floor:false, cy:108}, deep:{ry:70, depth:17, floor:true, cy:100}, flat:{ry:90, depth:0, floor:false, cy:113}}[style] || {ry:90, depth:0, floor:false, cy:113};
         const canvas = document.createElement('canvas');
         canvas.width = 920;
-        canvas.height = 504;
+        canvas.height = 520;
         const ctx = canvas.getContext('2d');
         ctx.scale(4, 4);
         ctx.lineWidth = 22;
-        ctx.strokeStyle = '#e5edf6';
-        ctx.beginPath();
-        ctx.arc(115, 115, 90, Math.PI, Math.PI * 2);
-        ctx.stroke();
-        if (magnitude > 0) {
-            ctx.strokeStyle = shade;
-            ctx.beginPath();
-            ctx.arc(115, 115, 90, Math.PI, Math.PI + magnitude / 100 * Math.PI);
-            ctx.stroke();
+        ctx.lineCap = 'butt';
+        const shadeOf = (hex, factor) => {
+            const match = /^#([0-9a-f]{6})$/i.exec(String(hex));
+            if (!match) return hex;
+            const n = parseInt(match[1], 16);
+            return 'rgb(' + [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(c => Math.max(0, Math.min(255, Math.round(factor >= 0 ? c + (255 - c) * factor : c * (1 + factor))))).join(',') + ')';
+        };
+        const arc = (dy, fraction, color, width) => {
+            ctx.strokeStyle = color; ctx.lineWidth = width || 22;
+            ctx.beginPath(); ctx.ellipse(115, st.cy + dy, 90, st.ry, 0, Math.PI, Math.PI + fraction * Math.PI); ctx.stroke();
+        };
+        const fraction = Math.max(0, Math.min(1, magnitude / 100));
+        if (st.floor) { ctx.save(); ctx.globalAlpha = .11; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(115, st.cy + st.depth + 9, 104, 8, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
+        const copies = Math.ceil(st.depth / 3);
+        for (let i = copies; i >= 1; i--) arc(i * 3, 1, '#cdd8e6');
+        arc(0, 1, '#e6edf5');
+        if (fraction > 0) {
+            for (let i = copies; i >= 1; i--) arc(i * 3, fraction, shadeOf(shade, -.3));
+            arc(0, fraction, shade);
+            if (st.depth) { ctx.save(); ctx.globalAlpha = .9; arc(-9, fraction, shadeOf(shade, .38), 3); ctx.restore(); }
         }
         const url = canvas.toDataURL('image/png');
         canvas.width = 0;
@@ -470,7 +603,7 @@
             tile('Companies with activity', active.length + ' of ' + layout.all.length, 'in the selected filters') +
             tile('Top company', top ? top.name : '—', top ? money.format(top.amount) + ' · ' + top.share.toFixed(1) + '% share' : 'No activity') + fourth + '</div>';
     }
-    function kpiPesoSetting() { try { return {peso: localStorage.getItem('ordesk.kpiPeso.v1') === 'off' ? 'off' : 'on'}; } catch (error) { return {peso: 'on'}; } }
+    function kpiPesoSetting() { if (kpiPesoLive) return {peso: kpiPesoLive}; try { return {peso: localStorage.getItem('ordesk.kpiPeso.v1') === 'off' ? 'off' : 'on'}; } catch (error) { return {peso: 'on'}; } }
     function companyGrid(layout, pageIndex) { return withPeso(kpiPesoSetting(), () => companyGridRaw(layout, pageIndex)); }
     function companyGridRaw(layout, pageIndex) {
         const grid = document.createElement('div');
@@ -600,27 +733,143 @@
             const left=MARGIN+(AREA_W-natural*scale)/2,top=MARGIN+(AREA_H-height*scale)/2;
             content.style.transform='translate('+left+'px,'+top+'px) scale('+scale+')';
         }
-        async function capture(slide,natural) {
+        // A copy of a live dashboard card: same ancestors (so the dashboard CSS applies), card width = its width on the dashboard.
+        // Long lists continue on the next slide (title "1 of N") with the same card, never smaller text.
+        function splitLive(item) {
+            if (item.kind === 'kpi') return [item];
+            const box = document.createElement('div');
+            box.innerHTML = item.html;
+            const card = box.firstElementChild;
+            card.querySelectorAll('.cov-values-scroll, .cov-company-list, [data-cov-rows], .cov-list-scroll').forEach(element => { element.style.maxHeight = 'none'; element.style.height = 'auto'; element.style.overflow = 'visible'; });
+            card.querySelectorAll('thead th').forEach(cell => { cell.style.position = 'static'; });
+            const groups = [{selector: 'table tbody tr', limit: 13}, {selector: '.cov-row', limit: 6}, {selector: '.cov-rank-section', limit: 3}];
+            const group = groups.find(entry => card.querySelectorAll(entry.selector).length > entry.limit);
+            if (!group) return [{...item, html: card.outerHTML}];
+            const total = Math.ceil(card.querySelectorAll(group.selector).length / group.limit);
+            return Array.from({length: total}, (_, index) => {
+                const part = card.cloneNode(true);
+                [...part.querySelectorAll(group.selector)].forEach((row, number) => {
+                    if (number >= index * group.limit && number < (index + 1) * group.limit) return;
+                    if (row.previousElementSibling?.classList.contains('cov-rank-caption')) row.previousElementSibling.remove();
+                    row.remove();
+                });
+                const title = part.querySelector('h2');
+                if (title) title.textContent += ' · ' + (index + 1) + ' of ' + total;
+                return {...item, html: part.outerHTML};
+            });
+        }
+        function liveSlide(item, cls) {
+            const slide = makeSlide(cls);
+            let parent = slide.content;
+            if (item.kind === 'kpi') item = {...item, width: 980, chain: item.chain.map(entry => ({...entry, width: 980}))};
+            // Amount and Records (two metric plots) sit side by side instead of one under the other; the card is made twice as wide so each plot keeps its dashboard width.
+            const probe = document.createElement('div');
+            probe.innerHTML = item.html;
+            const plots = [...probe.querySelectorAll('.cov-plot-section')].filter(plot => !plot.classList.contains('cov-rank-section'));
+            const pair = item.kind !== 'kpi' && plots.length === 2 && plots[0].parentElement === plots[1].parentElement;
+            if (pair) {
+                const wide = item.width * 2 - 12, delta = wide - item.width;
+                item = {...item, width: wide, chain: item.chain.map(entry => ({...entry, width: (entry.width || item.width) + delta}))};
+            }
+            item.chain.forEach(entry => {
+                const element = document.createElement(entry.tag);
+                element.className = entry.cls;
+                Object.entries(entry.data).forEach(([name, text]) => element.setAttribute(name, text));
+                element.style.cssText = 'display:block;width:' + (entry.width || item.width) + 'px;height:auto;margin:0;padding:0;border:0;background:none;box-shadow:none;position:static;overflow:visible;';
+                parent.append(element);
+                parent = element;
+            });
+            const holder = document.createElement('div');
+            holder.innerHTML = item.html;
+            const card = holder.firstElementChild;
+            // html2canvas misplaces an SVG whose viewBox does not start at 0 0 (the 3D semi-donut), so those are shifted into a 0 0 viewBox first.
+            card.querySelectorAll('svg[viewBox]').forEach(svg => {
+                const box = svg.getAttribute('viewBox').trim().split(/[s,]+/).map(Number);
+                if (box.length !== 4 || box.some(number => !isFinite(number)) || (!box[0] && !box[1])) return;
+                const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+                group.setAttribute('transform', 'translate(' + (-box[0]) + ' ' + (-box[1]) + ')');
+                while (svg.firstChild) group.append(svg.firstChild);
+                svg.append(group);
+                svg.setAttribute('viewBox', '0 0 ' + box[2] + ' ' + box[3]);
+            });
+            Object.entries(item.vars).forEach(([name, text]) => card.style.setProperty(name, text));
+            card.style.cssText += ';width:' + item.width + 'px;max-width:none;margin:0;';
+            if (pair) {
+                const side = [...card.querySelectorAll('.cov-plot-section')].filter(plot => !plot.classList.contains('cov-rank-section'));
+                const host = side[0].parentElement;
+                host.style.display = 'grid'; host.style.gridTemplateColumns = 'repeat(2, minmax(0, 1fr))'; host.style.gap = '28px'; host.style.alignItems = 'start';
+            }
+            if (item.kind === 'kpi') card.querySelectorAll('.approved-kpi-grid').forEach(grid => { grid.style.gridTemplateColumns = 'repeat(3, minmax(0, 1fr))'; grid.style.gap = '14px'; });
+            parent.append(card);
+            // The dashboard sizes these SVGs with CSS only; html2canvas needs real width / height attributes to place them.
+            card.querySelectorAll('svg').forEach(svg => {
+                const box = svg.getBoundingClientRect();
+                if (box.width > 0 && box.height > 0) {
+                    svg.setAttribute('width', String(Math.round(box.width * 100) / 100));
+                    svg.setAttribute('height', String(Math.round(box.height * 100) / 100));
+                    svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+                }
+            });
+            // html2canvas draws some dashboard SVGs (the 3D semi-donut) in the wrong place, so each chart SVG becomes a plain image of itself.
+            card.querySelectorAll('svg').forEach(svg => {
+                const box = svg.getBoundingClientRect();
+                if (!(box.width > 0 && box.height > 0)) return;
+                const computed = getComputedStyle(svg);
+                const copy = svg.cloneNode(true);
+                copy.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+                copy.setAttribute('width', String(box.width));
+                copy.setAttribute('height', String(box.height));
+                // The dashboard CSS is not available inside an image, so the inherited paint settings are written on the root.
+                copy.setAttribute('style', ['font-family:' + computed.fontFamily, 'color:' + computed.color, 'fill:' + computed.fill, 'stroke:' + computed.stroke, 'stroke-width:' + computed.strokeWidth, 'stroke-linecap:' + computed.strokeLinecap, 'stroke-linejoin:' + computed.strokeLinejoin, 'overflow:visible'].join(';'));
+                const image = document.createElement('img');
+                image.alt = '';
+                image.width = box.width; image.height = box.height;
+                image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(copy).replace(/currentColor/g, computed.color));
+                image.style.cssText = 'display:' + (computed.display === 'inline' ? 'inline-block' : computed.display) + ';width:' + box.width + 'px;height:' + box.height + 'px;max-width:none;margin:' + computed.margin + ';';
+                svg.replaceWith(image);
+            });
+            slide.card = card;
+            slide.natural = item.width;
+            return slide;
+        }
+        function fitLive(slide) {
+            const {content, card} = slide;
+            content.style.cssText = 'position:absolute;left:0;top:0;width:auto;transform-origin:top left;';
+            const box = card.getBoundingClientRect(), origin = content.getBoundingClientRect();
+            if (!box.height || !box.width) throw new Error('Report slide dimensions could not be measured. Reload after uploading all report files.');
+            const scale = Math.min(AREA_W / box.width, AREA_H / box.height, 2.6);
+            const left = MARGIN + (AREA_W - box.width * scale) / 2 - (box.left - origin.left) * scale;
+            const top = MARGIN + (AREA_H - box.height * scale) / 2 - (box.top - origin.top) * scale;
+            content.style.transform = 'translate(' + left + 'px,' + top + 'px) scale(' + scale + ')';
+        }
+        async function capture(slide,natural,fit) {
             await Promise.all([...slide.page.querySelectorAll('img')].map(image=>image.decode?Promise.race([image.decode().catch(()=>{}),new Promise(resolve=>setTimeout(resolve,2500))]):Promise.resolve()));
             if(document.fonts?.ready)await document.fonts.ready;
-            try { fitSlide(slide,natural); }
+            try { (fit||fitSlide)(slide,natural); }
             catch(error) { const wrapped=new Error('Report slide '+number+': '+String(error.message||'Layout could not be measured.'));wrapped.dense=Boolean(error.dense);throw wrapped; }
             try { return await window.html2canvas(slide.page,{scale:1.5,width:1920,height:1080,backgroundColor:'#ffffff',logging:false,windowWidth:2000,windowHeight:1200,scrollX:0,scrollY:0,useCORS:false,allowTaint:false,removeContainer:true}); }
             catch(error) { throw new Error('Report slide '+number+' image: '+String(error.message||'Image rendering failed.').slice(0,240)); }
         }
         try {
             if(document.fonts?.ready)await document.fonts.ready;
-            let slide=makeSlide('ar-slide-kpi');
+            const live = await resolveLive(snapshot.liveRoot, snapshot.live);
+            let slide;
+            if (live.kpi) { slide = liveSlide(live.kpi, 'ar-slide-kpi ar-slide-live'); yield await capture(slide, live.kpi.width, fitLive); }
+            else {
+            slide=makeSlide('ar-slide-kpi');
             const kpiCard=document.createElement('section');kpiCard.className='ar-card ar-slide-card ar-section-kpi';
-            kpiCard.innerHTML='<h2>'+escape(parts.kpi.title||'Key Indicators')+'</h2>'+kpis(parts.kpi,snapshot.series);
+            kpiCard.innerHTML='<h2>'+escape(parts.kpi.title||'Key Indicators')+'</h2>'+withPeso(kpiPesoSetting(),()=>kpis(parts.kpi,snapshot.series));
             slide.content.append(kpiCard);
             yield await capture(slide,1100);
+            }
             for(const key of ['trend','category','business']) {
+                if (live[key]) { for (const part of splitLive(live[key])) { slide = liveSlide(part, 'ar-slide-' + key + ' ar-slide-live'); yield await capture(slide, part.width, fitLive); } continue; }
                 slide=makeSlide('ar-slide-'+key);
                 slide.content.append(cardFor(key,1200,460));
                 yield await capture(slide,1200);
             }
             for(const key of ['summary','area','branch']) {
+                if (live[key]) { for (const part of splitLive(live[key])) { slide = liveSlide(part, 'ar-slide-' + key + ' ar-slide-live'); yield await capture(slide, part.width, fitLive); } continue; }
                 // A slide that is still too dense is split in two (more slides, never smaller text).
                 const queue=chunksFor(key);
                 const renumber=()=>queue.forEach((item,index)=>{item.suffix=queue.length>1?' · '+(index+1)+' of '+queue.length:'';item.last=index===queue.length-1;});
@@ -777,7 +1026,7 @@
                     const body = card.querySelector('div');
                     const label = text(body?.querySelector('span'));
                     block.rows.push({
-                        label: /^(Total )?Records$/.test(label) ? label : (grid.classList.contains('adjustment-sku-grid') ? 'SKU · ' : 'Quantity · ') + label,
+                        label: /^(Total )?Records$/.test(label) ? label : (grid.classList.contains('adjustment-sku-grid') ? 'SKU · ' : grid.hasAttribute('data-label-plain') ? '' : 'Quantity · ') + label,
                         value: sourceValue(body?.querySelector('strong')),
                         valuePct: percentage(body?.querySelector('strong')),
                         basis: text(body?.querySelector('small'))
@@ -890,7 +1139,7 @@
     function collectSnapshot(root) {
         if (!root || root.getAttribute('aria-busy') === 'true') throw new Error('Wait for the dashboard to finish loading.');
         const context = JSON.parse(root.dataset.reportContext || '{}');
-        if (context.version !== 1 || !context.sections || !['adjustment','charges','dorm'].includes(context.module) || context.workspace !== root.dataset.workspace) {
+        if (context.version !== 1 || !context.sections || !['adjustment','charges','dorm','audit_calendar'].includes(context.module) || context.workspace !== root.dataset.workspace) {
             throw new Error('Reload the dashboard before downloading this report.');
         }
         const generated = new Date();
@@ -1025,7 +1274,7 @@
         zip.file('xl/workbook.xml', workbook + '</sheets></workbook>');
         zip.file('xl/_rels/workbook.xml.rels', relationships);
         zip.file('_rels/.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
-        zip.file('xl/styles.xml', '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="₱#,##0.00;[Red]-₱#,##0.00"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF244A95"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="6"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="10" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>');
+        zip.file('xl/styles.xml', '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="'+(window.ORDESKChargesAuditReports?.workbookPesoOff?'#,##0.00;[Red]-#,##0.00':'₱#,##0.00;[Red]-₱#,##0.00')+'"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF244A95"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="6"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="10" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>');
         return zip.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     }
 
@@ -1080,7 +1329,7 @@
             : visiblePanels(root).filter(panel => currentSelection(root).has(panel.dataset.reportSectionId));
     }
     let reportChartSettings = {}, reportChartBaseline = {}, reportGraph = 'trend';
-    const reportGraphTypes = {trend:{bar:'Bar',line:'Line',table:'Table'},category:{gauge:'Semi-donut',horizontal:'Bar',line:'Line',table:'Table'},business:{bar:'Bar',horizontal:'Horizontal Bar',line:'Line',table:'Table'},summary:{bar:'Bar',line:'Line',table:'Table'},branch:{horizontal:'Bar',line:'Line',table:'Table'},area:{horizontal:'Bar',line:'Line',table:'Table'}};
+    const reportGraphTypes = {trend:{bar:'Bar',horizontal:'Horizontal Bar',line:'Line',table:'Table'},category:{gauge:'Semi-donut',bar:'Bar',horizontal:'Horizontal Bar',line:'Line',table:'Table'},business:{bar:'Bar',horizontal:'Horizontal Bar',line:'Line',table:'Table'},summary:{bar:'Bar',horizontal:'Horizontal Bar',line:'Line',table:'Table'},branch:{bar:'Bar',horizontal:'Horizontal Bar',line:'Line',table:'Table'},area:{bar:'Bar',horizontal:'Horizontal Bar',line:'Line',table:'Table'}};
     const reportGraphTitles = {trend:'Charges Trend',category:'Category Breakdown',business:'SW / Ocampos Breakdown',summary:'Charges Summary',branch:'Branch / Section Performance',area:'Area / H.O Performance'};
     /* V2.586: Page-first report options. Pick a page, then change only what that page shows. */
     const reportPageDefs = [
@@ -1094,16 +1343,22 @@
     function reportEditorMarkup() {
         const controls = `<div class="report-chart-editor report-page-controls" data-page-controls>
             <p data-chart-source></p>
-            <label>Chart style<select data-report-setting="type"></select></label>
+            <label>Chart Type<select data-report-setting="type"></select></label>
+            <label data-report-bar-style hidden>Bar style<select data-report-setting="barStyle"><option value="extruded">Extruded 3D</option><option value="deep">Deep block 3D</option><option value="floor">Floor grid 3D</option><option value="flat">Flat</option></select></label>
+            <label data-report-donut-style hidden>Donut style<select data-report-setting="donutStyle"><option value="tilt">Tilted 3D</option><option value="face">Face-on 3D</option><option value="deep">Deep block + floor 3D</option><option value="flat">Flat</option></select></label>
+            <fieldset data-report-highlight hidden><legend>Highlight highest</legend><div class="report-chart-switch">${[['on','ON'],['off','OFF']].map(([key,label])=>`<button type="button" data-report-setting="highlight" data-report-value="${key}">${label}</button>`).join('')}</div></fieldset>
+            <fieldset data-report-axis hidden><legend>Side axis</legend><div class="report-chart-switch">${[['amount','Amount'],['percent','%']].map(([key,label])=>`<button type="button" data-report-setting="axis" data-report-value="${key}">${label}</button>`).join('')}</div></fieldset>
             <fieldset><legend>Show</legend><div class="report-chart-switch">${[['amount','Amount'],['records','Records'],['both','Both']].map(([key,label])=>`<button type="button" data-report-setting="metric" data-report-value="${key}">${label}</button>`).join('')}</div></fieldset>
             <fieldset><legend>Values</legend><div class="report-chart-switch">${[['total','Total'],['percent','%'],['both','Total + %']].map(([key,label])=>`<button type="button" data-report-setting="display" data-report-value="${key}">${label}</button>`).join('')}</div></fieldset>
             <details class="report-more"><summary>More options</summary>
-                <fieldset data-report-line-labels hidden><legend>Value labels</legend><div class="report-chart-switch">${[['on','On'],['off','Off']].map(([key,label])=>`<button type="button" data-report-setting="valueLabels" data-report-value="${key}">${label}</button>`).join('')}</div></fieldset>
+                <fieldset data-report-line-labels hidden><legend>Value labels</legend><div class="report-chart-switch">${[['on','ON'],['off','OFF']].map(([key,label])=>`<button type="button" data-report-setting="valueLabels" data-report-value="${key}">${label}</button>`).join('')}</div></fieldset>
+                <label data-report-topn hidden>Show<select data-report-setting="topN"><option value="default">Default</option><option value="10">Top 10</option><option value="20">Top 20</option><option value="50">Top 50</option><option value="all">All</option></select></label>
+                <fieldset data-report-peso hidden><legend>Peso sign</legend><div class="report-chart-switch">${[['on','ON'],['off','OFF']].map(([key,label])=>`<button type="button" data-report-setting="peso" data-report-value="${key}">${label}</button>`).join('')}</div></fieldset>
                 <div data-report-trend-settings><label>Compare by<select data-report-setting="period"><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option></select></label><label hidden>Period scope<select data-report-setting="periodScope" data-report-period-scope></select></label><label data-report-dataset-control>Data<select data-report-setting="trendData"><option value="total">Total Charges</option><option value="employee">Employee Charges</option></select></label></div>
                 <label>Order<select data-report-setting="sort"><option value="default">Default order</option><option value="descending">Highest to Lowest</option><option value="ascending">Lowest to Highest</option></select></label>
                 <details class="report-chart-colors"><summary>Colors</summary><div data-report-colors></div></details>
             </details>
-            <button class="btn btn-light" type="button" data-reset-report-page>Reset this page</button></div>`;
+            <div class="report-chart-actions"><button class="btn btn-light" type="button" data-reset-report-page>Reset graph</button><button class="btn btn-light" type="button" data-report-done>Done</button></div></div>`;
         const cardsControls = `<div class="report-chart-editor report-page-controls report-cards-editor">
             <p>By default this page follows what you chose in Company KPI Cards.</p>
             <label>Show<select data-report-cards="show"><option value="">Follow Company KPI Cards</option><option value="all">All companies</option><option value="active">With activity only</option></select></label>
@@ -1179,7 +1434,9 @@
         const tools=dialog.querySelector('[data-report-chart-tools]');
         tools.querySelectorAll('[data-page-graph]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.pageGraph===reportGraph)));
         tools.querySelector('[data-chart-source]').textContent=setting.source==='Report default'?'Using the report default for this chart.':'Starts from your '+String(setting.source).replace(/^Saved /,'').replace(/ settings$/i,'').toLowerCase()+' settings.';
-        tools.querySelector('[data-report-line-labels]').hidden=setting.type!=='line';
+        const showFor=(selector,types)=>{const holder=tools.querySelector(selector);if(holder)holder.hidden=!types.includes(setting.type);};
+        showFor('[data-report-line-labels]',['bar','line']);showFor('[data-report-bar-style]',['bar']);showFor('[data-report-donut-style]',['gauge']);showFor('[data-report-highlight]',['table']);showFor('[data-report-axis]',['bar','line']);showFor('[data-report-topn]',['bar','horizontal','table']);
+        const peso=tools.querySelector('[data-report-peso]');if(peso)peso.hidden=setting.metric==='records';
         const types=tools.querySelector('[data-report-setting="type"]');types.replaceChildren();
         Object.entries(reportGraphTypes[reportGraph]).forEach(([key,label])=>{const option=element('option','',label);option.value=key;types.append(option);});
         tools.querySelectorAll('select[data-report-setting]').forEach(select=>select.value=setting[select.dataset.reportSetting]);
@@ -1249,6 +1506,8 @@
         return panels.flatMap((panel, index) => {
             const clone = panel.cloneNode(true);
             preserveDrawing(panel, clone);
+            // Calculation tables that only feed Excel / PDF (Audit Calendar chart cards) are never drawn on a card.
+            clone.querySelectorAll('[data-export-only]').forEach(element => element.remove());
             // Exact period and KPI year tables remain in official output even if collapsed on screen.
             clone.querySelectorAll('details.cov-period-values, details.cov-kpi-breakdown').forEach(details => {
                 const values = document.createElement('div');
@@ -1785,6 +2044,7 @@
             if(event.target.closest('[data-close-report]'))dialog.close();
             if(event.target.closest('[data-update-preview]'))updatePreview();
             if(event.target.closest('[data-download]'))download();
+            if(event.target.closest('[data-report-done]')){dialog.querySelector('[data-report-page].is-open [data-report-page-toggle]')?.click();return;}
             const settingButton=event.target.closest('button[data-report-setting]');
             if(settingButton&&!busy) {reportChartSettings[reportGraph][settingButton.dataset.reportSetting]=settingButton.dataset.reportValue;populateReportEditor();dirty();}
             if(event.target.closest('[data-reset-report-charts]')&&!busy) {initializeReportEditor();dirty();}
