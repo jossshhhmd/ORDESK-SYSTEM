@@ -180,7 +180,7 @@
         const state = {tableSort:null,colFilters:{},highlight:'on',axis:'amount',topN:'default',rowMode:'total',peso:'on',donutStyle:'tilt',barStyle:'extruded',period:model.graphChoices?.defaultPeriod||'monthly',trendData:model.graphChoices?.defaultData||'total',periodScope:'all',selectedPeriods:{monthly:null,quarterly:null},selectedGroups:null,valueLabels:'on',metric: 'amount', display: 'total', sort: 'default', type: panel.dataset.covDefault,
             colors: {...defaults}, categoryColors: {...categoryDefaults}, yearColors: {...yearDefaults}};
         try {
-            const saved = JSON.parse(localStorage.getItem(key) || '{}');
+            const saved = JSON.parse((window.ORDESKPrefs||localStorage).getItem(key) || '{}');
             for (const [name, allowed] of Object.entries({highlight:['on','off'],axis:['amount','percent'],topN:['default','10','20','50','all'],rowMode:['total','every'],peso:['on','off'],donutStyle:['tilt','face','deep','flat'],barStyle:['flat','extruded','deep','floor'],period:['monthly','quarterly'],trendData:['total','employee'],valueLabels:['on','off'],metric: ['amount', 'records', 'both'], display: ['total', 'percent', 'both'], sort: ['default', 'descending', 'ascending'], type: allowedTypes})) {
                 if (allowed.includes(saved[name])) state[name] = saved[name];
             }
@@ -225,7 +225,7 @@
         } catch (_) { /* Storage is optional. */ }
         // V2.637: colours are restored by themselves, so a problem with any other saved setting can never drop them.
         try {
-            const savedColors = JSON.parse(localStorage.getItem(key) || '{}');
+            const savedColors = JSON.parse((window.ORDESKPrefs||localStorage).getItem(key) || '{}');
             const hex = /^#[0-9a-f]{6}$/i;
             Object.keys(defaults).forEach(name => { if (hex.test(savedColors.colors?.[name] || '')) state.colors[name] = savedColors.colors[name]; });
             Object.keys(yearDefaults).forEach(name => { if (hex.test(savedColors.yearColors?.[name] || '')) state.yearColors[name] = savedColors.yearColors[name]; });
@@ -274,6 +274,8 @@
             return state.display === 'percent' ? percent : exact(valueOf(row, metric, year), metric) + (state.display === 'both' ? ` (${percent})` : '');
         };
         let activeChoiceCaption='';
+        // V2.672: set only by Download Report on its own off-screen copy of the page (see 'cov:report-view' below). Never set on the dashboard itself.
+        let reportView = null;
         const title = (row, metric, year) => `${row.group ? row.group + ' · ' : ''}${row.label} · ${year.scope} · ${activeChoiceCaption} · ${metricName(metric)}: ${exact(valueOf(row, metric, year), metric)} · Share: ${share(row,metric,year).toFixed(2)}%`;
         function yearMarker(year, categoryGauge = false) {
             const marker=svgNode('svg',{viewBox:'0 0 36 16',width:36,height:16,'aria-hidden':'true',focusable:'false'});
@@ -354,7 +356,9 @@
             try {
                 // V2.631: one card per category. One 3D gauge (first year share, amount in the middle, records under it),
                 // then one row per year with its quarters / months as small bars in the year colour.
-                const yearList = baseSeries;
+                // Report copy only: one year per slide ({years:[id]}), the gauge and the period cells then both belong to that year.
+                const yearList = reportView?.years ? baseSeries.filter(year => reportView.years.map(String).includes(String(year.id))) : baseSeries;
+                if (!yearList.length) yearList.push(...baseSeries);
                 const compared = periodSeries.some(item => item.position);
                 const metric = state.metric === 'records' ? 'records' : 'amount';
                 const yearTone = year => state.yearColors[year.id] || yearDefaults[year.id] || state.colors.positive;
@@ -1121,18 +1125,25 @@
         // Every row uses the same scale, so heights stay comparable and all branches are visible without sideways scrolling.
         function drawRanking(output, rows, collapse) {
             const run = list => {
-                const perRow = series.length <= 1 ? 10 : series.length <= 2 ? 7 : series.length <= 4 ? 5 : 4;
-                if (list.length <= perRow) { drawPlot(output, list, {allNames: true, skipValues: true}); return; }
+                const dashboardPerRow = series.length <= 1 ? 10 : series.length <= 2 ? 7 : series.length <= 4 ? 5 : 4;
+                // V2.672: Download Report's hidden copy may ask for one slice of the ranking ({rank:{from,to,perRow}}). The scale still comes from the
+                // WHOLE list, so every slice uses the same axis. Without the request nothing here changes.
+                const view = reportView?.rank;
+                const perRow = view ? Math.max(1, Number(view.perRow) || dashboardPerRow) : dashboardPerRow;
+                root.dataset.covRank = JSON.stringify({total: list.length, perRow: dashboardPerRow, metrics: metrics().length});
+                if (!view && list.length <= perRow) { drawPlot(output, list, {allNames: true, skipValues: true}); return; }
+                const first = view ? Math.max(0, Number(view.from) || 0) : 0;
+                const part = view ? list.slice(first, Math.min(list.length, Number(view.to) || list.length)) : list;
                 const previousRange = companyPlotRange;
                 companyPlotRange = Object.fromEntries(metrics().map(metric => {
                     const values = list.flatMap(row => series.map(year => axisPercent() ? share(row, metric, year) : valueOf(row, metric, year)));
                     return [metric, {low: Math.min(0, ...values), high: Math.max(1, ...values)}];
                 }));
                 try {
-                    for (let start = 0; start < list.length; start += perRow) {
-                        const end = Math.min(list.length, start + perRow);
-                        output.append(make('h4', 'cov-rank-caption', '#' + (start + 1) + (end > start + 1 ? '–' + end : '')));
-                        drawPlot(output, list.slice(start, end), {allNames: true, sectionClass: 'cov-rank-section', skipValues: true});
+                    for (let start = 0; start < part.length; start += perRow) {
+                        const end = Math.min(part.length, start + perRow);
+                        output.append(make('h4', 'cov-rank-caption', '#' + (first + start + 1) + (end > start + 1 ? '–' + (first + end) : '')));
+                        drawPlot(output, part.slice(start, end), {allNames: true, sectionClass: 'cov-rank-section', skipValues: true});
                     }
                 } finally { companyPlotRange = previousRange; }
             };
@@ -1407,7 +1418,7 @@
                 }
                 if (root.dataset.covId === 'business-groups') saved.businessBarDefault = 580;
                 if (['branches', 'areas'].includes(root.dataset.covId)) saved.standingBarDefault = 625;
-                localStorage.setItem(key, JSON.stringify(saved));
+                (window.ORDESKPrefs||localStorage).setItem(key, JSON.stringify(saved));
             } catch (_) { /* Optional. */ }
         }
         function render() {
@@ -1562,7 +1573,7 @@
                 }
                 if (root.dataset.covId === 'business-groups') saved.businessBarDefault = 580;
                 if (['branches', 'areas'].includes(root.dataset.covId)) saved.standingBarDefault = 625;
-                localStorage.setItem(key,JSON.stringify(saved));
+                (window.ORDESKPrefs||localStorage).setItem(key,JSON.stringify(saved));
             } catch (_) { /* Optional. */ }
         }
         panel.addEventListener('click', event => {
@@ -1648,6 +1659,12 @@
                 if (other !== event.currentTarget) other.open = false;
             });
             scheduleCovOptionsFit();
+        });
+        // V2.672: Download Report asks its hidden copy of this page to draw the chart for part of the data ({years:[id]} for Category Breakdown).
+        // {detail: null} puts the chart back. The dashboard itself never sends this, so nothing changes on screen.
+        panel.addEventListener('cov:report-view', event => {
+            reportView = event.detail && typeof event.detail === 'object' ? event.detail : null;
+            render();
         });
         render();
     });

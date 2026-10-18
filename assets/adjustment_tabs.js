@@ -70,6 +70,8 @@
       exportLink.href = exportUrl.href;
     }
     window.history.pushState(null, '', selection.url.href);
+    // V2.658: shared dashboard standard - the Download Report button follows the tab (see dashboard_report_export.js).
+    document.dispatchEvent(new CustomEvent('ordesk:workspace', { detail: { workspace: selection.workspace } }));
   }
   async function drain() {
     if (running) return;

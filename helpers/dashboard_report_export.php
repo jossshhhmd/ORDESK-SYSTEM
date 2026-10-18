@@ -6,6 +6,10 @@ function odr_workspaces(string $module): array {
     if ($module === 'audit_calendar') return ['report'];
     return $module === 'adjustment' ? ['overview','trends','location_company','analysis','management'] : ($module === 'charges' ? ['overview','trends','branch_company','matrix','management'] : []);
 }
+/** V2.674: the same per-session random key odr_sign() always used; a page that closes its session early (Adjustment) calls this BEFORE closing so the key is saved. */
+function odr_ensure_signing_key(): void {
+    if (session_status() === PHP_SESSION_ACTIVE && empty($_SESSION['ordesk_report_signing_key'])) $_SESSION['ordesk_report_signing_key'] = bin2hex(random_bytes(32));
+}
 function odr_sign(array $context): string {
     if (empty($_SESSION['ordesk_report_signing_key'])) $_SESSION['ordesk_report_signing_key'] = bin2hex(random_bytes(32));
     $json = json_encode($context, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
@@ -32,6 +36,17 @@ function odr_validate_request(array $post, array $session, int $now = 0): array 
     if (!isset($context['filters']) || !is_array($context['filters'])) throw new RuntimeException('Invalid report filters.');
     return $context;
 }
+/** V2.660: JSON of the signed-in user's saved dashboard preferences ('' when there are none or the store is unavailable). */
+function odr_dashboard_prefs_json(): string {
+    $conn = $GLOBALS['conn'] ?? null;
+    $userId = (int)($_SESSION['user_id'] ?? 0);
+    if (!($conn instanceof mysqli) || $userId <= 0) return '';
+    require_once __DIR__ . '/dashboard_prefs.php';
+    $prefs = dpref_load($conn, $userId);
+    if (!$prefs) return '';
+    $json = json_encode($prefs, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    return is_string($json) && strlen($json) <= 600000 ? $json : '';
+}
 function odr_register_html(string $html, array $context): string {
     $sections = [];
     $html = preg_replace_callback('~<section\b([^>]*)>(.*?)</section>~is', static function($m) use (&$sections) {
@@ -49,6 +64,9 @@ function odr_register_html(string $html, array $context): string {
     $manifest = odr_sign($context);
     $html = preg_replace('~\sdata-report-context="[^"]*"~', '',$html,1);
     $attributes = ' data-ordesk-report-root data-report-context="'.odr_escape(json_encode($context,JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR)).'" data-report-manifest="'.odr_escape($manifest).'" data-report-csrf="'.odr_escape(csrf_token()).'"';
+    // V2.660: the user's saved chart colours / Graph Options come with the page, so the charts draw with them on the first render (assets/dashboard_prefs.js).
+    $prefs = odr_dashboard_prefs_json();
+    if ($prefs !== '') $attributes .= ' data-dash-prefs="'.odr_escape($prefs).'"';
     return preg_replace('~<div\b([^>]*(?:class="adjustment-dashboard"|class="dashboard-content")[^>]*)>~', '<div$1'.$attributes.'>', $html,1);
 }
 function odr_charges_context(array $query, string $workspace, array $session): array {

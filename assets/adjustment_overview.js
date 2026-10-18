@@ -294,7 +294,7 @@
         const readState = () => {
             const state = defaults();
             let saved = null;
-            try { saved = JSON.parse(localStorage.getItem(storeKey) || 'null'); } catch (_) { /* optional storage */ }
+            try { saved = JSON.parse((window.ORDESKPrefs||localStorage).getItem(storeKey) || 'null'); } catch (_) { /* optional storage */ }
             if (!saved || typeof saved !== 'object') return state;
             if (TYPES[saved.type]) state.type = saved.type;
             if (saved.metric === 'both' || metricKeys().includes(saved.metric)) state.metric = saved.metric;
@@ -339,6 +339,8 @@
         const yearCfg = yearConfigOf(root);
         let yearSets = null, yearNote = yearCfg ? 'loading' : '';
         let target = mount, sectionWidth = 0, scaleBasis = null;
+        // V2.657: set only by Download Report on its own off-screen copy of the page (see 'aov:report-view' below): {from, to, height, basis}.
+        let reportView = null;
         // V2.638: Compare = every chosen year in ONE graph (bars side by side per row); only Bar, Line and Table can do it.
         const yearCompare = () => !!yearSets && state.yview === 'compare' && (state.type === 'bar' || state.type === 'line' || state.type === 'table');
         // Series like "qty~2025" or "qty@2~2025" (Qty of 2025, or of period 2 of 2025): one per year, in the order the years were chosen.
@@ -359,7 +361,7 @@
         };
         const yearColor = label => state.colors.years[label] || YEAR_COLORS[Math.max(0, yearRank(yearCfg ? yearCfg.years : [Number(label)], label)) % YEAR_COLORS.length];
         const saveState = () => {
-            try { localStorage.setItem(storeKey, JSON.stringify(state)); } catch (_) { /* optional storage */ }
+            try { (window.ORDESKPrefs||localStorage).setItem(storeKey, JSON.stringify(state)); } catch (_) { /* optional storage */ }
         };
 
         /* ---------- values ---------- */
@@ -509,7 +511,8 @@
         };
         // Share basis: this metric's absolute total across the periods on screen, so the percentages
         // always add up to what the reader can see.
-        const baseFor = (rows, key) => rows.reduce((total, row) => {
+        // V2.657: a Download Report slice (some of the groups) still measures every share against the whole list.
+        const baseFor = (rows, key) => (reportView && reportView.basis ? (rows.reportPlot ? reportView.basis.plot : reportView.basis.raw) : rows).reduce((total, row) => {
             const value = valueOf(row, key);
             return total + (value === null ? 0 : Math.abs(value));
         }, 0);
@@ -549,7 +552,7 @@
             const keys = seriesKeys();
             const bases = {};
             keys.forEach(key => { bases[key] = baseFor(list, key); });
-            return list.map(row => {
+            const converted = list.map(row => {
                 const out = Object.assign({}, row);
                 keys.forEach(key => {
                     const value = valueOf(row, key);
@@ -557,6 +560,8 @@
                 });
                 return out;
             });
+            converted.reportPlot = true;
+            return converted;
         }
 
         function drawLegend(rows) {
@@ -618,7 +623,14 @@
             const compactLabels = labelScale < 1;
             const maxLines = Math.max(1, ...labelLines.filter((_, index) => index % estEvery === 0).map(lines => lines.length));
             const lineRoom = (maxLines - 1) * 12;
-            const baseHeight = 320 + extra + subRoom + lineRoom + styleDepth;
+            // V2.657: Download Report may ask for a taller plot (so the slide is filled) and for wider bars when few groups share the width.
+            const planned = reportView && reportView.basis ? reportView.height : 0;
+            const barCap = (slotWidth, many) => {
+                const base = many ? 66 : 46;
+                return reportView && reportView.basis ? Math.max(base, Math.min(120, slotWidth * 0.55)) : base;
+            };
+            // V2.674: the Download Report copy may ask for a plot SHORTER than the dashboard's 320 (it is drawn small and shown about 2x larger); the dashboard never sets reportView.
+            const baseHeight = (planned > 0 ? planned : 320) + extra + subRoom + lineRoom + styleDepth;
             const keys = seriesKeys();
             const shared = keys.every(key => metricOf(key) === metricOf(keys[0]));
 
@@ -667,7 +679,7 @@
                     return scale.low < 0 ? (Math.abs(value) / Math.abs(scale.low)) * below0 : 0;
                 };
                 const limit = Math.max(24, Math.min(72, estSlot * 0.92));
-                const widthBar = Math.min(66, Math.max(5, (estSlot * 0.9 - (keys.length - 1) * 4) / keys.length));
+                const widthBar = Math.min(barCap(estSlot, true), Math.max(5, (estSlot * 0.9 - (keys.length - 1) * 4) / keys.length));
                 const depthEst = Math.min(styleDepth, widthBar * 0.5);
                 const placed = {up: [], down: []};
                 rows.forEach((row, rowIndex) => {
@@ -724,6 +736,7 @@
 
             const svg = svgNode('svg', {viewBox: '0 0 ' + width + ' ' + height, class: 'aov-plot', role: 'img'});
             if (width > panelWidth) { svg.style.width = width + 'px'; svg.style.maxWidth = 'none'; }
+            if (planned > 0) svg.style.maxHeight = 'none';
             const caption = svgNode('title', {});
             caption.textContent = (panel.querySelector('h2')?.textContent || 'Chart') + ' · ' + (model.current || '');
             svg.append(caption);
@@ -753,7 +766,7 @@
             }
 
             const slot = plotArea / Math.max(1, rows.length);
-            const barWidth = Math.min(keys.length > 1 ? 66 : 46, Math.max(5, (slot * 0.9 - (keys.length - 1) * 4) / keys.length));
+            const barWidth = Math.min(barCap(slot, keys.length > 1), Math.max(5, (slot * 0.9 - (keys.length - 1) * 4) / keys.length));
             // Depth of the bars actually drawn: never more than half the bar width, so thin bars stay tidy.
             const bd = Math.min(styleDepth, barWidth * 0.5);
             if (state.barStyle === 'floor' && styleDepth > 0 && kind === 'bar') {
@@ -767,7 +780,8 @@
             const labelEvery = slot < 34 ? Math.ceil(34 / slot) : 1;
             // Pick the longest text that fits the slot: full, value only, compact (K/M), or none.
             // Exact values are always in the tooltip, the Table view and Download Report.
-            const glyph = 6.9;
+            // V2.674: the Download Report copy measures a digit at its real width (the 6.9 estimate is for a 12px label in a dashboard column).
+            const glyph = reportView && reportView.scale ? 6.2 : 6.9;
             // Labels are centred per slot, so neighbours are one slot apart whatever the series count.
             const room = Math.max(0, slot * 0.96 - 4);
             const compact = value => {
@@ -912,7 +926,8 @@
             wrap.style.paddingRight = geometry.right + 'px';
             if (geometry.width > plotWidthNow() + 1) wrap.style.width = geometry.width + 'px';
             const columns = geometry.left + 'px repeat(' + rows.length + ', minmax(0, 1fr))';
-            const narrow = geometry.slot < 58;
+            // V2.674: the Download Report copy is shown about 2x larger, so a column is narrow by its size on the slide (reportView.scale), not by its drawn size.
+            const narrow = reportView && reportView.scale ? geometry.slot * reportView.scale < 96 : geometry.slot < 58;
             keys.forEach(key => {
                 const line = el('div', 'aov-values-row aov-values-' + metricOf(key));
                 line.style.gridTemplateColumns = columns;
@@ -1316,22 +1331,31 @@
             saveState();
             const ordering = ordered();
             const comparing = yearCompare();
-            const rows = comparing ? compareRows(ordering) : ordering;
+            const fullRows = comparing ? compareRows(ordering) : ordering;
+            const kind = state.type;
+            // V2.657: Download Report (its own off-screen copy only) can draw just some of the groups, on the scale and shares of the whole list.
+            const sliced = reportView && (kind === 'bar' || kind === 'line') && !(yearSets && !comparing) ? reportView : null;
+            if (reportView) reportView.basis = null;
+            let rows = fullRows;
+            if (sliced) {
+                sliced.basis = {raw: fullRows, plot: null};
+                sliced.basis.plot = plotRows(fullRows);
+                rows = fullRows.slice(sliced.from, sliced.to);
+            }
             mount.textContent = '';
             syncControls();
             drawLegend(rows);
-            const kind = state.type;
             let yearParts = null;
             // V2.639: a saved choice (a period or group switched off in Graph Options) is kept in this browser only, so two users can see different
             // numbers. Say so on the chart itself, with one click back to everything.
             if (legendHost) {
                 const hiddenNow = model.rows.filter(row => state.hidden.includes(row.label)).length;
-                const picked = hasPeriods ? state.psel[state.pmode] : null;
-                if (hiddenNow || picked) {
+                // V2.658 (universal dashboard standard): a chosen period / quarter is a filter the reader already sees (chips, axis, legend), so it needs no
+                // notice. The note is only for groups that were switched off.
+                if (hiddenNow) {
                     const total = model.rows.length;
                     const parts = [];
                     if (hiddenNow) parts.push((total - hiddenNow) + ' of ' + total + ' ' + model.periodNoun + ' shown');
-                    if (picked) parts.push(periodText() + ' only');
                     const note = el('span', 'aov-filter-note');
                     note.append(document.createTextNode('Not everything is shown: ' + parts.join(', ') + '. '));
                     const reset = el('button', 'aov-showall', 'Show all');
@@ -1356,7 +1380,9 @@
             else if (kind === 'horizontal') drawHorizontal(plotRows(rows));
             else if (kind === 'gauge') drawGauge(rows);
             else {
-                const geometry = drawPlot(plotRows(rows), state.type === 'line' ? 'line' : 'bar');
+                if (sliced) scaleBasis = sliced.basis.plot;
+                let geometry;
+                try { geometry = drawPlot(plotRows(rows), state.type === 'line' ? 'line' : 'bar'); } finally { scaleBasis = null; }
                 drawValueRows(rows, geometry);
                 // More groups than the panel can show at a readable size: the chart keeps the type the user chose and
                 // scrolls sideways inside the panel (names, numbers and rows scroll together).
@@ -1448,6 +1474,16 @@
         // dashboard_sort.js leaves panels flagged data-charges-panel alone and tells them instead,
         // which is what this engine needs: it re-orders its own model rather than the DOM.
         panel.addEventListener('charges:sort-change', render);
+
+        // V2.657: Download Report asks its own hidden copy of this page to draw only some of the groups ({from, to}) and, optionally, a taller plot
+        // ({height}) so a long list can continue over several slides. {detail: null} puts the chart back. The dashboard itself never sends this.
+        panel.addEventListener('aov:report-view', event => {
+            const detail = event.detail;
+            reportView = detail && Number.isFinite(Number(detail.to))
+                ? {from: Math.max(0, Number(detail.from) || 0), to: Number(detail.to), height: Math.max(0, Number(detail.height) || 0), scale: Math.max(0, Number(detail.scale) || 0), basis: null}
+                : null;
+            render();
+        });
         window.addEventListener('pagehide', saveState);
 
         render();

@@ -40,7 +40,7 @@
             colors: { ...defaults }
         };
         try {
-            const saved = JSON.parse(localStorage.getItem(key) || '{}');
+            const saved = JSON.parse((window.ORDESKPrefs||localStorage).getItem(key) || '{}');
             if (['amount', 'records', 'both'].includes(saved.metric)) state.metric = saved.metric;
             if (['total', 'percent', 'both'].includes(saved.display)) state.display = saved.display;
             if (['default', 'descending', 'ascending'].includes(saved.sort)) state.sort = saved.sort;
@@ -229,7 +229,7 @@
         }
         function update() {
             render();
-            try { localStorage.setItem(key, JSON.stringify(state)); } catch (_) { /* Optional preference storage. */ }
+            try { (window.ORDESKPrefs||localStorage).setItem(key, JSON.stringify(state)); } catch (_) { /* Optional preference storage. */ }
             panel.dispatchEvent(new CustomEvent('charges:visual-change', { bubbles: true }));
         }
         panel.addEventListener('click', event => {

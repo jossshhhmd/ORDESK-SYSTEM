@@ -193,7 +193,7 @@ if ($view === 'entry') {
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Audit Calendar | ORDESK</title><link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=20260608">
 <link rel="stylesheet" href="assets/audit_calendar.css?v=2.648">
 <link rel="stylesheet" href="assets/dashboard_kpi.css?v=2.588">
-<link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.518">
+<link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.672">
 </head><body>
 <?php include __DIR__ . '/sidebar.php'; ?>
 <div class="main">
@@ -543,6 +543,7 @@ if ($view === 'entry') {
 </div><!-- .mk -->
 <?php endif; /* view */ ?>
 </div>
-<script src="assets/audit_calendar.js?v=2.648" defer></script>
-<?php if ($view === 'dashboard' && $workspace === 'report'): ?><script src="assets/dashboard_report_export.js?v=2.647" defer></script><?php endif; ?>
+<script src="assets/dashboard_prefs.js?v=2.661" defer></script>
+<script src="assets/audit_calendar.js?v=2.660" defer></script>
+<?php if ($view === 'dashboard' && $workspace === 'report'): ?><script src="assets/dashboard_report_export.js?v=2.672" defer></script><?php endif; ?>
 </body></html>

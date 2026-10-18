@@ -8,7 +8,7 @@
     var KEY = 'ordesk.kpiPeso.v1', SIGN = '₱';
     var originals = new WeakMap();
     var on = true;
-    try { on = localStorage.getItem(KEY) !== 'off'; } catch (error) { /* default ON */ }
+    try { on = (window.ORDESKPrefs||localStorage).getItem(KEY) !== 'off'; } catch (error) { /* default ON */ }
 
     function textNodes() {
         var nodes = [], walker = document.createTreeWalker(panel, NodeFilter.SHOW_TEXT, null);
@@ -37,7 +37,7 @@
         var button = event.target.closest('[data-kpi-peso-btn]');
         if (!button) return;
         on = button.getAttribute('data-kpi-peso-btn') !== 'off';
-        try { localStorage.setItem(KEY, on ? 'on' : 'off'); } catch (error) { /* not remembered */ }
+        try { (window.ORDESKPrefs||localStorage).setItem(KEY, on ? 'on' : 'off'); } catch (error) { /* not remembered */ }
         apply();
     });
     apply();

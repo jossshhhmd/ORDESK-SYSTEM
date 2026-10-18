@@ -1154,18 +1154,19 @@ if (in_array($workspace, ['overview', 'branch_company'], true) && ($workspace ==
 @media(max-width:480px){.approved-kpi-grid,.style-executive .approved-kpi-grid,.style-analytics .approved-kpi-grid,.style-visual .approved-kpi-grid,.style-compact .approved-kpi-grid,.style-branch_focus .approved-kpi-grid,.style-audit_matrix .approved-kpi-grid{grid-template-columns:1fr}.workspace-tab{padding:0 13px}.workspace-tab span:last-child{font-size:11px}.hero-actions{width:100%}.hero-actions .btn{flex:1}.rank-row{grid-template-columns:34px minmax(70px,1fr) 84px}.rank-row>span:nth-child(3){display:none}.category-row{grid-template-columns:minmax(100px,1fr) 92px}.category-row>span:nth-child(2){display:none}.approved-bars{min-width:0}}
 
 </style>
-<link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.654">
-<script src="assets/dashboard_report_export.js?v=2.654" defer></script>
+<link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.672">
+<script src="assets/dashboard_prefs.js?v=2.661" defer></script>
+<script src="assets/dashboard_report_export.js?v=2.673" defer></script>
 <link rel="stylesheet" href="assets/charges_dashboard.css?v=2.521">
-<script src="assets/charges_overview.js?v=637" defer></script>
-<script src="assets/charges_dashboard.js?v=2.519" defer></script>
+<script src="assets/charges_overview.js?v=2.672" defer></script>
+<script src="assets/charges_dashboard.js?v=2.660" defer></script>
 <link rel="stylesheet" href="assets/dashboard_sort.css?v=2.519">
 <script src="assets/dashboard_sort.js?v=2.519" defer></script>
 <link rel="stylesheet" href="assets/dashboard_kpi.css?v=2.521">
 <link rel="stylesheet" href="assets/charges_overview.css?v=631">
 <link rel="stylesheet" href="assets/charges_graph_options.css?v=579">
 <link rel="stylesheet" href="assets/kpi_peso.css?v=2.620">
-<script src="assets/kpi_peso.js?v=2.620" defer></script>
+<script src="assets/kpi_peso.js?v=2.660" defer></script>
 <link rel="stylesheet" href="assets/dashboard_year_switch.css?v=2.636"><link rel="stylesheet" href="assets/dashboard_options_compact.css?v=2.642">
 <script src="assets/dashboard_year_switch.js?v=2.642" defer></script><script src="assets/dashboard_options_compact.js?v=2.640" defer></script>
 <?php if ($companyScorecards && $workspace === 'branch_company'): ?>
@@ -1201,7 +1202,7 @@ if (in_array($workspace, ['overview', 'branch_company'], true) && ($workspace ==
         <?php if ($canManageChargesDashboard): ?>
         <div class="hero-actions">
             <a class="btn btn-light" href="charges_monitoring.php?view=records&type=EMPLOYEE">Open Records</a>
-            <?php if ($workspace === 'overview'): ?><button class="btn btn-primary" type="button" data-open-report aria-haspopup="dialog">Download Report</button><?php endif; ?>
+            <?php if ($workspace === 'overview'): ?><button class="btn btn-primary" type="button" data-open-report data-report-entry="overview" aria-haspopup="dialog">Download Report</button><?php endif; ?>
             <details class="report-dashboard-tools"><summary class="btn btn-light">Dashboard Tools <span aria-hidden="true">▾</span></summary><div>
                 <a href="<?php echo acm_h(ad_filter_url(array_merge($filterParams,['workspace'=>'management']))); ?>#chargesDashboardCustomizer">Customize Dashboard</a>
                 <a href="<?php echo acm_h(ad_filter_url(array_merge($filterParams,['export'=>'xlsx']))); ?>">Export Raw Filtered Excel</a>

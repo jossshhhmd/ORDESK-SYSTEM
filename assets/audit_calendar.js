@@ -569,8 +569,8 @@ const SLAB={closed:'Report closed',open:'Counted, report open',ahead:'Planned (d
 const base=(extra)=>Object.assign({type:'bar',barStyle:'extruded',donutStyle:'tilt',highlight:'on',axis:'count',display:'total',labels:'on',topn:'all',col:{}},extra);
 const DEF={trend:base({data:'status',period:'m',order:'cal',per:{m:null,q:null}}),area:base({order:'az'}),aud:base({order:'work',topn:'10'}),tim:base({type:'gauge',group:'all',order:'az'}),qtr:base({type:'table',metric:'counted',by:'q',order:'az'})};
 let OPT=JSON.parse(JSON.stringify(DEF));
-try{const sv=JSON.parse(localStorage.getItem('acal_rep_opts2')||'null');if(sv)for(const w in DEF)if(sv[w])OPT[w]=Object.assign({},DEF[w],sv[w]);}catch(e){}
-const save=()=>{try{localStorage.setItem('acal_rep_opts2',JSON.stringify(OPT));}catch(e){}};
+try{const sv=JSON.parse((window.ORDESKPrefs||localStorage).getItem('acal_rep_opts2')||'null');if(sv)for(const w in DEF)if(sv[w])OPT[w]=Object.assign({},DEF[w],sv[w]);}catch(e){}
+const save=()=>{try{(window.ORDESKPrefs||localStorage).setItem('acal_rep_opts2',JSON.stringify(OPT));}catch(e){}};
 let rF={a:'All',c:'All',u:'All'};
 const TYPES={bar:'Bar',horizontal:'Horizontal Bar',line:'Line',table:'Table',gauge:'Semi-donut'};
 const T4=['bar','horizontal','line','table'],TG=['gauge','bar','horizontal','line','table'];

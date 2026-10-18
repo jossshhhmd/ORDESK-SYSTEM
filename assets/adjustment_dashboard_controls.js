@@ -524,7 +524,7 @@
     return 'ordesk.adjustment.colors.v2.513.'+root.dataset.paletteOwner+'.'+root.dataset.workspace+'.'+(panel.dataset.summaryDomain||panel.id||title);
   }
   function panelPalette(key){
-    if(!panelPalettes.has(key)){let saved=null;try{const data=JSON.parse(localStorage.getItem(key)||'null');if(data&&['positive','negative','sku'].every(k=>paletteHex(data[k])))saved={...paletteDefaults,...data,records:paletteHex(data.records)?data.records:paletteDefaults.records};}catch(_){}panelPalettes.set(key,saved);}
+    if(!panelPalettes.has(key)){let saved=null;try{const data=JSON.parse((window.ORDESKPrefs||localStorage).getItem(key)||'null');if(data&&['positive','negative','sku'].every(k=>paletteHex(data[k])))saved={...paletteDefaults,...data,records:paletteHex(data.records)?data.records:paletteDefaults.records};}catch(_){}panelPalettes.set(key,saved);}
     return panelPalettes.get(key);
   }
   function paletteSeries(bar,panel){
@@ -576,12 +576,12 @@
     const input=event.target;if(!input.matches?.('input[data-chart-color-series]')||!paletteHex(input.value))return;
     const panel=input.closest('.palette-panel'),root=dashboard();if(!panel||!root||!root.contains(panel))return;
     const key=paletteKey(panel,root),palette={...(panelPalette(key)||paletteDefaults),[input.dataset.chartColorSeries]:input.value};
-    panelPalettes.set(key,palette);try{localStorage.setItem(key,JSON.stringify(palette));}catch(_){}colorPanel(panel,palette);
+    panelPalettes.set(key,palette);try{(window.ORDESKPrefs||localStorage).setItem(key,JSON.stringify(palette));}catch(_){}colorPanel(panel,palette);
   });
   document.addEventListener('click',event=>{
     const button=event.target.closest?.('button[data-chart-color-reset]');if(!button)return;
     const panel=button.closest('.palette-panel'),root=dashboard();if(!panel||!root||!root.contains(panel))return;
-    const key=paletteKey(panel,root);panelPalettes.set(key,null);try{localStorage.removeItem(key);}catch(_){}
+    const key=paletteKey(panel,root);panelPalettes.set(key,null);try{(window.ORDESKPrefs||localStorage).removeItem(key);}catch(_){}
     panel.querySelectorAll('[data-chart-color-series]').forEach(input=>input.value=paletteDefaults[input.dataset.chartColorSeries]);colorPanel(panel,null);
   });
 
@@ -606,15 +606,15 @@
   }
   function populateDashLayout(form){['style','chart','size'].forEach(k=>form.querySelectorAll('[name="dash_'+k+'"]').forEach(el=>el.checked=el.value===dashLayout[k]));form.querySelectorAll('[name="dash_widgets"]').forEach(el=>el.checked=dashLayout.widgets.includes(el.value));}
   function renderDashboardLayout(root){
-    if(!dashLayout){let saved=null;try{saved=JSON.parse(localStorage.getItem(dashLayoutKey(root))||'null');}catch(e){}dashLayout=cleanDashLayout(saved);}
+    if(!dashLayout){let saved=null;try{saved=JSON.parse((window.ORDESKPrefs||localStorage).getItem(dashLayoutKey(root))||'null');}catch(e){}dashLayout=cleanDashLayout(saved);}
     applyDashLayout(root);
     const form=root.querySelector('#adjustmentLayoutForm');if(!form||form.dataset.layoutBound)return;
     form.dataset.layoutBound='1';populateDashLayout(form);
     const status=form.querySelector('#adjustmentLayoutStatus');
     function read(){return cleanDashLayout({style:form.querySelector('[name="dash_style"]:checked')?.value,chart:form.querySelector('[name="dash_chart"]:checked')?.value,size:form.querySelector('[name="dash_size"]:checked')?.value,widgets:[...form.querySelectorAll('[name="dash_widgets"]:checked')].map(el=>el.value)});}
     form.addEventListener('change',()=>{dashLayout=read();applyDashLayout(root);status.textContent='Preview updated. Save My Dashboard to keep these choices across dashboard tabs.';});
-    form.addEventListener('submit',e=>{e.preventDefault();dashLayout=read();applyDashLayout(root);try{localStorage.setItem(dashLayoutKey(root),JSON.stringify(dashLayout));status.textContent='Dashboard saved. These preferences apply across your dashboard tabs in this browser.';}catch(err){status.textContent='Preferences applied for this page. Browser storage is unavailable, so they could not be saved.';}});
-    form.querySelector('#adjustmentResetLayout').addEventListener('click',()=>{dashLayout=cleanDashLayout(dashDefaults);populateDashLayout(form);applyDashLayout(root);try{localStorage.removeItem(dashLayoutKey(root));status.textContent='Default layout restored. Your individual graph colors and data controls are preserved.';}catch(err){status.textContent='Defaults restored for this page. Browser storage is unavailable.';}});
+    form.addEventListener('submit',e=>{e.preventDefault();dashLayout=read();applyDashLayout(root);try{(window.ORDESKPrefs||localStorage).setItem(dashLayoutKey(root),JSON.stringify(dashLayout));status.textContent='Dashboard saved. These preferences apply across your dashboard tabs in this browser.';}catch(err){status.textContent='Preferences applied for this page. Browser storage is unavailable, so they could not be saved.';}});
+    form.querySelector('#adjustmentResetLayout').addEventListener('click',()=>{dashLayout=cleanDashLayout(dashDefaults);populateDashLayout(form);applyDashLayout(root);try{(window.ORDESKPrefs||localStorage).removeItem(dashLayoutKey(root));status.textContent='Default layout restored. Your individual graph colors and data controls are preserved.';}catch(err){status.textContent='Defaults restored for this page. Browser storage is unavailable.';}});
   }
 
   function render(panel = null) {

@@ -244,6 +244,54 @@
     .ordesk-report-dialog[data-audit-enabled="true"] .report-formats {grid-template-columns:minmax(0,1fr);}
 }
 
+/* V2.662: both Audit decks use the same 1840 x 1000 content stage. */
+.ar-slide.ar-stage-reflow {position:relative;width:1920px;height:1080px;min-height:1080px;padding:0;overflow:hidden;background:#fff;}
+.ar-stage-reflow .ar-slide-content {display:block;gap:0;}
+.ar-stage-reflow .ar-slide-card {box-sizing:border-box;width:1840px;min-width:1840px;max-width:none;height:1000px;margin:0;padding:34px 40px!important;border:1px solid #dce6f5;border-radius:20px;background:#fff;box-shadow:0 2px 12px #183a7010;color:#244a95;font-family:'Segoe UI',Arial,sans-serif;font-size:22px;line-height:1.35;}
+.ar-stage-reflow .ar-slide-card h2,.ar-stage-reflow .ar-slide-title {font-size:44px!important;line-height:1.15!important;color:#173a75;margin:0 0 12px!important;}
+.ar-stage-reflow .ar-slide-card .sub,.ar-stage-reflow .ar-slide-card .panel-subtitle,.ar-stage-reflow .ar-slide-card .ar-metric-title {font-size:24px!important;line-height:1.3!important;}
+.ar-stage-reflow .ar-slide-card :is(th,td,.cov-legend,.aov-legend,.ar-legend,.cov-name,.cov-gauge-value,.cov-gauge-caption,.cov-cat-year,.aov-row,.cov-row,.company-summary-row,.ar-gauge-value) {font-size:22px!important;line-height:1.25!important;}
+/* V2.664: the shared stage promotes only undersized report-copy text;
+   a blanket font rule here would also shrink the dashboard's large KPI values. */
+.ar-stage-reflow .ar-slide-card table {width:100%;border-collapse:collapse;table-layout:fixed;}
+.ar-stage-reflow .ar-slide-card table :is(th,td) {white-space:normal;overflow-wrap:anywhere;text-overflow:clip;padding:8px 10px;}
+.ar-stage-reflow .ar-slide-card :is(.cov-pv-name,.cov-pv-rank) {position:static!important;max-width:none!important;}
+.ar-stage-reflow .ar-slide-card :is(.cov-plot-section,.aov-chart,.ar-company-columns,.cov-category-gauges,.ar-gauges) {max-width:100%;min-width:0;}
+.ar-stage-reflow .ar-slide-card :is(.cov-category-gauges,.ar-gauges) {display:grid!important;gap:16px;align-content:space-between;}
+.ar-stage-reflow .ar-co-grid {grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:285px;gap:18px;}
+.ar-stage-reflow .ar-co-card {height:285px;overflow:visible;}
+.ar-stage-reflow .ar-co-tile {height:auto;min-height:124px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:6px;}
+.ar-stage-reflow .ar-co-tile :is(span,b,small) {margin:0;line-height:1.2;}
+.ar-stage-reflow .ar-co-card :is(.ar-co-top,.ar-co-name,.ar-co-meta,.ar-co-year,.ar-co-peak,.ar-co-legend) {height:auto;min-height:24px;white-space:normal;overflow:visible;text-overflow:clip;}
+.ar-stage-reflow .ar-co-card .ar-co-amount {white-space:normal;}
+
+/* V2.663: the inner drawing owns the available space; the white card is only a frame. */
+.ar-stage-reflow .ar-slide-card {display:flex;flex-direction:column;align-items:stretch;gap:10px;}
+.ar-stage-reflow .ar-slide-card :is(.cov-chart,.aov-chart,.report-visual-card,.ar-stage-group) {box-sizing:border-box;max-width:none!important;min-width:0;width:100%;}
+.ar-stage-reflow .ar-slide-card :is(.cov-chart,.aov-chart,.report-visual-card) {flex:1 1 auto;}
+.ar-stage-reflow .ar-slide-card :is(.cov-plot-section,.ar-metric-columns,.ar-metric-column,.ar-company-columns) {width:100%;max-width:none!important;min-width:0;}
+.ar-stage-reflow .ar-slide-card .cov-plot-section {flex:1 1 auto;display:flex;align-items:center;justify-content:center;}
+.ar-stage-reflow .ar-slide-card .cov-plot-section>img,
+.ar-stage-reflow .ar-slide-card .cov-plot-section>svg {display:block;width:100%!important;height:auto!important;max-width:none!important;max-height:none!important;object-fit:contain;}
+.ar-stage-reflow .ar-slide-card :is(.cov-category-gauges,.ar-gauges) {width:100%;flex:1 1 auto;align-content:stretch;grid-auto-rows:minmax(0,1fr);}
+.ar-stage-reflow .ar-slide-card :is(.cov-category-gauges,.ar-gauges)>* {min-width:0;display:flex;flex-direction:column;justify-content:space-between;align-items:stretch;}
+.ar-stage-reflow .ar-slide-card .cov-category-gauges img {max-width:none!important;height:auto!important;object-fit:contain;}
+.ar-stage-reflow .ar-co-grid {flex:1 1 auto;grid-auto-rows:minmax(0,1fr);}
+.ar-stage-reflow .ar-co-card {height:auto;min-height:0;}
+.ar-stage-reflow .ar-slide-card table :is(.cov-pv-amount,.cov-pv-pct,td:not(:first-child)) {white-space:nowrap;overflow-wrap:normal;word-break:normal;}
+.ar-stage-reflow .ar-slide-card :is(.cov-pv-name,.cov-name,.hbar-name) {white-space:normal;overflow-wrap:break-word;}
+
+/* V2.668: report-only intrinsic sizing; the engine measures the remaining
+   inner height after all headings, legends, captions and footers. */
+.ar-stage-reflow .ar-slide-card :is(.cov-chart,.aov-chart,.cov-gauges,.ar-gauges,.ar-co-grid,.ar-metric-column) {min-height:0!important;}
+.ar-stage-reflow .ar-slide-card .cov-cat-years {width:100%;min-width:0;flex:none;}
+.ar-stage-reflow .ar-slide-card .cov-cat-year {grid-template-columns:minmax(64px,max-content) minmax(0,1fr);gap:8px;min-width:0;}
+.ar-stage-reflow .ar-slide-card .cov-cat-year-tag {padding-bottom:0;}
+.ar-stage-reflow .ar-slide-card .cov-cat-cells {gap:8px;min-width:0;}
+.ar-stage-reflow .ar-slide-card :is(.cov-cat-period,.cov-cat-value,.cov-cat-pct) {display:block!important;font-size:22px!important;line-height:1.25!important;}
+.ar-stage-reflow .ar-slide-card .cov-cat-cell {min-width:0;}
+.ar-stage-reflow .ar-slide-card .ar-co-tile :is(b,small) {white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;}
+
 
 /* V2.564: Fit ordinary Audit selections through compact spacing, not data removal. */
 .ar-slide-overview .ar-header {margin-bottom:12px;}
@@ -414,3 +462,32 @@
 .ar-kpi-sr{--kc-bg:#f8f5ff;--ki-bg:#eee7ff;--ki-fg:#7745c8}
 .ar-kpi-account{--kc-bg:#fffaf0;--ki-bg:#fff0cc;--ki-fg:#d39200}
 .ar-kpi-other{--kc-bg:#f5f8fc;--ki-bg:#e9eff7;--ki-fg:#5d7493}
+
+/* V2.658 universal dashboard standard: a Download Report entry button that is not on its tab stays hidden even when .btn sets display. */
+[data-open-report][data-report-entry][hidden]{display:none!important}
+
+/* V2.669: pivot table slides (All Branch / Section, Area / H.O). The dashboard rank column is 34px wide and wraps, so every rank of 10 or more
+   made its row two lines tall (72px instead of 44px) and the chunk grew past the footnote: "Gate failed ... overlap" on slides 9-16.
+   In the report the rank stays on one line and a long name is never clipped by the dashboard's 190px ellipsis. */
+.ar-stage-reflow .cov-pivot-table .cov-pv-rank { width:auto!important; min-width:64px!important; white-space:nowrap!important; }
+.ar-stage-reflow .cov-pivot-table .cov-pv-name { max-width:none!important; white-space:nowrap!important; overflow:visible!important; text-overflow:clip!important; }
+
+/* V2.670: Company KPI Cards on ONE page (more than 8 companies): one summary line instead of the four tiles, change chip in the top row, tighter cards. */
+.ar-stage-reflow .ar-co-sum {display:flex;flex-wrap:wrap;gap:4px 28px;margin:0 0 8px;font-size:24px!important;line-height:1.3!important;font-weight:600;color:#36557f;}
+.ar-stage-reflow .ar-co-sum b {color:#173e7b;font-weight:800;}
+.ar-stage-reflow .ar-co-grid.is-compact {gap:12px;}
+.ar-stage-reflow .ar-co-grid.is-compact .ar-co-card {padding:6px 12px;}
+.ar-stage-reflow .ar-co-grid.is-compact .ar-co-card :is(.ar-co-top,.ar-co-name,.ar-co-meta,.ar-co-year,.ar-co-amount) {line-height:1.32!important;min-height:0;}
+.ar-stage-reflow .ar-co-grid.is-compact .ar-co-card .ar-co-top {display:flex;align-items:center;gap:8px;flex-wrap:nowrap;}
+.ar-stage-reflow .ar-co-grid.is-compact .ar-co-card .ar-co-top .ar-co-share {margin-left:auto;}
+.ar-stage-reflow .ar-co-grid.is-compact .ar-co-card .ar-co-top {flex-wrap:nowrap;white-space:nowrap;}
+.ar-stage-reflow .ar-co-grid.is-compact .ar-co-card .ar-co-amount {display:flex;align-items:center;justify-content:space-between;gap:8px;white-space:nowrap;}
+
+/* V2.672: one title band for every slide. "x of y" is a span of the title itself: same size, same line, never wraps on its own. */
+.ar-stage-reflow .ar-slide-card :is(h1,h2,.ar-slide-title) .ar-title-count {font:inherit!important;color:inherit;white-space:nowrap;}
+.ar-stage-reflow .ar-slide-card :is(h1,h2,.ar-slide-title) {white-space:normal;overflow-wrap:normal;}
+/* V2.672: a plot's own title (Amount · independent scale) sits ABOVE its plot, never beside it, so the plot keeps the whole width of its column. */
+.ar-stage-reflow .ar-slide-card .cov-plot-section {flex-direction:column;align-items:stretch;justify-content:flex-start;}
+.ar-stage-reflow .ar-slide-card .cov-plot-section > :is(.cov-plot-title,h3) {margin:0 0 6px;}
+/* V2.672: Amount and Records side by side share one baseline, even when one of them needed extra room for its value labels. */
+.ar-stage-reflow .ar-slide-card .ar-plot-pair > .cov-plot-section > img {margin-top:auto;}
