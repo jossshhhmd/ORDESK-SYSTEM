@@ -1,0 +1,42 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ORDESK synthetic Charges export verification</title>
+<link rel="stylesheet" href="../assets/charges_overview.css"><link rel="stylesheet" href="../assets/dashboard_report_export.css">
+<style>body{margin:20px;font:14px Arial;background:#f1f5fb;color:#19385c}.dashboard-content{max-width:1400px;margin:auto}.panel{background:white;border:1px solid #d5e1f1;border-radius:12px;padding:18px;margin:20px 0}.panel-head{display:flex;justify-content:space-between}.cov-legend{display:flex;flex-wrap:wrap;gap:12px;margin:12px 0}.cov-chart{min-width:0}.cov-options-body{display:flex;gap:10px;flex-wrap:wrap}.cov-options-body label{display:flex;gap:5px}.sub{font-size:12px;color:#63758e}</style>
+<h1>Synthetic verification data (no account / database writes)</h1><button data-open-report>Download Report</button>
+<div class="dashboard-content" data-ordesk-report-root data-report-manifest="synthetic" data-report-csrf="synthetic"></div>
+<script>
+const params=new URLSearchParams(location.search),root=document.querySelector('.dashboard-content');
+const workspace=params.get('workspace')||'overview',size=Number(params.get('size')||3),type=params.get('type')||'bar';
+const years=params.get('years')==='two'?['2026','2025']:['2026'];
+const selected=(params.get('quarters')||'1,2').split(',').filter(Boolean);
+const names=Array.from({length:size},(_,i)=>params.has('long')?'LONG BRANCH & SECTION / H.O. '+(i+1)+' - Name with special characters ñ <demo>':'Branch '+String(i+1).padStart(2,'0'));
+const series=years.map((y,index)=>({id:y,yearId:y,label:y,index,scope:y,prefix:''}));
+const rows=names.map((label,i)=>({label,amount:(i+1)*1000,records:i+1,years:Object.fromEntries(years.map(y=>[y,{amount:(i+1)*1000,records:i+1}]))}));
+const choices={total_all:rows,employee_all:rows};
+for(let q=1;q<=4;q++)for(const mode of ['total','employee'])choices[mode+'_quarterly_'+q]=names.map((label,i)=>({label,years:Object.fromEntries(years.map(y=>[y,{amount:(params.has('long')?9876543.25:100)*q+(i+1)*(y==='2025'?3:7),records:q+i+1}]))}));
+for(let m=1;m<=12;m++)for(const mode of ['total','employee'])choices[mode+'_monthly_'+m]=choices[mode+'_quarterly_'+(Math.floor((m-1)/3)+1)];
+const graph={kind:'group',years,periodOptions:{quarterly:{1:'Q1',2:'Q2',3:'Q3',4:'Q4'},monthly:Object.fromEntries(Array.from({length:12},(_,i)=>[i+1,'M'+(i+1)]))},defaultPeriod:'quarterly',defaultData:'total',choices};
+const defs=[['trend','summary-total','Charges Trend'],['category','categories','Category Breakdown'],['business','business-groups','SW / Ocampos Breakdown'],['summary','detail-summary','Charges Summary'],['branch','branches','All Branch / Section Performance'],['area','areas','Area / H.O Performance']];
+const keys=['kpi','trend','category','company_kpi','business','summary','branch','area'];
+function graphFor(key){
+ if(['trend','summary'].includes(key)){
+  const temporal={};for(const mode of ['monthly','quarterly'])for(const data of ['total','employee'])temporal[mode+'_'+data]=Object.entries(graph.periodOptions[mode]).map(([position,label])=>{
+   const bins=choices[data+'_'+mode+'_'+position],values=Object.fromEntries(years.map(year=>[year,bins.reduce((a,row)=>({amount:a.amount+row.years[year].amount,records:a.records+row.years[year].records}),{amount:0,records:0})]));
+   return {label,years:values,amount:values[years[0]].amount,records:values[years[0]].records};
+  });return {...graph,kind:'trend',choices:temporal};
+ }
+ const limit=key==='category'?4:key==='business'?2:rows.length;
+ return {...graph,choices:Object.fromEntries(Object.entries(graph.choices).map(([name,list])=>[name,list.slice(0,limit)]))};
+}
+const context={version:1,module:'charges',accountId:0,workspace,workspaceName:workspace,reportTitle:'Charges Report',generatedBy:'Synthetic verification',filters:[{label:'Year',value:years.join(' + ')},{label:'Quarter',value:selected.map(q=>'Q'+q).join(' + ')||'None'},{label:'Branch / Section',value:'Synthetic selection'},{label:'Area / H.O',value:'Synthetic H.O'}],sections:keys.map(key=>({id:key,name:key}))};
+root.dataset.workspace=workspace;root.dataset.reportContext=JSON.stringify(context);
+window.ORDESKPrefs={getItem:key=>localStorage.getItem(key),setItem:()=>{},removeItem:()=>{}};
+for(const [key,id,title] of defs){
+ const section=document.createElement('section');section.className='panel cov-panel';section.dataset.chargesPanel='overview-'+id;section.dataset.covDefault='bar';section.dataset.reportSectionId='visible-'+key;
+ section.innerHTML='<div class="panel-head"><h2>'+title+'</h2></div><p class="sub">Applied synthetic report settings</p><details class="cov-options"><summary>Graph Options</summary><div class="cov-options-body"><select data-cov-type><option value="bar">Bar</option><option value="horizontal">Horizontal</option><option value="line">Line</option><option value="table">Table</option><option value="gauge">Gauge</option></select><div data-cov-period-picker></div><button data-cov-period="quarterly">Quarterly</button><button data-cov-period="monthly">Monthly</button><select data-cov-topn><option value="default">All</option></select><div class="charges-color-popover"><label>Amount<input type="color" data-charges-color="positive"></label><label>Negative<input type="color" data-charges-color="negative"></label><label>Records<input type="color" data-charges-color="records"></label><button data-charges-reset-colors>Reset colors</button></div></div></details><div class="cov-chart" data-cov-id="'+id+'"><div class="cov-legend"></div><div data-cov-rows></div></div>';
+ context.sections.push({id:'visible-'+key,name:title});root.dataset.reportContext=JSON.stringify(context);
+ section.querySelector('.cov-chart').dataset.covChart=JSON.stringify({rows,series,graphChoices:graphFor(key)});root.append(section);
+ localStorage.setItem('ordesk.charges.visual.v519:0:overview-'+id,JSON.stringify({type:key==='category'?'gauge':type,period:params.get('period')||'quarterly',selectedPeriods:{quarterly:selected},quarterColors:{'2026__1':'#00aaff','2026__2':'#ff5500','2026__3':'#229955','2026__4':'#9944dd'},sort:params.get('sort')||'descending',metric:params.get('metric')||'amount',display:'total',standingBarDefault:625,businessBarDefault:580}));
+}
+for(const key of keys){const el=document.createElement('section');el.className='panel audit-report-source';el.hidden=true;el.dataset.auditPart=key;el.dataset.reportSectionId=key;const kpiRows=rows.length?rows.slice(0,6):['Total Charges','Employee Charges','Lost Product','SR','Accountability','Other Charges'].map(label=>({label,years:Object.fromEntries(years.map(y=>[y,{amount:0,records:0}]))}));el.dataset.auditModel=JSON.stringify({key,title:defs.find(d=>d[0]===key)?.[2]||key,series,rows:key==='kpi'?kpiRows:rows,graphChoices:!['kpi','company_kpi'].includes(key)?graphFor(key):null});root.append(el);}
+</script><script src="../assets/charges_overview.js"></script><script src="../assets/dashboard_report_export.js"></script></html>

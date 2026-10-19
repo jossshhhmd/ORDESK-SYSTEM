@@ -1,0 +1,109 @@
+[
+  {
+    "title": "Charges Report · Applied filters",
+    "warning": null,
+    "images": []
+  },
+  {
+    "title": "kpi",
+    "warning": null,
+    "images": []
+  },
+  {
+    "title": "Charges Trend",
+    "warning": null,
+    "images": [
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 1611,
+        "actualHeight": 624.828125,
+        "minFont": 21.95910780669145
+      }
+    ]
+  },
+  {
+    "title": "Category Breakdown",
+    "warning": null,
+    "images": [
+      {
+        "font": "20",
+        "sourceWidth": "200",
+        "actualWidth": 206,
+        "actualHeight": 101.125,
+        "minFont": 20.6
+      },
+      {
+        "font": "20",
+        "sourceWidth": "200",
+        "actualWidth": 206,
+        "actualHeight": 101.125,
+        "minFont": 20.6
+      },
+      {
+        "font": "20",
+        "sourceWidth": "200",
+        "actualWidth": 206,
+        "actualHeight": 101.125,
+        "minFont": 20.6
+      }
+    ]
+  },
+  {
+    "title": "SW / Ocampos Breakdown",
+    "warning": null,
+    "images": [
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 1611,
+        "actualHeight": 624.828125,
+        "minFont": 21.95910780669145
+      }
+    ]
+  },
+  {
+    "title": "Charges Summary",
+    "warning": null,
+    "images": [
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 1621,
+        "actualHeight": 628.703125,
+        "minFont": 22.095415117719952
+      }
+    ]
+  },
+  {
+    "title": "Area / H.O Performance",
+    "warning": null,
+    "images": [
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 1500,
+        "actualHeight": 581.78125,
+        "minFont": 20.44609665427509
+      }
+    ]
+  },
+  {
+    "title": "All Branch / Section Performance",
+    "warning": null,
+    "images": [
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 1500,
+        "actualHeight": 581.78125,
+        "minFont": 20.44609665427509
+      }
+    ]
+  },
+  {
+    "title": "Company KPI Cards",
+    "warning": null,
+    "images": []
+  }
+]

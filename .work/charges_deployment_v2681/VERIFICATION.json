@@ -1,0 +1,297 @@
+{
+  "version": "2.681",
+  "local_php": "8.2.12",
+  "syntax": [
+    {
+      "path": "assets/charges_dashboard.js",
+      "passed": true,
+      "check": "node --check"
+    },
+    {
+      "path": "assets/charges_overview.js",
+      "passed": true,
+      "check": "node --check"
+    },
+    {
+      "path": "assets/company_scorecards.js",
+      "passed": true,
+      "check": "node --check"
+    },
+    {
+      "path": "assets/dashboard_options_compact.js",
+      "passed": true,
+      "check": "node --check"
+    },
+    {
+      "path": "assets/dashboard_prefs.js",
+      "passed": true,
+      "check": "node --check"
+    },
+    {
+      "path": "assets/dashboard_report_export.js",
+      "passed": true,
+      "check": "node --check"
+    },
+    {
+      "path": "assets/dashboard_sort.js",
+      "passed": true,
+      "check": "node --check"
+    },
+    {
+      "path": "assets/dashboard_year_switch.js",
+      "passed": true,
+      "check": "node --check"
+    },
+    {
+      "path": "assets/kpi_peso.js",
+      "passed": true,
+      "check": "node --check"
+    },
+    {
+      "path": "assets/vendor/report/html2canvas-1.4.1.min.js",
+      "passed": true,
+      "check": "node --check"
+    },
+    {
+      "path": "assets/vendor/report/jszip-3.10.1.min.js",
+      "passed": true,
+      "check": "node --check"
+    },
+    {
+      "path": "assets/vendor/report/pdf-lib-1.17.1.min.js",
+      "passed": true,
+      "check": "node --check"
+    },
+    {
+      "path": "assets/vendor/report/pptxgenjs-4.0.1.min.js",
+      "passed": true,
+      "check": "node --check"
+    },
+    {
+      "path": "audit_dashboard.php",
+      "passed": true,
+      "check": "php -l"
+    },
+    {
+      "path": "dashboard_prefs.php",
+      "passed": true,
+      "check": "php -l"
+    },
+    {
+      "path": "dashboard_report_authorize.php",
+      "passed": true,
+      "check": "php -l"
+    },
+    {
+      "path": "helpers/audit_branch_catalog.php",
+      "passed": true,
+      "check": "php -l"
+    },
+    {
+      "path": "helpers/audit_dashboard_dataset.php",
+      "passed": true,
+      "check": "php -l"
+    },
+    {
+      "path": "helpers/charges_audit_report.php",
+      "passed": true,
+      "check": "php -l"
+    },
+    {
+      "path": "helpers/charges_dashboard_view.php",
+      "passed": true,
+      "check": "php -l"
+    },
+    {
+      "path": "helpers/charges_entry_catalog.php",
+      "passed": true,
+      "check": "php -l"
+    },
+    {
+      "path": "helpers/charges_graph_options.php",
+      "passed": true,
+      "check": "php -l"
+    },
+    {
+      "path": "helpers/charges_monitoring.php",
+      "passed": true,
+      "check": "php -l"
+    },
+    {
+      "path": "helpers/charges_overview.php",
+      "passed": true,
+      "check": "php -l"
+    },
+    {
+      "path": "helpers/charges_overview_years.php",
+      "passed": true,
+      "check": "php -l"
+    },
+    {
+      "path": "helpers/company_scorecards.php",
+      "passed": true,
+      "check": "php -l"
+    },
+    {
+      "path": "helpers/dashboard_prefs.php",
+      "passed": true,
+      "check": "php -l"
+    },
+    {
+      "path": "helpers/dashboard_report_export.php",
+      "passed": true,
+      "check": "php -l"
+    }
+  ],
+  "actual_controlled_downloads": [
+    "PDF",
+    "JPEG ZIP",
+    "PPTX",
+    "XLSX"
+  ],
+  "pages_rendered_and_visually_reviewed": 9,
+  "download_assertions": "All workbook headers/rows/numeric values reconcile to snapshot; all visual image bytes reconcile to preview",
+  "runtime": {
+    "errors": [],
+    "requests": [],
+    "fixture": true,
+    "authorization": "stubbed; no authenticated Audit verification"
+  },
+  "fit": [
+    {
+      "title": "Charges Report \u00c2\u00b7 Applied filters",
+      "warning": null,
+      "images": []
+    },
+    {
+      "title": "kpi",
+      "warning": null,
+      "images": []
+    },
+    {
+      "title": "Charges Trend",
+      "warning": null,
+      "images": [
+        {
+          "font": "11",
+          "sourceWidth": "807",
+          "actualWidth": 1596,
+          "actualHeight": 624.9375,
+          "minFont": 21.7546468401487
+        }
+      ]
+    },
+    {
+      "title": "Category Breakdown",
+      "warning": null,
+      "images": [
+        {
+          "font": "20",
+          "sourceWidth": "200",
+          "actualWidth": 206,
+          "actualHeight": 101.125,
+          "minFont": 20.6
+        },
+        {
+          "font": "20",
+          "sourceWidth": "200",
+          "actualWidth": 206,
+          "actualHeight": 101.125,
+          "minFont": 20.6
+        },
+        {
+          "font": "20",
+          "sourceWidth": "200",
+          "actualWidth": 206,
+          "actualHeight": 101.125,
+          "minFont": 20.6
+        }
+      ]
+    },
+    {
+      "title": "SW / Ocampos Breakdown",
+      "warning": null,
+      "images": [
+        {
+          "font": "11",
+          "sourceWidth": "807",
+          "actualWidth": 1611,
+          "actualHeight": 624.828125,
+          "minFont": 21.95910780669145
+        }
+      ]
+    },
+    {
+      "title": "Charges Summary",
+      "warning": null,
+      "images": [
+        {
+          "font": "11",
+          "sourceWidth": "807",
+          "actualWidth": 1606,
+          "actualHeight": 628.859375,
+          "minFont": 21.8909541511772
+        }
+      ]
+    },
+    {
+      "title": "Area / H.O Performance",
+      "warning": null,
+      "images": [
+        {
+          "font": "11",
+          "sourceWidth": "807",
+          "actualWidth": 1500,
+          "actualHeight": 581.78125,
+          "minFont": 20.44609665427509
+        }
+      ]
+    },
+    {
+      "title": "All Branch / Section Performance",
+      "warning": null,
+      "images": [
+        {
+          "font": "11",
+          "sourceWidth": "807",
+          "actualWidth": 1500,
+          "actualHeight": 581.78125,
+          "minFont": 20.44609665427509
+        }
+      ]
+    },
+    {
+      "title": "Company KPI Cards",
+      "warning": null,
+      "images": []
+    }
+  ],
+  "quarter_regression": "Existing local harness passed 2/16 entities, eight quarter/year series, custom colors, no-record/zero distinction",
+  "authenticated_audit_verified": false,
+  "baseline_database_application_verified": false,
+  "baseline_component_overlay_verified": true,
+  "live_verified": false,
+  "application_source_edits": 0,
+  "source_hash_match_count": 45,
+  "static_http_byte_matches": 48,
+  "file_verifier_runs": [
+    {
+      "copy": "patched-baseline",
+      "expected_exit": 0,
+      "actual_exit": 0,
+      "output": "PASS: all 45 deployment files match SHA256.\r\nPASS: 10 core prerequisites match V2.652, allowing only CRLF/LF differences.\r\n"
+    },
+    {
+      "copy": "working-localhost",
+      "expected_exit": 0,
+      "actual_exit": 0,
+      "output": "PASS: all 45 deployment files match SHA256.\r\nPASS: 10 core prerequisites match V2.652, allowing only CRLF/LF differences.\r\n"
+    },
+    {
+      "copy": "incomplete-V2.679",
+      "expected_exit": 1,
+      "actual_exit": 1,
+      "output": "DIFFERENT assets/charges_dashboard.css\r\nDIFFERENT assets/charges_dashboard.js\r\nDIFFERENT assets/charges_graph_options.css\r\nDIFFERENT assets/charges_overview.css\r\nDIFFERENT assets/dashboard_kpi.css\r\nMISSING assets/dashboard_prefs.js\r\nDIFFERENT assets/dashboard_report_export.css\r\nDIFFERENT assets/dashboard_sort.css\r\nDIFFERENT assets/dashboard_sort.js\r\nDIFFERENT assets/kpi_peso.js\r\nMISSING dashboard_prefs.php\r\nDIFFERENT dashboard_report_authorize.php\r\nDIFFERENT helpers/audit_branch_catalog.php\r\nDIFFERENT helpers/charges_audit_report.php\r\nDIFFERENT helpers/charges_entry_catalog.php\r\nDIFFERENT helpers/charges_graph_options.php\r\nDIFFERENT helpers/charges_monitoring.php\r\nDIFFERENT helpers/charges_overview.php\r\nMISSING helpers/dashboard_prefs.php\r\nDIFFERENT helpers/dashboard_report_export.php\r\nFAILED: 20 missing or different files.\r\n"
+    }
+  ]
+}

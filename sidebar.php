@@ -242,6 +242,11 @@ $sb_generic_billing_requests_enabled = function_exists("ordesk_generic_billing_r
 $sb_is_admin_office = ($sb_role === "STAFF" || $sb_role === "MANAGER") && $sb_department === "ADMIN OFFICE";
 $sb_is_creatives = ($sb_role === "STAFF" || $sb_role === "MANAGER") && in_array($sb_department, ["CREATIVES / MARKETING", "CREATIVE MARKETING / ONLINE"], true);
 $sb_is_audit = function_exists("ordesk_is_audit_team") ? ordesk_is_audit_team() : (($sb_role === "STAFF" || $sb_role === "MANAGER") && $sb_department === "AUDIT");
+// V2.682: Adjustment New Entry / Bulk Entry are for System Admin only; the same rule as $armEntryAllowed in adjustment_report.php, which also closes them on the server.
+// V2.684: effective session role only, so "System Admin acting as Audit 1" sees the Audit menu (no New Entry / Bulk Entry).
+// V2.685: same trimmed role as $role in adjustment_report.php, plus a build marker that adjustment_report.php prints in its footer check.
+$sb_adjustment_entry_allowed = strtoupper(trim((string)($_SESSION["role"] ?? ""))) === "ADMIN";
+if (!defined("ORDESK_SIDEBAR_BUILD")) define("ORDESK_SIDEBAR_BUILD", "V2.685");
 $sb_is_adl = ($sb_role === "STAFF" || $sb_role === "MANAGER") && $sb_department === "ADL";
 $sb_is_card_special_approver = function_exists("ordesk_is_card_special_approver") ? ordesk_is_card_special_approver() : false;
 $sb_is_pmmd = function_exists("ordesk_is_pmmd_team") ? ordesk_is_pmmd_team() : (($sb_role === "STAFF" || $sb_role === "MANAGER") && in_array($sb_department, ["PMMD", "PMDD"], true));
@@ -2429,7 +2434,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
 
         <details class="side-dropdown" <?php echo (sb_is_page("charges_monitoring.php") || sb_is_page("audit_dashboard.php")) ? "open" : ""; ?>>
             <summary>
-                <span class="nav-left"><?php echo sb_icon("reports"); ?><span class="nav-text">Charges Monitoring</span></span>
+                <span class="nav-left"><?php echo sb_icon("reports"); ?><span class="nav-text">Charges Report</span></span>
                 <span class="chev">&#8964;</span>
             </summary>
             <div class="side-submenu">
@@ -2441,6 +2446,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             </div>
         </details>
 
+        <!-- ORDESK sidebar V2.685 adj-entry=<?php echo $sb_adjustment_entry_allowed ? "1" : "0"; ?> -->
         <details class="side-dropdown" <?php echo sb_is_page("adjustment_report.php") ? "open" : ""; ?>>
             <summary>
                 <span class="nav-left"><?php echo sb_icon("reports"); ?><span class="nav-text">Adjustment Report</span></span>
@@ -2450,8 +2456,10 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
                 <a href="adjustment_report.php?view=dashboard" class="<?php echo (sb_is_page("adjustment_report.php") && ($_GET["view"] ?? "dashboard") === "dashboard") ? "active" : ""; ?>">Dashboard</a>
                 <a href="adjustment_report.php?view=monitoring" class="<?php echo (sb_is_page("adjustment_report.php") && ($_GET["view"] ?? "") === "monitoring") ? "active" : ""; ?>">Adjustment Monitoring</a>
                 <a href="adjustment_report.php?view=records" class="<?php echo (sb_is_page("adjustment_report.php") && in_array(($_GET["view"] ?? ""), ["records", "detail"], true)) ? "active" : ""; ?>">Records</a>
+                <?php if ($sb_adjustment_entry_allowed): ?>
                 <a href="adjustment_report.php?view=entry" class="<?php echo (sb_is_page("adjustment_report.php") && ($_GET["view"] ?? "") === "entry") ? "active" : ""; ?>">New Entry</a>
                 <a href="adjustment_report.php?view=bulk" class="<?php echo (sb_is_page("adjustment_report.php") && ($_GET["view"] ?? "") === "bulk") ? "active" : ""; ?>">Bulk Entry</a>
+                <?php endif; ?>
                 <a href="adjustment_report.php?view=import" class="<?php echo (sb_is_page("adjustment_report.php") && ($_GET["view"] ?? "") === "import") ? "active" : ""; ?>">Import Excel</a>
             </div>
         </details>
@@ -2635,7 +2643,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     <?php endif; ?>
 
     <?php if ($sb_can_view_shared_charges_dashboard): ?>
-        <a href="audit_dashboard.php" class="<?php echo sb_is_page("audit_dashboard.php") ? "active" : ""; ?>" title="Read-only Charges Monitoring analytics">
+        <a href="audit_dashboard.php" class="<?php echo sb_is_page("audit_dashboard.php") ? "active" : ""; ?>" title="Read-only Charges Report analytics">
             <span class="nav-left"><?php echo sb_icon("reports"); ?><span class="nav-text">Charges Dashboard</span></span>
         </a>
     <?php endif; ?>

@@ -1,0 +1,63 @@
+[
+  {
+    "title": "Charges Report · Applied filters",
+    "warning": null,
+    "images": []
+  },
+  {
+    "title": "kpi",
+    "warning": null,
+    "images": []
+  },
+  {
+    "title": "Charges Trend",
+    "warning": "Chart labels below 20px",
+    "images": [
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 1437,
+        "actualHeight": 562.6875,
+        "minFont": 19.587360594795538
+      }
+    ]
+  },
+  {
+    "title": "Category Breakdown",
+    "warning": null,
+    "images": []
+  },
+  {
+    "title": "SW / Ocampos Breakdown",
+    "warning": null,
+    "images": []
+  },
+  {
+    "title": "Charges Summary",
+    "warning": "Chart labels below 20px",
+    "images": [
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 1453,
+        "actualHeight": 568.953125,
+        "minFont": 19.80545229244114
+      }
+    ]
+  },
+  {
+    "title": "Area / H.O Performance",
+    "warning": null,
+    "images": []
+  },
+  {
+    "title": "All Branch / Section Performance",
+    "warning": null,
+    "images": []
+  },
+  {
+    "title": "Company KPI Cards",
+    "warning": null,
+    "images": []
+  }
+]

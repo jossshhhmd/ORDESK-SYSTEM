@@ -1,0 +1,136 @@
+[
+  {
+    "title": "Charges Report · Applied filters",
+    "warning": null,
+    "images": []
+  },
+  {
+    "title": "kpi",
+    "warning": null,
+    "images": []
+  },
+  {
+    "title": "Charges Trend",
+    "warning": null,
+    "images": [
+      {
+        "font": "11",
+        "sourceWidth": "640",
+        "actualWidth": 1601,
+        "actualHeight": 624.828125,
+        "minFont": 27.5171875
+      }
+    ]
+  },
+  {
+    "title": "Category Breakdown · 2025 · 1 of 2",
+    "warning": null,
+    "images": [
+      {
+        "font": "20",
+        "sourceWidth": "200",
+        "actualWidth": 286,
+        "actualHeight": 140.390625,
+        "minFont": 28.6
+      },
+      {
+        "font": "20",
+        "sourceWidth": "200",
+        "actualWidth": 286,
+        "actualHeight": 140.390625,
+        "minFont": 28.6
+      },
+      {
+        "font": "20",
+        "sourceWidth": "200",
+        "actualWidth": 286,
+        "actualHeight": 140.390625,
+        "minFont": 28.6
+      }
+    ]
+  },
+  {
+    "title": "Category Breakdown · 2026 · 2 of 2",
+    "warning": null,
+    "images": [
+      {
+        "font": "20",
+        "sourceWidth": "200",
+        "actualWidth": 286,
+        "actualHeight": 140.390625,
+        "minFont": 28.6
+      },
+      {
+        "font": "20",
+        "sourceWidth": "200",
+        "actualWidth": 286,
+        "actualHeight": 140.390625,
+        "minFont": 28.6
+      },
+      {
+        "font": "20",
+        "sourceWidth": "200",
+        "actualWidth": 286,
+        "actualHeight": 140.390625,
+        "minFont": 28.6
+      }
+    ]
+  },
+  {
+    "title": "SW / Ocampos Breakdown",
+    "warning": null,
+    "images": [
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 1596,
+        "actualHeight": 624.9375,
+        "minFont": 21.7546468401487
+      }
+    ]
+  },
+  {
+    "title": "Charges Summary",
+    "warning": null,
+    "images": [
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 1606,
+        "actualHeight": 628.859375,
+        "minFont": 21.8909541511772
+      }
+    ]
+  },
+  {
+    "title": "Area / H.O Performance",
+    "warning": null,
+    "images": [
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 1591,
+        "actualHeight": 622.984375,
+        "minFont": 21.686493184634447
+      }
+    ]
+  },
+  {
+    "title": "All Branch / Section Performance",
+    "warning": null,
+    "images": [
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 1591,
+        "actualHeight": 622.984375,
+        "minFont": 21.686493184634447
+      }
+    ]
+  },
+  {
+    "title": "Company KPI Cards",
+    "warning": null,
+    "images": []
+  }
+]

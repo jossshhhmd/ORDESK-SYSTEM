@@ -1,0 +1,1383 @@
+{
+  "version": "2.681",
+  "baseline_commit": "a6dbae52a4b6b213c5c39300e0b9581b2d428531",
+  "baseline_label": "documented V2.652 application core",
+  "zip_comparisons": [
+    {
+      "version": "2.679",
+      "zip_sha256": "653809682821b2da68ab159920580ff4005764d0ba2d38ae672150b577e82b6b",
+      "files": [
+        {
+          "path": "audit_dashboard.php",
+          "zip_sha256": "8871d82a1fe755243dc3535d69c7f7d33fd36143b2c05b8a41f2c0e901c8c0ed",
+          "local_sha256": "8871d82a1fe755243dc3535d69c7f7d33fd36143b2c05b8a41f2c0e901c8c0ed",
+          "equal": true
+        },
+        {
+          "path": "assets/charges_overview.js",
+          "zip_sha256": "0e09470112b9ebe32875eb6dacb03a8be41b0d81ed546f7199c55ce0201b6be6",
+          "local_sha256": "0e09470112b9ebe32875eb6dacb03a8be41b0d81ed546f7199c55ce0201b6be6",
+          "equal": true
+        },
+        {
+          "path": "assets/dashboard_report_export.js",
+          "zip_sha256": "0fb18aef8ed241343f00803d3b63d9d30ebe7abb9059bffd3424f9aee9c241e4",
+          "local_sha256": "0fb18aef8ed241343f00803d3b63d9d30ebe7abb9059bffd3424f9aee9c241e4",
+          "equal": true
+        },
+        {
+          "path": "PRD.md",
+          "zip_sha256": "11cf942c6245103c6a556f5115dcb7d9ec715a2b4e655f646b572cbc3b682e2f",
+          "local_sha256": "11cf942c6245103c6a556f5115dcb7d9ec715a2b4e655f646b572cbc3b682e2f",
+          "equal": true
+        },
+        {
+          "path": "ARCHITECTURE.md",
+          "zip_sha256": "58637d2a5ae8246a32d34e3fea6e28a89a174358f007c01c836a3144b8b1d790",
+          "local_sha256": "58637d2a5ae8246a32d34e3fea6e28a89a174358f007c01c836a3144b8b1d790",
+          "equal": true
+        }
+      ],
+      "absent_component_files": [
+        "assets/charges_dashboard.css",
+        "assets/charges_dashboard.js",
+        "assets/charges_graph_options.css",
+        "assets/charges_overview.css",
+        "assets/company_scorecards.css",
+        "assets/company_scorecards.js",
+        "assets/dashboard_kpi.css",
+        "assets/dashboard_options_compact.css",
+        "assets/dashboard_options_compact.js",
+        "assets/dashboard_prefs.js",
+        "assets/dashboard_report_export.css",
+        "assets/dashboard_sort.css",
+        "assets/dashboard_sort.js",
+        "assets/dashboard_year_switch.css",
+        "assets/dashboard_year_switch.js",
+        "assets/favicon.ico",
+        "assets/kpi_peso.css",
+        "assets/kpi_peso.js",
+        "assets/vendor/report/PPTXGENJS-LICENSE.txt",
+        "assets/vendor/report/html2canvas-1.4.1.min.js",
+        "assets/vendor/report/html2canvas-LICENSE.txt",
+        "assets/vendor/report/jszip-3.10.1.min.js",
+        "assets/vendor/report/jszip-LICENSE.txt",
+        "assets/vendor/report/pdf-lib-1.17.1.min.js",
+        "assets/vendor/report/pdf-lib-LICENSE.txt",
+        "assets/vendor/report/pptxgenjs-4.0.1.min.js",
+        "dashboard_prefs.php",
+        "dashboard_report_authorize.php",
+        "helpers/audit_branch_catalog.php",
+        "helpers/audit_dashboard_dataset.php",
+        "helpers/charges_audit_report.php",
+        "helpers/charges_dashboard_view.php",
+        "helpers/charges_entry_catalog.php",
+        "helpers/charges_graph_options.php",
+        "helpers/charges_monitoring.php",
+        "helpers/charges_overview.php",
+        "helpers/charges_overview_years.php",
+        "helpers/company_scorecards.php",
+        "helpers/dashboard_prefs.php",
+        "helpers/dashboard_report_export.php"
+      ]
+    },
+    {
+      "version": "2.680",
+      "zip_sha256": "bb6d8f9d402da6d5f3312f63bb43346cc0108e74b78843bf3423da137efae7ea",
+      "files": [
+        {
+          "path": "ARCHITECTURE.md",
+          "zip_sha256": "58637d2a5ae8246a32d34e3fea6e28a89a174358f007c01c836a3144b8b1d790",
+          "local_sha256": "58637d2a5ae8246a32d34e3fea6e28a89a174358f007c01c836a3144b8b1d790",
+          "equal": true
+        },
+        {
+          "path": "PRD.md",
+          "zip_sha256": "11cf942c6245103c6a556f5115dcb7d9ec715a2b4e655f646b572cbc3b682e2f",
+          "local_sha256": "11cf942c6245103c6a556f5115dcb7d9ec715a2b4e655f646b572cbc3b682e2f",
+          "equal": true
+        },
+        {
+          "path": "assets/charges_dashboard.css",
+          "zip_sha256": "e989b21756d60f0d44613fd529d6425f05277772505e1dd746a186a381bcb4fa",
+          "local_sha256": "e989b21756d60f0d44613fd529d6425f05277772505e1dd746a186a381bcb4fa",
+          "equal": true
+        },
+        {
+          "path": "assets/charges_dashboard.js",
+          "zip_sha256": "7d3aaac153e1409d0ee7a21cf1432c30ea143aeea8aff35d22114d18d6f958af",
+          "local_sha256": "7d3aaac153e1409d0ee7a21cf1432c30ea143aeea8aff35d22114d18d6f958af",
+          "equal": true
+        },
+        {
+          "path": "assets/charges_graph_options.css",
+          "zip_sha256": "8490d2d96d2e54014b1f90856a54ddbf251f3cca5f2962b1736efdb1255479f3",
+          "local_sha256": "8490d2d96d2e54014b1f90856a54ddbf251f3cca5f2962b1736efdb1255479f3",
+          "equal": true
+        },
+        {
+          "path": "assets/charges_overview.css",
+          "zip_sha256": "8a0b2c5bdb480c84cc566c5d68ee952146f0763d91821bb9488f0648a6c4a0fd",
+          "local_sha256": "8a0b2c5bdb480c84cc566c5d68ee952146f0763d91821bb9488f0648a6c4a0fd",
+          "equal": true
+        },
+        {
+          "path": "assets/charges_overview.js",
+          "zip_sha256": "0e09470112b9ebe32875eb6dacb03a8be41b0d81ed546f7199c55ce0201b6be6",
+          "local_sha256": "0e09470112b9ebe32875eb6dacb03a8be41b0d81ed546f7199c55ce0201b6be6",
+          "equal": true
+        },
+        {
+          "path": "assets/company_scorecards.css",
+          "zip_sha256": "29712c86ec6fd7e59767b415ff961e56afe97330b8f786e792e0e058feb3c9ce",
+          "local_sha256": "29712c86ec6fd7e59767b415ff961e56afe97330b8f786e792e0e058feb3c9ce",
+          "equal": true
+        },
+        {
+          "path": "assets/company_scorecards.js",
+          "zip_sha256": "3249f7a84b8d7b6d7bdaac04bab29677aaf0925fb651be43293220fe2ad0bba8",
+          "local_sha256": "3249f7a84b8d7b6d7bdaac04bab29677aaf0925fb651be43293220fe2ad0bba8",
+          "equal": true
+        },
+        {
+          "path": "assets/dashboard_kpi.css",
+          "zip_sha256": "41091953f048400ccf852d3cc18d56e7a26b0f63b4846ab4b410ff12e71c477b",
+          "local_sha256": "41091953f048400ccf852d3cc18d56e7a26b0f63b4846ab4b410ff12e71c477b",
+          "equal": true
+        },
+        {
+          "path": "assets/dashboard_options_compact.css",
+          "zip_sha256": "41c9341bd0ed85df045ef01852cb96d9d482291b4af72aaf3b34073d069320a7",
+          "local_sha256": "41c9341bd0ed85df045ef01852cb96d9d482291b4af72aaf3b34073d069320a7",
+          "equal": true
+        },
+        {
+          "path": "assets/dashboard_options_compact.js",
+          "zip_sha256": "1d965931585ea643776f2a00f9d584dd88c61d6ee2357fce4671c976c2b8f8ef",
+          "local_sha256": "1d965931585ea643776f2a00f9d584dd88c61d6ee2357fce4671c976c2b8f8ef",
+          "equal": true
+        },
+        {
+          "path": "assets/dashboard_prefs.js",
+          "zip_sha256": "5e404bae6f4ec75c9ead581696b6cbb76b8e71efad1e11f8cced494803cc4824",
+          "local_sha256": "5e404bae6f4ec75c9ead581696b6cbb76b8e71efad1e11f8cced494803cc4824",
+          "equal": true
+        },
+        {
+          "path": "assets/dashboard_report_export.css",
+          "zip_sha256": "ed7143af79ee2f168df10b8a5e924c2d5af1620e4b5dd5aa81bab9abbd395a47",
+          "local_sha256": "ed7143af79ee2f168df10b8a5e924c2d5af1620e4b5dd5aa81bab9abbd395a47",
+          "equal": true
+        },
+        {
+          "path": "assets/dashboard_report_export.js",
+          "zip_sha256": "0fb18aef8ed241343f00803d3b63d9d30ebe7abb9059bffd3424f9aee9c241e4",
+          "local_sha256": "0fb18aef8ed241343f00803d3b63d9d30ebe7abb9059bffd3424f9aee9c241e4",
+          "equal": true
+        },
+        {
+          "path": "assets/dashboard_sort.css",
+          "zip_sha256": "c39445def91d88e6a857c8f30099986d751b1a5e4f629bd96609dad1eb57f175",
+          "local_sha256": "c39445def91d88e6a857c8f30099986d751b1a5e4f629bd96609dad1eb57f175",
+          "equal": true
+        },
+        {
+          "path": "assets/dashboard_sort.js",
+          "zip_sha256": "6c8a7d39b76ce3682f2afe6025839de008288baee0567af27a111a685769c5a6",
+          "local_sha256": "6c8a7d39b76ce3682f2afe6025839de008288baee0567af27a111a685769c5a6",
+          "equal": true
+        },
+        {
+          "path": "assets/dashboard_year_switch.css",
+          "zip_sha256": "cbfc2c7379115656434073484ac2135fa25f7e139e125b65d3e47ccbf0f692f2",
+          "local_sha256": "cbfc2c7379115656434073484ac2135fa25f7e139e125b65d3e47ccbf0f692f2",
+          "equal": true
+        },
+        {
+          "path": "assets/dashboard_year_switch.js",
+          "zip_sha256": "79b3fa5a43a8eca8392dfab2805ac3cfeceae38a20bc426033cffe9b69f1f245",
+          "local_sha256": "79b3fa5a43a8eca8392dfab2805ac3cfeceae38a20bc426033cffe9b69f1f245",
+          "equal": true
+        },
+        {
+          "path": "assets/favicon.ico",
+          "zip_sha256": "218d1faa52b0a780168175d50ec4dc7bf53e731fa42ea096557541b6a4d93c0a",
+          "local_sha256": "218d1faa52b0a780168175d50ec4dc7bf53e731fa42ea096557541b6a4d93c0a",
+          "equal": true
+        },
+        {
+          "path": "assets/kpi_peso.css",
+          "zip_sha256": "ec3db301c124e144e265258eee2485cce7f0a7e9f66d01ed05f78293ab65a11f",
+          "local_sha256": "ec3db301c124e144e265258eee2485cce7f0a7e9f66d01ed05f78293ab65a11f",
+          "equal": true
+        },
+        {
+          "path": "assets/kpi_peso.js",
+          "zip_sha256": "fe53c31df76727d9523e1d8a84f7fea02ea8f58f2adad2a6bc2326c1c9afca98",
+          "local_sha256": "fe53c31df76727d9523e1d8a84f7fea02ea8f58f2adad2a6bc2326c1c9afca98",
+          "equal": true
+        },
+        {
+          "path": "assets/vendor/report/PPTXGENJS-LICENSE.txt",
+          "zip_sha256": "7a2bfe96150786ed1908b8e63f98ebab88875c1e79e28faff6649e0f11f77e52",
+          "local_sha256": "7a2bfe96150786ed1908b8e63f98ebab88875c1e79e28faff6649e0f11f77e52",
+          "equal": true
+        },
+        {
+          "path": "assets/vendor/report/html2canvas-1.4.1.min.js",
+          "zip_sha256": "e87e550794322e574a1fda0c1549a3c70dae5a93d9113417a429016838eab8cb",
+          "local_sha256": "e87e550794322e574a1fda0c1549a3c70dae5a93d9113417a429016838eab8cb",
+          "equal": true
+        },
+        {
+          "path": "assets/vendor/report/html2canvas-LICENSE.txt",
+          "zip_sha256": "86200ce4e92d9a22c41c8647a55f7a5fddff304ff89b4d36ecc699ed8c123d2c",
+          "local_sha256": "86200ce4e92d9a22c41c8647a55f7a5fddff304ff89b4d36ecc699ed8c123d2c",
+          "equal": true
+        },
+        {
+          "path": "assets/vendor/report/jszip-3.10.1.min.js",
+          "zip_sha256": "acc7e41455a80765b5fd9c7ee1b8078a6d160bbbca455aeae854de65c947d59e",
+          "local_sha256": "acc7e41455a80765b5fd9c7ee1b8078a6d160bbbca455aeae854de65c947d59e",
+          "equal": true
+        },
+        {
+          "path": "assets/vendor/report/jszip-LICENSE.txt",
+          "zip_sha256": "566c953c6090b1218ca6217dd7359d45dde46581968586dc607d59a78af6a9c4",
+          "local_sha256": "566c953c6090b1218ca6217dd7359d45dde46581968586dc607d59a78af6a9c4",
+          "equal": true
+        },
+        {
+          "path": "assets/vendor/report/pdf-lib-1.17.1.min.js",
+          "zip_sha256": "0f9a5cad07941f0826586c94e089d89b918c46e5c17cf2d5a3c6f666e3bc694f",
+          "local_sha256": "0f9a5cad07941f0826586c94e089d89b918c46e5c17cf2d5a3c6f666e3bc694f",
+          "equal": true
+        },
+        {
+          "path": "assets/vendor/report/pdf-lib-LICENSE.txt",
+          "zip_sha256": "f2c9fc00fdb66eb99ac156ba52d734af66d8d309f65753ae809ad34ee2883bcb",
+          "local_sha256": "f2c9fc00fdb66eb99ac156ba52d734af66d8d309f65753ae809ad34ee2883bcb",
+          "equal": true
+        },
+        {
+          "path": "assets/vendor/report/pptxgenjs-4.0.1.min.js",
+          "zip_sha256": "097f0b92e15035a72bba72b59ef1ece62ab45ec6075ac85fe0e2d80d3f59b8e3",
+          "local_sha256": "097f0b92e15035a72bba72b59ef1ece62ab45ec6075ac85fe0e2d80d3f59b8e3",
+          "equal": true
+        },
+        {
+          "path": "audit_dashboard.php",
+          "zip_sha256": "8871d82a1fe755243dc3535d69c7f7d33fd36143b2c05b8a41f2c0e901c8c0ed",
+          "local_sha256": "8871d82a1fe755243dc3535d69c7f7d33fd36143b2c05b8a41f2c0e901c8c0ed",
+          "equal": true
+        },
+        {
+          "path": "dashboard_prefs.php",
+          "zip_sha256": "0d8533bd2348820fec6f142c28592eb2ee584ef14a18151ed66d0d5bf08c832a",
+          "local_sha256": "0d8533bd2348820fec6f142c28592eb2ee584ef14a18151ed66d0d5bf08c832a",
+          "equal": true
+        },
+        {
+          "path": "dashboard_report_authorize.php",
+          "zip_sha256": "27e1cf8261263e5520bd9658a37966bb7e1d29a40d8cc9f8abb71694d1004482",
+          "local_sha256": "27e1cf8261263e5520bd9658a37966bb7e1d29a40d8cc9f8abb71694d1004482",
+          "equal": true
+        },
+        {
+          "path": "helpers/audit_branch_catalog.php",
+          "zip_sha256": "29d473694fbaf58b0720d10d1ea21137cabdeb6b76f0ac1818157b2a58550282",
+          "local_sha256": "29d473694fbaf58b0720d10d1ea21137cabdeb6b76f0ac1818157b2a58550282",
+          "equal": true
+        },
+        {
+          "path": "helpers/audit_dashboard_dataset.php",
+          "zip_sha256": "3af93b15a5fc07be3ce26674cf46b3e28648799b7653c35a8189929c8bd3068d",
+          "local_sha256": "3af93b15a5fc07be3ce26674cf46b3e28648799b7653c35a8189929c8bd3068d",
+          "equal": true
+        },
+        {
+          "path": "helpers/charges_audit_report.php",
+          "zip_sha256": "3b0e2cdf03ee2b8aee79d4812fe118f6fa4cee2ecd34ab03d8b83f407ca310d1",
+          "local_sha256": "3b0e2cdf03ee2b8aee79d4812fe118f6fa4cee2ecd34ab03d8b83f407ca310d1",
+          "equal": true
+        },
+        {
+          "path": "helpers/charges_dashboard_view.php",
+          "zip_sha256": "dd7543787c50c2f1872be40fbc528eccbdc8a173ecf507653b144c4f429ac2ba",
+          "local_sha256": "dd7543787c50c2f1872be40fbc528eccbdc8a173ecf507653b144c4f429ac2ba",
+          "equal": true
+        },
+        {
+          "path": "helpers/charges_entry_catalog.php",
+          "zip_sha256": "22900b13dcba8f551cfca7a7608543493ab52f4dcfe7ecd57e8e040041c0dc94",
+          "local_sha256": "22900b13dcba8f551cfca7a7608543493ab52f4dcfe7ecd57e8e040041c0dc94",
+          "equal": true
+        },
+        {
+          "path": "helpers/charges_graph_options.php",
+          "zip_sha256": "0adcb88d1bda18c90437577218f9ffefe2c720266f08a7c0b1a60d775366fd66",
+          "local_sha256": "0adcb88d1bda18c90437577218f9ffefe2c720266f08a7c0b1a60d775366fd66",
+          "equal": true
+        },
+        {
+          "path": "helpers/charges_monitoring.php",
+          "zip_sha256": "27869ce9e33d0a5c6da972474462cd0d3613b43d9f74ab39d31c9cd7ddfac845",
+          "local_sha256": "27869ce9e33d0a5c6da972474462cd0d3613b43d9f74ab39d31c9cd7ddfac845",
+          "equal": true
+        },
+        {
+          "path": "helpers/charges_overview.php",
+          "zip_sha256": "e0e9b09ac00918f3dc6318b515205b7e1efd602d87abfb9d389cad77923e82e9",
+          "local_sha256": "e0e9b09ac00918f3dc6318b515205b7e1efd602d87abfb9d389cad77923e82e9",
+          "equal": true
+        },
+        {
+          "path": "helpers/charges_overview_years.php",
+          "zip_sha256": "e6c24f5580e2738a9068b77f0bd2d4e8f251173d2a81ffcf219956bb3c54b521",
+          "local_sha256": "e6c24f5580e2738a9068b77f0bd2d4e8f251173d2a81ffcf219956bb3c54b521",
+          "equal": true
+        },
+        {
+          "path": "helpers/company_scorecards.php",
+          "zip_sha256": "5e7a581d1f171fa1d8e22b95c3a1bfb6c8b3252bbdb02b75aea4a8ecda19f482",
+          "local_sha256": "5e7a581d1f171fa1d8e22b95c3a1bfb6c8b3252bbdb02b75aea4a8ecda19f482",
+          "equal": true
+        },
+        {
+          "path": "helpers/dashboard_prefs.php",
+          "zip_sha256": "0b215a977d47657e4409898ae3e612cc31e9ec780b12e32fcc13b1ea0858e336",
+          "local_sha256": "0b215a977d47657e4409898ae3e612cc31e9ec780b12e32fcc13b1ea0858e336",
+          "equal": true
+        },
+        {
+          "path": "helpers/dashboard_report_export.php",
+          "zip_sha256": "0dea46890d4eb49873704e5690f50ba726e2a357f6578538451634ed1c7105ad",
+          "local_sha256": "0dea46890d4eb49873704e5690f50ba726e2a357f6578538451634ed1c7105ad",
+          "equal": true
+        }
+      ],
+      "absent_component_files": []
+    }
+  ],
+  "baseline_overlay": [
+    {
+      "path": "ARCHITECTURE.md",
+      "action": "replace",
+      "baseline_sha256": "d41ba57497ea87269f3f78d2e84496af7b5cee80f7b40b6d4d1db78dc3c8416c",
+      "final_sha256": "58637d2a5ae8246a32d34e3fea6e28a89a174358f007c01c836a3144b8b1d790",
+      "changed": true
+    },
+    {
+      "path": "PRD.md",
+      "action": "replace",
+      "baseline_sha256": "a378e52b1cf86470e5b877acc78bc37ece0f8ef25387079a2e965986e5ca2584",
+      "final_sha256": "11cf942c6245103c6a556f5115dcb7d9ec715a2b4e655f646b572cbc3b682e2f",
+      "changed": true
+    },
+    {
+      "path": "assets/charges_dashboard.css",
+      "action": "replace",
+      "baseline_sha256": "506cd68ee07288a7477244099763c016551d730f1e84d7a424df8db9f9c7a6ea",
+      "final_sha256": "e989b21756d60f0d44613fd529d6425f05277772505e1dd746a186a381bcb4fa",
+      "changed": false
+    },
+    {
+      "path": "assets/charges_dashboard.js",
+      "action": "replace",
+      "baseline_sha256": "6d2bf95ecd3faf2ffd9935bd2e60ed93e792afa9603a4a97282e7e90c8f83044",
+      "final_sha256": "7d3aaac153e1409d0ee7a21cf1432c30ea143aeea8aff35d22114d18d6f958af",
+      "changed": true
+    },
+    {
+      "path": "assets/charges_graph_options.css",
+      "action": "replace",
+      "baseline_sha256": "a870e06ff20027fff9be5d42672a22d6a62aa3468ab0866a3093e14b8c84c926",
+      "final_sha256": "8490d2d96d2e54014b1f90856a54ddbf251f3cca5f2962b1736efdb1255479f3",
+      "changed": false
+    },
+    {
+      "path": "assets/charges_overview.css",
+      "action": "replace",
+      "baseline_sha256": "4b6fb90131895ad2c8d161a42233e820c2230b24eb33be03c471ec0db238b10a",
+      "final_sha256": "8a0b2c5bdb480c84cc566c5d68ee952146f0763d91821bb9488f0648a6c4a0fd",
+      "changed": true
+    },
+    {
+      "path": "assets/charges_overview.js",
+      "action": "replace",
+      "baseline_sha256": "a1dc44d008ce9339d4825bdf9465cd0ef104c71e0de43bbee4fb205c138e026d",
+      "final_sha256": "0e09470112b9ebe32875eb6dacb03a8be41b0d81ed546f7199c55ce0201b6be6",
+      "changed": true
+    },
+    {
+      "path": "assets/company_scorecards.css",
+      "action": "replace",
+      "baseline_sha256": "29712c86ec6fd7e59767b415ff961e56afe97330b8f786e792e0e058feb3c9ce",
+      "final_sha256": "29712c86ec6fd7e59767b415ff961e56afe97330b8f786e792e0e058feb3c9ce",
+      "changed": false
+    },
+    {
+      "path": "assets/company_scorecards.js",
+      "action": "replace",
+      "baseline_sha256": "3249f7a84b8d7b6d7bdaac04bab29677aaf0925fb651be43293220fe2ad0bba8",
+      "final_sha256": "3249f7a84b8d7b6d7bdaac04bab29677aaf0925fb651be43293220fe2ad0bba8",
+      "changed": false
+    },
+    {
+      "path": "assets/dashboard_kpi.css",
+      "action": "replace",
+      "baseline_sha256": "0bca0f38e47cb69f1d950e83175001f3a04ef91b0895aa02075fb17c0ca22bbb",
+      "final_sha256": "41091953f048400ccf852d3cc18d56e7a26b0f63b4846ab4b410ff12e71c477b",
+      "changed": false
+    },
+    {
+      "path": "assets/dashboard_options_compact.css",
+      "action": "replace",
+      "baseline_sha256": "41c9341bd0ed85df045ef01852cb96d9d482291b4af72aaf3b34073d069320a7",
+      "final_sha256": "41c9341bd0ed85df045ef01852cb96d9d482291b4af72aaf3b34073d069320a7",
+      "changed": false
+    },
+    {
+      "path": "assets/dashboard_options_compact.js",
+      "action": "replace",
+      "baseline_sha256": "1d965931585ea643776f2a00f9d584dd88c61d6ee2357fce4671c976c2b8f8ef",
+      "final_sha256": "1d965931585ea643776f2a00f9d584dd88c61d6ee2357fce4671c976c2b8f8ef",
+      "changed": false
+    },
+    {
+      "path": "assets/dashboard_prefs.js",
+      "action": "add",
+      "baseline_sha256": null,
+      "final_sha256": "5e404bae6f4ec75c9ead581696b6cbb76b8e71efad1e11f8cced494803cc4824",
+      "changed": true
+    },
+    {
+      "path": "assets/dashboard_report_export.css",
+      "action": "replace",
+      "baseline_sha256": "4b31ae3f7ce3726bd9d325f62851a2fa0a4bf1d319d372b3643e2e480cc4b891",
+      "final_sha256": "ed7143af79ee2f168df10b8a5e924c2d5af1620e4b5dd5aa81bab9abbd395a47",
+      "changed": true
+    },
+    {
+      "path": "assets/dashboard_report_export.js",
+      "action": "replace",
+      "baseline_sha256": "f9bd46fb01b3b30a31badc25d612eb63d455bff7c9640a84f02b4ead9495a5d2",
+      "final_sha256": "0fb18aef8ed241343f00803d3b63d9d30ebe7abb9059bffd3424f9aee9c241e4",
+      "changed": true
+    },
+    {
+      "path": "assets/dashboard_sort.css",
+      "action": "replace",
+      "baseline_sha256": "855986bae176f972ead46502f5749c16634420e88876191d822d8a803a935a58",
+      "final_sha256": "c39445def91d88e6a857c8f30099986d751b1a5e4f629bd96609dad1eb57f175",
+      "changed": false
+    },
+    {
+      "path": "assets/dashboard_sort.js",
+      "action": "replace",
+      "baseline_sha256": "79eb00ff296a20df1351165bf6a5a387d38bf3dd5af722194fa728f82846d9e3",
+      "final_sha256": "6c8a7d39b76ce3682f2afe6025839de008288baee0567af27a111a685769c5a6",
+      "changed": false
+    },
+    {
+      "path": "assets/dashboard_year_switch.css",
+      "action": "replace",
+      "baseline_sha256": "cbfc2c7379115656434073484ac2135fa25f7e139e125b65d3e47ccbf0f692f2",
+      "final_sha256": "cbfc2c7379115656434073484ac2135fa25f7e139e125b65d3e47ccbf0f692f2",
+      "changed": false
+    },
+    {
+      "path": "assets/dashboard_year_switch.js",
+      "action": "replace",
+      "baseline_sha256": "79b3fa5a43a8eca8392dfab2805ac3cfeceae38a20bc426033cffe9b69f1f245",
+      "final_sha256": "79b3fa5a43a8eca8392dfab2805ac3cfeceae38a20bc426033cffe9b69f1f245",
+      "changed": false
+    },
+    {
+      "path": "assets/favicon.ico",
+      "action": "replace",
+      "baseline_sha256": "218d1faa52b0a780168175d50ec4dc7bf53e731fa42ea096557541b6a4d93c0a",
+      "final_sha256": "218d1faa52b0a780168175d50ec4dc7bf53e731fa42ea096557541b6a4d93c0a",
+      "changed": false
+    },
+    {
+      "path": "assets/kpi_peso.css",
+      "action": "replace",
+      "baseline_sha256": "ec3db301c124e144e265258eee2485cce7f0a7e9f66d01ed05f78293ab65a11f",
+      "final_sha256": "ec3db301c124e144e265258eee2485cce7f0a7e9f66d01ed05f78293ab65a11f",
+      "changed": false
+    },
+    {
+      "path": "assets/kpi_peso.js",
+      "action": "replace",
+      "baseline_sha256": "a77f046b48e4a75d77c1db877dc2b42bc55a63ac00dc4ad5845b9a4ef3245c7d",
+      "final_sha256": "fe53c31df76727d9523e1d8a84f7fea02ea8f58f2adad2a6bc2326c1c9afca98",
+      "changed": true
+    },
+    {
+      "path": "assets/vendor/report/PPTXGENJS-LICENSE.txt",
+      "action": "replace",
+      "baseline_sha256": "7a2bfe96150786ed1908b8e63f98ebab88875c1e79e28faff6649e0f11f77e52",
+      "final_sha256": "7a2bfe96150786ed1908b8e63f98ebab88875c1e79e28faff6649e0f11f77e52",
+      "changed": false
+    },
+    {
+      "path": "assets/vendor/report/html2canvas-1.4.1.min.js",
+      "action": "replace",
+      "baseline_sha256": "e87e550794322e574a1fda0c1549a3c70dae5a93d9113417a429016838eab8cb",
+      "final_sha256": "e87e550794322e574a1fda0c1549a3c70dae5a93d9113417a429016838eab8cb",
+      "changed": false
+    },
+    {
+      "path": "assets/vendor/report/html2canvas-LICENSE.txt",
+      "action": "replace",
+      "baseline_sha256": "86200ce4e92d9a22c41c8647a55f7a5fddff304ff89b4d36ecc699ed8c123d2c",
+      "final_sha256": "86200ce4e92d9a22c41c8647a55f7a5fddff304ff89b4d36ecc699ed8c123d2c",
+      "changed": false
+    },
+    {
+      "path": "assets/vendor/report/jszip-3.10.1.min.js",
+      "action": "replace",
+      "baseline_sha256": "acc7e41455a80765b5fd9c7ee1b8078a6d160bbbca455aeae854de65c947d59e",
+      "final_sha256": "acc7e41455a80765b5fd9c7ee1b8078a6d160bbbca455aeae854de65c947d59e",
+      "changed": false
+    },
+    {
+      "path": "assets/vendor/report/jszip-LICENSE.txt",
+      "action": "replace",
+      "baseline_sha256": "566c953c6090b1218ca6217dd7359d45dde46581968586dc607d59a78af6a9c4",
+      "final_sha256": "566c953c6090b1218ca6217dd7359d45dde46581968586dc607d59a78af6a9c4",
+      "changed": false
+    },
+    {
+      "path": "assets/vendor/report/pdf-lib-1.17.1.min.js",
+      "action": "replace",
+      "baseline_sha256": "0f9a5cad07941f0826586c94e089d89b918c46e5c17cf2d5a3c6f666e3bc694f",
+      "final_sha256": "0f9a5cad07941f0826586c94e089d89b918c46e5c17cf2d5a3c6f666e3bc694f",
+      "changed": false
+    },
+    {
+      "path": "assets/vendor/report/pdf-lib-LICENSE.txt",
+      "action": "replace",
+      "baseline_sha256": "f2c9fc00fdb66eb99ac156ba52d734af66d8d309f65753ae809ad34ee2883bcb",
+      "final_sha256": "f2c9fc00fdb66eb99ac156ba52d734af66d8d309f65753ae809ad34ee2883bcb",
+      "changed": false
+    },
+    {
+      "path": "assets/vendor/report/pptxgenjs-4.0.1.min.js",
+      "action": "replace",
+      "baseline_sha256": "097f0b92e15035a72bba72b59ef1ece62ab45ec6075ac85fe0e2d80d3f59b8e3",
+      "final_sha256": "097f0b92e15035a72bba72b59ef1ece62ab45ec6075ac85fe0e2d80d3f59b8e3",
+      "changed": false
+    },
+    {
+      "path": "audit_dashboard.php",
+      "action": "replace",
+      "baseline_sha256": "1a9cebea18a0d8bf588db5e8c9158b08ea4bacc0d041e08d956f7ea7f9e6f8bf",
+      "final_sha256": "8871d82a1fe755243dc3535d69c7f7d33fd36143b2c05b8a41f2c0e901c8c0ed",
+      "changed": true
+    },
+    {
+      "path": "dashboard_prefs.php",
+      "action": "add",
+      "baseline_sha256": null,
+      "final_sha256": "0d8533bd2348820fec6f142c28592eb2ee584ef14a18151ed66d0d5bf08c832a",
+      "changed": true
+    },
+    {
+      "path": "dashboard_report_authorize.php",
+      "action": "replace",
+      "baseline_sha256": "b429f444ba71b812b79f341836e175451221275648366e600b29cd203f147f76",
+      "final_sha256": "27e1cf8261263e5520bd9658a37966bb7e1d29a40d8cc9f8abb71694d1004482",
+      "changed": false
+    },
+    {
+      "path": "helpers/audit_branch_catalog.php",
+      "action": "replace",
+      "baseline_sha256": "a48fee2889e79b8a8f5a674659ff9f2439254dab52306e26c85b1ffd94688d9b",
+      "final_sha256": "29d473694fbaf58b0720d10d1ea21137cabdeb6b76f0ac1818157b2a58550282",
+      "changed": false
+    },
+    {
+      "path": "helpers/audit_dashboard_dataset.php",
+      "action": "replace",
+      "baseline_sha256": "3af93b15a5fc07be3ce26674cf46b3e28648799b7653c35a8189929c8bd3068d",
+      "final_sha256": "3af93b15a5fc07be3ce26674cf46b3e28648799b7653c35a8189929c8bd3068d",
+      "changed": false
+    },
+    {
+      "path": "helpers/charges_audit_report.php",
+      "action": "replace",
+      "baseline_sha256": "3a227f12b293b00441fdab052d02d6ee7e2f64508f3728853616c83bd3ea121d",
+      "final_sha256": "3b0e2cdf03ee2b8aee79d4812fe118f6fa4cee2ecd34ab03d8b83f407ca310d1",
+      "changed": false
+    },
+    {
+      "path": "helpers/charges_dashboard_view.php",
+      "action": "replace",
+      "baseline_sha256": "dd7543787c50c2f1872be40fbc528eccbdc8a173ecf507653b144c4f429ac2ba",
+      "final_sha256": "dd7543787c50c2f1872be40fbc528eccbdc8a173ecf507653b144c4f429ac2ba",
+      "changed": false
+    },
+    {
+      "path": "helpers/charges_entry_catalog.php",
+      "action": "replace",
+      "baseline_sha256": "b55f48cc46f193f2ad8e2aac3a1c042b48474afeb81f946ed8c9428585d15b04",
+      "final_sha256": "22900b13dcba8f551cfca7a7608543493ab52f4dcfe7ecd57e8e040041c0dc94",
+      "changed": false
+    },
+    {
+      "path": "helpers/charges_graph_options.php",
+      "action": "replace",
+      "baseline_sha256": "49943963180da73e23deb9000b367f8333be33f6ef95a0e5b62ba45f189346e4",
+      "final_sha256": "0adcb88d1bda18c90437577218f9ffefe2c720266f08a7c0b1a60d775366fd66",
+      "changed": false
+    },
+    {
+      "path": "helpers/charges_monitoring.php",
+      "action": "replace",
+      "baseline_sha256": "542040908322ec29830074d946430fef7655eda5746624bbbc7bdb14ae13860c",
+      "final_sha256": "27869ce9e33d0a5c6da972474462cd0d3613b43d9f74ab39d31c9cd7ddfac845",
+      "changed": false
+    },
+    {
+      "path": "helpers/charges_overview.php",
+      "action": "replace",
+      "baseline_sha256": "8bfc59dfe6292eeac7b27501364b33f5788a9a795b270f76df22a5a4956fcecc",
+      "final_sha256": "e0e9b09ac00918f3dc6318b515205b7e1efd602d87abfb9d389cad77923e82e9",
+      "changed": false
+    },
+    {
+      "path": "helpers/charges_overview_years.php",
+      "action": "replace",
+      "baseline_sha256": "e6c24f5580e2738a9068b77f0bd2d4e8f251173d2a81ffcf219956bb3c54b521",
+      "final_sha256": "e6c24f5580e2738a9068b77f0bd2d4e8f251173d2a81ffcf219956bb3c54b521",
+      "changed": false
+    },
+    {
+      "path": "helpers/company_scorecards.php",
+      "action": "replace",
+      "baseline_sha256": "5e7a581d1f171fa1d8e22b95c3a1bfb6c8b3252bbdb02b75aea4a8ecda19f482",
+      "final_sha256": "5e7a581d1f171fa1d8e22b95c3a1bfb6c8b3252bbdb02b75aea4a8ecda19f482",
+      "changed": false
+    },
+    {
+      "path": "helpers/dashboard_prefs.php",
+      "action": "add",
+      "baseline_sha256": null,
+      "final_sha256": "0b215a977d47657e4409898ae3e612cc31e9ec780b12e32fcc13b1ea0858e336",
+      "changed": true
+    },
+    {
+      "path": "helpers/dashboard_report_export.php",
+      "action": "replace",
+      "baseline_sha256": "c83e2687111b127745b4a6e8da86817e9a85275cb01f36ae876f76903a2d4064",
+      "final_sha256": "0dea46890d4eb49873704e5690f50ba726e2a357f6578538451634ed1c7105ad",
+      "changed": true
+    }
+  ],
+  "unchanged_core_prerequisites": [
+    {
+      "path": "helpers/bootstrap.php",
+      "sha256": "f83d1d985d128ca19593c2705d82763c3c215699ed754353d16aea42ffd8debe",
+      "baseline_blob_sha256": "f83d1d985d128ca19593c2705d82763c3c215699ed754353d16aea42ffd8debe",
+      "matches_baseline_except_line_endings": true
+    },
+    {
+      "path": "helpers/access.php",
+      "sha256": "1a7a5cc75a8f23a3e483fb2b3c47121f9bee05b83b4c197b3d8e69b01c36dbaf",
+      "baseline_blob_sha256": "1a7a5cc75a8f23a3e483fb2b3c47121f9bee05b83b4c197b3d8e69b01c36dbaf",
+      "matches_baseline_except_line_endings": true
+    },
+    {
+      "path": "helpers/security.php",
+      "sha256": "446f635c47ec2d5a0675c403de5b137382c6663d3d97c6ae7261d2757bc1d737",
+      "baseline_blob_sha256": "446f635c47ec2d5a0675c403de5b137382c6663d3d97c6ae7261d2757bc1d737",
+      "matches_baseline_except_line_endings": true
+    },
+    {
+      "path": "sidebar.php",
+      "sha256": "bd479513f99008111424364bc337f0b3d1ff0eed842d486504090a747b74be5f",
+      "baseline_blob_sha256": "d06196bd599539022560dec14d340d353334b3f8d54dab63333bad096efa23a4",
+      "matches_baseline_except_line_endings": true
+    },
+    {
+      "path": "helpers/goldsmith.php",
+      "sha256": "62858e60156410242c038dea1b78d2e8b1e74cdfbd2281de9ca2576b604ce7b0",
+      "baseline_blob_sha256": "62858e60156410242c038dea1b78d2e8b1e74cdfbd2281de9ca2576b604ce7b0",
+      "matches_baseline_except_line_endings": true
+    },
+    {
+      "path": "helpers/admin_user_control.php",
+      "sha256": "3dd8d4778e860048d886947581572a194bd22386680be72cce47237d733f179f",
+      "baseline_blob_sha256": "3dd8d4778e860048d886947581572a194bd22386680be72cce47237d733f179f",
+      "matches_baseline_except_line_endings": true
+    },
+    {
+      "path": "assets/ordesk-file-preview.css",
+      "sha256": "1b3f290a6f31151db385e0fb0d9f59ac6f90b95dbe4d000867cbb8d25dbae1cf",
+      "baseline_blob_sha256": "1b3f290a6f31151db385e0fb0d9f59ac6f90b95dbe4d000867cbb8d25dbae1cf",
+      "matches_baseline_except_line_endings": true
+    },
+    {
+      "path": "assets/ordesk-live-notifications.css",
+      "sha256": "3fa40a44c25ce5b6d972c1b759539e410f820ca85885670c4f11d58a7d829598",
+      "baseline_blob_sha256": "3fa40a44c25ce5b6d972c1b759539e410f820ca85885670c4f11d58a7d829598",
+      "matches_baseline_except_line_endings": true
+    },
+    {
+      "path": "assets/ordesk-live-notifications.js",
+      "sha256": "01d3d30ed2cfdf885bdfc649c4acede145fb8e88393946695ed08552c386e6d4",
+      "baseline_blob_sha256": "01d3d30ed2cfdf885bdfc649c4acede145fb8e88393946695ed08552c386e6d4",
+      "matches_baseline_except_line_endings": true
+    },
+    {
+      "path": "assets/ordesk-file-preview.js",
+      "sha256": "6806309b35886d28abddee72246e5488efeaf6b4b33fb82fbaf29afc97e83787",
+      "baseline_blob_sha256": "6806309b35886d28abddee72246e5488efeaf6b4b33fb82fbaf29afc97e83787",
+      "matches_baseline_except_line_endings": true
+    }
+  ],
+  "static_dependencies": [
+    {
+      "source": "audit_dashboard.php",
+      "dependency": "helpers/bootstrap.php",
+      "packaged": false,
+      "local_exists": true,
+      "environment": false
+    },
+    {
+      "source": "audit_dashboard.php",
+      "dependency": "config/database.php",
+      "packaged": false,
+      "local_exists": true,
+      "environment": true
+    },
+    {
+      "source": "audit_dashboard.php",
+      "dependency": "helpers/access.php",
+      "packaged": false,
+      "local_exists": true,
+      "environment": false
+    },
+    {
+      "source": "audit_dashboard.php",
+      "dependency": "helpers/security.php",
+      "packaged": false,
+      "local_exists": true,
+      "environment": false
+    },
+    {
+      "source": "audit_dashboard.php",
+      "dependency": "helpers/charges_monitoring.php",
+      "packaged": true,
+      "local_exists": true,
+      "environment": false
+    },
+    {
+      "source": "audit_dashboard.php",
+      "dependency": "helpers/dashboard_report_export.php",
+      "packaged": true,
+      "local_exists": true,
+      "environment": false
+    },
+    {
+      "source": "audit_dashboard.php",
+      "dependency": "helpers/charges_dashboard_view.php",
+      "packaged": true,
+      "local_exists": true,
+      "environment": false
+    },
+    {
+      "source": "audit_dashboard.php",
+      "dependency": "helpers/charges_overview.php",
+      "packaged": true,
+      "local_exists": true,
+      "environment": false
+    },
+    {
+      "source": "audit_dashboard.php",
+      "dependency": "helpers/charges_overview_years.php",
+      "packaged": true,
+      "local_exists": true,
+      "environment": false
+    },
+    {
+      "source": "audit_dashboard.php",
+      "dependency": "helpers/charges_graph_options.php",
+      "packaged": true,
+      "local_exists": true,
+      "environment": false
+    },
+    {
+      "source": "audit_dashboard.php",
+      "dependency": "helpers/charges_audit_report.php",
+      "packaged": true,
+      "local_exists": true,
+      "environment": false
+    },
+    {
+      "source": "audit_dashboard.php",
+      "dependency": "helpers/company_scorecards.php",
+      "packaged": true,
+      "local_exists": true,
+      "environment": false
+    },
+    {
+      "source": "audit_dashboard.php",
+      "dependency": "helpers/audit_dashboard_dataset.php",
+      "packaged": true,
+      "local_exists": true,
+      "environment": false
+    },
+    {
+      "source": "audit_dashboard.php",
+      "dependency": "helpers/audit_branch_catalog.php",
+      "packaged": true,
+      "local_exists": true,
+      "environment": false
+    },
+    {
+      "source": "audit_dashboard.php",
+      "dependency": "sidebar.php",
+      "packaged": false,
+      "local_exists": true,
+      "environment": false
+    },
+    {
+      "source": "dashboard_prefs.php",
+      "dependency": "helpers/bootstrap.php",
+      "packaged": false,
+      "local_exists": true,
+      "environment": false
+    },
+    {
+      "source": "dashboard_prefs.php",
+      "dependency": "config/database.php",
+      "packaged": false,
+      "local_exists": true,
+      "environment": true
+    },
+    {
+      "source": "dashboard_prefs.php",
+      "dependency": "helpers/access.php",
+      "packaged": false,
+      "local_exists": true,
+      "environment": false
+    },
+    {
+      "source": "dashboard_prefs.php",
+      "dependency": "helpers/security.php",
+      "packaged": false,
+      "local_exists": true,
+      "environment": false
+    },
+    {
+      "source": "dashboard_prefs.php",
+      "dependency": "helpers/dashboard_prefs.php",
+      "packaged": true,
+      "local_exists": true,
+      "environment": false
+    },
+    {
+      "source": "dashboard_report_authorize.php",
+      "dependency": "helpers/bootstrap.php",
+      "packaged": false,
+      "local_exists": true,
+      "environment": false
+    },
+    {
+      "source": "dashboard_report_authorize.php",
+      "dependency": "config/database.php",
+      "packaged": false,
+      "local_exists": true,
+      "environment": true
+    },
+    {
+      "source": "dashboard_report_authorize.php",
+      "dependency": "helpers/access.php",
+      "packaged": false,
+      "local_exists": true,
+      "environment": false
+    },
+    {
+      "source": "dashboard_report_authorize.php",
+      "dependency": "helpers/security.php",
+      "packaged": false,
+      "local_exists": true,
+      "environment": false
+    },
+    {
+      "source": "dashboard_report_authorize.php",
+      "dependency": "helpers/dashboard_report_export.php",
+      "packaged": true,
+      "local_exists": true,
+      "environment": false
+    },
+    {
+      "source": "helpers/charges_monitoring.php",
+      "dependency": "helpers/charges_entry_catalog.php",
+      "packaged": true,
+      "local_exists": true,
+      "environment": false
+    },
+    {
+      "source": "helpers/dashboard_report_export.php",
+      "dependency": "helpers/dashboard_prefs.php",
+      "packaged": true,
+      "local_exists": true,
+      "environment": false
+    }
+  ],
+  "http_assets": [
+    {
+      "copy": "active",
+      "path": "assets/favicon.ico",
+      "status": 200,
+      "mime": "image/x-icon",
+      "sha256": "218d1faa52b0a780168175d50ec4dc7bf53e731fa42ea096557541b6a4d93c0a",
+      "matches_local": true
+    },
+    {
+      "copy": "baseline-overlay",
+      "path": "assets/favicon.ico",
+      "status": 200,
+      "mime": "image/x-icon",
+      "sha256": "218d1faa52b0a780168175d50ec4dc7bf53e731fa42ea096557541b6a4d93c0a",
+      "matches_local": true
+    },
+    {
+      "copy": "active",
+      "path": "assets/dashboard_report_export.css",
+      "status": 200,
+      "mime": "text/css",
+      "sha256": "ed7143af79ee2f168df10b8a5e924c2d5af1620e4b5dd5aa81bab9abbd395a47",
+      "matches_local": true
+    },
+    {
+      "copy": "baseline-overlay",
+      "path": "assets/dashboard_report_export.css",
+      "status": 200,
+      "mime": "text/css",
+      "sha256": "ed7143af79ee2f168df10b8a5e924c2d5af1620e4b5dd5aa81bab9abbd395a47",
+      "matches_local": true
+    },
+    {
+      "copy": "active",
+      "path": "assets/dashboard_prefs.js",
+      "status": 200,
+      "mime": "text/javascript",
+      "sha256": "5e404bae6f4ec75c9ead581696b6cbb76b8e71efad1e11f8cced494803cc4824",
+      "matches_local": true
+    },
+    {
+      "copy": "baseline-overlay",
+      "path": "assets/dashboard_prefs.js",
+      "status": 200,
+      "mime": "text/javascript",
+      "sha256": "5e404bae6f4ec75c9ead581696b6cbb76b8e71efad1e11f8cced494803cc4824",
+      "matches_local": true
+    },
+    {
+      "copy": "active",
+      "path": "assets/dashboard_report_export.js",
+      "status": 200,
+      "mime": "text/javascript",
+      "sha256": "0fb18aef8ed241343f00803d3b63d9d30ebe7abb9059bffd3424f9aee9c241e4",
+      "matches_local": true
+    },
+    {
+      "copy": "baseline-overlay",
+      "path": "assets/dashboard_report_export.js",
+      "status": 200,
+      "mime": "text/javascript",
+      "sha256": "0fb18aef8ed241343f00803d3b63d9d30ebe7abb9059bffd3424f9aee9c241e4",
+      "matches_local": true
+    },
+    {
+      "copy": "active",
+      "path": "assets/charges_dashboard.css",
+      "status": 200,
+      "mime": "text/css",
+      "sha256": "e989b21756d60f0d44613fd529d6425f05277772505e1dd746a186a381bcb4fa",
+      "matches_local": true
+    },
+    {
+      "copy": "baseline-overlay",
+      "path": "assets/charges_dashboard.css",
+      "status": 200,
+      "mime": "text/css",
+      "sha256": "e989b21756d60f0d44613fd529d6425f05277772505e1dd746a186a381bcb4fa",
+      "matches_local": true
+    },
+    {
+      "copy": "active",
+      "path": "assets/charges_overview.js",
+      "status": 200,
+      "mime": "text/javascript",
+      "sha256": "0e09470112b9ebe32875eb6dacb03a8be41b0d81ed546f7199c55ce0201b6be6",
+      "matches_local": true
+    },
+    {
+      "copy": "baseline-overlay",
+      "path": "assets/charges_overview.js",
+      "status": 200,
+      "mime": "text/javascript",
+      "sha256": "0e09470112b9ebe32875eb6dacb03a8be41b0d81ed546f7199c55ce0201b6be6",
+      "matches_local": true
+    },
+    {
+      "copy": "active",
+      "path": "assets/charges_dashboard.js",
+      "status": 200,
+      "mime": "text/javascript",
+      "sha256": "7d3aaac153e1409d0ee7a21cf1432c30ea143aeea8aff35d22114d18d6f958af",
+      "matches_local": true
+    },
+    {
+      "copy": "baseline-overlay",
+      "path": "assets/charges_dashboard.js",
+      "status": 200,
+      "mime": "text/javascript",
+      "sha256": "7d3aaac153e1409d0ee7a21cf1432c30ea143aeea8aff35d22114d18d6f958af",
+      "matches_local": true
+    },
+    {
+      "copy": "active",
+      "path": "assets/dashboard_sort.css",
+      "status": 200,
+      "mime": "text/css",
+      "sha256": "c39445def91d88e6a857c8f30099986d751b1a5e4f629bd96609dad1eb57f175",
+      "matches_local": true
+    },
+    {
+      "copy": "baseline-overlay",
+      "path": "assets/dashboard_sort.css",
+      "status": 200,
+      "mime": "text/css",
+      "sha256": "c39445def91d88e6a857c8f30099986d751b1a5e4f629bd96609dad1eb57f175",
+      "matches_local": true
+    },
+    {
+      "copy": "active",
+      "path": "assets/dashboard_sort.js",
+      "status": 200,
+      "mime": "text/javascript",
+      "sha256": "6c8a7d39b76ce3682f2afe6025839de008288baee0567af27a111a685769c5a6",
+      "matches_local": true
+    },
+    {
+      "copy": "baseline-overlay",
+      "path": "assets/dashboard_sort.js",
+      "status": 200,
+      "mime": "text/javascript",
+      "sha256": "6c8a7d39b76ce3682f2afe6025839de008288baee0567af27a111a685769c5a6",
+      "matches_local": true
+    },
+    {
+      "copy": "active",
+      "path": "assets/dashboard_kpi.css",
+      "status": 200,
+      "mime": "text/css",
+      "sha256": "41091953f048400ccf852d3cc18d56e7a26b0f63b4846ab4b410ff12e71c477b",
+      "matches_local": true
+    },
+    {
+      "copy": "baseline-overlay",
+      "path": "assets/dashboard_kpi.css",
+      "status": 200,
+      "mime": "text/css",
+      "sha256": "41091953f048400ccf852d3cc18d56e7a26b0f63b4846ab4b410ff12e71c477b",
+      "matches_local": true
+    },
+    {
+      "copy": "active",
+      "path": "assets/charges_overview.css",
+      "status": 200,
+      "mime": "text/css",
+      "sha256": "8a0b2c5bdb480c84cc566c5d68ee952146f0763d91821bb9488f0648a6c4a0fd",
+      "matches_local": true
+    },
+    {
+      "copy": "baseline-overlay",
+      "path": "assets/charges_overview.css",
+      "status": 200,
+      "mime": "text/css",
+      "sha256": "8a0b2c5bdb480c84cc566c5d68ee952146f0763d91821bb9488f0648a6c4a0fd",
+      "matches_local": true
+    },
+    {
+      "copy": "active",
+      "path": "assets/charges_graph_options.css",
+      "status": 200,
+      "mime": "text/css",
+      "sha256": "8490d2d96d2e54014b1f90856a54ddbf251f3cca5f2962b1736efdb1255479f3",
+      "matches_local": true
+    },
+    {
+      "copy": "baseline-overlay",
+      "path": "assets/charges_graph_options.css",
+      "status": 200,
+      "mime": "text/css",
+      "sha256": "8490d2d96d2e54014b1f90856a54ddbf251f3cca5f2962b1736efdb1255479f3",
+      "matches_local": true
+    },
+    {
+      "copy": "active",
+      "path": "assets/kpi_peso.css",
+      "status": 200,
+      "mime": "text/css",
+      "sha256": "ec3db301c124e144e265258eee2485cce7f0a7e9f66d01ed05f78293ab65a11f",
+      "matches_local": true
+    },
+    {
+      "copy": "baseline-overlay",
+      "path": "assets/kpi_peso.css",
+      "status": 200,
+      "mime": "text/css",
+      "sha256": "ec3db301c124e144e265258eee2485cce7f0a7e9f66d01ed05f78293ab65a11f",
+      "matches_local": true
+    },
+    {
+      "copy": "active",
+      "path": "assets/kpi_peso.js",
+      "status": 200,
+      "mime": "text/javascript",
+      "sha256": "fe53c31df76727d9523e1d8a84f7fea02ea8f58f2adad2a6bc2326c1c9afca98",
+      "matches_local": true
+    },
+    {
+      "copy": "baseline-overlay",
+      "path": "assets/kpi_peso.js",
+      "status": 200,
+      "mime": "text/javascript",
+      "sha256": "fe53c31df76727d9523e1d8a84f7fea02ea8f58f2adad2a6bc2326c1c9afca98",
+      "matches_local": true
+    },
+    {
+      "copy": "active",
+      "path": "assets/dashboard_year_switch.css",
+      "status": 200,
+      "mime": "text/css",
+      "sha256": "cbfc2c7379115656434073484ac2135fa25f7e139e125b65d3e47ccbf0f692f2",
+      "matches_local": true
+    },
+    {
+      "copy": "baseline-overlay",
+      "path": "assets/dashboard_year_switch.css",
+      "status": 200,
+      "mime": "text/css",
+      "sha256": "cbfc2c7379115656434073484ac2135fa25f7e139e125b65d3e47ccbf0f692f2",
+      "matches_local": true
+    },
+    {
+      "copy": "active",
+      "path": "assets/dashboard_options_compact.css",
+      "status": 200,
+      "mime": "text/css",
+      "sha256": "41c9341bd0ed85df045ef01852cb96d9d482291b4af72aaf3b34073d069320a7",
+      "matches_local": true
+    },
+    {
+      "copy": "baseline-overlay",
+      "path": "assets/dashboard_options_compact.css",
+      "status": 200,
+      "mime": "text/css",
+      "sha256": "41c9341bd0ed85df045ef01852cb96d9d482291b4af72aaf3b34073d069320a7",
+      "matches_local": true
+    },
+    {
+      "copy": "active",
+      "path": "assets/dashboard_year_switch.js",
+      "status": 200,
+      "mime": "text/javascript",
+      "sha256": "79b3fa5a43a8eca8392dfab2805ac3cfeceae38a20bc426033cffe9b69f1f245",
+      "matches_local": true
+    },
+    {
+      "copy": "baseline-overlay",
+      "path": "assets/dashboard_year_switch.js",
+      "status": 200,
+      "mime": "text/javascript",
+      "sha256": "79b3fa5a43a8eca8392dfab2805ac3cfeceae38a20bc426033cffe9b69f1f245",
+      "matches_local": true
+    },
+    {
+      "copy": "active",
+      "path": "assets/dashboard_options_compact.js",
+      "status": 200,
+      "mime": "text/javascript",
+      "sha256": "1d965931585ea643776f2a00f9d584dd88c61d6ee2357fce4671c976c2b8f8ef",
+      "matches_local": true
+    },
+    {
+      "copy": "baseline-overlay",
+      "path": "assets/dashboard_options_compact.js",
+      "status": 200,
+      "mime": "text/javascript",
+      "sha256": "1d965931585ea643776f2a00f9d584dd88c61d6ee2357fce4671c976c2b8f8ef",
+      "matches_local": true
+    },
+    {
+      "copy": "active",
+      "path": "assets/company_scorecards.css",
+      "status": 200,
+      "mime": "text/css",
+      "sha256": "29712c86ec6fd7e59767b415ff961e56afe97330b8f786e792e0e058feb3c9ce",
+      "matches_local": true
+    },
+    {
+      "copy": "baseline-overlay",
+      "path": "assets/company_scorecards.css",
+      "status": 200,
+      "mime": "text/css",
+      "sha256": "29712c86ec6fd7e59767b415ff961e56afe97330b8f786e792e0e058feb3c9ce",
+      "matches_local": true
+    },
+    {
+      "copy": "active",
+      "path": "assets/company_scorecards.js",
+      "status": 200,
+      "mime": "text/javascript",
+      "sha256": "3249f7a84b8d7b6d7bdaac04bab29677aaf0925fb651be43293220fe2ad0bba8",
+      "matches_local": true
+    },
+    {
+      "copy": "baseline-overlay",
+      "path": "assets/company_scorecards.js",
+      "status": 200,
+      "mime": "text/javascript",
+      "sha256": "3249f7a84b8d7b6d7bdaac04bab29677aaf0925fb651be43293220fe2ad0bba8",
+      "matches_local": true
+    },
+    {
+      "copy": "active",
+      "path": "assets/vendor/report/html2canvas-1.4.1.min.js",
+      "status": 200,
+      "mime": "text/javascript",
+      "sha256": "e87e550794322e574a1fda0c1549a3c70dae5a93d9113417a429016838eab8cb",
+      "matches_local": true
+    },
+    {
+      "copy": "baseline-overlay",
+      "path": "assets/vendor/report/html2canvas-1.4.1.min.js",
+      "status": 200,
+      "mime": "text/javascript",
+      "sha256": "e87e550794322e574a1fda0c1549a3c70dae5a93d9113417a429016838eab8cb",
+      "matches_local": true
+    },
+    {
+      "copy": "active",
+      "path": "assets/vendor/report/jszip-3.10.1.min.js",
+      "status": 200,
+      "mime": "text/javascript",
+      "sha256": "acc7e41455a80765b5fd9c7ee1b8078a6d160bbbca455aeae854de65c947d59e",
+      "matches_local": true
+    },
+    {
+      "copy": "baseline-overlay",
+      "path": "assets/vendor/report/jszip-3.10.1.min.js",
+      "status": 200,
+      "mime": "text/javascript",
+      "sha256": "acc7e41455a80765b5fd9c7ee1b8078a6d160bbbca455aeae854de65c947d59e",
+      "matches_local": true
+    },
+    {
+      "copy": "active",
+      "path": "assets/vendor/report/pdf-lib-1.17.1.min.js",
+      "status": 200,
+      "mime": "text/javascript",
+      "sha256": "0f9a5cad07941f0826586c94e089d89b918c46e5c17cf2d5a3c6f666e3bc694f",
+      "matches_local": true
+    },
+    {
+      "copy": "baseline-overlay",
+      "path": "assets/vendor/report/pdf-lib-1.17.1.min.js",
+      "status": 200,
+      "mime": "text/javascript",
+      "sha256": "0f9a5cad07941f0826586c94e089d89b918c46e5c17cf2d5a3c6f666e3bc694f",
+      "matches_local": true
+    },
+    {
+      "copy": "active",
+      "path": "assets/vendor/report/pptxgenjs-4.0.1.min.js",
+      "status": 200,
+      "mime": "text/javascript",
+      "sha256": "097f0b92e15035a72bba72b59ef1ece62ab45ec6075ac85fe0e2d80d3f59b8e3",
+      "matches_local": true
+    },
+    {
+      "copy": "baseline-overlay",
+      "path": "assets/vendor/report/pptxgenjs-4.0.1.min.js",
+      "status": 200,
+      "mime": "text/javascript",
+      "sha256": "097f0b92e15035a72bba72b59ef1ece62ab45ec6075ac85fe0e2d80d3f59b8e3",
+      "matches_local": true
+    }
+  ],
+  "unauthenticated_routes": [
+    {
+      "path": "audit_dashboard.php?workspace=overview",
+      "status": 200,
+      "final_path": "login.php",
+      "content_type": "text/html; charset=UTF-8",
+      "cache_control": "no-store, no-cache, must-revalidate",
+      "body_bytes": 14627,
+      "json_body": null
+    },
+    {
+      "path": "audit_dashboard.php?workspace=branch_company",
+      "status": 200,
+      "final_path": "login.php",
+      "content_type": "text/html; charset=UTF-8",
+      "cache_control": "no-store, no-cache, must-revalidate",
+      "body_bytes": 14627,
+      "json_body": null
+    },
+    {
+      "path": "dashboard_report_authorize.php",
+      "status": 405,
+      "final_path": "dashboard_report_authorize.php",
+      "content_type": "application/json; charset=utf-8",
+      "cache_control": "no-store",
+      "body_bytes": 57,
+      "json_body": {
+        "ok": false,
+        "message": "Use the dashboard report action."
+      }
+    },
+    {
+      "path": "dashboard_prefs.php",
+      "status": 405,
+      "final_path": "dashboard_prefs.php",
+      "content_type": "application/json; charset=utf-8",
+      "cache_control": "no-store",
+      "body_bytes": 43,
+      "json_body": {
+        "ok": false,
+        "message": "Use the dashboard."
+      }
+    }
+  ],
+  "application_edits": 0,
+  "authenticated_audit_session_available": false,
+  "live_url_available": false,
+  "screenshots_attached_this_turn": false,
+  "partial_V2_652_plus_V2_679_reproduction": [
+    {
+      "path": "assets/dashboard_prefs.js",
+      "status": 404,
+      "matches_working": false
+    },
+    {
+      "path": "assets/charges_overview.css",
+      "status": 200,
+      "matches_working": false
+    },
+    {
+      "path": "assets/dashboard_report_export.css",
+      "status": 200,
+      "matches_working": false
+    }
+  ]
+}

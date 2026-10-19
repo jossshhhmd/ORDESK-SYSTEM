@@ -1,0 +1,26 @@
+﻿[
+    {
+        "path":  "audit_dashboard.php",
+        "action":  "replace",
+        "bytes":  132971,
+        "sha256":  "b81b3ea62fcf84de18944d3f4eb7dce2ede5b77dc9537f780b4c4f3c49d791e7"
+    },
+    {
+        "path":  "assets/charges_overview.js",
+        "action":  "replace",
+        "bytes":  134842,
+        "sha256":  "ccf49e3f1ac89f2ded00db38ac2d9ad9d65380c616fbba5999fbc384a9dfba54"
+    },
+    {
+        "path":  "assets/charges_overview.css",
+        "action":  "replace",
+        "bytes":  77310,
+        "sha256":  "3afc2acc09e0302070b868bac3611cf28406e70fbf42741ff6d43a72c704b4f3"
+    },
+    {
+        "path":  "assets/dashboard_report_export.js",
+        "action":  "replace",
+        "bytes":  309368,
+        "sha256":  "f05d2fe4ca67bfcad52b8bf64eb1dd9ef8581f1db2a88adddb658d820d54c87a"
+    }
+]

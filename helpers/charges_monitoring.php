@@ -17,7 +17,7 @@ if (!function_exists('acm_sql_q')) {
 if (!function_exists('acm_categories')) {
     function acm_categories() {
         return [
-            'EMPLOYEE' => ['label' => 'Employee Charges Monitoring', 'sheet' => 'EMPLOYEE CHARGES MONITORING'],
+            'EMPLOYEE' => ['label' => 'Employee Charges', 'sheet' => 'EMPLOYEE CHARGES MONITORING'],
             'LOST_PRODUCT' => ['label' => 'Lost Product', 'sheet' => 'LOST PRODUCT'],
             'SR' => ['label' => 'SR', 'sheet' => 'SR'],
             'ACCOUNTABILITY' => ['label' => 'Accountability', 'sheet' => 'ACCOUNTABILITY'],
@@ -72,7 +72,7 @@ if (!function_exists('acm_area_ho_query_values')) {
 if (!function_exists('acm_category_label')) {
     function acm_category_label($category) {
         $categories = acm_categories();
-        return $categories[$category]['label'] ?? 'Charges Monitoring';
+        return $categories[$category]['label'] ?? 'Charges Report';
     }
 }
 
@@ -725,7 +725,7 @@ if (!function_exists('acm_ensure_schema')) {
 
         foreach ($queries as $sql) {
             if (!mysqli_query($conn, $sql)) {
-                throw new Exception('Unable to initialize Charges Monitoring database tables: ' . mysqli_error($conn));
+                throw new Exception('Unable to initialize Charges Report database tables: ' . mysqli_error($conn));
             }
         }
 
@@ -754,7 +754,7 @@ if (!function_exists('acm_ensure_schema')) {
             foreach ($columns as $column => $definition) {
                 if (!acm_column_exists($conn, $tableName, $column)) {
                     if (!mysqli_query($conn, "ALTER TABLE `{$tableName}` ADD COLUMN {$column} {$definition}")) {
-                        throw new Exception('Unable to upgrade Charges Monitoring schema: ' . mysqli_error($conn));
+                        throw new Exception('Unable to upgrade Charges Report schema: ' . mysqli_error($conn));
                     }
                 }
             }
@@ -1800,8 +1800,8 @@ if (!function_exists('acm_save_import_upload')) {
     function acm_save_import_upload($fieldName) {
         if (empty($_FILES[$fieldName]) || empty($_FILES[$fieldName]['name'])) throw new Exception('Select the General Charges Monitoring XLSX file.');
         $file = $_FILES[$fieldName];
-        $info = ordesk_validate_uploaded_file($file['tmp_name'], $file['name'], $file['size'], $file['error'], 'Charges Monitoring Excel file');
-        if (!$info || $info['extension'] !== 'xlsx') throw new Exception('Only XLSX files are supported for the six-sheet Charges Monitoring import.');
+        $info = ordesk_validate_uploaded_file($file['tmp_name'], $file['name'], $file['size'], $file['error'], 'Charges Report Excel file');
+        if (!$info || $info['extension'] !== 'xlsx') throw new Exception('Only XLSX files are supported for the six-sheet Charges Report import.');
         $dir = __DIR__ . '/../uploads/audit_charge_imports';
         ordesk_ensure_upload_dir($dir);
         $safeName = 'CHARGES-' . date('YmdHis') . '-' . bin2hex(random_bytes(4)) . '.xlsx';
@@ -1874,7 +1874,7 @@ if (!function_exists('acm_create_import_batch')) {
         $missingSheets = array_values(array_diff($requiredNormalized, array_keys($matchedSheets)));
         if ($missingSheets) {
             $zip->close();
-            throw new Exception('This workbook is missing required Charges Monitoring sheets: ' . implode(', ', $missingSheets) . '.');
+            throw new Exception('This workbook is missing required Charges Report sheets: ' . implode(', ', $missingSheets) . '.');
         }
 
         $stmt = mysqli_prepare($conn, "INSERT INTO audit_charge_monitoring_import_batches (original_file_name, stored_file_path, uploaded_by, uploaded_by_email) VALUES (?, ?, ?, ?)");

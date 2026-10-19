@@ -1,0 +1,35 @@
+{
+  "version": "2.679",
+  "files": [
+    {
+      "path": "audit_dashboard.php",
+      "action": "replace",
+      "bytes": 132971,
+      "sha256": "8871d82a1fe755243dc3535d69c7f7d33fd36143b2c05b8a41f2c0e901c8c0ed"
+    },
+    {
+      "path": "assets/charges_overview.js",
+      "action": "replace",
+      "bytes": 142681,
+      "sha256": "0e09470112b9ebe32875eb6dacb03a8be41b0d81ed546f7199c55ce0201b6be6"
+    },
+    {
+      "path": "assets/dashboard_report_export.js",
+      "action": "replace",
+      "bytes": 335298,
+      "sha256": "0fb18aef8ed241343f00803d3b63d9d30ebe7abb9059bffd3424f9aee9c241e4"
+    },
+    {
+      "path": "PRD.md",
+      "action": "replace",
+      "bytes": 123115,
+      "sha256": "11cf942c6245103c6a556f5115dcb7d9ec715a2b4e655f646b572cbc3b682e2f"
+    },
+    {
+      "path": "ARCHITECTURE.md",
+      "action": "replace",
+      "bytes": 128139,
+      "sha256": "58637d2a5ae8246a32d34e3fea6e28a89a174358f007c01c836a3144b8b1d790"
+    }
+  ]
+}

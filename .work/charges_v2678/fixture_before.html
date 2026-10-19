@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Charges quarterly chart verification fixture</title>
+<link rel="stylesheet" href="../../_codex_backups/V2.678_charges_before_20261019_123821/assets/charges_overview.css">
+<style>
+body {margin:20px;font:14px Arial;background:#f1f5fb;color:#19385c}
+.dashboard-content {max-width:1200px;margin:auto}
+.panel {background:white;border-radius:12px;padding:18px;margin:20px 0}
+.panel-head {display:flex;justify-content:space-between}
+.dashboard-content .cov-options .cov-options-body {position:static!important;display:flex!important;flex-wrap:wrap;gap:14px;padding:10px}
+.charges-color-popover {display:flex;flex-wrap:wrap;gap:12px;padding:10px}
+.charges-color-popover label {display:flex;align-items:center;gap:5px}
+.cov-legend {display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+#result {display:none}
+</style>
+<div class="dashboard-content" data-workspace="branch_company" data-report-context='{"accountId":0}'>
+<h1>Audit Charges · Quarterly chart fixture</h1>
+<div id="result">Waiting for charts</div>
+<div id="cards"></div>
+</div>
+<script>
+window.errors=[];
+window.addEventListener('error', event => window.errors.push(event.message));
+window.addEventListener('unhandledrejection', event => window.errors.push(String(event.reason)));
+const originalConsoleError=console.error.bind(console);
+console.error=(...args)=>{window.errors.push(args.map(String).join(' '));originalConsoleError(...args);};
+const options={quarterly:{'1':'Q1','2':'Q2','3':'Q3','4':'Q4'}};
+const params=new URLSearchParams(location.search);
+const names=params.has('large')?Array.from({length:16},(_,index)=>'Branch '+String(index+1).padStart(2,'0')):['OFAR','OGAL'];
+const years=params.get('years')==='one'?['2026']:['2026','2025'];
+const all=names.map((label,index)=>({label,amount:0,records:0,years:{
+    '2026':{amount:1000+index,records:10},'2025':{amount:900+index,records:9}}}));
+const choices={total_all:all};
+for(let q=1;q<=4;q++)choices['total_quarterly_'+q]=names.map((label,index)=>({label,amount:0,records:0,
+    years:{'2025':{amount:q*10+index,records:q},
+        '2026':{amount:q===3&&index===1?0:q*100+index,records:q===3&&index===1?0:q}}}));
+const graph={kind:'group',years,periodOptions:options,defaultPeriod:'quarterly',defaultData:'total',choices};
+const selected=params.get('quarters')?.split(',')||['1','2'];
+const colorSet={'2026__1':'#00aaff','2026__2':'#ff5500','2026__3':'#229955','2026__4':'#9944dd'};
+const cards=document.querySelector('#cards');
+for(const [id,title] of [['branches','All Branch / Section Performance'],['areas','Area / H.O Performance']]) {
+    const section=document.createElement('section');section.className='panel cov-panel';section.dataset.chargesPanel='overview-'+id;section.dataset.covDefault='bar';
+    section.innerHTML='<div class="panel-head"><h2>'+title+'</h2></div><details class="cov-options" open><summary>Graph Options</summary><div class="cov-options-body">'
+        +'<select data-cov-type><option value="bar">Bar</option><option value="horizontal">Horizontal Bar</option><option value="line">Line</option><option value="table">Table</option></select>'
+        +'<div data-cov-period-picker></div><button data-cov-period="quarterly">Quarterly</button><button data-cov-period="monthly">Monthly</button>'
+        +'<select data-cov-topn><option value="default">All</option></select><div class="charges-color-popover">'
+        +'<label>Amount<input type="color" data-charges-color="positive"></label><label>Negative amount<input type="color" data-charges-color="negative"></label>'
+        +'<label>Records<input type="color" data-charges-color="records"></label><button data-charges-reset-colors>Reset colors</button></div>'
+        +'<button data-cov-reset>Reset graph</button></div></details>'
+        +'<div class="cov-chart" data-cov-id="'+id+'"><div class="cov-legend"></div><div data-cov-rows></div></div>';
+    section.querySelector('[data-cov-chart]')?.removeAttribute('data-cov-chart');
+    const chart=section.querySelector('.cov-chart');chart.dataset.covChart=JSON.stringify({rows:all,series:years.map((year,index)=>({id:year,yearId:year,label:year,scope:year,prefix:'',index})),graphChoices:graph});
+    cards.append(section);
+    try {localStorage.setItem('ordesk.charges.visual.v519:0:overview-'+id,JSON.stringify({type:'bar',period:'quarterly',selectedPeriods:{quarterly:selected},quarterColors:colorSet,sort:'default',standingBarDefault:625}));} catch (_) {}
+}
+</script>
+<script src="../../_codex_backups/V2.678_charges_before_20261019_123821/assets/charges_overview.js"></script>
+<script>
+setTimeout(()=>{
+    const panels=[...document.querySelectorAll('.cov-panel')];
+    const results=panels.map(panel=>({title:panel.querySelector('h2').textContent,
+        bars:params.has('large')?panel.querySelectorAll('rect[data-cov-bar]').length
+            :[...panel.querySelectorAll('rect[data-cov-bar]')].map(bar=>({color:bar.getAttribute('fill'),value:bar.querySelector('title')?.textContent})),
+        legend:[...panel.querySelectorAll('.cov-legend .cov-year-chip')].map(chip=>chip.textContent),
+        controls:[...panel.querySelectorAll('[data-cov-quarter-color]')].map(input=>({id:input.dataset.covQuarterColor,color:input.value}))}));
+    const checks=[];
+    if(params.has('test')) panels.forEach(panel=>{
+        const chart=panel.querySelector('.cov-chart');
+        const bars=()=>[...chart.querySelectorAll('rect[data-cov-bar]')];
+        const quarter=panel.querySelector('[data-cov-quarter-color="2026__1"]');
+        quarter.value='#cc11ee';quarter.dispatchEvent(new Event('input',{bubbles:true}));
+        checks.push(['color input',bars().some(bar=>bar.getAttribute('fill')==='#cc11ee')]);
+        const select=panel.querySelector('[data-cov-type]');
+        for(const type of ['horizontal','line','table','bar']) {
+            select.value=type;select.dispatchEvent(new Event('change',{bubbles:true}));
+            checks.push([type,chart.querySelector('[data-cov-rows]').children.length>0]);
+        }
+        checks.push(['return to bar',bars().some(bar=>bar.getAttribute('fill')==='#cc11ee')]);
+        panel.dispatchEvent(new CustomEvent('charges:sort-change',{detail:'ascending'}));
+        checks.push(['sorting',bars().some(bar=>bar.getAttribute('fill')==='#cc11ee')]);
+        panel.querySelector('[data-charges-reset-colors]').click();
+        checks.push(['reset colors',!bars().some(bar=>bar.getAttribute('fill')==='#cc11ee')]);
+        panel.querySelector('[data-cov-reset]').click();
+        checks.push(['reset graph',chart.querySelectorAll('.cov-year-chip').length===8]);
+    });
+    document.querySelector('#result').textContent=JSON.stringify({results,checks,errors:window.errors,
+        viewport:{width:innerWidth,scrollWidth:document.documentElement.scrollWidth}});
+},1200);
+</script>
+</html>

@@ -1,0 +1,15 @@
+{
+  "checks": [
+    "capture failure: useful status, no download, staging cleanup, controls restored",
+    "changed source colors block stale download",
+    "duplicate click produces one file",
+    "authorization failure: no file, useful status, controls restored",
+    "quarter selection changed: stale file blocked, new workbook generated",
+    "closing during export cancels file and cleans temporary elements",
+    "invalid image rejected before capture",
+    "percentage and special-character workbook generated"
+  ],
+  "downloads": 2,
+  "authorizations": 8,
+  "authorization": "fixture stub; real Audit session unavailable"
+}

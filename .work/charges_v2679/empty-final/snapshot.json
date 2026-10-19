@@ -1,0 +1,1892 @@
+{
+  "settings": {
+    "trend": {
+      "axis": "amount",
+      "valueLabels": "on",
+      "type": "bar",
+      "barStyle": "extruded",
+      "donutStyle": "tilt",
+      "topN": "default",
+      "rowMode": "total",
+      "highlight": "on",
+      "peso": "on",
+      "metric": "amount",
+      "display": "total",
+      "sort": "descending",
+      "period": "quarterly",
+      "periodScope": "all",
+      "selectedPeriods": {
+        "monthly": null,
+        "quarterly": [
+          "1"
+        ]
+      },
+      "selectedGroups": null,
+      "trendData": "total",
+      "colors": {
+        "positive": "#4c80df",
+        "negative": "#c65054",
+        "records": "#8054cc"
+      },
+      "yearColors": {
+        "2026": "#4c80df"
+      },
+      "categoryColors": {
+        "M1": "#d95b66",
+        "M2": "#8054cc",
+        "M3": "#d49c22",
+        "M4": "#8197b5",
+        "M5": "#168a86",
+        "M6": "#3b70d9",
+        "M7": "#a34e94",
+        "M8": "#78851a",
+        "M9": "#bd6526",
+        "M10": "#257b80",
+        "M11": "#794f31",
+        "M12": "#577342",
+        "Q1": "#b4485f",
+        "Q2": "#d95b66",
+        "Q3": "#8054cc",
+        "Q4": "#d49c22"
+      },
+      "quarterColors": {
+        "2026__1": "#00aaff",
+        "2026__2": "#ff5500",
+        "2026__3": "#229955",
+        "2026__4": "#9944dd"
+      },
+      "source": "Overview",
+      "tableSort": null,
+      "colFilters": {}
+    },
+    "category": {
+      "axis": "amount",
+      "valueLabels": "on",
+      "type": "gauge",
+      "barStyle": "extruded",
+      "donutStyle": "tilt",
+      "topN": "default",
+      "rowMode": "total",
+      "highlight": "on",
+      "peso": "on",
+      "metric": "amount",
+      "display": "total",
+      "sort": "descending",
+      "period": "quarterly",
+      "periodScope": "all",
+      "selectedPeriods": {
+        "monthly": null,
+        "quarterly": [
+          "1"
+        ]
+      },
+      "selectedGroups": null,
+      "trendData": "total",
+      "colors": {
+        "positive": "#4c80df",
+        "negative": "#c65054",
+        "records": "#8054cc"
+      },
+      "yearColors": {
+        "2026": "#4c80df"
+      },
+      "categoryColors": {},
+      "quarterColors": {
+        "2026__1": "#00aaff",
+        "2026__2": "#ff5500",
+        "2026__3": "#229955",
+        "2026__4": "#9944dd"
+      },
+      "source": "Overview",
+      "tableSort": null,
+      "colFilters": {}
+    },
+    "business": {
+      "axis": "amount",
+      "valueLabels": "on",
+      "type": "bar",
+      "barStyle": "extruded",
+      "donutStyle": "tilt",
+      "topN": "default",
+      "rowMode": "total",
+      "highlight": "on",
+      "peso": "on",
+      "metric": "amount",
+      "display": "total",
+      "sort": "descending",
+      "period": "quarterly",
+      "periodScope": "all",
+      "selectedPeriods": {
+        "monthly": null,
+        "quarterly": [
+          "1"
+        ]
+      },
+      "selectedGroups": null,
+      "trendData": "total",
+      "colors": {
+        "positive": "#4c80df",
+        "negative": "#c65054",
+        "records": "#8054cc"
+      },
+      "yearColors": {
+        "2026": "#4c80df"
+      },
+      "categoryColors": {},
+      "quarterColors": {
+        "2026__1": "#00aaff",
+        "2026__2": "#ff5500",
+        "2026__3": "#229955",
+        "2026__4": "#9944dd"
+      },
+      "source": "Overview",
+      "tableSort": null,
+      "colFilters": {}
+    },
+    "summary": {
+      "axis": "amount",
+      "valueLabels": "on",
+      "type": "bar",
+      "barStyle": "extruded",
+      "donutStyle": "tilt",
+      "topN": "default",
+      "rowMode": "total",
+      "highlight": "on",
+      "peso": "on",
+      "metric": "amount",
+      "display": "total",
+      "sort": "descending",
+      "period": "quarterly",
+      "periodScope": "all",
+      "selectedPeriods": {
+        "monthly": null,
+        "quarterly": [
+          "1"
+        ]
+      },
+      "selectedGroups": null,
+      "trendData": "total",
+      "colors": {
+        "positive": "#4c80df",
+        "negative": "#c65054",
+        "records": "#8054cc"
+      },
+      "yearColors": {
+        "2026": "#4c80df"
+      },
+      "categoryColors": {
+        "M1": "#d95b66",
+        "M2": "#8054cc",
+        "M3": "#d49c22",
+        "M4": "#8197b5",
+        "M5": "#168a86",
+        "M6": "#3b70d9",
+        "M7": "#a34e94",
+        "M8": "#78851a",
+        "M9": "#bd6526",
+        "M10": "#257b80",
+        "M11": "#794f31",
+        "M12": "#577342",
+        "Q1": "#b4485f",
+        "Q2": "#d95b66",
+        "Q3": "#8054cc",
+        "Q4": "#d49c22"
+      },
+      "quarterColors": {
+        "2026__1": "#00aaff",
+        "2026__2": "#ff5500",
+        "2026__3": "#229955",
+        "2026__4": "#9944dd"
+      },
+      "source": "Overview",
+      "tableSort": null,
+      "colFilters": {}
+    },
+    "branch": {
+      "axis": "amount",
+      "valueLabels": "on",
+      "type": "bar",
+      "barStyle": "extruded",
+      "donutStyle": "tilt",
+      "topN": "default",
+      "rowMode": "total",
+      "highlight": "on",
+      "peso": "on",
+      "metric": "amount",
+      "display": "total",
+      "sort": "descending",
+      "period": "quarterly",
+      "periodScope": "all",
+      "selectedPeriods": {
+        "monthly": null,
+        "quarterly": [
+          "1"
+        ]
+      },
+      "selectedGroups": null,
+      "trendData": "total",
+      "colors": {
+        "positive": "#4c80df",
+        "negative": "#c65054",
+        "records": "#8054cc"
+      },
+      "yearColors": {
+        "2026": "#4c80df"
+      },
+      "categoryColors": {},
+      "quarterColors": {
+        "2026__1": "#00aaff",
+        "2026__2": "#ff5500",
+        "2026__3": "#229955",
+        "2026__4": "#9944dd"
+      },
+      "source": "Overview",
+      "tableSort": null,
+      "colFilters": {}
+    },
+    "area": {
+      "axis": "amount",
+      "valueLabels": "on",
+      "type": "bar",
+      "barStyle": "extruded",
+      "donutStyle": "tilt",
+      "topN": "default",
+      "rowMode": "total",
+      "highlight": "on",
+      "peso": "on",
+      "metric": "amount",
+      "display": "total",
+      "sort": "descending",
+      "period": "quarterly",
+      "periodScope": "all",
+      "selectedPeriods": {
+        "monthly": null,
+        "quarterly": [
+          "1"
+        ]
+      },
+      "selectedGroups": null,
+      "trendData": "total",
+      "colors": {
+        "positive": "#4c80df",
+        "negative": "#c65054",
+        "records": "#8054cc"
+      },
+      "yearColors": {
+        "2026": "#4c80df"
+      },
+      "categoryColors": {},
+      "quarterColors": {
+        "2026__1": "#00aaff",
+        "2026__2": "#ff5500",
+        "2026__3": "#229955",
+        "2026__4": "#9944dd"
+      },
+      "source": "Overview",
+      "tableSort": null,
+      "colFilters": {}
+    }
+  },
+  "blocks": [
+    {
+      "title": "kpi",
+      "subtitle": "Audit Report · selected years and applied filters",
+      "display": "total",
+      "columns": [
+        {
+          "key": "label",
+          "label": "Indicator / Group"
+        },
+        {
+          "key": "amount_2026",
+          "label": "2026 Amount (PHP)",
+          "numeric": true
+        },
+        {
+          "key": "records_2026",
+          "label": "2026 Records",
+          "numeric": true
+        }
+      ],
+      "rows": [
+        {
+          "label": "Total Charges",
+          "amount_2026": 0,
+          "records_2026": 0
+        },
+        {
+          "label": "Employee Charges",
+          "amount_2026": 0,
+          "records_2026": 0
+        },
+        {
+          "label": "Lost Product",
+          "amount_2026": 0,
+          "records_2026": 0
+        },
+        {
+          "label": "SR",
+          "amount_2026": 0,
+          "records_2026": 0
+        },
+        {
+          "label": "Accountability",
+          "amount_2026": 0,
+          "records_2026": 0
+        },
+        {
+          "label": "Other Charges",
+          "amount_2026": 0,
+          "records_2026": 0
+        }
+      ],
+      "empty": "No activity matches the selected filters."
+    },
+    {
+      "title": "Charges Trend · Total Charges · Quarterly · Q1",
+      "subtitle": "Audit Report · selected years and applied filters · bar · amount · total · descending · Colors: {\"base\":{\"positive\":\"#4c80df\",\"negative\":\"#c65054\",\"records\":\"#8054cc\"},\"years\":{\"2026\":\"#4c80df\"},\"categories\":{\"M1\":\"#d95b66\",\"M2\":\"#8054cc\",\"M3\":\"#d49c22\",\"M4\":\"#8197b5\",\"M5\":\"#168a86\",\"M6\":\"#3b70d9\",\"M7\":\"#a34e94\",\"M8\":\"#78851a\",\"M9\":\"#bd6526\",\"M10\":\"#257b80\",\"M11\":\"#794f31\",\"M12\":\"#577342\",\"Q1\":\"#b4485f\",\"Q2\":\"#d95b66\",\"Q3\":\"#8054cc\",\"Q4\":\"#d49c22\"},\"quarters\":{\"2026__1\":\"#00aaff\",\"2026__2\":\"#ff5500\",\"2026__3\":\"#229955\",\"2026__4\":\"#9944dd\"}} · quarterly · total",
+      "display": "total",
+      "columns": [
+        {
+          "key": "label",
+          "label": "Indicator / Group"
+        },
+        {
+          "key": "amount_2026",
+          "label": "2026 Amount (PHP)",
+          "numeric": true
+        },
+        {
+          "key": "records_2026",
+          "label": "2026 Records",
+          "numeric": true
+        }
+      ],
+      "rows": [
+        {
+          "label": "Q1",
+          "amount_2026": 0,
+          "records_2026": 0
+        }
+      ],
+      "empty": "No activity matches the selected filters."
+    },
+    {
+      "title": "Category Breakdown · Total Charges · Quarterly comparison · Q1",
+      "subtitle": "Audit Report · selected years and applied filters · gauge · amount · total · descending · Colors: {\"base\":{\"positive\":\"#4c80df\",\"negative\":\"#c65054\",\"records\":\"#8054cc\"},\"years\":{\"2026\":\"#4c80df\"},\"categories\":{},\"quarters\":{\"2026__1\":\"#00aaff\",\"2026__2\":\"#ff5500\",\"2026__3\":\"#229955\",\"2026__4\":\"#9944dd\"}}",
+      "display": "total",
+      "columns": [
+        {
+          "key": "label",
+          "label": "Indicator / Group"
+        },
+        {
+          "key": "amount_2026__1",
+          "label": "Q1 2026 Amount (PHP)",
+          "numeric": true
+        },
+        {
+          "key": "records_2026__1",
+          "label": "Q1 2026 Records",
+          "numeric": true
+        }
+      ],
+      "rows": [],
+      "empty": "No activity matches the selected filters."
+    },
+    {
+      "title": "company_kpi",
+      "subtitle": "Audit Report · selected years and applied filters",
+      "display": "total",
+      "columns": [
+        {
+          "key": "label",
+          "label": "Company"
+        },
+        {
+          "key": "amount_2026",
+          "label": "2026 Amount (PHP)",
+          "numeric": true
+        },
+        {
+          "key": "records_2026",
+          "label": "2026 Records",
+          "numeric": true
+        }
+      ],
+      "rows": [],
+      "empty": "No activity matches the selected filters."
+    },
+    {
+      "title": "SW / Ocampos Breakdown · Total Charges · Quarterly comparison · Q1",
+      "subtitle": "Audit Report · selected years and applied filters · bar · amount · total · descending · Colors: {\"base\":{\"positive\":\"#4c80df\",\"negative\":\"#c65054\",\"records\":\"#8054cc\"},\"years\":{\"2026\":\"#4c80df\"},\"categories\":{},\"quarters\":{\"2026__1\":\"#00aaff\",\"2026__2\":\"#ff5500\",\"2026__3\":\"#229955\",\"2026__4\":\"#9944dd\"}}",
+      "display": "total",
+      "columns": [
+        {
+          "key": "label",
+          "label": "Indicator / Group"
+        },
+        {
+          "key": "amount_2026__1",
+          "label": "Q1 2026 Amount (PHP)",
+          "numeric": true
+        },
+        {
+          "key": "records_2026__1",
+          "label": "Q1 2026 Records",
+          "numeric": true
+        }
+      ],
+      "rows": [],
+      "empty": "No activity matches the selected filters."
+    },
+    {
+      "title": "Charges Summary · Total Charges · Quarterly · Q1",
+      "subtitle": "Audit Report · selected years and applied filters · bar · amount · total · descending · Colors: {\"base\":{\"positive\":\"#4c80df\",\"negative\":\"#c65054\",\"records\":\"#8054cc\"},\"years\":{\"2026\":\"#4c80df\"},\"categories\":{\"M1\":\"#d95b66\",\"M2\":\"#8054cc\",\"M3\":\"#d49c22\",\"M4\":\"#8197b5\",\"M5\":\"#168a86\",\"M6\":\"#3b70d9\",\"M7\":\"#a34e94\",\"M8\":\"#78851a\",\"M9\":\"#bd6526\",\"M10\":\"#257b80\",\"M11\":\"#794f31\",\"M12\":\"#577342\",\"Q1\":\"#b4485f\",\"Q2\":\"#d95b66\",\"Q3\":\"#8054cc\",\"Q4\":\"#d49c22\"},\"quarters\":{\"2026__1\":\"#00aaff\",\"2026__2\":\"#ff5500\",\"2026__3\":\"#229955\",\"2026__4\":\"#9944dd\"}} · quarterly · total",
+      "display": "total",
+      "columns": [
+        {
+          "key": "label",
+          "label": "Period"
+        },
+        {
+          "key": "amount_2026",
+          "label": "2026 Amount (PHP)",
+          "numeric": true
+        },
+        {
+          "key": "records_2026",
+          "label": "2026 Records",
+          "numeric": true
+        }
+      ],
+      "rows": [
+        {
+          "label": "Q1",
+          "amount_2026": 0,
+          "records_2026": 0
+        }
+      ],
+      "empty": "No activity matches the selected filters."
+    },
+    {
+      "title": "All Branch / Section Performance · Total Charges · Quarterly comparison · Q1",
+      "subtitle": "Audit Report · selected years and applied filters · bar · amount · total · descending · Colors: {\"base\":{\"positive\":\"#4c80df\",\"negative\":\"#c65054\",\"records\":\"#8054cc\"},\"years\":{\"2026\":\"#4c80df\"},\"categories\":{},\"quarters\":{\"2026__1\":\"#00aaff\",\"2026__2\":\"#ff5500\",\"2026__3\":\"#229955\",\"2026__4\":\"#9944dd\"}}",
+      "display": "total",
+      "columns": [
+        {
+          "key": "label",
+          "label": "Indicator / Group"
+        },
+        {
+          "key": "amount_2026__1",
+          "label": "Q1 2026 Amount (PHP)",
+          "numeric": true
+        },
+        {
+          "key": "records_2026__1",
+          "label": "Q1 2026 Records",
+          "numeric": true
+        }
+      ],
+      "rows": [],
+      "empty": "No activity matches the selected filters."
+    },
+    {
+      "title": "Area / H.O Performance · Total Charges · Quarterly comparison · Q1",
+      "subtitle": "Audit Report · selected years and applied filters · bar · amount · total · descending · Colors: {\"base\":{\"positive\":\"#4c80df\",\"negative\":\"#c65054\",\"records\":\"#8054cc\"},\"years\":{\"2026\":\"#4c80df\"},\"categories\":{},\"quarters\":{\"2026__1\":\"#00aaff\",\"2026__2\":\"#ff5500\",\"2026__3\":\"#229955\",\"2026__4\":\"#9944dd\"}}",
+      "display": "total",
+      "columns": [
+        {
+          "key": "label",
+          "label": "Indicator / Group"
+        },
+        {
+          "key": "amount_2026__1",
+          "label": "Q1 2026 Amount (PHP)",
+          "numeric": true
+        },
+        {
+          "key": "records_2026__1",
+          "label": "Q1 2026 Records",
+          "numeric": true
+        }
+      ],
+      "rows": [],
+      "empty": "No activity matches the selected filters."
+    }
+  ],
+  "live": {
+    "kpi": {
+      "selector": ".approved-kpi-panel, [data-cov-kpis]",
+      "kind": "kpi"
+    },
+    "trend": {
+      "selector": "[data-cov-id^=\"summary-\"]",
+      "kind": "chart",
+      "covSettings": {
+        "axis": "amount",
+        "valueLabels": "on",
+        "type": "bar",
+        "barStyle": "extruded",
+        "donutStyle": "tilt",
+        "topN": "default",
+        "rowMode": "total",
+        "highlight": "on",
+        "peso": "on",
+        "metric": "amount",
+        "display": "total",
+        "sort": "descending",
+        "period": "quarterly",
+        "periodScope": "all",
+        "selectedPeriods": {
+          "monthly": null,
+          "quarterly": [
+            "1"
+          ]
+        },
+        "selectedGroups": null,
+        "trendData": "total",
+        "colors": {
+          "positive": "#4c80df",
+          "negative": "#c65054",
+          "records": "#8054cc"
+        },
+        "yearColors": {
+          "2026": "#4c80df"
+        },
+        "categoryColors": {
+          "M1": "#d95b66",
+          "M2": "#8054cc",
+          "M3": "#d49c22",
+          "M4": "#8197b5",
+          "M5": "#168a86",
+          "M6": "#3b70d9",
+          "M7": "#a34e94",
+          "M8": "#78851a",
+          "M9": "#bd6526",
+          "M10": "#257b80",
+          "M11": "#794f31",
+          "M12": "#577342",
+          "Q1": "#b4485f",
+          "Q2": "#d95b66",
+          "Q3": "#8054cc",
+          "Q4": "#d49c22"
+        },
+        "quarterColors": {
+          "2026__1": "#00aaff",
+          "2026__2": "#ff5500",
+          "2026__3": "#229955",
+          "2026__4": "#9944dd"
+        },
+        "source": "Overview",
+        "tableSort": null,
+        "colFilters": {}
+      },
+      "covGraph": {
+        "kind": "trend",
+        "years": [
+          "2026"
+        ],
+        "periodOptions": {
+          "quarterly": {
+            "1": "Q1",
+            "2": "Q2",
+            "3": "Q3",
+            "4": "Q4"
+          },
+          "monthly": {
+            "1": "M1",
+            "2": "M2",
+            "3": "M3",
+            "4": "M4",
+            "5": "M5",
+            "6": "M6",
+            "7": "M7",
+            "8": "M8",
+            "9": "M9",
+            "10": "M10",
+            "11": "M11",
+            "12": "M12"
+          }
+        },
+        "defaultPeriod": "quarterly",
+        "defaultData": "total",
+        "choices": {
+          "monthly_total": [
+            {
+              "label": "M1",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M2",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M3",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M4",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M5",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M6",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M7",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M8",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M9",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M10",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M11",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M12",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            }
+          ],
+          "monthly_employee": [
+            {
+              "label": "M1",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M2",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M3",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M4",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M5",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M6",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M7",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M8",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M9",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M10",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M11",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M12",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            }
+          ],
+          "quarterly_total": [
+            {
+              "label": "Q1",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "Q2",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "Q3",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "Q4",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            }
+          ],
+          "quarterly_employee": [
+            {
+              "label": "Q1",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "Q2",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "Q3",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "Q4",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            }
+          ]
+        }
+      },
+      "fit": "cov"
+    },
+    "category": {
+      "selector": "[data-cov-id=\"categories\"]",
+      "kind": "chart",
+      "covSettings": {
+        "axis": "amount",
+        "valueLabels": "on",
+        "type": "gauge",
+        "barStyle": "extruded",
+        "donutStyle": "tilt",
+        "topN": "default",
+        "rowMode": "total",
+        "highlight": "on",
+        "peso": "on",
+        "metric": "amount",
+        "display": "total",
+        "sort": "descending",
+        "period": "quarterly",
+        "periodScope": "all",
+        "selectedPeriods": {
+          "monthly": null,
+          "quarterly": [
+            "1"
+          ]
+        },
+        "selectedGroups": null,
+        "trendData": "total",
+        "colors": {
+          "positive": "#4c80df",
+          "negative": "#c65054",
+          "records": "#8054cc"
+        },
+        "yearColors": {
+          "2026": "#4c80df"
+        },
+        "categoryColors": {},
+        "quarterColors": {
+          "2026__1": "#00aaff",
+          "2026__2": "#ff5500",
+          "2026__3": "#229955",
+          "2026__4": "#9944dd"
+        },
+        "source": "Overview",
+        "tableSort": null,
+        "colFilters": {}
+      },
+      "covGraph": {
+        "kind": "group",
+        "years": [
+          "2026"
+        ],
+        "periodOptions": {
+          "quarterly": {
+            "1": "Q1",
+            "2": "Q2",
+            "3": "Q3",
+            "4": "Q4"
+          },
+          "monthly": {
+            "1": "M1",
+            "2": "M2",
+            "3": "M3",
+            "4": "M4",
+            "5": "M5",
+            "6": "M6",
+            "7": "M7",
+            "8": "M8",
+            "9": "M9",
+            "10": "M10",
+            "11": "M11",
+            "12": "M12"
+          }
+        },
+        "defaultPeriod": "quarterly",
+        "defaultData": "total",
+        "choices": {
+          "total_all": [],
+          "employee_all": [],
+          "total_quarterly_1": [],
+          "employee_quarterly_1": [],
+          "total_quarterly_2": [],
+          "employee_quarterly_2": [],
+          "total_quarterly_3": [],
+          "employee_quarterly_3": [],
+          "total_quarterly_4": [],
+          "employee_quarterly_4": [],
+          "total_monthly_1": [],
+          "employee_monthly_1": [],
+          "total_monthly_2": [],
+          "employee_monthly_2": [],
+          "total_monthly_3": [],
+          "employee_monthly_3": [],
+          "total_monthly_4": [],
+          "employee_monthly_4": [],
+          "total_monthly_5": [],
+          "employee_monthly_5": [],
+          "total_monthly_6": [],
+          "employee_monthly_6": [],
+          "total_monthly_7": [],
+          "employee_monthly_7": [],
+          "total_monthly_8": [],
+          "employee_monthly_8": [],
+          "total_monthly_9": [],
+          "employee_monthly_9": [],
+          "total_monthly_10": [],
+          "employee_monthly_10": [],
+          "total_monthly_11": [],
+          "employee_monthly_11": [],
+          "total_monthly_12": [],
+          "employee_monthly_12": []
+        }
+      },
+      "fit": "years"
+    },
+    "business": {
+      "selector": "[data-cov-id=\"business-groups\"]",
+      "kind": "chart",
+      "covSettings": {
+        "axis": "amount",
+        "valueLabels": "on",
+        "type": "bar",
+        "barStyle": "extruded",
+        "donutStyle": "tilt",
+        "topN": "default",
+        "rowMode": "total",
+        "highlight": "on",
+        "peso": "on",
+        "metric": "amount",
+        "display": "total",
+        "sort": "descending",
+        "period": "quarterly",
+        "periodScope": "all",
+        "selectedPeriods": {
+          "monthly": null,
+          "quarterly": [
+            "1"
+          ]
+        },
+        "selectedGroups": null,
+        "trendData": "total",
+        "colors": {
+          "positive": "#4c80df",
+          "negative": "#c65054",
+          "records": "#8054cc"
+        },
+        "yearColors": {
+          "2026": "#4c80df"
+        },
+        "categoryColors": {},
+        "quarterColors": {
+          "2026__1": "#00aaff",
+          "2026__2": "#ff5500",
+          "2026__3": "#229955",
+          "2026__4": "#9944dd"
+        },
+        "source": "Overview",
+        "tableSort": null,
+        "colFilters": {}
+      },
+      "covGraph": {
+        "kind": "group",
+        "years": [
+          "2026"
+        ],
+        "periodOptions": {
+          "quarterly": {
+            "1": "Q1",
+            "2": "Q2",
+            "3": "Q3",
+            "4": "Q4"
+          },
+          "monthly": {
+            "1": "M1",
+            "2": "M2",
+            "3": "M3",
+            "4": "M4",
+            "5": "M5",
+            "6": "M6",
+            "7": "M7",
+            "8": "M8",
+            "9": "M9",
+            "10": "M10",
+            "11": "M11",
+            "12": "M12"
+          }
+        },
+        "defaultPeriod": "quarterly",
+        "defaultData": "total",
+        "choices": {
+          "total_all": [],
+          "employee_all": [],
+          "total_quarterly_1": [],
+          "employee_quarterly_1": [],
+          "total_quarterly_2": [],
+          "employee_quarterly_2": [],
+          "total_quarterly_3": [],
+          "employee_quarterly_3": [],
+          "total_quarterly_4": [],
+          "employee_quarterly_4": [],
+          "total_monthly_1": [],
+          "employee_monthly_1": [],
+          "total_monthly_2": [],
+          "employee_monthly_2": [],
+          "total_monthly_3": [],
+          "employee_monthly_3": [],
+          "total_monthly_4": [],
+          "employee_monthly_4": [],
+          "total_monthly_5": [],
+          "employee_monthly_5": [],
+          "total_monthly_6": [],
+          "employee_monthly_6": [],
+          "total_monthly_7": [],
+          "employee_monthly_7": [],
+          "total_monthly_8": [],
+          "employee_monthly_8": [],
+          "total_monthly_9": [],
+          "employee_monthly_9": [],
+          "total_monthly_10": [],
+          "employee_monthly_10": [],
+          "total_monthly_11": [],
+          "employee_monthly_11": [],
+          "total_monthly_12": [],
+          "employee_monthly_12": []
+        }
+      },
+      "fit": "cov"
+    },
+    "summary": {
+      "selector": "[data-cov-id=\"detail-summary\"]",
+      "kind": "chart",
+      "workspace": "trends",
+      "covSettings": {
+        "axis": "amount",
+        "valueLabels": "on",
+        "type": "bar",
+        "barStyle": "extruded",
+        "donutStyle": "tilt",
+        "topN": "default",
+        "rowMode": "total",
+        "highlight": "on",
+        "peso": "on",
+        "metric": "amount",
+        "display": "total",
+        "sort": "descending",
+        "period": "quarterly",
+        "periodScope": "all",
+        "selectedPeriods": {
+          "monthly": null,
+          "quarterly": [
+            "1"
+          ]
+        },
+        "selectedGroups": null,
+        "trendData": "total",
+        "colors": {
+          "positive": "#4c80df",
+          "negative": "#c65054",
+          "records": "#8054cc"
+        },
+        "yearColors": {
+          "2026": "#4c80df"
+        },
+        "categoryColors": {
+          "M1": "#d95b66",
+          "M2": "#8054cc",
+          "M3": "#d49c22",
+          "M4": "#8197b5",
+          "M5": "#168a86",
+          "M6": "#3b70d9",
+          "M7": "#a34e94",
+          "M8": "#78851a",
+          "M9": "#bd6526",
+          "M10": "#257b80",
+          "M11": "#794f31",
+          "M12": "#577342",
+          "Q1": "#b4485f",
+          "Q2": "#d95b66",
+          "Q3": "#8054cc",
+          "Q4": "#d49c22"
+        },
+        "quarterColors": {
+          "2026__1": "#00aaff",
+          "2026__2": "#ff5500",
+          "2026__3": "#229955",
+          "2026__4": "#9944dd"
+        },
+        "source": "Overview",
+        "tableSort": null,
+        "colFilters": {}
+      },
+      "covGraph": {
+        "kind": "trend",
+        "years": [
+          "2026"
+        ],
+        "periodOptions": {
+          "quarterly": {
+            "1": "Q1",
+            "2": "Q2",
+            "3": "Q3",
+            "4": "Q4"
+          },
+          "monthly": {
+            "1": "M1",
+            "2": "M2",
+            "3": "M3",
+            "4": "M4",
+            "5": "M5",
+            "6": "M6",
+            "7": "M7",
+            "8": "M8",
+            "9": "M9",
+            "10": "M10",
+            "11": "M11",
+            "12": "M12"
+          }
+        },
+        "defaultPeriod": "quarterly",
+        "defaultData": "total",
+        "choices": {
+          "monthly_total": [
+            {
+              "label": "M1",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M2",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M3",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M4",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M5",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M6",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M7",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M8",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M9",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M10",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M11",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M12",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            }
+          ],
+          "monthly_employee": [
+            {
+              "label": "M1",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M2",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M3",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M4",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M5",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M6",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M7",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M8",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M9",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M10",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M11",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "M12",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            }
+          ],
+          "quarterly_total": [
+            {
+              "label": "Q1",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "Q2",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "Q3",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "Q4",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            }
+          ],
+          "quarterly_employee": [
+            {
+              "label": "Q1",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "Q2",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "Q3",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            },
+            {
+              "label": "Q4",
+              "years": {
+                "2026": {
+                  "amount": 0,
+                  "records": 0
+                }
+              },
+              "amount": 0,
+              "records": 0
+            }
+          ]
+        }
+      },
+      "fit": "cov"
+    },
+    "area": {
+      "selector": "[data-cov-id=\"areas\"]",
+      "kind": "chart",
+      "workspace": "branch_company",
+      "covSettings": {
+        "axis": "amount",
+        "valueLabels": "on",
+        "type": "bar",
+        "barStyle": "extruded",
+        "donutStyle": "tilt",
+        "topN": "default",
+        "rowMode": "total",
+        "highlight": "on",
+        "peso": "on",
+        "metric": "amount",
+        "display": "total",
+        "sort": "descending",
+        "period": "quarterly",
+        "periodScope": "all",
+        "selectedPeriods": {
+          "monthly": null,
+          "quarterly": [
+            "1"
+          ]
+        },
+        "selectedGroups": null,
+        "trendData": "total",
+        "colors": {
+          "positive": "#4c80df",
+          "negative": "#c65054",
+          "records": "#8054cc"
+        },
+        "yearColors": {
+          "2026": "#4c80df"
+        },
+        "categoryColors": {},
+        "quarterColors": {
+          "2026__1": "#00aaff",
+          "2026__2": "#ff5500",
+          "2026__3": "#229955",
+          "2026__4": "#9944dd"
+        },
+        "source": "Overview",
+        "tableSort": null,
+        "colFilters": {}
+      },
+      "covGraph": {
+        "kind": "group",
+        "years": [
+          "2026"
+        ],
+        "periodOptions": {
+          "quarterly": {
+            "1": "Q1",
+            "2": "Q2",
+            "3": "Q3",
+            "4": "Q4"
+          },
+          "monthly": {
+            "1": "M1",
+            "2": "M2",
+            "3": "M3",
+            "4": "M4",
+            "5": "M5",
+            "6": "M6",
+            "7": "M7",
+            "8": "M8",
+            "9": "M9",
+            "10": "M10",
+            "11": "M11",
+            "12": "M12"
+          }
+        },
+        "defaultPeriod": "quarterly",
+        "defaultData": "total",
+        "choices": {
+          "total_all": [],
+          "employee_all": [],
+          "total_quarterly_1": [],
+          "employee_quarterly_1": [],
+          "total_quarterly_2": [],
+          "employee_quarterly_2": [],
+          "total_quarterly_3": [],
+          "employee_quarterly_3": [],
+          "total_quarterly_4": [],
+          "employee_quarterly_4": [],
+          "total_monthly_1": [],
+          "employee_monthly_1": [],
+          "total_monthly_2": [],
+          "employee_monthly_2": [],
+          "total_monthly_3": [],
+          "employee_monthly_3": [],
+          "total_monthly_4": [],
+          "employee_monthly_4": [],
+          "total_monthly_5": [],
+          "employee_monthly_5": [],
+          "total_monthly_6": [],
+          "employee_monthly_6": [],
+          "total_monthly_7": [],
+          "employee_monthly_7": [],
+          "total_monthly_8": [],
+          "employee_monthly_8": [],
+          "total_monthly_9": [],
+          "employee_monthly_9": [],
+          "total_monthly_10": [],
+          "employee_monthly_10": [],
+          "total_monthly_11": [],
+          "employee_monthly_11": [],
+          "total_monthly_12": [],
+          "employee_monthly_12": []
+        }
+      },
+      "fit": "rank"
+    },
+    "branch": {
+      "selector": "[data-cov-id=\"branches\"]",
+      "kind": "chart",
+      "workspace": "branch_company",
+      "covSettings": {
+        "axis": "amount",
+        "valueLabels": "on",
+        "type": "bar",
+        "barStyle": "extruded",
+        "donutStyle": "tilt",
+        "topN": "default",
+        "rowMode": "total",
+        "highlight": "on",
+        "peso": "on",
+        "metric": "amount",
+        "display": "total",
+        "sort": "descending",
+        "period": "quarterly",
+        "periodScope": "all",
+        "selectedPeriods": {
+          "monthly": null,
+          "quarterly": [
+            "1"
+          ]
+        },
+        "selectedGroups": null,
+        "trendData": "total",
+        "colors": {
+          "positive": "#4c80df",
+          "negative": "#c65054",
+          "records": "#8054cc"
+        },
+        "yearColors": {
+          "2026": "#4c80df"
+        },
+        "categoryColors": {},
+        "quarterColors": {
+          "2026__1": "#00aaff",
+          "2026__2": "#ff5500",
+          "2026__3": "#229955",
+          "2026__4": "#9944dd"
+        },
+        "source": "Overview",
+        "tableSort": null,
+        "colFilters": {}
+      },
+      "covGraph": {
+        "kind": "group",
+        "years": [
+          "2026"
+        ],
+        "periodOptions": {
+          "quarterly": {
+            "1": "Q1",
+            "2": "Q2",
+            "3": "Q3",
+            "4": "Q4"
+          },
+          "monthly": {
+            "1": "M1",
+            "2": "M2",
+            "3": "M3",
+            "4": "M4",
+            "5": "M5",
+            "6": "M6",
+            "7": "M7",
+            "8": "M8",
+            "9": "M9",
+            "10": "M10",
+            "11": "M11",
+            "12": "M12"
+          }
+        },
+        "defaultPeriod": "quarterly",
+        "defaultData": "total",
+        "choices": {
+          "total_all": [],
+          "employee_all": [],
+          "total_quarterly_1": [],
+          "employee_quarterly_1": [],
+          "total_quarterly_2": [],
+          "employee_quarterly_2": [],
+          "total_quarterly_3": [],
+          "employee_quarterly_3": [],
+          "total_quarterly_4": [],
+          "employee_quarterly_4": [],
+          "total_monthly_1": [],
+          "employee_monthly_1": [],
+          "total_monthly_2": [],
+          "employee_monthly_2": [],
+          "total_monthly_3": [],
+          "employee_monthly_3": [],
+          "total_monthly_4": [],
+          "employee_monthly_4": [],
+          "total_monthly_5": [],
+          "employee_monthly_5": [],
+          "total_monthly_6": [],
+          "employee_monthly_6": [],
+          "total_monthly_7": [],
+          "employee_monthly_7": [],
+          "total_monthly_8": [],
+          "employee_monthly_8": [],
+          "total_monthly_9": [],
+          "employee_monthly_9": [],
+          "total_monthly_10": [],
+          "employee_monthly_10": [],
+          "total_monthly_11": [],
+          "employee_monthly_11": [],
+          "total_monthly_12": [],
+          "employee_monthly_12": []
+        }
+      },
+      "fit": "rank"
+    }
+  }
+}

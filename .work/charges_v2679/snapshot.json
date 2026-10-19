@@ -1,0 +1,7197 @@
+{
+  "settings": {
+    "trend": {
+      "axis": "amount",
+      "valueLabels": "on",
+      "type": "bar",
+      "barStyle": "extruded",
+      "donutStyle": "tilt",
+      "topN": "default",
+      "rowMode": "total",
+      "highlight": "on",
+      "peso": "on",
+      "metric": "amount",
+      "display": "total",
+      "sort": "descending",
+      "period": "quarterly",
+      "periodScope": "all",
+      "selectedPeriods": {
+        "monthly": null,
+        "quarterly": [
+          "1",
+          "2"
+        ]
+      },
+      "selectedGroups": null,
+      "trendData": "total",
+      "colors": {
+        "positive": "#4c80df",
+        "negative": "#c65054",
+        "records": "#8054cc"
+      },
+      "yearColors": {
+        "2026": "#4c80df"
+      },
+      "categoryColors": {
+        "Branch 01": "#d95b66",
+        "Branch 02": "#8054cc",
+        "Branch 03": "#d49c22"
+      },
+      "quarterColors": {
+        "2026__1": "#00aaff",
+        "2026__2": "#ff5500",
+        "2026__3": "#229955",
+        "2026__4": "#9944dd"
+      },
+      "source": "Overview",
+      "tableSort": null,
+      "colFilters": {}
+    },
+    "category": {
+      "axis": "amount",
+      "valueLabels": "on",
+      "type": "gauge",
+      "barStyle": "extruded",
+      "donutStyle": "tilt",
+      "topN": "default",
+      "rowMode": "total",
+      "highlight": "on",
+      "peso": "on",
+      "metric": "amount",
+      "display": "total",
+      "sort": "descending",
+      "period": "quarterly",
+      "periodScope": "all",
+      "selectedPeriods": {
+        "monthly": null,
+        "quarterly": [
+          "1",
+          "2"
+        ]
+      },
+      "selectedGroups": null,
+      "trendData": "total",
+      "colors": {
+        "positive": "#4c80df",
+        "negative": "#c65054",
+        "records": "#8054cc"
+      },
+      "yearColors": {
+        "2026": "#4c80df"
+      },
+      "categoryColors": {
+        "Branch 01": "#d95b66",
+        "Branch 02": "#8054cc",
+        "Branch 03": "#d49c22"
+      },
+      "quarterColors": {
+        "2026__1": "#00aaff",
+        "2026__2": "#ff5500",
+        "2026__3": "#229955",
+        "2026__4": "#9944dd"
+      },
+      "source": "Overview",
+      "tableSort": null,
+      "colFilters": {}
+    },
+    "business": {
+      "axis": "amount",
+      "valueLabels": "on",
+      "type": "bar",
+      "barStyle": "extruded",
+      "donutStyle": "tilt",
+      "topN": "default",
+      "rowMode": "total",
+      "highlight": "on",
+      "peso": "on",
+      "metric": "amount",
+      "display": "total",
+      "sort": "descending",
+      "period": "quarterly",
+      "periodScope": "all",
+      "selectedPeriods": {
+        "monthly": null,
+        "quarterly": [
+          "1",
+          "2"
+        ]
+      },
+      "selectedGroups": null,
+      "trendData": "total",
+      "colors": {
+        "positive": "#4c80df",
+        "negative": "#c65054",
+        "records": "#8054cc"
+      },
+      "yearColors": {
+        "2026": "#4c80df"
+      },
+      "categoryColors": {
+        "Branch 01": "#d95b66",
+        "Branch 02": "#8054cc",
+        "Branch 03": "#d49c22"
+      },
+      "quarterColors": {
+        "2026__1": "#00aaff",
+        "2026__2": "#ff5500",
+        "2026__3": "#229955",
+        "2026__4": "#9944dd"
+      },
+      "source": "Overview",
+      "tableSort": null,
+      "colFilters": {}
+    },
+    "summary": {
+      "axis": "amount",
+      "valueLabels": "on",
+      "type": "bar",
+      "barStyle": "extruded",
+      "donutStyle": "tilt",
+      "topN": "default",
+      "rowMode": "total",
+      "highlight": "on",
+      "peso": "on",
+      "metric": "amount",
+      "display": "total",
+      "sort": "descending",
+      "period": "quarterly",
+      "periodScope": "all",
+      "selectedPeriods": {
+        "monthly": null,
+        "quarterly": [
+          "1",
+          "2"
+        ]
+      },
+      "selectedGroups": null,
+      "trendData": "total",
+      "colors": {
+        "positive": "#4c80df",
+        "negative": "#c65054",
+        "records": "#8054cc"
+      },
+      "yearColors": {
+        "2026": "#4c80df"
+      },
+      "categoryColors": {
+        "Branch 01": "#d95b66",
+        "Branch 02": "#8054cc",
+        "Branch 03": "#d49c22"
+      },
+      "quarterColors": {
+        "2026__1": "#00aaff",
+        "2026__2": "#ff5500",
+        "2026__3": "#229955",
+        "2026__4": "#9944dd"
+      },
+      "source": "Overview",
+      "tableSort": null,
+      "colFilters": {}
+    },
+    "branch": {
+      "axis": "amount",
+      "valueLabels": "on",
+      "type": "bar",
+      "barStyle": "extruded",
+      "donutStyle": "tilt",
+      "topN": "default",
+      "rowMode": "total",
+      "highlight": "on",
+      "peso": "on",
+      "metric": "amount",
+      "display": "total",
+      "sort": "descending",
+      "period": "quarterly",
+      "periodScope": "all",
+      "selectedPeriods": {
+        "monthly": null,
+        "quarterly": [
+          "1",
+          "2"
+        ]
+      },
+      "selectedGroups": null,
+      "trendData": "total",
+      "colors": {
+        "positive": "#4c80df",
+        "negative": "#c65054",
+        "records": "#8054cc"
+      },
+      "yearColors": {
+        "2026": "#4c80df"
+      },
+      "categoryColors": {
+        "Branch 01": "#d95b66",
+        "Branch 02": "#8054cc",
+        "Branch 03": "#d49c22"
+      },
+      "quarterColors": {
+        "2026__1": "#00aaff",
+        "2026__2": "#ff5500",
+        "2026__3": "#229955",
+        "2026__4": "#9944dd"
+      },
+      "source": "Overview",
+      "tableSort": null,
+      "colFilters": {}
+    },
+    "area": {
+      "axis": "amount",
+      "valueLabels": "on",
+      "type": "bar",
+      "barStyle": "extruded",
+      "donutStyle": "tilt",
+      "topN": "default",
+      "rowMode": "total",
+      "highlight": "on",
+      "peso": "on",
+      "metric": "amount",
+      "display": "total",
+      "sort": "descending",
+      "period": "quarterly",
+      "periodScope": "all",
+      "selectedPeriods": {
+        "monthly": null,
+        "quarterly": [
+          "1",
+          "2"
+        ]
+      },
+      "selectedGroups": null,
+      "trendData": "total",
+      "colors": {
+        "positive": "#4c80df",
+        "negative": "#c65054",
+        "records": "#8054cc"
+      },
+      "yearColors": {
+        "2026": "#4c80df"
+      },
+      "categoryColors": {
+        "Branch 01": "#d95b66",
+        "Branch 02": "#8054cc",
+        "Branch 03": "#d49c22"
+      },
+      "quarterColors": {
+        "2026__1": "#00aaff",
+        "2026__2": "#ff5500",
+        "2026__3": "#229955",
+        "2026__4": "#9944dd"
+      },
+      "source": "Overview",
+      "tableSort": null,
+      "colFilters": {}
+    }
+  },
+  "blocks": [
+    {
+      "title": "kpi",
+      "subtitle": "Audit Report · selected years and applied filters",
+      "display": "total",
+      "columns": [
+        {
+          "key": "label",
+          "label": "Indicator / Group"
+        },
+        {
+          "key": "amount_2026",
+          "label": "2026 Amount (PHP)",
+          "numeric": true
+        },
+        {
+          "key": "records_2026",
+          "label": "2026 Records",
+          "numeric": true
+        }
+      ],
+      "rows": [
+        {
+          "label": "Branch 01",
+          "amount_2026": 1000,
+          "records_2026": 1
+        },
+        {
+          "label": "Branch 02",
+          "amount_2026": 2000,
+          "records_2026": 2
+        },
+        {
+          "label": "Branch 03",
+          "amount_2026": 3000,
+          "records_2026": 3
+        }
+      ],
+      "empty": "No activity matches the selected filters."
+    },
+    {
+      "title": "Charges Trend · Total Charges · Quarterly comparison · Q1 + Q2",
+      "subtitle": "Audit Report · selected years and applied filters · bar · amount · total · descending · Colors: {\"base\":{\"positive\":\"#4c80df\",\"negative\":\"#c65054\",\"records\":\"#8054cc\"},\"years\":{\"2026\":\"#4c80df\"},\"categories\":{\"Branch 01\":\"#d95b66\",\"Branch 02\":\"#8054cc\",\"Branch 03\":\"#d49c22\"},\"quarters\":{\"2026__1\":\"#00aaff\",\"2026__2\":\"#ff5500\",\"2026__3\":\"#229955\",\"2026__4\":\"#9944dd\"}} · quarterly · total",
+      "display": "total",
+      "columns": [
+        {
+          "key": "label",
+          "label": "Indicator / Group"
+        },
+        {
+          "key": "amount_2026__1",
+          "label": "Q1 2026 Amount (PHP)",
+          "numeric": true
+        },
+        {
+          "key": "records_2026__1",
+          "label": "Q1 2026 Records",
+          "numeric": true
+        },
+        {
+          "key": "amount_2026__2",
+          "label": "Q2 2026 Amount (PHP)",
+          "numeric": true
+        },
+        {
+          "key": "records_2026__2",
+          "label": "Q2 2026 Records",
+          "numeric": true
+        }
+      ],
+      "rows": [
+        {
+          "label": "Branch 03",
+          "amount_2026__1": 121,
+          "records_2026__1": 4,
+          "amount_2026__2": 221,
+          "records_2026__2": 5
+        },
+        {
+          "label": "Branch 02",
+          "amount_2026__1": 114,
+          "records_2026__1": 3,
+          "amount_2026__2": 214,
+          "records_2026__2": 4
+        },
+        {
+          "label": "Branch 01",
+          "amount_2026__1": 107,
+          "records_2026__1": 2,
+          "amount_2026__2": 207,
+          "records_2026__2": 3
+        }
+      ],
+      "empty": "No activity matches the selected filters."
+    },
+    {
+      "title": "Category Breakdown · Total Charges · Quarterly comparison · Q1 + Q2",
+      "subtitle": "Audit Report · selected years and applied filters · gauge · amount · total · descending · Colors: {\"base\":{\"positive\":\"#4c80df\",\"negative\":\"#c65054\",\"records\":\"#8054cc\"},\"years\":{\"2026\":\"#4c80df\"},\"categories\":{\"Branch 01\":\"#d95b66\",\"Branch 02\":\"#8054cc\",\"Branch 03\":\"#d49c22\"},\"quarters\":{\"2026__1\":\"#00aaff\",\"2026__2\":\"#ff5500\",\"2026__3\":\"#229955\",\"2026__4\":\"#9944dd\"}}",
+      "display": "total",
+      "columns": [
+        {
+          "key": "label",
+          "label": "Indicator / Group"
+        },
+        {
+          "key": "amount_2026__1",
+          "label": "Q1 2026 Amount (PHP)",
+          "numeric": true
+        },
+        {
+          "key": "records_2026__1",
+          "label": "Q1 2026 Records",
+          "numeric": true
+        },
+        {
+          "key": "amount_2026__2",
+          "label": "Q2 2026 Amount (PHP)",
+          "numeric": true
+        },
+        {
+          "key": "records_2026__2",
+          "label": "Q2 2026 Records",
+          "numeric": true
+        }
+      ],
+      "rows": [
+        {
+          "label": "Branch 03",
+          "amount_2026__1": 121,
+          "records_2026__1": 4,
+          "amount_2026__2": 221,
+          "records_2026__2": 5
+        },
+        {
+          "label": "Branch 02",
+          "amount_2026__1": 114,
+          "records_2026__1": 3,
+          "amount_2026__2": 214,
+          "records_2026__2": 4
+        },
+        {
+          "label": "Branch 01",
+          "amount_2026__1": 107,
+          "records_2026__1": 2,
+          "amount_2026__2": 207,
+          "records_2026__2": 3
+        }
+      ],
+      "empty": "No activity matches the selected filters."
+    },
+    {
+      "title": "company_kpi",
+      "subtitle": "Audit Report · selected years and applied filters",
+      "display": "total",
+      "columns": [
+        {
+          "key": "label",
+          "label": "Company"
+        },
+        {
+          "key": "amount_2026",
+          "label": "2026 Amount (PHP)",
+          "numeric": true
+        },
+        {
+          "key": "records_2026",
+          "label": "2026 Records",
+          "numeric": true
+        }
+      ],
+      "rows": [
+        {
+          "label": "Branch 01",
+          "amount_2026": 1000,
+          "records_2026": 1
+        },
+        {
+          "label": "Branch 02",
+          "amount_2026": 2000,
+          "records_2026": 2
+        },
+        {
+          "label": "Branch 03",
+          "amount_2026": 3000,
+          "records_2026": 3
+        }
+      ],
+      "empty": "No activity matches the selected filters."
+    },
+    {
+      "title": "SW / Ocampos Breakdown · Total Charges · Quarterly comparison · Q1 + Q2",
+      "subtitle": "Audit Report · selected years and applied filters · bar · amount · total · descending · Colors: {\"base\":{\"positive\":\"#4c80df\",\"negative\":\"#c65054\",\"records\":\"#8054cc\"},\"years\":{\"2026\":\"#4c80df\"},\"categories\":{\"Branch 01\":\"#d95b66\",\"Branch 02\":\"#8054cc\",\"Branch 03\":\"#d49c22\"},\"quarters\":{\"2026__1\":\"#00aaff\",\"2026__2\":\"#ff5500\",\"2026__3\":\"#229955\",\"2026__4\":\"#9944dd\"}}",
+      "display": "total",
+      "columns": [
+        {
+          "key": "label",
+          "label": "Indicator / Group"
+        },
+        {
+          "key": "amount_2026__1",
+          "label": "Q1 2026 Amount (PHP)",
+          "numeric": true
+        },
+        {
+          "key": "records_2026__1",
+          "label": "Q1 2026 Records",
+          "numeric": true
+        },
+        {
+          "key": "amount_2026__2",
+          "label": "Q2 2026 Amount (PHP)",
+          "numeric": true
+        },
+        {
+          "key": "records_2026__2",
+          "label": "Q2 2026 Records",
+          "numeric": true
+        }
+      ],
+      "rows": [
+        {
+          "label": "Branch 03",
+          "amount_2026__1": 121,
+          "records_2026__1": 4,
+          "amount_2026__2": 221,
+          "records_2026__2": 5
+        },
+        {
+          "label": "Branch 02",
+          "amount_2026__1": 114,
+          "records_2026__1": 3,
+          "amount_2026__2": 214,
+          "records_2026__2": 4
+        },
+        {
+          "label": "Branch 01",
+          "amount_2026__1": 107,
+          "records_2026__1": 2,
+          "amount_2026__2": 207,
+          "records_2026__2": 3
+        }
+      ],
+      "empty": "No activity matches the selected filters."
+    },
+    {
+      "title": "Charges Summary · Total Charges · Quarterly comparison · Q1 + Q2",
+      "subtitle": "Audit Report · selected years and applied filters · bar · amount · total · descending · Colors: {\"base\":{\"positive\":\"#4c80df\",\"negative\":\"#c65054\",\"records\":\"#8054cc\"},\"years\":{\"2026\":\"#4c80df\"},\"categories\":{\"Branch 01\":\"#d95b66\",\"Branch 02\":\"#8054cc\",\"Branch 03\":\"#d49c22\"},\"quarters\":{\"2026__1\":\"#00aaff\",\"2026__2\":\"#ff5500\",\"2026__3\":\"#229955\",\"2026__4\":\"#9944dd\"}} · quarterly · total",
+      "display": "total",
+      "columns": [
+        {
+          "key": "label",
+          "label": "Period"
+        },
+        {
+          "key": "amount_2026__1",
+          "label": "Q1 2026 Amount (PHP)",
+          "numeric": true
+        },
+        {
+          "key": "records_2026__1",
+          "label": "Q1 2026 Records",
+          "numeric": true
+        },
+        {
+          "key": "amount_2026__2",
+          "label": "Q2 2026 Amount (PHP)",
+          "numeric": true
+        },
+        {
+          "key": "records_2026__2",
+          "label": "Q2 2026 Records",
+          "numeric": true
+        }
+      ],
+      "rows": [
+        {
+          "label": "Branch 03",
+          "amount_2026__1": 121,
+          "records_2026__1": 4,
+          "amount_2026__2": 221,
+          "records_2026__2": 5
+        },
+        {
+          "label": "Branch 02",
+          "amount_2026__1": 114,
+          "records_2026__1": 3,
+          "amount_2026__2": 214,
+          "records_2026__2": 4
+        },
+        {
+          "label": "Branch 01",
+          "amount_2026__1": 107,
+          "records_2026__1": 2,
+          "amount_2026__2": 207,
+          "records_2026__2": 3
+        }
+      ],
+      "empty": "No activity matches the selected filters."
+    },
+    {
+      "title": "All Branch / Section Performance · Total Charges · Quarterly comparison · Q1 + Q2",
+      "subtitle": "Audit Report · selected years and applied filters · bar · amount · total · descending · Colors: {\"base\":{\"positive\":\"#4c80df\",\"negative\":\"#c65054\",\"records\":\"#8054cc\"},\"years\":{\"2026\":\"#4c80df\"},\"categories\":{\"Branch 01\":\"#d95b66\",\"Branch 02\":\"#8054cc\",\"Branch 03\":\"#d49c22\"},\"quarters\":{\"2026__1\":\"#00aaff\",\"2026__2\":\"#ff5500\",\"2026__3\":\"#229955\",\"2026__4\":\"#9944dd\"}}",
+      "display": "total",
+      "columns": [
+        {
+          "key": "label",
+          "label": "Indicator / Group"
+        },
+        {
+          "key": "amount_2026__1",
+          "label": "Q1 2026 Amount (PHP)",
+          "numeric": true
+        },
+        {
+          "key": "records_2026__1",
+          "label": "Q1 2026 Records",
+          "numeric": true
+        },
+        {
+          "key": "amount_2026__2",
+          "label": "Q2 2026 Amount (PHP)",
+          "numeric": true
+        },
+        {
+          "key": "records_2026__2",
+          "label": "Q2 2026 Records",
+          "numeric": true
+        }
+      ],
+      "rows": [
+        {
+          "label": "Branch 03",
+          "amount_2026__1": 121,
+          "records_2026__1": 4,
+          "amount_2026__2": 221,
+          "records_2026__2": 5
+        },
+        {
+          "label": "Branch 02",
+          "amount_2026__1": 114,
+          "records_2026__1": 3,
+          "amount_2026__2": 214,
+          "records_2026__2": 4
+        },
+        {
+          "label": "Branch 01",
+          "amount_2026__1": 107,
+          "records_2026__1": 2,
+          "amount_2026__2": 207,
+          "records_2026__2": 3
+        }
+      ],
+      "empty": "No activity matches the selected filters."
+    },
+    {
+      "title": "Area / H.O Performance · Total Charges · Quarterly comparison · Q1 + Q2",
+      "subtitle": "Audit Report · selected years and applied filters · bar · amount · total · descending · Colors: {\"base\":{\"positive\":\"#4c80df\",\"negative\":\"#c65054\",\"records\":\"#8054cc\"},\"years\":{\"2026\":\"#4c80df\"},\"categories\":{\"Branch 01\":\"#d95b66\",\"Branch 02\":\"#8054cc\",\"Branch 03\":\"#d49c22\"},\"quarters\":{\"2026__1\":\"#00aaff\",\"2026__2\":\"#ff5500\",\"2026__3\":\"#229955\",\"2026__4\":\"#9944dd\"}}",
+      "display": "total",
+      "columns": [
+        {
+          "key": "label",
+          "label": "Indicator / Group"
+        },
+        {
+          "key": "amount_2026__1",
+          "label": "Q1 2026 Amount (PHP)",
+          "numeric": true
+        },
+        {
+          "key": "records_2026__1",
+          "label": "Q1 2026 Records",
+          "numeric": true
+        },
+        {
+          "key": "amount_2026__2",
+          "label": "Q2 2026 Amount (PHP)",
+          "numeric": true
+        },
+        {
+          "key": "records_2026__2",
+          "label": "Q2 2026 Records",
+          "numeric": true
+        }
+      ],
+      "rows": [
+        {
+          "label": "Branch 03",
+          "amount_2026__1": 121,
+          "records_2026__1": 4,
+          "amount_2026__2": 221,
+          "records_2026__2": 5
+        },
+        {
+          "label": "Branch 02",
+          "amount_2026__1": 114,
+          "records_2026__1": 3,
+          "amount_2026__2": 214,
+          "records_2026__2": 4
+        },
+        {
+          "label": "Branch 01",
+          "amount_2026__1": 107,
+          "records_2026__1": 2,
+          "amount_2026__2": 207,
+          "records_2026__2": 3
+        }
+      ],
+      "empty": "No activity matches the selected filters."
+    }
+  ],
+  "live": {
+    "kpi": {
+      "selector": ".approved-kpi-panel, [data-cov-kpis]",
+      "kind": "kpi"
+    },
+    "trend": {
+      "selector": "[data-cov-id^=\"summary-\"]",
+      "kind": "chart",
+      "covSettings": {
+        "axis": "amount",
+        "valueLabels": "on",
+        "type": "bar",
+        "barStyle": "extruded",
+        "donutStyle": "tilt",
+        "topN": "default",
+        "rowMode": "total",
+        "highlight": "on",
+        "peso": "on",
+        "metric": "amount",
+        "display": "total",
+        "sort": "descending",
+        "period": "quarterly",
+        "periodScope": "all",
+        "selectedPeriods": {
+          "monthly": null,
+          "quarterly": [
+            "1",
+            "2"
+          ]
+        },
+        "selectedGroups": null,
+        "trendData": "total",
+        "colors": {
+          "positive": "#4c80df",
+          "negative": "#c65054",
+          "records": "#8054cc"
+        },
+        "yearColors": {
+          "2026": "#4c80df"
+        },
+        "categoryColors": {
+          "Branch 01": "#d95b66",
+          "Branch 02": "#8054cc",
+          "Branch 03": "#d49c22"
+        },
+        "quarterColors": {
+          "2026__1": "#00aaff",
+          "2026__2": "#ff5500",
+          "2026__3": "#229955",
+          "2026__4": "#9944dd"
+        },
+        "source": "Overview",
+        "tableSort": null,
+        "colFilters": {}
+      },
+      "covGraph": {
+        "kind": "group",
+        "years": [
+          "2026"
+        ],
+        "periodOptions": {
+          "quarterly": {
+            "1": "Q1",
+            "2": "Q2",
+            "3": "Q3",
+            "4": "Q4"
+          },
+          "monthly": {
+            "1": "M1",
+            "2": "M2",
+            "3": "M3",
+            "4": "M4",
+            "5": "M5",
+            "6": "M6",
+            "7": "M7",
+            "8": "M8",
+            "9": "M9",
+            "10": "M10",
+            "11": "M11",
+            "12": "M12"
+          }
+        },
+        "defaultPeriod": "quarterly",
+        "defaultData": "total",
+        "choices": {
+          "total_all": [
+            {
+              "label": "Branch 01",
+              "amount": 1000,
+              "records": 1,
+              "years": {
+                "2026": {
+                  "amount": 1000,
+                  "records": 1
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "amount": 2000,
+              "records": 2,
+              "years": {
+                "2026": {
+                  "amount": 2000,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "amount": 3000,
+              "records": 3,
+              "years": {
+                "2026": {
+                  "amount": 3000,
+                  "records": 3
+                }
+              }
+            }
+          ],
+          "employee_all": [
+            {
+              "label": "Branch 01",
+              "amount": 1000,
+              "records": 1,
+              "years": {
+                "2026": {
+                  "amount": 1000,
+                  "records": 1
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "amount": 2000,
+              "records": 2,
+              "years": {
+                "2026": {
+                  "amount": 2000,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "amount": 3000,
+              "records": 3,
+              "years": {
+                "2026": {
+                  "amount": 3000,
+                  "records": 3
+                }
+              }
+            }
+          ],
+          "total_quarterly_1": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "employee_quarterly_1": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "total_quarterly_2": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "employee_quarterly_2": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "total_quarterly_3": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "employee_quarterly_3": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "total_quarterly_4": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ],
+          "employee_quarterly_4": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ],
+          "total_monthly_1": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "employee_monthly_1": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "total_monthly_2": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "employee_monthly_2": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "total_monthly_3": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "employee_monthly_3": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "total_monthly_4": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "employee_monthly_4": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "total_monthly_5": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "employee_monthly_5": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "total_monthly_6": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "employee_monthly_6": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "total_monthly_7": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "employee_monthly_7": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "total_monthly_8": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "employee_monthly_8": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "total_monthly_9": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "employee_monthly_9": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "total_monthly_10": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ],
+          "employee_monthly_10": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ],
+          "total_monthly_11": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ],
+          "employee_monthly_11": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ],
+          "total_monthly_12": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ],
+          "employee_monthly_12": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ]
+        }
+      },
+      "fit": "cov"
+    },
+    "category": {
+      "selector": "[data-cov-id=\"categories\"]",
+      "kind": "chart",
+      "covSettings": {
+        "axis": "amount",
+        "valueLabels": "on",
+        "type": "gauge",
+        "barStyle": "extruded",
+        "donutStyle": "tilt",
+        "topN": "default",
+        "rowMode": "total",
+        "highlight": "on",
+        "peso": "on",
+        "metric": "amount",
+        "display": "total",
+        "sort": "descending",
+        "period": "quarterly",
+        "periodScope": "all",
+        "selectedPeriods": {
+          "monthly": null,
+          "quarterly": [
+            "1",
+            "2"
+          ]
+        },
+        "selectedGroups": null,
+        "trendData": "total",
+        "colors": {
+          "positive": "#4c80df",
+          "negative": "#c65054",
+          "records": "#8054cc"
+        },
+        "yearColors": {
+          "2026": "#4c80df"
+        },
+        "categoryColors": {
+          "Branch 01": "#d95b66",
+          "Branch 02": "#8054cc",
+          "Branch 03": "#d49c22"
+        },
+        "quarterColors": {
+          "2026__1": "#00aaff",
+          "2026__2": "#ff5500",
+          "2026__3": "#229955",
+          "2026__4": "#9944dd"
+        },
+        "source": "Overview",
+        "tableSort": null,
+        "colFilters": {}
+      },
+      "covGraph": {
+        "kind": "group",
+        "years": [
+          "2026"
+        ],
+        "periodOptions": {
+          "quarterly": {
+            "1": "Q1",
+            "2": "Q2",
+            "3": "Q3",
+            "4": "Q4"
+          },
+          "monthly": {
+            "1": "M1",
+            "2": "M2",
+            "3": "M3",
+            "4": "M4",
+            "5": "M5",
+            "6": "M6",
+            "7": "M7",
+            "8": "M8",
+            "9": "M9",
+            "10": "M10",
+            "11": "M11",
+            "12": "M12"
+          }
+        },
+        "defaultPeriod": "quarterly",
+        "defaultData": "total",
+        "choices": {
+          "total_all": [
+            {
+              "label": "Branch 01",
+              "amount": 1000,
+              "records": 1,
+              "years": {
+                "2026": {
+                  "amount": 1000,
+                  "records": 1
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "amount": 2000,
+              "records": 2,
+              "years": {
+                "2026": {
+                  "amount": 2000,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "amount": 3000,
+              "records": 3,
+              "years": {
+                "2026": {
+                  "amount": 3000,
+                  "records": 3
+                }
+              }
+            }
+          ],
+          "employee_all": [
+            {
+              "label": "Branch 01",
+              "amount": 1000,
+              "records": 1,
+              "years": {
+                "2026": {
+                  "amount": 1000,
+                  "records": 1
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "amount": 2000,
+              "records": 2,
+              "years": {
+                "2026": {
+                  "amount": 2000,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "amount": 3000,
+              "records": 3,
+              "years": {
+                "2026": {
+                  "amount": 3000,
+                  "records": 3
+                }
+              }
+            }
+          ],
+          "total_quarterly_1": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "employee_quarterly_1": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "total_quarterly_2": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "employee_quarterly_2": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "total_quarterly_3": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "employee_quarterly_3": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "total_quarterly_4": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ],
+          "employee_quarterly_4": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ],
+          "total_monthly_1": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "employee_monthly_1": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "total_monthly_2": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "employee_monthly_2": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "total_monthly_3": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "employee_monthly_3": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "total_monthly_4": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "employee_monthly_4": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "total_monthly_5": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "employee_monthly_5": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "total_monthly_6": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "employee_monthly_6": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "total_monthly_7": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "employee_monthly_7": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "total_monthly_8": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "employee_monthly_8": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "total_monthly_9": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "employee_monthly_9": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "total_monthly_10": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ],
+          "employee_monthly_10": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ],
+          "total_monthly_11": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ],
+          "employee_monthly_11": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ],
+          "total_monthly_12": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ],
+          "employee_monthly_12": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ]
+        }
+      },
+      "fit": "years"
+    },
+    "business": {
+      "selector": "[data-cov-id=\"business-groups\"]",
+      "kind": "chart",
+      "covSettings": {
+        "axis": "amount",
+        "valueLabels": "on",
+        "type": "bar",
+        "barStyle": "extruded",
+        "donutStyle": "tilt",
+        "topN": "default",
+        "rowMode": "total",
+        "highlight": "on",
+        "peso": "on",
+        "metric": "amount",
+        "display": "total",
+        "sort": "descending",
+        "period": "quarterly",
+        "periodScope": "all",
+        "selectedPeriods": {
+          "monthly": null,
+          "quarterly": [
+            "1",
+            "2"
+          ]
+        },
+        "selectedGroups": null,
+        "trendData": "total",
+        "colors": {
+          "positive": "#4c80df",
+          "negative": "#c65054",
+          "records": "#8054cc"
+        },
+        "yearColors": {
+          "2026": "#4c80df"
+        },
+        "categoryColors": {
+          "Branch 01": "#d95b66",
+          "Branch 02": "#8054cc",
+          "Branch 03": "#d49c22"
+        },
+        "quarterColors": {
+          "2026__1": "#00aaff",
+          "2026__2": "#ff5500",
+          "2026__3": "#229955",
+          "2026__4": "#9944dd"
+        },
+        "source": "Overview",
+        "tableSort": null,
+        "colFilters": {}
+      },
+      "covGraph": {
+        "kind": "group",
+        "years": [
+          "2026"
+        ],
+        "periodOptions": {
+          "quarterly": {
+            "1": "Q1",
+            "2": "Q2",
+            "3": "Q3",
+            "4": "Q4"
+          },
+          "monthly": {
+            "1": "M1",
+            "2": "M2",
+            "3": "M3",
+            "4": "M4",
+            "5": "M5",
+            "6": "M6",
+            "7": "M7",
+            "8": "M8",
+            "9": "M9",
+            "10": "M10",
+            "11": "M11",
+            "12": "M12"
+          }
+        },
+        "defaultPeriod": "quarterly",
+        "defaultData": "total",
+        "choices": {
+          "total_all": [
+            {
+              "label": "Branch 01",
+              "amount": 1000,
+              "records": 1,
+              "years": {
+                "2026": {
+                  "amount": 1000,
+                  "records": 1
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "amount": 2000,
+              "records": 2,
+              "years": {
+                "2026": {
+                  "amount": 2000,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "amount": 3000,
+              "records": 3,
+              "years": {
+                "2026": {
+                  "amount": 3000,
+                  "records": 3
+                }
+              }
+            }
+          ],
+          "employee_all": [
+            {
+              "label": "Branch 01",
+              "amount": 1000,
+              "records": 1,
+              "years": {
+                "2026": {
+                  "amount": 1000,
+                  "records": 1
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "amount": 2000,
+              "records": 2,
+              "years": {
+                "2026": {
+                  "amount": 2000,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "amount": 3000,
+              "records": 3,
+              "years": {
+                "2026": {
+                  "amount": 3000,
+                  "records": 3
+                }
+              }
+            }
+          ],
+          "total_quarterly_1": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "employee_quarterly_1": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "total_quarterly_2": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "employee_quarterly_2": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "total_quarterly_3": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "employee_quarterly_3": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "total_quarterly_4": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ],
+          "employee_quarterly_4": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ],
+          "total_monthly_1": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "employee_monthly_1": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "total_monthly_2": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "employee_monthly_2": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "total_monthly_3": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "employee_monthly_3": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "total_monthly_4": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "employee_monthly_4": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "total_monthly_5": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "employee_monthly_5": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "total_monthly_6": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "employee_monthly_6": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "total_monthly_7": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "employee_monthly_7": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "total_monthly_8": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "employee_monthly_8": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "total_monthly_9": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "employee_monthly_9": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "total_monthly_10": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ],
+          "employee_monthly_10": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ],
+          "total_monthly_11": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ],
+          "employee_monthly_11": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ],
+          "total_monthly_12": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ],
+          "employee_monthly_12": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ]
+        }
+      },
+      "fit": "cov"
+    },
+    "summary": {
+      "selector": "[data-cov-id=\"detail-summary\"]",
+      "kind": "chart",
+      "workspace": "trends",
+      "covSettings": {
+        "axis": "amount",
+        "valueLabels": "on",
+        "type": "bar",
+        "barStyle": "extruded",
+        "donutStyle": "tilt",
+        "topN": "default",
+        "rowMode": "total",
+        "highlight": "on",
+        "peso": "on",
+        "metric": "amount",
+        "display": "total",
+        "sort": "descending",
+        "period": "quarterly",
+        "periodScope": "all",
+        "selectedPeriods": {
+          "monthly": null,
+          "quarterly": [
+            "1",
+            "2"
+          ]
+        },
+        "selectedGroups": null,
+        "trendData": "total",
+        "colors": {
+          "positive": "#4c80df",
+          "negative": "#c65054",
+          "records": "#8054cc"
+        },
+        "yearColors": {
+          "2026": "#4c80df"
+        },
+        "categoryColors": {
+          "Branch 01": "#d95b66",
+          "Branch 02": "#8054cc",
+          "Branch 03": "#d49c22"
+        },
+        "quarterColors": {
+          "2026__1": "#00aaff",
+          "2026__2": "#ff5500",
+          "2026__3": "#229955",
+          "2026__4": "#9944dd"
+        },
+        "source": "Overview",
+        "tableSort": null,
+        "colFilters": {}
+      },
+      "covGraph": {
+        "kind": "group",
+        "years": [
+          "2026"
+        ],
+        "periodOptions": {
+          "quarterly": {
+            "1": "Q1",
+            "2": "Q2",
+            "3": "Q3",
+            "4": "Q4"
+          },
+          "monthly": {
+            "1": "M1",
+            "2": "M2",
+            "3": "M3",
+            "4": "M4",
+            "5": "M5",
+            "6": "M6",
+            "7": "M7",
+            "8": "M8",
+            "9": "M9",
+            "10": "M10",
+            "11": "M11",
+            "12": "M12"
+          }
+        },
+        "defaultPeriod": "quarterly",
+        "defaultData": "total",
+        "choices": {
+          "total_all": [
+            {
+              "label": "Branch 01",
+              "amount": 1000,
+              "records": 1,
+              "years": {
+                "2026": {
+                  "amount": 1000,
+                  "records": 1
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "amount": 2000,
+              "records": 2,
+              "years": {
+                "2026": {
+                  "amount": 2000,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "amount": 3000,
+              "records": 3,
+              "years": {
+                "2026": {
+                  "amount": 3000,
+                  "records": 3
+                }
+              }
+            }
+          ],
+          "employee_all": [
+            {
+              "label": "Branch 01",
+              "amount": 1000,
+              "records": 1,
+              "years": {
+                "2026": {
+                  "amount": 1000,
+                  "records": 1
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "amount": 2000,
+              "records": 2,
+              "years": {
+                "2026": {
+                  "amount": 2000,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "amount": 3000,
+              "records": 3,
+              "years": {
+                "2026": {
+                  "amount": 3000,
+                  "records": 3
+                }
+              }
+            }
+          ],
+          "total_quarterly_1": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "employee_quarterly_1": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "total_quarterly_2": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "employee_quarterly_2": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "total_quarterly_3": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "employee_quarterly_3": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "total_quarterly_4": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ],
+          "employee_quarterly_4": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ],
+          "total_monthly_1": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "employee_monthly_1": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "total_monthly_2": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "employee_monthly_2": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "total_monthly_3": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "employee_monthly_3": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "total_monthly_4": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "employee_monthly_4": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "total_monthly_5": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "employee_monthly_5": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "total_monthly_6": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "employee_monthly_6": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "total_monthly_7": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "employee_monthly_7": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "total_monthly_8": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "employee_monthly_8": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "total_monthly_9": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "employee_monthly_9": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "total_monthly_10": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ],
+          "employee_monthly_10": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ],
+          "total_monthly_11": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ],
+          "employee_monthly_11": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ],
+          "total_monthly_12": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ],
+          "employee_monthly_12": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ]
+        }
+      },
+      "fit": "cov"
+    },
+    "area": {
+      "selector": "[data-cov-id=\"areas\"]",
+      "kind": "chart",
+      "workspace": "branch_company",
+      "covSettings": {
+        "axis": "amount",
+        "valueLabels": "on",
+        "type": "bar",
+        "barStyle": "extruded",
+        "donutStyle": "tilt",
+        "topN": "default",
+        "rowMode": "total",
+        "highlight": "on",
+        "peso": "on",
+        "metric": "amount",
+        "display": "total",
+        "sort": "descending",
+        "period": "quarterly",
+        "periodScope": "all",
+        "selectedPeriods": {
+          "monthly": null,
+          "quarterly": [
+            "1",
+            "2"
+          ]
+        },
+        "selectedGroups": null,
+        "trendData": "total",
+        "colors": {
+          "positive": "#4c80df",
+          "negative": "#c65054",
+          "records": "#8054cc"
+        },
+        "yearColors": {
+          "2026": "#4c80df"
+        },
+        "categoryColors": {
+          "Branch 01": "#d95b66",
+          "Branch 02": "#8054cc",
+          "Branch 03": "#d49c22"
+        },
+        "quarterColors": {
+          "2026__1": "#00aaff",
+          "2026__2": "#ff5500",
+          "2026__3": "#229955",
+          "2026__4": "#9944dd"
+        },
+        "source": "Overview",
+        "tableSort": null,
+        "colFilters": {}
+      },
+      "covGraph": {
+        "kind": "group",
+        "years": [
+          "2026"
+        ],
+        "periodOptions": {
+          "quarterly": {
+            "1": "Q1",
+            "2": "Q2",
+            "3": "Q3",
+            "4": "Q4"
+          },
+          "monthly": {
+            "1": "M1",
+            "2": "M2",
+            "3": "M3",
+            "4": "M4",
+            "5": "M5",
+            "6": "M6",
+            "7": "M7",
+            "8": "M8",
+            "9": "M9",
+            "10": "M10",
+            "11": "M11",
+            "12": "M12"
+          }
+        },
+        "defaultPeriod": "quarterly",
+        "defaultData": "total",
+        "choices": {
+          "total_all": [
+            {
+              "label": "Branch 01",
+              "amount": 1000,
+              "records": 1,
+              "years": {
+                "2026": {
+                  "amount": 1000,
+                  "records": 1
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "amount": 2000,
+              "records": 2,
+              "years": {
+                "2026": {
+                  "amount": 2000,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "amount": 3000,
+              "records": 3,
+              "years": {
+                "2026": {
+                  "amount": 3000,
+                  "records": 3
+                }
+              }
+            }
+          ],
+          "employee_all": [
+            {
+              "label": "Branch 01",
+              "amount": 1000,
+              "records": 1,
+              "years": {
+                "2026": {
+                  "amount": 1000,
+                  "records": 1
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "amount": 2000,
+              "records": 2,
+              "years": {
+                "2026": {
+                  "amount": 2000,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "amount": 3000,
+              "records": 3,
+              "years": {
+                "2026": {
+                  "amount": 3000,
+                  "records": 3
+                }
+              }
+            }
+          ],
+          "total_quarterly_1": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "employee_quarterly_1": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "total_quarterly_2": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "employee_quarterly_2": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "total_quarterly_3": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "employee_quarterly_3": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "total_quarterly_4": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ],
+          "employee_quarterly_4": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ],
+          "total_monthly_1": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "employee_monthly_1": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "total_monthly_2": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "employee_monthly_2": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "total_monthly_3": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "employee_monthly_3": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "total_monthly_4": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "employee_monthly_4": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "total_monthly_5": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "employee_monthly_5": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "total_monthly_6": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "employee_monthly_6": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "total_monthly_7": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "employee_monthly_7": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "total_monthly_8": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "employee_monthly_8": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "total_monthly_9": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "employee_monthly_9": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "total_monthly_10": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ],
+          "employee_monthly_10": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ],
+          "total_monthly_11": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ],
+          "employee_monthly_11": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ],
+          "total_monthly_12": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ],
+          "employee_monthly_12": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ]
+        }
+      },
+      "fit": "rank"
+    },
+    "branch": {
+      "selector": "[data-cov-id=\"branches\"]",
+      "kind": "chart",
+      "workspace": "branch_company",
+      "covSettings": {
+        "axis": "amount",
+        "valueLabels": "on",
+        "type": "bar",
+        "barStyle": "extruded",
+        "donutStyle": "tilt",
+        "topN": "default",
+        "rowMode": "total",
+        "highlight": "on",
+        "peso": "on",
+        "metric": "amount",
+        "display": "total",
+        "sort": "descending",
+        "period": "quarterly",
+        "periodScope": "all",
+        "selectedPeriods": {
+          "monthly": null,
+          "quarterly": [
+            "1",
+            "2"
+          ]
+        },
+        "selectedGroups": null,
+        "trendData": "total",
+        "colors": {
+          "positive": "#4c80df",
+          "negative": "#c65054",
+          "records": "#8054cc"
+        },
+        "yearColors": {
+          "2026": "#4c80df"
+        },
+        "categoryColors": {
+          "Branch 01": "#d95b66",
+          "Branch 02": "#8054cc",
+          "Branch 03": "#d49c22"
+        },
+        "quarterColors": {
+          "2026__1": "#00aaff",
+          "2026__2": "#ff5500",
+          "2026__3": "#229955",
+          "2026__4": "#9944dd"
+        },
+        "source": "Overview",
+        "tableSort": null,
+        "colFilters": {}
+      },
+      "covGraph": {
+        "kind": "group",
+        "years": [
+          "2026"
+        ],
+        "periodOptions": {
+          "quarterly": {
+            "1": "Q1",
+            "2": "Q2",
+            "3": "Q3",
+            "4": "Q4"
+          },
+          "monthly": {
+            "1": "M1",
+            "2": "M2",
+            "3": "M3",
+            "4": "M4",
+            "5": "M5",
+            "6": "M6",
+            "7": "M7",
+            "8": "M8",
+            "9": "M9",
+            "10": "M10",
+            "11": "M11",
+            "12": "M12"
+          }
+        },
+        "defaultPeriod": "quarterly",
+        "defaultData": "total",
+        "choices": {
+          "total_all": [
+            {
+              "label": "Branch 01",
+              "amount": 1000,
+              "records": 1,
+              "years": {
+                "2026": {
+                  "amount": 1000,
+                  "records": 1
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "amount": 2000,
+              "records": 2,
+              "years": {
+                "2026": {
+                  "amount": 2000,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "amount": 3000,
+              "records": 3,
+              "years": {
+                "2026": {
+                  "amount": 3000,
+                  "records": 3
+                }
+              }
+            }
+          ],
+          "employee_all": [
+            {
+              "label": "Branch 01",
+              "amount": 1000,
+              "records": 1,
+              "years": {
+                "2026": {
+                  "amount": 1000,
+                  "records": 1
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "amount": 2000,
+              "records": 2,
+              "years": {
+                "2026": {
+                  "amount": 2000,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "amount": 3000,
+              "records": 3,
+              "years": {
+                "2026": {
+                  "amount": 3000,
+                  "records": 3
+                }
+              }
+            }
+          ],
+          "total_quarterly_1": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "employee_quarterly_1": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "total_quarterly_2": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "employee_quarterly_2": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "total_quarterly_3": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "employee_quarterly_3": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "total_quarterly_4": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ],
+          "employee_quarterly_4": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ],
+          "total_monthly_1": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "employee_monthly_1": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "total_monthly_2": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "employee_monthly_2": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "total_monthly_3": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "employee_monthly_3": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 107,
+                  "records": 2
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 114,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 121,
+                  "records": 4
+                }
+              }
+            }
+          ],
+          "total_monthly_4": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "employee_monthly_4": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "total_monthly_5": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "employee_monthly_5": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "total_monthly_6": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "employee_monthly_6": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 207,
+                  "records": 3
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 214,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 221,
+                  "records": 5
+                }
+              }
+            }
+          ],
+          "total_monthly_7": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "employee_monthly_7": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "total_monthly_8": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "employee_monthly_8": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "total_monthly_9": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "employee_monthly_9": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 307,
+                  "records": 4
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 314,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 321,
+                  "records": 6
+                }
+              }
+            }
+          ],
+          "total_monthly_10": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ],
+          "employee_monthly_10": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ],
+          "total_monthly_11": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ],
+          "employee_monthly_11": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ],
+          "total_monthly_12": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ],
+          "employee_monthly_12": [
+            {
+              "label": "Branch 01",
+              "years": {
+                "2026": {
+                  "amount": 407,
+                  "records": 5
+                }
+              }
+            },
+            {
+              "label": "Branch 02",
+              "years": {
+                "2026": {
+                  "amount": 414,
+                  "records": 6
+                }
+              }
+            },
+            {
+              "label": "Branch 03",
+              "years": {
+                "2026": {
+                  "amount": 421,
+                  "records": 7
+                }
+              }
+            }
+          ]
+        }
+      },
+      "fit": "rank"
+    }
+  }
+}

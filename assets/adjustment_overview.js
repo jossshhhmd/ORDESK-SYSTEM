@@ -9,6 +9,8 @@
  * never recomputes a total, and never invents a value: a metric the server marked unavailable
  * (null) stays blank instead of being shown as zero.
  */
+// V2.680: build id so the live server can be checked from the browser console (F12).
+console.info('ORDESK report build 2.681 · adjustment_overview.js');
 (() => {
     'use strict';
 
@@ -512,7 +514,9 @@
         // Share basis: this metric's absolute total across the periods on screen, so the percentages
         // always add up to what the reader can see.
         // V2.657: a Download Report slice (some of the groups) still measures every share against the whole list.
-        const baseFor = (rows, key) => (reportView && reportView.basis ? (rows.reportPlot ? reportView.basis.plot : reportView.basis.raw) : rows).reduce((total, row) => {
+        // V2.676: a year drawn apart in a Download Report copy (Year view = Separate) measures its shares against that year's own whole list, as the dashboard's
+        // year block does (reportView.yearBasis); V2.675 used the combined years, so every percent of such a slide was another number than the dashboard's.
+        const baseFor = (rows, key) => (reportView && reportView.basis ? (rows.reportPlot ? (reportView.yearBasis || reportView.basis).plot : (reportView.yearBasis || reportView.basis).raw) : rows).reduce((total, row) => {
             const value = valueOf(row, key);
             return total + (value === null ? 0 : Math.abs(value));
         }, 0);
@@ -594,11 +598,59 @@
             return Math.max(320, measured || 900);
         }
 
+        /* V2.681: the row names under the plot are never cut. They are measured on a hidden copy in the font they are shown in:
+         * - dashboard: a name longer than the column is written a little smaller (every name of the card in the same size, never under
+         *   ROW_NAME_MIN px), so only the name column changes; only a name that still does not fit at that size widens the column.
+         * - Download Report copy: the names are shown at the 20px floor on a slide reportView.scale times larger and cannot be smaller,
+         *   so the column (the plot's left margin) is drawn wide enough for them; the cells stay under their bars.
+         * Returns the left margin; the dashboard size is kept in rowNameSize for drawValueRows. */
+        const ROW_NAME_MIN = 9;
+        let rowNameSize = 0;
+        function rowNameFit(left) {
+            rowNameSize = 0;
+            const names = valueRowKeys().map(key => (defs[key] ? defs[key].label : key));
+            if (!names.length || !mount.isConnected) return left;
+            const report = reportView && reportView.scale;
+            const probe = el('div', 'aov-values-row');
+            probe.style.cssText = 'position:absolute;left:0;top:0;display:block;visibility:hidden;pointer-events:none;';
+            mount.append(probe);
+            let normal = 0;
+            const widest = size => Math.max(0, ...names.map(name => {
+                const label = el('div', 'aov-values-label', name);
+                label.style.cssText = 'position:static;display:inline-flex;width:max-content;overflow:visible;' + (size ? 'font-size:' + size + 'px;' : '');
+                probe.append(label);
+                if (!normal) normal = parseFloat(getComputedStyle(label).fontSize) || 0;
+                const width = label.getBoundingClientRect().width;
+                label.remove();
+                return width;
+            }));
+            try {
+                if (report) {
+                    const need = widest(20);
+                    return need > 0 ? Math.max(left, Math.ceil((need + 6) / reportView.scale)) : left;
+                }
+                const full = widest(0);
+                if (!(full > 0) || full <= left - 1) return left;
+                if (!(normal > ROW_NAME_MIN)) return Math.ceil(full + 1);
+                const small = widest(ROW_NAME_MIN);
+                if (small > left - 1) { rowNameSize = ROW_NAME_MIN; return Math.ceil(small + 1); }
+                // Text grows in step with its size (the padding does not): the largest size whose widest name fits the column.
+                const perPx = (full - small) / (normal - ROW_NAME_MIN);
+                rowNameSize = Math.max(ROW_NAME_MIN, Math.floor((ROW_NAME_MIN + (left - 1 - small) / perPx) * 10) / 10);
+                return left;
+            } finally {
+                probe.remove();
+            }
+        }
+
         function drawPlot(rows, kind) {
             const panelWidth = plotWidthNow();
             // Every group keeps a readable minimum slot (52px, or 13px per bar plus 10px when several bars share
             // a group). If the panel cannot give that, the chart is drawn at the width it needs and scrolls.
-            const minSlot = Math.max(52, 13 * seriesKeys().length + 10);
+            // V2.676: a Download Report copy is shown reportView.scale times larger, so its minimum is counted on the SLIDE: a bar is at least 20px wide there
+            // (plus 16px between groups). The 13px-per-bar rule above is for the dashboard's 1:1 drawing; applied to the small drawing it cut 12 months of
+            // four bars into two slides although they fit one with 2x larger bars than the dashboard has.
+            const minSlot = reportView && reportView.scale && kind === 'bar' ? Math.max(44, (20 * seriesKeys().length + 16) / reportView.scale) : Math.max(52, 13 * seriesKeys().length + 10);
             const width = Math.max(panelWidth, 108 + 26 + rows.length * minSlot);
             // Two series with value + percent need a second text line above and below the bars.
             const twoLines = seriesKeys().length > 1 && state.display === 'both';
@@ -616,10 +668,14 @@
             // Names that fit one line at 11px stay as they are; otherwise every name wraps at 9px.
             let labelScale = 1.1;
             let labelLines = rows.map(row => wrapLines(row.label, wrapWidth, labelScale));
-            if (labelLines.some((lines, index) => index % estEvery === 0 && lines.length > 1)) {
+            // V2.676: the 9px wrapped names are used only where they still land on 20px or more on the slide (scale 2.23 and up); under that the names stay 11px.
+            if (labelLines.some((lines, index) => index % estEvery === 0 && lines.length > 1) && !(reportView && reportView.scale && 9 * reportView.scale < 20.1)) {
                 labelScale = 0.9;
                 labelLines = rows.map(row => wrapLines(row.label, wrapWidth, labelScale));
             }
+            // V2.676: names wrap exactly as on the dashboard (up to 4 lines; V2.675 cut them to two lines, which dropped the end of long names). A report slide that cuts
+            // names with an ellipsis says how many in data-aov-cut, and the Download Report gives it fewer groups per slide when that is more than the dashboard cuts.
+            const namesCut = labelLines.filter((lines, index) => index % estEvery === 0 && lines.some(line => /…$/.test(line))).length;
             const compactLabels = labelScale < 1;
             const maxLines = Math.max(1, ...labelLines.filter((_, index) => index % estEvery === 0).map(lines => lines.length));
             const lineRoom = (maxLines - 1) * 12;
@@ -659,19 +715,24 @@
             const tickLabels = tickValues.map(value => format(value, axisKey) + (state.display === 'percent' ? '%' : ''));
             const widest = tickLabels.reduce((most, text) => Math.max(most, text.length), 3);
             // At least 88px: the row names (Qty / SKU / Records) sit in this column under the plot.
-            const left = Math.max(88, shared ? Math.min(108, 24 + widest * 7) : 88);
+            // V2.681: and wide enough for the longest of them in full ("RECORDS 2026", "Q1 RECORDS 2025"), see rowNameFit.
+            const left = rowNameFit(Math.max(88, shared ? Math.min(108, 24 + widest * 7) : 88));
             // Three or more bars per group (Q1-Q4 side by side): every bar gets its number, written flat (never
             // rotated). Numbers are placed one by one, left to right: each starts right beside its own bar and is
             // pushed outward, one line at a time, until it touches no number already placed (this group or a
             // neighbour). A thin line joins a pushed number to its bar and a white halo keeps it readable where
             // it crosses a bar. The room this needs is added above and below the plot; the plot keeps its height.
-            const tiered = keys.length >= 3;
+            // V2.675: the Download Report copy (reportView.scale) draws the plot small and shows it ~2x larger, so a bar is too narrow for its own number
+            // (the dashboard's "fits under its bar" rule then dropped almost every label). There, two bars per group use this same placement too: every bar keeps
+            // its number (and %, as the dashboard) and a label that would touch another is pushed outward with a thin leader line - never dropped.
+            const reportLabels = Boolean(reportView && reportView.scale);
+            const tiered = keys.length >= 3 || (reportLabels && kind === 'bar');
             const lineStep = 11;
             const placement = new Map();
             let topRoom = 0, botRoom = 0;
             if (tiered) {
                 const plot0 = baseHeight - (30 + extra + styleDepth) - (76 + subRoom + lineRoom);
-                const zero0 = hasNegativeValue(keys, scaleBasis || rows) ? Math.min(plot0 * zeroFraction, plot0 - 34 - extra) : plot0 * zeroFraction;
+                const zero0 = hasNegativeValue(keys, reportLabels ? rows : (scaleBasis || rows)) ? Math.min(plot0 * zeroFraction, plot0 - 34 - extra) : plot0 * zeroFraction;
                 const above0 = Math.max(1, zero0), below0 = Math.max(1, plot0 - zero0);
                 const lengthRel = (key, value) => {
                     const scale = scales[key];
@@ -679,7 +740,9 @@
                     return scale.low < 0 ? (Math.abs(value) / Math.abs(scale.low)) * below0 : 0;
                 };
                 const limit = Math.max(24, Math.min(72, estSlot * 0.92));
-                const widthBar = Math.min(barCap(estSlot, true), Math.max(5, (estSlot * 0.9 - (keys.length - 1) * 4) / keys.length));
+                // The report copy lays the numbers out on the columns as they are really drawn (the left margin is known here), not on the estimate.
+                const slotNow = reportLabels ? Math.max(1, (width - left - (26 + styleDepth)) / Math.max(1, rows.length)) : estSlot;
+                const widthBar = Math.min(barCap(slotNow, true), Math.max(5, (slotNow * 0.9 - (keys.length - 1) * 4) / keys.length));
                 const depthEst = Math.min(styleDepth, widthBar * 0.5);
                 const placed = {up: [], down: []};
                 rows.forEach((row, rowIndex) => {
@@ -687,24 +750,51 @@
                         const value = valueOf(row, key);
                         if (value === null) return;
                         const keyBase = baseFor(rows, key);
-                        let text = state.display === 'percent' ? percentOf(value, keyBase) : format(value, key);
-                        if (textWidth(text) * 0.95 > limit) text = compactNumber(value);
-                        if (textWidth(text) * 0.95 > limit) return;
-                        const x = (rowIndex + 0.5) * estSlot + (keyIndex - (keys.length - 1) / 2) * (widthBar + 4);
-                        const half = textWidth(text) * 0.95 / 2 + 2;
+                        let lines;
+                        if (reportLabels) {
+                            // Same text as the dashboard: value, percent, or both (value over percent) for two bars. A very long number is written K/M; nothing is dropped.
+                            const full = format(value, key), number = textWidth(full) <= slotNow * 1.1 ? full : compactNumber(value);
+                            if (keys.length === 1) {
+                                // One series: the dashboard's own text ("value · %" for Total + %), on one line; written K/M only when far wider than its column.
+                                const one = valueText(row, key, keyBase);
+                                lines = [textWidth(one) <= slotNow * 1.6 || state.display === 'percent' ? one : (state.display === 'both' ? compactNumber(value) + ' · ' + percentOf(value, keyBase) : compactNumber(value))];
+                            } else lines = state.display === 'percent' ? [percentOf(value, keyBase)] : state.display === 'both' && keys.length === 2 ? [number, percentOf(value, keyBase)] : [number];
+                        } else {
+                            let text = state.display === 'percent' ? percentOf(value, keyBase) : format(value, key);
+                            if (textWidth(text) * 0.95 > limit) text = compactNumber(value);
+                            if (textWidth(text) * 0.95 > limit) return;
+                            lines = [text];
+                        }
+                        const x = (rowIndex + 0.5) * slotNow + (keyIndex - (keys.length - 1) / 2) * (widthBar + 4);
                         const side = value >= 0 ? placed.up : placed.down;
                         const length = lengthRel(key, value);
                         const start = value >= 0 ? length + 5 + depthEst : length + 12;
-                        let push = 0;
-                        for (let guard = 0; guard < 24; guard++) {
-                            const low = start + push - 2, high = start + push + 10;
-                            const clash = side.some(other => Math.abs(other.x - x) < other.half + half && low < other.high && other.low < high);
-                            if (!clash) break;
-                            push += lineStep;
+                        // Where a label goes: right beside its bar, pushed outward one line at a time until it touches no label already placed.
+                        const settle = written => {
+                            const half = reportLabels ? Math.max(...written.map(text => textWidth(text))) * 1.08 / 2 + 3 : Math.max(...written.map(text => textWidth(text))) * 0.95 / 2 + 2;
+                            // The number stays inside the plot (never over the axis names at the left or the edge at the right); its leader line stays on the bar.
+                            const xs = reportLabels ? Math.min(Math.max(x, half), Math.max(half, slotNow * rows.length - half)) : x;
+                            const stack = (written.length - 1) * (reportLabels ? 12 : lineStep);
+                            let push = 0;
+                            for (let guard = 0; guard < 24; guard++) {
+                                const low = start + push - 2, high = start + push + 10 + stack;
+                                const clash = side.some(other => Math.abs(other.x - xs) < other.half + half && low < other.high && other.low < high);
+                                if (!clash) break;
+                                push += lineStep;
+                            }
+                            return {half, push, xs, low: start + push - 2, high: start + push + 10 + stack};
+                        };
+                        let written = lines, spot = settle(lines);
+                        // V2.675 (report only): when the full number would need a fourth tier, the number is written K/M instead (the exact value stays in the rows
+                        // under the chart and in the tooltip), so the label tiers never grow past three lines.
+                        if (reportLabels && spot.push > 2 * lineStep && state.display !== 'percent') {
+                            const short = keys.length === 1 ? [state.display === 'both' ? compactNumber(value) + ' · ' + percentOf(value, keyBase) : compactNumber(value)]
+                                : lines.map((text, index) => index === 0 ? compactNumber(value) : text);
+                            if (short.join('|') !== lines.join('|')) { const other = settle(short); if (other.push < spot.push) { written = short; spot = other; } }
                         }
-                        const low = start + push - 2, high = start + push + 10;
-                        side.push({x, half, low, high});
-                        placement.set(rowIndex + '|' + key, {text, push});
+                        const {half, push, low, high} = spot;
+                        side.push({x: spot.xs, half, low, high});
+                        placement.set(rowIndex + '|' + key, {text: written[0], lines: written, push, shift: spot.xs - x});
                         if (value >= 0) topRoom = Math.max(topRoom, high + 2 - (above0 + 30 + extra + styleDepth));
                         else botRoom = Math.max(botRoom, high + 2 - (below0 + 24));
                     });
@@ -718,7 +808,8 @@
             const plotHeight = height - top - bottom;
             // With any negative value, keep at least 34px under the zero line so the negative bar and its
             // label sit inside the plot and never touch the month labels underneath.
-            const hasNegative = keys.some(key => scales[key].low < 0);
+            // V2.675: a report slice without a negative number does not keep the 34px under the zero line (the axis still carries the whole list's scale).
+            const hasNegative = reportLabels ? hasNegativeValue(keys, rows) : keys.some(key => scales[key].low < 0);
             const zeroY = hasNegative
                 ? Math.min(top + plotHeight * zeroFraction, top + plotHeight - 34 - extra)
                 : top + plotHeight * zeroFraction;
@@ -735,6 +826,7 @@
             };
 
             const svg = svgNode('svg', {viewBox: '0 0 ' + width + ' ' + height, class: 'aov-plot', role: 'img'});
+            if (reportLabels && namesCut) svg.setAttribute('data-aov-cut', String(namesCut));
             if (width > panelWidth) { svg.style.width = width + 'px'; svg.style.maxWidth = 'none'; }
             if (planned > 0) svg.style.maxHeight = 'none';
             const caption = svgNode('title', {});
@@ -778,6 +870,8 @@
                 }
             }
             const labelEvery = slot < 34 ? Math.ceil(34 / slot) : 1;
+            // V2.675: on a report slide the numbers sit on a layer above every bar, so a bar drawn later never hides the number of an earlier one.
+            const labelLayer = reportLabels ? svgNode('g', {class: 'aov-label-layer'}) : svg;
             // Pick the longest text that fits the slot: full, value only, compact (K/M), or none.
             // Exact values are always in the tooltip, the Table view and Download Report.
             // V2.674: the Download Report copy measures a digit at its real width (the 6.9 estimate is for a 12px label in a dashboard column).
@@ -817,15 +911,23 @@
                             const barEnd = above ? zeroY - length : zeroY + length;
                             const y = above ? barEnd - 5 - bd - place.push : barEnd + 12 + place.push;
                             if (place.push > 0) {
-                                svg.append(svgNode('line', {x1: x, x2: x, y1: above ? y + 2 : y - 9, y2: above ? barEnd - bd : barEnd, class: 'aov-tier-line', stroke: colorFor(key, value)}));
+                                labelLayer.append(svgNode('line', {x1: x, x2: x, y1: above ? y + 2 : y - 9, y2: above ? barEnd - bd : barEnd, class: 'aov-tier-line', stroke: colorFor(key, value)}));
                             }
-                            const node = svgNode('text', {x: x, y: y, class: 'aov-value aov-value-tier', 'text-anchor': 'middle', fill: colorFor(key, value)});
-                            node.textContent = place.text;
-                            svg.append(node);
+                            // The first line is the number, a second one (Total + %) is the percent, nearest the bar (as on the dashboard).
+                            const written = place.lines || [place.text];
+                            written.forEach((text, lineIndex) => {
+                                const node = svgNode('text', {x: x + (place.shift || 0), y: above ? y - (written.length - 1 - lineIndex) * 12 : y + lineIndex * 12, class: 'aov-value aov-value-tier', 'text-anchor': 'middle'});
+                                // One series keeps the dashboard's navy; several are written in their own series colour.
+                                if (keys.length > 1) node.setAttribute('fill', colorFor(key, value));
+                                // 10px like the dashboard's two-bar labels; at the report's scale that is above the 20px slide floor.
+                                if (reportLabels) node.style.fontSize = '10px';
+                                node.textContent = text;
+                                labelLayer.append(node);
+                            });
                         }
                     }
                     // Exactly two bars per group keep a number and a percentage above each bar (below).
-                    if (keys.length === 2) {
+                    if (keys.length === 2 && !tiered) {
                         const room = barWidth + 6;
                         const base = baseFor(rows, key);
                         const full = format(value, key);
@@ -865,10 +967,13 @@
                         label.append(tip);
                         svg.append(label);
                     });
-                    const subText = hasSub ? fitSub(row.sub, wrapWidth, row.subAlt) : '';
+                    // V2.676: on a report slide the second line (the year / period range) is drawn at the size that lands on 20px on the slide (9px is 18.9px at scale 2.1).
+                    const subSize = reportView && reportView.scale ? Math.max(9, 20.2 / reportView.scale) : 9;
+                    const subText = hasSub ? fitSub(row.sub, wrapWidth * 0.9 / (subSize / 10), row.subAlt) : '';
                     if (subText) {
                         // All second lines sit on one baseline, under the longest name.
                         const subNode = svgNode('text', {x: centre, y: firstY + (maxLines - 1) * 12 + 13, class: 'aov-tick-sub', 'text-anchor': 'middle'});
+                        if (subSize > 9) subNode.style.fontSize = subSize.toFixed(2) + 'px';
                         subNode.textContent = subText;
                         const subTip = svgNode('title', {});
                         subTip.textContent = row.full_label;
@@ -881,7 +986,7 @@
                 const value = valueOf(row, keys[0]);
                 // With two series the bars sit side by side, so labels above them would run into the neighbour bar;
                 // the aligned rows under the chart carry the exact values instead.
-                const shownText = value === null || keys.length > 1 ? '' : labelFor(row, value);
+                const shownText = value === null || keys.length > 1 || tiered ? '' : labelFor(row, value);
                 if (shownText) {
                     const length = lengthFor(keys[0], value);
                     const text = svgNode('text', {
@@ -893,6 +998,8 @@
                     svg.append(text);
                 }
             });
+
+            if (labelLayer !== svg && labelLayer.childNodes.length) svg.append(labelLayer);
 
             if (kind === 'line') {
                 keys.forEach(key => {
@@ -931,7 +1038,9 @@
             keys.forEach(key => {
                 const line = el('div', 'aov-values-row aov-values-' + metricOf(key));
                 line.style.gridTemplateColumns = columns;
-                line.append(el('div', 'aov-values-label', defs[key] ? defs[key].label : key));
+                const name = el('div', 'aov-values-label', defs[key] ? defs[key].label : key);
+                if (rowNameSize) name.style.fontSize = rowNameSize + 'px';
+                line.append(name);
                 const base = baseFor(rows, key);
                 rows.forEach(row => {
                     const value = valueOf(row, key);
@@ -1290,16 +1399,33 @@
             else if (kind === 'gauge') drawGauge(list);
             else drawValueRows(list, drawPlot(plotRows(list), kind === 'line' ? 'line' : 'bar'));
         }
+        // V2.676b: Download Report only. The slides of a long list share the scale of the whole list, so one very large group leaves every other slide
+        // with flat bars. When the tallest bar of a slide would reach less than FLAT_BELOW of its axis, that slide is drawn on its own scale (its axis
+        // still shows the numbers, and the slide says so). The dashboard never sends reportView, so it is untouched.
+        const FLAT_BELOW = 0.4;
+        function reportFlat(slice, basis) {
+            if (!reportView || !reportView.scale || !slice.length || !basis || !basis.length) return false;
+            const top = (list, key) => Math.max(0, ...list.map(row => { const value = valueOf(row, key); return value === null ? 0 : Math.abs(value); }));
+            const ratio = Math.max(0, ...seriesKeys().map(key => { const all = top(basis, key); return all > 0 ? top(slice, key) / all : 1; }));
+            return ratio < FLAT_BELOW;
+        }
         function drawYears(rows, kind) {
-            const count = yearSets.length;
+            const every = yearSets.map(set => ({set: set, rows: yearRowsFor(set, rows)}));
+            // V2.674: Download Report asks for one year at a time; the scale still comes from every year (and every group of the whole list).
+            const only = reportView && reportView.year && reportView.basis ? every.filter(part => String(part.set.label) === reportView.year) : [];
+            const parts = only.length ? only : every;
+            const count = parts.length;
             const available = plotWidthNow();
-            const parts = yearSets.map(set => ({set: set, rows: yearRowsFor(set, rows)}));
-            scaleBasis = parts.reduce((all, part) => all.concat(plotRows(part.rows)), []);
+            const sliceScale = every.reduce((all, part) => all.concat(plotRows(part.rows)), []);
+            scaleBasis = only.length ? yearSets.reduce((all, set) => all.concat(plotRows(yearRowsFor(set, reportView.basis.raw))), []) : sliceScale;
+            // V2.676b: a Download Report slide whose bars would be flat on the scale of the whole list (one huge group elsewhere) uses its own scale.
+            if (only.length && reportFlat(sliceScale, scaleBasis)) { scaleBasis = sliceScale; reportView.own = true; }
             const minSlot = Math.max(52, 13 * seriesKeys().length + 10);
             const need = 108 + 26 + rows.length * minSlot + 24;
             const gap = 14;
             let side;
-            if (state.ylayout === 'side') side = true;
+            if (only.length) side = false;
+            else if (state.ylayout === 'side') side = true;
             else if (state.ylayout === 'stack') side = false;
             else if (kind === 'table') side = false;
             else if (kind === 'bar' || kind === 'line') side = need * count + gap * (count - 1) <= available;
@@ -1320,7 +1446,8 @@
                 holder.append(block);
                 target = body;
                 sectionWidth = Math.max(300, slotWidth - 26);
-                try { drawKind(part.rows, kind); } finally { target = mount; sectionWidth = 0; }
+                if (only.length && reportView && reportView.basis) { const own = yearRowsFor(part.set, reportView.basis.raw); reportView.yearBasis = {raw: own, plot: plotRows(own)}; }
+                try { drawKind(part.rows, kind); } finally { target = mount; sectionWidth = 0; if (reportView) reportView.yearBasis = null; }
             });
             scaleBasis = null;
             return parts;
@@ -1334,8 +1461,9 @@
             const fullRows = comparing ? compareRows(ordering) : ordering;
             const kind = state.type;
             // V2.657: Download Report (its own off-screen copy only) can draw just some of the groups, on the scale and shares of the whole list.
-            const sliced = reportView && (kind === 'bar' || kind === 'line') && !(yearSets && !comparing) ? reportView : null;
-            if (reportView) reportView.basis = null;
+            // V2.674: the years drawn apart (Year view = Separate) are cut one year at a time (reportView.year), each on the shared scale of all the years.
+            const sliced = reportView && (kind === 'bar' || kind === 'line') && (!(yearSets && !comparing) || reportView.year) ? reportView : null;
+            if (reportView) { reportView.basis = null; reportView.own = false; }
             let rows = fullRows;
             if (sliced) {
                 sliced.basis = {raw: fullRows, plot: null};
@@ -1381,6 +1509,7 @@
             else if (kind === 'gauge') drawGauge(rows);
             else {
                 if (sliced) scaleBasis = sliced.basis.plot;
+                if (sliced && reportFlat(plotRows(rows), scaleBasis)) { scaleBasis = null; sliced.own = true; }
                 let geometry;
                 try { geometry = drawPlot(plotRows(rows), state.type === 'line' ? 'line' : 'bar'); } finally { scaleBasis = null; }
                 drawValueRows(rows, geometry);
@@ -1388,6 +1517,7 @@
                 // scrolls sideways inside the panel (names, numbers and rows scroll together).
                 if (geometry.width > plotWidthNow() + 1 && legendHost) legendHost.append(el('small', '', rows.length + ' groups: scroll sideways to see them all, or choose Horizontal Bar for a list.'));
             }
+            if (reportView && reportView.own && legendHost) legendHost.append(el('small', 'aov-filter-note', 'Scale fitted to this slide.'));
             if (comparing) yearParts = yearSets.map(set => ({set: set, rows: yearRowsFor(set, ordering)}));
             panel.dispatchEvent(new CustomEvent('aov:rows', {bubbles: true, detail: {id: model.id, metric: state.metric, rows: baseRows(), shown: rows}}));
             // What is on screen, for Download Report. Values only, no markup.
@@ -1480,7 +1610,7 @@
         panel.addEventListener('aov:report-view', event => {
             const detail = event.detail;
             reportView = detail && Number.isFinite(Number(detail.to))
-                ? {from: Math.max(0, Number(detail.from) || 0), to: Number(detail.to), height: Math.max(0, Number(detail.height) || 0), scale: Math.max(0, Number(detail.scale) || 0), basis: null}
+                ? {from: Math.max(0, Number(detail.from) || 0), to: Number(detail.to), height: Math.max(0, Number(detail.height) || 0), scale: Math.max(0, Number(detail.scale) || 0), year: detail.year ? String(detail.year) : '', basis: null}
                 : null;
             render();
         });

@@ -1,0 +1,10 @@
+{
+  "zip": "C:\\xampp\\htdocs\\monitoring_system\\.work\\charges_deployment_v2680\\ORDESK_PATCH_V2_680_CHARGES_REPORT_DEPLOYMENT_COMPLETE.zip",
+  "sha256": "bb6d8f9d402da6d5f3312f63bb43346cc0108e74b78843bf3423da137efae7ea",
+  "bytes": 839397,
+  "installed_files": 45,
+  "metadata_files": 6,
+  "syntax_checks": 28,
+  "localhost_http_checks": 24,
+  "source_edits": 0
+}

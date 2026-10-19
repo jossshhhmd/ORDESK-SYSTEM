@@ -1,0 +1,6 @@
+/* V2.620: Peso sign switch in the Overview KPI strip heading. */
+.approved-kpi-panel .cov-kpi-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.kpi-peso-segment { display: inline-flex; padding: 2px; border: 1px solid #dce6f5; border-radius: 9px; background: #f4f7fb; }
+.kpi-peso-segment button { min-height: 26px; padding: 0 9px; border: 0; border-radius: 7px; background: transparent; color: #536987; font: inherit; font-size: 10px; font-weight: 850; cursor: pointer; white-space: nowrap; }
+.kpi-peso-segment button[aria-pressed="true"] { background: #fff; color: #1763cf; box-shadow: 0 0 0 1px #dce6f5; }
+.kpi-peso-segment button:focus-visible { outline: 2px solid #1763cf; outline-offset: 1px; }

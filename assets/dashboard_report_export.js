@@ -1,5 +1,7 @@
 // V2.548: Audit template bundled with the primary exporter to avoid silent dependency fallback.
 /* V2.668: measured inner-space budgets and readable gauge continuations. */
+// V2.680: build id so the live server can be checked from the browser console (F12).
+console.info('ORDESK report build 2.681 · dashboard_report_export.js');
 window.ORDESKReportStage = (() => {
     'use strict';
     const WIDTH = 1840, HEIGHT = 1000, MARGIN = 40;
@@ -24,7 +26,7 @@ window.ORDESKReportStage = (() => {
             right:box.left + box.width * (ink[0] + ink[2]), bottom:box.top + box.height * (ink[1] + ink[3])};
     }
     function painted(card) {
-        const selector = '.cov-plot-section > img,.cov-plot-section > svg,.aov-plot,.ar-plot-image,.cov-category-gauges img,.cov-category-gauges .cov-name,.cov-category-gauges .cov-gauge-value,.cov-category-gauges .cov-gauge-caption,.cov-category-gauges .cov-cat-years,.ar-gauges img,.ar-gauges h3,.ar-gauges .ar-gauge-value,table,.ar-co-grid,.approved-kpi-grid,.ar-kpi-cards,.adjustment-kpi-grid,.cov-row,.aov-row,.company-summary-row,[data-location-row],.hbar-row,canvas';
+        const selector = '.cov-plot-section > img,.cov-plot-section > svg,.aov-plot,.ar-plot-image,.ar-gauge-image,.aov-gauge-legend,.cov-category-gauges img,.cov-category-gauges .cov-name,.cov-category-gauges .cov-gauge-value,.cov-category-gauges .cov-gauge-caption,.cov-category-gauges .cov-cat-years,.ar-gauges img,.ar-gauges h3,.ar-gauges .ar-gauge-value,table,.ar-co-grid,.approved-kpi-grid,.ar-kpi-cards,.adjustment-kpi-grid,.management-grid,.cov-row,.aov-row,.aov-values-row,.company-summary-row,[data-location-row],.hbar-row,canvas';
         const nodes = [...card.querySelectorAll(selector)].filter(node => visible(node) && !node.closest('[hidden]'));
         // A table is the meaningful region; its cells must not double count it.
         const leaves = nodes.filter(node => !nodes.some(other => other !== node && other.contains(node)));
@@ -75,9 +77,13 @@ window.ORDESKReportStage = (() => {
         Object.entries(geometry).forEach(([property, value]) => card.style.setProperty(property, value, 'important'));
     }
     async function ready(page) {
-        await Promise.all([...page.querySelectorAll('img')].map(image => image.decode
-            ? Promise.race([image.decode().catch(() => {}), new Promise(resolve => setTimeout(resolve, 2500))])
-            : Promise.resolve()));
+        await Promise.all([...page.querySelectorAll('img')].map(async image => {
+            let timer;
+            try {
+                await Promise.race([image.decode ? image.decode() : Promise.resolve(), new Promise((_,reject) => {timer=setTimeout(()=>reject(new Error('The report image did not finish loading. Update the preview and retry.')),15000);})]);
+                if (!image.complete || !image.naturalWidth) throw new Error('The report image could not be loaded. Update the preview and retry.');
+            } finally { clearTimeout(timer); }
+        }));
         if (document.fonts?.ready) await document.fonts.ready;
     }
     const px = value => parseFloat(value) || 0;
@@ -385,6 +391,90 @@ window.ORDESKReportStage = (() => {
             });
         });
     }
+    // V2.674: the Adjustment Management Summary is four small boxes (label, value, note) that would sit in a strip at the top of the slide. They are
+    // given the whole card (2 x 2) and their text grows with the measured cell, the same way as the KPI tiles.
+    function fitSummaryBoxes(card) {
+        const grid = card.querySelector('.management-grid');
+        if (!grid) return;
+        const boxes = [...grid.querySelectorAll('.summary-box')].filter(visible);
+        if (!boxes.length) return;
+        const columns = boxes.length > 2 ? 2 : boxes.length;
+        styles(grid, {display:'grid', 'box-sizing':'border-box', flex:'1 1 0', 'min-height':'0', 'grid-template-columns':'repeat(' + columns + ',minmax(0,1fr))',
+            'grid-template-rows':'repeat(' + Math.ceil(boxes.length / columns) + ',minmax(0,1fr))', 'grid-auto-rows':'minmax(0,1fr)', gap:'20px', 'align-content':'stretch'});
+        styles(card, {display:'flex', 'flex-direction':'column'});
+        boxes.forEach(box => styles(box, {display:'flex', 'flex-direction':'column', 'justify-content':'center', 'box-sizing':'border-box', 'min-height':'0', height:'auto', padding:'24px 32px', overflow:'visible'}));
+        const cell = boxes.reduce((least, box) => Math.min(least, rect(box).height), Infinity);
+        let size = Math.max(32, Math.min(96, Math.floor(cell * .22)));
+        const apply = value => boxes.forEach(box => {
+            box.querySelectorAll(':scope > b').forEach(node => {
+                styles(node, {'font-size':value + 'px', 'line-height':'1.15', margin:Math.round(value * .12) + 'px 0'});
+                node.querySelectorAll('*').forEach(inner => styles(inner, {'font-size':'inherit', 'line-height':'inherit'}));
+            });
+            box.querySelectorAll(':scope > span').forEach(node => styles(node, {'font-size':Math.max(24, Math.round(value * .42)) + 'px', 'line-height':'1.2'}));
+            box.querySelectorAll(':scope > small').forEach(node => styles(node, {'font-size':Math.max(22, Math.round(value * .34)) + 'px', 'line-height':'1.25'}));
+        });
+        apply(size);
+        while (size > 32 && boxes.some(box => box.scrollWidth > box.clientWidth + 1 || box.scrollHeight > box.clientHeight + 1 || [...box.querySelectorAll('b')].some(node => node.scrollWidth > node.clientWidth + 1))) apply(size -= 2);
+    }
+    // V2.674: Adjustment rows (Company Summary, Horizontal Bar list) share the spare height of the slide a little each, so a short page is not a strip
+    // at the top; continuation pages ("2 of 3") keep the row height of the first, as the table rows do.
+    function stretchAdjRows(page, card, probe) {
+        const rows = [...card.querySelectorAll('.company-summary-row,.aov-row')].filter(visible);
+        if (!rows.length) return;
+        rows.forEach(row => { row.style.removeProperty('min-height'); });
+        const last = rows[rows.length - 1];
+        const spare = Math.max(0, availableHeight(last, card) - rect(last).height);
+        const memoKey = 'rows:' + (card.querySelector('h2')?.textContent || '').replace(/s*·s*(d+ of d+|periods .*|d{4})s*$/, '').trim();
+        const deck = page.parentElement || page;
+        if (!stretchMemo.has(deck)) stretchMemo.set(deck, new Map());
+        const memo = stretchMemo.get(deck);
+        const own = Math.min(110, spare / rows.length);
+        const addition = memo.has(memoKey) ? Math.min(own, memo.get(memoKey)) : own;
+        if (!memo.has(memoKey) && !probe) memo.set(memoKey, own);
+        if (addition < 1) return;
+        const heights = rows.map(row => rect(row).height);
+        rows.forEach((row, index) => styles(row, {'min-height':(heights[index] + addition) + 'px', 'align-items':'center'}));
+    }
+    // V2.676: a slide that holds only the value rows of a chart ("rows apart"): the rows share the height of the slide a little each (at most +34px a row), so
+    // the slide is a readable table and not a block at the top; every such slide of a card has the same row count, so they get the same row height.
+    function stretchValueRows(card) {
+        const rows = [...card.querySelectorAll('.aov-values-row')].filter(visible);
+        if (!rows.length) return;
+        rows.forEach(row => row.style.removeProperty('min-height'));
+        // The label column holds the longest row name on one line ("Q1 RECORDS 2025"): it is measured here, because the 20px text is wider than the column the small drawing had.
+        // V2.681: the width pattern was /^[d.]+px/ (no backslash), so it never matched and the column stayed narrow; now /^[\d.]+px/ here and on the rows-apart copy.
+        const labels = [...card.querySelectorAll('.aov-values-label')];
+        labels.forEach(node => styles(node, {'white-space':'nowrap', overflow:'visible'}));
+        const need = Math.ceil(Math.max(0, ...labels.map(node => node.scrollWidth)) + 28);
+        rows.forEach(row => { const first = parseFloat(row.style.gridTemplateColumns) || 0; if (need > first) row.style.setProperty('grid-template-columns', row.style.gridTemplateColumns.replace(/^[\d.]+px/, need + 'px'), 'important'); });
+        const last = rows[rows.length - 1];
+        // The loosest row style that fits the slide (levels 0 to 2, the same styles the chart slides use, never under the 20px floor).
+        let level = 0;
+        for (; level < AOV_ROWS.length; level++) {
+            card.setAttribute('data-ar-rows', String(level));
+            compactAovRows(card);
+            if (availableHeight(last, card) - rect(last).height >= 0) break;
+        }
+        level = Math.min(level, AOV_ROWS.length - 1);
+        card.setAttribute('data-ar-rows', String(level));
+        compactAovRows(card);
+        const spare = Math.max(0, availableHeight(last, card) - rect(last).height);
+        const addition = Math.min(34, Math.floor((spare - 12) / rows.length));
+        if (addition < 1) return;
+        const heights = rows.map(row => rect(row).height);
+        rows.forEach((row, index) => styles(row, {'min-height':(heights[index] + addition) + 'px', 'align-items':'center'}));
+        console.info('[ORDESK report] value rows slide: ' + rows.length + ' rows, style ' + level + ', +' + addition + 'px each, spare ' + Math.round(spare) + 'px');
+    }
+    // V2.676: a slide with an Adjustment chart gives the chart every pixel the page frame can spare: the card padding is 22px (not 34) top and bottom and the legend sits 12px
+    // under the subtitle (it sat 39px under it). The chart planner counts on the same numbers (ADJ_TOP, ADJ_BOTTOM).
+    function tightenChartHead(card) {
+        if (!card.hasAttribute('data-ar-adj') || !card.querySelector('img.ar-plot-image')) return;
+        styles(card, {'padding-top':'22px', 'padding-bottom':'22px'});
+        const sub = card.querySelector('.panel-head .sub'), legend = card.querySelector('[data-aov-legend]');
+        if (!sub || !legend || !visible(sub) || !visible(legend)) return;
+        const gap = rect(legend).top - rect(sub).bottom;
+        if (gap > 12) styles(legend, {'margin-top':(px(getComputedStyle(legend).marginTop) - (gap - 12)) + 'px'});
+    }
     function fitKpi(card) {
         const panel = card.matches('.approved-kpi-panel,.ar-section-kpi,.adjustment-kpi-panel') ? card
             : card.querySelector('.approved-kpi-panel,.adjustment-kpi-panel');
@@ -410,20 +500,39 @@ window.ORDESKReportStage = (() => {
             tile.style.setProperty('padding', '24px 28px', 'important');
             tile.style.setProperty('overflow', 'visible', 'important');
         });
-        // Charges only: the Adjustment KPI panel keeps its own layout (same engine, different module).
-        if (panel.matches('.approved-kpi-panel')) scaleKpiTiles(panel);
+        panel.querySelectorAll('.ar-kpi-year').forEach(year=>{
+            // Year captions and large amount glyphs need separate line boxes.
+            styles(year,{display:'flex','flex-direction':'column',gap:'6px'});
+            [...year.children].forEach(child=>styles(child,{'line-height':'1.3',margin:'0'}));
+        });
+        // Charges KPI panels, and the Adjustment REPORT's KPI panel (data-ar-adj; the Audit Calendar's look-alike panel keeps its own layout).
+        if (panel.matches('.approved-kpi-panel') || panel.hasAttribute('data-ar-adj')) scaleKpiTiles(panel);
     }
     // V2.672: the tiles already fill the stage, but their text kept the dashboard's 18px value / 9px label size. The size now follows the measured
     // cell: the value takes the largest size that still stays on one line in every tile, and the icon, label and records line follow it.
     function scaleKpiTiles(panel) {
         const tiles = [...panel.querySelectorAll('.ordesk-kpi-card')].filter(visible);
         if (!tiles.length) return;
+        // V2.674: the Adjustment panel has a one-tile Total Records bar above its two rows of five; the bar is sized on its own (a slim row, text
+        // never above the tiles' size) so it cannot pull the big tiles down. Charges has one grid, so its path is the same single call as before.
+        const bar = tiles.filter(tile => tile.parentElement.matches('.adjustment-records-grid'));
+        const main = tiles.filter(tile => !bar.includes(tile));
+        const size = scaleTileSet(panel, main, 84);
+        if (bar.length) scaleTileSet(panel, bar, Math.min(size, 44), true);
+        panel.querySelectorAll('.cov-kpi-heading').forEach(node => styles(node, {'font-size':'30px', 'line-height':'1.25', 'font-weight':'700', color:'#173a75'}));
+    }
+    function scaleTileSet(panel, tiles, ceiling, slim) {
+        if (!tiles.length) return 0;
         const cell = tiles.reduce((least, tile) => Math.min(least, rect(tile).height), Infinity);
         const values = tiles.map(tile => tile.querySelector('strong')).filter(Boolean);
-        if (!values.length || !Number.isFinite(cell)) return;
-        let size = Math.max(32, Math.min(84, Math.floor(cell * .17)));
+        if (!values.length || !Number.isFinite(cell)) return 0;
+        let size = slim ? ceiling : Math.max(32, Math.min(ceiling, Math.floor(cell * .17)));
         const apply = value => {
-            values.forEach(node => styles(node, {'font-size':value + 'px', 'line-height':'1.15', 'margin-top':Math.round(value * .12) + 'px'}));
+            values.forEach(node => {
+                styles(node, {'font-size':value + 'px', 'line-height':'1.15', 'margin-top':Math.round(value * .12) + 'px'});
+                // V2.674: the Adjustment value sits in an inner <span> that has its own dashboard size; it follows the value's size here.
+                node.querySelectorAll('*').forEach(inner => styles(inner, {'font-size':'inherit', 'line-height':'inherit'}));
+            });
             tiles.forEach(tile => {
                 const icon = tile.querySelector('.kpi-icon');
                 if (icon) {
@@ -439,10 +548,10 @@ window.ORDESKReportStage = (() => {
         apply(size);
         while (size > 32 && values.some(node => node.scrollWidth > node.clientWidth + 1)) apply(size -= 2);
         // The content must also stay inside its cell: shrink until no tile is taller than its cell.
-        while (size > 32 && tiles.some(tile => tile.scrollHeight > tile.clientHeight + 1)) apply(size -= 2);
-        panel.querySelectorAll('.cov-kpi-heading').forEach(node => styles(node, {'font-size':'30px', 'line-height':'1.25', 'font-weight':'700', color:'#173a75'}));
+        while (size > 32 && !slim && tiles.some(tile => tile.scrollHeight > tile.clientHeight + 1)) apply(size -= 2);
+        return size;
     }
-    function audit(page, content, card, number) {
+    function audit(page, content, card, number, probe) {
         const stage = rect(page), bounds = contentBounds(card);
         const title = card.querySelector('h1,h2,.ar-slide-title');
         const titleBox = title && visible(title) ? rect(title) : null;
@@ -470,6 +579,9 @@ window.ORDESKReportStage = (() => {
         for (let index = 0; index < boxes.length; index++) for (let other = index + 1; other < boxes.length; other++) {
             const a = boxes[index], b = boxes[other];
             if (a.element === b.element || a.element.contains(b.element) || b.element.contains(a.element)) continue;
+            // V2.676: the number and its percent in one Adjustment value cell are two stacked lines; their text BOXES may overlap by a few pixels (line height 25 vs a 28px box) while the ink does not.
+            const cellOfA = a.element.closest('.aov-values-cell');
+            if (cellOfA && cellOfA === b.element.closest('.aov-values-cell') && Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top) <= 9) continue;
             if (Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left) > 2 && Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top) > 2) { overlaps++; culprits.push(a.element, b.element); if (offenders.length < 4) offenders.push(a.element.textContent.trim().slice(0, 20) + ' <> ' + b.element.textContent.trim().slice(0, 20)); }
         }
         // V2.672: a chart is an image, so its text is not in the DOM and the text-vs-text check above cannot see it. The visible part of every
@@ -492,20 +604,21 @@ window.ORDESKReportStage = (() => {
             if (node.scrollWidth > node.clientWidth + 2 && getComputedStyle(node).overflowX !== 'visible') { overflow++; culprits.push(node); if (offenders.length < 4) offenders.push(node.className || node.tagName); }
             if (node.scrollHeight > node.clientHeight + 2 && getComputedStyle(node).overflowY !== 'visible') { overflow++; culprits.push(node); if (offenders.length < 4) offenders.push(node.className || node.tagName); }
         }
-        if (overflow || overlaps) { const error = dense('Gate failed: content fill ' + width + '% ' + height + '%, overlap ' + overlaps + ', overflow ' + overflow + ' [' + offenders.join('; ') + ']'); error.culprits = culprits; throw error; }
+        if (overflow || overlaps) { const error = dense('Gate failed: content fill ' + width + '% ' + height + '%, overlap ' + overlaps + ', overflow ' + overflow + ' [' + offenders.join('; ') + ']'); error.culprits = culprits; error.offenders = offenders; throw error; }
         const underfill = width < 90 || height < 85 || visualHeight < 55;
         page.dataset.arWidth = width + '%'; page.dataset.arHeight = height + '%'; page.dataset.arFill = Math.round(width * height / 100) + '%';
         page.dataset.arOverflow = 'none'; page.dataset.arUnderfill = underfill ? 'true' : 'false';
         page.dataset.arMinFont = Number.isFinite(minimum) ? Math.floor(minimum) : 20;
-        console[underfill ? 'warn' : 'info']('[ORDESK report] slide ' + number + ': content fill ' + width + '% ' + height + '%, visual height ' + visualHeight + '%, minFont ' + page.dataset.arMinFont + 'px, overflow none' + (underfill ? ' (underfill)' : ''));
+        if (!probe) console[underfill ? 'warn' : 'info']('[ORDESK report] slide ' + number + ': content fill ' + width + '% ' + height + '%, visual height ' + visualHeight + '%, minFont ' + page.dataset.arMinFont + 'px, overflow none' + (underfill ? ' (underfill)' : ''));
         return {width, height, visualHeight, minFont: Number(page.dataset.arMinFont), overflow: 'none', underfill};
     }
-    function fit(page, content, card, number) {
+    function fit(page, content, card, number, probe) {
         page.classList.add('ar-stage-reflow');
         content.style.cssText = 'position:absolute;left:40px;top:40px;width:1840px;height:1000px;box-sizing:border-box;transform:none;overflow:visible;';
         layoutFrame(card, content);
         card.style.overflow = 'visible';
         reflowText(card);
+        tightenChartHead(card);
         card.querySelectorAll('.cov-chart,.aov-chart,.cov-plot-section,.ar-metric-columns,.ar-metric-column,.ar-company-columns,.ar-co-grid,.approved-kpi-grid,.ar-kpi-cards,.adjustment-kpi-grid,.report-visual-card').forEach(node => {
             node.style.maxWidth = 'none'; node.style.minWidth = '0'; node.style.width = '100%';
         });
@@ -524,6 +637,7 @@ window.ORDESKReportStage = (() => {
         const table = card.querySelectorAll('table').length === 1 ? card.querySelector('table') : null;
         if (table) {
             table.style.width = '100%'; table.style.maxWidth = '100%'; table.style.tableLayout = 'fixed';
+            if (card.hasAttribute('data-ar-adj') && table.classList.contains('aov-table')) styleAovTable(table, card);
             const rows = [...table.querySelectorAll('tr')];
             if (rows.length) {
                 // Natural row sizes include wrapped labels, rowSpan headers and
@@ -539,7 +653,7 @@ window.ORDESKReportStage = (() => {
                 const memo = stretchMemo.get(deck);
                 const own = Math.min(80, spare / rows.length);
                 const addition = memo.has(memoKey) ? Math.min(own, memo.get(memoKey)) : own;
-                if (!memo.has(memoKey)) memo.set(memoKey, own);
+                if (!memo.has(memoKey) && !probe) memo.set(memoKey, own);
                 const heights = rows.map(row => rect(row).height);
                 rows.forEach((row, index) => { row.style.height = (heights[index] + addition) + 'px'; });
             }
@@ -554,17 +668,133 @@ window.ORDESKReportStage = (() => {
                 // exported page equal to the layout (html2canvas lays out 'contain' a little differently for these SVG images).
                 if (image instanceof HTMLImageElement) image.style.objectFit = image.dataset.arInk ? 'fill' : 'contain';
             });
+            // V2.679: native Charges charts keep their proportions within the actual
+            // remaining space after the heading, legend and trailing captions reflow.
+            for (const image of images.filter(node=>node.matches('.cov-plot-section > img'))) {
+                const box=rect(image), room=availableHeight(image,card);
+                if (box.height>room && box.height>0) {
+                    styles(image,{width:Math.floor(box.width*room/box.height)+'px',height:'auto','margin-left':'auto','margin-right':'auto'});
+                }
+            }
         }
         alignAovRows(card);
+        // V2.674: the semi-donut takes the height the legend chips leave (its drawing is 200 x 118), between 480 and 1100px wide.
+        card.querySelectorAll('img.ar-gauge-image').forEach(image => {
+            styles(image, {width:'480px', 'max-width':'100%', height:'auto', margin:'0 auto', 'object-fit':'contain'});
+            const legend = image.parentElement && image.parentElement.querySelector('.aov-gauge-legend');
+            const room = availableHeight(image, card) - (legend ? rect(legend).height + 14 : 0) - 8;
+            styles(image, {width:Math.max(480, Math.min(1100, Math.floor(room * 200 / 118))) + 'px'});
+        });
+        if (card.hasAttribute('data-ar-adj')) { card.querySelectorAll('.aov-rows').forEach(node => { node.style.maxHeight = 'none'; node.style.overflow = 'visible'; }); }
         fitKpi(card);
+        if (card.hasAttribute('data-ar-adj')) { compactAovRows(card); fitSummaryBoxes(card); if (card.hasAttribute('data-ar-rowsonly')) stretchValueRows(card); }
         fitGauges(card);
         card.querySelectorAll('.ar-co-grid').forEach(grid => {
             styles(grid, {'min-height':'0', height:availableHeight(grid, card) + 'px', flex:'0 0 auto',
                 'grid-auto-rows':grid.classList.contains('is-compact') ? 'minmax(auto,1fr)' : 'minmax(0,1fr)', 'align-content':'stretch'});
         });
+        if (card.hasAttribute('data-ar-adj')) stretchAdjRows(page, card, probe);
         // V2.673: a long company name is cut to two lines so one card can never grow into the amount row below it.
         card.querySelectorAll('.ar-co-name').forEach(node => clampLines(node, 2));
-        return audit(page, content, card, number);
+        return audit(page, content, card, number, probe);
+    }
+    // V2.675: Adjustment value rows (the aligned numbers under a chart) are one text line of AOV_ROW.line px plus AOV_ROW.pad px of padding, so the
+    // chart builder and fit() agree on their height to the pixel (the old estimate was 42px and the real rows were taller: 8 rows ran past the card).
+    // V2.676: three row styles. Level 0 is the V2.675 look; levels 1 and 2 are used only when a chart needs the height (12 months of four bars x three
+    // metrics = six rows), and never go under the 20px text floor: the number is 22 / 22 / 21px, the percent 20px, the lines and padding get tighter (the text box of Inter / Segoe UI is about 1.35 x the size, so two stacked lines of 25px overlap their BOXES by 3px, never their ink: the gate below ignores that for the two lines of one value cell).
+    const AOV_ROWS = [{line: 29, pad: 8, strong: 22, small: 20}, {line: 27, pad: 5, strong: 21, small: 20}, {line: 25, pad: 3, strong: 21, small: 20}];
+    const AOV_ROW = AOV_ROWS[0];
+    const aovLevel = value => Math.max(0, Math.min(AOV_ROWS.length - 1, Number(value) || 0));
+    const aovRowsHeight = (lines, level = 0) => lines.reduce((sum, count) => sum + count * AOV_ROWS[aovLevel(level)].line + AOV_ROWS[aovLevel(level)].pad + 1, 0);
+    function compactAovRows(card) {
+        const spec = AOV_ROWS[aovLevel(card.getAttribute('data-ar-rows'))];
+        card.querySelectorAll('.aov-values-row').forEach(row => {
+            styles(row, {'min-height':'0'});
+            row.querySelectorAll('.aov-values-cell').forEach(cell => styles(cell, {padding:(spec.pad / 2) + 'px 4px', gap:'0', 'line-height':spec.line + 'px'}));
+            row.querySelectorAll('.aov-values-cell strong,.aov-values-cell small,.aov-values-label').forEach(node => styles(node, {'line-height':spec.line + 'px'}));
+            row.querySelectorAll('.aov-values-cell strong').forEach(node => styles(node, {'font-size':spec.strong + 'px'}));
+            row.querySelectorAll('.aov-values-cell small').forEach(node => styles(node, {'font-size':spec.small + 'px'}));
+        });
+        // Total + % cells: the percent sits beside the number (one line per row) when every cell has the room, otherwise under it - the same choice for
+        // the whole card, so the rows stay aligned. aovOneLineFits() makes the same call before the chart is planned.
+        const both = [...card.querySelectorAll('.aov-values-cell')].filter(cell => cell.querySelector('small'));
+        if (!both.length) return;
+        both.forEach(cell => styles(cell, {'flex-direction':'row', 'justify-content':'center', 'align-items':'baseline', gap:'12px', 'white-space':'nowrap'}));
+        if (both.some(cell => cell.scrollWidth > cell.clientWidth + 1)) both.forEach(cell => styles(cell, {'flex-direction':'column', 'justify-content':'center', 'align-items':'center', gap:'0', 'white-space':'normal'}));
+    }
+    // V2.675: can the number and its percent stand on one line in a value-row cell cellWidth px wide? (bold number, 20px percent, a 12px gap, 4px padding)
+    function aovOneLineFits(texts, cellWidth, family, level = 0) {
+        const context = document.createElement('canvas').getContext('2d');
+        const width = (text, weight, size) => { context.font = weight + ' ' + size + 'px ' + family; return context.measureText(text).width; };
+        const spec = AOV_ROWS[aovLevel(level)];
+        return texts.every(([value, percent]) => width(value, 700, spec.strong) + 12 + width(percent, 650, spec.small) + 8 + 2 <= cellWidth);
+    }
+    // V2.675: an Adjustment table (Graph Options = Table). A column needs the width of its longest number (they never wrap), so a table with more
+    // columns than the slide holds is cut into column pages (the name column repeats); the columns of a page share the width equally and keep clear
+    // space between them. Every figure here is measured on the report copy at the slide's own text size.
+    const AOV_CELL_PAD = 16;
+    function measureAovTable(card) {
+        const table = card.querySelector('table.aov-table');
+        if (!table || !table.tHead || !table.tHead.rows.length) return null;
+        const head = table.tHead.rows[table.tHead.rows.length - 1];
+        styles(table, {'table-layout':'auto', width:'min-content', 'max-width':'none'});
+        table.querySelectorAll('th,td').forEach(cell => styles(cell, {'box-sizing':'border-box', padding:'10px ' + AOV_CELL_PAD + 'px'}));
+        table.querySelectorAll('tbody td,tfoot td').forEach(cell => styles(cell, {'white-space':'nowrap'}));
+        const widths = [...head.cells].map(cell => Math.ceil(rect(cell).width));
+        // The name column wraps (two lines at most), so what it needs is its width on one line, capped below.
+        table.querySelectorAll('tbody td:first-child').forEach(cell => styles(cell, {'white-space':'nowrap'}));
+        table.style.setProperty('width', 'max-content', 'important');
+        const nameOne = Math.ceil(rect(head.cells[0]).width);
+        table.querySelectorAll('tbody td:first-child').forEach(cell => cell.style.removeProperty('white-space'));
+        const frame = getComputedStyle(card), inner = rect(card).width - px(frame.paddingLeft) - px(frame.paddingRight) - px(frame.borderLeftWidth) - px(frame.borderRightWidth);
+        const blocks = [...head.cells].map((cell, index) => ({index, start: index > 0 && (cell.classList.contains('aov-gap') || index === 1)})).filter(entry => entry.start).map(entry => entry.index);
+        return {widths, nameOne, avail: Math.floor(inner), blocks};
+    }
+    // Column pages for a table: [[1,2,3],[4,5,6]] (cell positions after the name column); null when everything fits one page. The columns of a page
+    // share the width equally, so a page holds as many columns as fit at the width of its widest column.
+    function planAovColumns(measure) {
+        if (!measure || measure.widths.length < 3) return null;
+        const count = measure.widths.length - 1, widths = measure.widths.slice(1);
+        const nameW = Math.min(measure.nameOne, Math.max(240, Math.floor(measure.avail * 0.3)));
+        const budget = measure.avail - nameW;
+        const fits = (from, to) => (to - from + 1) * Math.max(...widths.slice(from - 1, to)) <= budget;
+        if (fits(1, count)) return null;
+        // Whole blocks (one metric / one period group, as the table marks them with a gap) stay together while they can.
+        const starts = measure.blocks.filter(index => index >= 1);
+        const units = starts.flatMap((start, i) => {
+            const end = (starts[i + 1] || count + 1) - 1;
+            return fits(start, end) || end === start ? [{from: start, size: end - start + 1}] : Array.from({length: end - start + 1}, (_, k) => ({from: start + k, size: 1}));
+        });
+        const n = units.length;
+        const last = unit => unit.from + unit.size - 1;
+        for (let pages = 1; pages <= n; pages++) {
+            // Smallest possible widest page (in columns) for this number of pages, every page fitting its width (linear partition).
+            const best = Array.from({length: pages + 1}, () => Array(n + 1).fill(Infinity)), cut = Array.from({length: pages + 1}, () => Array(n + 1).fill(0));
+            best[0][0] = 0;
+            for (let p = 1; p <= pages; p++) for (let i = 1; i <= n; i++) for (let j = p - 1; j < i; j++) {
+                if (best[p - 1][j] === Infinity || !fits(units[j].from, last(units[i - 1]))) continue;
+                const worst = Math.max(best[p - 1][j], last(units[i - 1]) - units[j].from + 1);
+                if (worst < best[p][i]) { best[p][i] = worst; cut[p][i] = j; }
+            }
+            if (best[pages][n] === Infinity) continue;
+            const result = []; let i = n;
+            for (let p = pages; p >= 1; p--) { const j = cut[p][i]; result.unshift(units.slice(j, i)); i = j; }
+            return pages === 1 ? null : result.map(group => group.flatMap(unit => Array.from({length: unit.size}, (_, k) => unit.from + k)));
+        }
+        return null;
+    }
+    // Equal data columns, a name column of its measured width, numbers on one line (a page from planAovColumns always holds them).
+    function styleAovTable(table, card) {
+        const measure = measureAovTable(card);
+        if (!measure) return;
+        const head = table.tHead.rows[table.tHead.rows.length - 1], count = head.cells.length - 1;
+        const nameW = Math.min(measure.nameOne, Math.max(240, Math.floor(measure.avail * 0.3)));
+        const dataW = Math.floor((measure.avail - nameW) / Math.max(1, count));
+        table.querySelectorAll('colgroup').forEach(node => node.remove());
+        const group = document.createElement('colgroup');
+        [nameW, ...Array(count).fill(dataW)].forEach(width => { const col = document.createElement('col'); col.style.width = width + 'px'; group.append(col); });
+        table.prepend(group);
+        styles(table, {'table-layout':'fixed', width:'100%', 'max-width':'100%'});
     }
     // V2.673: keeps the first `lines` lines of a text and ends it with an ellipsis. The full text stays in the tooltip.
     function clampLines(element, lines) {
@@ -622,9 +852,20 @@ window.ORDESKReportStage = (() => {
                 relief = 4;
             }
         } catch (_) { /* the slide is kept as laid out */ }
-        return {metrics:null, warning:String(failure.message || 'Layout could not be measured.'), relief};
+        return {metrics:null, warning:String(failure.message || 'Layout could not be measured.'), relief, offenders:Array.isArray(failure.offenders) ? failure.offenders : []};
     }
-    return {fit, fitSoft, ready, partitionVisual, keepTableLabels, splitYears, splitPeriodColumns, setCount};
+    // V2.675: the same layout steps as fit(), without the audit, for measuring a table on the report copy (see measureAovTable).
+    function measureAovColumns(page, content, card) {
+        page.classList.add('ar-stage-reflow');
+        content.style.cssText = 'position:absolute;left:40px;top:40px;width:1840px;height:1000px;box-sizing:border-box;transform:none;overflow:visible;';
+        layoutFrame(card, content);
+        card.style.overflow = 'visible';
+        reflowText(card);
+        const measure = measureAovTable(card);
+        if (measure) console.info('[ORDESK report] adjustment table measure: name ' + measure.nameOne + 'px, columns ' + measure.widths.slice(1).join(',') + 'px, room ' + measure.avail + 'px');
+        return planAovColumns(measure);
+    }
+    return {fit, fitSoft, ready, partitionVisual, keepTableLabels, splitYears, splitPeriodColumns, setCount, measureAovColumns, aovRowsHeight, aovOneLineFits, AOV_ROW, AOV_ROWS};
 })();
 
 (function () {
@@ -677,18 +918,24 @@ window.ORDESKReportStage = (() => {
             const chart=root.querySelector(match),panel=chart?.closest('section');
             const id=key==='trend'?(chart?.dataset.covId||(selectedMode==='employee'?'summary-employee':'summary-total')):ids[key];
             const tab=['summary','branch'].includes(key)?'Trends':key==='area'?'Branch & Company':'Overview';
-            const setting={axis:'amount',valueLabels:'on',type:key==='category'?'gauge':'bar',barStyle:'extruded',donutStyle:'tilt',topN:'default',rowMode:'total',highlight:'on',peso:kpiPeso,metric:'amount',display:'total',sort:'default',period,periodScope:'all',
-                trendData:selectedMode==='employee'?'employee':'total',colors:{positive:'#4c80df',negative:'#c65054',records:'#8054cc'},yearColors:{},categoryColors:{},source:'Report default'};
+            const setting={axis:'amount',valueLabels:'on',type:key==='category'?'gauge':'bar',barStyle:'extruded',donutStyle:'tilt',topN:'default',rowMode:'total',highlight:'on',peso:kpiPeso,metric:'amount',display:'total',sort:'default',period,periodScope:'all',selectedPeriods:{monthly:null,quarterly:null},selectedGroups:null,
+                trendData:selectedMode==='employee'?'employee':'total',colors:{positive:'#4c80df',negative:'#c65054',records:'#8054cc'},yearColors:{},categoryColors:{},quarterColors:{},source:'Report default'};
             const prepared=JSON.parse(root.querySelector('[data-audit-part="'+key+'"]')?.dataset.auditModel||'{}').graphChoices;
             if(prepared){setting.period=prepared.defaultPeriod;setting.trendData=prepared.defaultData;}
             // Current DOM wins. Absent charts read their saved tab controls, never report overrides.
             try {
-                const saved=JSON.parse((window.ORDESKPrefs||localStorage).getItem('ordesk.charges.visual.v519:'+(context.accountId||0)+':overview-'+id)||'{}');
+                const saved=JSON.parse(panel?.dataset.covAppliedSettings || (window.ORDESKPrefs||localStorage).getItem('ordesk.charges.visual.v519:'+(context.accountId||0)+':overview-'+id)||'{}');
+                setting.tableSort=copy(saved.tableSort || null);
+                setting.colFilters=copy(saved.colFilters || {});
                 const types=key==='category'?['gauge','bar','horizontal','line','table']:['bar','horizontal','line','table'];
                 const allowed={rowMode:['total','every'],barStyle:['extruded','deep','floor','flat'],donutStyle:['tilt','face','deep','flat'],topN:['default','10','20','50','all'],highlight:['on','off'],peso:['on','off'],axis:['amount','percent'],valueLabels:['on','off'],type:types,metric:['amount','records','both'],display:['total','percent','both'],sort:['default','descending','ascending'],period:['monthly','quarterly'],trendData:['total','employee']};
                 Object.entries(allowed).forEach(([name,choices])=>{if(choices.includes(saved[name]))setting[name]=saved[name];});
                 if(typeof saved.periodScope==='string')setting.periodScope=saved.periodScope;
-                ['colors','yearColors','categoryColors'].forEach(map=>Object.entries(saved[map]||{}).forEach(([name,color])=>{if(/^#[0-9a-f]{6}$/i.test(color))setting[map][name]=color;}));
+                for (const mode of ['monthly','quarterly']) {
+                    if (Array.isArray(saved.selectedPeriods?.[mode])) setting.selectedPeriods[mode]=saved.selectedPeriods[mode].map(String);
+                }
+                if (Array.isArray(saved.selectedGroups)) { const kept=saved.selectedGroups.filter(item=>typeof item==='string'); if (kept.length) setting.selectedGroups=kept; } // V2.676b: a saved EMPTY selection is the default (all groups), as on the dashboard
+                ['colors','yearColors','categoryColors','quarterColors'].forEach(map=>Object.entries(saved[map]||{}).forEach(([name,color])=>{if(/^#[0-9a-f]{6}$/i.test(color))setting[map][name]=color;}));
                 if(Object.keys(saved).length)setting.source='Saved '+tab+' settings';
             } catch (_) { /* Valid defaults remain available if storage is unavailable. */ }
             if(panel) {
@@ -700,25 +947,42 @@ window.ORDESKReportStage = (() => {
                 setting.topN=pick('[data-cov-topn]',['default','10','20','50','all'],setting.topN);
                 panel.querySelectorAll('[data-charges-color]').forEach(input=>setting.colors[input.dataset.chargesColor]=input.value);
                 panel.querySelectorAll('[data-cov-year-color]').forEach(input=>setting.yearColors[input.dataset.covYearColor]=input.value);
+                panel.querySelectorAll('[data-cov-quarter-color]').forEach(input=>setting.quarterColors[input.dataset.covQuarterColor]=input.value);
                 panel.querySelectorAll('[data-cov-category-color]').forEach(input=>setting.categoryColors[input.dataset.covCategoryColor]=input.value);
                 setting.period=panel.dataset.covPeriod||setting.period;setting.trendData=panel.dataset.covTrendData||setting.trendData;setting.periodScope=panel.dataset.covPeriodScope||setting.periodScope;
+                try {
+                    setting.selectedPeriods=JSON.parse(panel.dataset.covSelectedPeriods||'null')||setting.selectedPeriods;
+                    setting.selectedGroups=JSON.parse(panel.dataset.covSelectedGroups||'null');
+                } catch (_) { /* Saved selections remain available. */ }
             }
             result[key]=setting;
         });
         return result;
     }
     const metricName = metric => metric === 'records' ? 'Records' : 'Amount';
+    // V2.676b: said on a slide when the dashboard itself has NO group selected (Compare groups · 0 of N), instead of the misleading "No activity".
+    const NO_GROUPS_NOTE = 'No companies/groups are selected on the dashboard (Compare groups · 0 selected). Choose at least one in Graph Options, then download the report again.';
     const metricsFor = settings => settings.metric === 'both' ? ['amount','records'] : [settings.metric];
     function sortedRows(part, setting, limit = 0) {
         const metric = setting.metric === 'records' ? 'records' : 'amount';
         const rows = (part.visibleRows || part.rows).map((row,index) => ({...row,index}));
-        if (setting.sort !== 'default') rows.sort((a,b) => (setting.sort === 'descending' ? b[metric]-a[metric] : a[metric]-b[metric]) || a.index-b.index);
+        const compared = part.series?.some(year => year.position);
+        const latestYear = compared
+            ? [...new Set(part.series.map(year => year.yearId))].sort((a, b) => Number(b) - Number(a))[0]
+            : null;
+        const amount = row => compared
+            ? part.series.filter(year => latestYear === null || year.yearId === latestYear)
+                .reduce((sum, year) => sum + value(row, year)[metric], 0)
+            : Number(row[metric]) || 0;
+        const sort = setting.sort === 'default' && latestYear !== null && ['branch','area','business'].includes(part.key) ? 'descending' : setting.sort;
+        if (sort !== 'default') rows.sort((a,b) => (sort === 'descending' ? amount(b)-amount(a) : amount(a)-amount(b)) || a.index-b.index);
         const top=['bar','horizontal','table'].includes(setting.type)&&/^\d+$/.test(String(setting.topN||''))?Number(setting.topN):0;
         const cap=limit||top;
         return cap ? rows.slice(0,cap) : rows;
     }
     function shareOf(part,row,year,metric) {
-        const base = part.rows.reduce((sum,item) => sum + Math.abs(value(item,year)[metric]),0);
+        if (row.periodShares?.[year.id]?.[metric] !== undefined) return row.periodShares[year.id][metric];
+        const base = (part.baseRows || part.rows).reduce((sum,item) => sum + Math.abs(value(item,year)[metric]),0);
         return base ? value(row,year)[metric] / base * 100 : 0;
     }
     function exactValue(part,row,year,metric,setting) {
@@ -726,15 +990,42 @@ window.ORDESKReportStage = (() => {
         const percent = shareOf(part,row,year,metric).toFixed(2)+'%';
         return setting.display === 'percent' ? percent : amount + (setting.display === 'both' ? ' ('+percent+')' : '');
     }
+    function quarterDefault(year) {
+        const base = {1:'#356fd6',2:'#e78732',3:'#138b82',4:'#8054cc'}[Number(year.position)] || '#4c80df';
+        const adjustment = [-.24, .22, 0, .38][Number(year.yearId) % 4];
+        if (!Number.isFinite(adjustment) || adjustment === 0) return base;
+        return '#' + [1, 3, 5].map(index => {
+            const channel = parseInt(base.slice(index, index + 2), 16);
+            return Math.round(adjustment > 0 ? channel + (255 - channel) * adjustment
+                : channel * (1 + adjustment)).toString(16).padStart(2, '0');
+        }).join('');
+    }
     function seriesColor(part,row,year,index,metric,setting,series) {
+        if (['branch','area'].includes(part.key)
+            && (setting.type === 'bar' || (setting.type === 'horizontal' && setting.rowMode === 'every'))
+            && setting.period === 'quarterly' && year.position) {
+            return setting.quarterColors?.[year.id] || quarterDefault(year);
+        }
         if (part.key === 'category') return metric === 'records' ? setting.colors.records : setting.categoryColors[row.label]
             || (/lost/i.test(row.label)?'#d95b66':/^sr/i.test(row.label)?'#8054cc':/account/i.test(row.label)?'#d49c22':'#8197b5');
-        return series.length > 1 ? setting.yearColors[year.id] || colors[index % colors.length]
+        if (year.company && ['branch','area'].includes(part.key))
+            return setting.categoryColors[year.company] || setting.colors.positive;
+        const years=[...new Set(series.map(item=>String(item.yearId || item.id)))].sort((a,b)=>Number(b)-Number(a));
+        return years.length > 1 ? setting.yearColors[String(year.yearId || year.id)] || setting.yearColors[year.id]
+            || ['#4c80df','#eb8a2f','#169a9a','#8054cc','#ac7623','#bb557a'][years.indexOf(String(year.yearId || year.id)) % 6]
             : metric === 'records' ? setting.colors.records : value(row,year).amount < 0 ? setting.colors.negative : setting.colors.positive;
     }
-    function reportLegend(series,setting) {
+    function reportLegend(part,series,setting) {
         return '<div class="ar-legend">'+series.map((year,index)=>{
-            const shade=series.length>1?setting.yearColors[year.id]||colors[index%colors.length]:setting.metric==='records'?setting.colors.records:setting.colors.positive;
+            const years=[...new Set(series.map(item=>String(item.yearId || item.id)))].sort((a,b)=>Number(b)-Number(a));
+            const shade=['branch','area'].includes(part.key)
+                && (setting.type==='bar' || (setting.type==='horizontal' && setting.rowMode==='every'))
+                && setting.period==='quarterly' && year.position
+                ? seriesColor(part,{years:{}},year,index,'amount',setting,series)
+                : year.company ? setting.categoryColors[year.company] || setting.colors.positive
+                : years.length>1?setting.yearColors[String(year.yearId || year.id)]||setting.yearColors[year.id]
+                || ['#4c80df','#eb8a2f','#169a9a','#8054cc','#ac7623','#bb557a'][years.indexOf(String(year.yearId || year.id)) % 6]
+                :setting.metric==='records'?setting.colors.records:setting.colors.positive;
             const style=setting.type==='line'?'width:24px;height:0;border-radius:0;border-top:3px '+(index%3===1?'dashed':index%3===2?'dotted':'solid')+' '+escape(shade):'background:'+escape(shade);
             return '<span><i style="'+style+'"></i>'+escape(year.label)+'</span>';
         }).join('')+'</div>';
@@ -767,9 +1058,15 @@ window.ORDESKReportStage = (() => {
         return null;
     }
     function reportPlot(part,series,setting) {
+        if (setting.type === 'line' && ['branch','area'].includes(part.key) && series.some(year=>year.position)) {
+            const groups=sortedRows(part,setting);
+            const lines=window.ORDESKChargesGraphChoices.lines(groups,series,part.baseRows || part.rows);
+            return reportPlot({...part,rows:lines.rows,baseRows:lines.rows,series:lines.series,visibleRows:null},
+                lines.series,{...setting,sort:'default'});
+        }
         const rows = sortedRows(part,setting);
         const company = ['company','branch','area','business'].includes(part.key);
-        return reportLegend(series,setting) + metricsFor(setting).map(metric => {
+        return reportLegend(part,series,setting) + metricsFor(setting).map(metric => {
             const canvas = document.createElement('canvas');
             const plotWidth=setting.plotWidth||600,plotHeight=setting.plotHeight||240;
             const ratio=setting.pixelRatio||2;canvas.width=plotWidth*ratio;canvas.height=plotHeight*ratio;
@@ -848,7 +1145,7 @@ window.ORDESKReportStage = (() => {
     }
     function reportBars(part,series,setting) {
         const rows=sortedRows(part,setting);
-        return reportLegend(series,setting)+metricsFor(setting).map(metric=>{
+        return reportLegend(part,series,setting)+metricsFor(setting).map(metric=>{
             const scaleRows=part.visibleRows?part.rows:rows;
             const maximum=Math.max(1,...scaleRows.flatMap(row => series.map(year => Math.abs(setting.display==='percent'?shareOf(part,row,year,metric):value(row,year)[metric]))));
             return '<h3 class="ar-metric-title">'+metricName(metric)+(setting.metric==='both'?' · independent scale':'')+'</h3>'+rows.map((row,index)=>'<div class="ar-bar-row"><h3>'+(part.key==='company'?(row.exportRank||index+1)+'. ':'')+escape(row.label)+'</h3>'+series.map((year,i)=>{
@@ -907,7 +1204,7 @@ window.ORDESKReportStage = (() => {
         // Cards that live on another tab (Charges Summary, Branch / Section, Area / H.O) are read from that tab, loaded off-screen with the same filters and saved Graph Options.
         const openFrame = async workspace => {
             if (frameFor.has(workspace)) return frameFor.get(workspace);
-            const url = new URL(location.href);
+            const url = new URL(options.appliedUrl || location.href);
             url.searchParams.set('workspace', workspace);
             // V2.660: the hidden copy only reads the saved colours / Graph Options (assets/dashboard_prefs.js ignores every save in it).
             url.searchParams.set('ordesk_ro', '1');
@@ -917,16 +1214,19 @@ window.ORDESKReportStage = (() => {
             frame.tabIndex = -1;
             frame.style.cssText = 'position:fixed;left:0;top:0;width:1480px;height:900px;border:0;opacity:0;pointer-events:none;z-index:-1;';
             document.body.append(frame);
+            const entry = {frame, doc: null};
+            frameFor.set(workspace, entry);
             const loaded = new Promise(resolve => { frame.addEventListener('load', resolve, {once: true}); setTimeout(resolve, 25000); });
             frame.src = url.toString();
             await loaded;
             if (options.lockStorage) { try { frame.contentWindow.Storage.prototype.setItem = function () {}; } catch (_) { /* the copy may stay writable */ } }
-            const entry = {frame, doc: frame.contentDocument};
-            frameFor.set(workspace, entry);
+            entry.doc = frame.contentDocument;
+            if (!entry.doc?.querySelector('[data-ordesk-report-root]')) throw new Error('Your report session changed. Reload the dashboard and retry.');
+            if (entry.doc.fonts?.ready) await entry.doc.fonts.ready;
             return entry;
         };
         // V2.657: a chart that may be drawn slice by slice (spec.fit) is always read from the hidden copy, so the visible dashboard is never redrawn.
-        const wantsFrame = spec => Boolean(spec.override && Object.keys(spec.override).length) || Boolean(spec.workspace && spec.workspace !== here) || Boolean(spec.fit);
+        const wantsFrame = spec => Boolean(spec.covSettings) || Boolean(spec.override && Object.keys(spec.override).length) || Boolean(spec.workspace && spec.workspace !== here) || Boolean(spec.fit);
         // Waits until the dashboard has finished fitting / decorating the chart (its SVG stops changing).
         const settle = async panel => {
             let previous = -1;
@@ -941,19 +1241,30 @@ window.ORDESKReportStage = (() => {
             }
         };
         try {
-            if (options.parallel) await Promise.all([...new Set(Object.values(specs || {}).filter(spec => spec && wantsFrame(spec)).map(spec => spec.workspace || here))].map(workspace => openFrame(workspace).catch(() => null)));
+            if (options.parallel) await Promise.all([...new Set(Object.values(specs || {}).filter(spec => spec && wantsFrame(spec)).map(spec => spec.workspace || here))].map(workspace => openFrame(workspace)));
             for (const [key, spec] of Object.entries(specs || {})) {
                 if (!spec || !root?.isConnected) { result[key] = null; continue; }
                 let doc = document;
                 if (wantsFrame(spec)) {
-                    try { doc = (await openFrame(spec.workspace || here)).doc; } catch (_) { result[key] = null; continue; }
+                    doc = (await openFrame(spec.workspace || here)).doc;
                     if (!doc) { result[key] = null; continue; }
                 }
                 let found = null;
                 for (let attempt = 0; attempt < 48 && !found; attempt++) { found = spec.find ? spec.find(doc) : doc.querySelector(spec.selector); if (!found) await sleep(250); }
                 const panel = spec.kind === 'kpi' || spec.find ? found : found?.closest('section');
                 let ranking = false, apart = false;
+                if (panel && spec.covSettings) panel.dispatchEvent(new panel.ownerDocument.defaultView.CustomEvent('cov:report-settings', {detail:{...copy(spec.covSettings),reportGraph:copy(spec.covGraph || null)}}));
                 if (panel && spec.override) driveAov(panel, spec.override);
+                if(panel && spec.noActivity) {
+                    const item=liveCard(doc,spec.selector,spec.kind,panel);
+                    if(item) {
+                        const holder=document.createElement('div');holder.innerHTML=item.html;
+                        const output=holder.querySelector('[data-cov-rows]');
+                        if(output)output.innerHTML='<p class="cov-empty">'+(spec.noSelection?NO_GROUPS_NOTE:'No activity matches the selected filters, periods and groups.')+'</p>';
+                        item.html=holder.firstElementChild.outerHTML;
+                    }
+                    result[key]=item;continue;
+                }
                 if (panel) {
                     panel.scrollIntoView({block: 'center', behavior: 'instant'});
                     await settle(panel);
@@ -966,7 +1277,7 @@ window.ORDESKReportStage = (() => {
                 if (result[key] && apart) result[key].metricsApart = true;
                 if (result[key] && options.extract) { try { result[key].block = options.extract(panel, doc, spec); } catch (_) { result[key].block = null; } }
                 // The numbers for Excel are read above from the whole chart; only after that is it redrawn slice by slice for the slides.
-                if (result[key] && panel && spec.fit === true) { try { result[key].slices = await sliceChart(panel, spec, frames, settle, sleep); } catch (_) { result[key].slices = null; } }
+                if (result[key] && panel && spec.fit === true) { try { result[key].slices = await sliceChart(panel, spec, frames, settle, sleep); } catch (error) { console.warn('[ORDESK report] adjustment chart slices failed: ' + (error && error.message) + ' ' + String(error && error.stack).split('\n').slice(0, 3).join(' | ')); result[key].slices = null; } }
                 // V2.672: Category Breakdown with several years = one slide per year, each redrawn by the engine for that year only.
                 if (result[key] && panel && ranking) { try { result[key].slices = await sliceRank(panel, spec, settle, sleep, frames); } catch (error) { console.warn('[ORDESK report] ranking slices failed: ' + (error && error.message)); result[key].slices = null; } }
                 if (result[key] && panel && spec.fit === 'years') { try { result[key].slices = await sliceYears(panel, spec, frames); } catch (error) { console.warn('[ORDESK report] category slices failed: ' + (error && error.message)); result[key].slices = null; } }
@@ -1040,6 +1351,13 @@ window.ORDESKReportStage = (() => {
     // The engine leaves about 40px (80 on the slide) of empty drawing below the axis labels. The target is therefore the bottom of the VISIBLE
     // drawing (its ink box, measured on the engine's own SVG), not of the SVG: fit() crops the empty strip, so the chart itself reaches the notes.
     const STAGE_SCALE = 2.05, PLOT_ROOM = 670;
+    function covPlotScale(panel) {
+        const win=panel.ownerDocument.defaultView;
+        const fonts=[...panel.querySelectorAll('.cov-plot-section > svg text')]
+            .filter(node=>node.textContent.trim()).map(node=>parseFloat(win.getComputedStyle(node).fontSize)).filter(size=>size>0);
+        // Leave room for the measured final fit without dropping below 20px.
+        return Math.max(STAGE_SCALE,24/Math.min(11,...fonts));
+    }
     // The drawing's box (getBBox) is larger than what is really painted (text boxes include line spacing), so the visible bottom is measured on
     // the pixels: the SVG is drawn on a canvas at its own size and the lowest painted row is taken. The result (in the SVG's own units) is
     // stored on the SVG as data-ar-ink-bottom, which travels with the copied card to the slide.
@@ -1109,8 +1427,9 @@ window.ORDESKReportStage = (() => {
         // One plot uses the full stage width; Amount and Records sit side by side, half each. With more than 16 names / periods along the axis a half-width
         // plot cannot keep them apart (they would run into each other), so each metric gets its own full-width slide instead (the smallest split that works).
         const ticks = plots[0].querySelectorAll('[data-cov-period-tick]').length;
-        const apart = dual && ticks > 16;
-        const wantWidth = (dual && !apart ? 870 : 1760) / STAGE_SCALE, taken = roomTaken(panel, dual && !apart);
+        const apart = dual;
+        const scale=covPlotScale(panel);
+        const wantWidth = (dual && !apart ? 870 : 1760) / scale, taken = roomTaken(panel, dual && !apart);
         const setWidth = widenCard(panel, 900);
         await settle(panel);
         const pad = 900 - panel.querySelector('.cov-plot-section > svg').getBoundingClientRect().width;
@@ -1119,7 +1438,7 @@ window.ORDESKReportStage = (() => {
         panel.setAttribute('data-ar-fit', '1');
         // Many repeats of the attribute make this rule win over the dashboard's own min-height rules for the plot.
         const rule = height => '[data-ar-fit][data-ar-fit][data-ar-fit][data-ar-fit][data-ar-fit] .cov-plot-section > svg{height:' + Math.round(height) + 'px;min-height:0;max-height:none;}';
-        let height = (PLOT_ROOM - taken) / STAGE_SCALE + 40;
+        let height = (PLOT_ROOM - taken) / scale + 40;
         for (let pass = 0; pass < 4; pass++) {
             style.textContent = rule(height);
             // The engine reads the plot's CSS height only when the card width changes, so the width is nudged to make it redraw.
@@ -1129,7 +1448,7 @@ window.ORDESKReportStage = (() => {
             // Value labels that need extra lanes, and the empty margin under the axis labels, change how far down the visible drawing reaches.
             // Names turned 45 degrees (long group names) reach further down than the drawing's box says, so they get a little more room.
             const turned = panel.querySelector('.cov-plot-section > svg text[transform*="rotate"]') ? 30 : 0;
-            const miss = (PLOT_ROOM - taken - turned) / STAGE_SCALE - await lowestInk(panel);
+            const miss = (PLOT_ROOM - taken - turned) / scale - await lowestInk(panel);
             if (Math.abs(miss) <= 5) break;
             height = Math.max(120, height + miss);
         }
@@ -1145,14 +1464,15 @@ window.ORDESKReportStage = (() => {
         try { info = JSON.parse(root?.dataset.covRank || 'null'); } catch (_) { info = null; }
         if (!root || !info || !(info.total > 0) || !(info.perRow > 0)) return null;
         const dual = Number(info.metrics) === 2;
+        const scale=covPlotScale(panel);
         const dashboardWidth = panel.querySelector('.cov-plot-section > svg')?.getBoundingClientRect().width || 1150;
-        const wantWidth = (dual ? 870 : 1760) / STAGE_SCALE;
+        const wantWidth = 1760 / scale;
         // Same bar spacing as on the dashboard: the row holds as many groups as its width allows at the dashboard's density.
         const perRow = Math.max(1, Math.round(info.perRow * wantWidth / dashboardWidth));
         const count = Math.ceil(info.total / perRow), base = Math.floor(info.total / count), extra = info.total % count;
         const send = detail => panel.dispatchEvent(new win.CustomEvent('cov:report-view', {detail}));
         // The caption (#1-#7) and, with Both, the plot titles take room above the plots.
-        const wantInk = (PLOT_ROOM - (dual ? 130 : 70)) / STAGE_SCALE;
+        const wantInk = (PLOT_ROOM - (dual ? 130 : 70)) / scale;
         try {
             const setWidth = widenCard(panel, 900);
             await settle(panel);
@@ -1175,14 +1495,14 @@ window.ORDESKReportStage = (() => {
                     await nextFrame(); await nextFrame(); await sleep(120);
                     await settle(panel);
                     const turned = panel.querySelector('.cov-plot-section > svg text[transform*="rotate"]') ? 30 : 0;
-                    const miss = wantInk - turned / STAGE_SCALE - await lowestInk(panel);
+                    const miss = wantInk - turned / scale - await lowestInk(panel);
                     if (Math.abs(miss) <= 5) break;
                     height = Math.max(100, height + miss);
                     rule();
                 }
                 const card = liveCard(doc, spec.selector, spec.kind, panel);
                 if (!card) return null;
-                cards.push({...card, rank: true, dual});
+                cards.push({...card, rank: true, dual, metricsApart:dual});
                 from = to;
             }
             return cards;
@@ -1195,48 +1515,73 @@ window.ORDESKReportStage = (() => {
     // pushed up to 20px first (that is what made the names run into each other). The groups are shared evenly over the slides (79 groups on 7 slides =
     // 12, 11, 11, ... never 14 + 14 + ... + 9), every slice keeps the axis and shares of the whole list, and the plot height is what the slide leaves
     // after the title, legend, aligned value rows and note (measured from the same text, at the sizes the slide uses).
-    const ADJ_INNER = 1758, ADJ_SCALE_MAX = 2.6, ADJ_TEXT_MIN = 20.6, ADJ_BOTTOM = 1005, ADJ_TOP = 208;
+    const ADJ_INNER = 1758, ADJ_SCALE_MAX = 2.6, ADJ_TEXT_MIN = 20.1, ADJ_BOTTOM = 1018, ADJ_TOP = 168;
     // How many lines `text` takes at `size` px over `width` px (bold sans-serif is about 0.56em per character).
     const adjLines = (text, size, width = ADJ_INNER) => Math.max(1, Math.ceil(String(text || '').replace(/\s+/g, ' ').trim().length * size * 0.56 / width));
     // Height the plot image may take on the slide: from under the legend to above the value rows and the note (slide px).
-    function adjImageRoom(panel) {
+    function adjImageRoom(panel, apart, per, scale, level = 0) {
         const text = selector => (panel.querySelector(selector)?.textContent || '');
         const head = (adjLines(text('.panel-head h2'), 44) - 1) * 51 + (adjLines(text('.panel-head .sub'), 24) - 1) * 31;
         const legend = text('[data-aov-legend]').trim() ? 41 + (adjLines(text('[data-aov-legend]'), 22) - 1) * 34 : 0;
-        const top = ADJ_TOP + head + legend + 12;
-        let rows = 0;
-        panel.querySelectorAll('[data-aov-rows] .aov-values-row').forEach(row => {
+        // A year drawn apart sits in its own block: a heading line (22px text) and the block's padding come before the plot.
+        const top = ADJ_TOP + head + legend + 12 + (apart ? 44 : 0);
+        // V2.675: the value rows are laid out by fit() at a known height (one 29px line + padding per line), so this is exact, not an estimate.
+        const shown = [...panel.querySelectorAll('[data-aov-rows] .aov-values-cell')].filter(cell => cell.querySelector('small')).map(cell => [cell.querySelector('strong')?.textContent || '', cell.querySelector('small').textContent]);
+        const family = (panel.ownerDocument.defaultView || window).getComputedStyle(panel).fontFamily;
+        // The cell of a slide holds one slice (per groups) of the chart width minus the label column and the right margin (about 126 drawing px).
+        const oneLine = shown.length > 0 && window.ORDESKReportStage.aovOneLineFits(shown, (ADJ_INNER - 126 * scale) / Math.max(1, per) * 0.94, family, level);
+        const rows = window.ORDESKReportStage.aovRowsHeight([...panel.querySelectorAll('[data-aov-rows] .aov-values-row')].map(row => {
             const cell = row.querySelector('.aov-values-cell');
-            rows += 22 * (cell && cell.querySelector('small') ? 2 : 1) + 20;
-        });
+            return cell && cell.querySelector('small') && !oneLine ? 2 : 1;
+        }), level);
         const note = text('.adjustment-summary-key').trim() ? 28 * adjLines(adjNote(text('.adjustment-summary-key')), 20) : 0;
-        return {top, room: ADJ_BOTTOM - top - rows - note - 22};
+        return {top, rowsPx: rows, room: ADJ_BOTTOM - top - rows - note - 22};
     }
     // The dashboard note for long lists points at its scrolling list; a slide has no scrolling.
     const adjNote = text => text.replace(/\s*Many locations: use the scrolling Horizontal Bar list\./, '').trim();
     async function sliceChart(panel, spec, nextFrame, settle, sleep) {
+        const skip = step => { console.info('[ORDESK report] adjustment chart ' + (panel.dataset.aovWidget || '') + ' not sliced (step ' + step + ')'); return null; };
         const win = panel.ownerDocument.defaultView;
+        // Years compared / separate arrive from their own requests; the first drawing says 'Loading each year separately' until they are there.
+        for (let wait = 0; wait < 200 && /Loading each year/.test(panel.querySelector('[data-aov-legend]')?.textContent || ''); wait++) await sleep(150);
         const mount = panel.querySelector('[data-aov-rows]');
-        if (!mount || !['bar', 'line'].includes(panel.dataset.aovChartType) || panel.querySelector('.aov-years') || mount.querySelectorAll('svg.aov-plot').length !== 1) return null;
-        const cells = () => mount.querySelectorAll('.aov-values-row:first-child .aov-values-cell').length;
+        if (!mount || !['bar', 'line'].includes(panel.dataset.aovChartType)) return skip(1);
+        // V2.674: years drawn apart (Separate) = one slide (or one set of slides) per year, each year drawn alone at full size on the shared scale.
+        const years = [...panel.querySelectorAll('.aov-year-block')].map(block => block.dataset.year).filter(Boolean);
+        if (panel.querySelector('.aov-years') ? years.length < 2 || mount.querySelectorAll('svg.aov-plot').length !== years.length : mount.querySelectorAll('svg.aov-plot').length !== 1) return skip(2);
+        const cells = () => (mount.querySelector('.aov-year-block') || mount).querySelectorAll('.aov-values-row:first-child .aov-values-cell').length;
         const groups = cells();
-        if (groups < 1) return null;
-        const send = detail => panel.dispatchEvent(new win.CustomEvent('aov:report-view', {detail}));
+        if (groups < 1) return skip(3);
+        let year = years[0] || '';
+        const send = detail => (panel.dispatchEvent(new win.CustomEvent('aov:report-view', {detail: detail && year ? {...detail, year} : detail})));
         const frame = async () => { await nextFrame(); await nextFrame(); };
         const plot = () => mount.querySelector('svg.aov-plot');
-        const smallest = () => Math.min(...[...plot().querySelectorAll('text')].map(node => parseFloat(win.getComputedStyle(node).fontSize)).filter(size => size > 0), 99);
+        const smallest = () => Math.min(...[...(plot() ? plot().querySelectorAll('text') : [])].map(node => parseFloat(win.getComputedStyle(node).fontSize)).filter(size => size > 0), 99);
         const rangeOf = (count, index) => { const base = Math.floor(groups / count), extra = groups % count, from = index * base + Math.min(index, extra); return {from, to: from + base + (index < extra ? 1 : 0)}; };
         try {
             const setWidth = widenCard(panel, 900);
             await frame();
-            const pad = 900 - mount.getBoundingClientRect().width;
-            const room = adjImageRoom(panel);
+            // Two groups first: the whole list drawn as it is (79 locations) is far wider than the card, and even 8 groups of 8 bars (quarters x years) are wider
+            // than the 900px card, which made the measured card padding negative and the drawing about 25% larger on the slide than planned (V2.675).
+            send({from: 0, to: Math.min(groups, 2), height: 0}); await frame();
+            for (let wait = 0; wait < 200 && /Loading each year/.test(panel.querySelector('[data-aov-legend]')?.textContent || ''); wait++) { await sleep(150); send({from: 0, to: Math.min(groups, 2), height: 0}); await frame(); }
+            // What a year block takes from the card width (its own padding and border) is the same on the slide, so it is not part of the drawing.
+            const inner = plot().getBoundingClientRect().width, extra = years.length ? mount.getBoundingClientRect().width - inner : 0;
+            const pad = 900 - inner;
+            // V2.676b: the widest exact number of the whole list (bold, at the value-row size). A slide never holds more groups than its cells can show that
+            // number on ONE line (before, 14 groups of 437,779.5 broke into two lines, the rows grew and ran into the footnote).
+            send(null); await frame();
+            const numberFont = win.getComputedStyle(panel).fontFamily, numberContext = document.createElement('canvas').getContext('2d');
+            numberContext.font = '700 ' + window.ORDESKReportStage.AOV_ROWS[0].strong + 'px ' + numberFont;
+            const numberPx = Math.max(0, ...[...mount.querySelectorAll('.aov-values-cell strong')].map(node => numberContext.measureText(node.textContent.trim()).width));
+            send({from: 0, to: Math.min(groups, 2), height: 0}); await frame();
+            let room = adjImageRoom(panel, years.length > 0, Math.ceil(groups / 2), 2.2);
             let scale = 2.2, count = 1, planned = 0, per = 1;
             // The smallest scale at which the smallest text of the WHOLE list still lands on 20px or more (a smaller scale = a wider drawing = more room
             // for names and numbers). The drawn width decides how many groups fit and whether names wrap, so each candidate is measured, not guessed.
-            for (const candidate of [1.9, 2.05, 2.2, 2.4, ADJ_SCALE_MAX]) {
+            for (const candidate of [1.9, 2, 2.1, 2.2, 2.25, 2.3, 2.4, 2.5, ADJ_SCALE_MAX]) {
                 scale = candidate;
-                setWidth(Math.round(ADJ_INNER / scale + pad));
+                setWidth(Math.round((ADJ_INNER - extra) / scale + pad));
                 await frame();
                 // As many groups as the drawn width holds without the engine falling back to sideways scrolling.
                 per = Math.min(groups, 16);
@@ -1245,6 +1590,7 @@ window.ORDESKReportStage = (() => {
                     await frame();
                     if (!plot().style.width) break;
                 }
+                per = Math.max(1, Math.min(per, Math.floor((ADJ_INNER - 126 * scale) * 0.94 / (numberPx + 16))));
                 count = Math.ceil(groups / per);
                 let least = 99;
                 for (let index = 0; index < count; index++) {
@@ -1253,44 +1599,161 @@ window.ORDESKReportStage = (() => {
                     await frame();
                     least = Math.min(least, smallest());
                 }
-                console.info('[ORDESK report] adjustment chart ' + (panel.dataset.aovWidget || '') + ': scale ' + scale + ', ' + per + ' per slide, ' + count + ' slide(s), smallest text ' + least + 'px');
-                if (least * scale >= ADJ_TEXT_MIN - 0.2) break;
+                if (least * scale >= ADJ_TEXT_MIN || candidate === ADJ_SCALE_MAX) {
+                    console.info('[ORDESK report] adjustment chart ' + (panel.dataset.aovWidget || '') + ': scale ' + scale + ', ' + per + ' per slide, ' + count + ' slide(s), smallest text ' + least + 'px, svg ' + Math.round(plot() ? plot().viewBox.baseVal.width : 0) + 'px (card ' + Math.round((ADJ_INNER - extra) / scale + pad) + ', pad ' + Math.round(pad) + ', extra ' + Math.round(extra) + ')');
+                    break;
+                }
             }
             // Plot height: the room under the legend, less what the engine adds around the plot (names, value lanes, 3D depth) in the tallest slice,
             // then corrected on the pixels: the lowest PAINTED row of the tallest slice (axis names included) must end where the room ends.
-            let extras = 0;
-            for (let index = 0; index < count; index++) {
-                const {from, to} = rangeOf(count, index);
-                send({from, to, height: 0, scale});
+            let target = room.room / scale - 6;
+            // The engine's own extras (value lanes of three or more series, 3D depth) do not move in step with the plot height, so the height is corrected a
+            // few times; the last height whose lowest painted row is inside the room is the one used (a drawing is never allowed to run past the room).
+            // V2.676: one slide per card is the goal (a dashboard card is one slide), so the value rows are tightened first (three row styles, never under the
+            // 20px floor) and the chart gets everything the rows leave. Only when even the tightest rows leave bars shorter than MIN_BARS slide px, the groups
+            // are shared EVENLY over one more slide (6 + 6 months), measured again, until the bars are tall enough. COMFORT: a looser row style is kept while the
+            // bars are still at least this tall, so nothing is tightened for no reason.
+            const plotPx = result => result ? (result.height - 106) * scale : 0;
+            const MIN_BARS = 120, COMFORT = 300;
+            // What the engine adds around a plot of height 0 (names, value lanes, 3D depth) in the tallest of the slices of this count; one send per slice.
+            const extrasMemo = new Map(), cutMemo = new Map();
+            // The names the dashboard itself ends with an ellipsis (4 lines, on a dashboard card about 1250px wide): a slide may cut that many, no more.
+            let dashTicks = 0;
+            const dashCut = Number(await (async () => { setWidth(1250); send(null); await frame(); const ticks = [...mount.querySelectorAll('svg.aov-plot text.aov-tick')]; dashTicks = ticks.length; setWidth(Math.round((ADJ_INNER - extra) / scale + pad)); await frame(); return ticks.filter(node => /…$/.test([...node.childNodes].filter(child => child.nodeType === 3).map(child => child.textContent).join(''))).length; })()) || 0;
+            // The value lanes above the bars depend on how tall the bars are, so the extras are measured at the plot height they will really get (height 0 =
+            // the dashboard's 320).
+            const extrasFor = async (slices, at = 0) => {
+                const key = slices + '|' + at;
+                if (extrasMemo.has(key)) return extrasMemo.get(key);
+                let extras = 0, cut = 0;
+                for (let index = 0; index < slices; index++) {
+                    const {from, to} = rangeOf(slices, index);
+                    send({from, to, height: at, scale});
+                    await frame();
+                    extras = Math.max(extras, plot().viewBox.baseVal.height - (at || 320));
+                    cut += Number(plot().getAttribute('data-aov-cut')) || 0;
+                }
+                extrasMemo.set(key, extras);
+                cutMemo.set(slices, cut);
+                return extras;
+            };
+            // V2.676: when the value rows of a card are so many (quarters x years x metrics: 16 to 36 rows of 20px text) that no chart is left beside them, the
+            // rows go to their own slide under the chart's slide ("rows apart"): the chart slide gets all the room, the rows slide shows the very same rows
+            // (same columns, same numbers and percents), so nothing of the dashboard card is dropped and no chart is crushed to a strip.
+            let apart = false;
+            const roomOf = (slices, level) => {
+                const r = adjImageRoom(panel, years.length > 0, Math.ceil(groups / slices), scale, level);
+                return apart ? {...r, room: r.room + r.rowsPx, rowsPx: 0} : r;
+            };
+            const heightFor = async level => {
+                // The value rows (one line or two) depend on how many groups one slide holds and on the row style, so the room is measured for each.
+                room = roomOf(count, level);
+                target = room.room / scale - 6;
+                const extras = await extrasFor(count);
+                let height = Math.max(110, Math.round(room.room / scale - extras)), ink = 0, best = null;
+                for (let pass = 0; pass < 7; pass++) {
+                    ink = 0;
+                    for (let index = 0; index < count; index++) {
+                        const {from, to} = rangeOf(count, index);
+                        send({from, to, height, scale});
+                        await frame();
+                        ink = Math.max(ink, await paintedBottom(plot(), true) || plot().viewBox.baseVal.height);
+                    }
+                    if (ink <= target + 1 && (!best || height > best.height)) best = {height, ink};
+                    if (Math.abs(target - ink) <= 4 || height <= 90) break;
+                    height = Math.max(90, Math.round(height + target - ink));
+                }
+                return best && {...best, level, rows: room.rowsPx, room: room.room};
+            };
+            // The loosest row style whose chart is comfortable; otherwise the style that gives the tallest bars.
+            const bestRows = async () => {
+                let pick = null;
+                for (let level = 0; level < window.ORDESKReportStage.AOV_ROWS.length; level++) {
+                    const fit = await heightFor(level);
+                    if (fit && (!pick || plotPx(fit) > plotPx(pick))) pick = fit;
+                    if (fit && plotPx(fit) >= COMFORT) break;
+                }
+                return pick;
+            };
+            // How many slides: the tallest bars a count can give are estimated from the engine's own extras (cheap: one send per slice) with the tightest rows;
+            // the smallest count whose bars reach MIN_BARS wins. When none does (a chart with nine value rows or very long names), counts are tried while they still
+            // gain height, and the smallest one within 7% of the best is kept: never a slide per group for a few pixels.
+            const baseCount = count;
+            const tightest = window.ORDESKReportStage.AOV_ROWS.length - 1;
+            const estimate = async slices => {
+                const r = roomOf(slices, tightest);
+                const first = await extrasFor(slices);
+                const at = Math.max(110, Math.round(r.room / scale - first));
+                const extras = await extrasFor(slices, at);
+                // The drawing's box is a little taller than what is painted (the margin under the names); the pixel correction in heightFor hands that slack to the
+                // bars, so it is measured once on the first slice and counted here too.
+                const {from, to} = rangeOf(slices, 0);
+                send({from, to, height: at, scale});
                 await frame();
-                extras = Math.max(extras, plot().viewBox.baseVal.height - 320);
+                const box = plot().viewBox.baseVal.height, slack = Math.max(0, box - (await paintedBottom(plot(), true) || box));
+                return (r.room / scale - extras + slack - 106) * scale;
+            };
+            // A slide whose groups are too narrow for their names (a name would end with an ellipsis, which the engine reports in data-aov-cut) is not accepted
+            // either: the names of the dashboard are written in full on the slide.
+            console.info('[ORDESK report] adjustment chart ' + (panel.dataset.aovWidget || '') + ': the dashboard cuts ' + dashCut + ' of ' + dashTicks + ' name line(s) with an ellipsis');
+            const search = async () => {
+                const tried = [];
+                let ok = false;
+                count = baseCount;
+                for (let step = 0; ; step++) {
+                    const bars = await estimate(count), cut = (cutMemo.get(count) || 0) > dashCut;
+                    tried.push({count, bars, cut});
+                    console.info('[ORDESK report] adjustment chart ' + (panel.dataset.aovWidget || '') + (apart ? ' (rows apart)' : '') + ' try ' + count + ' slide(s): bars about ' + Math.round(bars) + 'px' + (cut ? ', a name would be cut' : ''));
+                    if (bars >= MIN_BARS && !cut) { ok = true; break; }
+                    const clean = tried.filter(entry => !entry.cut), pool = clean.length ? clean : tried;
+                    const top = Math.max(...pool.map(entry => entry.bars));
+                    const stalled = !cut && tried.length >= 3 && top <= tried[tried.length - 3].bars * 1.04;
+                    if (count >= groups || count >= baseCount * 3 || step >= 14 || stalled) { const pick = pool.find(entry => entry.bars >= top * 0.93) || pool[pool.length - 1]; count = pick.count; break; }
+                    count = step < 3 ? count + 1 : Math.min(groups, count + Math.max(1, Math.ceil(count * 0.25)));
+                }
+                const last = tried.find(entry => entry.count === count) || tried[tried.length - 1];
+                return {count, ok, bars: last.bars};
+            };
+            // Rows beside the chart first. Rows apart only when that cannot give a real chart, or needs at least four slides where rows apart need half as many.
+            let chosen = await search();
+            if (!chosen.ok || chosen.count >= 4) {
+                apart = true;
+                const other = await search();
+                const better = !chosen.ok ? (other.ok || other.bars > chosen.bars) : (other.ok && 2 * other.count < chosen.count);
+                if (better) chosen = other; else { apart = false; chosen = {...chosen}; }
+                count = chosen.count;
             }
-            planned = Math.max(110, Math.round(room.room / scale - extras));
-            const target = room.room / scale - 6;
-            let ink = 0;
-            for (let pass = 0; pass < 3; pass++) {
-                ink = 0;
+            let ink = 0, fitted = await bestRows();
+            console.info('[ORDESK report] adjustment chart ' + (panel.dataset.aovWidget || '') + ': ' + count + ' slide(s) (width allows ' + baseCount + '), bars ' + Math.round(plotPx(fitted)) + 'px (minimum ' + MIN_BARS + 'px), row style ' + (fitted ? fitted.level : '-') + ', room ' + Math.round(fitted ? fitted.room : 0) + 'px, drawing ' + (fitted ? Math.round(fitted.ink * scale) : 0) + 'px, rows ' + (fitted ? fitted.rows : 0) + 'px');
+            if (fitted) { planned = fitted.height; ink = fitted.ink; } else { planned = 90; ink = target; }
+            const rowStyle = fitted ? fitted.level : 0;
+            const cards = [];
+            for (const label of years.length ? years : ['']) {
+                year = label;
                 for (let index = 0; index < count; index++) {
                     const {from, to} = rangeOf(count, index);
                     send({from, to, height: planned, scale});
                     await frame();
-                    ink = Math.max(ink, await paintedBottom(plot(), true) || plot().viewBox.baseVal.height);
+                    if (cells() !== to - from) return skip(4);
+                    // Every slice is cut at the same row (the lowest painted one of all), so the pictures of one chart have the same height.
+                    plot().setAttribute('data-ar-ink-bottom', String(ink));
+                    if (index === 0) console.info('[ORDESK report] adjustment chart ' + (panel.dataset.aovWidget || '') + ' first slice: planned ' + planned + ', ink ' + Math.round(ink) + ', viewBox ' + Math.round(plot().viewBox.baseVal.width) + 'x' + Math.round(plot().viewBox.baseVal.height) + ', scale ' + scale + ', count ' + count + ', card width ' + Math.round(mount.getBoundingClientRect().width));
+                    const card = liveCard(panel.ownerDocument, spec.selector, spec.kind, panel);
+                    plot().removeAttribute('data-ar-ink-bottom');
+                    if (!card) return skip(5);
+                    if (apart) {
+                        const parse = html => { const holder = panel.ownerDocument.createElement('div'); holder.innerHTML = html; return holder; };
+                        const chart = parse(card.html);
+                        chart.querySelectorAll('.aov-values').forEach(node => node.remove());
+                        cards.push({...card, html: chart.firstElementChild.outerHTML, aovScale: scale, aovRows: 0});
+                        const rows = parse(card.html);
+                        rows.querySelectorAll('svg.aov-plot').forEach(node => node.remove());
+                        // The label column and the right margin were drawn for the small plot; the slide shows them scale times larger, like alignAovRows does under a chart.
+                        rows.querySelectorAll('.aov-values-row').forEach(row => { const left = parseFloat(row.style.gridTemplateColumns) || 0; if (left > 0) row.style.setProperty('grid-template-columns', row.style.gridTemplateColumns.replace(/^[\d.]+px/, (left * scale).toFixed(1) + 'px'), 'important'); });
+                        rows.querySelectorAll('.aov-values').forEach(wrap => { wrap.style.setProperty('padding-right', ((parseFloat(wrap.style.paddingRight) || 0) * scale).toFixed(1) + 'px', 'important'); wrap.style.setProperty('width', '100%', 'important'); });
+                        cards.push({...card, html: rows.firstElementChild.outerHTML, aovScale: scale, aovRows: 0, aovRowsOnly: true});
+                    } else cards.push({...card, aovScale: scale, aovRows: rowStyle});
                 }
-                if (Math.abs(target - ink) <= 4) break;
-                planned = Math.max(110, Math.round(planned + target - ink));
-            }
-            const cards = [];
-            for (let index = 0; index < count; index++) {
-                const {from, to} = rangeOf(count, index);
-                send({from, to, height: planned, scale});
-                await frame();
-                if (cells() !== to - from) return null;
-                // Every slice is cut at the same row (the lowest painted one of all), so the pictures of one chart have the same height.
-                plot().setAttribute('data-ar-ink-bottom', String(ink));
-                const card = liveCard(panel.ownerDocument, spec.selector, spec.kind, panel);
-                plot().removeAttribute('data-ar-ink-bottom');
-                if (!card) return null;
-                cards.push({...card, aovScale: scale});
             }
             return cards;
         } finally {
@@ -1308,7 +1771,7 @@ window.ORDESKReportStage = (() => {
         if (rect.width < 80 || rect.height < 40) return null;
         const clone = panel.cloneNode(true);
         window.ORDESKReportStage.keepTableLabels(clone);
-        clone.querySelectorAll('.cov-head-actions, details, button, input, select, textarea, form, script, noscript, [data-cov-options-ui], .view-all, .kpi-peso-switch, .kpi-peso-segment, [data-kpi-peso-btn]').forEach(element => element.remove());
+        clone.querySelectorAll('.cov-head-actions, details, button, input, select, textarea, form, script, noscript, [data-cov-options-ui], .view-all, .kpi-peso-switch, .kpi-peso-segment, [data-kpi-peso-btn], .cov-legend-note').forEach(element => element.remove());
         clone.querySelectorAll('[id]').forEach(element => element.removeAttribute('id'));
         const chain = [];
         for (let element = panel.parentElement; element && element !== doc.body && element !== doc.documentElement; element = element.parentElement) {
@@ -1319,14 +1782,12 @@ window.ORDESKReportStage = (() => {
         for (const property of computed) if (property.startsWith('--')) vars[property] = computed.getPropertyValue(property);
         return {html: clone.outerHTML, width: Math.round(rect.width), chain, vars, kind};
     }
-    function liveCards(root, charts, settings) {
-        const baseline = overviewSettings(root);
+    function liveCards(root, charts, settings, parts=[]) {
         const live = {kpi: {selector: '.approved-kpi-panel, [data-cov-kpis]', kind: 'kpi'}};
         const selectors = {trend:['[data-cov-id^="summary-"]'], category:['[data-cov-id="categories"]'], business:['[data-cov-id="business-groups"]'],
             summary:['[data-cov-id="detail-summary"]', 'trends'], area:['[data-cov-id="areas"]', 'branch_company'], branch:['[data-cov-id="branches"]', 'branch_company']};
         Object.entries(selectors).forEach(([key, [selector, workspace]]) => {
-            const changed = settings && JSON.stringify(settings[key]) !== JSON.stringify(baseline[key]);
-            live[key] = changed ? null : {selector, kind: 'chart', workspace, fit: ['trend', 'business', 'summary'].includes(key) ? 'cov' : ['area', 'branch'].includes(key) ? 'rank' : key === 'category' ? 'years' : undefined};
+            live[key] = {selector, kind: 'chart', workspace, noActivity:parts.find(part=>part.key===key)?.noActivity, noSelection:parts.find(part=>part.key===key)?.noSelection, covSettings:copy(charts[key]), covGraph:copy(parts.find(part=>part.key===key)?.graphChoices || null), fit: ['trend', 'business', 'summary'].includes(key) ? 'cov' : ['area', 'branch'].includes(key) ? 'rank' : key === 'category' ? 'years' : undefined};
         });
         return live;
     }
@@ -1343,30 +1804,69 @@ window.ORDESKReportStage = (() => {
         const series = parts[0].series;
         const charts = copy(settings || overviewSettings(root));
         // Excel number format: no peso sign only when the KPI strip and every chart have it OFF.
-        window.ORDESKChargesAuditReports.workbookPesoOff = kpiPesoLive === 'off' && Object.values(charts).every(item => item.peso === 'off');
+        const workbookPesoOff = kpiPesoLive === 'off' && Object.values(charts).every(item => item.peso === 'off');
         const trendPart = parts.find(part => part.key === 'trend');
         const summaryPart = parts.find(part => part.key === 'summary');
         parts.forEach(part=>{
             if(!part.graphChoices||!charts[part.key])return;
             const choice=window.ORDESKChargesGraphChoices.resolve(part.graphChoices,charts[part.key]);
-            part.rows=choice.rows;part.title+=' · '+choice.caption;
+            part.baseRows=choice.rows;
+            part.series=choice.series || series;
+            const ordered=sortedRows({...part,rows:choice.rows},charts[part.key]);
+            // V2.676b: same rule as the dashboard. An explicit empty selection = no rows, said in words (part.noSelection); a selection matching none of the
+            // groups (stale names) = the default; otherwise the chosen groups.
+            const picked=charts[part.key].selectedGroups,chosen=Array.isArray(picked)&&picked.length?ordered.filter(row=>picked.includes(row.label)):[];
+            part.noSelection=Array.isArray(picked)&&picked.length===0;
+            part.rows=part.noSelection ? []
+                : chosen.length ? chosen
+                : ['branch','area'].includes(part.key) && charts[part.key].type === 'line'
+                    ? ordered.slice(0,3) : ordered;
+            part.title+=' · '+choice.caption;
         });
-        const blocks = parts.map(part => {
+        // V2.679: workbook rows follow the same pivot filters and stable header order.
+        parts.forEach(part=>{
+            const setting=charts[part.key];
+            if(setting?.type!=='table' || !part.series?.some(item=>item.position))return;
+            const years=[...new Set(part.series.map(item=>item.yearId))];
+            part.metricRows={};
+            for(const metric of metricsFor(setting)) {
+                const columns=years.flatMap(year=>[
+                    ...part.series.filter(item=>item.yearId===year).map(item=>({key:metric+'|p:'+item.id,item})),
+                    {key:metric+'|total:'+year,year}
+                ]);
+                part.metricRows[metric]=window.ORDESKChargesGraphChoices.tableRows(part.rows,columns,setting,(row,column)=>column.item
+                    ? value(row,column.item)[metric]
+                    : part.series.filter(item=>item.yearId===column.year).reduce((sum,item)=>sum+value(row,item)[metric],0));
+            }
+            if(setting.metric!=='both')part.rows=part.metricRows[setting.metric];
+        });
+        const companyPart=parts.find(part=>part.key==='company_kpi');
+        parts.forEach(part=>part.noActivity=!part.rows.length || part.rows.every(row=>(part.series || series).every(year=>!Number(value(row,year).amount) && !Number(value(row,year).records))));
+        const companyLayout=companyPart?companyCards(companyPart):null;
+        if(companyPart?.cards && companyLayout)companyPart.rows=companyLayout.list.map(company=>companyPart.rows.find(row=>row.label===company.name)).filter(Boolean);
+        const blocks = parts.flatMap(part => {
+            // Both tables can have different column filters and header orders.
+            const variants=part.metricRows && charts[part.key].metric==='both'?['amount','records']:[null];
+            return variants.map(onlyMetric=>{
+            const partSeries=part.series || series;
             const columns = [{key:'label', label:part.key === 'summary' ? 'Period' : part.key === 'company_kpi' ? 'Company' : 'Indicator / Group'}];
-            series.forEach(year => columns.push({key:'amount_' + year.id, label:year.label + ' Amount (PHP)', numeric:true},
-                {key:'records_' + year.id, label:year.label + ' Records', numeric:true}));
-            if (charts[part.key] && charts[part.key].display !== 'total') metricsFor(charts[part.key]).forEach(metric => series.forEach(year => columns.push({key:metric+'_share_'+year.id,label:year.label+' '+metricName(metric)+' share %',numeric:true})));
-            return {title:part.title, subtitle:'Audit Report · selected years and applied filters'+(charts[part.key]?' · '+charts[part.key].type+' · '+charts[part.key].metric+' · '+charts[part.key].display+' · '+charts[part.key].sort+' · Colors: '+JSON.stringify({base:charts[part.key].colors,years:charts[part.key].yearColors,categories:charts[part.key].categoryColors})+(['trend','summary'].includes(part.key)?' · '+charts[part.key].period+' · '+charts[part.key].trendData:''):''), display:charts[part.key]?.display || 'total', columns,
-                rows:part.rows.map(row => {
+            partSeries.forEach(year => {
+                if(onlyMetric!=='records')columns.push({key:'amount_' + year.id, label:year.label + ' Amount (PHP)', numeric:true});
+                if(onlyMetric!=='amount')columns.push({key:'records_' + year.id, label:year.label + ' Records', numeric:true});
+            });
+            if (charts[part.key] && charts[part.key].display !== 'total') metricsFor(charts[part.key]).forEach(metric => partSeries.forEach(year => columns.push({key:metric+'_share_'+year.id,label:year.label+' '+metricName(metric)+' share %',numeric:true,percentage:true})));
+            return {title:part.title, subtitle:'Audit Report · selected years and applied filters'+(charts[part.key]?' · '+charts[part.key].type+' · '+charts[part.key].metric+' · '+charts[part.key].display+' · '+charts[part.key].sort+' · Colors: '+JSON.stringify({base:charts[part.key].colors,years:charts[part.key].yearColors,categories:charts[part.key].categoryColors,quarters:charts[part.key].quarterColors})+(['trend','summary'].includes(part.key)?' · '+charts[part.key].period+' · '+charts[part.key].trendData:''):''), display:charts[part.key]?.display || 'total', columns,
+                rows:(onlyMetric?part.metricRows[onlyMetric]:part.rows).map(row => {
                     const result = {label:row.label};
-                    series.forEach(year => {result['amount_' + year.id] = value(row, year).amount; result['records_' + year.id] = value(row, year).records;});
-                    if (charts[part.key] && charts[part.key].display !== 'total') metricsFor(charts[part.key]).forEach(metric => series.forEach(year => result[metric+'_share_'+year.id]=shareOf(part,row,year,metric)));
+                    partSeries.forEach(year => {result['amount_' + year.id] = value(row, year).amount; result['records_' + year.id] = value(row, year).records;});
+                    if (charts[part.key] && charts[part.key].display !== 'total') metricsFor(charts[part.key]).forEach(metric => partSeries.forEach(year => result[metric+'_share_'+year.id]=shareOf(part,row,year,metric)));
                     return result;
                 }), empty:'No activity matches the selected filters.'};
+            }).map((block,index)=>variants[index]?{...block,title:block.title+' · '+metricName(variants[index])}:block);
         });
         if (blocks.reduce((sum, block) => sum + block.rows.length, 0) > 20000) throw new Error('Narrow the report filters before downloading this summary.');
         return {context:{...context, reportLayout:'audit', chartView:'Audit Report', dataScope:'Selected Charges years and applied filters; canonical totals, complete detailed group rows.'},
-            blocks, auditParts:parts, series, charts, live:liveCards(root, charts, settings), liveRoot:root, visualCards:[]};
+            blocks, auditParts:parts, series, charts, companyLayout, workbookPesoOff, appliedUrl:location.href, live:liveCards(root, charts, settings,parts), liveRoot:root, visualCards:[]};
     }
 
     function legend(series) {
@@ -1650,11 +2150,12 @@ window.ORDESKReportStage = (() => {
         staging.style.cssText='position:absolute;left:-20000px;top:0;width:1920px;background:#fff;pointer-events:none;';
         staging.setAttribute('aria-hidden','true');document.body.append(staging);
         const AREA_W=1840,AREA_H=1000,MARGIN=40;
-        const cardLayout=parts.company_kpi?companyCards(parts.company_kpi):null;
+        const cardLayout=snapshot.companyLayout || (parts.company_kpi?companyCards(parts.company_kpi):null);
         let number=0;
         // V2.673: slides that could not be fitted perfectly are kept and listed here (preview line + PowerPoint notes); they never stop the report.
         const layoutErrors=snapshot.layoutWarnings=[];
-        const recordLayoutError = error => { layoutErrors.push({slide:number, message:error.message}); console.warn('[ORDESK report] layout warning', {slide:number, error}); };
+        // V2.675: the note names the slide and the elements that still collide (the warning is never hidden, only made specific).
+        const recordLayoutError = (error, detail = {}) => { layoutErrors.push({slide:number, message:error.message, title:detail.title || '', offenders:detail.offenders || []}); console.warn('[ORDESK report] layout warning', {slide:number, title:detail.title, offenders:detail.offenders, error}); };
         function finishLayoutReview() {
             if (layoutErrors.length) console.warn('[ORDESK report] slides kept with a layout warning', layoutErrors);
         }
@@ -1666,7 +2167,7 @@ window.ORDESKReportStage = (() => {
         }
         function totalFor(part) {
             const total={label:'Total',years:{}};
-            snapshot.series.forEach(year=>total.years[year.id]=part.rows.reduce((sum,row)=>({amount:sum.amount+value(row,year).amount,records:sum.records+value(row,year).records}),{amount:0,records:0}));
+            (part.series || snapshot.series).forEach(year=>total.years[year.id]=part.rows.reduce((sum,row)=>({amount:sum.amount+value(row,year).amount,records:sum.records+value(row,year).records}),{amount:0,records:0}));
             return total;
         }
         function metricColumns(card,key) {
@@ -1684,6 +2185,7 @@ window.ORDESKReportStage = (() => {
             const setting={...snapshot.charts[key],plotWidth:snapshot.charts[key].metric==='both'?Math.floor((width-64)/2):width-40,plotHeight,pixelRatio:2.5};
             if(options.rows)setting.sort='default';
             card.innerHTML='<h2>'+escape(parts[key].title)+(options.suffix?'<span class="ar-title-count">'+escape(options.suffix)+'</span>':'')+'</h2>';
+            if(part.noActivity){card.insertAdjacentHTML('beforeend','<p class="ar-note">'+(part.noSelection?NO_GROUPS_NOTE:'No activity matches the selected filters, periods and groups.')+'</p>');return card;}
             const listRows=options.rows||sortedRows(parts[key],setting);
             if(['horizontal','table'].includes(setting.type)&&listRows.length>12) {
                 // Long lists run in up to three columns so a slide stays readable.
@@ -1691,14 +2193,15 @@ window.ORDESKReportStage = (() => {
                 const grid=document.createElement('div');grid.className='ar-company-columns';grid.style.gridTemplateColumns='repeat('+columns+',minmax(0,1fr))';
                 for(let offset=0;offset<listRows.length;offset+=per) {
                     const column=document.createElement('div'),subset=listRows.slice(offset,offset+per);
-                    column.innerHTML=setting.type==='table'?reportValueTable(parts[key],subset,snapshot.series,setting):reportChart({...parts[key],visibleRows:subset},snapshot.series,{...setting,sort:'default'});
+                    const partSeries=parts[key].series || snapshot.series;
+                    column.innerHTML=setting.type==='table'?reportValueTable(parts[key],subset,partSeries,setting):reportChart({...parts[key],visibleRows:subset},partSeries,{...setting,sort:'default'});
                     grid.append(column);
                 }
                 card.append(grid);
-            } else card.insertAdjacentHTML('beforeend',reportChart(part,snapshot.series,setting));
+            } else card.insertAdjacentHTML('beforeend',reportChart(part,part.series || snapshot.series,setting));
             metricColumns(card,key);
             card.querySelectorAll('.ar-gauges').forEach(grid=>{grid.style.gridTemplateColumns='repeat('+(grid.children.length>4?3:2)+',minmax(0,1fr))';});
-            if(options.totals)card.insertAdjacentHTML('beforeend',reportValueTable(parts[key],[totalFor(parts[key])],snapshot.series,setting));
+            if(options.totals)card.insertAdjacentHTML('beforeend',reportValueTable(parts[key],[totalFor(parts[key])],parts[key].series || snapshot.series,setting));
             return card;
         }
         // Long group lists continue on the next slide (header and title repeat) instead of shrinking below readable size.
@@ -1732,7 +2235,7 @@ window.ORDESKReportStage = (() => {
         function splitMetrics(item) {
             if (item.kind === 'kpi' || !item.metricsApart) return [item];
             const holder = document.createElement('div'); holder.innerHTML = item.html;
-            const own = root => [...root.querySelectorAll('.cov-plot-section')].filter(plot => !plot.classList.contains('cov-rank-section'));
+            const own = root => [...root.querySelectorAll('.cov-plot-section')].filter(plot => item.rank || !plot.classList.contains('cov-rank-section'));
             const plots = own(holder);
             if (plots.length !== 2 || plots[0].parentElement !== plots[1].parentElement) return [item];
             return plots.map((_, index) => {
@@ -1741,9 +2244,23 @@ window.ORDESKReportStage = (() => {
                 return {...item, html: copy.outerHTML, metricsApart: false};
             });
         }
-        function splitLive(item) {
-            const pieces = window.ORDESKReportStage.splitYears(item).flatMap(window.ORDESKReportStage.splitPeriodColumns).flatMap(splitMetrics)
-                .flatMap(part => window.ORDESKReportStage.partitionVisual(part.html).map(html => ({...part, html}))).flatMap(splitRows);
+        function splitMetricTables(item) {
+            if(item.freeze)return [item];
+            const holder=document.createElement('div');holder.innerHTML=item.html;
+            const wrappers=[...holder.querySelectorAll('[data-cov-rows] > .cov-values-scroll')].filter(node=>node.querySelector('table'));
+            if(wrappers.length<2)return [item];
+            return wrappers.map((_,index)=>{
+                const card=holder.firstElementChild.cloneNode(true),output=card.querySelector('[data-cov-rows]');
+                const wrapper=[...output.querySelectorAll(':scope > .cov-values-scroll')][index];
+                const title=wrapper.previousElementSibling?.matches('.cov-values-metric')?wrapper.previousElementSibling:null;
+                output.replaceChildren(...(title?[title,wrapper]:[wrapper]));
+                if(title && card.querySelector('h2'))card.querySelector('h2').append(' · '+title.textContent);
+                return {...item,html:card.outerHTML};
+            });
+        }
+        function splitLive(item, adj) {
+            const pieces = splitMetricTables(item).flatMap(window.ORDESKReportStage.splitYears).flatMap(window.ORDESKReportStage.splitPeriodColumns).flatMap(splitMetrics)
+                .flatMap(part => window.ORDESKReportStage.partitionVisual(part.html).map(html => ({...part, html}))).flatMap(part => splitRows(part, adj));
             if (pieces.length < 2) return pieces;
             return pieces.map((part, index) => {
                 const holder = document.createElement('div'); holder.innerHTML = part.html;
@@ -1760,21 +2277,23 @@ window.ORDESKReportStage = (() => {
                 return {...part, html:holder.firstElementChild.outerHTML};
             });
         }
-        function splitRows(item) {
+        // V2.674: adj = an Adjustment slide. V2.675: it has no fixed row limit any more: fitPieces measures how many rows a slide really holds and shares the rows EVENLY.
+        function splitRows(item, adj) {
             if (item.kind === 'kpi') return [item];
             const box = document.createElement('div');
             box.innerHTML = item.html;
             const card = box.firstElementChild;
             card.querySelectorAll('.cov-values-scroll, .cov-company-list, [data-cov-rows], .cov-list-scroll').forEach(element => { element.style.maxHeight = 'none'; element.style.height = 'auto'; element.style.overflow = 'visible'; });
             card.querySelectorAll('thead th').forEach(cell => { cell.style.position = 'static'; });
-            const groups = [{selector: 'table tbody tr', limit: 9}, {selector: '.cov-row', limit: 6}, {selector: '.cov-rank-section', limit: 1}, {selector: '.cov-category-card', limit: 6}, {selector: '.cov-gauge-group', limit: 6}, {selector: '.aov-row', limit: 10}, {selector: '.company-summary-row', limit: 10}];
+            const groups = [{selector: 'table tbody tr', limit: adj ? Infinity : 9}, {selector: '.cov-row', limit: 6}, {selector: '.cov-rank-section', limit: 1}, {selector: '.cov-category-card', limit: 6}, {selector: '.cov-gauge-group', limit: 6}, {selector: '.aov-row', limit: adj ? Infinity : 10}, {selector: '.company-summary-row', limit: adj ? Infinity : 10}];
             const group = groups.find(entry => card.querySelectorAll(entry.selector).length > entry.limit);
             if (!group) return [{...item, html: card.outerHTML}];
-            const total = Math.ceil(card.querySelectorAll(group.selector).length / group.limit);
+            const count = card.querySelectorAll(group.selector).length, total = Math.ceil(count / group.limit);
+            const per = adj ? Math.ceil(count / total) : group.limit;
             return Array.from({length: total}, (_, index) => {
                 const part = card.cloneNode(true);
                 [...part.querySelectorAll(group.selector)].forEach((row, number) => {
-                    if (number >= index * group.limit && number < (index + 1) * group.limit) return;
+                    if (number >= index * per && number < (index + 1) * per) return;
                     if (row.previousElementSibling?.classList.contains('cov-rank-caption')) row.previousElementSibling.remove();
                     row.remove();
                 });
@@ -1783,8 +2302,8 @@ window.ORDESKReportStage = (() => {
                 return {...item, html: part.outerHTML};
             });
         }
-        // V2.657: Adjustment copies only. The dashboard's subtitle is fixed text ("Qty and SKU by ...") while the chart can show another metric,
-        // so the copy names the metric that is really drawn; a chart cut into several slides gets "x of N" in its title.
+        // V2.657: Adjustment copies only; a chart cut into several slides gets "x of N" in its title.
+        // V2.676: the subtitle is the dashboard's own text, word for word (V2.657 rewrote it to name the metric drawn; the dashboard does not, so the report must not).
         function adjustCopy(item, suffix) {
             if (item.kind === 'kpi') return item;
             const box = document.createElement('div');
@@ -1793,17 +2312,28 @@ window.ORDESKReportStage = (() => {
             if (!card) return item;
             const title = card.querySelector('h2');
             if (title && suffix) title.textContent += suffix;
-            let shown = null;
-            try { shown = JSON.parse(card.querySelector('[data-adj-chart]')?.dataset.adjShown || 'null'); } catch (_) { shown = null; }
             card.querySelectorAll('.adjustment-summary-key').forEach(note => { note.textContent = note.textContent.replace(/\s*Many locations: use the scrolling Horizontal Bar list\./, '').trim(); });
-            const sub = card.querySelector('.panel-head .sub');
-            if (sub && shown && ['qty', 'sku', 'records', 'both'].includes(shown.metric)) {
-                const lead = {both: 'Qty and SKU', sku: 'SKU', records: 'Records'}[shown.metric] || (/^Net Qty/.test(sub.textContent) ? 'Net Qty' : 'Qty');
-                let text = sub.textContent.replace(/^(Net Qty|Qty and SKU|Qty|SKU|Records)(?= by )/, lead);
-                if (shown.metric !== 'qty') text = text.replace(/\s*·\s*signed inventory quantity\s*$/, '');
-                sub.textContent = text;
-            }
             return {...item, html: card.outerHTML};
+        }
+        // V2.674: html2canvas 1.4 stops with 'unsupported color function "color"' when a computed colour comes from color-mix() / color(...) (the year
+        // colours of the Adjustment "Separate" view are built that way), which used to end the whole preview. On Adjustment slides every such colour is
+        // written as plain rgb() on the report copy first; nothing else changes.
+        const MODERN_COLOR = /(^|[^a-z-])(color|color-mix|oklch|oklab|lab|lch|hwb)\(/i;
+        let colorProbe = null;
+        function plainColor(value) {
+            if (!colorProbe) { const canvas = document.createElement('canvas'); canvas.width = canvas.height = 1; colorProbe = canvas.getContext('2d', {willReadFrequently: true}); }
+            colorProbe.clearRect(0, 0, 1, 1); colorProbe.fillStyle = '#000'; colorProbe.fillStyle = value; colorProbe.fillRect(0, 0, 1, 1);
+            const [r, g, b, a] = colorProbe.getImageData(0, 0, 1, 1).data;
+            return 'rgba(' + r + ',' + g + ',' + b + ',' + (Math.round(a / 255 * 1000) / 1000) + ')';
+        }
+        function flattenColors(card) {
+            const colored = ['color', 'background-color', 'border-top-color', 'border-right-color', 'border-bottom-color', 'border-left-color', 'outline-color', 'text-decoration-color', 'caret-color', 'column-rule-color'];
+            [card, ...card.querySelectorAll('*')].forEach(node => {
+                if (node.namespaceURI === 'http://www.w3.org/2000/svg') return;
+                const css = getComputedStyle(node);
+                colored.forEach(property => { const value = css.getPropertyValue(property); if (value && MODERN_COLOR.test(value)) node.style.setProperty(property, plainColor(value), 'important'); });
+                ['box-shadow', 'background-image', 'text-shadow'].forEach(property => { const value = css.getPropertyValue(property); if (value && value !== 'none' && MODERN_COLOR.test(value)) node.style.setProperty(property, 'none', 'important'); });
+            });
         }
         function liveSlide(item, cls) {
             const slide = makeSlide(cls);
@@ -1832,6 +2362,10 @@ window.ORDESKReportStage = (() => {
             holder.innerHTML = item.html;
             const card = holder.firstElementChild;
             card.classList.add('ar-slide-card');
+            // V2.674: Adjustment report slides only (Charges / Dorm / Audit Calendar never set freeze), so their layout code paths stay exactly as they were.
+            if (item.freeze) card.setAttribute('data-ar-adj', '1');
+            if (item.freeze && item.aovRows) card.setAttribute('data-ar-rows', String(item.aovRows));
+            if (item.freeze && item.aovRowsOnly) card.setAttribute('data-ar-rowsonly', '1');
             // html2canvas misplaces an SVG whose viewBox does not start at 0 0 (the 3D semi-donut), so those are shifted into a 0 0 viewBox first.
             card.querySelectorAll('svg[viewBox]').forEach(svg => {
                 const box = svg.getAttribute('viewBox').trim().split(/[\s,]+/).map(Number);
@@ -1854,6 +2388,7 @@ window.ORDESKReportStage = (() => {
             if (item.kind === 'kpi') card.querySelectorAll('.approved-kpi-grid').forEach(grid => { grid.style.gridTemplateColumns = 'repeat(3, minmax(0, 1fr))'; grid.style.gap = '14px'; });
             if (item.adj) card.querySelectorAll('.adjustment-kpi-grid').forEach(grid => { if (grid.classList.contains('adjustment-records-grid')) return; grid.style.gridTemplateColumns = 'repeat(3, minmax(0, 1fr))'; grid.style.gap = '14px'; });
             parent.append(card);
+            if (item.freeze) flattenColors(card);
             // The dashboard sizes these SVGs with CSS only; html2canvas needs real width / height attributes to place them.
             card.querySelectorAll('svg').forEach(svg => {
                 const box = svg.getBoundingClientRect();
@@ -1870,7 +2405,7 @@ window.ORDESKReportStage = (() => {
                 const computed = getComputedStyle(svg);
                 const copy = svg.cloneNode(true);
                 // V2.674: an Adjustment chart plot is drawn small by the chart engine and enlarged by fit(); its text must keep the size the engine laid it out for.
-                const aovPlot = Boolean(item.freeze) && svg.classList.contains('aov-plot');
+                const aovPlot = Boolean(item.freeze) && svg.classList.contains('aov-plot') && Boolean(svg.closest('[data-aov-rows]'));
                 copy.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
                 if (item.freeze) { try { freezeSvg(svg, copy); } catch (_) { /* the plain copy is still drawn */ } }
                 // SVGs become images before capture. Dashboard font selectors are
@@ -1917,6 +2452,8 @@ window.ORDESKReportStage = (() => {
                 } catch (_) { /* The image rectangle remains an honest fallback. */ }
                 image.width = box.width; image.height = imageHeight;
                 if (aovPlot) { image.className = 'ar-plot-image'; image.dataset.arVbw = String(svg.viewBox?.baseVal.width || box.width); }
+                // V2.674: the semi-donut is a 200px drawing in the dashboard; on a slide it is shown large (fit() sizes it), its legend chips are real text.
+                if (item.freeze && svg.classList.contains('aov-gauge')) image.className = 'ar-gauge-image';
                 if (svgFonts.length) {
                     image.dataset.arSvgFont = String(Math.min(...svgFonts));
                     image.dataset.arSvgWidth = String(svg.viewBox?.baseVal.width || box.width);
@@ -1940,7 +2477,7 @@ window.ORDESKReportStage = (() => {
             try { outcome=(fit||fitSlide)(slide,natural,strict); }
             catch(error) { const wrapped=new Error('Report slide '+number+': '+String(error.message||'Layout could not be measured.'));wrapped.dense=Boolean(error.dense);throw wrapped; }
             if(strict==='try'&&outcome&&outcome.warning){const failed=new Error('Report slide '+number+': '+outcome.warning);failed.dense=true;throw failed;}
-            if(outcome&&outcome.warning)recordLayoutError(new Error(outcome.warning));
+            if(outcome&&outcome.warning)recordLayoutError(new Error(outcome.warning),{title:(slide.card||slide.content).querySelector('h1,h2,.ar-slide-title')?.textContent.replace(/\s+/g,' ').trim(),offenders:outcome.offenders});
             try { return await window.html2canvas(slide.page,{scale:1.5,width:1920,height:1080,backgroundColor:'#ffffff',logging:false,windowWidth:2000,windowHeight:1200,scrollX:0,scrollY:0,useCORS:false,allowTaint:false,removeContainer:true}); }
             catch(error) { throw new Error('Report slide '+number+' image: '+String(error.message||'Image rendering failed.').slice(0,240)); }
         }
@@ -1948,6 +2485,84 @@ window.ORDESKReportStage = (() => {
             yield await capture(slide,natural,fit);
         }
         // V2.656: Adjustment deck = the same engine as Charges (live copy of each dashboard panel, same fit / fill, long lists continue on the next slide).
+        // V2.674: the rows a slide holds depend on the real text sizes, so each Adjustment piece is measured on a probe slide (same fit, nothing logged,
+        // no row-height memory); a piece that does not fit is cut into two EQUAL halves (rows of a table / list, legend chips of a donut) and measured
+        // again. All pieces of one card are then numbered the same way ("1 of 3").
+        const ROW_GROUPS = ['table tbody tr', '.aov-row', '.company-summary-row', '.aov-gauge-legend .aov-legend-chip'];
+        // V2.675: `total` pieces holding the rows of `group` shared as evenly as possible (13 rows over 2 slides = 7 + 6).
+        function evenParts(piece, group, total) {
+            const holder = document.createElement('div'); holder.innerHTML = piece.html;
+            const card = holder.firstElementChild, count = card.querySelectorAll(group).length;
+            const base = Math.floor(count / total), extra = count % total;
+            return Array.from({length: total}, (_, side) => {
+                const from = side * base + Math.min(side, extra), to = from + base + (side < extra ? 1 : 0);
+                const part = card.cloneNode(true);
+                [...part.querySelectorAll(group)].forEach((row, index) => { if (index >= from && index < to) return; row.remove(); });
+                return {...piece, html: part.outerHTML};
+            });
+        }
+        async function fitsSlide(piece) {
+            const slide = liveSlide(adjustCopy({...piece, freeze: true}, ''), 'ar-slide-live ar-slide-probe');
+            try {
+                await window.ORDESKReportStage.ready(slide.page);
+                const m = window.ORDESKReportStage.fit(slide.page, slide.content, slide.card, number, true);
+                console.info('[ORDESK report] adjustment piece fits: ' + JSON.stringify(m));
+                return true;
+            } catch (error) {
+                console.info('[ORDESK report] adjustment piece measured: ' + String(error.message).slice(0, 120));
+                return !error.dense;
+            } finally {
+                number -= 1;
+            }
+        }
+        // V2.675: no fixed counts. A table wider than the slide is cut into column pages first (measured on the copy: the longest number of each column
+        // decides how many columns a page holds), then the rows of every page are shared evenly over as FEW slides as really fit.
+        async function columnPages(piece) {
+            const holder = document.createElement('div'); holder.innerHTML = piece.html;
+            if (!holder.querySelector('table.aov-table')) return null;
+            const slide = liveSlide(adjustCopy({...piece, freeze: true}, ''), 'ar-slide-live ar-slide-probe');
+            let plan = null;
+            try {
+                await window.ORDESKReportStage.ready(slide.page);
+                plan = window.ORDESKReportStage.measureAovColumns(slide.page, slide.content, slide.card);
+            } finally { number -= 1; }
+            if (!plan) return null;
+            console.info('[ORDESK report] adjustment table columns: ' + plan.map(columns => columns.length).join(' + ') + ' per page');
+            return plan.map(columns => {
+                const part = document.createElement('div'); part.innerHTML = piece.html;
+                const keep = new Set([0, ...columns]);
+                part.querySelectorAll('table.aov-table tr').forEach(row => [...row.children].forEach((cell, index) => { if (!keep.has(index)) cell.remove(); }));
+                return {...piece, html: part.firstElementChild.outerHTML};
+            });
+        }
+        async function rowPages(piece) {
+            if (piece.kind === 'kpi' || await fitsSlide(piece)) return [piece];
+            const holder = document.createElement('div'); holder.innerHTML = piece.html;
+            const card = holder.firstElementChild;
+            const group = card && ROW_GROUPS.find(selector => card.querySelectorAll(selector).length > 1);
+            if (!group) return [piece];
+            const rows = card.querySelectorAll(group).length;
+            for (let total = 2; total <= rows; total++) {
+                const parts = evenParts(piece, group, total);
+                let fits = true;
+                for (const part of parts) if (!await fitsSlide(part)) { fits = false; break; }
+                if (fits) return parts;
+            }
+            return evenParts(piece, group, rows);
+        }
+        async function fitPieces(pieces) {
+            const done = [];
+            for (const piece of pieces) {
+                const columns = piece.kind === 'kpi' ? null : await columnPages(piece);
+                for (const page of columns || [piece]) done.push(...await rowPages(page));
+            }
+            return done.map((part, index) => {
+                const holder = document.createElement('div'); holder.innerHTML = part.html;
+                if (!holder.firstElementChild) return part;
+                window.ORDESKReportStage.setCount(holder.firstElementChild, index, done.length);
+                return {...part, html: holder.firstElementChild.outerHTML};
+            });
+        }
         async function* adjustmentDeck() {
             let made = 0;
             for (const spec of ADJ_PANELS) {
@@ -1955,7 +2570,7 @@ window.ORDESKReportStage = (() => {
                 if (!item) continue;
                 // V2.657: a chart drawn slice by slice (every group on exactly one slide) is not split again; other cards continue by rows as before.
                 const sliced = Boolean(item.slices && item.slices.length);
-                const pieces = sliced ? item.slices : splitLive(item);
+                const pieces = sliced ? item.slices : await fitPieces(splitLive(item, true));
                 for (let index = 0; index < pieces.length; index++) {
                     const part = adjustCopy({...pieces[index], freeze: true}, sliced && pieces.length > 1 ? ' · ' + (index + 1) + ' of ' + pieces.length : '');
                     made += 1;
@@ -1969,7 +2584,34 @@ window.ORDESKReportStage = (() => {
         try {
             if(document.fonts?.ready)await document.fonts.ready;
             if (snapshot.adjustmentLive) { yield* adjustmentDeck(); return; }
-            const live = await resolveLive(snapshot.liveRoot, snapshot.live, {parallel: true});
+            // V2.679: visual files carry their applied filter summary as well as the
+            // chart pages. Notes alone are unavailable when JPEGs are shared.
+            const measure=document.createElement('canvas').getContext('2d');measure.font='22px "Segoe UI",Arial,sans-serif';
+            const filters=(snapshot.context.filters || []).filter(item=>item.value && item.value!=='All').flatMap(item=>{
+                const lines=[];let line='';
+                for(const word of String(item.value).split(/\s+/)) {
+                    if(line && measure.measureText(line+' '+word).width>790){lines.push(line);line='';}
+                    for(const character of word) {
+                        if(measure.measureText(line+character).width>790){lines.push(line);line='';}
+                        line+=character;
+                    }
+                    line+=' ';
+                }
+                if(line.trim())lines.push(line.trim());
+                const rows=[];for(let i=0;i<lines.length;i+=3)rows.push({label:item.label+(i?' (continued)':''),value:lines.slice(i,i+3).join(' ')});
+                return rows;
+            });
+            for(let offset=0;offset<Math.max(1,filters.length);offset+=6) {
+                const summary=makeSlide('ar-slide-filter-summary');
+                const card=document.createElement('section');card.className='ar-card ar-slide-card';
+                card.innerHTML='<h2>'+escape(snapshot.context.reportTitle)+(offset?' · Filters continued':' · Applied filters')+'</h2>'
+                    +'<p class="ar-note">'+escape(snapshot.context.generated || '')+' · '+escape(snapshot.context.generatedBy)+'</p>'
+                    +'<table><thead><tr><th>Filter</th><th>Applied selection</th></tr></thead><tbody>'
+                    +(filters.length?filters.slice(offset,offset+6).map(item=>'<tr><th>'+escape(item.label)+'</th><td>'+escape(item.value)+'</td></tr>').join(''):'<tr><th>Scope</th><td>All applied report data</td></tr>')
+                    +'</tbody></table>';
+                summary.content.append(card);yield* checkedCapture(summary,1200);
+            }
+            const live = await resolveLive(snapshot.liveRoot, snapshot.live, {parallel: true, appliedUrl:snapshot.appliedUrl});
             let slide;
             if (live.kpi) { slide = liveSlide(live.kpi, 'ar-slide-kpi ar-slide-live'); yield* checkedCapture(slide, live.kpi.width, fitLive); }
             else {
@@ -1989,7 +2631,7 @@ window.ORDESKReportStage = (() => {
                 }
             }
             for(const key of ['summary','area','branch']) {
-                if (live[key]) { for (const part of numberLive(live[key].slices?.length ? live[key].slices : splitLive(live[key]))) { slide = liveSlide(part, 'ar-slide-' + key + ' ar-slide-live'); yield* checkedCapture(slide, part.width, fitLive); } continue; }
+                if (live[key]) { for (const part of numberLive(live[key].slices?.length ? live[key].slices.flatMap(splitMetrics) : splitLive(live[key]))) { slide = liveSlide(part, 'ar-slide-' + key + ' ar-slide-live'); yield* checkedCapture(slide, part.width, fitLive); } continue; }
                 // A slide that is still too dense is split in two (more slides, never smaller text).
                 const queue=chunksFor(key);
                 const renumber=()=>queue.forEach((item,index)=>{item.suffix=queue.length>1?' · '+(index+1)+' of '+queue.length:'';item.last=index===queue.length-1;});
@@ -2106,7 +2748,7 @@ window.ORDESKReportStage = (() => {
         ADJ_PANELS.forEach(spec => { specs[spec.key] = {workspace: spec.workspace, kind: spec.kind, find: spec.find, fit: spec.fit, override: overrides[spec.key]}; });
         return resolveLive(root, specs, {parallel: true, lockStorage: true, extract}).then(live => { if (live.kpi) live.kpi.adj = true; return live; });
     }
-    window.ORDESKChargesAuditReports = {eligible,sources,snapshot,render,overviewSettings,cardSettings,adjustmentSettings,adjustmentOverrides,adjustmentLive,adjustmentOrder:ADJ_PANELS.map(spec => spec.key)};
+    window.ORDESKChargesAuditReports = {eligible,sources,snapshot,render,overviewSettings,cardSettings,adjustmentSettings,adjustmentOverrides,adjustmentLive,adjustmentOrder:ADJ_PANELS.map(spec => spec.key),adjustmentTabs:Object.fromEntries(ADJ_PANELS.map(spec => [spec.key, spec.workspace]))};
 })();
 
 
@@ -2199,19 +2841,23 @@ window.ORDESKReportStage = (() => {
             try { shown = JSON.parse(adjustmentChart.dataset.adjShown); } catch (_) { shown = null; }
             if (shown && Array.isArray(shown.rows) && Array.isArray(shown.metricDefs)) {
                 const keys = shown.metricDefs.map(def => def.key);
+                // V2.676: a share is measured against its own series, as the dashboard does: when the rows carry a year (periods of several years compared),
+                // every year is its own series. The share is a NUMBER (percent / 100 in the workbook); V2.675 wrote the text "9.82%", which became NaN in Excel.
                 const bases = {};
-                keys.forEach(key => {
-                    bases[key] = shown.rows.reduce((total, row) => total + (row[key] === null || row[key] === undefined ? 0 : Math.abs(Number(row[key]))), 0);
-                });
+                const baseOf = (row, key) => bases[(row.year || '') + '|' + key];
+                shown.rows.forEach(row => keys.forEach(key => {
+                    const id = (row.year || '') + '|' + key;
+                    bases[id] = (bases[id] || 0) + (row[key] === null || row[key] === undefined ? 0 : Math.abs(Number(row[key])));
+                }));
                 block.columns = [{ key: 'label', label: shown.seriesNoun === 'group' ? 'Group' : 'Period' }].concat(
                     shown.metricDefs.map(def => ({ key: def.key, label: def.label, numeric: true, percentKey: def.key + 'Pct' }))
                 );
                 block.rows = shown.rows.map(row => {
                     const out = { label: row.full_label || row.label };
                     keys.forEach(key => {
-                        const value = row[key] === null || row[key] === undefined ? null : Number(row[key]);
+                        const value = row[key] === null || row[key] === undefined ? null : Math.round(Number(row[key]) * 100) / 100;
                         out[key] = value;
-                        out[key + 'Pct'] = value === null || bases[key] <= 0 ? '' : (100 * value / bases[key]).toFixed(2) + '%';
+                        out[key + 'Pct'] = value === null || !(baseOf(row, key) > 0) ? null : Math.round(10000 * value / baseOf(row, key)) / 100;
                     });
                     return out;
                 });
@@ -2281,10 +2927,12 @@ window.ORDESKReportStage = (() => {
             const plots = new Map([...company?.querySelectorAll('[data-summary-graph-period]') || []].map(plot => [plot.dataset.periodTitle, plot]));
             panel.querySelectorAll('[data-company-summary-name]').forEach(row => {
                 const plot = plots.get(row.dataset.companySummaryName);
+                // V2.676: the row's own Qty and SKU (the numbers the card shows) when the Company Performance chart does not publish them.
+                const own = selector => { const node = row.querySelector(selector); return node ? sourceValue(node) : null; };
                 block.rows.push({
                     label: row.dataset.companySummaryName,
-                    qty: plot?.dataset.qtyAvailable === '0' ? null : numeric(plot?.dataset.qty),
-                    sku: plot?.dataset.skuAvailable === '0' ? null : numeric(plot?.dataset.sku),
+                    qty: plot ? (plot.dataset.qtyAvailable === '0' ? null : numeric(plot.dataset.qty)) : own('[data-company-summary-qty]'),
+                    sku: plot ? (plot.dataset.skuAvailable === '0' ? null : numeric(plot.dataset.sku)) : own('[data-company-summary-sku]'),
                     qtyPct: numeric((plot?.dataset.qtyPercent || '').replace('%', '')),
                     skuPct: numeric((plot?.dataset.skuPercent || '').replace('%', '')),
                     records: sourceValue(row.querySelector('[data-company-summary-records]'))
@@ -2480,7 +3128,7 @@ window.ORDESKReportStage = (() => {
         zip.file('xl/workbook.xml', workbook + '</sheets></workbook>');
         zip.file('xl/_rels/workbook.xml.rels', relationships);
         zip.file('_rels/.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
-        zip.file('xl/styles.xml', '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="'+(window.ORDESKChargesAuditReports?.workbookPesoOff?'#,##0.00;[Red]-#,##0.00':'₱#,##0.00;[Red]-₱#,##0.00')+'"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF244A95"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="6"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="10" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>');
+        zip.file('xl/styles.xml', '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="'+(snapshot.workbookPesoOff?'#,##0.00;[Red]-#,##0.00':'₱#,##0.00;[Red]-₱#,##0.00')+'"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF244A95"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="6"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="10" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>');
         return zip.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     }
 
@@ -2727,8 +3375,23 @@ window.ORDESKReportStage = (() => {
             input.dataset.reportColorMap=map;input.dataset.reportColorKey=key;input.setAttribute('aria-label',label+' report color');wrap.append(input);colorList.append(wrap);
         };
         const model=JSON.parse(currentRoot.querySelector('[data-audit-part="kpi"]')?.dataset.auditModel || '{"series":[]}');
-        Object.entries(setting.colors).forEach(([key,value])=>addColor('colors',key,key==='positive'?'Positive Amount':key==='negative'?'Negative Amount':'Records',value));
-        model.series.forEach((year,index)=>addColor('yearColors',year.id,year.label,setting.yearColors[year.id]||['#4c80df','#a6c2f1','#168a86','#8056cd','#d9a22b'][index%5]));
+        const quarterBars=['branch','area'].includes(reportGraph)
+            && (setting.type==='bar' || (setting.type==='horizontal' && setting.rowMode==='every'))
+            && setting.period==='quarterly';
+        if (!quarterBars) Object.entries(setting.colors).forEach(([key,value])=>addColor('colors',key,key==='positive'?'Positive Amount':key==='negative'?'Negative Amount':'Records',value));
+        const groupLine=['branch','area'].includes(reportGraph) && setting.type==='line';
+        if (quarterBars && graph) {
+            const choice=window.ORDESKChargesGraphChoices.resolve(graph,setting);
+            (choice.series || []).forEach(year=>addColor('quarterColors',year.id,year.label+' bars',
+                setting.quarterColors?.[year.id] || quarterDefault(year)));
+        } else if (groupLine) {
+            const part=JSON.parse(currentRoot.querySelector('[data-audit-part="'+reportGraph+'"]')?.dataset.auditModel||'{"rows":[]}');
+            const rows=Array.isArray(setting.selectedGroups)
+                ? part.rows.filter(row=>setting.selectedGroups.includes(row.label)) : part.rows.slice(0,3);
+            rows.forEach(row=>addColor('categoryColors',row.label,row.label,
+                setting.categoryColors[row.label]||setting.colors.positive));
+        } else model.series.forEach((year,index)=>addColor('yearColors',year.id,year.label,
+            setting.yearColors[year.id]||['#4c80df','#a6c2f1','#168a86','#8056cd','#d9a22b'][index%5]));
         if(reportGraph==='category') {
             const categories=JSON.parse(currentRoot.querySelector('[data-audit-part="category"]')?.dataset.auditModel || '{"rows":[]}');
             categories.rows.forEach(row=>addColor('categoryColors',row.label,row.label,setting.categoryColors[row.label]||(/lost/i.test(row.label)?'#d95b66':/^sr/i.test(row.label)?'#8054cc':/account/i.test(row.label)?'#d49c22':'#8197b5')));
@@ -2762,7 +3425,10 @@ window.ORDESKReportStage = (() => {
         if (!engine.adjustmentOrder.some(key => live[key])) throw new Error('No Adjustment panels are visible. Enable widgets in Management, then update the preview.');
         const blocks = engine.adjustmentOrder.map(key => live[key]?.block).filter(Boolean);
         if (blocks.reduce((sum, block) => sum + block.rows.length, 0) > 20000) throw new Error('Narrow the report filters before downloading this summary.');
-        return {context: {...context, reportLayout: 'audit', dataScope: 'Current applied dashboard filters and visible widgets, copied from the Adjustment dashboard tabs. Dashboard records follow the existing posted-record scope.'}, blocks, visualCards: [], adjustmentLive: live};
+        // V2.674: a tab that gave no panel at all (its data is still being prepared, or all its widgets are hidden) is named in the preview note, never silently dropped.
+        const tabNames = {overview: 'Overview', trends: 'Trends', location_company: 'Location & Company', analysis: 'Analysis', management: 'Management'};
+        const missingTabs = Object.keys(tabNames).filter(tab => { const keys = Object.keys(engine.adjustmentTabs).filter(key => engine.adjustmentTabs[key] === tab); return keys.length && !keys.some(key => live[key]); }).map(tab => tabNames[tab]);
+        return {context: {...context, reportLayout: 'audit', dataScope: 'Current applied dashboard filters and visible widgets, copied from the Adjustment dashboard tabs. Dashboard records follow the existing posted-record scope.'}, blocks, visualCards: [], adjustmentLive: live, adjustmentMissingTabs: missingTabs};
     }
     // V2.655: modules whose Download Report can make PowerPoint / JPEG slides (one panel per slide). Same list as odr_validate_request().
     function reportSlides() { return ['charges', 'adjustment'].includes(reportModule()); }
@@ -2887,7 +3553,7 @@ window.ORDESKReportStage = (() => {
                     content.append(card); page.append(content); staging.replaceChildren(page);
                     await window.ORDESKReportStage.ready(page);
                     const outcome = window.ORDESKReportStage.fitSoft(page, content, card, slideNumber);
-                    if (outcome.warning) failures.push({slide:slideNumber, message:outcome.warning});
+                    if (outcome.warning) failures.push({slide:slideNumber, message:outcome.warning, title:(card.querySelector('h1,h2,.ar-slide-title')?.textContent || '').replace(/\s+/g, ' ').trim(), offenders:outcome.offenders || []});
                     yield await window.html2canvas(page, {scale: 1.5, width: 1920, height: 1080, backgroundColor: '#ffffff', logging: false, windowWidth: 2000, windowHeight: 1200, scrollX: 0, scrollY: 0, useCORS: false, allowTaint: false, removeContainer: true});
                     await new Promise(resolve => setTimeout(resolve, 0));
                 }
@@ -2898,10 +3564,12 @@ window.ORDESKReportStage = (() => {
     }
 
     function canvasBlob(canvas, type = 'image/png') {
+        if (!canvas.width || !canvas.height) return Promise.reject(new Error('The report image is empty. Update the preview and retry.'));
         return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('The report image could not be generated.')), type, type === 'image/jpeg' ? .92 : .96));
     }
 
     async function createPdf(snapshot, pages) {
+        if (!pages.length) throw new Error('No report pages were generated. Update the preview and retry.');
         await loadDependency('pdf');
         const pdf = await window.PDFLib.PDFDocument.create();
         pdf.setTitle('ORDESK ' + snapshot.context.reportTitle + ' — ' + snapshot.context.workspaceName);
@@ -2922,6 +3590,7 @@ window.ORDESKReportStage = (() => {
     }
 
     async function createPowerPoint(snapshot,pages) {
+        if (!pages.length) throw new Error('No report pages were generated. Update the preview and retry.');
         await loadDependency('zip');
         await loadDependency('pptx');
         if(typeof window.PptxGenJS!=='function')throw new Error('PowerPoint assets are incomplete. Upload the latest report vendor files and reload.');
@@ -2936,7 +3605,7 @@ window.ORDESKReportStage = (() => {
             const slideWidth=13.333333,slideHeight=7.5;
             const scale=Math.min(slideWidth/page.width,slideHeight/page.height),w=page.width*scale,h=page.height*scale;
             slide.addImage({data,x:(slideWidth-w)/2,y:(slideHeight-h)/2,w,h,altText:'ORDESK report slide '+(index+1)});
-            slide.addNotes('ORDESK '+snapshot.context.reportTitle+' · '+snapshot.context.workspaceName+' · slide '+(index+1)+' of '+pages.length+((snapshot.layoutWarnings||[]).some(item=>item.slide===index+1)?' (layout note: spacing on this slide may be tight)':'')+'. Filters: '+(snapshot.context.filters||[]).map(filter=>filter.label+': '+filter.value).join(' · ')+'. Generated '+snapshot.context.generated+' (Asia/Manila) by '+snapshot.context.generatedBy+'.');
+            slide.addNotes('ORDESK '+snapshot.context.reportTitle+' · '+snapshot.context.workspaceName+' · slide '+(index+1)+' of '+pages.length+((snapshot.layoutWarnings||[]).some(item=>item.slide===index+1)?' (layout note: spacing on this slide may be tight'+(((snapshot.layoutWarnings||[]).find(item=>item.slide===index+1)?.offenders||[]).length?': '+(snapshot.layoutWarnings||[]).find(item=>item.slide===index+1).offenders.slice(0,4).join('; '):'')+')':'')+'. Filters: '+(snapshot.context.filters||[]).map(filter=>filter.label+': '+filter.value).join(' · ')+'. Generated '+snapshot.context.generated+' (Asia/Manila) by '+snapshot.context.generatedBy+'.');
         }
         return pptx.write({outputType:'blob',compression:true});
     }
@@ -3150,6 +3819,26 @@ window.ORDESKReportStage = (() => {
         const node=dialog.querySelector('[data-preview-status]');node.textContent=message;node.dataset.error=String(error);
     }
     function format() { return dialog.querySelector('input[name="report-format"]:checked').value; }
+    function appliedStateKey(root) {
+        return JSON.stringify([location.href,root?.dataset.reportContext,root?.dataset.reportManifest,
+            reportModule()==='charges'?window.ORDESKChargesAuditReports.overviewSettings(root):null]);
+    }
+    function refreshChargesSettings(root) {
+        if(!auditMode(root)||reportModule()!=='charges')return;
+        const applied=window.ORDESKChargesAuditReports.overviewSettings(root);
+        for(const key of Object.keys(applied)) {
+            const old=reportChartBaseline[key] || {}, edited=reportChartSettings[key] || {}, next=JSON.parse(JSON.stringify(applied[key]));
+            for(const [name,value] of Object.entries(edited)) {
+                if(name==='source'||JSON.stringify(value)===JSON.stringify(old[name]))continue;
+                if(['colors','yearColors','quarterColors','categoryColors'].includes(name)) {
+                    for(const [id,color] of Object.entries(value || {}))if(color!==old[name]?.[id])next[name][id]=color;
+                } else next[name]=JSON.parse(JSON.stringify(value));
+            }
+            reportChartSettings[key]=next;
+        }
+        reportChartBaseline=JSON.parse(JSON.stringify(applied));
+        populateReportEditor();
+    }
     function countSelection() { return selectedPanels(currentRoot).length; }
     function updateButtons() {
         const count=countSelection();dialog.querySelector('[data-selected-count]').textContent=auditMode(currentRoot)?'Audit Report'+(cached?.pages.length?' · '+cached.pages.length+' slides':''):count+' section'+(count===1?'':'s')+' selected';
@@ -3177,6 +3866,8 @@ window.ORDESKReportStage = (() => {
         const pages=[];const selectedFormat=format();let previewPhase='data';
         try {
             const root=currentRoot;
+            refreshChargesSettings(root);
+            const stateKey=appliedStateKey(root);
             let snapshot;
             if(auditMode(root)&&reportModule()==='adjustment') {
                 setMessage('Loading the other Adjustment tabs… this can take up to a minute.');
@@ -3200,16 +3891,20 @@ window.ORDESKReportStage = (() => {
                 const slideMode=true;
                 for await(const canvas of renderReportPages(snapshot)) {
                     if(run!==generation||!dialog.open){canvas.width=0;break;}
-                    const blob=await canvasBlob(canvas,selectedFormat==='png'?'image/png':'image/jpeg');const item={blob,width:canvas.width,height:canvas.height,url:URL.createObjectURL(blob)};
+                    const blob=await canvasBlob(canvas,selectedFormat==='png'?'image/png':'image/jpeg');
+                    if(!blob?.size)throw new Error('The report image is empty. Update the preview and retry.');
+                    const item={blob,width:canvas.width,height:canvas.height,url:URL.createObjectURL(blob)};
                     canvas.width=0;canvas.height=0;pages.push(item);
-                    if(pages.length>100)throw new Error('Choose fewer sections to keep the report readable.');
+                    if(pages.reduce((total,page)=>total+page.blob.size,0)>256*1024*1024)throw new Error('This selection exceeds the report memory budget. Export fewer sections at a time.');
                     const page=element('figure','report-preview-page');const image=element('img');image.src=item.url;image.alt='Report page '+pages.length;
                     page.append(element('figcaption','', (slideMode?'Slide ':'Page ')+pages.length),image);pane.append(page);navigatePreview();setMessage('Preparing preview · '+pages.length+(slideMode?' slide':' page')+(pages.length===1?'':'s')+'…');
                 }
                 if(run===generation&&dialog.open)setMessage('Ready · '+pages.length+(slideMode?' slide':' page')+(pages.length===1?'':'s')+((selectedFormat==='png'||selectedFormat==='jpg')&&pages.length>1?' · Images download as a ZIP.': ' · Download matches this preview.')+layoutNote(snapshot));
             }
             if(run!==generation||!dialog.open){pages.forEach(page=>URL.revokeObjectURL(page.url));return;}
-            cached={snapshot,pages,format:selectedFormat,ids,root};delete dialog.dataset.stale;previewIndex=0;navigatePreview();
+            if(stateKey!==appliedStateKey(root))throw new Error('Report settings changed while rendering. Update the preview and retry.');
+            if(selectedFormat!=='xlsx'&&!pages.length)throw new Error('No report pages were generated. Update the preview and retry.');
+            cached={snapshot,pages,format:selectedFormat,ids,root,stateKey};delete dialog.dataset.stale;previewIndex=0;navigatePreview();
         } catch(error) {
             pages.forEach(page=>URL.revokeObjectURL(page.url));pane.replaceChildren();previewIndex=0;navigatePreview();
             console.error('[ORDESK report preview]',{phase:previewPhase,error});
@@ -3222,14 +3917,21 @@ window.ORDESKReportStage = (() => {
     }
     // V2.673: small note for slides the layout check could not fully clear (the slide itself is kept as rendered).
     function layoutNote(snapshot) {
-        const slides=[...new Set((snapshot.layoutWarnings||[]).map(item=>item.slide))];
-        return slides.length?' · Note: slide'+(slides.length>1?'s ':' ')+slides.join(', ')+' may have tight spacing.':'';
+        const first=new Map();(snapshot.layoutWarnings||[]).forEach(item=>{if(!first.has(item.slide))first.set(item.slide,item);});
+        const slides=[...first.keys()];
+        const missing=snapshot.adjustmentMissingTabs||[];
+        // V2.675: every warned slide is named, with the elements that still touch (the first two pairs; all of them are in the browser console).
+        const named=[...first.values()].map(item=>'slide '+item.slide+(item.title?' ('+item.title+')':'')+((item.offenders||[]).length?': '+item.offenders.slice(0,2).join('; '):'')).join(' | ');
+        return (slides.length?' · Note: slide'+(slides.length>1?'s ':' ')+slides.join(', ')+' may have tight spacing — '+named+'.':'')
+            +(missing.length?' · Note: no slides from the '+missing.join(' and ')+' tab'+(missing.length>1?'s':'')+' (still being prepared, or all its widgets are hidden).':'');
     }
     async function download() {
         if(busy||!cached)return;
         const ready=cached;busy=true;updateButtons();setMessage('Preparing download…');
         try {
+            if(ready.stateKey!==appliedStateKey(ready.root)){dirty();throw new Error('Report settings changed. Update the preview before downloading.');}
             await authorize(ready.root,ready.format,ready.ids);
+            if(!dialog.open||cached!==ready)return;
             const name='ORDESK-'+ready.snapshot.context.module+'-'+ready.snapshot.context.workspace+'-'+ready.snapshot.context.filenameStamp;
             let blob,extension=ready.format;
             if(ready.format==='xlsx')blob=await createExcel(ready.snapshot);
@@ -3239,6 +3941,9 @@ window.ORDESKReportStage = (() => {
             else {
                 await loadDependency('zip');const zip=new window.JSZip();ready.pages.forEach((page,index)=>zip.file(name+(ready.format==='jpg'?'-slide-':'-page-')+(index+1)+'.'+(ready.format==='jpg'?'jpg':'png'),page.blob));blob=await zip.generateAsync({type:'blob',compression:'STORE'});extension='zip';
             }
+            if(!dialog.open||cached!==ready)return;
+            if(ready.stateKey!==appliedStateKey(ready.root)){dirty();throw new Error('Report settings changed. Update the preview before downloading.');}
+            if(!blob?.size)throw new Error('No report file was generated. Update the preview and retry.');
             saveBlob(blob,name+'.'+extension);setMessage('Ready · Download matches this preview.');toast('Report ready. Download started.');
         } catch(error){setMessage(reportError(error),true);}finally{busy=false;if(dialog.open)updateButtons();}
     }
@@ -3281,6 +3986,13 @@ window.ORDESKReportStage = (() => {
         });
         dialog.addEventListener('change',event=>{
             const input=event.target;
+            if(input.matches('input[name="report-format"]') && cached && !['xlsx','png'].includes(cached.format) && !['xlsx','png'].includes(input.value)) {
+                // These formats package the identical cached JPEG pages; selecting a
+                // container format must not take a new data/settings snapshot.
+                cached.format=input.value;
+                setMessage('Ready · '+cached.pages.length+' slides · Download matches this preview.'+layoutNote(cached.snapshot));
+                updateButtons();return;
+            }
             if(input.matches('[data-report-graph]')) {reportGraph=input.value;populateReportEditor();return;}
             if(input.matches('select[data-report-setting]')) {reportChartSettings[reportGraph][input.dataset.reportSetting]=input.value;populateReportEditor();}
             if(input.matches('[data-report-color-map]')) {reportChartSettings[reportGraph][input.dataset.reportColorMap][input.dataset.reportColorKey]=input.value;populateReportEditor();}

@@ -1,0 +1,181 @@
+/* V2.520: Shared Overview KPI component, extracted from Adjustment Report.
+ * Module-specific grid columns and semantic colors remain in each dashboard.
+ */
+.ordesk-kpi-grid {
+    gap: 10px;
+}
+
+.ordesk-kpi-grid .ordesk-kpi-card {
+    min-width: 0;
+    min-height: 94px;
+    border: 1px solid #e0e9f6;
+    border-radius: 14px;
+    padding: 12px;
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    box-shadow: none;
+}
+
+.ordesk-kpi-grid .ordesk-kpi-card > div {
+    min-width: 0;
+}
+
+.ordesk-kpi-grid .ordesk-kpi-card .kpi-icon {
+    width: 36px;
+    height: 36px;
+    min-height: auto;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    padding: 8px;
+    font: inherit;
+    letter-spacing: normal;
+    text-transform: none;
+}
+
+.ordesk-kpi-grid .ordesk-kpi-card .kpi-icon svg {
+    width: 100%;
+    height: 100%;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.ordesk-kpi-grid .ordesk-kpi-card > div > span {
+    display: block;
+    min-height: 0;
+    color: #36557f;
+    font-size: 9px;
+    line-height: normal;
+    text-transform: uppercase;
+    font-weight: 900;
+    letter-spacing: normal;
+}
+
+.ordesk-kpi-grid .ordesk-kpi-card strong {
+    display: block;
+    margin-top: 7px;
+    color: #173e7b;
+    font-size: clamp(15px, 1.05vw, 18px);
+    line-height: 1.15;
+    white-space: normal;
+    letter-spacing: -.25px;
+}
+
+.ordesk-kpi-grid .ordesk-kpi-card small {
+    display: block;
+    margin-top: 5px;
+    color: #718098;
+    font-size: 10px;
+    line-height: normal;
+    font-weight: 750;
+}
+
+/* Keep Charges money on one readable line without changing Adjustment values. */
+:is(.charges-dashboard-shell, .report-export-mode[data-report-module="charges"]) .ordesk-kpi-panel {
+    padding: 12px;
+    border-radius: 16px;
+    border-color: #e0e8f7;
+    box-shadow: none;
+}
+
+:is(.charges-dashboard-shell, .report-export-mode[data-report-module="charges"]) .ordesk-kpi-card strong {
+    white-space: nowrap;
+    overflow-wrap: normal;
+    word-break: normal;
+    font-variant-numeric: normal;
+}
+
+/* Semantic value colors are unchanged for Adjustment. */
+.ordesk-kpi-grid .adjustment-kpi.positive strong {
+    color: #16864a;
+}
+
+.ordesk-kpi-grid .adjustment-kpi.negative strong {
+    color: #b42318;
+}
+
+/* V2.521: Charges semantic tints match the Adjustment KPI design family.
+ * Keep presets in the shared component instead of fragile inline selectors.
+ */
+.ordesk-kpi-grid .kpi.total {
+    --kpi-card-tint: #f3f8ff;
+    --kpi-icon-tint: #e1edff;
+    --kpi-icon-color: #1764d2;
+}
+
+.ordesk-kpi-grid .kpi.employee {
+    --kpi-card-tint: #f3fbf7;
+    --kpi-icon-tint: #e3f6eb;
+    --kpi-icon-color: #16884c;
+}
+
+.ordesk-kpi-grid .kpi.lost {
+    --kpi-card-tint: #fff5f5;
+    --kpi-icon-tint: #ffe6e7;
+    --kpi-icon-color: #d43e49;
+}
+
+.ordesk-kpi-grid .kpi.sr {
+    --kpi-card-tint: #f8f5ff;
+    --kpi-icon-tint: #eee7ff;
+    --kpi-icon-color: #7745c8;
+}
+
+.ordesk-kpi-grid .kpi.account {
+    --kpi-card-tint: #fffaf0;
+    --kpi-icon-tint: #fff0cc;
+    --kpi-icon-color: #d39200;
+}
+
+.ordesk-kpi-grid .kpi.other {
+    --kpi-card-tint: #f5f8fc;
+    --kpi-icon-tint: #e9eff7;
+    --kpi-icon-color: #5d7493;
+}
+
+.ordesk-kpi-grid .kpi.ordesk-kpi-card {
+    background: var(--kpi-card-tint, #f3f8ff);
+}
+
+.ordesk-kpi-grid .kpi.ordesk-kpi-card .kpi-icon {
+    background: var(--kpi-icon-tint, #e1edff);
+    color: var(--kpi-icon-color, #1764d2);
+}
+
+/* V2.588: Slim Total Records bar above the Adjustment KPI rows. */
+.ordesk-kpi-grid.adjustment-records-grid {
+    display: block;
+    margin-bottom: 10px;
+}
+
+.ordesk-kpi-grid .adjustment-records-bar {
+    min-height: 0;
+    padding: 8px 14px;
+    gap: 12px;
+}
+
+.ordesk-kpi-grid .adjustment-records-bar .kpi-icon {
+    width: 30px;
+    height: 30px;
+    padding: 6px;
+}
+
+.ordesk-kpi-grid .adjustment-records-bar > div {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 2px 14px;
+}
+
+.ordesk-kpi-grid .adjustment-records-bar > div > span,
+.ordesk-kpi-grid .adjustment-records-bar strong,
+.ordesk-kpi-grid .adjustment-records-bar small {
+    display: inline;
+    margin: 0;
+}

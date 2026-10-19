@@ -1,0 +1,2 @@
+
+- V2.677 (19 Oct 2026): Charges Branch/Area report customization and quarterly colors. Four changed files: `assets/charges_overview.js/.css`, `assets/dashboard_report_export.js`, `audit_dashboard.php`. Stable group/year identities, quarter labels/legend, selected period/group report snapshot, quarter-specific Excel/preview values. Focused Node fixture and JS/PHP syntax passed; authenticated browser and actual downloads unavailable. ZIP: `Desktop/Codex/ORDESK_PATCH_V2_677_CHARGES_REPORT_CUSTOMIZATION_FIX.zip`. Local completed baseline V2.675; live last confirmed V2.652.

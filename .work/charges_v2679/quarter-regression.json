@@ -1,0 +1,85 @@
+[
+  {
+    "entities": 2,
+    "data": [
+      {
+        "title": "All Branch / Section Performance",
+        "legend": "Q1 2025Q2 2025Q3 2025Q4 2025Q1 2026Q2 2026Q3 2026Q4 2026Each color identifies one year and quarter. Bars follow the legend left to right within each group; — means no records.",
+        "bars": 16,
+        "colors": {
+          "#00aaff": 2,
+          "#ff5500": 2,
+          "#229955": 2,
+          "#9944dd": 2
+        },
+        "controls": 8,
+        "missing": 1
+      },
+      {
+        "title": "Area / H.O Performance",
+        "legend": "Q1 2025Q2 2025Q3 2025Q4 2025Q1 2026Q2 2026Q3 2026Q4 2026Each color identifies one year and quarter. Bars follow the legend left to right within each group; — means no records.",
+        "bars": 16,
+        "colors": {
+          "#00aaff": 2,
+          "#ff5500": 2,
+          "#229955": 2,
+          "#9944dd": 2
+        },
+        "controls": 8,
+        "missing": 1
+      }
+    ]
+  },
+  {
+    "entities": 16,
+    "data": [
+      {
+        "title": "All Branch / Section Performance",
+        "legend": "Q1 2025Q2 2025Q3 2025Q4 2025Q1 2026Q2 2026Q3 2026Q4 2026Each color identifies one year and quarter. Bars follow the legend left to right within each group; — means no records.",
+        "bars": 128,
+        "colors": {
+          "#00aaff": 16,
+          "#ff5500": 16,
+          "#229955": 16,
+          "#9944dd": 16
+        },
+        "controls": 8,
+        "missing": 1
+      },
+      {
+        "title": "Area / H.O Performance",
+        "legend": "Q1 2025Q2 2025Q3 2025Q4 2025Q1 2026Q2 2026Q3 2026Q4 2026Each color identifies one year and quarter. Bars follow the legend left to right within each group; — means no records.",
+        "bars": 128,
+        "colors": {
+          "#00aaff": 16,
+          "#ff5500": 16,
+          "#229955": 16,
+          "#9944dd": 16
+        },
+        "controls": 8,
+        "missing": 1
+      }
+    ]
+  },
+  {
+    "case": "captured zero amounts with records remain numeric zero",
+    "data": [
+      {
+        "title": "All Branch / Section Performance",
+        "labels": [
+          "₱0OFAR · Q1 2026 · Total Charges · Quarterly comparison · Q1 · Amount: ₱0.00 · Share: 0.00%",
+          "₱0OGAL · Q1 2026 · Total Charges · Quarterly comparison · Q1 · Amount: ₱0.00 · Share: 0.00%"
+        ],
+        "markers": 0
+      },
+      {
+        "title": "Area / H.O Performance",
+        "labels": [
+          "₱0OFAR · Q1 2026 · Total Charges · Quarterly comparison · Q1 · Amount: ₱0.00 · Share: 0.00%",
+          "₱0OGAL · Q1 2026 · Total Charges · Quarterly comparison · Q1 · Amount: ₱0.00 · Share: 0.00%"
+        ],
+        "markers": 0
+      }
+    ]
+  }
+]

@@ -1,0 +1,483 @@
+[
+  {
+    "title": "Charges Report · Applied filters",
+    "warning": null,
+    "images": []
+  },
+  {
+    "title": "kpi",
+    "warning": null,
+    "images": []
+  },
+  {
+    "title": "Charges Trend · 1 of 2",
+    "warning": null,
+    "images": [
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 1504,
+        "actualHeight": 588.921875,
+        "minFont": 20.500619578686493
+      }
+    ]
+  },
+  {
+    "title": "Charges Trend · 2 of 2",
+    "warning": null,
+    "images": [
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 1504,
+        "actualHeight": 588.921875,
+        "minFont": 20.500619578686493
+      }
+    ]
+  },
+  {
+    "title": "Category Breakdown · 2025 · 1 of 2",
+    "warning": null,
+    "images": [
+      {
+        "font": "20",
+        "sourceWidth": "200",
+        "actualWidth": 208,
+        "actualHeight": 102.09375,
+        "minFont": 20.8
+      },
+      {
+        "font": "20",
+        "sourceWidth": "200",
+        "actualWidth": 208,
+        "actualHeight": 102.09375,
+        "minFont": 20.8
+      },
+      {
+        "font": "20",
+        "sourceWidth": "200",
+        "actualWidth": 207,
+        "actualHeight": 101.609375,
+        "minFont": 20.7
+      },
+      {
+        "font": "20",
+        "sourceWidth": "200",
+        "actualWidth": 207,
+        "actualHeight": 101.609375,
+        "minFont": 20.7
+      }
+    ]
+  },
+  {
+    "title": "Category Breakdown · 2026 · 2 of 2",
+    "warning": null,
+    "images": [
+      {
+        "font": "20",
+        "sourceWidth": "200",
+        "actualWidth": 206,
+        "actualHeight": 101.125,
+        "minFont": 20.6
+      },
+      {
+        "font": "20",
+        "sourceWidth": "200",
+        "actualWidth": 206,
+        "actualHeight": 101.125,
+        "minFont": 20.6
+      },
+      {
+        "font": "20",
+        "sourceWidth": "200",
+        "actualWidth": 206,
+        "actualHeight": 101.125,
+        "minFont": 20.6
+      },
+      {
+        "font": "20",
+        "sourceWidth": "200",
+        "actualWidth": 206,
+        "actualHeight": 101.125,
+        "minFont": 20.6
+      }
+    ]
+  },
+  {
+    "title": "SW / Ocampos Breakdown · 1 of 2",
+    "warning": null,
+    "images": [
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 1518,
+        "actualHeight": 588.765625,
+        "minFont": 20.691449814126393
+      }
+    ]
+  },
+  {
+    "title": "SW / Ocampos Breakdown · 2 of 2",
+    "warning": null,
+    "images": [
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 1518,
+        "actualHeight": 588.765625,
+        "minFont": 20.691449814126393
+      }
+    ]
+  },
+  {
+    "title": "Charges Summary · 1 of 2",
+    "warning": null,
+    "images": [
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 1514,
+        "actualHeight": 592.828125,
+        "minFont": 20.636926889714992
+      }
+    ]
+  },
+  {
+    "title": "Charges Summary · 2 of 2",
+    "warning": null,
+    "images": [
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 1514,
+        "actualHeight": 592.828125,
+        "minFont": 20.636926889714992
+      }
+    ]
+  },
+  {
+    "title": "Area / H.O Performance · 1 of 8",
+    "warning": "Chart labels below 20px",
+    "images": [
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 865,
+        "actualHeight": 272.25,
+        "minFont": 11.790582403965304
+      },
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 865,
+        "actualHeight": 272.25,
+        "minFont": 11.790582403965304
+      }
+    ]
+  },
+  {
+    "title": "Area / H.O Performance · 2 of 8",
+    "warning": "Chart labels below 20px",
+    "images": [
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 865,
+        "actualHeight": 272.25,
+        "minFont": 11.790582403965304
+      },
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 865,
+        "actualHeight": 272.25,
+        "minFont": 11.790582403965304
+      }
+    ]
+  },
+  {
+    "title": "Area / H.O Performance · 3 of 8",
+    "warning": "Chart labels below 20px",
+    "images": [
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 865,
+        "actualHeight": 272.25,
+        "minFont": 11.790582403965304
+      },
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 865,
+        "actualHeight": 272.25,
+        "minFont": 11.790582403965304
+      }
+    ]
+  },
+  {
+    "title": "Area / H.O Performance · 4 of 8",
+    "warning": "Chart labels below 20px",
+    "images": [
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 865,
+        "actualHeight": 272.25,
+        "minFont": 11.790582403965304
+      },
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 865,
+        "actualHeight": 272.25,
+        "minFont": 11.790582403965304
+      }
+    ]
+  },
+  {
+    "title": "Area / H.O Performance · 5 of 8",
+    "warning": "Chart labels below 20px",
+    "images": [
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 865,
+        "actualHeight": 272.25,
+        "minFont": 11.790582403965304
+      },
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 865,
+        "actualHeight": 272.25,
+        "minFont": 11.790582403965304
+      }
+    ]
+  },
+  {
+    "title": "Area / H.O Performance · 6 of 8",
+    "warning": "Chart labels below 20px",
+    "images": [
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 865,
+        "actualHeight": 272.25,
+        "minFont": 11.790582403965304
+      },
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 865,
+        "actualHeight": 272.25,
+        "minFont": 11.790582403965304
+      }
+    ]
+  },
+  {
+    "title": "Area / H.O Performance · 7 of 8",
+    "warning": "Chart labels below 20px",
+    "images": [
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 865,
+        "actualHeight": 272.25,
+        "minFont": 11.790582403965304
+      },
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 865,
+        "actualHeight": 272.25,
+        "minFont": 11.790582403965304
+      }
+    ]
+  },
+  {
+    "title": "Area / H.O Performance · 8 of 8",
+    "warning": "Chart labels below 20px",
+    "images": [
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 865,
+        "actualHeight": 272.25,
+        "minFont": 11.790582403965304
+      },
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 865,
+        "actualHeight": 272.25,
+        "minFont": 11.790582403965304
+      }
+    ]
+  },
+  {
+    "title": "All Branch / Section Performance · 1 of 8",
+    "warning": "Chart labels below 20px",
+    "images": [
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 865,
+        "actualHeight": 272.25,
+        "minFont": 11.790582403965304
+      },
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 865,
+        "actualHeight": 272.25,
+        "minFont": 11.790582403965304
+      }
+    ]
+  },
+  {
+    "title": "All Branch / Section Performance · 2 of 8",
+    "warning": "Chart labels below 20px",
+    "images": [
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 865,
+        "actualHeight": 272.25,
+        "minFont": 11.790582403965304
+      },
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 865,
+        "actualHeight": 272.25,
+        "minFont": 11.790582403965304
+      }
+    ]
+  },
+  {
+    "title": "All Branch / Section Performance · 3 of 8",
+    "warning": "Chart labels below 20px",
+    "images": [
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 865,
+        "actualHeight": 272.25,
+        "minFont": 11.790582403965304
+      },
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 865,
+        "actualHeight": 272.25,
+        "minFont": 11.790582403965304
+      }
+    ]
+  },
+  {
+    "title": "All Branch / Section Performance · 4 of 8",
+    "warning": "Chart labels below 20px",
+    "images": [
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 865,
+        "actualHeight": 272.25,
+        "minFont": 11.790582403965304
+      },
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 865,
+        "actualHeight": 272.25,
+        "minFont": 11.790582403965304
+      }
+    ]
+  },
+  {
+    "title": "All Branch / Section Performance · 5 of 8",
+    "warning": "Chart labels below 20px",
+    "images": [
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 865,
+        "actualHeight": 272.25,
+        "minFont": 11.790582403965304
+      },
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 865,
+        "actualHeight": 272.25,
+        "minFont": 11.790582403965304
+      }
+    ]
+  },
+  {
+    "title": "All Branch / Section Performance · 6 of 8",
+    "warning": "Chart labels below 20px",
+    "images": [
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 865,
+        "actualHeight": 272.25,
+        "minFont": 11.790582403965304
+      },
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 865,
+        "actualHeight": 272.25,
+        "minFont": 11.790582403965304
+      }
+    ]
+  },
+  {
+    "title": "All Branch / Section Performance · 7 of 8",
+    "warning": "Chart labels below 20px",
+    "images": [
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 865,
+        "actualHeight": 272.25,
+        "minFont": 11.790582403965304
+      },
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 865,
+        "actualHeight": 272.25,
+        "minFont": 11.790582403965304
+      }
+    ]
+  },
+  {
+    "title": "All Branch / Section Performance · 8 of 8",
+    "warning": "Chart labels below 20px",
+    "images": [
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 865,
+        "actualHeight": 272.25,
+        "minFont": 11.790582403965304
+      },
+      {
+        "font": "11",
+        "sourceWidth": "807",
+        "actualWidth": 865,
+        "actualHeight": 272.25,
+        "minFont": 11.790582403965304
+      }
+    ]
+  },
+  {
+    "title": "Company KPI Cards",
+    "warning": null,
+    "images": []
+  }
+]

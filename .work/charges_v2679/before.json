@@ -1,0 +1,57 @@
+{
+  "branchRows": [
+    "OFAR",
+    "OGAL"
+  ],
+  "branchLive": null,
+  "areaLive": null,
+  "branchWorkspace": "branch_company",
+  "settings": {
+    "axis": "amount",
+    "valueLabels": "on",
+    "type": "bar",
+    "barStyle": "extruded",
+    "donutStyle": "tilt",
+    "topN": "default",
+    "rowMode": "total",
+    "highlight": "on",
+    "peso": "on",
+    "metric": "amount",
+    "display": "total",
+    "sort": "ascending",
+    "period": "quarterly",
+    "periodScope": "all",
+    "selectedPeriods": {
+      "monthly": null,
+      "quarterly": [
+        "1",
+        "2"
+      ]
+    },
+    "selectedGroups": null,
+    "trendData": "total",
+    "colors": {
+      "positive": "#4c80df",
+      "negative": "#c65054",
+      "records": "#8054cc"
+    },
+    "yearColors": {
+      "2026": "#4c80df"
+    },
+    "categoryColors": {
+      "OFAR": "#d95b66",
+      "OGAL": "#8054cc"
+    },
+    "quarterColors": {
+      "2026__1": "#00aaff",
+      "2026__2": "#ff5500",
+      "2026__3": "#229955",
+      "2026__4": "#9944dd"
+    },
+    "source": "Overview"
+  },
+  "firstValues": [
+    100,
+    101
+  ]
+}

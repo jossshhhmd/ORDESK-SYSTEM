@@ -1,0 +1,10 @@
+{
+  "version": "V2.678",
+  "baseline": "active localhost after V2.677",
+  "files": {
+    "audit_dashboard.php": "c821d2b781afd868a7bbfccacdffdc6311ddf59e029d19d83056654aacf483d2",
+    "assets/charges_overview.js": "4fab77c26dd384127cb07d6f79b06123f52cbe770bb43365eedb8bbeb7008b56",
+    "assets/charges_overview.css": "8a0b2c5bdb480c84cc566c5d68ee952146f0763d91821bb9488f0648a6c4a0fd",
+    "assets/dashboard_report_export.js": "514d84f097adea6bd16be98f56dc302fd605b0160fb00d65b60ecb50bdad0ea4"
+  }
+}

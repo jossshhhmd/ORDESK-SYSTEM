@@ -1,0 +1,165 @@
+[
+  {
+    "title": "Charges Report · Applied filters",
+    "warning": null,
+    "images": []
+  },
+  {
+    "title": "kpi",
+    "warning": null,
+    "images": []
+  },
+  {
+    "title": "Charges Trend · Amount · 1 of 2",
+    "warning": null,
+    "images": []
+  },
+  {
+    "title": "Charges Trend · Records · 2 of 2",
+    "warning": null,
+    "images": []
+  },
+  {
+    "title": "Category Breakdown · 2025 · 1 of 2",
+    "warning": null,
+    "images": [
+      {
+        "font": "20",
+        "sourceWidth": "200",
+        "actualWidth": 208,
+        "actualHeight": 102.09375,
+        "minFont": 20.8
+      },
+      {
+        "font": "20",
+        "sourceWidth": "200",
+        "actualWidth": 208,
+        "actualHeight": 102.09375,
+        "minFont": 20.8
+      },
+      {
+        "font": "20",
+        "sourceWidth": "200",
+        "actualWidth": 207,
+        "actualHeight": 101.609375,
+        "minFont": 20.7
+      },
+      {
+        "font": "20",
+        "sourceWidth": "200",
+        "actualWidth": 207,
+        "actualHeight": 101.609375,
+        "minFont": 20.7
+      }
+    ]
+  },
+  {
+    "title": "Category Breakdown · 2026 · 2 of 2",
+    "warning": null,
+    "images": [
+      {
+        "font": "20",
+        "sourceWidth": "200",
+        "actualWidth": 206,
+        "actualHeight": 101.125,
+        "minFont": 20.6
+      },
+      {
+        "font": "20",
+        "sourceWidth": "200",
+        "actualWidth": 206,
+        "actualHeight": 101.125,
+        "minFont": 20.6
+      },
+      {
+        "font": "20",
+        "sourceWidth": "200",
+        "actualWidth": 206,
+        "actualHeight": 101.125,
+        "minFont": 20.6
+      },
+      {
+        "font": "20",
+        "sourceWidth": "200",
+        "actualWidth": 206,
+        "actualHeight": 101.125,
+        "minFont": 20.6
+      }
+    ]
+  },
+  {
+    "title": "SW / Ocampos Breakdown · Amount · 2025 · 1 of 4",
+    "warning": null,
+    "images": []
+  },
+  {
+    "title": "SW / Ocampos Breakdown · Amount · 2026 · 2 of 4",
+    "warning": null,
+    "images": []
+  },
+  {
+    "title": "SW / Ocampos Breakdown · Records · 2025 · 3 of 4",
+    "warning": null,
+    "images": []
+  },
+  {
+    "title": "SW / Ocampos Breakdown · Records · 2026 · 4 of 4",
+    "warning": null,
+    "images": []
+  },
+  {
+    "title": "Charges Summary · Amount · 1 of 2",
+    "warning": null,
+    "images": []
+  },
+  {
+    "title": "Charges Summary · Records · 2 of 2",
+    "warning": null,
+    "images": []
+  },
+  {
+    "title": "Area / H.O Performance · Amount · 2025 · 1 of 4",
+    "warning": null,
+    "images": []
+  },
+  {
+    "title": "Area / H.O Performance · Amount · 2026 · 2 of 4",
+    "warning": null,
+    "images": []
+  },
+  {
+    "title": "Area / H.O Performance · Records · 2025 · 3 of 4",
+    "warning": null,
+    "images": []
+  },
+  {
+    "title": "Area / H.O Performance · Records · 2026 · 4 of 4",
+    "warning": null,
+    "images": []
+  },
+  {
+    "title": "All Branch / Section Performance · Amount · 2025 · 1 of 4",
+    "warning": null,
+    "images": []
+  },
+  {
+    "title": "All Branch / Section Performance · Amount · 2026 · 2 of 4",
+    "warning": null,
+    "images": []
+  },
+  {
+    "title": "All Branch / Section Performance · Records · 2025 · 3 of 4",
+    "warning": null,
+    "images": []
+  },
+  {
+    "title": "All Branch / Section Performance · Records · 2026 · 4 of 4",
+    "warning": null,
+    "images": []
+  },
+  {
+    "title": "Company KPI Cards",
+    "warning": null,
+    "images": []
+  }
+]

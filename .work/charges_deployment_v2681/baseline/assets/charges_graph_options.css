@@ -1,0 +1,221 @@
+/* V2.569: Screenshot-approved Graph Options for every Charges cov_panel. */
+.charges-dashboard-shell .dashboard-content [data-cov-options-ui="shared"] {
+    color:#244a95; font-family:inherit; font-size:13px; line-height:1.45;
+}
+.charges-dashboard-shell .dashboard-content [data-cov-options-ui="shared"]>summary {
+    box-sizing:border-box; min-height:36px; padding:8px 12px;
+    border:1px solid #d9e6f6; border-radius:8px; background:#fff;
+    color:#244a95; font:650 13px/1.4 'Segoe UI',Arial,sans-serif;
+    cursor:pointer; touch-action:manipulation;
+}
+.charges-dashboard-shell .dashboard-content [data-cov-options-ui="shared"]>summary:hover,
+.charges-dashboard-shell .dashboard-content [data-cov-options-ui="shared"][open]>summary {
+    background:#f0f5ff; border-color:#aac8f3;
+}
+.charges-dashboard-shell .dashboard-content [data-cov-options-ui="shared"]>.cov-options-body {
+    box-sizing:border-box; width:340px; max-width:calc(100vw - 24px);
+    padding:14px; background:#fff; border:1px solid #dfe7f3; border-radius:10px;
+    box-shadow:0 8px 24px rgba(15,35,80,.12); text-align:left;
+    font:400 13px/1.45 'Segoe UI',Arial,sans-serif;
+}
+.charges-dashboard-shell .dashboard-content [data-cov-options-ui="shared"] .cov-type-label {
+    display:grid; grid-template-columns:minmax(0,1fr); gap:6px;
+    margin:0; font-size:13px; font-weight:650;
+}
+.charges-dashboard-shell .dashboard-content [data-cov-options-ui="shared"] :is(.cov-type-label,.dashboard-sort-control) select {
+    box-sizing:border-box; width:100%; min-width:0; max-width:100%;
+    min-height:36px; padding:8px 28px 8px 12px; margin:0;
+    border:1px solid #dce6f5; border-radius:8px; background:#f5f8fd;
+    color:#284b82; font:600 12px/1.4 'Segoe UI',Arial,sans-serif;
+}
+.charges-dashboard-shell .dashboard-content [data-cov-options-ui="shared"] .charges-controls {
+    display:flex; flex-direction:column; flex-wrap:nowrap; align-items:stretch;
+    gap:10px; margin:12px 0; padding:0; border:0; background:transparent;
+}
+.charges-dashboard-shell .dashboard-content [data-cov-options-ui="shared"] :is(.charges-control,.cov-option-links,.cov-label-controls) {
+    display:grid; grid-template-columns:72px minmax(0,1fr); align-items:center;
+    gap:8px; min-width:0; flex:0 0 auto; font-size:13px; font-weight:650;
+}
+.charges-dashboard-shell .dashboard-content [data-cov-options-ui="shared"] .cov-option-links {margin:10px 0 0;}
+.charges-dashboard-shell .dashboard-content [data-cov-options-ui="shared"] .cov-option-choices {
+    display:flex; flex-wrap:wrap; align-items:center; gap:6px; min-width:0;
+}
+.charges-dashboard-shell .dashboard-content [data-cov-options-ui="shared"] .cov-option-choices a {
+    margin:0; padding:6px 8px; background:#f0f5ff; border-radius:6px;
+    text-decoration:none; color:#31598c; font-size:12px; font-weight:400; line-height:1.4;
+}
+.charges-dashboard-shell .dashboard-content [data-cov-options-ui="shared"] .cov-option-choices a:hover {background:#dfeaff;}
+.charges-dashboard-shell .dashboard-content [data-cov-options-ui="shared"] :is(.charges-switch,.cov-label-controls>div) {
+    display:flex; flex-wrap:wrap; align-items:stretch; justify-self:start; min-width:0;
+    max-width:100%; gap:0; padding:3px; border:1px solid #dce6f5;
+    border-radius:10px; background:#f5f8fd;
+}
+.charges-dashboard-shell .dashboard-content [data-cov-options-ui="shared"] :is(.charges-switch,.cov-label-controls>div) button {
+    min-height:32px; padding:6px 9px; margin:0; border:0; border-radius:7px;
+    color:#526c92; background:transparent; font:650 12px/1.4 'Segoe UI',Arial,sans-serif;
+    cursor:pointer; white-space:nowrap;
+}
+.charges-dashboard-shell .dashboard-content [data-cov-options-ui="shared"] button[aria-pressed="true"] {background:#1765db; color:#fff;}
+.charges-dashboard-shell .dashboard-content [data-cov-options-ui="shared"] button[aria-pressed="false"]:hover {background:#e2edff;}
+.charges-dashboard-shell .dashboard-content [data-cov-options-ui="shared"] .charges-colors {width:100%; min-width:0;}
+.charges-dashboard-shell .dashboard-content [data-cov-options-ui="shared"] .charges-colors>summary {
+    box-sizing:border-box; width:100%; min-height:36px; padding:8px 12px;
+    border:1px solid #dce6f5; border-radius:8px; background:#f5f8fd;
+    font-size:12px; font-weight:650;
+}
+.charges-dashboard-shell .dashboard-content [data-cov-options-ui="shared"] .charges-color-popover {
+    position:static; box-sizing:border-box; width:100%; max-width:100%;
+    max-height:none; overflow:visible; margin-top:8px; padding:10px; box-shadow:none;
+}
+.charges-dashboard-shell .dashboard-content [data-cov-options-ui="shared"] .dashboard-sort-control {
+    display:grid; grid-template-columns:minmax(0,1fr); align-content:start;
+    flex:0 0 auto; gap:6px; width:100%; min-width:0; margin:0;
+    font-size:13px; font-weight:650;
+}
+.charges-dashboard-shell .dashboard-content [data-cov-options-ui="shared"] :is(.dashboard-sort-control small,.cov-label-controls small) {
+    font-size:11px; font-weight:400; color:#6d7e98; line-height:1.4;
+}
+.charges-dashboard-shell .dashboard-content [data-cov-options-ui="shared"] .cov-label-controls {margin:10px 0;}
+.charges-dashboard-shell .dashboard-content [data-cov-options-ui="shared"] .cov-label-controls small {grid-column:1/-1;}
+.charges-dashboard-shell .dashboard-content [data-cov-options-ui="shared"] .cov-reset {
+    min-height:36px; padding:7px 12px; margin:0;
+    border:1px solid #dce6f5; border-radius:8px; background:#f7faff;
+    color:#31598c; font:400 13px/1.4 'Segoe UI',Arial,sans-serif; cursor:pointer;
+}
+.charges-dashboard-shell .dashboard-content [data-cov-options-ui="shared"] .cov-reset:hover {background:#eaf2ff;}
+.charges-dashboard-shell .dashboard-content [data-cov-options-ui="shared"] :is(button,a,summary,select,input):focus-visible {
+    outline:2px solid #1764d9; outline-offset:2px;
+}
+.charges-dashboard-shell .dashboard-content [data-cov-options-ui="shared"] [hidden] {display:none!important;}
+@media(max-width:900px) {
+    .charges-dashboard-shell .dashboard-content [data-cov-options-ui="shared"]>.cov-options-body {
+        position:static; width:100%; max-width:100%; max-height:none;
+        overflow:visible; margin-top:8px; box-shadow:none;
+    }
+}
+@container charges-overview(max-width:600px) {
+    .charges-dashboard-shell .dashboard-content [data-cov-options-ui="shared"]>.cov-options-body {
+        position:static; width:100%; max-width:100%; max-height:none;
+        overflow:visible; margin-top:8px; box-shadow:none;
+    }
+}
+@media(max-width:400px) {
+    .charges-dashboard-shell .dashboard-content [data-cov-options-ui="shared"] :is(.charges-control,.cov-option-links,.cov-label-controls) {
+        grid-template-columns:minmax(0,1fr); gap:6px;
+    }
+}
+
+/* Functional Period / dataset switches use the master menu's choice styling. */
+.charges-dashboard-shell .dashboard-content [data-cov-options-ui="shared"] .cov-option-choices button {
+    border:0; border-radius:6px; margin:0; padding:6px 8px;
+    background:#f0f5ff; color:#31598c; font:400 12px/1.4 'Segoe UI',Arial,sans-serif; cursor:pointer;
+}
+.charges-dashboard-shell .dashboard-content [data-cov-options-ui="shared"] .cov-option-choices button[aria-pressed="true"] {background:#1765db;color:#fff;}
+.charges-dashboard-shell .dashboard-content [data-cov-options-ui="shared"] .cov-period-scope {
+    display:grid; flex-basis:100%; min-width:0; gap:5px; font-size:11px; font-weight:400;
+}
+.charges-dashboard-shell .dashboard-content [data-cov-options-ui="shared"] .cov-period-scope select {
+    box-sizing:border-box;width:100%;min-width:0;min-height:34px;padding:6px 8px;border:1px solid #dce6f5;border-radius:7px;
+    color:#284b82;background:#f5f8fd;font:400 12px 'Segoe UI',Arial,sans-serif;
+}
+.dashboard-content .cov-data-scope {margin:0 0 10px;color:#63758e;font-size:12px;line-height:1.5;overflow-wrap:anywhere;}
+
+/* V2.579: One compact period comparison checklist inside the existing Period row. */
+.charges-dashboard-shell .dashboard-content [data-cov-period-picker] {
+    flex-basis: 100%;
+    min-width: 0;
+    margin-top: 2px;
+}
+.charges-dashboard-shell .dashboard-content .cov-period-picker {
+    width: 100%;
+    border: 1px solid #dce6f5;
+    border-radius: 8px;
+    background: #f7faff;
+    box-sizing: border-box;
+}
+.charges-dashboard-shell .dashboard-content .cov-period-picker > summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 3px 8px;
+    padding: 8px 10px;
+    min-height: 36px;
+    box-sizing: border-box;
+    list-style: none;
+    cursor: pointer;
+    font-size: 11px;
+    line-height: 1.5;
+    font-weight: 600;
+    color: #31598c;
+}
+.charges-dashboard-shell .dashboard-content .cov-period-picker > summary::-webkit-details-marker {display: none;}
+.charges-dashboard-shell .dashboard-content .cov-period-picker-title::before {
+    content: '\203A';
+    display: inline-block;
+    margin-right: 6px;
+    transition: transform .15s ease;
+}
+.charges-dashboard-shell .dashboard-content .cov-period-picker[open] .cov-period-picker-title::before {transform: rotate(90deg);}
+.charges-dashboard-shell .dashboard-content .cov-period-picker-status {
+    color: #1765db;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+.charges-dashboard-shell .dashboard-content .cov-period-picker-actions {
+    display: flex;
+    gap: 6px;
+    padding: 0 8px 6px;
+}
+.charges-dashboard-shell .dashboard-content [data-cov-options-ui="shared"] .cov-period-picker-actions button {
+    min-height: 30px;
+    padding: 5px 10px;
+    border: 1px solid #dce6f5;
+    background: #fff;
+    font-size: 11px;
+    font-weight: 600;
+}
+.charges-dashboard-shell .dashboard-content .cov-period-picker-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+    min-width: 0;
+    margin: 0;
+    padding: 0 8px 8px;
+    border: 0;
+}
+.charges-dashboard-shell .dashboard-content [data-cov-options-ui="shared"] .cov-period-picker-grid .cov-period-chip {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 5px;
+    min-width: 0;
+    min-height: 32px;
+    padding: 5px;
+    margin: 0;
+    box-sizing: border-box;
+    border: 1px solid #dce6f5;
+    border-radius: 6px;
+    background: #fff;
+    color: #31598c;
+    font: 600 11px/1.4 'Segoe UI', Arial, sans-serif;
+    cursor: pointer;
+}
+.charges-dashboard-shell .dashboard-content .cov-period-chip input {
+    flex: none;
+    width: 13px;
+    height: 13px;
+    margin: 0;
+    accent-color: #1765db;
+}
+.charges-dashboard-shell .dashboard-content .cov-period-chip[data-selected="true"] {background: #eaf2ff; border-color: #aac8f3;}
+.charges-dashboard-shell .dashboard-content .cov-period-chip[data-unavailable="true"] {opacity: .5; cursor: default;}
+.charges-dashboard-shell .dashboard-content .cov-period-chip:focus-within {outline: 2px solid #1764d9; outline-offset: 1px;}
+.charges-dashboard-shell .dashboard-content .cov-period-picker-hint {margin: 0; padding: 0 8px 8px; color: #63758e; font-size: 10px; font-weight: 400; line-height: 1.5;}
+.charges-dashboard-shell .dashboard-content .cov-sr-only {position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;}
+@media (max-width: 400px) {
+    .charges-dashboard-shell .dashboard-content .cov-period-picker-grid {grid-template-columns: repeat(4, minmax(0, 1fr));}
+}
+@media (prefers-reduced-motion: reduce) {
+    .charges-dashboard-shell .dashboard-content .cov-period-picker-title::before {transition: none;}
+}
