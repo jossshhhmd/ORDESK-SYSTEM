@@ -127,6 +127,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <!-- patch-v2.687: ORDESK PHP Sentry monitoring -->
     <meta charset="UTF-8">
     <title>ORDESK | Login</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">

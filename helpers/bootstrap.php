@@ -129,4 +129,5 @@ if (!function_exists("ordesk_start_session")) {
 }
 
 ordesk_configure_runtime();
+if (is_file(__DIR__ . '/sentry.php')) require_once __DIR__ . '/sentry.php';
 ?>

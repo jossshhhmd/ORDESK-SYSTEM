@@ -173,3 +173,12 @@
 .aov-table th.aov-gap,.aov-table td.aov-gap{border-left:3px solid #c5d3ea}
 .aov-table th.aov-extra,.aov-table td.aov-extra{background:#f4f8ff;font-weight:700}
 .aov-table td.aov-extra.negative{color:#b3262c}
+
+/* V2.687: Charges Total column/footer palette, shared across dashboard and report copies. */
+.ordesk-table-total { color:#244a95; font-weight:700 !important; text-align:right !important; background:#f2f6fc !important; white-space:nowrap; }
+.ordesk-table-total.ordesk-table-negative { color:#c65054; }
+.adjustment-dashboard .aov-table td:not(:first-child) { white-space:nowrap; }
+tbody tr:nth-child(even) .ordesk-table-total { background:#eaf1fb !important; }
+.ordesk-totals-table tfoot th, .ordesk-totals-table tfoot td,
+.month-calc-table tfoot th, .month-calc-table tfoot td { background:#edf4fd; color:#244a95; font-weight:700; border-top:2px solid #cfdcf0; white-space:nowrap; text-align:right; }
+.ordesk-totals-table tfoot th:first-child, .month-calc-table tfoot th:first-child { text-align:left; }

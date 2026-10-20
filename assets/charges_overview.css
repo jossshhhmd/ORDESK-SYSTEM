@@ -1039,3 +1039,11 @@
 .cov-cat-cells.is-dense .cov-cat-period { font-size:8.5px; }
 .cov-cat-cell.cov-hi { background:#fff3c4; }
 .cov-cat-cell.cov-hi .cov-cat-value { color:#5a4300; }
+
+/* V2.687: Charges Total column/footer palette, shared across dashboard and report copies. */
+.ordesk-table-total { color:#244a95; font-weight:700 !important; text-align:right !important; background:#f2f6fc !important; white-space:nowrap; }
+.ordesk-table-total.ordesk-table-negative { color:#c65054; }
+tbody tr:nth-child(even) .ordesk-table-total { background:#eaf1fb !important; }
+.ordesk-totals-table tfoot th, .ordesk-totals-table tfoot td,
+.month-calc-table tfoot th, .month-calc-table tfoot td { background:#edf4fd; color:#244a95; font-weight:700; border-top:2px solid #cfdcf0; white-space:nowrap; text-align:right; }
+.ordesk-totals-table tfoot th:first-child, .month-calc-table tfoot th:first-child { text-align:left; }

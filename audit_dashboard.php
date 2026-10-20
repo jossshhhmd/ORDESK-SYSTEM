@@ -33,7 +33,7 @@ $userId = intval($_SESSION['user_id'] ?? 0);
 $userEmail = trim((string)($_SESSION['email'] ?? ''));
 $role = strtoupper(trim((string)($_SESSION['role'] ?? '')));
 $department = strtoupper(trim((string)($_SESSION['department'] ?? '')));
-$isAuditUser = ($role === 'ADMIN') || (in_array(ordesk_effective_role(), ['STAFF', 'MANAGER'], true) && $department === 'AUDIT'); // V2.686: TC = MANAGER
+$isAuditUser = ($role === 'ADMIN') || (in_array((function_exists('ordesk_effective_role') ? ordesk_effective_role() : $role), ['STAFF', 'MANAGER'], true) && $department === 'AUDIT'); // V2.686: TC = MANAGER
 $canManageChargesDashboard = function_exists('ordesk_can_manage_module') && ordesk_can_manage_module('CHARGES_DASHBOARD');
 $isSharedChargesViewer = !$canManageChargesDashboard;
 
@@ -1106,6 +1106,7 @@ if (in_array($workspace, ['overview', 'branch_company'], true) && ($workspace ==
 
 ?>
 <!DOCTYPE html>
+<!-- patch-v2.687 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -1154,16 +1155,16 @@ if (in_array($workspace, ['overview', 'branch_company'], true) && ($workspace ==
 @media(max-width:480px){.approved-kpi-grid,.style-executive .approved-kpi-grid,.style-analytics .approved-kpi-grid,.style-visual .approved-kpi-grid,.style-compact .approved-kpi-grid,.style-branch_focus .approved-kpi-grid,.style-audit_matrix .approved-kpi-grid{grid-template-columns:1fr}.workspace-tab{padding:0 13px}.workspace-tab span:last-child{font-size:11px}.hero-actions{width:100%}.hero-actions .btn{flex:1}.rank-row{grid-template-columns:34px minmax(70px,1fr) 84px}.rank-row>span:nth-child(3){display:none}.category-row{grid-template-columns:minmax(100px,1fr) 92px}.category-row>span:nth-child(2){display:none}.approved-bars{min-width:0}}
 
 </style>
-<link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.675">
+<link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.687">
 <script src="assets/dashboard_prefs.js?v=2.675" defer></script>
-<script src="assets/dashboard_report_export.js?v=2.680" defer></script>
+<script src="assets/dashboard_report_export.js?v=2.687" defer></script>
 <link rel="stylesheet" href="assets/charges_dashboard.css?v=2.521">
-<script src="assets/charges_overview.js?v=2.680" defer></script>
+<script src="assets/dashboard_table_totals.js?v=2.687" defer></script><script src="assets/charges_overview.js?v=2.687" defer></script>
 <script src="assets/charges_dashboard.js?v=2.675" defer></script>
 <link rel="stylesheet" href="assets/dashboard_sort.css?v=2.519">
 <script src="assets/dashboard_sort.js?v=2.519" defer></script>
 <link rel="stylesheet" href="assets/dashboard_kpi.css?v=2.521">
-<link rel="stylesheet" href="assets/charges_overview.css?v=2.680">
+<link rel="stylesheet" href="assets/charges_overview.css?v=2.687">
 <link rel="stylesheet" href="assets/charges_graph_options.css?v=579">
 <link rel="stylesheet" href="assets/kpi_peso.css?v=2.620">
 <script src="assets/kpi_peso.js?v=2.675" defer></script>

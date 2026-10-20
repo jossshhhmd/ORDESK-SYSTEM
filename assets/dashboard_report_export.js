@@ -736,6 +736,14 @@ window.ORDESKReportStage = (() => {
     function measureAovTable(card) {
         const table = card.querySelector('table.aov-table');
         if (!table || !table.tHead || !table.tHead.rows.length) return null;
+        // V2.687: measure the same uppercase glyphs html2canvas will paint; a CSS-only
+        // text-transform can otherwise wrap a continuation heading differently during capture.
+        table.tHead.querySelectorAll('th').forEach(cell => {
+            if (getComputedStyle(cell).textTransform === 'uppercase') {
+                cell.textContent = cell.textContent.toUpperCase();
+                cell.style.setProperty('text-transform', 'none', 'important');
+            }
+        });
         const head = table.tHead.rows[table.tHead.rows.length - 1];
         styles(table, {'table-layout':'auto', width:'min-content', 'max-width':'none'});
         table.querySelectorAll('th,td').forEach(cell => styles(cell, {'box-sizing':'border-box', padding:'10px ' + AOV_CELL_PAD + 'px'}));
@@ -1854,6 +1862,23 @@ window.ORDESKReportStage = (() => {
                 if(onlyMetric!=='records')columns.push({key:'amount_' + year.id, label:year.label + ' Amount (PHP)', numeric:true});
                 if(onlyMetric!=='amount')columns.push({key:'records_' + year.id, label:year.label + ' Records', numeric:true});
             });
+            // V2.687: table workbooks use the same signed totals/share helper as the dashboard.
+            if (charts[part.key]?.type === 'table') {
+                const setting = charts[part.key], tableRows = onlyMetric ? part.metricRows[onlyMetric] : part.rows;
+                const metrics = onlyMetric ? [onlyMetric] : metricsFor(setting), descriptors = [];
+                for (const metric of metrics) {
+                    for (const year of partSeries) descriptors.push({key: metric + year.id, label: year.label + ' ' + metricName(metric), metric, get: row => value(row, year)[metric]});
+                    if (partSeries.some(year => year.position)) {
+                        for (const yearId of [...new Set(partSeries.map(year => year.yearId))]) descriptors.push({key: metric + 'total' + yearId, label: 'Total ' + yearId + ' ' + metricName(metric), metric, kind: 'total', get: row => window.ORDESKTableTotals.sum(partSeries.filter(year => year.yearId === yearId).map(year => value(row, year)[metric]))});
+                    }
+                }
+                const table = document.createElement('table'), header = table.createTHead().insertRow();
+                [columns[0].label, ...descriptors.map(column => column.label)].forEach(label => { const th = document.createElement('th'); th.textContent = label; header.append(th); });
+                const body = table.createTBody();
+                tableRows.forEach(row => { const tr = body.insertRow(); for (let i = 0; i <= descriptors.length; i++) tr.insertCell(); });
+                const data = window.ORDESKTableTotals.complete(table, {columns: descriptors, rows: tableRows, format: amount => String(amount), display: setting.display, appendTotal: !partSeries.some(year => year.position)});
+                return {title: part.title, subtitle: 'Audit Report · applied table filters and totals', ...data};
+            }
             if (charts[part.key] && charts[part.key].display !== 'total') metricsFor(charts[part.key]).forEach(metric => partSeries.forEach(year => columns.push({key:metric+'_share_'+year.id,label:year.label+' '+metricName(metric)+' share %',numeric:true,percentage:true})));
             return {title:part.title, subtitle:'Audit Report · selected years and applied filters'+(charts[part.key]?' · '+charts[part.key].type+' · '+charts[part.key].metric+' · '+charts[part.key].display+' · '+charts[part.key].sort+' · Colors: '+JSON.stringify({base:charts[part.key].colors,years:charts[part.key].yearColors,categories:charts[part.key].categoryColors,quarters:charts[part.key].quarterColors})+(['trend','summary'].includes(part.key)?' · '+charts[part.key].period+' · '+charts[part.key].trendData:''):''), display:charts[part.key]?.display || 'total', columns,
                 rows:(onlyMetric?part.metricRows[onlyMetric]:part.rows).map(row => {
@@ -2835,6 +2860,18 @@ window.ORDESKReportStage = (() => {
 
         // V2.598: panels drawn by the Adjustment chart engine publish exactly what is on screen in
         // data-adj-shown, so the report uses the same rows, metrics and order the reader sees.
+        const totalTables = [...panel.querySelectorAll('table[data-ordesk-table-snapshot]')];
+        if (totalTables.length) {
+            const tables = totalTables.map(table => JSON.parse(table.dataset.ordeskTableSnapshot));
+            const sameColumns = tables.every(table => JSON.stringify(table.columns) === JSON.stringify(tables[0].columns));
+            if (sameColumns) {
+                block.columns = tables[0].columns;
+                block.rows = tables.flatMap((table, index) => table.rows.map(row => ({...row, label: row.label + (tables.length > 1 ? ' · ' + (totalTables[index].closest('[data-year]')?.dataset.year || (index + 1)) : '')})));
+                block.display = tables[0].display;
+                block.chart = {...choice, display: block.display};
+                return block;
+            }
+        }
         const adjustmentChart = panel.querySelector('[data-adj-shown]');
         if (adjustmentChart) {
             let shown = null;
@@ -2942,8 +2979,8 @@ window.ORDESKReportStage = (() => {
         } else if (panel.querySelector('table')) {
             const table = panel.querySelector('table');
             block.columns = [...table.querySelectorAll('thead th')].map((cell, index) => ({ key: 'c' + index, label: text(cell) }));
-            table.querySelectorAll('tbody tr').forEach(row => {
-                const cells = [...row.querySelectorAll('td')];
+            table.querySelectorAll('tbody tr, tfoot tr').forEach(row => {
+                const cells = [...row.children];
                 if (cells.length !== block.columns.length) return;
                 const result = {};
                 cells.forEach((cell, index) => {

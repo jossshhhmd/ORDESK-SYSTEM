@@ -1,0 +1,1104 @@
+[
+  {
+    "method": "fit",
+    "title": "All Transacting Locations",
+    "headers": [
+      {
+        "text": "GROUP",
+        "left": 57,
+        "right": 135.09375,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "JAN QTY 2026",
+        "left": 352.78125,
+        "right": 446.421875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "JAN QTY 2025",
+        "left": 499.78125,
+        "right": 593.421875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "FEB QTY 2026",
+        "left": 654.53125,
+        "right": 743.421875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "FEB QTY 2025",
+        "left": 801.53125,
+        "right": 890.421875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "MAR QTY 2026",
+        "left": 937.890625,
+        "right": 1040.421875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "MAR QTY 2025",
+        "left": 1084.890625,
+        "right": 1187.421875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "APR QTY 2026",
+        "left": 1242.4375,
+        "right": 1337.421875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "APR QTY 2025",
+        "left": 1389.4375,
+        "right": 1484.421875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "MAY QTY 2026",
+        "left": 1534.5625,
+        "right": 1634.421875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "MAY QTY 2025",
+        "left": 1683.140625,
+        "right": 1783,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      }
+    ]
+  },
+  {
+    "method": "fit",
+    "title": "All Transacting Locations",
+    "headers": [
+      {
+        "text": "GROUP",
+        "left": 57,
+        "right": 135.09375,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "JUN QTY 2026",
+        "left": 353.203125,
+        "right": 447.9375,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "JUN QTY 2025",
+        "left": 500.03125,
+        "right": 594.765625,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "JUL QTY 2026",
+        "left": 656,
+        "right": 744.59375,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "JUL QTY 2025",
+        "left": 802.828125,
+        "right": 891.421875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "AUG QTY 2026",
+        "left": 942.96875,
+        "right": 1041.25,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "AUG QTY 2025",
+        "left": 1089.796875,
+        "right": 1188.078125,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "SEP QTY 2026",
+        "left": 1248.703125,
+        "right": 1337.90625,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "SEP QTY 2025",
+        "left": 1395.53125,
+        "right": 1484.734375,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "OCT QTY 2026",
+        "left": 1539.625,
+        "right": 1634.5625,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "OCT QTY 2025",
+        "left": 1688.0625,
+        "right": 1783,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      }
+    ]
+  },
+  {
+    "method": "fit",
+    "title": "All Transacting Locations",
+    "headers": [
+      {
+        "text": "GROUP",
+        "left": 57,
+        "right": 135.09375,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "NOV QTY 2026",
+        "left": 364.609375,
+        "right": 464.984375,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "NOV QTY 2025",
+        "left": 527.84375,
+        "right": 628.21875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "DEC QTY 2026",
+        "left": 701.15625,
+        "right": 794.453125,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "DEC QTY 2025",
+        "left": 864.390625,
+        "right": 957.6875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "TOTAL QTY 2026",
+        "left": 1005.453125,
+        "right": 1123.921875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "TOTAL QTY 2025",
+        "left": 1170.1875,
+        "right": 1288.65625,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "QTY CHANGE 2026 VS 2025",
+        "left": 1359.953125,
+        "right": 1453.390625,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "QTY CHANGE %",
+        "left": 1498.671875,
+        "right": 1618.125,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "TOTAL",
+        "left": 1714.84375,
+        "right": 1783,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      }
+    ]
+  },
+  {
+    "method": "fitSoft",
+    "warning": null,
+    "title": "All Transacting Locations · 1 of 3",
+    "headers": [
+      {
+        "text": "GROUP",
+        "left": 57,
+        "right": 135.09375,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "JAN QTY 2026",
+        "left": 352.78125,
+        "right": 446.421875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "JAN QTY 2025",
+        "left": 499.78125,
+        "right": 593.421875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "FEB QTY 2026",
+        "left": 654.53125,
+        "right": 743.421875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "FEB QTY 2025",
+        "left": 801.53125,
+        "right": 890.421875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "MAR QTY 2026",
+        "left": 937.890625,
+        "right": 1040.421875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "MAR QTY 2025",
+        "left": 1084.890625,
+        "right": 1187.421875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "APR QTY 2026",
+        "left": 1242.4375,
+        "right": 1337.421875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "APR QTY 2025",
+        "left": 1389.4375,
+        "right": 1484.421875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "MAY QTY 2026",
+        "left": 1534.5625,
+        "right": 1634.421875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "MAY QTY 2025",
+        "left": 1683.140625,
+        "right": 1783,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      }
+    ]
+  },
+  {
+    "method": "fitSoft",
+    "warning": null,
+    "title": "All Transacting Locations · 2 of 3",
+    "headers": [
+      {
+        "text": "GROUP",
+        "left": 57,
+        "right": 135.09375,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "JUN QTY 2026",
+        "left": 353.203125,
+        "right": 447.9375,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "JUN QTY 2025",
+        "left": 500.03125,
+        "right": 594.765625,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "JUL QTY 2026",
+        "left": 656,
+        "right": 744.59375,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "JUL QTY 2025",
+        "left": 802.828125,
+        "right": 891.421875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "AUG QTY 2026",
+        "left": 942.96875,
+        "right": 1041.25,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "AUG QTY 2025",
+        "left": 1089.796875,
+        "right": 1188.078125,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "SEP QTY 2026",
+        "left": 1248.703125,
+        "right": 1337.90625,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "SEP QTY 2025",
+        "left": 1395.53125,
+        "right": 1484.734375,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "OCT QTY 2026",
+        "left": 1539.625,
+        "right": 1634.5625,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "OCT QTY 2025",
+        "left": 1688.0625,
+        "right": 1783,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      }
+    ]
+  },
+  {
+    "method": "fitSoft",
+    "warning": null,
+    "title": "All Transacting Locations · 3 of 3",
+    "headers": [
+      {
+        "text": "GROUP",
+        "left": 57,
+        "right": 135.09375,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "NOV QTY 2026",
+        "left": 364.609375,
+        "right": 464.984375,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "NOV QTY 2025",
+        "left": 527.84375,
+        "right": 628.21875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "DEC QTY 2026",
+        "left": 701.15625,
+        "right": 794.453125,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "DEC QTY 2025",
+        "left": 864.390625,
+        "right": 957.6875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "TOTAL QTY 2026",
+        "left": 1005.453125,
+        "right": 1123.921875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "TOTAL QTY 2025",
+        "left": 1170.1875,
+        "right": 1288.65625,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "QTY CHANGE 2026 VS 2025",
+        "left": 1359.953125,
+        "right": 1453.390625,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "QTY CHANGE %",
+        "left": 1498.671875,
+        "right": 1618.125,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "TOTAL",
+        "left": 1714.84375,
+        "right": 1783,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      }
+    ]
+  },
+  {
+    "method": "fit",
+    "title": "All Transacting Locations",
+    "headers": [
+      {
+        "text": "GROUP",
+        "left": 57,
+        "right": 135.09375,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "JAN QTY 2026",
+        "left": 352.78125,
+        "right": 446.421875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "JAN QTY 2025",
+        "left": 499.78125,
+        "right": 593.421875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "FEB QTY 2026",
+        "left": 654.53125,
+        "right": 743.421875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "FEB QTY 2025",
+        "left": 801.53125,
+        "right": 890.421875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "MAR QTY 2026",
+        "left": 937.890625,
+        "right": 1040.421875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "MAR QTY 2025",
+        "left": 1084.890625,
+        "right": 1187.421875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "APR QTY 2026",
+        "left": 1242.4375,
+        "right": 1337.421875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "APR QTY 2025",
+        "left": 1389.4375,
+        "right": 1484.421875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "MAY QTY 2026",
+        "left": 1534.5625,
+        "right": 1634.421875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "MAY QTY 2025",
+        "left": 1683.140625,
+        "right": 1783,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      }
+    ]
+  },
+  {
+    "method": "fit",
+    "title": "All Transacting Locations",
+    "headers": [
+      {
+        "text": "GROUP",
+        "left": 57,
+        "right": 135.09375,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "JUN QTY 2026",
+        "left": 353.203125,
+        "right": 447.9375,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "JUN QTY 2025",
+        "left": 500.03125,
+        "right": 594.765625,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "JUL QTY 2026",
+        "left": 656,
+        "right": 744.59375,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "JUL QTY 2025",
+        "left": 802.828125,
+        "right": 891.421875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "AUG QTY 2026",
+        "left": 942.96875,
+        "right": 1041.25,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "AUG QTY 2025",
+        "left": 1089.796875,
+        "right": 1188.078125,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "SEP QTY 2026",
+        "left": 1248.703125,
+        "right": 1337.90625,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "SEP QTY 2025",
+        "left": 1395.53125,
+        "right": 1484.734375,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "OCT QTY 2026",
+        "left": 1539.625,
+        "right": 1634.5625,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "OCT QTY 2025",
+        "left": 1688.0625,
+        "right": 1783,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      }
+    ]
+  },
+  {
+    "method": "fit",
+    "title": "All Transacting Locations",
+    "headers": [
+      {
+        "text": "GROUP",
+        "left": 57,
+        "right": 135.09375,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "NOV QTY 2026",
+        "left": 364.609375,
+        "right": 464.984375,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "NOV QTY 2025",
+        "left": 527.84375,
+        "right": 628.21875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "DEC QTY 2026",
+        "left": 701.15625,
+        "right": 794.453125,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "DEC QTY 2025",
+        "left": 864.390625,
+        "right": 957.6875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "TOTAL QTY 2026",
+        "left": 1005.453125,
+        "right": 1123.921875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "TOTAL QTY 2025",
+        "left": 1170.1875,
+        "right": 1288.65625,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "QTY CHANGE 2026 VS 2025",
+        "left": 1359.953125,
+        "right": 1453.390625,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "QTY CHANGE %",
+        "left": 1498.671875,
+        "right": 1618.125,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "TOTAL",
+        "left": 1714.84375,
+        "right": 1783,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      }
+    ]
+  },
+  {
+    "method": "fitSoft",
+    "warning": null,
+    "title": "All Transacting Locations · 1 of 3",
+    "headers": [
+      {
+        "text": "GROUP",
+        "left": 57,
+        "right": 135.09375,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "JAN QTY 2026",
+        "left": 352.78125,
+        "right": 446.421875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "JAN QTY 2025",
+        "left": 499.78125,
+        "right": 593.421875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "FEB QTY 2026",
+        "left": 654.53125,
+        "right": 743.421875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "FEB QTY 2025",
+        "left": 801.53125,
+        "right": 890.421875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "MAR QTY 2026",
+        "left": 937.890625,
+        "right": 1040.421875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "MAR QTY 2025",
+        "left": 1084.890625,
+        "right": 1187.421875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "APR QTY 2026",
+        "left": 1242.4375,
+        "right": 1337.421875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "APR QTY 2025",
+        "left": 1389.4375,
+        "right": 1484.421875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "MAY QTY 2026",
+        "left": 1534.5625,
+        "right": 1634.421875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "MAY QTY 2025",
+        "left": 1683.140625,
+        "right": 1783,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      }
+    ]
+  },
+  {
+    "method": "fitSoft",
+    "warning": null,
+    "title": "All Transacting Locations · 2 of 3",
+    "headers": [
+      {
+        "text": "GROUP",
+        "left": 57,
+        "right": 135.09375,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "JUN QTY 2026",
+        "left": 353.203125,
+        "right": 447.9375,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "JUN QTY 2025",
+        "left": 500.03125,
+        "right": 594.765625,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "JUL QTY 2026",
+        "left": 656,
+        "right": 744.59375,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "JUL QTY 2025",
+        "left": 802.828125,
+        "right": 891.421875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "AUG QTY 2026",
+        "left": 942.96875,
+        "right": 1041.25,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "AUG QTY 2025",
+        "left": 1089.796875,
+        "right": 1188.078125,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "SEP QTY 2026",
+        "left": 1248.703125,
+        "right": 1337.90625,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "SEP QTY 2025",
+        "left": 1395.53125,
+        "right": 1484.734375,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "OCT QTY 2026",
+        "left": 1539.625,
+        "right": 1634.5625,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "OCT QTY 2025",
+        "left": 1688.0625,
+        "right": 1783,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      }
+    ]
+  },
+  {
+    "method": "fitSoft",
+    "warning": null,
+    "title": "All Transacting Locations · 3 of 3",
+    "headers": [
+      {
+        "text": "GROUP",
+        "left": 57,
+        "right": 135.09375,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "NOV QTY 2026",
+        "left": 364.609375,
+        "right": 464.984375,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "NOV QTY 2025",
+        "left": 527.84375,
+        "right": 628.21875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "DEC QTY 2026",
+        "left": 701.15625,
+        "right": 794.453125,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "DEC QTY 2025",
+        "left": 864.390625,
+        "right": 957.6875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "TOTAL QTY 2026",
+        "left": 1005.453125,
+        "right": 1123.921875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "TOTAL QTY 2025",
+        "left": 1170.1875,
+        "right": 1288.65625,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "QTY CHANGE 2026 VS 2025",
+        "left": 1359.953125,
+        "right": 1453.390625,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "QTY CHANGE %",
+        "left": 1498.671875,
+        "right": 1618.125,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "TOTAL",
+        "left": 1714.84375,
+        "right": 1783,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      }
+    ]
+  }
+]

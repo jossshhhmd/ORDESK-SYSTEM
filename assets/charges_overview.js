@@ -862,7 +862,7 @@ console.info('ORDESK report build 2.680 · charges_overview.js');
             const head = make('thead'), header = make('tr');
             const compact = series.length > 2;
             const name = make('th', '', root.dataset.covId==='companies'?'Company':periodTable ? 'Period' : 'Group'); name.scope = 'col'; header.append(name);
-            if (compact) {
+            if (compact && state.type !== 'table') {
                 header.append(make('th', '', periodTable && root.dataset.covId === 'business-groups' ? 'Group / Year' : model.graphChoices?.kind==='group'?'Period':'Year'), make('th', '', metricName(metric)));
             } else series.forEach(year => {
                 const cell = make('th', '', year.label + ' ' + metricName(metric)); cell.scope = 'col'; cell.title = year.scope; header.append(cell);
@@ -875,7 +875,7 @@ console.info('ORDESK report build 2.680 · charges_overview.js');
                     cell.title = title(row, metric, year); cell.dataset.yearLabel = year.label + ' ' + metricName(metric);
                     cell.setAttribute('aria-label', year.label + ' ' + metricName(metric) + ': ' + formatted(row, metric, year)); tr.append(cell);
                 };
-                if (compact) series.forEach(year => {
+                if (compact && state.type !== 'table') series.forEach(year => {
                     const tr = make('tr'), label = make('th', '', row.label); label.scope = 'row';
                     tr.append(label, make('td', 'cov-year-cell', year.label)); appendValue(tr, year); body.append(tr);
                 });
@@ -889,8 +889,12 @@ console.info('ORDESK report build 2.680 · charges_overview.js');
                     body.append(tr);
                 }
             });
-            table.classList.toggle('cov-many-years', compact);
-            table.append(body); return table;
+            table.classList.toggle('cov-many-years', compact && state.type !== 'table');
+            table.append(body);
+            if (state.type === 'table') window.ORDESKTableTotals.complete(table, {rows, display: state.display,
+                format: (amount, key) => exact(amount, key),
+                columns: series.map(year => ({key: year.id, label: year.label + ' ' + metricName(metric), metric, get: row => valueOf(row, metric, year)}))});
+            return table;
         }
         function drawPeriodValues(output, rows) {
             const company=root.dataset.covId==='companies';

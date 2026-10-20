@@ -1,0 +1,188 @@
+[
+  {
+    "method": "fit",
+    "title": "Company Performance",
+    "headers": [
+      {
+        "text": "GROUP",
+        "left": 57,
+        "right": 135.09375,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "Q1 QTY",
+        "left": 510.765625,
+        "right": 591.3125,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "Q2 QTY",
+        "left": 907.984375,
+        "right": 988.53125,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "Q3 QTY",
+        "left": 1305.203125,
+        "right": 1385.75,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "TOTAL",
+        "left": 1714.84375,
+        "right": 1783,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      }
+    ]
+  },
+  {
+    "method": "fitSoft",
+    "warning": null,
+    "title": "Company Performance",
+    "headers": [
+      {
+        "text": "GROUP",
+        "left": 57,
+        "right": 135.09375,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "Q1 QTY",
+        "left": 510.765625,
+        "right": 591.3125,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "Q2 QTY",
+        "left": 907.984375,
+        "right": 988.53125,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "Q3 QTY",
+        "left": 1305.203125,
+        "right": 1385.75,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "TOTAL",
+        "left": 1714.84375,
+        "right": 1783,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      }
+    ]
+  },
+  {
+    "method": "fit",
+    "title": "Company Performance",
+    "headers": [
+      {
+        "text": "GROUP",
+        "left": 57,
+        "right": 135.09375,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "Q1 QTY",
+        "left": 510.765625,
+        "right": 591.3125,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "Q2 QTY",
+        "left": 907.984375,
+        "right": 988.53125,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "Q3 QTY",
+        "left": 1305.203125,
+        "right": 1385.75,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "TOTAL",
+        "left": 1714.84375,
+        "right": 1783,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      }
+    ]
+  },
+  {
+    "method": "fitSoft",
+    "warning": null,
+    "title": "Company Performance",
+    "headers": [
+      {
+        "text": "GROUP",
+        "left": 57,
+        "right": 135.09375,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "Q1 QTY",
+        "left": 510.765625,
+        "right": 591.3125,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "Q2 QTY",
+        "left": 907.984375,
+        "right": 988.53125,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "Q3 QTY",
+        "left": 1305.203125,
+        "right": 1385.75,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "TOTAL",
+        "left": 1714.84375,
+        "right": 1783,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      }
+    ]
+  }
+]

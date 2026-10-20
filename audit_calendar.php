@@ -190,10 +190,10 @@ if ($view === 'entry') {
 }
 
 ?>
-<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Audit Calendar | ORDESK</title><link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=20260608">
+<!doctype html><!-- patch-v2.687 --><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Audit Calendar | ORDESK</title><link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=20260608">
 <link rel="stylesheet" href="assets/audit_calendar.css?v=2.648">
 <link rel="stylesheet" href="assets/dashboard_kpi.css?v=2.588">
-<link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.675">
+<link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.687">
 </head><body>
 <?php include __DIR__ . '/sidebar.php'; ?>
 <div class="main">
@@ -545,5 +545,5 @@ if ($view === 'entry') {
 </div>
 <script src="assets/dashboard_prefs.js?v=2.675" defer></script>
 <script src="assets/audit_calendar.js?v=2.675" defer></script>
-<?php if ($view === 'dashboard' && $workspace === 'report'): ?><script src="assets/dashboard_report_export.js?v=2.680" defer></script><?php endif; ?>
+<?php if ($view === 'dashboard' && $workspace === 'report'): ?><script src="assets/dashboard_report_export.js?v=2.687" defer></script><?php endif; ?>
 </body></html>

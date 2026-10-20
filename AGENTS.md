@@ -22,6 +22,7 @@ Wika: Taglish, maikli. Planuhin muna bago mag-patch (lalo na UI/UX). Huwag mag-r
 8. Sa dulo, 10 linya lang: ano ang naayos, ano ang HINDI na-test, at ang eksaktong laman ng zip.
 
 ## Disenyo at Download Report (pinal, 19 Okt 2026)
+- Bawat table chart type ay may Total (sum ng lahat ng period) tulad ng Charges Report; sa Download Report ay pareho.
 - Bawat dashboard/report ay kinokopya ang Charges Report dashboard: header + Download Report, collapsible filters, KPI cards, malaking trend card, compact cards, chart types, Graph Options. Walang bagong chart type.
 - Download Report: eksaktong kamukha ng nakikita ng Audit user sa dashboard (chart type, kulay, order, label, highlight).
 - Fixed 16:9 frame; parehong margin/title/footer sa lahat ng slide at format; puno ang page, walang malaking blangko; may minimum na font.

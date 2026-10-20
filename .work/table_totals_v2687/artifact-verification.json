@@ -1,0 +1,24 @@
+[
+  {
+    "scenario": "a",
+    "xlsx": "matching dashboard totals/footer/order; finite numbers",
+    "rows": 4
+  },
+  {
+    "scenario": "b",
+    "xlsx": "matching dashboard totals/footer/order; finite numbers",
+    "rows": 4
+  },
+  {
+    "scenario": "c",
+    "xlsx": "matching dashboard totals/footer/order; finite numbers",
+    "rows": 4
+  },
+  {
+    "pptx_jpg": "exact image-byte match",
+    "pptx_slides": 1
+  },
+  {
+    "pdf_jpg": "exact embedded image-byte match; no separate PDF rasterization"
+  }
+]

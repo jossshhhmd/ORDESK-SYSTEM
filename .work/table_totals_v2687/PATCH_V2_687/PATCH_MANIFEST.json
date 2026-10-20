@@ -1,0 +1,301 @@
+{
+  "patch": "V2.687 TABLE TOTAL",
+  "baseline": "V2.683",
+  "sql": false,
+  "dependencies": [
+    "assets/dashboard_report_export.css",
+    "helpers/adjustment_overview.php",
+    "helpers/adjustment_download_report.php",
+    "helpers/dashboard_report_export.php"
+  ],
+  "sourceFiles": [
+    "AGENTS.md",
+    "CLAUDE.md",
+    "adjustment_report.php",
+    "audit_dashboard.php",
+    "audit_calendar.php",
+    "dorm.php",
+    "assets/dashboard_table_totals.js",
+    "assets/adjustment_overview.js",
+    "assets/adjustment_overview.css",
+    "assets/charges_overview.js",
+    "assets/charges_overview.css",
+    "assets/dashboard_report_export.js",
+    "helpers/adjustment_dashboard_view.php",
+    "assets/dashboard_report_export.css",
+    "helpers/adjustment_overview.php",
+    "helpers/adjustment_download_report.php",
+    "helpers/dashboard_report_export.php"
+  ],
+  "vaultApplied": false,
+  "backup": "_codex_backups/V2.687_table_totals_20261020",
+  "manifestSelfHashExcluded": true,
+  "files": [
+    {
+      "path": "AGENTS.md",
+      "bytes": 3480,
+      "sha256": "46bf997af41ff38dad84df49143b7b676fa93e7f44dc8557df196b5653197ac8",
+      "deploy": true,
+      "unchangedDependency": false
+    },
+    {
+      "path": "AUDIT_V2_687.md",
+      "bytes": 4458,
+      "sha256": "459748acafd8826c8bb476b676518ea5da2d8f627fdb2b12fd357178fcce8efa",
+      "deploy": false,
+      "unchangedDependency": false
+    },
+    {
+      "path": "CLAUDE.md",
+      "bytes": 3218,
+      "sha256": "d64cafddd62cb996efd0d80f36994298db773f2d643435388a0cb49b10328213",
+      "deploy": true,
+      "unchangedDependency": false
+    },
+    {
+      "path": "EVIDENCE/actual-a-jpg.jpg",
+      "bytes": 176520,
+      "sha256": "4b44f788cacab221b649bb3badda549aa2a742c4cfe234aafcc6623d438631c3",
+      "deploy": false,
+      "unchangedDependency": false
+    },
+    {
+      "path": "EVIDENCE/actual-a-pdf.pdf",
+      "bytes": 177568,
+      "sha256": "5801dd3fc3222e824a020e11c69a26b6ca4d66f5254533a881bc887c2849e73e",
+      "deploy": false,
+      "unchangedDependency": false
+    },
+    {
+      "path": "EVIDENCE/actual-a-png.png",
+      "bytes": 231289,
+      "sha256": "cc6631f437b88d5491ab45b1e03680b4cc2874d4180e35d5a5993d3a563668ec",
+      "deploy": false,
+      "unchangedDependency": false
+    },
+    {
+      "path": "EVIDENCE/actual-a-pptx.pptx",
+      "bytes": 221656,
+      "sha256": "9755a44e82c4b3aab2741ada7f7a75f3787c901fbf4bbc79993a33639823b4d0",
+      "deploy": false,
+      "unchangedDependency": false
+    },
+    {
+      "path": "EVIDENCE/actual-a-xlsx.xlsx",
+      "bytes": 3851,
+      "sha256": "5eada2d89da3749c742b7315b84757c758cee3a0d5c56de0b0f314b3b9c44963",
+      "deploy": false,
+      "unchangedDependency": false
+    },
+    {
+      "path": "EVIDENCE/actual-b-xlsx.xlsx",
+      "bytes": 5273,
+      "sha256": "79954062ed5b21afb25ea9d06b2cb439737581967b87ce441fa7049b0374f88d",
+      "deploy": false,
+      "unchangedDependency": false
+    },
+    {
+      "path": "EVIDENCE/actual-c-xlsx.xlsx",
+      "bytes": 3805,
+      "sha256": "117674e57c86414ac61352023301175e89270b00faef515d006a45a372c61dba",
+      "deploy": false,
+      "unchangedDependency": false
+    },
+    {
+      "path": "EVIDENCE/artifact-verification.json",
+      "bytes": 528,
+      "sha256": "357cf9e3a09732a54a9fb80ea11ebee404a1512dcc16dedf6b536a1c499401f1",
+      "deploy": false,
+      "unchangedDependency": false
+    },
+    {
+      "path": "EVIDENCE/dashboard-a.png",
+      "bytes": 41452,
+      "sha256": "aa76e7274343b85582e93a15871fc156df098221dcd581e417f94be69036786e",
+      "deploy": false,
+      "unchangedDependency": false
+    },
+    {
+      "path": "EVIDENCE/dashboard-b.png",
+      "bytes": 71792,
+      "sha256": "15d33a5e5e6d1bb13dc80368239d419211a331faa10c1519e188e442e8878462",
+      "deploy": false,
+      "unchangedDependency": false
+    },
+    {
+      "path": "EVIDENCE/dashboard-c.png",
+      "bytes": 47879,
+      "sha256": "c0986d76f6c26d4dd58b015e75cd38e2b77f5b29ff1603a32f372a8d1cc204cb",
+      "deploy": false,
+      "unchangedDependency": false
+    },
+    {
+      "path": "EVIDENCE/slide-a-1.jpg",
+      "bytes": 231289,
+      "sha256": "cc6631f437b88d5491ab45b1e03680b4cc2874d4180e35d5a5993d3a563668ec",
+      "deploy": false,
+      "unchangedDependency": false
+    },
+    {
+      "path": "EVIDENCE/slide-b-1.jpg",
+      "bytes": 354279,
+      "sha256": "fb182011484e3556c2b91afbaa1a924d22ac1d03481e888a79abf34ac8cb8438",
+      "deploy": false,
+      "unchangedDependency": false
+    },
+    {
+      "path": "EVIDENCE/slide-b-2.jpg",
+      "bytes": 357457,
+      "sha256": "4d3dfcb1050914c8b4830431f426c0bda67e64e1c181768e0dce74aef825a8ed",
+      "deploy": false,
+      "unchangedDependency": false
+    },
+    {
+      "path": "EVIDENCE/slide-b-3.jpg",
+      "bytes": 390169,
+      "sha256": "0d17d5acde6bdef9b3f1903bd4b7aeef1f1bfb8cb76d6297a03bd7b1dad5b50a",
+      "deploy": false,
+      "unchangedDependency": false
+    },
+    {
+      "path": "EVIDENCE/slide-c-1.jpg",
+      "bytes": 289127,
+      "sha256": "015b185412a14329df3a0601b6972d29a5b4e77d6fdc7c45647d1ace38b2f151",
+      "deploy": false,
+      "unchangedDependency": false
+    },
+    {
+      "path": "EVIDENCE/verification.json",
+      "bytes": 980,
+      "sha256": "559af54c7260c7cae81fe4342d6d9adb8d05bcf7401e637d5ee4c431ce0e5df2",
+      "deploy": false,
+      "unchangedDependency": false
+    },
+    {
+      "path": "README_FILIPINO.md",
+      "bytes": 8644,
+      "sha256": "8a166b333a890c2e68ec6b5d1434265340943ba4295542d1d4272c71076df636",
+      "deploy": false,
+      "unchangedDependency": false
+    },
+    {
+      "path": "VAULT_NOTE_V2_687.md",
+      "bytes": 3100,
+      "sha256": "ae6f57db76440546c5d57f516b8a87710648b3f55a2e31bd55ea7a65d58cfd7f",
+      "deploy": false,
+      "unchangedDependency": false
+    },
+    {
+      "path": "ZIP_CONTENTS.txt",
+      "bytes": 1028,
+      "sha256": "4ad865ba4cf7d0e313611db537a80fbf0ed1b73e86bfec40afa090c5c1ac7480",
+      "deploy": false,
+      "unchangedDependency": false
+    },
+    {
+      "path": "adjustment_report.php",
+      "bytes": 233369,
+      "sha256": "44db1f453788ff278040a5705dfc332f37e11b7b1193f04ba1ee88d9b32f00a9",
+      "deploy": true,
+      "unchangedDependency": false
+    },
+    {
+      "path": "assets/adjustment_overview.css",
+      "bytes": 16276,
+      "sha256": "5fc6b6d678924f264c069b7f7db31ff261000e23f8f8942bcdb662243e3ece52",
+      "deploy": true,
+      "unchangedDependency": false
+    },
+    {
+      "path": "assets/adjustment_overview.js",
+      "bytes": 116293,
+      "sha256": "140faa4b3c6fdf6e46e26641da7d9435d3e78c362f57ca8d9329e8cbdc55f029",
+      "deploy": true,
+      "unchangedDependency": false
+    },
+    {
+      "path": "assets/charges_overview.css",
+      "bytes": 79728,
+      "sha256": "0b378da41f8cb8a58ab4b8ff9b1cfb923096b284aed4fa7aa70d306976bf0ec0",
+      "deploy": true,
+      "unchangedDependency": false
+    },
+    {
+      "path": "assets/charges_overview.js",
+      "bytes": 146087,
+      "sha256": "ecce1cff4e26c2564b89630a9cf8f9e8d4d386cab22dc5e8825f70a63b2a0a93",
+      "deploy": true,
+      "unchangedDependency": false
+    },
+    {
+      "path": "assets/dashboard_report_export.css",
+      "bytes": 49092,
+      "sha256": "ed7143af79ee2f168df10b8a5e924c2d5af1620e4b5dd5aa81bab9abbd395a47",
+      "deploy": true,
+      "unchangedDependency": true
+    },
+    {
+      "path": "assets/dashboard_report_export.js",
+      "bytes": 344832,
+      "sha256": "b31c170f4c2420acf7c7d65288c5d6d924392856f424138d0772737d0429a46d",
+      "deploy": true,
+      "unchangedDependency": false
+    },
+    {
+      "path": "assets/dashboard_table_totals.js",
+      "bytes": 4731,
+      "sha256": "269e8391b9e7537f0a96d76da85e5ead81f96a40fee2d50153b5be1cc7d321a0",
+      "deploy": true,
+      "unchangedDependency": false
+    },
+    {
+      "path": "audit_calendar.php",
+      "bytes": 49068,
+      "sha256": "52113c9b2919fe7485843ce9d2a4ca29cadcff48385160fe6c6d253bb0e4a9bd",
+      "deploy": true,
+      "unchangedDependency": false
+    },
+    {
+      "path": "audit_dashboard.php",
+      "bytes": 134743,
+      "sha256": "46dd69a544ab1a6e1e52bc074813a69139ed83f172e61f68fab7ca64897b8235",
+      "deploy": true,
+      "unchangedDependency": false
+    },
+    {
+      "path": "dorm.php",
+      "bytes": 45796,
+      "sha256": "bdab1e235ca5cae700adba552e6cc5d5289a15cea37554592338839d44d43f2e",
+      "deploy": true,
+      "unchangedDependency": false
+    },
+    {
+      "path": "helpers/adjustment_dashboard_view.php",
+      "bytes": 36226,
+      "sha256": "e9d443c239dc3a76d17f510e02fbbfa9d2d9f61c75284d88b964c754035161da",
+      "deploy": true,
+      "unchangedDependency": false
+    },
+    {
+      "path": "helpers/adjustment_download_report.php",
+      "bytes": 2570,
+      "sha256": "0a904b50f2e38d5646db8d16ca9ccc2eca63c89ea876bb241c8d743435c0ecac",
+      "deploy": true,
+      "unchangedDependency": true
+    },
+    {
+      "path": "helpers/adjustment_overview.php",
+      "bytes": 16436,
+      "sha256": "7ed9ea016e714abf7e3d78ed30dcfaed081c7fd460a592e149158d4ea899298f",
+      "deploy": true,
+      "unchangedDependency": true
+    },
+    {
+      "path": "helpers/dashboard_report_export.php",
+      "bytes": 8152,
+      "sha256": "0dea46890d4eb49873704e5690f50ba726e2a357f6578538451634ed1c7105ad",
+      "deploy": true,
+      "unchangedDependency": true
+    }
+  ]
+}

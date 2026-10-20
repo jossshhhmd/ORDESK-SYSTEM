@@ -279,6 +279,7 @@ console.info('ORDESK report build 2.681 · adjustment_overview.js');
         const storeKey = ['ordesk.adjustment.visual.v617', account, model.id].join(':');
         const defaults = () => ({
             type: TYPES[model.defaultType] ? model.defaultType : 'bar',
+            sort: panel.dataset.dashboardSortOrder || 'default',
             metric: primaryKey,
             display: DISPLAYS[model.defaultDisplay] ? model.defaultDisplay : 'total',
             colors: freshColors(),
@@ -334,9 +335,11 @@ console.info('ORDESK report build 2.681 · adjustment_overview.js');
                     state.psel = {monthly: m && m.length ? m : null, quarterly: q && q.length ? q : null};
                 }
             }
+            if (['default', 'ascending', 'descending'].includes(saved.sort)) state.sort = saved.sort;
             return state;
         };
         const state = readState();
+        panel.dataset.dashboardSortOrder = state.sort;
         // V2.637: the chosen years (in the order chosen), their separate data once loaded, and the drawing target / scale used while a year is drawn.
         const yearCfg = yearConfigOf(root);
         let yearSets = null, yearNote = yearCfg ? 'loading' : '';
@@ -381,7 +384,7 @@ console.info('ORDESK report build 2.681 · adjustment_overview.js');
         const sideOn = () => {
             if (!hasPeriods) return false;
             const ids = periodIds();
-            if (ids.length < 2 || ids.length > 6) return false;
+            if (ids.length < 2 || (ids.length > 6 && state.type !== 'table')) return false;
             return state.compare ? state.compare === 'side' : state.pmode === 'quarterly';
         };
         // Virtual metrics "qty@2" = Qty of period 2. They live on every row, so the drawing code treats
@@ -1230,6 +1233,17 @@ console.info('ORDESK report build 2.681 · adjustment_overview.js');
                 body.append(line);
             });
             table.append(head, body);
+            // V2.687: each metric sums only its visible period/year columns; change columns are never added.
+            const totals = window.ORDESKTableTotals;
+            totals.complete(table, {rows, display: state.display, format,
+                columns: keys.map(key => ({key, label: defs[key].label, metric: metricOf(key), get: row => valueOf(row, key)})).concat(
+                    extras.map(extra => ({key: extra.head, label: extra.head, metric: extra.metric, kind: extra.kind, get: extra.get,
+                        ...(extra.kind === 'pct' ? {aggregate: list => {
+                            const aggregate = {};
+                            keys.forEach(key => { aggregate[key] = totals.sum(list.map(row => valueOf(row, key))); });
+                            return extra.get(aggregate);
+                        }} : {})})))
+            });
             target.append(table);
         }
 
@@ -1454,6 +1468,7 @@ console.info('ORDESK report build 2.681 · adjustment_overview.js');
         }
 
         function render() {
+            state.sort = panel.dataset.dashboardSortOrder || state.sort;
             // V2.637: saved first, so a drawing problem can never lose a colour or setting that was just chosen.
             saveState();
             const ordering = ordered();

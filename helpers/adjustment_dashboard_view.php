@@ -366,6 +366,12 @@ aov_panel([
                     </tr>
                 <?php endforeach; ?>
             </tbody>
+            <tfoot><tr><th scope="row">Total</th>
+                <td><?php echo $recordCountDisplay(array_sum(array_column($trendSeries, 'records'))); ?></td>
+                <?php foreach (['positive', 'negative', 'net'] as $totalKey): ?>
+                <td><?php echo arm_h(arm_dashboard_movement_value(array_sum(array_column($trendSeries, $totalKey)), $dashboardUsesQuantityMovement)); ?></td>
+                <?php endforeach; ?>
+            </tr></tfoot>
         </table>
     </div>
 </section>

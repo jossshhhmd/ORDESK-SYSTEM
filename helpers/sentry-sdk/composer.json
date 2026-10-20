@@ -1,0 +1,13 @@
+{
+    "name": "ordesk/sentry-runtime",
+    "description": "Isolated Sentry runtime for ORDESK PHP monitoring",
+    "type": "project",
+    "require": {
+        "php": ">=8.2",
+        "sentry/sentry": "^4.0"
+    },
+    "config": {
+        "allow-plugins": false,
+        "sort-packages": true
+    }
+}

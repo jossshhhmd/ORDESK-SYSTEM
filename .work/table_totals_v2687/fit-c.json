@@ -1,0 +1,252 @@
+[
+  {
+    "method": "fit",
+    "title": "Type of Adjustment",
+    "headers": [
+      {
+        "text": "GROUP",
+        "left": 57,
+        "right": 135.09375,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "QTY",
+        "left": 436.203125,
+        "right": 480.015625,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "SKU",
+        "left": 696.75,
+        "right": 740.59375,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "RECORDS",
+        "left": 898.953125,
+        "right": 1001.171875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "TOTAL QTY",
+        "left": 1143.28125,
+        "right": 1261.75,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "TOTAL SKU",
+        "left": 1403.828125,
+        "right": 1522.328125,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "TOTAL RECORDS",
+        "left": 1606.125,
+        "right": 1783,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      }
+    ]
+  },
+  {
+    "method": "fitSoft",
+    "warning": null,
+    "title": "Type of Adjustment",
+    "headers": [
+      {
+        "text": "GROUP",
+        "left": 57,
+        "right": 135.09375,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "QTY",
+        "left": 436.203125,
+        "right": 480.015625,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "SKU",
+        "left": 696.75,
+        "right": 740.59375,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "RECORDS",
+        "left": 898.953125,
+        "right": 1001.171875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "TOTAL QTY",
+        "left": 1143.28125,
+        "right": 1261.75,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "TOTAL SKU",
+        "left": 1403.828125,
+        "right": 1522.328125,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "TOTAL RECORDS",
+        "left": 1606.125,
+        "right": 1783,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      }
+    ]
+  },
+  {
+    "method": "fit",
+    "title": "Type of Adjustment",
+    "headers": [
+      {
+        "text": "GROUP",
+        "left": 57,
+        "right": 135.09375,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "QTY",
+        "left": 436.203125,
+        "right": 480.015625,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "SKU",
+        "left": 696.75,
+        "right": 740.59375,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "RECORDS",
+        "left": 898.953125,
+        "right": 1001.171875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "TOTAL QTY",
+        "left": 1143.28125,
+        "right": 1261.75,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "TOTAL SKU",
+        "left": 1403.828125,
+        "right": 1522.328125,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "TOTAL RECORDS",
+        "left": 1606.125,
+        "right": 1783,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      }
+    ]
+  },
+  {
+    "method": "fitSoft",
+    "warning": null,
+    "title": "Type of Adjustment",
+    "headers": [
+      {
+        "text": "GROUP",
+        "left": 57,
+        "right": 135.09375,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "QTY",
+        "left": 436.203125,
+        "right": 480.015625,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "SKU",
+        "left": 696.75,
+        "right": 740.59375,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "RECORDS",
+        "left": 898.953125,
+        "right": 1001.171875,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "TOTAL QTY",
+        "left": 1143.28125,
+        "right": 1261.75,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "TOTAL SKU",
+        "left": 1403.828125,
+        "right": 1522.328125,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      },
+      {
+        "text": "TOTAL RECORDS",
+        "left": 1606.125,
+        "right": 1783,
+        "cardWidth": 1840,
+        "font": "22px",
+        "whiteSpace": "normal"
+      }
+    ]
+  }
+]
