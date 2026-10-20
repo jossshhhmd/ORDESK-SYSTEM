@@ -33,7 +33,7 @@ $userId = intval($_SESSION['user_id'] ?? 0);
 $userEmail = trim((string)($_SESSION['email'] ?? ''));
 $role = strtoupper(trim((string)($_SESSION['role'] ?? '')));
 $department = strtoupper(trim((string)($_SESSION['department'] ?? '')));
-$isAuditUser = ($role === 'ADMIN') || (in_array($role, ['STAFF', 'MANAGER'], true) && $department === 'AUDIT');
+$isAuditUser = ($role === 'ADMIN') || (in_array(ordesk_effective_role(), ['STAFF', 'MANAGER'], true) && $department === 'AUDIT'); // V2.686: TC = MANAGER
 $canManageChargesDashboard = function_exists('ordesk_can_manage_module') && ordesk_can_manage_module('CHARGES_DASHBOARD');
 $isSharedChargesViewer = !$canManageChargesDashboard;
 

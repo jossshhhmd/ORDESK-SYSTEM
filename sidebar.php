@@ -242,6 +242,8 @@ $sb_generic_billing_requests_enabled = function_exists("ordesk_generic_billing_r
 $sb_is_admin_office = ($sb_role === "STAFF" || $sb_role === "MANAGER") && $sb_department === "ADMIN OFFICE";
 $sb_is_creatives = ($sb_role === "STAFF" || $sb_role === "MANAGER") && in_array($sb_department, ["CREATIVES / MARKETING", "CREATIVE MARKETING / ONLINE"], true);
 $sb_is_audit = function_exists("ordesk_is_audit_team") ? ordesk_is_audit_team() : (($sb_role === "STAFF" || $sb_role === "MANAGER") && $sb_department === "AUDIT");
+// V2.686: Audit Directory and My Audit Team are for the Audit Team Coordinator only (effective session role, same rule as the pages).
+$sb_is_audit_tc = function_exists("ordesk_is_audit_tc") && ordesk_is_audit_tc();
 // V2.682: Adjustment New Entry / Bulk Entry are for System Admin only; the same rule as $armEntryAllowed in adjustment_report.php, which also closes them on the server.
 // V2.684: effective session role only, so "System Admin acting as Audit 1" sees the Audit menu (no New Entry / Bulk Entry).
 // V2.685: same trimmed role as $role in adjustment_report.php, plus a build marker that adjustment_report.php prints in its footer check.
@@ -1998,6 +2000,11 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             <span class="nav-left"><?php echo sb_icon($moduleIcon); ?><span class="nav-text"><?php echo sb_h($moduleLabel); ?></span></span>
         </a>
         <?php endforeach; ?>
+        <?php if ($sb_is_audit_tc): /* V2.686: Audit Directory comes from the catalog above; My Audit Team is not a catalog module. */ ?>
+        <a href="audit_team.php" class="<?php echo sb_active("audit_team.php"); ?>">
+            <span class="nav-left"><?php echo sb_icon("users"); ?><span class="nav-text">My Audit Team</span></span>
+        </a>
+        <?php endif; ?>
         <a href="notifications.php" class="<?php echo sb_active("notifications.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("notifications"); ?><span class="nav-text">Notifications</span></span><?php echo $sb_notifications_badge; ?>
         </a>
@@ -2493,6 +2500,16 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         <a href="audit.php?mode=history" class="<?php echo (sb_is_page("audit.php") && ($_GET["mode"] ?? "") === "history") ? "active" : ""; ?>">
             <span class="nav-left"><?php echo sb_icon("history"); ?><span class="nav-text">History Logs</span></span>
         </a>
+
+        <!-- patch-v2.686 audit-tc=<?php echo $sb_is_audit_tc ? "1" : "0"; ?> -->
+        <?php if ($sb_is_audit_tc): ?>
+        <a href="audit_directory.php" class="<?php echo sb_is_page("audit_directory.php") ? "active" : ""; ?>">
+            <span class="nav-left"><?php echo sb_icon("users"); ?><span class="nav-text">Audit Directory</span></span>
+        </a>
+        <a href="audit_team.php" class="<?php echo sb_is_page("audit_team.php") ? "active" : ""; ?>">
+            <span class="nav-left"><?php echo sb_icon("users"); ?><span class="nav-text">My Audit Team</span></span>
+        </a>
+        <?php endif; ?>
 
     <?php elseif ($sb_is_pmmd): ?>
         <a href="dashboard.php" class="<?php echo sb_active("dashboard.php"); ?>">

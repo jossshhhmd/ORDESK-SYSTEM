@@ -25,7 +25,7 @@ $userId = intval($_SESSION['user_id'] ?? 0);
 $userEmail = trim((string)($_SESSION['email'] ?? ''));
 $role = strtoupper(trim((string)($_SESSION['role'] ?? '')));
 $department = strtoupper(trim((string)($_SESSION['department'] ?? '')));
-$isAudit = ($role === 'ADMIN') || (in_array($role, ['STAFF', 'MANAGER'], true) && $department === 'AUDIT');
+$isAudit = ($role === 'ADMIN') || (in_array(ordesk_effective_role(), ['STAFF', 'MANAGER'], true) && $department === 'AUDIT'); // V2.686: TC = MANAGER
 if (!$isAudit) ordesk_forbidden('Only Audit and System Admin accounts can open Charges Report.');
 
 $isSystemAdminActor = ($role === 'ADMIN') || (function_exists('ordesk_admin_mode_active') && ordesk_admin_mode_active() && function_exists('ordesk_workspace_actor_is_system_admin') && ordesk_workspace_actor_is_system_admin());

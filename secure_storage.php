@@ -62,7 +62,7 @@ function userStorageScopes($role, $department) {
         return ["BILLING"];
     }
 
-    if (($role === "STAFF" || $role === "MANAGER") && $department === "AUDIT") {
+    if (in_array(ordesk_effective_role($role), ["STAFF", "MANAGER"], true) && $department === "AUDIT") { // V2.686: TC = MANAGER
         return ["AUDIT"];
     }
 

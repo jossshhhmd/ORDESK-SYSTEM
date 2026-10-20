@@ -18,9 +18,60 @@ ORDESK access helpers.
 - Friendly 403 / 404 rendering for live deployment
 */
 
+/* V2.686: Team Coordinator (TC). The database keeps role 'TC'; every existing team/department check treats it
+   as MANAGER through ordesk_effective_role(). Manager-only powers (Manager Oversight, approvals) read
+   ordesk_raw_role() so a TC gets no approver power. TC is an AUDIT-only role (users.php validates it). */
+if (!function_exists("ordesk_role_aliases")) {
+    function ordesk_role_aliases() {
+        return ["TC" => "MANAGER"];
+    }
+}
+
+if (!function_exists("ordesk_raw_role")) {
+    function ordesk_raw_role() {
+        return strtoupper(trim((string)($_SESSION["role"] ?? "")));
+    }
+}
+
+if (!function_exists("ordesk_effective_role")) {
+    function ordesk_effective_role($role = null) {
+        $role = $role === null ? ordesk_raw_role() : strtoupper(trim((string)$role));
+        $aliases = ordesk_role_aliases();
+        return $aliases[$role] ?? $role;
+    }
+}
+
 if (!function_exists("ordesk_current_role")) {
     function ordesk_current_role() {
-        return strtoupper(trim((string)($_SESSION["role"] ?? "")));
+        return ordesk_effective_role();
+    }
+}
+
+if (!function_exists("ordesk_is_team_coordinator")) {
+    function ordesk_is_team_coordinator() {
+        return ordesk_raw_role() === "TC";
+    }
+}
+
+/* V2.686: the only accounts an Audit TC may deactivate/reactivate: role STAFF in department AUDIT, never
+   the TC's own account. Returns [allowed, reason]. Used by audit_team.php on every POST. */
+if (!function_exists("ordesk_audit_tc_can_manage_account")) {
+    function ordesk_audit_tc_can_manage_account($user) {
+        if (!ordesk_is_audit_tc()) return [false, "Only the Audit Team Coordinator can manage Audit staff accounts."];
+        if (!is_array($user) || intval($user["id"] ?? 0) <= 0) return [false, "User not found."];
+        if (intval($user["id"]) === intval($_SESSION["user_id"] ?? 0)) return [false, "You cannot change your own account."];
+        $role = strtoupper(trim((string)($user["role"] ?? "")));
+        $department = strtoupper(trim((string)($user["department"] ?? "")));
+        if ($role !== "STAFF" || $department !== "AUDIT") return [false, "You can only manage Staff accounts in the AUDIT department."];
+        return [true, ""];
+    }
+}
+
+/* V2.686: the Audit TC (role TC + department AUDIT) owns Audit Directory and My Audit Team. Reads the effective
+   session, so "System Admin acting as <TC>" passes and a direct System Admin login does not. */
+if (!function_exists("ordesk_is_audit_tc")) {
+    function ordesk_is_audit_tc() {
+        return ordesk_is_logged_in() && ordesk_is_team_coordinator() && ordesk_current_department() === "AUDIT";
     }
 }
 
@@ -197,7 +248,8 @@ if (!function_exists("ordesk_is_system_support_operator")) {
 
 if (!function_exists("ordesk_is_manager_oversight")) {
     function ordesk_is_manager_oversight() {
-        if (ordesk_current_role() !== "MANAGER") {
+        // V2.686: real MANAGER only; a TC never gets Manager Oversight.
+        if (ordesk_raw_role() !== "MANAGER") {
             return false;
         }
 
@@ -240,6 +292,8 @@ if (!function_exists("ordesk_module_catalog")) {
             "SECURE_STORAGE" => ["label" => "Secure Storage", "route" => "secure_storage.php", "icon" => "inventory"],
             "REPORTS" => ["label" => "Reports", "route" => "reports.php", "icon" => "reports"],
             "USER_CONTROL" => ["label" => "User Control", "route" => "users.php", "icon" => "users"],
+            // V2.686: Audit TC only. Not assignable through Custom Access and not opened by the System Admin role.
+            "AUDIT_DIRECTORY" => ["label" => "Audit Directory", "route" => "audit_directory.php", "icon" => "users", "tc_only" => true],
             // Support intentionally stays global from PATCH 355. It cannot be switched off accidentally.
             "SYSTEM_SUPPORT" => ["label" => "System Support", "route" => "system_support.php", "icon" => "ticket", "always_on" => true],
         ];
@@ -342,7 +396,7 @@ if (!function_exists("ordesk_save_user_module_access")) {
         if (!$stmt) return false;
 
         foreach ($catalog as $key => $meta) {
-            if (!empty($meta["always_on"])) continue;
+            if (!empty($meta["always_on"]) || !empty($meta["tc_only"])) continue;
             $level = strtoupper(trim((string)($levels[$key] ?? "NONE")));
             if (!in_array($level, ["NONE", "VIEW", "MANAGE"], true)) $level = "NONE";
             $moduleKey = strtoupper($key);
@@ -398,7 +452,8 @@ if (!function_exists("ordesk_legacy_can_access_module")) {
             return ordesk_is_branch_user() || ordesk_is_stock_team() || ordesk_is_admin_office_team() || ordesk_is_adl_team();
         }
         if ($module === "STOCK_REQUESTS") {
-            return ordesk_is_stock_team() || ordesk_is_branch_user() || ordesk_is_admin_office_team() || ordesk_current_role() === "MANAGER";
+            // V2.686: any real MANAGER keeps this; a TC (Manager-equivalent for team checks) does not gain it.
+            return ordesk_is_stock_team() || ordesk_is_branch_user() || ordesk_is_admin_office_team() || ordesk_raw_role() === "MANAGER";
         }
         if ($module === "HR_REQUESTS") {
             return ordesk_is_staff_department(["HR"]) || ordesk_is_branch_user();
@@ -465,6 +520,11 @@ if (!function_exists("ordesk_module_access_level")) {
         $module = strtoupper(trim((string)$module));
         $currentUser = intval($_SESSION["user_id"] ?? 0);
         $targetUser = $userId === null ? $currentUser : intval($userId);
+
+        // V2.686: Audit Directory belongs to the Audit TC only, before the System Admin rule and custom rows.
+        if ($module === "AUDIT_DIRECTORY") {
+            return ($targetUser === $currentUser && ordesk_is_audit_tc()) ? "MANAGE" : "NONE";
+        }
 
         // System Admin is never restricted by custom permission rows.
         if ($targetUser === $currentUser && ordesk_is_admin()) return "MANAGE";

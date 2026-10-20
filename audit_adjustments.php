@@ -25,7 +25,7 @@ $role = strtoupper($_SESSION["role"] ?? "");
 $department = strtoupper($_SESSION["department"] ?? "");
 
 $is_admin = $role === "ADMIN";
-$is_audit = ($role === "STAFF" || $role === "MANAGER" || $role === "ADMIN") && ($department === "AUDIT" || $is_admin);
+$is_audit = (in_array(ordesk_effective_role(), ["STAFF", "MANAGER"], true) || $role === "ADMIN") && ($department === "AUDIT" || $is_admin); // V2.686: TC = MANAGER
 
 if (!$is_audit) {
     ordesk_forbidden("Only Audit accounts can open Adjustment Tracker.");

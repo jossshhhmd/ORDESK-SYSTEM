@@ -310,7 +310,7 @@ if (!function_exists('ordesk_admin_access_modules_for_user')) {
         if ($dep === 'ADL') return ['Home','Supply Approval','Branch Overview','Reports'];
         if (in_array($dep, ['PMMD','PMDD'], true)) return ['Home','Pouch Courier Queue','Pouch Tracking'];
         if ($dep === 'HR') return ['Home','HR Inventory','HR Ticketing','Secure Storage'];
-        if ($dep === 'AUDIT') return ['Home','Audit Notices','Charges Report','Reports'];
+        if ($dep === 'AUDIT') return $role === 'TC' ? ['Home','Audit Notices','Charges Report','Reports','Audit Directory','My Audit Team'] : ['Home','Audit Notices','Charges Report','Reports']; // V2.686
         if (in_array($dep, ['CREATIVES / MARKETING','CREATIVE MARKETING / ONLINE'], true)) return ['Home','Materials','Requests','Secure Storage','Reports'];
         return ['Home','Profile'];
     }
@@ -330,7 +330,8 @@ if (!function_exists('ordesk_admin_user_warnings')) {
         if ($role === 'STOCK_CONTROL' && $tag === '') $w[] = 'Missing SC tag';
         if ($role === 'STOCK_CONTROL' && $dep !== 'STOCK MANAGEMENT') $w[] = 'Wrong Stock Control department';
         if ($role === 'STOCK_CONTROL_VIEWER' && ($tag !== '' || $branch !== '')) $w[] = 'Reports-only access conflict';
-        if (in_array($role, ['STAFF','MANAGER'], true) && $dep === '') $w[] = 'Missing department';
+        if (in_array($role, ['STAFF','MANAGER','TC'], true) && $dep === '') $w[] = 'Missing department';
+        if ($role === 'TC' && $dep !== 'AUDIT') $w[] = 'Team Coordinator must be in Audit'; // V2.686
         if (function_exists('ordesk_is_production') && ordesk_is_production() && str_ends_with(strtolower((string)($user['email'] ?? '')), '@monitoring.local')) $w[] = 'Local/demo email';
         return $w;
     }

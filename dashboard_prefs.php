@@ -19,7 +19,7 @@ try {
     $role = strtoupper(trim((string) ($_SESSION['role'] ?? '')));
     $department = strtoupper(trim((string) ($_SESSION['department'] ?? '')));
     // Same gate as the Adjustment report itself (dashboard_report_authorize.php).
-    if ($module === 'adjustment' && !($role === 'ADMIN' || (in_array($role, ['STAFF', 'MANAGER'], true) && $department === 'AUDIT'))) throw new RuntimeException('Your account does not have Adjustment report access.');
+    if ($module === 'adjustment' && !($role === 'ADMIN' || (in_array(ordesk_effective_role($role), ['STAFF', 'MANAGER'], true) && $department === 'AUDIT'))) throw new RuntimeException('Your account does not have Adjustment report access.');
     if (!ordesk_can_access_module($access[$module])) throw new RuntimeException('Your account does not have access to this dashboard.');
     $key = (string) ($_POST['key'] ?? '');
     if (!dpref_valid_key($key)) throw new RuntimeException('Invalid preference.');

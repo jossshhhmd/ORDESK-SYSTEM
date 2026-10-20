@@ -70,6 +70,7 @@ function userRoleLabel($role) {
         "RETAIL" => "Retail / Branch",
         "ADMIN" => "System Admin",
         "MANAGER" => "Manager",
+        "TC" => "Team Coordinator",
         "STAFF" => "Staff",
     ];
     return $labels[$role] ?? ucwords(strtolower(str_replace("_", " ", $role)));
@@ -224,7 +225,9 @@ function accessReviewModules($user) {
     }
 
     if ($department === "AUDIT") {
-        return ["Home", "Audit Charges", "Jobs Audit", "Reports"];
+        return $role === "TC"
+            ? ["Home", "Audit Charges", "Jobs Audit", "Reports", "Audit Directory", "My Audit Team"]
+            : ["Home", "Audit Charges", "Jobs Audit", "Reports"];
     }
 
     if ($department === "ADL") {
@@ -247,8 +250,11 @@ function accessReviewWarnings($user, $departments, $branches, $scTags) {
         $warnings[] = "Inactive user";
     }
 
-    if (!in_array($role, ["ADMIN", "CEO", "MANAGER", "STAFF", "STOCK_CONTROL", "STOCK_CONTROL_VIEWER", "RETAIL"], true)) {
+    if (!in_array($role, ["ADMIN", "CEO", "MANAGER", "TC", "STAFF", "STOCK_CONTROL", "STOCK_CONTROL_VIEWER", "RETAIL"], true)) {
         $warnings[] = "Invalid role";
+    }
+    if ($role === "TC" && $department !== "AUDIT") {
+        $warnings[] = "Team Coordinator must be in the Audit department";
     }
 
     if ($email !== "" && str_ends_with($email, "@monitoring.local")) {
@@ -274,7 +280,7 @@ function accessReviewWarnings($user, $departments, $branches, $scTags) {
         if ($department !== "STOCK MANAGEMENT") $warnings[] = "Department should be Stock Management";
         if ($branch !== "") $warnings[] = "Reports-only account should not have a branch";
         if ($scTag !== "") $warnings[] = "Reports-only account should not have an SC tag";
-    } elseif ($role === "STAFF" || $role === "MANAGER") {
+    } elseif ($role === "STAFF" || $role === "MANAGER" || $role === "TC") {
         if ($department === "" || !in_array($department, $departments, true)) {
             $warnings[] = "Department required";
         }
@@ -289,10 +295,11 @@ function accessReviewWarnings($user, $departments, $branches, $scTags) {
     return $warnings;
 }
 
-$roles = ["ADMIN", "CEO", "MANAGER", "STAFF", "STOCK_CONTROL", "STOCK_CONTROL_VIEWER", "RETAIL"];
+// V2.686: TC = Team Coordinator (Audit only, Manager-equivalent for team checks; see ordesk_effective_role()).
+$roles = ["ADMIN", "CEO", "MANAGER", "TC", "STAFF", "STOCK_CONTROL", "STOCK_CONTROL_VIEWER", "RETAIL"];
 $assignableRoles = $is_system_admin ? $roles : array_values(array_filter($roles, function($roleOption) { return $roleOption !== "ADMIN"; }));
 $moduleCatalog = function_exists("ordesk_module_catalog") ? ordesk_module_catalog() : [];
-$configurableModules = array_filter($moduleCatalog, function($meta) { return empty($meta["always_on"]); });
+$configurableModules = array_filter($moduleCatalog, function($meta) { return empty($meta["always_on"]) && empty($meta["tc_only"]); });
 $departments = [
     "ADMIN",
     "EXECUTIVE",
@@ -473,7 +480,7 @@ function postedModuleLevels($catalog) {
     $raw = $_POST["module_access"] ?? [];
     $levels = [];
     foreach ($catalog as $key => $meta) {
-        if (!empty($meta["always_on"])) continue;
+        if (!empty($meta["always_on"]) || !empty($meta["tc_only"])) continue;
         $value = strtoupper(trim((string)($raw[$key] ?? "NONE")));
         $levels[$key] = in_array($value, ["NONE", "VIEW", "MANAGE"], true) ? $value : "NONE";
     }
@@ -575,6 +582,12 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
         if ($role === "RETAIL" && $branch === "") {
             flash("error", "Retail users must have a branch.");
+            redirectSelf();
+        }
+
+        // V2.686: Team Coordinator is an Audit-only role.
+        if ($role === "TC" && $department !== "AUDIT") {
+            flash("error", "Team Coordinator accounts must be in the AUDIT department.");
             redirectSelf();
         }
 
@@ -697,6 +710,12 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
         if ($role === "RETAIL" && $branch === "") {
             flash("error", "Retail users must have a branch.");
+            redirectSelf();
+        }
+
+        // V2.686: Team Coordinator is an Audit-only role.
+        if ($role === "TC" && $department !== "AUDIT") {
+            flash("error", "Team Coordinator accounts must be in the AUDIT department.");
             redirectSelf();
         }
 
@@ -931,6 +950,8 @@ if ($accessResult) {
 <head>
     <meta charset="UTF-8">
     <title>Users | ORDESK</title>
+    <!-- patch-v2.686 -->
+    <meta name="ordesk-build" content="users V2.686">
     <style>
         * { box-sizing: border-box; font-family: Arial, sans-serif; letter-spacing: 0; }
         body { margin: 0; background: linear-gradient(135deg, #f8fbff 0%, #eef4ff 100%); color: #0b2453; }
@@ -1606,6 +1627,9 @@ function updateUserFormVisibility(form) {
         if (departmentSelect) departmentSelect.value = "RETAIL";
         if (branchField) branchField.style.display = "";
         if (scSelect) scSelect.value = "";
+    } else if (role === "TC") {
+        // V2.686: Team Coordinator is Audit only (the server checks it too).
+        if (departmentSelect) departmentSelect.value = "AUDIT";
     } else if (role === "CEO") {
         if (departmentSelect) departmentSelect.value = "EXECUTIVE";
         if (departmentField) departmentField.style.display = "none";
