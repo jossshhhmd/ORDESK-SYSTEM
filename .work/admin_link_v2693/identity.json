@@ -1,0 +1,6 @@
+{
+    "environment": "localhost only; user confirms target is live",
+    "matching_local_accounts": 0,
+    "directory_14570": [],
+    "live_identity_and_position": "UNVERIFIED; must verify in Admin review before linking"
+}

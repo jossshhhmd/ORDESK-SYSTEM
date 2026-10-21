@@ -1,0 +1,1 @@
+user_id|i:9001;full_name|s:17:"Synthetic TC 9001";email|s:27:"fixture9001@example.invalid";role|s:2:"TC";department|s:5:"AUDIT";branch|s:0:"";sc_tag|s:0:"";personnel_epochs|a:1:{i:9001;i:0;}csrf_token|s:64:"401a8c0cf2af8e68a6c06953464510ce6902a371eaa0d9fc6425c9b48291d460";ordesk_report_signing_key|s:64:"ca087ffb74bbf7cc3a66fa2e43bbf07c074a7d0b1bba7a155407062990ae7442";

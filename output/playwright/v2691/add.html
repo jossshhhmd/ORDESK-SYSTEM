@@ -1,0 +1,36 @@
+﻿<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Audit Directory | ORDESK</title><link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=20260608">
+<!-- patch-v2.691 -->
+<meta name="ordesk-build" content="audit_directory V2.691">
+<meta name="robots" content="noindex,nofollow">
+<link rel="stylesheet" href="assets/dorm.css?v=2.626">
+<link rel="stylesheet" href="assets/dashboard_kpi.css?v=2.689">
+<link rel="stylesheet" href="assets/charges_dashboard.css?v=2.689">
+<link rel="stylesheet" href="assets/charges_overview.css?v=2.689">
+<link rel="stylesheet" href="assets/charges_graph_options.css?v=2.689">
+<link rel="stylesheet" href="assets/audit_personnel.css?v=2.689">
+<link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.687">
+</head><body><div class="main">
+<div class="panel">
+    <div class="section-title"><div><h2>Add New</h2><div class="meta">Mobile numbers: separate two numbers with " - "; a missing leading 0 is added. Company email: one address per line.</div></div></div>
+    <form method="post" data-busy-submit>
+        <input type="hidden" name="csrf_token" value="isolated-render-only">        <input type="hidden" name="action" value="save_entry"><input type="hidden" name="id" value="0">
+        <div class="dashboard-filter-grid">
+            <div class="form-group"><label>Employee Code *</label><input name="employee_code" value="" maxlength="40" required></div>
+            <div class="form-group"><label>Name *</label><input name="full_name" value="" maxlength="160" required></div>
+            <div class="form-group"><label>Birth Date</label><input type="date" name="birth_date" value=""></div>
+            <div class="form-group"><label>Mobile Number</label><input name="mobile_number" value="" maxlength="120" placeholder="09xxxxxxxxx - 09xxxxxxxxx"></div>
+            <div class="form-group"><label>Date Hired</label><input type="date" name="date_hired" value=""></div>
+            <div class="form-group"><label>Personal Email</label><input name="personal_email" value="" maxlength="190"></div>
+            <div class="form-group"><label for="personnelPosition">Position</label><select id="personnelPosition" name="position"><option value="">Not assigned</option><option value="Audit Team Coordinator" >Audit Team Coordinator</option><option value="Audit Specialist" >Audit Specialist</option><option value="Audit Clerk (Internal)" >Audit Clerk (Internal)</option><option value="Audit Clerk (External)" >Audit Clerk (External)</option></select></div>
+            <div class="form-group"><label>Status *</label><select name="status" required><option selected>ACTIVE</option><option>RESIGN</option><option>AWOL</option><option>TRANSFER</option></select></div>
+            <div class="form-group"><label>Resignation Date</label><input type="date" name="resignation_date" value=""></div>
+            <div class="form-group"><label>Remarks</label><input name="status_remarks" value="" maxlength="1000" placeholder="Remarks for any employment status"></div>
+            <div class="form-group"><label>Company Email</label><textarea name="company_email" rows="3" maxlength="1000"></textarea></div>
+            <div class="form-group"><label>Present Address</label><textarea name="present_address" rows="3" maxlength="500"></textarea></div>
+            <div class="form-group"><label>Permanent Address</label><textarea name="permanent_address" rows="3" maxlength="500"></textarea></div>
+        </div>
+                <div class="actions"><button class="btn btn-primary" type="submit">Add to Directory</button><a class="btn btn-light" href="audit_directory.php?view=list">Cancel</a></div>
+    </form>
+</div>
+
+</div></body></html>

@@ -215,6 +215,7 @@ console.info('ORDESK report build 2.680 · charges_overview.js');
         let account = 0;
         try { account = JSON.parse(panel.closest('[data-report-context]')?.dataset.reportContext || '{}').accountId || 0; } catch (_) { /* Optional context. */ }
         const key = `ordesk.charges.visual.v519:${account}:${panel.dataset.chargesPanel}`;
+        const snapshot = model.snapshot === true;
         const select = panel.querySelector('[data-cov-type]');
         const allowedTypes = [...select.options].map(option => option.value);
         const categoryRows = [...new Map([model.rows,...Object.values(model.graphChoices?.choices||{})].flat().map(row=>[row.label,row])).values()];
@@ -310,7 +311,7 @@ console.info('ORDESK report build 2.680 · charges_overview.js');
             colors.querySelector('[data-charges-reset-colors]').before(quarterColorHost);
         }
         const metrics = () => state.metric === 'both' ? ['amount', 'records'] : [state.metric];
-        const metricName = metric => metric === 'amount' ? 'Amount' : 'Records';
+        const metricName = metric => snapshot ? 'Employees' : metric === 'amount' ? 'Amount' : 'Records';
         const pesoSign = () => state.peso === 'off' ? '' : '₱';
         // V2.634: with the peso sign OFF the amounts are written in full (no K / M), with it ON they stay compact.
         const compactNumber = (value, metric = 'amount') => metric === 'amount' && state.peso === 'off'
@@ -340,7 +341,7 @@ console.info('ORDESK report build 2.680 · charges_overview.js');
             const percent = share(row, metric, year).toFixed(2) + '%';
             return state.display === 'percent' ? percent : exact(valueOf(row, metric, year), metric) + (state.display === 'both' ? ` (${percent})` : '');
         };
-        let activeChoiceCaption='';
+        let activeChoiceCaption=snapshot ? 'Current employee snapshot' : '';
         // V2.672: set only by Download Report on its own off-screen copy of the page (see 'cov:report-view' below). Never set on the dashboard itself.
         let reportView = null;
         const title = (row, metric, year) => `${row.group ? row.group + ' · ' : ''}${row.label} · ${year.scope} · ${activeChoiceCaption} · ${metricName(metric)}: ${exact(valueOf(row, metric, year), metric)} · Share: ${share(row,metric,year).toFixed(2)}%`
@@ -569,7 +570,7 @@ console.info('ORDESK report build 2.680 · charges_overview.js');
                         group.append(item);
                     });
                 });
-                group.append(make('small', 'cov-gauge-caption', model.graphChoices?.kind==='group'?'Share within each period':'Share within each year'));
+                group.append(make('small', 'cov-gauge-caption', snapshot ? 'Share of current employees' : model.graphChoices?.kind==='group'?'Share within each period':'Share within each year'));
                 grid.append(group);
             });
             output.append(grid);
@@ -861,11 +862,11 @@ console.info('ORDESK report build 2.680 · charges_overview.js');
             const table = make('table', 'cov-values-table cov-year-table');
             const head = make('thead'), header = make('tr');
             const compact = series.length > 2;
-            const name = make('th', '', root.dataset.covId==='companies'?'Company':periodTable ? 'Period' : 'Group'); name.scope = 'col'; header.append(name);
+            const name = make('th', '', root.dataset.covId==='companies'?'Company':periodTable ? 'Period' : snapshot ? panel.dataset.personnelLabel : 'Group'); name.scope = 'col'; header.append(name);
             if (compact && state.type !== 'table') {
                 header.append(make('th', '', periodTable && root.dataset.covId === 'business-groups' ? 'Group / Year' : model.graphChoices?.kind==='group'?'Period':'Year'), make('th', '', metricName(metric)));
             } else series.forEach(year => {
-                const cell = make('th', '', year.label + ' ' + metricName(metric)); cell.scope = 'col'; cell.title = year.scope; header.append(cell);
+                const cell = make('th', '', snapshot ? 'Employees' : year.label + ' ' + metricName(metric)); cell.scope = 'col'; cell.title = year.scope; header.append(cell);
             });
             head.append(header); table.append(head);
             const body = make('tbody');
@@ -893,7 +894,7 @@ console.info('ORDESK report build 2.680 · charges_overview.js');
             table.append(body);
             if (state.type === 'table') window.ORDESKTableTotals.complete(table, {rows, display: state.display,
                 format: (amount, key) => exact(amount, key),
-                columns: series.map(year => ({key: year.id, label: year.label + ' ' + metricName(metric), metric, get: row => valueOf(row, metric, year)}))});
+                columns: series.map(year => ({key: year.id, label: snapshot ? 'Employees' : year.label + ' ' + metricName(metric), metric, get: row => valueOf(row, metric, year)}))});
             return table;
         }
         function drawPeriodValues(output, rows) {
@@ -909,7 +910,7 @@ console.info('ORDESK report build 2.680 · charges_overview.js');
             details.append(summary);
             const body=make('div','cov-values-body');
             body.id='cov-values-'+account+'-'+panel.dataset.chargesPanel;summary.setAttribute('aria-controls',body.id);
-            const scope=make('div','cov-values-scope',(model.graphChoices?.kind==='group'?'Selected periods: ':'Selected years: ')+series.map(year=>year.label).join(', '));
+            const scope=make('div','cov-values-scope',(model.graphChoices?.kind==='group'?'Selected periods: ':(snapshot ? 'Snapshot: ' : 'Selected years: '))+series.map(year=>year.label).join(', '));
             scope.title=model.current;body.append(scope);
             metrics().forEach(metric=>{
                 if(state.metric==='both')body.append(make('h3','cov-values-metric',metricName(metric)));
@@ -972,7 +973,7 @@ console.info('ORDESK report build 2.680 · charges_overview.js');
             metrics().forEach(metric => {
                 if (state.metric === 'both') output.append(make('h3', 'cov-values-metric', metricName(metric)));
                 const wrapper = make('div', 'cov-values-scroll'); wrapper.tabIndex = 0;
-                wrapper.setAttribute('role', 'region'); wrapper.setAttribute('aria-label', panel.querySelector('h2').textContent + ' ' + metricName(metric) + ' by year');
+                wrapper.setAttribute('role', 'region'); wrapper.setAttribute('aria-label', panel.querySelector('h2').textContent + ' ' + metricName(metric) + (snapshot ? ' in this snapshot' : ' by year'));
                 wrapper.append(valueTable(rows, metric, false)); output.append(wrapper);
                 if (wrapper.querySelector('.cov-pivot-table')) wrapper.classList.add('cov-pivot-scroll', 'cov-pivot-tall');
             });
@@ -1537,9 +1538,11 @@ console.info('ORDESK report build 2.680 · charges_overview.js');
             } catch (_) { /* Optional. */ }
         }
         function render() {
+            if (snapshot) { state.metric = 'records'; state.peso = 'off'; state.rowMode = 'total'; }
             persistVisual();
             // V2.679: the exporter reads the applied state, including unsaved table controls.
             panel.dataset.covAppliedSettings = JSON.stringify(state);
+            if (snapshot) panel.dataset.personnelSnapshot = JSON.stringify({rows:model.rows.map(r=>({label:r.label,employees:r.records})),settings:state});
             // Category retains annual gauge cells while its lower comparison uses selected bins.
             const choice = resolveGraphChoice(model.graphChoices, state);
             if (choice) {
@@ -1614,7 +1617,7 @@ console.info('ORDESK report build 2.680 · charges_overview.js');
             if (shown.length && !(choice?.comparison
                 ? shown.some(row => series.some(item => valueOf(row, 'records', item) > 0))
                 : model.rows.some(row => row.records > 0))) {
-                output.append(make('p', 'cov-empty', 'No records match the selected periods and groups.'));
+                output.append(make('p', 'cov-empty', snapshot ? 'No audit personnel yet. Add or import employees in Audit Directory.' : 'No records match the selected periods and groups.'));
             }
             if (choice?.empty && !(root.dataset.covId === 'categories' && state.type === 'gauge')) output.append(make('p', 'cov-empty', 'Select at least one period in Graph Options.'));
             else if (!shown.length) output.append(make('p', 'cov-empty', state.selectedGroups?.length===0?(root.dataset.covId === 'categories' ? 'Select a category in Graph Options.' : 'No companies/groups selected. Open Compare companies/groups to select a series.'):'No activity matches the selected filters.'));
@@ -1658,6 +1661,10 @@ console.info('ORDESK report build 2.680 · charges_overview.js');
             panel.dataset.covBar3d = state.type === 'bar' ? state.barStyle : 'flat';
             panel.dataset.covDonut3d = state.type === 'gauge' ? state.donutStyle : 'flat';
             panel.dataset.chargesSortedModel = JSON.stringify(shown);
+            if (snapshot) {
+                panel.dataset.personnelSnapshot = JSON.stringify({rows:shown.map(r=>({label:r.label,employees:r.records})),settings:state});
+                panel.querySelectorAll('[data-cov-sort]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.covSort===state.sort)));
+            }
             panel.querySelectorAll('[data-charges-metric]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.chargesMetric === state.metric)));
             panel.querySelectorAll('[data-charges-display]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.chargesDisplay === state.display)));
             // Only show the color inputs used by SW/Ocampos's current visualization.
@@ -1754,6 +1761,7 @@ console.info('ORDESK report build 2.680 · charges_overview.js');
             else if(event.target.closest('button[data-cov-rowmode]'))state.rowMode=event.target.closest('button[data-cov-rowmode]').dataset.covRowmode==='every'?'every':'total';
             else if (metric) state.metric = metric.dataset.chargesMetric;
             else if (display) state.display = display.dataset.chargesDisplay;
+            else if (snapshot && event.target.closest('[data-cov-sort]')) state.sort = event.target.closest('[data-cov-sort]').dataset.covSort;
             else if (event.target.closest('[data-cov-reset]')) Object.assign(state, {tableSort:null,colFilters:{},highlight:'on',axis:'amount',topN:'default',rowMode:'total',peso:'on',donutStyle:'tilt',barStyle:'extruded',period:model.graphChoices?.defaultPeriod||'monthly',trendData:model.graphChoices?.defaultData||'total',periodScope:'all',selectedPeriods:{monthly:null,quarterly:null},selectedGroups:null,valueLabels:'on',metric: 'amount', display: 'total', sort: 'default', type: panel.dataset.covDefault, colors: {...defaults}, categoryColors: {...categoryDefaults}, yearColors: {...yearDefaults}, quarterColors: {}});
             else if (event.target.closest('[data-charges-reset-colors]')) { state.colors = {...defaults}; state.categoryColors = {...categoryDefaults}; state.yearColors = {...yearDefaults}; state.quarterColors = {}; }
             else return;

@@ -1,0 +1,1 @@
+user_id|i:9005;full_name|s:20:"Synthetic ADMIN 9005";email|s:27:"fixture9005@example.invalid";role|s:5:"ADMIN";department|s:0:"";branch|s:0:"";sc_tag|s:0:"";personnel_epochs|a:1:{i:9005;i:0;}csrf_token|s:64:"8305eaa022dd779c7a2af1be215bcddbfbe8d4a5371304e9fe59fb0b5eb19d79";

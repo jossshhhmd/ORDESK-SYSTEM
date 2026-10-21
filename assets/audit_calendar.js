@@ -79,6 +79,8 @@
     let data;
     try { data = JSON.parse(dataNode.textContent); } catch (_) { return; }
 
+    const roster = new Map((data.roster || []).map(r=>[String(r.id),r.full_name+' ('+r.employee_code+')']));
+    const personnelLabel = id => roster.get(String(id)) || String(id);
     const Y = data.year, TODAY = data.today, canManage = !!data.canManage, DUE = data.dueDays || 2;
     const MONTHS = data.months, SHORT = MONTHS.map(name => name.slice(0, 3));
     const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -127,7 +129,7 @@
         st.sel = iso(Y, st.m, 1);
     })();
 
-    const vis = () => rows.filter(r => !st.aud.size || r.names.some(n => st.aud.has(n)));
+    const vis = () => rows.filter(r => !st.aud.size || (r.aids || []).some(n => st.aud.has(String(n))));
     const onDay = (list, d) => list.filter(r => r.days.includes(d));
 
     /* ---------- small builders ---------- */
@@ -237,10 +239,9 @@
     }
     function auditors() {
         const counts = {};
-        rows.forEach(r => r.names.forEach(n => { counts[n] = (counts[n] || 0) + 1; }));
-        const names = Object.keys(counts).sort((a, b) => counts[b] - counts[a]).slice(0, 12);
-        $('aud').innerHTML = names.map(n => '<button type="button" data-aud="' + esc(n) + '" class="' + (st.aud.has(n) ? 'on' : '') + ' ' + (st.aud.size && !st.aud.has(n) ? 'off' : '') + '" aria-pressed="' + (st.aud.has(n) ? 'true' : 'false') + '">' + av(n) + '<span>' + esc(n) + '</span><em>' + counts[n] + '</em></button>').join('')
-            + (st.aud.size ? '<button type="button" data-audclear>Show everyone</button>' : '');
+        rows.forEach(r => (r.aids || []).forEach(id=>{counts[id]=(counts[id]||0)+1;}));
+        $('aud').innerHTML = [...roster].map(([id,name])=>'<button type="button" data-aud="'+esc(id)+'" class="'+(st.aud.has(id)?'on':'')+'" aria-pressed="'+st.aud.has(id)+'">'+av(name)+'<span>'+esc(name)+'</span><em>'+(counts[id]||0)+'</em></button>').join('') || '<div class="note">No audit personnel yet. Add or import employees in Audit Directory.</div>';
+        if(st.aud.size)$('aud').innerHTML+='<button type="button" data-audclear>Show everyone</button>';
     }
 
     /* ---------- render ---------- */
@@ -343,15 +344,19 @@
         if (!canManage) return;
         o = o || {};
         const r = o.row ? byId.get(Number(o.row)) : null;
-        const pool = [...new Set([...data.pool, ...(r ? r.names : [])])].sort();
+        const pool = (data.pool || []).map(String);
         AD = {pool: pool, id: r ? r.id : 0, b: r ? r.b : '', a: r ? r.a : '', co: r ? r.co : '', t: r ? r.t : '', ty: r ? r.ty : 'R', tyRaw: r ? r.tyRaw : '',
             mode: r && !r.days.length && !o.focusDate ? 'month' : (o.mode || 'date'), d1: r && r.days.length ? r.days[0] : (o.date || ''), d2: r && r.days.length > 1 ? r.days[r.days.length - 1] : '', multi: !!(r && r.days.length > 1),
-            month: r && r.m ? r.m : st.m, p: new Set(r ? r.pn : []), rp: new Set(r ? r.rn : []), closed: r && r.closed ? r.closed : '', remarks: r ? r.rm : '', focusDate: !!o.focusDate};
+            month: r && r.m ? r.m : st.m, replacePhysical: !r, replaceReporting: !r, historyP:r?r.p:'', historyR:r?r.rp:'', p: new Set(r ? (r.pids||[]).map(String).filter(id=>roster.has(id)) : []), rp: new Set(r ? (r.rids||[]).map(String).filter(id=>roster.has(id)) : []), closed: r && r.closed ? r.closed : '', remarks: r ? r.rm : '', focusDate: !!o.focusDate};
         if (AD.b && data.branches[AD.b]) Object.assign(AD, {a: data.branches[AD.b].a, co: data.branches[AD.b].co, t: data.branches[AD.b].t});
         renderForm();
     }
     function pickRow(key) {
-        return '<div class="pick" data-pick="' + key + '">' + AD.pool.map(n => '<button type="button" class="' + (AD[key].has(n) ? 'on' : '') + '" data-pk="' + key + ':' + esc(n) + '" aria-pressed="' + (AD[key].has(n) ? 'true' : 'false') + '">' + av(n) + esc(n) + '</button>').join('') + '</div>';
+        const physical=key==='p', changed=physical?AD.replacePhysical:AD.replaceReporting;
+        const history=physical?AD.historyP:AD.historyR;
+        return (AD.id?'<div class="note">Historical assignment: '+esc(history||'None')+'. '+(changed?'Will replace with selected ACTIVE personnel.':'Will keep until explicitly replaced.')+'</div><label><input type="checkbox" data-replace="'+key+'" '+(changed?'checked':'')+'> Replace assignment explicitly</label>':'')
+            + '<div class="pick" data-pick="'+key+'">'+AD.pool.map(id=>'<button type="button" class="'+(AD[key].has(id)?'on':'')+'" data-pk="'+key+':'+esc(id)+'" aria-pressed="'+AD[key].has(id)+'">'+av(personnelLabel(id))+esc(personnelLabel(id))+'</button>').join('')+'</div>'
+            + (!AD.pool.length?'<div class="note">No audit personnel yet. Add or import employees in Audit Directory.</div>':'');
     }
     function renderForm() {
         const edit = AD.id > 0;
@@ -369,7 +374,7 @@
             + '<div class="dfoot">' + (edit ? '<button type="submit" class="btn danger sm" form="acalDelForm">Delete row</button>' : '') + '<span class="grow"></span><button type="button" class="btn" data-close>Cancel</button>' + (edit ? '' : '<button type="submit" class="btn" name="again" value="1" id="adAgain">Save and add another</button>') + '<button type="submit" class="btn primary" id="adSave">Save</button></div>';
         show('<form method="post" action="audit_calendar.php" id="acalForm" class="acal-form-drawer" style="display:flex;flex-direction:column;flex:1;min-height:0">' + data.csrf
             + '<input type="hidden" name="action" value="save_entry"><input type="hidden" name="entry_id" value="' + AD.id + '"><input type="hidden" name="year" value="' + Y + '">'
-            + '<input type="hidden" name="inventory_type" id="adTypeVal" value=""><input type="hidden" name="physical_by" id="adPVal"><input type="hidden" name="reporting_by" id="adRVal">' + body + '</form>'
+            + '<input type="hidden" name="inventory_type" id="adTypeVal" value=""><input type="hidden" name="physical_ids" id="adPVal"><input type="hidden" name="reporting_ids" id="adRVal">' + '<input type="hidden" name="replace_physical" value="'+(AD.replacePhysical?'1':'0')+'"><input type="hidden" name="replace_reporting" value="'+(AD.replaceReporting?'1':'0')+'">' + body + '</form>'
             + (edit ? '<form method="post" action="audit_calendar.php" id="acalDelForm">' + data.csrf + '<input type="hidden" name="action" value="delete_entry"><input type="hidden" name="entry_id" value="' + AD.id + '"><input type="hidden" name="year" value="' + Y + '"></form>' : ''), true);
         updForm(true);
         if (AD.focusDate && $('adD1')) $('adD1').focus();
@@ -385,8 +390,12 @@
         const known = !!data.branches[AD.b];
         const tyVal = AD.ty === 'O' ? AD.tyRaw : typeValue(AD.ty);
         $('adTypeVal').value = tyVal;
-        $('adPVal').value = [...AD.p].join('/');
-        $('adRVal').value = [...AD.rp].join('/');
+        $('adPVal').value = [...AD.p].join(',');
+        $('adRVal').value = [...AD.rp].join(',');
+        const physicalReplace = document.querySelector('#adPVal').form.elements.namedItem('replace_physical');
+        const reportingReplace = document.querySelector('#adRVal').form.elements.namedItem('replace_reporting');
+        if (physicalReplace) physicalReplace.value = AD.replacePhysical ? '1' : '0';
+        if (reportingReplace) reportingReplace.value = AD.replaceReporting ? '1' : '0';
         // branch meta
         const meta = $('adMeta'), keepFocus = document.activeElement && meta.contains(document.activeElement);
         if (!keepFocus) {
@@ -437,6 +446,8 @@
         el.innerHTML = found.map(b => '<button type="button" data-sug="' + esc(b) + '"><span>' + esc(b) + '</span><small>' + esc(data.branches[b].co + ' · ' + data.branches[b].a) + '</small></button>').join('');
     }
 
+    document.addEventListener('change',e=>{const input=e.target.closest('[data-replace]');if(!input||!AD)return;if(input.dataset.replace==='p')AD.replacePhysical=input.checked;else AD.replaceReporting=input.checked;renderForm();});
+    document.addEventListener('click',e=>{const button=e.target.closest('[data-pk]');if(!button||!AD)return;if(button.dataset.pk.split(':')[0]==='p')AD.replacePhysical=true;else AD.replaceReporting=true;},true);
     /* ---------- events ---------- */
     document.addEventListener('click', e => {
         if (!holder.isConnected) return;
@@ -603,10 +614,10 @@ const esc=t=>String(t).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const kpiHtml=([l,val,sub,t,ic])=>'<article class="adjustment-kpi ordesk-kpi-card '+t+'"><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24">'+KICON[ic]+'</svg></span><div><span>'+esc(l)+'</span><strong>'+esc(val)+'</strong><small>'+esc(sub)+'</small></div></article>';
 const isCounted=r=>r.s==='C'||r.s==='R',isClosed=r=>r.s==='C';
 const pc=(a,b)=>b?Math.round(100*a/b):0;
-function repRows(){return ROWS.filter(r=>(rF.a==='All'||r.a===rF.a)&&(rF.c==='All'||r.c===rF.c)&&(rF.u==='All'||r.p.includes(rF.u)||r.r.includes(rF.u)));}
+function repRows(){return ROWS.filter(r=>(rF.a==='All'||r.a===rF.a)&&(rF.c==='All'||r.c===rF.c)&&(rF.u==='All'||(r.aids||[]).map(String).includes(rF.u)));}
 function setOptions(id,all,list){const e=document.getElementById(id);if(!e)return;e.innerHTML='<option value="All">All '+all+'</option>'+list.map(x=>'<option>'+esc(x)+'</option>').join('');}
-function repFilters(){const u=k=>[...new Set(ROWS.map(r=>r[k]))].filter(Boolean).sort();const au=[...new Set(ROWS.flatMap(r=>r.p.concat(r.r)))].sort();setOptions('acalFArea','areas',u('a'));setOptions('acalFCo','companies',u('c'));setOptions('acalFAud','auditors',au);}
-function filterText(){return DATA.year+' · '+(rF.a==='All'?'All areas':rF.a)+' · '+(rF.c==='All'?'All companies':rF.c)+' · '+(rF.u==='All'?'All auditors':rF.u);}
+function repFilters(){const u=k=>[...new Set(ROWS.map(r=>r[k]))].filter(Boolean).sort();const au=Object.keys(DATA.roster||{});setOptions('acalFArea','areas',u('a'));setOptions('acalFCo','companies',u('c'));const ae=document.getElementById('acalFAud');if(ae)ae.innerHTML='<option value="All">All auditors</option>'+au.map(id=>'<option value="'+esc(id)+'">'+esc(DATA.roster[id])+'</option>').join('');}
+function filterText(){return DATA.year+' · '+(rF.a==='All'?'All areas':rF.a)+' · '+(rF.c==='All'?'All companies':rF.c)+' · '+(rF.u==='All'?'All auditors':(DATA.roster||{})[rF.u]||rF.u);}
 function syncContext(){try{const c=JSON.parse(root.dataset.reportContext||'{}');c.filters=[{label:'Year',value:String(DATA.year)},{label:'Area',value:rF.a},{label:'Company',value:rF.c},{label:'Auditor',value:rF.u}];root.dataset.reportContext=JSON.stringify(c);}catch(e){}}
 function repKpis(rs){const t=rs.length,cnt=rs.filter(isCounted).length,cl=rs.filter(isClosed).length,m=rs.filter(r=>r.s==='C'&&r.d>=0),on=m.filter(r=>r.d<=DUE).length,avg=m.length?(m.reduce((a,r)=>a+r.d,0)/m.length).toFixed(1):'—',nos=rs.filter(r=>r.s==='N').length;
  document.getElementById('acalRepK').innerHTML=[['Planned slots',t,'Branch inventories','blue','list'],['Inventories counted',cnt,pc(cnt,t)+'% of planned slots','green','check'],['Reports closed',cl,pc(cl,cnt)+'% of counted','violet','file'],['On-time reports',m.length?pc(on,m.length)+'%':'—',on+' of '+m.length+' closed within '+DUE+' working days','green','pct'],['Avg days to close',avg,'Working days after the last count','gray','clock'],['Not yet scheduled',nos,'No inventory date yet','amber','blank']].map(kpiHtml).join('');

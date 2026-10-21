@@ -1,0 +1,142 @@
+[
+  {
+    "path": "adjustment_report.php",
+    "matches": true
+  },
+  {
+    "path": "assets/audit_calendar.js",
+    "matches": true
+  },
+  {
+    "path": "assets/audit_personnel.css",
+    "matches": true
+  },
+  {
+    "path": "assets/audit_personnel.js",
+    "matches": true
+  },
+  {
+    "path": "assets/charges_dashboard.css",
+    "matches": true
+  },
+  {
+    "path": "assets/charges_graph_options.css",
+    "matches": true
+  },
+  {
+    "path": "assets/charges_overview.css",
+    "matches": true
+  },
+  {
+    "path": "assets/charges_overview.js",
+    "matches": true
+  },
+  {
+    "path": "assets/dashboard_kpi.css",
+    "matches": true
+  },
+  {
+    "path": "assets/dashboard_prefs.js",
+    "matches": true
+  },
+  {
+    "path": "assets/dashboard_report_export.css",
+    "matches": true
+  },
+  {
+    "path": "assets/dashboard_report_export.js",
+    "matches": true
+  },
+  {
+    "path": "assets/dashboard_table_totals.js",
+    "matches": true
+  },
+  {
+    "path": "audit_calendar.php",
+    "matches": true
+  },
+  {
+    "path": "audit_dashboard.php",
+    "matches": true
+  },
+  {
+    "path": "audit_directory.php",
+    "matches": true
+  },
+  {
+    "path": "audit_team.php",
+    "matches": true
+  },
+  {
+    "path": "config/audit_job_descriptions.json",
+    "matches": true
+  },
+  {
+    "path": "dashboard_prefs.php",
+    "matches": true
+  },
+  {
+    "path": "dashboard_report_authorize.php",
+    "matches": true
+  },
+  {
+    "path": "dorm.php",
+    "matches": true
+  },
+  {
+    "path": "helpers/access.php",
+    "matches": true
+  },
+  {
+    "path": "helpers/admin_user_control.php",
+    "matches": true
+  },
+  {
+    "path": "helpers/audit_calendar.php",
+    "matches": true
+  },
+  {
+    "path": "helpers/audit_directory.php",
+    "matches": true
+  },
+  {
+    "path": "helpers/audit_directory_dashboard.php",
+    "matches": true
+  },
+  {
+    "path": "helpers/audit_personnel.php",
+    "matches": true
+  },
+  {
+    "path": "helpers/audit_personnel_schema.php",
+    "matches": true
+  },
+  {
+    "path": "helpers/dashboard_prefs.php",
+    "matches": true
+  },
+  {
+    "path": "helpers/dashboard_report_export.php",
+    "matches": true
+  },
+  {
+    "path": "helpers/personnel_access.php",
+    "matches": true
+  },
+  {
+    "path": "login.php",
+    "matches": true
+  },
+  {
+    "path": "migrations/V2_688_audit_personnel.php",
+    "matches": true
+  },
+  {
+    "path": "profile.php",
+    "matches": true
+  },
+  {
+    "path": "sidebar.php",
+    "matches": true
+  }
+]

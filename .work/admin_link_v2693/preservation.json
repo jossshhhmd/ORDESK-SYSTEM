@@ -1,0 +1,12 @@
+{
+    "original_tables_unchanged": true,
+    "tables_checked": [
+        "users",
+        "audit_directory",
+        "audit_personnel_links",
+        "activity_logs",
+        "audit_cal_inventories"
+    ],
+    "scratch_database_removed": true,
+    "migrations_run": false
+}

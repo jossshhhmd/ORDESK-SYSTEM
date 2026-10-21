@@ -14,7 +14,7 @@ require_once __DIR__ . '/helpers/dashboard_prefs.php';
 try {
     if (empty($_SESSION['user_id']) || !is_string($_POST['csrf_token'] ?? null) || !verify_csrf_token($_POST['csrf_token'])) throw new RuntimeException('Your session changed. Reload the dashboard.');
     $module = (string) ($_POST['module'] ?? '');
-    $access = ['adjustment' => 'ADJUSTMENT_REPORT', 'charges' => 'CHARGES_DASHBOARD', 'dorm' => 'DORM', 'audit_calendar' => 'AUDIT_CALENDAR'];
+    $access = ['audit_directory' => 'AUDIT_DIRECTORY', 'adjustment' => 'ADJUSTMENT_REPORT', 'charges' => 'CHARGES_DASHBOARD', 'dorm' => 'DORM', 'audit_calendar' => 'AUDIT_CALENDAR'];
     if (!isset($access[$module])) throw new RuntimeException('Unknown dashboard.');
     $role = strtoupper(trim((string) ($_SESSION['role'] ?? '')));
     $department = strtoupper(trim((string) ($_SESSION['department'] ?? '')));

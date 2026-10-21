@@ -1,0 +1,203 @@
+{
+  "patch": "V2.688",
+  "prerequisite": "V2.686 Audit Directory / TC installed over the V2.683 base",
+  "local_only": true,
+  "files": [
+    {
+      "path": "CONTENTS.txt",
+      "action": "add",
+      "dependency_from_previous_patch": false,
+      "bytes": 750,
+      "sha256": "86bdf9eee575229641503112887b3eb7b50ce96ae59e87279e7a2e8c1ec3398d"
+    },
+    {
+      "path": "PATCH_V2_688_README.md",
+      "action": "add",
+      "dependency_from_previous_patch": false,
+      "bytes": 11882,
+      "sha256": "dc4a29feb4d0ec35b014344bf8c7755eee30d8aa8804c973d7dd67d417b94400"
+    },
+    {
+      "path": "VERIFICATION.md",
+      "action": "add",
+      "dependency_from_previous_patch": false,
+      "bytes": 2652,
+      "sha256": "caf2b9615b53e0380d378217d785857b3193a6b251f90f4c2266f509977b3c25"
+    },
+    {
+      "path": "assets/audit_calendar.js",
+      "action": "replace",
+      "dependency_from_previous_patch": false,
+      "bytes": 77174,
+      "sha256": "25e42fdf1999d3aeee1caf05a71809ad29fac0a5965161d24375e143550f8ffc"
+    },
+    {
+      "path": "assets/audit_personnel.css",
+      "action": "add",
+      "dependency_from_previous_patch": false,
+      "bytes": 1751,
+      "sha256": "1105ee40478605e808f19dd11af75e99e85f8165d07020aa56a0a9dfff830faa"
+    },
+    {
+      "path": "assets/audit_personnel.js",
+      "action": "add",
+      "dependency_from_previous_patch": false,
+      "bytes": 5417,
+      "sha256": "87aa275944c256c5f081468e02474b9e80dbfcbabe92a99f7e5569d8d0c645ab"
+    },
+    {
+      "path": "assets/dashboard_prefs.js",
+      "action": "replace",
+      "dependency_from_previous_patch": true,
+      "bytes": 5088,
+      "sha256": "5e404bae6f4ec75c9ead581696b6cbb76b8e71efad1e11f8cced494803cc4824"
+    },
+    {
+      "path": "assets/dashboard_report_export.css",
+      "action": "replace",
+      "dependency_from_previous_patch": true,
+      "bytes": 49092,
+      "sha256": "ed7143af79ee2f168df10b8a5e924c2d5af1620e4b5dd5aa81bab9abbd395a47"
+    },
+    {
+      "path": "assets/dashboard_report_export.js",
+      "action": "replace",
+      "dependency_from_previous_patch": true,
+      "bytes": 344832,
+      "sha256": "b31c170f4c2420acf7c7d65288c5d6d924392856f424138d0772737d0429a46d"
+    },
+    {
+      "path": "audit_calendar.php",
+      "action": "replace",
+      "dependency_from_previous_patch": false,
+      "bytes": 50304,
+      "sha256": "de6ad1e8f932f221a766bad8222c3fa0f43b4cf71519f569c09c0a0864e3006f"
+    },
+    {
+      "path": "audit_directory.php",
+      "action": "replace",
+      "dependency_from_previous_patch": false,
+      "bytes": 24791,
+      "sha256": "a851b44de19ecf0417988231794ddce9ad0c4a9ce41a50eb6939aec209b1b0b5"
+    },
+    {
+      "path": "audit_team.php",
+      "action": "replace",
+      "dependency_from_previous_patch": false,
+      "bytes": 6241,
+      "sha256": "3b890d5d04672ff9069d67262fcbde764a9a0a481d3f1d95953cfba3a70c9af2"
+    },
+    {
+      "path": "config/audit_job_descriptions.json",
+      "action": "add",
+      "dependency_from_previous_patch": false,
+      "bytes": 14691,
+      "sha256": "b1d7c3af5e01f62c91d837dab160cf0fb3e88c7355e772d5195f6be4e1696d76"
+    },
+    {
+      "path": "dashboard_prefs.php",
+      "action": "replace",
+      "dependency_from_previous_patch": false,
+      "bytes": 2857,
+      "sha256": "05f76c09cec3bd1aa9fcf35aff5fe0b85b852c50ba536f18f7903b905d017f52"
+    },
+    {
+      "path": "dashboard_report_authorize.php",
+      "action": "replace",
+      "dependency_from_previous_patch": false,
+      "bytes": 1869,
+      "sha256": "680d80ea03828bf2ffeaf23a54e31d82f919e0068d4850c8a8a9764be81ff0ce"
+    },
+    {
+      "path": "helpers/access.php",
+      "action": "replace",
+      "dependency_from_previous_patch": false,
+      "bytes": 33789,
+      "sha256": "6bcc9e46ce6154f6d3d10e44e0dbfc80b60896bf16c82d84f14ee0f214ff548e"
+    },
+    {
+      "path": "helpers/admin_user_control.php",
+      "action": "replace",
+      "dependency_from_previous_patch": false,
+      "bytes": 18851,
+      "sha256": "e97284de9b7a179a521e5c210b3c2577e0ddd03ad0a25f41b66843d4f4961251"
+    },
+    {
+      "path": "helpers/audit_calendar.php",
+      "action": "replace",
+      "dependency_from_previous_patch": false,
+      "bytes": 77215,
+      "sha256": "43184255dbed36863218ebf8cee485318a75fbd6eae92f140c3f45bcd59d7265"
+    },
+    {
+      "path": "helpers/audit_directory.php",
+      "action": "replace",
+      "dependency_from_previous_patch": false,
+      "bytes": 32859,
+      "sha256": "36ac8152cad4a3bb633c05a4385a4b6ffa0617053293a959da832e270adc3aa2"
+    },
+    {
+      "path": "helpers/audit_directory_dashboard.php",
+      "action": "add",
+      "dependency_from_previous_patch": false,
+      "bytes": 3964,
+      "sha256": "733f3bda8878eb5dd98d9d362b05127aa2a2a0a8e7d7f0f7c7d71691f880077a"
+    },
+    {
+      "path": "helpers/audit_personnel.php",
+      "action": "add",
+      "dependency_from_previous_patch": false,
+      "bytes": 11879,
+      "sha256": "ff0a09470d68273465e1a2a66f22635df456f0c1f44da7be3cbfdf06c838ded2"
+    },
+    {
+      "path": "helpers/dashboard_prefs.php",
+      "action": "replace",
+      "dependency_from_previous_patch": true,
+      "bytes": 4582,
+      "sha256": "0b215a977d47657e4409898ae3e612cc31e9ec780b12e32fcc13b1ea0858e336"
+    },
+    {
+      "path": "helpers/dashboard_report_export.php",
+      "action": "replace",
+      "dependency_from_previous_patch": false,
+      "bytes": 8297,
+      "sha256": "3c940f10ea1e978b181902bf10fee09ed854196ea6ce3bd7aa415b6f780ac517"
+    },
+    {
+      "path": "helpers/personnel_access.php",
+      "action": "add",
+      "dependency_from_previous_patch": false,
+      "bytes": 2564,
+      "sha256": "a23c7456991e63e8715a9212cb0ef81ba771cd6542f54bb06e8919e10256bf45"
+    },
+    {
+      "path": "login.php",
+      "action": "replace",
+      "dependency_from_previous_patch": false,
+      "bytes": 20435,
+      "sha256": "9c551cb8aa19732eceec1e7eb4748ba2902915ff466644e512a06cbde7d95710"
+    },
+    {
+      "path": "migrations/V2_688_audit_personnel.php",
+      "action": "add",
+      "dependency_from_previous_patch": false,
+      "bytes": 4005,
+      "sha256": "9978e050ffff8c1b15b7233e506e8943c15a405b792be9cff337200bbda26da6"
+    },
+    {
+      "path": "profile.php",
+      "action": "replace",
+      "dependency_from_previous_patch": false,
+      "bytes": 17225,
+      "sha256": "df5ed7c20566f8150d35c905d115f5322c2d1d8d655926deb5bed6d5f0c32c5c"
+    },
+    {
+      "path": "sidebar.php",
+      "action": "replace",
+      "dependency_from_previous_patch": false,
+      "bytes": 172015,
+      "sha256": "c7017fd2d68b9b36f584a393af1dbaf98166e72ad58284b33601f5599ffe4112"
+    }
+  ]
+}

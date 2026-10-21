@@ -1,0 +1,142 @@
+[
+  {
+    "path": "adjustment_report.php",
+    "matches_latest_baseline": true
+  },
+  {
+    "path": "assets/audit_calendar.js",
+    "matches_latest_baseline": true
+  },
+  {
+    "path": "assets/audit_personnel.css",
+    "matches_latest_baseline": true
+  },
+  {
+    "path": "assets/audit_personnel.js",
+    "matches_latest_baseline": true
+  },
+  {
+    "path": "assets/charges_dashboard.css",
+    "matches_latest_baseline": true
+  },
+  {
+    "path": "assets/charges_graph_options.css",
+    "matches_latest_baseline": true
+  },
+  {
+    "path": "assets/charges_overview.css",
+    "matches_latest_baseline": true
+  },
+  {
+    "path": "assets/charges_overview.js",
+    "matches_latest_baseline": true
+  },
+  {
+    "path": "assets/dashboard_kpi.css",
+    "matches_latest_baseline": true
+  },
+  {
+    "path": "assets/dashboard_prefs.js",
+    "matches_latest_baseline": true
+  },
+  {
+    "path": "assets/dashboard_report_export.css",
+    "matches_latest_baseline": true
+  },
+  {
+    "path": "assets/dashboard_report_export.js",
+    "matches_latest_baseline": true
+  },
+  {
+    "path": "assets/dashboard_table_totals.js",
+    "matches_latest_baseline": true
+  },
+  {
+    "path": "audit_calendar.php",
+    "matches_latest_baseline": true
+  },
+  {
+    "path": "audit_dashboard.php",
+    "matches_latest_baseline": true
+  },
+  {
+    "path": "audit_directory.php",
+    "matches_latest_baseline": true
+  },
+  {
+    "path": "audit_team.php",
+    "matches_latest_baseline": true
+  },
+  {
+    "path": "config/audit_job_descriptions.json",
+    "matches_latest_baseline": true
+  },
+  {
+    "path": "dashboard_prefs.php",
+    "matches_latest_baseline": true
+  },
+  {
+    "path": "dashboard_report_authorize.php",
+    "matches_latest_baseline": true
+  },
+  {
+    "path": "dorm.php",
+    "matches_latest_baseline": true
+  },
+  {
+    "path": "helpers/access.php",
+    "matches_latest_baseline": true
+  },
+  {
+    "path": "helpers/admin_user_control.php",
+    "matches_latest_baseline": true
+  },
+  {
+    "path": "helpers/audit_calendar.php",
+    "matches_latest_baseline": true
+  },
+  {
+    "path": "helpers/audit_directory.php",
+    "matches_latest_baseline": true
+  },
+  {
+    "path": "helpers/audit_directory_dashboard.php",
+    "matches_latest_baseline": true
+  },
+  {
+    "path": "helpers/audit_personnel.php",
+    "matches_latest_baseline": true
+  },
+  {
+    "path": "helpers/audit_personnel_schema.php",
+    "matches_latest_baseline": true
+  },
+  {
+    "path": "helpers/dashboard_prefs.php",
+    "matches_latest_baseline": true
+  },
+  {
+    "path": "helpers/dashboard_report_export.php",
+    "matches_latest_baseline": true
+  },
+  {
+    "path": "helpers/personnel_access.php",
+    "matches_latest_baseline": true
+  },
+  {
+    "path": "login.php",
+    "matches_latest_baseline": true
+  },
+  {
+    "path": "migrations/V2_688_audit_personnel.php",
+    "matches_latest_baseline": true
+  },
+  {
+    "path": "profile.php",
+    "matches_latest_baseline": true
+  },
+  {
+    "path": "sidebar.php",
+    "matches_latest_baseline": true
+  }
+]

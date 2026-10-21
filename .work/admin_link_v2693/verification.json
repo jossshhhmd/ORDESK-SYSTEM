@@ -1,0 +1,32 @@
+{
+  "scenarios": [
+    {
+      "scenario": 1,
+      "result": "PASS",
+      "checks": "TC and Manager links through actual User Control; review is read-only; complete Position JD rendered by actual profile.php directly and in acting mode; four approved mappings unchanged"
+    },
+    {
+      "scenario": 2,
+      "result": "PASS",
+      "checks": "Direct and AJAX GET/POST blocked for TC/Manager/Staff/MIS and acting sessions; CSRF failures rejected; My Audit Team stays Staff-only and existing Staff create/link/deactivate/reactivate succeeds"
+    },
+    {
+      "scenario": 3,
+      "result": "PASS",
+      "checks": "Conflicting employee/account/codes rejected; identical link unchanged; missing Position explicitly corrected; inactive account stays inactive; non-ACTIVE employee requires acknowledgment and disables/revokes; concurrent admin attempts yield one link; role/department/credentials preserved; minimal admin logs",
+      "race_results": [
+        {
+          "ok": false,
+          "message": "Account or employee details changed. Review them again."
+        },
+        {
+          "ok": true,
+          "result": "Audit account linked."
+        }
+      ]
+    }
+  ],
+  "browser_visual_verification": false,
+  "live_verification": false,
+  "real_accounts_modified": false
+}

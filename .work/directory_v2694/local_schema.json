@@ -1,0 +1,9 @@
+{
+    "result": "PASS",
+    "environment": "local database only",
+    "column_added": "audit_directory.transfer_date DATE NULL",
+    "existing_data_fingerprints_unchanged": true,
+    "private_recovery_export_created": true,
+    "existing_transfer_dates_backfilled": 0,
+    "production_action": false
+}

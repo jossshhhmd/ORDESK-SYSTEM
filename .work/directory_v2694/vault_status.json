@@ -1,0 +1,14 @@
+{
+  "updated": [
+    "plans/audit-directory-filters-tenure.md",
+    "modules/system-admin-users.md",
+    "modules/audit-calendar.md",
+    "modules/access-security-core.md",
+    "reference/patch-history.md",
+    "NEXT.md"
+  ],
+  "failures": [],
+  "index_changed": false,
+  "reason": "No routing change; approved plan remains at its requested existing path",
+  "confirmed_live_unchanged": "V2.683"
+}

@@ -1,0 +1,33 @@
+{
+    "actual_local_schema_ready": true,
+    "tables": {
+        "users": {
+            "rows": 29,
+            "unchanged": true
+        },
+        "audit_directory": {
+            "rows": 0,
+            "unchanged": true
+        },
+        "audit_cal_inventories": {
+            "rows": 723,
+            "unchanged": true
+        },
+        "audit_cal_import_batches": {
+            "rows": 1,
+            "unchanged": true
+        },
+        "audit_cal_logs": {
+            "rows": 1,
+            "unchanged": true
+        },
+        "audit_cal_settings": {
+            "rows": 0,
+            "unchanged": true
+        },
+        "activity_logs": {
+            "rows": 132,
+            "unchanged": true
+        }
+    }
+}

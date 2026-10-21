@@ -1,0 +1,27 @@
+{
+  "folder": "C:\\Users\\John Joshua\\Desktop\\PATCH_V2_695_Audit_Directory_UI",
+  "zip": "C:\\Users\\John Joshua\\Desktop\\PATCH_V2_695_Audit_Directory_UI.zip",
+  "bytes": 122255,
+  "zip_sha256": "13c785464094b82d1fed97e31aa46d17948070d75bbcb263f2e9055699ec283c",
+  "entries": 10,
+  "application_files": [
+    "audit_directory.php",
+    "helpers/audit_directory_context.php",
+    "helpers/audit_directory_dashboard.php",
+    "assets/audit_directory.css",
+    "assets/audit_directory_dashboard.js",
+    "assets/dashboard_report_export.js"
+  ],
+  "actual_vault_updated": [
+    "rules/audit-directory-ui-standard.md",
+    "plans/audit-directory-filters-tenure.md",
+    "modules/system-admin-users.md",
+    "reference/patch-history.md",
+    "NEXT.md",
+    "patterns/download-report-pattern.md",
+    "plans/V2.695-audit-directory-ui.md"
+  ],
+  "package_integrity": "PASS",
+  "baseline_comparisons": 38,
+  "no_sql": true
+}

@@ -191,6 +191,8 @@ if (!function_exists('ordesk_admin_open_workspace')) {
         $_SESSION['ordesk_admin_target_user_id'] = intval($u['id']);
         $_SESSION['ordesk_admin_mode_started_at'] = date('Y-m-d H:i:s');
         $_SESSION['user_id'] = intval($u['id']);
+        require_once __DIR__.'/personnel_access.php';
+        pacc_capture($conn,intval($u['id']));
         $_SESSION['full_name'] = (string)$u['full_name'];
         $_SESSION['email'] = (string)$u['email'];
         $_SESSION['role'] = strtoupper((string)$u['role']);
@@ -228,6 +230,8 @@ if (!function_exists('ordesk_admin_stop_mode')) {
 if (!function_exists('ordesk_admin_register_session')) {
     function ordesk_admin_register_session($conn) {
         if (!$conn || session_status() !== PHP_SESSION_ACTIVE || empty($_SESSION['user_id'])) return;
+        require_once __DIR__.'/personnel_access.php';
+        pacc_enforce($conn);
         ordesk_admin_control_ensure_tables($conn);
         if (!ordesk_admin_control_table_exists($conn, 'ordesk_session_registry')) return;
         $key = hash('sha256', session_id());

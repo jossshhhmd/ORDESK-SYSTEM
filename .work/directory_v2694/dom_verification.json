@@ -1,0 +1,9 @@
+{
+  "result": "PASS",
+  "scope": "DOM data and runtime only; synthetic geometry is not desktop/mobile visual evidence",
+  "sections": 4,
+  "kpis": 4,
+  "duration_rows": 5,
+  "shared_export_matches_dashboard": true,
+  "structured_sheets": 5
+}

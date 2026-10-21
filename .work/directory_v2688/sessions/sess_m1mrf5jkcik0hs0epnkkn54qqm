@@ -1,0 +1,1 @@
+user_id|i:9002;full_name|s:22:"Synthetic MANAGER 9002";email|s:27:"fixture9002@example.invalid";role|s:7:"MANAGER";department|s:5:"AUDIT";branch|s:0:"";sc_tag|s:0:"";personnel_epochs|a:1:{i:9002;i:0;}csrf_token|s:64:"0fff6abd5b1711d04896d04508d53a832b527b7ab6ed1475a6513bdc13508693";ordesk_report_signing_key|s:64:"2001871b6770366b757e82f69581ad3d882ef6e8acfc92b5f27429333e0bebc2";

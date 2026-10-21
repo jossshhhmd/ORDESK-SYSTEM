@@ -1,0 +1,44 @@
+{
+  "folder": "C:\\Users\\John Joshua\\Desktop\\PATCH_V2_693_Admin_Audit_Account_Link",
+  "zip": "C:\\Users\\John Joshua\\Desktop\\PATCH_V2_693_Admin_Audit_Account_Link.zip",
+  "zip_sha256": "1149a4e050c14446621914e9602c94cad0db47fa1ee4342c52a0d47d2605da79",
+  "files": [
+    {
+      "path": "BASELINE.json",
+      "action": "documentation",
+      "bytes": 4960,
+      "sha256": "1160c7e608a28b7acb56c6e1dd13d0c87f6b14b0462b532733ef2ca3b3e897db"
+    },
+    {
+      "path": "helpers/audit_personnel.php",
+      "action": "replace",
+      "bytes": 13435,
+      "sha256": "df2775f1f949404b518f5e8f82e0607e9ad7e5afecdc6b715e2b5dfae0941a0d"
+    },
+    {
+      "path": "helpers/audit_personnel_admin.php",
+      "action": "add",
+      "bytes": 8688,
+      "sha256": "5b63a27a8f3eda02d7181a7cda18286634303fec73a947878475f5ded3b1cd04"
+    },
+    {
+      "path": "PATCH_V2_693_README.md",
+      "action": "documentation",
+      "bytes": 7623,
+      "sha256": "4876f75caeacb9f48e9e7ecc1b4cb24cde1564dba670ee1ece23f96c0e0c2ca8"
+    },
+    {
+      "path": "users.php",
+      "action": "replace",
+      "bytes": 90956,
+      "sha256": "d5a87b184d046e5ac63e81a97c99b5a205f59d60344ae0793108c9a0c4671591"
+    },
+    {
+      "path": "VERIFICATION.json",
+      "action": "documentation",
+      "bytes": 2333,
+      "sha256": "2a6779009991b8ef3bbc124e178a292f18ca91d3aa0a3119600b65dea63ffa7f"
+    }
+  ],
+  "baseline_hash_matches": 9
+}

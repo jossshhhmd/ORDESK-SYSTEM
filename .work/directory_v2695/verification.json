@@ -1,0 +1,17 @@
+[
+  {
+    "group": 1,
+    "result": "PASS",
+    "checks": "Dashboard independent scope; inclusive boundaries/null dates; five counts and total=sum; ACTIVE Position data; complete KPI drill-down; zero/reset/invalid ranges/read-only; TC/Manager/acting preference isolation; denied direct GET/POST."
+  },
+  {
+    "group": 2,
+    "result": "PASS",
+    "checks": "Four server sorts; numeric length/value including leading zeros and huge/non-numeric codes; complete CSV vs paginated order; saved filters/reset and invalid sort; Edit Save original context/immutable code/out-of-filter/page clamp; complete details; consequential confirmations; status revocation/explicit reactivation."
+  },
+  {
+    "group": 3,
+    "result": "PASS",
+    "checks": "All five metric populations; actual HTTP summary/detail included/excluded/average agreement; longest/shortest/code/name controls; missing/reversed dates; Manila calendar same-day/leap/month/year calculations; installed shared chart/report collector and structured workbook; selected scope/metric/view/sort; signed PDF/PNG/XLSX authorization; balanced continuations and unchanged unrelated-module partitioning. Repaired detached-table adapter, then rechecked actual shared chart: Position + Total only, saved Table preference and zero scope retained. No browser geometry or downloaded visual-format claim."
+  }
+]

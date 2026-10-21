@@ -1,0 +1,11 @@
+{
+  "result": "PASS",
+  "report_sections": 3,
+  "kpi_cards": 5,
+  "position_columns": 2,
+  "fit_driven_balanced_detail_planner": true,
+  "whole_card_before_split": true,
+  "unfittable_data_rejected": true,
+  "shared_collector_and_workbook_match": true,
+  "limitations": "Planner exercised with synthetic capacity callback; actual shared stage measurement, browser layout, screenshots and rendered report files are UNVERIFIED."
+}

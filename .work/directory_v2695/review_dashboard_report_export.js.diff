@@ -1,0 +1,22 @@
+--- before/assets/dashboard_report_export.js
++++ after/assets/dashboard_report_export.js
+@@ -3572,12 +3572,16 @@
+             // Long rankings keep their original row design and continue on another card.
+             if (rows.length > 12 && !clone.querySelector('[data-summary-graph-period]') && !clone.querySelector('[data-charges-kind="trend"]')) {
+                 const cards = [];
+-                for (let start = 0; start < rows.length; start += 12) {
++                // V2.695: Audit Directory keeps balanced employee-detail continuations.
++                const pageCount = Math.ceil(rows.length / 12);
++                for (let page = 0; page < pageCount; page++) {
++                    const start = context.module === 'audit_directory' ? Math.floor(page * rows.length / pageCount) : page * 12;
++                    const end = context.module === 'audit_directory' ? Math.floor((page + 1) * rows.length / pageCount) : Math.min(start + 12, rows.length);
+                     const part = clone.cloneNode(true);
+                     const partRows = [...part.querySelectorAll('.cov-company-list .cov-row, .full-breakdown-list .hbar-row, .company-summary-row, [data-location-row], table tbody tr')];
+-                    partRows.forEach((row, number) => { if (number < start || number >= start + 12) row.remove(); });
++                    partRows.forEach((row, number) => { if (number < start || number >= end) row.remove(); });
+                     const caption = part.querySelector('.report-card-settings');
+-                    if (caption) caption.textContent += ' · Rows ' + (start + 1) + '–' + Math.min(start + 12, rows.length) + ' of ' + rows.length;
++                    if (caption) caption.textContent += ' · Rows ' + (start + 1) + '–' + end + ' of ' + rows.length;
+                     cards.push(part.outerHTML);
+                 }
+                 return cards;

@@ -1,0 +1,19 @@
+{
+    "audit_cal_inventories": {
+        "unchanged": true,
+        "rows": 723
+    },
+    "audit_cal_import_batches": {
+        "unchanged": true,
+        "rows": 1
+    },
+    "audit_cal_logs": {
+        "unchanged": true,
+        "rows": 1
+    },
+    "audit_cal_settings": {
+        "unchanged": true,
+        "rows": 0
+    },
+    "actual_local_directory_rows": 0
+}

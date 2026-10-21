@@ -1,0 +1,91 @@
+{
+  "tables": {
+    "audit_directory": {
+      "id": "INT AUTO_INCREMENT PRIMARY KEY",
+      "employee_code": "VARCHAR(40) NOT NULL",
+      "full_name": "VARCHAR(160) NOT NULL",
+      "birth_date": "DATE NULL",
+      "mobile_number": "VARCHAR(120) NOT NULL DEFAULT ''",
+      "mobile_original": "VARCHAR(160) NOT NULL DEFAULT ''",
+      "permanent_address": "VARCHAR(500) NOT NULL DEFAULT ''",
+      "present_address": "VARCHAR(500) NOT NULL DEFAULT ''",
+      "date_hired": "DATE NULL",
+      "personal_email": "VARCHAR(190) NOT NULL DEFAULT ''",
+      "company_email": "VARCHAR(1000) NOT NULL DEFAULT ''",
+      "status": "VARCHAR(10) NOT NULL DEFAULT 'ACTIVE'",
+      "status_remarks": "VARCHAR(1000) NOT NULL DEFAULT ''",
+      "resignation_date": "DATE NULL",
+      "source": "VARCHAR(10) NOT NULL DEFAULT 'MANUAL'",
+      "created_by": "INT NULL",
+      "created_by_name": "VARCHAR(160) NOT NULL DEFAULT ''",
+      "updated_by": "INT NULL",
+      "updated_by_name": "VARCHAR(160) NOT NULL DEFAULT ''",
+      "created_at": "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP",
+      "updated_at": "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP",
+      "position": "VARCHAR(80) NOT NULL DEFAULT ''",
+      "job_assignment": "VARCHAR(40) NOT NULL DEFAULT ''"
+    },
+    "users": {
+      "employee_code": "VARCHAR(40) NULL DEFAULT NULL"
+    },
+    "audit_personnel_links": {
+      "employee_id": "INT NOT NULL",
+      "user_id": "INT NOT NULL",
+      "access_epoch": "INT NOT NULL DEFAULT 0",
+      "linked_by": "INT NULL",
+      "linked_at": "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP"
+    },
+    "audit_cal_personnel_assignments": {
+      "inventory_id": "INT NOT NULL",
+      "kind": "VARCHAR(12) NOT NULL",
+      "employee_id": "INT NOT NULL",
+      "name_snapshot": "VARCHAR(160) NOT NULL"
+    },
+    "audit_personnel_schema": {
+      "version": "INT NOT NULL",
+      "installed_at": "TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP"
+    }
+  },
+  "indexes": {
+    "audit_directory": {
+      "PRIMARY": [
+        "id"
+      ],
+      "uq_adir_code": [
+        "employee_code"
+      ],
+      "idx_adir_status": [
+        "status",
+        "full_name"
+      ]
+    },
+    "users": {
+      "uq_personnel_employee_code": [
+        "employee_code"
+      ]
+    },
+    "audit_personnel_links": {
+      "PRIMARY": [
+        "employee_id"
+      ],
+      "uq_personnel_user": [
+        "user_id"
+      ]
+    },
+    "audit_cal_personnel_assignments": {
+      "PRIMARY": [
+        "inventory_id",
+        "kind",
+        "employee_id"
+      ],
+      "idx_roster_employee": [
+        "employee_id"
+      ]
+    },
+    "audit_personnel_schema": {
+      "PRIMARY": [
+        "version"
+      ]
+    }
+  }
+}

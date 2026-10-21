@@ -1,0 +1,10 @@
+{
+  "source_sha256": "688ba8cdcd56c219d94671e5c5c1f90743e3c1ca5f47f6f684a6c00988d9a56c",
+  "source_unchanged": true,
+  "exact_source_blocks": {
+    "coordinator": 32,
+    "inventory": 11,
+    "adjustment": 10,
+    "staff": 11
+  }
+}

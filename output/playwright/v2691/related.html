@@ -1,0 +1,22 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>My Audit Team | ORDESK</title>
+<!-- patch-v2.691 --><link rel="stylesheet" href="assets/dorm.css?v=2.626"><link rel="stylesheet" href="assets/audit_personnel.css?v=2.689"></head><body>
+<main class="main">
+<div class="hero"><div><h1>My Audit Team</h1><p>Create or link staff accounts using Employee Code.</p><div class="tabs"><a class="tab" href="audit_directory.php">Dashboard</a><a class="tab" href="audit_directory.php?view=list">Directory</a><a class="tab active" href="audit_team.php">My Audit Team</a></div></div></div>
+<div class="personnel-grid">
+<section class="panel"><h2>Create Staff account</h2><p class="meta">Select an ACTIVE employee.</p>
+<form method="post"><input type="hidden" name="csrf_token" value="isolated-render-only"><input type="hidden" name="action" value="add_staff">
+<div class="form-group"><label>Employee Code</label><input name="employee_code" list="employeeCodes" required maxlength="40"></div>
+<div class="form-group"><label>Login Email</label><input type="email" name="email" required maxlength="160" autocomplete="off"></div>
+<div class="form-group"><label>Password</label><input type="password" name="password" required autocomplete="new-password"></div>
+<div class="form-group"><label>Confirm Password</label><input type="password" name="password_confirm" required autocomplete="new-password"></div>
+<p class="meta">Use at least 12 characters, including uppercase, lowercase, a number, and a symbol.</p><button class="btn btn-primary">Create Staff / AUDIT account</button></form></section>
+<section class="panel"><h2>Link an existing account</h2><p class="meta">Confirm the employee's exact code and the existing Staff / AUDIT account. A non-ACTIVE employee disables the linked account.</p>
+<form method="post"><input type="hidden" name="csrf_token" value="isolated-render-only"><input type="hidden" name="action" value="link_account">
+<div class="form-group"><label>Employee Code</label><input name="employee_code" list="employeeCodes" required maxlength="40"></div>
+<div class="form-group"><label>Existing Audit Staff account</label><select name="user_id" required><option value="">Choose account</option></select></div><button class="btn btn-primary">Confirm Employee Code and Link</button></form>
+<datalist id="employeeCodes"><option value="TEST-2691">Sample Audit Employee · ACTIVE</option></datalist>
+</section></div>
+<section class="panel"><h2>Audit personnel accounts</h2><p class="meta">Account count: 0.</p>
+<div class="table-wrap"><table><thead><tr><th>Employee Code</th><th>Account</th><th>Position</th><th>Employment</th><th>Account access</th><th>Action</th></tr></thead><tbody>
+</tbody></table></div><div class="empty">No audit personnel accounts yet.</div></section>
+</main></body></html>

@@ -1,0 +1,15 @@
+{
+    "existing_data_unchanged": true,
+    "tables_checked": [
+        "audit_directory",
+        "users",
+        "audit_personnel_links",
+        "audit_cal_inventories",
+        "audit_cal_personnel_assignments",
+        "activity_logs",
+        "dashboard_user_prefs"
+    ],
+    "local_additive_schema_only": "audit_directory.transfer_date DATE NULL; no event backfill",
+    "scratch_database_removed": true,
+    "production_action": false
+}

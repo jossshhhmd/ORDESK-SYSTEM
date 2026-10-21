@@ -1,0 +1,12 @@
+{
+    "result": "PASS",
+    "same_day": 0,
+    "leap_service_days": 1461,
+    "month_boundary_days": 29,
+    "invalid_and_future_excluded": true,
+    "legacy_missing_dates_editable": true,
+    "invalid_merged_import_rejected": true,
+    "average_valid_population": 2,
+    "calendar_active_only": true,
+    "timezone": "Asia\/Manila"
+}

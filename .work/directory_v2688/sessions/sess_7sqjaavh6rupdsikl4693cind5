@@ -1,0 +1,1 @@
+user_id|i:9007;full_name|s:21:"Synthetic Auditor One";email|s:24:"newstaff@example.invalid";role|s:5:"STAFF";department|s:5:"AUDIT";branch|s:0:"";sc_tag|s:0:"";personnel_epochs|a:1:{i:9007;i:3;}csrf_token|s:64:"27adf8a8fead3e667e1c28ca6a357b6c17691c47116a70450058c75c4e84b682";

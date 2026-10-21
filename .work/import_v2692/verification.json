@@ -1,0 +1,38 @@
+{
+    "scenarios": [
+        {
+            "scenario": "Actual workbook parsing and preview",
+            "status": "PASS",
+            "rows": 14,
+            "columns": 11,
+            "active": 7,
+            "resign": 7,
+            "preview_writes": 0,
+            "other_sheets_excluded": true
+        },
+        {
+            "scenario": "Existing Employee Code update, links\/status and Edit",
+            "status": "PASS",
+            "new": 12,
+            "updated": 2,
+            "same_code_records": 1,
+            "automatic_accounts": 0,
+            "missing_employee_preserved": true,
+            "account_disable_and_epoch": true,
+            "imported_edit": true
+        },
+        {
+            "scenario": "Repeat import and blank optional cells",
+            "status": "PASS",
+            "repeat_same": 14,
+            "blank_optional_same": 1,
+            "position_links_status_preserved": true,
+            "ignored_sheet_contents_not_read": true,
+            "invalid_status_and_duplicates_rejected": true,
+            "reference_unchanged": true
+        }
+    ],
+    "reference_sha256": "d7e35a797a1e782bbcdff1ed22e90169bd18970b0f43163be92b9137058e7d41",
+    "isolated_database_removed": true,
+    "migrations_run": false
+}

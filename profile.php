@@ -12,6 +12,7 @@ date_default_timezone_set("Asia/Manila");
 require_once "config/database.php";
 require_once __DIR__ . "/helpers/security.php";
 require_once __DIR__ . "/helpers/password_policy.php";
+require_once __DIR__."/helpers/audit_personnel.php";
 
 if (!isset($_SESSION["user_id"])) {
     header("Location: login.php");
@@ -428,6 +429,12 @@ $workspace = $department ?: ($branch ?: $role);
                 font-size: 27px;
             }
         }
+    .personnel-jd {margin:20px 0;overflow-wrap:anywhere}
+    .personnel-jd li {margin:10px 0;line-height:1.6}
+    .personnel-duties {display:grid;gap:12px}
+    .personnel-duties article {padding:16px;background:#f5f8fc;border:1px solid #dce5ef;border-radius:12px}
+    .personnel-duty {white-space:pre-wrap;line-height:1.6}
+    .personnel-duties p {margin:8px 0;line-height:1.5}
     </style>
 </head>
 <body>
@@ -442,6 +449,8 @@ $workspace = $department ?: ($branch ?: $role);
     <?php if ($success): ?><div class="message"><?php echo h($success); ?></div><?php endif; ?>
     <?php if ($error): ?><div class="error"><?php echo h($error); ?></div><?php endif; ?>
 
+    <!-- patch-v2.690 -->
+    <?php echo aper_profile_html($conn,$user_id); ?>
     <div class="grid">
         <div>
             <div class="card">

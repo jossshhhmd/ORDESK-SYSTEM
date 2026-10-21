@@ -1,0 +1,53 @@
+--- PATCH_V2_691_Audit_Personnel_Clean_Copy/helpers/audit_personnel.php
++++ helpers/audit_personnel.php
+@@ -45,12 +45,29 @@
+     // Caller owns a transaction and has locked the employee row. Account selection is explicit, matched by Employee Code.
+     $u=aper_query($conn,'SELECT * FROM users WHERE id=? FOR UPDATE',[$userId])[0]??null;
+     [$ok,$reason]=ordesk_audit_tc_can_manage_account($u);if(!$ok)throw new RuntimeException($reason);
+-    if(!empty($u['employee_code'])&&$u['employee_code']!==$employee['employee_code'])throw new RuntimeException('Account Employee Code does not match.');
+-    if(aper_query($conn,'SELECT employee_id FROM audit_personnel_links WHERE employee_id=? OR user_id=? FOR UPDATE',[$employee['id'],$userId]))throw new RuntimeException('Employee or account is already linked.');
++    return aper_store_link($conn,$employee,$u);
++}
++/* V2.693: shared constraints only. Callers authorize separately and lock employee, then account in a transaction. */
++function aper_link_exists($conn,array $employee,array $u,$lock=false) {
++    if((string)($u['employee_code']??'')!==''&&$u['employee_code']!==$employee['employee_code'])throw new RuntimeException('Account Employee Code does not match.');
++    $links=aper_query($conn,'SELECT employee_id,user_id FROM audit_personnel_links WHERE employee_id=? OR user_id=?'.($lock?' FOR UPDATE':''),[$employee['id'],$u['id']]);
++    foreach($links as $link) {
++        if((int)$link['employee_id']!==(int)$employee['id']||(int)$link['user_id']!==(int)$u['id'])throw new RuntimeException('Employee or account is already linked to a different record.');
++    }
++    if(aper_query($conn,'SELECT id FROM users WHERE employee_code=? AND id<>?'.($lock?' FOR UPDATE':''),[$employee['employee_code'],$u['id']]))throw new RuntimeException('Employee Code belongs to a different account.');
++    return (bool)$links;
++}
++function aper_store_link($conn,array $employee,array $u) {
++    $userId=(int)$u['id'];
++    if(aper_link_exists($conn,$employee,$u,true)) {
++        if($employee['status']!=='ACTIVE'&&$u['status']!=='INACTIVE')aper_disable($conn,$employee['id'],$employee['status']);
++        return false;
++    }
+     aper_query($conn,'UPDATE users SET employee_code=? WHERE id=?',[$employee['employee_code'],$userId]);
+     aper_query($conn,'INSERT INTO audit_personnel_links(employee_id,user_id,linked_by) VALUES(?,?,?)',[$employee['id'],$userId,$_SESSION['user_id']]);
+     aper_disable($conn,$employee['id'],$employee['status']);
+     adir_log($conn,'ACCOUNT_LINK',$employee['employee_code'],'Linked employee_id='.$employee['id'].' to user_id='.$userId.' by Employee Code; system role unchanged.');
++    return true;
+ }
+ function aper_account_action($conn,array $post) {
+     if(!ordesk_can_manage_audit_personnel())throw new RuntimeException('Audit TC / Audit Manager access required.');
+@@ -118,12 +135,16 @@
+ function aper_profile_html($conn,$userId) {
+     if(!aper_ready($conn))return '';
+     $e=aper_query($conn,'SELECT d.* FROM audit_directory d JOIN audit_personnel_links l ON l.employee_id=d.id WHERE l.user_id=?',[$userId])[0]??null;
+-    if(!$e)return '<section class="card"><h2>Job Description</h2><p>No linked Audit Directory employee. Ask your Audit Team Coordinator or Audit Manager to link your Employee Code in My Audit Team.</p></section>';
++    if(!$e){
++        $privileged=in_array(strtoupper(trim((string)($_SESSION['role']??''))),['TC','MANAGER'],true);
++        $help=$privileged?'Ask a System Admin to link your Employee Code in User Control.':'Ask your Audit Team Coordinator or Audit Manager to link your Employee Code in My Audit Team.';
++        return '<section class="card"><h2>Job Description</h2><p>No linked Audit Directory employee. '.$help.'</p></section>';
++    }
+     return aper_employee_profile_html($e);
+ }
+ function aper_employee_profile_html(array $e) {
+     $h=fn($v)=>htmlspecialchars((string)$v,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');$j=aper_jobs()[$e['position']]??null;
+-    $html='<!-- patch-v2.691 --><section class="card personnel-jd"><h2>Job Description</h2><p><strong>Position:</strong> '.$h($e['position']?:'Not assigned').'<br><strong>Employee Code:</strong> '.$h($e['employee_code']).'</p>';
++    $html='<!-- patch-v2.693 --><section class="card personnel-jd"><h2>Job Description</h2><p><strong>Position:</strong> '.$h($e['position']?:'Not assigned').'<br><strong>Employee Code:</strong> '.$h($e['employee_code']).'</p>';
+     if(!$j)return $html.'<p>No Job Description is available for this Position. Ask your Audit Team Coordinator or Audit Manager to review your Directory Position.</p></section>';
+     $html.='<p><strong>Reports To:</strong> '.$h($j['reports_to']).'<br><strong>Section:</strong> '.$h($j['section']).'</p><h3>Primary Functions</h3><ul>';
+     foreach($j['primary_functions']as $f)$html.='<li>'.$h($f).'</li>';

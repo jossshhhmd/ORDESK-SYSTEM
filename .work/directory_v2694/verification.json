@@ -1,0 +1,22 @@
+{
+  "scenarios": [
+    {
+      "scenario": 1,
+      "result": "PASS",
+      "checks": "Inclusive boundary, Employee Code/name, Position/status, invalid/reversed ranges, filtered CSV/pagination, navigation/reset, effective-user/acting isolation and direct permissions"
+    },
+    {
+      "scenario": 2,
+      "result": "PASS",
+      "checks": "Actual form/save and success redirects preserve empty/original search, Position/date/status and valid page; leaving-filter message, immutable code, failed form drafts, future-event validation, safe return rejection, non-ACTIVE disable/revocation and explicit account reactivation",
+      "additional_checks": "Existing nonempty search retained; oversized page clamped before Edit; valid manual TRANSFER save and historical Transfer Date preserved on ACTIVE status change"
+    },
+    {
+      "scenario": 3,
+      "result": "PASS",
+      "checks": "Calendar elapsed and calendar Y/M/D, same-day/leap/month/year dates; missing/invalid exclusion; legacy missing dates remain editable; synthetic actual XLSX Preview/Confirm and blank Transfer Date preservation; filtered list/CSV; shared dashboard/export collector, structured sheets and signed export authorization"
+    }
+  ],
+  "browser_visual": "UNAVAILABLE: cua reports no apps or browsers",
+  "export_visual_downloads": "NOT RUN: shared DOM collector/structured XLSX sheets and authorization verified; actual downloaded PNG/PDF/XLSX files not verified"
+}

@@ -1,0 +1,34 @@
+--- before/helpers/audit_directory_dashboard.php
++++ helpers/audit_directory_dashboard.php
+@@ -4,13 +4,17 @@
+ $positionRows=aper_query($conn,"SELECT COALESCE(NULLIF(position,''),'Not assigned') label,COUNT(*) total FROM audit_directory WHERE status='ACTIVE' GROUP BY position ORDER BY total DESC,label");
+ $dashboardData=['positions'=>$positionRows,'statuses'=>array_map(fn($s)=>['label'=>$s,'total'=>$counts[$s]??0],['ACTIVE','RESIGN','AWOL','TRANSFER'])];
+ $ctx=['version'=>1,'module'=>'audit_directory','reportTitle'=>'Audit Directory · Manpower','workspace'=>'overview','workspaceName'=>'Dashboard','generatedBy'=>$_SESSION['full_name']??'Audit User','filters'=>[['label'=>'Scope','value'=>'Current Directory employees; ACTIVE employees by Position']],'dataScope'=>'One count per Directory employee. Active Manpower equals ACTIVE. No historical headcounts or period totals.'];
+-$kpis=[];foreach(['Active Manpower'=>'ACTIVE','ACTIVE'=>'ACTIVE','RESIGN'=>'RESIGN','AWOL'=>'AWOL','TRANSFER'=>'TRANSFER']as $label=>$status)$kpis[]=['label'=>$label,'employees'=>(int)($counts[$status]??0)];
++$today=adir_today();
++$durationRows=adir_duration_summary(aper_query($conn,'SELECT status,date_hired,resignation_date,transfer_date FROM audit_directory'),$today);
++$durationSnapshot=['columns'=>[['key'=>'label','label'=>'Average Duration'],['key'=>'population','label'=>'Population'],['key'=>'average','label'=>'Average Elapsed Days'],['key'=>'included','label'=>'Included Employees','numeric'=>true]],'rows'=>$durationRows,'display'=>'total'];
++$kpis=[];foreach(['ACTIVE'=>'ACTIVE','RESIGN'=>'RESIGN','AWOL'=>'AWOL','TRANSFER'=>'TRANSFER']as $label=>$status)$kpis[]=['label'=>$label,'employees'=>(int)($counts[$status]??0)];
+ ob_start(); ?>
+ <div class="dashboard-content personnel-dashboard" data-workspace="overview">
+ <div class="section-title"><div><h2>Manpower Dashboard</h2><p class="meta">Current Audit Directory employees, including employees without an ORDESK account.</p></div><button type="button" class="btn btn-primary" data-open-report data-report-entry="overview">Download Report</button></div>
+ <details class="panel"><summary>Scope and filters</summary><p>Employment status includes all Directory employees. Position breakdown includes ACTIVE employees only. This is a current snapshot; no historical trend is available.</p><a class="btn btn-light" href="audit_directory.php?view=list">Open Directory filters</a></details>
+-<section class="panel ordesk-kpi-panel" data-personnel-snapshot="<?=adir_h(json_encode(['kpi'=>true,'rows'=>$kpis]))?>"><h2>Manpower Summary</h2><div class="ordesk-kpi-grid" data-label-plain>
+-<?php foreach($kpis as $k):?><article class="ordesk-kpi-card"><div><span><?=$k['label']?></span><strong><?=number_format($k['employees'])?></strong><small><?=$k['label']==='Active Manpower'?'Directory employees':'Employment status'?></small></div></article><?php endforeach;?></div><p class="meta">Active Manpower and ACTIVE represent the same employees and must not be added together.</p></section>
++<section class="panel ordesk-kpi-panel"><h2>Manpower Summary</h2><div class="ordesk-kpi-grid" data-label-plain>
++<?php foreach($kpis as $k):?><article class="ordesk-kpi-card"><div><span><a href="<?=adir_h(adir_url(adir_list_params(array_replace(adir_filter_defaults(),['status'=>$k['label']]))))?>"><?=$k['label']?></a></span><strong><?=number_format($k['employees'])?></strong><small>Directory employees</small></div></article><?php endforeach;?></div>
++<table hidden data-ordesk-table-snapshot="<?=adir_h(json_encode(['columns'=>[['key'=>'label','label'=>'Status'],['key'=>'employees','label'=>'Employees','numeric'=>true]],'rows'=>$kpis,'display'=>'total']))?>"></table></section>
+ <?php foreach(['positions'=>'Active Manpower by Position','statuses'=>'Employment Status Breakdown']as $key=>$title):
+  $model=['snapshot'=>true,'rows'=>array_map(fn($r)=>['label'=>$r['label'],'records'=>(int)$r['total']],$dashboardData[$key]),'current'=>'Current employees','compare'=>false,'series'=>[['id'=>'snapshot','label'=>'Current employees','scope'=>'Current employees','prefix'=>'']]];
+  $snap=['rows'=>array_map(fn($r)=>['label'=>$r['label'],'employees'=>(int)$r['total']],$dashboardData[$key])];?>
+@@ -28,6 +32,9 @@
+ <div class="cov-chart" data-cov-chart="<?=adir_h(json_encode($model))?>" data-cov-id="personnel-<?=$key?>"><div class="cov-legend"></div><div data-cov-rows></div></div>
+ <noscript><div class="table-wrap"><table><thead><tr><th><?=$key==='positions'?'Position':'Status'?></th><th>Employees</th></tr></thead><tbody><?php foreach($dashboardData[$key]as $r):?><tr><td><?=adir_h($r['label'])?></td><td><?=(int)$r['total']?></td></tr><?php endforeach;?></tbody><tfoot><tr><th>Total</th><th><?=array_sum(array_column($dashboardData[$key],'total'))?></th></tr></tfoot></table></div></noscript>
+ <?php if(!array_sum(array_column($dashboardData[$key],'total'))):?><p class="empty">No audit personnel yet. Add or import employees in Audit Directory.</p><?php endif;?>
+-<p class="charges-basis">One count per employee. The Total is this snapshot's headcount, not a sum across periods.</p></section><?php endforeach;?></div>
++<p class="charges-basis">One count per employee. The Total is this snapshot's headcount, not a sum across periods.</p></section><?php endforeach;?>
++<section class="panel directory-duration-summary"><div class="panel-head"><div><h2>Employment Duration Summary</h2><p class="sub">All Directory employees · As of <?=adir_h(adir_date_text($today))?></p></div></div>
++<div class="table-wrap"><table data-ordesk-table-snapshot="<?=adir_h(json_encode($durationSnapshot))?>"><thead><tr><?php foreach($durationSnapshot['columns']as $column):?><th><?=adir_h($column['label'])?></th><?php endforeach;?></tr></thead><tbody><?php foreach($durationRows as $r):?><tr><?php foreach($durationSnapshot['columns']as $column):?><td><?=adir_h($r[$column['key']])?></td><?php endforeach;?></tr><?php endforeach;?></tbody></table></div>
++<p class="meta">Each average includes only the stated status with valid required dates. Missing or invalid dates are excluded. Same-day dates equal 0 elapsed days.</p></section></div>
+ <?php echo odr_register_html(ob_get_clean(),$ctx);?>
+ <script type="application/json" id="personnelDashboardData"><?=json_encode($dashboardData,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT)?></script>

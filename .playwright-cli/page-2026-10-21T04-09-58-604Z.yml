@@ -1,0 +1,164 @@
+- main [ref=f2e2]:
+  - generic [ref=f2e4]:
+    - heading "My Audit Team" [level=1] [ref=f2e5]
+    - paragraph [ref=f2e6]: Create or link staff accounts using Employee Code.
+    - generic [ref=f2e7]:
+      - link "Dashboard" [ref=f2e8] [cursor=pointer]:
+        - /url: audit_directory.php
+      - link "Directory" [ref=f2e9] [cursor=pointer]:
+        - /url: audit_directory.php?view=list
+      - link "My Audit Team" [ref=f2e10] [cursor=pointer]:
+        - /url: audit_team.php
+  - generic [ref=f2e11]:
+    - generic [ref=f2e12]:
+      - heading "Create Staff account" [level=2] [ref=f2e13]
+      - paragraph [ref=f2e14]: Select an ACTIVE employee.
+      - generic [ref=f2e15]:
+        - generic [ref=f2e16]:
+          - generic [ref=f2e17]: Employee Code
+          - combobox [ref=f2e18]
+        - generic [ref=f2e19]:
+          - generic [ref=f2e20]: Login Email
+          - textbox [ref=f2e21]
+        - generic [ref=f2e22]:
+          - generic [ref=f2e23]: Password
+          - textbox [ref=f2e24]
+        - generic [ref=f2e25]:
+          - generic [ref=f2e26]: Confirm Password
+          - textbox [ref=f2e27]
+        - paragraph [ref=f2e28]: Use at least 12 characters, including uppercase, lowercase, a number, and a symbol.
+        - button "Create Staff / AUDIT account" [ref=f2e29] [cursor=pointer]
+    - generic [ref=f2e30]:
+      - heading "Link an existing account" [level=2] [ref=f2e31]
+      - paragraph [ref=f2e32]: Confirm the employee's exact code and the existing Staff / AUDIT account. A non-ACTIVE employee disables the linked account.
+      - generic [ref=f2e33]:
+        - generic [ref=f2e34]:
+          - generic [ref=f2e35]: Employee Code
+          - combobox [ref=f2e36]
+        - generic [ref=f2e37]:
+          - generic [ref=f2e38]: Existing Audit Staff account
+          - combobox [ref=f2e39]:
+            - option "Choose account" [selected]
+        - button "Confirm Employee Code and Link" [ref=f2e40] [cursor=pointer]
+  - generic [ref=f2e41]:
+    - heading "Audit personnel accounts" [level=2] [ref=f2e42]
+    - paragraph [ref=f2e43]: "Account count: 0."
+    - table [ref=f2e45]:
+      - rowgroup [ref=f2e46]:
+        - row [ref=f2e47]:
+          - columnheader "Employee Code" [ref=f2e48]
+          - columnheader "Account" [ref=f2e49]
+          - columnheader "Position" [ref=f2e50]
+          - columnheader "Employment" [ref=f2e51]
+          - columnheader "Account access" [ref=f2e52]
+          - columnheader "Action" [ref=f2e53]
+      - rowgroup
+    - generic [ref=f2e54]: No audit personnel accounts yet.
+  - generic [ref=f2e55]:
+    - generic [ref=f2e56]:
+      - heading "Job Description" [level=2] [ref=f2e57]
+      - paragraph [ref=f2e58]:
+        - strong [ref=f2e59]: "Position:"
+        - text: Audit Clerk (Internal)
+        - strong [ref=f2e60]: "Employee Code:"
+        - text: TEST-2691
+      - paragraph [ref=f2e61]:
+        - strong [ref=f2e62]: "Reports To:"
+        - text: Audit Team Coordinator
+        - strong [ref=f2e63]: "Section:"
+        - text: Audit
+      - heading "Primary Functions" [level=3] [ref=f2e64]
+      - list [ref=f2e65]:
+        - listitem [ref=f2e66]: 1. To transact check and transact product adjustment
+        - listitem [ref=f2e67]: 2. To consolidated and archived audit reports.
+        - listitem [ref=f2e68]: 3. To identfy actionable improvement of section processes.
+      - heading "Duties and Responsibilities" [level=3] [ref=f2e69]
+      - generic [ref=f2e70]:
+        - article [ref=f2e71]:
+          - generic [ref=f2e72]: a. To check and transact all product adjustment in alliance
+          - paragraph [ref=f2e73]:
+            - strong [ref=f2e74]: "Sections Involved:"
+            - text: All Section
+          - paragraph [ref=f2e75]:
+            - strong [ref=f2e76]: "Time Frame:"
+            - text: Upon Received the request
+        - article [ref=f2e77]:
+          - generic [ref=f2e78]: b. To conduct physical inventory if necessary
+          - paragraph [ref=f2e79]:
+            - strong [ref=f2e80]: "Sections Involved:"
+            - text: All Section
+          - paragraph [ref=f2e81]:
+            - strong [ref=f2e82]: "Time Frame:"
+            - text: By Schedule
+        - article [ref=f2e83]:
+          - generic [ref=f2e84]: c. To prepare checklist hard copy needed by audit staff in their physical inventory
+          - paragraph [ref=f2e85]:
+            - strong [ref=f2e86]: "Sections Involved:"
+            - text: Audit
+          - paragraph [ref=f2e87]:
+            - strong [ref=f2e88]: "Time Frame:"
+            - text: By Schedule
+        - article [ref=f2e89]:
+          - generic [ref=f2e90]: d. To check inventory data and hard copy documents submited by the audit staff
+          - paragraph [ref=f2e91]:
+            - strong [ref=f2e92]: "Sections Involved:"
+            - text: Audit
+          - paragraph [ref=f2e93]:
+            - strong [ref=f2e94]: "Time Frame:"
+            - text: The Day after inventory
+        - article [ref=f2e95]:
+          - generic [ref=f2e96]: e. To check and validate audit staff report
+          - paragraph [ref=f2e97]:
+            - strong [ref=f2e98]: "Sections Involved:"
+            - text: Audit/Retail
+          - paragraph [ref=f2e99]:
+            - strong [ref=f2e100]: "Time Frame:"
+            - text: The Day after inventory
+        - article [ref=f2e101]:
+          - generic [ref=f2e102]: f. To check and monitor audit ticketing
+          - paragraph [ref=f2e103]:
+            - strong [ref=f2e104]: "Sections Involved:"
+            - text: Audit
+          - paragraph [ref=f2e105]:
+            - strong [ref=f2e106]: "Time Frame:"
+            - text: Daily
+        - article [ref=f2e107]:
+          - generic [ref=f2e108]: g. To prepare branch request of IR and color coding
+          - paragraph [ref=f2e109]:
+            - strong [ref=f2e110]: "Sections Involved:"
+            - text: Retail
+          - paragraph [ref=f2e111]:
+            - strong [ref=f2e112]: "Time Frame:"
+            - text: Upon Received the request
+        - article [ref=f2e113]:
+          - generic [ref=f2e114]: h. To attend audit section meeting
+          - paragraph [ref=f2e115]:
+            - strong [ref=f2e116]: "Sections Involved:"
+            - text: Audit
+          - paragraph [ref=f2e117]:
+            - strong [ref=f2e118]: "Time Frame:"
+            - text: Weekly
+        - article [ref=f2e119]:
+          - generic [ref=f2e120]: i. To submit summary inventory report
+          - paragraph [ref=f2e121]:
+            - strong [ref=f2e122]: "Sections Involved:"
+            - text: Audit/Retail
+          - paragraph [ref=f2e123]:
+            - strong [ref=f2e124]: "Time Frame:"
+            - text: Upon Received
+        - article [ref=f2e125]:
+          - generic [ref=f2e126]: j. To perform other task that maybe assigned from time to time
+          - paragraph [ref=f2e127]:
+            - strong [ref=f2e128]: "Sections Involved:"
+            - text: Audit
+          - paragraph [ref=f2e129]:
+            - strong [ref=f2e130]: "Time Frame:"
+            - text: By Schedule
+    - generic [ref=f2e131]:
+      - heading "Job Description" [level=2] [ref=f2e132]
+      - paragraph [ref=f2e133]:
+        - strong [ref=f2e134]: "Position:"
+        - text: Audit Staff
+        - strong [ref=f2e135]: "Employee Code:"
+        - text: LEGACY-TEST
+      - paragraph [ref=f2e136]: No Job Description is available for this Position. Ask your Audit Team Coordinator or Audit Manager to review your Directory Position.

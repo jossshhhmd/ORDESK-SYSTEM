@@ -243,7 +243,7 @@ $sb_is_admin_office = ($sb_role === "STAFF" || $sb_role === "MANAGER") && $sb_de
 $sb_is_creatives = ($sb_role === "STAFF" || $sb_role === "MANAGER") && in_array($sb_department, ["CREATIVES / MARKETING", "CREATIVE MARKETING / ONLINE"], true);
 $sb_is_audit = function_exists("ordesk_is_audit_team") ? ordesk_is_audit_team() : (($sb_role === "STAFF" || $sb_role === "MANAGER") && $sb_department === "AUDIT");
 // V2.686: Audit Directory and My Audit Team are for the Audit Team Coordinator only (effective session role, same rule as the pages).
-$sb_is_audit_tc = function_exists("ordesk_is_audit_tc") && ordesk_is_audit_tc();
+$sb_is_audit_tc = function_exists("ordesk_can_manage_audit_personnel") && ordesk_can_manage_audit_personnel();
 // V2.682: Adjustment New Entry / Bulk Entry are for System Admin only; the same rule as $armEntryAllowed in adjustment_report.php, which also closes them on the server.
 // V2.684: effective session role only, so "System Admin acting as Audit 1" sees the Audit menu (no New Entry / Bulk Entry).
 // V2.685: same trimmed role as $role in adjustment_report.php, plus a build marker that adjustment_report.php prints in its footer check.
@@ -1977,6 +1977,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         </a>
         <?php foreach ($sb_custom_modules as $moduleKey => $moduleMeta):
             $moduleKey = strtoupper((string)$moduleKey);
+            if($moduleKey === "AUDIT_DIRECTORY") continue;
             $moduleRoute = (string)($moduleMeta["route"] ?? "dashboard.php");
             $moduleIcon = (string)($moduleMeta["icon"] ?? "default");
             $moduleLabel = (string)($moduleMeta["label"] ?? $moduleKey);
@@ -2000,10 +2001,16 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             <span class="nav-left"><?php echo sb_icon($moduleIcon); ?><span class="nav-text"><?php echo sb_h($moduleLabel); ?></span></span>
         </a>
         <?php endforeach; ?>
-        <?php if ($sb_is_audit_tc): /* V2.686: Audit Directory comes from the catalog above; My Audit Team is not a catalog module. */ ?>
-        <a href="audit_team.php" class="<?php echo sb_active("audit_team.php"); ?>">
-            <span class="nav-left"><?php echo sb_icon("users"); ?><span class="nav-text">My Audit Team</span></span>
-        </a>
+        <?php if ($sb_is_audit_tc): ?>
+        <!-- patch-v2.688 -->
+        <details class="side-dropdown" <?php echo (sb_is_page('audit_directory.php')||sb_is_page('audit_team.php'))?'open':''; ?>>
+          <summary><span class="nav-left"><?php echo sb_icon('users'); ?><span class="nav-text">Audit Directory</span></span><span class="chev">&#8964;</span></summary>
+          <div class="side-submenu">
+            <a href="audit_directory.php" class="<?php echo sb_is_page('audit_directory.php') && ($_GET['view']??'dashboard')==='dashboard'?'active':''; ?>">Dashboard</a>
+            <a href="audit_directory.php?view=list" class="<?php echo sb_is_page('audit_directory.php') && ($_GET['view']??'dashboard')!=='dashboard'?'active':''; ?>">Directory</a>
+            <a href="audit_team.php" class="<?php echo sb_active('audit_team.php'); ?>">My Audit Team</a>
+          </div>
+        </details>
         <?php endif; ?>
         <a href="notifications.php" class="<?php echo sb_active("notifications.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("notifications"); ?><span class="nav-text">Notifications</span></span><?php echo $sb_notifications_badge; ?>
@@ -2503,12 +2510,15 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
 
         <!-- patch-v2.686 audit-tc=<?php echo $sb_is_audit_tc ? "1" : "0"; ?> -->
         <?php if ($sb_is_audit_tc): ?>
-        <a href="audit_directory.php" class="<?php echo sb_is_page("audit_directory.php") ? "active" : ""; ?>">
-            <span class="nav-left"><?php echo sb_icon("users"); ?><span class="nav-text">Audit Directory</span></span>
-        </a>
-        <a href="audit_team.php" class="<?php echo sb_is_page("audit_team.php") ? "active" : ""; ?>">
-            <span class="nav-left"><?php echo sb_icon("users"); ?><span class="nav-text">My Audit Team</span></span>
-        </a>
+        <!-- patch-v2.688 -->
+        <details class="side-dropdown" <?php echo (sb_is_page('audit_directory.php')||sb_is_page('audit_team.php'))?'open':''; ?>>
+          <summary><span class="nav-left"><?php echo sb_icon('users'); ?><span class="nav-text">Audit Directory</span></span><span class="chev">&#8964;</span></summary>
+          <div class="side-submenu">
+            <a href="audit_directory.php" class="<?php echo sb_is_page('audit_directory.php') && ($_GET['view']??'dashboard')==='dashboard'?'active':''; ?>">Dashboard</a>
+            <a href="audit_directory.php?view=list" class="<?php echo sb_is_page('audit_directory.php') && ($_GET['view']??'dashboard')!=='dashboard'?'active':''; ?>">Directory</a>
+            <a href="audit_team.php" class="<?php echo sb_active('audit_team.php'); ?>">My Audit Team</a>
+          </div>
+        </details>
         <?php endif; ?>
 
     <?php elseif ($sb_is_pmmd): ?>

@@ -14,6 +14,7 @@ PATCH 54: ORDESK Login Logo Branding
 require_once __DIR__ . "/helpers/bootstrap.php";
 ordesk_start_session();
 require_once "config/database.php";
+require_once __DIR__."/helpers/personnel_access.php";
 require_once __DIR__ . "/helpers/security.php";
 
 if (isset($_SESSION["user_id"])) {
@@ -93,7 +94,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 $error = "Invalid email or password.";
                 auth_record_login_attempt($conn, $email_value, $clientIp, false);
                 security_event_log($conn, "LOGIN_FAILED", "WARNING", $email_value, "Invalid credentials.", 30);
-            } elseif (strtoupper((string)($user["status"] ?? "ACTIVE")) !== "ACTIVE") {
+            } elseif (!pacc_eligible(pacc_state($conn,(int)$user["id"]))) {
                 $error = "Invalid email or password.";
                 auth_record_login_attempt($conn, $email_value, $clientIp, false);
                 security_event_log($conn, "LOGIN_FAILED", "WARNING", $email_value, "Authentication rejected.", 30);
@@ -103,6 +104,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 session_regenerate_id(true);
 
                 $_SESSION["user_id"] = intval($user["id"]);
+                pacc_capture($conn,intval($user["id"]));
                 $_SESSION["full_name"] = $user["full_name"] ?? "";
                 $_SESSION["email"] = $user["email"] ?? "";
                 $_SESSION["role"] = strtoupper($user["role"] ?? "");

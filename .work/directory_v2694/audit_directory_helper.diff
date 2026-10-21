@@ -1,0 +1,142 @@
+--- before/helpers/audit_directory.php
++++ helpers/audit_directory.php
+@@ -6,6 +6,7 @@
+ 
+ require_once __DIR__ . '/dorm.php';
+ require_once __DIR__ . '/audit_personnel.php';
++require_once __DIR__ . '/audit_directory_context.php';
+ 
+ if (!defined('ADIR_MAX_UPLOAD_BYTES')) define('ADIR_MAX_UPLOAD_BYTES', 5 * 1024 * 1024);
+ if (!defined('ADIR_MAX_ROWS')) define('ADIR_MAX_ROWS', 3000);
+@@ -32,6 +33,7 @@
+             'company_email' => 'Company Email',
+             'status' => 'Status',
+             'resignation_date' => 'Resignation Date',
++            'transfer_date' => 'Transfer Date',
+             'status_remarks' => 'Remarks',
+             'position' => 'Position',
+         ];
+@@ -54,6 +56,7 @@
+             'COMPANY EMAIL' => 'company_email',
+             'STATUS' => 'status',
+             'RESIGNATION DATE' => 'resignation_date',
++            'TRANSFER DATE' => 'transfer_date',
+             'REMARKS' => 'status_remarks',
+             'STATUS NOTE RESIGN ONLY' => 'status_remarks',
+             'POSITION' => 'position',
+@@ -249,7 +252,7 @@
+         $data['full_name'] = mb_substr(dorm_text($raw['full_name'] ?? ''), 0, 160);
+         if ($data['full_name'] === '' || adir_is_blank_marker($data['full_name'])) { $data['full_name'] = ''; $errors[] = 'No name'; }
+ 
+-        foreach (['birth_date' => 'Birth Date', 'date_hired' => 'Date Hired', 'resignation_date' => 'Resignation Date'] as $field => $label) {
++        foreach (['birth_date' => 'Birth Date', 'date_hired' => 'Date Hired', 'resignation_date' => 'Resignation Date', 'transfer_date' => 'Transfer Date'] as $field => $label) {
+             [$date, $err] = adir_date($raw[$field] ?? null, $label);
+             $data[$field] = $date;
+             if ($err !== null) $errors[] = $err;
+@@ -400,7 +403,7 @@
+     function adir_changes(array $data, array $existing)
+     {
+         $changed = [];
+-        foreach (['full_name', 'birth_date', 'mobile_number', 'permanent_address', 'present_address', 'date_hired', 'personal_email', 'company_email', 'status', 'status_remarks', 'resignation_date', 'position'] as $field) {
++        foreach (['full_name', 'birth_date', 'mobile_number', 'permanent_address', 'present_address', 'date_hired', 'personal_email', 'company_email', 'status', 'status_remarks', 'resignation_date', 'transfer_date', 'position'] as $field) {
+             $new = $data[$field] ?? null;
+             if ($new === null || $new === '') continue;
+             if ((string) $new !== (string) ($existing[$field] ?? '')) $changed[] = $field;
+@@ -427,6 +430,8 @@
+             $code = $r['data']['employee_code'];
+             $merged=$existing[$code]??[];
+             foreach($r['data'] as $k=>$v)if($v!==null && $v!=='')$merged[$k]=$v;
++            $dateErrors=adir_employment_errors($merged);
++            if($dateErrors){$r['errors']=array_merge($r['errors'],$dateErrors);$r['action']='ERROR';$summary['error']++;continue;}
+             $err=aper_position_error($merged['position']??'', $existing[$code]['position']??'');
+             if($err!==''){$r['errors'][]=$err;$r['action']='ERROR';$summary['error']++;continue;}
+             if(aper_position_review($merged['position']??''))$r['notes'][]='Legacy Position preserved. Authorized correction required; Audit Staff is not automatically mapped to either Clerk.';
+@@ -476,15 +481,16 @@
+ if (!function_exists('adir_insert')) {
+     function adir_insert($conn, array $d, $source, array $actor)
+     {
++        $dateErrors=adir_employment_errors($d);if($dateErrors)throw new RuntimeException(implode(' ',$dateErrors));
+         $d['position']=aper_position($d['position']??'');
+         $positionError=aper_position_error($d['position']);
+         if($positionError!=='')throw new RuntimeException($positionError);
+-        $stmt = mysqli_prepare($conn, "INSERT INTO audit_directory (employee_code,full_name,birth_date,mobile_number,mobile_original,permanent_address,present_address,date_hired,personal_email,company_email,status,status_remarks,resignation_date,source,created_by,created_by_name,updated_by,updated_by_name) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
++        $stmt = mysqli_prepare($conn, "INSERT INTO audit_directory (employee_code,full_name,birth_date,mobile_number,mobile_original,permanent_address,present_address,date_hired,personal_email,company_email,status,status_remarks,resignation_date,transfer_date,source,created_by,created_by_name,updated_by,updated_by_name) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+         if (!$stmt) throw new RuntimeException('Unable to save the directory row.');
+-        $vals = [$d['employee_code'], $d['full_name'], $d['birth_date'], $d['mobile_number'], $d['mobile_original'], $d['permanent_address'], $d['present_address'], $d['date_hired'], $d['personal_email'], $d['company_email'], $d['status'], $d['status_remarks'], $d['resignation_date'], $source];
++        $vals = [$d['employee_code'], $d['full_name'], $d['birth_date'], $d['mobile_number'], $d['mobile_original'], $d['permanent_address'], $d['present_address'], $d['date_hired'], $d['personal_email'], $d['company_email'], $d['status'], $d['status_remarks'], $d['resignation_date'], $d['transfer_date']??null, $source];
+         $uid = $actor['id'];
+         $uname = $actor['name'];
+-        mysqli_stmt_bind_param($stmt, str_repeat('s', 14) . 'isis', ...array_merge($vals, [$uid, $uname, $uid, $uname]));
++        mysqli_stmt_bind_param($stmt, str_repeat('s', 15) . 'isis', ...array_merge($vals, [$uid, $uname, $uid, $uname]));
+         if (!mysqli_stmt_execute($stmt)) {
+             $err = mysqli_errno($conn) === 1062 ? 'Employee Code ' . $d['employee_code'] . ' already exists.' : 'Unable to save the directory row.';
+             mysqli_stmt_close($stmt);
+@@ -505,12 +511,13 @@
+         return aper_tx($conn,function()use($conn,$id,$set,$actor){
+         $before=aper_query($conn,'SELECT * FROM audit_directory WHERE id=? FOR UPDATE',[$id])[0]??null;
+         if(!$before)throw new RuntimeException('Employee not found.');
++        $dateErrors=adir_employment_errors(array_replace($before,$set));if($dateErrors)throw new RuntimeException(implode(' ',$dateErrors));
+         if(array_key_exists('position',$set)) {
+             $set['position']=aper_position($set['position']);
+             $positionError=aper_position_error($set['position'],$before['position']);
+             if($positionError!=='')throw new RuntimeException($positionError);
+         }
+-        $allowed = ['full_name', 'birth_date', 'mobile_number', 'mobile_original', 'permanent_address', 'present_address', 'date_hired', 'personal_email', 'company_email', 'status', 'status_remarks', 'resignation_date', 'position'];
++        $allowed = ['full_name', 'birth_date', 'mobile_number', 'mobile_original', 'permanent_address', 'present_address', 'date_hired', 'personal_email', 'company_email', 'status', 'status_remarks', 'resignation_date', 'transfer_date', 'position'];
+         $parts = [];
+         $vals = [];
+         foreach ($set as $field => $value) {
+@@ -562,7 +569,9 @@
+         if ($id > 0 && !$existing) throw new RuntimeException('Directory row not found.');
+         $raw = [];
+         foreach (array_keys(adir_fields()) as $field) $raw[$field] = isset($post[$field]) ? trim((string) $post[$field]) : '';
+-        if ($existing) $raw['employee_code'] = $existing['employee_code'];
++        if ($existing) { $raw['employee_code'] = $existing['employee_code'];
++            foreach(['resignation_date','transfer_date']as $f)if(!array_key_exists($f,$post))$raw[$f]=$existing[$f]??null;
++        }
+         $clean = adir_clean_record($raw);
+         $d = $clean['data'];
+         $status = strtoupper(trim((string) ($post['status'] ?? '')));
+@@ -601,31 +610,7 @@
+ }
+ 
+ if (!function_exists('adir_list')) {
+-    /* $status: ACTIVE (default), RESIGN or ALL. RESIGN rows stay hidden until chosen. */
+-    function adir_list($conn, $q, $status)
+-    {
+-        $where = [];
+-        $types = '';
+-        $vals = [];
+-        if (in_array($status,['ACTIVE','RESIGN','AWOL','TRANSFER'],true)) { $where[] = 'status=?'; $types .= 's'; $vals[] = $status; }
+-        $q = trim((string) $q);
+-        if ($q !== '') {
+-            $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q) . '%';
+-            $where[] = '(employee_code LIKE ? OR full_name LIKE ? OR mobile_number LIKE ? OR mobile_original LIKE ? OR personal_email LIKE ? OR company_email LIKE ? OR present_address LIKE ? OR permanent_address LIKE ?)';
+-            $types .= str_repeat('s', 8);
+-            for ($i = 0; $i < 8; $i++) $vals[] = $like;
+-        }
+-        $sql = 'SELECT * FROM audit_directory' . ($where ? ' WHERE ' . implode(' AND ', $where) : '') . " ORDER BY FIELD(status,'ACTIVE','RESIGN','AWOL','TRANSFER'), full_name ASC LIMIT 1000";
+-        $stmt = mysqli_prepare($conn, $sql);
+-        if (!$stmt) return [];
+-        if ($vals) mysqli_stmt_bind_param($stmt, $types, ...$vals);
+-        mysqli_stmt_execute($stmt);
+-        $res = mysqli_stmt_get_result($stmt);
+-        $rows = [];
+-        while ($res && ($row = mysqli_fetch_assoc($res))) $rows[] = $row;
+-        mysqli_stmt_close($stmt);
+-        return $rows;
+-    }
++    function adir_list($conn, $q, $status) { return adir_filtered_rows($conn,array_replace(adir_filter_defaults(),['q'=>$q,'status'=>$status])); }
+ }
+ 
+ if (!function_exists('adir_counts')) {
+@@ -647,4 +632,8 @@
+     }
+ }
+ 
+-function adir_ensure_schema($conn) { aper_require_schema($conn);return true; }
++function adir_ensure_schema($conn) {
++    aper_require_schema($conn);
++    if(!aper_query($conn,"SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='audit_directory' AND COLUMN_NAME='transfer_date' AND DATA_TYPE='date' AND IS_NULLABLE='YES'"))throw new RuntimeException('Audit Directory setup is incomplete. Import migrations/V2_694_audit_directory_transfer_date.sql after a database backup.');
++    return true;
++}

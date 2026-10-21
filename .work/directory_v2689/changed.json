@@ -1,0 +1,22 @@
+[
+  "adjustment_report.php",
+  "assets/audit_calendar.js",
+  "assets/audit_personnel.css",
+  "assets/audit_personnel.js",
+  "assets/charges_overview.js",
+  "assets/dashboard_report_export.js",
+  "audit_calendar.php",
+  "audit_dashboard.php",
+  "audit_directory.php",
+  "audit_team.php",
+  "dorm.php",
+  "helpers/audit_directory.php",
+  "helpers/audit_directory_dashboard.php",
+  "helpers/audit_personnel.php",
+  "helpers/audit_personnel_schema.php",
+  "helpers/dashboard_report_export.php",
+  "helpers/personnel_access.php",
+  "migrations/V2_688_audit_personnel.php",
+  "migrations/V2_688_audit_personnel_update.sql",
+  "profile.php"
+]

@@ -1,0 +1,198 @@
+{
+  "local_baseline": "V2.694 personnel runtime, schema 2688 plus existing Transfer Date",
+  "last_confirmed_live": "V2.683 per actual NEXT.md; hosting not inspected",
+  "checks": [
+    {
+      "path": "helpers/access.php",
+      "sha256": "6bcc9e46ce6154f6d3d10e44e0dbfc80b60896bf16c82d84f14ee0f214ff548e",
+      "matches_installed_baseline": true
+    },
+    {
+      "path": "helpers/admin_user_control.php",
+      "sha256": "e97284de9b7a179a521e5c210b3c2577e0ddd03ad0a25f41b66843d4f4961251",
+      "matches_installed_baseline": true
+    },
+    {
+      "path": "helpers/audit_personnel.php",
+      "sha256": "df2775f1f949404b518f5e8f82e0607e9ad7e5afecdc6b715e2b5dfae0941a0d",
+      "matches_installed_baseline": true
+    },
+    {
+      "path": "helpers/audit_personnel_schema.php",
+      "sha256": "b35fe337c02f1ef451f4540a64c238fe97b035af27c30ce72c970f2704febbe1",
+      "matches_installed_baseline": true
+    },
+    {
+      "path": "helpers/personnel_access.php",
+      "sha256": "5843968cb2e60608ce698a7e6225b15503d6e2b4d850f6727b1487a0a89f20d8",
+      "matches_installed_baseline": true
+    },
+    {
+      "path": "config/audit_job_descriptions.json",
+      "sha256": "cbd59da83ee3f9d25114f650091fb8b8ef22dbc8da34f41bd514a27319989c17",
+      "matches_installed_baseline": true
+    },
+    {
+      "path": "assets/audit_personnel.css",
+      "sha256": "12f4d319b80e46d14a4da79441a8a4383c51e35d9b95b0b320533e861117269e",
+      "matches_installed_baseline": true
+    },
+    {
+      "path": "helpers/security.php",
+      "sha256": "446f635c47ec2d5a0675c403de5b137382c6663d3d97c6ae7261d2757bc1d737",
+      "matches_installed_baseline": true
+    },
+    {
+      "path": "helpers/bootstrap.php",
+      "sha256": "213e095262e284fdd78122bff8c1427ecf2d93ee4be976d26cc575cc819ef2b0",
+      "matches_installed_baseline": true
+    },
+    {
+      "path": "helpers/upload.php",
+      "sha256": "9c5796d09ba962f47c921c364fe0577035a4ae643d2c805bfaa043221c6158ea",
+      "matches_installed_baseline": true
+    },
+    {
+      "path": "helpers/dorm.php",
+      "sha256": "1bed4b0c8a12cc58435805cdbbd4719f67402c0a0533acb38661563e612bacf8",
+      "matches_installed_baseline": true
+    },
+    {
+      "path": "config/database.php",
+      "sha256": "5b7bc3f6f328659982162ad8590c4db8197d8766b2140ccf2d7346fe500aff43",
+      "matches_installed_baseline": true
+    },
+    {
+      "path": "helpers/dashboard_prefs.php",
+      "sha256": "0b215a977d47657e4409898ae3e612cc31e9ec780b12e32fcc13b1ea0858e336",
+      "matches_installed_baseline": true
+    },
+    {
+      "path": "helpers/dashboard_report_export.php",
+      "sha256": "2665338fdd8bd586db60aa4024907ff51841fe0c0dbaa69568d2b7f830d70ebd",
+      "matches_installed_baseline": true
+    },
+    {
+      "path": "dashboard_report_authorize.php",
+      "sha256": "680d80ea03828bf2ffeaf23a54e31d82f919e0068d4850c8a8a9764be81ff0ce",
+      "matches_installed_baseline": true
+    },
+    {
+      "path": "dashboard_prefs.php",
+      "sha256": "05f76c09cec3bd1aa9fcf35aff5fe0b85b852c50ba536f18f7903b905d017f52",
+      "matches_installed_baseline": true
+    },
+    {
+      "path": "assets/dashboard_prefs.js",
+      "sha256": "5e404bae6f4ec75c9ead581696b6cbb76b8e71efad1e11f8cced494803cc4824",
+      "matches_installed_baseline": true
+    },
+    {
+      "path": "assets/dorm.css",
+      "sha256": "9bf566382d1daf44bdac4b78c74cce2fbe4b1745584865c3cc2260ec608f49cd",
+      "matches_installed_baseline": true
+    },
+    {
+      "path": "assets/dorm.js",
+      "sha256": "949fadf1cb943a189a0bf5fb82b68356405deda03d03b7b1fc9feb78b630ab4d",
+      "matches_installed_baseline": true
+    },
+    {
+      "path": "assets/dashboard_kpi.css",
+      "sha256": "41091953f048400ccf852d3cc18d56e7a26b0f63b4846ab4b410ff12e71c477b",
+      "matches_installed_baseline": true
+    },
+    {
+      "path": "assets/charges_dashboard.css",
+      "sha256": "e989b21756d60f0d44613fd529d6425f05277772505e1dd746a186a381bcb4fa",
+      "matches_installed_baseline": true
+    },
+    {
+      "path": "assets/charges_overview.css",
+      "sha256": "0b378da41f8cb8a58ab4b8ff9b1cfb923096b284aed4fa7aa70d306976bf0ec0",
+      "matches_installed_baseline": true
+    },
+    {
+      "path": "assets/charges_graph_options.css",
+      "sha256": "8490d2d96d2e54014b1f90856a54ddbf251f3cca5f2962b1736efdb1255479f3",
+      "matches_installed_baseline": true
+    },
+    {
+      "path": "assets/charges_overview.js",
+      "sha256": "7717a6e0ce2489c5ea12bc3d7307100877081a40d90850fdb9a1f3d6ca615992",
+      "matches_installed_baseline": true
+    },
+    {
+      "path": "assets/dashboard_report_export.css",
+      "sha256": "ed7143af79ee2f168df10b8a5e924c2d5af1620e4b5dd5aa81bab9abbd395a47",
+      "matches_installed_baseline": true
+    },
+    {
+      "path": "assets/dashboard_report_export.js",
+      "sha256": "fd74f63e030c9a62cb9ba2f1a07ee77d6e1835d338f1ba571ba845c368e18d51",
+      "matches_installed_baseline": true
+    },
+    {
+      "path": "assets/dashboard_table_totals.js",
+      "sha256": "269e8391b9e7537f0a96d76da85e5ead81f96a40fee2d50153b5be1cc7d321a0",
+      "matches_installed_baseline": true
+    },
+    {
+      "path": "sidebar.php",
+      "sha256": "c7017fd2d68b9b36f584a393af1dbaf98166e72ad58284b33601f5599ffe4112",
+      "matches_installed_baseline": true
+    },
+    {
+      "path": "audit_team.php",
+      "sha256": "d698843d69276403b91b49e54ed74a33c1623578f9501b08c425b7a4d660fd11",
+      "matches_installed_baseline": true
+    },
+    {
+      "path": "profile.php",
+      "sha256": "e67df2c75b14d5e4fbf0932945f81c7db54dd3f44ba69b7dfd9c34147e41e084",
+      "matches_installed_baseline": true
+    },
+    {
+      "path": "audit_directory.php",
+      "sha256": "3bcfbafd0b022895b2f9469aa650cd6d02dae2a635f4c716f7e4356c7f68f620",
+      "matches_installed_baseline": true
+    },
+    {
+      "path": "helpers/audit_directory.php",
+      "sha256": "27035b7d1269111b333743a60a9c6d0795174bda91ca5fae17d31fdd07846fbb",
+      "matches_installed_baseline": true
+    },
+    {
+      "path": "helpers/audit_directory_dashboard.php",
+      "sha256": "14330c3da3e476f982b418f74a978f64ed48ee6a74a37a4b0898d53642fc4955",
+      "matches_installed_baseline": true
+    },
+    {
+      "path": "assets/audit_directory.css",
+      "sha256": "74f086150d7969fb997ada964cca7e4764dd4bb0c7fb8dbeff587b49c3ba342b",
+      "matches_v2694": true
+    },
+    {
+      "path": "audit_directory.php",
+      "sha256": "3bcfbafd0b022895b2f9469aa650cd6d02dae2a635f4c716f7e4356c7f68f620",
+      "matches_v2694": true
+    },
+    {
+      "path": "helpers/audit_directory.php",
+      "sha256": "27035b7d1269111b333743a60a9c6d0795174bda91ca5fae17d31fdd07846fbb",
+      "matches_v2694": true
+    },
+    {
+      "path": "helpers/audit_directory_context.php",
+      "sha256": "5a7e034b7c2b9d8e1bae89f13a59d3ab0b3a2c7e6914eb1e1bae071aecc92929",
+      "matches_v2694": true
+    },
+    {
+      "path": "helpers/audit_directory_dashboard.php",
+      "sha256": "14330c3da3e476f982b418f74a978f64ed48ee6a74a37a4b0898d53642fc4955",
+      "matches_v2694": true
+    }
+  ],
+  "proven_missing_dependencies": [],
+  "unchanged_dependencies_resent": []
+}

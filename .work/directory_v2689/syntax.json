@@ -1,0 +1,142 @@
+[
+  {
+    "file": "adjustment_report.php",
+    "check": "php -l",
+    "result": "PASS"
+  },
+  {
+    "file": "assets/audit_calendar.js",
+    "check": "node --check",
+    "result": "PASS"
+  },
+  {
+    "file": "assets/audit_personnel.js",
+    "check": "node --check",
+    "result": "PASS"
+  },
+  {
+    "file": "assets/charges_overview.js",
+    "check": "node --check",
+    "result": "PASS"
+  },
+  {
+    "file": "assets/dashboard_prefs.js",
+    "check": "node --check",
+    "result": "PASS"
+  },
+  {
+    "file": "assets/dashboard_report_export.js",
+    "check": "node --check",
+    "result": "PASS"
+  },
+  {
+    "file": "assets/dashboard_table_totals.js",
+    "check": "node --check",
+    "result": "PASS"
+  },
+  {
+    "file": "audit_calendar.php",
+    "check": "php -l",
+    "result": "PASS"
+  },
+  {
+    "file": "audit_dashboard.php",
+    "check": "php -l",
+    "result": "PASS"
+  },
+  {
+    "file": "audit_directory.php",
+    "check": "php -l",
+    "result": "PASS"
+  },
+  {
+    "file": "audit_team.php",
+    "check": "php -l",
+    "result": "PASS"
+  },
+  {
+    "file": "dashboard_prefs.php",
+    "check": "php -l",
+    "result": "PASS"
+  },
+  {
+    "file": "dashboard_report_authorize.php",
+    "check": "php -l",
+    "result": "PASS"
+  },
+  {
+    "file": "dorm.php",
+    "check": "php -l",
+    "result": "PASS"
+  },
+  {
+    "file": "helpers/access.php",
+    "check": "php -l",
+    "result": "PASS"
+  },
+  {
+    "file": "helpers/admin_user_control.php",
+    "check": "php -l",
+    "result": "PASS"
+  },
+  {
+    "file": "helpers/audit_calendar.php",
+    "check": "php -l",
+    "result": "PASS"
+  },
+  {
+    "file": "helpers/audit_directory.php",
+    "check": "php -l",
+    "result": "PASS"
+  },
+  {
+    "file": "helpers/audit_directory_dashboard.php",
+    "check": "php -l",
+    "result": "PASS"
+  },
+  {
+    "file": "helpers/audit_personnel.php",
+    "check": "php -l",
+    "result": "PASS"
+  },
+  {
+    "file": "helpers/audit_personnel_schema.php",
+    "check": "php -l",
+    "result": "PASS"
+  },
+  {
+    "file": "helpers/dashboard_prefs.php",
+    "check": "php -l",
+    "result": "PASS"
+  },
+  {
+    "file": "helpers/dashboard_report_export.php",
+    "check": "php -l",
+    "result": "PASS"
+  },
+  {
+    "file": "helpers/personnel_access.php",
+    "check": "php -l",
+    "result": "PASS"
+  },
+  {
+    "file": "login.php",
+    "check": "php -l",
+    "result": "PASS"
+  },
+  {
+    "file": "migrations/V2_688_audit_personnel.php",
+    "check": "php -l",
+    "result": "PASS"
+  },
+  {
+    "file": "profile.php",
+    "check": "php -l",
+    "result": "PASS"
+  },
+  {
+    "file": "sidebar.php",
+    "check": "php -l",
+    "result": "PASS"
+  }
+]

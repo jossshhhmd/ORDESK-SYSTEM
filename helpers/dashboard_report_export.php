@@ -2,6 +2,7 @@
 /** V2.518: Authorize a small, signed dashboard manifest; never read analytical rows. */
 function odr_escape($value): string { return htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
 function odr_workspaces(string $module): array {
+    if ($module === 'audit_directory') return ['overview'];
     if ($module === 'dorm') return ['overview','occupancy','collections','report'];
     if ($module === 'audit_calendar') return ['report'];
     return $module === 'adjustment' ? ['overview','trends','location_company','analysis','management'] : ($module === 'charges' ? ['overview','trends','branch_company','matrix','management'] : []);
@@ -67,7 +68,7 @@ function odr_register_html(string $html, array $context): string {
     // V2.660: the user's saved chart colours / Graph Options come with the page, so the charts draw with them on the first render (assets/dashboard_prefs.js).
     $prefs = odr_dashboard_prefs_json();
     if ($prefs !== '') $attributes .= ' data-dash-prefs="'.odr_escape($prefs).'"';
-    return preg_replace('~<div\b([^>]*(?:class="adjustment-dashboard"|class="dashboard-content")[^>]*)>~', '<div$1'.$attributes.'>', $html,1);
+    return preg_replace('~<div\b([^>]*\bclass="[^"]*\b(?:adjustment-dashboard|dashboard-content)\b[^"]*"[^>]*)>~', '<div$1'.$attributes.'>', $html,1);
 }
 function odr_charges_context(array $query, string $workspace, array $session): array {
     $names=['overview'=>'Overview','trends'=>'Trends','branch_company'=>'Branch / Section & Company','matrix'=>'Audit Matrix','management'=>'Management'];

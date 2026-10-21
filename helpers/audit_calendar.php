@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__."/audit_personnel.php";
 /* V2.643: Audit Calendar - Branch Inventory Schedule (first patch).
  * Schema, native XLSX reader (ZipArchive + SimpleXML, no PhpSpreadsheet), Excel import with preview / commit / undo,
  * statuses and the aggregations behind the Audit Calendar page. It only reads/writes its own audit_cal_* tables and
@@ -892,7 +893,10 @@ if (!function_exists('acal_load_rows')) {
         $today = $today ?: date('Y-m-d');
         $due = acal_report_due_days($conn);
         $rows = acal_rows($conn, 'SELECT * FROM audit_cal_inventories WHERE schedule_year=' . (int) $year . ' ORDER BY month_no, COALESCE(inventory_date, \'9999-12-31\'), area, branch_code, id');
+        $personnelLinks=aper_calendar_links($conn);
         foreach ($rows as &$r) {
+            $r['personnel_links']=$personnelLinks[$r['id']]??[];
+            $r['auditor_ids']=array_values(array_unique(array_merge($r['personnel_links']['physical']??[],$r['personnel_links']['reporting']??[])));
             [$status, $dueDate, $closedLate] = acal_row_status($r, $today, $due);
             $r['status'] = $status;
             $r['due_date'] = $dueDate;
@@ -975,7 +979,7 @@ if (!function_exists('acal_apply_filters')) {
             if ($f['companies'] && !in_array($r['company'], $f['companies'], true)) continue;
             if ($f['types'] && !in_array($r['type_group'], $f['types'], true)) continue;
             if ($f['statuses'] && !in_array($r['status'], $f['statuses'], true)) continue;
-            if ($f['auditors'] && !array_intersect($f['auditors'], $r['auditors'])) continue;
+            if ($f['auditors'] && !array_intersect($f['auditors'], $r['auditor_ids']??[])) continue;
             if ($q !== '' && strpos(strtoupper($r['branch_code'] . ' ' . $r['company'] . ' ' . $r['area'] . ' ' . $r['remarks']), $q) === false) continue;
             $out[] = $r;
         }
@@ -984,15 +988,14 @@ if (!function_exists('acal_apply_filters')) {
 }
 
 if (!function_exists('acal_filter_options')) {
-    function acal_filter_options(array $rows)
+    function acal_filter_options(array $rows, $conn)
     {
         $areas = [];
         $companies = [];
-        $auditors = [];
+        $auditors = aper_roster_options($conn);
         foreach ($rows as $r) {
             if ($r['area'] !== '') $areas[$r['area']] = $r['area'];
             if ($r['company'] !== '') $companies[$r['company']] = $r['company'];
-            foreach ($r['auditors'] as $name) $auditors[$name] = $name;
         }
         ksort($areas);
         ksort($companies);
@@ -1192,10 +1195,10 @@ if (!function_exists('acal_calendar_payload')) {
     function acal_calendar_payload($conn, array $rows, array $allRows, $year, $canManage, $dueDays, $today)
     {
         $out = [];
-        $pool = array_values(array_unique(array_values(acal_auditor_aliases())));
+        $pool = array_map('strval',array_column(aper_roster($conn),'id'));
+        $roster=aper_roster($conn);
         foreach ($rows as $r) {
             $names = array_merge(acal_auditor_names($r['physical_by']), acal_auditor_names($r['reporting_by']));
-            foreach ($names as $n) $pool[] = $n;
             $out[] = [
                 'id' => (int) $r['id'], 'b' => $r['branch_code'], 'co' => $r['company'], 'a' => $r['area'], 't' => $r['outlet_type'],
                 'ty' => acal_type_code($r['type_group']), 'tyRaw' => $r['inventory_type'],
@@ -1203,6 +1206,7 @@ if (!function_exists('acal_calendar_payload')) {
                 'm' => (int) $r['month_no'], 'q' => (int) $r['quarter_no'], 's' => $r['status'], 'due' => $r['due_date'],
                 'closed' => $r['closed_report_date'], 'cl' => (int) $r['closed_late'],
                 'p' => $r['physical_by'], 'rp' => $r['reporting_by'], 'pn' => acal_auditor_names($r['physical_by']), 'rn' => acal_auditor_names($r['reporting_by']),
+                'pids'=>$r['personnel_links']['physical']??[], 'rids'=>$r['personnel_links']['reporting']??[], 'aids'=>$r['auditor_ids']??[],
                 'rm' => $r['remarks'], 'src' => $r['source'], 'freq' => $r['frequency'],
             ];
         }
@@ -1211,12 +1215,11 @@ if (!function_exists('acal_calendar_payload')) {
             if ($r['branch_code'] === '' || isset($branches[$r['branch_code']])) continue;
             $branches[$r['branch_code']] = ['co' => $r['company'], 'a' => $r['area'], 't' => $r['outlet_type']];
         }
-        foreach ($allRows as $r) foreach (array_merge(acal_auditor_names($r['physical_by']), acal_auditor_names($r['reporting_by'])) as $n) $pool[] = $n;
         $pool = array_values(array_unique($pool));
         sort($pool);
         return [
             'year' => (int) $year, 'today' => $today, 'canManage' => (bool) $canManage, 'dueDays' => (int) $dueDays,
-            'rows' => $out, 'branches' => $branches, 'pool' => $pool,
+            'rows' => $out, 'branches' => $branches, 'pool' => $pool, 'roster'=>$roster,
             'months' => array_values(array_map(function ($n) { return ucfirst(strtolower($n)); }, acal_month_names())),
         ];
     }
@@ -1313,6 +1316,7 @@ if (!function_exists('acal_report_rows')) {
                 'c' => $r['company'],
                 's' => $state,
                 'd' => $state === 'C' && $last && $r['closed_report_date'] ? acal_working_days_between($last, $r['closed_report_date']) : -1,
+                'aids'=>$r['auditor_ids']??[],
                 'p' => acal_auditor_names($r['physical_by']),
                 'r' => acal_auditor_names($r['reporting_by']),
             ];

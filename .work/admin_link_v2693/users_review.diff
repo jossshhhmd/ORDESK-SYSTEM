@@ -1,0 +1,130 @@
+--- PATCH_V2_686_Team_Coordinator_Audit_Directory/users.php
++++ users.php
+@@ -13,8 +13,23 @@
+ require_once __DIR__ . "/helpers/access.php";
+ require_once __DIR__ . "/helpers/security.php";
+ require_once __DIR__ . "/helpers/password_policy.php";
++require_once __DIR__ . "/helpers/audit_personnel_admin.php";
+ 
+ ordesk_require_login();
++$auditLinkActions = ['preview_audit_link', 'confirm_audit_link'];
++$auditLinkRequest = isset($_GET['audit_link_user']) || in_array($_POST['action'] ?? '', $auditLinkActions, true);
++if ($auditLinkRequest) {
++    try { aper_admin_require_workspace($conn); }
++    catch (Throwable $e) {
++        $message = 'Return to the System Admin workspace to link an Audit account.';
++        if (strtolower($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'xmlhttprequest' || strpos($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json') !== false) {
++            http_response_code(403); header('Content-Type: application/json; charset=utf-8');
++            echo json_encode(['ok' => false, 'message' => $message]); exit;
++        }
++        ordesk_forbidden($message);
++    }
++}
++$canPrivilegedAuditLink = aper_admin_workspace_allowed();
+ $is_system_admin = ordesk_is_admin();
+ if (!$is_system_admin && !ordesk_can_access_module("USER_CONTROL")) {
+     ordesk_forbidden("Your account does not have access to User Control.");
+@@ -490,6 +505,32 @@
+ if ($_SERVER["REQUEST_METHOD"] === "POST") {
+     $action = $_POST["action"] ?? "";
+ 
++    if (in_array($action, $auditLinkActions, true)) {
++        $accountId = (int)($_POST['user_id'] ?? 0);
++        try {
++            if ($action === 'preview_audit_link') {
++                unset($_SESSION['audit_admin_link_review']);
++                $review = aper_admin_prepare_link($conn, $accountId, $_POST['employee_code'] ?? '');
++                aper_admin_link_log($conn, 'ADMIN_LINK_REVIEW', $accountId, $review['employee']['id'], $review['employee']['employee_code']);
++                $_SESSION['audit_admin_link_review'] = $review;
++                header('Location: users.php?audit_link_user=' . $accountId . '&review=1#audit-directory-link'); exit;
++            }
++            $review = $_SESSION['audit_admin_link_review'] ?? [];
++            if ($accountId !== (int)($review['account']['id'] ?? 0)) throw new RuntimeException('Review the account and employee again.');
++            $message = aper_admin_confirm_link($conn, $review, $_POST);
++            unset($_SESSION['audit_admin_link_review']);
++            flash('success', $message);
++            redirectSelf();
++        } catch (Throwable $e) {
++            $review = $_SESSION['audit_admin_link_review'] ?? [];
++            $code = (string)($review['employee']['employee_code'] ?? '');
++            aper_admin_link_log($conn, 'ADMIN_LINK_BLOCKED', $accountId, (int)($review['employee']['id'] ?? 0), $code);
++            unset($_SESSION['audit_admin_link_review']);
++            flash('error', $e instanceof mysqli_sql_exception ? 'The link could not be saved. Review Employee Code and existing account links, then try again.' : $e->getMessage());
++            header('Location: users.php?audit_link_user=' . $accountId . '#audit-directory-link'); exit;
++        }
++    }
++
+     if ($action === "create_department_accounts" && !$is_system_admin) {
+         flash("error", "Only System Admin can use account setup tools.");
+         redirectSelf();
+@@ -853,6 +894,26 @@
+ $success = getFlash("success");
+ $error = getFlash("error");
+ 
++$auditLinkAccount = null;
++$auditLinkReview = null;
++if (isset($_GET['audit_link_user'])) {
++    try {
++        $auditLinkAccount = aper_admin_target($conn, (int)$_GET['audit_link_user']);
++        $review = $_SESSION['audit_admin_link_review'] ?? null;
++        if (($_GET['review'] ?? '') === '1' && is_array($review)
++            && (int)($review['admin_id'] ?? 0) === $current_user_id
++            && (int)($review['account']['id'] ?? 0) === (int)$auditLinkAccount['id']
++            && time() - (int)($review['created'] ?? 0) <= 600) {
++            $auditLinkReview = $review;
++        } else {
++            unset($_SESSION['audit_admin_link_review']);
++        }
++    } catch (Throwable $e) {
++        unset($_SESSION['audit_admin_link_review']);
++        $error = $e instanceof mysqli_sql_exception ? 'Unable to read the Audit account.' : $e->getMessage();
++    }
++}
++
+ $search = trim($_GET["search"] ?? "");
+ $role_filter = trim($_GET["role_filter"] ?? "");
+ $status_filter = trim($_GET["status_filter"] ?? "");
+@@ -950,8 +1011,8 @@
+ <head>
+     <meta charset="UTF-8">
+     <title>Users | ORDESK</title>
+-    <!-- patch-v2.686 -->
+-    <meta name="ordesk-build" content="users V2.686">
++    <!-- patch-v2.693 -->
++    <meta name="ordesk-build" content="users V2.693">
+     <style>
+         * { box-sizing: border-box; font-family: Arial, sans-serif; letter-spacing: 0; }
+         body { margin: 0; background: linear-gradient(135deg, #f8fbff 0%, #eef4ff 100%); color: #0b2453; }
+@@ -976,6 +1037,11 @@
+         .card h2 { margin: 0 0 16px; color: #244a95; font-size: 20px; }
+         .form-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+         .form-group label { display: block; font-size: 12px; font-weight: bold; margin-bottom: 6px; color: #333; }
++        #audit-directory-link .form-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
++        #audit-directory-link .form-group { min-width: 0; overflow-wrap: anywhere; }
++        #audit-directory-link .actions-row .form-group { width: 360px; max-width: 100%; }
++        @media (max-width: 1100px) { #audit-directory-link .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
++        @media (max-width: 760px) { #audit-directory-link .form-grid { grid-template-columns: minmax(0, 1fr); } }
+         input, select { width: 100%; padding: 10px 12px; border: 1px solid #d5d9e2; border-radius: 10px; outline: none; background: white; }
+         input:focus, select:focus { border-color: #2e5dbd; }
+         .actions-row { margin-top: 14px; display: flex; gap: 10px; flex-wrap: wrap; }
+@@ -1064,6 +1130,10 @@
+         <div class="error"><?php echo h($error); ?></div>
+     <?php endif; ?>
+ 
++    <?php if ($auditLinkAccount): ?>
++        <?php echo aper_admin_link_form($auditLinkAccount, $auditLinkReview); ?>
++    <?php endif; ?>
++
+     <div class="summary-grid">
+         <div class="summary-card"><h3>Filtered Users</h3><p><?php echo intval($total_users); ?></p></div>
+         <div class="summary-card"><h3>Active Users</h3><p><?php echo intval($active_users); ?></p></div>
+@@ -1569,6 +1639,9 @@
+                                         <?php endif; ?>
+                                         <div class="actions-row">
+                                             <button type="submit" class="btn btn-primary">Save Changes</button>
++                                            <?php if ($canPrivilegedAuditLink && aper_admin_target_allowed($u)): ?>
++                                                <a class="btn btn-light" href="users.php?audit_link_user=<?php echo (int)$u['id']; ?>#audit-directory-link">Link Audit Directory</a>
++                                            <?php endif; ?>
+                                         </div>
+                                     </form>
+                                 </div>

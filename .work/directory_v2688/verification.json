@@ -1,0 +1,17 @@
+[
+  {
+    "scenario": 1,
+    "result": "PASS",
+    "evidence": "Synthetic add/import merge; no automatic accounts; explicit create + link; duplicate prevention; all Inventory JD source rows; manpower; stable Calendar selection."
+  },
+  {
+    "scenario": 2,
+    "result": "PASS",
+    "evidence": "RESIGN/AWOL/TRANSFER; import status disabling; login denial; direct/AJAX revocation; held-session epoch; ACTIVE keeps account disabled; explicit Audit Manager reactivation."
+  },
+  {
+    "scenario": 3,
+    "result": "PASS",
+    "evidence": "ID-only current roster; historical assignments untouched; inactive IDs refused; TC/Audit Manager allowed; HR Manager/Staff/direct Admin blocked GET/POST/AJAX; acting roles follow target; empty state."
+  }
+]

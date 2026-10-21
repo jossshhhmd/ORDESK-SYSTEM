@@ -1,0 +1,13 @@
+/* V2.688: Directory manpower and personnel forms. */
+.personnel-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.personnel-grid>.panel{min-width:0}.personnel-grid .form-group{margin:14px 0}
+.personnel-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin:18px 0}
+.personnel-kpi{background:white;border:1px solid #dce5f1;border-radius:16px;padding:20px;min-width:0}
+.personnel-kpi strong{display:block;font-size:32px;color:#183b67;margin:8px 0}.personnel-kpi small{color:#62758d}
+.personnel-bars{display:grid;gap:20px;margin:22px 0}.personnel-bar{display:grid;grid-template-columns:minmax(140px,220px) 1fr 60px;gap:14px;align-items:center}
+.personnel-bar>span{overflow-wrap:anywhere}.personnel-track{height:30px;background:#edf2fa;border-radius:7px}.personnel-fill{height:100%;background:var(--personnel-color,#4c80df);border-radius:7px;min-width:0}
+.personnel-options{display:flex;gap:12px;flex-wrap:wrap;align-items:center}.personnel-options label{display:flex;gap:8px;align-items:center}.personnel-options select{width:auto}
+.personnel-remarks{white-space:pre-wrap;overflow-wrap:anywhere;max-width:300px}.personnel-dashboard .panel{margin-bottom:18px}.personnel-dashboard details{margin-bottom:16px}
+.personnel-dashboard table td,.personnel-dashboard table th{white-space:normal}
+@media(max-width:900px){.personnel-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.personnel-grid{grid-template-columns:1fr}.personnel-bar{grid-template-columns:minmax(100px,150px) 1fr 40px}}
+@media(max-width:500px){.personnel-kpis{grid-template-columns:1fr 1fr}.personnel-kpi{padding:14px}.personnel-kpi strong{font-size:27px}.personnel-bar{grid-template-columns:1fr 40px}.personnel-bar>span{grid-column:1/-1}}

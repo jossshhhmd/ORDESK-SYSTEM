@@ -1,0 +1,22 @@
+{
+  "folder": "C:\\Users\\John Joshua\\Desktop\\PATCH_V2_689_Audit_Personnel_Complete",
+  "zip": "C:\\Users\\John Joshua\\Desktop\\PATCH_V2_689_Audit_Personnel_Complete.zip",
+  "zip_sha256": "6dc9f5cc6a45f54e8e79dc6901c335b13b01e1717c03dddf29ec712a51690ff8",
+  "runtime_application_files": 35,
+  "sql_files": 1,
+  "total_files": 41,
+  "php_syntax": 22,
+  "js_syntax": 6,
+  "vault_updated": [
+    "plans/V2.689-audit-personnel-consolidation.md",
+    "NEXT.md",
+    "reference/patch-history.md",
+    "plans/V2.688-audit-personnel.md",
+    "modules/audit-calendar.md",
+    "modules/access-security-core.md",
+    "modules/home-sidebar-auth.md",
+    "modules/system-admin-users.md",
+    "00_INDEX.md"
+  ],
+  "vault_errors": []
+}

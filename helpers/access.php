@@ -57,7 +57,7 @@ if (!function_exists("ordesk_is_team_coordinator")) {
    the TC's own account. Returns [allowed, reason]. Used by audit_team.php on every POST. */
 if (!function_exists("ordesk_audit_tc_can_manage_account")) {
     function ordesk_audit_tc_can_manage_account($user) {
-        if (!ordesk_is_audit_tc()) return [false, "Only the Audit Team Coordinator can manage Audit staff accounts."];
+        if (!ordesk_can_manage_audit_personnel()) return [false, "Only Audit TC / Audit Manager can manage Audit staff accounts."];
         if (!is_array($user) || intval($user["id"] ?? 0) <= 0) return [false, "User not found."];
         if (intval($user["id"]) === intval($_SESSION["user_id"] ?? 0)) return [false, "You cannot change your own account."];
         $role = strtoupper(trim((string)($user["role"] ?? "")));
@@ -115,6 +115,11 @@ if (!function_exists("ordesk_is_sw_asia_branch")) {
 
 if (!function_exists("ordesk_is_logged_in")) {
     function ordesk_is_logged_in() {
+        // Also covers endpoints that start their session after including database.php.
+        if (!empty($_SESSION['user_id']) && ($GLOBALS['conn'] ?? null) instanceof mysqli) {
+            require_once __DIR__.'/personnel_access.php';
+            pacc_enforce($GLOBALS['conn']);
+        }
         return !empty($_SESSION["user_id"]);
     }
 }
@@ -293,7 +298,7 @@ if (!function_exists("ordesk_module_catalog")) {
             "REPORTS" => ["label" => "Reports", "route" => "reports.php", "icon" => "reports"],
             "USER_CONTROL" => ["label" => "User Control", "route" => "users.php", "icon" => "users"],
             // V2.686: Audit TC only. Not assignable through Custom Access and not opened by the System Admin role.
-            "AUDIT_DIRECTORY" => ["label" => "Audit Directory", "route" => "audit_directory.php", "icon" => "users", "tc_only" => true],
+            "AUDIT_DIRECTORY" => ["label" => "Audit Directory", "route" => "audit_directory.php?view=dashboard", "icon" => "users", "tc_only" => true],
             // Support intentionally stays global from PATCH 355. It cannot be switched off accidentally.
             "SYSTEM_SUPPORT" => ["label" => "System Support", "route" => "system_support.php", "icon" => "ticket", "always_on" => true],
         ];
@@ -523,7 +528,7 @@ if (!function_exists("ordesk_module_access_level")) {
 
         // V2.686: Audit Directory belongs to the Audit TC only, before the System Admin rule and custom rows.
         if ($module === "AUDIT_DIRECTORY") {
-            return ($targetUser === $currentUser && ordesk_is_audit_tc()) ? "MANAGE" : "NONE";
+            return ($targetUser === $currentUser && ordesk_can_manage_audit_personnel()) ? "MANAGE" : "NONE";
         }
 
         // System Admin is never restricted by custom permission rows.
@@ -729,4 +734,17 @@ if (!function_exists("ordesk_generic_billing_requests_enabled")) {
         return false;
     }
 }
-?>
+
+// V2.688: effective workspace role only; no permission inheritance from the admin actor.
+function ordesk_can_manage_audit_personnel() {
+    return ordesk_is_logged_in() && ordesk_current_department() === 'AUDIT' && in_array(ordesk_raw_role(), ['TC','MANAGER'], true);
+}
+function ordesk_require_audit_personnel() {
+    ordesk_require_login();
+    if (ordesk_can_manage_audit_personnel()) return;
+    http_response_code(403);
+    if (strtolower($_SERVER['HTTP_X_REQUESTED_WITH']??'')==='xmlhttprequest' || strpos($_SERVER['HTTP_ACCEPT']??'','application/json')!==false) {
+        header('Content-Type: application/json; charset=utf-8'); echo json_encode(['ok'=>false,'message'=>'Audit TC / Audit Manager access required.']); exit;
+    }
+    ordesk_forbidden('Audit TC / Audit Manager access required.');
+}

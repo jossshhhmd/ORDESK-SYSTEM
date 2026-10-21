@@ -1,0 +1,40 @@
+{
+    "initial": [
+        {
+            "preflight_result": "Preflight passed"
+        },
+        {
+            "selected_database": "ordesk_v2689_test_20261021_110313",
+            "installation_result": "V2.688 schema ready for V2.689 application"
+        }
+    ],
+    "rerun": [
+        {
+            "preflight_result": "Preflight passed"
+        },
+        {
+            "selected_database": "ordesk_v2689_test_20261021_110313",
+            "installation_result": "V2.688 schema ready for V2.689 application"
+        }
+    ],
+    "partial": [
+        {
+            "preflight_result": "Preflight passed"
+        },
+        {
+            "selected_database": "ordesk_v2689_test_20261021_110313_partial",
+            "installation_result": "V2.688 schema ready for V2.689 application"
+        }
+    ],
+    "duplicate_stop": [
+        {
+            "preflight_result": "STOP: select the correct database with users table and resolve reported duplicate codes\/links or populated incomplete identity tables first; no feature DDL will run"
+        },
+        {
+            "selected_database": "ordesk_v2689_test_20261021_110313_duplicate",
+            "installation_result": "STOP \/ INCOMPLETE: review preceding results; do not open the application yet"
+        }
+    ],
+    "base_user_preserved": true,
+    "db": "ordesk_v2689_test_20261021_110313"
+}

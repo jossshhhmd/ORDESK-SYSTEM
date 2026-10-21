@@ -151,7 +151,7 @@ if ($view === 'records') {
 }
 
 ?>
-<!doctype html><!-- patch-v2.687 --><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dorm | ORDESK</title><link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=20260608">
+<!doctype html><!-- patch-v2.687 --><html><head><!-- patch-v2.689 --><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dorm | ORDESK</title><link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=20260608">
 <link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.687">
 <link rel="stylesheet" href="assets/dorm.css?v=2.626">
 <link rel="stylesheet" href="assets/dashboard_sort.css?v=2.519">
@@ -530,5 +530,5 @@ if ($floorRoom) {
 <?php endif; /* not list */ ?>
 </div>
 <script src="assets/dorm.js?v=2.623" defer></script>
-<?php if ($view === 'dashboard'): ?><script src="assets/dashboard_prefs.js?v=2.675" defer></script><script src="assets/dashboard_report_export.js?v=2.687" defer></script><script src="assets/dashboard_table_totals.js?v=2.687" defer></script><script src="assets/adjustment_overview.js?v=2.687" defer></script><script src="assets/dashboard_year_switch.js?v=2.642" defer></script><script src="assets/dashboard_options_compact.js?v=2.640" defer></script><?php endif; ?>
+<?php if ($view === 'dashboard'): ?><script src="assets/dashboard_prefs.js?v=2.675" defer></script><script src="assets/dashboard_report_export.js?v=2.689" defer></script><script src="assets/dashboard_table_totals.js?v=2.687" defer></script><script src="assets/adjustment_overview.js?v=2.687" defer></script><script src="assets/dashboard_year_switch.js?v=2.642" defer></script><script src="assets/dashboard_options_compact.js?v=2.640" defer></script><?php endif; ?>
 </body></html>

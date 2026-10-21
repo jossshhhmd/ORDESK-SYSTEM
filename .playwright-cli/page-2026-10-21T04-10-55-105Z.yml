@@ -1,0 +1,109 @@
+- main [ref=f4e2]:
+  - generic [ref=f4e3]:
+    - generic [ref=f4e4]:
+      - heading "Job Description" [level=2] [ref=f4e5]
+      - paragraph [ref=f4e6]:
+        - strong [ref=f4e7]: "Position:"
+        - text: Audit Clerk (Internal)
+        - strong [ref=f4e8]: "Employee Code:"
+        - text: TEST-2691
+      - paragraph [ref=f4e9]:
+        - strong [ref=f4e10]: "Reports To:"
+        - text: Audit Team Coordinator
+        - strong [ref=f4e11]: "Section:"
+        - text: Audit
+      - heading "Primary Functions" [level=3] [ref=f4e12]
+      - list [ref=f4e13]:
+        - listitem [ref=f4e14]: 1. To transact check and transact product adjustment
+        - listitem [ref=f4e15]: 2. To consolidated and archived audit reports.
+        - listitem [ref=f4e16]: 3. To identfy actionable improvement of section processes.
+      - heading "Duties and Responsibilities" [level=3] [ref=f4e17]
+      - generic [ref=f4e18]:
+        - article [ref=f4e19]:
+          - generic [ref=f4e20]: a. To check and transact all product adjustment in alliance
+          - paragraph [ref=f4e21]:
+            - strong [ref=f4e22]: "Sections Involved:"
+            - text: All Section
+          - paragraph [ref=f4e23]:
+            - strong [ref=f4e24]: "Time Frame:"
+            - text: Upon Received the request
+        - article [ref=f4e25]:
+          - generic [ref=f4e26]: b. To conduct physical inventory if necessary
+          - paragraph [ref=f4e27]:
+            - strong [ref=f4e28]: "Sections Involved:"
+            - text: All Section
+          - paragraph [ref=f4e29]:
+            - strong [ref=f4e30]: "Time Frame:"
+            - text: By Schedule
+        - article [ref=f4e31]:
+          - generic [ref=f4e32]: c. To prepare checklist hard copy needed by audit staff in their physical inventory
+          - paragraph [ref=f4e33]:
+            - strong [ref=f4e34]: "Sections Involved:"
+            - text: Audit
+          - paragraph [ref=f4e35]:
+            - strong [ref=f4e36]: "Time Frame:"
+            - text: By Schedule
+        - article [ref=f4e37]:
+          - generic [ref=f4e38]: d. To check inventory data and hard copy documents submited by the audit staff
+          - paragraph [ref=f4e39]:
+            - strong [ref=f4e40]: "Sections Involved:"
+            - text: Audit
+          - paragraph [ref=f4e41]:
+            - strong [ref=f4e42]: "Time Frame:"
+            - text: The Day after inventory
+        - article [ref=f4e43]:
+          - generic [ref=f4e44]: e. To check and validate audit staff report
+          - paragraph [ref=f4e45]:
+            - strong [ref=f4e46]: "Sections Involved:"
+            - text: Audit/Retail
+          - paragraph [ref=f4e47]:
+            - strong [ref=f4e48]: "Time Frame:"
+            - text: The Day after inventory
+        - article [ref=f4e49]:
+          - generic [ref=f4e50]: f. To check and monitor audit ticketing
+          - paragraph [ref=f4e51]:
+            - strong [ref=f4e52]: "Sections Involved:"
+            - text: Audit
+          - paragraph [ref=f4e53]:
+            - strong [ref=f4e54]: "Time Frame:"
+            - text: Daily
+        - article [ref=f4e55]:
+          - generic [ref=f4e56]: g. To prepare branch request of IR and color coding
+          - paragraph [ref=f4e57]:
+            - strong [ref=f4e58]: "Sections Involved:"
+            - text: Retail
+          - paragraph [ref=f4e59]:
+            - strong [ref=f4e60]: "Time Frame:"
+            - text: Upon Received the request
+        - article [ref=f4e61]:
+          - generic [ref=f4e62]: h. To attend audit section meeting
+          - paragraph [ref=f4e63]:
+            - strong [ref=f4e64]: "Sections Involved:"
+            - text: Audit
+          - paragraph [ref=f4e65]:
+            - strong [ref=f4e66]: "Time Frame:"
+            - text: Weekly
+        - article [ref=f4e67]:
+          - generic [ref=f4e68]: i. To submit summary inventory report
+          - paragraph [ref=f4e69]:
+            - strong [ref=f4e70]: "Sections Involved:"
+            - text: Audit/Retail
+          - paragraph [ref=f4e71]:
+            - strong [ref=f4e72]: "Time Frame:"
+            - text: Upon Received
+        - article [ref=f4e73]:
+          - generic [ref=f4e74]: j. To perform other task that maybe assigned from time to time
+          - paragraph [ref=f4e75]:
+            - strong [ref=f4e76]: "Sections Involved:"
+            - text: Audit
+          - paragraph [ref=f4e77]:
+            - strong [ref=f4e78]: "Time Frame:"
+            - text: By Schedule
+    - generic [ref=f4e79]:
+      - heading "Job Description" [level=2] [ref=f4e80]
+      - paragraph [ref=f4e81]:
+        - strong [ref=f4e82]: "Position:"
+        - text: Audit Staff
+        - strong [ref=f4e83]: "Employee Code:"
+        - text: LEGACY-TEST
+      - paragraph [ref=f4e84]: No Job Description is available for this Position. Ask your Audit Team Coordinator or Audit Manager to review your Directory Position.

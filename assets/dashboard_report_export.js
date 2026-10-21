@@ -364,6 +364,34 @@ window.ORDESKReportStage = (() => {
         });
         return numberParts(result);
     }
+    // V2.695: shared fit-driven row planner; caller supplies the unchanged stage measurement.
+    async function partitionMeasuredRows(html, fits, selector = 'table tbody tr') {
+        const holder = document.createElement('div'); holder.innerHTML = html;
+        const original = holder.firstElementChild, count = original?.querySelectorAll(selector).length || 0;
+        if (!count) return [html];
+        const parts = pages => Array.from({length: pages}, (_, index) => {
+            const card = original.cloneNode(true), from = Math.floor(index * count / pages), to = Math.floor((index + 1) * count / pages);
+            [...card.querySelectorAll(selector)].forEach((row, position) => { if (position < from || position >= to) row.remove(); });
+            setCount(card, index, pages);
+            const caption = card.querySelector('.report-card-settings');
+            if (pages > 1 && caption) caption.textContent += ' · Rows ' + (from + 1) + '–' + to + ' of ' + count;
+            return card.outerHTML;
+        });
+        const passes = async pieces => { for (const piece of pieces) if (!await fits(piece)) return false; return true; };
+        if (await passes([html])) return [html];
+        let low = 1, high = Math.min(2, count), accepted = null;
+        while (high <= count) {
+            const pieces = parts(high);
+            if (await passes(pieces)) { accepted = pieces; break; }
+            if (high === count) throw new Error('Employee details cannot fit at the report text size. Review the selected detail view before downloading.');
+            low = high; high = Math.min(count, high * 2);
+        }
+        while (high - low > 1) {
+            const middle = Math.floor((low + high) / 2), pieces = parts(middle);
+            if (await passes(pieces)) { high = middle; accepted = pieces; } else low = middle;
+        }
+        return accepted;
+    }
     function keepTableLabels(root) {
         root.querySelectorAll('button.cov-pv-sort').forEach(button => {
             const label = document.createElement('span');
@@ -873,7 +901,7 @@ window.ORDESKReportStage = (() => {
         if (measure) console.info('[ORDESK report] adjustment table measure: name ' + measure.nameOne + 'px, columns ' + measure.widths.slice(1).join(',') + 'px, room ' + measure.avail + 'px');
         return planAovColumns(measure);
     }
-    return {fit, fitSoft, ready, partitionVisual, keepTableLabels, splitYears, splitPeriodColumns, setCount, measureAovColumns, aovRowsHeight, aovOneLineFits, AOV_ROW, AOV_ROWS};
+    return {fit, fitSoft, ready, partitionVisual, partitionMeasuredRows, keepTableLabels, splitYears, splitPeriodColumns, setCount, measureAovColumns, aovRowsHeight, aovOneLineFits, AOV_ROW, AOV_ROWS};
 })();
 
 (function () {
@@ -2848,6 +2876,31 @@ window.ORDESKReportStage = (() => {
             chart: null,
             display: panel.dataset.recordDisplay || root.dataset.recordDisplay || 'total'
         };
+        if (context.module === 'audit_directory' && panel.dataset.personnelSnapshot) {
+            const snap = JSON.parse(panel.dataset.personnelSnapshot);
+            const currentTable = panel.querySelector('table[data-ordesk-table-snapshot]');
+            if (!snap.kpi && currentTable) {
+                const table = JSON.parse(currentTable.dataset.ordeskTableSnapshot);
+                block.columns = table.columns; block.rows = table.rows; block.display = table.display;
+                block.subtitle = 'Current employee snapshot; Table; one count per employee.';
+                return block;
+            }
+            const setting = snap.settings || {};
+            let rows = snap.rows.slice();
+            if (setting.sort === 'descending') rows.sort((a,b)=>b.employees-a.employees);
+            if (setting.sort === 'ascending') rows.sort((a,b)=>a.employees-b.employees);
+            const total = rows.reduce((sum,r)=>sum+r.employees,0);
+            block.columns = [{key:'label',label:panel.dataset.personnelLabel || 'Indicator'}, {key:'employees',label:'Employees',numeric:true}];
+            block.rows = rows;
+            if (!snap.kpi) block.rows.push({label:'Total',employees:total});
+            block.display = setting.display || 'total';
+            if (setting.display && setting.display !== 'total') {
+                block.columns[1].percentKey = 'share';
+                block.rows.forEach(row=>row.share=total ? row.employees/total*100 : 0);
+            }
+            block.subtitle = snap.kpi ? 'Active Manpower and ACTIVE describe the same employees; indicators are not additive.' : 'Current employee snapshot; one count per employee. Chart: '+(setting.type || 'bar')+'; Display: '+block.display;
+            return block;
+        }
         const choice = {
             metric: panel.dataset.summaryMetric || 'qty',
             display: panel.dataset.recordDisplay || root.dataset.recordDisplay || 'total',
@@ -3030,7 +3083,7 @@ window.ORDESKReportStage = (() => {
     function collectSnapshot(root) {
         if (!root || root.getAttribute('aria-busy') === 'true') throw new Error('Wait for the dashboard to finish loading.');
         const context = JSON.parse(root.dataset.reportContext || '{}');
-        if (context.version !== 1 || !context.sections || !['adjustment','charges','dorm','audit_calendar'].includes(context.module) || context.workspace !== root.dataset.workspace) {
+        if (context.version !== 1 || !context.sections || !['adjustment','charges','dorm','audit_calendar','audit_directory'].includes(context.module) || context.workspace !== root.dataset.workspace) {
             throw new Error('Reload the dashboard before downloading this report.');
         }
         const generated = new Date();
@@ -3545,7 +3598,7 @@ window.ORDESKReportStage = (() => {
             (clone.querySelector('.panel-head') || clone).append(settings);
             const rows = [...clone.querySelectorAll('.cov-company-list .cov-row, .full-breakdown-list .hbar-row, .company-summary-row, [data-location-row], table tbody tr')];
             // Long rankings keep their original row design and continue on another card.
-            if (rows.length > 12 && !clone.querySelector('[data-summary-graph-period]') && !clone.querySelector('[data-charges-kind="trend"]')) {
+            if (context.module !== 'audit_directory' && rows.length > 12 && !clone.querySelector('[data-summary-graph-period]') && !clone.querySelector('[data-charges-kind="trend"]')) {
                 const cards = [];
                 for (let start = 0; start < rows.length; start += 12) {
                     const part = clone.cloneNode(true);
@@ -3581,7 +3634,21 @@ window.ORDESKReportStage = (() => {
             try {
                 if (document.fonts?.ready) await document.fonts.ready;
                 if (!snapshot.visualCards.length) throw new Error('Select at least one report section.');
+                const visualPages = [];
                 for (const html of snapshot.visualCards.flatMap(window.ORDESKReportStage.partitionVisual)) {
+                    if (snapshot.context.module !== 'audit_directory') { visualPages.push(html); continue; }
+                    const pieces = await window.ORDESKReportStage.partitionMeasuredRows(html, async piece => {
+                        const page = document.createElement('article'); page.className = 'ar-page ar-slide ar-slide-full';
+                        const content = document.createElement('div'); content.className = 'ar-slide-content';
+                        const card = document.createElement('section'); card.className = 'ar-card ar-slide-card'; card.innerHTML = piece;
+                        content.append(card); page.append(content); staging.replaceChildren(page);
+                        await window.ORDESKReportStage.ready(page);
+                        try { window.ORDESKReportStage.fit(page, content, card, 0, true); return true; }
+                        catch (error) { if (error.dense) return false; throw error; }
+                    });
+                    visualPages.push(...pieces);
+                }
+                for (const html of visualPages) {
                     slideNumber += 1;
                     const page = document.createElement('article'); page.className = 'ar-page ar-slide ar-slide-full';
                     const content = document.createElement('div'); content.className = 'ar-slide-content';
@@ -3589,7 +3656,9 @@ window.ORDESKReportStage = (() => {
                     card.innerHTML = html;
                     content.append(card); page.append(content); staging.replaceChildren(page);
                     await window.ORDESKReportStage.ready(page);
-                    const outcome = window.ORDESKReportStage.fitSoft(page, content, card, slideNumber);
+                    const outcome = snapshot.context.module === 'audit_directory'
+                        ? {metrics:window.ORDESKReportStage.fit(page, content, card, slideNumber), warning:null}
+                        : window.ORDESKReportStage.fitSoft(page, content, card, slideNumber);
                     if (outcome.warning) failures.push({slide:slideNumber, message:outcome.warning, title:(card.querySelector('h1,h2,.ar-slide-title')?.textContent || '').replace(/\s+/g, ' ').trim(), offenders:outcome.offenders || []});
                     yield await window.html2canvas(page, {scale: 1.5, width: 1920, height: 1080, backgroundColor: '#ffffff', logging: false, windowWidth: 2000, windowHeight: 1200, scrollX: 0, scrollY: 0, useCORS: false, allowTaint: false, removeContainer: true});
                     await new Promise(resolve => setTimeout(resolve, 0));

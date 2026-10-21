@@ -1,0 +1,56 @@
+- main [ref=f3e2]:
+  - generic [ref=f3e4]:
+    - heading "My Audit Team" [level=1] [ref=f3e5]
+    - paragraph [ref=f3e6]: Create or link staff accounts using Employee Code.
+    - generic [ref=f3e7]:
+      - link "Dashboard" [ref=f3e8] [cursor=pointer]:
+        - /url: audit_directory.php
+      - link "Directory" [ref=f3e9] [cursor=pointer]:
+        - /url: audit_directory.php?view=list
+      - link "My Audit Team" [ref=f3e10] [cursor=pointer]:
+        - /url: audit_team.php
+  - generic [ref=f3e11]:
+    - generic [ref=f3e12]:
+      - heading "Create Staff account" [level=2] [ref=f3e13]
+      - paragraph [ref=f3e14]: Select an ACTIVE employee.
+      - generic [ref=f3e15]:
+        - generic [ref=f3e16]:
+          - generic [ref=f3e17]: Employee Code
+          - combobox [ref=f3e18]
+        - generic [ref=f3e19]:
+          - generic [ref=f3e20]: Login Email
+          - textbox [ref=f3e21]
+        - generic [ref=f3e22]:
+          - generic [ref=f3e23]: Password
+          - textbox [ref=f3e24]
+        - generic [ref=f3e25]:
+          - generic [ref=f3e26]: Confirm Password
+          - textbox [ref=f3e27]
+        - paragraph [ref=f3e28]: Use at least 12 characters, including uppercase, lowercase, a number, and a symbol.
+        - button "Create Staff / AUDIT account" [ref=f3e29] [cursor=pointer]
+    - generic [ref=f3e30]:
+      - heading "Link an existing account" [level=2] [ref=f3e31]
+      - paragraph [ref=f3e32]: Confirm the employee's exact code and the existing Staff / AUDIT account. A non-ACTIVE employee disables the linked account.
+      - generic [ref=f3e33]:
+        - generic [ref=f3e34]:
+          - generic [ref=f3e35]: Employee Code
+          - combobox [ref=f3e36]
+        - generic [ref=f3e37]:
+          - generic [ref=f3e38]: Existing Audit Staff account
+          - combobox [ref=f3e39]:
+            - option "Choose account" [selected]
+        - button "Confirm Employee Code and Link" [ref=f3e40] [cursor=pointer]
+  - generic [ref=f3e41]:
+    - heading "Audit personnel accounts" [level=2] [ref=f3e42]
+    - paragraph [ref=f3e43]: "Account count: 0."
+    - table [ref=f3e45]:
+      - rowgroup [ref=f3e46]:
+        - row [ref=f3e47]:
+          - columnheader "Employee Code" [ref=f3e48]
+          - columnheader "Account" [ref=f3e49]
+          - columnheader "Position" [ref=f3e50]
+          - columnheader "Employment" [ref=f3e51]
+          - columnheader "Account access" [ref=f3e52]
+          - columnheader "Action" [ref=f3e53]
+      - rowgroup
+    - generic [ref=f3e54]: No audit personnel accounts yet.

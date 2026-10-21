@@ -1,0 +1,32 @@
+{
+  "folder": "C:\\Users\\John Joshua\\Desktop\\PATCH_V2_694_Audit_Directory_Filters_Tenure",
+  "zip": "C:\\Users\\John Joshua\\Desktop\\PATCH_V2_694_Audit_Directory_Filters_Tenure.zip",
+  "zip_sha256": "a1662764f61519402eba536f19e4afcaa9cc2e59e230d815936cb016b795416c",
+  "application_files": [
+    "audit_directory.php",
+    "helpers/audit_directory.php",
+    "helpers/audit_directory_context.php",
+    "helpers/audit_directory_dashboard.php",
+    "assets/audit_directory.css",
+    "migrations/V2_694_audit_directory_transfer_date.sql"
+  ],
+  "zip_entries": 10,
+  "baseline_hash_matches": 26,
+  "missing_dependencies": [],
+  "zip_forward_slashes": true,
+  "manifest_verified": true,
+  "actual_obsidian_updates": {
+    "updated": [
+      "plans/audit-directory-filters-tenure.md",
+      "modules/system-admin-users.md",
+      "modules/audit-calendar.md",
+      "modules/access-security-core.md",
+      "reference/patch-history.md",
+      "NEXT.md"
+    ],
+    "failures": [],
+    "index_changed": false,
+    "reason": "No routing change; approved plan remains at its requested existing path",
+    "confirmed_live_unchanged": "V2.683"
+  }
+}
