@@ -1,0 +1,72 @@
+{
+  "patch": "V2.696",
+  "status": "local-applied-live-pending",
+  "date": "2026-10-22",
+  "last_owner_confirmed_live": "V2.683 (vault record; hosting not inspected)",
+  "sql": false,
+  "additional_dependencies": [],
+  "verification": {
+    "static_review": "completed",
+    "php_syntax": "passed (2)",
+    "js_syntax": "passed (asset + extracted inline)",
+    "application_browser_functional_visual_live": "NOT RUN by owner instruction"
+  },
+  "baseline_unchanged_dependencies": [
+    {
+      "path": "helpers/access.php",
+      "sha256": "6bcc9e46ce6154f6d3d10e44e0dbfc80b60896bf16c82d84f14ee0f214ff548e",
+      "packaged": false
+    },
+    {
+      "path": "helpers/stock_requests.php",
+      "sha256": "75f77bb03da99576bbd7c4b7059f382640439d1eb5ae2b35ee096b05b1137d60",
+      "packaged": false
+    },
+    {
+      "path": "helpers/barcode_requests.php",
+      "sha256": "c9ec477640f0db4b84642ad6ff8a79a63c1444d890d4a83b0db60fc330be0ff0",
+      "packaged": false
+    },
+    {
+      "path": "assets/ordesk-live-notifications.js",
+      "sha256": "01d3d30ed2cfdf885bdfc649c4acede145fb8e88393946695ed08552c386e6d4",
+      "packaged": false
+    }
+  ],
+  "baseline_replaced_files": [
+    {
+      "path": "helpers/pouch_contents.php",
+      "sha256": "f91e5b0dd7af171878cbff7c4fae7d9ff955e43018d187ffc768c25fac72d64e"
+    },
+    {
+      "path": "pouch_delivery.php",
+      "sha256": "959931aef923f13ae4f5c24a7c03978e2cb641ecbb68cd15c3a0884a012e3749"
+    }
+  ],
+  "files": [
+    {
+      "path": "assets/pouch_reference_search.js",
+      "action": "add",
+      "bytes": 9880,
+      "sha256": "40cc2220d93b626e3aa29eefeb51b8193537aad2c1cf607942c5af5109713f1f"
+    },
+    {
+      "path": "helpers/pouch_contents.php",
+      "action": "replace",
+      "bytes": 29123,
+      "sha256": "96c115c1737bb35e678f9cf29eb42de3de4109add502e1c632b134bf234b60c2"
+    },
+    {
+      "path": "pouch_delivery.php",
+      "action": "replace",
+      "bytes": 259744,
+      "sha256": "ed91d8eee3c413ee4dd6119b3f0df2dafbef8b0acc8f853234495147a56210b1"
+    },
+    {
+      "path": "PATCH_V2_696_README.md",
+      "action": "documentation",
+      "bytes": 6171,
+      "sha256": "c7332bc6a6187c91e66ee972beb0b27bb8a195d0bad6594413361be030413bbd"
+    }
+  ]
+}

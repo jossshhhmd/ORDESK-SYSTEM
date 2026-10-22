@@ -1,0 +1,31 @@
+--- before/stock_requests.php
++++ stock_requests.php
+@@ -542,9 +542,10 @@
+       <noscript><button class="btn btn-primary" type="submit">Search</button></noscript>
+     </form>
+     <div id="barcodeResults" data-live-preserve>
+-    <p class="mini" role="status" id="barcodeResultStatus" aria-live="polite"><?php echo (int)$barcodeList['total']; ?> matching requests</p>
++    <p class="mini" role="status" id="barcodeResultStatus" aria-live="polite"><?php echo $barcodeList['total']===null?'Matching requests are temporarily unavailable. Please retry later.':(int)$barcodeList['total'].' matching requests'; ?></p>
++    <?php if($barcodeList['unavailable']): ?><p class="muted" role="status">Installation feedback is temporarily unavailable. Delivery records remain available; feedback totals cannot be confirmed.</p><?php endif; ?>
+     <div class="table-wrap barcode-table">
+-    <?php if(!$barcodeRows): ?><div class="barcode-empty">No Barcode Requests match these filters.</div><?php else: ?>
++    <?php if(!$barcodeRows): ?><div class="barcode-empty"><?php echo $barcodeList['total']===null?'Unable to confirm these results. Retry later or clear the Installation Feedback filter.':'No Barcode Requests match these filters.'; ?></div><?php else: ?>
+     <table class="table"><thead><tr><th>Request No.</th><?php if($isStock||$isAdmin): ?><th>Branch</th><?php endif; ?><th>Barcode For</th><th>Qty</th><th>Date Needed</th><th>Status</th><th>Action</th></tr></thead><tbody id="barcodeTableBody">
+     <?php foreach($barcodeRows as $br): $search=strtolower(implode(' ',[$br['request_no'],$br['branch'],$br['barcode_for_label'],$br['barcode_for_ref'],$br['status']])); ?>
+     <tr class="barcode-data-row" data-search="<?php echo stockreq_h($search); ?>" data-status="<?php echo stockreq_h($br['status']); ?>">
+@@ -558,7 +559,7 @@
+     </tr><?php endforeach; ?></tbody></table>
+     <?php endif; ?>
+     </div>
+-    <nav class="bfi-pagination" aria-label="Barcode Request pages"><?php if($barcodeList['page']>1): ?><a class="btn btn-light" href="stock_requests.php?<?php echo barcode_h(http_build_query(array_merge(['mode'=>'barcode'],bfi_context(),['barcode_page'=>$barcodeList['page']-1]))); ?>">Previous</a><?php endif; ?><span class="mini">Page <?php echo $barcodeList['page']; ?> of <?php echo $barcodeList['pages']; ?></span><?php if($barcodeList['page']<$barcodeList['pages']): ?><a class="btn btn-light" href="stock_requests.php?<?php echo barcode_h(http_build_query(array_merge(['mode'=>'barcode'],bfi_context(),['barcode_page'=>$barcodeList['page']+1]))); ?>">Next</a><?php endif; ?></nav>
++    <?php if($barcodeList['pages']!==null): ?><nav class="bfi-pagination" aria-label="Barcode Request pages"><?php if($barcodeList['page']>1): ?><a class="btn btn-light" href="stock_requests.php?<?php echo barcode_h(http_build_query(array_merge(['mode'=>'barcode'],bfi_context(),['barcode_page'=>$barcodeList['page']-1]))); ?>">Previous</a><?php endif; ?><span class="mini">Page <?php echo $barcodeList['page']; ?> of <?php echo $barcodeList['pages']; ?></span><?php if($barcodeList['page']<$barcodeList['pages']): ?><a class="btn btn-light" href="stock_requests.php?<?php echo barcode_h(http_build_query(array_merge(['mode'=>'barcode'],bfi_context(),['barcode_page'=>$barcodeList['page']+1]))); ?>">Next</a><?php endif; ?></nav><?php endif; ?>
+     </div>
+ </section>
+ <?php else: ?>
+@@ -752,5 +753,5 @@
+ </script>
+ <?php endif; ?>
+ </main>
+-<!-- patch-v2.698 -->
++<!-- patch-v2.699 -->
+ </body></html>

@@ -1,0 +1,20 @@
+{
+  "name": "PATCH_V2_699_Barcode_Feedback_SQL_Recovery",
+  "files": [
+    "helpers/barcode_feedback.php",
+    "helpers/access.php",
+    "helpers/live_notifications.php",
+    "helpers/barcode_feedback_view.php",
+    "assets/ordesk-live-notifications.js",
+    "barcode_feedback_photo.php",
+    "notifications.php",
+    "sidebar.php",
+    "stock_requests.php",
+    "pouch_delivery.php",
+    "RULES.md",
+    "PRD.md",
+    "ARCHITECTURE.md",
+    "SCHEMA.md",
+    "DESIGN.md"
+  ]
+}

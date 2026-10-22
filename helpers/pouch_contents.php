@@ -263,7 +263,7 @@ if (!function_exists('pouch_contents_reconcile_request_items')) {
 }
 
 if (!function_exists('pouch_contents_live')) {
-    function pouch_contents_live($conn, $pouchId, $reconcile = true) {
+    function pouch_contents_live($conn, $pouchId, $reconcile = true, $strict = false) {
         $pouchId = (int)$pouchId;
         if ($reconcile) pouch_contents_reconcile_request_items($conn, $pouchId);
         $sql = "SELECT pi.*,
@@ -286,10 +286,11 @@ if (!function_exists('pouch_contents_live')) {
                 WHERE pi.pouch_id=?
                 ORDER BY CASE WHEN COALESCE(pi.stock_request_item_id,0)>0 OR COALESCE(pi.stock_request_id,0)>0 THEN 0 ELSE 1 END, pi.id ASC";
         $stmt = mysqli_prepare($conn, $sql);
-        if (!$stmt) return [];
+        if (!$stmt) { if($strict) throw new RuntimeException('Unable to read pouch contents. Please try again.'); return []; }
         mysqli_stmt_bind_param($stmt, 'i', $pouchId);
-        mysqli_stmt_execute($stmt);
+        if (!mysqli_stmt_execute($stmt) && $strict) { mysqli_stmt_close($stmt); throw new RuntimeException('Unable to read pouch contents. Please try again.'); }
         $res = mysqli_stmt_get_result($stmt);
+        if (!$res && $strict) { mysqli_stmt_close($stmt); throw new RuntimeException('Unable to read pouch contents. Please try again.'); }
         $rows = [];
         while ($res && ($row = mysqli_fetch_assoc($res))) {
             $hasStockLink = (int)($row['stock_request_item_id'] ?? 0) > 0 || (int)($row['stock_request_id'] ?? 0) > 0;
@@ -314,13 +315,14 @@ if (!function_exists('pouch_contents_live')) {
 }
 
 if (!function_exists('pouch_contents_snapshot')) {
-    function pouch_contents_snapshot($conn, $pouchId) {
+    function pouch_contents_snapshot($conn, $pouchId, $strict = false) {
         $stmt = mysqli_prepare($conn, "SELECT * FROM pouch_dispatch_items WHERE pouch_id=? ORDER BY id ASC");
-        if (!$stmt) return [];
+        if (!$stmt) { if($strict) throw new RuntimeException('Unable to read pouch contents. Please try again.'); return []; }
         $pouchId = (int)$pouchId;
         mysqli_stmt_bind_param($stmt, 'i', $pouchId);
-        mysqli_stmt_execute($stmt);
+        if (!mysqli_stmt_execute($stmt) && $strict) { mysqli_stmt_close($stmt); throw new RuntimeException('Unable to read pouch contents. Please try again.'); }
         $res = mysqli_stmt_get_result($stmt);
+        if (!$res && $strict) { mysqli_stmt_close($stmt); throw new RuntimeException('Unable to read pouch contents. Please try again.'); }
         $rows = [];
         while ($res && ($row = mysqli_fetch_assoc($res))) {
             $id = (int)($row['pouch_item_id'] ?? 0);
@@ -344,17 +346,78 @@ if (!function_exists('pouch_contents_snapshot')) {
     }
 }
 
+/* PATCH V2.696: read-only reference index. Caller supplies ONLY authorized, filtered pouches.
+   Match the authoritative reader's stable-ID snapshot precedence without reconciliation. */
+function pouch_contents_search_references($conn, $pouches) {
+    $statuses = [];
+    $references = [];
+    foreach ($pouches as $pouch) {
+        $id = (int)($pouch['id'] ?? 0);
+        if ($id <= 0) continue;
+        $statuses[$id] = strtoupper(trim((string)($pouch['status'] ?? '')));
+        $references[$id] = [];
+    }
+    foreach (array_chunk(array_keys($statuses), 200) as $ids) {
+        // IDs are integers derived from the authorized server dataset, never raw GET values.
+        $in = implode(',', $ids);
+        $seen = [];
+        $snapshot = mysqli_query($conn, "SELECT pouch_id,pouch_item_id,item_code,linked_request_no
+            FROM pouch_dispatch_items WHERE pouch_id IN ($in) ORDER BY id ASC");
+        if (!$snapshot) throw new RuntimeException('Unable to read pouch reference snapshots.');
+        while ($row = mysqli_fetch_assoc($snapshot)) {
+            $pid = (int)$row['pouch_id'];
+            $itemId = (int)$row['pouch_item_id'];
+            if ($statuses[$pid] === 'DRAFT' || $itemId <= 0) continue;
+            // Last snapshot for a stable ID wins, just as pouch_contents_snapshot().
+            $seen[$pid][$itemId] = [(string)$row['item_code'], (string)$row['linked_request_no']];
+        }
+        mysqli_free_result($snapshot);
+        $live = mysqli_query($conn, "SELECT pi.id,pi.pouch_id,pi.source_type,pi.barcode_request_id,pi.item_code,
+                br.barcode_for_label AS barcode_label,sri.item_name AS linked_item_name,
+                COALESCE(sr.request_no,br.request_no) AS linked_request_no
+            FROM pouch_items pi
+            LEFT JOIN stock_requests sr ON sr.id=pi.stock_request_id
+            LEFT JOIN stock_request_items sri ON sri.id=pi.stock_request_item_id
+            LEFT JOIN barcode_requests br ON br.id=pi.barcode_request_id
+            WHERE pi.pouch_id IN ($in) ORDER BY pi.id ASC");
+        if (!$live) throw new RuntimeException('Unable to read pouch references.');
+        while ($row = mysqli_fetch_assoc($live)) {
+            $pid = (int)$row['pouch_id'];
+            $itemId = (int)$row['id'];
+            if ($itemId <= 0 || isset($seen[$pid][$itemId])) continue;
+            $barcode = strtoupper(trim((string)$row['source_type'])) === 'BARCODE_REQUEST'
+                || (int)$row['barcode_request_id'] > 0;
+            // Same display-name fallback as pouch_contents_live(); no numeric ID search.
+            $name = $barcode
+                ? ($row['barcode_label'] ?: $row['item_code'] ?: 'Barcode Request')
+                : ($row['item_code'] ?: ($row['linked_item_name'] ?? 'Item'));
+            $seen[$pid][$itemId] = [trim((string)$name), (string)$row['linked_request_no']];
+        }
+        mysqli_free_result($live);
+        foreach ($seen as $pid => $items) {
+            $values = [];
+            foreach ($items as $fields) {
+                foreach ($fields as $value) {
+                    if ($value !== '') $values[$value] = $value;
+                }
+            }
+            $references[$pid] = array_values($values);
+        }
+    }
+    return $references;
+}
+
 /* THE authoritative reader. No role is accepted as an argument by design. */
 if (!function_exists('getPouchContents')) {
-    function getPouchContents($conn, $pouchId) {
+    function getPouchContents($conn, $pouchId, $strict = false) {
         $pouchId = (int)$pouchId;
         $pouch = pouch_contents_pouch($conn, $pouchId);
-        if (!$pouch) return [];
+        if (!$pouch) { if($strict) throw new RuntimeException('Unable to read the delivery pouch. Please try again.'); return []; }
         $status = strtoupper(trim((string)($pouch['status'] ?? '')));
-        if ($status === 'DRAFT') return pouch_contents_live($conn, $pouchId, true);
+        if ($status === 'DRAFT') return pouch_contents_live($conn, $pouchId, true, $strict);
 
-        $snapshot = pouch_contents_snapshot($conn, $pouchId);
-        $live = pouch_contents_live($conn, $pouchId, false);
+        $snapshot = pouch_contents_snapshot($conn, $pouchId, $strict);
+        $live = pouch_contents_live($conn, $pouchId, false, $strict);
         $byId = $snapshot;
         /* Legacy/self-heal: if an older partial snapshot missed a stable pouch_item_id,
            include the immutable live row. Add-item endpoints reject non-Draft pouches. */

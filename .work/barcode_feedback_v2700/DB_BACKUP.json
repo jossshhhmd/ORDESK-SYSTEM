@@ -1,0 +1,11 @@
+{
+    "path": "C:/Users/John Joshua/.codex/private-backups/ORDESK_V2.700_20261022_171704/before_V2_697_setup.sql",
+    "bytes": 5407056,
+    "sha256": "e241b4dfee03d44ff8de67b5143eefe3df80e787bf318c6618f3deda7f28a34e",
+    "tables": 133,
+    "export_exit": 0,
+    "all_table_definitions": true,
+    "completion_marker": true,
+    "restore_tested": false,
+    "source_database": "monitoring_system"
+}

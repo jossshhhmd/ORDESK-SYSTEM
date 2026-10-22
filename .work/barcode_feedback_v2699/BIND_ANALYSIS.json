@@ -1,0 +1,452 @@
+﻿{
+    "literal_contracts": [
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 78,
+            "call": "bfi_rows",
+            "types": "",
+            "values": 0,
+            "ok": true
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 80,
+            "call": "bfi_rows",
+            "types": "",
+            "values": 0,
+            "ok": true,
+            "placeholders": 0
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 93,
+            "call": "bfi_rows",
+            "types": "",
+            "values": 0,
+            "ok": true,
+            "placeholders": 0
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 107,
+            "call": "bfi_rows",
+            "types": "",
+            "values": 0,
+            "ok": true
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 125,
+            "call": "bfi_rows",
+            "types": "",
+            "values": 0,
+            "ok": true,
+            "placeholders": 0
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 160,
+            "call": "bfi_rows",
+            "types": "i",
+            "values": 1,
+            "ok": true
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 180,
+            "call": "bfi_rows",
+            "types": "i",
+            "values": 1,
+            "ok": true
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 202,
+            "call": "bfi_rows",
+            "types": "i",
+            "values": 1,
+            "ok": true,
+            "placeholders": 1
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 220,
+            "call": "bfi_rows",
+            "types": "i",
+            "values": 1,
+            "ok": true,
+            "placeholders": 1
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 221,
+            "call": "bfi_rows",
+            "types": "i",
+            "values": 1,
+            "ok": true
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 236,
+            "call": "bfi_rows",
+            "types": "i",
+            "values": 1,
+            "ok": true
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 241,
+            "call": "bfi_write",
+            "types": "iiisi",
+            "values": 5,
+            "ok": true,
+            "placeholders": 5
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 250,
+            "call": "bfi_rows",
+            "types": "i",
+            "values": 1,
+            "ok": true,
+            "placeholders": 1
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 268,
+            "call": "bfi_rows",
+            "types": "iiss",
+            "values": 4,
+            "ok": true
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 280,
+            "call": "bfi_rows",
+            "types": "i",
+            "values": 1,
+            "ok": true,
+            "placeholders": 1
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 281,
+            "call": "bfi_rows",
+            "types": "i",
+            "values": 1,
+            "ok": true
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 285,
+            "call": "bfi_rows",
+            "types": "",
+            "values": 0,
+            "ok": true,
+            "placeholders": 0
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 286,
+            "call": "bfi_rows",
+            "types": "",
+            "values": 0,
+            "ok": true
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 368,
+            "call": "bfi_rows",
+            "types": "is",
+            "values": 2,
+            "ok": true,
+            "placeholders": 2
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 383,
+            "call": "bfi_write",
+            "types": "iississis",
+            "values": 9,
+            "ok": true,
+            "placeholders": 9
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 385,
+            "call": "bfi_write",
+            "types": "isssis",
+            "values": 6,
+            "ok": true,
+            "placeholders": 6
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 386,
+            "call": "bfi_write",
+            "types": "ii",
+            "values": 2,
+            "ok": true,
+            "placeholders": 2
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 403,
+            "call": "bfi_rows",
+            "types": "is",
+            "values": 2,
+            "ok": true,
+            "placeholders": 2
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 406,
+            "call": "bfi_rows",
+            "types": "ii",
+            "values": 2,
+            "ok": true,
+            "placeholders": 2
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 416,
+            "call": "bfi_rows",
+            "types": "i",
+            "values": 1,
+            "ok": true,
+            "placeholders": 1
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 419,
+            "call": "bfi_write",
+            "types": "iissisissis",
+            "values": 11,
+            "ok": true,
+            "placeholders": 11
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 420,
+            "call": "bfi_write",
+            "types": "sii",
+            "values": 3,
+            "ok": true,
+            "placeholders": 3
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 426,
+            "call": "bfi_rows",
+            "types": "i",
+            "values": 1,
+            "ok": true,
+            "placeholders": 1
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 434,
+            "call": "bfi_rows",
+            "types": "i",
+            "values": 1,
+            "ok": true,
+            "placeholders": 1
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 436,
+            "call": "bfi_rows",
+            "types": "iss",
+            "values": 3,
+            "ok": true,
+            "placeholders": 3
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 437,
+            "call": "bfi_write",
+            "types": "si",
+            "values": 2,
+            "ok": true,
+            "placeholders": 2
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 445,
+            "call": "bfi_rows",
+            "types": "i",
+            "values": 1,
+            "ok": true,
+            "placeholders": 1
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 452,
+            "call": "bfi_rows",
+            "types": "i",
+            "values": 1,
+            "ok": true,
+            "placeholders": 1
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 463,
+            "call": "bfi_write",
+            "types": "sisssssisss",
+            "values": 11,
+            "ok": true,
+            "placeholders": 11
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 464,
+            "call": "bfi_write",
+            "types": "ssii",
+            "values": 4,
+            "ok": true,
+            "placeholders": 4
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 470,
+            "call": "bfi_write",
+            "types": "si",
+            "values": 2,
+            "ok": true,
+            "placeholders": 2
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 471,
+            "call": "bfi_write",
+            "types": "isssss",
+            "values": 6,
+            "ok": true,
+            "placeholders": 6
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 474,
+            "call": "bfi_write",
+            "types": "isssss",
+            "values": 6,
+            "ok": true,
+            "placeholders": 6
+        },
+        {
+            "file": "helpers\/barcode_feedback_view.php",
+            "line": 4,
+            "call": "bfi_optional_rows",
+            "types": "i",
+            "values": 1,
+            "ok": true,
+            "placeholders": 1
+        },
+        {
+            "file": "helpers\/barcode_feedback_view.php",
+            "line": 8,
+            "call": "bfi_optional_rows",
+            "types": "i",
+            "values": 1,
+            "ok": true,
+            "placeholders": 1
+        },
+        {
+            "file": "helpers\/barcode_feedback_view.php",
+            "line": 9,
+            "call": "bfi_optional_rows",
+            "types": "i",
+            "values": 1,
+            "ok": true,
+            "placeholders": 1
+        },
+        {
+            "file": "helpers\/barcode_feedback_view.php",
+            "line": 17,
+            "call": "bfi_optional_rows",
+            "types": "i",
+            "values": 1,
+            "ok": true,
+            "placeholders": 1
+        },
+        {
+            "file": "pouch_delivery.php",
+            "line": 1439,
+            "call": "bfi_rows",
+            "types": "i",
+            "values": 1,
+            "ok": true,
+            "placeholders": 1
+        },
+        {
+            "file": "pouch_delivery.php",
+            "line": 1774,
+            "call": "bfi_rows",
+            "types": "i",
+            "values": 1,
+            "ok": true,
+            "placeholders": 1
+        },
+        {
+            "file": "barcode_feedback_photo.php",
+            "line": 14,
+            "call": "bfi_rows",
+            "types": "i",
+            "values": 1,
+            "ok": true,
+            "placeholders": 1
+        },
+        {
+            "file": "helpers\/live_notifications.php",
+            "line": 566,
+            "call": "bfi_optional_rows",
+            "types": "ss",
+            "values": 2,
+            "ok": true,
+            "placeholders": 2
+        }
+    ],
+    "dynamic_contracts": [
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 38,
+            "call": "bfi_query"
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 49,
+            "call": "bfi_query"
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 57,
+            "call": "bfi_rows"
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 183,
+            "call": "bfi_rows"
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 509,
+            "call": "bfi_optional_rows"
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 518,
+            "call": "bfi_rows"
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 538,
+            "call": "bfi_rows"
+        },
+        {
+            "file": "helpers\/barcode_feedback.php",
+            "line": 541,
+            "call": "bfi_rows"
+        }
+    ],
+    "failures": []
+}

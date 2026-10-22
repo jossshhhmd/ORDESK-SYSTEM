@@ -237,7 +237,7 @@ if (!function_exists("ordesk_live_module_revisions")) {
                 "job_goldsmith_support_sessions" => ["id","job_id","origin_workspace","handler_workspace","status","handled_at","released_at","updated_at"],
             ],
             "POUCH" => ["pouches" => ["id","status","updated_at","source_branch","target_branch"], "pouch_items" => ["id","pouch_id","quantity","created_at"]],
-            "STOCKREQ" => ["stock_requests" => ["id","status","fulfillment_status","updated_at","branch","pouch_id"], "stock_request_items" => ["id","request_id","requested_qty","stock_release_qty","released_qty","received_qty","updated_at"], "barcode_requests" => ["id","status","updated_at","branch","pouch_id","prepared_qty"]],
+            "STOCKREQ" => ["stock_requests" => ["id","status","fulfillment_status","updated_at","branch","pouch_id"], "stock_request_items" => ["id","request_id","requested_qty","stock_release_qty","released_qty","received_qty","updated_at"], "barcode_requests" => ["id","status","updated_at","branch","pouch_id","prepared_qty"], "barcode_feedback" => ["request_id","status","version","verified_qty","latest_submission_id","updated_at"], "barcode_feedback_activation" => ["id","receipt_floor"], "pouch_receipts" => ["id","pouch_id","received_at","verification_note"], "pouches" => ["id","status","target_branch","archived_status"], "pouch_dispatch_items" => ["id","pouch_id","pouch_item_id","linked_request_no","quantity"], "pouch_items" => ["id","pouch_id","barcode_request_id","quantity"]],
             "SUPPLIES" => ["office_supply_requests" => ["id","status","updated_at","branch"]],
             "DISPLAY" => ["display_assets" => ["id","status","updated_at","assigned_branch"]],
             "BILLING" => ["billing_tickets" => ["id","status","updated_at","sender_branch","receiver"]],
@@ -268,6 +268,7 @@ if (!function_exists("ordesk_collect_live_notifications")) {
     function ordesk_collect_live_notifications($conn, $limit = 120, $revisionModules = []) {
         $ctx = ordesk_live_context();
         $items = [];
+        $feedbackUnavailable=false;
         $branch = $ctx["branch"];
         $isAdmin = $ctx["is_admin"];
         $isSupportOperator = !empty($ctx["is_support_operator"]);
@@ -544,6 +545,27 @@ if (!function_exists("ordesk_collect_live_notifications")) {
                     ordesk_live_add($items, "STOCKREQ", $r["id"], $r["request_no"], $event, $r["status"], $title, $message, "stock_requests.php?mode=barcode&barcode_id=" . intval($r["id"]), $needsCorrection ? "Correct Request" : "View Request", $needsCorrection ? 98 : ($received ? 35 : 70), $r["updated_at"], $needsCorrection, "BARCODE");
                 }
             }
+        }
+
+        /* V2.699: shared feedback scope includes durable missing-task recovery. */
+        if (ordesk_can_access_module('STOCK_REQUESTS') && ($ctx['is_stock'] || $isAdmin || ($ctx['is_branch'] && $branch!==''))) {
+            require_once __DIR__.'/barcode_feedback.php';
+            $feedbackRows=bfi_attention($conn,$ctx['is_stock'] || $isAdmin,$branch);
+            $feedbackUnavailable=$feedbackRows===null || !bfi_receipts_readable($conn) || (!bfi_tasks_readable($conn) && !bfi_tasks_absent($conn));
+            foreach($feedbackRows??[] as $r) {
+                $missing=empty($r['feedback_task_id']);
+                $review=$r['status']==='FOR_REVIEW'; $complete=$r['status']==='COMPLETED'; $manage=ordesk_can_manage_module('STOCK_REQUESTS');
+                $title=$missing?'Barcode feedback needs attention':($review?'Installation feedback for review':($r['status']==='NEEDS_UPDATE'?'Installation feedback needs an update':'Barcode installation feedback required'));
+                $message=$missing?$r['request_no'].' - '.bfi_label($r['status']).'. Open this request.':$r['request_no'].' - '.(int)$r['verified_qty'].' of '.(int)$r['sent_qty'].' verified.';
+                ordesk_live_add($items,'STOCKREQ',$r['request_id'],$r['request_no'],$missing?'BARCODE_FEEDBACK_RECOVERY':'BARCODE_INSTALLATION',$r['status'],$title,$message,'stock_requests.php?mode=barcode&barcode_id='.(int)$r['request_id'].'#installation-feedback',!$manage?'View Feedback':($missing?'Open Request':($review?'Review Feedback':'Update Feedback')),96,$r['updated_at'],$manage,$missing?'BARCODE_FEEDBACK_RECOVERY':'BARCODE_FEEDBACK:'.$r['version']);
+            }
+        }
+
+        if (ordesk_can_access_module('STOCK_REQUESTS') && $ctx['is_branch'] && $branch!=='') {
+            require_once __DIR__.'/barcode_feedback.php';
+            $completed=bfi_tasks_readable($conn)?bfi_optional_rows($conn,"SELECT f.*,br.request_no FROM barcode_feedback f JOIN barcode_requests br ON br.id=f.request_id WHERE f.branch=? AND br.branch=? AND f.status='COMPLETED' AND f.updated_at>=DATE_SUB(NOW(),INTERVAL 7 DAY) ORDER BY f.updated_at DESC LIMIT 70",'ss',$branch,$branch):null;
+            if(bfi_tasks_readable($conn) && $completed===null) $feedbackUnavailable=true;
+            foreach($completed??[] as $r) ordesk_live_add($items,'STOCKREQ',$r['request_id'],$r['request_no'],'BARCODE_INSTALLATION',$r['status'],'Barcode installation completed',$r['request_no'].' - '.(int)$r['verified_qty'].' of '.(int)$r['sent_qty'].' verified.','stock_requests.php?mode=barcode&barcode_id='.(int)$r['request_id'].'#installation-feedback','View Feedback',40,$r['updated_at'],false,'BARCODE_FEEDBACK:'.$r['version']);
         }
 
         /* OFFICE SUPPLY REQUESTS */
@@ -895,6 +917,7 @@ if (!function_exists("ordesk_collect_live_notifications")) {
 
         $moduleRevisions = ordesk_live_module_revisions($conn, $revisionModules);
         $hashParts = [
+            "feedback_unavailable" => $feedbackUnavailable,
             "items" => array_map(function ($item) {
                 return [$item["event_key"], $item["is_read"], $item["updated_at"]];
             }, $list),
@@ -902,6 +925,7 @@ if (!function_exists("ordesk_collect_live_notifications")) {
         ];
 
         return [
+            "feedback_unavailable" => $feedbackUnavailable,
             "items" => $list,
             "actionable_count" => $actionableCount,
             "unread_count" => $unreadCount,

@@ -1,0 +1,10 @@
+﻿No syntax errors detected in stock_requests.php
+No syntax errors detected in pouch_delivery.php
+No syntax errors detected in barcode_feedback_photo.php
+No syntax errors detected in sidebar.php
+No syntax errors detected in helpers/barcode_requests.php
+No syntax errors detected in helpers/barcode_feedback.php
+No syntax errors detected in helpers/barcode_feedback_view.php
+No syntax errors detected in helpers/pouch_contents.php
+No syntax errors detected in helpers/live_notifications.php
+node --check assets/barcode_feedback.js: PASS

@@ -1,0 +1,524 @@
+﻿{
+    "mode": "metadata and PREPARE only; no business SELECT execution, application request, DDL or DML",
+    "server": {
+        "version": "10.4.32-MariaDB",
+        "sql_mode": "NO_ZERO_IN_DATE,NO_ZERO_DATE,NO_ENGINE_SUBSTITUTION"
+    },
+    "columns": {
+        "barcode_feedback_activation": [],
+        "barcode_feedback": [],
+        "barcode_feedback_submissions": [],
+        "barcode_feedback_photos": [],
+        "barcode_feedback_reviews": [],
+        "barcode_requests": [
+            {
+                "COLUMN_NAME": "id",
+                "COLUMN_TYPE": "int(11)"
+            },
+            {
+                "COLUMN_NAME": "request_no",
+                "COLUMN_TYPE": "varchar(50)"
+            },
+            {
+                "COLUMN_NAME": "branch",
+                "COLUMN_TYPE": "varchar(30)"
+            },
+            {
+                "COLUMN_NAME": "barcode_for_type",
+                "COLUMN_TYPE": "varchar(20)"
+            },
+            {
+                "COLUMN_NAME": "barcode_for_ref",
+                "COLUMN_TYPE": "varchar(120)"
+            },
+            {
+                "COLUMN_NAME": "barcode_for_label",
+                "COLUMN_TYPE": "varchar(190)"
+            },
+            {
+                "COLUMN_NAME": "requested_qty",
+                "COLUMN_TYPE": "int(11)"
+            },
+            {
+                "COLUMN_NAME": "prepared_qty",
+                "COLUMN_TYPE": "int(11)"
+            },
+            {
+                "COLUMN_NAME": "date_needed",
+                "COLUMN_TYPE": "date"
+            },
+            {
+                "COLUMN_NAME": "branch_note",
+                "COLUMN_TYPE": "varchar(500)"
+            },
+            {
+                "COLUMN_NAME": "attachment_path",
+                "COLUMN_TYPE": "varchar(500)"
+            },
+            {
+                "COLUMN_NAME": "attachment_name",
+                "COLUMN_TYPE": "varchar(255)"
+            },
+            {
+                "COLUMN_NAME": "attachment_type",
+                "COLUMN_TYPE": "varchar(120)"
+            },
+            {
+                "COLUMN_NAME": "attachment_size",
+                "COLUMN_TYPE": "bigint(20)"
+            },
+            {
+                "COLUMN_NAME": "stock_note",
+                "COLUMN_TYPE": "varchar(500)"
+            },
+            {
+                "COLUMN_NAME": "correction_reason",
+                "COLUMN_TYPE": "varchar(500)"
+            },
+            {
+                "COLUMN_NAME": "correction_requested_by",
+                "COLUMN_TYPE": "int(11)"
+            },
+            {
+                "COLUMN_NAME": "correction_requested_email",
+                "COLUMN_TYPE": "varchar(190)"
+            },
+            {
+                "COLUMN_NAME": "correction_requested_name",
+                "COLUMN_TYPE": "varchar(190)"
+            },
+            {
+                "COLUMN_NAME": "correction_requested_at",
+                "COLUMN_TYPE": "datetime"
+            },
+            {
+                "COLUMN_NAME": "correction_count",
+                "COLUMN_TYPE": "int(11)"
+            },
+            {
+                "COLUMN_NAME": "resubmitted_at",
+                "COLUMN_TYPE": "datetime"
+            },
+            {
+                "COLUMN_NAME": "status",
+                "COLUMN_TYPE": "varchar(30)"
+            },
+            {
+                "COLUMN_NAME": "requested_by",
+                "COLUMN_TYPE": "int(11)"
+            },
+            {
+                "COLUMN_NAME": "requested_by_email",
+                "COLUMN_TYPE": "varchar(190)"
+            },
+            {
+                "COLUMN_NAME": "requested_by_name",
+                "COLUMN_TYPE": "varchar(190)"
+            },
+            {
+                "COLUMN_NAME": "stock_action_by",
+                "COLUMN_TYPE": "int(11)"
+            },
+            {
+                "COLUMN_NAME": "stock_action_email",
+                "COLUMN_TYPE": "varchar(190)"
+            },
+            {
+                "COLUMN_NAME": "prepared_at",
+                "COLUMN_TYPE": "datetime"
+            },
+            {
+                "COLUMN_NAME": "pouch_id",
+                "COLUMN_TYPE": "int(11)"
+            },
+            {
+                "COLUMN_NAME": "pouch_code",
+                "COLUMN_TYPE": "varchar(80)"
+            },
+            {
+                "COLUMN_NAME": "received_at",
+                "COLUMN_TYPE": "datetime"
+            },
+            {
+                "COLUMN_NAME": "cancelled_at",
+                "COLUMN_TYPE": "datetime"
+            },
+            {
+                "COLUMN_NAME": "created_at",
+                "COLUMN_TYPE": "timestamp"
+            },
+            {
+                "COLUMN_NAME": "updated_at",
+                "COLUMN_TYPE": "timestamp"
+            }
+        ],
+        "pouch_receipts": [
+            {
+                "COLUMN_NAME": "id",
+                "COLUMN_TYPE": "int(11)"
+            },
+            {
+                "COLUMN_NAME": "receipt_no",
+                "COLUMN_TYPE": "varchar(80)"
+            },
+            {
+                "COLUMN_NAME": "receive_mode",
+                "COLUMN_TYPE": "varchar(30)"
+            },
+            {
+                "COLUMN_NAME": "pouch_id",
+                "COLUMN_TYPE": "int(11)"
+            },
+            {
+                "COLUMN_NAME": "pouch_code",
+                "COLUMN_TYPE": "varchar(80)"
+            },
+            {
+                "COLUMN_NAME": "receiver_name",
+                "COLUMN_TYPE": "varchar(160)"
+            },
+            {
+                "COLUMN_NAME": "received_date",
+                "COLUMN_TYPE": "varchar(80)"
+            },
+            {
+                "COLUMN_NAME": "received_time",
+                "COLUMN_TYPE": "varchar(80)"
+            },
+            {
+                "COLUMN_NAME": "received_at",
+                "COLUMN_TYPE": "datetime"
+            },
+            {
+                "COLUMN_NAME": "receiver_user",
+                "COLUMN_TYPE": "int(11)"
+            },
+            {
+                "COLUMN_NAME": "receiver_role",
+                "COLUMN_TYPE": "varchar(50)"
+            },
+            {
+                "COLUMN_NAME": "receiver_branch",
+                "COLUMN_TYPE": "varchar(50)"
+            },
+            {
+                "COLUMN_NAME": "signature_data_url",
+                "COLUMN_TYPE": "longtext"
+            },
+            {
+                "COLUMN_NAME": "verification_method",
+                "COLUMN_TYPE": "varchar(80)"
+            },
+            {
+                "COLUMN_NAME": "verification_code",
+                "COLUMN_TYPE": "varchar(150)"
+            },
+            {
+                "COLUMN_NAME": "verification_note",
+                "COLUMN_TYPE": "text"
+            },
+            {
+                "COLUMN_NAME": "created_at",
+                "COLUMN_TYPE": "timestamp"
+            }
+        ],
+        "pouches": [
+            {
+                "COLUMN_NAME": "id",
+                "COLUMN_TYPE": "int(11)"
+            },
+            {
+                "COLUMN_NAME": "pouch_code",
+                "COLUMN_TYPE": "varchar(80)"
+            },
+            {
+                "COLUMN_NAME": "status",
+                "COLUMN_TYPE": "varchar(40)"
+            },
+            {
+                "COLUMN_NAME": "archived_status",
+                "COLUMN_TYPE": "varchar(30)"
+            },
+            {
+                "COLUMN_NAME": "current_branch",
+                "COLUMN_TYPE": "varchar(50)"
+            },
+            {
+                "COLUMN_NAME": "source_branch",
+                "COLUMN_TYPE": "varchar(50)"
+            },
+            {
+                "COLUMN_NAME": "target_branch",
+                "COLUMN_TYPE": "varchar(50)"
+            },
+            {
+                "COLUMN_NAME": "request_linked",
+                "COLUMN_TYPE": "tinyint(1)"
+            },
+            {
+                "COLUMN_NAME": "delivery_courier",
+                "COLUMN_TYPE": "varchar(30)"
+            },
+            {
+                "COLUMN_NAME": "delivery_courier_name",
+                "COLUMN_TYPE": "varchar(150)"
+            },
+            {
+                "COLUMN_NAME": "delivery_selected_by",
+                "COLUMN_TYPE": "int(11)"
+            },
+            {
+                "COLUMN_NAME": "delivery_selected_at",
+                "COLUMN_TYPE": "datetime"
+            },
+            {
+                "COLUMN_NAME": "notes",
+                "COLUMN_TYPE": "text"
+            },
+            {
+                "COLUMN_NAME": "created_by",
+                "COLUMN_TYPE": "int(11)"
+            },
+            {
+                "COLUMN_NAME": "updated_by",
+                "COLUMN_TYPE": "int(11)"
+            },
+            {
+                "COLUMN_NAME": "sent_by",
+                "COLUMN_TYPE": "int(11)"
+            },
+            {
+                "COLUMN_NAME": "sent_at",
+                "COLUMN_TYPE": "datetime"
+            },
+            {
+                "COLUMN_NAME": "cancelled_by",
+                "COLUMN_TYPE": "int(11)"
+            },
+            {
+                "COLUMN_NAME": "cancelled_at",
+                "COLUMN_TYPE": "datetime"
+            },
+            {
+                "COLUMN_NAME": "archived_at",
+                "COLUMN_TYPE": "timestamp"
+            },
+            {
+                "COLUMN_NAME": "archived_by",
+                "COLUMN_TYPE": "int(11)"
+            },
+            {
+                "COLUMN_NAME": "created_at",
+                "COLUMN_TYPE": "timestamp"
+            },
+            {
+                "COLUMN_NAME": "updated_at",
+                "COLUMN_TYPE": "timestamp"
+            },
+            {
+                "COLUMN_NAME": "pmmd_pickup_user_id",
+                "COLUMN_TYPE": "int(11)"
+            },
+            {
+                "COLUMN_NAME": "pmmd_pickup_email",
+                "COLUMN_TYPE": "varchar(190)"
+            },
+            {
+                "COLUMN_NAME": "in_transit_at",
+                "COLUMN_TYPE": "datetime"
+            },
+            {
+                "COLUMN_NAME": "in_transit_synced_at",
+                "COLUMN_TYPE": "datetime"
+            },
+            {
+                "COLUMN_NAME": "pmmd_handover_user_id",
+                "COLUMN_TYPE": "int(11)"
+            },
+            {
+                "COLUMN_NAME": "pmmd_handover_email",
+                "COLUMN_TYPE": "varchar(190)"
+            },
+            {
+                "COLUMN_NAME": "handed_over_at",
+                "COLUMN_TYPE": "datetime"
+            },
+            {
+                "COLUMN_NAME": "handed_over_synced_at",
+                "COLUMN_TYPE": "datetime"
+            }
+        ],
+        "pouch_dispatch_items": [
+            {
+                "COLUMN_NAME": "id",
+                "COLUMN_TYPE": "bigint(20)"
+            },
+            {
+                "COLUMN_NAME": "pouch_id",
+                "COLUMN_TYPE": "int(11)"
+            },
+            {
+                "COLUMN_NAME": "pouch_item_id",
+                "COLUMN_TYPE": "int(11)"
+            },
+            {
+                "COLUMN_NAME": "pouch_code",
+                "COLUMN_TYPE": "varchar(80)"
+            },
+            {
+                "COLUMN_NAME": "item_source",
+                "COLUMN_TYPE": "varchar(30)"
+            },
+            {
+                "COLUMN_NAME": "item_code",
+                "COLUMN_TYPE": "varchar(255)"
+            },
+            {
+                "COLUMN_NAME": "description",
+                "COLUMN_TYPE": "text"
+            },
+            {
+                "COLUMN_NAME": "quantity",
+                "COLUMN_TYPE": "decimal(14,2)"
+            },
+            {
+                "COLUMN_NAME": "unit_label",
+                "COLUMN_TYPE": "varchar(30)"
+            },
+            {
+                "COLUMN_NAME": "stock_request_id",
+                "COLUMN_TYPE": "int(11)"
+            },
+            {
+                "COLUMN_NAME": "stock_request_item_id",
+                "COLUMN_TYPE": "int(11)"
+            },
+            {
+                "COLUMN_NAME": "linked_request_no",
+                "COLUMN_TYPE": "varchar(100)"
+            },
+            {
+                "COLUMN_NAME": "requested_text",
+                "COLUMN_TYPE": "varchar(120)"
+            },
+            {
+                "COLUMN_NAME": "release_text",
+                "COLUMN_TYPE": "varchar(120)"
+            },
+            {
+                "COLUMN_NAME": "attachment_path",
+                "COLUMN_TYPE": "varchar(255)"
+            },
+            {
+                "COLUMN_NAME": "attachment_name",
+                "COLUMN_TYPE": "varchar(255)"
+            },
+            {
+                "COLUMN_NAME": "added_by",
+                "COLUMN_TYPE": "int(11)"
+            },
+            {
+                "COLUMN_NAME": "added_by_name",
+                "COLUMN_TYPE": "varchar(255)"
+            },
+            {
+                "COLUMN_NAME": "added_at",
+                "COLUMN_TYPE": "datetime"
+            },
+            {
+                "COLUMN_NAME": "captured_at",
+                "COLUMN_TYPE": "timestamp"
+            }
+        ],
+        "pouch_items": [
+            {
+                "COLUMN_NAME": "id",
+                "COLUMN_TYPE": "int(11)"
+            },
+            {
+                "COLUMN_NAME": "pouch_id",
+                "COLUMN_TYPE": "int(11)"
+            },
+            {
+                "COLUMN_NAME": "stock_request_id",
+                "COLUMN_TYPE": "int(11)"
+            },
+            {
+                "COLUMN_NAME": "stock_request_item_id",
+                "COLUMN_TYPE": "int(11)"
+            },
+            {
+                "COLUMN_NAME": "barcode_request_id",
+                "COLUMN_TYPE": "int(11)"
+            },
+            {
+                "COLUMN_NAME": "pouch_code",
+                "COLUMN_TYPE": "varchar(80)"
+            },
+            {
+                "COLUMN_NAME": "source_branch",
+                "COLUMN_TYPE": "varchar(50)"
+            },
+            {
+                "COLUMN_NAME": "item_code",
+                "COLUMN_TYPE": "varchar(160)"
+            },
+            {
+                "COLUMN_NAME": "stock_item_code",
+                "COLUMN_TYPE": "varchar(80)"
+            },
+            {
+                "COLUMN_NAME": "category",
+                "COLUMN_TYPE": "text"
+            },
+            {
+                "COLUMN_NAME": "attachment_path",
+                "COLUMN_TYPE": "varchar(255)"
+            },
+            {
+                "COLUMN_NAME": "attachment_name",
+                "COLUMN_TYPE": "varchar(255)"
+            },
+            {
+                "COLUMN_NAME": "quantity",
+                "COLUMN_TYPE": "decimal(14,2)"
+            },
+            {
+                "COLUMN_NAME": "unit_label",
+                "COLUMN_TYPE": "varchar(30)"
+            },
+            {
+                "COLUMN_NAME": "is_pasabay",
+                "COLUMN_TYPE": "tinyint(1)"
+            },
+            {
+                "COLUMN_NAME": "source_type",
+                "COLUMN_TYPE": "varchar(30)"
+            },
+            {
+                "COLUMN_NAME": "added_by",
+                "COLUMN_TYPE": "int(11)"
+            },
+            {
+                "COLUMN_NAME": "created_at",
+                "COLUMN_TYPE": "timestamp"
+            }
+        ]
+    },
+    "prepare": {
+        "pouch_retention": {
+            "sql": "SELECT DISTINCT br.pouch_id FROM barcode_requests br WHERE br.status='RECEIVED' AND CASE WHEN br.status<>'RECEIVED' THEN NULL WHEN EXISTS (SELECT 1 FROM pouch_receipts pr JOIN pouches p ON p.id=pr.pouch_id WHERE pr.pouch_id=br.pouch_id AND pr.receive_mode='BRANCH' AND pr.received_at IS NOT NULL\r\n        AND (SELECT COUNT(*) FROM pouch_receipts duplicate_receipt WHERE duplicate_receipt.pouch_id=pr.pouch_id AND duplicate_receipt.receive_mode='BRANCH')=1\r\n        AND UPPER(TRIM(pr.receiver_branch))=UPPER(TRIM(br.branch)) AND UPPER(TRIM(p.target_branch))=UPPER(TRIM(br.branch))\r\n        AND (p.status='COMPLETED' OR (p.status='ARCHIVED' AND p.archived_status='COMPLETED')) AND (EXISTS (SELECT 1 FROM pouch_dispatch_items ds WHERE ds.pouch_id=br.pouch_id AND ds.pouch_item_id>0 AND ds.item_source='BARCODE_REQUEST' AND ds.linked_request_no=br.request_no AND ds.quantity>0)\r\n        OR EXISTS (SELECT 1 FROM pouch_items pi WHERE pi.pouch_id=br.pouch_id AND pi.barcode_request_id=br.id AND pi.quantity>0 AND NOT EXISTS (SELECT 1 FROM pouch_dispatch_items ds WHERE ds.pouch_id=pi.pouch_id AND ds.pouch_item_id=pi.id))) AND (LOCATE('Barcode installation feedback required.',COALESCE(pr.verification_note,''))>0)) THEN 'AWAITING_FEEDBACK' WHEN EXISTS (SELECT 1 FROM pouch_receipts pr JOIN pouches p ON p.id=pr.pouch_id WHERE pr.pouch_id=br.pouch_id AND pr.receive_mode='BRANCH' AND pr.received_at IS NOT NULL\r\n        AND (SELECT COUNT(*) FROM pouch_receipts duplicate_receipt WHERE duplicate_receipt.pouch_id=pr.pouch_id AND duplicate_receipt.receive_mode='BRANCH')=1\r\n        AND UPPER(TRIM(pr.receiver_branch))=UPPER(TRIM(br.branch)) AND UPPER(TRIM(p.target_branch))=UPPER(TRIM(br.branch))\r\n        AND (p.status='COMPLETED' OR (p.status='ARCHIVED' AND p.archived_status='COMPLETED')) AND (EXISTS (SELECT 1 FROM pouch_dispatch_items ds WHERE ds.pouch_id=br.pouch_id AND ds.pouch_item_id>0 AND ds.item_source='BARCODE_REQUEST' AND ds.linked_request_no=br.request_no AND ds.quantity>0)\r\n        OR EXISTS (SELECT 1 FROM pouch_items pi WHERE pi.pouch_id=br.pouch_id AND pi.barcode_request_id=br.id AND pi.quantity>0 AND NOT EXISTS (SELECT 1 FROM pouch_dispatch_items ds WHERE ds.pouch_id=pi.pouch_id AND ds.pouch_item_id=pi.id)))) THEN 'SETUP_PENDING' ELSE 'RECEIPT_REVIEW' END IN ('AWAITING_FEEDBACK','SETUP_PENDING','RECEIPT_REVIEW')",
+            "ok": false,
+            "errno": 1267,
+            "sqlstate": "HY000",
+            "error": "Illegal mix of collations (utf8mb4_general_ci,IMPLICIT) and (utf8mb4_unicode_ci,IMPLICIT) for operation '='"
+        },
+        "barcode_list": {
+            "sql": "SELECT br.*,CASE WHEN br.status<>'RECEIVED' THEN NULL WHEN EXISTS (SELECT 1 FROM pouch_receipts pr JOIN pouches p ON p.id=pr.pouch_id WHERE pr.pouch_id=br.pouch_id AND pr.receive_mode='BRANCH' AND pr.received_at IS NOT NULL\r\n        AND (SELECT COUNT(*) FROM pouch_receipts duplicate_receipt WHERE duplicate_receipt.pouch_id=pr.pouch_id AND duplicate_receipt.receive_mode='BRANCH')=1\r\n        AND UPPER(TRIM(pr.receiver_branch))=UPPER(TRIM(br.branch)) AND UPPER(TRIM(p.target_branch))=UPPER(TRIM(br.branch))\r\n        AND (p.status='COMPLETED' OR (p.status='ARCHIVED' AND p.archived_status='COMPLETED')) AND (EXISTS (SELECT 1 FROM pouch_dispatch_items ds WHERE ds.pouch_id=br.pouch_id AND ds.pouch_item_id>0 AND ds.item_source='BARCODE_REQUEST' AND ds.linked_request_no=br.request_no AND ds.quantity>0)\r\n        OR EXISTS (SELECT 1 FROM pouch_items pi WHERE pi.pouch_id=br.pouch_id AND pi.barcode_request_id=br.id AND pi.quantity>0 AND NOT EXISTS (SELECT 1 FROM pouch_dispatch_items ds WHERE ds.pouch_id=pi.pouch_id AND ds.pouch_item_id=pi.id))) AND (LOCATE('Barcode installation feedback required.',COALESCE(pr.verification_note,''))>0)) THEN 'AWAITING_FEEDBACK' WHEN EXISTS (SELECT 1 FROM pouch_receipts pr JOIN pouches p ON p.id=pr.pouch_id WHERE pr.pouch_id=br.pouch_id AND pr.receive_mode='BRANCH' AND pr.received_at IS NOT NULL\r\n        AND (SELECT COUNT(*) FROM pouch_receipts duplicate_receipt WHERE duplicate_receipt.pouch_id=pr.pouch_id AND duplicate_receipt.receive_mode='BRANCH')=1\r\n        AND UPPER(TRIM(pr.receiver_branch))=UPPER(TRIM(br.branch)) AND UPPER(TRIM(p.target_branch))=UPPER(TRIM(br.branch))\r\n        AND (p.status='COMPLETED' OR (p.status='ARCHIVED' AND p.archived_status='COMPLETED')) AND (EXISTS (SELECT 1 FROM pouch_dispatch_items ds WHERE ds.pouch_id=br.pouch_id AND ds.pouch_item_id>0 AND ds.item_source='BARCODE_REQUEST' AND ds.linked_request_no=br.request_no AND ds.quantity>0)\r\n        OR EXISTS (SELECT 1 FROM pouch_items pi WHERE pi.pouch_id=br.pouch_id AND pi.barcode_request_id=br.id AND pi.quantity>0 AND NOT EXISTS (SELECT 1 FROM pouch_dispatch_items ds WHERE ds.pouch_id=pi.pouch_id AND ds.pouch_item_id=pi.id)))) THEN 'SETUP_PENDING' ELSE 'RECEIPT_REVIEW' END AS feedback_status,NULL AS sent_qty,NULL AS verified_qty,NULL AS feedback_task_id FROM barcode_requests br WHERE br.branch=? ORDER BY br.updated_at DESC,br.id DESC LIMIT 100 OFFSET 0",
+            "ok": false,
+            "errno": 1267,
+            "sqlstate": "HY000",
+            "error": "Illegal mix of collations (utf8mb4_general_ci,IMPLICIT) and (utf8mb4_unicode_ci,IMPLICIT) for operation '='"
+        }
+    }
+}

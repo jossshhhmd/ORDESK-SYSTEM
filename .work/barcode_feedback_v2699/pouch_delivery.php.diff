@@ -1,0 +1,39 @@
+--- before/pouch_delivery.php
++++ pouch_delivery.php
+@@ -1428,7 +1428,7 @@
+         $pouch = getPouchById($conn, $pouch_id);
+ 
+         if (!$pouch || !canDeletePouch($pouch)) {
+-            flash("error", $pouch && bfi_pouch_has_feedback($conn,$pouch_id) ? "This pouch has installation feedback. Archive it to retain its receipt and photos." : "Only SM/Admin can delete eligible pouches. Branch-created pouches can be deleted only after they are stored in SM.");
++            flash("error", $pouch && bfi_pouch_has_feedback($conn,$pouch_id) ? "Feedback retention could not be cleared for deletion. Keep this pouch or archive it to preserve its receipt and evidence." : "Only SM/Admin can delete eligible pouches. Branch-created pouches can be deleted only after they are stored in SM.");
+             redirectSelf();
+         }
+ 
+@@ -1437,7 +1437,7 @@
+         try {
+             // Serialize deletion with destination Receive; retain feedback and its receipt forever.
+             $locked=bfi_rows($conn,'SELECT * FROM pouches WHERE id=? FOR UPDATE','i',$pouch_id)[0]??null;
+-            if (!$locked || !canDeletePouch($locked) || bfi_pouch_has_feedback($conn,$pouch_id,true)) throw new RuntimeException('Pouches with installation feedback must be retained. Archive this pouch instead.');
++            if (!$locked || !canDeletePouch($locked) || bfi_pouch_has_feedback($conn,$pouch_id,true)) throw new RuntimeException('Feedback retention could not be cleared for deletion. Keep this pouch or archive it instead.');
+ 
+             logActivity($conn, "POUCH_DELIVERY", "DELETE_POUCH", $pouch["pouch_code"], "Deleted pouch by SM/Admin. Source: " . ($pouch["source_branch"] ?? "-") . " / Current: " . ($pouch["current_branch"] ?? "-"));
+ 
+@@ -4134,6 +4134,10 @@
+ 
+     <?php if (!empty($error)): ?>
+         <div class="error"><?php echo h($error); ?></div>
++    <?php endif; ?>
++
++    <?php if (pouchIsStockTeam() && (!bfi_ready($conn) || !bfi_receipts_readable($conn))): ?>
++        <p class="hint" role="status">Permanent deletion is unavailable while feedback retention cannot be confirmed.</p>
+     <?php endif; ?>
+ 
+     <?php if (!empty($receiptError)): ?>
+@@ -6032,6 +6036,6 @@
+ <?php if ($stockRequestPrefill): ?>
+ <script>document.addEventListener("DOMContentLoaded",function(){ if (typeof openCreatePouchModal === "function") openCreatePouchModal(); });</script>
+ <?php endif; ?>
+-<!-- patch-v2.698 -->
++<!-- patch-v2.699 -->
+ </body>
+ </html>

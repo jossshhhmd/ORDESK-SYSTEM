@@ -1,0 +1,185 @@
+﻿{
+    "mode": "SQL PREPARE and parameter-count analysis only; not functional\/runtime verification",
+    "absent": {
+        "list": {
+            "prepared": true,
+            "errno": 0,
+            "error": "",
+            "parameters": 4,
+            "expected_parameters": 4,
+            "sha256": "69b25893404fdd51fbe6f206321a0c5d57a77e35db69ecce01ff51234a9d4c9a"
+        },
+        "filtered_count": {
+            "prepared": true,
+            "errno": 0,
+            "error": "",
+            "parameters": 4,
+            "expected_parameters": 4,
+            "sha256": "52c44a2182ebbb9a4e2094e46af48cc093d49b6825a864cc5880e51bf26933d2"
+        },
+        "retention": {
+            "prepared": true,
+            "errno": 0,
+            "error": "",
+            "parameters": 0,
+            "expected_parameters": 0,
+            "sha256": "7da17f4967b8955659099cd3a401f68ecc26580db3fb787b0239b8b5313aa340"
+        },
+        "receipt_due": {
+            "prepared": true,
+            "errno": 0,
+            "error": "",
+            "parameters": 1,
+            "expected_parameters": 1,
+            "sha256": "5b80c381183e4eead1411f86163a63afec34645d87448ae215f0e5bc416ff1cb"
+        },
+        "branch_attention_rows": {
+            "prepared": true,
+            "errno": 0,
+            "error": "",
+            "parameters": 1,
+            "expected_parameters": 1,
+            "sha256": "aa74289a9e7c90847322cffb9688f584dfabd0b190a836edfe0e89129f793dbd"
+        },
+        "branch_attention_count": {
+            "prepared": true,
+            "errno": 0,
+            "error": "",
+            "parameters": 1,
+            "expected_parameters": 1,
+            "sha256": "0198493fc3f590c6193ffb03d0c8de05a5a4f04a6d8125853a4a8e049f9d56ea"
+        },
+        "review_attention_rows": {
+            "prepared": true,
+            "errno": 0,
+            "error": "",
+            "parameters": 0,
+            "expected_parameters": 0,
+            "sha256": "239d23c5ff715daffd7afb001e010a3eccf07f44d0686acf7d8aeeae6856ab71"
+        },
+        "review_attention_count": {
+            "prepared": true,
+            "errno": 0,
+            "error": "",
+            "parameters": 0,
+            "expected_parameters": 0,
+            "sha256": "39e757c2906376ede23cf8b45677ca1e3be9d4f640b5b3022fc683879961ce34"
+        }
+    },
+    "task-shape": {
+        "list": {
+            "prepared": true,
+            "errno": 0,
+            "error": "",
+            "parameters": 4,
+            "expected_parameters": 4,
+            "sha256": "f75410e5e9ffa42aeaed89595e091b6d64ab651d4e42a2f124a301fe3d9930ea"
+        },
+        "filtered_count": {
+            "prepared": true,
+            "errno": 0,
+            "error": "",
+            "parameters": 4,
+            "expected_parameters": 4,
+            "sha256": "492f73357f577e4468078e635332755fb52927bb82069e0ae7d5f74ba0124ff2"
+        },
+        "retention": {
+            "prepared": true,
+            "errno": 0,
+            "error": "",
+            "parameters": 0,
+            "expected_parameters": 0,
+            "sha256": "31499a25f97e4db849d34966f26d196ec908f785d37ad092d24b79dc6afca0f1"
+        },
+        "receipt_due": {
+            "prepared": true,
+            "errno": 0,
+            "error": "",
+            "parameters": 1,
+            "expected_parameters": 1,
+            "sha256": "f8e98a22829f282add07d408fa93ecf15b0a7ee6d4ccd6dfcf7eadc2c5cfee76"
+        },
+        "branch_attention_rows": {
+            "prepared": true,
+            "errno": 0,
+            "error": "",
+            "parameters": 1,
+            "expected_parameters": 1,
+            "sha256": "d68c94c475ccd0216b9e4e1a5a56476a2abda6be3c80e79c8d57dff334bbc012"
+        },
+        "branch_attention_count": {
+            "prepared": true,
+            "errno": 0,
+            "error": "",
+            "parameters": 1,
+            "expected_parameters": 1,
+            "sha256": "90d52fbc5d2632bdb31177cc7ed2cc97552dd684ccc3490eed0079925930a79c"
+        },
+        "review_attention_rows": {
+            "prepared": true,
+            "errno": 0,
+            "error": "",
+            "parameters": 0,
+            "expected_parameters": 0,
+            "sha256": "0804c20d312234c1c9bb957a9322d386f34a732fe8c9613f96b30a73a54d2a1e"
+        },
+        "review_attention_count": {
+            "prepared": true,
+            "errno": 0,
+            "error": "",
+            "parameters": 0,
+            "expected_parameters": 0,
+            "sha256": "ad3b14ce9f071113bd8cd68281911772a36362d20bf0a06ed09497c588598a74"
+        }
+    },
+    "unknown": {
+        "list": {
+            "prepared": true,
+            "errno": 0,
+            "error": "",
+            "parameters": 4,
+            "expected_parameters": 4,
+            "sha256": "f7549f66a7bca70c4310b5df14a340f12284038f7f045fe6b0c4f7d95805e4a0"
+        },
+        "filtered_count": {
+            "prepared": true,
+            "errno": 0,
+            "error": "",
+            "parameters": 4,
+            "expected_parameters": 4,
+            "sha256": "c38b0500339365676fdbbc944d62697a4930d94013de82f30d44dd0b1991fba6"
+        },
+        "retention": {
+            "prepared": true,
+            "errno": 0,
+            "error": "",
+            "parameters": 0,
+            "expected_parameters": 0,
+            "sha256": "46b6f746c16f42c3acdcabc373b877411ae1eed26a78c7f1918656b3e4020781"
+        },
+        "receipt_due": {
+            "prepared": true,
+            "errno": 0,
+            "error": "",
+            "parameters": 1,
+            "expected_parameters": 1,
+            "sha256": "5b80c381183e4eead1411f86163a63afec34645d87448ae215f0e5bc416ff1cb"
+        },
+        "branch_attention_rows": {
+            "prepared": true,
+            "errno": 0,
+            "error": "",
+            "parameters": 1,
+            "expected_parameters": 1,
+            "sha256": "aadd977c7b4e2979a8b3c08dd9c31eedf271f5004cd67dff7fb44a13c01f22bf"
+        },
+        "review_attention_rows": {
+            "prepared": true,
+            "errno": 0,
+            "error": "",
+            "parameters": 0,
+            "expected_parameters": 0,
+            "sha256": "001383f05dd651015c17655cd0577187632c15ce32f566a3a2d43853e94378a5"
+        }
+    }
+}

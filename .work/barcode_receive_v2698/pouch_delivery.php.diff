@@ -1,0 +1,22 @@
+--- before/pouch_delivery.php
++++ after/pouch_delivery.php
+@@ -1768,6 +1768,11 @@
+             flash('error', $e instanceof mysqli_sql_exception ? 'Unable to save receipt. Please try again or contact your administrator.' : $e->getMessage());
+             redirectSelf();
+         }
++        // V2.698: independently recover feedback after verified delivery has committed.
++        // Failure is visible/retryable in Barcode Requests; the durable receipt marker remains.
++        try {
++            if (bfi_rows($conn,"SELECT id FROM barcode_requests WHERE pouch_id=? AND status='RECEIVED' LIMIT 1",'i',$pouch_id)) bfi_recover_pouch($conn,$pouch_id);
++        } catch(Throwable $e) { error_log('Barcode feedback recovery pending for receipt '.$receipt_no.': '.$e->getMessage()); }
+         // External courier refresh is outside the committed receipt transaction.
+         try { telegramPmmdRefreshPouchMessages($conn,$pouch_id); } catch(Throwable $e) { error_log('Pouch receipt Telegram refresh failed: '.$e->getMessage()); }
+         flash('success','Pouch received by branch and marked as completed. Receipt saved: '.$receipt_no);
+@@ -6027,6 +6032,6 @@
+ <?php if ($stockRequestPrefill): ?>
+ <script>document.addEventListener("DOMContentLoaded",function(){ if (typeof openCreatePouchModal === "function") openCreatePouchModal(); });</script>
+ <?php endif; ?>
+-<!-- patch-v2.697 -->
++<!-- patch-v2.698 -->
+ </body>
+ </html>

@@ -1,3 +1,4 @@
+/* patch-v2.699: preserve explicit feedback availability in live counts and views. */
 /* PATCH 322: Stock Requests join the existing live revision/page-sync transport. */
 /* PATCH 294: Production-safe live notification transport and retry UI. */
 /* PATCH 224: Live notifications plus automatic current-page transaction syncing. */
@@ -30,6 +31,7 @@
     var sseWatchdogTimer = null;
     var currentHash = "";
     var currentItems = [];
+    var feedbackUnavailable = root.getAttribute("data-feedback-unavailable") === "1";
     var seenKeys = new Set();
     var initialized = false;
     var syncInFlight = false;
@@ -351,14 +353,27 @@
     function updateBadge(count) {
         count = Math.max(0, Number(count) || 0);
         if (!badge) return;
+        if (feedbackUnavailable) {
+            badge.textContent = "!"; badge.hidden = false;
+            bell.setAttribute("aria-label", "Installation feedback count unavailable");
+            return;
+        }
         badge.textContent = count > 99 ? "99+" : String(count);
         badge.hidden = count <= 0;
         bell.setAttribute("aria-label", count > 0 ? count + " notification(s) need attention" : "Notifications");
     }
 
-    function replaceLinkBadge(link, count) {
+    function replaceLinkBadge(link, count, unavailable) {
         if (!link) return;
         var old = link.querySelector(":scope > .nav-badge");
+        if (unavailable) {
+            if (!old) { old = document.createElement("span"); old.className = "nav-badge"; link.appendChild(old); }
+            old.textContent = "!";
+            old.setAttribute("title", "Installation feedback count unavailable");
+            old.setAttribute("aria-label", "Installation feedback count unavailable");
+            return;
+        }
+        if (old) { old.removeAttribute("title"); old.removeAttribute("aria-label"); }
         count = Math.max(0, Number(count) || 0);
         if (count <= 0) {
             if (old) old.remove();
@@ -388,25 +403,25 @@
         };
         Object.keys(routes).forEach(function (module) {
             var link = document.querySelector(".sidebar " + routes[module]);
-            if (link) replaceLinkBadge(link, counts[module] || 0);
+            if (link) replaceLinkBadge(link, counts[module] || 0, module === "STOCKREQ" && feedbackUnavailable);
         });
         var stockRequestLink = document.querySelector(".sidebar a[href^='stock_requests.php']");
         if (stockRequestLink) {
             var stockDetails = stockRequestLink.closest("details.side-dropdown");
             var stockBadgeTarget = stockDetails ? stockDetails.querySelector("summary") : stockRequestLink;
-            if (stockBadgeTarget) replaceLinkBadge(stockBadgeTarget, Number(counts.STOCKREQ || 0));
+            if (stockBadgeTarget) replaceLinkBadge(stockBadgeTarget, Number(counts.STOCKREQ || 0), feedbackUnavailable);
         }
         var jobCount = Number(counts.JOBS || 0);
         var jobsSummary = document.querySelector(".sidebar [data-jobs-default-href]");
         if (jobsSummary) replaceLinkBadge(jobsSummary, jobCount);
         var notificationLink = document.querySelector(".sidebar a[href^='notifications.php']");
-        if (notificationLink) replaceLinkBadge(notificationLink, currentItems.filter(function (item) { return item.actionable; }).length);
+        if (notificationLink) replaceLinkBadge(notificationLink, currentItems.filter(function (item) { return item.actionable; }).length, feedbackUnavailable);
     }
 
     function render(items, snapshot) {
         if (!list) return;
         if (!items.length) {
-            list.innerHTML = '<div class="ordesk-live-empty">No notification needs your attention.</div>';
+            list.innerHTML = '<div class="ordesk-live-empty">' + (feedbackUnavailable ? 'Installation feedback notifications are temporarily unavailable.' : 'No notification needs your attention.') + '</div>';
         } else {
             list.innerHTML = items.map(function (item) {
                 var classes = "ordesk-live-card" + (item.is_read ? "" : " is-unread") + (item.actionable ? " is-actionable" : "");
@@ -417,7 +432,7 @@
                     '<span class="ordesk-live-card-action">' + escapeHtml(item.action_label || "Open") + ' →</span></a>';
             }).join("");
         }
-        if (summary) summary.textContent = (snapshot.actionable_count || 0) + " need action · " + (snapshot.unread_count || 0) + " unread";
+        if (summary) summary.textContent = feedbackUnavailable ? "Installation feedback notifications are temporarily unavailable." : (snapshot.actionable_count || 0) + " need action · " + (snapshot.unread_count || 0) + " unread";
     }
 
     function moduleLabel(module) {
@@ -436,16 +451,18 @@
         var actionableEl = center.querySelector("[data-center-actionable]");
         var unreadEl = center.querySelector("[data-center-unread]");
         var modulesEl = center.querySelector("[data-center-modules]");
-        if (actionableEl) actionableEl.textContent = String(snapshot.actionable_count || 0);
-        if (unreadEl) unreadEl.textContent = String(snapshot.unread_count || 0);
-        if (modulesEl) modulesEl.textContent = String(Object.keys(snapshot.module_counts || {}).length);
+        if (actionableEl) actionableEl.textContent = feedbackUnavailable ? "Unavailable" : String(snapshot.actionable_count || 0);
+        if (unreadEl) unreadEl.textContent = feedbackUnavailable ? "Unavailable" : String(snapshot.unread_count || 0);
+        if (modulesEl) modulesEl.textContent = feedbackUnavailable ? "Unavailable" : String(Object.keys(snapshot.module_counts || {}).length);
+        var feedbackNotice = center.querySelector("[data-center-feedback-unavailable]");
+        if (feedbackNotice) feedbackNotice.hidden = !feedbackUnavailable;
         var filtered = (snapshot.items || []).filter(function (item) {
             if (centerFilter === "actionable") return !!item.actionable;
             if (centerFilter === "updates") return !item.actionable;
             return true;
         });
         if (!filtered.length) {
-            centerList.innerHTML = '<div class="notif-empty">No notification in this view.</div>';
+            centerList.innerHTML = '<div class="notif-empty">' + (feedbackUnavailable ? 'Installation feedback notifications are temporarily unavailable.' : 'No notification in this view.') + '</div>';
             return;
         }
         centerList.innerHTML = filtered.map(function (item) {
@@ -490,6 +507,7 @@
 
     function applySnapshot(snapshot) {
         if (!snapshot || !Array.isArray(snapshot.items)) return;
+        feedbackUnavailable = !!snapshot.feedback_unavailable;
         var nextRevisions = snapshot.module_revisions || {};
         var nextContentSignature = snapshot.items.map(function (item) {
             return [item.event_key, item.updated_at, item.actionable ? 1 : 0].join(":");

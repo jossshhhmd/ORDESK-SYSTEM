@@ -673,6 +673,7 @@ if (!function_exists("ordesk_filter_notification_snapshot_for_access")) {
         $snapshot["module_counts"] = $moduleCounts;
         $snapshot["module_revisions"] = $moduleRevisions;
         $snapshot["hash"] = sha1(json_encode([
+            "feedback_unavailable" => !empty($snapshot["feedback_unavailable"]),
             "items" => array_map(function ($item) {
                 return [$item["event_key"] ?? "", !empty($item["is_read"]), $item["updated_at"] ?? "", !empty($item["actionable"])];
             }, $filtered),

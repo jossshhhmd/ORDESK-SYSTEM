@@ -1,0 +1,17 @@
+--- before/barcode_feedback_photo.php
++++ barcode_feedback_photo.php
+@@ -1,5 +1,5 @@
+ <?php
+-/* V2.697: authenticated historical installation evidence. */
++/* V2.699: retained evidence reads are independent of activation/review setup. */
+ require_once __DIR__.'/helpers/bootstrap.php';
+ ordesk_start_session();
+ require_once __DIR__.'/config/database.php';
+@@ -11,7 +11,6 @@
+ ordesk_require_module_access('STOCK_REQUESTS');
+ if(!in_array($_SERVER['REQUEST_METHOD']??'GET',['GET','HEAD'],true)) { http_response_code(405); header('Allow: GET, HEAD'); exit; }
+ try {
+-    if (!bfi_ready($conn)) throw new RuntimeException('Unavailable');
+     $photo=bfi_rows($conn,'SELECT p.*,s.request_id FROM barcode_feedback_photos p JOIN barcode_feedback_submissions s ON s.id=p.submission_id WHERE p.id=?','i',(int)($_GET['id']??0))[0]??null;
+     $request=$photo?barcode_get($conn,$photo['request_id']):null;
+     if (!$request || !bfi_can_view($request)) throw new RuntimeException('Unavailable');

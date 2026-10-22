@@ -1,0 +1,17 @@
+--- sidebar.php before
+
++++ sidebar.php
+
+@@ -357,2 +357,11 @@
+
+ 
++    // V2.697: installation tasks are separate from delivery/intake statuses.
++    if (ordesk_can_manage_module('STOCK_REQUESTS') && sb_table_exists($conn,'barcode_feedback')) {
++        if ($sb_is_admin || $sb_is_sm) {
++            $sb_stock_request_pending_count += sb_count_prepared($conn,"SELECT COUNT(*) AS total FROM barcode_feedback WHERE status='FOR_REVIEW'");
++        } elseif ($sb_is_branch && $sb_branch!=='') {
++            $sb_stock_request_pending_count += sb_count_prepared($conn,"SELECT COUNT(*) AS total FROM barcode_feedback WHERE branch=? AND status IN ('AWAITING_FEEDBACK','NEEDS_UPDATE','PARTIALLY_INSTALLED')",'s',$sb_branch);
++        }
++    }
++
+     if (sb_table_exists($conn, "stock_reimbursements")) {

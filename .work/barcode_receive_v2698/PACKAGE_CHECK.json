@@ -1,0 +1,20 @@
+{
+  "zip": "C:\\Users\\John Joshua\\Desktop\\PATCH_V2_698_Pouch_Receive_Feedback_Recovery.zip",
+  "bytes": 277388,
+  "sha256": "882dcdac198d290e35210dccddebc383d00a5bd9008f127923f3eb34c0224a62",
+  "entries": [
+    "helpers/barcode_feedback.php",
+    "helpers/barcode_requests.php",
+    "helpers/barcode_feedback_view.php",
+    "stock_requests.php",
+    "pouch_delivery.php",
+    "RULES.md",
+    "PRD.md",
+    "ARCHITECTURE.md",
+    "SCHEMA.md",
+    "DESIGN.md",
+    "PATCH_V2_698_README.md",
+    "PATCH_MANIFEST.json"
+  ],
+  "checks": "allowlist/forward-slash paths/CRC/bytes/SHA256/final-local equality PASS"
+}

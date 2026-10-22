@@ -1,0 +1,111 @@
+{
+    "tables": {
+        "barcode_feedback_activation": {
+            "columns": [
+                "id",
+                "activated_at",
+                "receipt_floor"
+            ],
+            "indexes": [
+                "PRIMARY"
+            ]
+        },
+        "barcode_feedback": {
+            "columns": [
+                "request_id",
+                "pouch_id",
+                "receipt_id",
+                "branch",
+                "sent_qty",
+                "verified_qty",
+                "status",
+                "version",
+                "latest_submission_id",
+                "created_at",
+                "updated_at"
+            ],
+            "indexes": [
+                "PRIMARY",
+                "idx_feedback_branch_status",
+                "idx_feedback_pouch",
+                "idx_feedback_queue"
+            ]
+        },
+        "barcode_feedback_submissions": {
+            "columns": [
+                "id",
+                "request_id",
+                "installed_qty",
+                "remarks",
+                "idempotency_key",
+                "actor_user_id",
+                "actor_name",
+                "actor_email",
+                "admin_actor_id",
+                "admin_actor_email",
+                "created_at"
+            ],
+            "indexes": [
+                "PRIMARY",
+                "idx_feedback_history",
+                "uq_feedback_submit"
+            ]
+        },
+        "barcode_feedback_photos": {
+            "columns": [
+                "id",
+                "submission_id",
+                "stored_name",
+                "original_name",
+                "mime",
+                "bytes",
+                "sha256"
+            ],
+            "indexes": [
+                "PRIMARY",
+                "idx_feedback_photos",
+                "uq_feedback_photo_name"
+            ]
+        },
+        "barcode_feedback_reviews": {
+            "columns": [
+                "id",
+                "request_id",
+                "submission_id",
+                "decision",
+                "reason",
+                "verified_qty",
+                "idempotency_key",
+                "actor_user_id",
+                "actor_name",
+                "actor_email",
+                "admin_actor_id",
+                "admin_actor_email",
+                "created_at"
+            ],
+            "indexes": [
+                "PRIMARY",
+                "idx_feedback_review_history",
+                "uq_feedback_review",
+                "uq_feedback_review_retry"
+            ]
+        }
+    },
+    "prepare": {
+        "list": {
+            "ok": true,
+            "params": 1
+        },
+        "missing": {
+            "ok": true,
+            "params": 1
+        }
+    },
+    "ready": true,
+    "limits": {
+        "file": 2097152,
+        "total": 8388608,
+        "count": 5
+    },
+    "upload_prerequisites": "CLI writable/settings check passed; Apache identity and actual upload not tested"
+}

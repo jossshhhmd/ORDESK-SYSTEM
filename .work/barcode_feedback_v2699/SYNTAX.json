@@ -1,0 +1,111 @@
+[
+  {
+    "file": "helpers/barcode_feedback.php",
+    "kind": "php-lint",
+    "passed": true,
+    "output": "No syntax errors detected in C:\\xampp\\htdocs\\monitoring_system\\helpers\\barcode_feedback.php"
+  },
+  {
+    "file": "helpers/barcode_feedback_view.php",
+    "kind": "php-lint",
+    "passed": true,
+    "output": "No syntax errors detected in C:\\xampp\\htdocs\\monitoring_system\\helpers\\barcode_feedback_view.php"
+  },
+  {
+    "file": "stock_requests.php",
+    "kind": "php-lint",
+    "passed": true,
+    "output": "No syntax errors detected in C:\\xampp\\htdocs\\monitoring_system\\stock_requests.php"
+  },
+  {
+    "file": "stock_requests.php",
+    "kind": "inline-static-extract",
+    "index": 1,
+    "passed": true,
+    "output": ""
+  },
+  {
+    "file": "stock_requests.php",
+    "kind": "inline-static-extract",
+    "index": 2,
+    "passed": true,
+    "output": ""
+  },
+  {
+    "file": "pouch_delivery.php",
+    "kind": "php-lint",
+    "passed": true,
+    "output": "No syntax errors detected in C:\\xampp\\htdocs\\monitoring_system\\pouch_delivery.php"
+  },
+  {
+    "file": "pouch_delivery.php",
+    "kind": "inline-static-extract",
+    "index": 1,
+    "passed": true,
+    "output": ""
+  },
+  {
+    "file": "pouch_delivery.php",
+    "kind": "inline-static-extract",
+    "index": 2,
+    "passed": true,
+    "output": ""
+  },
+  {
+    "file": "barcode_feedback_photo.php",
+    "kind": "php-lint",
+    "passed": true,
+    "output": "No syntax errors detected in C:\\xampp\\htdocs\\monitoring_system\\barcode_feedback_photo.php"
+  },
+  {
+    "file": "helpers/live_notifications.php",
+    "kind": "php-lint",
+    "passed": true,
+    "output": "No syntax errors detected in C:\\xampp\\htdocs\\monitoring_system\\helpers\\live_notifications.php"
+  },
+  {
+    "file": "sidebar.php",
+    "kind": "php-lint",
+    "passed": true,
+    "output": "No syntax errors detected in C:\\xampp\\htdocs\\monitoring_system\\sidebar.php"
+  },
+  {
+    "file": "sidebar.php",
+    "kind": "inline-static-extract",
+    "index": 0,
+    "passed": true,
+    "output": ""
+  },
+  {
+    "file": "sidebar.php",
+    "kind": "inline-static-extract",
+    "index": 1,
+    "passed": true,
+    "output": ""
+  },
+  {
+    "file": "sidebar.php",
+    "kind": "inline-static-extract",
+    "index": 4,
+    "passed": true,
+    "output": ""
+  },
+  {
+    "file": "assets/ordesk-live-notifications.js",
+    "kind": "js-check",
+    "passed": true,
+    "output": ""
+  },
+  {
+    "file": "notifications.php",
+    "kind": "php-lint",
+    "passed": true,
+    "output": "No syntax errors detected in C:\\xampp\\htdocs\\monitoring_system\\notifications.php"
+  },
+  {
+    "file": "helpers/access.php",
+    "kind": "php-lint",
+    "passed": true,
+    "output": "No syntax errors detected in C:\\xampp\\htdocs\\monitoring_system\\helpers\\access.php"
+  }
+]

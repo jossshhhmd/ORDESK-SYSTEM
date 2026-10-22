@@ -1,0 +1,74 @@
+{
+  "helpers/barcode_feedback.php": {
+    "baseline": "699",
+    "equal": true
+  },
+  "helpers/access.php": {
+    "baseline": "699",
+    "equal": true
+  },
+  "helpers/live_notifications.php": {
+    "baseline": "699",
+    "equal": true
+  },
+  "helpers/barcode_feedback_view.php": {
+    "baseline": "699",
+    "equal": true
+  },
+  "assets/ordesk-live-notifications.js": {
+    "baseline": "699",
+    "equal": true
+  },
+  "barcode_feedback_photo.php": {
+    "baseline": "699",
+    "equal": true
+  },
+  "notifications.php": {
+    "baseline": "699",
+    "equal": true
+  },
+  "sidebar.php": {
+    "baseline": "699",
+    "equal": true
+  },
+  "stock_requests.php": {
+    "baseline": "699",
+    "equal": true
+  },
+  "pouch_delivery.php": {
+    "baseline": "699",
+    "equal": true
+  },
+  "helpers/security.php": {
+    "baseline": "699 dependency manifest",
+    "equal": true
+  },
+  "helpers/stock_requests.php": {
+    "baseline": "699 dependency manifest",
+    "equal": true
+  },
+  "helpers/pouch_contents.php": {
+    "baseline": "699 dependency manifest",
+    "equal": true
+  },
+  "assets/barcode_feedback.js": {
+    "baseline": "699 dependency manifest",
+    "equal": true
+  },
+  "assets/barcode_feedback.css": {
+    "baseline": "699 dependency manifest",
+    "equal": true
+  },
+  "assets/pouch_reference_search.js": {
+    "baseline": "699 dependency manifest",
+    "equal": true
+  },
+  "migrations/V2_697_barcode_installation_feedback.sql": {
+    "baseline": "699 dependency manifest",
+    "equal": true
+  },
+  "helpers/barcode_requests.php": {
+    "baseline": "699 dependency manifest",
+    "equal": true
+  }
+}

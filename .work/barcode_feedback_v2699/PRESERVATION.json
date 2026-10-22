@@ -1,0 +1,32 @@
+{
+  "helpers/barcode_feedback.php::bfi_receive_branch": true,
+  "helpers/barcode_feedback.php::bfi_sync_stock_received": true,
+  "helpers/barcode_feedback.php::bfi_recover_pouch": true,
+  "helpers/barcode_feedback.php::bfi_retry_request": true,
+  "helpers/barcode_feedback.php::bfi_submit": true,
+  "helpers/barcode_feedback.php::bfi_review": true,
+  "helpers/barcode_feedback.php::bfi_can_view": true,
+  "helpers/barcode_feedback.php::bfi_can_submit": true,
+  "helpers/barcode_feedback.php::bfi_can_review": true,
+  "helpers/barcode_feedback.php::bfi_storage": true,
+  "helpers/barcode_feedback.php::bfi_store_photos": true,
+  "helpers/barcode_feedback.php::bfi_context": true,
+  "pouch_delivery.php::canReceiveToBranch": true,
+  "pouch_delivery.php::canViewPouch": true,
+  "pouch_delivery.php::renderPouchListTable": true,
+  "barcode_delivery_sync_unchanged": true,
+  "changed_asset": "assets/ordesk-live-notifications.js (availability labels only)",
+  "recovery_change": "Existing orphan evidence blocks task recreation; receipt identity/eligibility/insert-only guards retained",
+  "pre2698_installed_match": {
+    "helpers/barcode_feedback.php": true,
+    "helpers/barcode_requests.php": true,
+    "helpers/barcode_feedback_view.php": true,
+    "stock_requests.php": true,
+    "pouch_delivery.php": true,
+    "RULES.md": true,
+    "PRD.md": true,
+    "ARCHITECTURE.md": true,
+    "SCHEMA.md": true,
+    "DESIGN.md": true
+  }
+}

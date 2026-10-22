@@ -1,0 +1,10 @@
+--- before/RULES.md
++++ after/RULES.md
+@@ -940,3 +940,7 @@
+ 
+ ## V2.699 - Feedback SQL and safe optional reads (22 October 2026)
+ Cross-table text equality in shared feedback SQL must explicitly convert to utf8mb4 / utf8mb4_unicode_ci. Installed snapshot/request collations differ; do not convert business tables or remove receipt/deletion guards. Missing or unreadable setup never means approval, zero unknown counts or a legacy exemption. Preserve numeric scope/bind checks and canonical snapshot precedence; missing-task eligibility requires exactly one whole positive dispatched quantity and one valid destination receipt. Existing evidence without a task requires reconciliation, never a new zero-progress task. Destructive retention checks fail closed (UI and locked server action), including incomplete setup; viewing, archive rules and ordinary authorized Receive remain available. Keep durable marker/original receipt times and activation floor; feedback retries are independent of committed delivery. Runtime/visual acceptance is owner-run and pending.
++
++
++## V2.700 - Existing feedback setup and evidence form (22 October 2026)
++Use the existing V2.697 additive migration after a verified database backup; preserve activation boundaries, prior evidence and receipt independence. No new attachment tables or historical backfill. Recovery remains the existing idempotent service and effective-role/CSRF-protected action, only after verified receipt and canonical dispatch. Offer recovery only when complete feedback setup is ready; otherwise show one administrator setup message, without repeated Retry controls. Partial reads retain available evidence. Image settings and private/temp storage prerequisites gate only new feedback uploads, never pouch Receive. Retain cumulative quantity, photo requirement for positive quantities, review transitions and immutable revisions. Show configured JPG/JPEG/PNG/WEBP count/per-file/combined limits, selected-image previews and actionable client/server errors. Hosting is owner-installed/tested; syntax/setup checks do not establish upload success.

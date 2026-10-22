@@ -1,0 +1,255 @@
+--- before/helpers/barcode_feedback.php
++++ helpers/barcode_feedback.php
+@@ -1,21 +1,49 @@
+ <?php
+-/* V2.698: delivery commits independently; verified obligations support explicit feedback recovery. */
++/* V2.699: compatible shared SQL, explicit unavailable reads and conservative evidence retention. */
+ require_once __DIR__.'/upload.php';
+ require_once __DIR__.'/pouch_contents.php';
+ 
+ function bfi_query($conn, $sql, $types='', ...$values) {
+-    $stmt = mysqli_prepare($conn, $sql);
+-    if (!$stmt) throw new RuntimeException('Unable to save installation feedback. Please try again.');
+-    try {
+-        if ($types !== '' && !mysqli_stmt_bind_param($stmt, $types, ...$values)) throw new RuntimeException('Unable to save installation feedback. Please try again.');
+-        if (!mysqli_stmt_execute($stmt)) throw new RuntimeException('Unable to save installation feedback. Please try again.');
++    $stmt=null; $phase='prepare'; $read=(bool)preg_match('/^\s*(SELECT|SHOW)\b/i',$sql);
++    try {
++        $stmt=mysqli_prepare($conn,$sql);
++        if (!$stmt) throw new RuntimeException();
++        $phase='bind';
++        if (strlen($types)!==count($values) || strlen($types)!==mysqli_stmt_param_count($stmt) || ($types!=='' && !preg_match('/^[idsb]+$/D',$types))) throw new RuntimeException('Parameter count/type mismatch');
++        if ($types!=='' && !mysqli_stmt_bind_param($stmt,$types,...$values)) throw new RuntimeException();
++        $phase='execute';
++        if (!mysqli_stmt_execute($stmt)) throw new RuntimeException();
+         return $stmt;
+-    } catch (Throwable $e) { mysqli_stmt_close($stmt); throw $e; }
++    } catch (Throwable $e) {
++        $code=$stmt?mysqli_stmt_errno($stmt):mysqli_errno($conn);
++        bfi_log_db($conn,$stmt,$sql,($read?'read':'write').'/'.$phase,$e);
++        if ($stmt) mysqli_stmt_close($stmt);
++        throw new RuntimeException($read?'Required information could not be read. Please try again later.':'Unable to save this change. Please try again or contact your administrator.',(int)$code);
++    }
++}
++function bfi_log_db($conn,$stmt,$sql,$phase,$error=null) {
++    $code=$stmt?mysqli_stmt_errno($stmt):mysqli_errno($conn);
++    $state=$stmt?mysqli_stmt_sqlstate($stmt):mysqli_sqlstate($conn);
++    $message=$stmt?mysqli_stmt_error($stmt):mysqli_error($conn);
++    if ($message==='' && $error) $message=$error->getMessage();
++    // Values, SQL and stack traces never enter the diagnostic record or ordinary UI.
++    $message=preg_replace("/'(?:[^'\\\\]|\\\\.)*'/s","'<redacted>'",(string)$message);
++    $message=preg_replace('/[\r\n\x00-\x1f]+/',' ',substr($message,0,700));
++    $caller=''; foreach(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS,8) as $frame) {
++        if(isset($frame['function']) && !in_array($frame['function'],['bfi_log_db','bfi_query','bfi_rows','bfi_write'],true)) { $caller=$frame['function']; break; }
++    }
++    error_log('BarcodeFeedback '.json_encode(['phase'=>$phase,'errno'=>$code,'sqlstate'=>$state,'query'=>substr(hash('sha256',$sql),0,16),'caller'=>$caller,'error'=>$message],JSON_UNESCAPED_SLASHES|JSON_INVALID_UTF8_SUBSTITUTE));
+ }
+ function bfi_rows($conn, $sql, $types='', ...$values) {
+-    $stmt=bfi_query($conn,$sql,$types,...$values); $result=mysqli_stmt_get_result($stmt);
+-    if(!$result) { mysqli_stmt_close($stmt); throw new RuntimeException('Unable to read installation feedback. Please try again.'); }
+-    $rows=mysqli_fetch_all($result,MYSQLI_ASSOC); mysqli_stmt_close($stmt); return $rows;
++    $stmt=bfi_query($conn,$sql,$types,...$values);
++    try {
++        $result=mysqli_stmt_get_result($stmt);
++        if(!$result) throw new RuntimeException('Result unavailable');
++        return mysqli_fetch_all($result,MYSQLI_ASSOC);
++    } catch(Throwable $e) {
++        bfi_log_db($conn,$stmt,$sql,'read/result',$e);
++        throw new RuntimeException('Installation feedback could not be read. Please try again later.');
++    } finally { mysqli_stmt_close($stmt); }
+ }
+ function bfi_write($conn, $sql, $types='', ...$values) {
+     $stmt=bfi_query($conn,$sql,$types,...$values); $count=mysqli_stmt_affected_rows($stmt); mysqli_stmt_close($stmt); return $count;
+@@ -53,11 +81,38 @@
+     } catch (Throwable $e) { error_log('Barcode feedback setup unavailable: '.$e->getMessage()); return $ready=false; }
+ }
+ function bfi_tasks_readable($conn) {
++    return bfi_task_state($conn)==='ready';
++}
++function bfi_tasks_absent($conn) {
++    return bfi_task_state($conn)==='absent';
++}
++function bfi_task_state($conn) {
++    static $states=[]; $key=spl_object_id($conn);
++    if(isset($states[$key])) return $states[$key];
++    try {
++        bfi_rows($conn,'SELECT request_id,pouch_id,receipt_id,branch,sent_qty,verified_qty,status,version,latest_submission_id,created_at,updated_at FROM barcode_feedback LIMIT 0');
++        return $states[$key]='ready';
++    } catch(Throwable $e) {
++        // Only the actual table-not-found error proves absence. Denial/partial schema is unknown.
++        return $states[$key]=($e->getCode()===1146?'absent':'unavailable');
++    }
++}
++function bfi_receipts_readable($conn) {
+     static $readable=null;
+-    if ($readable!==null) return $readable;
+-    try { bfi_rows($conn,'SELECT request_id,pouch_id,receipt_id,branch,sent_qty,verified_qty,status,version,latest_submission_id,created_at,updated_at FROM barcode_feedback LIMIT 0'); return $readable=true; }
+-    catch(Throwable $e) { error_log('Barcode feedback tasks unavailable: '.$e->getMessage()); return $readable=false; }
+-}
++    if($readable!==null) return $readable;
++    try {
++        foreach(['pouch_receipts'=>'id,pouch_id,receive_mode,received_at,receiver_branch,verification_note',
++            'pouches'=>'id,target_branch,status,archived_status',
++            'pouch_dispatch_items'=>'pouch_id,pouch_item_id,item_source,linked_request_no,quantity',
++            'pouch_items'=>'id,pouch_id,barcode_request_id,quantity'] as $table=>$fields) bfi_rows($conn,'SELECT '.$fields.' FROM '.$table.' LIMIT 0');
++        return $readable=true;
++    } catch(Throwable $e) { return $readable=false; }
++}
++function bfi_sql_text($expression) {
++    // Legacy dispatch snapshots use general_ci; requests use unicode_ci. No schema rewrite.
++    return '(CONVERT('.$expression.' USING utf8mb4) COLLATE utf8mb4_unicode_ci)';
++}
++function bfi_unknown_sql() { return "CASE WHEN br.status='RECEIVED' THEN 'SETUP_PENDING' ELSE NULL END"; }
+ function bfi_labels() {
+     return ['AWAITING_FEEDBACK'=>'Awaiting Feedback','FOR_REVIEW'=>'For Review','NEEDS_UPDATE'=>'Needs Update','PARTIALLY_INSTALLED'=>'Partially Installed','COMPLETED'=>'Completed'];
+ }
+@@ -79,19 +134,31 @@
+     return '(LOCATE(\'Barcode installation feedback required.\',COALESCE('.$receipt.'.verification_note,\'\'))>0'.
+         ($floor===null?'':' OR '.$receipt.'.id>'.(int)$floor).')';
+ }
++function bfi_evidence_sql() {
++    return '(EXISTS (SELECT 1 FROM barcode_feedback_submissions saved_submission WHERE saved_submission.request_id=br.id) OR EXISTS (SELECT 1 FROM barcode_feedback_reviews saved_review WHERE saved_review.request_id=br.id))';
++}
+ function bfi_missing_status_sql($conn) {
++    if(!bfi_receipts_readable($conn) || (!bfi_tasks_readable($conn) && !bfi_tasks_absent($conn))) {
++        return bfi_unknown_sql();
++    }
+     // Mirror snapshot precedence, including immutable live rows absent from a partial snapshot.
+-    $canonical="(EXISTS (SELECT 1 FROM pouch_dispatch_items ds WHERE ds.pouch_id=br.pouch_id AND ds.pouch_item_id>0 AND ds.item_source='BARCODE_REQUEST' AND ds.linked_request_no=br.request_no AND ds.quantity>0)
+-        OR EXISTS (SELECT 1 FROM pouch_items pi WHERE pi.pouch_id=br.pouch_id AND pi.barcode_request_id=br.id AND pi.quantity>0 AND NOT EXISTS (SELECT 1 FROM pouch_dispatch_items ds WHERE ds.pouch_id=pi.pouch_id AND ds.pouch_item_id=pi.id)))";
++    $snapshot="FROM pouch_dispatch_items ds WHERE ds.pouch_id=br.pouch_id AND ds.pouch_item_id>0 AND ds.item_source='BARCODE_REQUEST' AND ".bfi_sql_text('ds.linked_request_no').'='.bfi_sql_text('br.request_no');
++    $live="FROM pouch_items pi WHERE pi.pouch_id=br.pouch_id AND pi.barcode_request_id=br.id AND NOT EXISTS (SELECT 1 FROM pouch_dispatch_items ds_missing WHERE ds_missing.pouch_id=pi.pouch_id AND ds_missing.pouch_item_id=pi.id)";
++    // Exactly one valid canonical row, matching recovery's whole-quantity/duplicate checks.
++    $canonical="((SELECT COUNT(*) ".$snapshot.")+(SELECT COUNT(*) ".$live.")=1 AND
++        (EXISTS (SELECT 1 ".$snapshot." AND ds.quantity>0 AND ds.quantity<=100000 AND ds.quantity=FLOOR(ds.quantity))
++        OR EXISTS (SELECT 1 ".$live." AND pi.quantity>0 AND pi.quantity<=100000 AND pi.quantity=FLOOR(pi.quantity))))";
+     $verified="SELECT 1 FROM pouch_receipts pr JOIN pouches p ON p.id=pr.pouch_id WHERE pr.pouch_id=br.pouch_id AND pr.receive_mode='BRANCH' AND pr.received_at IS NOT NULL
+         AND (SELECT COUNT(*) FROM pouch_receipts duplicate_receipt WHERE duplicate_receipt.pouch_id=pr.pouch_id AND duplicate_receipt.receive_mode='BRANCH')=1
+-        AND UPPER(TRIM(pr.receiver_branch))=UPPER(TRIM(br.branch)) AND UPPER(TRIM(p.target_branch))=UPPER(TRIM(br.branch))
++        AND ".bfi_sql_text('UPPER(TRIM(pr.receiver_branch))').'='.bfi_sql_text('UPPER(TRIM(br.branch))').' AND '.bfi_sql_text('UPPER(TRIM(p.target_branch))').'='.bfi_sql_text('UPPER(TRIM(br.branch))')."
+         AND (p.status='COMPLETED' OR (p.status='ARCHIVED' AND p.archived_status='COMPLETED')) AND ".$canonical;
+-    return "CASE WHEN br.status<>'RECEIVED' THEN NULL WHEN EXISTS (".$verified.' AND '.bfi_due_sql($conn).") THEN 'AWAITING_FEEDBACK' WHEN EXISTS (".$verified.") THEN '".
++    $evidence=bfi_ready($conn)?' WHEN '.bfi_evidence_sql()." THEN 'RECEIPT_REVIEW' ":'';
++    return "CASE WHEN br.status<>'RECEIVED' THEN NULL ".$evidence." WHEN EXISTS (".$verified.' AND '.bfi_due_sql($conn).") THEN 'AWAITING_FEEDBACK' WHEN EXISTS (".$verified.") THEN '".
+         (bfi_activation_floor($conn)===null?'SETUP_PENDING':'LEGACY')."' ELSE 'RECEIPT_REVIEW' END";
+ }
+ function bfi_missing_status($conn,$id) {
+-    return bfi_rows($conn,'SELECT '.bfi_missing_status_sql($conn).' AS state FROM barcode_requests br WHERE br.id=?','i',(int)$id)[0]['state']??null;
++    try { return bfi_rows($conn,'SELECT '.bfi_missing_status_sql($conn).' AS state FROM barcode_requests br WHERE br.id=?','i',(int)$id)[0]['state']??null; }
++    catch(Throwable $e) { return 'SETUP_PENDING'; }
+ }
+ function bfi_can_view($request) {
+     return ordesk_can_access_module('STOCK_REQUESTS') && (ordesk_is_admin() || stockreq_is_stock() ||
+@@ -111,6 +178,10 @@
+ }
+ function bfi_get($conn,$id,$lock=false) {
+     return bfi_rows($conn,'SELECT * FROM barcode_feedback WHERE request_id=?'.($lock?' FOR UPDATE':''),'i',(int)$id)[0]??null;
++}
++function bfi_optional_rows($conn,$sql,$types='',...$values) {
++    try { return bfi_rows($conn,$sql,$types,...$values); }
++    catch(Throwable $e) { return null; }
+ }
+ function bfi_token($value) {
+     if (!is_string($value) || !preg_match('/\A[a-f0-9]{64}\z/D',$value)) throw new InvalidArgumentException('Refresh this request and try again.');
+@@ -162,6 +233,7 @@
+             if ((int)$old['pouch_id']!==(int)$pouchId || (int)$old['sent_qty']!==$entry['quantity'] || (int)$old['receipt_id']!==(int)$receipt['id'] || strtoupper(trim((string)$old['branch']))!==$branch) throw new RuntimeException('Barcode feedback receipt does not match this pouch. Contact Stock Control.');
+             continue;
+         }
++        if(bfi_rows($conn,'SELECT br.id FROM barcode_requests br WHERE br.id=? AND '.bfi_evidence_sql(),'i',(int)$id)) throw new RuntimeException('Existing installation evidence needs review by Stock Control. No feedback was reset.');
+         if (!(int)$receipt['feedback_due']) {
+             if ($requestId!==null) throw new RuntimeException('This receipt predates installation feedback. No task was created.');
+             continue;
+@@ -193,24 +265,29 @@
+     return bfi_recover_pouch($conn,(int)$r['pouch_id'],(int)$id);
+ }
+ function bfi_receipt_valid($conn,$r,$task) {
+-    $rows=bfi_rows($conn,"SELECT pr.id FROM pouch_receipts pr JOIN pouches p ON p.id=pr.pouch_id WHERE pr.id=? AND pr.pouch_id=? AND pr.receive_mode='BRANCH' AND UPPER(TRIM(pr.receiver_branch))=? AND (p.status='COMPLETED' OR (p.status='ARCHIVED' AND p.archived_status='COMPLETED')) AND UPPER(TRIM(p.target_branch))=?",'iiss',(int)$task['receipt_id'],(int)$task['pouch_id'],$task['branch'],$task['branch']);
++    $rows=bfi_rows($conn,"SELECT pr.id FROM pouch_receipts pr JOIN pouches p ON p.id=pr.pouch_id WHERE pr.id=? AND pr.pouch_id=? AND pr.receive_mode='BRANCH' AND pr.received_at IS NOT NULL AND (SELECT COUNT(*) FROM pouch_receipts dup WHERE dup.pouch_id=pr.pouch_id AND dup.receive_mode='BRANCH')=1 AND ".bfi_sql_text('UPPER(TRIM(pr.receiver_branch))').'='.bfi_sql_text('?')." AND (p.status='COMPLETED' OR (p.status='ARCHIVED' AND p.archived_status='COMPLETED')) AND ".bfi_sql_text('UPPER(TRIM(p.target_branch))').'='.bfi_sql_text('?'),'iiss',(int)$task['receipt_id'],(int)$task['pouch_id'],$task['branch'],$task['branch']);
+     if (!$rows || $r['status']!=='RECEIVED' || (int)$r['pouch_id']!==(int)$task['pouch_id'] || strtoupper(trim($r['branch']))!==$task['branch']) throw new RuntimeException('A verified destination receipt is required.');
+ }
+ function bfi_pouch_has_feedback($conn,$pouchId,$fresh=false) {
+     // Also retain receipts awaiting recovery; deleting one would destroy its durable obligation.
+     static $retained=null;
+     $id=(int)$pouchId;
+-    $pending="br.status='RECEIVED' AND ".bfi_missing_status_sql($conn)." IN ('AWAITING_FEEDBACK','SETUP_PENDING','RECEIPT_REVIEW')";
++    // Unknown evidence is retained, including missing/partial tables. This gates deletion only.
++    if(!bfi_ready($conn) || !bfi_receipts_readable($conn)) return true;
++    $pending="((br.status='RECEIVED' AND ".bfi_missing_status_sql($conn)." IN ('AWAITING_FEEDBACK','SETUP_PENDING','RECEIPT_REVIEW')) OR ".bfi_evidence_sql().')';
++    try {
+     if ($fresh) {
+         if (bfi_tasks_readable($conn) && bfi_rows($conn,'SELECT request_id FROM barcode_feedback WHERE pouch_id=? LIMIT 1','i',$id)) return true;
+         return (bool)bfi_rows($conn,'SELECT br.id FROM barcode_requests br WHERE br.pouch_id=? AND '.$pending.' LIMIT 1','i',$id);
+     }
+     if ($retained===null) {
+-        $retained=[];
+-        if (bfi_tasks_readable($conn)) foreach(bfi_rows($conn,'SELECT DISTINCT pouch_id FROM barcode_feedback') as $r) $retained[(int)$r['pouch_id']]=true;
+-        foreach(bfi_rows($conn,'SELECT DISTINCT br.pouch_id FROM barcode_requests br WHERE '.$pending) as $r) $retained[(int)$r['pouch_id']]=true;
++        $loaded=[];
++        foreach(bfi_rows($conn,'SELECT DISTINCT pouch_id FROM barcode_feedback') as $r) $loaded[(int)$r['pouch_id']]=true;
++        foreach(bfi_rows($conn,'SELECT DISTINCT br.pouch_id FROM barcode_requests br WHERE '.$pending) as $r) $loaded[(int)$r['pouch_id']]=true;
++        $retained=$loaded; // Never cache an incomplete retention scan as authoritative.
+     }
+     return isset($retained[$id]);
++    } catch(Throwable $e) { return true; }
+ }
+ function bfi_ini_bytes($value) {
+     $value=trim((string)$value); if ($value==='' || (float)$value<=0) return PHP_INT_MAX;
+@@ -412,8 +489,28 @@
+     return $out;
+ }
+ function bfi_context_suffix() { $query=http_build_query(bfi_context()); return $query!==''?'&'.$query:''; }
+-function bfi_list($conn) {
+-    $ctx=bfi_context(); $where=[]; $types=''; $args=[]; $ready=bfi_tasks_readable($conn);
++function bfi_projection($conn,$fallback=false) {
++    $ready=!$fallback && bfi_tasks_readable($conn);
++    $missing=$fallback?bfi_unknown_sql():bfi_missing_status_sql($conn);
++    return ['join'=>$ready?' LEFT JOIN barcode_feedback bf ON bf.request_id=br.id ':' ',
++        'state'=>$ready?'COALESCE('.bfi_sql_text('bf.status').','.bfi_sql_text($missing).')':$missing,
++        'fields'=>$ready?'bf.sent_qty,bf.verified_qty,bf.request_id AS feedback_task_id':'NULL AS sent_qty,NULL AS verified_qty,NULL AS feedback_task_id'];
++}
++/* Shared notification/sidebar attention scope; callers pass only effective user context. */
++function bfi_attention($conn,$review,$branch='',$countOnly=false) {
++    $p=bfi_projection($conn); $ready=bfi_tasks_readable($conn); $state=$p['state'];
++    $known=bfi_receipts_readable($conn) && ($ready || bfi_tasks_absent($conn));
++    $missing=$ready?'bf.request_id IS NULL':'1=1';
++    $pending="($state IN ('SETUP_PENDING','RECEIPT_REVIEW') OR ($missing AND $state='AWAITING_FEEDBACK'))";
++    $where=$review?"($state='FOR_REVIEW' OR $pending)":"br.branch=? AND $state IN ('AWAITING_FEEDBACK','NEEDS_UPDATE','PARTIALLY_INSTALLED','SETUP_PENDING','RECEIPT_REVIEW')";
++    $types=$review?'':'s'; $args=$review?[]:[$branch];
++    if($countOnly && !$known) return null;
++    $fields=$countOnly?'COUNT(*) AS n':'br.id AS request_id,br.request_no,'.$state.' AS status,'.$p['fields'].','.($ready?'COALESCE(bf.version,0) AS version,COALESCE(bf.updated_at,br.received_at,br.updated_at) AS updated_at':'0 AS version,COALESCE(br.received_at,br.updated_at) AS updated_at');
++    $rows=bfi_optional_rows($conn,'SELECT '.$fields.' FROM barcode_requests br'.$p['join'].' WHERE '.$where.($countOnly?'':' ORDER BY updated_at DESC,br.id DESC LIMIT 70'),$types,...$args);
++    return $rows===null?null:($countOnly?(int)$rows[0]['n']:$rows);
++}
++function bfi_list($conn,$fallback=false) {
++    $ctx=bfi_context(); $where=[]; $types=''; $args=[];
+     if (stockreq_is_branch() && !ordesk_is_admin()) { $where[]='br.branch=?'; $types.='s'; $args[]=ordesk_current_branch(); }
+     elseif (!stockreq_is_stock() && !ordesk_is_admin()) $where[]='1=0';
+     $base=$where?implode(' AND ',$where):'1=1';
+@@ -429,15 +526,22 @@
+         $where[]=$search;
+     }
+     if(isset($ctx['barcode_status'])) { $where[]='br.status=?'; $types.='s'; $args[]=$ctx['barcode_status']; }
+-    $join=$ready?' LEFT JOIN barcode_feedback bf ON bf.request_id=br.id ':'';
+-    $feedbackState=$ready?'COALESCE(bf.status,'.bfi_missing_status_sql($conn).')':bfi_missing_status_sql($conn);
++    $projection=bfi_projection($conn,$fallback); $join=$projection['join']; $feedbackState=$projection['state'];
++    // Unknown feedback cannot yield a trustworthy zero for a requested known-state filter.
++    $unavailable=($fallback || (!bfi_tasks_readable($conn) && !bfi_tasks_absent($conn)) || !bfi_receipts_readable($conn));
++    if($unavailable && isset($ctx['feedback_status']) && $ctx['feedback_status']!=='SETUP_PENDING') return ['rows'=>[],'counts'=>$counts,'total'=>null,'page'=>1,'pages'=>null,'unavailable'=>true];
+     if(isset($ctx['feedback_status'])) {
+         $where[]=$feedbackState.'=?'; $types.='s'; $args[]=$ctx['feedback_status'];
+     }
+     $filter=$where?implode(' AND ',$where):'1=1';
++    try {
+     $total=(int)bfi_rows($conn,'SELECT COUNT(*) AS n FROM barcode_requests br'.$join.' WHERE '.$filter,$types,...$args)[0]['n'];
+     $pages=max(1,(int)ceil($total/100)); $page=min($pages,(int)($ctx['barcode_page']??1)); $offset=($page-1)*100;
+-    $fields=$feedbackState.' AS feedback_status,'.($ready?'bf.sent_qty,bf.verified_qty,bf.request_id AS feedback_task_id':'NULL AS sent_qty,NULL AS verified_qty,NULL AS feedback_task_id');
++    $fields=$feedbackState.' AS feedback_status,'.$projection['fields'];
+     $rows=bfi_rows($conn,'SELECT br.*,'.$fields.' FROM barcode_requests br'.$join.' WHERE '.$filter." ORDER BY br.updated_at DESC,br.id DESC LIMIT 100 OFFSET ".$offset,$types,...$args);
+-    return ['rows'=>$rows,'counts'=>$counts,'total'=>$total,'page'=>$page,'pages'=>$pages];
+-}
++    return ['rows'=>$rows,'counts'=>$counts,'total'=>$total,'page'=>$page,'pages'=>$pages,'unavailable'=>$unavailable];
++    } catch(Throwable $e) {
++        if(!$fallback) return bfi_list($conn,true);
++        return ['rows'=>[],'counts'=>$counts,'total'=>null,'page'=>1,'pages'=>null,'unavailable'=>true];
++    }
++}

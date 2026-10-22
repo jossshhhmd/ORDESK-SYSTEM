@@ -1,0 +1,80 @@
+--- before/assets/barcode_feedback.js
++++ after/assets/barcode_feedback.js
+@@ -1,5 +1,41 @@
+ /* patch-v2.697: delegated handlers survive ORDESK page updates. */
+ (() => {
++    // patch-v2.700: previews and validation use the existing multipart feedback form.
++    let previewUrls = [];
++    const mib = bytes => `${(bytes / 1048576).toLocaleString(undefined, {maximumFractionDigits: 2})} MiB`;
++    function photoError(input) {
++        const files = [...input.files];
++        if (files.length > Number(input.dataset.countLimit)) return `Select at most ${input.dataset.countLimit} photos. Remove some files and select again.`;
++        for (const file of files) {
++            if (!/\.(jpe?g|png|webp)$/i.test(file.name) || (file.type && !['image/jpeg', 'image/png', 'image/webp'].includes(file.type))) return `${file.name}: use JPG/JPEG, PNG or WEBP. Convert other formats before selecting them.`;
++            if (!file.size) return `${file.name} is empty. Select a valid image.`;
++            if (file.size > Number(input.dataset.fileLimit)) return `${file.name}: resize to ${mib(Number(input.dataset.fileLimit))} or smaller and select again.`;
++        }
++        if (files.reduce((sum, file) => sum + file.size, 0) > Number(input.dataset.totalLimit)) return `Photos must total at most ${mib(Number(input.dataset.totalLimit))}. Resize photos or select fewer files.`;
++        return '';
++    }
++    function releasePreviews() { previewUrls.forEach(url => URL.revokeObjectURL(url)); previewUrls = []; }
++    function previewPhotos(input) {
++        const form = input.closest('form'), gallery = form.querySelector('[data-bfi-previews]');
++        if (!gallery) return;
++        releasePreviews(); gallery.replaceChildren();
++        const files = [...input.files], error = photoError(input);
++        input.setAttribute('aria-invalid', error ? 'true' : 'false');
++        form.querySelector('.bfi-message').textContent = error;
++        form.querySelector('.bfi-selected').hidden = !files.length;
++        form.querySelector('[data-bfi-photo-summary]').textContent = `${files.length} selected · ${mib(files.reduce((sum, file) => sum + file.size, 0))} combined. Select files again to replace this selection.`;
++        if (error) return;
++        for (const file of files) {
++            const url = URL.createObjectURL(file); previewUrls.push(url);
++            const figure = document.createElement('figure'), link = document.createElement('a');
++            link.href = url; link.target = '_blank'; link.rel = 'noopener';
++            const img = document.createElement('img'); img.src = url; img.alt = `Selected installation photo: ${file.name}`;
++            const caption = document.createElement('figcaption'); caption.textContent = `${file.name} · ${mib(file.size)}`;
++            img.addEventListener('error', () => { caption.textContent = `${file.name}: preview unavailable. Check that this is a valid image before submitting.`; });
++            link.append(img, caption); figure.append(link); gallery.append(figure);
++        }
++    }
++    window.addEventListener('pagehide', releasePreviews);
+     'use strict';
+     let timer, controller, sequence = 0, composing = false;
+     function filters() { return document.getElementById('barcodeFilters'); }
+@@ -48,6 +84,7 @@
+     document.addEventListener('change', event => {
+         if (event.target.closest('#barcodeFilters') && event.target.tagName === 'SELECT') changed(true);
+         if (event.target.closest('[data-bfi-form]')) event.target.closest('form').setAttribute('data-ordesk-live-dirty', '1');
++        if (event.target.matches('#bfi-photos')) previewPhotos(event.target);
+     });
+     document.addEventListener('click', event => {
+         if (event.target.closest('#barcodeClear')) {
+@@ -68,12 +105,15 @@
+         if (event.submitter?.name) data.set(event.submitter.name, event.submitter.value);
+         const files = form.querySelector('input[type=file]');
+         if (files) {
+-            const selected = [...files.files], size = selected.reduce((sum, file) => sum + file.size, 0);
++            const selected = [...files.files];
+             data.set('feedback_photo_count', String(selected.length));
+-            if (selected.length > Number(files.dataset.countLimit) || size > Number(files.dataset.totalLimit) || selected.some(file => file.size > Number(files.dataset.fileLimit))) {
+-                output.textContent = 'Selected photos exceed the displayed upload limits.'; return;
++            const error = photoError(files);
++            if (error) { output.textContent = error; files.setAttribute('aria-invalid', 'true'); files.focus(); return; }
++            if (Number(data.get('installed_qty')) > 0 && !selected.length) { output.textContent = 'Add installation photos for this progress report.'; files.focus(); return; }
++            const qty = Number(data.get('installed_qty')), qtyInput = form.querySelector('[name=installed_qty]');
++            if (qty < Number(qtyInput.max) && !String(data.get('feedback_remarks') || '').trim()) {
++                output.textContent = 'Explain the remaining labels or issues in Remarks.'; form.querySelector('[name=feedback_remarks]').focus(); return;
+             }
+-            if (Number(data.get('installed_qty')) > 0 && !selected.length) { output.textContent = 'Add installation photos for this progress report.'; files.focus(); return; }
+         }
+         if (data.get('action') === 'barcode_feedback_update' && !String(data.get('review_reason') || '').trim()) {
+             output.textContent = 'Enter the reason for the requested update.'; form.querySelector('textarea').focus(); return;
+@@ -85,6 +125,7 @@
+         try {
+             const response = await fetch(location.href, {method: 'POST', body: data, credentials: 'same-origin',
+                 headers: {'X-ORDESK-Feedback': '1', 'X-Requested-With': 'XMLHttpRequest'}});
++            if (response.status === 413) throw new Error('The server rejected the upload size. Select fewer or smaller photos. Ask your administrator to check the hosting request-size limit if this continues.');
+             if (!(response.headers.get('Content-Type') || '').includes('application/json')) throw new Error('Your session or upload could not be confirmed. Keep this form open and try again, or refresh after saving your remarks.');
+             const result = await response.json();
+             if (!result.ok) throw new Error(result.message || 'Unable to save feedback. Please try again.');

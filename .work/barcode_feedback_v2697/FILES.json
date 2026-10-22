@@ -1,0 +1,19 @@
+[
+  "stock_requests.php",
+  "pouch_delivery.php",
+  "barcode_feedback_photo.php",
+  "sidebar.php",
+  "helpers/barcode_requests.php",
+  "helpers/barcode_feedback.php",
+  "helpers/barcode_feedback_view.php",
+  "helpers/pouch_contents.php",
+  "helpers/live_notifications.php",
+  "assets/barcode_feedback.js",
+  "assets/barcode_feedback.css",
+  "migrations/V2_697_barcode_installation_feedback.sql",
+  "RULES.md",
+  "PRD.md",
+  "ARCHITECTURE.md",
+  "SCHEMA.md",
+  "DESIGN.md"
+]

@@ -1,0 +1,104 @@
+--- pouch_delivery.php before
+
++++ pouch_delivery.php
+
+@@ -28,2 +28,3 @@
+
+ require_once __DIR__ . "/helpers/pouch_contents.php";
++require_once __DIR__ . "/helpers/barcode_feedback.php";
+ 
+@@ -755,2 +756,4 @@
+
+ function canDeletePouch($pouch) {
++    global $conn;
++    if (bfi_pouch_has_feedback($conn,(int)$pouch["id"])) return false;
+     $role = $_SESSION["role"] ?? "";
+@@ -1434,2 +1437,6 @@
+
+         try {
++            // Serialize deletion with destination Receive; retain feedback and its receipt forever.
++            $locked=bfi_rows($conn,'SELECT * FROM pouches WHERE id=? FOR UPDATE','i',$pouch_id)[0]??null;
++            if (!$locked || !canDeletePouch($locked) || bfi_pouch_has_feedback($conn,$pouch_id,true)) throw new RuntimeException('Pouches with installation feedback must be retained. Archive this pouch instead.');
++
+             logActivity($conn, "POUCH_DELIVERY", "DELETE_POUCH", $pouch["pouch_code"], "Deleted pouch by SM/Admin. Source: " . ($pouch["source_branch"] ?? "-") . " / Current: " . ($pouch["current_branch"] ?? "-"));
+@@ -1736,3 +1743,3 @@
+
+ 
+-        if (!$pouch || !canReceiveToBranch($pouch)) {
++        if (!$pouch || (!canReceiveToBranch($pouch) && !($pouch["status"]==="COMPLETED" && stockreq_is_branch() && strtoupper(trim((string)$pouch["target_branch"]))===ordesk_current_branch()))) {
+             flash("error", "You cannot receive this pouch.");
+@@ -1756,60 +1763,12 @@
+
+ 
+-        $receipt_no = generateReceiptNo($conn);
+-        $receive_mode = "BRANCH";
+-        $received_date = date("F d, Y");
+-        $received_time = date("h:i A");
+-        $received_at = date("Y-m-d H:i:s");
+-        $receiver_role = $_SESSION["role"] ?? "";
+-        $receiver_branch = $_SESSION["branch"] ?? "";
+-
+-        $sql = "INSERT INTO pouch_receipts
+-                (receipt_no, receive_mode, pouch_id, pouch_code, receiver_name, received_date, received_time, received_at, receiver_user, receiver_role, receiver_branch, signature_data_url, verification_method, verification_code, verification_note)
+-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', 'ID NUMBER', ?, 'Receiver ID number captured at pouch receiving.')";
+-
+-        $stmt = mysqli_prepare($conn, $sql);
+-        mysqli_stmt_bind_param(
+-            $stmt,
+-            "ssisssssisss",
+-            $receipt_no,
+-            $receive_mode,
+-            $pouch_id,
+-            $pouch["pouch_code"],
+-            $receiver_name,
+-            $received_date,
+-            $received_time,
+-            $received_at,
+-            $user_id,
+-            $receiver_role,
+-            $receiver_branch,
+-            $receiver_id_number
+-        );
+-
+-        if (!mysqli_stmt_execute($stmt)) {
+-            flash("error", "Failed to save receiving proof: " . mysqli_error($conn));
++        try {
++            $receipt_no=bfi_receive_branch($conn,$pouch_id,$receiver_name,$receiver_id_number);
++        } catch (Throwable $e) {
++            error_log('Branch pouch receipt failed: '.$e->getMessage());
++            flash('error', $e instanceof mysqli_sql_exception ? 'Unable to save receipt. Please try again or contact your administrator.' : $e->getMessage());
+             redirectSelf();
+         }
+-
+-        $sql2 = "UPDATE pouches
+-                 SET status = 'COMPLETED',
+-                     current_branch = ?,
+-                     target_branch = ?,
+-                     updated_by = ?
+-                 WHERE id = ?";
+-
+-        $stmt2 = mysqli_prepare($conn, $sql2);
+-        mysqli_stmt_bind_param($stmt2, "ssii", $receiver_branch, $receiver_branch, $user_id, $pouch_id);
+-
+-        if (mysqli_stmt_execute($stmt2)) {
+-            if (function_exists("stockreq_sync_pouch_status")) {
+-                try { stockreq_sync_pouch_status($conn, $pouch_id, "COMPLETED", "Branch confirmed pouch receipt: " . $receipt_no); } catch (Throwable $e) { error_log("Stock Request pouch receive sync: " . $e->getMessage()); }
+-            }
+-            if (function_exists("barcode_sync_pouch_status")) {
+-                try { barcode_sync_pouch_status($conn, $pouch_id, "COMPLETED", "Branch confirmed Barcode Request receipt through pouch: " . $receipt_no); } catch (Throwable $e) { error_log("Barcode Request pouch receive sync: " . $e->getMessage()); }
+-            }
+-            logActivity($conn, "POUCH_DELIVERY", "RECEIVE_TO_BRANCH", $pouch["pouch_code"], "Branch received and completed pouch / Received by " . $receiver_name . " / ID Number: " . $receiver_id_number . " / Receipt: " . $receipt_no);
+-            telegramPmmdRefreshPouchMessages($conn, $pouch_id);
+-            flash("success", "Pouch received by branch and marked as completed. Receipt saved: " . $receipt_no);
+-        } else {
+-            flash("error", "Receipt saved but failed to update pouch status.");
+-        }
++        // External courier refresh is outside the committed receipt transaction.
++        try { telegramPmmdRefreshPouchMessages($conn,$pouch_id); } catch(Throwable $e) { error_log('Pouch receipt Telegram refresh failed: '.$e->getMessage()); }
++        flash('success','Pouch received by branch and marked as completed. Receipt saved: '.$receipt_no);
+ 
+@@ -6070,2 +6029,3 @@
+
+ <?php endif; ?>
++<!-- patch-v2.697 -->
+ </body>

@@ -75,10 +75,12 @@ $items = $snapshot["items"] ?? [];
             <span class="notif-live">Live updates enabled</span>
         </header>
 
+        <p class="notif-sub" data-center-feedback-unavailable role="status" <?php echo empty($snapshot['feedback_unavailable'])?'hidden':''; ?>>Installation feedback notifications are temporarily unavailable. Other updates remain visible.</p>
+
         <section class="notif-stats" aria-label="Notification summary">
-            <article class="notif-stat"><div class="notif-stat-label">Needs Action</div><div class="notif-stat-value" data-center-actionable><?php echo intval($snapshot["actionable_count"] ?? 0); ?></div></article>
-            <article class="notif-stat"><div class="notif-stat-label">Unread</div><div class="notif-stat-value" data-center-unread><?php echo intval($snapshot["unread_count"] ?? 0); ?></div></article>
-            <article class="notif-stat"><div class="notif-stat-label">Active Modules</div><div class="notif-stat-value" data-center-modules><?php echo count($snapshot["module_counts"] ?? []); ?></div></article>
+            <article class="notif-stat"><div class="notif-stat-label">Needs Action</div><div class="notif-stat-value" data-center-actionable><?php echo !empty($snapshot["feedback_unavailable"])?'Unavailable':intval($snapshot["actionable_count"] ?? 0); ?></div></article>
+            <article class="notif-stat"><div class="notif-stat-label">Unread</div><div class="notif-stat-value" data-center-unread><?php echo !empty($snapshot["feedback_unavailable"])?'Unavailable':intval($snapshot["unread_count"] ?? 0); ?></div></article>
+            <article class="notif-stat"><div class="notif-stat-label">Active Modules</div><div class="notif-stat-value" data-center-modules><?php echo !empty($snapshot["feedback_unavailable"])?'Unavailable':count($snapshot["module_counts"] ?? []); ?></div></article>
         </section>
 
         <div class="notif-toolbar">
@@ -90,7 +92,7 @@ $items = $snapshot["items"] ?? [];
 
         <section class="notif-list" data-center-list>
             <?php if (!$items): ?>
-                <div class="notif-empty">No notification needs your attention.</div>
+                <div class="notif-empty"><?php echo !empty($snapshot["feedback_unavailable"])?'Installation feedback notifications are temporarily unavailable.':'No notification needs your attention.'; ?></div>
             <?php else: ?>
                 <?php foreach ($items as $item): ?>
                     <a class="notif-card<?php echo empty($item["is_read"]) ? " is-unread" : ""; ?>" href="<?php echo notif_h($item["url"]); ?>" data-center-event-key="<?php echo notif_h($item["event_key"]); ?>" data-center-kind="<?php echo !empty($item["actionable"]) ? "actionable" : "update"; ?>">
@@ -107,5 +109,6 @@ $items = $snapshot["items"] ?? [];
         </section>
     </div>
 </main>
+<!-- patch-v2.699 -->
 </body>
 </html>

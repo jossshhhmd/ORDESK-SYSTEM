@@ -1,0 +1,10 @@
+--- before/DESIGN.md
++++ after/DESIGN.md
+@@ -1116,3 +1116,7 @@
+ 
+ ## V2.699 - Concise unavailable states (22 October 2026)
+ Preserve established cards/badges/forms, responsive feedback CSS, original Branch Attachment, V2.696 reference search, tabs/branch/filter context and dirty-form refresh protection. Use Feedback Unavailable / Receipt Review Required for uncertain states, unavailable result totals instead of fabricated zero, and a concise permanent-deletion retention notice. Partial setup preserves readable quantities, submissions, photos and reviews separately; disable feedback actions with a concise visible reason. Notification totals/badges use Unavailable/! while feedback reads are unknown and retain this state through automatic updates. Only changed JS asset is assets/ordesk-live-notifications.js, loaded by sidebar.php with ?v=2.699; Barcode assets stay ?v=2.697 and reference search stays ?v=2.696. Runtime/responsive/photo appearance is unrun; no visual acceptance is claimed.
++
++
++## V2.700 - Installation photo selection and setup message (22 October 2026)
++Keep the existing Barcode Request Installation Feedback panel and separate Branch Attachment. Label the quantity Cumulative Installed Quantity; retain the sent/reported/verified/pending summary. Reuse existing photo gallery styling for selected-image previews, full-image links, filenames and sizes, with wrapping captions and stacked mobile fields. Explain that images show the barcodes attached to relevant items and that Remarks identifies the item/batch. Display JPG/JPEG/PNG/WEBP and actual count/per-file/combined limits in MiB. Show a single actionable administrator setup notice when setup is incomplete; expose Open Feedback only for a valid recoverable received request after schema/activation readiness. Existing history stays visible when partially readable, without duplicated unavailable paragraphs. No surrounding redesign; runtime browser/responsive/upload verification remains owner-run.

@@ -347,9 +347,37 @@ if (!function_exists('barcode_prepare_draft_pouch')) {
 }
 if (!function_exists('barcode_sync_pouch_status')) {
     function barcode_sync_pouch_status($conn,$pouchId,$toStatus,$details=''){
-        if(!barcode_table_exists($conn,'barcode_requests'))return 0;$pouchId=(int)$pouchId;$toStatus=strtoupper(trim((string)$toStatus));$target=$toStatus==='COMPLETED'?'RECEIVED':$toStatus;if(!in_array($target,['IN_TRANSIT','RECEIVED'],true))return 0;
-        $stmt=mysqli_prepare($conn,"SELECT id,status FROM barcode_requests WHERE pouch_id=?");if(!$stmt)return 0;mysqli_stmt_bind_param($stmt,'i',$pouchId);mysqli_stmt_execute($stmt);$res=mysqli_stmt_get_result($stmt);$rows=[];while($res&&($r=mysqli_fetch_assoc($res)))$rows[]=$r;mysqli_stmt_close($stmt);$count=0;
-        foreach($rows as$r){$from=(string)$r['status'];if($target==='IN_TRANSIT'&&!in_array($from,['IN_POUCH','IN_TRANSIT'],true))continue;if($target==='RECEIVED'&&!in_array($from,['IN_POUCH','IN_TRANSIT','RECEIVED'],true))continue;$id=(int)$r['id'];$extra=$target==='RECEIVED'?',received_at=NOW()':'';$st=mysqli_prepare($conn,"UPDATE barcode_requests SET status=?{$extra} WHERE id=?");mysqli_stmt_bind_param($st,'si',$target,$id);if(mysqli_stmt_execute($st)){barcode_log($conn,$id,'POUCH_SYNC',$from,$target,$details);$count++;}mysqli_stmt_close($st);}return $count;
+        if(!barcode_table_exists($conn,'barcode_requests'))return 0;
+        require_once __DIR__.'/barcode_feedback.php';
+        $pouchId=(int)$pouchId; $target=strtoupper(trim((string)$toStatus));
+        if($target==='COMPLETED') $target='RECEIVED';
+        if(!in_array($target,['IN_TRANSIT','RECEIVED'],true))return 0;
+        $included=bfi_dispatched($conn,$pouchId); $count=0; $receivedAt=null;
+        if($target==='RECEIVED' && $included) {
+            $receipts=bfi_rows($conn,"SELECT pr.received_at,pr.receiver_branch,p.target_branch FROM pouch_receipts pr JOIN pouches p ON p.id=pr.pouch_id WHERE pr.pouch_id=? AND pr.receive_mode='BRANCH' AND (p.status='COMPLETED' OR (p.status='ARCHIVED' AND p.archived_status='COMPLETED')) ORDER BY pr.id",'i',$pouchId);
+            if(count($receipts)!==1 || !$receipts[0]['received_at'])throw new RuntimeException('A unique destination Branch receipt is required before barcode synchronization.');
+            $receipt=$receipts[0];
+            foreach($included as $entry) {
+                $branch=strtoupper(trim((string)$entry['request']['branch']));
+                if($branch!==strtoupper(trim((string)$receipt['receiver_branch'])) || $branch!==strtoupper(trim((string)$receipt['target_branch']))) throw new RuntimeException('Barcode destination does not match this receipt.');
+            }
+            $receivedAt=$receipt['received_at'];
+        }
+        foreach($included as $id=>$entry) {
+            $r=$entry['request']; $from=(string)$r['status'];
+            if($from===$target) {
+                if($target==='RECEIVED' && $r['received_at']===null) bfi_write($conn,'UPDATE barcode_requests SET received_at=? WHERE id=? AND received_at IS NULL','si',$receivedAt,(int)$id);
+                continue;
+            }
+            $allowed=$target==='IN_TRANSIT'?['IN_POUCH']:['IN_POUCH','IN_TRANSIT'];
+            if(!in_array($from,$allowed,true))throw new RuntimeException('A linked Barcode Request is not ready for pouch synchronization.');
+            if($target==='RECEIVED') $changed=bfi_write($conn,"UPDATE barcode_requests SET status=?,received_at=COALESCE(received_at,?) WHERE id=? AND status=?",'ssis',$target,$receivedAt,(int)$id,$from);
+            else $changed=bfi_write($conn,"UPDATE barcode_requests SET status=? WHERE id=? AND status=?",'sis',$target,(int)$id,$from);
+            if($changed!==1)throw new RuntimeException('Barcode Request changed. Refresh and try again.');
+            if(!barcode_log($conn,$id,'POUCH_SYNC',$from,$target,$details))throw new RuntimeException('Unable to save Barcode Request receipt history. Please try again.'); $count++;
+        }
+        // V2.698: feedback is recovered independently AFTER the delivery commit.
+        return $count;
     }
 }
 if (!function_exists('barcode_cancel')) {

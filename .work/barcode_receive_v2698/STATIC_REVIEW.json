@@ -1,0 +1,116 @@
+{
+  "mode": "static/syntax/package only; no application/database/browser execution",
+  "files": [
+    "helpers/barcode_feedback.php",
+    "helpers/barcode_requests.php",
+    "helpers/barcode_feedback_view.php",
+    "stock_requests.php",
+    "pouch_delivery.php",
+    "RULES.md",
+    "PRD.md",
+    "ARCHITECTURE.md",
+    "SCHEMA.md",
+    "DESIGN.md"
+  ],
+  "unchanged_feedback_contract_functions": [
+    "bfi_review",
+    "bfi_can_view",
+    "bfi_can_submit",
+    "bfi_can_review",
+    "bfi_actor",
+    "bfi_receipt_valid",
+    "bfi_limits",
+    "bfi_storage",
+    "bfi_store_photos",
+    "bfi_submit (except missing-task guidance)"
+  ],
+  "unchanged_pouch_functions_and_inline_script_bodies": true,
+  "delivery_transaction_feedback_dependency_removed": true,
+  "durable_receipt_marker_before_delivery_commit": true,
+  "recovery_independent_verified_insert_only": true,
+  "runtime_visual_database_tests": "NOT RUN",
+  "known_v2696_dependency_hashes": [
+    {
+      "path": "helpers/access.php",
+      "sha256": "6bcc9e46ce6154f6d3d10e44e0dbfc80b60896bf16c82d84f14ee0f214ff548e",
+      "match": true
+    },
+    {
+      "path": "helpers/stock_requests.php",
+      "sha256": "75f77bb03da99576bbd7c4b7059f382640439d1eb5ae2b35ee096b05b1137d60",
+      "match": true
+    },
+    {
+      "path": "assets/ordesk-live-notifications.js",
+      "sha256": "01d3d30ed2cfdf885bdfc649c4acede145fb8e88393946695ed08552c386e6d4",
+      "match": true
+    },
+    {
+      "path": "assets/pouch_reference_search.js",
+      "sha256": "40cc2220d93b626e3aa29eefeb51b8193537aad2c1cf607942c5af5109713f1f",
+      "match": true
+    }
+  ],
+  "present_unchanged_dependencies": [
+    {
+      "path": "helpers/access.php",
+      "sha256": "6bcc9e46ce6154f6d3d10e44e0dbfc80b60896bf16c82d84f14ee0f214ff548e",
+      "packaged": false
+    },
+    {
+      "path": "helpers/security.php",
+      "sha256": "446f635c47ec2d5a0675c403de5b137382c6663d3d97c6ae7261d2757bc1d737",
+      "packaged": false
+    },
+    {
+      "path": "helpers/stock_requests.php",
+      "sha256": "75f77bb03da99576bbd7c4b7059f382640439d1eb5ae2b35ee096b05b1137d60",
+      "packaged": false
+    },
+    {
+      "path": "helpers/pouch_contents.php",
+      "sha256": "37862ada0a5ec9cf167afcc1532a40b89822a4e20f312ed7a4caed445bea54f3",
+      "packaged": false
+    },
+    {
+      "path": "helpers/live_notifications.php",
+      "sha256": "b32af26aec75fc37f16bd9757718d15fb01740be68086354f8dec2559b340ac5",
+      "packaged": false
+    },
+    {
+      "path": "sidebar.php",
+      "sha256": "fbe5db889634e2737463fa5de26c3108a9790fb6bdaa91e148b0354fbe2a27c1",
+      "packaged": false
+    },
+    {
+      "path": "barcode_feedback_photo.php",
+      "sha256": "4f4f89b51f09b799fcadeb7550ea4af3dab683910d07a1fa2f58ed61e837c6f1",
+      "packaged": false
+    },
+    {
+      "path": "assets/barcode_feedback.js",
+      "sha256": "bf3148c0866a94c9410d7ac0cd287ee33285211fda48dafa516780f6a7120774",
+      "packaged": false
+    },
+    {
+      "path": "assets/barcode_feedback.css",
+      "sha256": "c98c10b01b69a33166c3d2ab330a4db9c59d4d0711dafa36c391ed087d3271ea",
+      "packaged": false
+    },
+    {
+      "path": "assets/pouch_reference_search.js",
+      "sha256": "40cc2220d93b626e3aa29eefeb51b8193537aad2c1cf607942c5af5109713f1f",
+      "packaged": false
+    },
+    {
+      "path": "assets/ordesk-live-notifications.js",
+      "sha256": "01d3d30ed2cfdf885bdfc649c4acede145fb8e88393946695ed08552c386e6d4",
+      "packaged": false
+    },
+    {
+      "path": "migrations/V2_697_barcode_installation_feedback.sql",
+      "sha256": "dbf2e596442138836cfe7e2d6243559d0c9b96aabb0c480f35ed20bb84e8fe4d",
+      "packaged": false
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "updated": [
+    "NEXT.md",
+    "modules/stock-requests-inventory.md",
+    "modules/pouch-delivery.md",
+    "plans/2026-10-22-barcode-installation-feedback.md",
+    "bug-log/2026-10-22-barcode-feedback-blocks-pouch-receive.md",
+    "reference/patch-history.md",
+    "modules/notifications.md"
+  ],
+  "added": "bug-log/2026-10-22-v2698-feedback-sql-regression.md",
+  "live_status": "unchanged; pending owner"
+}

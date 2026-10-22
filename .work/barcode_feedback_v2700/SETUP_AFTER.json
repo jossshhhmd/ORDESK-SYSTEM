@@ -1,0 +1,64 @@
+{
+    "migration": "existing V2.697 unchanged",
+    "database": "monitoring_system",
+    "activation": [
+        {
+            "id": "1",
+            "activated_at": "2026-10-22 23:18:28",
+            "receipt_floor": "13"
+        }
+    ],
+    "created": 1,
+    "repeated_created": 0,
+    "task": {
+        "request_id": 1,
+        "pouch_id": 12,
+        "receipt_id": 13,
+        "branch": "OGAL",
+        "sent_qty": 2,
+        "verified_qty": 0,
+        "status": "AWAITING_FEEDBACK",
+        "version": 1,
+        "latest_submission_id": null,
+        "created_at": "2026-10-22 23:18:28",
+        "updated_at": "2026-10-22 23:18:28"
+    },
+    "original_request_pouch_receipt_unchanged": true,
+    "storage": {
+        "path": "C:/xampp/ordesk-private/b5fe4e9d6a898fab/barcode_feedback",
+        "writable": true,
+        "deny_file": true
+    },
+    "evidence_counts": {
+        "barcode_feedback_submissions": "0",
+        "barcode_feedback_photos": "0",
+        "barcode_feedback_reviews": "0"
+    },
+    "schema": [
+        {
+            "TABLE_NAME": "barcode_feedback",
+            "ENGINE": "InnoDB",
+            "TABLE_COLLATION": "utf8mb4_general_ci"
+        },
+        {
+            "TABLE_NAME": "barcode_feedback_activation",
+            "ENGINE": "InnoDB",
+            "TABLE_COLLATION": "utf8mb4_general_ci"
+        },
+        {
+            "TABLE_NAME": "barcode_feedback_photos",
+            "ENGINE": "InnoDB",
+            "TABLE_COLLATION": "utf8mb4_general_ci"
+        },
+        {
+            "TABLE_NAME": "barcode_feedback_reviews",
+            "ENGINE": "InnoDB",
+            "TABLE_COLLATION": "utf8mb4_general_ci"
+        },
+        {
+            "TABLE_NAME": "barcode_feedback_submissions",
+            "ENGINE": "InnoDB",
+            "TABLE_COLLATION": "utf8mb4_general_ci"
+        }
+    ]
+}

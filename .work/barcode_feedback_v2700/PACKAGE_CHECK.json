@@ -1,0 +1,20 @@
+{
+  "status": "PASS",
+  "zip": "C:\\Users\\John Joshua\\Desktop\\PATCH_V2_700_Barcode_Feedback_Setup_Photos.zip",
+  "sha256": "b8d127322b5fd2eb5ab524943dd87a4f53446fea0052d5163cb1d91bea55a234",
+  "bytes": 131673,
+  "entries": [
+    "helpers/barcode_feedback.php",
+    "helpers/barcode_feedback_view.php",
+    "assets/barcode_feedback.js",
+    "assets/barcode_feedback.css",
+    "stock_requests.php",
+    "RULES.md",
+    "DESIGN.md",
+    "migrations/V2_697_barcode_installation_feedback.sql",
+    "PATCH_V2_700_README.md",
+    "PATCH_MANIFEST.json"
+  ],
+  "unchanged_dependencies_verified": 15,
+  "checks": "CRC/forward-slash paths/allowlist/bytes/SHA256/final-local equality"
+}

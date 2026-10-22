@@ -1,0 +1,27 @@
+{
+  "status": "PASS",
+  "path": "C:\\Users\\John Joshua\\Desktop\\PATCH_V2_699_Barcode_Feedback_SQL_Recovery.zip",
+  "sha256": "8575551a7b7a2c17fb56c27e7eee5e40b8c640aa1bf2e33e68e269b35f8e4103",
+  "bytes": 338730,
+  "entries": [
+    "helpers/barcode_feedback.php",
+    "helpers/access.php",
+    "helpers/live_notifications.php",
+    "helpers/barcode_feedback_view.php",
+    "assets/ordesk-live-notifications.js",
+    "barcode_feedback_photo.php",
+    "notifications.php",
+    "sidebar.php",
+    "stock_requests.php",
+    "pouch_delivery.php",
+    "RULES.md",
+    "PRD.md",
+    "ARCHITECTURE.md",
+    "SCHEMA.md",
+    "DESIGN.md",
+    "PATCH_V2_699_README.md",
+    "PATCH_MANIFEST.json"
+  ],
+  "dependencies_verified": 8,
+  "runtime": "UNRUN"
+}

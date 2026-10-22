@@ -1,0 +1,86 @@
+--- before/helpers/barcode_feedback_view.php
++++ helpers/barcode_feedback_view.php
+@@ -1,15 +1,30 @@
+ <?php
+ /* Included only after authorized Barcode Request details. */
+ $feedbackReady=bfi_ready($conn);
+-$feedback=bfi_tasks_readable($conn)?bfi_get($conn,(int)$selectedBarcode['id']):null;
++$taskRows=bfi_tasks_readable($conn)?bfi_optional_rows($conn,'SELECT * FROM barcode_feedback WHERE request_id=?','i',(int)$selectedBarcode['id']):null;
++$feedback=$taskRows[0]??null;
+ $missingState=$feedback?null:bfi_missing_status($conn,(int)$selectedBarcode['id']);
++if($taskRows===null && !bfi_tasks_absent($conn)) $missingState='SETUP_PENDING';
++$submissions=$feedback?bfi_optional_rows($conn,'SELECT * FROM barcode_feedback_submissions WHERE request_id=? ORDER BY id DESC','i',(int)$selectedBarcode['id']):null;
++$reviews=$feedback?bfi_optional_rows($conn,'SELECT * FROM barcode_feedback_reviews WHERE request_id=? ORDER BY id','i',(int)$selectedBarcode['id']):null;
++$reviewsBySubmission=[]; foreach($reviews??[] as $review) $reviewsBySubmission[$review['submission_id']]=$review;
++if($submissions!==null) foreach($submissions as &$submissionRow) {
++    $review=$reviewsBySubmission[$submissionRow['id']]??[];
++    $submissionRow+=['decision'=>$review['decision']??null,'reason'=>$review['reason']??null,'approved_qty'=>$review['verified_qty']??null,
++        'reviewer_name'=>$review['actor_name']??null,'reviewer_email'=>$review['actor_email']??null,'reviewed_at'=>$review['created_at']??null];
++}
++unset($submissionRow);
++$photoRows=$feedback?bfi_optional_rows($conn,'SELECT p.* FROM barcode_feedback_photos p JOIN barcode_feedback_submissions s ON s.id=p.submission_id WHERE s.request_id=? ORDER BY p.id','i',(int)$selectedBarcode['id']):null;
++$latest=$submissions[0]??null;
++$photos=[]; foreach($photoRows??[] as $photo) $photos[$photo['submission_id']][]=$photo;
++$feedbackActionsReady=$feedbackReady && $submissions!==null && $reviews!==null && $photoRows!==null;
+ $draft=$_SESSION['barcode_feedback_draft'][(int)$selectedBarcode['id']]??[];
+ if (empty($_SERVER['HTTP_X_ORDESK_LIVE_PAGE'])) unset($_SESSION['barcode_feedback_draft'][(int)$selectedBarcode['id']]);
+ ?>
+-<!-- patch-v2.698 -->
++<!-- patch-v2.699 -->
+ <section class="barcode-process bfi-panel" id="installation-feedback" aria-labelledby="bfi-title">
+   <div class="barcode-head"><h3 id="bfi-title">Installation Feedback</h3><?php if($feedback || $missingState): $displayState=$feedback['status']??$missingState; ?><span class="badge <?php echo $displayState==='COMPLETED'?'green':($displayState==='NEEDS_UPDATE'?'red':'orange'); ?>"><?php echo barcode_h(bfi_label($displayState)); ?></span><?php endif; ?></div>
+-<?php if(!$feedbackReady || !$feedback): ?>
++<?php if(!$feedback): ?>
+   <p class="muted"><?php echo barcode_h($missingState==='LEGACY'?'This receipt predates installation feedback.':($selectedBarcode['status']!=='RECEIVED'?'Available after the destination branch receives the pouch.':($missingState==='RECEIPT_REVIEW'?'Contact Stock Control to review this receipt.':(!$feedbackReady?'Feedback is temporarily unavailable. Please try again later or contact your administrator.':'Your pouch is received. Retry to open installation feedback.')))); ?></p>
+   <?php if(!$feedbackReady && bfi_can_review() && $selectedBarcode['status']==='RECEIVED' && $missingState!=='LEGACY'): ?><p class="mini">Ask your administrator to complete Barcode Installation Feedback setup, then retry.</p><?php endif; ?>
+   <?php if($selectedBarcode['status']==='RECEIVED' && ($missingState==='AWAITING_FEEDBACK' || (!$feedbackReady && $missingState!=='LEGACY' && $missingState!=='RECEIPT_REVIEW')) && (bfi_can_submit($selectedBarcode) || bfi_can_review())): ?>
+@@ -21,12 +36,8 @@
+     <div class="actions"><button class="btn btn-primary" type="submit">Retry Feedback</button></div>
+   </form>
+   <?php endif; ?>
+-<?php else:
+-    $submissions=bfi_rows($conn,'SELECT s.*,r.decision,r.reason,r.verified_qty AS approved_qty,r.actor_name AS reviewer_name,r.actor_email AS reviewer_email,r.created_at AS reviewed_at FROM barcode_feedback_submissions s LEFT JOIN barcode_feedback_reviews r ON r.submission_id=s.id WHERE s.request_id=? ORDER BY s.id DESC','i',(int)$selectedBarcode['id']);
+-    $latest=$submissions[0]??null;
+-    $photoRows=bfi_rows($conn,'SELECT p.* FROM barcode_feedback_photos p JOIN barcode_feedback_submissions s ON s.id=p.submission_id WHERE s.request_id=? ORDER BY p.id','i',(int)$selectedBarcode['id']);
+-    $photos=[]; foreach($photoRows as $photo) $photos[$photo['submission_id']][]=$photo;
+-?>
++<?php else: ?>
++  <?php if(!$feedbackActionsReady): ?><p class="muted" role="status">Some feedback information is temporarily unavailable. Please retry later before submitting or reviewing.</p><?php endif; ?>
+   <div class="bfi-totals">
+     <div><span>Sent Quantity</span><strong><?php echo (int)$feedback['sent_qty']; ?></strong></div>
+     <div><span>Branch-reported Installed</span><strong><?php echo $latest?(int)$latest['installed_qty']:'—'; ?></strong></div>
+@@ -35,7 +46,7 @@
+   </div>
+   <?php if($feedback['status']==='FOR_REVIEW'): ?><p class="muted">Latest report is awaiting Stock Control review.</p><?php endif; ?>
+   <?php if($feedback['status']==='NEEDS_UPDATE' && $latest): ?><div class="barcode-correction-alert"><b>Update Requested</b><?php echo nl2br(barcode_h($latest['reason']??'')); ?></div><?php endif; ?>
+-  <?php if(bfi_can_submit($selectedBarcode) && in_array($feedback['status'],['AWAITING_FEEDBACK','NEEDS_UPDATE','PARTIALLY_INSTALLED'],true)): $limits=bfi_limits(); ?>
++  <?php if($feedbackActionsReady && bfi_can_submit($selectedBarcode) && in_array($feedback['status'],['AWAITING_FEEDBACK','NEEDS_UPDATE','PARTIALLY_INSTALLED'],true)): $limits=bfi_limits(); ?>
+   <form method="post" enctype="multipart/form-data" data-bfi-form id="bfi-submit">
+     <?php echo csrf_field(); ?>
+     <input type="hidden" name="action" value="barcode_feedback_submit">
+@@ -51,7 +62,7 @@
+     <div class="actions"><button class="btn btn-primary" type="submit"><?php echo $latest?'Update Feedback':'Submit Feedback'; ?></button></div>
+   </form>
+   <?php endif; ?>
+-  <?php if(bfi_can_review() && $feedback['status']==='FOR_REVIEW' && $latest): ?>
++  <?php if($feedbackActionsReady && bfi_can_review() && $feedback['status']==='FOR_REVIEW' && $latest): ?>
+   <form method="post" data-bfi-form id="bfi-review">
+     <?php echo csrf_field(); ?>
+     <input type="hidden" name="barcode_id" value="<?php echo (int)$selectedBarcode['id']; ?>">
+@@ -64,11 +75,13 @@
+   </form>
+   <?php endif; ?>
+   <h4>Submission &amp; Review History</h4>
+-  <?php if(!$submissions): ?><p class="muted">No installation feedback submitted yet.</p><?php endif; ?>
++  <?php if($submissions===null): ?><p class="muted">Submission and review history is temporarily unavailable.</p><?php elseif(!$submissions): ?><p class="muted">No installation feedback submitted yet.</p><?php endif; ?>
++  <?php if($photoRows===null): ?><p class="muted">Installation photos are temporarily unavailable.</p><?php endif; ?>
++  <?php if($reviews===null): ?><p class="muted">Review information is temporarily unavailable.</p><?php endif; ?>
+   <div class="bfi-history">
+-  <?php foreach($submissions as $i=>$submission): ?>
++  <?php foreach($submissions??[] as $i=>$submission): ?>
+     <details class="bfi-revision" id="bfi-revision-<?php echo (int)$submission['id']; ?>" <?php echo $i===0?'open':''; ?>>
+-      <summary>Report <?php echo count($submissions)-$i; ?> · <?php echo (int)$submission['installed_qty']; ?> installed · <?php echo barcode_h($submission['decision']==='APPROVE'?'Approved':($submission['decision']==='REQUEST_UPDATE'?'Update Requested':'For Review')); ?></summary>
++      <summary>Report <?php echo count($submissions)-$i; ?> · <?php echo (int)$submission['installed_qty']; ?> installed · <?php echo barcode_h($reviews===null?'Review Unavailable':($submission['decision']==='APPROVE'?'Approved':($submission['decision']==='REQUEST_UPDATE'?'Update Requested':'For Review'))); ?></summary>
+       <p class="mini">Submitted <?php echo barcode_h(srp_date($submission['created_at'])); ?> · <?php echo barcode_h($submission['actor_name']?:$submission['actor_email']); ?></p>
+       <?php if($submission['remarks']!==''): ?><p class="bfi-remarks"><?php echo nl2br(barcode_h($submission['remarks'])); ?></p><?php endif; ?>
+       <div class="bfi-photos"><?php foreach($photos[$submission['id']]??[] as $photo): $photoUrl='barcode_feedback_photo.php?id='.(int)$photo['id']; ?><a href="<?php echo $photoUrl; ?>" target="_blank" rel="noopener"><img src="<?php echo $photoUrl; ?>" alt="<?php echo barcode_h($photo['original_name']); ?>" loading="lazy"><span><?php echo barcode_h($photo['original_name']); ?></span></a><?php endforeach; ?></div>

@@ -1,0 +1,12 @@
+﻿from pathlib import Path
+p=Path('sidebar.php'); s=p.read_text(encoding='utf-8'); s=s.replace('$sb_notifications_badge = sb_badge($sb_notifications_pending_count);',"$sb_notifications_badge = !empty($sb_feedback_count_unknown) ? $sb_stock_request_badge : sb_badge($sb_notifications_pending_count);"); s=s.replace('data-endpoint="live_notifications.php" data-csrf=', 'data-endpoint="live_notifications.php" data-feedback-unavailable="<?php echo !empty($sb_feedback_count_unknown)?\'1\':\'0\'; ?>" data-csrf='); s=s.replace('$sb_notifications_pending_count > 0 ? "" : "hidden"', '!empty($sb_feedback_count_unknown) || $sb_notifications_pending_count > 0 ? "" : "hidden"'); s=s.replace('<?php echo intval($sb_notifications_pending_count); ?></span>', '<?php echo !empty($sb_feedback_count_unknown)?\'!\':intval($sb_notifications_pending_count); ?></span>'); s=s.replace('assets/ordesk-live-notifications.js?v=20260828-322','assets/ordesk-live-notifications.js?v=2.699'); s+='\n<!-- patch-v2.699 -->\n'; p.write_text(s,encoding='utf-8',newline='\r\n')
+p=Path('notifications.php'); s=p.read_text(encoding='utf-8');
+for old,new in [
+ ('<?php echo intval($snapshot["actionable_count"] ?? 0); ?>','<?php echo !empty($snapshot["feedback_unavailable"])?\'Unavailable\':intval($snapshot["actionable_count"] ?? 0); ?>'),
+ ('<?php echo intval($snapshot["unread_count"] ?? 0); ?>','<?php echo !empty($snapshot["feedback_unavailable"])?\'Unavailable\':intval($snapshot["unread_count"] ?? 0); ?>'),
+ ('<?php echo count($snapshot["module_counts"] ?? []); ?>','<?php echo !empty($snapshot["feedback_unavailable"])?\'Unavailable\':count($snapshot["module_counts"] ?? []); ?>'),
+ ('<div class="notif-empty">No notification needs your attention.</div>','<div class="notif-empty"><?php echo !empty($snapshot["feedback_unavailable"])?\'Installation feedback notifications are temporarily unavailable.\':\'No notification needs your attention.\'; ?></div>')]:
+ assert old in s; s=s.replace(old,new)
+needle='        <section class="notif-stats"'; a=s.index(needle); s=s[:a]+'''        <p class="notif-sub" data-center-feedback-unavailable role="status" <?php echo empty($snapshot['feedback_unavailable'])?'hidden':''; ?>>Installation feedback notifications are temporarily unavailable. Other updates remain visible.</p>
+
+'''+s[a:]; s=s.replace('</body>','<!-- patch-v2.699 -->\n</body>'); p.write_text(s,encoding='utf-8',newline='\r\n')

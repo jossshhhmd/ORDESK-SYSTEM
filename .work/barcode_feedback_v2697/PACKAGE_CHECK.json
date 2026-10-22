@@ -1,0 +1,8 @@
+{
+  "zip": "C:\\Users\\John Joshua\\Desktop\\PATCH_V2_697_Barcode_Installation_Feedback.zip",
+  "sha256": "a4eeb6272c1733365f0b472998a931c1534f42e4e4205084dc41b28021060998",
+  "bytes": 330759,
+  "files": 19,
+  "task_files": 17,
+  "checks": "paths/allowlist/CRC/SHA256/bytes/final-local equality PASS; runtime not run"
+}

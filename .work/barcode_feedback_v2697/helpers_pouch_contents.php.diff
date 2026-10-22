@@ -1,0 +1,55 @@
+--- helpers/pouch_contents.php before
+
++++ helpers/pouch_contents.php
+
+@@ -265,3 +265,3 @@
+
+ if (!function_exists('pouch_contents_live')) {
+-    function pouch_contents_live($conn, $pouchId, $reconcile = true) {
++    function pouch_contents_live($conn, $pouchId, $reconcile = true, $strict = false) {
+         $pouchId = (int)$pouchId;
+@@ -288,6 +288,7 @@
+
+         $stmt = mysqli_prepare($conn, $sql);
+-        if (!$stmt) return [];
++        if (!$stmt) { if($strict) throw new RuntimeException('Unable to read pouch contents. Please try again.'); return []; }
+         mysqli_stmt_bind_param($stmt, 'i', $pouchId);
+-        mysqli_stmt_execute($stmt);
++        if (!mysqli_stmt_execute($stmt) && $strict) { mysqli_stmt_close($stmt); throw new RuntimeException('Unable to read pouch contents. Please try again.'); }
+         $res = mysqli_stmt_get_result($stmt);
++        if (!$res && $strict) { mysqli_stmt_close($stmt); throw new RuntimeException('Unable to read pouch contents. Please try again.'); }
+         $rows = [];
+@@ -316,9 +317,10 @@
+
+ if (!function_exists('pouch_contents_snapshot')) {
+-    function pouch_contents_snapshot($conn, $pouchId) {
++    function pouch_contents_snapshot($conn, $pouchId, $strict = false) {
+         $stmt = mysqli_prepare($conn, "SELECT * FROM pouch_dispatch_items WHERE pouch_id=? ORDER BY id ASC");
+-        if (!$stmt) return [];
++        if (!$stmt) { if($strict) throw new RuntimeException('Unable to read pouch contents. Please try again.'); return []; }
+         $pouchId = (int)$pouchId;
+         mysqli_stmt_bind_param($stmt, 'i', $pouchId);
+-        mysqli_stmt_execute($stmt);
++        if (!mysqli_stmt_execute($stmt) && $strict) { mysqli_stmt_close($stmt); throw new RuntimeException('Unable to read pouch contents. Please try again.'); }
+         $res = mysqli_stmt_get_result($stmt);
++        if (!$res && $strict) { mysqli_stmt_close($stmt); throw new RuntimeException('Unable to read pouch contents. Please try again.'); }
+         $rows = [];
+@@ -409,11 +411,11 @@
+
+ if (!function_exists('getPouchContents')) {
+-    function getPouchContents($conn, $pouchId) {
++    function getPouchContents($conn, $pouchId, $strict = false) {
+         $pouchId = (int)$pouchId;
+         $pouch = pouch_contents_pouch($conn, $pouchId);
+-        if (!$pouch) return [];
++        if (!$pouch) { if($strict) throw new RuntimeException('Unable to read the delivery pouch. Please try again.'); return []; }
+         $status = strtoupper(trim((string)($pouch['status'] ?? '')));
+-        if ($status === 'DRAFT') return pouch_contents_live($conn, $pouchId, true);
+-
+-        $snapshot = pouch_contents_snapshot($conn, $pouchId);
+-        $live = pouch_contents_live($conn, $pouchId, false);
++        if ($status === 'DRAFT') return pouch_contents_live($conn, $pouchId, true, $strict);
++
++        $snapshot = pouch_contents_snapshot($conn, $pouchId, $strict);
++        $live = pouch_contents_live($conn, $pouchId, false, $strict);
+         $byId = $snapshot;

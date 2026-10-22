@@ -1,0 +1,31 @@
+--- helpers/live_notifications.php before
+
++++ helpers/live_notifications.php
+
+@@ -239,3 +239,3 @@
+
+             "POUCH" => ["pouches" => ["id","status","updated_at","source_branch","target_branch"], "pouch_items" => ["id","pouch_id","quantity","created_at"]],
+-            "STOCKREQ" => ["stock_requests" => ["id","status","fulfillment_status","updated_at","branch","pouch_id"], "stock_request_items" => ["id","request_id","requested_qty","stock_release_qty","released_qty","received_qty","updated_at"], "barcode_requests" => ["id","status","updated_at","branch","pouch_id","prepared_qty"]],
++            "STOCKREQ" => ["stock_requests" => ["id","status","fulfillment_status","updated_at","branch","pouch_id"], "stock_request_items" => ["id","request_id","requested_qty","stock_release_qty","released_qty","received_qty","updated_at"], "barcode_requests" => ["id","status","updated_at","branch","pouch_id","prepared_qty"], "barcode_feedback" => ["request_id","status","version","verified_qty","latest_submission_id","updated_at"]],
+             "SUPPLIES" => ["office_supply_requests" => ["id","status","updated_at","branch"]],
+@@ -548,2 +548,19 @@
+
+ 
++        /* V2.697: separate installation queue, stable event identity per task revision. */
++        if (ordesk_can_access_module('STOCK_REQUESTS') && ordesk_live_table_exists($conn,'barcode_feedback')) {
++            $feedbackFields="f.*,br.request_no";
++            $feedbackRows=[];
++            if ($ctx['is_stock'] || $isAdmin) {
++                $feedbackRows=ordesk_live_rows($conn,"SELECT $feedbackFields FROM barcode_feedback f JOIN barcode_requests br ON br.id=f.request_id WHERE f.status='FOR_REVIEW' ORDER BY f.updated_at DESC LIMIT 70");
++            } elseif ($ctx['is_branch'] && $branch!=='') {
++                $feedbackRows=ordesk_live_rows($conn,"SELECT $feedbackFields FROM barcode_feedback f JOIN barcode_requests br ON br.id=f.request_id WHERE f.branch=? AND (f.status IN ('AWAITING_FEEDBACK','NEEDS_UPDATE','PARTIALLY_INSTALLED') OR (f.status='COMPLETED' AND f.updated_at>=DATE_SUB(NOW(),INTERVAL 7 DAY))) ORDER BY f.updated_at DESC LIMIT 70",'s',$branch);
++            }
++            foreach($feedbackRows as $r) {
++                $review=$r['status']==='FOR_REVIEW'; $complete=$r['status']==='COMPLETED'; $manage=ordesk_can_manage_module('STOCK_REQUESTS');
++                $title=$review?'Installation feedback for review':($complete?'Barcode installation completed':($r['status']==='NEEDS_UPDATE'?'Installation feedback needs an update':'Barcode installation feedback required'));
++                $message=$r['request_no'].' ? '.(int)$r['verified_qty'].' of '.(int)$r['sent_qty'].' verified.';
++                ordesk_live_add($items,'STOCKREQ',$r['request_id'],$r['request_no'],'BARCODE_INSTALLATION',$r['status'],$title,$message,'stock_requests.php?mode=barcode&barcode_id='.(int)$r['request_id'].'#installation-feedback',!$manage?'View Feedback':($review?'Review Feedback':($complete?'View Feedback':'Update Feedback')),$complete?40:96,$r['updated_at'],$manage&&!$complete,'BARCODE_FEEDBACK:'.$r['version']);
++            }
++        }
++
+         /* OFFICE SUPPLY REQUESTS */

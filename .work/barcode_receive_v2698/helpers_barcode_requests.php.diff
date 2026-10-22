@@ -1,0 +1,45 @@
+--- before/helpers/barcode_requests.php
++++ after/helpers/barcode_requests.php
+@@ -346,7 +346,7 @@
+     }
+ }
+ if (!function_exists('barcode_sync_pouch_status')) {
+-    function barcode_sync_pouch_status($conn,$pouchId,$toStatus,$details='',$requireFeedback=false){
++    function barcode_sync_pouch_status($conn,$pouchId,$toStatus,$details=''){
+         if(!barcode_table_exists($conn,'barcode_requests'))return 0;
+         require_once __DIR__.'/barcode_feedback.php';
+         $pouchId=(int)$pouchId; $target=strtoupper(trim((string)$toStatus));
+@@ -354,13 +354,21 @@
+         if(!in_array($target,['IN_TRANSIT','RECEIVED'],true))return 0;
+         $included=bfi_dispatched($conn,$pouchId); $count=0; $receivedAt=null;
+         if($target==='RECEIVED' && $included) {
+-            $receipt=bfi_rows($conn,"SELECT received_at FROM pouch_receipts WHERE pouch_id=? AND receive_mode='BRANCH' ORDER BY id LIMIT 1",'i',$pouchId)[0]??null;
+-            if(!$receipt || !$receipt['received_at'])throw new RuntimeException('A destination Branch receipt is required before barcode synchronization.');
++            $receipts=bfi_rows($conn,"SELECT pr.received_at,pr.receiver_branch,p.target_branch FROM pouch_receipts pr JOIN pouches p ON p.id=pr.pouch_id WHERE pr.pouch_id=? AND pr.receive_mode='BRANCH' AND (p.status='COMPLETED' OR (p.status='ARCHIVED' AND p.archived_status='COMPLETED')) ORDER BY pr.id",'i',$pouchId);
++            if(count($receipts)!==1 || !$receipts[0]['received_at'])throw new RuntimeException('A unique destination Branch receipt is required before barcode synchronization.');
++            $receipt=$receipts[0];
++            foreach($included as $entry) {
++                $branch=strtoupper(trim((string)$entry['request']['branch']));
++                if($branch!==strtoupper(trim((string)$receipt['receiver_branch'])) || $branch!==strtoupper(trim((string)$receipt['target_branch']))) throw new RuntimeException('Barcode destination does not match this receipt.');
++            }
+             $receivedAt=$receipt['received_at'];
+         }
+         foreach($included as $id=>$entry) {
+             $r=$entry['request']; $from=(string)$r['status'];
+-            if($from===$target)continue;
++            if($from===$target) {
++                if($target==='RECEIVED' && $r['received_at']===null) bfi_write($conn,'UPDATE barcode_requests SET received_at=? WHERE id=? AND received_at IS NULL','si',$receivedAt,(int)$id);
++                continue;
++            }
+             $allowed=$target==='IN_TRANSIT'?['IN_POUCH']:['IN_POUCH','IN_TRANSIT'];
+             if(!in_array($from,$allowed,true))throw new RuntimeException('A linked Barcode Request is not ready for pouch synchronization.');
+             if($target==='RECEIVED') $changed=bfi_write($conn,"UPDATE barcode_requests SET status=?,received_at=COALESCE(received_at,?) WHERE id=? AND status=?",'ssis',$target,$receivedAt,(int)$id,$from);
+@@ -368,7 +376,7 @@
+             if($changed!==1)throw new RuntimeException('Barcode Request changed. Refresh and try again.');
+             if(!barcode_log($conn,$id,'POUCH_SYNC',$from,$target,$details))throw new RuntimeException('Unable to save Barcode Request receipt history. Please try again.'); $count++;
+         }
+-        if($target==='RECEIVED') bfi_initialize_received($conn,$pouchId,$requireFeedback);
++        // V2.698: feedback is recovered independently AFTER the delivery commit.
+         return $count;
+     }
+ }

@@ -1,0 +1,36 @@
+--- before/helpers/barcode_feedback_view.php
++++ after/helpers/barcode_feedback_view.php
+@@ -1,17 +1,26 @@
+ <?php
+ /* Included only after authorized Barcode Request details. */
+ $feedbackReady=bfi_ready($conn);
+-$feedback=$feedbackReady?bfi_get($conn,(int)$selectedBarcode['id']):null;
++$feedback=bfi_tasks_readable($conn)?bfi_get($conn,(int)$selectedBarcode['id']):null;
++$missingState=$feedback?null:bfi_missing_status($conn,(int)$selectedBarcode['id']);
+ $draft=$_SESSION['barcode_feedback_draft'][(int)$selectedBarcode['id']]??[];
+ if (empty($_SERVER['HTTP_X_ORDESK_LIVE_PAGE'])) unset($_SESSION['barcode_feedback_draft'][(int)$selectedBarcode['id']]);
+ ?>
+-<!-- patch-v2.697 -->
++<!-- patch-v2.698 -->
+ <section class="barcode-process bfi-panel" id="installation-feedback" aria-labelledby="bfi-title">
+-  <div class="barcode-head"><h3 id="bfi-title">Installation Feedback</h3><?php if($feedback): ?><span class="badge <?php echo $feedback['status']==='COMPLETED'?'green':($feedback['status']==='NEEDS_UPDATE'?'red':'orange'); ?>"><?php echo barcode_h(bfi_label($feedback['status'])); ?></span><?php endif; ?></div>
+-<?php if(!$feedbackReady): ?>
+-  <p class="muted">Installation feedback is unavailable. Contact your administrator.</p>
+-<?php elseif(!$feedback): ?>
+-  <p class="muted"><?php echo $selectedBarcode['status']==='RECEIVED'?'Legacy - Feedback Not Required':'Available after the destination branch receives the pouch.'; ?></p>
++  <div class="barcode-head"><h3 id="bfi-title">Installation Feedback</h3><?php if($feedback || $missingState): $displayState=$feedback['status']??$missingState; ?><span class="badge <?php echo $displayState==='COMPLETED'?'green':($displayState==='NEEDS_UPDATE'?'red':'orange'); ?>"><?php echo barcode_h(bfi_label($displayState)); ?></span><?php endif; ?></div>
++<?php if(!$feedbackReady || !$feedback): ?>
++  <p class="muted"><?php echo barcode_h($missingState==='LEGACY'?'This receipt predates installation feedback.':($selectedBarcode['status']!=='RECEIVED'?'Available after the destination branch receives the pouch.':($missingState==='RECEIPT_REVIEW'?'Contact Stock Control to review this receipt.':(!$feedbackReady?'Feedback is temporarily unavailable. Please try again later or contact your administrator.':'Your pouch is received. Retry to open installation feedback.')))); ?></p>
++  <?php if(!$feedbackReady && bfi_can_review() && $selectedBarcode['status']==='RECEIVED' && $missingState!=='LEGACY'): ?><p class="mini">Ask your administrator to complete Barcode Installation Feedback setup, then retry.</p><?php endif; ?>
++  <?php if($selectedBarcode['status']==='RECEIVED' && ($missingState==='AWAITING_FEEDBACK' || (!$feedbackReady && $missingState!=='LEGACY' && $missingState!=='RECEIPT_REVIEW')) && (bfi_can_submit($selectedBarcode) || bfi_can_review())): ?>
++  <form method="post" data-bfi-form>
++    <?php echo csrf_field(); ?>
++    <input type="hidden" name="action" value="barcode_feedback_retry">
++    <input type="hidden" name="barcode_id" value="<?php echo (int)$selectedBarcode['id']; ?>">
++    <div class="bfi-message" role="status" aria-live="polite"></div>
++    <div class="actions"><button class="btn btn-primary" type="submit">Retry Feedback</button></div>
++  </form>
++  <?php endif; ?>
+ <?php else:
+     $submissions=bfi_rows($conn,'SELECT s.*,r.decision,r.reason,r.verified_qty AS approved_qty,r.actor_name AS reviewer_name,r.actor_email AS reviewer_email,r.created_at AS reviewed_at FROM barcode_feedback_submissions s LEFT JOIN barcode_feedback_reviews r ON r.submission_id=s.id WHERE s.request_id=? ORDER BY s.id DESC','i',(int)$selectedBarcode['id']);
+     $latest=$submissions[0]??null;

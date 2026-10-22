@@ -26,6 +26,7 @@ require_once __DIR__ . "/helpers/telegram_pmmd.php";
 require_once __DIR__ . "/helpers/stock_requests.php";
 require_once __DIR__ . "/helpers/barcode_requests.php";
 require_once __DIR__ . "/helpers/pouch_contents.php";
+require_once __DIR__ . "/helpers/barcode_feedback.php";
 
 ordesk_require_module_access("POUCH_DELIVERY", "Only Stock Control, PMMD, and branch accounts can open Pouch Delivery.");
 ordesk_require_module_manage_on_post("POUCH_DELIVERY");
@@ -37,6 +38,9 @@ $role = strtoupper($_SESSION["role"] ?? "");
 $department = strtoupper($_SESSION["department"] ?? "");
 $branch = strtoupper($_SESSION["branch"] ?? "");
 $sc_tag = strtoupper($_SESSION["sc_tag"] ?? "");
+
+// Centralized checks use the effective session identity, including Admin acting mode.
+$stockReferenceSearch = ordesk_is_stock_team() && !ordesk_is_manager_oversight();
 
 $branches = ["OFAR", "OGAL", "OMEG", "ORMI", "OMOA", "OBIC"];
 
@@ -750,6 +754,8 @@ function canRestorePouch($pouch) {
 }
 
 function canDeletePouch($pouch) {
+    global $conn;
+    if (bfi_pouch_has_feedback($conn,(int)$pouch["id"])) return false;
     $role = $_SESSION["role"] ?? "";
     $status = $pouch["status"] ?? "";
     $source = $pouch["source_branch"] ?? "";
@@ -1370,16 +1376,16 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                     archived_at = NOW(),
                     archived_by = ?,
                     updated_by = ?
-                WHERE id = ?";
+                WHERE id = ? AND status = ?";
 
         $stmt = mysqli_prepare($conn, $sql);
-        mysqli_stmt_bind_param($stmt, "siii", $previous_status, $user_id, $user_id, $pouch_id);
+        mysqli_stmt_bind_param($stmt, "siiis", $previous_status, $user_id, $user_id, $pouch_id, $previous_status);
 
-        if (mysqli_stmt_execute($stmt)) {
+        if (mysqli_stmt_execute($stmt) && mysqli_stmt_affected_rows($stmt) === 1) {
             logActivity($conn, "POUCH_DELIVERY", "ARCHIVE_POUCH", $pouch["pouch_code"], "Archived pouch from status " . $previous_status);
             flash("success", "Pouch archived successfully.");
         } else {
-            flash("error", "Failed to archive pouch.");
+            flash("error", "Pouch changed or could not be archived. Refresh and try again.");
         }
 
         redirectSelf();
@@ -1402,16 +1408,16 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                     archived_at = NULL,
                     archived_by = NULL,
                     updated_by = ?
-                WHERE id = ?";
+                WHERE id = ? AND status = 'ARCHIVED' AND COALESCE(NULLIF(archived_status,''),'DRAFT') = ?";
 
         $stmt = mysqli_prepare($conn, $sql);
-        mysqli_stmt_bind_param($stmt, "sii", $restore_status, $user_id, $pouch_id);
+        mysqli_stmt_bind_param($stmt, "siis", $restore_status, $user_id, $pouch_id, $restore_status);
 
-        if (mysqli_stmt_execute($stmt)) {
+        if (mysqli_stmt_execute($stmt) && mysqli_stmt_affected_rows($stmt) === 1) {
             logActivity($conn, "POUCH_DELIVERY", "RESTORE_POUCH", $pouch["pouch_code"], "Restored pouch to status " . $restore_status);
             flash("success", "Pouch restored successfully.");
         } else {
-            flash("error", "Failed to restore pouch.");
+            flash("error", "Pouch changed or could not be restored. Refresh and try again.");
         }
 
         redirectSelf();
@@ -1422,13 +1428,17 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         $pouch = getPouchById($conn, $pouch_id);
 
         if (!$pouch || !canDeletePouch($pouch)) {
-            flash("error", "Only SM/Admin can delete eligible pouches. Branch-created pouches can be deleted only after they are stored in SM.");
+            flash("error", $pouch && bfi_pouch_has_feedback($conn,$pouch_id) ? "Feedback retention could not be cleared for deletion. Keep this pouch or archive it to preserve its receipt and evidence." : "Only SM/Admin can delete eligible pouches. Branch-created pouches can be deleted only after they are stored in SM.");
             redirectSelf();
         }
 
         mysqli_begin_transaction($conn);
 
         try {
+            // Serialize deletion with destination Receive; retain feedback and its receipt forever.
+            $locked=bfi_rows($conn,'SELECT * FROM pouches WHERE id=? FOR UPDATE','i',$pouch_id)[0]??null;
+            if (!$locked || !canDeletePouch($locked) || bfi_pouch_has_feedback($conn,$pouch_id,true)) throw new RuntimeException('Feedback retention could not be cleared for deletion. Keep this pouch or archive it instead.');
+
             logActivity($conn, "POUCH_DELIVERY", "DELETE_POUCH", $pouch["pouch_code"], "Deleted pouch by SM/Admin. Source: " . ($pouch["source_branch"] ?? "-") . " / Current: " . ($pouch["current_branch"] ?? "-"));
 
             $attachmentRows = [];
@@ -1731,7 +1741,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
         $pouch = getPouchById($conn, $pouch_id);
 
-        if (!$pouch || !canReceiveToBranch($pouch)) {
+        if (!$pouch || (!canReceiveToBranch($pouch) && !($pouch["status"]==="COMPLETED" && stockreq_is_branch() && strtoupper(trim((string)$pouch["target_branch"]))===ordesk_current_branch()))) {
             flash("error", "You cannot receive this pouch.");
             redirectSelf();
         }
@@ -1751,64 +1761,21 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             redirectSelf();
         }
 
-        $receipt_no = generateReceiptNo($conn);
-        $receive_mode = "BRANCH";
-        $received_date = date("F d, Y");
-        $received_time = date("h:i A");
-        $received_at = date("Y-m-d H:i:s");
-        $receiver_role = $_SESSION["role"] ?? "";
-        $receiver_branch = $_SESSION["branch"] ?? "";
-
-        $sql = "INSERT INTO pouch_receipts
-                (receipt_no, receive_mode, pouch_id, pouch_code, receiver_name, received_date, received_time, received_at, receiver_user, receiver_role, receiver_branch, signature_data_url, verification_method, verification_code, verification_note)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', 'ID NUMBER', ?, 'Receiver ID number captured at pouch receiving.')";
-
-        $stmt = mysqli_prepare($conn, $sql);
-        mysqli_stmt_bind_param(
-            $stmt,
-            "ssisssssisss",
-            $receipt_no,
-            $receive_mode,
-            $pouch_id,
-            $pouch["pouch_code"],
-            $receiver_name,
-            $received_date,
-            $received_time,
-            $received_at,
-            $user_id,
-            $receiver_role,
-            $receiver_branch,
-            $receiver_id_number
-        );
-
-        if (!mysqli_stmt_execute($stmt)) {
-            flash("error", "Failed to save receiving proof: " . mysqli_error($conn));
+        try {
+            $receipt_no=bfi_receive_branch($conn,$pouch_id,$receiver_name,$receiver_id_number);
+        } catch (Throwable $e) {
+            error_log('Branch pouch receipt failed: '.$e->getMessage());
+            flash('error', $e instanceof mysqli_sql_exception ? 'Unable to save receipt. Please try again or contact your administrator.' : $e->getMessage());
             redirectSelf();
         }
-
-        $sql2 = "UPDATE pouches
-                 SET status = 'COMPLETED',
-                     current_branch = ?,
-                     target_branch = ?,
-                     updated_by = ?
-                 WHERE id = ?";
-
-        $stmt2 = mysqli_prepare($conn, $sql2);
-        mysqli_stmt_bind_param($stmt2, "ssii", $receiver_branch, $receiver_branch, $user_id, $pouch_id);
-
-        if (mysqli_stmt_execute($stmt2)) {
-            if (function_exists("stockreq_sync_pouch_status")) {
-                try { stockreq_sync_pouch_status($conn, $pouch_id, "COMPLETED", "Branch confirmed pouch receipt: " . $receipt_no); } catch (Throwable $e) { error_log("Stock Request pouch receive sync: " . $e->getMessage()); }
-            }
-            if (function_exists("barcode_sync_pouch_status")) {
-                try { barcode_sync_pouch_status($conn, $pouch_id, "COMPLETED", "Branch confirmed Barcode Request receipt through pouch: " . $receipt_no); } catch (Throwable $e) { error_log("Barcode Request pouch receive sync: " . $e->getMessage()); }
-            }
-            logActivity($conn, "POUCH_DELIVERY", "RECEIVE_TO_BRANCH", $pouch["pouch_code"], "Branch received and completed pouch / Received by " . $receiver_name . " / ID Number: " . $receiver_id_number . " / Receipt: " . $receipt_no);
-            telegramPmmdRefreshPouchMessages($conn, $pouch_id);
-            flash("success", "Pouch received by branch and marked as completed. Receipt saved: " . $receipt_no);
-        } else {
-            flash("error", "Receipt saved but failed to update pouch status.");
-        }
+        // V2.698: independently recover feedback after verified delivery has committed.
+        // Failure is visible/retryable in Barcode Requests; the durable receipt marker remains.
+        try {
+            if (bfi_rows($conn,"SELECT id FROM barcode_requests WHERE pouch_id=? AND status='RECEIVED' LIMIT 1",'i',$pouch_id)) bfi_recover_pouch($conn,$pouch_id);
+        } catch(Throwable $e) { error_log('Barcode feedback recovery pending for receipt '.$receipt_no.': '.$e->getMessage()); }
+        // External courier refresh is outside the committed receipt transaction.
+        try { telegramPmmdRefreshPouchMessages($conn,$pouch_id); } catch(Throwable $e) { error_log('Pouch receipt Telegram refresh failed: '.$e->getMessage()); }
+        flash('success','Pouch received by branch and marked as completed. Receipt saved: '.$receipt_no);
 
         redirectSelf();
     }
@@ -1841,7 +1808,7 @@ $dateFrom = trim($_GET["date_from"] ?? "");
 $dateTo = trim($_GET["date_to"] ?? "");
 
 $hasAdvancedFilters = (
-    $pouchSearch !== "" ||
+    (!$stockReferenceSearch && $pouchSearch !== "") ||
     $statusFilter !== "" ||
     $branchFilter !== "" ||
     $dateFrom !== "" ||
@@ -1907,16 +1874,40 @@ foreach ($pouches as $p) {
 
 $filteredPouches = [];
 $filteredArchivedPouches = [];
+$listSearch = $stockReferenceSearch ? "" : $pouchSearch;
 
 foreach ($activePouches as $p) {
-    if (pouchMatchesFilters($p, $pouchSearch, $statusFilter, $branchFilter, $dateFrom, $dateTo)) {
+    if (pouchMatchesFilters($p, $listSearch, $statusFilter, $branchFilter, $dateFrom, $dateTo)) {
         $filteredPouches[] = $p;
     }
 }
 
 foreach ($archivedPouchesAll as $p) {
-    if (pouchMatchesFilters($p, $pouchSearch, $statusFilter, $branchFilter, $dateFrom, $dateTo)) {
+    if (pouchMatchesFilters($p, $listSearch, $statusFilter, $branchFilter, $dateFrom, $dateTo)) {
         $filteredArchivedPouches[] = $p;
+    }
+}
+
+$pouchSearchIndex = [];
+$pouchSearchReady = true;
+if ($stockReferenceSearch) {
+    $searchPouches = array_merge($filteredPouches, $filteredArchivedPouches);
+    try {
+        $referenceMap = pouch_contents_search_references($conn, $searchPouches);
+        foreach ($searchPouches as $p) {
+            $pouchSearchIndex[(int)$p['id']] = [
+                'status' => (string)$p['status'],
+                'metadata' => implode(' ', [
+                    $p['pouch_code'] ?? '', $p['status'] ?? '', $p['archived_status'] ?? '',
+                    $p['source_branch'] ?? '', $p['current_branch'] ?? '', $p['target_branch'] ?? '',
+                    pouchCourierLabel($p['delivery_courier'] ?? ''), $p['delivery_courier_name'] ?? ''
+                ]),
+                'references' => $referenceMap[(int)$p['id']] ?? []
+            ];
+        }
+    } catch (Throwable $e) {
+        $pouchSearchReady = false;
+        error_log('ORDESK pouch reference search: ' . $e->getMessage());
     }
 }
 
@@ -4088,6 +4079,26 @@ if (pouchIsStockTeam()) {
 .manager-readonly form[method="POST"]{display:none!important}
 .manager-readonly .manager-readonly-badge{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:999px;background:#eef4ff;color:#2454a6;font-size:12px;font-weight:900;border:1px solid #d8e6ff}
 </style>
+<?php if ($stockReferenceSearch): ?>
+    <!-- patch-v2.696 -->
+    <script src="assets/pouch_reference_search.js?v=2.696" defer></script>
+    <style>
+        .pouch-reference-search { margin: 0 0 18px; }
+        .pouch-reference-search label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 7px; }
+        .pouch-reference-control { position: relative; }
+        .pouch-reference-control input { width: 100%; min-width: 0; padding: 12px 44px; border: 1px solid #d8e1f0; border-radius: 10px; font-size: 14px; background: #fff; }
+        .pouch-reference-control input::-webkit-search-cancel-button { -webkit-appearance: none; }
+        .pouch-reference-icon { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: #64748b; pointer-events: none; }
+        .pouch-reference-clear { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; border: 0; border-radius: 7px; background: transparent; color: #475569; cursor: pointer; font-size: 22px; }
+        .pouch-reference-control input:focus-visible, .pouch-reference-clear:focus-visible { outline: 2px solid #075bcf; outline-offset: 2px; }
+        .pouch-reference-search .hint { margin: 7px 0 0; }
+        .pouch-reference-search [hidden] { display: none !important; }
+        [data-pouch-row][hidden], [data-pouch-search-empty][hidden] { display: none !important; }
+        @media (min-width: 1001px) {
+            #pouchAdvancedFilters { grid-template-columns: repeat(2, minmax(150px, .75fr)) repeat(2, minmax(145px, .65fr)) auto auto; }
+        }
+    </style>
+<?php endif; ?>
 </head>
 <body class="<?php echo $isManagerOversight ? 'manager-readonly' : ''; ?>">
 
@@ -4123,6 +4134,10 @@ if (pouchIsStockTeam()) {
 
     <?php if (!empty($error)): ?>
         <div class="error"><?php echo h($error); ?></div>
+    <?php endif; ?>
+
+    <?php if (pouchIsStockTeam() && (!bfi_ready($conn) || !bfi_receipts_readable($conn))): ?>
+        <p class="hint" role="status">Permanent deletion is unavailable while feedback retention cannot be confirmed.</p>
     <?php endif; ?>
 
     <?php if (!empty($receiptError)): ?>
@@ -4486,7 +4501,7 @@ if (pouchIsStockTeam()) {
     <div class="summary-grid">
         <div class="summary-card">
             <h3>Filtered Visible Pouches</h3>
-            <p><?php echo count($filteredPouches); ?></p>
+            <p<?php if ($stockReferenceSearch): ?> data-pouch-active-count<?php endif; ?>><?php echo count($filteredPouches); ?></p>
         </div>
 
         <div class="summary-card">
@@ -4508,7 +4523,7 @@ if (pouchIsStockTeam()) {
     <details class="advanced-tools" <?php echo $hasAdvancedFilters ? "open" : ""; ?>>
         <summary>
             <div>
-                <div class="advanced-tools-title">Search, Filters & Status Overview</div>
+                <div class="advanced-tools-title"><?php echo $stockReferenceSearch ? 'Filters & Status Overview' : 'Search, Filters & Status Overview'; ?></div>
                 <div class="advanced-tools-sub">
                     Click to show advanced filters and status counts. Hidden by default to keep the page clean.
                 </div>
@@ -4518,7 +4533,7 @@ if (pouchIsStockTeam()) {
                 <?php if ($hasAdvancedFilters): ?>
                     <span class="filter-state-pill active">Filters Active</span>
                 <?php endif; ?>
-                <span class="filter-state-pill"><?php echo count($filteredPouches); ?> visible</span>
+                <span class="filter-state-pill"><span<?php if ($stockReferenceSearch): ?> data-pouch-active-count<?php endif; ?>><?php echo count($filteredPouches); ?></span> visible</span>
                 <span class="summary-caret">⌄</span>
             </div>
         </summary>
@@ -4526,11 +4541,15 @@ if (pouchIsStockTeam()) {
         <div class="advanced-tools-body">
             <div class="filter-card">
                 <div class="filter-title">Search & Filter Pouches</div>
-                <form method="GET" class="filter-grid">
+                <form method="GET" class="filter-grid" id="pouchAdvancedFilters">
+                    <?php if (!$stockReferenceSearch): ?>
                     <div class="form-group">
                         <label>Search</label>
                         <input type="text" name="pouch_search" placeholder="Pouch code, branch, status..." value="<?php echo h($pouchSearch); ?>">
                     </div>
+                    <?php else: ?>
+                    <input type="hidden" name="pouch_branch" value="<?php echo h((string)($_GET['pouch_branch'] ?? 'ALL')); ?>">
+                    <?php endif; ?>
 
                     <div class="form-group">
                         <label>Status</label>
@@ -4572,7 +4591,7 @@ if (pouchIsStockTeam()) {
                 </form>
 
                 <div class="filter-note">
-                    Showing <?php echo count($filteredPouches); ?> of <?php echo count($activePouches); ?> active visible pouch records. Archived records are under the Archived tab. Date filter uses the last updated date.
+                    Showing <span<?php if ($stockReferenceSearch): ?> data-pouch-active-count<?php endif; ?>><?php echo count($filteredPouches); ?></span> of <?php echo count($activePouches); ?> active visible pouch records. Archived records are under the Archived tab. Date filter uses the last updated date.
                 </div>
 
                 <div class="quick-filter-row">
@@ -4589,7 +4608,7 @@ if (pouchIsStockTeam()) {
                 <?php foreach ($statusOptions as $statusOption): ?>
                     <div class="status-chip">
                         <div class="status-chip-label"><?php echo h(pouchStatusLabel($statusOption)); ?></div>
-                        <div class="status-chip-value"><?php echo intval($filteredStatusBreakdown[$statusOption] ?? 0); ?></div>
+                        <div class="status-chip-value"<?php if ($stockReferenceSearch): ?> data-pouch-status-count="<?php echo h($statusOption); ?>"<?php endif; ?>><?php echo intval($filteredStatusBreakdown[$statusOption] ?? 0); ?></div>
                         <small>Total visible: <?php echo intval($statusBreakdown[$statusOption] ?? 0); ?></small>
                     </div>
                 <?php endforeach; ?>
@@ -4597,8 +4616,24 @@ if (pouchIsStockTeam()) {
         </div>
     </details>
 
+    <?php if ($stockReferenceSearch): ?>
+    <div id="pouchReferenceIndex" hidden data-ready="<?php echo $pouchSearchReady ? '1' : '0'; ?>" data-index="<?php echo h(json_encode($pouchSearchIndex, JSON_INVALID_UTF8_SUBSTITUTE)); ?>"></div>
+    <div class="pouch-reference-search" id="pouchReferenceSearch">
+        <label for="pouchReferenceQuery">Search reference or pouch</label>
+        <div class="pouch-reference-control">
+            <span class="pouch-reference-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg></span>
+            <input id="pouchReferenceQuery" type="search" name="pouch_search" form="pouchAdvancedFilters" value="<?php echo h($pouchSearch); ?>" placeholder="124285, REF#124285, or pouch code" autocomplete="off" aria-describedby="pouchReferenceResult" data-live-preserve>
+            <button class="pouch-reference-clear" type="button" id="pouchReferenceClear" aria-label="Clear search">×</button>
+        </div>
+        <p class="hint" id="pouchReferenceResult" role="status" aria-live="polite" aria-atomic="true"></p>
+        <button type="button" class="btn btn-light" id="pouchReferenceRetry" hidden>Retry search</button>
+        <noscript><p class="hint">Enable JavaScript to search references automatically.</p></noscript>
+    </div>
+    <?php endif; ?>
+
     <?php
     function renderPouchListTable($conn, $rows, $emptyMessage) {
+        global $stockReferenceSearch;
         $managerOversight = function_exists("ordesk_is_manager_oversight") && ordesk_is_manager_oversight();
         if ($managerOversight) {
             ?>
@@ -4644,7 +4679,7 @@ if (pouchIsStockTeam()) {
             <tbody>
                 <?php if (count($rows) > 0): ?>
                     <?php foreach ($rows as $p): ?>
-                        <tr>
+                        <tr<?php if ($stockReferenceSearch): ?> data-pouch-row="<?php echo intval($p['id']); ?>"<?php endif; ?>>
                             <td class="code-cell"><b><?php echo h($p["pouch_code"]); ?></b></td>
                             <td><span class="pill <?php echo statusClass($p["status"]); ?>"><?php echo h(pouchStatusLabel($p["status"])); ?></span></td>
                             <td><?php echo h($p["source_branch"] ?: "-"); ?></td>
@@ -5143,7 +5178,7 @@ if (pouchIsStockTeam()) {
                 </button>
 
                 <?php foreach ($branchPouchGroups as $groupName => $groupRows): ?>
-                    <?php if ($groupName === "OTHERS" && count($groupRows) === 0) continue; ?>
+                    <?php if (!$stockReferenceSearch && $groupName === "OTHERS" && count($groupRows) === 0) continue; ?>
                     <button type="button" class="branch-filter-btn" data-branch-target="<?php echo h($groupName); ?>">
                         <?php echo h($groupName); ?> <span class="badge-muted"><?php echo count($groupRows); ?></span>
                     </button>
@@ -5162,7 +5197,7 @@ if (pouchIsStockTeam()) {
             </div>
 
             <?php foreach ($branchPouchGroups as $groupName => $groupRows): ?>
-                <?php if ($groupName === "OTHERS" && count($groupRows) === 0) continue; ?>
+                <?php if (!$stockReferenceSearch && $groupName === "OTHERS" && count($groupRows) === 0) continue; ?>
                 <div class="branch-group-section" data-branch-group="<?php echo h($groupName); ?>">
                     <div class="branch-group-head">
                         <div>
@@ -5204,7 +5239,7 @@ if (pouchIsStockTeam()) {
             <tbody>
                 <?php if (count($filteredArchivedPouches) > 0): ?>
                     <?php foreach ($filteredArchivedPouches as $p): ?>
-                        <tr>
+                        <tr<?php if ($stockReferenceSearch): ?> data-pouch-row="<?php echo intval($p['id']); ?>"<?php endif; ?>>
                             <td class="code-cell"><b><?php echo h($p["pouch_code"]); ?></b></td>
                             <td><span class="pill <?php echo statusClass($p["status"]); ?>"><?php echo h(pouchStatusLabel($p["status"])); ?></span></td>
                             <td><?php echo h(!empty($p["archived_status"]) ? pouchStatusLabel($p["archived_status"]) : "-"); ?></td>
@@ -5297,6 +5332,9 @@ if (pouchIsStockTeam()) {
 
 <script>
 function activatePouchTab(tabName) {
+    if (window.ordeskPouchReferenceSearch && document.getElementById('pouchReferenceQuery')) {
+        window.ordeskPouchReferenceSearch.rememberTab(tabName);
+    }
     document.querySelectorAll(".tab-section").forEach(function (section) {
         section.classList.toggle("active-tab", section.dataset.tab === tabName);
     });
@@ -5312,6 +5350,9 @@ function activatePouchTab(tabName) {
 }
 
 function activateBranchGroup(groupName) {
+    if (window.ordeskPouchReferenceSearch && document.getElementById('pouchReferenceQuery')) {
+        window.ordeskPouchReferenceSearch.rememberBranch(groupName);
+    }
     document.querySelectorAll(".branch-group-section").forEach(function (section) {
         section.classList.toggle("active", section.dataset.branchGroup === groupName);
     });
@@ -5322,6 +5363,10 @@ function activateBranchGroup(groupName) {
 }
 
 function setupBranchGroups() {
+    if (window.ordeskPouchReferenceSearch && document.getElementById('pouchReferenceQuery')) {
+        window.ordeskPouchReferenceSearch.restoreBranch();
+        return;
+    }
     document.querySelectorAll(".branch-filter-btn").forEach(function (button) {
         if (button.dataset.liveBound === "1") return;
         button.dataset.liveBound = "1";
@@ -5336,6 +5381,10 @@ function setupBranchGroups() {
 }
 
 function setupPouchTabs() {
+    if (window.ordeskPouchReferenceSearch && document.getElementById('pouchReferenceQuery')) {
+        window.ordeskPouchReferenceSearch.restoreTab();
+        return;
+    }
     document.querySelectorAll(".tab-btn").forEach(function (button) {
         if (button.dataset.liveBound === "1") return;
         button.dataset.liveBound = "1";
@@ -5987,5 +6036,6 @@ document.addEventListener("ordesk:live-page-updated", setupPouchLiveControls);
 <?php if ($stockRequestPrefill): ?>
 <script>document.addEventListener("DOMContentLoaded",function(){ if (typeof openCreatePouchModal === "function") openCreatePouchModal(); });</script>
 <?php endif; ?>
+<!-- patch-v2.699 -->
 </body>
 </html>

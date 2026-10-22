@@ -1,0 +1,94 @@
+--- before/helpers/barcode_feedback.php
++++ after/helpers/barcode_feedback.php
+@@ -77,8 +77,15 @@
+         foreach ($columns as $table=>$fields) {
+             bfi_rows($conn,'SELECT '.$fields.' FROM '.$table.' LIMIT 0');
+         }
+-        return $ready=(bool)bfi_rows($conn,'SELECT id FROM barcode_feedback_activation WHERE id=1');
++        $engines=bfi_rows($conn,"SELECT TABLE_NAME,ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('barcode_feedback_activation','barcode_feedback','barcode_feedback_submissions','barcode_feedback_photos','barcode_feedback_reviews')");
++        if(count($engines)!==5) return $ready=false;
++        foreach($engines as $table) if(strtoupper((string)$table['ENGINE'])!=='INNODB') return $ready=false;
++        $activation=bfi_rows($conn,'SELECT receipt_floor,activated_at FROM barcode_feedback_activation WHERE id=1')[0]??null;
++        return $ready=$activation && (int)$activation['receipt_floor']>=0 && !empty($activation['activated_at']) && $activation['activated_at']!=='0000-00-00 00:00:00';
+     } catch (Throwable $e) { error_log('Barcode feedback setup unavailable: '.$e->getMessage()); return $ready=false; }
++}
++function bfi_setup_message() {
++    return 'Installation feedback is unavailable. Ask your administrator to complete or repair feedback setup. Your pouch receipt is already recorded.';
+ }
+ function bfi_tasks_readable($conn) {
+     return bfi_task_state($conn)==='ready';
+@@ -244,7 +251,7 @@
+     return $created;
+ }
+ function bfi_recover_pouch($conn,$pouchId,$requestId=null) {
+-    if (!bfi_ready($conn)) throw new RuntimeException('Feedback is temporarily unavailable. Please try again later or contact your administrator.');
++    if (!bfi_ready($conn)) throw new RuntimeException(bfi_setup_message());
+     bfi_begin($conn,['pouches','barcode_requests','barcode_feedback_activation','barcode_feedback','barcode_feedback_submissions','barcode_feedback_photos','barcode_feedback_reviews']);
+     try {
+         $pouch=bfi_rows($conn,'SELECT id FROM pouches WHERE id=? FOR UPDATE','i',(int)$pouchId)[0]??null;
+@@ -294,9 +301,26 @@
+     $unit=strtolower(substr($value,-1)); return (int)((float)$value * (['g'=>1073741824,'m'=>1048576,'k'=>1024][$unit]??1));
+ }
+ function bfi_limits() {
+-    return ['file'=>min(2*1048576,bfi_ini_bytes(ini_get('upload_max_filesize'))),
+-        'total'=>max(0,min(8*1048576,bfi_ini_bytes(ini_get('post_max_size'))-65536)),
+-        'count'=>max(0,min(5,(int)ini_get('max_file_uploads')))];
++    $total=max(0,min(8*1048576,bfi_ini_bytes(ini_get('post_max_size'))-65536));
++    return ['file'=>min(2*1048576,bfi_ini_bytes(ini_get('upload_max_filesize')),$total),
++        'total'=>$total,'count'=>filter_var(ini_get('file_uploads'),FILTER_VALIDATE_BOOLEAN)?max(0,min(5,(int)ini_get('max_file_uploads'))):0];
++}
++function bfi_upload_problem() {
++    $limits=bfi_limits();
++    if(!$limits['count'] || !$limits['file'] || !$limits['total'] || !function_exists('finfo_open') || !function_exists('getimagesize')) {
++        return 'Installation photo uploads need administrator setup. Ask your administrator to check PHP image upload settings.';
++    }
++    $temp=ini_get('upload_tmp_dir')?:sys_get_temp_dir();
++    if(!is_dir($temp) || !is_writable($temp)) return 'Installation photo uploads are unavailable. Ask your administrator to make the PHP upload temporary folder writable.';
++    try {
++        $dir=bfi_storage();
++        $parent=$dir;
++        while(!is_dir($parent) && dirname($parent)!==$parent) $parent=dirname($parent);
++        if(!is_writable($parent) || (is_file($dir.'/.htaccess') && !is_writable($dir.'/.htaccess'))) {
++            return 'Installation photo uploads are unavailable. Ask your administrator to make private photo storage writable by PHP.';
++        }
++    } catch(Throwable $e) { return 'Installation photo uploads are unavailable. Ask your administrator to configure private photo storage outside the website folder.'; }
++    return null;
+ }
+ function bfi_storage() {
+     // CloudPanel may use Nginx, which does not enforce .htaccess. Keep evidence outside web roots.
+@@ -326,17 +350,23 @@
+     $names=$files['name']??[];
+     if (!is_array($names)) throw new InvalidArgumentException('Select valid installation photos.');
+     $present=array_filter(array_keys($names),function($i) use($files) { return (int)($files['error'][$i]??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_NO_FILE; });
+-    if (count($present)>$limits['count']) throw new InvalidArgumentException('Too many installation photos.');
++    if (count($present)>$limits['count']) throw new InvalidArgumentException('Select at most '.$limits['count'].' installation photos per submission.');
++    if($present && ($problem=bfi_upload_problem())) throw new RuntimeException($problem);
+     foreach($names as $i=>$name) {
+         $error=(int)($files['error'][$i]??UPLOAD_ERR_NO_FILE);
+         if ($error===UPLOAD_ERR_NO_FILE) continue;
++        if(in_array($error,[UPLOAD_ERR_INI_SIZE,UPLOAD_ERR_FORM_SIZE],true)) throw new InvalidArgumentException('An installation photo exceeds the file limit. Resize it to at most '.round($limits['file']/1048576,2).' MiB and select it again.');
++        if($error===UPLOAD_ERR_PARTIAL) throw new InvalidArgumentException('An installation photo was only partly uploaded. Check your connection and select the photos again.');
++        if(in_array($error,[UPLOAD_ERR_NO_TMP_DIR,UPLOAD_ERR_CANT_WRITE,UPLOAD_ERR_EXTENSION],true)) throw new RuntimeException('Photo upload failed on the server. Ask your administrator to check PHP temporary storage, permissions and upload extensions.');
+         $ext=strtolower(pathinfo((string)$name,PATHINFO_EXTENSION));
+-        if (!in_array($ext,['jpg','jpeg','png','webp'],true)) throw new InvalidArgumentException('Installation photos must be JPG, PNG or WEBP.');
++        if (!in_array($ext,['jpg','jpeg','png','webp'],true)) throw new InvalidArgumentException('Installation photos must be JPG/JPEG, PNG or WEBP. Convert other formats before selecting them.');
+         $tmp=(string)($files['tmp_name'][$i]??''); $size=(int)($files['size'][$i]??0);
++        if($size>$limits['file']) throw new InvalidArgumentException('Each installation photo must be at most '.round($limits['file']/1048576,2).' MiB. Resize the larger photos and select them again.');
+         $meta=ordesk_validate_uploaded_file($tmp,$name,$size,$error,'Installation photo',$limits['file']);
+         if (!$meta) throw new InvalidArgumentException('Select a valid installation photo.');
+         $actual=filesize($tmp); $total+=$actual;
+-        if ($actual<=0 || $actual>$limits['file'] || $total>$limits['total']) throw new InvalidArgumentException('Installation photos exceed the upload limits.');
++        if ($actual<=0 || $actual>$limits['file']) throw new InvalidArgumentException('An installation photo is empty or exceeds '.round($limits['file']/1048576,2).' MiB. Select a smaller, valid image.');
++        if ($total>$limits['total']) throw new InvalidArgumentException('Installation photos must total at most '.round($limits['total']/1048576,2).' MiB. Resize photos or select fewer files.');
+         $mime=ordesk_detect_upload_mime($tmp);
+         if (!in_array($mime,['image/jpeg','image/png','image/webp'],true) || !@getimagesize($tmp)) throw new InvalidArgumentException('Select a valid installation photo.');
+         $dir=bfi_storage();
+@@ -355,7 +385,7 @@
+     return $photos;
+ }
+ function bfi_submit($conn,$id,$post,$files) {
+-    if (!bfi_ready($conn)) throw new RuntimeException('Installation feedback is unavailable. Contact your administrator.');
++    if (!bfi_ready($conn)) throw new RuntimeException(bfi_setup_message());
+     $token=bfi_token($post['feedback_token']??''); $paths=[]; $committed=false; $commitAttempted=false;
+     bfi_begin($conn,['barcode_requests','barcode_feedback','barcode_feedback_submissions','barcode_feedback_photos']);
+     try {

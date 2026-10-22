@@ -355,6 +355,14 @@ if (isset($conn)) {
         }
     }
 
+    // V2.699: unknown feedback counts never imply zero; recovery obligations share list SQL.
+    if (ordesk_can_manage_module('STOCK_REQUESTS') && ($sb_is_admin || $sb_is_sm || ($sb_is_branch && $sb_branch!==''))) {
+        require_once __DIR__.'/helpers/barcode_feedback.php';
+        $feedbackAttention=bfi_attention($conn,$sb_is_admin || $sb_is_sm,$sb_branch,true);
+        if($feedbackAttention===null) $sb_feedback_count_unknown=true;
+        else $sb_stock_request_pending_count+=$feedbackAttention;
+    }
+
     if (sb_table_exists($conn, "stock_reimbursements")) {
         if ($sb_is_admin) {
             $sb_reimbursement_pending_count = sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM stock_reimbursements WHERE status IN ('PENDING_MANAGER_APPROVAL','PENDING_ADMIN_OFFICE_APPROVAL','RETURNED_FOR_CORRECTION')");
@@ -897,7 +905,9 @@ function sb_warning_badge($count) {
 }
 
 $sb_supply_badge = sb_badge($sb_supply_pending_count);
-$sb_stock_request_badge = sb_badge($sb_stock_request_pending_count);
+$sb_stock_request_badge = !empty($sb_feedback_count_unknown)
+    ? '<span class="nav-badge nav-warning-badge" title="Installation feedback count unavailable" aria-label="Installation feedback count unavailable">!</span>'
+    : sb_badge($sb_stock_request_pending_count);
 $sb_reimbursement_badge = sb_badge($sb_reimbursement_pending_count);
 $sb_pouch_badge = sb_badge($sb_pouch_pending_count);
 $sb_display_badge = sb_badge($sb_display_pending_count);
@@ -988,7 +998,7 @@ if ($sb_has_custom_access) {
         + intval($sb_creatives_pending_count)
         + intval($sb_support_pending_count);
 }
-$sb_notifications_badge = sb_badge($sb_notifications_pending_count);
+$sb_notifications_badge = !empty($sb_feedback_count_unknown) ? $sb_stock_request_badge : sb_badge($sb_notifications_pending_count);
 
 $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
 ?>
@@ -2737,10 +2747,10 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
 
 <link rel="stylesheet" href="assets/ordesk-file-preview.css?v=20260807-230">
 <link rel="stylesheet" href="assets/ordesk-live-notifications.css?v=20260806-224">
-<div id="ordeskLiveNotifications" class="ordesk-live-notification-root" data-endpoint="live_notifications.php" data-csrf="<?php echo sb_h(csrf_token()); ?>">
+<div id="ordeskLiveNotifications" class="ordesk-live-notification-root" data-endpoint="live_notifications.php" data-feedback-unavailable="<?php echo !empty($sb_feedback_count_unknown)?'1':'0'; ?>" data-csrf="<?php echo sb_h(csrf_token()); ?>">
     <button type="button" class="ordesk-live-bell" data-live-bell aria-label="Notifications" aria-expanded="false" aria-controls="ordeskLiveNotificationPanel">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z"></path><path d="M10 21h4"></path></svg>
-        <span class="ordesk-live-badge" data-live-badge <?php echo $sb_notifications_pending_count > 0 ? "" : "hidden"; ?>><?php echo intval($sb_notifications_pending_count); ?></span>
+        <span class="ordesk-live-badge" data-live-badge <?php echo !empty($sb_feedback_count_unknown) || $sb_notifications_pending_count > 0 ? "" : "hidden"; ?>><?php echo !empty($sb_feedback_count_unknown)?'!':intval($sb_notifications_pending_count); ?></span>
         <span class="ordesk-live-dot" data-live-dot aria-hidden="true"></span>
     </button>
     <section id="ordeskLiveNotificationPanel" class="ordesk-live-panel" data-live-panel aria-label="Live notifications">
@@ -2761,7 +2771,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     </section>
 </div>
 <div id="ordeskLiveToasts" class="ordesk-live-toasts" aria-live="polite" aria-atomic="false"></div>
-<script src="assets/ordesk-live-notifications.js?v=20260828-322" defer></script>
+<script src="assets/ordesk-live-notifications.js?v=2.699" defer></script>
 <script src="assets/ordesk-file-preview.js?v=20260807-230" defer></script>
 
 <script>
@@ -2810,3 +2820,5 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         });
     })();
 </script>
+
+<!-- patch-v2.699 -->

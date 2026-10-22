@@ -1,0 +1,7 @@
+No syntax errors detected in helpers/barcode_feedback.php
+No syntax errors detected in helpers/barcode_requests.php
+No syntax errors detected in helpers/barcode_feedback_view.php
+No syntax errors detected in stock_requests.php
+No syntax errors detected in pouch_delivery.php
+node --check assets/barcode_feedback.js: PASS (unchanged prerequisite)
+node --check assets/pouch_reference_search.js: PASS (unchanged prerequisite)

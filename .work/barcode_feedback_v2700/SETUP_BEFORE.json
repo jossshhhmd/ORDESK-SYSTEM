@@ -1,0 +1,807 @@
+{
+    "database": {
+        "db": "monitoring_system",
+        "version": "10.4.32-MariaDB"
+    },
+    "tables": [
+        {
+            "TABLE_NAME": "barcode_requests",
+            "ENGINE": "InnoDB",
+            "TABLE_COLLATION": "utf8mb4_unicode_ci"
+        },
+        {
+            "TABLE_NAME": "pouches",
+            "ENGINE": "InnoDB",
+            "TABLE_COLLATION": "utf8mb4_unicode_ci"
+        },
+        {
+            "TABLE_NAME": "pouch_dispatch_items",
+            "ENGINE": "InnoDB",
+            "TABLE_COLLATION": "utf8mb4_general_ci"
+        },
+        {
+            "TABLE_NAME": "pouch_items",
+            "ENGINE": "InnoDB",
+            "TABLE_COLLATION": "utf8mb4_unicode_ci"
+        },
+        {
+            "TABLE_NAME": "pouch_receipts",
+            "ENGINE": "InnoDB",
+            "TABLE_COLLATION": "utf8mb4_unicode_ci"
+        }
+    ],
+    "columns": [
+        {
+            "TABLE_NAME": "barcode_requests",
+            "COLUMN_NAME": "id",
+            "COLUMN_TYPE": "int(11)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "barcode_requests",
+            "COLUMN_NAME": "request_no",
+            "COLUMN_TYPE": "varchar(50)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "barcode_requests",
+            "COLUMN_NAME": "branch",
+            "COLUMN_TYPE": "varchar(30)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "barcode_requests",
+            "COLUMN_NAME": "barcode_for_type",
+            "COLUMN_TYPE": "varchar(20)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "barcode_requests",
+            "COLUMN_NAME": "barcode_for_ref",
+            "COLUMN_TYPE": "varchar(120)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "barcode_requests",
+            "COLUMN_NAME": "barcode_for_label",
+            "COLUMN_TYPE": "varchar(190)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "barcode_requests",
+            "COLUMN_NAME": "requested_qty",
+            "COLUMN_TYPE": "int(11)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "barcode_requests",
+            "COLUMN_NAME": "prepared_qty",
+            "COLUMN_TYPE": "int(11)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "barcode_requests",
+            "COLUMN_NAME": "date_needed",
+            "COLUMN_TYPE": "date",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "barcode_requests",
+            "COLUMN_NAME": "branch_note",
+            "COLUMN_TYPE": "varchar(500)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "barcode_requests",
+            "COLUMN_NAME": "attachment_path",
+            "COLUMN_TYPE": "varchar(500)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "barcode_requests",
+            "COLUMN_NAME": "attachment_name",
+            "COLUMN_TYPE": "varchar(255)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "barcode_requests",
+            "COLUMN_NAME": "attachment_type",
+            "COLUMN_TYPE": "varchar(120)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "barcode_requests",
+            "COLUMN_NAME": "attachment_size",
+            "COLUMN_TYPE": "bigint(20)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "barcode_requests",
+            "COLUMN_NAME": "stock_note",
+            "COLUMN_TYPE": "varchar(500)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "barcode_requests",
+            "COLUMN_NAME": "correction_reason",
+            "COLUMN_TYPE": "varchar(500)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "barcode_requests",
+            "COLUMN_NAME": "correction_requested_by",
+            "COLUMN_TYPE": "int(11)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "barcode_requests",
+            "COLUMN_NAME": "correction_requested_email",
+            "COLUMN_TYPE": "varchar(190)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "barcode_requests",
+            "COLUMN_NAME": "correction_requested_name",
+            "COLUMN_TYPE": "varchar(190)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "barcode_requests",
+            "COLUMN_NAME": "correction_requested_at",
+            "COLUMN_TYPE": "datetime",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "barcode_requests",
+            "COLUMN_NAME": "correction_count",
+            "COLUMN_TYPE": "int(11)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "barcode_requests",
+            "COLUMN_NAME": "resubmitted_at",
+            "COLUMN_TYPE": "datetime",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "barcode_requests",
+            "COLUMN_NAME": "status",
+            "COLUMN_TYPE": "varchar(30)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "barcode_requests",
+            "COLUMN_NAME": "requested_by",
+            "COLUMN_TYPE": "int(11)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "barcode_requests",
+            "COLUMN_NAME": "requested_by_email",
+            "COLUMN_TYPE": "varchar(190)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "barcode_requests",
+            "COLUMN_NAME": "requested_by_name",
+            "COLUMN_TYPE": "varchar(190)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "barcode_requests",
+            "COLUMN_NAME": "stock_action_by",
+            "COLUMN_TYPE": "int(11)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "barcode_requests",
+            "COLUMN_NAME": "stock_action_email",
+            "COLUMN_TYPE": "varchar(190)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "barcode_requests",
+            "COLUMN_NAME": "prepared_at",
+            "COLUMN_TYPE": "datetime",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "barcode_requests",
+            "COLUMN_NAME": "pouch_id",
+            "COLUMN_TYPE": "int(11)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "barcode_requests",
+            "COLUMN_NAME": "pouch_code",
+            "COLUMN_TYPE": "varchar(80)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "barcode_requests",
+            "COLUMN_NAME": "received_at",
+            "COLUMN_TYPE": "datetime",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "barcode_requests",
+            "COLUMN_NAME": "cancelled_at",
+            "COLUMN_TYPE": "datetime",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "barcode_requests",
+            "COLUMN_NAME": "created_at",
+            "COLUMN_TYPE": "timestamp",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "barcode_requests",
+            "COLUMN_NAME": "updated_at",
+            "COLUMN_TYPE": "timestamp",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "pouches",
+            "COLUMN_NAME": "id",
+            "COLUMN_TYPE": "int(11)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "pouches",
+            "COLUMN_NAME": "pouch_code",
+            "COLUMN_TYPE": "varchar(80)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "pouches",
+            "COLUMN_NAME": "status",
+            "COLUMN_TYPE": "varchar(40)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "pouches",
+            "COLUMN_NAME": "archived_status",
+            "COLUMN_TYPE": "varchar(30)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouches",
+            "COLUMN_NAME": "current_branch",
+            "COLUMN_TYPE": "varchar(50)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouches",
+            "COLUMN_NAME": "source_branch",
+            "COLUMN_TYPE": "varchar(50)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "pouches",
+            "COLUMN_NAME": "target_branch",
+            "COLUMN_TYPE": "varchar(50)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouches",
+            "COLUMN_NAME": "request_linked",
+            "COLUMN_TYPE": "tinyint(1)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "pouches",
+            "COLUMN_NAME": "delivery_courier",
+            "COLUMN_TYPE": "varchar(30)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouches",
+            "COLUMN_NAME": "delivery_courier_name",
+            "COLUMN_TYPE": "varchar(150)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouches",
+            "COLUMN_NAME": "delivery_selected_by",
+            "COLUMN_TYPE": "int(11)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouches",
+            "COLUMN_NAME": "delivery_selected_at",
+            "COLUMN_TYPE": "datetime",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouches",
+            "COLUMN_NAME": "notes",
+            "COLUMN_TYPE": "text",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouches",
+            "COLUMN_NAME": "created_by",
+            "COLUMN_TYPE": "int(11)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouches",
+            "COLUMN_NAME": "updated_by",
+            "COLUMN_TYPE": "int(11)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouches",
+            "COLUMN_NAME": "sent_by",
+            "COLUMN_TYPE": "int(11)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouches",
+            "COLUMN_NAME": "sent_at",
+            "COLUMN_TYPE": "datetime",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouches",
+            "COLUMN_NAME": "cancelled_by",
+            "COLUMN_TYPE": "int(11)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouches",
+            "COLUMN_NAME": "cancelled_at",
+            "COLUMN_TYPE": "datetime",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouches",
+            "COLUMN_NAME": "archived_at",
+            "COLUMN_TYPE": "timestamp",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouches",
+            "COLUMN_NAME": "archived_by",
+            "COLUMN_TYPE": "int(11)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouches",
+            "COLUMN_NAME": "created_at",
+            "COLUMN_TYPE": "timestamp",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "pouches",
+            "COLUMN_NAME": "updated_at",
+            "COLUMN_TYPE": "timestamp",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "pouches",
+            "COLUMN_NAME": "pmmd_pickup_user_id",
+            "COLUMN_TYPE": "int(11)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouches",
+            "COLUMN_NAME": "pmmd_pickup_email",
+            "COLUMN_TYPE": "varchar(190)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouches",
+            "COLUMN_NAME": "in_transit_at",
+            "COLUMN_TYPE": "datetime",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouches",
+            "COLUMN_NAME": "in_transit_synced_at",
+            "COLUMN_TYPE": "datetime",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouches",
+            "COLUMN_NAME": "pmmd_handover_user_id",
+            "COLUMN_TYPE": "int(11)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouches",
+            "COLUMN_NAME": "pmmd_handover_email",
+            "COLUMN_TYPE": "varchar(190)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouches",
+            "COLUMN_NAME": "handed_over_at",
+            "COLUMN_TYPE": "datetime",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouches",
+            "COLUMN_NAME": "handed_over_synced_at",
+            "COLUMN_TYPE": "datetime",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouch_dispatch_items",
+            "COLUMN_NAME": "id",
+            "COLUMN_TYPE": "bigint(20)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "pouch_dispatch_items",
+            "COLUMN_NAME": "pouch_id",
+            "COLUMN_TYPE": "int(11)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "pouch_dispatch_items",
+            "COLUMN_NAME": "pouch_item_id",
+            "COLUMN_TYPE": "int(11)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "pouch_dispatch_items",
+            "COLUMN_NAME": "pouch_code",
+            "COLUMN_TYPE": "varchar(80)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "pouch_dispatch_items",
+            "COLUMN_NAME": "item_source",
+            "COLUMN_TYPE": "varchar(30)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "pouch_dispatch_items",
+            "COLUMN_NAME": "item_code",
+            "COLUMN_TYPE": "varchar(255)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouch_dispatch_items",
+            "COLUMN_NAME": "description",
+            "COLUMN_TYPE": "text",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouch_dispatch_items",
+            "COLUMN_NAME": "quantity",
+            "COLUMN_TYPE": "decimal(14,2)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "pouch_dispatch_items",
+            "COLUMN_NAME": "unit_label",
+            "COLUMN_TYPE": "varchar(30)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouch_dispatch_items",
+            "COLUMN_NAME": "stock_request_id",
+            "COLUMN_TYPE": "int(11)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouch_dispatch_items",
+            "COLUMN_NAME": "stock_request_item_id",
+            "COLUMN_TYPE": "int(11)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouch_dispatch_items",
+            "COLUMN_NAME": "linked_request_no",
+            "COLUMN_TYPE": "varchar(100)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouch_dispatch_items",
+            "COLUMN_NAME": "requested_text",
+            "COLUMN_TYPE": "varchar(120)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouch_dispatch_items",
+            "COLUMN_NAME": "release_text",
+            "COLUMN_TYPE": "varchar(120)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouch_dispatch_items",
+            "COLUMN_NAME": "attachment_path",
+            "COLUMN_TYPE": "varchar(255)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouch_dispatch_items",
+            "COLUMN_NAME": "attachment_name",
+            "COLUMN_TYPE": "varchar(255)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouch_dispatch_items",
+            "COLUMN_NAME": "added_by",
+            "COLUMN_TYPE": "int(11)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouch_dispatch_items",
+            "COLUMN_NAME": "added_by_name",
+            "COLUMN_TYPE": "varchar(255)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouch_dispatch_items",
+            "COLUMN_NAME": "added_at",
+            "COLUMN_TYPE": "datetime",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouch_dispatch_items",
+            "COLUMN_NAME": "captured_at",
+            "COLUMN_TYPE": "timestamp",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "pouch_items",
+            "COLUMN_NAME": "id",
+            "COLUMN_TYPE": "int(11)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "pouch_items",
+            "COLUMN_NAME": "pouch_id",
+            "COLUMN_TYPE": "int(11)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "pouch_items",
+            "COLUMN_NAME": "stock_request_id",
+            "COLUMN_TYPE": "int(11)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouch_items",
+            "COLUMN_NAME": "stock_request_item_id",
+            "COLUMN_TYPE": "int(11)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouch_items",
+            "COLUMN_NAME": "barcode_request_id",
+            "COLUMN_TYPE": "int(11)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouch_items",
+            "COLUMN_NAME": "pouch_code",
+            "COLUMN_TYPE": "varchar(80)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "pouch_items",
+            "COLUMN_NAME": "source_branch",
+            "COLUMN_TYPE": "varchar(50)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouch_items",
+            "COLUMN_NAME": "item_code",
+            "COLUMN_TYPE": "varchar(160)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouch_items",
+            "COLUMN_NAME": "stock_item_code",
+            "COLUMN_TYPE": "varchar(80)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouch_items",
+            "COLUMN_NAME": "category",
+            "COLUMN_TYPE": "text",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouch_items",
+            "COLUMN_NAME": "attachment_path",
+            "COLUMN_TYPE": "varchar(255)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouch_items",
+            "COLUMN_NAME": "attachment_name",
+            "COLUMN_TYPE": "varchar(255)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouch_items",
+            "COLUMN_NAME": "quantity",
+            "COLUMN_TYPE": "decimal(14,2)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "pouch_items",
+            "COLUMN_NAME": "unit_label",
+            "COLUMN_TYPE": "varchar(30)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouch_items",
+            "COLUMN_NAME": "is_pasabay",
+            "COLUMN_TYPE": "tinyint(1)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "pouch_items",
+            "COLUMN_NAME": "source_type",
+            "COLUMN_TYPE": "varchar(30)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouch_items",
+            "COLUMN_NAME": "added_by",
+            "COLUMN_TYPE": "int(11)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouch_items",
+            "COLUMN_NAME": "created_at",
+            "COLUMN_TYPE": "timestamp",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "pouch_receipts",
+            "COLUMN_NAME": "id",
+            "COLUMN_TYPE": "int(11)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "pouch_receipts",
+            "COLUMN_NAME": "receipt_no",
+            "COLUMN_TYPE": "varchar(80)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "pouch_receipts",
+            "COLUMN_NAME": "receive_mode",
+            "COLUMN_TYPE": "varchar(30)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouch_receipts",
+            "COLUMN_NAME": "pouch_id",
+            "COLUMN_TYPE": "int(11)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "pouch_receipts",
+            "COLUMN_NAME": "pouch_code",
+            "COLUMN_TYPE": "varchar(80)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouch_receipts",
+            "COLUMN_NAME": "receiver_name",
+            "COLUMN_TYPE": "varchar(160)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "pouch_receipts",
+            "COLUMN_NAME": "received_date",
+            "COLUMN_TYPE": "varchar(80)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouch_receipts",
+            "COLUMN_NAME": "received_time",
+            "COLUMN_TYPE": "varchar(80)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouch_receipts",
+            "COLUMN_NAME": "received_at",
+            "COLUMN_TYPE": "datetime",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouch_receipts",
+            "COLUMN_NAME": "receiver_user",
+            "COLUMN_TYPE": "int(11)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouch_receipts",
+            "COLUMN_NAME": "receiver_role",
+            "COLUMN_TYPE": "varchar(50)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouch_receipts",
+            "COLUMN_NAME": "receiver_branch",
+            "COLUMN_TYPE": "varchar(50)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouch_receipts",
+            "COLUMN_NAME": "signature_data_url",
+            "COLUMN_TYPE": "longtext",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouch_receipts",
+            "COLUMN_NAME": "verification_method",
+            "COLUMN_TYPE": "varchar(80)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouch_receipts",
+            "COLUMN_NAME": "verification_code",
+            "COLUMN_TYPE": "varchar(150)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouch_receipts",
+            "COLUMN_NAME": "verification_note",
+            "COLUMN_TYPE": "text",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "pouch_receipts",
+            "COLUMN_NAME": "created_at",
+            "COLUMN_TYPE": "timestamp",
+            "IS_NULLABLE": "NO"
+        }
+    ],
+    "target": [
+        {
+            "id": "1",
+            "request_no": "BAR-20261022-1078",
+            "pouch_id": "12",
+            "branch": "OGAL",
+            "status": "RECEIVED",
+            "received_at": "2026-10-22 23:10:41",
+            "attachment_path": "uploads/barcode_requests/BAR-20261022-1078_20261022_221234_5e595bd3d4.png"
+        }
+    ],
+    "receipts": [
+        {
+            "id": "13",
+            "pouch_id": "12",
+            "receive_mode": "BRANCH",
+            "receiver_branch": "OGAL",
+            "received_at": "2026-10-22 23:10:41",
+            "verification_note": "Receiver ID number captured at pouch receiving. Barcode installation feedback required.",
+            "target_branch": "OGAL",
+            "status": "COMPLETED",
+            "archived_status": null
+        }
+    ],
+    "receipt_max": {
+        "floor": "13"
+    },
+    "storage": {
+        "path": "C:/xampp/ordesk-private/b5fe4e9d6a898fab/barcode_feedback",
+        "exists": false,
+        "parent_writable": true
+    },
+    "php": {
+        "ini": "C:\\xampp\\php\\php.ini",
+        "limits": {
+            "file": 2097152,
+            "total": 8388608,
+            "count": 5
+        },
+        "file_uploads": "1",
+        "upload_tmp_dir": "C:\\xampp\\tmp",
+        "temp": "C:\\Users\\JOHNJO~1\\AppData\\Local\\Temp",
+        "temp_writable": true,
+        "finfo": true,
+        "getimagesize": true
+    }
+}

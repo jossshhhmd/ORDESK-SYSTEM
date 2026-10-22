@@ -1,0 +1,13 @@
+{
+  "existing_multipart_field": true,
+  "recovery_ready_guard": true,
+  "no_endless_retry_copy": true,
+  "no_duplicate_history_errors": true,
+  "preview_controls_connected": true,
+  "positive_quantity_photos_preserved": true,
+  "central_validation_kept": true,
+  "ownership_and_csrf_gates": true,
+  "asset_cache_sentinel": true,
+  "original_attachment_unchanged": true,
+  "css_braces_balanced": true
+}

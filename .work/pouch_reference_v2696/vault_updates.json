@@ -1,0 +1,27 @@
+[
+  {
+    "path": "NEXT.md",
+    "before_sha256": "4f815d01f29b44bb0dcac437f69bc8f8509cbb627f0b7c0ff0f3fbd3058cc9a4",
+    "after_sha256": "544f6630067b721c377c3aaedfef19d854d0cc9d1b0df2449bef9ae024ee03d2"
+  },
+  {
+    "path": "modules/pouch-delivery.md",
+    "before_sha256": "e0610febbcc61d21cc84d03d39a8cb739658fbddc2b0025c2e43ce545740c5a3",
+    "after_sha256": "7bce83e56e01e8019fd22d597da4d1d471485b2310367377682ce584ab55c4b7"
+  },
+  {
+    "path": "plans/2026-10-22-stock-control-pouch-reference-search.md",
+    "before_sha256": "fd01f17f21cd797e0c9f322208f2e5904145a066d92f73ed87d0762b11e9c44e",
+    "after_sha256": "86baded82dbb9dd63f7bb75b89120bdbdc19786a55a5658d2dfec7a6bd40e895"
+  },
+  {
+    "path": "reference/patch-history.md",
+    "before_sha256": "862c0fe5f387e9d7919ce4cf41850f70f856a6d2cc4907f38403e6fe4bcfc138",
+    "after_sha256": "a7d12e236acf37647d5ab7774856f2cb1845bef4cd2fca8afa7f7d0e05d16dad"
+  },
+  {
+    "path": "rules/live-search-standard.md",
+    "before_sha256": "e41aa4cd6d04f408a094de082e31d099ac96a0a01d805f152c81f078f2abf19f",
+    "after_sha256": "0915e74a797d6c449a389e36a63be6ea5d834b3dc5fc9b38ffde6f8b9bd6ec1e"
+  }
+]

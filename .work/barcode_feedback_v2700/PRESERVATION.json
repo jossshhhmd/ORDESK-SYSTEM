@@ -1,0 +1,31 @@
+{
+  "bfi_receive_branch": true,
+  "bfi_sync_stock_received": true,
+  "bfi_initialize_received": true,
+  "bfi_retry_request": true,
+  "bfi_review": true,
+  "bfi_receipt_valid": true,
+  "bfi_can_view": true,
+  "bfi_can_submit": true,
+  "bfi_can_review": true,
+  "bfi_actor": true,
+  "bfi_storage": true,
+  "bfi_context": true,
+  "bfi_list": true,
+  "bfi_attention": true,
+  "bfi_missing_status_sql": true,
+  "bfi_sql_text": true,
+  "bfi_pouch_has_feedback": true,
+  "unchanged_prior_files": {
+    "helpers/access.php": true,
+    "helpers/live_notifications.php": true,
+    "assets/ordesk-live-notifications.js": true,
+    "barcode_feedback_photo.php": true,
+    "notifications.php": true,
+    "sidebar.php": true,
+    "pouch_delivery.php": true,
+    "PRD.md": true,
+    "ARCHITECTURE.md": true,
+    "SCHEMA.md": true
+  }
+}

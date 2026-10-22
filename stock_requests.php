@@ -13,10 +13,21 @@ require_once __DIR__.'/helpers/access.php';
 require_once __DIR__.'/helpers/security.php';
 require_once __DIR__.'/helpers/stock_requests.php';
 require_once __DIR__.'/helpers/barcode_requests.php';
+require_once __DIR__.'/helpers/barcode_feedback.php';
 
 ordesk_require_login();
 ordesk_require_module_access('STOCK_REQUESTS', 'You are not allowed to access Stock Requests.');
 ordesk_require_module_manage_on_post("STOCK_REQUESTS");
+// PHP discards both POST fields and files above post_max_size; reject without a save/CSRF bypass.
+if (($_SERVER['REQUEST_METHOD']??'GET')==='POST' && !$_POST && (($_GET['mode']??'')==='barcode' || ($_SERVER['HTTP_X_ORDESK_FEEDBACK']??'')==='1') && (int)($_SERVER['CONTENT_LENGTH']??0)>bfi_ini_bytes(ini_get('post_max_size'))) {
+    $message='The upload exceeds the server request limit. Resize photos or select fewer files, then submit again.';
+    http_response_code(413);
+    if(($_SERVER['HTTP_X_ORDESK_FEEDBACK']??'')==='1') {
+        header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store');
+        echo json_encode(['ok'=>false,'message'=>$message]);
+    } else { header('Content-Type: text/plain; charset=utf-8'); echo $message; }
+    exit;
+}
 require_csrf_for_post();
 
 try {
@@ -165,6 +176,28 @@ function srp_update_replenishment_release($conn, $requestId, $releasedByItem, $n
 }
 
 // POST actions
+// V2.697: dedicated feedback actions retain inputs and uploads on AJAX validation failure.
+if (($_SERVER['REQUEST_METHOD']??'GET')==='POST' && in_array($_POST['action']??'', ['barcode_feedback_submit','barcode_feedback_approve','barcode_feedback_update','barcode_feedback_retry'],true)) {
+    $id=(int)($_POST['barcode_id']??0); $ok=false;
+    try {
+        if ($_POST['action']==='barcode_feedback_retry') bfi_retry_request($conn,$id);
+        elseif ($_POST['action']==='barcode_feedback_submit') bfi_submit($conn,$id,$_POST,$_FILES['installation_photos']??[]);
+        else bfi_review($conn,$id,$_POST,$_POST['action']==='barcode_feedback_approve'?'APPROVE':'REQUEST_UPDATE');
+        $ok=true; $message=$_POST['action']==='barcode_feedback_retry'?'Installation feedback is ready.':'Installation feedback saved.';
+        unset($_SESSION['barcode_feedback_draft'][$id]);
+    } catch(Throwable $e) {
+        error_log('Barcode installation feedback: '.$e->getMessage());
+        $message=in_array(get_class($e),['InvalidArgumentException','RuntimeException','Exception'],true)?$e->getMessage():'Unable to save installation feedback. Please try again.';
+        $_SESSION['barcode_feedback_draft'][$id]=array_filter(array_intersect_key($_POST,array_flip(['installed_qty','feedback_remarks','review_reason'])),'is_scalar');
+    }
+    if (($_SERVER['HTTP_X_ORDESK_FEEDBACK']??'')==='1') {
+        header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store');
+        http_response_code($ok?200:422); echo json_encode(['ok'=>$ok,'message'=>$message]); exit;
+    }
+    srp_flash($ok?'success':'error',$message.(!$ok && $_POST['action']==='barcode_feedback_submit'?' Please select photos again before retrying.':''));
+    header('Location: stock_requests.php?mode=barcode&barcode_id='.$id.bfi_context_suffix().'#installation-feedback'); exit;
+}
+
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     $action = trim((string)($_POST['action'] ?? ''));
     $returnMode = strtolower(trim((string)($_POST['return_mode'] ?? '')));
@@ -225,7 +258,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 barcode_cancel($conn,$barcodeId,$currentBranch,$isAdmin);
                 srp_flash('success',$barcode['request_no'].' cancelled.');
             } else throw new Exception('Unsupported Barcode Request action.');
-            header('Location: stock_requests.php?mode=barcode&barcode_id='.$barcodeId);exit;
+            header('Location: stock_requests.php?mode=barcode&barcode_id='.$barcodeId.bfi_context_suffix());exit;
         }
         if ($requestId <= 0 && !in_array($action,['inventory_manual_add','inventory_opening','inventory_admin_adjust'],true)) throw new Exception('Request ID is missing.');
         $r = $requestId>0 ? stockreq_get($conn,$requestId) : null;
@@ -338,6 +371,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         throw new Exception('Invalid Stock Request action.');
     } catch (Throwable $e) {
         srp_flash('error',$e->getMessage());
+        if(strpos($action,'barcode_')===0) { header('Location: stock_requests.php?mode=barcode&barcode_id='.(int)($_POST['barcode_id']??0).bfi_context_suffix()); exit; }
         $allowedReturn=['new','my','branch','replenishment','receive','inventory','manager','admin','history'];
         if (!in_array($returnMode,$allowedReturn,true)) {
             $returnMode = $isBranch ? 'my' : ($isStock ? 'branch' : ($isManager ? 'manager' : ($isAdminOffice ? 'admin' : 'history')));
@@ -374,12 +408,12 @@ if($selectedBarcode){
 }
 $barcodeLogs=$selectedBarcode?barcode_logs($conn,$barcodeId):[];
 $barcodeRows=[];
-if($mode==='barcode'){
-    if($isBranch&&!$isAdmin){$stmt=mysqli_prepare($conn,"SELECT * FROM barcode_requests WHERE branch=? ORDER BY updated_at DESC,id DESC LIMIT 250");mysqli_stmt_bind_param($stmt,'s',$currentBranch);mysqli_stmt_execute($stmt);$res=mysqli_stmt_get_result($stmt);while($res&&($row=mysqli_fetch_assoc($res)))$barcodeRows[]=$row;mysqli_stmt_close($stmt);}
-    elseif($isStock||$isAdmin){$res=mysqli_query($conn,"SELECT * FROM barcode_requests ORDER BY FIELD(status,'NEW','PREPARING','READY','NEEDS_CORRECTION','IN_POUCH','IN_TRANSIT','RECEIVED','CANCELLED'),updated_at DESC,id DESC LIMIT 250");while($res&&($row=mysqli_fetch_assoc($res)))$barcodeRows[]=$row;}
-}
 $barcodeCounts=['NEW'=>0,'NEEDS_CORRECTION'=>0,'PREPARING'=>0,'READY'=>0,'IN_POUCH'=>0,'IN_TRANSIT'=>0,'RECEIVED'=>0];
-foreach($barcodeRows as $br){$st=strtoupper((string)$br['status']);if(isset($barcodeCounts[$st]))$barcodeCounts[$st]++;}
+$barcodeList=['total'=>0,'page'=>1,'pages'=>1];
+if($mode==='barcode' && !$selectedBarcode) {
+    $barcodeList=bfi_list($conn); $barcodeRows=$barcodeList['rows'];
+    $barcodeCounts=array_replace($barcodeCounts,$barcodeList['counts']);
+}
 
 // Lists by mode.
 $where='1=0';
@@ -446,6 +480,8 @@ $modeTitle=[
 @media(max-width:1050px){.main{margin-left:0;max-width:100%;padding:84px 16px 50px}.summary,.catalog,.inventory-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.detail,.split{grid-template-columns:1fr}.item-line{grid-template-columns:1fr 1fr}.inventory-workspace-head{flex-direction:column}.inventory-toolbar{grid-template-columns:minmax(0,1fr) minmax(180px,.6fr)}.inventory-toolbar #clearInventoryFilters{grid-column:1/-1;justify-self:start}}
 @media(max-width:640px){.hero h1{font-size:24px}.summary,.catalog,.inventory-grid,.form-grid{grid-template-columns:1fr}.field.full{grid-column:auto}.row-controls{grid-template-columns:1fr}.item-line{grid-template-columns:1fr}.card,.hero{padding:16px}.btn{min-height:42px}.table{min-width:720px}.inventory-workspace{padding:0}.inventory-workspace-head,.inventory-toolbar,.inventory-summary-chips,.stock-inventory-table{padding-left:14px;padding-right:14px}.inventory-toolbar{grid-template-columns:1fr}.inventory-workspace-actions{width:100%}.inventory-workspace-actions .btn{flex:1}.inventory-result-line{padding-left:14px;padding-right:14px;align-items:flex-start;flex-direction:column}.inventory-drawer{width:100vw}.inventory-drawer-head,.inventory-drawer-body{padding-left:16px;padding-right:16px}}
 </style>
+<link rel="stylesheet" href="assets/barcode_feedback.css?v=2.700">
+<script src="assets/barcode_feedback.js?v=2.700" defer></script>
 </head>
 <body>
 <?php include __DIR__.'/sidebar.php'; ?>
@@ -499,7 +535,7 @@ $modeTitle=[
     <div class="barcode-kpi"><div class="barcode-kpi-icon">R</div><div><b><?php echo (int)($barcodeCounts['READY']+$barcodeCounts['IN_POUCH']); ?></b><span>Ready / In Pouch</span></div></div>
     <div class="barcode-kpi"><div class="barcode-kpi-icon">✓</div><div><b><?php echo (int)$barcodeCounts['RECEIVED']; ?></b><span>Received</span></div></div>
     <?php else: ?>
-    <div class="barcode-kpi"><div class="barcode-kpi-icon">#</div><div><b><?php echo count($barcodeRows); ?></b><span>My Requests</span></div></div>
+    <div class="barcode-kpi"><div class="barcode-kpi-icon">#</div><div><b><?php echo array_sum($barcodeCounts); ?></b><span>My Requests</span></div></div>
     <div class="barcode-kpi"><div class="barcode-kpi-icon">P</div><div><b><?php echo (int)($barcodeCounts['PREPARING']+$barcodeCounts['READY']+$barcodeCounts['IN_POUCH']); ?></b><span>Being Prepared</span></div></div>
     <div class="barcode-kpi"><div class="barcode-kpi-icon">→</div><div><b><?php echo (int)$barcodeCounts['IN_TRANSIT']; ?></b><span>Released</span></div></div>
     <div class="barcode-kpi"><div class="barcode-kpi-icon">✓</div><div><b><?php echo (int)$barcodeCounts['RECEIVED']; ?></b><span>Received</span></div></div>
@@ -507,9 +543,19 @@ $modeTitle=[
 </div>
 <section class="card">
     <div class="barcode-head"><div><h2><?php echo $isStock||$isAdmin?'Barcode Requests':'My Barcode Requests'; ?></h2><p class="muted"><?php echo $isStock||$isAdmin?'Process Branch barcode requests, then add ready barcodes to the same-Branch Draft Pouch.':'Create barcode requests and track them through Pouch Delivery.'; ?></p></div><?php if($isBranch||$isAdmin): ?><a class="btn btn-primary" href="stock_requests.php?mode=barcode&barcode_new=1">+ New Barcode Request</a><?php endif; ?></div>
-    <div class="barcode-toolbar"><div class="field"><label>Search</label><input class="control" id="barcodeSearch" type="search" placeholder="Search request, branch, item or job"></div><div class="field"><label>Status</label><select class="control" id="barcodeStatus"><option value="all">All Statuses</option><option value="NEW">New</option><option value="NEEDS_CORRECTION">Needs Correction</option><option value="PREPARING">Preparing</option><option value="READY">Ready</option><option value="IN_POUCH">Ready for Dispatch</option><option value="IN_TRANSIT">Released</option><option value="RECEIVED">Received</option><option value="CANCELLED">Cancelled</option></select></div><button class="btn btn-light" type="button" id="barcodeClear">Clear</button></div>
+    <form method="get" class="barcode-toolbar bfi-toolbar" id="barcodeFilters" data-live-preserve>
+      <input type="hidden" name="mode" value="barcode">
+      <div class="field"><label for="barcodeSearch">Search</label><input class="control" name="barcode_q" id="barcodeSearch" type="search" value="<?php echo barcode_h(bfi_context()['barcode_q']??''); ?>" placeholder="Search request, branch, item or job"></div>
+      <div class="field"><label for="barcodeStatus">Delivery Status</label><select class="control" name="barcode_status" id="barcodeStatus"><option value="">All Delivery Statuses</option><?php foreach(['NEW','NEEDS_CORRECTION','PREPARING','READY','IN_POUCH','IN_TRANSIT','RECEIVED','CANCELLED'] as $st): ?><option value="<?php echo $st; ?>" <?php echo (bfi_context()['barcode_status']??'')===$st?'selected':''; ?>><?php echo barcode_h(barcode_status_label($st)); ?></option><?php endforeach; ?></select></div>
+      <div class="field"><label for="barcodeFeedback">Installation Feedback</label><select class="control" name="feedback_status" id="barcodeFeedback"><option value="">All Feedback</option><?php foreach(bfi_labels()+['SETUP_PENDING'=>'Feedback Unavailable','RECEIPT_REVIEW'=>'Receipt Review Required','LEGACY'=>'Legacy - Feedback Not Required'] as $st=>$label): ?><option value="<?php echo $st; ?>" <?php echo (bfi_context()['feedback_status']??'')===$st?'selected':''; ?>><?php echo barcode_h($label); ?></option><?php endforeach; ?></select></div>
+      <button class="btn btn-light" type="button" id="barcodeClear">Clear Search</button>
+      <noscript><button class="btn btn-primary" type="submit">Search</button></noscript>
+    </form>
+    <div id="barcodeResults" data-live-preserve>
+    <p class="mini" role="status" id="barcodeResultStatus" aria-live="polite"><?php echo $barcodeList['total']===null?'Matching requests are temporarily unavailable. Please retry later.':(int)$barcodeList['total'].' matching requests'; ?></p>
+    <?php if($barcodeList['unavailable']): ?><p class="muted" role="status">Installation feedback is temporarily unavailable. Delivery records remain available; feedback totals cannot be confirmed.</p><?php endif; ?>
     <div class="table-wrap barcode-table">
-    <?php if(!$barcodeRows): ?><div class="barcode-empty">No Barcode Requests yet.</div><?php else: ?>
+    <?php if(!$barcodeRows): ?><div class="barcode-empty"><?php echo $barcodeList['total']===null?'Unable to confirm these results. Retry later or clear the Installation Feedback filter.':'No Barcode Requests match these filters.'; ?></div><?php else: ?>
     <table class="table"><thead><tr><th>Request No.</th><?php if($isStock||$isAdmin): ?><th>Branch</th><?php endif; ?><th>Barcode For</th><th>Qty</th><th>Date Needed</th><th>Status</th><th>Action</th></tr></thead><tbody id="barcodeTableBody">
     <?php foreach($barcodeRows as $br): $search=strtolower(implode(' ',[$br['request_no'],$br['branch'],$br['barcode_for_label'],$br['barcode_for_ref'],$br['status']])); ?>
     <tr class="barcode-data-row" data-search="<?php echo stockreq_h($search); ?>" data-status="<?php echo stockreq_h($br['status']); ?>">
@@ -518,15 +564,17 @@ $modeTitle=[
       <td data-label="Barcode For"><b><?php echo stockreq_h($br['barcode_for_label']); ?></b><?php if(trim((string)$br['barcode_for_ref'])!==''): ?><br><span class="mini"><?php echo stockreq_h($br['barcode_for_ref']); ?></span><?php endif; ?></td>
       <td data-label="Qty"><?php echo (int)$br['requested_qty']; ?></td>
       <td data-label="Date Needed"><?php echo stockreq_h($br['date_needed']?date('M d, Y',strtotime($br['date_needed'])):'—'); ?></td>
-      <td data-label="Status"><span class="badge <?php echo barcode_status_class($br['status']); ?>"><?php echo stockreq_h(barcode_status_label($br['status'])); ?></span></td>
-      <td data-label="Action"><a class="btn btn-light" href="stock_requests.php?mode=barcode&barcode_id=<?php echo (int)$br['id']; ?>"><?php echo in_array($br['status'],['RECEIVED','CANCELLED'],true)?'View':'Open'; ?></a></td>
+      <td data-label="Status"><div class="bfi-list-status"><span class="badge <?php echo barcode_status_class($br['status']); ?>"><?php echo stockreq_h(barcode_status_label($br['status'])); ?></span><?php if($br['feedback_status']): ?><span class="badge <?php echo $br['feedback_status']==='COMPLETED'?'green':($br['feedback_status']==='NEEDS_UPDATE'?'red':'orange'); ?>"><?php echo barcode_h(bfi_label($br['feedback_status'])); ?></span><?php if($br['feedback_task_id']): ?><span class="mini"><?php echo (int)$br['verified_qty']; ?> / <?php echo (int)$br['sent_qty']; ?> verified</span><?php elseif($br['feedback_status']==='AWAITING_FEEDBACK'): ?><span class="mini"><?php echo bfi_ready($conn)?'Open request to initialize feedback.':'Administrator setup required.'; ?></span><?php endif; ?><?php endif; ?></div></td>
+      <td data-label="Action"><a class="btn btn-light" href="stock_requests.php?mode=barcode&barcode_id=<?php echo (int)$br['id']; echo barcode_h(bfi_context_suffix()); ?>"><?php echo in_array($br['status'],['RECEIVED','CANCELLED'],true)?'View':'Open'; ?></a></td>
     </tr><?php endforeach; ?></tbody></table>
     <?php endif; ?>
+    </div>
+    <?php if($barcodeList['pages']!==null): ?><nav class="bfi-pagination" aria-label="Barcode Request pages"><?php if($barcodeList['page']>1): ?><a class="btn btn-light" href="stock_requests.php?<?php echo barcode_h(http_build_query(array_merge(['mode'=>'barcode'],bfi_context(),['barcode_page'=>$barcodeList['page']-1]))); ?>">Previous</a><?php endif; ?><span class="mini">Page <?php echo $barcodeList['page']; ?> of <?php echo $barcodeList['pages']; ?></span><?php if($barcodeList['page']<$barcodeList['pages']): ?><a class="btn btn-light" href="stock_requests.php?<?php echo barcode_h(http_build_query(array_merge(['mode'=>'barcode'],bfi_context(),['barcode_page'=>$barcodeList['page']+1]))); ?>">Next</a><?php endif; ?></nav><?php endif; ?>
     </div>
 </section>
 <?php else: ?>
 <section class="card">
-  <div class="barcode-head"><div><a class="pouch-link" href="stock_requests.php?mode=barcode">← Back to Barcode Requests</a><h2 style="margin-top:9px"><?php echo stockreq_h($selectedBarcode['request_no']); ?> <span class="badge <?php echo barcode_status_class($selectedBarcode['status']); ?>"><?php echo stockreq_h(barcode_status_label($selectedBarcode['status'])); ?></span></h2><p class="muted"><?php echo stockreq_h($selectedBarcode['branch']); ?> Branch → Stock Control • Requested <?php echo stockreq_h(srp_date($selectedBarcode['created_at'])); ?></p></div><span class="barcode-noninventory">Non-inventory barcode</span></div>
+  <div class="barcode-head"><div><a class="pouch-link" href="stock_requests.php?mode=barcode<?php echo barcode_h(bfi_context_suffix()); ?>">← Back to Barcode Requests</a><h2 style="margin-top:9px"><?php echo stockreq_h($selectedBarcode['request_no']); ?> <span class="badge <?php echo barcode_status_class($selectedBarcode['status']); ?>"><?php echo stockreq_h(barcode_status_label($selectedBarcode['status'])); ?></span></h2><p class="muted"><?php echo stockreq_h($selectedBarcode['branch']); ?> Branch → Stock Control • Requested <?php echo stockreq_h(srp_date($selectedBarcode['created_at'])); ?></p></div><span class="barcode-noninventory">Non-inventory barcode</span></div>
   <div class="barcode-detail-grid"><div class="barcode-detail-cell"><span>Branch</span><b><?php echo stockreq_h($selectedBarcode['branch']); ?></b></div><div class="barcode-detail-cell"><span>Requested Qty</span><b><?php echo (int)$selectedBarcode['requested_qty']; ?> pcs</b></div><div class="barcode-detail-cell"><span>Prepared Qty</span><b><?php echo $selectedBarcode['prepared_qty']!==null?(int)$selectedBarcode['prepared_qty'].' pcs':'—'; ?></b></div><div class="barcode-detail-cell"><span>Date Needed</span><b><?php echo stockreq_h($selectedBarcode['date_needed']?date('M d, Y',strtotime($selectedBarcode['date_needed'])):'—'); ?></b></div></div>
   <div class="barcode-purpose"><span class="label">Barcode For</span><b><?php echo stockreq_h($selectedBarcode['barcode_for_label']); ?></b><div class="mini" style="margin-top:5px"><?php echo stockreq_h(ucfirst(strtolower($selectedBarcode['barcode_for_type']))); ?><?php if(trim((string)$selectedBarcode['barcode_for_ref'])!==''): ?> • <?php echo stockreq_h($selectedBarcode['barcode_for_ref']); ?><?php endif; ?></div><?php if(trim((string)$selectedBarcode['branch_note'])!==''): ?><p class="muted" style="margin-bottom:0">Branch Note: <?php echo nl2br(stockreq_h($selectedBarcode['branch_note'])); ?></p><?php endif; ?></div>
   <div class="barcode-purpose"><span class="label">Branch Attachment</span><?php if(!empty($selectedBarcode['attachment_path'])): ?><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:8px"><div><b><?php echo stockreq_h($selectedBarcode['attachment_name']?:'Barcode Request Attachment'); ?></b><?php $barcodeFileSize=barcode_format_file_size($selectedBarcode['attachment_size']??0); if($barcodeFileSize!==''): ?><div class="mini" style="margin-top:4px"><?php echo stockreq_h($barcodeFileSize); ?><?php if(!empty($selectedBarcode['attachment_type'])): ?> • <?php echo stockreq_h($selectedBarcode['attachment_type']); ?><?php endif; ?></div><?php endif; ?></div><a class="btn btn-light" href="<?php echo stockreq_h($selectedBarcode['attachment_path']); ?>" target="_blank" rel="noopener">Open Attachment</a></div><?php else: ?><p class="muted" style="margin:8px 0 0">No attachment is stored for this legacy request.</p><?php endif; ?></div>
@@ -568,12 +616,12 @@ $modeTitle=[
     </div>
   </div>
   <?php endif; ?>
+  <?php require __DIR__.'/helpers/barcode_feedback_view.php'; ?>
   <h3 class="section-title">Request History</h3><div class="barcode-log-list"><?php if(!$barcodeLogs): ?><div class="empty">No history yet.</div><?php else: foreach($barcodeLogs as $log): ?><div class="barcode-log"><b><?php echo stockreq_h(str_replace('_',' ',$log['action'])); ?></b><small><?php echo stockreq_h(srp_date($log['created_at'])); ?> • <?php echo stockreq_h($log['actor_name']?:$log['actor_email']?:'System'); ?></small><?php if(trim((string)$log['details'])!==''): ?><div class="muted"><?php echo nl2br(stockreq_h($log['details'])); ?></div><?php endif; ?></div><?php endforeach; endif; ?></div>
 </section>
 <?php endif; ?>
 <script>
 (function(){const modal=document.getElementById('barcodeCorrectionModal');if(!modal)return;const openers=[...document.querySelectorAll('[data-barcode-correction-open]')],closers=[...document.querySelectorAll('[data-barcode-correction-close]')];const open=()=>{modal.hidden=false;const ta=modal.querySelector('textarea[name=\"correction_reason\"]');setTimeout(()=>ta?.focus(),0);};const close=()=>{modal.hidden=true;};openers.forEach(b=>b.addEventListener('click',open));closers.forEach(b=>b.addEventListener('click',close));modal.addEventListener('click',e=>{if(e.target===modal)close();});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!modal.hidden)close();});})();
-(function(){const q=document.getElementById('barcodeSearch'),s=document.getElementById('barcodeStatus'),rows=[...document.querySelectorAll('.barcode-data-row')],clear=document.getElementById('barcodeClear');function run(){const text=(q?.value||'').trim().toLowerCase(),st=s?.value||'all';rows.forEach(r=>r.classList.toggle('barcode-row-hidden',!!text&&!(r.dataset.search||'').includes(text)||st!=='all'&&(r.dataset.status||'')!==st));}q?.addEventListener('input',run);s?.addEventListener('change',run);clear?.addEventListener('click',()=>{if(q)q.value='';if(s)s.value='all';run();q?.focus();});})();
 </script>
 <?php endif; ?>
 
@@ -715,4 +763,5 @@ foreach($inventoryRows as $invSummary){$a=(float)($invSummary['available']??0);$
 </script>
 <?php endif; ?>
 </main>
+<!-- patch-v2.699 -->
 </body></html>

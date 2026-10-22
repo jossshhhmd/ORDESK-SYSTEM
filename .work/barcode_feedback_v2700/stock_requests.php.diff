@@ -1,0 +1,22 @@
+--- before/stock_requests.php
++++ after/stock_requests.php
+@@ -470,8 +470,8 @@
+ @media(max-width:1050px){.main{margin-left:0;max-width:100%;padding:84px 16px 50px}.summary,.catalog,.inventory-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.detail,.split{grid-template-columns:1fr}.item-line{grid-template-columns:1fr 1fr}.inventory-workspace-head{flex-direction:column}.inventory-toolbar{grid-template-columns:minmax(0,1fr) minmax(180px,.6fr)}.inventory-toolbar #clearInventoryFilters{grid-column:1/-1;justify-self:start}}
+ @media(max-width:640px){.hero h1{font-size:24px}.summary,.catalog,.inventory-grid,.form-grid{grid-template-columns:1fr}.field.full{grid-column:auto}.row-controls{grid-template-columns:1fr}.item-line{grid-template-columns:1fr}.card,.hero{padding:16px}.btn{min-height:42px}.table{min-width:720px}.inventory-workspace{padding:0}.inventory-workspace-head,.inventory-toolbar,.inventory-summary-chips,.stock-inventory-table{padding-left:14px;padding-right:14px}.inventory-toolbar{grid-template-columns:1fr}.inventory-workspace-actions{width:100%}.inventory-workspace-actions .btn{flex:1}.inventory-result-line{padding-left:14px;padding-right:14px;align-items:flex-start;flex-direction:column}.inventory-drawer{width:100vw}.inventory-drawer-head,.inventory-drawer-body{padding-left:16px;padding-right:16px}}
+ </style>
+-<link rel="stylesheet" href="assets/barcode_feedback.css?v=2.697">
+-<script src="assets/barcode_feedback.js?v=2.697" defer></script>
++<link rel="stylesheet" href="assets/barcode_feedback.css?v=2.700">
++<script src="assets/barcode_feedback.js?v=2.700" defer></script>
+ </head>
+ <body>
+ <?php include __DIR__.'/sidebar.php'; ?>
+@@ -554,7 +554,7 @@
+       <td data-label="Barcode For"><b><?php echo stockreq_h($br['barcode_for_label']); ?></b><?php if(trim((string)$br['barcode_for_ref'])!==''): ?><br><span class="mini"><?php echo stockreq_h($br['barcode_for_ref']); ?></span><?php endif; ?></td>
+       <td data-label="Qty"><?php echo (int)$br['requested_qty']; ?></td>
+       <td data-label="Date Needed"><?php echo stockreq_h($br['date_needed']?date('M d, Y',strtotime($br['date_needed'])):'—'); ?></td>
+-      <td data-label="Status"><div class="bfi-list-status"><span class="badge <?php echo barcode_status_class($br['status']); ?>"><?php echo stockreq_h(barcode_status_label($br['status'])); ?></span><?php if($br['feedback_status']): ?><span class="badge <?php echo $br['feedback_status']==='COMPLETED'?'green':($br['feedback_status']==='NEEDS_UPDATE'?'red':'orange'); ?>"><?php echo barcode_h(bfi_label($br['feedback_status'])); ?></span><?php if($br['feedback_task_id']): ?><span class="mini"><?php echo (int)$br['verified_qty']; ?> / <?php echo (int)$br['sent_qty']; ?> verified</span><?php elseif($br['feedback_status']==='AWAITING_FEEDBACK'): ?><span class="mini">Open request to retry feedback.</span><?php endif; ?><?php endif; ?></div></td>
++      <td data-label="Status"><div class="bfi-list-status"><span class="badge <?php echo barcode_status_class($br['status']); ?>"><?php echo stockreq_h(barcode_status_label($br['status'])); ?></span><?php if($br['feedback_status']): ?><span class="badge <?php echo $br['feedback_status']==='COMPLETED'?'green':($br['feedback_status']==='NEEDS_UPDATE'?'red':'orange'); ?>"><?php echo barcode_h(bfi_label($br['feedback_status'])); ?></span><?php if($br['feedback_task_id']): ?><span class="mini"><?php echo (int)$br['verified_qty']; ?> / <?php echo (int)$br['sent_qty']; ?> verified</span><?php elseif($br['feedback_status']==='AWAITING_FEEDBACK'): ?><span class="mini"><?php echo bfi_ready($conn)?'Open request to initialize feedback.':'Administrator setup required.'; ?></span><?php endif; ?><?php endif; ?></div></td>
+       <td data-label="Action"><a class="btn btn-light" href="stock_requests.php?mode=barcode&barcode_id=<?php echo (int)$br['id']; echo barcode_h(bfi_context_suffix()); ?>"><?php echo in_array($br['status'],['RECEIVED','CANCELLED'],true)?'View':'Open'; ?></a></td>
+     </tr><?php endforeach; ?></tbody></table>
+     <?php endif; ?>

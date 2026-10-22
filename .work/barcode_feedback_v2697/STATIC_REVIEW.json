@@ -1,0 +1,17 @@
+{
+  "patch": "V2.697",
+  "mode": "static-only; no application execution, database connection or browser",
+  "checks": {
+    "helpers/barcode_feedback.php_literal_bind_arities": 16,
+    "helpers/barcode_requests.php_literal_bind_arities": 3,
+    "barcode_feedback_photo.php_literal_bind_arities": 1,
+    "migration_additive_structure": "5 InnoDB tables; one activation INSERT IGNORE; no destructive SQL; not executed",
+    "v2696_initial_baseline": [
+      "assets/pouch_reference_search.js",
+      "helpers/pouch_contents.php",
+      "pouch_delivery.php"
+    ],
+    "reference_search_preserved": "reference helper block and asset byte-identical; pouch script loading unchanged",
+    "css": "balanced blocks, scoped responsive rules reviewed; no rendering"
+  }
+}
