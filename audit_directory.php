@@ -24,7 +24,7 @@ try {
 }
 
 $view = (string) ($_GET['view'] ?? 'dashboard');
-if (!in_array($view, ['dashboard', 'list', 'details', 'form', 'import', 'export'], true)) $view = 'dashboard';
+if (!in_array($view, ['dashboard', 'list', 'details', 'form', 'import', 'export', 'backfill'], true)) $view = 'dashboard';
 
 function adir_flash($type, $message) { $_SESSION['adir_flash_' . (int)$_SESSION['user_id'].'_'.$type] = (string) $message; }
 function adir_take_flash($type) { $k = 'adir_flash_' . (int)$_SESSION['user_id'].'_'.$type; $m = (string) ($_SESSION[$k] ?? ''); unset($_SESSION[$k]); return $m; }
@@ -101,6 +101,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $matches=aper_query($conn,'SELECT id FROM audit_directory'.$where.($where?' AND':' WHERE').' id=?',array_merge($values,[$savedId]));
             if(!$matches)adir_flash('success','Saved ' . $code . '. This employee no longer matches the current filters.');
             adir_redirect($returnContext);
+        } elseif ($action === 'save_backfill') {
+            $back = ['view' => 'backfill'];
+            [$saved, $rowErrors] = adir_save_backfill($conn, is_array($_POST['dates'] ?? null) ? $_POST['dates'] : [], is_array($_POST['notes'] ?? null) ? $_POST['notes'] : []);
+            if ($saved) adir_flash('success', 'Saved dates for ' . $saved . ' employee' . ($saved === 1 ? '' : 's') . '.');
+            if ($rowErrors) adir_flash('error', 'Not saved: ' . implode(' ', array_slice($rowErrors, 0, 10)) . (count($rowErrors) > 10 ? ' (' . (count($rowErrors) - 10) . ' more)' : ''));
+            if (!$saved && !$rowErrors) adir_flash('error', 'Enter at least one date to save.');
+            adir_redirect($back);
         } elseif ($action === 'set_status') {
             $status = strtoupper(trim((string) ($_POST['status'] ?? '')));
             $back = $returnContext;
@@ -165,7 +172,8 @@ $previewRows = [];
 $previewSummary = null;
 if ($preview) [$previewRows, $previewSummary] = adir_classify($conn, $preview['rows']);
 
-adir_log($conn, 'VIEW', 'AUDIT DIRECTORY', 'Opened ' . ($view === 'form' ? ($editRow ? 'Edit ' . $editRow['employee_code'] : 'Add New') : ($view === 'import' ? 'Import Excel' . ($preview ? ' (preview)' : '') : 'Directory (status ' . $statusFilter . ($q !== '' ? ', search' : '') . ', ' . count($rows) . ' rows)')) . '.');
+$backfillRows = $view === 'backfill' ? adir_backfill_rows($conn) : [];
+adir_log($conn, 'VIEW', 'AUDIT DIRECTORY', 'Opened ' . ($view === 'backfill' ? 'Backfill Dates (' . count($backfillRows) . ' employees)' : '') . ($view === 'dashboard' ? 'Dashboard' : '') . ($view === 'backfill' || $view === 'dashboard' ? '' : ($view === 'form' ?($editRow ? 'Edit ' . $editRow['employee_code'] : 'Add New') : ($view === 'import' ? 'Import Excel' . ($preview ? ' (preview)' : '') : 'Directory (status ' . $statusFilter . ($q !== '' ? ', search' : '') . ', ' . count($rows) . ' rows)'))) . '.');
 
 $fieldValue = function ($field) use ($editRow,$draft) {
     if($draft&&array_key_exists($field,$draft['values'])&&($field!=='employee_code'||!$editRow))return (string)$draft['values'][$field];
@@ -175,8 +183,9 @@ $fieldValue = function ($field) use ($editRow,$draft) {
 $actionTone = ['NEW' => 'green', 'UPDATE' => 'blue', 'SAME' => 'gray', 'ERROR' => 'red'];
 ?>
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Audit Directory | ORDESK</title><link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=20260608">
-<!-- patch-v2.695 -->
-<meta name="ordesk-build" content="audit_directory V2.695">
+<!-- patch-v2.706 -->
+<!-- patch-v2.707 -->
+<meta name="ordesk-build" content="audit_directory V2.707">
 <meta name="robots" content="noindex,nofollow">
 <link rel="stylesheet" href="assets/dorm.css?v=2.626">
 <link rel="stylesheet" href="assets/dashboard_kpi.css?v=2.689">
@@ -184,9 +193,10 @@ $actionTone = ['NEW' => 'green', 'UPDATE' => 'blue', 'SAME' => 'gray', 'ERROR' =
 <link rel="stylesheet" href="assets/charges_overview.css?v=2.689">
 <link rel="stylesheet" href="assets/charges_graph_options.css?v=2.689">
 <link rel="stylesheet" href="assets/audit_personnel.css?v=2.689">
-<link rel="stylesheet" href="assets/audit_directory.css?v=2.695">
+<link rel="stylesheet" href="assets/audit_directory.css?v=2.707">
 <link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.687">
 </head><body class="audit-directory-page">
+<button type="button" class="btn btn-light adir-menu-toggle" data-directory-menu aria-expanded="false">Menu</button>
 <?php include __DIR__ . '/sidebar.php'; ?>
 <div class="main <?=$view==='dashboard'?'charges-dashboard-shell':''?>">
 <?php if ($success !== ''): ?><div class="alert success"><?php echo adir_h($success); ?></div><?php endif; ?>
@@ -194,7 +204,7 @@ $actionTone = ['NEW' => 'green', 'UPDATE' => 'blue', 'SAME' => 'gray', 'ERROR' =
 
 <header class="hero directory-header">
     <div class="directory-heading"><span class="directory-team-icon" aria-hidden="true"><?=sb_icon('users')?></span><div><h1>Audit Directory</h1><p>Your audit team at a glance.</p></div></div>
-    <div class="hero-actions"><a class="btn btn-primary" href="<?=adir_h(adir_url(['view'=>'form','return_context'=>$view==='list'?$listQuery:$returnQuery]))?>">+ Add Employee</a><a class="btn btn-light" href="audit_directory.php?view=import">Import Excel</a></div>
+    <div class="hero-actions"><a class="btn btn-primary" href="<?=adir_h(adir_url(['view'=>'form','return_context'=>$view==='list'?$listQuery:$returnQuery]))?>">+ Add Employee</a><a class="btn btn-light" href="audit_directory.php?view=import">Import Excel</a><a class="btn btn-light" href="audit_directory.php?view=backfill">Backfill Dates</a></div>
 </header>
 <nav class="workspace-tabs" aria-label="Audit Directory">
     <a class="workspace-tab <?=$view==='dashboard'?'active':''?>" <?=$view==='dashboard'?'aria-current="page"':''?> href="audit_directory.php">Dashboard</a>
@@ -208,27 +218,29 @@ $actionTone = ['NEW' => 'green', 'UPDATE' => 'blue', 'SAME' => 'gray', 'ERROR' =
 <div class="panel directory-list">
     <div class="section-title"><div><h2>Directory</h2><div class="meta"><?=number_format($pageData['total'])?> matching employees</div></div><a class="btn btn-light" href="<?=adir_h(adir_url($exportContext))?>">Export Directory CSV</a></div>
     <details class="directory-filter" open><summary>Directory Filters</summary>
-    <form method="get" class="records-filter"><input type="hidden" name="view" value="list"><input type="hidden" name="filters" value="1">
-        <div class="form-group"><label for="directorySearch">Search Employee Code or Name</label><input id="directorySearch" name="q" value="<?=adir_h($q)?>" placeholder="Code, name, mobile, email, address" maxlength="80"></div>
+    <form method="get" class="records-filter" data-directory-search-form><input type="hidden" name="layout" value="<?=adir_h($filters['layout'])?>"><input type="hidden" name="view" value="list"><input type="hidden" name="filters" value="1">
+        <div class="form-group"><label for="directorySearch">Search Employee Code or Name</label><input id="directorySearch" name="q" value="<?=adir_h($q)?>" placeholder="Code, name, mobile, email, address" maxlength="80"><button type="button" class="btn btn-light" data-directory-clear>Clear Search</button></div>
         <div class="form-group"><label for="directoryPosition">Position</label><select id="directoryPosition" name="position"><option value="">All Positions</option><option value="__unassigned__" <?=$filters['position']==='__unassigned__'?'selected':''?>>Not Assigned</option><?php foreach(array_diff($positionOptions,['__unassigned__']) as $p):?><option value="<?=adir_h($p)?>" <?=$filters['position']===$p?'selected':''?>><?=adir_h($p)?></option><?php endforeach;?></select></div>
-        <div class="form-group"><label for="directoryStatus">Status</label><select id="directoryStatus" name="status"><?php foreach(['ACTIVE','RESIGN','AWOL','TRANSFER','ALL']as $v):?><option value="<?=$v?>" <?=$statusFilter===$v?'selected':''?>><?=$v==='ALL'?'All':$v?></option><?php endforeach;?></select></div>
+        <div class="form-group"><label for="directoryStatus">Status</label><select id="directoryStatus" name="status"><?php foreach(['ACTIVE','RESIGN','AWOL','TERMINATED','TRANSFER','ALL']as $v):?><option value="<?=$v?>" <?=$statusFilter===$v?'selected':''?>><?=$v==='ALL'?'All':$v?></option><?php endforeach;?></select></div>
         <div class="form-group"><label for="directorySort">Sort By</label><select id="directorySort" name="sort"><?php foreach(adir_sort_options()as $value=>$label):?><option value="<?=$value?>" <?=$filters['sort']===$value?'selected':''?>><?=adir_h($label)?></option><?php endforeach;?></select></div>
         <div class="form-group"><label for="directoryHiredFrom">Date Hired From</label><input id="directoryHiredFrom" type="date" name="hired_from" value="<?=adir_h($filters['hired_from'])?>"></div>
         <div class="form-group"><label for="directoryHiredTo">Date Hired To</label><input id="directoryHiredTo" type="date" name="hired_to" value="<?=adir_h($filters['hired_to'])?>"></div>
         <div class="actions"><button class="btn btn-primary" type="submit">Apply Filters</button><a class="btn btn-light" href="audit_directory.php?view=list&amp;reset_filters=1">Reset Filters</a></div>
     </form></details>
     <?php if (!$rows): ?><div class="empty"><?php echo array_sum($counts) === 0 ? 'No directory rows yet. Use Import Excel or Add New.' : 'No employees match these filters.'; ?></div><?php else: ?>
-    <div class="directory-table-shell"><table class="directory-table"><thead><tr><th>Employee Code</th><th>Employee</th><th>Position</th><th>Date Hired</th><th>Status</th><th>Tenure</th><th>Actions</th></tr></thead><tbody>
+    <?php include __DIR__.'/helpers/audit_directory_cards.php'; ?>
+    <div class="directory-table-shell" <?=$filters['layout']!=='table'?'hidden':''?>>
+<table class="directory-table"><thead><tr><th>Employee Code</th><th>Employee</th><th>Position</th><th>Date Hired</th><th>Status</th><th>Tenure</th><th>Actions</th></tr></thead><tbody>
     <?php foreach($rows as $r): $isResign=$r['status']!=='ACTIVE';$durations=adir_durations($r);$primaryLabel=array_key_first($durations); ?>
     <tr>
         <td data-label="Employee Code"><strong><?=adir_h($r['employee_code'])?></strong></td>
         <td data-label="Employee"><strong><?=adir_h($r['full_name'])?></strong></td>
         <td data-label="Position"><?=adir_h($r['position']?:'Not Assigned')?><?php if(aper_position_review($r['position'])):?><span class="sub directory-secondary">Position review required</span><?php endif;?></td>
         <td data-label="Date Hired"><?=adir_h(adir_display_date($r['date_hired']))?></td>
-        <td data-label="Status"><span class="pill <?=$isResign?'gray':'green'?>"><?=adir_h(['ACTIVE'=>'Active','RESIGN'=>'Resigned','AWOL'=>'AWOL','TRANSFER'=>'Transferred'][$r['status']]??$r['status'])?></span></td>
+        <td data-label="Status"><span class="pill <?=$isResign?'gray':'green'?>"><?=adir_h(['ACTIVE'=>'Active','RESIGN'=>'Resigned','AWOL'=>'AWOL','TERMINATED'=>'Terminated','TRANSFER'=>'Transferred'][$r['status']]??$r['status'])?></span></td>
         <td data-label="Tenure"><?php if($primaryLabel!==null):?><span class="directory-secondary"><?=adir_h($primaryLabel)?></span><span class="directory-duration-value"><?=adir_h(adir_duration_value($primaryLabel,$durations[$primaryLabel]))?></span><?php else:?>Not applicable<?php endif;?></td>
         <td data-label="Actions"><div class="directory-row-actions">
-            <a class="btn btn-light" aria-label="View details for <?=adir_h($r['full_name'])?>" href="<?=adir_h(adir_url(['view'=>'details','id'=>(int)$r['id'],'return_context'=>$listQuery]))?>">View Details</a>
+            <a class="btn btn-light" data-profile-open aria-label="View details for <?=adir_h($r['full_name'])?>" href="<?=adir_h(adir_url(['view'=>'details','id'=>(int)$r['id'],'return_context'=>$listQuery]))?>">View Profile</a>
             <a class="btn btn-light" aria-label="Edit <?=adir_h($r['full_name'])?>" href="<?=adir_h(adir_url(['view'=>'form','id'=>(int)$r['id'],'return_context'=>$listQuery]))?>">Edit</a>
             <form method="post" onsubmit="return confirm(this.dataset.confirm)" data-confirm="<?=adir_h('Mark '.$r['employee_code'].' as '.($isResign?'ACTIVE':'RESIGN').'?')?>"><?=csrf_field()?>
                 <input type="hidden" name="action" value="set_status"><input type="hidden" name="id" value="<?=(int)$r['id']?>"><input type="hidden" name="status" value="<?=$isResign?'ACTIVE':'RESIGN'?>"><input type="hidden" name="return_context" value="<?=adir_h($listQuery)?>">
@@ -244,7 +256,7 @@ $actionTone = ['NEW' => 'green', 'UPDATE' => 'blue', 'SAME' => 'gray', 'ERROR' =
 <?php elseif($view==='details'): $r=$editRow; ?>
 <article class="panel directory-details">
     <div class="section-title"><div><h2><?=adir_h($r['full_name'])?></h2><p class="meta">Employee Code <?=adir_h($r['employee_code'])?></p></div><div class="actions"><a class="btn btn-primary" href="<?=adir_h(adir_url(['view'=>'form','id'=>(int)$r['id'],'return_context'=>$returnQuery]))?>">Edit</a><a class="btn btn-light" href="<?=adir_h(adir_url($returnContext))?>">Back to Directory</a></div></div>
-    <dl class="directory-detail-grid"><?php foreach(adir_fields()as $field=>$label):if(in_array($field,['employee_code','full_name'],true))continue;$value=$r[$field]??'';if(in_array($field,['birth_date','date_hired','resignation_date','transfer_date'],true))$value=adir_display_date($value);?>
+    <dl class="directory-detail-grid"><?php foreach(adir_fields()as $field=>$label):if(in_array($field,['employee_code','full_name'],true))continue;$value=$r[$field]??'';if(in_array($field,['birth_date','date_hired','resignation_date','transfer_date','awol_date','termination_date'],true))$value=adir_display_date($value);?>
         <div><dt><?=adir_h($label)?></dt><dd><?=nl2br(adir_h((string)$value!==''?(string)$value:'Not available'))?></dd></div>
     <?php endforeach;?><?php if(!empty($r['mobile_original'])):?><div><dt>Mobile as first entered</dt><dd><?=adir_h($r['mobile_original'])?></dd></div><?php endif;?></dl>
     <h3>Employment Duration</h3><dl class="directory-detail-grid"><?php $durations=adir_durations($r);foreach($durations as $label=>$value):?><div><dt><?=adir_h($label)?></dt><dd><?=adir_h(adir_duration_value($label,$value))?></dd></div><?php endforeach;?><?php if(!$durations):?><div><dt>Duration</dt><dd>Not applicable</dd></div><?php endif;?></dl>
@@ -264,9 +276,11 @@ $actionTone = ['NEW' => 'green', 'UPDATE' => 'blue', 'SAME' => 'gray', 'ERROR' =
             <div class="form-group"><label for="directoryDateHired">Date Hired</label><input id="directoryDateHired" type="date" name="date_hired" max="<?=adir_today()?>" value="<?php echo adir_h($fieldValue('date_hired')); ?>"></div>
             <div class="form-group"><label>Personal Email</label><input name="personal_email" value="<?php echo adir_h($fieldValue('personal_email')); ?>" maxlength="190"></div>
             <div class="form-group"><label for="personnelPosition">Position</label><select id="personnelPosition" name="position"><option value="">Not assigned</option><?php if($editRow && aper_position_review($fieldValue('position'))):?><option value="<?=adir_h($fieldValue('position'))?>" selected><?=adir_h($fieldValue('position'))?> (legacy - review required)</option><?php endif;?><?php foreach(aper_positions() as $p):?><option value="<?=adir_h($p)?>" <?=$fieldValue('position')===$p?'selected':''?>><?=adir_h($p)?></option><?php endforeach;?></select></div>
-            <div class="form-group"><label>Status *</label><select name="status" required><?php foreach (['ACTIVE', 'RESIGN', 'AWOL', 'TRANSFER'] as $s): ?><option<?php echo ($fieldValue('status') ?: 'ACTIVE') === $s ? ' selected' : ''; ?>><?php echo $s; ?></option><?php endforeach; ?></select></div>
+            <div class="form-group"><label>Status *</label><select name="status" required><?php foreach (['ACTIVE', 'RESIGN', 'AWOL', 'TERMINATED', 'TRANSFER'] as $s): ?><option<?php echo ($fieldValue('status') ?: 'ACTIVE') === $s ? ' selected' : ''; ?>><?php echo $s; ?></option><?php endforeach; ?></select></div>
             <div class="form-group"><label>Resignation Date</label><input type="date" name="resignation_date" max="<?=adir_today()?>" value="<?php echo adir_h($fieldValue('resignation_date')); ?>"></div>
             <div class="form-group"><label for="directoryTransferDate">Transfer Date</label><input id="directoryTransferDate" type="date" name="transfer_date" max="<?=adir_today()?>" value="<?=adir_h($fieldValue('transfer_date'))?>"></div>
+            <div class="form-group"><label>AWOL Date</label><input type="date" name="awol_date" max="<?=adir_today()?>" value="<?=adir_h($fieldValue('awol_date'))?>"></div>
+            <div class="form-group"><label>Termination Date</label><input type="date" name="termination_date" max="<?=adir_today()?>" value="<?=adir_h($fieldValue('termination_date'))?>"></div>
             <div class="form-group"><label>Remarks</label><input name="status_remarks" value="<?php echo adir_h($fieldValue('status_remarks')); ?>" maxlength="1000" placeholder="Remarks for any employment status"></div>
             <div class="form-group"><label>Company Email</label><textarea name="company_email" rows="3" maxlength="1000"><?php echo adir_h($fieldValue('company_email')); ?></textarea></div>
             <div class="form-group"><label>Present Address</label><textarea name="present_address" rows="3" maxlength="500"><?php echo adir_h($fieldValue('present_address')); ?></textarea></div>
@@ -275,6 +289,29 @@ $actionTone = ['NEW' => 'green', 'UPDATE' => 'blue', 'SAME' => 'gray', 'ERROR' =
         <?php if ($editRow && $editRow['mobile_original'] !== '' && $editRow['mobile_original'] !== $editRow['mobile_number']): ?><div class="meta">Mobile as first entered: <?php echo adir_h($editRow['mobile_original']); ?></div><?php endif; ?>
         <div class="actions"><button class="btn btn-primary" type="submit"><?php echo $editRow ? 'Save Changes' : 'Add to Directory'; ?></button><a class="btn btn-light" href="<?=adir_h(adir_url($returnContext))?>">Cancel</a></div>
     </form>
+</div>
+
+<?php elseif ($view === 'backfill'): ?>
+<div class="panel directory-backfill">
+    <div class="section-title"><div><h2>Backfill Dates</h2><div class="meta">Employees whose history cannot be placed on the Employee Status Report. Enter the dates you know, then Save. Saved dates are not changed here; use Edit to correct them.</div></div><a class="btn btn-light" href="audit_directory.php">Back to Dashboard</a></div>
+    <?php if (!$backfillRows): ?><div class="empty">All employment dates are recorded.</div><?php else: ?>
+    <form method="post" data-busy-submit>
+        <?php echo csrf_field(); ?><input type="hidden" name="action" value="save_backfill">
+        <div class="table-wrap"><table class="directory-backfill-table"><thead><tr><th>Employee Code</th><th>Employee</th><th>Status</th><th>Date Hired</th><th>Status Date</th><th>Note</th></tr></thead><tbody>
+        <?php foreach ($backfillRows as $item): $r = $item['row']; $id = (int)$r['id']; $endField = adir_end_field((string)$r['status']); ?>
+            <tr>
+                <td data-label="Employee Code"><strong><?=adir_h($r['employee_code'])?></strong></td>
+                <td data-label="Employee"><?=adir_h($r['full_name'])?><span class="directory-secondary"><?=adir_h($r['position']?:'Not Assigned')?></span></td>
+                <td data-label="Status"><span class="adir-status adir-status-<?=strtolower((string)$r['status'])?>"><?=adir_h(adir_status_labels()[$r['status']]??$r['status'])?></span></td>
+                <td data-label="Date Hired"><?php if ($item['hire']): ?><label class="sr-only" for="bfHire<?=$id?>">Date Hired for <?=adir_h($r['employee_code'])?></label><input id="bfHire<?=$id?>" type="date" name="dates[<?=$id?>][date_hired]" max="<?=adir_today()?>"><?php else: ?><?=adir_h(adir_display_date($r['date_hired']))?><?php endif; ?></td>
+                <td data-label="Status Date"><?php if ($item['end']): ?><label for="bfEnd<?=$id?>"><?=adir_h(adir_fields()[$endField] ?? 'Date')?></label><input id="bfEnd<?=$id?>" type="date" name="dates[<?=$id?>][end]" max="<?=adir_today()?>"><?php elseif ($item['return']): ?><label for="bfReturn<?=$id?>">Return to Active</label><input id="bfReturn<?=$id?>" type="date" name="dates[<?=$id?>][return]" max="<?=adir_today()?>"><?php else: ?><?=adir_h($endField ? adir_display_date($r[$endField] ?? null) : '—')?><?php endif; ?></td>
+                <td data-label="Note"><input type="text" name="notes[<?=$id?>]" maxlength="255" placeholder="Source of the date (optional)" aria-label="Note for <?=adir_h($r['employee_code'])?>"></td>
+            </tr>
+        <?php endforeach; ?>
+        </tbody></table></div>
+        <div class="actions"><button class="btn btn-primary" type="submit">Save Dates</button><span class="meta"><?=number_format(count($backfillRows))?> employees need a date.</span></div>
+    </form>
+    <?php endif; ?>
 </div>
 
 <?php else: /* import */ ?>
@@ -329,6 +366,8 @@ $actionTone = ['NEW' => 'green', 'UPDATE' => 'blue', 'SAME' => 'gray', 'ERROR' =
 </div>
 <script src="assets/dorm.js?v=2.623" defer></script>
 <script src="assets/dashboard_prefs.js?v=2.675" defer></script>
-<?php if($view==='dashboard'):?><script src="assets/dashboard_table_totals.js?v=2.689" defer></script><script src="assets/audit_directory_dashboard.js?v=2.695" defer></script><script src="assets/charges_overview.js?v=2.689" defer></script><script src="assets/dashboard_report_export.js?v=2.695" defer></script><?php endif;?>
+<?php if($view==='dashboard'):?><script src="assets/dashboard_table_totals.js?v=2.689" defer></script><script src="assets/audit_directory_dashboard.js?v=2.706" defer></script><script src="assets/charges_overview.js?v=2.689" defer></script><script src="assets/dashboard_report_export.js?v=2.707" defer></script><?php endif;?>
+<dialog class="adir-profile-drawer" data-profile-drawer aria-labelledby="adirProfileTitle"><div class="adir-drawer-header"><h2 id="adirProfileTitle">Employee Profile</h2><button type="button" class="btn btn-light" data-profile-close aria-label="Close employee profile">Close</button></div><div data-profile-content></div></dialog>
+<script src="assets/audit_directory_insights.js?v=2.707" defer></script>
 </body></html>
 

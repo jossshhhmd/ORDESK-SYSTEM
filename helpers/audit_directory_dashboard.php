@@ -1,9 +1,10 @@
 <?php
-/* V2.695: one applied dashboard scope, independent server preferences and inspectable durations. */
+/* V2.695: one applied dashboard scope, independent server preferences and inspectable durations.
+ * V2.707: Charges KPI cards and the Headcount / Movement history model. */
 require_once __DIR__.'/dashboard_report_export.php';
 $today=adir_today();
 $records=$dashboardErrors?[]:adir_filtered_rows($conn,$dashboardScope);
-$scopeCounts=array_fill_keys(['ACTIVE','RESIGN','AWOL','TRANSFER'],0);
+$scopeCounts=array_fill_keys(['ACTIVE','RESIGN','AWOL','TERMINATED','TRANSFER'],0);
 $positions=[];foreach(aper_positions()as $p)$positions[$p]=0;$positions['Not Assigned']=0;
 foreach($records as $r){if(isset($scopeCounts[$r['status']]))$scopeCounts[$r['status']]++;if($r['status']==='ACTIVE'){$name=trim((string)$r['position'])?:'Not Assigned';$positions[$name]=($positions[$name]??0)+1;}}
 $positionRows=[];foreach($positions as $label=>$total)$positionRows[]=['label'=>$label,'total'=>$total];
@@ -15,8 +16,12 @@ $metricLabel=$duration['label'];$sortLabel=adir_duration_sorts()[$dashboardState
 $viewLabel=['summary'=>'Summary','all'=>'All Employees','included'=>'Included Employees','excluded'=>'Excluded Employees'][$detailView];
 $ctx=['version'=>1,'module'=>'audit_directory','reportTitle'=>'Audit Directory · Manpower','workspace'=>'overview','workspaceName'=>'Dashboard','generatedBy'=>$_SESSION['full_name']??'Audit User','filters'=>[
  ['label'=>'Position','value'=>$dashboardScope['position']==='__unassigned__'?'Not Assigned':($dashboardScope['position']?:'All Positions')],['label'=>'Date Hired From','value'=>$dashboardScope['hired_from']?:'Any date'],['label'=>'Date Hired To','value'=>$dashboardScope['hired_to']?:'Any date'],['label'=>'As of','value'=>$today],['label'=>'Duration Metric','value'=>$metricLabel],['label'=>'Employee Details','value'=>$viewLabel],['label'=>'Duration Sort','value'=>$sortLabel]],'dataScope'=>$scopeText.'; cross-status Directory headcounts; ACTIVE Position breakdown; '.$metricLabel.' ('.$duration['population'].'); '.$viewLabel.'; '.$sortLabel];
-$statusLabels=['ALL'=>'Total Employees','ACTIVE'=>'Active','RESIGN'=>'Resigned','AWOL'=>'AWOL','TRANSFER'=>'Transferred'];
-$kpis=[];foreach($statusLabels as $status=>$label)$kpis[]=['label'=>$label,'employees'=>$status==='ALL'?array_sum($scopeCounts):$scopeCounts[$status],'status'=>$status];
+$statusLabels=['ALL'=>'Total Employees','ACTIVE'=>'Active','RESIGN'=>'Resigned','AWOL'=>'AWOL','TERMINATED'=>'Terminated','TRANSFER'=>'Transferred'];
+// V2.707: KPI, chart, table and report read one history model.
+$historyModel=adir_history_model($conn,$records,$today);
+$kpis=[];foreach($statusLabels as $status=>$label)$kpis[]=['label'=>$label,'employees'=>(int)$historyModel['kpi'][$status],'status'=>$status];
+$kpiTones=['ALL'=>'total','ACTIVE'=>'employee','RESIGN'=>'other','AWOL'=>'account','TERMINATED'=>'lost','TRANSFER'=>'sr'];
+$kpiIcons=['ALL'=>'<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3.5 19c.7-3.3 2.6-5 5.5-5s4.8 1.7 5.5 5M14 15c2.8-.7 5.2.7 6.5 4"/>','ACTIVE'=>'<circle cx="10" cy="8" r="3.5"/><path d="M3.5 20c.8-3.6 3-5.5 6.5-5.5 1.6 0 2.9.4 4 1.1M15 18l2 2 4-4.5"/>','RESIGN'=>'<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10"/>','AWOL'=>'<path d="M12 3 2.5 20h19zM12 10v5M12 18h.01"/>','TERMINATED'=>'<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>','TRANSFER'=>'<path d="M4 8h13l-3-3M20 16H7l3 3"/>'];
 $drillFilters=array_replace(adir_filter_defaults(),array_intersect_key($dashboardScope,['position'=>1,'hired_from'=>1,'hired_to'=>1]));
 $model=['snapshot'=>true,'rows'=>array_map(fn($r)=>['label'=>$r['label'],'records'=>(int)$r['total']],$positionRows),'current'=>'Current employees','compare'=>false,'series'=>[['id'=>'snapshot','label'=>'Current employees','scope'=>'Current employees','prefix'=>'']]];
 $positionLinks=[];foreach($positionRows as $r)$positionLinks[$r['label']]=adir_url(adir_list_params(array_replace($drillFilters,['status'=>'ACTIVE','position'=>$r['label']==='Not Assigned'?'__unassigned__':$r['label']])));
@@ -36,11 +41,19 @@ ob_start(); ?>
   </div><div class="dashboard-filter-actions"><button class="btn btn-primary" type="submit">Apply</button><a class="btn btn-light" href="audit_directory.php?view=dashboard&amp;reset_dashboard=1">Reset</a></div>
  </form>
 </details>
-<section class="panel ordesk-kpi-panel approved-kpi-panel directory-kpis"><h2>Manpower Summary</h2><div class="ordesk-kpi-grid approved-kpi-grid" data-label-plain>
- <?php foreach($kpis as $k):?><a class="ordesk-kpi-card directory-kpi directory-kpi-<?=strtolower($k['status'])?>" href="<?=adir_h(adir_url(adir_list_params(array_replace($drillFilters,['status'=>$k['status']]))))?>" aria-label="<?=adir_h($k['label'].': '.number_format($k['employees']).'. View employees.')?>"><span class="kpi-icon" aria-hidden="true"><?=sb_icon('users')?></span><div><span><?=adir_h($k['label'])?></span><strong><?=number_format($k['employees'])?></strong></div></a><?php endforeach;?>
+<section class="panel kpi-panel approved-kpi-panel ordesk-kpi-panel directory-kpis">
+ <div class="adir-kpi-head"><p class="cov-kpi-heading">Current employees · As of <?=adir_h(adir_date_text($today))?></p>
+ <details class="cov-options adir-kpi-options" data-cov-options-ui="shared"><summary>Customize Colors</summary><div class="cov-options-body">
+  <label class="cov-type-label">Color preset<select data-kpi-preset><option value="default">ORDESK Default</option><option value="evergreen">Evergreen</option><option value="soft">Soft Professional</option></select></label>
+  <div class="adir-color-list"><span>Colors</span><?php foreach($statusLabels as $key=>$label):?><label><input type="color" data-kpi-color="<?=$key?>" aria-label="<?=adir_h($label)?> color"><?=adir_h($label)?></label><?php endforeach;?></div>
+  <div class="adir-gfoot"><button type="button" class="btn btn-light" data-kpi-reset>Restore defaults</button><button type="button" class="btn btn-primary" data-kpi-done>Done</button></div>
+ </div></details></div>
+ <div class="kpi-grid approved-kpi-grid ordesk-kpi-grid">
+ <?php foreach($kpis as $k):$share=$historyModel['total']?$k['employees']/$historyModel['total']*100:0;?><article class="kpi <?=$kpiTones[$k['status']]?> ordesk-kpi-card adir-kpi-card" data-kpi-card="<?=$k['status']?>"><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><?=$kpiIcons[$k['status']]?></svg></span><div><span><?=adir_h($k['label'])?></span><strong><?=number_format($k['employees'])?></strong><small><?=$k['status']==='ALL'?'All statuses':number_format($share,1).'% of total'?><span class="adir-kpi-link"> · <a href="<?=adir_h(adir_url(adir_list_params(array_replace($drillFilters,['status'=>$k['status']]))))?>" aria-label="<?=adir_h('View '.$k['label'].' employees')?>">View list</a></span></small></div></article><?php endforeach;?>
  </div><table hidden data-export-only data-ordesk-table-snapshot="<?=adir_h(json_encode(['columns'=>[['key'=>'label','label'=>'Status'],['key'=>'employees','label'=>'Employees','numeric'=>true]],'rows'=>$kpis,'display'=>'total']))?>"></table>
 </section>
-<section class="panel overview-card cov-panel approved-trend-panel directory-position-card" data-directory-position data-charges-panel="personnel-positions" data-cov-default="horizontal" data-personnel-label="Position" data-position-links="<?=adir_h(json_encode($positionLinks))?>" data-personnel-snapshot="<?=adir_h(json_encode(['rows'=>array_map(fn($r)=>['label'=>$r['label'],'employees'=>$r['total']],$positionRows)]))?>">
+<?php include __DIR__.'/audit_directory_insights.php'; ?>
+<section class="panel overview-card cov-panel directory-position-card" data-directory-position data-charges-panel="personnel-positions" data-cov-default="horizontal" data-personnel-label="Position" data-position-links="<?=adir_h(json_encode($positionLinks))?>" data-personnel-snapshot="<?=adir_h(json_encode(['rows'=>array_map(fn($r)=>['label'=>$r['label'],'employees'=>$r['total']],$positionRows)]))?>">
  <div class="panel-head"><div><h2>Active Manpower by Position</h2><p class="sub">Active employees · <?=adir_h($scopeText)?></p></div>
 <details class="cov-options" data-cov-options-ui="shared"><summary>Graph Options</summary><div class="cov-options-body">
 <label class="cov-type-label">Chart Type<select data-cov-type><?php foreach(['bar'=>'Bar','horizontal'=>'Horizontal Bar','line'=>'Line','gauge'=>'Semi-donut','table'=>'Table']as $v=>$l):?><option value="<?=$v?>"><?=$l?></option><?php endforeach;?></select></label>
@@ -57,27 +70,5 @@ ob_start(); ?>
  <noscript><table><thead><tr><th>Position</th><th>Total</th></tr></thead><tbody><?php foreach($positionRows as $r):?><tr><td><?=adir_h($r['label'])?></td><td><?=(int)$r['total']?></td></tr><?php endforeach;?></tbody><tfoot><tr><th>Grand total</th><th><?=$scopeCounts['ACTIVE']?></th></tr></tfoot></table></noscript>
  <?php if(!$scopeCounts['ACTIVE']):?><p class="empty">No active employees match these filters.</p><?php endif;?>
 </section>
-<section class="panel directory-duration-summary <?=$detailView==='summary'?'approved-kpi-panel':''?>">
- <div class="panel-head"><div><h2>Employment Duration</h2><p class="sub"><?=adir_h($metricLabel)?> · <?=adir_h($scopeText)?> · As of <?=adir_h(adir_date_text($today))?></p></div></div>
- <form method="get" class="directory-duration-controls"><input type="hidden" name="view" value="dashboard"><input type="hidden" name="dashboard_filters" value="1">
-  <?php foreach(['position','hired_from','hired_to']as $key):?><input type="hidden" name="<?=$key?>" value="<?=adir_h($dashboardState[$key])?>"><?php endforeach;?>
-  <div class="form-group"><label for="durationMetric">Metric</label><select name="duration_metric" id="durationMetric"><?php foreach(adir_metric_options()as $value=>$spec):?><option value="<?=$value?>" <?=$dashboardState['duration_metric']===$value?'selected':''?>><?=adir_h($spec[0])?></option><?php endforeach;?></select></div>
-  <div class="form-group"><label for="durationSort">Sort By</label><select name="duration_sort" id="durationSort" data-dashboard-sort><?php foreach(adir_duration_sorts()as $value=>$label):?><option value="<?=$value?>" <?=$dashboardState['duration_sort']===$value?'selected':''?>><?=adir_h($label)?></option><?php endforeach;?></select></div>
-  <div class="form-group"><label for="durationDetails">Employee Details</label><select name="detail_view" id="durationDetails"><?php foreach(['summary'=>'Summary','all'=>'All Employees','included'=>'Included Employees','excluded'=>'Excluded Employees']as $value=>$label):?><option value="<?=$value?>" <?=$detailView===$value?'selected':''?>><?=$label?></option><?php endforeach;?></select></div>
-  <button class="btn btn-primary" type="submit">Apply</button>
- </form>
- <div class="directory-duration-stats approved-kpi-grid">
-  <div class="ordesk-kpi-card"><div><span>Average Elapsed Days</span><strong><?=$duration['average']===null?'Not available':number_format($duration['average'],1)?></strong></div></div>
-  <a class="ordesk-kpi-card" href="<?=adir_h(adir_dashboard_url($dashboardState,['detail_view'=>'included']))?>#durationEmployeeDetails"><div><span>Included Employees</span><strong><?=number_format($duration['included'])?></strong></div></a>
-  <a class="ordesk-kpi-card" href="<?=adir_h(adir_dashboard_url($dashboardState,['detail_view'=>'excluded']))?>#durationEmployeeDetails"><div><span>Missing / Invalid Dates</span><strong><?=number_format($duration['excluded'])?></strong></div></a>
- </div>
- <p class="sub directory-duration-caption"><?=adir_h($viewLabel)?> · <?=adir_h($sortLabel)?> · <?=adir_h(['ACTIVE'=>'Active','RESIGN'=>'Resigned','TRANSFER'=>'Transferred'][$duration['population']])?></p>
- <table hidden data-export-only data-ordesk-table-snapshot="<?=adir_h(json_encode($durationSnapshot))?>"></table>
- <?php if($detailView!=='summary'):?>
- <div id="durationEmployeeDetails" tabindex="-1"><h3><?=adir_h($viewLabel)?> (<?=count($detailRows)?>)</h3>
- <?php if(!$detailRows):?><p class="empty">No employees in this view.</p><?php else:?>
- <div class="directory-table-shell"><table class="directory-duration-table"><thead><tr><th>Employee Code</th><th>Name</th><th>Position</th><th>Date Hired</th><th><?=$duration['event']==='resignation_date'?'Resignation Date':($duration['event']==='transfer_date'?'Transfer Date':'As of')?></th><th>Duration</th></tr></thead><tbody>
- <?php foreach($detailRows as $r):?><tr><td data-label="Employee Code"><?=adir_h($r['employee_code'])?></td><td data-label="Name"><?=adir_h($r['name'])?></td><td data-label="Position"><?=adir_h($r['position'])?></td><td data-label="Date Hired"><?=adir_h($r['date_hired'])?></td><td data-label="<?=$duration['event']==='resignation_date'?'Resignation Date':($duration['event']==='transfer_date'?'Transfer Date':'As of')?>"><?=adir_h($r['event_date'])?></td><td data-label="Duration"><?=adir_h($r['duration'])?><?php if($r['elapsed_days']===null):?><span class="directory-secondary"><?=adir_h($r['reason'])?></span><?php endif;?></td></tr><?php endforeach;?>
- </tbody></table></div><?php endif;?></div><?php endif;?>
-</section></div>
-<?php echo odr_register_html(ob_get_clean(),$ctx); ?>
+</div>
+<?php $ctx['filters']=array_slice($ctx['filters'],0,4);$ctx['dataScope']=$scopeText.'; Headcount = employees by status at each period end; Movement = dated hires and exits in each period; undated changes are listed as No date recorded';echo odr_register_html(ob_get_clean(),$ctx); ?>

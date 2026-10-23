@@ -11,7 +11,7 @@ function adir_calendar_date($value): ?DateTimeImmutable {
 function adir_employment_errors(array $d): array {
     $errors=[];$h=adir_calendar_date($d['date_hired']??null);$today=adir_today();
     if($h&&$h->format('Y-m-d')>$today)$errors[]='Date Hired cannot be in the future.';
-    foreach(['resignation_date'=>'Resignation Date','transfer_date'=>'Transfer Date']as $f=>$label){
+    foreach(['resignation_date'=>'Resignation Date','transfer_date'=>'Transfer Date','awol_date'=>'AWOL Date','termination_date'=>'Termination Date']as $f=>$label){
         $event=adir_calendar_date($d[$f]??null);
         if(!empty($d[$f])&&!$event){$errors[]=$label.' is invalid.';continue;}
         if($event&&$event->format('Y-m-d')>$today)$errors[]=$label.' cannot be in the future.';
@@ -33,7 +33,8 @@ function adir_durations(array $r,?string $today=null): array {
     $ordered=!(adir_calendar_date($h)&&adir_calendar_date($event)&&$event<$h);
     if($r['status']==='RESIGN')return ['Service Duration'=>adir_elapsed($h,$event,$today),'Days Since Resignation'=>$ordered?adir_elapsed($event,$today,$today):null];
     if($r['status']==='TRANSFER')return ['Service Before Transfer'=>adir_elapsed($h,$event,$today),'Days Since Transfer'=>$ordered?adir_elapsed($event,$today,$today):null];
-    return []; // No approved AWOL event date.
+    if(in_array($r['status'],['AWOL','TERMINATED'],true))return ['Service Duration'=>adir_elapsed($h,$r[adir_end_field($r['status'])]??null,$today)];
+    return [];
 }
 function adir_duration_value(string $label,?array $value): string {
     if($value===null)return 'Not available';
@@ -42,13 +43,14 @@ function adir_duration_value(string $label,?array $value): string {
 }
 function adir_display_date($value): string {return adir_calendar_date($value)?adir_date_text($value):'Not available';}
 function adir_sort_options(): array {return ['code_asc'=>'Employee Code: Lowest to Highest','code_desc'=>'Employee Code: Highest to Lowest','name_asc'=>'Name: A to Z','name_desc'=>'Name: Z to A'];}
-function adir_filter_defaults(): array {return ['q'=>'','status'=>'ACTIVE','position'=>'','hired_from'=>'','hired_to'=>'','sort'=>'code_asc'];}
+function adir_filter_defaults(): array {return ['q'=>'','status'=>'ACTIVE','position'=>'','hired_from'=>'','hired_to'=>'','sort'=>'code_asc','layout'=>'grid'];}
 function adir_filters(array $raw): array {
     $f=adir_filter_defaults();$errors=[];
     foreach($f as $k=>$default){if(isset($raw[$k])&&!is_scalar($raw[$k])){$errors[]='Invalid filter value.';continue;}$f[$k]=trim((string)($raw[$k]??$default));}
+    if(!in_array($f['layout'],['grid','table'],true))$f['layout']='grid';
     $f['q']=mb_substr($f['q'],0,80);$f['position']=mb_substr($f['position'],0,80);$f['status']=strtoupper($f['status']);
     if(!array_key_exists($f['sort'],adir_sort_options())){$errors[]='Choose a valid Sort By option.';$f['sort']='code_asc';}
-    if(!in_array($f['status'],['ACTIVE','RESIGN','AWOL','TRANSFER','ALL'],true)){$errors[]='Choose a valid Status.';$f['status']='ACTIVE';}
+    if(!in_array($f['status'],['ACTIVE','RESIGN','AWOL','TERMINATED','TRANSFER','ALL'],true)){$errors[]='Choose a valid Status.';$f['status']='ACTIVE';}
     foreach(['hired_from'=>'Date Hired From','hired_to'=>'Date Hired To']as $k=>$label)if($f[$k]!==''&&!adir_calendar_date($f[$k]))$errors[]=$label.' is invalid.';
     if(!$errors&&$f['hired_from']!==''&&$f['hired_to']!==''&&$f['hired_from']>$f['hired_to'])$errors[]='Date Hired From must be on or before Date Hired To.';
     return [$f,$errors];

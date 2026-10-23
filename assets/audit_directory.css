@@ -39,3 +39,184 @@ html:has(.audit-directory-page),body.audit-directory-page{overflow-x:visible}
 .audit-directory-page .directory-duration-stats>.ordesk-kpi-card>div{display:block}
 .audit-directory-page .directory-duration-stats>.ordesk-kpi-card>div>span{font-size:14px;line-height:1.5}
 .audit-directory-page .directory-duration-stats>.ordesk-kpi-card strong{font-size:28px;line-height:1.3;margin-top:8px}
+
+/* V2.706: Directory scope only; Charges/Adjustment shared assets remain unchanged. */
+[hidden]{display:none!important}
+.audit-directory-page .personnel-dashboard .directory-kpis .ordesk-kpi-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0;background:#fff}
+.audit-directory-page .personnel-dashboard a.directory-kpi{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;min-height:112px;padding:14px;border:0;border-right:1px solid #e2eaf6;border-radius:0;gap:10px;background:#fff;box-shadow:none}
+.audit-directory-page .personnel-dashboard a.directory-kpi:last-child{border-right:0}
+.audit-directory-page .personnel-dashboard a.directory-kpi:hover{background:#f6f9fd}
+.audit-directory-page .personnel-dashboard .directory-kpi>div{display:flex;flex-direction:column;gap:5px;width:100%;min-width:0}
+.audit-directory-page .personnel-dashboard .directory-kpi strong{margin:0;font-size:28px;color:#173e7b;font-variant-numeric:tabular-nums;white-space:normal;overflow-wrap:anywhere}
+.audit-directory-page .personnel-dashboard .directory-kpi .kpi-icon{display:inline-flex;width:32px;height:32px;padding:7px;border-radius:9px}
+.audit-directory-page .directory-kpis .panel-head{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:6px}
+.audit-directory-page .directory-kpis h2{margin:0!important}
+.adir-kpi-options,.adir-options{position:relative;flex:none}
+.adir-kpi-options>summary{padding:8px 12px;border:1px solid #d9e6f6;border-radius:8px;color:#244a95;cursor:pointer;list-style:none;font-size:13px;background:#fff}
+.adir-kpi-popover{position:absolute;right:0;top:calc(100% + 8px);z-index:40;width:320px;max-width:calc(100vw - 48px);padding:14px;background:#fff;border:1px solid #dfe7f3;border-radius:10px;box-shadow:0 8px 24px #0f23501f;max-height:65vh;overflow:auto}
+.audit-directory-page .personnel-dashboard [data-directory-status] .adir-options-body{position:absolute;right:0;top:calc(100% + 6px);width:350px;max-width:calc(100vw - 48px);max-height:min(620px,65dvh);overflow-y:auto;overscroll-behavior:contain;padding:10px;z-index:45}
+.adir-options summary,.adir-accordion>summary{list-style:none;cursor:pointer}
+.adir-accordion{border-bottom:1px solid #e2eaf5;margin:0}
+.adir-accordion>summary{padding:12px 9px;font-weight:650;color:#284b82;display:flex;justify-content:space-between;align-items:center}
+.adir-accordion>summary::after{content:'+'}.adir-accordion[open]>summary::after{content:'2'}
+.adir-option-fields{display:grid;gap:12px;padding:5px 8px 14px}
+.adir-option-fields label,.adir-kpi-popover label,.adir-tenure-controls label{display:grid;gap:6px;font-size:13px;font-weight:600;color:#36557f;min-width:0}
+.adir-option-fields :is(select,input:not([type=checkbox]):not([type=color])),.adir-kpi-popover select,.adir-tenure-controls :is(select,input){width:100%;min-width:0;min-height:38px;padding:8px 10px;border:1px solid #dce6f5;border-radius:8px;background:#f5f8fd;color:#284b82;font:inherit;box-sizing:border-box}
+.adir-option-fields label.adir-check,.adir-periods label.adir-check{display:flex;align-items:center;gap:9px;font-size:13px;font-weight:500}
+.adir-check input{width:17px;height:17px;accent-color:#1765db;flex:none}
+.adir-periods{min-width:0;border:1px solid #dce6f5;border-radius:8px;padding:10px;margin:0}
+.adir-periods>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:10px}
+.adir-periods legend{font-size:13px;color:#36557f}
+.adir-color-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+.adir-color-grid label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;font-weight:500}
+.adir-color-grid input[type=color]{width:40px;height:30px;padding:2px;border:1px solid #dce6f5;border-radius:5px;cursor:pointer;background:#fff}
+.adir-option-actions{position:sticky;bottom:-10px;display:flex;flex-wrap:wrap;gap:8px;padding:12px 0 0;background:#fff;border-top:1px solid #e2eaf5}
+.adir-chart-legend{display:flex;flex-wrap:wrap;gap:10px 18px;margin:16px 0;color:#526c92;font-size:13px}
+.adir-chart-legend>span{display:inline-flex;align-items:center;gap:6px;max-width:100%;overflow-wrap:anywhere}
+.adir-chart-legend i{display:inline-block;width:11px;height:11px;border-radius:3px;flex:none}
+.adir-chart-legend .adir-legend-key{flex-basis:100%;font-size:12px}
+.adir-chart-scroll{width:100%;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}
+.adir-chart-scroll svg{display:block;width:100%;height:auto;min-width:780px;max-height:none}
+.adir-availability{font-size:12px;line-height:1.6;color:#64748b;background:#f6f8fc;border-radius:8px;padding:10px 12px}
+.adir-report-table,.adir-tenure-table{width:100%;overflow-x:auto;margin:18px 0}
+.adir-report-table table,.adir-tenure-table table{width:100%;border-collapse:collapse;font-size:13px;table-layout:fixed}
+.adir-report-table th,.adir-report-table td,.adir-tenure-table th,.adir-tenure-table td{padding:11px 10px;border-bottom:1px solid #e4ebf5;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+.adir-report-table thead,.adir-tenure-table thead{background:#f3f7fd;color:#36557f}
+.adir-report-table th:first-child{width:25%}
+.adir-report-table tbody tr:last-child{font-weight:650;background:#f6f9fe}
+.adir-tenure-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:18px 0}
+.adir-tenure-bars{display:grid;gap:15px;margin:24px 0;padding:20px;background:#f8fbff;border:1px solid #e3ebf6;border-radius:10px}
+.adir-tenure-bar{display:grid;grid-template-columns:130px minmax(0,1fr) 35px;align-items:center;gap:14px;font-size:13px;color:#36557f}
+.adir-tenure-bar>div{height:22px;background:#e6eef9;border-radius:5px}
+.adir-tenure-bar i{display:block;height:100%;background:#1765db;border-radius:5px;min-width:0}
+.adir-tenure-bar strong{text-align:right}
+.adir-profile-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin:18px 0}
+.adir-profile-card{display:flex;flex-direction:column;gap:16px;min-width:0;padding:20px;background:#fff;border:1px solid #e0e8f3;border-radius:14px;box-shadow:0 2px 8px #233c6406;transition:box-shadow .15s,transform .15s}
+.adir-profile-card:hover{box-shadow:0 7px 22px #233c6414;transform:translateY(-2px)}
+.adir-profile-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.adir-avatar{display:inline-flex;align-items:center;justify-content:center;width:54px;height:54px;flex:none;border-radius:50%;background:#e9f1fd;color:#2453a5;font-size:19px;font-weight:700}
+.adir-profile-identity h3{font-size:17px;line-height:1.5;color:#173e7b;margin:0 0 5px;overflow-wrap:anywhere}
+.adir-profile-identity p{margin:0 0 7px;font-size:13px;color:#526c92}.adir-profile-identity small{color:#6e7d93;font-size:12px}
+.adir-status{display:inline-flex;align-items:center;padding:5px 9px;border-radius:20px;font-size:11px;font-weight:650;background:#edf1f6;color:#526478;white-space:nowrap}
+.adir-status-active{background:#e7f5ed;color:#146c43}.adir-status-awol{background:#fff3d9;color:#936012}.adir-status-terminated{background:#fce9ed;color:#ac3044}.adir-status-transfer{background:#f0eafa;color:#6e46a6}
+.adir-profile-tenure{display:grid;gap:6px;padding-top:14px;border-top:1px solid #edf1f7;margin-top:auto}
+.adir-profile-tenure span{font-size:12px;color:#718098}.adir-profile-tenure strong{font-size:13px;color:#36557f;line-height:1.6}
+.adir-profile-actions{display:flex;gap:8px;flex-wrap:wrap}.adir-profile-actions>.btn{flex:1;text-align:center;min-height:38px;display:flex;align-items:center;justify-content:center}
+.adir-view-switch{display:flex;gap:6px;margin:14px 0;flex-wrap:wrap}
+.adir-profile-drawer{position:fixed;inset:0 0 0 auto;margin:0;width:min(640px,100%);max-width:100%;height:100dvh;max-height:100dvh;padding:22px;border:0;border-left:1px solid #dfe7f3;background:#f5f8fc;color:#173e7b;box-sizing:border-box;overflow-y:auto}
+.audit-directory-page.adir-profile-open{overflow:hidden!important}
+.adir-profile-drawer::backdrop{background:#142b4d66}
+.adir-drawer-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}.adir-drawer-header h2{font-size:19px;margin:0}
+.adir-profile-drawer .directory-details{padding:18px}.adir-profile-drawer .directory-detail-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.adir-profile-drawer .directory-details h2{font-size:20px}.adir-profile-drawer .section-title{flex-wrap:wrap}.adir-profile-drawer .directory-detail-grid dd{overflow-wrap:anywhere}
+.audit-directory-page :is(a,button,input,select,summary):focus-visible,.atl-page a:focus-visible{outline:3px solid #83b6ff;outline-offset:3px}
+.audit-directory-page .records-filter [data-directory-clear]{margin-top:6px;font-size:12px}
+.atl-page .atl-account.adir-profile-card{gap:10px}.atl-page .adir-profile-card>p{margin:0;font-size:13px;line-height:1.6;color:#526c92;overflow-wrap:anywhere}
+@media(max-width:1200px){.adir-profile-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.audit-directory-page .personnel-dashboard .directory-kpis .ordesk-kpi-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.audit-directory-page .personnel-dashboard a.directory-kpi:nth-child(3){border-right:0}.audit-directory-page .personnel-dashboard a.directory-kpi:nth-child(-n+3){border-bottom:1px solid #e2eaf6}}
+@media(max-width:800px){.adir-tenure-controls{grid-template-columns:repeat(2,minmax(0,1fr))}.adir-tenure-table thead{display:none}.adir-tenure-table :is(table,tbody,tr,td){display:block;width:auto}.adir-tenure-table tr{padding:12px;border-bottom:1px solid #dfe7f3}.adir-tenure-table td{border:0;display:grid;grid-template-columns:130px minmax(0,1fr);gap:12px;padding:6px}.adir-tenure-table td::before{content:attr(data-label);color:#63758e;font-size:12px;font-weight:600}}
+@media(max-width:600px){.adir-profile-grid{grid-template-columns:minmax(0,1fr)}.adir-tenure-controls{grid-template-columns:minmax(0,1fr)}.audit-directory-page .personnel-dashboard .directory-kpis .ordesk-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.audit-directory-page .personnel-dashboard a.directory-kpi{min-height:112px;padding:12px;gap:9px}.audit-directory-page .personnel-dashboard a.directory-kpi:nth-child(3){border-right:1px solid #e2eaf6}.audit-directory-page .personnel-dashboard a.directory-kpi:nth-child(even){border-right:0}.audit-directory-page .personnel-dashboard a.directory-kpi:nth-child(-n+4){border-bottom:1px solid #e2eaf6}.audit-directory-page .personnel-dashboard .directory-kpi strong{font-size:27px}.audit-directory-page .directory-kpis .panel-head{align-items:flex-start;flex-wrap:wrap}.adir-profile-drawer{padding:14px}.adir-profile-drawer .directory-detail-grid{grid-template-columns:minmax(0,1fr)}.adir-tenure-bars{padding:14px}.adir-tenure-bar{grid-template-columns:95px minmax(0,1fr) 25px;gap:8px;font-size:12px}.adir-report-table table{min-width:620px}.adir-kpi-popover{right:auto;left:0}.adir-options>summary{white-space:nowrap}.directory-status-card .panel-head{flex-wrap:wrap}.audit-directory-page .personnel-dashboard [data-directory-status] .adir-options-body{right:auto;left:0}.adir-option-actions .btn{font-size:12px}}
+/* One shared report stage preserves this same chart/table and semantic employee values. */
+.report-export-mode[data-report-module="audit_directory"] .adir-chart-scroll{overflow:visible}
+.report-export-mode[data-report-module="audit_directory"] .adir-chart-scroll svg{width:100%;height:auto;min-width:0}
+.report-export-mode[data-report-module="audit_directory"] .adir-tenure-table :is(table,tbody,tr,td){display:revert;width:auto}
+.report-export-mode[data-report-module="audit_directory"] .adir-tenure-table table{display:table;width:100%}
+.report-export-mode[data-report-module="audit_directory"] .adir-tenure-table thead{display:table-header-group}
+.report-export-mode[data-report-module="audit_directory"] .adir-tenure-table td::before{content:none}
+.report-export-mode[data-report-module="audit_directory"] :is(.adir-report-table,.adir-tenure-table){overflow:visible;flex-shrink:0;max-height:none;margin:10px 0}
+.report-export-mode[data-report-module="audit_directory"] :is(.adir-report-table,.adir-tenure-table) :is(th,td){white-space:normal!important;overflow-wrap:anywhere!important;word-break:normal!important}
+.adir-tenure-table :is(th,td):nth-child(1){width:9%}.adir-tenure-table :is(th,td):nth-child(2){width:25%}.adir-tenure-table :is(th,td):nth-child(3){width:17%}.adir-tenure-table :is(th,td):nth-child(4),.adir-tenure-table :is(th,td):nth-child(5){width:10%}.adir-tenure-table :is(th,td):nth-child(6){width:18%}.adir-tenure-table :is(th,td):nth-child(7){width:11%}
+@media(max-width:800px){.audit-directory-page .adir-tenure-table td{width:auto}}
+.report-export-mode[data-report-module="audit_directory"] .adir-tenure-bars{flex:none;min-height:240px;margin:14px 0;gap:18px}
+.report-export-mode[data-report-module="audit_directory"] .directory-kpis .directory-kpi{display:flex;flex-direction:column;align-items:flex-start;background:#fff;border:0;border-right:1px solid #e2eaf6;border-radius:0;box-shadow:none}
+.report-export-mode[data-report-module="audit_directory"] .directory-kpis .directory-kpi:last-child{border-right:0}
+.report-export-mode[data-report-module="audit_directory"] .directory-kpis .directory-kpi>div{display:flex;flex-direction:column;gap:14px}
+.report-export-mode[data-report-module="audit_directory"] .directory-kpis .directory-kpi .kpi-icon{flex:none}
+.report-export-mode[data-report-module="audit_directory"] .directory-status-card .panel-head{margin:0 0 8px}
+.report-export-mode[data-report-module="audit_directory"] .directory-status-card .panel-head h2{margin:0 0 6px}
+.report-export-mode[data-report-module="audit_directory"] .directory-status-card .panel-head .sub{margin:0 0 6px;line-height:1.25}
+.report-export-mode[data-report-module="audit_directory"] .directory-status-card :is([data-status-summary],.adir-availability){margin:8px 0;line-height:1.25}
+.report-export-mode[data-report-module="audit_directory"] .directory-status-card .adir-chart-legend{margin:8px 0;font-size:22px;line-height:1.25}
+.report-export-mode[data-report-module="audit_directory"] .directory-status-card .report-card-settings{margin:6px 0;line-height:1.25}
+.adir-menu-toggle{display:none}
+.adir-chart-legend i{border:1px solid #aebed5;box-sizing:border-box}
+@media(max-width:980px){
+ .audit-directory-page .adir-menu-toggle{display:flex;margin:12px 16px;align-items:center;min-height:44px}
+ body.audit-directory-page .sidebar,body.atl-page .sidebar{display:none!important}
+ body.audit-directory-page.adir-navigation-open .sidebar,.atl-menu-toggle:checked~.sidebar{display:flex!important;position:relative!important;width:100%!important;max-width:100%;height:auto!important;top:0!important}
+ .atl-page .atl-menu-toggle{display:block;position:absolute;width:1px;height:1px;opacity:0}
+ .atl-page .atl-menu-button{display:flex;align-items:center;min-height:46px;margin:10px 16px;padding:0 16px;border:1px solid #bdcbdc;border-radius:8px;background:#fff;cursor:pointer}
+ .atl-page .main{margin-left:0!important;width:100%;padding:16px!important}
+ html.ordesk-admin-mode-active .audit-directory-page .adir-menu-toggle,html.ordesk-admin-mode-active .atl-page .atl-menu-button{margin-top:60px}
+}
+/* V2.707: Charges KPI cards, Employee Status Report (Headcount | Movement) and Backfill Dates. Directory scope only. */
+.audit-directory-page .personnel-dashboard .directory-kpis .approved-kpi-grid.ordesk-kpi-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0;background:none}
+.audit-directory-page .directory-kpis .adir-kpi-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px}
+.audit-directory-page .directory-kpis .adir-kpi-head .cov-kpi-heading{margin:0}
+.audit-directory-page .directory-kpis .adir-kpi-card strong{font-variant-numeric:tabular-nums}
+.audit-directory-page .directory-kpis .adir-kpi-card small a{color:#1764c8;text-underline-offset:3px;font-weight:800}
+.audit-directory-page .directory-kpis .adir-kpi-card small a:hover{text-decoration:underline}
+.audit-directory-page .adir-gfoot{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:8px;padding-top:10px;border-top:1px solid #e2eaf5}
+.audit-directory-page .adir-gfoot .btn{min-height:34px;padding:7px 12px;font-size:12px}
+.audit-directory-page .adir-color-list{display:grid;gap:8px}
+.audit-directory-page .adir-color-list>span{font-weight:650;color:#244a95}
+.audit-directory-page .adir-color-list label{display:flex;align-items:center;gap:9px;font-size:12px;color:#36557f}
+.audit-directory-page .adir-color-list input[type=color]{width:38px;height:28px;padding:2px;border:1px solid #dce6f5;border-radius:6px;background:#fff;cursor:pointer;flex:none}
+.audit-directory-page .directory-status-card .cov-head-actions{display:flex;align-items:center;gap:8px}
+.adir-status-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin:2px 0 10px}
+.adir-tool{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:800;color:#284e84}
+.adir-switch{display:inline-flex;gap:2px;padding:2px;border:1px solid #dbe5f2;border-radius:9px;background:#f5f8fc}
+.adir-switch button{border:0;border-radius:7px;background:transparent;padding:7px 12px;color:#4a6485;font:inherit;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap}
+.adir-switch button[aria-pressed="true"]{background:#1767d5;color:#fff}
+.adir-tool select{min-height:34px;padding:6px 10px;border:1px solid #cfdced;border-radius:8px;background:#f7faff;color:#244a95;font:inherit;font-size:12px;font-weight:700}
+.adir-status-definition{margin:0 0 8px;color:#627795;font-size:12px;line-height:1.5}
+.adir-status-box{min-width:0}
+.adir-status-box .cov-empty{margin:8px 0;padding:14px;border:1px dashed #d7e2f1;border-radius:10px;background:#f8fbff}
+.directory-status-card .adir-availability{margin:10px 0 0}
+.directory-status-card .adir-availability a{color:#1764c8;font-weight:700;text-underline-offset:3px}
+.directory-status-card .cov-period-values .cov-values-table .ordesk-table-total{font-weight:800}
+.directory-status-card .cov-values-table tfoot :is(th,td){font-weight:800;background:#f3f7fd;border-top:1px solid #d7e2f1}
+.directory-status-card .adir-future-row{color:#9aa8bb}
+.directory-status-card .cov-row.adir-future-row .cov-name{color:#9aa8bb}
+.directory-status-card .adir-status-csv{margin-top:12px}
+.directory-backfill-table{width:100%;border-collapse:collapse;table-layout:fixed}
+.directory-backfill-table :is(th,td){padding:11px 10px;border-bottom:1px solid #e4ebf5;text-align:left;vertical-align:top;font-size:13px;overflow-wrap:anywhere}
+.directory-backfill-table thead{background:#f3f7fd;color:#36557f}
+.directory-backfill-table td label{display:block;margin:0 0 4px;font-size:12px;font-weight:700;color:#63758e}
+.directory-backfill-table input{width:100%;min-height:36px;padding:6px 9px;border:1px solid #dce6f5;border-radius:8px;background:#f7faff;color:#244a95;font:inherit;box-sizing:border-box}
+.directory-backfill .actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:14px}
+.directory-backfill .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@media(max-width:1320px){.audit-directory-page .personnel-dashboard .directory-kpis .approved-kpi-grid.ordesk-kpi-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:700px){.audit-directory-page .personnel-dashboard .directory-kpis .approved-kpi-grid.ordesk-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.audit-directory-page .directory-kpis .adir-kpi-head{flex-wrap:wrap}.directory-backfill-table thead{display:none}.directory-backfill-table :is(tbody,tr,td){display:block;width:auto}.directory-backfill-table tr{padding:10px 0;border-bottom:1px solid #dce6f3}.directory-backfill-table td{border:0;padding:5px 0}.directory-backfill-table td::before{content:attr(data-label);display:block;font-size:11px;font-weight:700;color:#63758e;margin-bottom:3px}}
+@media(max-width:420px){.audit-directory-page .personnel-dashboard .directory-kpis .approved-kpi-grid.ordesk-kpi-grid{grid-template-columns:minmax(0,1fr)}}
+.report-export-mode[data-report-module="audit_directory"] .directory-status-card .adir-status-definition{font-size:22px;line-height:1.3;margin:6px 0}
+.report-export-mode[data-report-module="audit_directory"] .directory-status-card .adir-availability a{color:inherit;text-decoration:none}
+.directory-status-card .cov-period-values>summary{list-style:none}
+.directory-status-card .cov-period-values>summary::-webkit-details-marker{display:none}
+.directory-status-card .cov-period-values[open]>summary>.cov-values-chevron{transform:rotate(90deg)}
+/* V2.707 report slide: one Employee Status card = one 16:9 slide, plot left and period values right. */
+.report-export-mode[data-report-module="audit_directory"] .directory-status-card .adir-status-toolbar{display:none}
+.report-export-mode[data-report-module="audit_directory"] .directory-status-card:has(.cov-export-values){display:grid!important;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);grid-template-rows:auto auto 1fr auto;column-gap:28px;align-content:stretch}
+.report-export-mode[data-report-module="audit_directory"] .directory-status-card:has(.cov-export-values)>:is(.panel-head,.adir-status-definition,.adir-availability){grid-column:1/-1}
+.report-export-mode[data-report-module="audit_directory"] .directory-status-card:has(.cov-export-values)>.adir-status-box{grid-column:1;grid-row:3;min-width:0}
+.report-export-mode[data-report-module="audit_directory"] .directory-status-card:has(.cov-export-values)>[data-status-values]{grid-column:2;grid-row:3;min-width:0;align-self:start}
+.report-export-mode[data-report-module="audit_directory"] .directory-status-card .cov-export-values .cov-values-table :is(th,td){font-size:20px;padding:6px 8px;line-height:1.3}
+.report-export-mode[data-report-module="audit_directory"] .directory-status-card .cov-export-values .cov-values-table th:first-child{width:30%}
+.report-export-mode[data-report-module="audit_directory"] .directory-status-card .cov-legend span{font-size:20px}
+.report-export-mode[data-report-module="audit_directory"] .directory-status-card .cov-plot-section>svg{width:auto;max-width:100%;height:auto;min-height:0}
+.directory-status-card .cov-legend span{background:transparent!important;border:0!important;padding:0!important;display:inline-flex;align-items:center}
+.directory-status-card .cov-legend span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--cov-year-color,#4c80df);margin-right:6px;flex:none}
+.report-export-mode[data-report-module="audit_directory"] .directory-status-card .cov-legend span::before{width:16px;height:16px;margin-right:9px}
+.report-export-mode[data-report-module="audit_directory"] .directory-status-card:has(.cov-export-values){grid-template-columns:minmax(0,.86fr) minmax(0,1.14fr)}
+.report-export-mode[data-report-module="audit_directory"] .directory-status-card .cov-export-values .cov-values-table{table-layout:auto!important;width:100%!important}
+.report-export-mode[data-report-module="audit_directory"] .directory-status-card .cov-export-values .cov-values-table :is(th,td){padding:5px 6px;text-transform:none!important;word-break:normal!important;overflow-wrap:normal!important;hyphens:none}
+.report-export-mode[data-report-module="audit_directory"] .directory-status-card .cov-export-values .cov-values-table :is(th,td){width:auto!important;min-width:0!important}.report-export-mode[data-report-module="audit_directory"] .directory-status-card .cov-export-values .cov-values-table tbody th{white-space:nowrap!important}
+.report-export-mode[data-report-module="audit_directory"] .directory-kpis .adir-kpi-link{display:none}
+.report-export-mode[data-report-module="audit_directory"] .directory-status-card:has(.cov-export-values)>.adir-availability{grid-column:1;grid-row:4;align-self:end}
+.report-export-mode[data-report-module="audit_directory"] .directory-status-card:has(.cov-export-values)>[data-status-values]{grid-row:3/5}
+/* V2.707: the tenure distribution keeps every row inside the inner card border (V2.706 slides ran 44px past it). */
+.report-export-mode[data-report-module="audit_directory"] .directory-tenure-card .adir-tenure-bars{min-height:0;gap:8px;padding:12px 18px;margin:8px 0}
+.report-export-mode[data-report-module="audit_directory"] .directory-tenure-card .adir-tenure-table{margin:6px 0 0}
+.directory-backfill .section-title .btn{white-space:nowrap;flex:none}
+.directory-status-card .cov-period-values .cov-values-chevron{margin-right:6px}
+/* V2.707: the shared :is(...) button reset outranks the pressed rule; restore the pressed choice on this page only. */
+.audit-directory-page .charges-dashboard-shell .dashboard-content [data-cov-options-ui="shared"] .cov-label-controls>div button[aria-pressed="true"]{background:#1765db;color:#fff}
