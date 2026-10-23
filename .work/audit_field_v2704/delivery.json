@@ -1,0 +1,27 @@
+{
+  "patch": "C:\\Users\\John Joshua\\Desktop\\Codex\\ORDESK_AUDIT_FIELD_OPERATIONS_MOBILE_20261023.patch",
+  "folder": "C:\\Users\\John Joshua\\Desktop\\Codex\\PATCH_V2_704_Audit_Field_Operations_Mobile",
+  "zip": "C:\\Users\\John Joshua\\Desktop\\Codex\\PATCH_V2_704_Audit_Field_Operations_Mobile.zip",
+  "zip_sha256": "7638d4f84a36ff616aa202f079d345fe316a9b36566177b460a8c734638ab16c",
+  "zip_bytes": 22750,
+  "zip_entries": [
+    "BASELINE_AND_MANIFEST.json",
+    "ORDESK_AUDIT_FIELD_OPERATIONS_MOBILE_20261023.patch",
+    "README_FILIPINO.md",
+    "VERIFICATION.json"
+  ],
+  "code_paths": [
+    "audit_calendar.php",
+    "assets/audit_calendar.js",
+    "audit_field_api.php",
+    "helpers/audit_field_operations.php",
+    "helpers/audit_field_view.php",
+    "assets/audit_field_operations.js",
+    "assets/audit_field_operations.css",
+    "migrations/V2_704_audit_field_operations.sql"
+  ],
+  "forward_reverse_hash_lint_checks": "PASS",
+  "compatibility": "UNVERIFIED production; verified inspected local baseline",
+  "literal_readme_commands": "PASS",
+  "cleanup": "PASS"
+}

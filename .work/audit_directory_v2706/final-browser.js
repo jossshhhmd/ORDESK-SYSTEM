@@ -1,0 +1,32 @@
+async page => {
+ const checks=[];const ok=(v,n)=>{if(!v)throw new Error('FAIL '+n);checks.push(n);};
+ await page.route('**/audit_directory.php?*',async route=>{if(new URL(route.request().url()).searchParams.get('q')==='Alpha')await new Promise(resolve=>setTimeout(resolve,650));try{await route.continue();}catch(_){}});
+ await page.goto('http://127.0.0.1:8706/audit_directory.php?view=list&status=ALL&layout=grid&q=');
+ await page.locator('#directorySearch').fill('Alpha');await page.waitForTimeout(400);await page.locator('#directorySearch').fill('Bravo');
+ await page.waitForFunction(()=>document.querySelectorAll('.adir-profile-card').length===1&&document.querySelector('.adir-profile-card')?.textContent.includes('Bravo')&&!document.querySelector('.directory-list').hasAttribute('aria-busy'));
+ await page.waitForTimeout(700);
+ ok(await page.locator('#directorySearch').inputValue()==='Bravo'&&await page.locator('.adir-profile-card').innerText().then(s=>s.includes('Bravo')),'cancelled stale search cannot overwrite newer query');
+ await page.unroute('**/audit_directory.php?*');
+ await page.setViewportSize({width:360,height:900});
+ await page.locator('[data-profile-open]').first().click();await page.locator('[data-profile-content] .directory-details').waitFor();
+ const box=await page.locator('[data-profile-drawer]').boundingBox(),header=await page.locator('.adir-drawer-header').boundingBox();
+ ok(box.x>=0&&box.x+box.width<=361&&header.x>=12,'profile drawer respects viewport and padding');
+ ok(await page.evaluate(()=>getComputedStyle(document.body).overflow==='hidden'),'modal locks background scrolling');
+ await page.screenshot({path:'output/playwright/audit-directory-v2706/profile-final-360.png'});await page.keyboard.press('Escape');
+ await page.goto('http://127.0.0.1:8706/audit_directory.php');
+ await page.locator('.adir-kpi-options>summary').click();
+ await page.locator('[data-kpi-color="ACTIVE"]').evaluate(e=>{e.value='#ffffff';e.dispatchEvent(new Event('input',{bubbles:true}));});
+ ok(await page.locator('[data-kpi-accent="ACTIVE"]').evaluate(e=>e.style.color!=='rgb(255, 255, 255)'),'very light KPI accents retain readable icon foreground');
+ await page.locator('[data-kpi-reset]').click();
+ await page.locator('[data-directory-status] .adir-options>summary').click();
+ const chartSection=page.locator('[data-directory-status] .adir-accordion').filter({has:page.getByText('Chart',{exact:true})});
+ if(!await chartSection.evaluate(e=>e.open))await chartSection.locator('summary').click();
+ await page.locator('[data-status-setting="type"]').selectOption('bar');
+ await page.locator('[data-directory-status] .adir-accordion>summary').filter({hasText:'Colors',exact:true}).click();
+ const before=await page.locator('[data-status-table] table').getAttribute('data-ordesk-table-snapshot');
+ await page.locator('[data-status-color="ACTIVE"]').evaluate(e=>{e.value='#ffffff';e.dispatchEvent(new Event('input',{bubbles:true}));});
+ ok(await page.locator('[data-status-table] table').getAttribute('data-ordesk-table-snapshot')===before,'custom chart color never changes report values');
+ ok(await page.locator('[data-status-chart] svg text').evaluateAll(elements=>elements.every(e=>e.getAttribute('fill')!=='#ffffff')),'chart text remains readable with a white custom fill');
+ await page.locator('[data-status-reset-colors]').click();await page.locator('[data-options-close]').click();
+ return {status:'PASS',checks};
+}

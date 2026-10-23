@@ -1,0 +1,19 @@
+{
+    "checks": 1485,
+    "scenarios": [
+        {
+            "scenario": 1,
+            "result": "PASS",
+            "existing_schedules": 723,
+            "saved_names_only": 261,
+            "dated_october_records": 0,
+            "requested_dates_real_verification": "UNAVAILABLE: October rows have no dates or assigned names; local Directory and ID assignment tables are empty"
+        },
+        {
+            "scenario": 2,
+            "result": "PASS",
+            "scope": "Temporary synthetic assignment tables: exact-ID full names, inactive display, stale\/blank snapshots, legacy fallback boundaries, deduplication, all seven requested dates, multiple IDs same staff\/day, missing staff, long\/escaped names"
+        }
+    ],
+    "preserved_tables": 8
+}

@@ -1,0 +1,31 @@
+{
+  "status": "PASS",
+  "baseline": "Owner-confirmed V2.700; exact package before-file match",
+  "baseline_zip": "C:\\Users\\John Joshua\\Desktop\\Codex\\PATCH_V2_700_Barcode_Feedback_Setup_Photos.zip",
+  "files": {
+    "helpers/barcode_feedback.php": {
+      "v2700_sha256": "78687b9cdf9e7ab1e87b8b3088b0a9d103fa99f48aae97aa090820881c9e59d3",
+      "patched_local_sha256": "154cb15cd31ca5610ec63ae678dc3d7601010f7bb3d59a6813444bfa2150f5f7",
+      "patched_lf_sha256": "b9583a307c6b67c8608727ce0c822b5fc2fbd2c7393e618349371cc9d977b57a",
+      "php_lint": "No syntax errors detected in helpers/barcode_feedback.php"
+    },
+    "helpers/barcode_feedback_view.php": {
+      "v2700_sha256": "c0fd250248df47519c6894389352aadd58ffcf439bfdd3d284fc1706365f48fb",
+      "patched_local_sha256": "94df2d49386b5a7962144b2362ac9b00abb0be0e4dc8545dbc96bcbac3b9d7ae",
+      "patched_lf_sha256": "9373a5ed4c7cd30ce720d6432c660a32f9080e1bd3b19bbbc3acc67179d9d11f",
+      "php_lint": "No syntax errors detected in helpers/barcode_feedback_view.php"
+    }
+  },
+  "patch_sha256": "d87effaa237b2956b54aacd11a937304935368c4c9b24c6dde8bb643c2b6e849",
+  "patch_bytes": 9627,
+  "diff_file_count": 2,
+  "apply_check": true,
+  "applied_content_match": true,
+  "reverse_check": true,
+  "hosting_file_fetch": "NOT PERFORMED",
+  "live_deployment": "NOT PERFORMED",
+  "outputs": [
+    "ORDESK_ADMIN_APPROVAL_IMPERSONATION_HOTFIX_20261023.patch",
+    "ORDESK_ADMIN_APPROVAL_IMPERSONATION_HOTFIX_20261023_README.md"
+  ]
+}

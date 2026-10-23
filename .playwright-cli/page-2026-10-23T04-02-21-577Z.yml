@@ -1,0 +1,121 @@
+- generic [active] [ref=f11e1]:
+  - checkbox "Menu" [ref=f11e2]
+  - generic [ref=f11e3] [cursor=pointer]: Menu
+  - generic [ref=f11e4]:
+    - link "ORDESK Home" [ref=f11e7] [cursor=pointer]:
+      - /url: dashboard.php
+      - img "ORDESK - Office Request & Dispatch System" [ref=f11e8]
+    - generic [ref=f11e14]:
+      - generic "Test System Administrator" [ref=f11e15]
+      - generic [ref=f11e16]: System Admin
+      - generic [ref=f11e17]: System Administrator
+    - link "Home" [ref=f11e18] [cursor=pointer]:
+      - /url: dashboard.php
+    - link "Issue Center" [ref=f11e26] [cursor=pointer]:
+      - /url: admin_issue_center.php
+    - link "User Control" [ref=f11e32] [cursor=pointer]:
+      - /url: admin_users_control.php
+    - link "Admin Reports" [ref=f11e41] [cursor=pointer]:
+      - /url: reports.php
+    - link "Admin Supplies" [ref=f11e46] [cursor=pointer]:
+      - /url: admin_supplies.php?mode=requests
+    - link "Stock Requests" [ref=f11e53] [cursor=pointer]:
+      - /url: stock_requests.php?mode=manager
+    - link "Telegram PMMD Setup" [ref=f11e60] [cursor=pointer]:
+      - /url: telegram_pmmd_setup.php
+    - link "Telegram ADL Setup" [ref=f11e67] [cursor=pointer]:
+      - /url: telegram_adl_setup.php
+    - link "Telegram Manager Setup" [ref=f11e74] [cursor=pointer]:
+      - /url: telegram_manager_setup.php
+    - link "Goldsmith Accomplishments" [ref=f11e81] [cursor=pointer]:
+      - /url: goldsmith_accomplishments.php
+    - link "Data Cleanup" [ref=f11e87] [cursor=pointer]:
+      - /url: admin_data_cleanup.php
+    - link "Activity Logs" [ref=f11e94] [cursor=pointer]:
+      - /url: activity_logs.php
+    - group [ref=f11e102]:
+      - generic "System Support ⌄" [ref=f11e103] [cursor=pointer]:
+        - generic [ref=f11e104]: System Support
+        - generic [ref=f11e109]: ⌄
+    - generic [ref=f11e110]:
+      - link "Profile Settings" [ref=f11e111] [cursor=pointer]:
+        - /url: profile.php
+      - link "Logout" [ref=f11e118] [cursor=pointer]:
+        - /url: logout.php
+  - button "Notifications" [ref=f11e125] [cursor=pointer]
+  - main [ref=f11e129]:
+    - generic [ref=f11e131]:
+      - heading "My Audit Team" [level=1] [ref=f11e132]
+      - paragraph [ref=f11e133]: Staff Account Linking
+      - generic [ref=f11e134]:
+        - link "Account links" [ref=f11e135] [cursor=pointer]:
+          - /url: audit_team.php
+        - link "Audit Calendar" [ref=f11e136] [cursor=pointer]:
+          - /url: audit_calendar.php
+    - generic [ref=f11e137]:
+      - heading "Staff Account Linking" [level=2] [ref=f11e138]
+      - paragraph [ref=f11e139]: Select the existing account and verify the exact Employee Code. Do not match by name alone.
+      - generic [ref=f11e140]:
+        - generic [ref=f11e141]:
+          - generic [ref=f11e142]: Audit staff
+          - combobox "Audit staff" [ref=f11e143]:
+            - option "Choose Directory employee" [selected]
+            - option "T103 · Test Audit Coordinator · Linked · Staff ID 203"
+            - option "T204 · Test Correction Identity · Linked · Staff ID 204"
+            - option "T101 · Test Field Auditor One With A Long Full Name · Linked · Staff ID 201"
+            - option "T102 · Test Field Auditor Two · Linked · Staff ID 202"
+        - generic [ref=f11e144]:
+          - generic [ref=f11e145]: Existing Audit login account
+          - combobox "Existing Audit login account" [ref=f11e146]:
+            - option "Choose existing account" [selected]
+            - 'option "Test Audit Coordinator · field103@example.invalid · TC / ACTIVE · User ID 103 · Linked: T103"'
+            - 'option "Test Field Auditor One With A Long Full Name · field101@example.invalid · STAFF / ACTIVE · User ID 101 · Linked: T101"'
+            - 'option "Test Field Auditor Two · field102@example.invalid · STAFF / ACTIVE · User ID 102 · Linked: T102"'
+            - option "Test Not Linked · unlinked@example.invalid · STAFF / ACTIVE · User ID 107 · Unlinked"
+            - 'option "Test Unlinked Auditor · field105@example.invalid · STAFF / ACTIVE · User ID 105 · Linked: T204"'
+        - generic [ref=f11e147]:
+          - generic [ref=f11e148]: Confirm exact Employee Code
+          - textbox "Confirm exact Employee Code" [ref=f11e149]
+        - generic [ref=f11e150]:
+          - generic [ref=f11e151]: Correction reason (required when changing an existing link)
+          - textbox "Correction reason (required when changing an existing link)" [ref=f11e152]
+        - button "Review account link" [ref=f11e153] [cursor=pointer]
+    - generic [ref=f11e154]:
+      - heading "Audit personnel accounts" [level=2] [ref=f11e155]
+      - paragraph [ref=f11e156]: "Account count: 5."
+      - generic [ref=f11e157]:
+        - article [ref=f11e158]:
+          - generic [ref=f11e159]: Linked
+          - heading "Test Audit Coordinator" [level=3] [ref=f11e160]
+          - paragraph [ref=f11e161]: field103@example.invalid
+          - paragraph [ref=f11e162]: User ID 103 · TC / ACTIVE
+          - paragraph [ref=f11e163]: Test Audit Coordinator · T103 · Staff ID 203
+          - paragraph [ref=f11e164]: Audit Specialist · ACTIVE
+        - article [ref=f11e165]:
+          - generic [ref=f11e166]: Linked
+          - heading "Test Field Auditor One With A Long Full Name" [level=3] [ref=f11e167]
+          - paragraph [ref=f11e168]: field101@example.invalid
+          - paragraph [ref=f11e169]: User ID 101 · STAFF / ACTIVE
+          - paragraph [ref=f11e170]: Test Field Auditor One With A Long Full Name · T101 · Staff ID 201
+          - paragraph [ref=f11e171]: Audit Specialist · ACTIVE
+        - article [ref=f11e172]:
+          - generic [ref=f11e173]: Linked
+          - heading "Test Field Auditor Two" [level=3] [ref=f11e174]
+          - paragraph [ref=f11e175]: field102@example.invalid
+          - paragraph [ref=f11e176]: User ID 102 · STAFF / ACTIVE
+          - paragraph [ref=f11e177]: Test Field Auditor Two · T102 · Staff ID 202
+          - paragraph [ref=f11e178]: Audit Specialist · ACTIVE
+        - article [ref=f11e179]:
+          - generic [ref=f11e180]: Unlinked
+          - heading "Test Not Linked" [level=3] [ref=f11e181]
+          - paragraph [ref=f11e182]: unlinked@example.invalid
+          - paragraph [ref=f11e183]: User ID 107 · STAFF / ACTIVE
+          - paragraph [ref=f11e184]: No linked staff identity
+          - paragraph [ref=f11e185]: Position not assigned · Employment not linked
+        - article [ref=f11e186]:
+          - generic [ref=f11e187]: Linked
+          - heading "Test Unlinked Auditor" [level=3] [ref=f11e188]
+          - paragraph [ref=f11e189]: field105@example.invalid
+          - paragraph [ref=f11e190]: User ID 105 · STAFF / ACTIVE
+          - paragraph [ref=f11e191]: Test Correction Identity · T204 · Staff ID 204
+          - paragraph [ref=f11e192]: Audit Specialist · ACTIVE

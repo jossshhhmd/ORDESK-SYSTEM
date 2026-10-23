@@ -1,0 +1,12 @@
+/* V2.705: Staff Account Linking, scoped to My Audit Team. */
+.atl-page .main{min-width:0;box-sizing:border-box}.atl-page .panel{min-width:0;overflow-wrap:anywhere}
+.atl-link{max-width:900px}.atl-link .form-group{margin:16px 0}.atl-link label{display:block;font-weight:600;margin-bottom:7px}
+.atl-page .panel input:not([type=checkbox]):not([type=hidden]),.atl-page .panel select,.atl-page .panel textarea{width:100%;min-width:0;max-width:100%;box-sizing:border-box;font:inherit;padding:12px;border:1px solid #bdcbdc;border-radius:8px;min-height:46px;background:#fff}
+.atl-page .panel .btn{min-height:46px;max-width:100%;white-space:normal;margin:6px 0}.atl-page .atl-confirm{display:flex;gap:12px;align-items:center;min-height:48px}.atl-confirm input{width:22px;height:22px;flex-shrink:0}
+.atl-link dd{margin:4px 0 14px}.atl-link dt{font-weight:700}.atl-page details>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700}
+.atl-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.atl-account{min-width:0;padding:16px;border:1px solid #dbe3ef;border-radius:12px;overflow-wrap:anywhere}.atl-account h3{margin:12px 0 6px}.atl-account p{margin:8px 0}
+.atl-state{display:inline-block;padding:6px 12px;border-radius:20px;background:#fff1d7;color:#785000;font-weight:700}.atl-state.is-linked{background:#dff4e8;color:#165c38}
+.atl-menu-toggle,.atl-menu-button{display:none}
+@media(max-width:760px){html.ordesk-admin-mode-active .atl-menu-button{margin-top:56px}}
+@media(max-width:760px){.atl-menu-toggle{display:block;position:absolute;width:1px;height:1px;opacity:0}.atl-menu-button{display:flex;align-items:center;min-height:46px;margin:10px 16px;padding:0 16px;border:1px solid #bdcbdc;border-radius:8px;background:#fff;cursor:pointer}.atl-menu-toggle:focus-visible+.atl-menu-button{outline:3px solid #2563eb}body.atl-page .sidebar{display:none!important}.atl-menu-toggle:checked~.sidebar{display:flex!important}}
+@media(max-width:760px){.atl-cards{grid-template-columns:minmax(0,1fr)}.atl-page .main{margin-left:0!important;width:100%;padding:16px!important}.atl-page .hero{min-width:0}.atl-page .tabs{flex-wrap:wrap}.atl-page .sidebar{position:relative!important;width:100%!important;max-width:100%;height:auto!important}.atl-page .panel{padding:16px}.atl-link form>.btn{width:100%}}

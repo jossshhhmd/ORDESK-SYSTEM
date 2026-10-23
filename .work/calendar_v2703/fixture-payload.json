@@ -1,0 +1,701 @@
+{
+    "year": 2026,
+    "today": "2026-10-23",
+    "canManage": false,
+    "dueDays": 2,
+    "rows": [
+        {
+            "names": [],
+            "title": "Unassigned Auditor",
+            "id": 1105,
+            "b": "TEST-BLANK",
+            "co": "Test Company",
+            "a": "TEST",
+            "t": "",
+            "bn": "",
+            "ty": "S",
+            "tyRaw": "T.O\/SPECIAL",
+            "ds": "2026-10-05",
+            "de": "2026-10-06",
+            "dtext": "",
+            "m": 10,
+            "q": 4,
+            "s": "LATE",
+            "due": "2026-10-08",
+            "closed": null,
+            "cl": 0,
+            "p": "Unrelated legacy value",
+            "rp": "",
+            "pn": [],
+            "rn": [],
+            "pids": [
+                "998"
+            ],
+            "rids": [],
+            "aids": [
+                "998"
+            ],
+            "rm": "",
+            "src": "MANUAL",
+            "freq": "Monthly"
+        },
+        {
+            "names": [
+                "Test <Markup> & Full Name"
+            ],
+            "title": "Test <Markup> & Full Name",
+            "id": 1102,
+            "b": "TEST-ESCAPE",
+            "co": "Test Company",
+            "a": "TEST",
+            "t": "",
+            "bn": "",
+            "ty": "S",
+            "tyRaw": "T.O\/SPECIAL",
+            "ds": "2026-10-05",
+            "de": "2026-10-06",
+            "dtext": "",
+            "m": 10,
+            "q": 4,
+            "s": "LATE",
+            "due": "2026-10-08",
+            "closed": null,
+            "cl": 0,
+            "p": "Unrelated legacy value",
+            "rp": "",
+            "pn": [
+                "Test <Markup> & Full Name"
+            ],
+            "rn": [],
+            "pids": [
+                "105"
+            ],
+            "rids": [],
+            "aids": [
+                "105"
+            ],
+            "rm": "",
+            "src": "MANUAL",
+            "freq": "Monthly"
+        },
+        {
+            "names": [
+                "Test Extremely Long Primary Full Name With Several Additional Family Names"
+            ],
+            "title": "Test Extremely Long Primary Full Name With Several Additional Family Names",
+            "id": 1101,
+            "b": "TEST-LONG",
+            "co": "Test Company",
+            "a": "TEST",
+            "t": "",
+            "bn": "",
+            "ty": "S",
+            "tyRaw": "T.O\/SPECIAL",
+            "ds": "2026-10-05",
+            "de": "2026-10-06",
+            "dtext": "",
+            "m": 10,
+            "q": 4,
+            "s": "LATE",
+            "due": "2026-10-08",
+            "closed": null,
+            "cl": 0,
+            "p": "Unrelated legacy value",
+            "rp": "",
+            "pn": [
+                "Test Extremely Long Primary Full Name With Several Additional Family Names"
+            ],
+            "rn": [],
+            "pids": [
+                "104"
+            ],
+            "rids": [],
+            "aids": [
+                "104"
+            ],
+            "rm": "",
+            "src": "MANUAL",
+            "freq": "Monthly"
+        },
+        {
+            "names": [],
+            "title": "Unassigned Auditor",
+            "id": 1103,
+            "b": "TEST-NONE",
+            "co": "Test Company",
+            "a": "TEST",
+            "t": "",
+            "bn": "",
+            "ty": "S",
+            "tyRaw": "T.O\/SPECIAL",
+            "ds": "2026-10-05",
+            "de": "2026-10-06",
+            "dtext": "",
+            "m": 10,
+            "q": 4,
+            "s": "LATE",
+            "due": "2026-10-08",
+            "closed": null,
+            "cl": 0,
+            "p": "",
+            "rp": "",
+            "pn": [],
+            "rn": [],
+            "pids": [],
+            "rids": [],
+            "aids": [],
+            "rm": "",
+            "src": "MANUAL",
+            "freq": "Monthly"
+        },
+        {
+            "names": [
+                "Test Primary Full Name"
+            ],
+            "title": "Test Primary Full Name",
+            "id": 1100,
+            "b": "TEST-SECOND",
+            "co": "Test Company",
+            "a": "TEST",
+            "t": "",
+            "bn": "",
+            "ty": "S",
+            "tyRaw": "T.O\/SPECIAL",
+            "ds": "2026-10-05",
+            "de": "2026-10-06",
+            "dtext": "",
+            "m": 10,
+            "q": 4,
+            "s": "LATE",
+            "due": "2026-10-08",
+            "closed": null,
+            "cl": 0,
+            "p": "Unrelated legacy value",
+            "rp": "",
+            "pn": [
+                "Test Primary Full Name"
+            ],
+            "rn": [],
+            "pids": [
+                "101"
+            ],
+            "rids": [],
+            "aids": [
+                "101"
+            ],
+            "rm": "",
+            "src": "MANUAL",
+            "freq": "Monthly"
+        },
+        {
+            "names": [
+                "Test Historical Full Name"
+            ],
+            "title": "Test Historical Full Name",
+            "id": 1104,
+            "b": "TEST-SNAPSHOT",
+            "co": "Test Company",
+            "a": "TEST",
+            "t": "",
+            "bn": "",
+            "ty": "S",
+            "tyRaw": "T.O\/SPECIAL",
+            "ds": "2026-10-05",
+            "de": "2026-10-06",
+            "dtext": "",
+            "m": 10,
+            "q": 4,
+            "s": "LATE",
+            "due": "2026-10-08",
+            "closed": null,
+            "cl": 0,
+            "p": "Unrelated legacy value",
+            "rp": "",
+            "pn": [
+                "Test Historical Full Name"
+            ],
+            "rn": [],
+            "pids": [
+                "999"
+            ],
+            "rids": [],
+            "aids": [
+                "999"
+            ],
+            "rm": "",
+            "src": "MANUAL",
+            "freq": "Monthly"
+        },
+        {
+            "names": [
+                "Test Primary Full Name",
+                "Test Accompanying Full Name",
+                "Test Reporting Full Name"
+            ],
+            "title": "Test Primary Full Name \/ Test Accompanying Full Name \/ Test Reporting Full Name",
+            "id": 1000,
+            "b": "TEST05",
+            "co": "Test Company",
+            "a": "TEST",
+            "t": "",
+            "bn": "",
+            "ty": "R",
+            "tyRaw": "REGULAR",
+            "ds": "2026-10-05",
+            "de": "2026-10-05",
+            "dtext": "",
+            "m": 10,
+            "q": 4,
+            "s": "LATE",
+            "due": "2026-10-07",
+            "closed": null,
+            "cl": 0,
+            "p": "Stale short",
+            "rp": "Stale reporting",
+            "pn": [
+                "Test Primary Full Name",
+                "Test Accompanying Full Name"
+            ],
+            "rn": [
+                "Test Primary Full Name",
+                "Test Reporting Full Name"
+            ],
+            "pids": [
+                "101",
+                "102"
+            ],
+            "rids": [
+                "101",
+                "103"
+            ],
+            "aids": [
+                "101",
+                "102",
+                "103"
+            ],
+            "rm": "Test schedule remarks",
+            "src": "MANUAL",
+            "freq": "Monthly"
+        },
+        {
+            "names": [
+                "Test Primary Full Name",
+                "Test Accompanying Full Name",
+                "Test Reporting Full Name"
+            ],
+            "title": "Test Primary Full Name \/ Test Accompanying Full Name \/ Test Reporting Full Name",
+            "id": 1001,
+            "b": "TEST06",
+            "co": "Test Company",
+            "a": "TEST",
+            "t": "",
+            "bn": "",
+            "ty": "R",
+            "tyRaw": "REGULAR",
+            "ds": "2026-10-06",
+            "de": "2026-10-06",
+            "dtext": "",
+            "m": 10,
+            "q": 4,
+            "s": "LATE",
+            "due": "2026-10-08",
+            "closed": null,
+            "cl": 0,
+            "p": "Stale short",
+            "rp": "Stale reporting",
+            "pn": [
+                "Test Primary Full Name",
+                "Test Accompanying Full Name"
+            ],
+            "rn": [
+                "Test Primary Full Name",
+                "Test Reporting Full Name"
+            ],
+            "pids": [
+                "101",
+                "102"
+            ],
+            "rids": [
+                "101",
+                "103"
+            ],
+            "aids": [
+                "101",
+                "102",
+                "103"
+            ],
+            "rm": "Test schedule remarks",
+            "src": "MANUAL",
+            "freq": "Monthly"
+        },
+        {
+            "names": [
+                "Test Primary Full Name",
+                "Test Accompanying Full Name",
+                "Test Reporting Full Name"
+            ],
+            "title": "Test Primary Full Name \/ Test Accompanying Full Name \/ Test Reporting Full Name",
+            "id": 1002,
+            "b": "TEST08",
+            "co": "Test Company",
+            "a": "TEST",
+            "t": "",
+            "bn": "",
+            "ty": "R",
+            "tyRaw": "REGULAR",
+            "ds": "2026-10-08",
+            "de": "2026-10-08",
+            "dtext": "",
+            "m": 10,
+            "q": 4,
+            "s": "LATE",
+            "due": "2026-10-12",
+            "closed": null,
+            "cl": 0,
+            "p": "Stale short",
+            "rp": "Stale reporting",
+            "pn": [
+                "Test Primary Full Name",
+                "Test Accompanying Full Name"
+            ],
+            "rn": [
+                "Test Primary Full Name",
+                "Test Reporting Full Name"
+            ],
+            "pids": [
+                "101",
+                "102"
+            ],
+            "rids": [
+                "101",
+                "103"
+            ],
+            "aids": [
+                "101",
+                "102",
+                "103"
+            ],
+            "rm": "Test schedule remarks",
+            "src": "MANUAL",
+            "freq": "Monthly"
+        },
+        {
+            "names": [
+                "Test Primary Full Name",
+                "Test Accompanying Full Name",
+                "Test Reporting Full Name"
+            ],
+            "title": "Test Primary Full Name \/ Test Accompanying Full Name \/ Test Reporting Full Name",
+            "id": 1003,
+            "b": "TEST12",
+            "co": "Test Company",
+            "a": "TEST",
+            "t": "",
+            "bn": "",
+            "ty": "R",
+            "tyRaw": "REGULAR",
+            "ds": "2026-10-12",
+            "de": "2026-10-12",
+            "dtext": "",
+            "m": 10,
+            "q": 4,
+            "s": "LATE",
+            "due": "2026-10-14",
+            "closed": null,
+            "cl": 0,
+            "p": "Stale short",
+            "rp": "Stale reporting",
+            "pn": [
+                "Test Primary Full Name",
+                "Test Accompanying Full Name"
+            ],
+            "rn": [
+                "Test Primary Full Name",
+                "Test Reporting Full Name"
+            ],
+            "pids": [
+                "101",
+                "102"
+            ],
+            "rids": [
+                "101",
+                "103"
+            ],
+            "aids": [
+                "101",
+                "102",
+                "103"
+            ],
+            "rm": "Test schedule remarks",
+            "src": "MANUAL",
+            "freq": "Monthly"
+        },
+        {
+            "names": [
+                "Test Primary Full Name",
+                "Test Accompanying Full Name",
+                "Test Reporting Full Name"
+            ],
+            "title": "Test Primary Full Name \/ Test Accompanying Full Name \/ Test Reporting Full Name",
+            "id": 1004,
+            "b": "TEST13",
+            "co": "Test Company",
+            "a": "TEST",
+            "t": "",
+            "bn": "",
+            "ty": "R",
+            "tyRaw": "REGULAR",
+            "ds": "2026-10-13",
+            "de": "2026-10-13",
+            "dtext": "",
+            "m": 10,
+            "q": 4,
+            "s": "LATE",
+            "due": "2026-10-15",
+            "closed": null,
+            "cl": 0,
+            "p": "Stale short",
+            "rp": "Stale reporting",
+            "pn": [
+                "Test Primary Full Name",
+                "Test Accompanying Full Name"
+            ],
+            "rn": [
+                "Test Primary Full Name",
+                "Test Reporting Full Name"
+            ],
+            "pids": [
+                "101",
+                "102"
+            ],
+            "rids": [
+                "101",
+                "103"
+            ],
+            "aids": [
+                "101",
+                "102",
+                "103"
+            ],
+            "rm": "Test schedule remarks",
+            "src": "MANUAL",
+            "freq": "Monthly"
+        },
+        {
+            "names": [
+                "Test Primary Full Name",
+                "Test Accompanying Full Name",
+                "Test Reporting Full Name"
+            ],
+            "title": "Test Primary Full Name \/ Test Accompanying Full Name \/ Test Reporting Full Name",
+            "id": 1005,
+            "b": "TEST15",
+            "co": "Test Company",
+            "a": "TEST",
+            "t": "",
+            "bn": "",
+            "ty": "R",
+            "tyRaw": "REGULAR",
+            "ds": "2026-10-15",
+            "de": "2026-10-15",
+            "dtext": "",
+            "m": 10,
+            "q": 4,
+            "s": "LATE",
+            "due": "2026-10-19",
+            "closed": null,
+            "cl": 0,
+            "p": "Stale short",
+            "rp": "Stale reporting",
+            "pn": [
+                "Test Primary Full Name",
+                "Test Accompanying Full Name"
+            ],
+            "rn": [
+                "Test Primary Full Name",
+                "Test Reporting Full Name"
+            ],
+            "pids": [
+                "101",
+                "102"
+            ],
+            "rids": [
+                "101",
+                "103"
+            ],
+            "aids": [
+                "101",
+                "102",
+                "103"
+            ],
+            "rm": "Test schedule remarks",
+            "src": "MANUAL",
+            "freq": "Monthly"
+        },
+        {
+            "names": [
+                "Test Primary Full Name",
+                "Test Accompanying Full Name",
+                "Test Reporting Full Name"
+            ],
+            "title": "Test Primary Full Name \/ Test Accompanying Full Name \/ Test Reporting Full Name",
+            "id": 1006,
+            "b": "TEST24",
+            "co": "Test Company",
+            "a": "TEST",
+            "t": "",
+            "bn": "",
+            "ty": "R",
+            "tyRaw": "REGULAR",
+            "ds": "2026-10-24",
+            "de": "2026-10-24",
+            "dtext": "",
+            "m": 10,
+            "q": 4,
+            "s": "PLANNED",
+            "due": "2026-10-27",
+            "closed": null,
+            "cl": 0,
+            "p": "Stale short",
+            "rp": "Stale reporting",
+            "pn": [
+                "Test Primary Full Name",
+                "Test Accompanying Full Name"
+            ],
+            "rn": [
+                "Test Primary Full Name",
+                "Test Reporting Full Name"
+            ],
+            "pids": [
+                "101",
+                "102"
+            ],
+            "rids": [
+                "101",
+                "103"
+            ],
+            "aids": [
+                "101",
+                "102",
+                "103"
+            ],
+            "rm": "Test schedule remarks",
+            "src": "MANUAL",
+            "freq": "Monthly"
+        }
+    ],
+    "branches": {
+        "TEST-BLANK": {
+            "co": "Test Company",
+            "a": "TEST",
+            "t": ""
+        },
+        "TEST-ESCAPE": {
+            "co": "Test Company",
+            "a": "TEST",
+            "t": ""
+        },
+        "TEST-LONG": {
+            "co": "Test Company",
+            "a": "TEST",
+            "t": ""
+        },
+        "TEST-NONE": {
+            "co": "Test Company",
+            "a": "TEST",
+            "t": ""
+        },
+        "TEST-SECOND": {
+            "co": "Test Company",
+            "a": "TEST",
+            "t": ""
+        },
+        "TEST-SNAPSHOT": {
+            "co": "Test Company",
+            "a": "TEST",
+            "t": ""
+        },
+        "TEST05": {
+            "co": "Test Company",
+            "a": "TEST",
+            "t": ""
+        },
+        "TEST06": {
+            "co": "Test Company",
+            "a": "TEST",
+            "t": ""
+        },
+        "TEST08": {
+            "co": "Test Company",
+            "a": "TEST",
+            "t": ""
+        },
+        "TEST12": {
+            "co": "Test Company",
+            "a": "TEST",
+            "t": ""
+        },
+        "TEST13": {
+            "co": "Test Company",
+            "a": "TEST",
+            "t": ""
+        },
+        "TEST15": {
+            "co": "Test Company",
+            "a": "TEST",
+            "t": ""
+        },
+        "TEST24": {
+            "co": "Test Company",
+            "a": "TEST",
+            "t": ""
+        }
+    },
+    "pool": [
+        "101",
+        "103",
+        "104",
+        "105"
+    ],
+    "roster": [
+        {
+            "id": 105,
+            "employee_code": "TEST105",
+            "full_name": "Test <Markup> & Full Name"
+        },
+        {
+            "id": 104,
+            "employee_code": "TEST104",
+            "full_name": "Test Extremely Long Primary Full Name With Several Additional Family Names"
+        },
+        {
+            "id": 101,
+            "employee_code": "TEST101",
+            "full_name": "Test Primary Full Name"
+        },
+        {
+            "id": 103,
+            "employee_code": "TEST103",
+            "full_name": "Test Reporting Full Name"
+        }
+    ],
+    "months": [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December"
+    ],
+    "monthStart": 10,
+    "csrf": "",
+    "links": {
+        "import": "audit_calendar.php?view=import"
+    }
+}

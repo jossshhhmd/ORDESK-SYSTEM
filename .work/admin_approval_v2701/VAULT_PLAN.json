@@ -1,0 +1,18 @@
+{
+  "before": {
+    "NEXT.md": "079fd618a6cc1c060fbc88e15d51a7bc0d1a9a15923826c1818b79113f96034a",
+    "modules/stock-requests-inventory.md": "10da36a32a427b92f8545fc2facf2dd2104e5043015c8957fde28b187bf96224",
+    "plans/2026-10-22-barcode-installation-feedback.md": "d1b6c0a0e529875c260149dae51f86de5904cecef6a7c1c4617b06c4248229db",
+    "rules/patch-workflow.md": "c62f497853e4ba6cda03926079889b35feeed0e5b15091930985cf0478de9553",
+    "00_INDEX.md": "ca501b84d1582360d6eb49c6b689af1887af79d53289a7f2886e0b97cab9d0f4",
+    "plans/2026-10-23-admin-approval-impersonation-hotfix.md": null
+  },
+  "after": {
+    "NEXT.md": "d1fbeec82f52c03b5bc422acc8d864fe95f68dc361d55dbe8ba3ffb32350aa30",
+    "modules/stock-requests-inventory.md": "dac95190b0d7380ccb4e7ae7e97addfacd343c7d77c87db87caa7fec99e4825b",
+    "plans/2026-10-22-barcode-installation-feedback.md": "e845abc97d2c08ad7807d620cee72b4863c4d6e26e5fbcc4f36290ccfa883260",
+    "rules/patch-workflow.md": "5adcc6e6b6236b82286fa83c09a6cd588ece2b5668bbd13160dec88d3ff41c25",
+    "00_INDEX.md": "ae8d927c2d2cf14af762ef1bae6ba8d87384dee24db7f3f381bb11c7a5ac13ac",
+    "plans/2026-10-23-admin-approval-impersonation-hotfix.md": "a37bb8562d51ac7279075a3fc03182668624bcc61460f927411adf89f0e54ce4"
+  }
+}

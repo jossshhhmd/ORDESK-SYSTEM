@@ -1,0 +1,21 @@
+{
+  "zip": "C:\\Users\\John Joshua\\Desktop\\PATCH_V2_702_Audit_Calendar_Assigned_Staff.zip",
+  "bytes": 165317,
+  "sha256": "f8abdd2d156ad0e842ce453877a3f59991980a8694aed38077b44447bd2256bb",
+  "contents": [
+    "ARCHITECTURE.md",
+    "assets/audit_calendar.css",
+    "assets/audit_calendar.js",
+    "audit_calendar.php",
+    "DESIGN.md",
+    "helpers/audit_calendar.php",
+    "PATCH_MANIFEST.json",
+    "PATCH_V2_702_README.md"
+  ],
+  "vault_updated": [
+    "modules/audit-calendar.md",
+    "NEXT.md",
+    "reference/patch-history.md"
+  ],
+  "unchanged_dependency_resend": false
+}

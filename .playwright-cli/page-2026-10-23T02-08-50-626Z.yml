@@ -1,0 +1,206 @@
+- generic [ref=f1e4]:
+  - generic [ref=f1e5]:
+    - generic [ref=f1e6]:
+      - generic [ref=f1e7]:
+        - button "Previous" [ref=f1e8] [cursor=pointer]: ‹
+        - heading "October 2026" [level=2] [ref=f1e9]
+        - button "Next" [ref=f1e10] [cursor=pointer]: ›
+        - button "Today" [ref=f1e11] [cursor=pointer]
+      - group "Calendar view" [ref=f1e12]:
+        - button "Month" [pressed] [ref=f1e13] [cursor=pointer]
+        - button "Week" [ref=f1e14] [cursor=pointer]
+        - button "Agenda" [ref=f1e15] [cursor=pointer]
+        - button "Year" [ref=f1e16] [cursor=pointer]
+    - generic "Filter by auditor" [ref=f1e17]:
+      - button "T Test <Markup> & Full Name (TEST105) 1" [ref=f1e18] [cursor=pointer]:
+        - generic "Test <Markup> & Full Name (TEST105)" [ref=f1e19]: T
+        - generic [ref=f1e20]: Test <Markup> & Full Name (TEST105)
+        - emphasis [ref=f1e21]: "1"
+      - button "T Test Extremely Long Primary Full Name With Several Additional Family Names (TEST104) 1" [ref=f1e22] [cursor=pointer]:
+        - generic "Test Extremely Long Primary Full Name With Several Additional Family Names (TEST104)" [ref=f1e23]: T
+        - generic [ref=f1e24]: Test Extremely Long Primary Full Name With Several Additional Family Names (TEST104)
+        - emphasis [ref=f1e25]: "1"
+      - button "T Test Primary Full Name (TEST101) 8" [ref=f1e26] [cursor=pointer]:
+        - generic "Test Primary Full Name (TEST101)" [ref=f1e27]: T
+        - generic [ref=f1e28]: Test Primary Full Name (TEST101)
+        - emphasis [ref=f1e29]: "8"
+      - button "T Test Reporting Full Name (TEST103) 7" [ref=f1e30] [cursor=pointer]:
+        - generic "Test Reporting Full Name (TEST103)" [ref=f1e31]: T
+        - generic [ref=f1e32]: Test Reporting Full Name (TEST103)
+        - emphasis [ref=f1e33]: "7"
+    - generic [ref=f1e36]:
+      - generic [ref=f1e37]: Sun
+      - generic [ref=f1e38]: Mon
+      - generic [ref=f1e39]: Tue
+      - generic [ref=f1e40]: Wed
+      - generic [ref=f1e41]: Thu
+      - generic [ref=f1e42]: Fri
+      - generic [ref=f1e43]: Sat
+      - button "October 1, 0 inventories" [ref=f1e44] [cursor=pointer]:
+        - generic [ref=f1e45]: "1"
+      - button "October 2, 0 inventories" [ref=f1e47] [cursor=pointer]:
+        - generic [ref=f1e48]: "2"
+      - button "October 3, 0 inventories" [ref=f1e50] [cursor=pointer]:
+        - generic [ref=f1e51]: "3"
+      - button "October 4, 0 inventories" [ref=f1e53] [cursor=pointer]:
+        - generic [ref=f1e54]: "4"
+      - button "October 5, 7 inventories" [ref=f1e56] [cursor=pointer]:
+        - generic [ref=f1e57]: "5"
+        - button "Unassigned Auditor 1/2 Late" [ref=f1e61]:
+          - generic [ref=f1e62]: Unassigned Auditor 1/2
+          - generic "Late" [ref=f1e63]: "!"
+        - button "Test <Markup> & Full Name 1/2 Late" [ref=f1e64]:
+          - generic [ref=f1e65]: Test <Markup> & Full Name 1/2
+          - generic "Late" [ref=f1e66]: "!"
+        - button "Test Extremely Long Primary Full Name With Several Additional Family Names 1/2 Late" [ref=f1e67]:
+          - generic [ref=f1e68]: Test Extremely Long Primary Full Name With Several Additional Family Names 1/2
+          - generic "Late" [ref=f1e69]: "!"
+        - generic [ref=f1e70]: +4 more
+      - button "October 6, 7 inventories" [ref=f1e71] [cursor=pointer]:
+        - generic [ref=f1e72]: "6"
+        - button "Unassigned Auditor 2/2 Late" [ref=f1e76]:
+          - generic [ref=f1e77]: Unassigned Auditor 2/2
+          - generic "Late" [ref=f1e78]: "!"
+        - button "Test <Markup> & Full Name 2/2 Late" [ref=f1e79]:
+          - generic [ref=f1e80]: Test <Markup> & Full Name 2/2
+          - generic "Late" [ref=f1e81]: "!"
+        - button "Test Extremely Long Primary Full Name With Several Additional Family Names 2/2 Late" [ref=f1e82]:
+          - generic [ref=f1e83]: Test Extremely Long Primary Full Name With Several Additional Family Names 2/2
+          - generic "Late" [ref=f1e84]: "!"
+        - generic [ref=f1e85]: +4 more
+      - button "October 7, 0 inventories" [ref=f1e86] [cursor=pointer]:
+        - generic [ref=f1e87]: "7"
+      - button "October 8, 1 inventories" [ref=f1e89] [cursor=pointer]:
+        - generic [ref=f1e90]: "8"
+        - button "Test Primary Full Name +2 more Late" [ref=f1e94]:
+          - generic [ref=f1e95]: Test Primary Full Name +2 more
+          - generic "Late" [ref=f1e96]: "!"
+      - button "October 9, 0 inventories" [ref=f1e97] [cursor=pointer]:
+        - generic [ref=f1e98]: "9"
+      - button "October 10, 0 inventories" [ref=f1e100] [cursor=pointer]:
+        - generic [ref=f1e101]: "10"
+      - button "October 11, 0 inventories" [ref=f1e103] [cursor=pointer]:
+        - generic [ref=f1e104]: "11"
+      - button "October 12, 1 inventories" [ref=f1e106] [cursor=pointer]:
+        - generic [ref=f1e107]: "12"
+        - button "Test Primary Full Name +2 more Late" [ref=f1e111]:
+          - generic [ref=f1e112]: Test Primary Full Name +2 more
+          - generic "Late" [ref=f1e113]: "!"
+      - button "October 13, 1 inventories" [ref=f1e114] [cursor=pointer]:
+        - generic [ref=f1e115]: "13"
+        - button "Test Primary Full Name +2 more Late" [ref=f1e119]:
+          - generic [ref=f1e120]: Test Primary Full Name +2 more
+          - generic "Late" [ref=f1e121]: "!"
+      - button "October 14, 0 inventories" [ref=f1e122] [cursor=pointer]:
+        - generic [ref=f1e123]: "14"
+      - button "October 15, 1 inventories" [ref=f1e125] [cursor=pointer]:
+        - generic [ref=f1e126]: "15"
+        - button "Test Primary Full Name +2 more Late" [ref=f1e130]:
+          - generic [ref=f1e131]: Test Primary Full Name +2 more
+          - generic "Late" [ref=f1e132]: "!"
+      - button "October 16, 0 inventories" [ref=f1e133] [cursor=pointer]:
+        - generic [ref=f1e134]: "16"
+      - button "October 17, 0 inventories" [ref=f1e136] [cursor=pointer]:
+        - generic [ref=f1e137]: "17"
+      - button "October 18, 0 inventories" [ref=f1e139] [cursor=pointer]:
+        - generic [ref=f1e140]: "18"
+      - button "October 19, 0 inventories" [ref=f1e142] [cursor=pointer]:
+        - generic [ref=f1e143]: "19"
+      - button "October 20, 0 inventories" [ref=f1e145] [cursor=pointer]:
+        - generic [ref=f1e146]: "20"
+      - button "October 21, 0 inventories" [ref=f1e148] [cursor=pointer]:
+        - generic [ref=f1e149]: "21"
+      - button "October 22, 0 inventories" [ref=f1e151] [cursor=pointer]:
+        - generic [ref=f1e152]: "22"
+      - button "October 23, 0 inventories" [ref=f1e154] [cursor=pointer]:
+        - generic [ref=f1e155]: "23"
+      - button "October 24, 1 inventories" [ref=f1e157] [cursor=pointer]:
+        - generic [ref=f1e158]: "24"
+        - button "Test Primary Full Name +2 more" [ref=f1e162]
+      - button "October 25, 0 inventories" [ref=f1e164] [cursor=pointer]:
+        - generic [ref=f1e165]: "25"
+      - button "October 26, 0 inventories" [ref=f1e167] [cursor=pointer]:
+        - generic [ref=f1e168]: "26"
+      - button "October 27, 0 inventories" [ref=f1e170] [cursor=pointer]:
+        - generic [ref=f1e171]: "27"
+      - button "October 28, 0 inventories" [ref=f1e173] [cursor=pointer]:
+        - generic [ref=f1e174]: "28"
+      - button "October 29, 0 inventories" [ref=f1e176] [cursor=pointer]:
+        - generic [ref=f1e177]: "29"
+      - button "October 30, 0 inventories" [ref=f1e179] [cursor=pointer]:
+        - generic [ref=f1e180]: "30"
+      - button "October 31, 0 inventories" [ref=f1e182] [cursor=pointer]:
+        - generic [ref=f1e183]: "31"
+    - generic [ref=f1e185]:
+      - generic [ref=f1e186]: Planned
+      - generic [ref=f1e187]: Today
+      - generic [ref=f1e188]: Reporting
+      - generic [ref=f1e189]: Late
+      - generic [ref=f1e190]: Closed
+      - generic [ref=f1e191]: Plain = Regular
+      - generic [ref=f1e192]: Striped = T.O / Special
+      - generic [ref=f1e193]: Outline = Closed branch
+  - complementary [ref=f1e194]:
+    - generic [ref=f1e196]:
+      - generic [ref=f1e197]: S
+      - generic [ref=f1e198]: M
+      - generic [ref=f1e199]: T
+      - generic [ref=f1e200]: W
+      - generic [ref=f1e201]: T
+      - generic [ref=f1e202]: F
+      - generic [ref=f1e203]: S
+      - generic [ref=f1e204] [cursor=pointer]
+      - generic [ref=f1e205] [cursor=pointer]
+      - generic [ref=f1e206] [cursor=pointer]
+      - generic [ref=f1e207] [cursor=pointer]
+      - button "October 1" [ref=f1e208] [cursor=pointer]: "1"
+      - button "October 2" [ref=f1e209] [cursor=pointer]: "2"
+      - button "October 3" [ref=f1e210] [cursor=pointer]: "3"
+      - button "October 4" [ref=f1e211] [cursor=pointer]: "4"
+      - button "October 5" [ref=f1e212] [cursor=pointer]: "5"
+      - button "October 6" [ref=f1e213] [cursor=pointer]: "6"
+      - button "October 7" [ref=f1e214] [cursor=pointer]: "7"
+      - button "October 8" [ref=f1e215] [cursor=pointer]: "8"
+      - button "October 9" [ref=f1e216] [cursor=pointer]: "9"
+      - button "October 10" [ref=f1e217] [cursor=pointer]: "10"
+      - button "October 11" [ref=f1e218] [cursor=pointer]: "11"
+      - button "October 12" [ref=f1e219] [cursor=pointer]: "12"
+      - button "October 13" [ref=f1e220] [cursor=pointer]: "13"
+      - button "October 14" [ref=f1e221] [cursor=pointer]: "14"
+      - button "October 15" [ref=f1e222] [cursor=pointer]: "15"
+      - button "October 16" [ref=f1e223] [cursor=pointer]: "16"
+      - button "October 17" [ref=f1e224] [cursor=pointer]: "17"
+      - button "October 18" [ref=f1e225] [cursor=pointer]: "18"
+      - button "October 19" [ref=f1e226] [cursor=pointer]: "19"
+      - button "October 20" [ref=f1e227] [cursor=pointer]: "20"
+      - button "October 21" [ref=f1e228] [cursor=pointer]: "21"
+      - button "October 22" [ref=f1e229] [cursor=pointer]: "22"
+      - button "October 23" [ref=f1e230] [cursor=pointer]: "23"
+      - button "October 24" [ref=f1e231] [cursor=pointer]: "24"
+      - button "October 25" [ref=f1e232] [cursor=pointer]: "25"
+      - button "October 26" [ref=f1e233] [cursor=pointer]: "26"
+      - button "October 27" [ref=f1e234] [cursor=pointer]: "27"
+      - button "October 28" [ref=f1e235] [cursor=pointer]: "28"
+      - button "October 29" [ref=f1e236] [cursor=pointer]: "29"
+      - button "October 30" [ref=f1e237] [cursor=pointer]: "30"
+      - button "October 31" [ref=f1e238] [cursor=pointer]: "31"
+    - generic [ref=f1e239]:
+      - heading "Today · Oct 23" [level=3] [ref=f1e240]
+      - generic [ref=f1e241]: What needs attention today
+      - generic [ref=f1e242]:
+        - generic [ref=f1e243]:
+          - generic [ref=f1e244]: Counting today
+          - generic [ref=f1e245]: None
+        - generic [ref=f1e246]:
+          - generic [ref=f1e247]: Reports due (within 2 working days)
+          - generic [ref=f1e248]: "0"
+        - generic [ref=f1e249]:
+          - generic [ref=f1e250]: Late reports
+          - generic [ref=f1e251]: "12"
+    - generic [ref=f1e252]:
+      - heading "Not yet scheduled" [level=3] [ref=f1e253]
+      - generic [ref=f1e254]: Nothing waiting in October.
+      - generic [ref=f1e255]: Everything has a date.
+    - generic [ref=f1e257]:
+      - generic [aria-hidden] [ref=f1e258]: ⏱
+      - generic [ref=f1e259]: "Attendance late rule: there is a 15-minute grace period after shift start. The Team Roster will use it when it is added."

@@ -1,0 +1,52 @@
+- generic [ref=e2]:
+  - banner [ref=e3]:
+    - generic [ref=e4]:
+      - generic [ref=e5]:
+        - img "ORDESK - Office Request & Dispatch System" [ref=e6]
+        - paragraph [ref=e7]: Centralized portal for branch, stock control, and department operations.
+      - generic [ref=e8]:
+        - generic [ref=e9]: Admin
+        - generic [ref=e10]: Stock Control
+        - generic [ref=e11]: Branches
+        - generic [ref=e12]: Departments
+  - main [ref=e13]:
+    - generic [ref=e14]:
+      - heading "One portal for every workflow" [level=2] [ref=e15]
+      - paragraph [ref=e16]: Designed for the current modules and future department features.
+      - generic [ref=e17]:
+        - generic [ref=e18]:
+          - generic [ref=e19]: Pouch Delivery
+          - generic [ref=e20]: Branch to SM tracking
+        - generic [ref=e21]:
+          - generic [ref=e22]: Display Asset
+          - generic [ref=e23]: Stuchi movement flow
+        - generic [ref=e24]:
+          - generic [ref=e25]: Billing
+          - generic [ref=e26]: Branch submissions
+        - generic [ref=e27]:
+          - generic [ref=e28]: Audit
+          - generic [ref=e29]: Checking and findings
+        - generic [ref=e30]:
+          - generic [ref=e31]: HR
+          - generic [ref=e32]: Employee workflows
+        - generic [ref=e33]:
+          - generic [ref=e34]: ADL
+          - generic [ref=e35]: Area monitoring
+      - generic [ref=e36]:
+        - generic [ref=e37]: Department Access
+        - text: Admin Office • Creatives / Marketing • Reports • Users • Activity Logs
+    - generic [ref=e38]:
+      - heading "Secure Login" [level=2] [ref=e39]
+      - paragraph [ref=e40]: Access your assigned workspace.
+      - generic [ref=e41]:
+        - generic [ref=e42]:
+          - generic [ref=e43]: Email Address
+          - textbox "Email Address" [active] [ref=e44]:
+            - /placeholder: user@monitoring.com
+        - generic [ref=e45]:
+          - generic [ref=e46]: Password
+          - textbox "Password" [ref=e47]:
+            - /placeholder: ••••••••
+        - button "Sign In to Workspace" [ref=e48] [cursor=pointer]
+        - paragraph [ref=e49]: Home changes based on role, branch, or department.
+  - generic [ref=e50]: © 2026 Ocampo’s Fine Jewellery. Internal Use Only. 1 Corinthians 10:31 "So whether you eat or drink or whatever you do, do all to the glory of God"

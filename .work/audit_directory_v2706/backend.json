@@ -1,0 +1,26 @@
+{
+    "status": "PASS",
+    "checks": [
+        "ID deduplication and population partition",
+        "five status counts and six KPI values",
+        "historical years derived from documented dates",
+        "no invented historical ledger",
+        "nine documented hires and four dated exits only",
+        "leap-date former service stops at separation",
+        "terminated service stops at documented date",
+        "missing hire and AWOL dates excluded",
+        "as-of population excludes later hires",
+        "same-day service is zero",
+        "reject separation before hire",
+        "invalid imported hire handled by normalizer",
+        "normalizer rejects invalid date",
+        "terminated import is recognized",
+        "literal wildcard search and status filter",
+        "numeric-aware codes preserve leading zeros",
+        "manual save retains new end dates",
+        "separation disables exact linked account",
+        "blank optional imported dates preserve saved dates",
+        "server preference isolation by effective user",
+        "migration safely reruns"
+    ]
+}

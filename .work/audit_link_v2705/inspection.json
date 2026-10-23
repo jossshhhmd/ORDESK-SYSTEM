@@ -1,0 +1,564 @@
+{
+    "fingerprints": {
+        "users": {
+            "rows": 29,
+            "sha256": "da7215f56a6bf6c4df10d7228ccf37812d7c3eb51a0b0353dfda2a3a97b2af08"
+        },
+        "audit_directory": {
+            "rows": 0,
+            "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "audit_personnel_links": {
+            "rows": 0,
+            "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "audit_cal_personnel_assignments": {
+            "rows": 0,
+            "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "audit_cal_inventories": {
+            "rows": 723,
+            "sha256": "48682769128c860086b7e765d057e33d6207c86691e937669e4f03a3982a89e0"
+        },
+        "audit_cal_field_events": {
+            "rows": 0,
+            "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "activity_logs": {
+            "rows": 138,
+            "sha256": "6f8c1a87e265637c620e27691870b87601adb977acdad536a772c961344cb3b9"
+        }
+    },
+    "field_schema": "ready",
+    "possible_users": [
+        {
+            "id": 26,
+            "full_name": "Ocampo's Area Development Leader",
+            "employee_code": null,
+            "role": "MANAGER",
+            "department": "ADL",
+            "status": "ACTIVE"
+        }
+    ],
+    "possible_directory": [],
+    "legacy_schedules": [
+        {
+            "id": 3,
+            "branch_code": "MLAO",
+            "inventory_date": "2026-01-22",
+            "physical_by": "",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 7,
+            "branch_code": "HILS",
+            "inventory_date": "2026-01-12",
+            "physical_by": "",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 10,
+            "branch_code": "NOMA",
+            "inventory_date": "2026-01-29",
+            "physical_by": "ROSELLA",
+            "reporting_by": "ANNIE"
+        },
+        {
+            "id": 13,
+            "branch_code": "HAB2",
+            "inventory_date": "2026-01-31",
+            "physical_by": "HAYDEN",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 22,
+            "branch_code": "ALTC",
+            "inventory_date": "2026-01-16",
+            "physical_by": "",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 24,
+            "branch_code": "ERMI",
+            "inventory_date": "2026-01-21",
+            "physical_by": "ROSELLA",
+            "reporting_by": "JANELLE\/ANNIE"
+        },
+        {
+            "id": 58,
+            "branch_code": "GLOR",
+            "inventory_date": "2026-01-20",
+            "physical_by": "ROSELLA",
+            "reporting_by": "HAYDEN"
+        },
+        {
+            "id": 59,
+            "branch_code": "MANI",
+            "inventory_date": "2026-02-03",
+            "physical_by": "ROSELLA",
+            "reporting_by": "ANNIE"
+        },
+        {
+            "id": 61,
+            "branch_code": "FISH",
+            "inventory_date": "2026-02-27",
+            "physical_by": "HAYDEN",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 65,
+            "branch_code": "STAY",
+            "inventory_date": "2026-02-10",
+            "physical_by": "",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 66,
+            "branch_code": "ANGO",
+            "inventory_date": "2026-02-12",
+            "physical_by": "ROSELLA",
+            "reporting_by": "ANNIE"
+        },
+        {
+            "id": 108,
+            "branch_code": "BALI",
+            "inventory_date": "2026-02-16",
+            "physical_by": "JANELLE",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 111,
+            "branch_code": "MLAO",
+            "inventory_date": "2026-02-02",
+            "physical_by": "ROSELLA",
+            "reporting_by": "ROSELLA\/HAYDEN"
+        },
+        {
+            "id": 122,
+            "branch_code": "SOUT",
+            "inventory_date": "2026-03-18",
+            "physical_by": "ROSELLA",
+            "reporting_by": "JANELLE"
+        },
+        {
+            "id": 127,
+            "branch_code": "LCNA",
+            "inventory_date": "2026-03-27",
+            "physical_by": "JANELLE",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 128,
+            "branch_code": "DSMA",
+            "inventory_date": "2026-03-30",
+            "physical_by": "",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 130,
+            "branch_code": "SPAB",
+            "inventory_date": "2026-03-31",
+            "physical_by": "",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 150,
+            "branch_code": "MANI",
+            "inventory_date": "2026-03-06",
+            "physical_by": "ROSELLA",
+            "reporting_by": "ANNIE"
+        },
+        {
+            "id": 154,
+            "branch_code": "SNAG",
+            "inventory_date": "2026-03-10",
+            "physical_by": "",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 156,
+            "branch_code": "PAMP",
+            "inventory_date": "2026-03-12",
+            "physical_by": "ANNIE",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 157,
+            "branch_code": "CLRK",
+            "inventory_date": "2026-03-13",
+            "physical_by": "ROSELLA",
+            "reporting_by": "HAYDEN"
+        },
+        {
+            "id": 158,
+            "branch_code": "BACO",
+            "inventory_date": "2026-03-03",
+            "physical_by": "JANELLE",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 159,
+            "branch_code": "BICU",
+            "inventory_date": "2026-03-04",
+            "physical_by": "ROSELLA",
+            "reporting_by": "ANNIE"
+        },
+        {
+            "id": 160,
+            "branch_code": "FILI",
+            "inventory_date": "2026-03-05",
+            "physical_by": "JANELLE",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 163,
+            "branch_code": "ERMI",
+            "inventory_date": "2026-03-19",
+            "physical_by": "HAYDEN",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 165,
+            "branch_code": "STAR",
+            "inventory_date": "2026-03-16",
+            "physical_by": "ROSELLA",
+            "reporting_by": "JANELLE"
+        },
+        {
+            "id": 166,
+            "branch_code": "SCAB",
+            "inventory_date": "2026-03-25",
+            "physical_by": "JANELLE",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 167,
+            "branch_code": "ANGO",
+            "inventory_date": "2026-04-23",
+            "physical_by": "JESSA",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 168,
+            "branch_code": "ASIA",
+            "inventory_date": "2026-04-15",
+            "physical_by": "JESSA\/JANELLE",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 170,
+            "branch_code": "MAIN",
+            "inventory_date": "2026-04-17",
+            "physical_by": "ANNIE",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 173,
+            "branch_code": "MKT2",
+            "inventory_date": "2026-04-21",
+            "physical_by": "JESSA",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 200,
+            "branch_code": "PITX",
+            "inventory_date": "2026-04-14",
+            "physical_by": "",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 216,
+            "branch_code": "TNZA",
+            "inventory_date": "2026-04-29",
+            "physical_by": "",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 229,
+            "branch_code": "MANI",
+            "inventory_date": "2026-05-11",
+            "physical_by": "ROSELLA",
+            "reporting_by": "NEO"
+        },
+        {
+            "id": 236,
+            "branch_code": "PAMP",
+            "inventory_date": "2026-05-28",
+            "physical_by": "ANNIE",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 272,
+            "branch_code": "ALTC",
+            "inventory_date": "2026-05-13",
+            "physical_by": "ROSELLA",
+            "reporting_by": "JESSA"
+        },
+        {
+            "id": 274,
+            "branch_code": "MAIN",
+            "inventory_date": "2026-05-14",
+            "physical_by": "NEO\/JANELLE",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 276,
+            "branch_code": "NOVA",
+            "inventory_date": "2026-05-05",
+            "physical_by": "",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 277,
+            "branch_code": "ROSA",
+            "inventory_date": "2026-05-12",
+            "physical_by": "ROSELLA",
+            "reporting_by": "ANNIE"
+        },
+        {
+            "id": 278,
+            "branch_code": "VENI",
+            "inventory_date": "2026-05-04",
+            "physical_by": "JANELLE",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 287,
+            "branch_code": "CLRK",
+            "inventory_date": "2026-06-16",
+            "physical_by": "ROSELLA",
+            "reporting_by": "JANELLE"
+        },
+        {
+            "id": 294,
+            "branch_code": "GEN3",
+            "inventory_date": "2026-06-23",
+            "physical_by": "ANNIE",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 310,
+            "branch_code": "NOMA",
+            "inventory_date": "2026-06-18",
+            "physical_by": "ROSELLA",
+            "reporting_by": "HAYDEN"
+        },
+        {
+            "id": 325,
+            "branch_code": "SMBB",
+            "inventory_date": "2026-06-01",
+            "physical_by": "HAYDEN",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 327,
+            "branch_code": "SNAG",
+            "inventory_date": "2026-06-17",
+            "physical_by": "ROSELLA",
+            "reporting_by": "JOEL"
+        },
+        {
+            "id": 329,
+            "branch_code": "SOUT",
+            "inventory_date": "2026-06-05",
+            "physical_by": "ROSELLA",
+            "reporting_by": "NEO"
+        },
+        {
+            "id": 342,
+            "branch_code": "ASIA",
+            "inventory_date": "2026-07-21",
+            "physical_by": "ROSELLA",
+            "reporting_by": "HAYDEN"
+        },
+        {
+            "id": 351,
+            "branch_code": "BICU",
+            "inventory_date": "2026-08-21",
+            "physical_by": "ROSELLA",
+            "reporting_by": "HAYDEN"
+        },
+        {
+            "id": 354,
+            "branch_code": "BTGS",
+            "inventory_date": "2026-08-11",
+            "physical_by": "ROSELLA",
+            "reporting_by": ""
+        },
+        {
+            "id": 357,
+            "branch_code": "CENT",
+            "inventory_date": "2026-07-15",
+            "physical_by": "",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 380,
+            "branch_code": "GALE",
+            "inventory_date": "2026-09-25",
+            "physical_by": "HAYDEN\/MARJORE\/C-JAY",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 381,
+            "branch_code": "GEN3",
+            "inventory_date": "2026-08-04",
+            "physical_by": "HAYDEN ANNIE",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 392,
+            "branch_code": "HILS",
+            "inventory_date": "2026-09-08",
+            "physical_by": "",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 393,
+            "branch_code": "JOSE",
+            "inventory_date": "2026-08-20",
+            "physical_by": "ROSELLA",
+            "reporting_by": "ANNIE"
+        },
+        {
+            "id": 396,
+            "branch_code": "KINA",
+            "inventory_date": "2026-07-27",
+            "physical_by": "ROSELLA",
+            "reporting_by": "ANNIE"
+        },
+        {
+            "id": 399,
+            "branch_code": "LCNA",
+            "inventory_date": "2026-07-13",
+            "physical_by": "ROSELLA",
+            "reporting_by": "JANELLE"
+        },
+        {
+            "id": 408,
+            "branch_code": "MAIN",
+            "inventory_date": "2026-08-04",
+            "physical_by": "ROSELLA",
+            "reporting_by": "JANELLE"
+        },
+        {
+            "id": 417,
+            "branch_code": "MEGA",
+            "inventory_date": "2026-07-08",
+            "physical_by": "HAYDEN",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 419,
+            "branch_code": "MEGA",
+            "inventory_date": "2026-09-30",
+            "physical_by": "HAYDEN\/C-JAY",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 423,
+            "branch_code": "MLAO",
+            "inventory_date": "2026-07-16",
+            "physical_by": "HAYDEN",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 462,
+            "branch_code": "ROSA",
+            "inventory_date": "2026-08-13",
+            "physical_by": "ROSELLA",
+            "reporting_by": "ANNIE"
+        },
+        {
+            "id": 468,
+            "branch_code": "SCT3",
+            "inventory_date": "2026-07-01",
+            "physical_by": "ROSELLA",
+            "reporting_by": "ANNIE"
+        },
+        {
+            "id": 491,
+            "branch_code": "STAR",
+            "inventory_date": "2026-09-28",
+            "physical_by": "C-JAYR",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 492,
+            "branch_code": "STAY",
+            "inventory_date": "2026-07-20",
+            "physical_by": "ROSELLA",
+            "reporting_by": "JANELLE"
+        },
+        {
+            "id": 498,
+            "branch_code": "TNZA",
+            "inventory_date": "2026-07-22",
+            "physical_by": "",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 672,
+            "branch_code": "SCBU",
+            "inventory_date": "2026-01-05",
+            "physical_by": "",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 673,
+            "branch_code": "SIDE",
+            "inventory_date": "2026-01-06",
+            "physical_by": "",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 691,
+            "branch_code": "SMLU",
+            "inventory_date": "2026-04-27",
+            "physical_by": "ROSELLA",
+            "reporting_by": "HAYDEN"
+        },
+        {
+            "id": 693,
+            "branch_code": "SIDE",
+            "inventory_date": "2026-05-23",
+            "physical_by": "JANELLE",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 694,
+            "branch_code": "JARO",
+            "inventory_date": "2026-05-17",
+            "physical_by": "JANELLE",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 695,
+            "branch_code": "SBAC",
+            "inventory_date": "2026-05-19",
+            "physical_by": "JANELLE",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 696,
+            "branch_code": "SCBU",
+            "inventory_date": "2026-05-21",
+            "physical_by": "JANELLE",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 697,
+            "branch_code": "SILO",
+            "inventory_date": "2026-05-18",
+            "physical_by": "JANELLE",
+            "reporting_by": "ROSELLA"
+        },
+        {
+            "id": 705,
+            "branch_code": "NAGA",
+            "inventory_date": "2026-08-25",
+            "physical_by": "GLAIZA",
+            "reporting_by": "ROSELLA"
+        }
+    ]
+}

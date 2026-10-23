@@ -11,9 +11,12 @@ require_once __DIR__ . '/helpers/security.php';
 require_once __DIR__ . '/helpers/upload.php';
 require_once __DIR__ . '/helpers/audit_calendar.php';
 require_once __DIR__ . '/helpers/audit_calendar_overview.php';
+require_once __DIR__ . '/helpers/audit_field_operations.php';
 require_once __DIR__ . '/helpers/dashboard_report_export.php';
 
 ordesk_require_module_access('AUDIT_CALENDAR', 'Only Audit and System Admin accounts can open the Audit Calendar.');
+if (!af_allowed()) ordesk_forbidden('Audit staff or coordinator access required.');
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !af_coordinator()) ordesk_forbidden('Only Audit coordinators can change schedules.');
 ordesk_require_module_manage_on_post('AUDIT_CALENDAR');
 require_csrf_for_post();
 try { aper_require_schema($conn); } catch(Throwable $e) { http_response_code(503);exit(acal_h($e->getMessage())); }
@@ -30,8 +33,9 @@ try {
     exit(ordesk_is_production() ? 'Unable to initialize the Audit Calendar.' : acal_h($e->getMessage()));
 }
 
-$view = (string) ($_GET['view'] ?? 'dashboard');
-if (!in_array($view, ['dashboard', 'entry', 'import'], true)) $view = 'dashboard';
+$view = (string) ($_GET['view'] ?? (af_coordinator() ? 'dashboard' : 'mine'));
+if (!af_coordinator() && $view !== 'mine') ordesk_forbidden('Open My Audit Schedule to view your own assignments.');
+if (!in_array($view, ['dashboard', 'entry', 'import', 'mine'], true)) $view = 'dashboard';
 
 function acal_flash($type, $message) { $_SESSION['acal_flash_' . $type] = (string) $message; }
 function acal_take_flash($type) { $k = 'acal_flash_' . $type; $m = (string) ($_SESSION[$k] ?? ''); unset($_SESSION[$k]); return $m; }
@@ -200,18 +204,23 @@ if ($view === 'entry') {
 
 ?>
 <!doctype html><!-- patch-v2.687 --><html><head><meta charset="utf-8"><!-- patch-v2.689 --><meta name="viewport" content="width=device-width,initial-scale=1"><title>Audit Calendar | ORDESK</title><link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=20260608">
-<link rel="stylesheet" href="assets/audit_calendar.css?v=2.648">
+<!-- patch-v2.703 --><!-- patch-v2.704 --><!-- patch-v2.705 -->
+<link rel="stylesheet" href="assets/audit_calendar.css?v=2.703">
+<link rel="stylesheet" href="assets/audit_field_operations.css?v=2.705">
 <link rel="stylesheet" href="assets/dashboard_kpi.css?v=2.588">
 <link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.687">
-</head><body>
+</head><body<?php if ($view === 'mine') echo ' class="af-field-page"'; ?>>
+<?php if ($view === 'mine'): ?><div class="af-mobile-top"><button type="button" data-af-menu aria-expanded="false" aria-controls="afMobileSidebar">Menu</button><span>Audit Field Operations</span></div><?php endif; ?>
 <!-- patch-v2.689 -->
 <?php include __DIR__ . '/sidebar.php'; ?>
 <div class="main">
-<?php if($personnelEmpty):?><div class="alert">No audit personnel yet. Add or import employees in Audit Directory.</div><?php endif;?>
+<?php if (af_coordinator()): ?><nav class="af-nav" aria-label="Audit workspaces"><a href="audit_calendar.php?view=dashboard">Coordinator Calendar</a><a href="audit_calendar.php?view=mine">My Audit Schedule</a><a href="audit_team.php#staff-account-linking">Staff Account Linking</a></nav><?php endif; ?>
+<?php if($personnelEmpty && af_coordinator()):?><div class="alert">No audit personnel yet. Add or import employees in Audit Directory.</div><?php endif;?>
 <?php if ($success !== ''): ?><div class="alert success"><?php echo acal_h($success); ?></div><?php endif; ?>
 <?php if ($error !== ''): ?><div class="alert error"><?php echo acal_h($error); ?></div><?php endif; ?>
 
-<?php if ($view === 'import'): ?>
+<?php if ($view === 'mine'): require __DIR__ . '/helpers/audit_field_view.php'; ?>
+<?php elseif ($view === 'import'): ?>
 <div class="hero"><div><h1>Audit Calendar · Import Excel</h1><p>Reads the BRANCH INVENTORY SCHEDULE sheet of your calendar workbook (the older MONTHLY and QUARTERLY BRANCH SCHEDULE sheets still work).</p>
     <div class="tabs"><a class="tab" href="audit_calendar.php?view=dashboard">Schedule</a><a class="tab active" href="audit_calendar.php?view=import">Import Excel</a></div></div><span class="pill blue">AUDIT</span></div>
 
@@ -557,6 +566,8 @@ if ($view === 'entry') {
 <?php endif; /* view */ ?>
 </div>
 <script src="assets/dashboard_prefs.js?v=2.675" defer></script>
-<script src="assets/audit_calendar.js?v=2.689" defer></script>
+<script src="assets/audit_calendar.js?v=2.704" defer></script>
+<script type="application/json" id="afConfig"><?php echo json_encode(['csrf'=>csrf_token(),'coordinator'=>af_coordinator(),'labels'=>af_labels()], JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT); ?></script>
+<script src="assets/audit_field_operations.js?v=2.705" defer></script>
 <?php if ($view === 'dashboard' && $workspace === 'report'): ?><script src="assets/dashboard_report_export.js?v=2.689" defer></script><?php endif; ?>
 </body></html>

@@ -1,0 +1,75 @@
+<?php
+/* V2.688: explicit Directory -> account workflow; system role remains STAFF/AUDIT. */
+require_once __DIR__.'/helpers/bootstrap.php';ordesk_start_session();
+require_once __DIR__.'/config/database.php';
+require_once __DIR__.'/helpers/access.php';
+require_once __DIR__.'/helpers/security.php';
+require_once __DIR__.'/helpers/password_policy.php';
+require_once __DIR__.'/helpers/audit_directory.php';
+require_once __DIR__.'/helpers/audit_account_linking.php';
+ordesk_require_login();
+function atl_page_denied($message) {
+    if(strtolower($_SERVER['HTTP_X_REQUESTED_WITH']??'')==='xmlhttprequest' || strpos($_SERVER['HTTP_ACCEPT']??'','application/json')!==false){
+        http_response_code(403);header('Content-Type: application/json; charset=utf-8');echo json_encode(['ok'=>false,'message'=>$message]);exit;
+    }
+    ordesk_forbidden($message);
+}
+if(!atl_allowed()) atl_page_denied('Staff Account Linking requires System Admin or Audit Coordinator access.');
+try{atl_require($conn);}catch(Throwable $e){atl_page_denied($e->getMessage());}
+require_csrf_for_post();
+try{aper_require_schema($conn);}catch(Throwable $e){http_response_code(503);exit(adir_h($e->getMessage()));}
+if(($_SERVER['REQUEST_METHOD']??'GET')==='POST'){
+    try{
+        $action=$_POST['action']??'';
+        if($action==='review_link') $_SESSION['atl_review']=atl_prepare($conn,$_POST);
+        elseif($action==='save_link') {$_SESSION['ateam_success']=atl_confirm($conn,$_SESSION['atl_review']??[],$_POST);unset($_SESSION['atl_review']);}
+        elseif($action==='cancel_link') unset($_SESSION['atl_review']);
+        elseif($action==='link_account') throw new RuntimeException('Use Staff Account Linking to review the identities before saving.');
+        else $_SESSION['ateam_success']=aper_account_action($conn,$_POST);
+    }
+    catch(Throwable $e){adir_log($conn,'ACCOUNT_ACTION_BLOCKED','My Audit Team','Action '.substr((string)($_POST['action']??''),0,40).' rejected.');$_SESSION['ateam_error']=$e instanceof mysqli_sql_exception?'Account action failed. Check duplicate Employee Code or email.':$e->getMessage();}
+    header('Location: audit_team.php');exit;
+}
+$employees=aper_query($conn,'SELECT d.id,d.employee_code,d.full_name,d.status,l.user_id FROM audit_directory d LEFT JOIN audit_personnel_links l ON l.employee_id=d.id ORDER BY d.full_name');
+$roles=aper_admin_workspace_allowed()?"'STAFF','TC','MANAGER'":"'STAFF'";
+$staff=aper_query($conn,"SELECT u.id,u.full_name,u.email,u.role,u.status,u.employee_code,d.id employee_id,d.employee_code directory_code,d.full_name employee_name,d.status employment,d.position FROM users u LEFT JOIN audit_personnel_links l ON l.user_id=u.id LEFT JOIN audit_directory d ON d.id=l.employee_id WHERE UPPER(u.role) IN ($roles) AND UPPER(u.department)='AUDIT' ORDER BY u.full_name");
+$review=$_SESSION['atl_review']??null;
+if($review && (time()-$review['created']>600 || $review['effective']!==(int)$_SESSION['user_id'] || $review['actor']!==(int)(ordesk_admin_actor_id()?:$_SESSION['user_id']))) {unset($_SESSION['atl_review']);$review=null;}
+$success=$_SESSION['ateam_success']??'';$error=$_SESSION['ateam_error']??'';unset($_SESSION['ateam_success'],$_SESSION['ateam_error']);
+?>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>My Audit Team | ORDESK</title>
+<!-- patch-v2.705 --><link rel="stylesheet" href="assets/dorm.css?v=2.626"><link rel="stylesheet" href="assets/audit_personnel.css?v=2.689"><link rel="stylesheet" href="assets/audit_account_linking.css?v=2.705"></head><body class="atl-page">
+<input class="atl-menu-toggle" type="checkbox" id="atlMenu"><label class="atl-menu-button" for="atlMenu">Menu</label>
+<?php include __DIR__.'/sidebar.php';?><main class="main">
+<div class="hero"><div><h1>My Audit Team</h1><p>Staff Account Linking</p><div class="tabs"><?php if(ordesk_can_manage_audit_personnel()):?><a class="tab" href="audit_directory.php">Dashboard</a><a class="tab" href="audit_directory.php?view=list">Directory</a><?php endif;?><a class="tab active" href="audit_team.php">Account links</a><a class="tab" href="audit_calendar.php">Audit Calendar</a></div></div></div>
+<?php if($success):?><div class="alert success"><?=adir_h($success)?></div><?php endif;?><?php if($error):?><div class="alert error"><?=adir_h($error)?></div><?php endif;?>
+<section class="panel atl-link" id="staff-account-linking"><h2>Staff Account Linking</h2>
+<?php if($review): $re=$review['snapshot']['employee'];$ru=$review['snapshot']['account']; ?>
+<h3>Review identity before saving</h3><dl><dt>Directory employee</dt><dd><?=adir_h($re['full_name'])?> · <?=adir_h($re['employee_code'])?> · Staff ID <?=(int)$re['id']?></dd><dt>Existing login account</dt><dd><?=adir_h($ru['full_name'])?> · <?=adir_h($ru['email'])?> · User ID <?=(int)$ru['id']?> · <?=adir_h($ru['role'].' / '.$ru['status'])?></dd><dt>Current account code</dt><dd><?=adir_h($ru['employee_code']?:'Unlinked')?></dd></dl>
+<?php if($review['correction']):?><div class="alert error">This correction moves the selected account from its current staff identity. Previous assignment history is retained. The account must sign in again.</div><p>Reason: <?=adir_h($review['reason'])?></p><?php endif;?>
+<form method="post"><?=csrf_field()?><input type="hidden" name="action" value="save_link"><input type="hidden" name="review_token" value="<?=adir_h($review['token'])?>"><label class="atl-confirm"><input type="checkbox" name="identity_confirmed" value="1" required><span>I verified the Employee Code, staff identity and existing login account.</span></label><button class="btn btn-primary">Save verified link</button></form>
+<form method="post"><?=csrf_field()?><input type="hidden" name="action" value="cancel_link"><button class="btn btn-light">Cancel review</button></form>
+<?php else: ?>
+<p class="meta">Select the existing account and verify the exact Employee Code. Do not match by name alone.</p>
+<form method="post"><?=csrf_field()?><input type="hidden" name="action" value="review_link">
+<div class="form-group"><label for="atlEmployee">Audit staff</label><select id="atlEmployee" name="employee_id" required><option value="">Choose Directory employee</option><?php foreach($employees as $e):if($e['status']!=='ACTIVE')continue;?><option value="<?=(int)$e['id']?>"><?=adir_h($e['employee_code'].' · '.$e['full_name'].' · '.($e['user_id']?'Linked':'Unlinked').' · Staff ID '.$e['id'])?></option><?php endforeach;?></select></div>
+<div class="form-group"><label for="atlUser">Existing Audit login account</label><select id="atlUser" name="user_id" required><option value="">Choose existing account</option><?php foreach($staff as $u):?><option value="<?=(int)$u['id']?>"><?=adir_h($u['full_name'].' · '.$u['email'].' · '.$u['role'].' / '.$u['status'].' · User ID '.$u['id'].($u['employee_id']?' · Linked: '.$u['directory_code']:' · Unlinked'))?></option><?php endforeach;?></select></div>
+<div class="form-group"><label for="atlCode">Confirm exact Employee Code</label><input id="atlCode" name="employee_code" required maxlength="40" autocomplete="off"></div>
+<div class="form-group"><label for="atlReason">Correction reason (required when changing an existing link)</label><textarea id="atlReason" name="reason" maxlength="500" rows="2"></textarea></div>
+<button class="btn btn-primary">Review account link</button></form>
+<?php if(!$employees):?><p class="empty">No Directory staff records. An authorized Audit Coordinator must add or import verified employees first.</p><?php endif;?>
+<?php endif; ?></section>
+<?php if(ordesk_can_manage_audit_personnel()):?><details class="panel"><summary>Create a new Staff account</summary><div class="personnel-grid">
+<section class="panel"><h2>Create Staff account</h2><p class="meta">Select an ACTIVE employee.</p>
+<form method="post"><?=csrf_field()?><input type="hidden" name="action" value="add_staff">
+<div class="form-group"><label>Employee Code</label><input name="employee_code" list="employeeCodes" required maxlength="40"></div>
+<div class="form-group"><label>Login Email</label><input type="email" name="email" required maxlength="160" autocomplete="off"></div>
+<div class="form-group"><label>Password</label><input type="password" name="password" required autocomplete="new-password"></div>
+<div class="form-group"><label>Confirm Password</label><input type="password" name="password_confirm" required autocomplete="new-password"></div>
+<p class="meta"><?=adir_h(ordesk_password_policy_text())?></p><button class="btn btn-primary">Create Staff / AUDIT account</button></form></section>
+<datalist id="employeeCodes"><?php foreach($employees as $e):if($e['user_id'])continue;?><option value="<?=adir_h($e['employee_code'])?>"><?=adir_h($e['full_name'].' · '.$e['status'])?></option><?php endforeach;?></datalist>
+</div></details><?php endif;?>
+<section class="panel"><h2>Audit personnel accounts</h2><p class="meta">Account count: <?=count($staff)?>.</p>
+<div class="atl-cards"><?php foreach($staff as $u):$linked=$u['employee_id']&&$u['employee_code']===$u['directory_code'];?><article class="atl-account"><span class="atl-state <?=$linked?'is-linked':''?>"><?=$linked?'Linked':($u['employee_id']?'Needs review':'Unlinked')?></span><h3><?=adir_h($u['full_name'])?></h3><p><?=adir_h($u['email'])?></p><p>User ID <?=(int)$u['id']?> · <?=adir_h($u['role'].' / '.$u['status'])?></p><p><?=adir_h($u['employee_id']?$u['employee_name'].' · '.$u['directory_code'].' · Staff ID '.$u['employee_id']:'No linked staff identity')?></p><p><?=adir_h(($u['position']?:'Position not assigned').' · '.($u['employment']?:'Employment not linked'))?></p>
+<?php if(ordesk_can_manage_audit_personnel() && $u['role']==='STAFF' && (int)$u['id']!==(int)$_SESSION['user_id']):?><form method="post"><?=csrf_field()?><input type="hidden" name="action" value="set_status"><input type="hidden" name="user_id" value="<?=(int)$u['id']?>"><input type="hidden" name="status" value="<?=$u['status']==='ACTIVE'?'INACTIVE':'ACTIVE'?>"><button class="btn btn-light" <?=($u['status']!=='ACTIVE'&&$u['employment']!=='ACTIVE')?'disabled':''?>><?=$u['status']==='ACTIVE'?'Deactivate':'Reactivate'?></button></form><?php endif;?></article><?php endforeach;?></div><?php if(!$staff):?><div class="empty">No audit personnel accounts yet.</div><?php endif;?></section>
+</main></body></html>

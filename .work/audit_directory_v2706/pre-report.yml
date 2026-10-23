@@ -1,0 +1,480 @@
+- generic [ref=f6e1]:
+  - generic [ref=f6e2]:
+    - generic [ref=f6e4]:
+      - link "ORDESK Home" [ref=f6e5] [cursor=pointer]:
+        - /url: dashboard.php
+        - img "ORDESK - Office Request & Dispatch System" [ref=f6e6]
+      - button "Collapse sidebar" [expanded] [ref=f6e7] [cursor=pointer]
+    - generic [ref=f6e16]:
+      - generic "Test Audit Coordinator" [ref=f6e17]
+      - generic [ref=f6e18]: Audit
+    - link "Home" [ref=f6e19] [cursor=pointer]:
+      - /url: dashboard.php
+    - group [ref=f6e27]:
+      - generic "Charges Report ⌄" [ref=f6e28] [cursor=pointer]:
+        - generic [ref=f6e29]: Charges Report
+        - generic [ref=f6e33]: ⌄
+    - group [ref=f6e34]:
+      - generic "Adjustment Report ⌄" [ref=f6e35] [cursor=pointer]:
+        - generic [ref=f6e36]: Adjustment Report
+        - generic [ref=f6e40]: ⌄
+    - link "Audit Calendar" [ref=f6e41] [cursor=pointer]:
+      - /url: audit_calendar.php
+    - group [ref=f6e47]:
+      - generic "Branch Compliance ⌄" [ref=f6e48] [cursor=pointer]:
+        - generic [ref=f6e49]: Branch Compliance
+        - generic [ref=f6e55]: ⌄
+    - link "Reports" [ref=f6e56] [cursor=pointer]:
+      - /url: audit.php?mode=reports
+    - link "Masterlist" [ref=f6e61] [cursor=pointer]:
+      - /url: audit.php?mode=masterlist
+    - link "History Logs" [ref=f6e66] [cursor=pointer]:
+      - /url: audit.php?mode=history
+    - group [ref=f6e74]:
+      - generic "Audit Directory ⌄" [ref=f6e75] [cursor=pointer]:
+        - generic [ref=f6e76]: Audit Directory
+        - generic [ref=f6e84]: ⌄
+      - generic [ref=f6e85]:
+        - link "Dashboard" [ref=f6e86] [cursor=pointer]:
+          - /url: audit_directory.php
+        - link "Directory" [ref=f6e87] [cursor=pointer]:
+          - /url: audit_directory.php?view=list
+        - link "My Audit Team" [ref=f6e88] [cursor=pointer]:
+          - /url: audit_team.php
+    - group [ref=f6e89]:
+      - generic "System Support ⌄" [ref=f6e90] [cursor=pointer]:
+        - generic [ref=f6e91]: System Support
+        - generic [ref=f6e96]: ⌄
+    - generic [ref=f6e97]:
+      - link "Profile Settings" [ref=f6e98] [cursor=pointer]:
+        - /url: profile.php
+      - link "Logout" [ref=f6e105] [cursor=pointer]:
+        - /url: logout.php
+  - button "Notifications" [ref=f6e112] [cursor=pointer]
+  - generic [ref=f6e116]:
+    - banner [ref=f6e117]:
+      - generic [ref=f6e126]:
+        - heading "Audit Directory" [level=1] [ref=f6e127]
+        - paragraph [ref=f6e128]: Your audit team at a glance.
+      - generic [ref=f6e129]:
+        - link "+ Add Employee" [ref=f6e130] [cursor=pointer]:
+          - /url: audit_directory.php?view=form&return_context=view%3Dlist%26filters%3D1%26q%3D%26status%3DACTIVE%26position%3D%26hired_from%3D%26hired_to%3D%26sort%3Dcode_asc%26layout%3Dgrid%26page%3D1
+        - link "Import Excel" [ref=f6e131] [cursor=pointer]:
+          - /url: audit_directory.php?view=import
+    - navigation "Audit Directory" [ref=f6e132]:
+      - link "Dashboard" [ref=f6e133] [cursor=pointer]:
+        - /url: audit_directory.php
+      - link "Directory" [ref=f6e134] [cursor=pointer]:
+        - /url: audit_directory.php?view=list
+      - link "My Audit Team" [ref=f6e135] [cursor=pointer]:
+        - /url: audit_team.php
+    - generic [ref=f6e136]: "Legacy Positions require authorized review: External Clerk (4 employees). Internal Clerk (2 employees). Review Audit Staff and select Internal or External Clerk. Use Directory and search to review each employee."
+    - generic [ref=f6e137]:
+      - generic [ref=f6e138]:
+        - generic [ref=f6e139]:
+          - heading "Manpower Overview" [level=2] [ref=f6e140]
+          - paragraph [ref=f6e141]: As of Oct 23, 2026
+        - button "Download Report" [ref=f6e142] [cursor=pointer]
+      - group [ref=f6e143]:
+        - generic "FiltersAll Positions Show / Hide" [ref=f6e144] [cursor=pointer]:
+          - generic [ref=f6e145]: FiltersAll Positions
+          - generic [ref=f6e146]: Show / Hide
+        - option "All Positions" [selected]
+        - option "Not Assigned"
+        - option "Audit Team Coordinator"
+        - option "Audit Specialist"
+        - option "Audit Clerk (Internal)"
+        - option "Audit Clerk (External)"
+        - option "External Clerk"
+        - option "Internal Clerk"
+      - generic [ref=f6e147]:
+        - generic [ref=f6e148]:
+          - heading "Manpower Summary" [level=2] [ref=f6e149]
+          - group [ref=f6e150]:
+            - generic "Customize Colors" [ref=f6e151] [cursor=pointer]
+            - option "ORDESK Default" [selected]
+            - option "Evergreen"
+            - option "Soft Professional"
+        - generic [ref=f6e152]:
+          - 'link "Total Employees: 10. View employees." [ref=f6e153] [cursor=pointer]':
+            - /url: audit_directory.php?view=list&filters=1&q=&status=ALL&position=&hired_from=&hired_to=&sort=code_asc&layout=grid&page=1
+            - generic [ref=f6e161]:
+              - generic [ref=f6e162]: Total Employees
+              - strong [ref=f6e163]: "10"
+          - 'link "Active: 5. View employees." [ref=f6e164] [cursor=pointer]':
+            - /url: audit_directory.php?view=list&filters=1&q=&status=ACTIVE&position=&hired_from=&hired_to=&sort=code_asc&layout=grid&page=1
+            - generic [ref=f6e172]:
+              - generic [ref=f6e173]: Active
+              - strong [ref=f6e174]: "5"
+          - 'link "Resigned: 1. View employees." [ref=f6e175] [cursor=pointer]':
+            - /url: audit_directory.php?view=list&filters=1&q=&status=RESIGN&position=&hired_from=&hired_to=&sort=code_asc&layout=grid&page=1
+            - generic [ref=f6e183]:
+              - generic [ref=f6e184]: Resigned
+              - strong [ref=f6e185]: "1"
+          - 'link "AWOL: 2. View employees." [ref=f6e186] [cursor=pointer]':
+            - /url: audit_directory.php?view=list&filters=1&q=&status=AWOL&position=&hired_from=&hired_to=&sort=code_asc&layout=grid&page=1
+            - generic [ref=f6e194]:
+              - generic [ref=f6e195]: AWOL
+              - strong [ref=f6e196]: "2"
+          - 'link "Terminated: 1. View employees." [ref=f6e197] [cursor=pointer]':
+            - /url: audit_directory.php?view=list&filters=1&q=&status=TERMINATED&position=&hired_from=&hired_to=&sort=code_asc&layout=grid&page=1
+            - generic [ref=f6e205]:
+              - generic [ref=f6e206]: Terminated
+              - strong [ref=f6e207]: "1"
+          - 'link "Transferred: 1. View employees." [ref=f6e208] [cursor=pointer]':
+            - /url: audit_directory.php?view=list&filters=1&q=&status=TRANSFER&position=&hired_from=&hired_to=&sort=code_asc&layout=grid&page=1
+            - generic [ref=f6e216]:
+              - generic [ref=f6e217]: Transferred
+              - strong [ref=f6e218]: "1"
+      - generic [ref=f6e219]:
+        - generic [ref=f6e220]:
+          - generic [ref=f6e221]:
+            - heading "Employee Status Report" [level=2] [ref=f6e222]
+            - paragraph [ref=f6e223]: Monthly, quarterly and yearly employee status analysis
+          - group [ref=f6e224]:
+            - generic "▾ Graph Options" [ref=f6e225] [cursor=pointer]
+            - text: âˆ’
+            - option "Grouped Bar" [selected]
+            - option "Stacked Bar"
+            - option "Line"
+            - option "Area"
+            - option "Horizontal Bar"
+            - option "Table"
+            - option "Flat" [selected]
+            - option "Extruded 3D"
+            - option "Deep block 3D"
+            - option "Floor grid 3D"
+            - text: +
+            - option "Monthly"
+            - option "Quarterly"
+            - option "Yearly" [selected]
+            - text: +
+            - option "Status Counts / Snapshot"
+            - option "Status Changes / Movements" [selected]
+            - option "Total"
+            - option "Percentage (%)"
+            - option "Total + %" [selected]
+            - option "Count"
+            - option "Percentage (%)" [selected]
+            - option "ON"
+            - option "OFF" [selected]
+            - text: +
+            - option "ORDESK Multi-Color"
+            - option "Evergreen"
+            - option "Professional Blue"
+            - option "Vibrant" [selected]
+            - option "By Status" [selected]
+            - option "By Period"
+        - paragraph [ref=f6e226]: Yearly · Documented status-change events · 2024, 2026
+        - generic [ref=f6e227]:
+          - generic [ref=f6e228]: Active
+          - generic [ref=f6e230]: Resigned
+          - generic [ref=f6e232]: AWOL
+          - generic [ref=f6e234]: Terminated
+          - generic [ref=f6e236]: Transferred
+        - img "Employee status chart" [ref=f6e238]:
+          - img "Employee status counts by period" [ref=f6e239]:
+            - generic [ref=f6e240]: 0%
+            - generic [ref=f6e241]: 20%
+            - generic [ref=f6e242]: 40%
+            - generic [ref=f6e243]: 60%
+            - generic [ref=f6e244]: 80%
+            - generic [ref=f6e245]: 100%
+            - generic [ref=f6e246]: Percentage (%)
+            - 'generic "2024: Active 2 (100.0%)" [ref=f6e247]'
+            - 'generic "2024: Resigned 0 (0.0%)"'
+            - 'generic "2024: AWOL 0 (0.0%)"'
+            - 'generic "2024: Terminated 0 (0.0%)"'
+            - 'generic "2024: Transferred 0 (0.0%)"'
+            - 'generic "2026: Active 2 (40.0%)" [ref=f6e248]'
+            - 'generic "2026: Resigned 0 (0.0%)"'
+            - 'generic "2026: AWOL 1 (20.0%)" [ref=f6e249]'
+            - 'generic "2026: Terminated 1 (20.0%)" [ref=f6e250]'
+            - 'generic "2026: Transferred 1 (20.0%)" [ref=f6e251]'
+            - generic [ref=f6e252]: "2024"
+            - generic [ref=f6e253]: "2026"
+        - paragraph [ref=f6e254]: "Documented hires (Active) and dated current exits only. Repeat changes and undated changes are unavailable; zero means no documented event, not proof of no movement. Percentages use documented events within each period. Missing/invalid dates: 2."
+        - table [ref=f6e256]:
+          - rowgroup [ref=f6e257]:
+            - row [ref=f6e258]:
+              - columnheader "Period" [ref=f6e259]
+              - columnheader "Active" [ref=f6e260]
+              - columnheader "Resigned" [ref=f6e261]
+              - columnheader "AWOL" [ref=f6e262]
+              - columnheader "Terminated" [ref=f6e263]
+              - columnheader "Transferred" [ref=f6e264]
+              - columnheader "Event Total" [ref=f6e265]
+          - rowgroup [ref=f6e266]:
+            - row [ref=f6e267]:
+              - rowheader "2024" [ref=f6e268]
+              - cell "2 (100.0%)" [ref=f6e269]
+              - cell "0 (0.0%)" [ref=f6e270]
+              - cell "0 (0.0%)" [ref=f6e271]
+              - cell "0 (0.0%)" [ref=f6e272]
+              - cell "0 (0.0%)" [ref=f6e273]
+              - cell "2" [ref=f6e274]
+            - row [ref=f6e275]:
+              - rowheader "2026" [ref=f6e276]
+              - cell "2 (40.0%)" [ref=f6e277]
+              - cell "0 (0.0%)" [ref=f6e278]
+              - cell "1 (20.0%)" [ref=f6e279]
+              - cell "1 (20.0%)" [ref=f6e280]
+              - cell "1 (20.0%)" [ref=f6e281]
+              - cell "5" [ref=f6e282]
+            - row [ref=f6e283]:
+              - rowheader "Total documented events" [ref=f6e284]
+              - cell "4 (57.1%)" [ref=f6e285]
+              - cell "0 (0.0%)" [ref=f6e286]
+              - cell "1 (14.3%)" [ref=f6e287]
+              - cell "1 (14.3%)" [ref=f6e288]
+              - cell "1 (14.3%)" [ref=f6e289]
+              - cell "7" [ref=f6e290]
+        - button "Download Filtered CSV" [ref=f6e291] [cursor=pointer]
+      - generic [ref=f6e292]:
+        - generic [ref=f6e293]:
+          - generic [ref=f6e294]:
+            - heading "Employment Duration" [level=2] [ref=f6e295]
+            - paragraph [ref=f6e296]: Tenure distribution and employee details
+          - button "Download Filtered CSV" [ref=f6e297] [cursor=pointer]
+        - generic [ref=f6e298]:
+          - generic [ref=f6e299]:
+            - text: Employment Status
+            - combobox "Employment Status" [ref=f6e300]:
+              - option "All Employees" [selected]
+              - option "Active"
+              - option "Resigned"
+              - option "AWOL"
+              - option "Terminated"
+              - option "Transferred"
+          - generic [ref=f6e301]:
+            - text: Sort By
+            - combobox "Sort By" [ref=f6e302]:
+              - option "Longest Employment Duration"
+              - option "Shortest Employment Duration" [selected]
+              - option "Employee Name A–Z"
+              - option "Employee Name Z–A"
+          - generic [ref=f6e303]:
+            - text: As-of Date
+            - textbox "As-of Date" [active] [ref=f6e304]: 2026-10-23
+          - generic [ref=f6e305]:
+            - text: Position
+            - combobox "Position" [ref=f6e306]:
+              - option "All Positions" [selected]
+              - option "Audit Specialist"
+              - option "External Clerk"
+              - option "Internal Clerk"
+              - option "Not Assigned"
+          - generic [ref=f6e307]:
+            - text: Hire Year
+            - combobox "Hire Year" [ref=f6e308]:
+              - option "All Years" [selected]
+              - option "2013"
+              - option "2020"
+              - option "2023"
+              - option "2024"
+              - option "2025"
+              - option "2026"
+          - generic [ref=f6e309]:
+            - text: Search Employee
+            - searchbox "Search Employee" [ref=f6e310]
+        - paragraph [ref=f6e311]: "As of 2026-10-23 · 10 employees · 8 included · 2 missing / invalid dates · Status: All Employees · All Positions · Hire Year: All"
+        - img "Tenure distribution" [ref=f6e312]:
+          - generic [ref=f6e313]:
+            - generic [ref=f6e314]: Under 6 months
+            - strong [ref=f6e317]: "2"
+          - generic [ref=f6e318]:
+            - generic [ref=f6e319]: 6–12 months
+            - strong [ref=f6e322]: "2"
+          - generic [ref=f6e323]:
+            - generic [ref=f6e324]: 1–2 years
+            - strong [ref=f6e327]: "1"
+          - generic [ref=f6e328]:
+            - generic [ref=f6e329]: 2–5 years
+            - strong [ref=f6e332]: "1"
+          - generic [ref=f6e333]:
+            - generic [ref=f6e334]: 5+ years
+            - strong [ref=f6e337]: "2"
+        - table [ref=f6e339]:
+          - rowgroup [ref=f6e340]:
+            - row [ref=f6e341]:
+              - columnheader "Employee Code" [ref=f6e342]
+              - columnheader "Employee Name" [ref=f6e343]
+              - columnheader "Position" [ref=f6e344]
+              - columnheader "Date Hired" [ref=f6e345]
+              - columnheader "Employment End Date" [ref=f6e346]
+              - columnheader "Employment Duration" [ref=f6e347]
+              - columnheader "Employment Status" [ref=f6e348]
+          - rowgroup [ref=f6e349]:
+            - row [ref=f6e350]:
+              - cell "200" [ref=f6e351]
+              - cell "Test Juliet Recently Hired" [ref=f6e352]
+              - cell "External Clerk" [ref=f6e353]
+              - cell "2026-10-23" [ref=f6e354]
+              - cell "—" [ref=f6e355]
+              - cell "0 days" [ref=f6e356]
+              - cell "Active" [ref=f6e357]
+            - row [ref=f6e358]:
+              - cell "07" [ref=f6e359]
+              - cell "Test Golf Auditor" [ref=f6e360]
+              - cell "Audit Specialist" [ref=f6e361]
+              - cell "2026-08-31" [ref=f6e362]
+              - cell "—" [ref=f6e363]
+              - cell "1 month, 22 days" [ref=f6e364]
+              - cell "Active" [ref=f6e365]
+            - row [ref=f6e366]:
+              - cell "003" [ref=f6e367]
+              - cell "Test Charlie Auditor" [ref=f6e368]
+              - cell "External Clerk" [ref=f6e369]
+              - cell "2025-04-01" [ref=f6e370]
+              - cell "2026-02-28" [ref=f6e371]
+              - cell "10 months, 27 days" [ref=f6e372]
+              - cell "AWOL" [ref=f6e373]
+            - row [ref=f6e374]:
+              - cell "10" [ref=f6e375]
+              - cell "Test Bravo Employee With A Very Long Full Name" [ref=f6e376]
+              - cell "Internal Clerk" [ref=f6e377]
+              - cell "2024-02-29" [ref=f6e378]
+              - cell "2025-02-28" [ref=f6e379]
+              - cell "11 months, 30 days" [ref=f6e380]
+              - cell "Resigned" [ref=f6e381]
+            - row [ref=f6e382]:
+              - cell "25" [ref=f6e383]
+              - cell "Test Delta Auditor" [ref=f6e384]
+              - cell "Audit Specialist" [ref=f6e385]
+              - cell "2025-07-15" [ref=f6e386]
+              - cell "2026-10-01" [ref=f6e387]
+              - cell "1 year, 2 months, 16 days" [ref=f6e388]
+              - cell "Terminated" [ref=f6e389]
+            - row [ref=f6e390]:
+              - cell "5" [ref=f6e391]
+              - cell "Test Echo Auditor" [ref=f6e392]
+              - cell "External Clerk" [ref=f6e393]
+              - cell "2024-01-01" [ref=f6e394]
+              - cell "2026-05-01" [ref=f6e395]
+              - cell "2 years, 4 months" [ref=f6e396]
+              - cell "Transferred" [ref=f6e397]
+            - row [ref=f6e398]:
+              - cell "0002" [ref=f6e399]
+              - cell "Test Alpha Auditor" [ref=f6e400]
+              - cell "Audit Specialist" [ref=f6e401]
+              - cell "2020-01-31" [ref=f6e402]
+              - cell "—" [ref=f6e403]
+              - cell "6 years, 8 months, 22 days" [ref=f6e404]
+              - cell "Active" [ref=f6e405]
+            - row [ref=f6e406]:
+              - cell "A100" [ref=f6e407]
+              - cell "Test Hotel <img src=x onerror=alert(1)>" [ref=f6e408]
+              - cell "Internal Clerk" [ref=f6e409]
+              - cell "2013-12-31" [ref=f6e410]
+              - cell "—" [ref=f6e411]
+              - cell "12 years, 9 months, 22 days" [ref=f6e412]
+              - cell "Active" [ref=f6e413]
+            - row [ref=f6e414]:
+              - cell "99" [ref=f6e415]
+              - cell "Test Foxtrot Missing Dates" [ref=f6e416]
+              - cell "Not Assigned" [ref=f6e417]
+              - cell "Not available" [ref=f6e418]
+              - cell "—" [ref=f6e419]
+              - cell "Not available" [ref=f6e420]
+              - cell "Active" [ref=f6e421]
+            - row [ref=f6e422]:
+              - cell "010" [ref=f6e423]
+              - cell "Test India Missing AWOL Date" [ref=f6e424]
+              - cell "External Clerk" [ref=f6e425]
+              - cell "2023-01-01" [ref=f6e426]
+              - cell "Not available" [ref=f6e427]
+              - cell "Not available" [ref=f6e428]
+              - cell "AWOL" [ref=f6e429]
+      - generic [ref=f6e430]:
+        - generic [ref=f6e431]:
+          - generic [ref=f6e432]:
+            - heading "Active Manpower by Position" [level=2] [ref=f6e433]
+            - paragraph [ref=f6e434]: Active employees · All Positions
+          - group [ref=f6e435]:
+            - generic "Graph Options" [ref=f6e436] [cursor=pointer]
+            - option "Bar"
+            - option "Horizontal Bar" [selected]
+            - option "Line"
+            - option "Semi-donut"
+            - option "Table"
+        - generic [ref=f6e437]:
+          - generic "Current employees" [ref=f6e439]
+          - generic [ref=f6e442]:
+            - generic [ref=f6e443]:
+              - heading [level=3] [ref=f6e444]:
+                - 'link "View active employees: Audit Team Coordinator" [ref=f6e445] [cursor=pointer]':
+                  - /url: audit_directory.php?view=list&filters=1&q=&status=ACTIVE&position=Audit+Team+Coordinator&hired_from=&hired_to=&sort=code_asc&layout=grid&page=1
+                  - text: Audit Team Coordinator
+              - generic [ref=f6e446]:
+                - generic [ref=f6e447]: Current employees · Employees
+                - 'generic "Audit Team Coordinator · Current employees · Current employee snapshot · Employees: 0 · Share: 0.00%" [ref=f6e448]'
+                - 'generic "Audit Team Coordinator · Current employees · Current employee snapshot · Employees: 0 · Share: 0.00%" [ref=f6e449]': "0"
+            - generic [ref=f6e450]:
+              - heading [level=3] [ref=f6e451]:
+                - 'link "View active employees: Audit Specialist" [ref=f6e452] [cursor=pointer]':
+                  - /url: audit_directory.php?view=list&filters=1&q=&status=ACTIVE&position=Audit+Specialist&hired_from=&hired_to=&sort=code_asc&layout=grid&page=1
+                  - text: Audit Specialist
+              - generic [ref=f6e453]:
+                - generic [ref=f6e454]: Current employees · Employees
+                - 'generic "Audit Specialist · Current employees · Current employee snapshot · Employees: 2 · Share: 40.00%" [ref=f6e455]'
+                - 'generic "Audit Specialist · Current employees · Current employee snapshot · Employees: 2 · Share: 40.00%" [ref=f6e457]': "2"
+            - generic [ref=f6e458]:
+              - heading [level=3] [ref=f6e459]:
+                - 'link "View active employees: Audit Clerk (Internal)" [ref=f6e460] [cursor=pointer]':
+                  - /url: audit_directory.php?view=list&filters=1&q=&status=ACTIVE&position=Audit+Clerk+%28Internal%29&hired_from=&hired_to=&sort=code_asc&layout=grid&page=1
+                  - text: Audit Clerk (Internal)
+              - generic [ref=f6e461]:
+                - generic [ref=f6e462]: Current employees · Employees
+                - 'generic "Audit Clerk (Internal) · Current employees · Current employee snapshot · Employees: 0 · Share: 0.00%" [ref=f6e463]'
+                - 'generic "Audit Clerk (Internal) · Current employees · Current employee snapshot · Employees: 0 · Share: 0.00%" [ref=f6e464]': "0"
+            - generic [ref=f6e465]:
+              - heading [level=3] [ref=f6e466]:
+                - 'link "View active employees: Audit Clerk (External)" [ref=f6e467] [cursor=pointer]':
+                  - /url: audit_directory.php?view=list&filters=1&q=&status=ACTIVE&position=Audit+Clerk+%28External%29&hired_from=&hired_to=&sort=code_asc&layout=grid&page=1
+                  - text: Audit Clerk (External)
+              - generic [ref=f6e468]:
+                - generic [ref=f6e469]: Current employees · Employees
+                - 'generic "Audit Clerk (External) · Current employees · Current employee snapshot · Employees: 0 · Share: 0.00%" [ref=f6e470]'
+                - 'generic "Audit Clerk (External) · Current employees · Current employee snapshot · Employees: 0 · Share: 0.00%" [ref=f6e471]': "0"
+            - generic [ref=f6e472]:
+              - heading [level=3] [ref=f6e473]:
+                - 'link "View active employees: Not Assigned" [ref=f6e474] [cursor=pointer]':
+                  - /url: audit_directory.php?view=list&filters=1&q=&status=ACTIVE&position=__unassigned__&hired_from=&hired_to=&sort=code_asc&layout=grid&page=1
+                  - text: Not Assigned
+              - generic [ref=f6e475]:
+                - generic [ref=f6e476]: Current employees · Employees
+                - 'generic "Not Assigned · Current employees · Current employee snapshot · Employees: 1 · Share: 20.00%" [ref=f6e477]'
+                - 'generic "Not Assigned · Current employees · Current employee snapshot · Employees: 1 · Share: 20.00%" [ref=f6e479]': "1"
+            - generic [ref=f6e480]:
+              - heading [level=3] [ref=f6e481]:
+                - 'link "View active employees: External Clerk" [ref=f6e482] [cursor=pointer]':
+                  - /url: audit_directory.php?view=list&filters=1&q=&status=ACTIVE&position=External+Clerk&hired_from=&hired_to=&sort=code_asc&layout=grid&page=1
+                  - text: External Clerk
+              - generic [ref=f6e483]:
+                - generic [ref=f6e484]: Current employees · Employees
+                - 'generic "External Clerk · Current employees · Current employee snapshot · Employees: 1 · Share: 20.00%" [ref=f6e485]'
+                - 'generic "External Clerk · Current employees · Current employee snapshot · Employees: 1 · Share: 20.00%" [ref=f6e487]': "1"
+            - generic [ref=f6e488]:
+              - heading [level=3] [ref=f6e489]:
+                - 'link "View active employees: Internal Clerk" [ref=f6e490] [cursor=pointer]':
+                  - /url: audit_directory.php?view=list&filters=1&q=&status=ACTIVE&position=Internal+Clerk&hired_from=&hired_to=&sort=code_asc&layout=grid&page=1
+                  - text: Internal Clerk
+              - generic [ref=f6e491]:
+                - generic [ref=f6e492]: Current employees · Employees
+                - 'generic "Internal Clerk · Current employees · Current employee snapshot · Employees: 1 · Share: 20.00%" [ref=f6e493]'
+                - 'generic "Internal Clerk · Current employees · Current employee snapshot · Employees: 1 · Share: 20.00%" [ref=f6e495]': "1"
+        - navigation "View active employees by Position" [ref=f6e496]:
+          - link "Audit Team Coordinator (0)" [ref=f6e497] [cursor=pointer]:
+            - /url: audit_directory.php?view=list&filters=1&q=&status=ACTIVE&position=Audit+Team+Coordinator&hired_from=&hired_to=&sort=code_asc&layout=grid&page=1
+          - link "Audit Specialist (2)" [ref=f6e498] [cursor=pointer]:
+            - /url: audit_directory.php?view=list&filters=1&q=&status=ACTIVE&position=Audit+Specialist&hired_from=&hired_to=&sort=code_asc&layout=grid&page=1
+          - link "Audit Clerk (Internal) (0)" [ref=f6e499] [cursor=pointer]:
+            - /url: audit_directory.php?view=list&filters=1&q=&status=ACTIVE&position=Audit+Clerk+%28Internal%29&hired_from=&hired_to=&sort=code_asc&layout=grid&page=1
+          - link "Audit Clerk (External) (0)" [ref=f6e500] [cursor=pointer]:
+            - /url: audit_directory.php?view=list&filters=1&q=&status=ACTIVE&position=Audit+Clerk+%28External%29&hired_from=&hired_to=&sort=code_asc&layout=grid&page=1
+          - link "Not Assigned (1)" [ref=f6e501] [cursor=pointer]:
+            - /url: audit_directory.php?view=list&filters=1&q=&status=ACTIVE&position=__unassigned__&hired_from=&hired_to=&sort=code_asc&layout=grid&page=1
+          - link "External Clerk (1)" [ref=f6e502] [cursor=pointer]:
+            - /url: audit_directory.php?view=list&filters=1&q=&status=ACTIVE&position=External+Clerk&hired_from=&hired_to=&sort=code_asc&layout=grid&page=1
+          - link "Internal Clerk (1)" [ref=f6e503] [cursor=pointer]:
+            - /url: audit_directory.php?view=list&filters=1&q=&status=ACTIVE&position=Internal+Clerk&hired_from=&hired_to=&sort=code_asc&layout=grid&page=1

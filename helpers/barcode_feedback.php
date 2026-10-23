@@ -175,8 +175,49 @@ function bfi_can_submit($request) {
     return ordesk_can_manage_module('STOCK_REQUESTS') && stockreq_is_branch() &&
         strtoupper(trim((string)$request['branch']))===ordesk_current_branch();
 }
-function bfi_can_review() {
-    return ordesk_can_manage_module('STOCK_REQUESTS') && !stockreq_is_branch() && (ordesk_is_admin() || stockreq_is_stock());
+function bfi_review_context($conn = null) {
+    $conn = $conn ?? ($GLOBALS['conn'] ?? null);
+    $uid = (int)($_SESSION['user_id'] ?? 0);
+    if (!$conn || session_status() !== PHP_SESSION_ACTIVE || $uid <= 0) return null;
+
+    try {
+        $sql = 'SELECT id,full_name,email,role,department,status FROM users WHERE id=?';
+        $user = bfi_rows($conn, $sql, 'i', $uid)[0] ?? null;
+        $matches = static function ($row, $session) {
+            if (!$row || strtoupper(trim((string)$row['status'])) !== 'ACTIVE') return false;
+            foreach (['role', 'department', 'email'] as $field) {
+                if (strtoupper(trim((string)$row[$field])) !== strtoupper(trim((string)($session[$field] ?? '')))) return false;
+            }
+            return true;
+        };
+        if (!$matches($user, $_SESSION)) return null;
+
+        $actor = null;
+        $snapshot = $_SESSION['ordesk_admin_actor'] ?? null;
+        if ($snapshot !== null) {
+            $started = $_SESSION['ordesk_admin_mode_started_at'] ?? '';
+            if (!is_array($snapshot) || ($_SESSION['ordesk_admin_mode'] ?? '') !== 'ACCESS'
+                || (int)($_SESSION['ordesk_admin_target_user_id'] ?? 0) !== $uid
+                || !is_string($started) || !preg_match('/\A\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\z/D', $started)) return null;
+            $actorId = (int)($snapshot['user_id'] ?? 0);
+            if ($actorId <= 0 || $actorId === $uid) return null;
+            $actor = bfi_rows($conn, $sql, 'i', $actorId)[0] ?? null;
+            if (!$matches($actor, $snapshot) || !ordesk_workspace_access_actor_allowed($actor)) return null;
+            // Reuse the server-created workspace transition, not client-supplied role/actor flags.
+            if (!bfi_rows($conn, "SELECT id FROM ordesk_admin_mode_audit WHERE admin_user_id=? AND target_user_id=? AND mode='ACCESS' AND action='OPEN_WORKSPACE' AND created_at>=? AND created_at<=DATE_ADD(?, INTERVAL 1 MINUTE) LIMIT 1", 'iiss', $actorId, $uid, $started, $started)) return null;
+        } elseif (!empty($_SESSION['ordesk_admin_mode']) || !empty($_SESSION['ordesk_admin_target_user_id']) || !empty($_SESSION['ordesk_admin_mode_started_at'])) {
+            return null;
+        }
+
+        return ['user' => $user, 'actor' => $actor,
+            'is_admin' => strtoupper(trim((string)($actor ?? $user)['role'])) === 'ADMIN'];
+    } catch (Throwable $e) {
+        return null; // Missing identity/audit information never grants review authority.
+    }
+}
+function bfi_can_review($conn = null) {
+    return ordesk_can_manage_module('STOCK_REQUESTS') && !stockreq_is_branch()
+        && (ordesk_is_admin() || stockreq_is_stock()) && bfi_review_context($conn) !== null;
 }
 function bfi_actor() {
     $admin=$_SESSION['ordesk_admin_actor']??[];
@@ -422,7 +463,8 @@ function bfi_submit($conn,$id,$post,$files) {
     finally { if (!$committed && !$commitAttempted) foreach($paths as $path) if(is_file($path)) unlink($path); }
 }
 function bfi_review($conn,$id,$post,$decision) {
-    if (!bfi_ready($conn) || !bfi_can_review()) throw new RuntimeException('You cannot review installation feedback.');
+    $context = bfi_review_context($conn);
+    if (!bfi_ready($conn) || !bfi_can_review($conn) || !$context) throw new RuntimeException('You cannot review installation feedback.');
     if(!in_array($decision,['APPROVE','REQUEST_UPDATE'],true)) throw new InvalidArgumentException('Select a valid feedback action.');
     $token=bfi_token($post['feedback_token']??'');
     bfi_begin($conn,['barcode_requests','barcode_feedback','barcode_feedback_reviews']);
@@ -435,10 +477,14 @@ function bfi_review($conn,$id,$post,$decision) {
         if ($task['status']!=='FOR_REVIEW' || $sid!==(int)$task['latest_submission_id'] || (int)$task['version']!==bfi_integer($post['feedback_version']??'','Version')) throw new RuntimeException('This submission has changed or was already reviewed. Refresh this request.');
         $submission=bfi_rows($conn,'SELECT * FROM barcode_feedback_submissions WHERE id=? AND request_id=?','ii',$sid,$id)[0]??null;
         if (!$submission) throw new RuntimeException('Submission was not found.');
-        [$uid,$name,$email,$adminId,$adminEmail]=bfi_actor();
-        // Same effective user or the same real Admin actor may not approve their own evidence.
+        $uid = (int)$context['user']['id'];
+        $name = (string)$context['user']['full_name'];
+        $email = (string)$context['user']['email'];
+        $adminId = (int)($context['actor']['id'] ?? 0);
+        $adminEmail = (string)($context['actor']['email'] ?? '');
+        // Only a verified System Admin may override this feedback-specific self-review rule.
         $reviewers=array_filter([$uid,$adminId]); $submitters=array_filter([(int)$submission['actor_user_id'],(int)$submission['admin_actor_id']]);
-        if (array_intersect($reviewers,$submitters)) throw new RuntimeException('Another authorized reviewer must review this submission.');
+        if (!$context['is_admin'] && array_intersect($reviewers,$submitters)) throw new RuntimeException('Another authorized reviewer must review this submission.');
         $reason=bfi_text($post['review_reason']??'','Review remarks');
         if ($decision==='REQUEST_UPDATE' && $reason==='') throw new InvalidArgumentException('Enter a reason for the requested update (maximum 2,000 characters).');
         $qty=(int)$submission['installed_qty'];

@@ -1,0 +1,10 @@
+{
+  "patch": "C:\\Users\\John Joshua\\Desktop\\Codex\\ORDESK_AUDIT_ACCOUNT_LINKING_HOTFIX_20261023.patch",
+  "folder": "C:\\Users\\John Joshua\\Desktop\\Codex\\PATCH_V2_705_Audit_Account_Linking_Hotfix",
+  "zip": "C:\\Users\\John Joshua\\Desktop\\Codex\\PATCH_V2_705_Audit_Account_Linking_Hotfix.zip",
+  "zip_sha256": "ebd137d1edeb380382f008fc358f3368ed3ce6dfff71856274e9c4d0f7d41505",
+  "patch_sha256": "7691362264241e63f74586147d0ef2cb97d34206d56f194ef94e589337b5ef2e",
+  "paths": 10,
+  "zip_entries": 4,
+  "package_checks": "PASS"
+}

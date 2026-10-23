@@ -1,0 +1,80 @@
+- generic [active] [ref=f12e1]:
+  - checkbox "Menu" [ref=f12e2]
+  - generic [ref=f12e3] [cursor=pointer]: Menu
+  - button "Notifications" [ref=f12e5] [cursor=pointer]
+  - main [ref=f12e9]:
+    - generic [ref=f12e11]:
+      - heading "My Audit Team" [level=1] [ref=f12e12]
+      - paragraph [ref=f12e13]: Staff Account Linking
+      - generic [ref=f12e14]:
+        - link "Account links" [ref=f12e15] [cursor=pointer]:
+          - /url: audit_team.php
+        - link "Audit Calendar" [ref=f12e16] [cursor=pointer]:
+          - /url: audit_calendar.php
+    - generic [ref=f12e17]:
+      - heading "Staff Account Linking" [level=2] [ref=f12e18]
+      - paragraph [ref=f12e19]: Select the existing account and verify the exact Employee Code. Do not match by name alone.
+      - generic [ref=f12e20]:
+        - generic [ref=f12e21]:
+          - generic [ref=f12e22]: Audit staff
+          - combobox "Audit staff" [ref=f12e23]:
+            - option "Choose Directory employee" [selected]
+            - option "T103 · Test Audit Coordinator · Linked · Staff ID 203"
+            - option "T204 · Test Correction Identity · Linked · Staff ID 204"
+            - option "T101 · Test Field Auditor One With A Long Full Name · Linked · Staff ID 201"
+            - option "T102 · Test Field Auditor Two · Linked · Staff ID 202"
+        - generic [ref=f12e24]:
+          - generic [ref=f12e25]: Existing Audit login account
+          - combobox "Existing Audit login account" [ref=f12e26]:
+            - option "Choose existing account" [selected]
+            - 'option "Test Audit Coordinator · field103@example.invalid · TC / ACTIVE · User ID 103 · Linked: T103"'
+            - 'option "Test Field Auditor One With A Long Full Name · field101@example.invalid · STAFF / ACTIVE · User ID 101 · Linked: T101"'
+            - 'option "Test Field Auditor Two · field102@example.invalid · STAFF / ACTIVE · User ID 102 · Linked: T102"'
+            - option "Test Not Linked · unlinked@example.invalid · STAFF / ACTIVE · User ID 107 · Unlinked"
+            - 'option "Test Unlinked Auditor · field105@example.invalid · STAFF / ACTIVE · User ID 105 · Linked: T204"'
+        - generic [ref=f12e27]:
+          - generic [ref=f12e28]: Confirm exact Employee Code
+          - textbox "Confirm exact Employee Code" [ref=f12e29]
+        - generic [ref=f12e30]:
+          - generic [ref=f12e31]: Correction reason (required when changing an existing link)
+          - textbox "Correction reason (required when changing an existing link)" [ref=f12e32]
+        - button "Review account link" [ref=f12e33] [cursor=pointer]
+    - generic [ref=f12e34]:
+      - heading "Audit personnel accounts" [level=2] [ref=f12e35]
+      - paragraph [ref=f12e36]: "Account count: 5."
+      - generic [ref=f12e37]:
+        - article [ref=f12e38]:
+          - generic [ref=f12e39]: Linked
+          - heading "Test Audit Coordinator" [level=3] [ref=f12e40]
+          - paragraph [ref=f12e41]: field103@example.invalid
+          - paragraph [ref=f12e42]: User ID 103 · TC / ACTIVE
+          - paragraph [ref=f12e43]: Test Audit Coordinator · T103 · Staff ID 203
+          - paragraph [ref=f12e44]: Audit Specialist · ACTIVE
+        - article [ref=f12e45]:
+          - generic [ref=f12e46]: Linked
+          - heading "Test Field Auditor One With A Long Full Name" [level=3] [ref=f12e47]
+          - paragraph [ref=f12e48]: field101@example.invalid
+          - paragraph [ref=f12e49]: User ID 101 · STAFF / ACTIVE
+          - paragraph [ref=f12e50]: Test Field Auditor One With A Long Full Name · T101 · Staff ID 201
+          - paragraph [ref=f12e51]: Audit Specialist · ACTIVE
+        - article [ref=f12e52]:
+          - generic [ref=f12e53]: Linked
+          - heading "Test Field Auditor Two" [level=3] [ref=f12e54]
+          - paragraph [ref=f12e55]: field102@example.invalid
+          - paragraph [ref=f12e56]: User ID 102 · STAFF / ACTIVE
+          - paragraph [ref=f12e57]: Test Field Auditor Two · T102 · Staff ID 202
+          - paragraph [ref=f12e58]: Audit Specialist · ACTIVE
+        - article [ref=f12e59]:
+          - generic [ref=f12e60]: Unlinked
+          - heading "Test Not Linked" [level=3] [ref=f12e61]
+          - paragraph [ref=f12e62]: unlinked@example.invalid
+          - paragraph [ref=f12e63]: User ID 107 · STAFF / ACTIVE
+          - paragraph [ref=f12e64]: No linked staff identity
+          - paragraph [ref=f12e65]: Position not assigned · Employment not linked
+        - article [ref=f12e66]:
+          - generic [ref=f12e67]: Linked
+          - heading "Test Unlinked Auditor" [level=3] [ref=f12e68]
+          - paragraph [ref=f12e69]: field105@example.invalid
+          - paragraph [ref=f12e70]: User ID 105 · STAFF / ACTIVE
+          - paragraph [ref=f12e71]: Test Correction Identity · T204 · Staff ID 204
+          - paragraph [ref=f12e72]: Audit Specialist · ACTIVE

@@ -1,0 +1,10 @@
+{
+  "status": "PASS",
+  "folder": "C:\\Users\\John Joshua\\Desktop\\Codex\\PATCH_V2_706_Audit_Directory_UIUX_COMPLETE",
+  "zip": "C:\\Users\\John Joshua\\Desktop\\Codex\\PATCH_V2_706_Audit_Directory_UIUX_COMPLETE.zip",
+  "zip_entries": 4,
+  "zip_sha256": "0b3792ea0c2fa64d477bf4c11269cdb471cffb5210059979ed846f5bc20c8328",
+  "patch": "C:\\Users\\John Joshua\\Desktop\\Codex\\ORDESK_AUDIT_DIRECTORY_UIUX_COMPLETE_20261023.patch",
+  "changed_paths": 12,
+  "normalized_forward_reverse": "PASS"
+}

@@ -1,0 +1,114 @@
+diff --git a/helpers/barcode_feedback.php b/helpers/barcode_feedback.php
+--- a/helpers/barcode_feedback.php
++++ b/helpers/barcode_feedback.php
+@@ -175,8 +175,49 @@
+     return ordesk_can_manage_module('STOCK_REQUESTS') && stockreq_is_branch() &&
+         strtoupper(trim((string)$request['branch']))===ordesk_current_branch();
+ }
+-function bfi_can_review() {
+-    return ordesk_can_manage_module('STOCK_REQUESTS') && !stockreq_is_branch() && (ordesk_is_admin() || stockreq_is_stock());
++function bfi_review_context($conn = null) {
++    $conn = $conn ?? ($GLOBALS['conn'] ?? null);
++    $uid = (int)($_SESSION['user_id'] ?? 0);
++    if (!$conn || session_status() !== PHP_SESSION_ACTIVE || $uid <= 0) return null;
++
++    try {
++        $sql = 'SELECT id,full_name,email,role,department,status FROM users WHERE id=?';
++        $user = bfi_rows($conn, $sql, 'i', $uid)[0] ?? null;
++        $matches = static function ($row, $session) {
++            if (!$row || strtoupper(trim((string)$row['status'])) !== 'ACTIVE') return false;
++            foreach (['role', 'department', 'email'] as $field) {
++                if (strtoupper(trim((string)$row[$field])) !== strtoupper(trim((string)($session[$field] ?? '')))) return false;
++            }
++            return true;
++        };
++        if (!$matches($user, $_SESSION)) return null;
++
++        $actor = null;
++        $snapshot = $_SESSION['ordesk_admin_actor'] ?? null;
++        if ($snapshot !== null) {
++            $started = $_SESSION['ordesk_admin_mode_started_at'] ?? '';
++            if (!is_array($snapshot) || ($_SESSION['ordesk_admin_mode'] ?? '') !== 'ACCESS'
++                || (int)($_SESSION['ordesk_admin_target_user_id'] ?? 0) !== $uid
++                || !is_string($started) || !preg_match('/\A\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\z/D', $started)) return null;
++            $actorId = (int)($snapshot['user_id'] ?? 0);
++            if ($actorId <= 0 || $actorId === $uid) return null;
++            $actor = bfi_rows($conn, $sql, 'i', $actorId)[0] ?? null;
++            if (!$matches($actor, $snapshot) || !ordesk_workspace_access_actor_allowed($actor)) return null;
++            // Reuse the server-created workspace transition, not client-supplied role/actor flags.
++            if (!bfi_rows($conn, "SELECT id FROM ordesk_admin_mode_audit WHERE admin_user_id=? AND target_user_id=? AND mode='ACCESS' AND action='OPEN_WORKSPACE' AND created_at>=? AND created_at<=DATE_ADD(?, INTERVAL 1 MINUTE) LIMIT 1", 'iiss', $actorId, $uid, $started, $started)) return null;
++        } elseif (!empty($_SESSION['ordesk_admin_mode']) || !empty($_SESSION['ordesk_admin_target_user_id']) || !empty($_SESSION['ordesk_admin_mode_started_at'])) {
++            return null;
++        }
++
++        return ['user' => $user, 'actor' => $actor,
++            'is_admin' => strtoupper(trim((string)($actor ?? $user)['role'])) === 'ADMIN'];
++    } catch (Throwable $e) {
++        return null; // Missing identity/audit information never grants review authority.
++    }
++}
++function bfi_can_review($conn = null) {
++    return ordesk_can_manage_module('STOCK_REQUESTS') && !stockreq_is_branch()
++        && (ordesk_is_admin() || stockreq_is_stock()) && bfi_review_context($conn) !== null;
+ }
+ function bfi_actor() {
+     $admin=$_SESSION['ordesk_admin_actor']??[];
+@@ -422,7 +463,8 @@
+     finally { if (!$committed && !$commitAttempted) foreach($paths as $path) if(is_file($path)) unlink($path); }
+ }
+ function bfi_review($conn,$id,$post,$decision) {
+-    if (!bfi_ready($conn) || !bfi_can_review()) throw new RuntimeException('You cannot review installation feedback.');
++    $context = bfi_review_context($conn);
++    if (!bfi_ready($conn) || !bfi_can_review($conn) || !$context) throw new RuntimeException('You cannot review installation feedback.');
+     if(!in_array($decision,['APPROVE','REQUEST_UPDATE'],true)) throw new InvalidArgumentException('Select a valid feedback action.');
+     $token=bfi_token($post['feedback_token']??'');
+     bfi_begin($conn,['barcode_requests','barcode_feedback','barcode_feedback_reviews']);
+@@ -435,10 +477,14 @@
+         if ($task['status']!=='FOR_REVIEW' || $sid!==(int)$task['latest_submission_id'] || (int)$task['version']!==bfi_integer($post['feedback_version']??'','Version')) throw new RuntimeException('This submission has changed or was already reviewed. Refresh this request.');
+         $submission=bfi_rows($conn,'SELECT * FROM barcode_feedback_submissions WHERE id=? AND request_id=?','ii',$sid,$id)[0]??null;
+         if (!$submission) throw new RuntimeException('Submission was not found.');
+-        [$uid,$name,$email,$adminId,$adminEmail]=bfi_actor();
+-        // Same effective user or the same real Admin actor may not approve their own evidence.
++        $uid = (int)$context['user']['id'];
++        $name = (string)$context['user']['full_name'];
++        $email = (string)$context['user']['email'];
++        $adminId = (int)($context['actor']['id'] ?? 0);
++        $adminEmail = (string)($context['actor']['email'] ?? '');
++        // Only a verified System Admin may override this feedback-specific self-review rule.
+         $reviewers=array_filter([$uid,$adminId]); $submitters=array_filter([(int)$submission['actor_user_id'],(int)$submission['admin_actor_id']]);
+-        if (array_intersect($reviewers,$submitters)) throw new RuntimeException('Another authorized reviewer must review this submission.');
++        if (!$context['is_admin'] && array_intersect($reviewers,$submitters)) throw new RuntimeException('Another authorized reviewer must review this submission.');
+         $reason=bfi_text($post['review_reason']??'','Review remarks');
+         if ($decision==='REQUEST_UPDATE' && $reason==='') throw new InvalidArgumentException('Enter a reason for the requested update (maximum 2,000 characters).');
+         $qty=(int)$submission['installed_qty'];
+diff --git a/helpers/barcode_feedback_view.php b/helpers/barcode_feedback_view.php
+--- a/helpers/barcode_feedback_view.php
++++ b/helpers/barcode_feedback_view.php
+@@ -11,7 +11,9 @@
+ if($submissions!==null) foreach($submissions as &$submissionRow) {
+     $review=$reviewsBySubmission[$submissionRow['id']]??[];
+     $submissionRow+=['decision'=>$review['decision']??null,'reason'=>$review['reason']??null,'approved_qty'=>$review['verified_qty']??null,
+-        'reviewer_name'=>$review['actor_name']??null,'reviewer_email'=>$review['actor_email']??null,'reviewed_at'=>$review['created_at']??null];
++        'reviewer_name'=>$review['actor_name']??null,'reviewer_email'=>$review['actor_email']??null,
++        'reviewer_actor_id'=>$review['admin_actor_id']??0,'reviewer_actor_email'=>$review['admin_actor_email']??'',
++        'reviewed_at'=>$review['created_at']??null];
+ }
+ unset($submissionRow);
+ $photoRows=$feedback?bfi_optional_rows($conn,'SELECT p.* FROM barcode_feedback_photos p JOIN barcode_feedback_submissions s ON s.id=p.submission_id WHERE s.request_id=? ORDER BY p.id','i',(int)$selectedBarcode['id']):null;
+@@ -76,6 +78,7 @@
+     <div class="actions"><button class="btn btn-success" name="action" value="barcode_feedback_approve">Approve Feedback</button><button class="btn btn-light btn-correction" name="action" value="barcode_feedback_update">Request Update</button></div>
+   </form>
+   <?php endif; ?>
++  <!-- patch-v2.701-admin-approval-impersonation -->
+   <h4>Submission &amp; Review History</h4>
+   <?php if($submissions!==null && !$submissions): ?><p class="muted">No installation feedback submitted yet.</p><?php endif; ?>
+   <div class="bfi-history">
+@@ -85,7 +88,7 @@
+       <p class="mini">Submitted <?php echo barcode_h(srp_date($submission['created_at'])); ?> · <?php echo barcode_h($submission['actor_name']?:$submission['actor_email']); ?></p>
+       <?php if($submission['remarks']!==''): ?><p class="bfi-remarks"><?php echo nl2br(barcode_h($submission['remarks'])); ?></p><?php endif; ?>
+       <div class="bfi-photos"><?php foreach($photos[$submission['id']]??[] as $photo): $photoUrl='barcode_feedback_photo.php?id='.(int)$photo['id']; ?><a href="<?php echo $photoUrl; ?>" target="_blank" rel="noopener"><img src="<?php echo $photoUrl; ?>" alt="<?php echo barcode_h($photo['original_name']); ?>" loading="lazy"><span><?php echo barcode_h($photo['original_name']); ?></span></a><?php endforeach; ?></div>
+-      <?php if($submission['decision']): ?><div class="bfi-review-result"><b><?php echo $submission['decision']==='APPROVE'?'Approved · '.(int)$submission['approved_qty'].' verified':'Update Requested'; ?></b><p class="mini"><?php echo barcode_h(srp_date($submission['reviewed_at'])); ?> · <?php echo barcode_h($submission['reviewer_name']?:$submission['reviewer_email']); ?></p><?php if($submission['reason']!==''): ?><p class="bfi-remarks"><?php echo nl2br(barcode_h($submission['reason'])); ?></p><?php endif; ?></div><?php endif; ?>
++      <?php if($submission['decision']): ?><div class="bfi-review-result"><b><?php echo $submission['decision']==='APPROVE'?'Approved · '.(int)$submission['approved_qty'].' verified':'Update Requested'; ?></b><p class="mini"><?php echo barcode_h(srp_date($submission['reviewed_at'])); ?> · <?php if($submission['reviewer_actor_id']): ?><?php echo barcode_h($submission['reviewer_actor_email']); ?> (ID <?php echo (int)$submission['reviewer_actor_id']; ?>) acting as <?php endif; ?><?php echo barcode_h($submission['reviewer_name']?:$submission['reviewer_email']); ?></p><?php if($submission['reason']!==''): ?><p class="bfi-remarks"><?php echo nl2br(barcode_h($submission['reason'])); ?></p><?php endif; ?></div><?php endif; ?>
+     </details>
+   <?php endforeach; ?>
+   </div>

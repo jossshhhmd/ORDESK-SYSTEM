@@ -1,0 +1,11 @@
+{
+  "status": "PASS",
+  "folder": "C:\\Users\\John Joshua\\Desktop\\PATCH_V2_706_Audit_Directory_LIVE_UPLOAD",
+  "zip": "C:\\Users\\John Joshua\\Desktop\\PATCH_V2_706_Audit_Directory_LIVE_UPLOAD.zip",
+  "entries": 15,
+  "runtime_files": 11,
+  "sql_files": 1,
+  "sha256": "9c2123c5f9b161793841ea5133d9a28be6f2e4daceb162c8914118c794951140",
+  "syntax_checks": 10,
+  "production_deployed": false
+}

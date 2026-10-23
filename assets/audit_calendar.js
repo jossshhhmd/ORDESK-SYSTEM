@@ -112,7 +112,7 @@
     const rows = data.rows.map(r => {
         const days = [];
         if (r.ds) { let d = r.ds; const last = r.de || r.ds; for (let k = 0; k < 62 && d <= last; k++) { days.push(d); d = addDays(d, 1); } }
-        const names = [...new Set([...(r.pn || []), ...(r.rn || [])])];
+        const names = [...new Set((r.names || [...(r.pn || []), ...(r.rn || [])]).map(n => String(n).trim()).filter(Boolean))];
         const status = r.s === 'PLANNED' && days.includes(TODAY) ? 'TODAY' : r.s;
         return Object.assign({}, r, {days: days, names: names, st: status, grp: GROUP[status] || 'OPEN'});
     });
@@ -135,10 +135,16 @@
     /* ---------- small builders ---------- */
     const av = name => '<span class="av" style="background:' + (AUC[name.toUpperCase()] || '#7a8aa3') + '" title="' + esc(name) + '">' + esc(name.charAt(0)) + '</span>';
     const avs = r => r.names.length ? '<span class="avs">' + r.names.slice(0, 3).map(av).join('') + '</span>' : '';
-    const chipTitle = r => r.b + ' · ' + r.co + ' · ' + (LABEL[r.st] || r.st) + (r.ty === 'S' ? ' · T.O / Special' : r.ty === 'C' ? ' · Closed branch' : '');
+    // V2.703: full assigned names lead every path; compact cards keep the primary name and team count.
+    const eventLabel = r => r.names.join(' / ') || 'Unassigned Auditor';
+    const compactLabel = r => r.names.length ? r.names[0] + (r.names.length > 1 ? ' +' + (r.names.length - 1) + ' more' : '') : 'Unassigned Auditor';
+    const chipTitle = r => eventLabel(r) + ' · ' + (r.bn ? r.bn + ' (' + r.b + ')' : r.b) + ' · ' + r.co + ' · ' + (LABEL[r.st] || r.st) + (r.ty === 'S' ? ' · T.O / Special' : r.ty === 'C' ? ' · Closed branch' : '');
     function chip(r, d) {
         const part = r.days.length > 1 ? ' ' + (r.days.indexOf(d) + 1) + '/' + r.days.length : '';
-        return '<button type="button" class="ev t-' + r.ty + (r.st === 'TODAY' ? ' sT' : '') + '" style="--c:' + STC[r.grp] + '" data-i="' + r.id + '" title="' + esc(chipTitle(r)) + '"><span class="b">' + esc(r.b) + part + '</span>' + (r.st === 'LATE' ? '<i class="tag" aria-label="Late">!</i>' : '') + avs(r) + '</button>';
+        return '<button type="button" class="ev t-' + r.ty + (r.st === 'TODAY' ? ' sT' : '') + '" style="--c:' + STC[r.grp] + '" data-i="' + r.id + '" title="' + esc(chipTitle(r)) + '"><span class="b">' + esc(compactLabel(r)) + part + '</span>' + (r.st === 'LATE' ? '<i class="tag" aria-label="Late">!</i>' : '') + '</button>';
+    }
+    function listEvent(r) {
+        return '<button type="button" class="chip s-' + r.grp + ' t-' + r.ty + '" data-i="' + r.id + '" title="' + esc(chipTitle(r)) + '">' + esc(eventLabel(r)) + ' — ' + esc(LABEL[r.st] || r.st) + '</button>';
     }
     function toast(text) {
         const el = document.createElement('div');
@@ -172,7 +178,7 @@
         for (let k = 0; k < 7; k++) {
             const date = addDays(start, k), inYear = date.slice(0, 4) === String(Y), items = inYear ? onDay(list, date) : [];
             h += '<div class="wcol' + (date === TODAY ? ' tod' : '') + '"><h4>' + DOW[k] + '<b>' + (inYear ? parse(date).d : '') + '</b></h4>'
-                + items.map(r => '<button type="button" class="wcard" style="--c:' + STC[r.grp] + '" data-i="' + r.id + '" title="' + esc(chipTitle(r)) + '"><div class="row2"><b>' + esc(r.b) + '</b>' + avs(r) + '</div><small>' + esc(r.co) + (r.t ? ' · ' + esc(r.t) : '') + '</small><div class="row2"><span class="sp" style="--bg:' + STB[r.grp] + ';--c:' + (r.st === 'TODAY' ? '#fff' : STC[r.grp]) + (r.st === 'TODAY' ? ';background:#1767d5' : '') + '">' + (LABEL[r.st] || r.st) + '</span>' + (r.ty === 'S' ? '<small>T.O</small>' : r.ty === 'C' ? '<small>Closed branch</small>' : '') + '</div></button>').join('')
+                + items.map(r => '<button type="button" class="wcard" style="--c:' + STC[r.grp] + '" data-i="' + r.id + '" title="' + esc(chipTitle(r)) + '"><div class="row2"><b>' + esc(compactLabel(r)) + '</b>' + '</div><small>' + esc(r.co) + (r.t ? ' · ' + esc(r.t) : '') + '</small><div class="row2"><span class="sp" style="--bg:' + STB[r.grp] + ';--c:' + (r.st === 'TODAY' ? '#fff' : STC[r.grp]) + (r.st === 'TODAY' ? ';background:#1767d5' : '') + '">' + (LABEL[r.st] || r.st) + '</span>' + (r.ty === 'S' ? '<small>T.O</small>' : r.ty === 'C' ? '<small>Closed branch</small>' : '') + '</div></button>').join('')
                 + (inYear && !items.length ? '<small style="color:#9aa8bf;font-weight:700;padding:4px">No inventory</small>' : '') + '</div>';
         }
         return h + '</div></div>';
@@ -185,7 +191,7 @@
             if (!items.length) continue;
             any = true;
             h += '<div class="ag-day"><div class="d">' + day + '<small>' + DOW[dow(date)] + (date === TODAY ? ' · today' : '') + '</small></div><div class="ag-items">'
-                + items.map(r => '<button type="button" class="chip s-' + r.grp + ' t-' + r.ty + '" data-i="' + r.id + '">' + esc(r.b) + ' · ' + esc(r.co) + (r.t ? ' ' + esc(r.t) : '') + ' — ' + (LABEL[r.st] || r.st) + (r.names.length ? ' · ' + esc(r.names.join(' / ')) : '') + '</button>').join('') + '</div></div>';
+                + items.map(listEvent).join('') + '</div></div>';
         }
         if (!any) h += '<div class="note">No dated inventory in ' + MONTHS[st.m - 1] + ' ' + Y + '.</div>';
         return h + '</div>';
@@ -198,8 +204,9 @@
             let g = '';
             for (let k = 0; k < lead; k++) g += '<span></span>';
             for (let day = 1; day <= len; day++) {
-                const date = iso(Y, m, day), n = onDay(list, date).length;
-                g += '<button type="button" data-d="' + date + '" title="' + esc(SHORT[m - 1] + ' ' + day + ': ' + n) + '" aria-label="' + esc(MONTHS[m - 1] + ' ' + day + ', ' + n + ' inventories') + '" style="aspect-ratio:1;border:0;padding:0;cursor:pointer;border-radius:3px;background:' + (n ? 'rgba(36,90,196,' + Math.min(0.2 + n * 0.2, 1) + ')' : '#eef2f8') + '"></button>';
+                const date = iso(Y, m, day), items = onDay(list, date), n = items.length;
+                const summary = MONTHS[m - 1] + ' ' + day + ', ' + n + ' inventories' + (n ? ': ' + items.map(eventLabel).join('; ') : '');
+                g += '<button type="button" data-d="' + date + '" title="' + esc(summary) + '" aria-label="' + esc(summary) + '" style="aspect-ratio:1;border:0;padding:0;cursor:pointer;border-radius:3px;background:' + (n ? 'rgba(36,90,196,' + Math.min(0.2 + n * 0.2, 1) + ')' : '#eef2f8') + '"></button>';
             }
             h += '<div class="panel" style="padding:10px;box-shadow:none"><button type="button" data-month="' + m + '" style="border:0;background:none;padding:0;cursor:pointer;font:inherit"><b style="color:var(--title);font-size:12px">' + MONTHS[m - 1] + '</b></button><div style="display:grid;grid-template-columns:repeat(7,1fr);gap:2px;margin-top:6px">' + g + '</div></div>';
         }
@@ -228,13 +235,13 @@
         const n = g => list.filter(r => r.grp === g).length, todayRows = list.filter(r => r.st === 'TODAY');
         const tp = TODAY.slice(0, 4) === String(Y) ? short(TODAY) : String(Y);
         $('calTodayTitle').textContent = 'Today · ' + tp;
-        $('todayList').innerHTML = [['Counting today', todayRows.map(r => r.b).join(', ') || 'None', 'blue'], ['Reports due (within ' + DUE + ' working days)', n('REPORTING'), 'purple'], ['Late reports', n('LATE'), 'red']]
+        $('todayList').innerHTML = [['Counting today', todayRows.map(eventLabel).join('; ') || 'None', 'blue'], ['Reports due (within ' + DUE + ' working days)', n('REPORTING'), 'purple'], ['Late reports', n('LATE'), 'red']]
             .map(x => '<div><span>' + x[0] + '</span><span class="pill ' + x[2] + '">' + esc(x[1]) + '</span></div>').join('');
         // tray
         const q = Math.ceil(st.m / 3);
         const open = list.filter(r => !r.days.length && (r.m === st.m || (!r.m && r.q === q)));
         $('trayCount').textContent = open.length ? open.length + ' branch' + (open.length === 1 ? '' : 'es') + ' due in ' + MONTHS[st.m - 1] + ' ' + (open.length === 1 ? 'has' : 'have') + ' no inventory date.' + (canManage ? ' Click Set date.' : '') : 'Nothing waiting in ' + MONTHS[st.m - 1] + '.';
-        $('tray').innerHTML = open.slice(0, 60).map(r => '<div class="tray-item"><div><b>' + esc(r.b) + '</b><small>' + esc([r.a, r.co, r.t].filter(Boolean).join(' · ')) + '</small></div>' + (canManage ? '<button type="button" class="btn sm" data-edit="' + r.id + '">Set date</button>' : '<button type="button" class="btn sm" data-i="' + r.id + '">View</button>') + '</div>').join('')
+        $('tray').innerHTML = open.slice(0, 60).map(r => '<div class="tray-item"><div><b>' + esc(compactLabel(r)) + '</b><small>' + esc([r.a, r.co, r.t].filter(Boolean).join(' · ')) + '</small></div>' + (canManage ? '<button type="button" class="btn sm" data-edit="' + r.id + '">Set date</button>' : '<button type="button" class="btn sm" data-i="' + r.id + '">View</button>') + '</div>').join('')
             + (open.length > 60 ? '<div class="note">+' + (open.length - 60) + ' more. Narrow the filters to see them.</div>' : '') || '<div class="note">Everything has a date.</div>';
     }
     function auditors() {
@@ -315,9 +322,10 @@
         const overdue = r.st === 'LATE' && r.due ? Math.max(1, Math.round((utc(TODAY) - utc(r.due)) / 86400000)) : 0;
         show('<div class="dhead"><div><span class="pill ' + PILL[r.grp] + '">' + esc(LABEL[r.st] || r.st) + (r.cl ? ' · closed late' : '') + '</span><h2 style="margin-top:8px">' + esc(r.b) + ' · ' + esc(r.co) + '</h2><div class="sub">' + esc([r.a, r.t, TYPE_LABEL[r.ty] + (r.ty === 'O' && r.tyRaw ? ' (' + r.tyRaw + ')' : '')].filter(Boolean).join(' · ')) + '</div></div><button type="button" class="btn sm" data-close aria-label="Close details">Close ✕</button></div>'
             + '<div class="dbody">' + timeline(r)
-            + '<dl class="dl"><dt>Inventory date</dt><dd>' + esc(dateRange(r)) + '</dd><dt>Physical count</dt><dd>' + esc(r.p || '—') + '</dd><dt>Reporting</dt><dd>' + esc(r.rp || '—') + '</dd><dt>Report due</dt><dd>' + esc(r.due ? long(r.due) : '—') + '</dd><dt>Report closed</dt><dd>' + esc(r.closed ? long(r.closed) : 'Not yet') + '</dd>' + (overdue ? '<dt>Days overdue</dt><dd style="color:#a82121">' + overdue + '</dd>' : '') + (r.rm ? '<dt>Remarks</dt><dd>' + esc(r.rm) + '</dd>' : '') + '<dt>From</dt><dd>' + esc(r.src === 'IMPORT' ? 'Excel import (' + r.freq + ')' : 'Added or edited here') + '</dd></dl>'
+            + '<dl class="dl"><dt>Branch name</dt><dd>' + esc(r.bn || 'Not available') + '</dd><dt>Branch code</dt><dd>' + esc(r.b) + '</dd><dt>Assigned staff</dt><dd>' + esc(eventLabel(r)) + '</dd><dt>Company</dt><dd>' + esc(r.co || 'Not available') + '</dd><dt>Inventory date</dt><dd>' + esc(dateRange(r)) + '</dd><dt>Physical count</dt><dd>' + esc(r.pn.join(' / ') || 'Unassigned Auditor') + '</dd><dt>Reporting</dt><dd>' + esc(r.rn.join(' / ') || 'Unassigned Auditor') + '</dd><dt>Report due</dt><dd>' + esc(r.due ? long(r.due) : '—') + '</dd><dt>Report closed</dt><dd>' + esc(r.closed ? long(r.closed) : 'Not yet') + '</dd>' + (overdue ? '<dt>Days overdue</dt><dd style="color:#a82121">' + overdue + '</dd>' : '') + (r.rm ? '<dt>Remarks</dt><dd>' + esc(r.rm) + '</dd>' : '') + '<dt>From</dt><dd>' + esc(r.src === 'IMPORT' ? 'Excel import (' + r.freq + ')' : 'Added or edited here') + '</dd></dl>'
             + (r.st === 'LATE' ? '<div class="note">Late because the report is not closed ' + DUE + ' working days after the last count day.</div>' : '')
             + (!canManage ? '<div class="note">You can view this schedule but not change it.</div>' : '')
+            + '<section data-af-monitor="' + r.id + '" aria-label="Individual field activity"></section>'
             + '<div class="row" id="rowActions" data-row="' + r.id + '">' + actions + '</div></div>', false);
     }
     function openClose(id) {
@@ -332,7 +340,7 @@
     function openDay(date) {
         const items = onDay(vis(), date);
         show('<div class="dhead"><div><span class="pill gray">' + esc(DOW[dow(date)] + ', ' + short(date)) + '</span><h2 style="margin-top:8px">' + items.length + ' inventor' + (items.length === 1 ? 'y' : 'ies') + '</h2></div><button type="button" class="btn sm" data-close aria-label="Close details">Close ✕</button></div>'
-            + '<div class="dbody"><div class="ag-items">' + (items.map(r => '<button type="button" class="chip s-' + r.grp + ' t-' + r.ty + '" data-i="' + r.id + '">' + esc(r.b) + ' · ' + esc(r.co) + ' — ' + (LABEL[r.st] || r.st) + (r.names.length ? ' · ' + esc(r.names.join(' / ')) : '') + '</button>').join('') || '<div class="note">No inventory on this day.</div>') + '</div>'
+            + '<div class="dbody"><div class="ag-items">' + (items.map(listEvent).join('') || '<div class="note">No inventory on this day.</div>') + '</div>'
             + (canManage ? '<div class="row"><button type="button" class="btn primary" data-addday="' + date + '">+ Add schedule on ' + esc(short(date)) + '</button></div>' : '') + '</div>', false);
     }
 

@@ -1,0 +1,21 @@
+{
+  "folder": "C:\\Users\\John Joshua\\Desktop\\PATCH_V2_704_Audit_Field_Operations_LIVE_UPLOAD",
+  "zip": "C:\\Users\\John Joshua\\Desktop\\PATCH_V2_704_Audit_Field_Operations_LIVE_UPLOAD.zip",
+  "zip_bytes": 58173,
+  "zip_sha256": "22aa4e39a40cdf4716e50b5959b7a7beb7070ad7962e2753f1172d1d9a52875c",
+  "entries": [
+    "PATCH_MANIFEST.json",
+    "README_FILIPINO.md",
+    "VERIFICATION.json",
+    "assets/audit_calendar.js",
+    "assets/audit_field_operations.css",
+    "assets/audit_field_operations.js",
+    "audit_calendar.php",
+    "audit_field_api.php",
+    "helpers/audit_field_operations.php",
+    "helpers/audit_field_view.php",
+    "migrations/V2_704_audit_field_operations.sql"
+  ],
+  "checks": "4 PHP lint / 2 JS syntax / eight source hashes / ZIP content, CRC and forward-slash paths PASS",
+  "production": "NOT DEPLOYED; BASELINE UNVERIFIED"
+}

@@ -1,0 +1,155 @@
+{
+    "audit_directory": {
+        "columns": [
+            "id",
+            "employee_code",
+            "full_name",
+            "birth_date",
+            "mobile_number",
+            "mobile_original",
+            "permanent_address",
+            "present_address",
+            "date_hired",
+            "personal_email",
+            "company_email",
+            "status",
+            "status_remarks",
+            "resignation_date",
+            "transfer_date",
+            "source",
+            "created_by",
+            "created_by_name",
+            "updated_by",
+            "updated_by_name",
+            "created_at",
+            "updated_at",
+            "position",
+            "job_assignment"
+        ],
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    "audit_personnel_links": {
+        "columns": [
+            "employee_id",
+            "user_id",
+            "access_epoch",
+            "linked_by",
+            "linked_at"
+        ],
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    "users": {
+        "columns": [
+            "id",
+            "full_name",
+            "email",
+            "password_hash",
+            "password",
+            "role",
+            "department",
+            "branch",
+            "sc_tag",
+            "status",
+            "created_at",
+            "updated_at",
+            "employee_code"
+        ],
+        "rows": 29,
+        "sha256": "da7215f56a6bf6c4df10d7228ccf37812d7c3eb51a0b0353dfda2a3a97b2af08"
+    },
+    "audit_cal_inventories": {
+        "columns": [
+            "id",
+            "schedule_year",
+            "month_no",
+            "quarter_no",
+            "area",
+            "branch_code",
+            "company",
+            "outlet_type",
+            "inventory_date",
+            "inventory_end_date",
+            "inventory_text",
+            "inventory_type",
+            "physical_by",
+            "reporting_by",
+            "closed_report_date",
+            "closed_text",
+            "remarks",
+            "branch_status",
+            "source",
+            "source_sheet",
+            "batch_id",
+            "created_by",
+            "created_by_name",
+            "updated_by_name",
+            "created_at",
+            "updated_at"
+        ],
+        "rows": 723,
+        "sha256": "48682769128c860086b7e765d057e33d6207c86691e937669e4f03a3982a89e0"
+    },
+    "audit_cal_personnel_assignments": {
+        "columns": [
+            "inventory_id",
+            "kind",
+            "employee_id",
+            "name_snapshot"
+        ],
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    "audit_cal_field_events": {
+        "columns": [
+            "id",
+            "inventory_id",
+            "employee_id",
+            "employee_name",
+            "branch_code",
+            "inventory_date",
+            "inventory_end_date",
+            "from_status",
+            "to_status",
+            "previous_event_id",
+            "request_key",
+            "is_correction",
+            "reason",
+            "actor_user_id",
+            "effective_user_id",
+            "actor_name",
+            "effective_name",
+            "created_at"
+        ],
+        "rows": 0,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    "activity_logs": {
+        "columns": [
+            "id",
+            "user_id",
+            "user_email",
+            "role",
+            "branch",
+            "module",
+            "action",
+            "reference_code",
+            "details",
+            "created_at"
+        ],
+        "rows": 138,
+        "sha256": "6f8c1a87e265637c620e27691870b87601adb977acdad536a772c961344cb3b9"
+    },
+    "dashboard_user_prefs": {
+        "columns": [
+            "user_id",
+            "pref_key",
+            "module",
+            "pref_value",
+            "updated_at"
+        ],
+        "rows": 14,
+        "sha256": "b69870599f19912b2d225785ee6c93a65945e71ca59a9c7212895a2a9d1ea003"
+    }
+}

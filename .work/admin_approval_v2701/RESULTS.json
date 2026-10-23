@@ -1,0 +1,223 @@
+{
+  "status": "PASS",
+  "groups": 3,
+  "requested_tests_covered": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+  ],
+  "checks": [
+    {
+      "check": "Stock Control approval succeeds",
+      "pass": true
+    },
+    {
+      "check": "Stock Control full approval = 2 verified / 0 pending / Completed",
+      "pass": true
+    },
+    {
+      "check": "Stock Control reviewer/audit identity/action/time/remarks/report",
+      "pass": true
+    },
+    {
+      "check": "Stock Control delivery status retained",
+      "pass": true
+    },
+    {
+      "check": "System Admin approval succeeds",
+      "pass": true
+    },
+    {
+      "check": "System Admin full approval = 2 verified / 0 pending / Completed",
+      "pass": true
+    },
+    {
+      "check": "System Admin reviewer/audit identity/action/time/remarks/report",
+      "pass": true
+    },
+    {
+      "check": "System Admin delivery status retained",
+      "pass": true
+    },
+    {
+      "check": "Admin acting as Stock approval succeeds",
+      "pass": true
+    },
+    {
+      "check": "Admin acting as Stock full approval = 2 verified / 0 pending / Completed",
+      "pass": true
+    },
+    {
+      "check": "Admin acting as Stock reviewer/audit identity/action/time/remarks/report",
+      "pass": true
+    },
+    {
+      "check": "Admin acting as Stock delivery status retained",
+      "pass": true
+    },
+    {
+      "check": "Visible history shows real Admin and effective Stock context",
+      "pass": true
+    },
+    {
+      "check": "Repeated review is idempotent",
+      "pass": true
+    },
+    {
+      "check": "Stock update requires remarks",
+      "pass": true
+    },
+    {
+      "check": "Stock update saves Needs Update with verified quantity unchanged",
+      "pass": true
+    },
+    {
+      "check": "Admin update requires remarks",
+      "pass": true
+    },
+    {
+      "check": "Admin update saves Needs Update with verified quantity unchanged",
+      "pass": true
+    },
+    {
+      "check": "Acting Admin update requires remarks",
+      "pass": true
+    },
+    {
+      "check": "Acting Admin update saves Needs Update with verified quantity unchanged",
+      "pass": true
+    },
+    {
+      "check": "Branch endpoint denied",
+      "pass": true
+    },
+    {
+      "check": "Branch endpoint does not change history/status/quantity",
+      "pass": true
+    },
+    {
+      "check": "Unauthorized department endpoint denied",
+      "pass": true
+    },
+    {
+      "check": "Unauthorized department endpoint does not change history/status/quantity",
+      "pass": true
+    },
+    {
+      "check": "MIS direct endpoint denied",
+      "pass": true
+    },
+    {
+      "check": "MIS direct endpoint does not change history/status/quantity",
+      "pass": true
+    },
+    {
+      "check": "View-only Stock endpoint denied",
+      "pass": true
+    },
+    {
+      "check": "View-only Stock endpoint does not change history/status/quantity",
+      "pass": true
+    },
+    {
+      "check": "Forged direct Admin role denied",
+      "pass": true
+    },
+    {
+      "check": "Forged direct Admin role does not change history/status/quantity",
+      "pass": true
+    },
+    {
+      "check": "Forged MIS actor Admin role denied",
+      "pass": true
+    },
+    {
+      "check": "Forged MIS actor Admin role does not change history/status/quantity",
+      "pass": true
+    },
+    {
+      "check": "Fabricated complete acting flags denied",
+      "pass": true
+    },
+    {
+      "check": "Fabricated complete acting flags does not change history/status/quantity",
+      "pass": true
+    },
+    {
+      "check": "Mismatched acting target denied",
+      "pass": true
+    },
+    {
+      "check": "Mismatched acting target does not change history/status/quantity",
+      "pass": true
+    },
+    {
+      "check": "Inactive real Admin denied",
+      "pass": true
+    },
+    {
+      "check": "Inactive real Admin does not change history/status/quantity",
+      "pass": true
+    },
+    {
+      "check": "Admin branch context remains outside Stock review denied",
+      "pass": true
+    },
+    {
+      "check": "Admin branch context remains outside Stock review does not change history/status/quantity",
+      "pass": true
+    },
+    {
+      "check": "Stock self-review denied",
+      "pass": true
+    },
+    {
+      "check": "Stock self-review does not change history/status/quantity",
+      "pass": true
+    },
+    {
+      "check": "Non-admin separation-of-duties message retained",
+      "pass": true
+    },
+    {
+      "check": "MIS impersonator self-review denied",
+      "pass": true
+    },
+    {
+      "check": "MIS impersonator self-review does not change history/status/quantity",
+      "pass": true
+    },
+    {
+      "check": "Invalid CSRF denied before review",
+      "pass": true
+    },
+    {
+      "check": "Stale version denied",
+      "pass": true
+    },
+    {
+      "check": "Cross-submission request denied",
+      "pass": true
+    },
+    {
+      "check": "Authorized non-admin Stock workspace can review others without Admin exception",
+      "pass": true
+    },
+    {
+      "check": "Existing barcode Prepare and Mark Ready remain functional",
+      "pass": true
+    }
+  ],
+  "passed": 50,
+  "database": "synthetic isolated database only",
+  "limitations": [
+    "No real-user login/browser visual check",
+    "No actual photo upload",
+    "No live hosting execution or file fetch",
+    "No concurrency race rehearsal"
+  ]
+}

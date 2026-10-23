@@ -11,7 +11,9 @@ $reviewsBySubmission=[]; foreach($reviews??[] as $review) $reviewsBySubmission[$
 if($submissions!==null) foreach($submissions as &$submissionRow) {
     $review=$reviewsBySubmission[$submissionRow['id']]??[];
     $submissionRow+=['decision'=>$review['decision']??null,'reason'=>$review['reason']??null,'approved_qty'=>$review['verified_qty']??null,
-        'reviewer_name'=>$review['actor_name']??null,'reviewer_email'=>$review['actor_email']??null,'reviewed_at'=>$review['created_at']??null];
+        'reviewer_name'=>$review['actor_name']??null,'reviewer_email'=>$review['actor_email']??null,
+        'reviewer_actor_id'=>$review['admin_actor_id']??0,'reviewer_actor_email'=>$review['admin_actor_email']??'',
+        'reviewed_at'=>$review['created_at']??null];
 }
 unset($submissionRow);
 $photoRows=$feedback?bfi_optional_rows($conn,'SELECT p.* FROM barcode_feedback_photos p JOIN barcode_feedback_submissions s ON s.id=p.submission_id WHERE s.request_id=? ORDER BY p.id','i',(int)$selectedBarcode['id']):null;
@@ -76,6 +78,7 @@ if (empty($_SERVER['HTTP_X_ORDESK_LIVE_PAGE'])) unset($_SESSION['barcode_feedbac
     <div class="actions"><button class="btn btn-success" name="action" value="barcode_feedback_approve">Approve Feedback</button><button class="btn btn-light btn-correction" name="action" value="barcode_feedback_update">Request Update</button></div>
   </form>
   <?php endif; ?>
+  <!-- patch-v2.701-admin-approval-impersonation -->
   <h4>Submission &amp; Review History</h4>
   <?php if($submissions!==null && !$submissions): ?><p class="muted">No installation feedback submitted yet.</p><?php endif; ?>
   <div class="bfi-history">
@@ -85,7 +88,7 @@ if (empty($_SERVER['HTTP_X_ORDESK_LIVE_PAGE'])) unset($_SESSION['barcode_feedbac
       <p class="mini">Submitted <?php echo barcode_h(srp_date($submission['created_at'])); ?> · <?php echo barcode_h($submission['actor_name']?:$submission['actor_email']); ?></p>
       <?php if($submission['remarks']!==''): ?><p class="bfi-remarks"><?php echo nl2br(barcode_h($submission['remarks'])); ?></p><?php endif; ?>
       <div class="bfi-photos"><?php foreach($photos[$submission['id']]??[] as $photo): $photoUrl='barcode_feedback_photo.php?id='.(int)$photo['id']; ?><a href="<?php echo $photoUrl; ?>" target="_blank" rel="noopener"><img src="<?php echo $photoUrl; ?>" alt="<?php echo barcode_h($photo['original_name']); ?>" loading="lazy"><span><?php echo barcode_h($photo['original_name']); ?></span></a><?php endforeach; ?></div>
-      <?php if($submission['decision']): ?><div class="bfi-review-result"><b><?php echo $submission['decision']==='APPROVE'?'Approved · '.(int)$submission['approved_qty'].' verified':'Update Requested'; ?></b><p class="mini"><?php echo barcode_h(srp_date($submission['reviewed_at'])); ?> · <?php echo barcode_h($submission['reviewer_name']?:$submission['reviewer_email']); ?></p><?php if($submission['reason']!==''): ?><p class="bfi-remarks"><?php echo nl2br(barcode_h($submission['reason'])); ?></p><?php endif; ?></div><?php endif; ?>
+      <?php if($submission['decision']): ?><div class="bfi-review-result"><b><?php echo $submission['decision']==='APPROVE'?'Approved · '.(int)$submission['approved_qty'].' verified':'Update Requested'; ?></b><p class="mini"><?php echo barcode_h(srp_date($submission['reviewed_at'])); ?> · <?php if($submission['reviewer_actor_id']): ?><?php echo barcode_h($submission['reviewer_actor_email']); ?> (ID <?php echo (int)$submission['reviewer_actor_id']; ?>) acting as <?php endif; ?><?php echo barcode_h($submission['reviewer_name']?:$submission['reviewer_email']); ?></p><?php if($submission['reason']!==''): ?><p class="bfi-remarks"><?php echo nl2br(barcode_h($submission['reason'])); ?></p><?php endif; ?></div><?php endif; ?>
     </details>
   <?php endforeach; ?>
   </div>

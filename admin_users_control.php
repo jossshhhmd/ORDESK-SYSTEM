@@ -81,7 +81,7 @@ $roleOptions=['ADMIN','CEO','MANAGER','TC','STAFF','STOCK_CONTROL','STOCK_CONTRO
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title><?php echo $isSystemAdminViewer ? 'Admin User Control' : 'MIS User Control'; ?> | ORDESK</title>
-<!-- patch-v2.686 -->
+<!-- patch-v2.686 --><!-- patch-v2.705 -->
 <link rel="stylesheet" href="assets/ordesk-ui.css?v=20260813-254">
 <link rel="stylesheet" href="assets/ordesk-admin-control.css?v=20260813-254">
 </head>
@@ -97,6 +97,7 @@ $roleOptions=['ADMIN','CEO','MANAGER','TC','STAFF','STOCK_CONTROL','STOCK_CONTRO
             <span class="ac-env <?php echo ordesk_is_production()?'live':'local'; ?>"><i></i><?php echo ordesk_is_production()?'LIVE SYSTEM':'LOCAL TEST'; ?></span>
             <?php if($canOpenAccountControl): ?>
             <a class="ac-btn" href="users.php"><?php echo $canManageAccountControl ? 'Manage Accounts' : 'View Accounts'; ?></a>
+            <?php if($isSystemAdminViewer && empty($_SESSION['ordesk_admin_actor']) && empty($_SESSION['ordesk_admin_mode'])): ?><a class="ac-btn" href="audit_team.php#staff-account-linking">Staff Account Linking</a><?php endif; ?>
             <?php endif; ?>
             <?php if($isSystemAdminViewer): ?>
             <a class="ac-btn primary" href="users.php#add-user">+ Add User</a>

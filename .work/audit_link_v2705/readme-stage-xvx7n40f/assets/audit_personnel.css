@@ -1,0 +1,11 @@
+/* V2.689: use Charges dashboard typography/components, with scoped personnel form layouts. */
+.personnel-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.personnel-grid>.panel{min-width:0}.personnel-grid .form-group{margin:14px 0}
+.personnel-remarks{white-space:pre-wrap;overflow-wrap:anywhere;max-width:300px}
+.personnel-dashboard.dashboard-content{display:grid;grid-template-columns:minmax(0,1fr)}
+.personnel-dashboard .ordesk-kpi-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+.personnel-dashboard .ordesk-kpi-card>div>span{grid-column:1/-1}
+.personnel-dashboard table th,.personnel-dashboard table td{white-space:normal}
+.personnel-dashboard .section-title{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:12px}
+.personnel-dashboard .panel-head{display:flex;justify-content:space-between}
+@media(max-width:900px){.personnel-grid{grid-template-columns:1fr}}

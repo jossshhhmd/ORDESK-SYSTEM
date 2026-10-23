@@ -1,0 +1,113 @@
+- generic [active] [ref=f2e1]:
+  - generic [ref=f2e2]:
+    - generic [ref=f2e4]:
+      - link "ORDESK Home" [ref=f2e5] [cursor=pointer]:
+        - /url: dashboard.php
+        - img "ORDESK - Office Request & Dispatch System" [ref=f2e6]
+      - button "Collapse sidebar" [expanded] [ref=f2e7] [cursor=pointer]
+    - generic [ref=f2e16]:
+      - generic "Test System Administrator" [ref=f2e17]
+      - generic [ref=f2e18]: System Admin
+      - generic [ref=f2e19]: System Administrator
+    - link "Home" [ref=f2e20] [cursor=pointer]:
+      - /url: dashboard.php
+    - link "Issue Center" [ref=f2e28] [cursor=pointer]:
+      - /url: admin_issue_center.php
+    - link "User Control" [ref=f2e34] [cursor=pointer]:
+      - /url: admin_users_control.php
+    - link "Admin Reports" [ref=f2e43] [cursor=pointer]:
+      - /url: reports.php
+    - link "Admin Supplies" [ref=f2e48] [cursor=pointer]:
+      - /url: admin_supplies.php?mode=requests
+    - link "Stock Requests" [ref=f2e55] [cursor=pointer]:
+      - /url: stock_requests.php?mode=manager
+    - link "Telegram PMMD Setup" [ref=f2e62] [cursor=pointer]:
+      - /url: telegram_pmmd_setup.php
+    - link "Telegram ADL Setup" [ref=f2e69] [cursor=pointer]:
+      - /url: telegram_adl_setup.php
+    - link "Telegram Manager Setup" [ref=f2e76] [cursor=pointer]:
+      - /url: telegram_manager_setup.php
+    - link "Goldsmith Accomplishments" [ref=f2e83] [cursor=pointer]:
+      - /url: goldsmith_accomplishments.php
+    - link "Data Cleanup" [ref=f2e89] [cursor=pointer]:
+      - /url: admin_data_cleanup.php
+    - link "Activity Logs" [ref=f2e96] [cursor=pointer]:
+      - /url: activity_logs.php
+    - group [ref=f2e104]:
+      - generic "System Support ⌄" [ref=f2e105] [cursor=pointer]:
+        - generic [ref=f2e106]: System Support
+        - generic [ref=f2e111]: ⌄
+    - generic [ref=f2e112]:
+      - link "Profile Settings" [ref=f2e113] [cursor=pointer]:
+        - /url: profile.php
+      - link "Logout" [ref=f2e120] [cursor=pointer]:
+        - /url: logout.php
+  - button "Notifications" [ref=f2e127] [cursor=pointer]
+  - main [ref=f2e131]:
+    - generic [ref=f2e133]:
+      - heading "My Audit Team" [level=1] [ref=f2e134]
+      - paragraph [ref=f2e135]: Staff Account Linking
+      - generic [ref=f2e136]:
+        - link "Account links" [ref=f2e137] [cursor=pointer]:
+          - /url: audit_team.php
+        - link "Audit Calendar" [ref=f2e138] [cursor=pointer]:
+          - /url: audit_calendar.php
+    - generic [ref=f2e139]:
+      - heading "Staff Account Linking" [level=2] [ref=f2e140]
+      - paragraph [ref=f2e141]: Select the existing account and verify the exact Employee Code. Do not match by name alone.
+      - generic [ref=f2e142]:
+        - generic [ref=f2e143]:
+          - generic [ref=f2e144]: Audit staff
+          - combobox "Audit staff" [ref=f2e145]:
+            - option "Choose Directory employee" [selected]
+            - option "T103 · Test Audit Coordinator · Linked · Staff ID 203"
+            - option "T204 · Test Correction Identity · Unlinked · Staff ID 204"
+            - option "T101 · Test Field Auditor One With A Long Full Name · Linked · Staff ID 201"
+            - option "T102 · Test Field Auditor Two · Unlinked · Staff ID 202"
+        - generic [ref=f2e146]:
+          - generic [ref=f2e147]: Existing Audit login account
+          - combobox "Existing Audit login account" [ref=f2e148]:
+            - option "Choose existing account" [selected]
+            - 'option "Test Audit Coordinator · field103@example.invalid · TC / ACTIVE · User ID 103 · Linked: T103"'
+            - 'option "Test Field Auditor One With A Long Full Name · field101@example.invalid · STAFF / ACTIVE · User ID 101 · Linked: T101"'
+            - option "Test Field Auditor Two · field102@example.invalid · STAFF / ACTIVE · User ID 102 · Unlinked"
+            - option "Test Unlinked Auditor · field105@example.invalid · STAFF / ACTIVE · User ID 105 · Unlinked"
+        - generic [ref=f2e149]:
+          - generic [ref=f2e150]: Confirm exact Employee Code
+          - textbox "Confirm exact Employee Code" [ref=f2e151]
+        - generic [ref=f2e152]:
+          - generic [ref=f2e153]: Correction reason (required when changing an existing link)
+          - textbox "Correction reason (required when changing an existing link)" [ref=f2e154]
+        - button "Review account link" [ref=f2e155] [cursor=pointer]
+    - generic [ref=f2e156]:
+      - heading "Audit personnel accounts" [level=2] [ref=f2e157]
+      - paragraph [ref=f2e158]: "Account count: 4."
+      - generic [ref=f2e159]:
+        - article [ref=f2e160]:
+          - generic [ref=f2e161]: Linked
+          - heading "Test Audit Coordinator" [level=3] [ref=f2e162]
+          - paragraph [ref=f2e163]: field103@example.invalid
+          - paragraph [ref=f2e164]: User ID 103 · TC / ACTIVE
+          - paragraph [ref=f2e165]: Test Audit Coordinator · T103 · Staff ID 203
+          - paragraph [ref=f2e166]: Audit Specialist · ACTIVE
+        - article [ref=f2e167]:
+          - generic [ref=f2e168]: Linked
+          - heading "Test Field Auditor One With A Long Full Name" [level=3] [ref=f2e169]
+          - paragraph [ref=f2e170]: field101@example.invalid
+          - paragraph [ref=f2e171]: User ID 101 · STAFF / ACTIVE
+          - paragraph [ref=f2e172]: Test Field Auditor One With A Long Full Name · T101 · Staff ID 201
+          - paragraph [ref=f2e173]: Audit Specialist · ACTIVE
+        - article [ref=f2e174]:
+          - generic [ref=f2e175]: Unlinked
+          - heading "Test Field Auditor Two" [level=3] [ref=f2e176]
+          - paragraph [ref=f2e177]: field102@example.invalid
+          - paragraph [ref=f2e178]: User ID 102 · STAFF / ACTIVE
+          - paragraph [ref=f2e179]: No linked staff identity
+          - paragraph [ref=f2e180]: Position not assigned · Employment not linked
+        - article [ref=f2e181]:
+          - generic [ref=f2e182]: Unlinked
+          - heading "Test Unlinked Auditor" [level=3] [ref=f2e183]
+          - paragraph [ref=f2e184]: field105@example.invalid
+          - paragraph [ref=f2e185]: User ID 105 · STAFF / ACTIVE
+          - paragraph [ref=f2e186]: No linked staff identity
+          - paragraph [ref=f2e187]: Position not assigned · Employment not linked

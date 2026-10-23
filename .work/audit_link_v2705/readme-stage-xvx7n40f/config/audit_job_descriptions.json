@@ -1,0 +1,439 @@
+{
+  "source": "#04_DIRECTORY (1).xlsx",
+  "sheet": "JOB DESCRIPTION",
+  "sha256": "d7e35a797a1e782bbcdff1ed22e90169bd18970b0f43163be92b9137058e7d41",
+  "positions": {
+    "Audit Team Coordinator": {
+      "source_range": "A1:C991",
+      "reports_to": "Finance Manager",
+      "section": "Audit ",
+      "primary_functions": [
+        "1. To identify and implement applicable audit policy and  procedures.",
+        "2. To report  findings and  recommendations to sections involved.",
+        "3. To  delegate and organized task  for audit procedures."
+      ],
+      "duties": [
+        {
+          "row": 11,
+          "duty": "a. To conduct Physical Inventory",
+          "sections": "",
+          "time_frame": ""
+        },
+        {
+          "row": 12,
+          "duty": "                                 NAGA and VISMIN",
+          "sections": "Retail",
+          "time_frame": "Quarterly"
+        },
+        {
+          "row": 13,
+          "duty": "c. To delegate and/or assigned Audit Staff for  branch, online, and head office audit",
+          "sections": "",
+          "time_frame": ""
+        },
+        {
+          "row": 14,
+          "duty": "Offline Sales Dept.",
+          "sections": "",
+          "time_frame": ""
+        },
+        {
+          "row": 15,
+          "duty": "                                                             - Items",
+          "sections": "Retail and SC",
+          "time_frame": "Monthly and Quarterly"
+        },
+        {
+          "row": 16,
+          "duty": "                                                             - Accountability",
+          "sections": "",
+          "time_frame": "By Schedule"
+        },
+        {
+          "row": 17,
+          "duty": "                                                             - Permits ",
+          "sections": "",
+          "time_frame": "By Schedule"
+        },
+        {
+          "row": 18,
+          "duty": "                                                             - Petty Cash and Collections              ",
+          "sections": "",
+          "time_frame": "Monthly and Quarterly"
+        },
+        {
+          "row": 19,
+          "duty": "Inventory Management Dept.",
+          "sections": "",
+          "time_frame": ""
+        },
+        {
+          "row": 20,
+          "duty": "                                                             - Items",
+          "sections": "IM Dept.",
+          "time_frame": "Semi Unual"
+        },
+        {
+          "row": 21,
+          "duty": "                                                             - Scrap and Plates",
+          "sections": "PROD Sections",
+          "time_frame": "Weekly"
+        },
+        {
+          "row": 22,
+          "duty": "                                                             - Accountability",
+          "sections": "IM Dept.",
+          "time_frame": "By Schedule"
+        },
+        {
+          "row": 23,
+          "duty": "Online Sales  and Marketing Dept",
+          "sections": "",
+          "time_frame": ""
+        },
+        {
+          "row": 24,
+          "duty": "                                                             - Items",
+          "sections": "Online",
+          "time_frame": "Semi Anual"
+        },
+        {
+          "row": 25,
+          "duty": "                                                             - Accountability",
+          "sections": "",
+          "time_frame": "By Schedule"
+        },
+        {
+          "row": 26,
+          "duty": "                                                             - Sold Items adjustment",
+          "sections": "",
+          "time_frame": "Weekly"
+        },
+        {
+          "row": 29,
+          "duty": "d. To update and review PPM",
+          "sections": "Audit Section",
+          "time_frame": "By Schedule"
+        },
+        {
+          "row": 30,
+          "duty": "e. To evaluate quality assurance of the company (Checking of PPM)",
+          "sections": "All Sections",
+          "time_frame": "By Schedule"
+        },
+        {
+          "row": 31,
+          "duty": "f. To document, check, report and coordinate the following:",
+          "sections": "",
+          "time_frame": ""
+        },
+        {
+          "row": 32,
+          "duty": "                                                             - Charges found by audit staff",
+          "sections": "",
+          "time_frame": ""
+        },
+        {
+          "row": 33,
+          "duty": "                                                             - Incident Report",
+          "sections": "",
+          "time_frame": ""
+        },
+        {
+          "row": 34,
+          "duty": "                                                             - Employee with cases regarding inventories",
+          "sections": "",
+          "time_frame": ""
+        },
+        {
+          "row": 35,
+          "duty": "                                                             - Evaluate audit specialist and staff",
+          "sections": "",
+          "time_frame": ""
+        },
+        {
+          "row": 36,
+          "duty": "                                                             - Received, check and report audit finding",
+          "sections": "",
+          "time_frame": ""
+        },
+        {
+          "row": 37,
+          "duty": "g. To evalaute  section and staff perfomance",
+          "sections": "",
+          "time_frame": ""
+        },
+        {
+          "row": 38,
+          "duty": "-staff  performance evaluation (KPI and KRA)",
+          "sections": "Audit Section",
+          "time_frame": "Semi Anual"
+        },
+        {
+          "row": 39,
+          "duty": "- Audit Section Activities",
+          "sections": "Audit Section",
+          "time_frame": "By Schedule"
+        },
+        {
+          "row": 41,
+          "duty": "h. To  attend meetings ",
+          "sections": "",
+          "time_frame": ""
+        },
+        {
+          "row": 42,
+          "duty": "                                  Merch Meeting",
+          "sections": "All Sections",
+          "time_frame": "Every Tuesday"
+        },
+        {
+          "row": 43,
+          "duty": "                                  Sectons Meeting",
+          "sections": "Audit Sections",
+          "time_frame": "Every Friday"
+        },
+        {
+          "row": 44,
+          "duty": "                                  Dept.Meeting",
+          "sections": "FIN Dept.",
+          "time_frame": "Every Monday and Thursday"
+        },
+        {
+          "row": 45,
+          "duty": "                                 One on One Meeting with LGT",
+          "sections": "",
+          "time_frame": "By Schedule"
+        }
+      ]
+    },
+    "Audit Specialist": {
+      "source_range": "E1:G991",
+      "reports_to": "Audit Team Coordinator / Finance Manager",
+      "section": "Audit ",
+      "primary_functions": [
+        "1. To assist team coordinator for audit schedule, task delagation and reporting.",
+        "2. To  consolidated  and archived audit reports.",
+        "3. To  identfy actionable improvement of section processes."
+      ],
+      "duties": [
+        {
+          "row": 12,
+          "duty": "a. To conduct physical inventory on the nearest province and other manila area",
+          "sections": "Retail",
+          "time_frame": "By Schedule"
+        },
+        {
+          "row": 13,
+          "duty": "b. To conduct physical inventory on SMLU, NAGA and VISMIN are in behalf of audit TC",
+          "sections": "Retail",
+          "time_frame": "By Schedule"
+        },
+        {
+          "row": 14,
+          "duty": "c. To prepare checklist hard copy needed by audit staff in their physical inventory",
+          "sections": "Audit",
+          "time_frame": "By Schedule"
+        },
+        {
+          "row": 15,
+          "duty": "d. To check inventory data and hard copy documents submited by the audit staff",
+          "sections": "Audit",
+          "time_frame": "The Day after inventory"
+        },
+        {
+          "row": 16,
+          "duty": "e. To check and validate audit staff report",
+          "sections": "Audit/Retail",
+          "time_frame": "The Day after inventory"
+        },
+        {
+          "row": 17,
+          "duty": "f. To check and encode item adjustment and validate in alliance once posted ",
+          "sections": "IM Dept.",
+          "time_frame": "The Day after inventory"
+        },
+        {
+          "row": 18,
+          "duty": "g. To check and monitor audit ticketing",
+          "sections": "Audit",
+          "time_frame": "Daily"
+        },
+        {
+          "row": 19,
+          "duty": "h. To prepare branch request of IR and color coding",
+          "sections": "Retail",
+          "time_frame": "Upon Received the request"
+        },
+        {
+          "row": 20,
+          "duty": "i. To attend audit section meeting",
+          "sections": "Audit",
+          "time_frame": "Weekly"
+        },
+        {
+          "row": 21,
+          "duty": "j. To submit  summary inventory report",
+          "sections": "Audit/Retail",
+          "time_frame": "Upon Received "
+        },
+        {
+          "row": 22,
+          "duty": "k. To perform other task that maybe assigned from time to time",
+          "sections": "Audit",
+          "time_frame": "By Schedule"
+        }
+      ]
+    },
+    "Audit Clerk (Internal)": {
+      "source_range": "I1:K991",
+      "reports_to": "Audit Team Coordinator ",
+      "section": "Audit ",
+      "primary_functions": [
+        "1. To transact check and transact product adjustment",
+        "2. To  consolidated  and archived audit reports.",
+        "3. To  identfy actionable improvement of section processes."
+      ],
+      "duties": [
+        {
+          "row": 12,
+          "duty": "a. To check and transact all product adjustment in alliance",
+          "sections": "All Section",
+          "time_frame": "Upon Received the request"
+        },
+        {
+          "row": 13,
+          "duty": "b. To conduct physical inventory if necessary",
+          "sections": "All Section",
+          "time_frame": "By Schedule"
+        },
+        {
+          "row": 14,
+          "duty": "c. To prepare checklist hard copy needed by audit staff in their physical inventory",
+          "sections": "Audit",
+          "time_frame": "By Schedule"
+        },
+        {
+          "row": 15,
+          "duty": "d. To check inventory data and hard copy documents submited by the audit staff",
+          "sections": "Audit",
+          "time_frame": "The Day after inventory"
+        },
+        {
+          "row": 16,
+          "duty": "e. To check and validate audit staff report",
+          "sections": "Audit/Retail",
+          "time_frame": "The Day after inventory"
+        },
+        {
+          "row": 17,
+          "duty": "f. To check and monitor audit ticketing",
+          "sections": "Audit",
+          "time_frame": "Daily"
+        },
+        {
+          "row": 18,
+          "duty": "g. To prepare branch request of IR and color coding",
+          "sections": "Retail",
+          "time_frame": "Upon Received the request"
+        },
+        {
+          "row": 19,
+          "duty": "h. To attend audit section meeting",
+          "sections": "Audit",
+          "time_frame": "Weekly"
+        },
+        {
+          "row": 20,
+          "duty": "i. To submit  summary inventory report",
+          "sections": "Audit/Retail",
+          "time_frame": "Upon Received "
+        },
+        {
+          "row": 21,
+          "duty": "j. To perform other task that maybe assigned from time to time",
+          "sections": "Audit",
+          "time_frame": "By Schedule"
+        }
+      ]
+    },
+    "Audit Clerk (External)": {
+      "source_range": "M1:O991",
+      "reports_to": "Audit Team Coordinator ",
+      "section": "Audit ",
+      "primary_functions": [
+        "1. To conduct   physical audit on an assigned  locations.",
+        "2.  To document, process and reports audit findings to specialist and team coordinator.",
+        "3.  To perfoms other delegated responsibilities  by team coordinator."
+      ],
+      "duties": [
+        {
+          "row": 11,
+          "duty": "a. To conduct physical inventory",
+          "sections": "All Department",
+          "time_frame": "Monthly / Quarterly"
+        },
+        {
+          "row": 12,
+          "duty": "                          - Product",
+          "sections": "",
+          "time_frame": ""
+        },
+        {
+          "row": 13,
+          "duty": "                          - Accountability",
+          "sections": "",
+          "time_frame": ""
+        },
+        {
+          "row": 14,
+          "duty": "                          - Permits",
+          "sections": "",
+          "time_frame": ""
+        },
+        {
+          "row": 15,
+          "duty": "b. To conduct spot audit of petty cash and sales fund and collection",
+          "sections": "Retail ",
+          "time_frame": "By Schedule"
+        },
+        {
+          "row": 16,
+          "duty": "c. To  apply analytical procedures/methods   on actual data against  systems data  for qty variances, amount discrepancy and policy compliance",
+          "sections": "All Department",
+          "time_frame": "By Schedule"
+        },
+        {
+          "row": 17,
+          "duty": "d. To prepare audit findings and report to audit Specialist/TC",
+          "sections": "Audit",
+          "time_frame": "If Necessary"
+        },
+        {
+          "row": 18,
+          "duty": "e. To prepare item adjustment ",
+          "sections": "Online, Offline Sales and IM Dept.",
+          "time_frame": "If Necessary"
+        },
+        {
+          "row": 19,
+          "duty": "f. To compile document records of inventory ",
+          "sections": "Audit",
+          "time_frame": "The Day after Inventory"
+        },
+        {
+          "row": 20,
+          "duty": "g. To Attend section meeting",
+          "sections": "Audit",
+          "time_frame": "Weekly"
+        },
+        {
+          "row": 21,
+          "duty": "h. To Perform other task asigned by time to time",
+          "sections": "Audit",
+          "time_frame": "By Schedule"
+        }
+      ]
+    }
+  }
+}

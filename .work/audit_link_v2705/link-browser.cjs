@@ -1,0 +1,32 @@
+async page => {
+ const base='http://127.0.0.1:8765';let checks=0;const ck=(v,m)=>{checks++;if(!v)throw Error(m)};
+ const session=async(id,extra='')=>page.goto(base+'/_fixture_session?id='+id+extra);
+ const open=()=>page.goto(base+'/audit_team.php');
+ const review=async(e,u,code,reason='')=>{await page.locator('#atlEmployee').selectOption(e);await page.locator('#atlUser').selectOption(u);await page.locator('#atlCode').fill(code);await page.locator('#atlReason').fill(reason);await page.getByRole('button',{name:'Review account link',exact:true}).click();};
+ const save=async()=>{await page.getByLabel('I verified the Employee Code, staff identity and existing login account.').check();await page.getByRole('button',{name:'Save verified link',exact:true}).click();};
+ await session(104);await open();
+ ck(await page.getByRole('heading',{name:'Staff Account Linking',exact:true}).count()===1,'Direct Admin access');
+ await review('202','102','WRONG');ck((await page.locator('.alert.error').innerText()).includes('exact Directory Employee Code'),'Exact identity code required');
+ await review('202','102','T102');ck((await page.locator('.atl-link').innerText()).includes('field102@example.invalid'),'Review displays exact selected account');
+ await save();ck((await page.locator('.alert.success').innerText()).includes('Account linked'),'Existing staff linked');
+ const card=page.locator('.atl-account').filter({has:page.getByRole('heading',{name:'Test Field Auditor Two',exact:true})});
+ ck((await card.innerText()).includes('Staff ID 202') && (await card.locator('.atl-state').innerText())==='Linked','Linked status and stable staff ID');
+ await review('201','102','T101','Verified conflict attempt');ck((await page.locator('.alert.error').innerText()).includes('linked to another account'),'Cannot displace another account');
+ await review('204','102','T204');ck((await page.locator('.alert.error').innerText()).includes('requires a reason'),'Correction reason required');
+ await review('204','102','T204','Verified employee identity correction');ck((await page.locator('.atl-link').innerText()).includes('moves the selected account'),'Explicit correction warning');await save();
+ ck((await card.innerText()).includes('Staff ID 204'),'Authorized correction saved');
+ await review('202','102','T102','Restore verified test identity');await save();ck((await card.innerText()).includes('Staff ID 202'),'Correction back to verified identity');
+ await review('202','102','T102');await save();ck((await page.locator('.alert.success').innerText()).includes('already linked'),'Identical link is idempotent');
+ let r=await page.request.post(base+'/audit_team.php',{form:{action:'review_link',employee_id:'204',user_id:'105',employee_code:'T204',csrf_token:'bad'}});ck(r.status()===403,'CSRF blocked');
+ await session(103,'&actor=1');await open();ck(await page.locator('#atlUser option[value="103"]').count()===0,'Coordinator cannot target privileged accounts');
+ await review('204','105','T204');await save();ck((await page.locator('.alert.success').innerText()).includes('Account linked'),'Acting coordinator may link Staff under existing scope');
+ r=await page.request.post(base+'/audit_team.php',{form:{action:'review_link',employee_id:'203',user_id:'103',employee_code:'T103',csrf_token:'a'.repeat(64)}});ck((await r.text()).includes('within your account-management permissions'),'Coordinator forged privileged target rejected');
+ await session(101,'&actor=1');r=await page.request.get(base+'/audit_team.php',{headers:{Accept:'application/json'}});ck(r.status()===403,'Acting Staff GET cannot link');
+ r=await page.request.post(base+'/audit_team.php',{headers:{Accept:'application/json'},form:{action:'review_link',employee_id:'204',user_id:'101',employee_code:'T204',csrf_token:'a'.repeat(64)}});ck(r.status()===403,'Acting Staff POST cannot link');
+ await session(106);r=await page.request.get(base+'/audit_team.php',{headers:{Accept:'application/json'}});ck(r.status()===403,'Other department blocked');
+ await session(104);await open();await page.setViewportSize({width:390,height:844});
+ ck(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Mobile linking no overflow');
+ ck((await page.locator('#atlUser').boundingBox()).height>=44,'Mobile touch control');
+ await page.screenshot({path:'output/playwright/audit-link-v2705/link-390.png',fullPage:true});
+ return {group:'linking and permissions',checks,result:'PASS'};
+}

@@ -1,0 +1,6 @@
+{
+  "scenario": 3,
+  "result": "PASS",
+  "checks": 28,
+  "scope": "Real Calendar closure in Node with synthetic DOM: event text, click handler/details, escaping, mobile default, filters, multi-day, static cache/guard/wrapping checks; no browser geometry verification"
+}

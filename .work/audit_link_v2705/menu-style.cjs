@@ -1,0 +1,1 @@
+async page=>page.evaluate(()=>({html:document.querySelector('.sidebar').outerHTML.slice(0,500),rules:[...document.styleSheets].flatMap(s=>{try{return [...s.cssRules].map(r=>r.cssText).filter(t=>t.includes('sidebar')&&t.includes('display')).map(t=>t.slice(0,1800));}catch{return[]}})}))

@@ -360,7 +360,9 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .mk .mini .tdy{background:#1767d5;color:#fff}
 .mk .mini .sel{outline:2px solid #1767d5}
 .mk .month2{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
-.mk .grid-scroll{container-type:inline-size}
+.mk .grid-scroll{container-type:inline-size;overflow-x:auto;overscroll-behavior-x:contain}
+/* Keep full staff names readable when Month is explicitly selected on a phone. */
+@container (max-width:700px){.mk .month2{min-width:700px}}
 @container (max-width:780px){.mk .ev .avs{display:none}
 .mk .day2{padding:5px;min-height:96px}
 .mk .ev{padding:4px 5px;font-size:10px}
@@ -383,7 +385,8 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .mk .hl{font-size:9px;font-weight:900;color:var(--purple);}
 .mk .ev{display:flex;align-items:center;gap:5px;width:100%;border:0;border-radius:8px;padding:4px 6px;font:800 10.5px var(--f);cursor:pointer;text-align:left;background:#fff;color:#203b68;box-shadow:inset 0 0 0 1px var(--line);position:relative;overflow:hidden}
 .mk .ev:before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--c)}
-.mk .ev span.b{padding-left:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* V2.703: full primary staff name + team count; names wrap inside compact cards. */
+.mk .ev span.b{flex:1;padding-left:3px;min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.4}
 .mk .ev.t-S{background-image:repeating-linear-gradient(135deg,transparent 0 5px,rgba(36,90,196,.06) 5px 9px)}
 .mk .ev.t-C{box-shadow:inset 0 0 0 1.5px #7a8aa3}
 .mk .ev.sT{background:var(--c);color:#fff}
@@ -404,7 +407,8 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .mk .wcard:before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--c)}
 .mk .wcard b{font-size:13px;color:#203b68;padding-left:3px}
 .mk .wcard small{padding-left:3px;color:var(--muted);font-size:10.5px;font-weight:650}
-.mk .wcard .row2{display:flex;justify-content:space-between;align-items:center;padding-left:3px}
+.mk .wcard .row2{display:flex;justify-content:space-between;align-items:center;padding-left:3px;gap:5px}
+.mk .wcard .row2 b{min-width:0;overflow-wrap:anywhere}
 .mk .sp{display:inline-block;font-size:9px;font-weight:900;padding:2px 6px;border-radius:999px;background:var(--bg,#eee);color:var(--c)}
 .mk .tl{display:flex;flex-direction:column;gap:0;margin:2px 0}
 .mk .tl div{position:relative;padding:0 0 14px 22px;font-size:12px;font-weight:700;color:#203b68}

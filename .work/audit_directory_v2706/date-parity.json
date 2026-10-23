@@ -1,0 +1,1 @@
+[{"date_hired":"2024-02-29","asOf":"2025-02-28","expected":{"days":365,"text":"11 months, 30 days"}},{"date_hired":"2020-01-31","asOf":"2020-03-01","expected":{"days":30,"text":"30 days"}},{"date_hired":"2026-08-31","asOf":"2026-10-23","expected":{"days":53,"text":"1 month, 22 days"}},{"date_hired":"2026-10-23","asOf":"2026-10-23","expected":{"days":0,"text":"0 days"}}]

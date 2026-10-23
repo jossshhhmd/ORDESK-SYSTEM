@@ -1,0 +1,200 @@
+{
+    "year": 2026,
+    "today": "2026-10-23",
+    "canManage": false,
+    "dueDays": 2,
+    "rows": [
+        {
+            "id": 11,
+            "b": "MKT",
+            "co": "Fixture Co",
+            "a": "TEST",
+            "t": "",
+            "bn": "",
+            "ty": "S",
+            "tyRaw": "T.O\/SPECIAL",
+            "ds": "2026-10-23",
+            "de": "2026-10-23",
+            "dtext": "",
+            "m": 10,
+            "q": 4,
+            "s": "PLANNED",
+            "due": "2026-10-27",
+            "closed": null,
+            "cl": 0,
+            "p": "BEA\/JANELLE",
+            "rp": "BEA",
+            "pn": [
+                "Beatrice",
+                "Janelle"
+            ],
+            "rn": [
+                "Beatrice"
+            ],
+            "pids": [],
+            "rids": [],
+            "aids": [],
+            "rm": "",
+            "src": "MANUAL",
+            "freq": "Monthly"
+        },
+        {
+            "id": 12,
+            "b": "NOMA",
+            "co": "Fixture Co",
+            "a": "TEST",
+            "t": "",
+            "bn": "",
+            "ty": "R",
+            "tyRaw": "REGULAR",
+            "ds": "2026-10-23",
+            "de": "2026-10-23",
+            "dtext": "",
+            "m": 10,
+            "q": 4,
+            "s": "PLANNED",
+            "due": "2026-10-27",
+            "closed": null,
+            "cl": 0,
+            "p": "",
+            "rp": "",
+            "pn": [],
+            "rn": [],
+            "pids": [],
+            "rids": [],
+            "aids": [],
+            "rm": "",
+            "src": "MANUAL",
+            "freq": "Monthly"
+        },
+        {
+            "id": 13,
+            "b": "ORMI",
+            "co": "Fixture Co",
+            "a": "TEST",
+            "t": "",
+            "bn": "",
+            "ty": "R",
+            "tyRaw": "REGULAR",
+            "ds": "2026-10-23",
+            "de": "2026-10-23",
+            "dtext": "",
+            "m": 10,
+            "q": 4,
+            "s": "PLANNED",
+            "due": "2026-10-27",
+            "closed": null,
+            "cl": 0,
+            "p": "",
+            "rp": "",
+            "pn": [],
+            "rn": [],
+            "pids": [],
+            "rids": [],
+            "aids": [],
+            "rm": "",
+            "src": "MANUAL",
+            "freq": "Monthly"
+        },
+        {
+            "id": 10,
+            "b": "VENI",
+            "co": "Fixture Co",
+            "a": "TEST",
+            "t": "",
+            "bn": "Fixture Venice Branch",
+            "ty": "R",
+            "tyRaw": "REGULAR",
+            "ds": "2026-10-23",
+            "de": "2026-10-24",
+            "dtext": "",
+            "m": 10,
+            "q": 4,
+            "s": "PLANNED",
+            "due": "2026-10-27",
+            "closed": null,
+            "cl": 0,
+            "p": "Legacy Physical",
+            "rp": "Legacy Reporting",
+            "pn": [
+                "Assigned <A> & One",
+                "Former Staff"
+            ],
+            "rn": [
+                "Fixture CHARLIE"
+            ],
+            "pids": [
+                "101",
+                "102"
+            ],
+            "rids": [
+                "103"
+            ],
+            "aids": [
+                "101",
+                "102",
+                "103"
+            ],
+            "rm": "",
+            "src": "MANUAL",
+            "freq": "Monthly"
+        }
+    ],
+    "branches": {
+        "MKT": {
+            "co": "Fixture Co",
+            "a": "TEST",
+            "t": ""
+        },
+        "NOMA": {
+            "co": "Fixture Co",
+            "a": "TEST",
+            "t": ""
+        },
+        "ORMI": {
+            "co": "Fixture Co",
+            "a": "TEST",
+            "t": ""
+        },
+        "VENI": {
+            "co": "Fixture Co",
+            "a": "TEST",
+            "t": ""
+        }
+    },
+    "pool": [
+        "101",
+        "103"
+    ],
+    "roster": [
+        {
+            "id": 103,
+            "employee_code": "FIX103",
+            "full_name": "Fixture CHARLIE"
+        },
+        {
+            "id": 101,
+            "employee_code": "FIX101",
+            "full_name": "Renamed Current Person"
+        }
+    ],
+    "months": [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December"
+    ],
+    "monthStart": 10,
+    "links": {
+        "import": "audit_calendar.php?view=import"
+    },
+    "csrf": ""
+}

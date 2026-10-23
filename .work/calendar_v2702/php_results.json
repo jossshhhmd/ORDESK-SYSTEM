@@ -1,0 +1,19 @@
+{
+    "checks": 2191,
+    "scenarios": [
+        {
+            "scenario": 1,
+            "result": "PASS",
+            "local_schedules": 723,
+            "named_schedules": 261,
+            "preserved_tables": 8,
+            "scope": "Real localhost read-only payload; legacy names and missing full branch names"
+        },
+        {
+            "scenario": 2,
+            "result": "PASS",
+            "scope": "Isolated synthetic DB: explicit snapshots, former staff, exact ID fallback, aliases, unassigned, master\/ambiguous branch names, filters",
+            "scratch_removed": true
+        }
+    ]
+}

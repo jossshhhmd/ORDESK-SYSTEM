@@ -1,0 +1,41 @@
+{
+    "result": "PASS",
+    "original": {
+        "audit_cal_inventories": {
+            "rows": 723,
+            "sha256": "48682769128c860086b7e765d057e33d6207c86691e937669e4f03a3982a89e0"
+        },
+        "audit_cal_personnel_assignments": {
+            "rows": 0,
+            "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "audit_directory": {
+            "rows": 0,
+            "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "audit_personnel_links": {
+            "rows": 0,
+            "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "users": {
+            "rows": 29,
+            "sha256": "da7215f56a6bf6c4df10d7228ccf37812d7c3eb51a0b0353dfda2a3a97b2af08"
+        },
+        "audit_cal_logs": {
+            "rows": 1,
+            "sha256": "523fffb275b428454aaa6645ac4fb573977ce79aae91cb606d26a5bb7714c26a"
+        },
+        "audit_cal_settings": {
+            "rows": 0,
+            "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "audit_cal_import_batches": {
+            "rows": 1,
+            "sha256": "0a9957c689e2fdb9ccd8a6532b911f68e9ff5edcda943a0b71dc3b5779889d46"
+        }
+    },
+    "local_field_events": 0,
+    "synthetic_history_events": 8,
+    "migration_rerun": "PASS",
+    "test_uploads_removed": 1
+}

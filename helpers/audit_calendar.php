@@ -1190,6 +1190,32 @@ if (!function_exists('acal_type_code')) {
     function acal_type_code($group) { return $group === 'REGULAR' ? 'R' : ($group === 'SPECIAL' ? 'S' : ($group === 'CLOSED' ? 'C' : 'O')); }
 }
 
+/* V2.702: optional full branch names from the same master sources as the Audit catalog.
+ * Codes remain the keys; missing or conflicting names must never be guessed. No DDL. */
+if (!function_exists('acal_calendar_branch_names')) {
+    function acal_calendar_branch_names($conn)
+    {
+        require_once __DIR__ . '/audit_branch_catalog.php';
+        foreach (['branch_masterlist', 'branch_master', 'branches', 'master_branches', 'branch_locations'] as $table) {
+            $columns = abc_table_columns($conn, $table);
+            $code = abc_pick_column($columns, ['branch_code', 'code', 'branch', 'branch_section', 'branch_id']);
+            $name = abc_pick_column($columns, ['branch_name', 'name', 'display_name', 'label']);
+            if ($code === '' || $name === '') continue;
+            $names = [];
+            foreach (acal_rows($conn, 'SELECT ' . abc_ident($code) . ' code, ' . abc_ident($name) . ' name FROM ' . abc_ident($table)) as $row) {
+                $key = abc_normalize_branch_code($row['code']);
+                $label = trim((string) $row['name']);
+                if ($key === '' || $label === '' || strcasecmp($label, $key) === 0) continue;
+                $names[$key][$label] = true;
+            }
+            $out = [];
+            foreach ($names as $key => $labels) if (count($labels) === 1) $out[$key] = (string) array_key_first($labels);
+            return $out;
+        }
+        return [];
+    }
+}
+
 if (!function_exists('acal_calendar_payload')) {
     /* Everything the Calendar tab needs, from rows that already went through acal_load_rows and acal_apply_filters. */
     function acal_calendar_payload($conn, array $rows, array $allRows, $year, $canManage, $dueDays, $today)
@@ -1197,15 +1223,33 @@ if (!function_exists('acal_calendar_payload')) {
         $out = [];
         $pool = array_map('strval',array_column(aper_roster($conn),'id'));
         $roster=aper_roster($conn);
+        $branchNames = acal_calendar_branch_names($conn);
+        $assignmentNames = [];
+        $ids = array_values(array_unique(array_map('intval', array_column($rows, 'id'))));
+        if ($ids) {
+            // V2.703: resolve full names through the assigned immutable employee ID, including former staff.
+            // Never infer identity from a short name, login account or branch. Snapshots cover removed records.
+            foreach (aper_query($conn, 'SELECT a.inventory_id,a.kind,a.employee_id,a.name_snapshot,d.full_name FROM audit_cal_personnel_assignments a LEFT JOIN audit_directory d ON d.id=a.employee_id WHERE a.inventory_id IN (' . implode(',', $ids) . ') ORDER BY a.inventory_id,a.kind,a.employee_id') as $assignment) {
+                $assignmentNames[$assignment['inventory_id']][$assignment['kind']] ??= [];
+                $name = trim((string) ($assignment['full_name'] ?? ''));
+                if ($name === '') $name = trim((string) $assignment['name_snapshot']);
+                if ($name !== '') $assignmentNames[$assignment['inventory_id']][$assignment['kind']][] = $name;
+            }
+        }
         foreach ($rows as $r) {
-            $names = array_merge(acal_auditor_names($r['physical_by']), acal_auditor_names($r['reporting_by']));
+            // Legacy rows without ID links retain only their recorded names; never guess missing surnames.
+            $physicalNames = $assignmentNames[$r['id']]['physical'] ?? acal_auditor_names($r['physical_by']);
+            $reportingNames = $assignmentNames[$r['id']]['reporting'] ?? acal_auditor_names($r['reporting_by']);
+            $names = array_values(array_unique(array_merge($physicalNames, $reportingNames)));
             $out[] = [
+                'names' => $names, 'title' => implode(' / ', $names) ?: 'Unassigned Auditor',
                 'id' => (int) $r['id'], 'b' => $r['branch_code'], 'co' => $r['company'], 'a' => $r['area'], 't' => $r['outlet_type'],
+                'bn' => $branchNames[abc_normalize_branch_code($r['branch_code'])] ?? '',
                 'ty' => acal_type_code($r['type_group']), 'tyRaw' => $r['inventory_type'],
                 'ds' => $r['inventory_date'], 'de' => $r['inventory_end_date'] ?: $r['inventory_date'], 'dtext' => $r['inventory_text'],
                 'm' => (int) $r['month_no'], 'q' => (int) $r['quarter_no'], 's' => $r['status'], 'due' => $r['due_date'],
                 'closed' => $r['closed_report_date'], 'cl' => (int) $r['closed_late'],
-                'p' => $r['physical_by'], 'rp' => $r['reporting_by'], 'pn' => acal_auditor_names($r['physical_by']), 'rn' => acal_auditor_names($r['reporting_by']),
+                'p' => $r['physical_by'], 'rp' => $r['reporting_by'], 'pn' => array_values(array_unique($physicalNames)), 'rn' => array_values(array_unique($reportingNames)),
                 'pids'=>$r['personnel_links']['physical']??[], 'rids'=>$r['personnel_links']['reporting']??[], 'aids'=>$r['auditor_ids']??[],
                 'rm' => $r['remarks'], 'src' => $r['source'], 'freq' => $r['frequency'],
             ];

@@ -1,0 +1,45 @@
+async (page) => {
+  const base='http://127.0.0.1:8764';let checks=0,n=0;const ck=(v,m)=>{checks++;if(!v)throw Error(m);};
+  const session=async(id,actor=false)=>{await page.goto(base+'/_fixture_session?id='+id+(actor?'&actor=1':''));};
+  const get=async(action,id)=>{const r=await page.request.get(base+'/audit_field_api.php?action='+action+(id?'&id='+id:''));return {code:r.status(),body:await r.json()};};
+  const update=async(values)=>{const r=await page.request.post(base+'/audit_field_api.php',{form:{action:'update',id:'301',employee_id:'201',status:'COUNTING',version:'0',request_key:(++n).toString(16).padStart(64,'0'),csrf_token:'a'.repeat(64),...values}});return {code:r.status(),body:await r.json()};};
+  await session(101);
+  ck((await get('detail',305)).code===404,'Other assignment read denied');
+  ck((await get('diagnostics')).code===403,'Mapping diagnostics restricted');
+  ck((await update({employee_id:'202'})).code===403,'Forged peer ID rejected');
+  ck((await update({correction:'1',reason:'Staff correction attempt'})).code===403,'Staff correction rejected');
+  ck((await update({csrf_token:'forged'})).code===403,'Forged CSRF rejected');
+  ck((await update({id:'304',status:'COMPLETED'})).code===409,'Skipping transition rejected');
+  ck((await update({id:'301',status:'COUNTING'})).code===409,'Stale version rejected');
+  for(const id of ['303','306','307','308'])ck((await update({id,status:'ON_THE_WAY'})).code===409,'Inactive/future/no-date schedule rejected '+id);
+  ck((await page.request.get(base+'/audit_calendar.php?view=entry&id=305')).status()===403,'Staff direct coordinator entry denied');
+  ck((await page.request.post(base+'/audit_calendar.php',{form:{action:'delete_entry',entry_id:'301',csrf_token:'a'.repeat(64)}})).status()===403,'Staff coordinator POST denied');
+  await session(105);const unmapped=await get('list');ck(unmapped.body.data.mapping_required&&Object.keys(unmapped.body.data.groups).length===0,'Unlinked account fails closed');
+  ck((await get('detail',301)).code===404,'Unlinked account cannot read a guessed assignment');
+  await session(106);ck((await get('list')).code===403,'Other department module access denied');
+  await session(103);let detail=(await get('detail',301)).body.data;
+  const peer=detail.team.find(m=>m.employee_id===202);
+  ck(peer.activity==='SCHEDULED','Coordinator sees independent team activity');
+  ck((await update({employee_id:'202',version:peer.version,correction:'1',reason:''})).code===403,'Correction reason required');
+  const correct=await update({employee_id:'202',version:peer.version,correction:'1',reason:'Confirmed arrival by coordinator',status:'ARRIVED'});
+  ck(correct.code===200,'Coordinator correction saved');
+  detail=(await get('detail',301)).body.data;const revised=detail.team.find(m=>m.employee_id===202);
+  ck(revised.activity==='ARRIVED'&&revised.history[0].is_correction===1&&revised.history[0].reason==='Confirmed arrival by coordinator','Correction audited');
+  ck(detail.team.find(m=>m.employee_id===201).activity==='COMPLETED','Correction does not overwrite peer');
+  ck((await get('diagnostics')).body.data.some(r=>r.id===105),'Missing link visible to coordinator');
+  await session(101,true);const actingDetail=(await get('detail',304)).body.data;const own=actingDetail.team.find(m=>m.employee_id===201);
+  ck((await update({id:'304',status:'ON_THE_WAY',version:own.version})).code===200,'Acting-as own update saved');
+  const audit=(await get('detail',304)).body.data.team.find(m=>m.employee_id===201).history[0];
+  ck(audit.actor_user_id===104&&audit.effective_user_id===101,'Actual admin actor and effective staff recorded separately');
+  ck((await update({id:'304',employee_id:'202',correction:'1',reason:'Actor must not inherit coordinator rights'})).code===403,'Actor admin does not grant effective staff correction rights');
+  ck((await get('detail',305)).code===404,'Acting-as respects effective ownership');
+  await session(102);const other=(await get('detail',305)).body.data.team.find(m=>m.employee_id===202);
+  const collision=await page.request.post(base+'/audit_field_api.php',{form:{action:'update',id:'305',employee_id:'202',status:'ON_THE_WAY',version:other.version,request_key:'1'.padStart(64,'0'),csrf_token:'a'.repeat(64)}});
+  // Earlier rejected keys must not reserve an event; a valid independent request succeeds.
+  ck(collision.status()===200,'Rejected updates leave no idempotency reservations');
+  const after=(await get('detail',305)).body.data.team[0];
+  const duplicate=await page.request.post(base+'/audit_field_api.php',{form:{action:'update',id:'305',employee_id:'202',status:'ON_THE_WAY',version:'0',request_key:'1'.padStart(64,'0'),csrf_token:'a'.repeat(64)}});
+  ck((await duplicate.json()).data.duplicate===true,'Exact replay is idempotent');
+  ck(after.history.length===1,'No duplicate event');
+  return {scenario:2,result:'PASS',checks,scope:'actual HTTP effective roles, ownership, CSRF, transitions, corrections and actor attribution in scratch database'};
+}

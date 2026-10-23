@@ -1,0 +1,100 @@
+{
+  "patches": [
+    {
+      "filename": "ORDESK_AUDIT_CALENDAR_EVENT_LABEL_HOTFIX_20261023.patch",
+      "bytes": 22054,
+      "sha256": "302f380b4214b7ddfffad85e9a570ec79fd1974742c432e310c53f736ee6aec6",
+      "baseline": "pre-V2.702 Calendar snapshot at 7f7321e0f54a900928fa09219d3e215a57ebd29d",
+      "baseline_sha256_lf": {
+        "audit_calendar.php": "d8c38f489d90351fcd6f0d531c7f758c013ec25c6a8a38a6036f9db2be84896e",
+        "helpers/audit_calendar.php": "3b80682a1a677ba320576b2dfbf638bf334da2b6e555691e47bbb110d02a1acf",
+        "assets/audit_calendar.js": "f330e5dcdab44bc191c288cd1aaa0e7b4dc758427ce93b65800594581f8660ff",
+        "assets/audit_calendar.css": "bed3b85ce69819298cf470592c511212cc0bafbe4f4b8f33653d74b1e0cd7333"
+      },
+      "apply_reverse_verification": "PASS"
+    },
+    {
+      "filename": "ORDESK_AUDIT_CALENDAR_EVENT_LABEL_HOTFIX_20261023_FROM_V2702.patch",
+      "bytes": 17116,
+      "sha256": "8b1d1e9590e96aad87e5b11c7185c435933de12fa7962e1d9413e96ed12dfa73",
+      "baseline": "V2.702 original delivered package",
+      "baseline_sha256_lf": {
+        "audit_calendar.php": "118fec768c8a932416173d8b37531cb2b4c8d735b15b90666eb4832c6cc333f9",
+        "helpers/audit_calendar.php": "64bdb1c3dc5da76c89b3642ca726c5cb418e466bfc12628ac75ee8d42b966357",
+        "assets/audit_calendar.js": "31e57fabd5e99b1f5665f195299ce55d1fbd74f8db75ee26223394999fea3c4e",
+        "assets/audit_calendar.css": "d6db0165c4ac5295ce4c5cd5689edfc4bb6ca1970b20c69fead33ee6e3e69938"
+      },
+      "apply_reverse_verification": "PASS"
+    }
+  ],
+  "verification": {
+    "local_status": "Applied locally, not deployed to production",
+    "php_scenarios": {
+      "checks": 1485,
+      "scenarios": [
+        {
+          "scenario": 1,
+          "result": "PASS",
+          "existing_schedules": 723,
+          "saved_names_only": 261,
+          "dated_october_records": 0,
+          "requested_dates_real_verification": "UNAVAILABLE: October rows have no dates or assigned names; local Directory and ID assignment tables are empty"
+        },
+        {
+          "scenario": 2,
+          "result": "PASS",
+          "scope": "Temporary synthetic assignment tables: exact-ID full names, inactive display, stale/blank snapshots, legacy fallback boundaries, deduplication, all seven requested dates, multiple IDs same staff/day, missing staff, long/escaped names"
+        }
+      ],
+      "preserved_tables": 8
+    },
+    "browser": {
+      "scenario": 3,
+      "result": "PASS",
+      "checks": 105,
+      "views": [
+        "Month",
+        "Week",
+        "Agenda",
+        "Year day drilldown",
+        "Mobile Agenda and Month"
+      ],
+      "tool": "Playwright CLI, headed Chrome",
+      "scope": "Actual Calendar markup, CSS and JS in isolated read-only loopback harness; real local data and explicitly synthetic full-name fixtures",
+      "visual_screenshots_reviewed": [
+        "month-fixture.png",
+        "details-fixture.png",
+        "week-fixture.png",
+        "agenda-fixture.png",
+        "year-fixture.png",
+        "mobile-agenda-fixture.png",
+        "mobile-month-fixture.png",
+        "mobile-details-fixture.png",
+        "real-january.png"
+      ],
+      "screenshots_local_only": "C:\\xampp\\htdocs\\monitoring_system\\output\\playwright\\calendar-v2703",
+      "authenticated_page": "Local page redirected to login; no login or session injection attempted"
+    },
+    "syntax": "php -l audit_calendar.php and helpers/audit_calendar.php; node --check assets/audit_calendar.js; git diff --check PASS",
+    "corrections_during_verification": [
+      "Temporary-table fixture creation was corrected after MariaDB rejected CREATE TEMPORARY TABLE x LIKE x; no business-table mutation",
+      "Browser day-cell test locator was corrected to click the day number rather than a nested event",
+      "Browser exposed unreadable phone Month columns; scoped grid scrolling fixed and complete browser group passed",
+      "Mobile screenshot recaptured with animations disabled; drawer is opaque white"
+    ],
+    "production": {
+      "deployed": false,
+      "rendered_output_verified": false,
+      "actual_server_baseline_verified": false,
+      "reason": "No live URL, production file download, hosting session or deployment access available in inspected context; previous checkpoint records pending deployment"
+    },
+    "not_tested": [
+      "Actual October 5/6/8/12/13/15/24 production schedules and their full names",
+      "Real System Admin acting as Glaiza Francisco session: exact local account absent in previous/current local data",
+      "Authenticated complete application/sidebar runtime, Save, Add, Excel Import, report downloads",
+      "Production PHP/FPM, OPcache, browser/CDN/application cache state and document root"
+    ],
+    "data_limits": "723 existing schedules; 261 contain saved legacy names; local Directory and assignment links empty; 56 October rows have no dates/assigned names. Full names cannot be inferred from legacy first names.",
+    "preservation": "8 original tables fingerprint-identical after tests; no SQL migration or business-data write; fixture tables connection-local and removed"
+  }
+}
