@@ -27,7 +27,7 @@ window.ORDESKReportStage = (() => {
     }
     function painted(card) {
         const selector = '.cov-plot-section > img,.cov-plot-section > svg,.aov-plot,.ar-plot-image,.ar-gauge-image,.aov-gauge-legend,.cov-category-gauges img,.cov-category-gauges .cov-name,.cov-category-gauges .cov-gauge-value,.cov-category-gauges .cov-gauge-caption,.cov-category-gauges .cov-cat-years,.ar-gauges img,.ar-gauges h3,.ar-gauges .ar-gauge-value,table,.ar-co-grid,.approved-kpi-grid,.ar-kpi-cards,.adjustment-kpi-grid,.management-grid,.cov-row,.aov-row,.aov-values-row,.company-summary-row,[data-location-row],.hbar-row,canvas';
-        const nodes = [...card.querySelectorAll(selector)].filter(node => visible(node) && !node.closest('[hidden]'));
+        const nodes = [...card.querySelectorAll(selector + ',[data-directory-status] [data-status-chart] svg,[data-directory-tenure] .adir-tenure-bars')].filter(node => visible(node) && !node.closest('[hidden]'));
         // A table is the meaningful region; its cells must not double count it.
         const leaves = nodes.filter(node => !nodes.some(other => other !== node && other.contains(node)));
         if (leaves.length) return leaves.map(node => node instanceof HTMLImageElement ? inkRect(node) : rect(node));
@@ -513,6 +513,7 @@ window.ORDESKReportStage = (() => {
             'grid-template-rows':[...panel.children].map(child => grids.includes(child) && !child.classList.contains('adjustment-records-grid') ? 'minmax(0,1fr)' : 'auto').join(' ')});
         grids.forEach(grid => {
             const count = grid.children.length;
+            // V2.707: Audit Directory KPI cards are the Charges cards, so they use the Charges 3 x 2 grid.
             const columns = Math.max(1, Math.min(count, grid.matches('.adjustment-records-grid') ? 1 : panel.matches('.adjustment-kpi-panel') ? 5 : 3));
             styles(grid, {display:'grid', 'box-sizing':'border-box', 'min-height':'0', 'align-self':'stretch',
                 'grid-template-columns':'repeat(' + columns + ',minmax(0,1fr))',
@@ -645,6 +646,8 @@ window.ORDESKReportStage = (() => {
         content.style.cssText = 'position:absolute;left:40px;top:40px;width:1840px;height:1000px;box-sizing:border-box;transform:none;overflow:visible;';
         layoutFrame(card, content);
         card.style.overflow = 'visible';
+        // Directory's native SVG uses the same live model/choices, reflowed to this fixed stage.
+        if (card.querySelector('[data-directory-status]')) window.ORDESKAuditDirectory?.fitReport(card);
         reflowText(card);
         tightenChartHead(card);
         card.querySelectorAll('.cov-chart,.aov-chart,.cov-plot-section,.ar-metric-columns,.ar-metric-column,.ar-company-columns,.ar-co-grid,.approved-kpi-grid,.ar-kpi-cards,.adjustment-kpi-grid,.report-visual-card').forEach(node => {
@@ -675,11 +678,12 @@ window.ORDESKReportStage = (() => {
                 const natural = rect(table).height;
                 const spare = Math.max(0, availableHeight(table, card) - natural);
                 // V2.670: continuations ("2 of 10" ...) keep the row height of the first, full page, so the last page is not stretched taller.
-                const memoKey = (card.querySelector('h2')?.textContent || '').replace(/s*·s*(d+ of d+|periods .*|d{4})s*$/, '').trim();
+                const directoryTableOnly = !!card.querySelector('[data-directory-status]') && !card.querySelector('[data-status-chart] svg');
+                const memoKey = (card.querySelector('h2')?.textContent || '').replace(/s*·s*(d+ of d+|periods .*|d{4})s*$/, '').trim() + (directoryTableOnly ? '|table-only' : '');
                 const deck = page.parentElement || page;
                 if (!stretchMemo.has(deck)) stretchMemo.set(deck, new Map());
                 const memo = stretchMemo.get(deck);
-                const own = Math.min(80, spare / rows.length);
+                const own = Math.min(directoryTableOnly ? 240 : 80, spare / rows.length);
                 const addition = memo.has(memoKey) ? Math.min(own, memo.get(memoKey)) : own;
                 if (!memo.has(memoKey) && !probe) memo.set(memoKey, own);
                 const heights = rows.map(row => rect(row).height);
@@ -2876,6 +2880,24 @@ window.ORDESKReportStage = (() => {
             chart: null,
             display: panel.dataset.recordDisplay || root.dataset.recordDisplay || 'total'
         };
+        if (context.module === 'audit_directory' && panel.matches('.directory-kpis')) {
+            const snapshot = JSON.parse(panel.querySelector('table[data-ordesk-table-snapshot]').dataset.ordeskTableSnapshot);
+            block.columns = snapshot.columns; block.rows = snapshot.rows; block.display = snapshot.display;
+            block.subtitle = 'Current employees by status. Total Employees = Active + Resigned + AWOL + Terminated + Transferred.';
+            return block;
+        }
+        // V2.706: employee report units, period scope and availability travel with the live table.
+        if (context.module === 'audit_directory' && panel.matches('[data-directory-status], [data-directory-tenure]')) {
+            const table = panel.querySelector('table[data-ordesk-table-snapshot]');
+            if (table) {
+                const snapshot = JSON.parse(table.dataset.ordeskTableSnapshot);
+                block.columns = snapshot.columns; block.rows = snapshot.rows; block.display = snapshot.display;
+            }
+            block.subtitle = [text(panel.querySelector('[data-status-summary], [data-tenure-summary]')),
+                text(panel.querySelector('[data-status-availability]'))].filter(Boolean).join(' · ');
+            if (!block.rows.length) block.empty = text(panel.querySelector('.empty')) || 'No employees match these filters.';
+            return block;
+        }
         if (context.module === 'audit_directory' && panel.dataset.personnelSnapshot) {
             const snap = JSON.parse(panel.dataset.personnelSnapshot);
             const currentTable = panel.querySelector('table[data-ordesk-table-snapshot]');
@@ -3555,6 +3577,7 @@ window.ORDESKReportStage = (() => {
             preserveDrawing(panel, clone);
             // Calculation tables that only feed Excel / PDF (Audit Calendar chart cards) are never drawn on a card.
             clone.querySelectorAll('[data-export-only]').forEach(element => element.remove());
+            if (context.module === 'audit_directory') clone.querySelectorAll('.adir-tenure-controls').forEach(element => element.remove());
             // Exact period and KPI year tables remain in official output even if collapsed on screen.
             clone.querySelectorAll('details.cov-period-values, details.cov-kpi-breakdown').forEach(details => {
                 const values = document.createElement('div');
@@ -3587,6 +3610,12 @@ window.ORDESKReportStage = (() => {
             const block = blocks[index];
             const displayName = { total: 'Total', percent: '%', both: 'Total + %' };
             settings.textContent = block.chart ? 'Graph Data: ' + ({qty:'Qty',sku:'SKU',amount:'Amount',records:'Records',both:'Both'}[block.chart.metric]) + ' · Display: ' + displayName[block.chart.display] : 'Display: ' + (displayName[block.display] || 'Total');
+            if (context.module === 'audit_directory' && panel.dataset.statusSettings) {
+                const state = JSON.parse(panel.dataset.statusSettings);
+                // V2.707: Headcount | Movement view and the Charges chart types only.
+                settings.textContent = 'View: ' + (state.view === 'headcount' ? 'Headcount' : 'Movement') + ' · Chart: ' + ({bar:'Bar',line:'Line',horizontal:'Horizontal Bar',table:'Table'}[state.type] || 'Bar')
+                    + ' · Display: ' + displayName[state.display] + (['bar','line'].includes(state.type) ? ' · Side axis: ' + (state.axis === 'percent' ? '%' : 'Count') : '');
+            }
             const localPeriod = panel.querySelector('[data-company-period-caption], [data-local-period-caption]');
             if (localPeriod) settings.textContent = 'Period: ' + text(localPeriod).split(' · ')[0] + ' · ' + settings.textContent;
             const chargesPeriod = panel.querySelector('[data-charges-period-control] .active');

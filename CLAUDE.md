@@ -23,3 +23,5 @@ Delivery ng patch: HUWAG nang cumulative. Bawat patch ay bagong folder at zip sa
 - Ang pangalan sa user ay "Charges Report"; huwag galawin ang internal na URL/keys/DB values.
 - Kapag may salungat sa ibang rule o note, ang master note ang nananaig.
 Detalye: C:\Users\John Joshua\Desktop\ORDESK-Vault\rules\design-and-report-standard.md
+
+Huling patch: V2.707 (2026-10-23; local, live pending; kailangan muna V2.706)

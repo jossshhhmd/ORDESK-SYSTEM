@@ -36,3 +36,4 @@ Detalye: C:\Users\John Joshua\Desktop\ORDESK-Vault\rules\design-and-report-stand
 
 ## Seguridad
 - Kapag itinatago ang menu para sa isang role, i-block din sa server (direktang URL, GET at POST/AJAX). Sundan ang EFFECTIVE role (kasama ang "System Admin acting as ...").
+Huling patch: V2.707 (2026-10-23; local, live pending; kailangan muna V2.706)
