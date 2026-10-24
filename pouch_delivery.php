@@ -1770,12 +1770,18 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         }
         // V2.698: independently recover feedback after verified delivery has committed.
         // Failure is visible/retryable in Barcode Requests; the durable receipt marker remains.
+        $feedbackNotice = '';
         try {
             if (bfi_rows($conn,"SELECT id FROM barcode_requests WHERE pouch_id=? AND status='RECEIVED' LIMIT 1",'i',$pouch_id)) bfi_recover_pouch($conn,$pouch_id);
-        } catch(Throwable $e) { error_log('Barcode feedback recovery pending for receipt '.$receipt_no.': '.$e->getMessage()); }
+        } catch(Throwable $e) {
+            error_log('Barcode feedback recovery pending for receipt '.$receipt_no.': '.$e->getMessage());
+            // V2.708: the receipt is saved; say which Barcode Requests wait for Stock Control and why.
+            try { $waiting = array_column(bfi_rows($conn,"SELECT request_no FROM barcode_requests WHERE pouch_id=? AND status='RECEIVED' ORDER BY id",'i',$pouch_id), 'request_no'); } catch(Throwable $ignored) { $waiting = []; }
+            $feedbackNotice = '. Installation feedback for '.($waiting ? implode(', ', $waiting) : 'the Barcode Requests in this pouch').' is waiting for Stock Control receipt review ('.($e instanceof mysqli_sql_exception ? 'feedback could not be saved' : rtrim($e->getMessage(), '.')).'). No action is needed from the branch now; Stock Control will open it from Barcode Requests.';
+        }
         // External courier refresh is outside the committed receipt transaction.
         try { telegramPmmdRefreshPouchMessages($conn,$pouch_id); } catch(Throwable $e) { error_log('Pouch receipt Telegram refresh failed: '.$e->getMessage()); }
-        flash('success','Pouch received by branch and marked as completed. Receipt saved: '.$receipt_no);
+        flash('success','Pouch received by branch and marked as completed. Receipt saved: '.$receipt_no.$feedbackNotice);
 
         redirectSelf();
     }
@@ -4101,6 +4107,8 @@ if (pouchIsStockTeam()) {
 <?php endif; ?>
 </head>
 <body class="<?php echo $isManagerOversight ? 'manager-readonly' : ''; ?>">
+<!-- patch-v2.708 pouch-receive feedback=<?php echo defined('ORDESK_BARCODE_FEEDBACK_BUILD') ? h(ORDESK_BARCODE_FEEDBACK_BUILD) : 'OLD'; ?> barcode_requests=<?php echo defined('ORDESK_BARCODE_REQUESTS_BUILD') ? h(ORDESK_BARCODE_REQUESTS_BUILD) : 'OLD'; ?> -->
+
 
 <?php include "sidebar.php"; ?>
 

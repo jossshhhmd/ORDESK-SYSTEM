@@ -2,6 +2,8 @@
 /* PATCH V2 371: Barcode Request correction + same-ticket Branch resubmission. */
 /* PATCH V2 370: Required Branch attachment for Barcode Requests. */
 /* PATCH V2 369: Barcode Requests inside Stock Requests; non-inventory workflow with request-linked Pouch Delivery reuse. */
+/* V2.708: build marker; Pouch Delivery reports OLD when the pre-V2.698 copy (receipt-blocking sync) is still installed. */
+if (!defined('ORDESK_BARCODE_REQUESTS_BUILD')) define('ORDESK_BARCODE_REQUESTS_BUILD','V2.708');
 require_once __DIR__ . '/upload.php';
 
 if (!function_exists('barcode_h')) {

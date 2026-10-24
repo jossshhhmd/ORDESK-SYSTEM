@@ -1,5 +1,7 @@
 <?php
 /* V2.699: compatible shared SQL, explicit unavailable reads and conservative evidence retention. */
+/* V2.708: tolerate the pre-V2.698 barcode_requests.php caller so it can no longer block Branch Receive. */
+if (!defined('ORDESK_BARCODE_FEEDBACK_BUILD')) define('ORDESK_BARCODE_FEEDBACK_BUILD','V2.708');
 require_once __DIR__.'/upload.php';
 require_once __DIR__.'/pouch_contents.php';
 
@@ -253,17 +255,24 @@ function bfi_dispatched($conn,$pouchId) {
     foreach(getPouchContents($conn,$pouchId,true) as $item) {
         if (($item['source_type']??'')!=='BARCODE_REQUEST') continue;
         $no=(string)($item['linked_request_no']??'');
-        if (!isset($byNo[$no])) throw new RuntimeException('A barcode pouch link needs correction before receipt. Contact Stock Control.');
+        $label=$no!==''?'Barcode Request '.$no:'A Barcode Request';
+        if (!isset($byNo[$no])) throw new RuntimeException($label.' is listed in this pouch but is not linked to it. Stock Control must correct the pouch contents before the branch receives it.');
         $r=$byNo[$no]; $qty=(float)$item['quantity'];
-        if ($qty<=0 || floor($qty)!=$qty || $qty>100000 || isset($included[$r['id']])) throw new RuntimeException('A barcode dispatch quantity needs correction before receipt. Contact Stock Control.');
+        if ($qty<=0 || floor($qty)!=$qty || $qty>100000 || isset($included[$r['id']])) throw new RuntimeException($label.' has an invalid or duplicate dispatch quantity. Stock Control must correct the pouch contents before the branch receives it.');
         $included[$r['id']]=['request'=>$r,'quantity'=>(int)$qty];
     }
     return $included;
 }
 /* Caller owns the independent recovery transaction and locks the pouch first. */
 function bfi_initialize_received($conn,$pouchId,$requestId=null) {
+    // V2.708: the V2.697 barcode_sync_pouch_status() passed its $requireFeedback boolean here, inside the
+    // receipt transaction; false!==null then failed every Branch Receive. Feedback starts after the commit.
+    if (is_bool($requestId)) { error_log('V2.708: outdated helpers/barcode_requests.php called bfi_initialize_received; skipped.'); return 0; }
     $included=bfi_dispatched($conn,$pouchId);
-    if ($requestId!==null && !isset($included[$requestId])) throw new RuntimeException('This request needs receipt review by Stock Control.');
+    if ($requestId!==null && !isset($included[$requestId])) {
+        $no=bfi_rows($conn,'SELECT request_no FROM barcode_requests WHERE id=?','i',(int)$requestId)[0]['request_no']??'';
+        throw new RuntimeException('Barcode Request '.($no!==''?$no.' ':'').'is not in the dispatched contents of its pouch, so installation feedback cannot start. Stock Control must review the pouch receipt.');
+    }
     if (!$included) return 0;
     $pouch=bfi_rows($conn,'SELECT * FROM pouches WHERE id=?','i',(int)$pouchId)[0]??null;
     $receipts=bfi_rows($conn,"SELECT pr.*,".bfi_due_sql($conn)." AS feedback_due FROM pouch_receipts pr WHERE pr.pouch_id=? AND pr.receive_mode='BRANCH' ORDER BY pr.id",'i',(int)$pouchId);
@@ -522,7 +531,7 @@ function bfi_receive_branch($conn,$pouchId,$receiverName,$receiverId) {
         if (!$pouch) throw new RuntimeException('Pouch was not found.');
         $branch=ordesk_current_branch();
         if (!stockreq_is_branch() || strtoupper(trim((string)$pouch['target_branch']))!==$branch) throw new RuntimeException('You cannot receive this pouch.');
-        if (trim((string)$receiverName)==='' || trim((string)$receiverId)==='' || strlen((string)$receiverId)>150) throw new RuntimeException('A receiver name and valid ID Number are required.');
+        if (trim((string)$receiverName)==='' || trim((string)$receiverId)==='' || strlen((string)$receiverName)>150 || strlen((string)$receiverId)>150) throw new RuntimeException('A receiver name and valid ID Number are required.');
         if ($pouch['status']==='COMPLETED') {
             // Duplicate Receive: never write a second receipt or change original timestamps.
             $receipts=bfi_rows($conn,"SELECT receipt_no,received_at,receiver_branch FROM pouch_receipts WHERE pouch_id=? AND receive_mode='BRANCH' ORDER BY id",'i',(int)$pouchId);
@@ -547,6 +556,8 @@ function bfi_receive_branch($conn,$pouchId,$receiverName,$receiverId) {
             bfi_write($conn,"INSERT INTO activity_logs (user_id,user_email,role,branch,module,action,reference_code,details) VALUES (?,?,?,?,'POUCH_DELIVERY','BARCODE_FEEDBACK_DUE',?,?)",'isssss',$uid,$email,$role,$branch,$no,'V2.698 verified receipt; recover each canonical Barcode Request from this receipt and dispatch.');
         }
         $details='Branch received and completed pouch / Received by '.$receiverName.' / ID Number: '.$receiverId.' / Receipt: '.$no;
+        $actorEmail=trim((string)($_SESSION['ordesk_admin_actor']['email']??''));
+        if ($actorEmail!=='') $details.=' / Recorded by System Admin '.$actorEmail.' acting as '.$email;
         bfi_write($conn,"INSERT INTO activity_logs (user_id,user_email,role,branch,module,action,reference_code,details) VALUES (?,?,?,?,'POUCH_DELIVERY','RECEIVE_TO_BRANCH',?,?)",'isssss',$uid,$email,$role,$branch,$pouch['pouch_code'],$details);
         if (!mysqli_commit($conn)) throw new RuntimeException('Unable to save receipt. Please try again.');
         return $no;

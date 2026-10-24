@@ -26,17 +26,19 @@ $draft=$_SESSION['barcode_feedback_draft'][(int)$selectedBarcode['id']]??[];
 if (empty($_SERVER['HTTP_X_ORDESK_LIVE_PAGE'])) unset($_SESSION['barcode_feedback_draft'][(int)$selectedBarcode['id']]);
 ?>
 <!-- patch-v2.700 -->
+<!-- patch-v2.708 -->
 <section class="barcode-process bfi-panel" id="installation-feedback" aria-labelledby="bfi-title">
   <div class="barcode-head"><h3 id="bfi-title">Installation Feedback</h3><?php if($feedback || $missingState): $displayState=$feedback['status']??$missingState; ?><span class="badge <?php echo $displayState==='COMPLETED'?'green':($displayState==='NEEDS_UPDATE'?'red':'orange'); ?>"><?php echo barcode_h(bfi_label($displayState)); ?></span><?php endif; ?></div>
 <?php if(!$feedback): ?>
-  <p class="muted" role="status"><?php echo barcode_h($missingState==='LEGACY'?'This receipt predates installation feedback.':($selectedBarcode['status']!=='RECEIVED'?'Available after the destination branch receives the pouch.':(!$feedbackReady?bfi_setup_message():($missingState==='RECEIPT_REVIEW'?'Contact Stock Control to review this receipt.':($missingState==='AWAITING_FEEDBACK'?'Your pouch is received. Open installation feedback using the recorded receipt.':bfi_setup_message()))))); ?></p>
-  <?php if($feedbackReady && $selectedBarcode['status']==='RECEIVED' && $missingState==='AWAITING_FEEDBACK' && (bfi_can_submit($selectedBarcode) || bfi_can_review())): ?>
+  <p class="muted" role="status"><?php echo barcode_h($missingState==='LEGACY'?'This receipt predates installation feedback.':($selectedBarcode['status']!=='RECEIVED'?'Available after the destination branch receives the pouch.':(!$feedbackReady?bfi_setup_message():($missingState==='RECEIPT_REVIEW'?(bfi_can_review()?'Receipt review: this request\'s branch receipt or dispatched pouch contents do not match, so installation feedback has not started. Check the pouch receipt and contents, then use Re-check Receipt; it shows the exact mismatch if one remains.':'Your pouch receipt is saved. Installation feedback for this request is waiting for Stock Control to review the receipt; no action is needed from the branch now.'):($missingState==='AWAITING_FEEDBACK'?'Your pouch is received. Open installation feedback using the recorded receipt.':bfi_setup_message()))))); ?></p>
+  <?php $bfiRecheck=$missingState==='RECEIPT_REVIEW' && bfi_can_review(); /* V2.708: same verified recovery, Stock Control only. */ ?>
+  <?php if($feedbackReady && $selectedBarcode['status']==='RECEIVED' && ($missingState==='AWAITING_FEEDBACK' && (bfi_can_submit($selectedBarcode) || bfi_can_review()) || $bfiRecheck)): ?>
   <form method="post" data-bfi-form>
     <?php echo csrf_field(); ?>
     <input type="hidden" name="action" value="barcode_feedback_retry">
     <input type="hidden" name="barcode_id" value="<?php echo (int)$selectedBarcode['id']; ?>">
     <div class="bfi-message" role="status" aria-live="polite"></div>
-    <div class="actions"><button class="btn btn-primary" type="submit">Open Feedback</button></div>
+    <div class="actions"><button class="btn btn-primary" type="submit"><?php echo $bfiRecheck?'Re-check Receipt':'Open Feedback'; ?></button></div>
   </form>
   <?php endif; ?>
 <?php else: ?>

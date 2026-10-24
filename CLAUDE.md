@@ -24,4 +24,4 @@ Delivery ng patch: HUWAG nang cumulative. Bawat patch ay bagong folder at zip sa
 - Kapag may salungat sa ibang rule o note, ang master note ang nananaig.
 Detalye: C:\Users\John Joshua\Desktop\ORDESK-Vault\rules\design-and-report-standard.md
 
-Huling patch: V2.707 (2026-10-23; local, live pending; kailangan muna V2.706)
+Huling patch: V2.708 (2026-10-24; Pouch Branch Receive fix; local, live pending; kailangan muna V2.700, kasama na ang V2.701 helpers)
