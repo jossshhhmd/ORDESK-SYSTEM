@@ -647,7 +647,7 @@ window.ORDESKReportStage = (() => {
         layoutFrame(card, content);
         card.style.overflow = 'visible';
         // Directory's native SVG uses the same live model/choices, reflowed to this fixed stage.
-        if (card.querySelector('[data-directory-status]')) window.ORDESKAuditDirectory?.fitReport(card);
+        if (card.querySelector('[data-directory-status], [data-directory-tenure]')) window.ORDESKAuditDirectory?.fitReport(card);
         reflowText(card);
         tightenChartHead(card);
         card.querySelectorAll('.cov-chart,.aov-chart,.cov-plot-section,.ar-metric-columns,.ar-metric-column,.ar-company-columns,.ar-co-grid,.approved-kpi-grid,.ar-kpi-cards,.adjustment-kpi-grid,.report-visual-card').forEach(node => {
@@ -3577,7 +3577,16 @@ window.ORDESKReportStage = (() => {
             preserveDrawing(panel, clone);
             // Calculation tables that only feed Excel / PDF (Audit Calendar chart cards) are never drawn on a card.
             clone.querySelectorAll('[data-export-only]').forEach(element => element.remove());
-            if (context.module === 'audit_directory') clone.querySelectorAll('.adir-tenure-controls').forEach(element => element.remove());
+            if (context.module === 'audit_directory') {
+                // V2.713: the search row, quick filters and notes are screen controls; the Filters strip and Graph Options (details) are stripped below.
+                clone.querySelectorAll('.adir-tenure-quick, .adir-tenure-controls, .adir-tenure-tools, .adir-tenure-note, .adir-tenure-insights').forEach(element => element.remove());
+                // V2.712: tenure bars are buttons on screen; the generic button strip below would delete them from the report.
+                clone.querySelectorAll('button.adir-tenure-bar').forEach(bar => {
+                    const flat = document.createElement('div');
+                    flat.className = bar.className; flat.innerHTML = bar.innerHTML;
+                    bar.replaceWith(flat);
+                });
+            }
             // Exact period and KPI year tables remain in official output even if collapsed on screen.
             clone.querySelectorAll('details.cov-period-values, details.cov-kpi-breakdown').forEach(details => {
                 const values = document.createElement('div');
@@ -3614,7 +3623,22 @@ window.ORDESKReportStage = (() => {
                 const state = JSON.parse(panel.dataset.statusSettings);
                 // V2.707: Headcount | Movement view and the Charges chart types only.
                 settings.textContent = 'View: ' + (state.view === 'headcount' ? 'Headcount' : 'Movement') + ' · Chart: ' + ({bar:'Bar',line:'Line',horizontal:'Horizontal Bar',table:'Table'}[state.type] || 'Bar')
+                    + ' · ' + (() => {
+                        const chosen = state.positionsLabel && state.positionsLabel !== 'All Positions' ? state.positionsLabel : (!state.positionsLabel && Array.isArray(state.positions) && state.positions.length ? state.positions.join(', ') : '');
+                        return chosen ? 'Positions: ' + chosen : 'All Positions';
+                    })()
                     + ' · Display: ' + displayName[state.display] + (['bar','line'].includes(state.type) ? ' · Side axis: ' + (state.axis === 'percent' ? '%' : 'Count') : '');
+            }
+            if (context.module === 'audit_directory' && panel.dataset.tenureSettings) {
+                // V2.713: Employment Duration prints its Graph Options like the other cards; the bars are copied from the screen as drawn.
+                const state = JSON.parse(panel.dataset.tenureSettings);
+                // V2.714: Chart Type + Charges bar styles (an old slim / round value prints as Extruded 3D, what the screen migrates it to).
+                const type = {bar:'bar', line:'line', horizontal:'horizontal', table:'table'}[state.type] || 'horizontal';
+                settings.textContent = 'Chart: ' + {bar:'Bar', line:'Line', horizontal:'Horizontal Bar', table:'Table'}[type]
+                    + (type === 'bar' ? ' · Bar style: ' + ({extruded:'Extruded 3D', deep:'Deep block 3D', floor:'Floor grid 3D', flat:'Flat'}[state.barStyle] || 'Extruded 3D') : '')
+                    + ' · Display: ' + ({count:'Count',percent:'%',both:'Count + %'}[state.display] || 'Count')
+                    + (['bar','line'].includes(type) ? ' · Side axis: ' + (state.axis === 'percent' ? '%' : 'Count') + ' · Value labels: ' + (state.labels === 'off' ? 'OFF' : 'ON') : '')
+                    + ' · Highlight longest bar: ' + (state.highlight === 'off' ? 'OFF' : 'ON');
             }
             const localPeriod = panel.querySelector('[data-company-period-caption], [data-local-period-caption]');
             if (localPeriod) settings.textContent = 'Period: ' + text(localPeriod).split(' · ')[0] + ' · ' + settings.textContent;

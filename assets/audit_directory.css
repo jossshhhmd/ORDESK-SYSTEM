@@ -58,10 +58,15 @@ html:has(.audit-directory-page),body.audit-directory-page{overflow-x:visible}
 .adir-options summary,.adir-accordion>summary{list-style:none;cursor:pointer}
 .adir-accordion{border-bottom:1px solid #e2eaf5;margin:0}
 .adir-accordion>summary{padding:12px 9px;font-weight:650;color:#284b82;display:flex;justify-content:space-between;align-items:center}
-.adir-accordion>summary::after{content:'+'}.adir-accordion[open]>summary::after{content:'2'}
+.adir-accordion>summary::after{content:'+'}.adir-accordion>summary{min-height:40px;box-sizing:border-box;border-radius:6px}
+.adir-accordion>summary:hover{background:#f2f7ff}
+.adir-accordion>summary::-webkit-details-marker{display:none}
+.adir-accordion>summary:focus-visible{outline:2px solid #1767d5;outline-offset:-2px}
+.adir-accordion[open]>summary::after{content:'\2212';--adir-prev-glyph:'2'}
 .adir-option-fields{display:grid;gap:12px;padding:5px 8px 14px}
-.adir-option-fields label,.adir-kpi-popover label,.adir-tenure-controls label{display:grid;gap:6px;font-size:13px;font-weight:600;color:#36557f;min-width:0}
-.adir-option-fields :is(select,input:not([type=checkbox]):not([type=color])),.adir-kpi-popover select,.adir-tenure-controls :is(select,input){width:100%;min-width:0;min-height:38px;padding:8px 10px;border:1px solid #dce6f5;border-radius:8px;background:#f5f8fd;color:#284b82;font:inherit;box-sizing:border-box}
+.adir-option-fields label,.adir-kpi-popover label,.adir-tenure-controls>label{display:grid;gap:6px;font-size:13px;font-weight:600;color:#36557f;min-width:0}
+.adir-option-fields .adir-color-list label{display:flex}
+.adir-option-fields :is(select,input:not([type=checkbox]):not([type=color])),.adir-kpi-popover select,.adir-tenure-controls>label :is(select,input),.adir-tenure-search input{width:100%;min-width:0;min-height:38px;padding:8px 10px;border:1px solid #dce6f5;border-radius:8px;background:#f5f8fd;color:#284b82;font:inherit;box-sizing:border-box}
 .adir-option-fields label.adir-check,.adir-periods label.adir-check{display:flex;align-items:center;gap:9px;font-size:13px;font-weight:500}
 .adir-check input{width:17px;height:17px;accent-color:#1765db;flex:none}
 .adir-periods{min-width:0;border:1px solid #dce6f5;border-radius:8px;padding:10px;margin:0}
@@ -84,12 +89,42 @@ html:has(.audit-directory-page),body.audit-directory-page{overflow-x:visible}
 .adir-report-table thead,.adir-tenure-table thead{background:#f3f7fd;color:#36557f}
 .adir-report-table th:first-child{width:25%}
 .adir-report-table tbody tr:last-child{font-weight:650;background:#f6f9fe}
-.adir-tenure-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:18px 0}
-.adir-tenure-bars{display:grid;gap:15px;margin:24px 0;padding:20px;background:#f8fbff;border:1px solid #e3ebf6;border-radius:10px}
-.adir-tenure-bar{display:grid;grid-template-columns:130px minmax(0,1fr) 35px;align-items:center;gap:14px;font-size:13px;color:#36557f}
-.adir-tenure-bar>div{height:22px;background:#e6eef9;border-radius:5px}
-.adir-tenure-bar i{display:block;height:100%;background:#1765db;border-radius:5px;min-width:0}
-.adir-tenure-bar strong{text-align:right}
+.adir-tenure-controls{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px;padding:14px}
+.adir-tenure-bars{display:grid;gap:15px;margin:14px 0;padding:20px;background:#f8fbff;border:1px solid #e3ebf6;border-radius:10px}
+.adir-tenure-bar{display:grid;grid-template-columns:130px minmax(0,1fr) var(--tn-value-col,40px);align-items:center;gap:14px;width:100%;min-height:36px;margin:0;padding:4px 6px;border:1px solid transparent;border-radius:8px;background:transparent;font:inherit;font-size:13px;color:#36557f;text-align:left;box-sizing:border-box}
+button.adir-tenure-bar{cursor:pointer}
+.adir-tenure-name{min-width:0;overflow-wrap:anywhere}
+.adir-tenure-track{display:flex;height:22px;background:#e6eef9;border-radius:5px;overflow:hidden;min-width:0}
+.adir-tenure-bar i{display:block;flex:none;height:100%;background:var(--tn-internal,#1765db);min-width:0}
+.adir-tenure-bar i.is-internal{background:var(--tn-internal,#1765db)}.adir-tenure-bar i.is-external{background:var(--tn-external,#b7791f)}.adir-tenure-bar i.is-other{background:#8a97ad}
+/* V2.714: the Horizontal Bar is always the flat track above; the Bar style (3D) choices belong to the vertical Bar plot only. */
+.adir-tenure-bar.is-top .adir-tenure-name,.adir-tenure-bar.is-top strong{font-weight:800;color:#1b4fa0}
+.adir-tenure-bar strong{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+button.adir-tenure-bar:hover:not(:disabled){background:#eef4fc;border-color:#cfdced}
+button.adir-tenure-bar:active:not(:disabled){background:#e3ecf8}
+button.adir-tenure-bar:focus-visible,.adir-tenure-preset:focus-visible,.adir-tenure-chip:focus-visible{outline:2px solid #1767d5;outline-offset:2px}
+.adir-tenure-bar.is-active{background:#fff;border-color:#1767d5}
+.adir-tenure-bar.is-active .adir-tenure-name,.adir-tenure-bar.is-active strong{font-weight:800;color:#1b4fa0}
+.adir-tenure-bars.has-selection .adir-tenure-bar:not(.is-active) .adir-tenure-track{opacity:.45}
+button.adir-tenure-bar:disabled{cursor:default;color:#627795}
+.adir-tenure-legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12px;color:#36557f}
+.adir-tenure-legend span::before{content:"";display:inline-block;width:10px;height:10px;margin-right:6px;border-radius:2px;background:var(--tn-internal,#1765db)}
+.adir-tenure-legend .is-external::before{background:var(--tn-external,#b7791f)}.adir-tenure-legend .is-other::before{background:#8a97ad}
+.adir-tenure-legend strong{font-variant-numeric:tabular-nums}
+.adir-tenure-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 10px}
+.adir-tenure-preset[aria-pressed="true"]{background:#1767d5;border-color:#1767d5;color:#fff}
+.adir-tenure-chip{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:5px 10px;border:1px solid #1767d5;border-radius:8px;background:#e8f0fc;color:#1b4fa0;font:inherit;font-size:12px;font-weight:700;cursor:pointer;max-width:100%;text-align:left}
+.adir-tenure-chip:hover{background:#dbe8fa}
+/* V2.714 data-quality chip: amber because it needs action (fill in the dates), directly above the chart. */
+.adir-tenure-note{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;margin:0 0 12px;padding:9px 12px;border:1px solid #ecd49a;border-left:4px solid #b7791f;border-radius:8px;background:#fff8e8;color:#5f4208;font-size:13px;line-height:1.5}
+.adir-tenure-note strong{font-weight:700}
+.adir-tenure-note a{color:#8a4b00;font-weight:700;text-underline-offset:3px;min-height:24px;display:inline-flex;align-items:center}
+.adir-tenure-note a:focus-visible{outline:2px solid #1767d5;outline-offset:2px}
+.adir-type-pill{display:inline-block;padding:2px 8px;border:1px solid transparent;border-radius:999px;font-size:12px;font-weight:700;line-height:1.4;white-space:nowrap}
+.adir-type-pill.is-internal{background:#e4eefc;border-color:#bcd2f3;color:#174a9c}
+.adir-type-pill.is-external{background:#fbf0dc;border-color:#e8cf9f;color:#7a4f0c}
+.adir-tenure-table tfoot :is(th,td){font-weight:800;background:#f3f7fd;border-top:1px solid #d7e2f1}
+@media(max-width:800px){.adir-tenure-table tfoot,.adir-tenure-table tfoot :is(th,td){display:block}.adir-tenure-table tfoot td::before{content:none}}
 .adir-profile-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin:18px 0}
 .adir-profile-card{display:flex;flex-direction:column;gap:16px;min-width:0;padding:20px;background:#fff;border:1px solid #e0e8f3;border-radius:14px;box-shadow:0 2px 8px #233c6406;transition:box-shadow .15s,transform .15s}
 .adir-profile-card:hover{box-shadow:0 7px 22px #233c6414;transform:translateY(-2px)}
@@ -113,8 +148,8 @@ html:has(.audit-directory-page),body.audit-directory-page{overflow-x:visible}
 .audit-directory-page .records-filter [data-directory-clear]{margin-top:6px;font-size:12px}
 .atl-page .atl-account.adir-profile-card{gap:10px}.atl-page .adir-profile-card>p{margin:0;font-size:13px;line-height:1.6;color:#526c92;overflow-wrap:anywhere}
 @media(max-width:1200px){.adir-profile-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.audit-directory-page .personnel-dashboard .directory-kpis .ordesk-kpi-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.audit-directory-page .personnel-dashboard a.directory-kpi:nth-child(3){border-right:0}.audit-directory-page .personnel-dashboard a.directory-kpi:nth-child(-n+3){border-bottom:1px solid #e2eaf6}}
-@media(max-width:800px){.adir-tenure-controls{grid-template-columns:repeat(2,minmax(0,1fr))}.adir-tenure-table thead{display:none}.adir-tenure-table :is(table,tbody,tr,td){display:block;width:auto}.adir-tenure-table tr{padding:12px;border-bottom:1px solid #dfe7f3}.adir-tenure-table td{border:0;display:grid;grid-template-columns:130px minmax(0,1fr);gap:12px;padding:6px}.adir-tenure-table td::before{content:attr(data-label);color:#63758e;font-size:12px;font-weight:600}}
-@media(max-width:600px){.adir-profile-grid{grid-template-columns:minmax(0,1fr)}.adir-tenure-controls{grid-template-columns:minmax(0,1fr)}.audit-directory-page .personnel-dashboard .directory-kpis .ordesk-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.audit-directory-page .personnel-dashboard a.directory-kpi{min-height:112px;padding:12px;gap:9px}.audit-directory-page .personnel-dashboard a.directory-kpi:nth-child(3){border-right:1px solid #e2eaf6}.audit-directory-page .personnel-dashboard a.directory-kpi:nth-child(even){border-right:0}.audit-directory-page .personnel-dashboard a.directory-kpi:nth-child(-n+4){border-bottom:1px solid #e2eaf6}.audit-directory-page .personnel-dashboard .directory-kpi strong{font-size:27px}.audit-directory-page .directory-kpis .panel-head{align-items:flex-start;flex-wrap:wrap}.adir-profile-drawer{padding:14px}.adir-profile-drawer .directory-detail-grid{grid-template-columns:minmax(0,1fr)}.adir-tenure-bars{padding:14px}.adir-tenure-bar{grid-template-columns:95px minmax(0,1fr) 25px;gap:8px;font-size:12px}.adir-report-table table{min-width:620px}.adir-kpi-popover{right:auto;left:0}.adir-options>summary{white-space:nowrap}.directory-status-card .panel-head{flex-wrap:wrap}.audit-directory-page .personnel-dashboard [data-directory-status] .adir-options-body{right:auto;left:0}.adir-option-actions .btn{font-size:12px}}
+@media(max-width:800px){.adir-tenure-table thead{display:none}.adir-tenure-table :is(table,tbody,tr,td){display:block;width:auto}.adir-tenure-table tr{padding:12px;border-bottom:1px solid #dfe7f3}.adir-tenure-table td{border:0;display:grid;grid-template-columns:130px minmax(0,1fr);gap:12px;padding:6px}.adir-tenure-table td::before{content:attr(data-label);color:#63758e;font-size:12px;font-weight:600}}
+@media(max-width:600px){.adir-profile-grid{grid-template-columns:minmax(0,1fr)}.audit-directory-page .personnel-dashboard .directory-kpis .ordesk-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.audit-directory-page .personnel-dashboard a.directory-kpi{min-height:112px;padding:12px;gap:9px}.audit-directory-page .personnel-dashboard a.directory-kpi:nth-child(3){border-right:1px solid #e2eaf6}.audit-directory-page .personnel-dashboard a.directory-kpi:nth-child(even){border-right:0}.audit-directory-page .personnel-dashboard a.directory-kpi:nth-child(-n+4){border-bottom:1px solid #e2eaf6}.audit-directory-page .personnel-dashboard .directory-kpi strong{font-size:27px}.audit-directory-page .directory-kpis .panel-head{align-items:flex-start;flex-wrap:wrap}.adir-profile-drawer{padding:14px}.adir-profile-drawer .directory-detail-grid{grid-template-columns:minmax(0,1fr)}.adir-tenure-bars{padding:14px}.adir-tenure-bar{grid-template-columns:95px minmax(0,1fr) var(--tn-value-col,40px);gap:8px;font-size:12px}.adir-report-table table{min-width:620px}.adir-kpi-popover{right:auto;left:0}.adir-options>summary{white-space:nowrap}.directory-status-card .panel-head{flex-wrap:wrap}.audit-directory-page .personnel-dashboard [data-directory-status] .adir-options-body{right:auto;left:0}.adir-option-actions .btn{font-size:12px}}
 /* One shared report stage preserves this same chart/table and semantic employee values. */
 .report-export-mode[data-report-module="audit_directory"] .adir-chart-scroll{overflow:visible}
 .report-export-mode[data-report-module="audit_directory"] .adir-chart-scroll svg{width:100%;height:auto;min-width:0}
@@ -124,7 +159,7 @@ html:has(.audit-directory-page),body.audit-directory-page{overflow-x:visible}
 .report-export-mode[data-report-module="audit_directory"] .adir-tenure-table td::before{content:none}
 .report-export-mode[data-report-module="audit_directory"] :is(.adir-report-table,.adir-tenure-table){overflow:visible;flex-shrink:0;max-height:none;margin:10px 0}
 .report-export-mode[data-report-module="audit_directory"] :is(.adir-report-table,.adir-tenure-table) :is(th,td){white-space:normal!important;overflow-wrap:anywhere!important;word-break:normal!important}
-.adir-tenure-table :is(th,td):nth-child(1){width:9%}.adir-tenure-table :is(th,td):nth-child(2){width:25%}.adir-tenure-table :is(th,td):nth-child(3){width:17%}.adir-tenure-table :is(th,td):nth-child(4),.adir-tenure-table :is(th,td):nth-child(5){width:10%}.adir-tenure-table :is(th,td):nth-child(6){width:18%}.adir-tenure-table :is(th,td):nth-child(7){width:11%}
+.adir-tenure-table :is(th,td):nth-child(1){width:8%}.adir-tenure-table :is(th,td):nth-child(2){width:21%}.adir-tenure-table :is(th,td):nth-child(3){width:16%}.adir-tenure-table :is(th,td):nth-child(4){width:9%}.adir-tenure-table :is(th,td):nth-child(5),.adir-tenure-table :is(th,td):nth-child(6){width:10%}.adir-tenure-table :is(th,td):nth-child(7){width:16%}.adir-tenure-table :is(th,td):nth-child(8){width:10%}
 @media(max-width:800px){.audit-directory-page .adir-tenure-table td{width:auto}}
 .report-export-mode[data-report-module="audit_directory"] .adir-tenure-bars{flex:none;min-height:240px;margin:14px 0;gap:18px}
 .report-export-mode[data-report-module="audit_directory"] .directory-kpis .directory-kpi{display:flex;flex-direction:column;align-items:flex-start;background:#fff;border:0;border-right:1px solid #e2eaf6;border-radius:0;box-shadow:none}
@@ -168,6 +203,103 @@ html:has(.audit-directory-page),body.audit-directory-page{overflow-x:visible}
 .adir-switch button{border:0;border-radius:7px;background:transparent;padding:7px 12px;color:#4a6485;font:inherit;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap}
 .adir-switch button[aria-pressed="true"]{background:#1767d5;color:#fff}
 .adir-tool select{min-height:34px;padding:6px 10px;border:1px solid #cfdced;border-radius:8px;background:#f7faff;color:#244a95;font:inherit;font-size:12px;font-weight:700}
+.adir-tool select{max-width:100%}
+.adir-switch button:focus-visible,.adir-tool select:focus-visible{outline:2px solid #1767d5;outline-offset:2px}
+.adir-switch button:hover:not([aria-pressed="true"]){background:#e9f0fa}
+@media(max-width:600px){.adir-switch button,.adir-tool select{min-height:36px}}
+.adir-mix-tag{padding:1px 5px;border-radius:4px;background:#e4eefc;color:#174a9c;font-size:11px;font-style:normal;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
+/* V2.713 Positions picker: the Charges "Compare periods" checklist (charges_graph_options.css), scoped to this page. */
+.audit-directory-page .adir-position-tool{display:block;flex:1 1 100%;min-width:0}
+.audit-directory-page .adir-position-picker{width:100%;border:1px solid #dce6f5;border-radius:8px;background:#f7faff;box-sizing:border-box}
+.audit-directory-page .adir-position-picker>summary{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:3px 8px;padding:8px 10px;min-height:36px;box-sizing:border-box;list-style:none;cursor:pointer;font-size:12px;line-height:1.5;font-weight:650;color:#31598c;border-radius:8px}
+.audit-directory-page .adir-position-picker>summary::-webkit-details-marker{display:none}
+.audit-directory-page .adir-position-picker>summary:hover{background:#eef4fc}
+.audit-directory-page .adir-position-picker>summary:focus-visible{outline:2px solid #1767d5;outline-offset:2px}
+.audit-directory-page .adir-position-picker .cov-period-picker-title::before{content:'\203A';display:inline-block;margin-right:6px;transition:transform .15s ease}
+.audit-directory-page .adir-position-picker[open] .cov-period-picker-title::before{transform:rotate(90deg)}
+.audit-directory-page .adir-position-picker .cov-period-picker-status{color:#1765db;font-weight:650;overflow-wrap:anywhere;min-width:0}
+.audit-directory-page .adir-position-picker .cov-period-picker-actions{display:flex;gap:6px;padding:0 8px 6px}
+.audit-directory-page .adir-position-picker .cov-period-picker-actions button{min-height:32px;padding:5px 12px;border:1px solid #dce6f5;border-radius:6px;background:#fff;color:#31598c;font:inherit;font-size:12px;font-weight:650;cursor:pointer}
+.audit-directory-page .adir-position-picker .cov-period-picker-actions button:hover{background:#eef4fc;border-color:#aac8f3}
+.audit-directory-page .adir-position-picker .cov-period-picker-actions button:focus-visible{outline:2px solid #1767d5;outline-offset:2px}
+.audit-directory-page .adir-position-picker .cov-period-picker-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px;min-width:0;margin:0;padding:0 8px 8px;border:0}
+.audit-directory-page .adir-position-picker .cov-period-chip{display:flex;align-items:center;gap:8px;min-width:0;min-height:36px;padding:5px 8px;margin:0;box-sizing:border-box;border:1px solid #dce6f5;border-radius:6px;background:#fff;color:#31598c;font:600 12px/1.4 'Segoe UI',Arial,sans-serif;cursor:pointer}
+.audit-directory-page .adir-position-picker .cov-period-chip:hover{border-color:#9db8dc;background:#f2f7ff}
+.audit-directory-page .adir-position-picker .cov-period-chip[data-selected="true"]{background:#eaf2ff;border-color:#aac8f3}
+.audit-directory-page .adir-position-picker .cov-period-chip.is-mix{border-style:dashed}
+.audit-directory-page .adir-position-picker .cov-period-chip:focus-within{outline:2px solid #1767d5;outline-offset:1px}
+.audit-directory-page .adir-position-picker .cov-period-chip input{flex:none;width:16px;height:16px;margin:0;accent-color:#1765db}
+.audit-directory-page .adir-position-picker .adir-pos-name{min-width:0;flex:1 1 auto;overflow-wrap:anywhere}
+.audit-directory-page .adir-position-picker .adir-pos-count{flex:none;font-variant-numeric:tabular-nums;font-weight:800;color:#1767d5;text-align:right}
+.audit-directory-page .adir-position-picker .cov-period-picker-hint{margin:0;padding:0 10px 8px;color:#63758e;font-size:11px;font-weight:400;line-height:1.5}
+.audit-directory-page .adir-position-picker .cov-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.adir-toolbar-main{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;flex:1 1 100%;min-width:0}
+@media(max-width:600px){.audit-directory-page .adir-position-picker>summary,.audit-directory-page .adir-position-picker .cov-period-chip,.audit-directory-page .adir-position-picker .cov-period-picker-actions button{min-height:44px}}
+@media(prefers-reduced-motion:reduce){.audit-directory-page .adir-position-picker .cov-period-picker-title::before{transition:none}}
+/* V2.713 Employment Duration: Charges-card anatomy (head actions, search row, Filters strip, Period values). */
+.audit-directory-page :is(.directory-status-card,.directory-tenure-card,.directory-position-card) .cov-head-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.adir-tenure-quick{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 14px;margin:2px 0 12px}
+.adir-tenure-search{display:grid;gap:6px;flex:1 1 260px;max-width:420px;min-width:0;font-size:13px;font-weight:600;color:#36557f}
+.adir-tenure-quick .adir-tenure-tools{margin:0}
+.adir-tenure-filters{border:1px solid #dce6f5;border-radius:8px;background:#f7faff;margin:0 0 12px}
+.adir-tenure-filters>summary{min-height:40px;box-sizing:border-box;border-radius:8px}
+.adir-tenure-filters>summary:hover{background:#eef4fc}
+.adir-tenure-filters>summary:focus-visible{outline:2px solid #1767d5;outline-offset:2px}
+.adir-tenure-filters>summary small{font-size:12px;overflow-wrap:anywhere}
+.adir-tenure-filters>summary b{font-size:13px}
+.adir-tenure-filters .filter-summary-action{font-size:12px;font-weight:650;color:#31598c;white-space:nowrap}
+.adir-tenure-controls .adir-position-tool{grid-column:1/-1}
+.adir-tenure-details{margin-top:16px}
+.adir-tenure-details h3{margin:0 0 4px;font-size:14px;color:#244a95}
+/* V2.714: the same table styling serves Period values, the Table chart type and the By position table. */
+.directory-tenure-card :is(.cov-period-values,.adir-tenure-bars,.adir-tenure-bypos) .cov-values-table{width:100%;border-collapse:collapse;font-size:13px}
+.directory-tenure-card :is(.cov-period-values,.adir-tenure-bars,.adir-tenure-bypos) .cov-values-table :is(th,td){padding:9px 10px;border-bottom:1px solid #e4ebf5;text-align:right;font-variant-numeric:tabular-nums}
+.directory-tenure-card :is(.cov-period-values,.adir-tenure-bars,.adir-tenure-bypos) .cov-values-table :is(th,td):first-child{text-align:left}
+.directory-tenure-card :is(.cov-period-values,.adir-tenure-bars,.adir-tenure-bypos) .cov-values-table thead th{background:#f3f7fd;color:#36557f;font-weight:700}
+.directory-tenure-card :is(.cov-period-values,.adir-tenure-bars) .cov-values-table .cov-hi{background:#eaf2ff;font-weight:800}
+.directory-tenure-card .cov-values-table tfoot :is(th,td){font-weight:800;background:#f3f7fd;border-top:1px solid #d7e2f1}
+.directory-tenure-card :is(.cov-period-values,.adir-tenure-bars) .ordesk-table-total{font-weight:800}
+.directory-tenure-card .adir-tenure-bars .cov-values-scroll,.directory-tenure-card .adir-tenure-bypos .cov-values-scroll{overflow-x:auto;max-width:100%}
+.directory-tenure-card .adir-tenure-bars .cov-values-scroll:focus-visible,.directory-tenure-card .adir-tenure-bypos .cov-values-scroll:focus-visible{outline:2px solid #1767d5;outline-offset:2px}
+.directory-tenure-card .adir-tenure-bars .cov-empty{margin:8px 0;padding:14px;border:1px dashed #d7e2f1;border-radius:10px;background:#fff;color:#627795;font-size:13px}
+/* V2.714 Bar / Line plot: the same fixed height as the Employee Status chart; never inside the report stage. */
+.adir-tenure-bars .cov-plot-section{min-width:0}
+.directory-tenure-card:not(.report-export-mode .directory-tenure-card) .cov-plot-section>svg{display:block;width:100%;height:400px;min-height:0;max-height:400px;flex:none}
+@media(max-width:600px){.directory-tenure-card:not(.report-export-mode .directory-tenure-card) .cov-plot-section>svg{height:320px;max-height:320px}}
+.adir-tenure-bars :is(rect,circle)[data-tenure-bucket],.adir-tenure-bars text[data-tenure-bucket]{cursor:pointer}
+.adir-tenure-bars text[data-tenure-bucket]:hover{text-decoration:underline}
+.adir-tenure-bars text[data-tenure-bucket]:focus-visible{outline:2px solid #1767d5;outline-offset:3px}
+/* V2.714 TC insight strip: neutral tiles, numbers right-aligned and tabular where they form a list. */
+.adir-tenure-insights{display:grid;gap:8px;margin:0 0 12px}
+.adir-ti-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.adir-ti-tile{display:grid;align-content:start;gap:4px;min-width:0;padding:11px 13px;border:1px solid #e3ebf6;border-radius:8px;background:#fff}
+.adir-ti-label{font-size:12px;font-weight:700;color:#4b6385}
+.adir-ti-tile>strong{font-size:20px;line-height:1.2;color:#244a95;font-variant-numeric:tabular-nums}
+.adir-ti-sub{font-size:12px;color:#627795;overflow-wrap:anywhere}
+.adir-ti-list{display:grid;gap:3px;margin:0;padding:0;list-style:none;font-size:13px;color:#36557f}
+.adir-ti-list li{display:grid;grid-template-columns:minmax(0,1fr) auto 52px;align-items:baseline;gap:8px}
+.adir-ti-list strong{text-align:right;font-variant-numeric:tabular-nums;color:#244a95}
+.adir-ti-list em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums;color:#627795;font-size:12px}
+.adir-ti-stones{display:grid;gap:5px}
+.adir-ti-stone{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:34px;padding:4px 10px;border:1px solid #cfdced;border-radius:8px;background:#f5f8fd;color:#36557f;font:inherit;font-size:13px;cursor:pointer;text-align:left}
+.adir-ti-stone strong{font-variant-numeric:tabular-nums;color:#244a95}
+.adir-ti-stone:hover:not(:disabled){background:#eef4fc;border-color:#b8cce6}
+.adir-ti-stone:focus-visible{outline:2px solid #1767d5;outline-offset:2px}
+.adir-ti-stone.is-active{background:#e8f0fc;border-color:#1767d5}
+.adir-ti-stone:disabled{cursor:default;color:#627795;background:#f8fbff}
+.adir-tenure-bypos{border:1px solid #e3ebf6;border-radius:8px;background:#fff}
+.adir-tenure-bypos>summary{min-height:38px;display:flex;align-items:center;padding:0 12px;font-size:13px;font-weight:700;color:#36557f;cursor:pointer}
+.adir-tenure-bypos>summary:focus-visible{outline:2px solid #1767d5;outline-offset:-2px;border-radius:8px}
+.adir-tenure-bypos .cov-values-scroll{padding:0 12px}
+.adir-ti-note{margin:8px 12px 12px;color:#627795;font-size:12px;line-height:1.5}
+@media(max-width:1100px){.adir-ti-strip{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.adir-ti-strip{grid-template-columns:minmax(0,1fr)}}
+.directory-tenure-card .cov-period-values>summary{list-style:none;min-height:40px;display:flex;align-items:center;gap:7px;cursor:pointer}
+.directory-tenure-card .cov-period-values>summary::-webkit-details-marker{display:none}
+.directory-tenure-card .cov-period-values[open]>summary>.cov-values-chevron{transform:rotate(90deg)}
+.directory-tenure-card .cov-period-values .cov-values-chevron{margin-right:6px}
+.directory-tenure-card .cov-period-values .cov-values-scroll{overflow-x:auto;max-width:100%}
+@media(max-width:480px){.adir-status-toolbar .adir-tool{flex-wrap:wrap;max-width:100%}.adir-status-toolbar .adir-tool select{flex:1 1 160px;min-width:0}}
 .adir-status-definition{margin:0 0 8px;color:#627795;font-size:12px;line-height:1.5}
 .adir-status-box{min-width:0}
 .adir-status-box .cov-empty{margin:8px 0;padding:14px;border:1px dashed #d7e2f1;border-radius:10px;background:#f8fbff}
@@ -177,7 +309,6 @@ html:has(.audit-directory-page),body.audit-directory-page{overflow-x:visible}
 .directory-status-card .cov-values-table tfoot :is(th,td){font-weight:800;background:#f3f7fd;border-top:1px solid #d7e2f1}
 .directory-status-card .adir-future-row{color:#9aa8bb}
 .directory-status-card .cov-row.adir-future-row .cov-name{color:#9aa8bb}
-.directory-status-card .adir-status-csv{margin-top:12px}
 .directory-backfill-table{width:100%;border-collapse:collapse;table-layout:fixed}
 .directory-backfill-table :is(th,td){padding:11px 10px;border-bottom:1px solid #e4ebf5;text-align:left;vertical-align:top;font-size:13px;overflow-wrap:anywhere}
 .directory-backfill-table thead{background:#f3f7fd;color:#36557f}
@@ -216,7 +347,33 @@ html:has(.audit-directory-page),body.audit-directory-page{overflow-x:visible}
 /* V2.707: the tenure distribution keeps every row inside the inner card border (V2.706 slides ran 44px past it). */
 .report-export-mode[data-report-module="audit_directory"] .directory-tenure-card .adir-tenure-bars{min-height:0;gap:8px;padding:12px 18px;margin:8px 0}
 .report-export-mode[data-report-module="audit_directory"] .directory-tenure-card .adir-tenure-table{margin:6px 0 0}
+/* V2.713: the screen-only controls and the heading above the employee table stay out of the report; the bucket counts are the bars. */
+.report-export-mode[data-report-module="audit_directory"] .directory-tenure-card :is(.adir-tenure-quick,.adir-tenure-filters,.adir-tenure-details>h3){display:none}
+.report-export-mode[data-report-module="audit_directory"] :is(.directory-status-card,.directory-position-card,.directory-tenure-card) .cov-head-actions{display:none}
+.report-export-mode[data-report-module="audit_directory"] .directory-tenure-card .adir-tenure-bar{grid-template-columns:170px minmax(0,1fr) max-content}
+.report-export-mode[data-report-module="audit_directory"] .directory-tenure-card .adir-tenure-bar{min-height:0;padding:2px 6px;border-color:transparent}
+.report-export-mode[data-report-module="audit_directory"] .directory-tenure-card .adir-tenure-bar.is-active{border-color:#1767d5}
+/* V2.714: Bar / Line are redrawn at report size by fitTenure; the Table chart type prints at the report text size; the insight strip is screen only. */
+.report-export-mode[data-report-module="audit_directory"] .directory-tenure-card .adir-tenure-insights{display:none}
+.report-export-mode[data-report-module="audit_directory"] .directory-tenure-card .cov-plot-section>svg{width:auto;max-width:100%;height:auto;min-height:0}
+.report-export-mode[data-report-module="audit_directory"] .directory-tenure-card .adir-tenure-legend{font-size:20px;gap:6px 24px}
+.report-export-mode[data-report-module="audit_directory"] .directory-tenure-card .adir-tenure-legend span::before{width:16px;height:16px;margin-right:9px}
+.report-export-mode[data-report-module="audit_directory"] .directory-tenure-card :is(.adir-tenure-bars,.cov-export-values) .cov-values-table :is(th,td){font-size:20px;padding:6px 8px;line-height:1.3}
+/* V2.714 report slide: chart left, Period values right (like the status slide), employee details full width below. Print the values in every chart type that has a plot. */
+.report-export-mode[data-report-module="audit_directory"] .directory-tenure-card:has(.cov-export-values){display:grid!important;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);column-gap:28px;align-content:start}
+.report-export-mode[data-report-module="audit_directory"] .directory-tenure-card:has(.cov-export-values)>:not(.adir-tenure-bars):not([data-tenure-values]){grid-column:1/-1}
+.report-export-mode[data-report-module="audit_directory"] .directory-tenure-card:has(.cov-export-values)>.adir-tenure-bars{grid-column:1;min-width:0}
+.report-export-mode[data-report-module="audit_directory"] .directory-tenure-card:has(.cov-export-values)>[data-tenure-values]{grid-column:2;min-width:0;align-self:start;margin:8px 0}
+.report-export-mode[data-report-module="audit_directory"] .directory-tenure-card .cov-export-values .cov-values-table{table-layout:auto!important;width:100%!important;border-collapse:collapse}
+.report-export-mode[data-report-module="audit_directory"] .directory-tenure-card .cov-export-values .cov-values-table :is(th,td){text-align:right;font-variant-numeric:tabular-nums;border-bottom:1px solid #e4ebf5;width:auto!important;min-width:0!important;word-break:normal!important;overflow-wrap:normal!important}
+.report-export-mode[data-report-module="audit_directory"] .directory-tenure-card .cov-export-values .cov-values-table :is(th:first-child,td:first-child){text-align:left;white-space:nowrap}
+.report-export-mode[data-report-module="audit_directory"] .directory-tenure-card .cov-export-values .cov-values-table thead th{background:#f3f7fd;color:#36557f;font-weight:700}
+.report-export-mode[data-report-module="audit_directory"] .directory-tenure-card .cov-export-values .cov-values-table .cov-hi{background:#eaf2ff;font-weight:800}
+.report-export-mode[data-report-module="audit_directory"] .directory-tenure-card .cov-export-values .cov-values-table tfoot :is(th,td){font-weight:800;background:#f3f7fd;border-top:1px solid #d7e2f1}
 .directory-backfill .section-title .btn{white-space:nowrap;flex:none}
 .directory-status-card .cov-period-values .cov-values-chevron{margin-right:6px}
+/* V2.709: dashboard status chart keeps the Charges fixed height (300px, 250px on phones); never inside the report stage. */
+.audit-directory-page .directory-status-card:not(.report-export-mode .directory-status-card) .cov-plot-section>svg{display:block;width:100%;height:400px;min-height:0;max-height:400px;flex:none}
+@media(max-width:600px){.audit-directory-page .directory-status-card:not(.report-export-mode .directory-status-card) .cov-plot-section>svg{height:320px;max-height:320px}}
 /* V2.707: the shared :is(...) button reset outranks the pressed rule; restore the pressed choice on this page only. */
 .audit-directory-page .charges-dashboard-shell .dashboard-content [data-cov-options-ui="shared"] .cov-label-controls>div button[aria-pressed="true"]{background:#1765db;color:#fff}

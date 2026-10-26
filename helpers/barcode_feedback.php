@@ -226,7 +226,22 @@ function bfi_actor() {
     return [(int)($_SESSION['user_id']??0), (string)($_SESSION['full_name']??''), (string)($_SESSION['email']??''),
         (int)($admin['user_id']??0), (string)($admin['email']??'')];
 }
+/* One rule for progress status, shared by review, repair and the read projection. */
+function bfi_status_for($verified,$sent) {
+    $verified=(int)$verified; $sent=(int)$sent;
+    return $verified===$sent?'COMPLETED':($verified>0?'PARTIALLY_INSTALLED':'AWAITING_FEEDBACK');
+}
+/* Caller holds the row lock inside its transaction. Raises a task to its approved progress, never lowers it. */
+function bfi_reconcile($conn,$id) {
+    $task=bfi_rows($conn,'SELECT verified_qty,sent_qty,status FROM barcode_feedback WHERE request_id=? FOR UPDATE','i',(int)$id)[0]??null;
+    if (!$task || in_array($task['status'],['FOR_REVIEW','NEEDS_UPDATE'],true)) return false;
+    $approved=(int)(bfi_rows($conn,"SELECT COALESCE(MAX(verified_qty),0) AS q FROM barcode_feedback_reviews WHERE request_id=? AND decision='APPROVE'",'i',(int)$id)[0]['q']??0);
+    if ($approved<=(int)$task['verified_qty'] || $approved>(int)$task['sent_qty']) return false;
+    bfi_write($conn,'UPDATE barcode_feedback SET verified_qty=?,status=?,version=version+1,updated_at=NOW() WHERE request_id=?','isi',$approved,bfi_status_for($approved,$task['sent_qty']),(int)$id);
+    return true;
+}
 function bfi_get($conn,$id,$lock=false) {
+    if ($lock && bfi_ready($conn)) bfi_reconcile($conn,$id);
     return bfi_rows($conn,'SELECT * FROM barcode_feedback WHERE request_id=?'.($lock?' FOR UPDATE':''),'i',(int)$id)[0]??null;
 }
 function bfi_optional_rows($conn,$sql,$types='',...$values) {
@@ -351,9 +366,9 @@ function bfi_ini_bytes($value) {
     $unit=strtolower(substr($value,-1)); return (int)((float)$value * (['g'=>1073741824,'m'=>1048576,'k'=>1024][$unit]??1));
 }
 function bfi_limits() {
-    $total=max(0,min(8*1048576,bfi_ini_bytes(ini_get('post_max_size'))-65536));
+    $total=max(0,min(32*1048576,bfi_ini_bytes(ini_get('post_max_size'))-65536));
     return ['file'=>min(2*1048576,bfi_ini_bytes(ini_get('upload_max_filesize')),$total),
-        'total'=>$total,'count'=>filter_var(ini_get('file_uploads'),FILTER_VALIDATE_BOOLEAN)?max(0,min(5,(int)ini_get('max_file_uploads'))):0];
+        'total'=>$total,'count'=>filter_var(ini_get('file_uploads'),FILTER_VALIDATE_BOOLEAN)?max(0,min(50,(int)ini_get('max_file_uploads'))):0];
 }
 function bfi_upload_problem() {
     $limits=bfi_limits();
@@ -450,9 +465,9 @@ function bfi_submit($conn,$id,$post,$files) {
         if (!in_array($task['status'],['AWAITING_FEEDBACK','NEEDS_UPDATE','PARTIALLY_INSTALLED'],true)) throw new RuntimeException('Feedback has changed. Refresh this request before submitting.');
         if ((int)$task['version']!==bfi_integer($post['feedback_version']??'','Version')) throw new RuntimeException('Feedback has changed. Refresh this request before submitting.');
         $qty=bfi_integer($post['installed_qty']??'','Installed Quantity');
-        if ($qty<(int)$task['verified_qty'] || $qty>(int)$task['sent_qty']) throw new InvalidArgumentException('Installed Quantity must be between the verified and sent quantities.');
+        // V2.717: installed quantity is locked to the sent quantity (no partial reports).
+        if ($qty!==(int)$task['sent_qty']) throw new InvalidArgumentException('Installed Quantity is fixed to the sent quantity ('.(int)$task['sent_qty'].'). Refresh this request and try again.');
         $remarks=bfi_text($post['feedback_remarks']??'','Remarks');
-        if ($qty<(int)$task['sent_qty'] && $remarks==='') throw new InvalidArgumentException('Explain the remaining labels or issues in Remarks.');
         $uploadErrors=$files['error']??[];
         if(!is_array($uploadErrors)) throw new InvalidArgumentException('Select valid installation photos.');
         $uploadCount=count(array_filter($uploadErrors,function($error){ return (int)$error!==UPLOAD_ERR_NO_FILE; }));
@@ -498,9 +513,11 @@ function bfi_review($conn,$id,$post,$decision) {
         if ($decision==='REQUEST_UPDATE' && $reason==='') throw new InvalidArgumentException('Enter a reason for the requested update (maximum 2,000 characters).');
         $qty=(int)$submission['installed_qty'];
         if ($qty<(int)$task['verified_qty'] || $qty>(int)$task['sent_qty']) throw new RuntimeException('The reported quantity is outside the allowed range.');
+        // Approving a report with no new progress would leave the task at Awaiting Feedback; the reviewer must request an update instead.
+        if ($decision==='APPROVE' && $qty<=(int)$task['verified_qty']) throw new RuntimeException('This report has no new installed quantity to approve. Use Request Update.');
         if ($decision==='APPROVE' && $qty>0 && !bfi_rows($conn,'SELECT id FROM barcode_feedback_photos WHERE submission_id=? LIMIT 1','i',$sid)) throw new RuntimeException('Installation photos are required before approval.');
         $verified=$decision==='APPROVE'?$qty:(int)$task['verified_qty'];
-        $status=$decision==='REQUEST_UPDATE'?'NEEDS_UPDATE':($verified===(int)$task['sent_qty']?'COMPLETED':($verified>0?'PARTIALLY_INSTALLED':'AWAITING_FEEDBACK'));
+        $status=$decision==='REQUEST_UPDATE'?'NEEDS_UPDATE':bfi_status_for($verified,$task['sent_qty']);
         bfi_write($conn,'INSERT INTO barcode_feedback_reviews (request_id,submission_id,decision,reason,verified_qty,idempotency_key,actor_user_id,actor_name,actor_email,admin_actor_id,admin_actor_email) VALUES (?,?,?,?,?,?,?,?,?,?,?)','iissisissis',$id,$sid,$decision,$reason,$verified,$token,$uid,$name,$email,$adminId,$adminEmail);
         bfi_write($conn,'UPDATE barcode_feedback SET status=?,verified_qty=?,version=version+1,updated_at=NOW() WHERE request_id=?','sii',$status,$verified,$id);
         if (!mysqli_commit($conn)) throw new RuntimeException('Unable to save review. Please try again.');
@@ -579,9 +596,15 @@ function bfi_context_suffix() { $query=http_build_query(bfi_context()); return $
 function bfi_projection($conn,$fallback=false) {
     $ready=!$fallback && bfi_tasks_readable($conn);
     $missing=$fallback?bfi_unknown_sql():bfi_missing_status_sql($conn);
+    // Read-only guard: approved review progress outranks a stale stored task, without writing on GET.
+    $verified='bf.verified_qty'; $status='bf.status';
+    if($ready && bfi_ready($conn)) {
+        $verified="LEAST(bf.sent_qty,GREATEST(bf.verified_qty,COALESCE((SELECT MAX(rv.verified_qty) FROM barcode_feedback_reviews rv WHERE rv.request_id=br.id AND rv.decision='APPROVE'),0)))";
+        $status="(CASE WHEN bf.status IN ('FOR_REVIEW','NEEDS_UPDATE') THEN bf.status WHEN $verified=bf.sent_qty THEN 'COMPLETED' WHEN $verified>0 THEN 'PARTIALLY_INSTALLED' ELSE bf.status END)";
+    }
     return ['join'=>$ready?' LEFT JOIN barcode_feedback bf ON bf.request_id=br.id ':' ',
-        'state'=>$ready?'COALESCE('.bfi_sql_text('bf.status').','.bfi_sql_text($missing).')':$missing,
-        'fields'=>$ready?'bf.sent_qty,bf.verified_qty,bf.request_id AS feedback_task_id':'NULL AS sent_qty,NULL AS verified_qty,NULL AS feedback_task_id'];
+        'state'=>$ready?'COALESCE('.bfi_sql_text($status).','.bfi_sql_text($missing).')':$missing,
+        'fields'=>$ready?'bf.sent_qty,'.$verified.' AS verified_qty,bf.request_id AS feedback_task_id':'NULL AS sent_qty,NULL AS verified_qty,NULL AS feedback_task_id'];
 }
 /* Shared notification/sidebar attention scope; callers pass only effective user context. */
 function bfi_attention($conn,$review,$branch='',$countOnly=false) {

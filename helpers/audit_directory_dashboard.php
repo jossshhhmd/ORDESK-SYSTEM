@@ -43,7 +43,7 @@ ob_start(); ?>
 </details>
 <section class="panel kpi-panel approved-kpi-panel ordesk-kpi-panel directory-kpis">
  <div class="adir-kpi-head"><p class="cov-kpi-heading">Current employees · As of <?=adir_h(adir_date_text($today))?></p>
- <details class="cov-options adir-kpi-options" data-cov-options-ui="shared"><summary>Customize Colors</summary><div class="cov-options-body">
+ <details class="cov-options adir-kpi-options" data-cov-options-ui="shared"><summary aria-label="Graph Options for current employees">Graph Options</summary><div class="cov-options-body">
   <label class="cov-type-label">Color preset<select data-kpi-preset><option value="default">ORDESK Default</option><option value="evergreen">Evergreen</option><option value="soft">Soft Professional</option></select></label>
   <div class="adir-color-list"><span>Colors</span><?php foreach($statusLabels as $key=>$label):?><label><input type="color" data-kpi-color="<?=$key?>" aria-label="<?=adir_h($label)?> color"><?=adir_h($label)?></label><?php endforeach;?></div>
   <div class="adir-gfoot"><button type="button" class="btn btn-light" data-kpi-reset>Restore defaults</button><button type="button" class="btn btn-primary" data-kpi-done>Done</button></div>
@@ -55,15 +55,25 @@ ob_start(); ?>
 <?php include __DIR__.'/audit_directory_insights.php'; ?>
 <section class="panel overview-card cov-panel directory-position-card" data-directory-position data-charges-panel="personnel-positions" data-cov-default="horizontal" data-personnel-label="Position" data-position-links="<?=adir_h(json_encode($positionLinks))?>" data-personnel-snapshot="<?=adir_h(json_encode(['rows'=>array_map(fn($r)=>['label'=>$r['label'],'employees'=>$r['total']],$positionRows)]))?>">
  <div class="panel-head"><div><h2>Active Manpower by Position</h2><p class="sub">Active employees · <?=adir_h($scopeText)?></p></div>
-<details class="cov-options" data-cov-options-ui="shared"><summary>Graph Options</summary><div class="cov-options-body">
+<div class="cov-head-actions"><button class="btn btn-light" type="button" data-position-download>Download Filtered CSV</button>
+<details class="cov-options" data-cov-options-ui="shared"><summary aria-label="Graph Options for Active Manpower by Position">Graph Options</summary><div class="cov-options-body">
+<?php /* V2.713: the groups below become Graph Options accordions in assets/audit_directory_insights.js (buildOptionSections); [data-cov-reset] stays a direct child of the body. */ ?>
+<div data-adir-section="Chart">
 <label class="cov-type-label">Chart Type<select data-cov-type><?php foreach(['bar'=>'Bar','horizontal'=>'Horizontal Bar','line'=>'Line','gauge'=>'Semi-donut','table'=>'Table']as $v=>$l):?><option value="<?=$v?>"><?=$l?></option><?php endforeach;?></select></label>
 <label class="cov-type-label" data-cov-bar-style-host>Bar style<select data-cov-bar-style><option value="extruded">Extruded 3D</option><option value="deep">Deep block 3D</option><option value="floor">Floor grid 3D</option><option value="flat">Flat</option></select></label>
 <label class="cov-type-label" data-cov-donut-style-host hidden>Donut style<select data-cov-donut-style><option value="tilt">Tilted 3D</option><option value="face">Face-on 3D</option><option value="deep">Deep block + floor 3D</option><option value="flat">Flat</option></select></label>
+</div>
+<div data-adir-section="Display">
 <div class="cov-label-controls"><span>Display</span><div role="group" aria-label="Display"><?php foreach(['total'=>'Total','percent'=>'%','both'=>'Total + %']as $v=>$l):?><button type="button" data-charges-display="<?=$v?>" aria-pressed="<?=$v==='total'?'true':'false'?>"><?=$l?></button><?php endforeach;?></div></div>
+</div>
+<div data-adir-section="Colors">
+<details class="charges-colors"><summary>Colors</summary><div class="charges-color-popover"><label>Employees<input type="color" value="#8054cc" data-charges-color="records"></label><button type="button" data-charges-reset-colors>Reset colors</button></div></details>
+</div>
+<div data-adir-section="Sort &amp; Highlight">
 <div class="cov-label-controls"><span>Sort</span><div role="group" aria-label="Sort"><?php foreach(['default'=>'Default order','descending'=>'Highest first','ascending'=>'Lowest first']as $v=>$l):?><button type="button" data-cov-sort="<?=$v?>" aria-pressed="<?=$v==='default'?'true':'false'?>"><?=$l?></button><?php endforeach;?></div></div>
 <div class="cov-label-controls" data-cov-hi-controls><span>Highlight highest</span><div role="group" aria-label="Highlight highest"><button type="button" data-cov-hi-btn="on" aria-pressed="true">ON</button><button type="button" data-cov-hi-btn="off" aria-pressed="false">OFF</button></div></div>
-<details class="charges-colors"><summary>Colors</summary><div class="charges-color-popover"><label>Employees<input type="color" value="#8054cc" data-charges-color="records"></label><button type="button" data-charges-reset-colors>Reset colors</button></div></details>
-<button type="button" class="cov-reset" data-cov-reset>Reset graph</button></div></details></div>
+</div>
+<button type="button" class="cov-reset" data-cov-reset>Reset graph</button></div></details></div></div>
 
  <div class="cov-chart" data-cov-chart="<?=adir_h(json_encode($model))?>" data-cov-id="personnel-positions"><div class="cov-legend"></div><div data-cov-rows></div></div>
  <nav class="directory-position-links" data-export-only aria-label="View active employees by Position"><?php foreach($positionRows as $r):?><a href="<?=adir_h($positionLinks[$r['label']])?>"><?=adir_h($r['label'])?> <span>(<?=(int)$r['total']?>)</span></a><?php endforeach;?></nav>
@@ -71,4 +81,4 @@ ob_start(); ?>
  <?php if(!$scopeCounts['ACTIVE']):?><p class="empty">No active employees match these filters.</p><?php endif;?>
 </section>
 </div>
-<?php $ctx['filters']=array_slice($ctx['filters'],0,4);$ctx['dataScope']=$scopeText.'; Headcount = employees by status at each period end; Movement = dated hires and exits in each period; undated changes are listed as No date recorded';echo odr_register_html(ob_get_clean(),$ctx); ?>
+<?php $ctx['filters']=array_slice($ctx['filters'],0,4);$ctx['dataScope']=$scopeText.'; Headcount = Active at each period end plus those who left within the period; Movement = dated hires and exits in each period; undated changes are listed as No date recorded';echo odr_register_html(ob_get_clean(),$ctx); ?>

@@ -185,7 +185,11 @@ $actionTone = ['NEW' => 'green', 'UPDATE' => 'blue', 'SAME' => 'gray', 'ERROR' =
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Audit Directory | ORDESK</title><link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=20260608">
 <!-- patch-v2.706 -->
 <!-- patch-v2.707 -->
-<meta name="ordesk-build" content="audit_directory V2.707">
+<!-- patch-v2.710 -->
+<!-- patch-v2.712 -->
+<!-- patch-v2.713 -->
+<!-- patch-v2.714 -->
+<meta name="ordesk-build" content="audit_directory V2.714">
 <meta name="robots" content="noindex,nofollow">
 <link rel="stylesheet" href="assets/dorm.css?v=2.626">
 <link rel="stylesheet" href="assets/dashboard_kpi.css?v=2.689">
@@ -193,7 +197,7 @@ $actionTone = ['NEW' => 'green', 'UPDATE' => 'blue', 'SAME' => 'gray', 'ERROR' =
 <link rel="stylesheet" href="assets/charges_overview.css?v=2.689">
 <link rel="stylesheet" href="assets/charges_graph_options.css?v=2.689">
 <link rel="stylesheet" href="assets/audit_personnel.css?v=2.689">
-<link rel="stylesheet" href="assets/audit_directory.css?v=2.707">
+<link rel="stylesheet" href="assets/audit_directory.css?v=2.714">
 <link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.687">
 </head><body class="audit-directory-page">
 <button type="button" class="btn btn-light adir-menu-toggle" data-directory-menu aria-expanded="false">Menu</button>
@@ -366,8 +370,8 @@ $actionTone = ['NEW' => 'green', 'UPDATE' => 'blue', 'SAME' => 'gray', 'ERROR' =
 </div>
 <script src="assets/dorm.js?v=2.623" defer></script>
 <script src="assets/dashboard_prefs.js?v=2.675" defer></script>
-<?php if($view==='dashboard'):?><script src="assets/dashboard_table_totals.js?v=2.689" defer></script><script src="assets/audit_directory_dashboard.js?v=2.706" defer></script><script src="assets/charges_overview.js?v=2.689" defer></script><script src="assets/dashboard_report_export.js?v=2.707" defer></script><?php endif;?>
+<?php if($view==='dashboard'):?><script src="assets/dashboard_table_totals.js?v=2.689" defer></script><script src="assets/audit_directory_dashboard.js?v=2.706" defer></script><script src="assets/charges_overview.js?v=2.689" defer></script><script src="assets/dashboard_report_export.js?v=2.714" defer></script><?php endif;?>
 <dialog class="adir-profile-drawer" data-profile-drawer aria-labelledby="adirProfileTitle"><div class="adir-drawer-header"><h2 id="adirProfileTitle">Employee Profile</h2><button type="button" class="btn btn-light" data-profile-close aria-label="Close employee profile">Close</button></div><div data-profile-content></div></dialog>
-<script src="assets/audit_directory_insights.js?v=2.707" defer></script>
+<script src="assets/audit_directory_insights.js?v=2.714" defer></script>
 </body></html>
 

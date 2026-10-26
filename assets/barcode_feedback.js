@@ -109,11 +109,7 @@
             data.set('feedback_photo_count', String(selected.length));
             const error = photoError(files);
             if (error) { output.textContent = error; files.setAttribute('aria-invalid', 'true'); files.focus(); return; }
-            if (Number(data.get('installed_qty')) > 0 && !selected.length) { output.textContent = 'Add installation photos for this progress report.'; files.focus(); return; }
-            const qty = Number(data.get('installed_qty')), qtyInput = form.querySelector('[name=installed_qty]');
-            if (qty < Number(qtyInput.max) && !String(data.get('feedback_remarks') || '').trim()) {
-                output.textContent = 'Explain the remaining labels or issues in Remarks.'; form.querySelector('[name=feedback_remarks]').focus(); return;
-            }
+            if (!selected.length) { output.textContent = 'Add at least one installation photo.'; files.focus(); return; }
         }
         if (data.get('action') === 'barcode_feedback_update' && !String(data.get('review_reason') || '').trim()) {
             output.textContent = 'Enter the reason for the requested update.'; form.querySelector('textarea').focus(); return;

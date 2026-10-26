@@ -152,12 +152,11 @@ if (!function_exists('adir_history_labels')) {
     }
 }
 
-if (!function_exists('adir_history_model')) {
-    function adir_history_model($conn, array $records, ?string $today = null): array
+if (!function_exists('adir_history_slice')) {
+    /* Periods, undated, missing, kpi and total for one list of people. $yearList (from ALL) keeps every
+     * slice on the same year range; null = derive it from these people. */
+    function adir_history_slice(array $people, array $ledger, string $today, ?array $yearList = null): array
     {
-        $today = $today ?? adir_today();
-        $people = adir_unique_people($records);
-        $ledger = adir_ledger_rows($conn, array_column($people, 'id'));
         $movement = ['HIRED', 'RESIGN', 'AWOL', 'TERMINATED', 'TRANSFER'];
         $headcount = ['ACTIVE', 'RESIGN', 'AWOL', 'TERMINATED', 'TRANSFER'];
         $kpi = array_fill_keys($headcount, 0);
@@ -182,19 +181,26 @@ if (!function_exists('adir_history_model')) {
         $currentYear = (int)substr($today, 0, 4);
         $years[$currentYear] = true;
         $first = min(array_keys($years));
-        $yearList = range($first, $currentYear);
+        $yearList = $yearList ?? range($first, $currentYear);
         $period = function (string $start, string $end, string $id, string $label, string $full) use ($today, $persons, $events, $movement, $headcount, $kpi) {
             $row = ['id' => $id, 'label' => $label, 'full' => $full, 'start' => $start, 'end' => $end,
                 'state' => $start > $today ? 'future' : ($end >= $today ? 'current' : 'past'), 'movement' => null, 'headcount' => null, 'nodate' => 0];
             if ($row['state'] === 'future') return $row;
             $row['movement'] = array_fill_keys($movement, 0);
             foreach ($events as [$type, $date]) if ($date >= $start && $date <= $end) $row['movement'][$type]++;
-            if ($row['state'] === 'current') { $row['headcount'] = $kpi; return $row; }
+            /* V2.709: Active = headcount at period end (today for the current period); the exit statuses
+             * are only those who left inside this period (same dated events as Movement), never accumulated. */
             $row['headcount'] = array_fill_keys($headcount, 0);
+            foreach ($headcount as $key) if ($key !== 'ACTIVE') $row['headcount'][$key] = $row['movement'][$key];
+            if ($row['state'] === 'current') { $row['headcount']['ACTIVE'] = $kpi['ACTIVE']; return $row; }
             foreach ($persons as $person) {
                 $status = adir_status_at($person['eps'], $end);
-                if ($status === '?') $row['nodate']++;
-                elseif ($status !== null && isset($row['headcount'][$status])) $row['headcount'][$status]++;
+                if ($status === '?') {
+                    // Already counted as leaving in this period: do not also list them as No date.
+                    $left = false;
+                    foreach ($person['eps'] as $ep) if ($ep['status'] !== 'ACTIVE' && $ep['date'] !== null && $ep['date'] >= $start && $ep['date'] <= $end) $left = true;
+                    if (!$left) $row['nodate']++;
+                } elseif ($status === 'ACTIVE') $row['headcount']['ACTIVE']++;
             }
             return $row;
         };
@@ -211,12 +217,65 @@ if (!function_exists('adir_history_model')) {
             }
             $yearly[] = $period($y . '-01-01', $y . '-12-31', (string)$y, (string)$y, (string)$y);
         }
-        return ['today' => $today, 'year' => $currentYear, 'years' => $yearList, 'labels' => adir_history_labels(),
-            'series' => ['movement' => $movement, 'headcount' => $headcount],
+        return ['year' => $currentYear, 'years' => $yearList, 'series' => ['movement' => $movement, 'headcount' => $headcount],
             'kpi' => ['ALL' => count($people)] + $kpi, 'total' => count($people),
             'periods' => ['monthly' => $monthly, 'quarterly' => $quarterly, 'yearly' => $yearly],
-            'undated' => $undated, 'missing' => ['hire' => $missingHire, 'exit' => $missingExit, 'return' => $missingReturn],
-            'ledger' => adir_ledger_ready($conn, false)];
+            'undated' => $undated, 'missing' => ['hire' => $missingHire, 'exit' => $missingExit, 'return' => $missingReturn]];
+    }
+}
+
+if (!function_exists('adir_position_groups')) {
+    /* V2.712: Position mixes, e.g. 'Audit Clerk (All)' = every Position named '...Audit Clerk...' (Internal + External).
+     * Members come from aper_positions(); $present (Position names that really have people) keeps only
+     * members that exist, and a group needs >= 2 of them. */
+    function adir_position_groups(?array $present = null): array
+    {
+        $members = [];
+        foreach (function_exists('aper_positions') ? array_values(aper_positions()) : [] as $n) {
+            if (stripos((string)$n, 'Audit Clerk') !== false && ($present === null || in_array($n, $present, true))) $members[] = $n;
+        }
+        return count($members) >= 2 ? ['Audit Clerk (All)' => $members] : [];
+    }
+}
+
+if (!function_exists('adir_history_model')) {
+    function adir_history_model($conn, array $records, ?string $today = null): array
+    {
+        $today = $today ?? adir_today();
+        $people = adir_unique_people($records);
+        $ledger = adir_ledger_rows($conn, array_column($people, 'id'));
+        $all = adir_history_slice($people, $ledger, $today);
+        /* V2.710: Position dimension. Same year range for every slice so the periods line up with ALL. */
+        $key = fn($p) => trim((string)($p['position'] ?? '')) ?: 'Not Assigned';
+        $groups = [];
+        foreach ($people as $p) $groups[$key($p)][] = $p;
+        $order = function_exists('aper_positions') ? array_values(aper_positions()) : [];
+        $names = array_keys($groups);
+        $known = array_values(array_filter($order, fn($n) => isset($groups[$n])));
+        $other = array_values(array_filter($names, fn($n) => !in_array($n, $order, true) && $n !== 'Not Assigned'));
+        sort($other, SORT_NATURAL | SORT_FLAG_CASE);
+        $names = array_merge($known, $other, isset($groups['Not Assigned']) ? ['Not Assigned'] : []);
+        $positions = []; $byPosition = [];
+        foreach ($names as $n) {
+            $s = adir_history_slice($groups[$n], $ledger, $today, $all['years']);
+            $positions[] = ['name' => $n, 'active' => $s['kpi']['ACTIVE'], 'total' => $s['total']];
+            $byPosition[$n] = array_intersect_key($s, array_flip(['periods', 'undated', 'missing', 'kpi', 'total']));
+        }
+        /* V2.712: group slices (mix) are built from the UNION of the members' people, never a sum of slices.
+         * They are not part of the single-position list that adds up to ALL. */
+        foreach (adir_position_groups(array_keys($groups)) as $gName => $gMembers) {
+            $union = [];
+            foreach ($gMembers as $m) foreach ($groups[$m] ?? [] as $p) $union[] = $p;
+            $s = adir_history_slice($union, $ledger, $today, $all['years']);
+            $at = 0;
+            foreach ($positions as $i => $row) if (in_array($row['name'], $gMembers, true)) $at = $i + 1;
+            array_splice($positions, $at, 0, [['name' => $gName, 'active' => $s['kpi']['ACTIVE'], 'total' => $s['total'], 'group' => true, 'members' => $gMembers]]);
+            $byPosition[$gName] = array_intersect_key($s, array_flip(['periods', 'undated', 'missing', 'kpi', 'total']));
+        }
+        return ['today' => $today, 'year' => $all['year'], 'years' => $all['years'], 'labels' => adir_history_labels(),
+            'series' => $all['series'], 'kpi' => $all['kpi'], 'total' => $all['total'], 'periods' => $all['periods'],
+            'undated' => $all['undated'], 'missing' => $all['missing'], 'ledger' => adir_ledger_ready($conn, false),
+            'positions' => $positions, 'byPosition' => $byPosition];
     }
 }
 

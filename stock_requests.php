@@ -188,7 +188,7 @@ if (($_SERVER['REQUEST_METHOD']??'GET')==='POST' && in_array($_POST['action']??'
     } catch(Throwable $e) {
         error_log('Barcode installation feedback: '.$e->getMessage());
         $message=in_array(get_class($e),['InvalidArgumentException','RuntimeException','Exception'],true)?$e->getMessage():'Unable to save installation feedback. Please try again.';
-        $_SESSION['barcode_feedback_draft'][$id]=array_filter(array_intersect_key($_POST,array_flip(['installed_qty','feedback_remarks','review_reason'])),'is_scalar');
+        $_SESSION['barcode_feedback_draft'][$id]=array_filter(array_intersect_key($_POST,array_flip(['feedback_remarks','review_reason'])),'is_scalar');
     }
     if (($_SERVER['HTTP_X_ORDESK_FEEDBACK']??'')==='1') {
         header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store');
@@ -481,7 +481,7 @@ $modeTitle=[
 @media(max-width:640px){.hero h1{font-size:24px}.summary,.catalog,.inventory-grid,.form-grid{grid-template-columns:1fr}.field.full{grid-column:auto}.row-controls{grid-template-columns:1fr}.item-line{grid-template-columns:1fr}.card,.hero{padding:16px}.btn{min-height:42px}.table{min-width:720px}.inventory-workspace{padding:0}.inventory-workspace-head,.inventory-toolbar,.inventory-summary-chips,.stock-inventory-table{padding-left:14px;padding-right:14px}.inventory-toolbar{grid-template-columns:1fr}.inventory-workspace-actions{width:100%}.inventory-workspace-actions .btn{flex:1}.inventory-result-line{padding-left:14px;padding-right:14px;align-items:flex-start;flex-direction:column}.inventory-drawer{width:100vw}.inventory-drawer-head,.inventory-drawer-body{padding-left:16px;padding-right:16px}}
 </style>
 <link rel="stylesheet" href="assets/barcode_feedback.css?v=2.700">
-<script src="assets/barcode_feedback.js?v=2.700" defer></script>
+<script src="assets/barcode_feedback.js?v=2.717" defer></script>
 </head>
 <body>
 <?php include __DIR__.'/sidebar.php'; ?>

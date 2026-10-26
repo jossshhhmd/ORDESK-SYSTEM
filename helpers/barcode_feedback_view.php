@@ -8,6 +8,15 @@ if($taskRows===null && !bfi_tasks_absent($conn)) $missingState='SETUP_PENDING';
 $submissions=$feedback?bfi_optional_rows($conn,'SELECT * FROM barcode_feedback_submissions WHERE request_id=? ORDER BY id DESC','i',(int)$selectedBarcode['id']):null;
 $reviews=$feedback?bfi_optional_rows($conn,'SELECT * FROM barcode_feedback_reviews WHERE request_id=? ORDER BY id','i',(int)$selectedBarcode['id']):null;
 $reviewsBySubmission=[]; foreach($reviews??[] as $review) $reviewsBySubmission[$review['submission_id']]=$review;
+// Same read-only guard as bfi_projection: approved progress outranks a stale stored task.
+if($feedback && $reviews!==null) {
+    $approvedQty=0; foreach($reviews as $review) if($review['decision']==='APPROVE') $approvedQty=max($approvedQty,(int)$review['verified_qty']);
+    $approvedQty=min((int)$feedback['sent_qty'],$approvedQty);
+    if($approvedQty>(int)$feedback['verified_qty']) {
+        $feedback['verified_qty']=$approvedQty;
+        if(!in_array($feedback['status'],['FOR_REVIEW','NEEDS_UPDATE'],true)) $feedback['status']=bfi_status_for($approvedQty,$feedback['sent_qty']);
+    }
+}
 if($submissions!==null) foreach($submissions as &$submissionRow) {
     $review=$reviewsBySubmission[$submissionRow['id']]??[];
     $submissionRow+=['decision'=>$review['decision']??null,'reason'=>$review['reason']??null,'approved_qty'=>$review['verified_qty']??null,
@@ -59,10 +68,10 @@ if (empty($_SERVER['HTTP_X_ORDESK_LIVE_PAGE'])) unset($_SESSION['barcode_feedbac
     <input type="hidden" name="feedback_token" value="<?php echo bin2hex(random_bytes(32)); ?>">
     <input type="hidden" name="feedback_version" value="<?php echo (int)$feedback['version']; ?>">
     <div class="form-grid">
-      <div class="field"><label for="bfi-qty">Cumulative Installed Quantity</label><input class="control" type="number" id="bfi-qty" name="installed_qty" step="1" min="<?php echo (int)$feedback['verified_qty']; ?>" max="<?php echo (int)$feedback['sent_qty']; ?>" value="<?php echo barcode_h($draft['installed_qty']??($latest['installed_qty']??$feedback['verified_qty'])); ?>" required aria-describedby="bfi-qty-help"><span class="mini" id="bfi-qty-help">Total installed so far, including previously approved progress.</span></div>
-      <div class="field"><label for="bfi-photos">Installation Photos</label><input class="control" type="file" id="bfi-photos" name="installation_photos[]" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" multiple aria-describedby="bfi-photo-help" data-file-limit="<?php echo $limits['file']; ?>" data-total-limit="<?php echo $limits['total']; ?>" data-count-limit="<?php echo $limits['count']; ?>"><span class="mini" id="bfi-photo-help">JPG/JPEG, PNG or WEBP · Up to <?php echo $limits['count']; ?> photos · <?php echo round($limits['file']/1048576,2); ?> MiB each · <?php echo round($limits['total']/1048576,2); ?> MiB combined. Photos required for positive quantities. Show the barcodes attached to the relevant items, including additional work since the last approval.</span></div>
+      <div class="field"><label for="bfi-qty">Installed Quantity</label><input class="control" type="number" id="bfi-qty" name="installed_qty" value="<?php echo (int)$feedback['sent_qty']; ?>" readonly aria-readonly="true" aria-describedby="bfi-qty-help"><span class="mini" id="bfi-qty-help">Locked to the quantity sent to your branch.</span></div>
+      <div class="field"><label for="bfi-photos">Installation Photos</label><input class="control" type="file" id="bfi-photos" name="installation_photos[]" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" multiple aria-describedby="bfi-photo-help" data-file-limit="<?php echo $limits['file']; ?>" data-total-limit="<?php echo $limits['total']; ?>" data-count-limit="<?php echo $limits['count']; ?>"><span class="mini" id="bfi-photo-help">JPG/JPEG, PNG or WEBP · Up to <?php echo $limits['count']; ?> photos · <?php echo round($limits['file']/1048576,2); ?> MiB each · <?php echo round($limits['total']/1048576,2); ?> MiB combined. At least 1 photo is required; one clear photo showing all the installed items is enough.</span></div>
       <div class="field full bfi-selected" hidden><span class="mini" data-bfi-photo-summary aria-live="polite"></span><div class="bfi-photos" data-bfi-previews aria-label="Selected installation photos"></div></div>
-      <div class="field full"><label for="bfi-remarks">Remarks</label><textarea class="control textarea" id="bfi-remarks" name="feedback_remarks" maxlength="2000" placeholder="Identify the items/batch shown, remaining labels and any issues."><?php echo barcode_h($draft['feedback_remarks']??($latest['remarks']??'')); ?></textarea><span class="mini">Describe the items or batch shown in the photos. Required when labels remain. Missing, damaged or unused labels must stay outside the installed quantity.</span></div>
+      <div class="field full"><label for="bfi-remarks">Remarks</label><textarea class="control textarea" id="bfi-remarks" name="feedback_remarks" maxlength="2000" placeholder="Identify the items/batch shown, remaining labels and any issues."><?php echo barcode_h($draft['feedback_remarks']??($latest['remarks']??'')); ?></textarea><span class="mini">Optional: describe the items or batch shown in the photos.</span></div>
     </div>
     <div class="bfi-message" role="status" aria-live="polite"></div>
     <div class="actions"><button class="btn btn-primary" type="submit"><?php echo $latest?'Update Feedback':'Submit Feedback'; ?></button></div>
@@ -77,7 +86,9 @@ if (empty($_SERVER['HTTP_X_ORDESK_LIVE_PAGE'])) unset($_SESSION['barcode_feedbac
     <input type="hidden" name="feedback_token" value="<?php echo bin2hex(random_bytes(32)); ?>">
     <div class="field"><label for="bfi-reason">Review Remarks / Reason for Update</label><textarea class="control textarea" id="bfi-reason" name="review_reason" maxlength="2000"><?php echo barcode_h($draft['review_reason']??''); ?></textarea><span class="mini">A reason is required when requesting an update.</span></div>
     <div class="bfi-message" role="status" aria-live="polite"></div>
-    <div class="actions"><button class="btn btn-success" name="action" value="barcode_feedback_approve">Approve Feedback</button><button class="btn btn-light btn-correction" name="action" value="barcode_feedback_update">Request Update</button></div>
+    <?php $noNewQty=(int)$latest['installed_qty']<=(int)$feedback['verified_qty']; ?>
+    <?php if($noNewQty): ?><p class="muted">No new installed quantity. Use Request Update.</p><?php endif; ?>
+    <div class="actions"><?php if(!$noNewQty): ?><button class="btn btn-success" name="action" value="barcode_feedback_approve">Approve Feedback</button><?php endif; ?><button class="btn btn-light btn-correction" name="action" value="barcode_feedback_update">Request Update</button></div>
   </form>
   <?php endif; ?>
   <!-- patch-v2.701-admin-approval-impersonation -->
