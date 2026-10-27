@@ -1,0 +1,3 @@
+## Dashboard period controls - John, 27 October 2026
+<!-- V2.718-period-picker-20261027 -->
+Kapag sinabi ni John na "dashboard", default requirement ang Monthly / Quarterly / Yearly at Charges-style checkbox period picker (All/Clear), default Monthly/All. Ang bawat checked period ay may sariling as-of end date; ongoing period = today, future periods disabled. Download Report mirrors mode, checked periods, chart/display/colors/sort and as-of scope. Preserve existing chart types; migrate saved preferences. Apply this standard during authorized dashboard work; do not silently expand a scoped patch to all modules. [[plans/V2.718-audit-directory-period-picker]].

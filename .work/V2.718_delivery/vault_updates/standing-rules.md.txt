@@ -1,0 +1,3 @@
+## Dashboard default periods - John, 27 October 2026
+<!-- V2.718-period-picker-20261027 -->
+"Dashboard" means Monthly/Quarterly/Yearly + Charges-style checkbox picker (All/Clear), default Monthly/All; Download Report mirrors checked periods/settings. Details: [[rules/dashboard-standard-universal]]. Apply to the authorized scope; existing unrelated dashboards are not automatically changed. [[plans/V2.718-audit-directory-period-picker]].

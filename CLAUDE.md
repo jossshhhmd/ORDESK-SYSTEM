@@ -25,7 +25,7 @@ Delivery ng patch: HUWAG nang cumulative. Bawat patch ay bagong folder at zip sa
 - Kapag may salungat sa ibang rule o note, ang master note ang nananaig.
 Detalye: C:\Users\John Joshua\Desktop\ORDESK-Vault\rules\design-and-report-standard.md
 
-Huling patch: V2.708 (2026-10-24; Pouch Branch Receive fix; local, live pending; kailangan muna V2.700, kasama na ang V2.701 helpers)
+Huling patch: V2.724 (2026-10-27; Audit Directory kulay bawat series + Status 3D; local, live pending; kailangan muna V2.723, na-deploy na ni John). Delivery: files lang, walang installer.
 
 ## Fix sweep (mandatory)
 When John points at one issue (UI, UX or backend), do not fix only that. Fix it, then grep the same pattern across the project:
@@ -45,3 +45,10 @@ Every prompt that asks to build, fix, change or patch something goes through thi
 5. **Finish**: build the patch package per rules/patch-delivery.md (changed files only, README, sentinel) and update the ORDESK-Vault per standing rule #16. John uploads to live; never deploy. The final report follows the Fix sweep format.
 
 Skip the pipeline for pure questions, docs-only work, and one-line fixes. Existing project rules above take priority over this section.
+
+
+## Dashboard period picker - John, 27 October 2026 (V2.718-period-picker-20261027)
+Kapag sinabi ni John na "dashboard", default requirement ang Monthly / Quarterly / Yearly at Charges-style checkbox period picker (All/Clear), default Monthly/All. I-mirror ang piniling periods at settings sa Download Report. Ilapat sa authorized dashboard work; hindi ito utos para baguhin lahat ng lumang modules sa isang patch. ORDESK source: rules/dashboard-standard-universal.md.
+
+## Bar design - John, 27 Oct 2026 (V2.721, pinalitan ang V2.720 flat-only)
+Iisang bar design = Charges bar: 3D extruded default + Bar style option (Extruded/Deep/Floor/Flat), value label sa itaas (series color + white halo) mula sa shared label engine; walang inside-label. Axis label ayon sa period (Quarterly Q1-Q4, Monthly January...). Dashboard = "2026 Charges Summary" AS IS. Kusang i-apply at i-sweep. Palaging i-update ang vault kapag may napag-usapan. Vault: rules/dashboard-standard-universal.md.

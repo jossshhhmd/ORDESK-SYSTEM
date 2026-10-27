@@ -1,0 +1,37 @@
+{
+    "patch":  "V2.718",
+    "prerequisite":  "V2.714 including its earlier Directory prerequisites",
+    "sql":  false,
+    "files":  [
+                  {
+                      "path":  "assets/audit_directory_insights.js",
+                      "bytes":  114998,
+                      "sha256":  "04ee446ae1b0d8f6cb111a290dc224b7c6fa2e8f75f07706bb112e79d93ea8e7"
+                  },
+                  {
+                      "path":  "assets/audit_directory.css",
+                      "bytes":  58549,
+                      "sha256":  "24294e4b1dbd674e75551b1d33df2402b17cde72a56a8394d2502516e28e6588"
+                  },
+                  {
+                      "path":  "helpers/audit_directory_insights.php",
+                      "bytes":  5025,
+                      "sha256":  "d9faf8f1585ce100c3b56f3bf860311a5d3637b4fef412a6f4d51d060d0cf28f"
+                  },
+                  {
+                      "path":  "helpers/audit_directory_dashboard.php",
+                      "bytes":  13657,
+                      "sha256":  "37faa6695ac8c3ad04624eadc92d63bb19f3559ba60cede9c3f2cd234f1a08d2"
+                  },
+                  {
+                      "path":  "audit_directory.php",
+                      "bytes":  37420,
+                      "sha256":  "6db27e481443dff15ef2bd671c8e2235bfc55e47eb7db4c813de25efafea4435"
+                  },
+                  {
+                      "path":  "assets/dashboard_report_export.js",
+                      "bytes":  360380,
+                      "sha256":  "2e1b363c078d9bd5c2392b5a35f640c041fff20e34a556b7fa381c3a711e2d6d"
+                  }
+              ]
+}

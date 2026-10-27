@@ -1,0 +1,3 @@
+## V2.718 - Audit Directory period picker - 27 October 2026
+<!-- V2.718-period-picker-20261027 -->
+Local implementation and staged delivery: [[plans/V2.718-audit-directory-period-picker]]. Three cards gain Monthly/Quarterly/Yearly + All/Clear checkbox periods; Download Report reads checked-period snapshots/settings. Kailangan muna V2.714 plus earlier Directory prerequisites; no SQL. No browser/live/actual-format verification. Desktop folder+ZIP: PATCH_V2_718_Audit_Directory_Period_Picker (placed only when the prepared delivery script is run). Huling confirmed live remains V2.683; V2.700 separately confirmed Barcode. Production upload/acceptance pending.

@@ -3,6 +3,7 @@
  * Charges chart engine geometry and Graph Options (same as Audit Calendar). No numbers are computed here. */
 (() => {
     'use strict';
+    try { console.info('ORDESK Audit Directory insights build V2.724'); } catch (e) { /* console unavailable */ }
     const statuses = {ACTIVE:'Active', RESIGN:'Resigned', AWOL:'AWOL', TERMINATED:'Terminated', TRANSFER:'Transferred'};
     const $ = (s, root=document) => root.querySelector(s);
     const $$ = (s, root=document) => [...root.querySelectorAll(s)];
@@ -10,6 +11,7 @@
     const copy = value => JSON.parse(JSON.stringify(value));
     const account = () => {try {return JSON.parse($('[data-ordesk-report-root]')?.dataset.reportContext || '{}').accountId || 0;} catch (_) {return 0;}};
     const prefKey = name => `ordesk.audit_directory:${account()}:${name}.v2`;
+    const readPref=name=>{try{return JSON.parse(window.ORDESKPrefs?.getItem(prefKey(name))||'{}')||{};}catch(_){return {};}};
     const load = (name, defaults) => {try {return {...copy(defaults), ...JSON.parse(window.ORDESKPrefs?.getItem(prefKey(name)) || '{}')};} catch (_) {return copy(defaults);}};
     const save = (name, state) => window.ORDESKPrefs?.setItem(prefKey(name), JSON.stringify(state));
     const hex = (value, fallback) => /^#[0-9a-f]{6}$/i.test(value || '') ? value : fallback;
@@ -50,15 +52,38 @@
     const NS='http://www.w3.org/2000/svg';
     const svn=(t,a)=>{const n=document.createElementNS(NS,t);for(const k in a)n.setAttribute(k,String(a[k]));return n;};
     const shadeHex=(value,f)=>{const m=/^#([0-9a-f]{6})$/i.exec(String(value));if(!m)return value;const n=parseInt(m[1],16);return 'rgb('+[(n>>16)&255,(n>>8)&255,n&255].map(c=>Math.max(0,Math.min(255,Math.round(f>=0?c+(255-c)*f:c*(1+f))))).join(',')+')';};
-    const BAR_DEPTHS={flat:0,extruded:8,deep:16,floor:9};
+    // Same blend as shadeHex but returns #rrggbb, because drawTenurePlot only accepts hex colours.
+    const rampHex=(value,f)=>{const m=/^#([0-9a-f]{6})$/i.exec(String(value));if(!m)return value;const n=parseInt(m[1],16);return '#'+[(n>>16)&255,(n>>8)&255,n&255].map(c=>Math.max(0,Math.min(255,Math.round(f>=0?c+(255-c)*f:c*(1+f)))).toString(16).padStart(2,'0')).join('');};
+    // Readable text on top of a filled shape: white or near-black, whichever has the higher contrast.
+    const onFill=value=>{if(!/^#[0-9a-f]{6}$/i.test(value||''))return '#243f64';const lum=[1,3,5].map(i=>{const v=parseInt(value.slice(i,i+2),16)/255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;}).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);return 1.05/(lum+.05)>=(lum+.05)/.0654?'#fff':'#14213a';};
     const CHART_TYPES={bar:'Bar',horizontal:'Horizontal Bar',line:'Line',table:'Table'};
     const SERIES_COLORS={HIRED:'#1765db',ACTIVE:'#16864a',RESIGN:'#64748b',AWOL:'#b7791f',TERMINATED:'#c63c50',TRANSFER:'#8054cc'};
-    function bars3d(svg,style){const depth=BAR_DEPTHS[style]||0;if(!depth)return;const rects=[...svg.querySelectorAll('rect[data-cov-bar]')].filter(r=>+r.getAttribute('height')>.5);if(!rects.length)return;
-        let zero=null;svg.querySelectorAll('line').forEach(l=>{if(l.getAttribute('stroke')==='#ccd9eb')zero=l;});
-        if(style==='floor'&&zero){const z=+zero.getAttribute('y1'),l=+zero.getAttribute('x1'),r=+zero.getAttribute('x2');svg.insertBefore(svn('polygon',{points:[l,z,l+depth,z-depth,r,z-depth,r-depth,z].join(' '),fill:'#8a97ad',opacity:.13}),rects[0]);}
-        rects.forEach(rect=>{const x=+rect.getAttribute('x'),y=+rect.getAttribute('y'),w=+rect.getAttribute('width'),h=+rect.getAttribute('height');if(!(w>0))return;const d=Math.min(depth,w*.5),f=rect.getAttribute('fill');rect.setAttribute('rx','0');
-            const side=svn('polygon',{points:[x+w,y,x+w+d,y-d,x+w+d,y+h-d,x+w,y+h].join(' '),fill:shadeHex(f,-.28)}),top=svn('polygon',{points:[x,y,x+d,y-d,x+w+d,y-d,x+w,y].join(' '),fill:shadeHex(f,.28)});side.style.pointerEvents=top.style.pointerEvents='none';rect.after(side,top);
-            if(style==='deep'&&zero&&Math.abs(y+h-+zero.getAttribute('y1'))<2)svg.insertBefore(svn('ellipse',{cx:x+w/2+d/2,cy:y+h+d*.3,rx:w*.72+d/2,ry:Math.max(2,d*.45),fill:'#000',opacity:.12}),rect);});}
+    // V2.721: flat rounded-top bar (r 3) for stacked bars; single bars use drawBar (Charges 3D Bar style, default extruded).
+    function roundedBar(x1,x2,top,base,fill,attrs={}) {
+        const r=Math.max(0,Math.min(3,(x2-x1)/2,base-top));
+        return svn('path',{d:`M${x1} ${base}V${top+r}Q${x1} ${top} ${x1+r} ${top}H${x2-r}Q${x2} ${top} ${x2} ${top+r}V${base}Z`,fill,...attrs});
+    }
+    // V2.721: Bar style is back (Charges): 3D faces equal to charges_overview.js decorateBars3d (BAR_DEPTHS, shadeHex -.28 side / +.28 top, pointer-events none).
+    // Applies to single bars only (Status, Employment Duration, Position); stacked bars, lines and donuts stay flat.
+    const BAR_DEPTHS={flat:0,extruded:8,deep:16,floor:9};
+    const BAR_STYLES=[['extruded','Extruded 3D'],['deep','Deep block 3D'],['floor','Floor grid 3D'],['flat','Flat']];
+    const barStyleOf=value=>Object.prototype.hasOwnProperty.call(BAR_DEPTHS,value)?value:'extruded';
+    // Draws one bar into svg and returns the 3D depth used (0 = flat) so the caller can lift its value label by it.
+    // face = {left,right,zero,done} for the Floor grid plane (once) and the Deep shadow; omit it for no floor/shadow.
+    function drawBar(svg,style,x1,x2,top,base,fill,attrs,tip,face) {
+        style=barStyleOf(style);
+        const w=x2-x1,h=base-top,depth=BAR_DEPTHS[style],d=Math.min(depth,w*.5,h);
+        if(!(d>0)){const flat=roundedBar(x1,x2,top,base,fill,attrs);if(tip)flat.append(tip);svg.append(flat);return 0;}
+        const mark=node=>{node.setAttribute('data-cov-3d','1');node.style.pointerEvents='none';return node;};
+        if(style==='floor'&&face&&!face.done){face.done=true;svg.append(mark(svn('polygon',{points:[face.left,face.zero,face.left+depth,face.zero-depth,face.right,face.zero-depth,face.right-depth,face.zero].join(' '),fill:'#8a97ad',opacity:.13})));}
+        if(style==='deep'&&face&&Math.abs(base-face.zero)<2)svg.append(mark(svn('ellipse',{cx:x1+w/2+d/2,cy:base+d*.3,rx:w*.72+d/2,ry:Math.max(2,d*.45),fill:'#000',opacity:.12})));
+        const rect=svn('rect',{x:x1,y:top,width:w,height:h,fill,...attrs});
+        if(tip)rect.append(tip);
+        svg.append(rect,
+            mark(svn('polygon',{points:[x2,top,x2+d,top-d,x2+d,base-d,x2,base].join(' '),fill:shadeHex(fill,-.28)})),
+            mark(svn('polygon',{points:[x1,top,x1+d,top-d,x2+d,top-d,x2,top].join(' '),fill:shadeHex(fill,.28)})));
+        return d;
+    }
     // Integer ticks; the top tick is the first nice multiple at or above the highest value (headroom < one step).
     function niceScale(high, percent) {
         if(percent)high=Math.min(100,high);
@@ -160,9 +185,67 @@
     }
     const sectionHtml=(title,html)=>`<div data-adir-section="${title}">${html}</div>`;
 
+    /* V2.718: one period contract for the three Directory cards. null = All, [] = Clear. */
+    const PERIOD_MODES=['monthly','quarterly','yearly'];
+    const periodDefaults=()=>({period:'monthly',selectedPeriods:{monthly:null,quarterly:null,yearly:null}});
+    function normalizePeriods(model,state) {
+        if(!PERIOD_MODES.includes(state.period))state.period='monthly';
+        state.periodYear=(model.years||[]).includes(Number(state.periodYear??state.year))?Number(state.periodYear??state.year):model.year;
+        const saved=state.selectedPeriods;
+        state.selectedPeriods=Object.fromEntries(PERIOD_MODES.map(mode=>[mode,Array.isArray(saved?.[mode])?[...new Set(saved[mode].map(String))]:null]));
+        return state;
+    }
+    function periodChoices(model,state) {
+        const rows=state.period==='yearly'?model.periods.yearly:(model.periods[state.period]?.[state.periodYear]||[]);
+        const today=model.today;
+        return rows.map(row=>({...row,id:String(row.id??row.start),asOf:row.state==='current'&&today?today:row.end}));
+    }
+    const chosenPeriods=(model,state)=>periodChoices(model,state).filter(row=>row.state!=='future'&&(state.selectedPeriods[state.period]===null||state.selectedPeriods[state.period].includes(row.id)));
+    const periodCaption=(model,state)=>{
+        const rows=chosenPeriods(model,state),mode=state.period[0].toUpperCase()+state.period.slice(1);
+        return mode+(state.period==='yearly'?'':' '+state.periodYear)+' · '+(rows.map(row=>row.label).join(', ')||'No periods selected')+(rows.length?' · Period end'+(rows.some(row=>row.state==='current')?'; current through '+model.today:''):'');
+    };
+    function periodSettings(model,state) {
+        const rows=chosenPeriods(model,state);
+        return {...state,selectedLabels:rows.map(row=>row.full),asOfDates:rows.map(row=>row.asOf),periodLabel:periodCaption(model,state)};
+    }
+    function mountPeriods(mount,model,current,changed) {
+        mount.innerHTML='<div class="adir-period-modes adir-switch" role="group" aria-label="Period">'+PERIOD_MODES.map(mode=>`<button type="button" data-period-mode="${mode}">${mode[0].toUpperCase()+mode.slice(1)}</button>`).join('')+'</div>'
+            +`<label class="adir-tool" data-period-year-host><span>Year</span><select data-period-year aria-label="Period year">${[...model.years].reverse().map(year=>`<option value="${year}">${year}</option>`).join('')}</select></label>`
+            +'<details class="cov-period-picker adir-period-picker" data-directory-period-picker><summary><span class="cov-period-picker-title">Compare periods</span><span class="cov-period-picker-status"></span></summary><div class="cov-period-picker-actions"><button type="button" data-period-action="all">All</button><button type="button" data-period-action="clear">Clear</button></div><fieldset class="cov-period-picker-grid"><legend class="cov-sr-only">Periods to compare</legend></fieldset></details>';
+        let signature='';
+        const sync=()=>{
+            const state=current(),items=periodChoices(model,state),selection=new Set(chosenPeriods(model,state).map(row=>row.id));
+            $$('[data-period-mode]',mount).forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.periodMode===state.period)));
+            $('[data-period-year-host]',mount).hidden=state.period==='yearly';$('[data-period-year]',mount).value=state.periodYear;
+            const next=state.period+':'+state.periodYear;
+            if(next!==signature){
+                signature=next;
+                $('fieldset',mount).innerHTML='<legend class="cov-sr-only">Periods to compare</legend>'+items.map(row=>`<label class="cov-period-chip" title="${escape(row.full+' · As of '+row.asOf)}"><input type="checkbox" data-period-check value="${escape(row.id)}" aria-label="${escape(row.full+' · As of '+row.asOf)}"${row.state==='future'?' disabled':''}><span>${escape(row.label)}</span></label>`).join('');
+            }
+            $$('[data-period-check]',mount).forEach(input=>{input.checked=selection.has(input.value);input.parentElement.dataset.selected=String(input.checked);input.parentElement.dataset.unavailable=String(input.disabled);});
+            $('.cov-period-picker-status',mount).textContent=selection.size?chosenPeriods(model,state).map(row=>row.label).join(', '):'None selected';
+        };
+        mount.addEventListener('click',event=>{
+            const state=current(),mode=event.target.closest('[data-period-mode]'),action=event.target.closest('[data-period-action]');
+            if(mode)state.period=mode.dataset.periodMode;
+            else if(action)state.selectedPeriods[state.period]=action.dataset.periodAction==='all'?null:[];
+            else return;
+            sync();changed();
+        });
+        mount.addEventListener('change',event=>{
+            const state=current(),input=event.target;
+            if(input.matches('[data-period-year]'))state.periodYear=Number(input.value);
+            else if(input.matches('[data-period-check]'))state.selectedPeriods[state.period]=$$('[data-period-check]',mount).filter(box=>box.checked&&!box.disabled).map(box=>box.value);
+            else return;
+            sync();changed();
+        });
+        sync();return sync;
+    }
+
     /* ---- Employee Status Report ---- */
-    const STATUS_VALID={view:['movement','headcount'],period:['monthly','quarterly','yearly'],type:Object.keys(CHART_TYPES),barStyle:Object.keys(BAR_DEPTHS),highlight:['on','off'],axis:['count','percent'],display:['total','percent','both'],labels:['on','off'],order:['cal','desc']};
-    const statusDefaults=model=>({view:'movement',period:'monthly',year:model.year,type:'bar',barStyle:'extruded',highlight:'on',axis:'count',display:'total',labels:'on',order:'cal',positions:[],col:{}});
+    const STATUS_VALID={view:['movement','headcount'],period:['monthly','quarterly','yearly'],type:Object.keys(CHART_TYPES),highlight:['on','off'],axis:['count','percent'],display:['total','percent','both'],labels:['on','off'],order:['cal','desc']};
+    const statusDefaults=model=>({view:'movement',...periodDefaults(),year:model.year,type:'bar',barStyle:'extruded',highlight:'on',axis:'count',display:'total',labels:'on',order:'cal',positions:[],col:{}});
     // byPosition serializes as [] when empty, so every read is guarded.
     const positionList=model=>Array.isArray(model.positions)?model.positions:[];
     const positionData=model=>model.byPosition&&typeof model.byPosition==='object'&&!Array.isArray(model.byPosition)?model.byPosition:{};
@@ -172,6 +255,7 @@
     function normalizeStatus(model,raw) {
         const defaults=statusDefaults(model),state={...defaults,...(raw||{})};
         Object.entries(STATUS_VALID).forEach(([key,values])=>{if(!values.includes(state[key]))state[key]=defaults[key];});
+        state.barStyle=barStyleOf(state.barStyle);// V2.721: Bar style restored; a V2.720 pref without one becomes Extruded.
         // V2.713: positions[] replaces the old position string (a mix becomes its members). Deduped, unknown names dropped.
         const singles=positionSingles(model),mixes=positionMixes(model);
         let wanted=Array.isArray(state.positions)?state.positions.filter(name=>typeof name==='string'):[];
@@ -182,7 +266,7 @@
         state.positions=singles.filter(name=>wanted.includes(name));
         state.year=model.years.includes(Number(state.year))?Number(state.year):model.year;
         if(!state.col||typeof state.col!=='object'||Array.isArray(state.col))state.col={};
-        return state;
+        return normalizePeriods(model,state);
     }
     // V2.713: the slice for the checked single positions = the sum of their own slices (each person is in exactly one
     // position, and every cell is additive). Empty or all checked = the whole directory. Future periods stay null.
@@ -230,7 +314,7 @@
         // The slice the chart reads: the whole directory, or one position (same shapes as the top level).
         const slice=()=>positionSlice(model,current().positions);
         function periodRows() {
-            const state=current(),data=slice(),source=state.period==='yearly'?data.periods.yearly:(data.periods[state.period][state.year]||[]);
+            const state=current(),data=slice(),source=chosenPeriods(data,state);
             const rows=source.map(row=>({...row,v:row[state.view]}));
             return state.order==='desc'?[...rows].sort((a,b)=>(totalOf(b)??-1)-(totalOf(a)??-1)):rows;
         }
@@ -250,31 +334,50 @@
             // Charges overview legend: a coloured dot per series from --cov-year-color.
             return `<div class="cov-legend">${keys().map(key=>`<span class="cov-year-chip" style="--cov-year-color:${colorOf(key)}">${escape(label(key))}</span>`).join('')}</div>`;
         }
+        // V2.721: X-axis text follows the picked period like the Charges summary: Monthly = full month name, Quarterly = Q1..Q4, Yearly = the year.
+        // Many or long names tilt (-35 deg, end-anchored) instead of overlapping; a bold year label sits under the ticks (Charges group label) for Monthly / Quarterly.
+        const tickText=(row,period,abbr)=>period==='monthly'?(name=>abbr?name.slice(0,3):name)(String(row.full||row.label).replace(/\s+\d{4}$/,'')):String(row.label);
+        function axisLayout(rows,font,report,W,period) {
+            // V2.724: dashboard axis text = the Duration / Position cards (11 on the same 1000-unit drawing), so Q1 / January read the same size on every card.
+            const fs=report?font:11,slot=(W-(report?Math.round(font*4.6):71))/Math.max(1,rows.length);
+            // V2.723: in the Download Report a tilted label still collides with its neighbour (the stage gate measures the boxes), so a Monthly axis that does not fit there becomes Jan, Feb, ...
+            const abbr=report&&period==='monthly'&&Math.max(0,...rows.map(row=>tickText(row,period).length))*fs*.58>slot-4,longest=Math.max(0,...rows.map(row=>tickText(row,period,abbr).length));
+            const tilt=longest*fs*.58>slot-4,year=period!=='yearly',tiltPad=tilt?Math.ceil(longest*fs*.58*.58):0;
+            // pad = extra height under the baseline compared with the old single-line axis.
+            return {fs,tilt,abbr,year,pad:(tilt?tiltPad-Math.round(fs*.6):0)+(year?Math.round(font*1.5):0)};
+        }
         // Dashboard: the Charges 640-unit plot. Report: real pixels of the 16:9 stage at the report minimum font.
         function drawPlot(box,rows,c,geom={}) {
             const state=current(),line=state.type==='line',list=keys(),report=!!geom.report;
-            const W=geom.width||640,font=geom.font||12,labelFont=geom.labelFont||11,lane=Math.round(labelFont*1.18),grow=report?font/12:1;
-            const left=report?Math.round(font*3.4):56,right=W-(report?Math.round(font*1.2):15),plotH=geom.plotHeight||233;
+            const W=geom.width||1000,font=geom.font||12,labelFont=geom.labelFont||11,lane=Math.round(labelFont*1.18),grow=report?font/12:1;
+            const left=report?Math.round(font*3.4):56,right=W-(report?Math.round(font*1.2):15),plotH=geom.plotHeight||233,axis=axisLayout(rows,font,report,W,state.period);
             const values=rows.flatMap(row=>row.v?list.map(key=>c.plot(row,key)):[]);
             const scale=niceScale(Math.max(0,...values),c.axisPct);
             const build=top=>{
-                const bottom=top+plotH,H=bottom+Math.round(font*3.5),slot=(right-left)/Math.max(1,rows.length),x=i=>left+(i+.5)*slot,y=v=>bottom-v/scale.top*(bottom-top);
+                const bottom=top+plotH,H=bottom+Math.round(font*3.5)+axis.pad,slot=(right-left)/Math.max(1,rows.length),x=i=>left+(i+.5)*slot,y=v=>bottom-v/scale.top*(bottom-top);
                 const svg=svn('svg',{viewBox:`0 0 ${W} ${H}`,role:'img','aria-label':'Employee Status Report chart',...(report?{width:W,height:H}:{})});
                 // Future periods: a light band, never text inside the plot.
                 rows.forEach((row,i)=>{if(row.state==='future')svg.append(svn('rect',{x:left+i*slot,y:top,width:slot,height:bottom-top,fill:'#f2f5f9','data-future':'true'}));});
                 for(let v=0;v<=scale.top+1e-9;v+=scale.step){svg.append(svn('line',{x1:left,x2:right,y1:y(v),y2:y(v),stroke:v===0?'#ccd9eb':'#edf1f7'}));const t=svn('text',{x:left-8*grow,y:y(v)+font/3,'text-anchor':'end',fill:'#627795','font-size':font});t.textContent=Math.round(v)+(c.axisPct?'%':'');svg.append(t);}
-                rows.forEach((row,i)=>{const t=svn('text',{x:x(i),y:bottom+Math.round(font*1.85),'text-anchor':'middle',fill:row.state==='future'?'#9aa8bb':'#244a95','font-size':report?font:rows.length>12?10:12,'font-weight':650});t.textContent=row.label;const tip=svn('title',{});tip.textContent=row.full;t.append(tip);svg.append(t);});
-                const labels=[],bars=[],depth=line?0:(BAR_DEPTHS[state.barStyle]||0);
+                rows.forEach((row,i)=>{
+                    const tx=axis.tilt?x(i)+axis.fs*.3:x(i),ty=bottom+Math.round(font*(axis.tilt?1.1:1.85));
+                    const t=svn('text',{x:tx,y:ty,'text-anchor':axis.tilt?'end':'middle',fill:row.state==='future'?'#9aa8bb':'#244a95','font-size':axis.fs,'font-weight':650,...(axis.tilt?{transform:`rotate(-35 ${tx} ${ty})`}:{})});
+                    t.textContent=tickText(row,state.period,axis.abbr);const tip=svn('title',{});tip.textContent=row.full;t.append(tip);svg.append(t);
+                });
+                if(axis.year&&rows.length){const yt=svn('text',{x:(left+right)/2,y:bottom+Math.round(font*1.85)+(axis.tilt?axis.pad-Math.round(font*1.5)+Math.round(axis.fs*.6):0)+Math.round(font*1.45),'text-anchor':'middle',fill:'#244a95','font-size':report?font:12,'font-weight':700,'data-cov-group-label':'1'});yt.textContent=String(state.periodYear);svg.append(yt);}
+                const labels=[],bars=[],face={left,right,zero:y(0)};
                 list.forEach((key,si)=>{
                     const col=colorOf(key);let points=[];
                     const flush=()=>{if(points.length>1)svg.insertBefore(svn('polyline',{points:points.map(p=>p.join(',')).join(' '),fill:'none',stroke:col,'stroke-width':3*grow,'stroke-dasharray':si%3===1?'7 5':si%3===2?'2 4':'none'}),svg.querySelector('[data-cov-dot]')||null);points=[];};
                     rows.forEach((row,i)=>{
                         if(!row.v){if(line)flush();return;}
-                        const v=c.plot(row,key),bw=Math.max(2,Math.min(28*grow,(slot*.82/list.length-2*grow)/(depth?1.5:1))),cx=x(i)+(line?0:(si-(list.length-1)/2)*(bw+Math.min(depth,bw*.5)+2*grow));
+                        const v=c.plot(row,key),bw=Math.max(2,Math.min(28*grow,slot*.82/list.length-2*grow)),cx=x(i)+(line?0:(si-(list.length-1)/2)*(bw+2*grow));
                         const tip=svn('title',{});tip.textContent=`${row.full} · ${label(key)}: ${c.text(row,key)}`;
+                        let depth=0;
+                        // V2.721: single bars take the Bar style; the label lifts by the 3D depth and its obstacle box holds the side/top faces.
                         if(line){points.push([cx,y(v)]);const dot=svn('circle',{cx,cy:y(v),r:4*grow,fill:col,'data-cov-dot':'true'});dot.append(tip);svg.append(dot);}
-                        else if(v>0){const rect=svn('rect',{x:cx-bw/2,y:y(v),width:bw,height:y(0)-y(v),rx:3,fill:col,'data-cov-bar':'true'});rect.append(tip);svg.append(rect);bars.push({x1:cx-bw/2,x2:cx+bw/2+Math.min(depth,bw*.5),y1:y(v)-Math.min(depth,bw*.5),y2:y(0),bar:bars.length});}
-                        const ln=c.lines(row,key);if(ln.length)labels.push({x:cx,y:y(v)-(line?labelFont:Math.max(Math.round(labelFont*.73),depth+3*grow)),lines:ln,col,bar:!line&&v>0?bars.length-1:-1});
+                        else if(v>0){depth=drawBar(svg,state.barStyle,cx-bw/2,cx+bw/2,y(v),y(0),col,{'data-cov-bar':'true'},tip,face);bars.push({x1:cx-bw/2,x2:cx+bw/2+depth,y1:y(v)-depth,y2:y(0),bar:bars.length});}
+                        const ln=c.lines(row,key);if(ln.length)labels.push({x:cx+depth/2,y:y(v)-depth-(line?labelFont:Math.max(Math.round(labelFont*.73),3*grow)),lines:ln,col,bar:!line&&v>0?bars.length-1:-1});
                     });
                     if(line)flush();
                 });
@@ -299,14 +402,17 @@
             if(out.minY<4)out=build(first+Math.ceil(4-out.minY));
             out.labels.forEach(item=>{const t=svn('text',{x:item.lx,y:item.ly-(item.lines.length-1)*lane,'text-anchor':'middle',fill:ink(item.col),'font-size':labelFont,'font-weight':650,stroke:'#fff','stroke-width':3*grow,'stroke-linejoin':'round','paint-order':'stroke'});item.lines.forEach((value,k)=>{const span=svn('tspan',{x:item.lx,dy:k?lane:0,'font-size':report?labelFont:k?10:11});span.textContent=value;t.append(span);});t.style.pointerEvents='none';out.svg.append(t);});
             const section=document.createElement('div');section.className='cov-plot-section';section.append(out.svg);box.append(section);
-            if(!line)bars3d(out.svg,state.barStyle);
         }
-        return {label,keys,colorOf,totalOf,slice,periodRows,calc,legend,drawPlot};
+        return {label,keys,colorOf,totalOf,slice,periodRows,calc,legend,drawPlot,axisPad:(rows,font,W)=>axisLayout(rows,font,true,W,current().period).pad};
     }
     function initStatus(panel) {
-        const model=JSON.parse(panel.dataset.statusModel);
+        const model=JSON.parse(panel.dataset.statusModel);model.today=$('[data-directory-tenure]')?.dataset.today||$('[data-directory-position]')?.dataset.today;panel.dataset.statusModel=JSON.stringify(model);
         const defaults=statusDefaults(model);
-        const stored=load('status3',defaults),migrated='position' in stored;
+        const stored=load('status3',load('status',defaults));
+        // V2.724: a Flat Bar style saved by V2.720-V2.723 (the flat-only look) becomes the Charges 3D default once; a later pick is kept (cardV724 marks the migration).
+        const oldLook=!stored.cardV724;
+        if(oldLook){stored.cardV724=true;if(stored.barStyle==='flat')stored.barStyle='extruded';}
+        const migrated='position' in stored||!('barStyle' in stored)||!readPref('status3').selectedPeriods||oldLook;
         let state=normalizeStatus(model,stored), snapshot={columns:[],rows:[],display:'total'};
         const {label,keys,colorOf,totalOf,slice,periodRows,calc,legend,drawPlot}=statusKit(model,()=>state);
         const singles=positionSingles(model),mixes=positionMixes(model),optionsMemo={open:'Chart'};
@@ -319,17 +425,17 @@
         // One table builder for the Table chart type, the period values, CSV and the Excel snapshot.
         function buildTable(rows,c) {
             const headcount=state.view==='headcount',list=keys();
-            const columns=[{key:'label',label:'Period'},...list.map(key=>({key,label:label(key),numeric:true,...(state.display!=='total'?{percentKey:key+'Pct'}:{})})),{key:'total',label:headcount?'Total employees':'Total movements',numeric:true},...(headcount?[{key:'nodate',label:'No date',numeric:true}]:[])];
+            const columns=[{key:'label',label:'Period'},{key:'as_of',label:'As-of Date'},...list.map(key=>({key,label:label(key),numeric:true,...(state.display!=='total'?{percentKey:key+'Pct'}:{})})),{key:'total',label:headcount?'Total employees':'Total movements',numeric:true},...(headcount?[{key:'nodate',label:'No date',numeric:true}]:[])];
             const cell=(row,key)=>{if(!row.v)return '—';const n=row.v[key],p=c.share(row,key);return state.display==='percent'?p.toFixed(1)+'%':state.display==='both'?n+' · '+p.toFixed(1)+'%':String(n);};
-            const out=row=>{const o={label:row.full,total:totalOf(row)};list.forEach(key=>{o[key]=row.v?row.v[key]:null;o[key+'Pct']=row.v?c.share(row,key):null;});if(headcount)o.nodate=row.v?row.nodate:null;return o;};
+            const out=row=>{const o={label:row.full,as_of:row.asOf,total:totalOf(row)};list.forEach(key=>{o[key]=row.v?row.v[key]:null;o[key+'Pct']=row.v?c.share(row,key):null;});if(headcount)o.nodate=row.v?row.nodate:null;return o;};
             const calendar=state.order==='desc'?[...rows].sort((a,b)=>a.start<b.start?-1:1):rows;
             let footer=null;
             if(headcount){const last=[...calendar].reverse().find(row=>row.v);if(last)footer={...out(last),label:'Latest period · '+last.full,_row:last};}
             else{const dated=rows.filter(row=>row.v);if(dated.length){footer={label:'Total',total:0};list.forEach(key=>{footer[key]=dated.reduce((sum,row)=>sum+row.v[key],0);footer[key+'Pct']=c.columnTotals[key]?100:0;footer.total+=footer[key];});}}
             const head=columns.map(col=>`<th scope="col"${col.key==='total'?' class="ordesk-table-total"':''}>${escape(col.label)}</th>`).join('');
             const body=rows.map(row=>{const vs=list.map(key=>row.v?row.v[key]:null),top=Math.max(...vs.map(v=>v??-1)),low=Math.min(...vs.map(v=>v??Infinity));
-                return `<tr${row.state==='future'?' class="adir-future-row"':''}><th scope="row">${escape(row.full)}</th>${list.map((key,i)=>`<td${state.highlight!=='off'&&row.v&&top>0&&top>low&&vs[i]===top?' class="cov-hi"':''}>${escape(cell(row,key))}</td>`).join('')}<td class="ordesk-table-total">${row.v?totalOf(row):'—'}</td>${headcount?`<td>${row.v?row.nodate:'—'}</td>`:''}</tr>`;}).join('');
-            const foot=footer?`<tfoot><tr><th scope="row">${escape(footer.label)}</th>${list.map(key=>`<td>${escape(headcount?cell(footer._row,key):state.display==='percent'?'100.0%':state.display==='both'?footer[key]+' · 100.0%':String(footer[key]))}</td>`).join('')}<td class="ordesk-table-total">${footer.total}</td>${headcount?`<td>${footer.nodate}</td>`:''}</tr></tfoot>`:'';
+                return `<tr${row.state==='future'?' class="adir-future-row"':''}><th scope="row">${escape(row.full)}</th><td>${escape(row.asOf)}</td>${list.map((key,i)=>`<td${state.highlight!=='off'&&row.v&&top>0&&top>low&&vs[i]===top?' class="cov-hi"':''}>${escape(cell(row,key))}</td>`).join('')}<td class="ordesk-table-total">${row.v?totalOf(row):'—'}</td>${headcount?`<td>${row.v?row.nodate:'—'}</td>`:''}</tr>`;}).join('');
+            const foot=footer?`<tfoot><tr><th scope="row">${escape(footer.label)}</th><td>${escape(footer.as_of||'')}</td>${list.map(key=>`<td>${escape(headcount?cell(footer._row,key):state.display==='percent'?'100.0%':state.display==='both'?footer[key]+' · 100.0%':String(footer[key]))}</td>`).join('')}<td class="ordesk-table-total">${footer.total}</td>${headcount?`<td>${footer.nodate}</td>`:''}</tr></tfoot>`:'';
             const snapRows=rows.map(out);if(footer){const f={...footer};delete f._row;snapRows.push(f);}
             const undatedNow=slice().undated||{};
             if(!headcount&&Object.values(undatedNow).some(Boolean)){const u={label:'No date recorded (not in any period)',total:0};list.forEach(key=>{u[key]=undatedNow[key]||0;u[key+'Pct']=null;u.total+=u[key];});snapRows.push(u);}
@@ -350,27 +456,25 @@
         // Graph Options: Chart / Display / Colors / Sort & Highlight (same sections as the Charges cards).
         function options() {
             const go=$('[data-go]',panel);
-            go.innerHTML=sectionHtml('Chart',sel('type','Chart Type',Object.entries(CHART_TYPES))
-                    +sel('barStyle','Bar style',[['extruded','Extruded 3D'],['deep','Deep block 3D'],['floor','Floor grid 3D'],['flat','Flat']]))
+            go.innerHTML=sectionHtml('Chart',sel('type','Chart Type',Object.entries(CHART_TYPES))+sel('barStyle','Bar style',BAR_STYLES))
                 +sectionHtml('Display',sw('axis','Side axis',[['count','Count'],['percent','%']])
                     +sw('display','Display',[['total','Total'],['percent','%'],['both','Total + %']])
                     +sw('labels','Value labels',[['on','ON'],['off','OFF']]))
-                +sectionHtml('Colors',`<div class="adir-color-list" data-gk-host="col"><span>Series colors</span>${keys().map(key=>`<label><input type="color" data-gcol="${key}" value="${colorOf(key)}" aria-label="${escape(label(key))} color">${escape(label(key))}</label>`).join('')}</div>`)
+                +sectionHtml('Colors',`<div class="adir-color-list" data-gk-host="col"><span>Series colors</span>${keys().map(key=>`<label><input type="color" data-gcol="${key}" value="${colorOf(key)}" aria-label="${escape(label(key))} color">${escape(label(key))}</label>`).join('')}<button type="button" class="adir-color-reset" data-gcol-reset>Reset colors</button></div>`)
                 +sectionHtml('Sort & Highlight',sw('highlight','Highlight highest',[['on','ON'],['off','OFF']])
                     +sw('order','Order',[['cal','Calendar'],['desc','Highest total first']]));
             buildOptionSections(go,optionsMemo);
             const hide=(k,h)=>{const host=$(`[data-go] [data-gk-host="${k}"]`,panel);if(host)host.hidden=h;};
-            hide('barStyle',state.type!=='bar');hide('highlight',state.type!=='table');hide('axis',!['bar','line'].includes(state.type));hide('labels',!['bar','line'].includes(state.type));
+            hide('highlight',state.type!=='table');hide('barStyle',state.type!=='bar');hide('axis',!['bar','line'].includes(state.type));hide('labels',!['bar','line'].includes(state.type));
         }
         // View / Period / Year only. The Positions picker below is built once and synced in place.
         function renderToolbar() {
             const tool=(k,l,o)=>`<div class="adir-tool"><span>${l}</span><div class="adir-switch" role="group" aria-label="${l}">${o.map(([x,y])=>`<button type="button" data-st="${k}" data-sv="${x}" aria-pressed="${state[k]===x}">${y}</button>`).join('')}</div></div>`;
-            $('[data-st-main]',panel).innerHTML=tool('view','View',[['movement','Movement'],['headcount','Headcount']])+tool('period','Period',[['monthly','Monthly'],['quarterly','Quarterly'],['yearly','Yearly']])
-                +(state.period==='yearly'?'':`<label class="adir-tool"><span>Year</span><select data-st-year aria-label="Year">${[...model.years].reverse().map(y=>`<option value="${y}"${y===state.year?' selected':''}>${y}</option>`).join('')}</select></label>`);
+            $('[data-st-main]',panel).innerHTML=tool('view','View',[['movement','Movement'],['headcount','Headcount']]);
         }
         function buildPositions() {
             const items=positionList(model).filter(item=>item.group?(mixes[item.name]||[]).length>1:singles.includes(item.name)).map(item=>({name:item.name,count:item.active,group:!!item.group,members:mixes[item.name]||[]}));
-            $('[data-status-toolbar]',panel).innerHTML='<div class="adir-toolbar-main" data-st-main></div>'
+            $('[data-status-toolbar]',panel).innerHTML='<div class="adir-toolbar-main" data-st-main></div><div class="adir-period-toolbar" data-status-periods></div>'
                 +(singles.length?`<div class="adir-tool adir-position-tool" data-st-positions>${pickerHtml(items,'active')}</div>`:'');
         }
         // In place: never re-renders the picker, so an open list and the keyboard focus stay where they are.
@@ -381,8 +485,7 @@
         const positionText=()=>pickerScopeText(state.positions,singles.length);
         function render() {
             const rows=periodRows(),c=calc(rows),box=$('[data-status-chart]',panel),values=$('[data-status-values]',panel);
-            const periodName={monthly:'Monthly',quarterly:'Quarterly',yearly:'Yearly'}[state.period];
-            $('[data-status-summary]',panel).textContent=(state.view==='movement'?'Movement':'Headcount')+' · '+periodName+(state.period==='yearly'?' · '+model.years[0]+'–'+model.years.at(-1):' · '+state.year)+(positionText()?' · '+(state.positions.length===1?'Position: ':'Positions: ')+positionText():'');
+            $('[data-status-summary]',panel).textContent=(state.view==='movement'?'Movement':'Headcount')+' · '+periodCaption(model,state)+(positionText()?' · '+(state.positions.length===1?'Position: ':'Positions: ')+positionText():'');
             $('[data-status-definition]',panel).textContent=state.view==='movement'
                 ?'Movement: employees hired and employees who left (Resigned, AWOL, Terminated, Transferred), counted in the period of the recorded date.'
                 :'Headcount: Active at the end of each period, and the employees who left (Resigned, AWOL, Terminated, Transferred) during that period only. Period totals are not added together; the current period shows Active today.';
@@ -409,7 +512,7 @@
             note.innerHTML=escape(notes.join(' '))+(missing?` <a href="${escape(panel.dataset.backfillUrl)}">Fill in missing dates (${missing})</a>`:'');
             panel.dataset.recordDisplay=state.display;
             // positionsLabel is what the Download Report prints: "A, B" or "All Positions".
-            panel.dataset.statusSettings=JSON.stringify({...state,positionsLabel:positionText()||'All Positions'});
+            panel.dataset.statusSettings=JSON.stringify({...periodSettings(model,state),positionsLabel:positionText()||'All Positions'});
         }
         // Keeps the keyboard focus on the same control when a toolbar or Graph Options block is rewritten.
         const keepFocus=work=>{
@@ -422,14 +525,16 @@
             work();
             if(target)$(target,panel)?.focus();
         };
-        const changed=()=>{save('status3',state);keepFocus(()=>{renderToolbar();options();});syncPositions();render();};
+        let syncPeriods=()=>{};
+        const changed=()=>{state=normalizeStatus(model,state);syncPeriods();save('status3',state);keepFocus(()=>{renderToolbar();options();});syncPositions();render();};
         // Position checks only change the data: save, sync the picker in place and redraw the chart.
         const positionsChanged=list=>{state.positions=list;save('status3',state);syncPositions();render();};
         panel.addEventListener('click',event=>{
             const pickerAction=event.target.closest('[data-pos-action]');if(pickerAction)return positionsChanged(pickerNext(pickerAction,state.positions,singles,mixes));
             const option=event.target.closest('[data-gv]');if(option){state[option.dataset.gk]=option.dataset.gv;return changed();}
             const tool=event.target.closest('[data-st]');if(tool){state[tool.dataset.st]=tool.dataset.sv;return changed();}
-            if(event.target.closest('[data-status-reset]')){state=copy(defaults);return changed();}
+            if(event.target.closest('[data-status-reset]')){state={...copy(defaults),cardV724:true};return changed();}
+            if(event.target.closest('[data-gcol-reset]')){state.col={};return changed();}
             if(event.target.closest('[data-status-done]')){const menu=event.target.closest('details');menu.open=false;$('summary',menu).focus();return;}
             if(event.target.closest('[data-status-download]')){
                 const cols=[...snapshot.columns,...(state.display==='total'?keys().map(key=>({key:key+'Pct',label:label(key)+' (%)'})):[]),{key:'scope',label:'Report Scope'}];
@@ -444,7 +549,7 @@
             if(input.matches('[data-gcol]')){state.col[input.dataset.gcol]=input.value;save('status3',state);render();}
         });
         panel.addEventListener('input',event=>{if(event.target.matches('[data-gcol]')){state.col[event.target.dataset.gcol]=event.target.value;render();}});
-        buildPositions();renderToolbar();options();syncPositions();render();
+        buildPositions();syncPeriods=mountPeriods($('[data-status-periods]',panel),model,()=>state,()=>{save('status3',state);render();});renderToolbar();options();syncPositions();render();
         if(migrated)save('status3',state);
     }
 
@@ -478,39 +583,108 @@
         render();
     }
     /* ---- V2.714: Employment Duration plot (Bar / Line). Same geometry and label rules as statusKit.drawPlot, tied to the 7 duration groups.
-     * spec = {type, barStyle, axisPct, keys:[{key,label,color}], rows:[{i,full,n,active,top,v:{key:{plot,text,lines}}}]}; the screen and the
+     * spec = {type, axisPct, keys:[{key,label,color}], rows:[{i,full,n,active,top,v:{key:{plot,text,lines}}}]}; the screen and the
      * Download Report both draw from the same spec (panel.dataset.tenurePlot), so they cannot drift. ---- */
     const TENURE_VALID={type:Object.keys(CHART_TYPES),barStyle:Object.keys(BAR_DEPTHS),display:['count','percent','both'],axis:['count','percent'],labels:['on','off'],highlight:['on','off']};
+    // V2.723: Bar / Line read like the Charges Summary card: the x axis is the period (Monthly January..., Quarterly Q1..Q4), the series are the duration groups / positions
+    // (summed over Internal / External), drawn as the same 3D Charges bars. The saved spec stays period-first, so the table, slices and every report format keep working.
+    const SERIES_TONES=['#1765db','#d97706','#0f9f6e','#7c4dcc','#d6336c','#0891b2','#64748b'];
+    function periodView(spec) {
+        const list=Array.isArray(spec.keys)?spec.keys:[],rows=Array.isArray(spec.rows)?spec.rows:[];
+        if(spec.periodView||!list.length||!rows.length)return spec;
+        const num=value=>Number.isFinite(+value)?+value:0,idOf=key=>String(key.period??key.key);
+        const ids=[...new Set(list.map(idOf))],groups=ids.map(id=>list.filter(key=>idOf(key)===id));
+        const labels=groups.map(group=>String(group[0].periodLabel||group[0].label||''));
+        const year=/ (\d{4})$/.exec(labels[0]||'')?.[1],sameYear=!!year&&labels.every(label=>label.endsWith(' '+year));
+        const bucketed=spec.title==='Employment Duration',display=spec.display||'count',on=spec.labels!=='off';
+        // V2.724: each series (duration group / position) keeps its own colour: the picked one (spec.seriesColors, by row.i) or its fixed default tone, so a report slice never shifts the colours.
+        const toneOf=(row,index)=>{const at=Number.isInteger(row.i)?row.i:index;return hex(spec.seriesColors?.[at],SERIES_TONES[at%SERIES_TONES.length]);};
+        const keys=rows.map((row,index)=>({key:'s'+index,label:String(row.full||''),color:toneOf(row,index)}));
+        const view=groups.map((group,gi)=>({i:gi,full:sameYear?labels[gi].slice(0,-5):labels[gi],active:false,top:false,v:{}}));
+        view.forEach((entry,gi)=>{
+            rows.forEach((row,index)=>{
+                const cells=groups[gi].map(key=>row.v?.[key.key]||{}),n=cells.reduce((t,cell)=>t+num(cell.n),0),share=cells.reduce((t,cell)=>t+num(cell.share),0),plot=cells.reduce((t,cell)=>t+num(cell.plot),0);
+                const pct=share.toFixed(1)+'%';
+                entry.v['s'+index]={n,share,plot,bucket:bucketed?row.i:undefined,text:display==='percent'?pct:display==='both'?n+' · '+pct:String(n),lines:!n?[]:display==='percent'?[pct]:display==='both'?(on?[String(n),pct]:[pct]):on?[String(n)]:[]};
+            });
+            entry.n=Object.values(entry.v).reduce((t,cell)=>t+cell.n,0);
+        });
+        return {...spec,periodView:true,keys,rows:view};
+    }
     function drawTenurePlot(box,spec,geom={}) {
+        if(['bar','line'].includes(spec.type))spec=periodView(spec);
         const line=spec.type==='line',list=Array.isArray(spec.keys)?spec.keys:[],rows=Array.isArray(spec.rows)?spec.rows:[],report=!!geom.report,interactive=!!geom.interactive;
-        const W=geom.width||640,font=geom.font||12,labelFont=geom.labelFont||11,lane=Math.round(labelFont*1.18),grow=report?font/12:1;
-        const left=report?Math.round(font*3.4):56,right=W-(report?Math.round(font*1.2):15),plotH=geom.plotHeight||233;
-        const color=key=>hex(key.color,'#1765db'),num=value=>Number.isFinite(+value)?+value:0;
-        const scale=niceScale(Math.max(0,...rows.flatMap(row=>list.map(key=>num(row.v?.[key.key]?.plot)))),!!spec.axisPct);
+        const baseW=geom.width||(spec.periodView?1000:640),font=geom.font||12,labelFont=geom.labelFont||11,lane=Math.round(labelFont*1.18),grow=report?font/12:1;
+        const left=report?Math.round(font*3.4):56,gap=report?Math.round(font*1.2):15,plotH=geom.plotHeight||233;
+        const color=key=>hex(key.color,'#1765db'),num=value=>Number.isFinite(+value)?+value:0,labelSize=report?font:11;
+        // V2.719: typed keys (Internal / External) over several periods draw one stacked bar (or one summed line) per period; a single period and the Position card keep one series per key.
+        const periodIds=[...new Set(list.map(key=>key.period))],grouped=list.length>0&&periodIds.length>1&&list.every(key=>key.type),stack=grouped&&!line;
+        const groups=grouped?periodIds.map(id=>list.filter(key=>key.period===id)):[];
+        // On screen a stacked bar is never thinner than 8px: when the slots are too small the drawing gets wider and the section scrolls sideways.
+        let W=baseW;if(spec.periodView&&!report)W=Math.max(W,Math.ceil(rows.length*Math.max(1,list.length)*10+left+gap+24));const slotNeed=Math.ceil((8+2*grow)*periodIds.length/.82);
+        if(stack&&!report&&(W-gap-left)/Math.max(1,rows.length)<slotNeed)W=left+Math.max(1,rows.length)*slotNeed+gap;
+        const right=W-gap;
+        const sumCell=(row,group)=>{
+            const cells=group.map(key=>row.v?.[key.key]||{}),n=cells.reduce((t,cell)=>t+num(cell.n),0),share=cells.reduce((t,cell)=>t+num(cell.share),0),plot=cells.reduce((t,cell)=>t+num(cell.plot),0);
+            const display=spec.display||'count',pct=share.toFixed(1)+'%',on=spec.labels!=='off';
+            return {n,share,plot,text:display==='percent'?pct:display==='both'?n+' · '+pct:String(n),lines:!n?[]:display==='percent'?[pct]:display==='both'?(on?[String(n),pct]:[pct]):on?[String(n)]:[]};
+        };
+        const items=grouped&&line?groups.map(group=>({key:group[0].period,label:group[0].periodLabel||group[0].label,color:group[0].color,sum:group})):list;
+        const cellOf=(row,key)=>key.sum?sumCell(row,key.sum):(row.v?.[key.key]||{});
+        const stackedHigh=grouped?Math.max(0,...rows.flatMap(row=>groups.map(group=>group.reduce((t,key)=>t+num(row.v?.[key.key]?.plot),0)))):null;
+        const scale=niceScale(spec.scaleHigh??stackedHigh??Math.max(0,...rows.flatMap(row=>list.map(key=>num(row.v?.[key.key]?.plot)))),!!spec.axisPct);
         const build=top=>{
-            const bottom=top+plotH,H=bottom+Math.round(font*3.5),slot=(right-left)/Math.max(1,rows.length),x=i=>left+(i+.5)*slot,y=v=>bottom-v/scale.top*(bottom-top);
-            const svg=svn('svg',{viewBox:`0 0 ${W} ${H}`,role:'img','aria-label':'Employment Duration chart',...(report?{width:W,height:H}:{})});
+            const bottom=top+plotH,H=bottom+Math.round(font*4),slot=(right-left)/Math.max(1,rows.length),x=i=>left+(i+.5)*slot,y=v=>bottom-v/scale.top*(bottom-top);
+            const svg=svn('svg',{viewBox:`0 0 ${W} ${H}`,role:'img','aria-label':spec.title||'Employment Duration chart',...(report?{width:W,height:H}:{})});
             for(let v=0;v<=scale.top+1e-9;v+=scale.step){svg.append(svn('line',{x1:left,x2:right,y1:y(v),y2:y(v),stroke:v===0?'#ccd9eb':'#edf1f7'}));const t=svn('text',{x:left-8*grow,y:y(v)+font/3,'text-anchor':'end',fill:'#627795','font-size':font});t.textContent=Math.round(v)+(spec.axisPct?'%':'');svg.append(t);}
             // Category labels: the full domain label on two lines (split at the last space), identical on screen and in the report.
             rows.forEach((row,i)=>{
                 const full=String(row.full||''),cut=full.lastIndexOf(' '),parts=cut>0?[full.slice(0,cut),full.slice(cut+1)]:[full];
-                const hot=!!row.active||!!row.top,usable=interactive&&num(row.n)>0;
-                const t=svn('text',{x:x(i),y:bottom+Math.round(font*1.85),'text-anchor':'middle',fill:hot?'#1b4fa0':'#244a95','font-size':report?font:11,'font-weight':hot?800:650,...(row.active?{'text-decoration':'underline'}:{}),...(usable?{role:'button',tabindex:0,'data-tenure-bucket':row.i,'aria-pressed':!!row.active,'aria-label':`${full}: ${num(row.n)} ${num(row.n)===1?'employee':'employees'}. ${row.active?'Showing in the details table. Press to clear.':'Show these in the details table.'}`}:{})});
-                parts.forEach((part,k)=>{const span=svn('tspan',{x:x(i),dy:k?Math.round((report?font:11)*1.18):0});span.textContent=part;t.append(span);});
+                const hot=!!row.active||!!row.top,usable=interactive&&num(row.n)>0&&!spec.periodView;
+                // V2.720: highlight = weight 600 + darker ink; the picked bucket also gets a soft pill behind it (no underline). Labels sit ~2.1 lines under the baseline so a two-line name never touches the axis or the SVG edge.
+                const baseY=bottom+Math.round(font*2.1),lineH=Math.round(labelSize*1.18);
+                if(row.active){const pillW=Math.max(...parts.map(p=>p.length))*labelSize*.58+labelSize*1.2,pillH=labelSize*1.45+(parts.length-1)*lineH;svg.append(svn('rect',{x:x(i)-pillW/2,y:baseY-labelSize*1.1,width:pillW,height:pillH,rx:4,fill:'#e3ecfb','pointer-events':'none'}));}
+                const t=svn('text',{x:x(i),y:baseY,'text-anchor':'middle',fill:hot?'#123c86':'#2b4f94','font-size':labelSize,'font-weight':hot?600:500,...(usable?{role:'button',tabindex:0,'data-tenure-bucket':row.i,'aria-pressed':!!row.active,'aria-label':`${full}: ${num(row.n)} ${num(row.n)===1?'employee':'employees'}. ${row.active?'Showing in the details table. Press to clear.':'Show these in the details table.'}`}:{})});
+                parts.forEach((part,k)=>{const span=svn('tspan',{x:x(i),dy:k?lineH:0});span.textContent=part;t.append(span);});
                 const tip=svn('title',{});tip.textContent=full;t.append(tip);svg.append(t);
             });
-            const labels=[],bars=[],depth=line?0:(BAR_DEPTHS[spec.barStyle]||0);
-            list.forEach((key,si)=>{
+            const labels=[],bars=[],face={left,right,zero:y(0)};
+            if(stack){
+                // One bar per period, types stacked bottom to top (Internal, External, Other).
+                // V2.720: same bar look as every other chart (rounded top, equal gap) and the value label above the bar from the shared label engine; segment values live in the tooltip and Period values.
+                const bw=Math.max(report?2:8,Math.min(28*grow,slot*.82/groups.length-2*grow));
+                rows.forEach((row,i)=>groups.forEach((group,si)=>{
+                    const cx=x(i)+(si-(groups.length-1)/2)*(bw+2*grow),hit=interactive&&num(row.n)>0?{'data-tenure-bucket':row.i}:{};
+                    const parts=group.map(key=>({key,cell:row.v?.[key.key]||{}})).filter(part=>num(part.cell.plot)>0);
+                    let acc=0,topFill=null;
+                    parts.forEach((part,k)=>{
+                        const v=num(part.cell.plot),top=y(acc+v),base=y(acc),fill=color(part.key),tip=svn('title',{}),last=k===parts.length-1;
+                        tip.textContent=`${row.full} · ${part.key.label}: ${part.cell.text??''}`;
+                        const x1=cx-bw/2,x2=cx+bw/2;
+                        const shape=last?roundedBar(x1,x2,top,base,fill,{'data-cov-bar':'true',...hit}):svn('rect',{x:x1,y:top,width:bw,height:base-top,fill,'data-cov-bar':'true',...hit});
+                        shape.append(tip);svg.append(shape);
+                        if(k>0)svg.append(svn('line',{x1,x2,y1:base,y2:base,stroke:'#fff','stroke-width':1,'pointer-events':'none'}));
+                        acc+=v;topFill=fill;
+                    });
+                    if(!parts.length)return;
+                    const total=sumCell(row,group);
+                    bars.push({x1:cx-bw/2,x2:cx+bw/2,y1:y(acc),y2:y(0),bar:bars.length});
+                    if(total.lines.length&&total.n>0)labels.push({x:cx,y:y(acc)-Math.max(Math.round(labelFont*.73),3*grow),lines:total.lines,col:topFill,bar:bars.length-1});
+                }));
+            }
+            else items.forEach((key,si)=>{
                 const col=color(key);let points=[];
                 const flush=()=>{if(points.length>1)svg.insertBefore(svn('polyline',{points:points.map(p=>p.join(',')).join(' '),fill:'none',stroke:col,'stroke-width':3*grow,'stroke-dasharray':si%3===1?'7 5':si%3===2?'2 4':'none'}),svg.querySelector('[data-cov-dot]')||null);points=[];};
                 rows.forEach((row,i)=>{
-                    const cell=row.v?.[key.key]||{},v=num(cell.plot),bw=Math.max(2,Math.min(28*grow,(slot*.82/list.length-2*grow)/(depth?1.5:1))),cx=x(i)+(line?0:(si-(list.length-1)/2)*(bw+Math.min(depth,bw*.5)+2*grow));
+                    const cell=cellOf(row,key),v=num(cell.plot),bw=Math.max(2,Math.min(28*grow,slot*.82/items.length-2*grow)),cx=x(i)+(line?0:(si-(items.length-1)/2)*(bw+2*grow));
                     const tip=svn('title',{});tip.textContent=`${row.full} · ${key.label}: ${cell.text??''}`;
-                    const hit=interactive&&num(row.n)>0?{'data-tenure-bucket':row.i}:{};
+                    const bucket=spec.periodView?cell.bucket:row.i,hit=interactive&&num(cell.n??row.n)>0&&bucket!==undefined?{'data-tenure-bucket':bucket}:{};
+                    let depth=0;
                     if(line){points.push([cx,y(v)]);const dot=svn('circle',{cx,cy:y(v),r:4*grow,fill:col,'data-cov-dot':'true',...hit});dot.append(tip);svg.append(dot);}
-                    else if(v>0){const rect=svn('rect',{x:cx-bw/2,y:y(v),width:bw,height:y(0)-y(v),rx:3,fill:col,'data-cov-bar':'true',...hit});rect.append(tip);svg.append(rect);bars.push({x1:cx-bw/2,x2:cx+bw/2+Math.min(depth,bw*.5),y1:y(v)-Math.min(depth,bw*.5),y2:y(0),bar:bars.length});}
+                    // V2.721: Bar style (spec.barStyle); the label lifts by the 3D depth and its obstacle box holds the faces.
+                    else if(v>0){depth=drawBar(svg,spec.barStyle,cx-bw/2,cx+bw/2,y(v),y(0),col,{'data-cov-bar':'true',...hit},tip,face);bars.push({x1:cx-bw/2,x2:cx+bw/2+depth,y1:y(v)-depth,y2:y(0),bar:bars.length});}
                     const ln=Array.isArray(cell.lines)?cell.lines.map(String):[];
-                    if(ln.length&&num(cell.n??1)>0)labels.push({x:cx,y:y(v)-(line?labelFont:Math.max(Math.round(labelFont*.73),depth+3*grow)),lines:ln,col,bar:!line&&v>0?bars.length-1:-1});
+                    if(ln.length&&num(cell.n??1)>0)labels.push({x:cx+depth/2,y:y(v)-depth-(line?labelFont:Math.max(Math.round(labelFont*.73),3*grow)),lines:ln,col,bar:!line&&v>0?bars.length-1:-1});
                 });
                 if(line)flush();
             });
@@ -524,29 +698,67 @@
                 pick=pick||{dx:0,ly:item.y,box:area(0,item.y)};
                 placed.push(pick.box);minY=Math.min(minY,pick.box.y1);item.ly=pick.ly;item.lx=item.x+pick.dx;
             });
-            return {svg,labels,minY};
+            return {svg,labels,minY,H};
         };
         const first=report?Math.round(labelFont*2.2):40;
         let out=build(first);
         if(out.minY<4)out=build(first+Math.ceil(4-out.minY));
         out.labels.forEach(item=>{const t=svn('text',{x:item.lx,y:item.ly-(item.lines.length-1)*lane,'text-anchor':'middle',fill:ink(item.col),'font-size':labelFont,'font-weight':650,stroke:'#fff','stroke-width':3*grow,'stroke-linejoin':'round','paint-order':'stroke'});item.lines.forEach((value,k)=>{const span=svn('tspan',{x:item.lx,dy:k?lane:0,'font-size':report?labelFont:k?10:11});span.textContent=value;t.append(span);});t.style.pointerEvents='none';out.svg.append(t);});
         const section=document.createElement('div');section.className='cov-plot-section';section.append(out.svg);box.append(section);
-        if(!line)bars3d(out.svg,spec.barStyle);
+        // The drawing fills the card width (height follows the viewBox, no letterbox); a wider drawing keeps a 1:1 minimum width so the section scrolls sideways.
+        if(W>baseW)section.style.setProperty('--tn-minw',Math.ceil(W)+'px');
+    }
+    const comparisonLegend=spec=>{
+        const chip=(label,color)=>`<span class="cov-year-chip" style="--cov-year-color:${color}">${escape(label)}</span>`;
+        // V2.723: Bar / Line show the duration groups / positions as the legend, like the Charges Summary chips.
+        if(['bar','line'].includes(spec.type))return '<div class="cov-legend">'+periodView(spec).keys.map(key=>chip(key.label,key.color)).join('')+'</div>';
+        const periods=[...new Map(spec.keys.map(key=>[key.period,key])).values()];
+        // V2.720: Internal / External over several periods = separate lines: "Type" (round dot, base colour), "Periods" (square swatch, light to dark = earliest to latest) and, for stacked bars, the stack order.
+        if(spec.keys.length&&periods.length>1&&spec.keys.every(key=>key.type)){
+            const types=[...new Map(spec.keys.map(key=>[key.type,key])).values()],line=spec.type==='line';
+            const swatch=(label,color)=>`<span class="adir-legend-period" style="--cov-year-color:${color}">${escape(label)}</span>`;
+            const row=(name,body)=>`<div class="adir-legend-row"><b>${name}</b>${body}</div>`;
+            const shown=periods.length<=4?periods.map(key=>swatch(key.periodLabel||key.label,key.color)).join('')+'<small class="adir-legend-note">(light to dark)</small>':`<small class="adir-legend-note">${periods.length} periods, light to dark = earliest to latest</small>`;
+            const order=types.map((key,i)=>key.type+(i===0?' bottom':i===types.length-1?' top':' middle')).join(', ');
+            return '<div class="cov-legend adir-legend-stacked">'+(line?'':row('Type:',types.map(key=>chip(key.type,key.base||key.color)).join('')))+row('Periods:',shown)+(line?'':row('Stack:',`<small class="adir-legend-note">${escape(order)}</small>`))+'</div>';
+        }
+        return '<div class="cov-legend">'+spec.keys.map(key=>chip(key.label,key.color)).join('')+'</div>';
+    };
+    function comparisonTable(spec,display='total',highlight='on') {
+        const columns=[{key:'label',label:spec.title||'Group'},{key:'period',label:'Period / Type'},{key:'as_of',label:'As-of Date'},{key:'employees',label:'Snapshots',numeric:true,...(!['total','count'].includes(display)?{percentKey:'share'}:{})},{key:'total',label:'Total across periods',numeric:true}];
+        const values=spec.rows.flatMap(row=>spec.keys.map((key,index)=>({label:row.full,period:key.label,as_of:key.asOf||'',employees:row.v[key.key].n,share:row.v[key.key].share,total:index===0?(row.scopeN??row.n):null})));
+        const subtotal=spec.rows.reduce((sum,row)=>sum+row.n,0);
+        const total={label:spec.reportSlice?'Slice subtotal / full checked scope':'Total · snapshot sum across periods',period:'',as_of:'',employees:subtotal,share:null,total:spec.scopeTotal??subtotal};
+        if(spec.reportSlice)columns.at(-1).label='Total in full checked scope';
+        const snapshot={columns,rows:[...values,total],display:display==='count'?'total':display};
+        const value=row=>row.share===null||['total','count'].includes(display)?String(row.employees):display==='percent'?row.share.toFixed(1)+'%':row.employees+' · '+row.share.toFixed(1)+'%';
+        const max=spec.scopeMax??Math.max(0,...spec.rows.map(row=>row.n));
+        const line=(row,foot)=>`<tr><th scope="row">${escape(row.label)}</th><td>${escape(row.period)}</td><td>${escape(row.as_of)}</td><td>${escape(value(row))}</td><td class="ordesk-table-total${!foot&&highlight==='on'&&max>0&&row.total===max?' cov-hi':''}">${row.total??'—'}</td></tr>`;
+        return {snapshot,html:`<div class="cov-values-scroll" tabindex="0" role="region" aria-label="${escape(spec.title)} values"><table class="cov-values-table cov-year-table" data-ordesk-table-snapshot="${escape(JSON.stringify(snapshot))}"><thead><tr>${columns.map(col=>`<th scope="col">${escape(col.label)}</th>`).join('')}</tr></thead><tbody>${values.map(row=>line(row,false)).join('')}</tbody><tfoot>${line(total,true)}</tfoot></table></div>`};
+    }
+    function comparisonRows(spec,interactive=false) {
+        const max=spec.plotMax??Math.max(1,...spec.rows.flatMap(row=>spec.keys.map(key=>row.v[key.key].plot)));
+        return spec.rows.map(row=>`<div class="cov-row adir-comparison-row${row.active?' is-active':''}${row.top?' is-top':''}"><div class="cov-row-heading"><h3 class="cov-name">${interactive?`<span role="button" tabindex="0" class="adir-bucket-label" data-tenure-bucket="${row.i}" aria-pressed="${!!row.active}">${escape(row.full)}</span>`:escape(row.full)}</h3></div>`+spec.keys.map(key=>{const cell=row.v[key.key];return `<div class="cov-series"><span class="cov-series-label">${escape(key.label)}</span><span class="cov-track" title="${escape(key.label+': '+cell.text)}"><i class="cov-fill" style="width:${cell.plot/max*100}%;background:${key.color}"></i></span><span class="cov-value">${escape(cell.text)}</span></div>`;}).join('')+'</div>').join('');
     }
     function initTenure(panel) {
         const records=JSON.parse(panel.dataset.tenureRecords), today=panel.dataset.today;
+        const periodModel=JSON.parse(panel.dataset.periodModel);periodModel.today=today;
         // V2.712: position mixes (Audit Clerk (All)) arrive as {name:[member positions]}; anything else is ignored.
         let positionGroups={};try{positionGroups=JSON.parse(panel.dataset.positionGroups||'{}')||{};}catch(_){positionGroups={};}
         // V2.713: Positions is a checkbox list (positions[]); the old position string is migrated below.
         // V2.714: Chart Type (default Horizontal Bar = the previous look), Charges bar styles, Side axis and Value labels like the status card.
-        const defaults={status:'ALL',sort:'longest',asOf:today,positions:[],year:'',search:'',bucket:'',type:'horizontal',barStyle:'extruded',axis:'count',labels:'on',display:'count',highlight:'on',col:{}};
-        const stored=load('tenure',defaults),optionsMemo={open:'Chart'};
-        // Old saved Bar styles: slim and round are gone (both become Extruded 3D, the Charges default); flat stays flat. Saved back below.
-        const oldStyle=stored.barStyle==='slim'||stored.barStyle==='round';
-        if(oldStyle)stored.barStyle='extruded';
-        const migrated='position' in stored||oldStyle;
-        let state=stored, snapshot, pendingFocus='', milestone='';
-        ['status','sort','asOf','year','search','bucket','type','barStyle','axis','labels','display','highlight'].forEach(key=>{if(typeof state[key]!=='string')state[key]=defaults[key];});
+        const defaults={status:'ALL',sort:'longest',asOf:today,...periodDefaults(),periodYear:periodModel.year,positions:[],year:'',search:'',bucket:'',type:'bar',barStyle:'extruded',axis:'count',labels:'on',display:'count',highlight:'on',col:{}};
+        const stored=load('tenure',defaults),optionsMemo={open:'Chart'},oldPeriod=!readPref('tenure').selectedPeriods;
+        if(oldPeriod&&date(stored.asOf)&&stored.asOf!==today){stored.period='monthly';stored.periodYear=Number(stored.asOf.slice(0,4));stored.selectedPeriods={monthly:periodModel.years.includes(stored.periodYear)?[String(Number(stored.asOf.slice(5,7)))]:[],quarterly:null,yearly:null};}
+        // V2.721: Bar style is back; a V2.720 pref without one becomes Extruded and is saved back below.
+        const noStyle=!('barStyle' in stored);
+        if(noStyle)stored.barStyle='extruded';
+        // V2.723: the saved V2.714-V2.722 default (Horizontal Bar) is replaced once by the Charges Summary look (3D Bar); a later pick is kept (cardV723 marks the migration).
+        const oldLook=!stored.cardV723;
+        if(oldLook){stored.cardV723=true;if(stored.type==='horizontal')stored.type='bar';}
+        const migrated='position' in stored||noStyle||oldPeriod||oldLook;
+        let state=normalizePeriods(periodModel,stored), snapshot, pendingFocus='', milestone='';
+        ['status','sort','asOf','year','search','bucket','type','axis','labels','display','highlight'].forEach(key=>{if(typeof state[key]!=='string')state[key]=defaults[key];});
         Object.entries(TENURE_VALID).forEach(([key,values])=>{if(!values.includes(state[key]))state[key]=defaults[key];});
         const positionOf=r=>r.position||'Not Assigned';
         // Picker items: every position that has people ('Not Assigned' last); a mix sits after its last member.
@@ -566,6 +778,7 @@
         if(!state.col||typeof state.col!=='object'||Array.isArray(state.col))state.col={};
         const TONES={Internal:'#1765db',External:'#b7791f'};
         const tone=type=>hex(state.col[type],TONES[type]);
+        const groupColor=index=>hex(state.col['g'+index],SERIES_TONES[index%SERIES_TONES.length]);
         if(!['longest','shortest','name_asc','name_desc'].includes(state.sort))state.sort=defaults.sort;
         if(!['ALL','LEFT',...Object.keys(statuses)].includes(state.status))state.status=defaults.status;
         if(state.bucket!==''&&!/^[0-6]$/.test(state.bucket))state.bucket=defaults.bucket;
@@ -593,55 +806,61 @@
         // Graph Options: Chart / Display / Colors / Sort & Highlight (same sections as the Charges cards and the status card).
         function options() {
             const go=$('[data-tenure-go]',panel);
-            go.innerHTML=sectionHtml('Chart',tsel('type','Chart Type',Object.entries(CHART_TYPES))
-                    +tsel('barStyle','Bar style',[['extruded','Extruded 3D'],['deep','Deep block 3D'],['floor','Floor grid 3D'],['flat','Flat']]))
+            go.innerHTML=sectionHtml('Chart',tsel('type','Chart Type',Object.entries(CHART_TYPES))+tsel('barStyle','Bar style',BAR_STYLES))
                 +sectionHtml('Display',tg('axis','Side axis',[['count','Count'],['percent','%']])
                     +tg('display','Display',[['count','Count'],['percent','%'],['both','Count + %']])
                     +tg('labels','Value labels',[['on','ON'],['off','OFF']]))
-                +sectionHtml('Colors',`<div class="adir-color-list"><span>Bar colors</span>${sectionTone('Internal')}${sectionTone('External')}</div>`)
+                // V2.724: Bar / Line colour each duration group (the legend chips); Horizontal Bar keeps the Internal / External tones.
+                +sectionHtml('Colors',`<div class="adir-color-list" data-tg-host="groupcolors"><span>Duration group colors</span>${groups.map((name,i)=>`<label><input type="color" data-tcol="g${i}" value="${groupColor(i)}" aria-label="${escape(name)} color">${escape(name)}</label>`).join('')}</div>`
+                    +`<div class="adir-color-list" data-tg-host="typecolors"><span>Bar colors</span>${sectionTone('Internal')}${sectionTone('External')}</div>`
+                    +'<button type="button" class="adir-color-reset" data-tenure-colors-reset>Reset colors</button>')
                 +sectionHtml('Sort & Highlight',`<label class="cov-type-label">Sort By<select data-tenure-setting="sort" aria-label="Sort employee details by"><option value="longest">Longest Employment Duration</option><option value="shortest">Shortest Employment Duration</option><option value="name_asc">Employee Name A–Z</option><option value="name_desc">Employee Name Z–A</option></select></label>`
                     +tg('highlight','Highlight longest bar',[['on','ON'],['off','OFF']]));
             buildOptionSections(go,optionsMemo);
-            // Bar style is for the vertical Bar only; Side axis and Value labels need a plot (Bar or Line).
+            // Side axis and Value labels need a plot (Bar or Line).
             const hide=(k,h)=>{const host=$(`[data-tenure-go] [data-tg-host="${k}"]`,panel);if(host)host.hidden=h;};
-            hide('barStyle',state.type!=='bar');hide('axis',!['bar','line'].includes(state.type));hide('labels',!['bar','line'].includes(state.type));
+            hide('axis',!['bar','line'].includes(state.type));hide('labels',!['bar','line'].includes(state.type));hide('barStyle',state.type!=='bar');
+            hide('groupcolors',!['bar','line'].includes(state.type));hide('typecolors',state.type!=='horizontal');
             syncInputs();
         }
-        const columns=[{key:'employee_code',label:'Employee Code'},{key:'name',label:'Employee Name'},{key:'position',label:'Position'},{key:'type',label:'Type'},{key:'date_hired',label:'Date Hired'},{key:'end_date',label:'Employment End Date'},{key:'duration',label:'Employment Duration'},{key:'status',label:'Employment Status'}];
+        const columns=[{key:'period',label:'Period'},{key:'as_of',label:'As-of Date'},{key:'employee_code',label:'Employee Code'},{key:'name',label:'Employee Name'},{key:'position',label:'Position'},{key:'type',label:'Type'},{key:'date_hired',label:'Date Hired'},{key:'end_date',label:'Employment End Date'},{key:'duration',label:'Employment Duration'},{key:'status',label:'Employment Status'}];
         const render=()=>{
+            const periods=chosenPeriods(periodModel,state);
+            state.asOf=periods.at(-1)?.asOf||today;
             if(!date(state.asOf)||state.asOf>today) {
                 $('[data-tenure-summary]',panel).textContent='Choose a valid as-of date on or before '+today+'.';
                 $('[data-tenure-chart]',panel).replaceChildren();$('[data-tenure-table]',panel).innerHTML='<p class="empty">Choose a valid as-of date.</p>';$('[data-tenure-values]',panel).replaceChildren();gapNote.hidden=true;insights.hidden=true;insights.replaceChildren();delete panel.dataset.tenurePlot;
                 $('[data-tenure-download]',panel).disabled=true;return;
             }
-            $('[data-tenure-download]',panel).disabled=false;
+            $('[data-tenure-download]',panel).disabled=!periods.length;
             const counts=groups.map(()=>0), split=groups.map(()=>({Internal:0,External:0,other:0})), everyPosition=!state.positions.length||state.positions.length>=singles.length;
             // V2.714: the retention counts ignore the Employment Status filter (same positions, hire year, search and as-of date), so a Left or Active-only view cannot skew them.
-            const inScope=(r,withStatus)=>(!withStatus||state.status==='ALL'||(state.status==='LEFT'?LEFT.includes(r.status):r.status===state.status))&&(everyPosition||state.positions.includes(positionOf(r)))&&(!state.year||(r.date_hired||'').slice(0,4)===state.year)&&(!date(r.date_hired)||r.date_hired<=state.asOf)&&(!state.search||(r.full_name+' '+r.employee_code).toLocaleLowerCase().includes(state.search.trim().toLocaleLowerCase()));
-            const mapRow=r=>({id:r.id,employee_code:r.employee_code,name:r.full_name,position:r.position||'Not Assigned',date_hired:date(r.date_hired)?r.date_hired:null,end_date:date(r[endFields[r.status]])?r[endFields[r.status]]:null,status:statuses[r.status]||r.status,code:r.status,type:typeOf(r.position)||'—',...service(r,state.asOf,today)});
-            let rows=records.filter(r=>inScope(r,true)).map(mapRow);
-            const allStatus=state.status==='ALL'?rows:records.filter(r=>inScope(r,false)).map(mapRow);
+            const inScope=(r,withStatus,period)=>(!withStatus||state.status==='ALL'||(state.status==='LEFT'?LEFT.includes(r.status):r.status===state.status))&&(everyPosition||state.positions.includes(positionOf(r)))&&(!state.year||(r.date_hired||'').slice(0,4)===state.year)&&(!date(r.date_hired)||r.date_hired<=period.asOf)&&(!state.search||(r.full_name+' '+r.employee_code).toLocaleLowerCase().includes(state.search.trim().toLocaleLowerCase()));
+            const mapRow=(r,period)=>({id:r.id,period:period.full,period_id:period.id,as_of:period.asOf,employee_code:r.employee_code,name:r.full_name,position:r.position||'Not Assigned',date_hired:date(r.date_hired)?r.date_hired:null,end_date:date(r[endFields[r.status]])?r[endFields[r.status]]:null,status:statuses[r.status]||r.status,code:r.status,type:typeOf(r.position)||'—',...service(r,period.asOf,today)});
+            const periodRows=withStatus=>periods.flatMap(period=>records.filter(r=>inScope(r,withStatus,period)).map(r=>mapRow(r,period)));
+            let rows=periodRows(true);
+            const allStatus=state.status==='ALL'?rows:periodRows(false);
             rows.sort((a,b)=>state.sort.startsWith('name_')?(a.name.localeCompare(b.name)*(state.sort==='name_desc'?-1:1)||a.id-b.id):((a.days===null)-(b.days===null)||(state.sort==='shortest'?a.days-b.days:b.days-a.days)||a.id-b.id));
             rows.forEach(row=>{if(row.bucket!==null){counts[row.bucket]++;split[row.bucket][row.type==='—'?'other':row.type]++;}});
-            const included=counts.reduce((a,b)=>a+b,0),missing=rows.length-included,max=Math.max(1,...counts);
+            const included=counts.reduce((a,b)=>a+b,0),missing=rows.length-included;
             // The bars always show the whole filtered set; a chosen bucket only narrows the details table below.
             const everyone=rows, picked=state.bucket===''?-1:+state.bucket;
             // V2.714 TC insights: the same filtered set and as-of date as the bars; nothing new is read from the server.
-            const asOfD=date(state.asOf),usable=everyone.filter(row=>row.days!==null),allUsable=allStatus.filter(row=>row.days!==null);
+            const usable=everyone.filter(row=>row.days!==null),allUsable=allStatus.filter(row=>row.days!==null);
             // Same calendar day N months later; a 31st that has no such day in the target month becomes that month's last day.
             const addMonthsTo=(d,n)=>{const month=d.getUTCMonth()+n,last=new Date(Date.UTC(d.getUTCFullYear(),month+1,0)).getUTCDate();return new Date(Date.UTC(d.getUTCFullYear(),month,Math.min(d.getUTCDate(),last)));};
-            const leftWithin=(row,n)=>{if(!LEFT.includes(row.code)||row.days===null)return false;const e=date(row.end_date),h=date(row.date_hired);return !!(e&&h&&e<=asOfD&&e<=addMonthsTo(h,n));};
+            const leftWithin=(row,n)=>{if(!LEFT.includes(row.code)||row.days===null)return false;const e=date(row.end_date),h=date(row.date_hired);return !!(e&&h&&e<=date(row.as_of)&&e<=addMonthsTo(h,n));};
             // Cohort for "left within N months": employees hired at least N months before the as-of date, plus anyone who already left inside that window.
-            const retention=list=>[3,6,12].map(n=>{const cohort=list.filter(row=>addMonthsTo(date(row.date_hired),n)<=asOfD||leftWithin(row,n));return {months:n,total:cohort.length,left:cohort.filter(row=>leftWithin(row,n)).length};});
+            const retention=list=>[3,6,12].map(n=>{const cohort=list.filter(row=>addMonthsTo(date(row.date_hired),n)<=date(row.as_of)||leftWithin(row,n));return {months:n,total:cohort.length,left:cohort.filter(row=>leftWithin(row,n)).length};});
             const average=list=>list.length?Math.round(list.reduce((sum,row)=>sum+row.days,0)/list.length):null;
             const median=list=>{if(!list.length)return null;const sorted=list.map(row=>row.days).sort((a,b)=>a-b),mid=sorted.length>>1;return sorted.length%2?sorted[mid]:Math.round((sorted[mid-1]+sorted[mid])/2);};
             const dayText=value=>value===null?'—':value.toLocaleString('en-US')+(value===1?' day':' days');
             const milestoneSets={};
-            [3,6,12].forEach(n=>{milestoneSets[n]=new Set(everyone.filter(row=>{if(row.code!=='ACTIVE'||!row.date_hired)return false;const due=addMonthsTo(date(row.date_hired),n);return due>=asOfD&&days(asOfD,due)<=30;}).map(row=>row.id));});
+            [3,6,12].forEach(n=>{milestoneSets[n]=new Set(everyone.filter(row=>{if(row.code!=='ACTIVE'||!row.date_hired)return false;const due=addMonthsTo(date(row.date_hired),n),asOf=date(row.as_of);return due>=asOf&&days(asOf,due)<=30;}).map(row=>row.id+':'+row.period_id));});
             if(milestone&&!milestoneSets[milestone])milestone='';
             if(picked>=0)rows=rows.filter(row=>row.bucket===picked);
-            if(milestone)rows=rows.filter(row=>milestoneSets[milestone].has(row.id));
-            const summary=`Tenure as of ${state.asOf} · ${everyone.length} employees · ${included} included · ${missing} missing / invalid dates · Current status: ${statusName(state.status)} · ${positionText()||'All Positions'} · Hire Year: ${state.year||'All'}${picked>=0?' · Bucket: '+groups[picked]+' ('+rows.length+' shown)':''}${milestone?' · Reaching '+milestone+' months within 30 days ('+rows.length+' shown)':''}${state.search?' · Search: '+state.search:''}${usable.length?' · Average tenure: '+dayText(average(usable))+' · Median tenure: '+dayText(median(usable)):''}`;
+            if(milestone)rows=rows.filter(row=>milestoneSets[milestone].has(row.id+':'+row.period_id));
+            const summary=`${periodCaption(periodModel,state)} · ${everyone.length} employee-period snapshots · ${included} included · ${missing} missing / invalid dates · Current status: ${statusName(state.status)} · ${positionText()||'All Positions'} · Hire Year: ${state.year||'All'}${picked>=0?' · Bucket: '+groups[picked]+' ('+rows.length+' shown)':''}${milestone?' · Reaching '+milestone+' months within 30 days ('+rows.length+' shown)':''}${state.search?' · Search: '+state.search:''}${usable.length?' · Average tenure: '+dayText(average(usable))+' · Median tenure: '+dayText(median(usable)):''}`;
             $('[data-tenure-summary]',panel).textContent=summary;
             // Two tones (Internal / External) when several positions are in scope and those positions are present.
             // One checked position: a single tone, coloured by that position's type.
@@ -650,45 +869,45 @@
             const twoTone=several&&(sum('Internal')+sum('External'))>0;
             // One position without an (Internal) / (External) suffix has no type: neutral grey and the plain label "Employees".
             const soleType=twoTone?'':((!several&&typeOf(state.positions[0]))||'');
-            const soleKey=soleType||'Employees',soleColor=soleType?tone(soleType):'#8a97ad',soleClass=(soleType||'other').toLowerCase();
-            const pct=n=>n/max*100;
-            const share=n=>(included?n/included*100:0).toFixed(1)+'%';
-            const valueText=n=>state.display==='percent'?share(n):state.display==='both'?n+' · '+share(n):String(n);
+            const soleKey=soleType||'Employees',soleColor=soleType?tone(soleType):'#8a97ad';
             const topCount=Math.max(0,...counts),topOn=state.highlight==='on'&&topCount>0&&counts.some(n=>n<topCount);
-            const legend=twoTone?`<div class="adir-tenure-legend"><span class="is-internal">Internal <strong>${sum('Internal')}</strong></span><span class="is-external">External <strong>${sum('External')}</strong></span>${sum('other')?`<span class="is-other">Other <strong>${sum('other')}</strong></span>`:''}</div>`:'';
+            // V2.719: with several periods each type colour becomes a ramp of its base: earliest period lightest, latest darkest (the base colour).
+            const plotKeys=periods.flatMap((period,index)=>(twoTone?['Internal','External',...(sum('other')?['Other']:[])]:[soleKey]).map(type=>{
+                const base=type==='Internal'?tone('Internal'):type==='External'?tone('External'):soleColor;
+                return {key:period.id+':'+type,period:period.id,periodLabel:period.full,asOf:period.asOf,type,label:period.full+' · '+type,base,color:periods.length>1?rampHex(base,(1-index/(periods.length-1))*.55):base};
+            }));
+            const perCounts=new Map();
+            periods.forEach(period=>{const list=everyone.filter(row=>row.period_id===period.id&&row.bucket!==null);perCounts.set(period.id,{total:list.length,groups:groups.map((_,i)=>list.filter(row=>row.bucket===i))});});
+            const spec={title:'Employment Duration',type:state.type,axisPct:state.axis==='percent',keys:plotKeys,rows:groups.map((label,i)=>({i,full:label,n:counts[i],active:picked===i,top:topOn&&counts[i]===topCount,v:Object.fromEntries(plotKeys.map(key=>{
+                const data=perCounts.get(key.period),n=data.groups[i].filter(row=>!twoTone||(key.type==='Other'?row.type==='—':row.type===key.type)).length,p=data.total?n/data.total*100:0,text=state.display==='percent'?p.toFixed(1)+'%':state.display==='both'?n+' · '+p.toFixed(1)+'%':String(n);
+                return [key.key,{n,share:p,plot:state.axis==='percent'?p:n,text,lines:!n?[]:state.display==='percent'?[p.toFixed(1)+'%']:state.display==='both'?(state.labels==='off'?[p.toFixed(1)+'%']:[String(n),p.toFixed(1)+'%']):state.labels==='off'?[]:[String(n)]}];
+            }))}))};
+            // plotMax keeps the horizontal bars scaled per key; scaleHigh is the tallest stacked bar (all types of one period) so Bar / Line and the report slices share one axis.
+            spec.display=state.display;spec.labels=state.labels;spec.barStyle=barStyleOf(state.barStyle);
+            // V2.724: Bar / Line series = the 7 duration groups; their picked colours (state.col.g0..g6) travel with the spec, so the legend, tooltip, Period values and every report format match.
+            spec.seriesColors=Object.fromEntries(groups.map((_,i)=>[i,groupColor(i)]));
+            spec.plotMax=Math.max(1,...spec.rows.flatMap(row=>spec.keys.map(key=>row.v[key.key].plot)));
+            if(periods.length>1)spec.scaleHigh=Math.max(0,...spec.rows.flatMap(row=>periods.map(period=>spec.keys.filter(key=>key.period===period.id).reduce((total,key)=>total+row.v[key.key].plot,0))));
+            const legend=comparisonLegend(spec);
             const chart=$('[data-tenure-chart]',panel);
             chart.classList.toggle('has-selection',picked>=0);
             chart.dataset.type=state.type;
             // Colors and the value column width travel with the element, so the Download Report copy looks the same.
             chart.style.setProperty('--tn-internal',tone('Internal'));chart.style.setProperty('--tn-external',tone('External'));
             chart.style.setProperty('--tn-value-col',state.display==='both'?'108px':state.display==='percent'?'62px':'40px');
-            // Period values (Charges pattern): one row per duration bucket with a Total row. The Table chart type shows this same table.
-            const others=sum('other')>0;
-            const cells=(item,n,hi)=>`<td class="ordesk-table-total${hi?' cov-hi':''}">${n}</td><td>${item.Internal}</td><td>${item.External}</td>${others?`<td>${item.other}</td>`:''}<td>${share(n)}</td>`;
-            const valuesBody=groups.map((label,i)=>`<tr><th scope="row">${label}</th>${cells(split[i],counts[i],topOn&&counts[i]===topCount)}</tr>`).join('');
-            const valuesFoot=`<tr><th scope="row">Total</th>${cells({Internal:sum('Internal'),External:sum('External'),other:sum('other')},included,false)}</tr>`;
-            const valuesTable=`<div class="cov-values-scroll" tabindex="0" role="region" aria-label="Employment Duration values"><table class="cov-values-table cov-year-table"><thead><tr><th scope="col">Duration</th><th scope="col" class="ordesk-table-total">Employees</th><th scope="col">Internal</th><th scope="col">External</th>${others?'<th scope="col">Other</th>':''}<th scope="col">Share</th></tr></thead><tbody>${valuesBody}</tbody><tfoot>${valuesFoot}</tfoot></table></div>`;
-            // Bar / Line: one spec feeds the screen plot and the Download Report redraw (panel.dataset.tenurePlot).
-            const plotKeys=twoTone?[{key:'Internal',label:'Internal',color:tone('Internal')},{key:'External',label:'External',color:tone('External')},...(sum('other')?[{key:'Other',label:'Other',color:'#8a97ad'}]:[])]:[{key:soleKey,label:soleKey,color:soleColor}];
-            const plotOf=n=>state.axis==='percent'?(included?n/included*100:0):n;
-            const lineOf=n=>{if(!n)return [];const t=String(n),p=share(n);return state.display==='percent'?[p]:state.display==='both'?(state.labels==='off'?[p]:[t,p]):(state.labels==='off'?[]:[t]);};
-            const spec={type:state.type,barStyle:state.barStyle,axisPct:state.axis==='percent',keys:plotKeys,rows:groups.map((label,i)=>({i,full:label,n:counts[i],active:picked===i,top:topOn&&counts[i]===topCount,
-                v:Object.fromEntries(plotKeys.map(k=>{const n=k.key==='Other'?split[i].other:twoTone?split[i][k.key]:counts[i];return [k.key,{n,plot:plotOf(n),text:valueText(n),lines:lineOf(n)}];}))}))};
+            // One comparison table/spec feeds the dashboard and every report format.
+            const valuesTable=comparisonTable(spec,state.display,state.highlight).html;
             const holder=$('[data-tenure-values]',panel),wasOpen=$('details.cov-period-values',holder)?.open;
-            delete panel.dataset.tenurePlot;
+            panel.dataset.tenurePlot=JSON.stringify(spec);
             if(state.type==='table'){
                 chart.innerHTML=valuesTable;holder.replaceChildren();
             }else if(state.type==='bar'||state.type==='line'){
                 chart.innerHTML=legend;
-                if(included>0){drawTenurePlot(chart,spec,{interactive:true});panel.dataset.tenurePlot=JSON.stringify(spec);}
+                if(included>0)drawTenurePlot(chart,spec,{interactive:true});
                 else chart.insertAdjacentHTML('beforeend','<p class="cov-empty">No employees with usable dates for these filters.</p>');
-            }else chart.innerHTML=legend+groups.map((label,i)=>{
-                const on=picked===i,n=counts[i],detail=twoTone?` (Internal ${split[i].Internal}, External ${split[i].External}${split[i].other?', other '+split[i].other:''})`:'';
-                const fill=twoTone?`<i class="is-internal" style="width:${pct(split[i].Internal)}%"></i><i class="is-external" style="width:${pct(split[i].External)}%"></i><i class="is-other" style="width:${pct(split[i].other)}%"></i>`:`<i class="is-${soleClass}" style="width:${pct(n)}%"></i>`;
-                const text=`${label}: ${n} ${n===1?'employee':'employees'} (${share(n)})${detail}`;
-                return `<button type="button" class="adir-tenure-bar${on?' is-active':''}${topOn&&n===topCount?' is-top':''}" data-tenure-bucket="${i}" aria-pressed="${on}"${n||on?'':' disabled'} title="${escape(text)}" aria-label="${escape(text)}. ${on?'Showing in the details table. Press to clear.':'Show these in the details table.'}"><span class="adir-tenure-name">${label}</span><span class="adir-tenure-track">${fill}</span><strong>${valueText(n)}</strong></button>`;
-            }).join('');
-            if(state.type!=='table'){
+            }else chart.innerHTML=legend+comparisonRows(spec,true);
+            if(!periods.length){chart.innerHTML='<p class="cov-empty">No periods selected.</p>';holder.replaceChildren();}
+            if(state.type!=='table'&&periods.length){
                 const values=document.createElement('details');values.className='cov-period-values';
                 values.innerHTML=`<summary><span class="cov-values-chevron" aria-hidden="true">›</span><strong>Period values</strong><span class="cov-period-count">(${groups.length} duration groups)</span></summary>`;
                 const valuesBox=document.createElement('div');valuesBox.className='cov-values-body';valuesBox.innerHTML=valuesTable;
@@ -703,21 +922,21 @@
                 const allRetention=retention(allUsable);
                 const tile=(title,value,sub)=>`<div class="adir-ti-tile"><span class="adir-ti-label">${title}</span><strong>${value}</strong><span class="adir-ti-sub">${sub}</span></div>`;
                 const leftRows=allRetention.map(item=>`<li><span>${item.months} months</span><strong>${item.left} of ${item.total}</strong><em>${rate(item.left,item.total)}</em></li>`).join('');
-                const stones=[3,6,12].map(n=>{const count=milestoneSets[n].size,on=milestone===String(n);return `<button type="button" class="adir-ti-stone${on?' is-active':''}" data-tenure-milestone="${n}" aria-pressed="${on}"${count||on?'':' disabled'} title="${count} Active ${count===1?'employee reaches':'employees reach'} ${n} months of service within 30 days after ${escape(state.asOf)}. Press to show ${count===1?'this employee':'these employees'} in the details table."><span>${n} months</span><strong>${count}</strong></button>`;}).join('');
+                const stones=[3,6,12].map(n=>{const count=milestoneSets[n].size,on=milestone===String(n);return `<button type="button" class="adir-ti-stone${on?' is-active':''}" data-tenure-milestone="${n}" aria-pressed="${on}"${count||on?'':' disabled'} title="${count} Active ${count===1?'employee reaches':'employees reach'} ${n} months of service within 30 days after each checked period as-of date. Press to show ${count===1?'this employee':'these employees'} in the details table."><span>${n} months</span><strong>${count}</strong></button>`;}).join('');
                 const wasBy=$('details.adir-tenure-bypos',insights)?.open;
                 // Average / median follow the Status filter; the Left counts use every status (see the note).
-                const groupsOf=[['All employees',()=>true],['Internal',row=>row.type==='Internal'],['External',row=>row.type==='External'],...singles.filter(name=>allUsable.some(row=>row.position===name)||usable.some(row=>row.position===name)).map(name=>[name,row=>row.position===name])];
+                const groupsOf=[['All snapshots',()=>true],['Internal',row=>row.type==='Internal'],['External',row=>row.type==='External'],...singles.filter(name=>allUsable.some(row=>row.position===name)||usable.some(row=>row.position===name)).map(name=>[name,row=>row.position===name])];
                 const byRows=groupsOf.map(([name,test])=>[name,usable.filter(test),allUsable.filter(test)]).filter(([,list,wide],index)=>index===0||list.length||wide.length).map(([name,list,wide])=>{const ret=retention(wide);return `<tr><th scope="row">${escape(name)}</th><td>${list.length}</td><td>${average(list)??'—'}</td><td>${median(list)??'—'}</td>${ret.map(item=>`<td title="${item.left} of ${item.total}">${item.left}</td>`).join('')}</tr>`;}).join('');
                 insights.innerHTML=`<div class="adir-ti-strip">${tile('Average tenure',usable.length?dayText(average(usable)):'—',usable.length?escape(subTypes):'No usable dates')}${tile('Median tenure',usable.length?dayText(median(usable)):'—',usable.length?escape(subMedian):'No usable dates')}`
                     +`<div class="adir-ti-tile"><span class="adir-ti-label">Left within (all statuses)</span><ul class="adir-ti-list">${leftRows}</ul></div>`
-                    +`<div class="adir-ti-tile"><span class="adir-ti-label">Reaching in 30 days</span><div class="adir-ti-stones" role="group" aria-label="Active employees reaching a milestone within 30 days of ${escape(state.asOf)}">${stones}</div></div></div>`
-                    +`<details class="adir-tenure-bypos"${wasBy?' open':''}><summary>By position and type</summary><div class="cov-values-scroll" tabindex="0" role="region" aria-label="Tenure by position and type"><table class="cov-values-table cov-year-table"><thead><tr><th scope="col">Group</th><th scope="col">Employees</th><th scope="col">Average (days)</th><th scope="col">Median (days)</th><th scope="col">Left in 3 mo</th><th scope="col">Left in 6 mo</th><th scope="col">Left in 12 mo</th></tr></thead><tbody>${byRows}</tbody></table></div>`
-                    +`<p class="adir-ti-note">Left = Resigned, AWOL or Terminated with an end date. Counted among employees hired at least that many months before the as-of date, plus anyone who already left inside that window. Transferred employees are not counted as left. The Left counts always include every Employment Status (same positions, hire year, search and as-of date); average and median follow the Employment Status filter.${missing?` ${missing} ${missing===1?'employee is':'employees are'} excluded for missing dates.`:''}</p></details>`;
+                    +`<div class="adir-ti-tile"><span class="adir-ti-label">Reaching in 30 days</span><div class="adir-ti-stones" role="group" aria-label="Active employees reaching a milestone within 30 days of each checked period as-of date">${stones}</div></div></div>`
+                    +`<details class="adir-tenure-bypos"${wasBy?' open':''}><summary>By position and type</summary><div class="cov-values-scroll" tabindex="0" role="region" aria-label="Tenure by position and type"><table class="cov-values-table cov-year-table"><thead><tr><th scope="col">Group</th><th scope="col">Snapshots</th><th scope="col">Average (days)</th><th scope="col">Median (days)</th><th scope="col">Left in 3 mo</th><th scope="col">Left in 6 mo</th><th scope="col">Left in 12 mo</th></tr></thead><tbody>${byRows}</tbody></table></div>`
+                    +`<p class="adir-ti-note">Left = Resigned, AWOL or Terminated with an end date. Counted among employees hired at least that many months before the as-of date, plus anyone who already left inside that window. Transferred employees are not counted as left. The Left counts always include every Employment Status (same positions, hire year, search and checked periods); average and median follow the Employment Status filter. Counts, average and median use employee-period snapshots; a person can appear in several periods.${missing?` ${missing} ${missing===1?'employee is':'employees are'} excluded for missing dates.`:''}</p></details>`;
                 insights.hidden=false;
             }else{insights.hidden=true;insights.replaceChildren();}
             const active=[];
             if(state.status!=='ALL')active.push(statusName(state.status));
-            if(state.asOf!==today)active.push('As of '+state.asOf);
+            if(state.selectedPeriods[state.period]!==null)active.push('Selected periods: '+chosenPeriods(periodModel,state).length);
             if(positionText())active.push(positionText());
             if(state.year)active.push('Hired '+state.year);
             $('[data-tenure-filter-text]',panel).textContent=active.length?active.join(' · '):'No filters applied';
@@ -726,11 +945,11 @@
                 +(milestone?`<button type="button" class="adir-tenure-chip" data-tenure-milestone-clear aria-label="Clear milestone filter: reaching ${milestone} months">Reaching ${milestone} months <span aria-hidden="true">×</span></button>`:'');
             gapNote.hidden=!missing;
             gapNote.innerHTML=missing?`<strong>${missing} ${missing===1?'employee has':'employees have'} no usable dates</strong><span>${missing===1?'It is':'They are'} left out of the chart, the averages and the retention counts.</span>`+(backfillUrl?` <a href="${escape(backfillUrl)}">Backfill Dates</a>`:''):'';
-            const total={employee_code:'Total',name:rows.length+(rows.length===1?' employee':' employees')};
+            const total={employee_code:'Total',name:rows.length+' employee-period snapshots',period:'Snapshot sum across checked periods'};
             snapshot={columns,rows:rows.length?[...rows,total]:rows,display:'total'};
             const cell=(row,c)=>c.key==='type'&&row.type!=='—'?`<span class="adir-type-pill is-${row.type.toLowerCase()}">${row.type}</span>`:escape(row[c.key]??(c.key==='end_date'&&row.status==='Active'?'—':'Not available'));
             $('[data-tenure-table]',panel).innerHTML=rows.length?`<table data-ordesk-table-snapshot="${escape(JSON.stringify(snapshot))}"><thead><tr>${columns.map(c=>`<th scope="col">${c.label}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${columns.map(c=>`<td data-label="${c.label}">${cell(row,c)}</td>`).join('')}</tr>`).join('')}</tbody><tfoot><tr><th scope="row" colspan="2">Total</th><td colspan="${columns.length-2}">${escape(total.name)}</td></tr></tfoot></table>`:'<p class="empty">No employees match these filters.</p>';
-            panel.dataset.tenureSettings=JSON.stringify(state);
+            panel.dataset.tenureSettings=JSON.stringify(periodSettings(periodModel,state));
             if(pendingFocus){const target=panel.querySelector(pendingFocus);pendingFocus='';target?.focus();}
         };
         const syncInputs=()=>$$('[data-tenure-setting]',panel).forEach(input=>{
@@ -748,6 +967,7 @@
                 ['type','barStyle','axis','labels','display','highlight','sort'].forEach(key=>{state[key]=defaults[key];});state.col={};
                 options();return commit();
             }
+            if(event.target.closest('[data-tenure-colors-reset]')){state.col={};options();return commit();}
             if(event.target.closest('[data-tenure-done]')){const menu=event.target.closest('details');menu.open=false;$('summary',menu).focus();return;}
             if(event.target.closest('[data-tenure-reset-filters]')){
                 ['status','asOf','year','search','bucket'].forEach(key=>{state[key]=defaults[key];});state.positions=[];milestone='';
@@ -755,8 +975,8 @@
             }
             // Focus goes back to the button or the axis label (never the <rect> with the same data attribute: it is not focusable).
             const bar=event.target.closest('[data-tenure-bucket]');
-            if(bar&&!bar.disabled){const value=bar.dataset.tenureBucket;state.bucket=state.bucket===value?'':value;return commit(`button[data-tenure-bucket="${value}"],text[data-tenure-bucket="${value}"]`);}
-            if(event.target.closest('[data-tenure-clear]')){const was=state.bucket;state.bucket='';return commit(was===''?'':`button[data-tenure-bucket="${was}"],text[data-tenure-bucket="${was}"]`);}
+            if(bar&&!bar.disabled){const value=bar.dataset.tenureBucket;state.bucket=state.bucket===value?'':value;return commit(`.adir-bucket-label[data-tenure-bucket="${value}"],text[data-tenure-bucket="${value}"]`);}
+            if(event.target.closest('[data-tenure-clear]')){const was=state.bucket;state.bucket='';return commit(was===''?'':`.adir-bucket-label[data-tenure-bucket="${was}"],text[data-tenure-bucket="${was}"]`);}
             const stone=event.target.closest('[data-tenure-milestone]');
             if(stone&&!stone.disabled){const value=stone.dataset.tenureMilestone;milestone=milestone===value?'':value;return commit(`[data-tenure-milestone="${value}"]`);}
             if(event.target.closest('[data-tenure-milestone-clear]')){const was=milestone;milestone='';return commit(was?`[data-tenure-milestone="${was}"]`:'');}
@@ -782,12 +1002,12 @@
         // The Bar / Line axis labels are keyboard buttons (role=button on an SVG <text>).
         panel.addEventListener('keydown',event=>{
             const label=event.target;
-            if((event.key==='Enter'||event.key===' ')&&label.matches?.('text[data-tenure-bucket]')){event.preventDefault();label.dispatchEvent(new MouseEvent('click',{bubbles:true}));}
+            if((event.key==='Enter'||event.key===' ')&&label.matches?.('[role="button"][data-tenure-bucket]')){event.preventDefault();label.dispatchEvent(new MouseEvent('click',{bubbles:true}));}
         });
-        $('[data-tenure-download]',panel).addEventListener('click',()=>{if(!date(state.asOf)||state.asOf>today)return;csv('Employment_Duration'+pickerFileSuffix(state.positions,singles.length)+'.csv',[...columns,{key:'as_of',label:'As-of Date'},{key:'scope',label:'Filters'}],snapshot.rows.map(row=>({...row,as_of:state.asOf,scope:$('[data-tenure-summary]',panel).textContent})));});
+        $('[data-tenure-download]',panel).addEventListener('click',()=>{if(!chosenPeriods(periodModel,state).length)return;csv('Employment_Duration'+pickerFileSuffix(state.positions,singles.length)+'.csv',[...columns,{key:'scope',label:'Filters'}],snapshot.rows.map(row=>({...row,scope:$('[data-tenure-summary]',panel).textContent})));});
         // Filters strip: open when a filter is on, closed (with its summary line) when everything is default.
         $('[data-tenure-filters]',panel).open=state.status!=='ALL'||state.asOf!==today||state.positions.length>0||state.year!=='';
-        options();syncPositions();render();
+        mountPeriods($('[data-tenure-periods]',panel),periodModel,()=>state,()=>commit());options();syncPositions();render();
         if(migrated)save('tenure',state);
     }
     function initDirectory() {
@@ -849,19 +1069,165 @@
             if(event.key!=='Escape')return;
             $$('[data-cov-options-ui][open]').forEach(options=>{options.open=false;$(':scope > summary',options)?.focus();});
             // V2.713: the Positions picker closes on Escape and hands the focus back to its summary.
-            $$('details[data-pos-picker][open]').forEach(picker=>{const inside=picker.contains(document.activeElement);picker.open=false;if(inside)$(':scope > summary',picker)?.focus();});
+            $$('details[data-pos-picker][open],details[data-directory-period-picker][open]').forEach(picker=>{const inside=picker.contains(document.activeElement);picker.open=false;if(inside)$(':scope > summary',picker)?.focus();});
         });
     }
     // V2.713: Active Manpower by Position - Graph Options accordions and the header CSV (same snapshot the chart reads).
     function initPositionCard() {
         const panel=$('[data-directory-position]');if(!panel)return;
+        const model=JSON.parse(panel.dataset.positionModel);model.today=panel.dataset.today;
+        const scopeText=$('.panel-head .sub',panel)?.textContent||'';
+        const defaults={...periodDefaults(),periodYear:model.year,type:'bar',barStyle:'extruded',donutStyle:'tilt',display:'total',sort:'default',highlight:'on',colors:{records:'#8054cc'},posColors:{},categoryColors:{},yearColors:{},quarterColors:{}};
+        let legacy={};try{legacy=JSON.parse(window.ORDESKPrefs?.getItem(`ordesk.charges.visual.v519:${account()}:personnel-positions`)||'{}');}catch(_){}
+        const loaded=load('positions', {...defaults,...legacy,...periodDefaults()});
+        // V2.723: same one-time move from the saved V2.714-V2.722 Horizontal Bar default to the Charges Summary look (3D Bar); a later pick is kept.
+        if(!readPref('positions').cardV723){loaded.cardV723=true;if(loaded.type==='horizontal')loaded.type='bar';}
+        let state=normalizePeriods(model,loaded),snapshot;
+        function normalize() {
+            const allowed={type:['bar','horizontal','line','gauge','table'],barStyle:Object.keys(BAR_DEPTHS),donutStyle:['tilt','face','deep','flat'],display:['total','percent','both'],sort:['default','descending','ascending'],highlight:['on','off']};
+            Object.entries(allowed).forEach(([key,values])=>{if(!values.includes(state[key]))state[key]=defaults[key];});
+            // V2.721: Bar style restored; a V2.720 pref without one fails the allowlist above and becomes Extruded.
+            ['colors','posColors','categoryColors','yearColors','quarterColors'].forEach(key=>{if(!state[key]||typeof state[key]!=='object'||Array.isArray(state[key]))state[key]={};});
+            normalizePeriods(model,state);
+        }
+        normalize();
         const body=$('.cov-options-body',panel);if(body)buildOptionSections(body,{open:'Chart'});
-        $('[data-position-download]',panel)?.addEventListener('click',()=>{
-            let snapshot={};try{snapshot=JSON.parse(panel.dataset.personnelSnapshot||'{}')||{};}catch(_){snapshot={};}
-            const rows=(Array.isArray(snapshot.rows)?snapshot.rows:[]).map(row=>({label:row.label,employees:row.employees}));
-            const total=rows.reduce((sum,row)=>sum+(+row.employees||0),0),scope=$('.panel-head .sub',panel)?.textContent||'';
-            csv('Active_Manpower_by_Position.csv',[{key:'label',label:'Position'},{key:'employees',label:'Active Employees'},{key:'scope',label:'Report Scope'}],[...rows,{label:'Total',employees:total}].map(row=>({...row,scope})));
+        // Current-list links and a current-only empty notice do not describe historical headcounts.
+        $('[data-position-links]',panel)?.setAttribute('hidden','');$('.directory-position-links',panel)?.setAttribute('hidden','');
+        $$(':scope > p.empty',panel).forEach(note=>note.hidden=true);
+        const colorHost=$('[data-position-colors]',panel),periodColorHost=$('[data-position-period-color]',panel),colorNames=positionSingles(model);
+        // One picker per position (data-pcol = the position's index in the fixed model order, which is also the series index in the spec).
+        colorHost.insertAdjacentHTML('beforeend',colorNames.map((name,i)=>`<label><input type="color" data-pcol="${i}" value="${hex(state.posColors[name],SERIES_TONES[i%SERIES_TONES.length])}" aria-label="${escape(name)} color">${escape(name)}</label>`).join(''));
+        function render() {
+            const periods=chosenPeriods(model,state),names=positionSingles(model),data=positionData(model);
+            const keys=periods.map(period=>({key:period.id,period:period.id,label:period.full,asOf:period.asOf,color:hex(state.period==='quarterly'?state.quarterColors[period.id]:state.yearColors[period.id],hex(state.colors.records,'#8054cc'))}));
+            const totals=Object.fromEntries(periods.map(period=>[period.id,names.reduce((sum,name)=>sum+(chosenPeriods(data[name],state).find(row=>row.id===period.id)?.headcount?.ACTIVE||0),0)]));
+            let rows=names.map((name,i)=>({i,full:name,n:0,v:Object.fromEntries(periods.map(period=>{
+                const n=chosenPeriods(data[name],state).find(row=>row.id===period.id)?.headcount?.ACTIVE||0,p=totals[period.id]?n/totals[period.id]*100:0;
+                const text=state.display==='percent'?p.toFixed(1)+'%':state.display==='both'?n+' · '+p.toFixed(1)+'%':String(n);
+                return [period.id,{n,share:p,plot:n,text,lines:n?[text]:[]}];
+            }))}));
+            rows.forEach(row=>row.n=keys.reduce((sum,key)=>sum+row.v[key.key].n,0));
+            if(state.sort!=='default')rows.sort((a,b)=>(state.sort==='ascending'?a.n-b.n:b.n-a.n)||a.i-b.i);
+            // V2.724: Bar / Line series = positions; each keeps its picked colour (state.posColors by name) or a fixed default tone, in the legend, the bars and the report.
+            const seriesColors=Object.fromEntries(rows.map(row=>[row.i,hex(state.posColors[row.full],SERIES_TONES[row.i%SERIES_TONES.length])]));
+            const spec={title:'Position',type:state.type,barStyle:state.barStyle,donutStyle:state.donutStyle,keys,rows,seriesColors};
+            const table=comparisonTable(spec,state.display,state.highlight),host=$('[data-position-chart]',panel);
+            host.replaceChildren();
+            if(!periods.length)host.innerHTML='<p class="cov-empty">No periods selected.</p>';
+            else if(!rows.length||!rows.some(row=>row.n>0))host.innerHTML='<p class="cov-empty">No active employees for the selected periods.</p>'+table.html;
+            else if(state.type==='table')host.innerHTML=table.html;
+            else {
+                host.innerHTML=comparisonLegend(spec);
+                if(state.type==='horizontal')host.insertAdjacentHTML('beforeend',comparisonRows(spec));
+                else if(state.type==='gauge')drawPositionGauges(host,spec);
+                else drawTenurePlot(host,spec);
+                const values=document.createElement('details');values.className='cov-period-values';
+                values.innerHTML='<summary><strong>Period values</strong></summary><div class="cov-values-body">'+table.html+'</div>';host.append(values);
+            }
+            $('[data-cov-type]',panel).value=state.type;$('[data-cov-donut-style]',panel).value=state.donutStyle;
+            const barSelect=$('[data-cov-bar-style]',panel),barHost=$('[data-cov-bar-style-host]',panel);
+            if(barSelect)barSelect.value=state.barStyle;if(barHost)barHost.hidden=state.type!=='bar';
+            $('[data-cov-donut-style-host]',panel).hidden=state.type!=='gauge';
+            colorHost.hidden=!['bar','line'].includes(state.type);periodColorHost.hidden=['bar','line'].includes(state.type)||state.type==='table';
+            $$('[data-pcol]',panel).forEach(input=>{input.value=seriesColors[input.dataset.pcol]||input.value;});$('[data-cov-hi-controls]',panel).hidden=state.type!=='table';
+            [['[data-charges-display]','chargesDisplay','display'],['[data-cov-sort]','covSort','sort'],['[data-cov-hi-btn]','covHiBtn','highlight']].forEach(([selector,attr,key])=>$$ (selector,panel).forEach(button=>button.setAttribute('aria-pressed',String(button.dataset[attr]===state[key]))));
+            $('[data-charges-color="records"]',panel).value=hex(state.colors.records,'#8054cc');
+            panel.dataset.positionPlot=JSON.stringify(spec);panel.dataset.covType=state.type;
+            snapshot={rows:rows.map(row=>({label:row.full,employees:row.n})),settings:periodSettings(model,state),table:table.snapshot};
+            panel.dataset.personnelSnapshot=JSON.stringify(snapshot);
+            $('.panel-head .sub',panel).textContent=scopeText+' · '+periodCaption(model,state);
+            $('[data-position-download]',panel).disabled=!periods.length;
+        }
+        const changed=()=>{normalize();syncPeriods();save('positions',state);render();};
+        const syncPeriods=mountPeriods($('[data-position-periods]',panel),model,()=>state,changed);
+        panel.addEventListener('click',event=>{
+            for(const [selector,attr,key] of [['[data-charges-display]','chargesDisplay','display'],['[data-cov-sort]','covSort','sort'],['[data-cov-hi-btn]','covHiBtn','highlight']]){const button=event.target.closest(selector);if(button){state[key]=button.dataset[attr];return changed();}}
+            if(event.target.closest('[data-charges-reset-colors]')){state.colors={...defaults.colors};state.posColors={};state.categoryColors={};state.yearColors={};state.quarterColors={};return changed();}
+            if(event.target.closest('[data-cov-reset]')){state={...copy(defaults),cardV723:true,period:state.period,periodYear:state.periodYear,selectedPeriods:copy(state.selectedPeriods)};return changed();}
         });
+        panel.addEventListener('change',event=>{const input=event.target;for(const [selector,key] of [['[data-cov-type]','type'],['[data-cov-bar-style]','barStyle'],['[data-cov-donut-style]','donutStyle']])if(input.matches(selector)){state[key]=input.value;changed();return;}if(input.matches('[data-charges-color]')){state.colors.records=input.value;changed();}if(input.matches('[data-pcol]')){state.posColors[colorNames[+input.dataset.pcol]]=input.value;changed();}});
+        panel.addEventListener('input',event=>{if(event.target.matches('[data-charges-color]')){state.colors.records=event.target.value;render();}else if(event.target.matches('[data-pcol]')){state.posColors[colorNames[+event.target.dataset.pcol]]=event.target.value;render();}});
+        $('[data-position-download]',panel)?.addEventListener('click',()=>{
+            csv('Active_Manpower_by_Position.csv',snapshot.table.columns,snapshot.table.rows);
+        });
+        render();save('positions',state);
+    }
+    function drawPositionGauges(host,spec) {
+        const styles={tilt:{ry:62,depth:9},face:{ry:80,depth:9},deep:{ry:62,depth:15,floor:true},flat:{ry:80,depth:0}},style=styles[spec.donutStyle]||styles.flat;
+        const grid=document.createElement('div');grid.className='cov-gauges';
+        spec.rows.forEach(row=>{
+            const group=document.createElement('div');group.className='cov-gauge-group';group.innerHTML='<h3 class="cov-name">'+escape(row.full)+'</h3>';
+            spec.keys.forEach((key,index)=>{
+                const cell=row.v[key.key];
+                if(index){group.insertAdjacentHTML('beforeend',`<div class="cov-gauge-year"><div class="cov-gauge-year-head"><b>${escape(key.label)}</b><span>${cell.share.toFixed(1)}%</span></div><span class="cov-track"><i class="cov-fill" style="width:${Math.min(100,cell.share)}%;background:${key.color}"></i></span><b class="cov-gauge-year-value">${escape(cell.text)}</b></div>`);return;}
+                group.insertAdjacentHTML('beforeend','<span class="cov-gauge-period">'+escape(key.label)+'</span>');
+                const svg=svn('svg',{viewBox:'0 0 200 '+(style.floor?134:110+style.depth),role:'img','aria-label':row.full+' · '+key.label+': '+cell.text}),d='M 20 95 A 80 '+style.ry+' 0 0 1 180 95';
+                if(style.floor)svg.append(svn('ellipse',{cx:100,cy:119,rx:92,ry:8,fill:'#000',opacity:.11}));
+                for(let depth=style.depth;depth>=0;depth-=3){svg.append(svn('path',{d,fill:'none',stroke:depth?'#cdd8e6':'#e6edf5','stroke-width':22,transform:'translate(0 '+depth+')'}));svg.append(svn('path',{d,fill:'none',stroke:depth?shadeHex(key.color,-.3):key.color,'stroke-width':22,pathLength:100,'stroke-dasharray':Math.min(100,cell.share)+' 100',transform:'translate(0 '+depth+')'}));}
+                const value=svn('text',{x:100,y:84,'text-anchor':'middle',fill:'#244a95','font-size':23,'font-weight':700});value.textContent=cell.share.toFixed(1)+'%';svg.append(value);group.append(svg);group.insertAdjacentHTML('beforeend','<strong class="cov-gauge-value">'+escape(cell.text)+'</strong>');
+            });grid.append(group);
+        });host.append(grid);
+    }
+    // Visual continuations read an immutable drawing spec; no card initialization or preference writes.
+    function comparisonReport(card) {
+        const selector='[data-directory-tenure],[data-directory-position]';
+        const panel=card.matches?.(selector)?card:card.querySelector?.(selector);
+        if(!panel)return null;
+        const tenure=panel.matches('[data-directory-tenure]');
+        const spec=JSON.parse((tenure?panel.dataset.tenurePlot:panel.dataset.positionPlot)||'null');
+        if(!spec||!Array.isArray(spec.keys)||!Array.isArray(spec.rows))return null;
+        const state=JSON.parse(tenure?panel.dataset.tenureSettings||'{}':panel.dataset.personnelSnapshot||'{}');
+        return {panel,tenure,spec,state:tenure?state:state.settings||{}};
+    }
+    function reportDomain(card) {
+        const report=comparisonReport(card);
+        return report?{periods:[...new Set(report.spec.keys.map(key=>String(key.period??key.key)))],rows:report.spec.rows.map(row=>row.i)}:null;
+    }
+    function reportSlice(card,periodIDs,rowIDs=null) {
+        const report=comparisonReport(card);if(!report)return card;
+        const {panel,tenure,state}=report,original=report.spec,spec=copy(original);
+        const periods=new Set(periodIDs.map(String)),groups=rowIDs===null?null:new Set(rowIDs);
+        spec.keys=spec.keys.filter(key=>periods.has(String(key.period??key.key)));
+        spec.rows=spec.rows.filter(row=>!groups||groups.has(row.i));
+        spec.reportSlice=true;
+        spec.scopeTotal=original.scopeTotal??original.rows.reduce((sum,row)=>sum+row.n,0);
+        spec.scopeMax=original.scopeMax??Math.max(0,...original.rows.map(row=>row.n));
+        spec.scaleHigh=original.scaleHigh??Math.max(0,...original.rows.flatMap(row=>original.keys.map(key=>row.v[key.key].plot)));
+        spec.plotMax=original.plotMax??Math.max(1,spec.scaleHigh);
+        spec.rows.forEach(row=>{row.scopeN=row.scopeN??row.n;row.n=spec.keys.reduce((sum,key)=>sum+row.v[key.key].n,0);row.v=Object.fromEntries(spec.keys.map(key=>[key.key,row.v[key.key]]));});
+        const table=comparisonTable(spec,state.display,state.highlight);
+        const host=$(tenure?'[data-tenure-chart]':'[data-position-chart]',panel);
+        host.replaceChildren();
+        if(spec.type==='table')host.innerHTML=table.html;
+        else{
+            host.innerHTML=comparisonLegend(spec);
+            if(spec.type==='horizontal')host.insertAdjacentHTML('beforeend',comparisonRows(spec,tenure));
+            else if(spec.type==='gauge')drawPositionGauges(host,spec);
+            else drawTenurePlot(host,spec);
+        }
+        if(tenure){
+            panel.dataset.tenurePlot=JSON.stringify(spec);
+            const values=$('[data-tenure-values]',panel);if(values)values.innerHTML=spec.type==='table'?'':'<div class="cov-export-values">'+table.html+'</div>';
+            const details=$('.adir-tenure-details',panel),detailTable=$('[data-tenure-table] table',panel);
+            if(detailTable){
+                const snapshot=JSON.parse(detailTable.dataset.ordeskTableSnapshot||'{}'),source=Array.isArray(snapshot.rows)?snapshot.rows:[];
+                const keep=row=>row?.id!==undefined&&periods.has(String(row.period_id))&&(!groups||(row.bucket===null?groups.has(original.rows[0]?.i):groups.has(row.bucket)));
+                const rows=source.filter(keep),fullCount=source.filter(row=>row.id!==undefined).length;
+                [...detailTable.querySelectorAll('tbody tr')].forEach((row,index)=>{if(!keep(source[index]))row.remove();});
+                snapshot.rows=rows;detailTable.dataset.ordeskTableSnapshot=JSON.stringify(snapshot);
+                const footer=detailTable.tFoot?.rows[0];
+                if(footer){footer.cells[0].textContent='Slice subtotal';footer.cells[footer.cells.length-1].textContent=rows.length+' employee-period snapshots; full checked scope: '+fullCount;}
+                if(!rows.length)details?.remove();
+            }
+        }else{
+            panel.dataset.positionPlot=JSON.stringify(spec);
+            if(spec.type!=='table')host.insertAdjacentHTML('beforeend','<div class="cov-export-values">'+table.html+'</div>');
+        }
+        const caption=$('.report-card-settings',panel)||$('.report-card-settings',card);
+        const labels=[...new Map(spec.keys.map(key=>[String(key.period??key.key),key.type?key.label.slice(0,-(' · '+key.type).length):key.label])).values()];
+        if(caption)caption.textContent+=' · Period slice: '+labels.join(', ')+(groups?' · Groups: '+spec.rows.length+' of '+original.rows.length:'')+' · Table totals retain the full checked scope';
+        return card;
     }
     // V2.714: Employment Duration Bar / Line. The spec saved by the screen is redrawn at report size (20px text) inside the padded chart box.
     // The report CSS puts the chart and the Period values side by side when the card is a grid; the plot starts at 160 and grows to the height of the values table
@@ -888,8 +1254,15 @@
     // Pure data contract is exposed for scoped regression checks and the installed report adapter.
     // The status chart is a Charges .cov-plot-section, so the shared report stage fits it without a Directory step.
     // Download Report: the copied status card redraws its plot with the same kit at the stage's real size and minimum font.
-    window.ORDESKAuditDirectory={service,niceScale,fitReport(card) {
+    window.ORDESKAuditDirectory={service,niceScale,reportDomain,reportSlice,fitReport(card) {
         if(card.matches?.('[data-directory-tenure]')||card.querySelector?.('[data-directory-tenure]')){fitTenure(card);return;}
+        const position=card.matches?.('[data-directory-position]')?card:card.querySelector?.('[data-directory-position]');
+        if(position){
+            const section=position.querySelector('.cov-plot-section');if(!section)return;
+            const spec=JSON.parse(position.dataset.positionPlot||'null');if(!spec||!['bar','line'].includes(spec.type))return;
+            const width=Math.floor(section.parentElement.getBoundingClientRect().width);if(width<200)return;
+            const fresh=document.createElement('div');drawTenurePlot(fresh,spec,{report:true,width,font:20,labelFont:20,plotHeight:300});section.replaceWith(fresh.firstElementChild);return;
+        }
         const panel=card.matches?.('[data-directory-status]')?card:card.querySelector('[data-directory-status]');
         const section=panel?.querySelector('.cov-plot-section');if(!section)return;
         const model=JSON.parse(panel.dataset.statusModel),state=normalizeStatus(model,JSON.parse(panel.dataset.statusSettings||'{}'));
@@ -897,7 +1270,7 @@
         const kit=statusKit(model,()=>state),rows=kit.periodRows(),host=section.parentElement,width=Math.floor(host.getBoundingClientRect().width);
         if(width<200)return;
         // Use the height the grid row really offers (the period values table sets it), never more than the stage.
-        const legend=host.querySelector('.cov-legend'),room=host.getBoundingClientRect().height-(legend?legend.getBoundingClientRect().height+12:0)-20*3.5-20*2.2-56;
+        const legend=host.querySelector('.cov-legend'),room=host.getBoundingClientRect().height-(legend?legend.getBoundingClientRect().height+12:0)-20*3.5-20*2.2-56-kit.axisPad(rows,20,width);
         const fresh=document.createElement('div');
         kit.drawPlot(fresh,rows,kit.calc(rows),{report:true,width,font:20,labelFont:20,plotHeight:Math.round(Math.max(300,Math.min(620,room)))});
         section.replaceWith(fresh.firstElementChild);

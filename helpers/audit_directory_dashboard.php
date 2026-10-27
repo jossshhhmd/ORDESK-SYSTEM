@@ -23,7 +23,6 @@ $kpis=[];foreach($statusLabels as $status=>$label)$kpis[]=['label'=>$label,'empl
 $kpiTones=['ALL'=>'total','ACTIVE'=>'employee','RESIGN'=>'other','AWOL'=>'account','TERMINATED'=>'lost','TRANSFER'=>'sr'];
 $kpiIcons=['ALL'=>'<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3.5 19c.7-3.3 2.6-5 5.5-5s4.8 1.7 5.5 5M14 15c2.8-.7 5.2.7 6.5 4"/>','ACTIVE'=>'<circle cx="10" cy="8" r="3.5"/><path d="M3.5 20c.8-3.6 3-5.5 6.5-5.5 1.6 0 2.9.4 4 1.1M15 18l2 2 4-4.5"/>','RESIGN'=>'<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10"/>','AWOL'=>'<path d="M12 3 2.5 20h19zM12 10v5M12 18h.01"/>','TERMINATED'=>'<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>','TRANSFER'=>'<path d="M4 8h13l-3-3M20 16H7l3 3"/>'];
 $drillFilters=array_replace(adir_filter_defaults(),array_intersect_key($dashboardScope,['position'=>1,'hired_from'=>1,'hired_to'=>1]));
-$model=['snapshot'=>true,'rows'=>array_map(fn($r)=>['label'=>$r['label'],'records'=>(int)$r['total']],$positionRows),'current'=>'Current employees','compare'=>false,'series'=>[['id'=>'snapshot','label'=>'Current employees','scope'=>'Current employees','prefix'=>'']]];
 $positionLinks=[];foreach($positionRows as $r)$positionLinks[$r['label']]=adir_url(adir_list_params(array_replace($drillFilters,['status'=>'ACTIVE','position'=>$r['label']==='Not Assigned'?'__unassigned__':$r['label']])));
 $durationColumns=[['key'=>'label','label'=>'Metric'],['key'=>'average','label'=>'Average Elapsed Days','numeric'=>true],['key'=>'included','label'=>'Included Employees','numeric'=>true],['key'=>'excluded','label'=>'Excluded Employees','numeric'=>true],['key'=>'employee_code','label'=>'Employee Code'],['key'=>'name','label'=>'Name'],['key'=>'position','label'=>'Position'],['key'=>'date_hired','label'=>'Date Hired'],['key'=>'event_date','label'=>$duration['event']==='resignation_date'?'Resignation Date':($duration['event']==='transfer_date'?'Transfer Date':'As of')],['key'=>'duration','label'=>'Duration'],['key'=>'elapsed_days','label'=>'Elapsed Days','numeric'=>true],['key'=>'reason','label'=>'Availability']];
 $durationSnapshot=['columns'=>$durationColumns,'rows'=>array_merge([['label'=>$metricLabel,'average'=>$duration['average'],'included'=>$duration['included'],'excluded'=>$duration['excluded']]],array_map(fn($r)=>['label'=>$metricLabel]+$r,$detailRows)),'display'=>'total'];
@@ -53,21 +52,24 @@ ob_start(); ?>
  </div><table hidden data-export-only data-ordesk-table-snapshot="<?=adir_h(json_encode(['columns'=>[['key'=>'label','label'=>'Status'],['key'=>'employees','label'=>'Employees','numeric'=>true]],'rows'=>$kpis,'display'=>'total']))?>"></table>
 </section>
 <?php include __DIR__.'/audit_directory_insights.php'; ?>
-<section class="panel overview-card cov-panel directory-position-card" data-directory-position data-charges-panel="personnel-positions" data-cov-default="horizontal" data-personnel-label="Position" data-position-links="<?=adir_h(json_encode($positionLinks))?>" data-personnel-snapshot="<?=adir_h(json_encode(['rows'=>array_map(fn($r)=>['label'=>$r['label'],'employees'=>$r['total']],$positionRows)]))?>">
+<section class="panel overview-card cov-panel directory-position-card" data-directory-position data-position-model="<?=adir_h(json_encode($historyModel))?>" data-today="<?=$today?>" data-cov-default="bar" data-personnel-label="Position" data-position-links="<?=adir_h(json_encode($positionLinks))?>" data-personnel-snapshot="<?=adir_h(json_encode(['rows'=>array_map(fn($r)=>['label'=>$r['label'],'employees'=>$r['total']],$positionRows)]))?>">
  <div class="panel-head"><div><h2>Active Manpower by Position</h2><p class="sub">Active employees · <?=adir_h($scopeText)?></p></div>
 <div class="cov-head-actions"><button class="btn btn-light" type="button" data-position-download>Download Filtered CSV</button>
 <details class="cov-options" data-cov-options-ui="shared"><summary aria-label="Graph Options for Active Manpower by Position">Graph Options</summary><div class="cov-options-body">
 <?php /* V2.713: the groups below become Graph Options accordions in assets/audit_directory_insights.js (buildOptionSections); [data-cov-reset] stays a direct child of the body. */ ?>
 <div data-adir-section="Chart">
 <label class="cov-type-label">Chart Type<select data-cov-type><?php foreach(['bar'=>'Bar','horizontal'=>'Horizontal Bar','line'=>'Line','gauge'=>'Semi-donut','table'=>'Table']as $v=>$l):?><option value="<?=$v?>"><?=$l?></option><?php endforeach;?></select></label>
-<label class="cov-type-label" data-cov-bar-style-host>Bar style<select data-cov-bar-style><option value="extruded">Extruded 3D</option><option value="deep">Deep block 3D</option><option value="floor">Floor grid 3D</option><option value="flat">Flat</option></select></label>
 <label class="cov-type-label" data-cov-donut-style-host hidden>Donut style<select data-cov-donut-style><option value="tilt">Tilted 3D</option><option value="face">Face-on 3D</option><option value="deep">Deep block + floor 3D</option><option value="flat">Flat</option></select></label>
+<label class="cov-type-label" data-cov-bar-style-host>Bar style<select data-cov-bar-style aria-label="Bar style for Active Manpower by Position"><option value="extruded" selected>Extruded 3D</option><option value="deep">Deep block 3D</option><option value="floor">Floor grid 3D</option><option value="flat">Flat</option></select></label>
 </div>
 <div data-adir-section="Display">
 <div class="cov-label-controls"><span>Display</span><div role="group" aria-label="Display"><?php foreach(['total'=>'Total','percent'=>'%','both'=>'Total + %']as $v=>$l):?><button type="button" data-charges-display="<?=$v?>" aria-pressed="<?=$v==='total'?'true':'false'?>"><?=$l?></button><?php endforeach;?></div></div>
 </div>
 <div data-adir-section="Colors">
-<details class="charges-colors"><summary>Colors</summary><div class="charges-color-popover"><label>Employees<input type="color" value="#8054cc" data-charges-color="records"></label><button type="button" data-charges-reset-colors>Reset colors</button></div></details>
+<?php /* V2.724: Bar / Line colour each position (filled by assets/audit_directory_insights.js); the single Employees colour stays for Horizontal Bar and Semi-donut. */ ?>
+<div class="adir-color-list" data-position-colors><span>Position colors</span></div>
+<div class="adir-color-list" data-position-period-color hidden><span>Bar colors</span><label>Employees<input type="color" value="#8054cc" data-charges-color="records"></label></div>
+<button type="button" class="adir-color-reset" data-charges-reset-colors>Reset colors</button>
 </div>
 <div data-adir-section="Sort &amp; Highlight">
 <div class="cov-label-controls"><span>Sort</span><div role="group" aria-label="Sort"><?php foreach(['default'=>'Default order','descending'=>'Highest first','ascending'=>'Lowest first']as $v=>$l):?><button type="button" data-cov-sort="<?=$v?>" aria-pressed="<?=$v==='default'?'true':'false'?>"><?=$l?></button><?php endforeach;?></div></div>
@@ -75,7 +77,8 @@ ob_start(); ?>
 </div>
 <button type="button" class="cov-reset" data-cov-reset>Reset graph</button></div></details></div></div>
 
- <div class="cov-chart" data-cov-chart="<?=adir_h(json_encode($model))?>" data-cov-id="personnel-positions"><div class="cov-legend"></div><div data-cov-rows></div></div>
+ <div class="adir-period-toolbar" data-position-periods></div>
+ <div class="cov-chart" data-position-chart role="group" aria-label="Active manpower by Position"></div>
  <nav class="directory-position-links" data-export-only aria-label="View active employees by Position"><?php foreach($positionRows as $r):?><a href="<?=adir_h($positionLinks[$r['label']])?>"><?=adir_h($r['label'])?> <span>(<?=(int)$r['total']?>)</span></a><?php endforeach;?></nav>
  <noscript><table><thead><tr><th>Position</th><th>Total</th></tr></thead><tbody><?php foreach($positionRows as $r):?><tr><td><?=adir_h($r['label'])?></td><td><?=(int)$r['total']?></td></tr><?php endforeach;?></tbody><tfoot><tr><th>Grand total</th><th><?=$scopeCounts['ACTIVE']?></th></tr></tfoot></table></noscript>
  <?php if(!$scopeCounts['ACTIVE']):?><p class="empty">No active employees match these filters.</p><?php endif;?>

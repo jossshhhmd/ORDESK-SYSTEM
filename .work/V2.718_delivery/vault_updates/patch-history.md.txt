@@ -1,0 +1,3 @@
+## V2.718 - Audit Directory period picker (27 October 2026)
+<!-- V2.718-period-picker-20261027 -->
+[[plans/V2.718-audit-directory-period-picker]]: Monthly/Quarterly/Yearly + Charges-style All/Clear checkbox picker for Status, Duration and Position; preference migration; period/as-of settings in Download Report. Six changed runtime files, no SQL, requires V2.714 plus its chain. Syntax/static verification only; browser, rendered formats, real data and live acceptance unverified. Changed-file package PATCH_V2_718_Audit_Directory_Period_Picker; never deployed automatically.

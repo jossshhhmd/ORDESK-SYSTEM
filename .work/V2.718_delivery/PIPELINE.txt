@@ -1,0 +1,1 @@
+Native Codex children (full task IDs): planner=/root/period_picker_planner; backend-engineer=/root/period_picker_contracts; ux-designer=/root/period_picker_frontend; patch-tester=/root/period_picker_tester. Final: PASS WITH NOTES (syntax/static only); first export finding corrected and limited recheck passed.

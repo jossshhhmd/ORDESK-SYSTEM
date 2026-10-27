@@ -647,7 +647,7 @@ window.ORDESKReportStage = (() => {
         layoutFrame(card, content);
         card.style.overflow = 'visible';
         // Directory's native SVG uses the same live model/choices, reflowed to this fixed stage.
-        if (card.querySelector('[data-directory-status], [data-directory-tenure]')) window.ORDESKAuditDirectory?.fitReport(card);
+        if (card.querySelector('[data-directory-status], [data-directory-tenure], [data-directory-position]')) window.ORDESKAuditDirectory?.fitReport(card);
         reflowText(card);
         tightenChartHead(card);
         card.querySelectorAll('.cov-chart,.aov-chart,.cov-plot-section,.ar-metric-columns,.ar-metric-column,.ar-company-columns,.ar-co-grid,.approved-kpi-grid,.ar-kpi-cards,.adjustment-kpi-grid,.report-visual-card').forEach(node => {
@@ -2900,6 +2900,11 @@ window.ORDESKReportStage = (() => {
         }
         if (context.module === 'audit_directory' && panel.dataset.personnelSnapshot) {
             const snap = JSON.parse(panel.dataset.personnelSnapshot);
+            if (panel.matches('[data-directory-position]') && snap.table) {
+                block.columns = snap.table.columns; block.rows = snap.table.rows; block.display = snap.table.display;
+                block.subtitle = snap.settings.periodLabel + '; totals are employee-period snapshots.';
+                return block;
+            }
             const currentTable = panel.querySelector('table[data-ordesk-table-snapshot]');
             if (!snap.kpi && currentTable) {
                 const table = JSON.parse(currentTable.dataset.ordeskTableSnapshot);
@@ -3579,7 +3584,7 @@ window.ORDESKReportStage = (() => {
             clone.querySelectorAll('[data-export-only]').forEach(element => element.remove());
             if (context.module === 'audit_directory') {
                 // V2.713: the search row, quick filters and notes are screen controls; the Filters strip and Graph Options (details) are stripped below.
-                clone.querySelectorAll('.adir-tenure-quick, .adir-tenure-controls, .adir-tenure-tools, .adir-tenure-note, .adir-tenure-insights').forEach(element => element.remove());
+                clone.querySelectorAll('.adir-tenure-quick, .adir-tenure-controls, .adir-tenure-tools, .adir-tenure-note, .adir-tenure-insights, .adir-period-toolbar, .adir-status-toolbar').forEach(element => element.remove());
                 // V2.712: tenure bars are buttons on screen; the generic button strip below would delete them from the report.
                 clone.querySelectorAll('button.adir-tenure-bar').forEach(bar => {
                     const flat = document.createElement('div');
@@ -3627,6 +3632,7 @@ window.ORDESKReportStage = (() => {
                         const chosen = state.positionsLabel && state.positionsLabel !== 'All Positions' ? state.positionsLabel : (!state.positionsLabel && Array.isArray(state.positions) && state.positions.length ? state.positions.join(', ') : '');
                         return chosen ? 'Positions: ' + chosen : 'All Positions';
                     })()
+                    + (state.type === 'bar' ? ' · Bar style: ' + ({extruded:'Extruded 3D', deep:'Deep block 3D', floor:'Floor grid 3D', flat:'Flat'}[state.barStyle] || 'Extruded 3D') : '')
                     + ' · Display: ' + displayName[state.display] + (['bar','line'].includes(state.type) ? ' · Side axis: ' + (state.axis === 'percent' ? '%' : 'Count') : '');
             }
             if (context.module === 'audit_directory' && panel.dataset.tenureSettings) {
@@ -3639,6 +3645,12 @@ window.ORDESKReportStage = (() => {
                     + ' · Display: ' + ({count:'Count',percent:'%',both:'Count + %'}[state.display] || 'Count')
                     + (['bar','line'].includes(type) ? ' · Side axis: ' + (state.axis === 'percent' ? '%' : 'Count') + ' · Value labels: ' + (state.labels === 'off' ? 'OFF' : 'ON') : '')
                     + ' · Highlight longest bar: ' + (state.highlight === 'off' ? 'OFF' : 'ON');
+            }
+            if (context.module === 'audit_directory') {
+                const position = panel.dataset.personnelSnapshot ? JSON.parse(panel.dataset.personnelSnapshot).settings : null;
+                const state = panel.dataset.statusSettings ? JSON.parse(panel.dataset.statusSettings) : panel.dataset.tenureSettings ? JSON.parse(panel.dataset.tenureSettings) : position;
+                if (position) settings.textContent = 'Chart: ' + ({bar:'Bar',horizontal:'Horizontal Bar',line:'Line',gauge:'Semi-donut',table:'Table'}[position.type] || 'Horizontal Bar') + (position.type === 'bar' ? ' · Bar style: ' + ({extruded:'Extruded 3D', deep:'Deep block 3D', floor:'Floor grid 3D', flat:'Flat'}[position.barStyle] || 'Extruded 3D') : '') + ' · Display: ' + (displayName[position.display] || 'Total') + ' · Sort: ' + position.sort;
+                if (state?.periodLabel) settings.textContent = 'Period: ' + state.periodLabel + ' · ' + settings.textContent;
             }
             const localPeriod = panel.querySelector('[data-company-period-caption], [data-local-period-caption]');
             if (localPeriod) settings.textContent = 'Period: ' + text(localPeriod).split(' · ')[0] + ' · ' + settings.textContent;
@@ -3667,6 +3679,62 @@ window.ORDESKReportStage = (() => {
         });
     }
 
+    // V2.718: measure complete Directory comparisons before balancing their periods/groups.
+    // Table pagination alone cannot reduce a chart whose entire comparison series repeats on every page.
+    async function partitionDirectoryComparison(html, fits) {
+        const adapter = window.ORDESKAuditDirectory, stage = window.ORDESKReportStage;
+        const holder = document.createElement('div'); holder.innerHTML = html;
+        const original = holder.firstElementChild, domain = adapter?.reportDomain(original);
+        if (!domain?.periods.length || !domain.rows.length) return null;
+        const parse = value => { const node = document.createElement('div'); node.innerHTML = value; return node.firstElementChild; };
+        const balanced = (items, count) => Array.from({length:count}, (_, index) => items.slice(Math.floor(index * items.length / count), Math.floor((index + 1) * items.length / count)));
+        const paginate = async value => {
+            if (await fits(value)) return [value];
+            const probe = parse(value), rows = [...probe.querySelectorAll('table tbody tr')];
+            if (!rows.length) return null;
+            // One data row is the lower bound for table pagination; preserve all charts, headers and footers.
+            rows.slice(1).forEach(row => row.remove());
+            if (!await fits(probe.outerHTML)) return null;
+            try { return await stage.partitionMeasuredRows(value, fits); }
+            catch (error) {
+                if (String(error.message || '').startsWith('Employee details cannot fit at the report text size.')) return null;
+                throw error;
+            }
+        };
+        const number = async pieces => {
+            const result = pieces.map((value, index) => {
+                const card = parse(value); stage.setCount(card, index, pieces.length); return card.outerHTML;
+            });
+            for (const piece of result) if (!await fits(piece)) return null;
+            return result;
+        };
+        // Preserve one card, or table-only continuations, whenever the complete chart already fits.
+        const complete = await paginate(html);
+        if (complete) return complete;
+        const attempt = async (periodParts, rowParts) => {
+            const pieces = [];
+            for (const periods of periodParts) for (const rows of rowParts) {
+                const card = original.cloneNode(true);
+                adapter.reportSlice(card, periods, rows);
+                const pages = await paginate(card.outerHTML);
+                if (!pages) return null;
+                pieces.push(...pages);
+            }
+            return number(pieces);
+        };
+        for (let count = 2; count <= domain.periods.length; count++) {
+            const result = await attempt(balanced(domain.periods, count), [null]);
+            if (result) return result;
+        }
+        // Even one period may contain too many position/bucket groups. Balance that domain too.
+        const periods = balanced(domain.periods, domain.periods.length);
+        for (let count = 2; count <= domain.rows.length; count++) {
+            const result = await attempt(periods, balanced(domain.rows, count));
+            if (result) return result;
+        }
+        throw new Error('A single Directory period and group cannot fit at the report text size. Review the selected detail view before downloading.');
+    }
+
     async function* renderReportPages(snapshot) {
         await loadDependency('canvas');
         if (snapshot.context.reportLayout === 'audit') { yield* window.ORDESKChargesAuditReports.render(snapshot); return; }
@@ -3688,18 +3756,26 @@ window.ORDESKReportStage = (() => {
                 if (document.fonts?.ready) await document.fonts.ready;
                 if (!snapshot.visualCards.length) throw new Error('Select at least one report section.');
                 const visualPages = [];
-                for (const html of snapshot.visualCards.flatMap(window.ORDESKReportStage.partitionVisual)) {
-                    if (snapshot.context.module !== 'audit_directory') { visualPages.push(html); continue; }
-                    const pieces = await window.ORDESKReportStage.partitionMeasuredRows(html, async piece => {
-                        const page = document.createElement('article'); page.className = 'ar-page ar-slide ar-slide-full';
-                        const content = document.createElement('div'); content.className = 'ar-slide-content';
-                        const card = document.createElement('section'); card.className = 'ar-card ar-slide-card'; card.innerHTML = piece;
-                        content.append(card); page.append(content); staging.replaceChildren(page);
-                        await window.ORDESKReportStage.ready(page);
-                        try { window.ORDESKReportStage.fit(page, content, card, 0, true); return true; }
-                        catch (error) { if (error.dense) return false; throw error; }
-                    });
-                    visualPages.push(...pieces);
+                const fitsDirectory = async piece => {
+                    const page = document.createElement('article'); page.className = 'ar-page ar-slide ar-slide-full';
+                    const content = document.createElement('div'); content.className = 'ar-slide-content';
+                    const card = document.createElement('section'); card.className = 'ar-card ar-slide-card'; card.innerHTML = piece;
+                    content.append(card); page.append(content); staging.replaceChildren(page);
+                    await window.ORDESKReportStage.ready(page);
+                    try { window.ORDESKReportStage.fit(page, content, card, 0, true); return true; }
+                    catch (error) { if (error.dense) return false; throw error; }
+                };
+                for (const original of snapshot.visualCards) {
+                    if (snapshot.context.module === 'audit_directory') {
+                        // Comparison cards own their coordinated period/group slicing, including gauges.
+                        const comparison = await partitionDirectoryComparison(original, fitsDirectory);
+                        if (comparison) { visualPages.push(...comparison); continue; }
+                    }
+                    for (const html of window.ORDESKReportStage.partitionVisual(original)) {
+                        if (snapshot.context.module !== 'audit_directory') { visualPages.push(html); continue; }
+                        const pieces = await window.ORDESKReportStage.partitionMeasuredRows(html, fitsDirectory);
+                        visualPages.push(...pieces);
+                    }
                 }
                 for (const html of visualPages) {
                     slideNumber += 1;

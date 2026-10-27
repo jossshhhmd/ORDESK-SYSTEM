@@ -1,0 +1,4 @@
+## Changelog ng INDEX - 27 October 2026
+<!-- V2.718-period-picker-20261027 -->
+- V2.718: [[plans/V2.718-audit-directory-period-picker]], local period picker for three Audit Directory cards; V2.714 prerequisite, no SQL; production pending.
+- Standing dashboard default: Monthly/Quarterly/Yearly + Charges-style checkbox picker, All/Clear, default Monthly/All; [[rules/dashboard-standard-universal]]. Syntax/static checks only; no browser/actual format validation.
