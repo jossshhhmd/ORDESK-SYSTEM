@@ -1,0 +1,10 @@
+﻿from pathlib import Path
+p=Path('assets/audit_field_operations.js'); s=p.read_bytes().decode('utf-8'); nl='\r\n' if '\r\n' in s else '\n'; s=s.replace('\r\n','\n')
+s=s.replace('    function monthView(data) {','    let monthRequest = 0;\n    function monthView(data) {')
+s=s.replace("+(!data.rows.length?'<p class=\"af-empty\">No assignments this month.</p>':'')+'</section>';", "+(!data.rows.length?'<p class=\"af-empty\">No assignments this month.</p>':'')+'</section>'+((data.undated || []).length?'<section><h2>Not yet scheduled</h2><div class=\"af-grid\">'+cards({rows:data.undated,more:false},'undated')+'</div></section>':'');")
+s=s.replace("        mount.setAttribute('aria-busy','true'); refresh.disabled=true; message.className='';message.textContent='Loading schedules…';", "        const request = ++monthRequest;\n        mount.setAttribute('aria-busy','true'); refresh.disabled=true; message.className='';message.textContent='Loading schedules…';")
+s=s.replace("            mount.innerHTML = data.mapping_required ?", "            if (request !== monthRequest) return;\n            mount.innerHTML = data.mapping_required ?")
+s=s.replace("        } catch (error) {message.className='af-error';", "        } catch (error) {if (request !== monthRequest) return; message.className='af-error';")
+s=s.replace("        finally {mount.setAttribute('aria-busy','false'); refresh.disabled=false;}", "        finally {if (request === monthRequest) {mount.setAttribute('aria-busy','false'); refresh.disabled=false;}}")
+p.write_bytes(s.replace('\n',nl).encode('utf-8'))
+p=Path('audit_calendar.php'); s=p.read_bytes(); s=s.replace(b'assets/audit_field_operations.css?v=2.705',b'assets/audit_field_operations.css?v=2.736').replace(b'assets/audit_field_operations.js?v=2.705',b'assets/audit_field_operations.js?v=2.736').replace(b'assets/audit_calendar.js?v=2.704',b'assets/audit_calendar.js?v=2.736'); p.write_bytes(s)

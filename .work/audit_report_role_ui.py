@@ -1,0 +1,10 @@
+﻿from pathlib import Path
+p=Path('assets/audit_calendar.js'); b=p.read_bytes(); nl=b'\r\n' if b'\r\n' in b else b'\n'; s=b.decode('utf-8').replace('\r\n','\n')
+s=s.replace('canManage = !!data.canManage, DUE', 'canManage = !!data.canManage, canReportManage = canManage && !!data.canReportManage, DUE')
+s=s.replace("else if (r.grp === 'CLOSED') actions = '<button type=\"button\" class=\"btn\" data-edit=\"' + r.id + '\">Edit</button>';", "else if (r.grp === 'CLOSED') actions = canReportManage ? '<button type=\"button\" class=\"btn\" data-edit=\"' + r.id + '\">Edit</button>' : '';")
+s=s.replace("else actions = '<button type=\"button\" class=\"btn green\" data-closereport=\"' + r.id + '\">Close report…</button><button type=\"button\" class=\"btn\" data-edit=\"' + r.id + '\">Edit</button>';", "else actions = (canReportManage ? '<button type=\"button\" class=\"btn green\" data-closereport=\"' + r.id + '\">Close report…</button>' : '') + '<button type=\"button\" class=\"btn\" data-edit=\"' + r.id + '\">Edit</button>';")
+s=s.replace('if (!r || !canManage) return;\n        const min =', 'if (!r || !canReportManage) return;\n        const min =')
+s=s.replace('        const r = o.row ? byId.get(Number(o.row)) : null;\n        const pool', "        const r = o.row ? byId.get(Number(o.row)) : null;\n        if (r && r.closed && !canReportManage) { openRow(r.id); return; }\n        const pool")
+s=s.replace("+ (edit ? '<div class=\"fsec\"><h4><i>6</i>Report", "+ (edit && canReportManage ? '<div class=\"fsec\"><h4><i>6</i>Report")
+s=s.replace("(edit ? 7 : 6)", "(edit && canReportManage ? 7 : 6)")
+p.write_bytes(s.replace('\n',nl.decode()).encode('utf-8'))

@@ -1,0 +1,2 @@
+﻿from pathlib import Path
+p=Path('assets/audit_field_operations.js'); s=p.read_bytes(); a=b"esc(report.status === 'SUBMITTED' ? 'Submitted for TC review' : 'Not submitted')"; b=b"esc(report.historical ? 'Previous submission - current assigned reporter must submit before closure.' : (report.status === 'SUBMITTED' ? 'Submitted for TC review' : 'Not submitted'))"; assert a in s; p.write_bytes(s.replace(a,b,1))

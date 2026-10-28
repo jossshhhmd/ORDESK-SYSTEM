@@ -1,0 +1,21 @@
+﻿from pathlib import Path
+p=Path('assets/audit_directory_insights.js')
+s=p.read_bytes().decode('utf-8')
+def replace(a,b):
+ global s
+ if s.count(a)!=1: raise Exception('match '+str(s.count(a))+' '+a[:80])
+ s=s.replace(a,b)
+replace("function comparisonTable(spec,display='total',highlight='on') {", "function comparisonTable(spec,display='total',highlight='on',interactive=false) {")
+replace("const line=(row,foot)=>{", "const line=(row,foot,index)=>{\n            const action=(text,n,key)=>interactive&&n>0?`<button type=\"button\" data-tenure-cell=\"${foot?'all':index}\" data-tenure-key=\"${key}\" aria-label=\"Show employees: ${escape(row.label)}, ${escape(key==='all'?'all periods':spec.keys[+key].label)}\" style=\"border:0;background:transparent;color:#1559b7;text-decoration:underline;cursor:pointer;font:inherit;padding:6px\">${escape(text)}</button>`:escape(text);")
+replace("${escape(text)}</td>`;}).join('');", "${action(text,n,i)}</td>`;}).join('');")
+replace("${cells}<td class=\"ordesk-table-total\">${row.total}</td></tr>`;", "${cells}<td class=\"ordesk-table-total\">${action(String(row.total),row.total,'all')}</td></tr>`;")
+replace("${values.map(row=>line(row,false)).join('')}</tbody><tfoot>${line(total,true)}", "${values.map((row,i)=>line(row,false,i)).join('')}</tbody><tfoot>${line(total,true,0)}")
+replace("let state=normalizePeriods(periodModel,stored), snapshot, pendingFocus='';", "let state=normalizePeriods(periodModel,stored), snapshot, pendingFocus='', cellSelection=null;")
+replace("if(picked>=0)rows=rows.filter(row=>row.bucket===picked);", "if(picked>=0)rows=rows.filter(row=>row.bucket===picked);\n            if(cellSelection)rows=rows.filter(row=>row.bucket!==null&&(cellSelection.bucket==='all'||row.bucket===cellSelection.bucket)&&(!cellSelection.key||(row.period_id===cellSelection.key.period&&(!cellSelection.twoTone||(cellSelection.key.type==='Other'?row.type==='—':row.type===cellSelection.key.type)))));")
+replace("const valuesTable=comparisonTable(spec,state.display,state.highlight).html;", "const valuesTable=comparisonTable(spec,state.display,state.highlight,true).html;")
+replace("tools.innerHTML=picked>=0?", "tools.innerHTML=cellSelection?`<button type=\"button\" class=\"adir-tenure-chip\" data-tenure-clear-cell>Showing: ${escape(cellSelection.label)} <span aria-hidden=\"true\">×</span></button>`:picked>=0?")
+replace("const pickerAction=event.target.closest('[data-pos-action]');\n            if(pickerAction){state.positions=pickerNext(pickerAction,state.positions,singles,mixes);syncPositions();return commit();}", "const cell=event.target.closest('[data-tenure-cell]');\n            if(cell){const spec=JSON.parse(panel.dataset.tenurePlot),bucket=cell.dataset.tenureCell,key=cell.dataset.tenureKey;state.bucket='';cellSelection={bucket:bucket==='all'?'all':+bucket,key:key==='all'?null:spec.keys[+key],twoTone:spec.keys.some(k=>k.type==='Internal'||k.type==='External'),label:(bucket==='all'?'All durations':spec.rows[+bucket].full)+' · '+(key==='all'?'All periods':spec.keys[+key].label)};render();$('[data-tenure-table]',panel).focus();return;}\n            if(event.target.closest('[data-tenure-clear-cell]')){cellSelection=null;render();return;}\n            const pickerAction=event.target.closest('[data-pos-action]');\n            if(pickerAction){cellSelection=null;state.positions=pickerNext(pickerAction,state.positions,singles,mixes);syncPositions();return commit();}")
+replace("if(bar&&!bar.disabled){const value=bar.dataset.tenureBucket;", "if(bar&&!bar.disabled){cellSelection=null;const value=bar.dataset.tenureBucket;")
+replace("const key=event.target.dataset.tenureSetting;if(!key)return;\n            state[key]=event.target.value;", "const key=event.target.dataset.tenureSetting;if(!key)return;\n            cellSelection=null;state[key]=event.target.value;")
+p.write_bytes(s.encode('utf-8'))
+p=Path('audit_directory.php');s=p.read_bytes().decode('utf-8');s=s.replace('<!-- patch-v2.732 -->','<!-- patch-v2.732 -->\n<!-- patch-v2.733 -->').replace('assets/audit_directory_insights.js?v=2.731','assets/audit_directory_insights.js?v=2.733');p.write_bytes(s.encode('utf-8'))

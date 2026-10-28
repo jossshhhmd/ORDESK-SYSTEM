@@ -175,8 +175,14 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .acal-quick{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .acal-quick a{text-decoration:none}
 .acal-table td small,.acal-table th small{display:block;color:#78869a;font-size:10.5px;font-weight:650;margin-top:2px}
-.acal-table td{white-space:nowrap}
-.acal-table td:nth-child(4){white-space:normal;min-width:160px}
+.acal-table{table-layout:fixed;width:100%}
+.acal-table th,.acal-table td{padding:8px 5px;white-space:normal;overflow-wrap:anywhere}
+.acal-table th:nth-child(1){width:5.5%}.acal-table th:nth-child(2){width:7%}.acal-table th:nth-child(3){width:7%}
+.acal-table th:nth-child(4){width:13%}.acal-table th:nth-child(5){width:12%}.acal-table th:nth-child(6){width:7%}
+.acal-table th:nth-child(7),.acal-table th:nth-child(8){width:9%}.acal-table th:nth-child(9){width:7%}
+.acal-table th:nth-child(10){width:6%}.acal-table th:nth-child(11){width:8%}.acal-table th:nth-child(12){width:9.5%}
+.acal-table .pill{white-space:normal;overflow-wrap:normal}
+@media(max-width:1100px){.acal-table{min-width:1050px}}
 .acal-table tr.st-late td{background:#fff7f7}
 .acal-table tr.st-missed td{background:#fffaf1}
 .acal-table tr.st-closed td{background:#fbfefc}
@@ -697,3 +703,27 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 /* V2.647: charts keep a readable size on wide cards (the 640x350 plot is centered, not stretched or shrunk) */
 .mk .rep .cov-plot-section>svg{min-height:300px;max-height:440px}
 .mk .rep .cov-rank-section>svg{height:auto;min-height:300px;max-height:440px}
+
+/* V2.741: spreadsheet-style system monitoring; header matches the system table header (light blue) */
+.acal-monitor{table-layout:fixed;width:100%;font-size:12px;border-collapse:collapse}
+.acal-monitor th{background:#edf4ff;color:#244e96;font-size:10.5px;font-weight:900;vertical-align:middle;padding:10px 6px;border-bottom:1px solid #d5e0f2;white-space:normal;overflow-wrap:normal}
+.acal-monitor td{vertical-align:top;padding:10px 6px;overflow-wrap:anywhere;border-bottom:1px solid #eef2f9}
+.acal-monitor tbody tr:nth-child(even) td{background:#fafcff}.acal-monitor tbody tr:hover td{background:#f1f6ff}
+.acal-monitor td strong{font-weight:800;color:#0b2453}
+.acal-monitor th:nth-child(1){width:3.5%}.acal-monitor th:nth-child(2){width:10%}.acal-monitor th:nth-child(3){width:13%}.acal-monitor th:nth-child(4){width:8%}.acal-monitor th:nth-child(5){width:7.5%}
+.acal-monitor th:nth-child(6){width:8%}.acal-monitor th:nth-child(7){width:9%}.acal-monitor th:nth-child(8){width:9%}.acal-monitor th:nth-child(9){width:8%}.acal-monitor th:nth-child(10){width:8%}.acal-monitor th:nth-child(11){width:16%}
+.acal-activity .pill{margin-bottom:4px}
+.acal-rep,.acal-person{display:block;margin-top:3px;font-size:11px;color:#6b7890;line-height:1.3}
+.acal-rep::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#b9c3d3;margin-right:5px}
+.acal-rep.done{color:#13733c;font-weight:700}.acal-rep.done::before{background:#1fa35c}
+.acal-person b{display:block;color:#33445f;font-weight:800}
+.acal-monitor .acal-open{margin-top:8px;padding:4px 10px;font-size:11px;white-space:nowrap}
+@media(min-width:1101px){.acal-table-panel .table-wrap{overflow-x:hidden}}
+@media(max-width:1100px){.acal-monitor{table-layout:auto;min-width:1100px}}
+.acal-monitor .acal-date{white-space:nowrap}.acal-monitor td .pill{white-space:nowrap}
+.acal-tools .seg{display:inline-flex;border:1px solid #d5e0f2;border-radius:10px;overflow:hidden}.acal-tools .seg a{padding:8px 12px;font-size:13px;font-weight:700;color:#35507a;text-decoration:none;background:#fff}.acal-tools .seg a.on{background:#245ac4;color:#fff}.acal-tools .seg a:focus-visible{outline:2px solid #245ac4;outline-offset:-2px}
+.acal-pager{display:flex;align-items:center;justify-content:flex-end;gap:12px;margin-top:12px}.acal-pager [aria-disabled="true"]{opacity:.45;pointer-events:none}
+.acal-table-panel .panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.acal-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.acal-tools .btn{min-height:36px}
+.acal-tools a.btn:hover{background:#dde8f8}.acal-tools .btn:focus-visible{outline:2px solid #245ac4;outline-offset:2px}
+.acal-tools .btn[aria-disabled="true"]{opacity:.5;cursor:not-allowed;pointer-events:none}

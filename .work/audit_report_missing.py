@@ -1,0 +1,2 @@
+﻿from pathlib import Path
+p=Path('assets/audit_field_operations.js'); s=p.read_bytes(); a=b'        const report=data.report;\n'; b=b'''        if (data.report_unavailable) return '<section class="af-report-panel"><h2>Progress and report</h2><p class="af-error" role="alert">'+esc(data.report_unavailable)+'</p></section>';\n        const report=data.report;\n'''; assert a in s; p.write_bytes(s.replace(a,b,1))

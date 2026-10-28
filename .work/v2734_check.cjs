@@ -1,0 +1,10 @@
+﻿const fs=require('fs'),vm=require('vm'),assert=require('assert');
+const s=fs.readFileSync('assets/audit_directory_insights.js','utf8');
+const code=s.slice(s.indexOf('    function historyDetails('),s.indexOf('    function showHistoryDetails('));
+const people=[{id:1,status:'ACTIVE',position:'Clerk',episodes:[{status:'ACTIVE',date:'2026-01-01'},{status:'RESIGN',date:'2026-04-01'},{status:'ACTIVE',date:'2026-05-01'}]},{id:2,status:'RESIGN',position:'Clerk',episodes:[{status:'ACTIVE',date:'2026-01-01'},{status:'RESIGN',date:'2026-06-01'}]}];
+const ctx={$:()=>({dataset:{tenureRecords:JSON.stringify(people)}})};vm.createContext(ctx);vm.runInContext(code,ctx);
+const q2={start:'2026-04-01',end:'2026-06-30',state:'past'};
+assert.equal(ctx.historyDetails(q2,'RESIGN','movement',[]).length,2);
+assert.equal(ctx.historyDetails(q2,'ACTIVE','headcount',[]).length,1);
+assert.equal(ctx.historyDetails({...q2,state:'current'},'ACTIVE','headcount',['Clerk']).length,1);
+console.log('PASS: movement events, historical active, current active with position');

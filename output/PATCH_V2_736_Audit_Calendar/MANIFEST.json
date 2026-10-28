@@ -1,0 +1,11 @@
+{
+  "audit_calendar.php": "87f347e15d7d4651772c111655abe57622ed84aad8ff87b3de048a039ef62646",
+  "audit_field_api.php": "82044ff0b3615a27f6d1438aba8f42605eecae0b57d69fd582e2f982bdb635cf",
+  "helpers/audit_calendar.php": "0d2e8a947c629a6a401cdf8e0377c1e7e1f3b9be4f79fbef0fd5f6b015b32921",
+  "helpers/audit_field_operations.php": "420de54861af6dbeca6ac2f87944f070ea51d21fbbcfdfe935d936f4dc9d5a42",
+  "helpers/audit_field_reports.php": "fa577a4c14cb68645e1d13cf2cbf9de9ab9ff8ab6c2397d7ef9ff3efd8e739aa",
+  "assets/audit_calendar.js": "edd4c24fd138395c17f6b4cd77e1ce2f256dc33b3e02ce68b620ddc38b91919b",
+  "assets/audit_field_operations.js": "db5b750bc350107dd4da6ab2ca2516a25d4a6073718b0e4d37d4362b07152271",
+  "assets/audit_field_operations.css": "cc9b146da2a4c5d87a0e9470827752decd698166143ae15b6915310e3034b230",
+  "migrations/V2_736_audit_calendar_staff_reports.sql": "bb92f080b360cb179aafa6a49c9340139792a348c50d03e32cb9115ae8e5d964"
+}

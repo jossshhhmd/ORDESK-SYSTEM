@@ -159,7 +159,7 @@ button.adir-tenure-bar:disabled{cursor:default;color:#627795}
 .report-export-mode[data-report-module="audit_directory"] .adir-tenure-table td::before{content:none}
 .report-export-mode[data-report-module="audit_directory"] :is(.adir-report-table,.adir-tenure-table){overflow:visible;flex-shrink:0;max-height:none;margin:10px 0}
 .report-export-mode[data-report-module="audit_directory"] :is(.adir-report-table,.adir-tenure-table) :is(th,td){white-space:normal!important;overflow-wrap:anywhere!important;word-break:normal!important}
-.adir-tenure-table :is(th,td):is(:nth-child(1),:nth-child(2),:nth-child(7),:nth-child(8)){width:9%}.adir-tenure-table :is(th,td):nth-child(3){width:8%}.adir-tenure-table :is(th,td):nth-child(4){width:15%}.adir-tenure-table :is(th,td):nth-child(5){width:14%}.adir-tenure-table :is(th,td):nth-child(6){width:6%}.adir-tenure-table :is(th,td):nth-child(9){width:11%}.adir-tenure-table :is(th,td):nth-child(10){width:10%}
+.adir-tenure-table :is(th,td):is(:nth-child(1),:nth-child(3)){width:7%}.adir-tenure-table :is(th,td):is(:nth-child(2),:nth-child(7),:nth-child(8),:nth-child(9)){width:8%}.adir-tenure-table :is(th,td):nth-child(4){width:14%}.adir-tenure-table :is(th,td):nth-child(5){width:12%}.adir-tenure-table :is(th,td):nth-child(6){width:6%}.adir-tenure-table :is(th,td):is(:nth-child(10),:nth-child(11)){width:11%}
 /* V2.719 Employee details (10 columns): the list scrolls inside the card with a sticky header; nowrap columns need auto layout so dates and codes never spill. */
 .audit-directory-page .adir-tenure-table{max-height:min(520px,70vh);overflow:auto}
 .audit-directory-page .adir-tenure-table table{min-width:980px;table-layout:auto}
@@ -172,7 +172,7 @@ button.adir-tenure-bar:disabled{cursor:default;color:#627795}
 .report-export-mode[data-report-module="audit_directory"] .adir-tenure-table thead th{position:static;box-shadow:none}
 .report-export-mode[data-report-module="audit_directory"] .adir-tenure-table :is(th,td){padding:6px 8px;overflow-wrap:break-word!important}
 .report-export-mode[data-report-module="audit_directory"] .adir-tenure-table td:is(:nth-child(3),:nth-child(6)){white-space:nowrap!important}
-.report-export-mode[data-report-module="audit_directory"] .adir-tenure-table :is(th,td):is(:nth-child(1),:nth-child(2)){width:8%}.report-export-mode[data-report-module="audit_directory"] .adir-tenure-table :is(th,td):nth-child(3){width:7%}.report-export-mode[data-report-module="audit_directory"] .adir-tenure-table :is(th,td):nth-child(4){width:16%}.report-export-mode[data-report-module="audit_directory"] .adir-tenure-table :is(th,td):nth-child(5){width:15%}.report-export-mode[data-report-module="audit_directory"] .adir-tenure-table :is(th,td):nth-child(6){width:6%}.report-export-mode[data-report-module="audit_directory"] .adir-tenure-table :is(th,td):is(:nth-child(7),:nth-child(8),:nth-child(10)){width:9%}.report-export-mode[data-report-module="audit_directory"] .adir-tenure-table :is(th,td):nth-child(9){width:13%}
+.report-export-mode[data-report-module="audit_directory"] .adir-tenure-table :is(th,td):is(:nth-child(1),:nth-child(3)){width:7%}.report-export-mode[data-report-module="audit_directory"] .adir-tenure-table :is(th,td):is(:nth-child(2),:nth-child(7),:nth-child(8),:nth-child(9)){width:8%}.report-export-mode[data-report-module="audit_directory"] .adir-tenure-table :is(th,td):nth-child(4){width:14%}.report-export-mode[data-report-module="audit_directory"] .adir-tenure-table :is(th,td):nth-child(5){width:12%}.report-export-mode[data-report-module="audit_directory"] .adir-tenure-table :is(th,td):nth-child(6){width:6%}.report-export-mode[data-report-module="audit_directory"] .adir-tenure-table :is(th,td):is(:nth-child(10),:nth-child(11)){width:11%}
 @media(max-width:800px){.audit-directory-page .adir-tenure-table{max-height:none}.audit-directory-page .adir-tenure-table table{min-width:0}.audit-directory-page .adir-tenure-table td{width:auto;padding:6px;white-space:normal!important}}
 .report-export-mode[data-report-module="audit_directory"] .adir-tenure-bars{flex:none;min-height:240px;margin:14px 0;gap:18px}
 .report-export-mode[data-report-module="audit_directory"] .directory-kpis .directory-kpi{display:flex;flex-direction:column;align-items:flex-start;background:#fff;border:0;border-right:1px solid #e2eaf6;border-radius:0;box-shadow:none}
@@ -476,3 +476,60 @@ button.adir-tenure-bar:disabled{cursor:default;color:#627795}
 .audit-directory-page .adir-color-reset:hover{background:#e6effc}
 .audit-directory-page .adir-color-reset:focus-visible{outline:2px solid #1d5fc4;outline-offset:2px}
 .audit-directory-page .adir-option-fields .adir-color-reset{margin-top:8px}
+
+/* V2.726: Adjustment Report table presentation for Audit Directory cards. */
+:is(.directory-tenure-card,.directory-position-card) .cov-values-table :is(th,td),.directory-tenure-card .adir-tenure-table :is(th,td){border-bottom-color:#e7eef8;font-variant-numeric:tabular-nums}
+:is(.directory-tenure-card,.directory-position-card) .cov-values-table thead th,.directory-tenure-card .adir-tenure-table thead th{background:#edf3fc;color:#6d7a90;font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:.02em}
+:is(.directory-tenure-card,.directory-position-card) .cov-values-table tbody tr:hover,.directory-tenure-card .adir-tenure-table tbody tr:hover{background:#f7faff}
+:is(.directory-tenure-card,.directory-position-card) .cov-values-table tbody :is(th,td):first-child,.directory-tenure-card .adir-tenure-table tbody td:first-child{color:#17376c;font-weight:700}
+:is(.directory-tenure-card,.directory-position-card) :is(.cov-period-values,.adir-tenure-bars,[data-position-chart]) .cov-values-table .cov-hi{background:#fff2c6;color:#684a00;font-weight:800}
+:is(.directory-tenure-card,.directory-position-card) .cov-values-table .ordesk-table-total{background:#edf3fc;color:#2453a5}
+
+/* V2.727: Adjustment-style tables without nested vertical scrolling. */
+.audit-directory-page .adir-tenure-table{max-height:none;overflow-x:auto;overflow-y:visible}
+:is(.directory-tenure-card,.directory-position-card) .cov-values-scroll{max-height:none;overflow-x:auto;overflow-y:visible}
+.audit-directory-page .adir-tenure-table thead th{position:static;box-shadow:none}
+:is(.directory-tenure-card,.directory-position-card) .cov-values-table tbody th,.directory-tenure-card .adir-tenure-table tbody td{padding:9px 10px}
+
+/* V2.728: readable, consistent table typography and unbroken period labels. */
+.audit-directory-page :is(.directory-tenure-card,.directory-position-card) .cov-values-table{table-layout:auto}
+.audit-directory-page :is(.directory-tenure-card,.directory-position-card) .cov-values-table thead th{word-break:normal;overflow-wrap:normal;hyphens:none}
+.audit-directory-page :is(.directory-tenure-card,.directory-position-card) .cov-values-table thead th:not(:first-child){min-width:84px}
+.audit-directory-page .directory-tenure-card .adir-tenure-table :is(th,td){word-break:normal;overflow-wrap:normal;hyphens:none}
+.audit-directory-page .directory-tenure-card .adir-tenure-table td:is(:nth-child(2),:nth-child(9)){white-space:nowrap}
+
+/* V2.729: Employee details follows the Adjustment Report table. */
+.audit-directory-page .directory-tenure-card .adir-tenure-table table{font-size:12px;border-collapse:collapse}
+.audit-directory-page .directory-tenure-card .adir-tenure-table :is(th,td){padding:9px 10px;border-bottom:1px solid #e7eef8;font-variant-numeric:tabular-nums;line-height:1.5}
+.audit-directory-page .directory-tenure-card .adir-tenure-table thead,.audit-directory-page .directory-tenure-card .adir-tenure-table thead th{background:#fff}
+.audit-directory-page .directory-tenure-card .adir-tenure-table thead th{color:#6d7a90;font-size:11px;font-weight:750;letter-spacing:.02em;text-transform:uppercase}
+.audit-directory-page .directory-tenure-card .adir-tenure-table tbody tr{background:#fff}
+.audit-directory-page .directory-tenure-card .adir-tenure-table tbody tr:hover{background:#f7faff}
+.audit-directory-page .directory-tenure-card .adir-tenure-table tfoot :is(th,td){background:#fff;border-top:1px solid #e7eef8}
+
+/* V2.730: Employee details reads like the Active Manpower matrix: one-line cells, horizontal scroll instead of wrapped dates, spaced columns. */
+.audit-directory-page .directory-tenure-card .adir-tenure-table{border:1px solid #e1e9f5;border-radius:10px;background:#fff;-webkit-overflow-scrolling:touch}
+.audit-directory-page .directory-tenure-card .adir-tenure-table table{min-width:1180px;table-layout:auto;font-size:13px}
+.audit-directory-page .directory-tenure-card .adir-tenure-table :is(th,td){padding:13px 14px;line-height:1.35;vertical-align:middle;white-space:nowrap;text-align:left}
+.audit-directory-page .directory-tenure-card .adir-tenure-table thead th{background:#eef3fb;color:#2f4a73;font-size:11px;font-weight:800;letter-spacing:.04em;border-bottom:1px solid #d7e2f1;padding-top:14px;padding-bottom:14px}
+.audit-directory-page .directory-tenure-card .adir-tenure-table td:is(:nth-child(4),:nth-child(5)){white-space:normal;min-width:150px}
+.audit-directory-page .directory-tenure-card .adir-tenure-table td:nth-child(4){font-weight:700;color:#17376c}
+.audit-directory-page .directory-tenure-card .adir-tenure-table tbody tr:nth-child(even){background:#fbfdff}
+.audit-directory-page .directory-tenure-card .adir-tenure-table tfoot :is(th,td){background:#eef3fb;color:#2f4a73;font-weight:800;border-top:1px solid #d7e2f1;padding:13px 14px}
+@media(max-width:800px){.audit-directory-page .directory-tenure-card .adir-tenure-table{border:0;border-radius:0}.audit-directory-page .directory-tenure-card .adir-tenure-table table{min-width:0}.audit-directory-page .directory-tenure-card .adir-tenure-table :is(th,td),.audit-directory-page .directory-tenure-card .adir-tenure-table td:is(:nth-child(4),:nth-child(5)){white-space:normal;min-width:0}}
+.report-export-mode[data-report-module="audit_directory"] .directory-tenure-card .adir-tenure-table{border:0;border-radius:0}
+.report-export-mode[data-report-module="audit_directory"] .directory-tenure-card .adir-tenure-table table{min-width:0!important;table-layout:fixed!important}
+.report-export-mode[data-report-module="audit_directory"] .directory-tenure-card .adir-tenure-table td:is(:nth-child(4),:nth-child(5)){min-width:0}
+
+/* V2.731: one row per employee; names and positions stay on one line; three KPI tiles. */
+.audit-directory-page .directory-tenure-card .adir-tenure-table table{min-width:1020px}
+.audit-directory-page .directory-tenure-card .adir-tenure-table td:is(:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5)){white-space:nowrap;min-width:0}
+.audit-directory-page .directory-tenure-card .adir-ti-strip{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:800px){.audit-directory-page .directory-tenure-card .adir-ti-strip{grid-template-columns:minmax(0,1fr)}.audit-directory-page .directory-tenure-card .adir-tenure-table td:is(:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5)){white-space:normal}}
+.report-export-mode[data-report-module="audit_directory"] .directory-tenure-card .adir-tenure-table td:is(:nth-child(2),:nth-child(3)){white-space:normal!important}
+
+/* V2.732: fit employee details within the desktop card. */
+.audit-directory-page .directory-tenure-card .adir-tenure-table{overflow-x:hidden}
+.audit-directory-page .directory-tenure-card .adir-tenure-table table{min-width:0;width:100%;table-layout:fixed}
+.audit-directory-page .directory-tenure-card .adir-tenure-table :is(th,td),.audit-directory-page .directory-tenure-card .adir-tenure-table td:is(:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5)){width:auto;min-width:0;padding:10px 6px;white-space:normal;overflow-wrap:anywhere;word-break:normal}
+@media(max-width:800px){.audit-directory-page .directory-tenure-card .adir-tenure-table td{padding:6px}}

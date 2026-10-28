@@ -1,0 +1,2 @@
+﻿from pathlib import Path
+p=Path('assets/audit_field_operations.js'); s=p.read_bytes(); a=b"report.historical ? 'Previous submission - current assigned reporter must submit before closure.'"; b=b"report.historical ? (data.schedule && data.schedule.report_status === 'Closed' ? 'Previous reporter submission retained.' : 'Previous submission - current assigned reporter must submit before closure.')"; assert a in s; p.write_bytes(s.replace(a,b,1))

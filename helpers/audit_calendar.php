@@ -67,6 +67,17 @@ if (!function_exists('acal_column_exists')) {
     }
 }
 
+if (!function_exists('acal_has_report_submitted')) {
+    /* V2.738: true when the additive column audit_cal_inventories.report_submitted_at exists (checked once per request),
+     * so the code keeps working before V2_738_report_submitted_at.sql is run. */
+    function acal_has_report_submitted($conn)
+    {
+        static $has = null;
+        if ($has === null) $has = acal_column_exists($conn, 'audit_cal_inventories', 'report_submitted_at');
+        return $has;
+    }
+}
+
 if (!function_exists('acal_ensure_schema')) {
     function acal_ensure_schema($conn)
     {
@@ -324,7 +335,10 @@ if (!function_exists('acal_parse_dates')) {
 if (!function_exists('acal_canon_area')) {
     function acal_canon_area($value)
     {
-        $text = strtoupper(acal_text($value));
+        // V2.738: trim, collapse every kind of space (incl. non-breaking) and upper-case. No spelling is renamed here: there is no master area list.
+        $text = acal_text($value);
+        $clean = preg_replace('/[\s\x{00A0}]+/u', ' ', $text);
+        $text = strtoupper(trim($clean === null ? $text : $clean));
         return mb_substr($text, 0, 40);
     }
 }
@@ -642,6 +656,18 @@ if (!function_exists('acal_insert_row')) {
     }
 }
 
+if (!function_exists('acal_guard_import_history')) {
+    function acal_guard_import_history($conn, $year) {
+        $year=(int)$year;
+        aper_query($conn, "SELECT id FROM audit_cal_inventories WHERE schedule_year=? AND source='IMPORT' FOR UPDATE", [$year]);
+        foreach (['audit_cal_personnel_assignments','audit_cal_field_events','audit_cal_staff_updates'] as $table) {
+            if (!acal_table_exists($conn,$table)) continue;
+            $found=aper_query($conn, "SELECT i.id FROM audit_cal_inventories i JOIN `{$table}` h ON h.inventory_id=i.id WHERE i.schedule_year=? AND i.source='IMPORT' LIMIT 1", [$year]);
+            if ($found) throw new RuntimeException('Import cannot replace schedules with assigned staff or activity history. Contact the Audit Coordinator.');
+        }
+    }
+}
+
 if (!function_exists('acal_commit_batch')) {
     /* Replaces the IMPORT rows of the year with the file. Rows typed in by hand (MANUAL) are never touched. */
     function acal_commit_batch($conn, $id, $userId, $userName)
@@ -652,10 +678,11 @@ if (!function_exists('acal_commit_batch')) {
         $rows = json_decode((string) $batch['payload_json'], true);
         if (!is_array($rows)) throw new RuntimeException('The import preview is unreadable. Upload the file again.');
         $year = (int) $batch['schedule_year'];
-        $old = acal_rows($conn, "SELECT * FROM audit_cal_inventories WHERE schedule_year={$year} AND source='IMPORT'");
-        $undo = json_encode($old, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
         mysqli_begin_transaction($conn);
         try {
+            acal_guard_import_history($conn,$year);
+            $old = acal_rows($conn, "SELECT * FROM audit_cal_inventories WHERE schedule_year={$year} AND source='IMPORT'");
+            $undo = json_encode($old, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
             mysqli_query($conn, "DELETE FROM audit_cal_inventories WHERE schedule_year={$year} AND source='IMPORT'");
             // A row that came from an import and was edited in the system is MANUAL now; the file's copy of it is not added a second time.
             $edited = acal_edited_import_keys($conn, $year);
@@ -692,6 +719,7 @@ if (!function_exists('acal_undo_batch')) {
         if (!is_array($snap)) throw new RuntimeException('No undo information was saved for this import.');
         mysqli_begin_transaction($conn);
         try {
+            acal_guard_import_history($conn,$year);
             mysqli_query($conn, "DELETE FROM audit_cal_inventories WHERE schedule_year={$year} AND source='IMPORT'");
             foreach ($snap as $row) {
                 unset($row['id'], $row['created_at'], $row['updated_at']);
@@ -886,21 +914,51 @@ if (!function_exists('acal_row_status')) {
     }
 }
 
+if (!function_exists('acal_audit_status')) {
+    /* V2.738: the status shown as a pill in Branch Inventory Monitoring. It is separate from acal_row_status, so KPI counts are unchanged.
+     * PLANNED / REPORTING / REPORT SUBMITTED / CLOSED / LATE. Rows without an inventory date return ''. */
+    function acal_audit_status($status, $reportSubmittedAt)
+    {
+        if ($status === 'CLOSED' || $status === 'LATE') return $status;
+        if (!in_array($status, ['PLANNED', 'REPORTING'], true)) return '';
+        if ($reportSubmittedAt !== null && $reportSubmittedAt !== '') return 'REPORT SUBMITTED';
+        return $status;
+    }
+}
+
+if (!function_exists('acal_report_submissions')) {
+    /* inventory_id => first submitted-report time for a year, read from the staff reports (same rule as af_require_submitted_report).
+     * Used when report_submitted_at is empty (column not installed yet, or the report was submitted before V2.738). */
+    function acal_report_submissions($conn, $year)
+    {
+        $map = [];
+        try {
+            $sql = "SELECT u.inventory_id, MIN(u.created_at) AS submitted_at FROM audit_cal_staff_updates u JOIN audit_cal_inventories i ON i.id=u.inventory_id JOIN audit_cal_personnel_assignments a ON a.inventory_id=u.inventory_id AND a.employee_id=u.employee_id AND a.kind='reporting' WHERE u.kind='REPORT' AND i.schedule_year=? GROUP BY u.inventory_id";
+            foreach (aper_query($conn, $sql, [(int) $year]) as $s) $map[(int) $s['inventory_id']] = $s['submitted_at'];
+        } catch (Throwable $e) { /* staff reports are not installed: nothing is submitted */ }
+        return $map;
+    }
+}
+
 if (!function_exists('acal_load_rows')) {
     /* Every schedule row of a year with its status (a year has only a few hundred rows, so filtering is done in PHP). */
     function acal_load_rows($conn, $year, $today = null)
     {
         $today = $today ?: date('Y-m-d');
         $due = acal_report_due_days($conn);
-        $rows = acal_rows($conn, 'SELECT * FROM audit_cal_inventories WHERE schedule_year=' . (int) $year . ' ORDER BY month_no, COALESCE(inventory_date, \'9999-12-31\'), area, branch_code, id');
+        // V2.738: oldest inventory date first, undated rows last (month_no first put month 0 before January).
+        $rows = acal_rows($conn, 'SELECT * FROM audit_cal_inventories WHERE schedule_year=' . (int) $year . ' ORDER BY COALESCE(inventory_date, \'9999-12-31\'), area, branch_code, id');
         $personnelLinks=aper_calendar_links($conn);
+        $submissions = acal_report_submissions($conn, $year);
         foreach ($rows as &$r) {
+            if (empty($r['report_submitted_at'])) $r['report_submitted_at'] = $submissions[(int) $r['id']] ?? null;
             $r['personnel_links']=$personnelLinks[$r['id']]??[];
             $r['auditor_ids']=array_values(array_unique(array_merge($r['personnel_links']['physical']??[],$r['personnel_links']['reporting']??[])));
             [$status, $dueDate, $closedLate] = acal_row_status($r, $today, $due);
             $r['status'] = $status;
             $r['due_date'] = $dueDate;
             $r['closed_late'] = $closedLate ? 1 : 0;
+            $r['audit_status'] = acal_audit_status($status, $r['report_submitted_at']);
             $r['type_group'] = acal_type_group($r['inventory_type']);
             $r['auditors'] = array_values(array_unique(array_merge(acal_auditor_names($r['physical_by']), acal_auditor_names($r['reporting_by']))));
             $r['frequency'] = $r['source_sheet'] === 'QUARTERLY' ? 'Quarterly' : 'Monthly';
@@ -956,6 +1014,23 @@ if (!function_exists('acal_effective_months')) {
             $months = $months ? array_values(array_intersect($months, $fromQuarters)) : $fromQuarters;
         }
         return $months;
+    }
+}
+
+if (!function_exists('acal_sort_monitor')) {
+    /* V2.739: Branch Inventory Monitoring order. 'latest' (default) = newest inventory date first, 'oldest' = earliest first; rows without a date always last. */
+    function acal_sort_monitor(array $rows, $sort)
+    {
+        $dir = $sort === 'oldest' ? 1 : -1;
+        usort($rows, function ($a, $b) use ($dir) {
+            $da = (string) ($a['inventory_date'] ?? '');
+            $db = (string) ($b['inventory_date'] ?? '');
+            if ($da === '' || $db === '') return $da === $db ? ((int) $a['id'] <=> (int) $b['id']) : ($da === '' ? 1 : -1);
+            if ($da !== $db) return $dir * strcmp($da, $db);
+            $c = strcmp((string) $a['branch_code'], (string) $b['branch_code']);
+            return $c !== 0 ? $c : ((int) $a['id'] <=> (int) $b['id']);
+        });
+        return $rows;
     }
 }
 
@@ -1159,16 +1234,71 @@ if (!function_exists('acal_close_report')) {
     {
         $id = (int) $id;
         $date = acal_clean_date($date);
-        if ($date === null) throw new InvalidArgumentException('Choose the date the report was closed.');
-        $rows = acal_rows($conn, "SELECT id, branch_code, inventory_date FROM audit_cal_inventories WHERE id={$id} LIMIT 1");
+        $rows = acal_rows($conn, "SELECT id, branch_code, inventory_date, closed_report_date FROM audit_cal_inventories WHERE id={$id} LIMIT 1");
         if (!$rows) throw new RuntimeException('That schedule row no longer exists.');
+        // V2.738: no date typed = today's date is recorded automatically; a date that is already saved is never replaced by the automatic one.
+        $auto = $date === null;
+        if ($auto && !empty($rows[0]['closed_report_date'])) return;
+        if ($auto) $date = date('Y-m-d');
         if ($rows[0]['inventory_date'] === null) throw new InvalidArgumentException('Set the inventory date before closing the report.');
         if ($date < $rows[0]['inventory_date']) throw new InvalidArgumentException('The report cannot be closed before the inventory started.');
         $stmt = mysqli_prepare($conn, "UPDATE audit_cal_inventories SET closed_report_date=?, closed_text='', source='MANUAL', updated_by_name=? WHERE id=?");
         mysqli_stmt_bind_param($stmt, 'ssi', $date, $userName, $id);
         if (!mysqli_stmt_execute($stmt)) { $e = mysqli_stmt_error($stmt); mysqli_stmt_close($stmt); throw new RuntimeException('The report could not be closed: ' . $e); }
         mysqli_stmt_close($stmt);
-        acal_log($conn, 'REPORT_CLOSE', $rows[0]['branch_code'] . ' · closed ' . $date, $id, $userId, $userName);
+        acal_log($conn, 'REPORT_CLOSE', $rows[0]['branch_code'] . ' · closed ' . $date . ($auto ? ' (automatic: date of closing)' : ''), $id, $userId, $userName);
+    }
+}
+
+if (!function_exists('acal_csv_cell')) {
+    /* V2.738: one CSV cell. A cell that starts with = + - @ (or a tab / return) gets a leading ' so a spreadsheet never runs it as a formula. */
+    function acal_csv_cell($value)
+    {
+        $text = (string) $value;
+        if ($text !== '' && strpbrk($text[0], "=+-@\t\r") !== false) $text = "'" . $text;
+        return $text;
+    }
+}
+
+if (!function_exists('acal_mdy')) {
+    /* Y-m-d => M/D/YYYY (the Excel sheet format). Anything else is returned as it is. */
+    function acal_mdy($date)
+    {
+        $date = (string) $date;
+        if ($date === '') return '';
+        $time = strtotime($date);
+        return $time ? date('n/j/Y', $time) : $date;
+    }
+}
+
+if (!function_exists('acal_export_header')) {
+    /* The 13 columns of the BRANCH INVENTORY MONITORING sheet, in order. */
+    function acal_export_header()
+    {
+        return ['No', 'Month', 'Area', 'Branch', 'Company', 'Store/Kiosk', 'Inventory Date', 'Status', 'Types of Inventory', 'Physical Inventory', 'Reporting', 'Closed Report Date', 'Audit TC Remarks'];
+    }
+}
+
+if (!function_exists('acal_export_rows')) {
+    /* Rows (already loaded and filtered, so closed branches stay hidden) as the 13-column sheet. $names = acal_calendar_payload()['rows'] keyed by id. */
+    function acal_export_rows(array $rows, array $names)
+    {
+        $months = acal_month_names();
+        $out = [];
+        foreach (array_values($rows) as $i => $r) {
+            $n = $names[(int) $r['id']] ?? [];
+            if ($r['inventory_date'] !== null) {
+                $end = !empty($r['inventory_end_date']) ? $r['inventory_end_date'] : $r['inventory_date'];
+                $date = acal_mdy($r['inventory_date']) . ($end !== $r['inventory_date'] ? ' - ' . acal_mdy($end) : '');
+            } else {
+                $date = (string) $r['inventory_text'];
+            }
+            $month = (int) $r['month_no'] > 0 ? ucfirst(strtolower($months[(int) $r['month_no']] ?? '')) : ((int) $r['quarter_no'] > 0 ? 'Q' . (int) $r['quarter_no'] : '');
+            $closed = !empty($r['closed_report_date']) ? acal_mdy($r['closed_report_date']) : (string) $r['closed_text'];
+            $out[] = [$i + 1, $month, $r['area'], $r['branch_code'], $r['company'], $r['outlet_type'], $date, $r['branch_status'], $r['inventory_type'],
+                implode(', ', $n['pn'] ?? []), implode(', ', $n['rn'] ?? []), $closed, $r['remarks']];
+        }
+        return $out;
     }
 }
 
@@ -1248,7 +1378,7 @@ if (!function_exists('acal_calendar_payload')) {
                 'ty' => acal_type_code($r['type_group']), 'tyRaw' => $r['inventory_type'],
                 'ds' => $r['inventory_date'], 'de' => $r['inventory_end_date'] ?: $r['inventory_date'], 'dtext' => $r['inventory_text'],
                 'm' => (int) $r['month_no'], 'q' => (int) $r['quarter_no'], 's' => $r['status'], 'due' => $r['due_date'],
-                'closed' => $r['closed_report_date'], 'cl' => (int) $r['closed_late'],
+                'closed' => $r['closed_report_date'], 'cl' => (int) $r['closed_late'], 'rs' => $r['report_submitted_at'] ?? null, 'as' => $r['audit_status'] ?? '',
                 'p' => $r['physical_by'], 'rp' => $r['reporting_by'], 'pn' => array_values(array_unique($physicalNames)), 'rn' => array_values(array_unique($reportingNames)),
                 'pids'=>$r['personnel_links']['physical']??[], 'rids'=>$r['personnel_links']['reporting']??[], 'aids'=>$r['auditor_ids']??[],
                 'rm' => $r['remarks'], 'src' => $r['source'], 'freq' => $r['frequency'],

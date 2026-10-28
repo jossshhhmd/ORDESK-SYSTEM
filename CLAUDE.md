@@ -8,7 +8,7 @@ Kapag sinabi ni John na "dashboard" o may report slide/chart, kusang ilapat ang 
 
 Ang bawat SQL file ng patch ay dapat may malinaw na paalala na piliin muna ang database, additive lang, at may hakbang ng pag-verify sa README.
 
-Bago mag-deliver ng patch, sundin ang rules/no-overflow-and-double-check.md: walang lumalagpas sa slide, i-check ang lahat ng slide at huwag mag-deliver ng may natitirang mali.
+Visual verification is optional for delivery (John, 28 October 2026); disclose unverified visuals and fix known defects. See rules/no-overflow-and-double-check.md.
 
 Delivery ng patch: HUWAG nang cumulative. Bawat patch ay bagong folder at zip sa Desktop na ang laman ay ang mga file lang na binago sa patch na iyon (buo ang file kung binago ulit ang galing sa naunang patch; huwag isama ang ibang file ng naunang patch). Sa README: "Kailangan muna ang: V2.xxx" kung may dependency. Huwag magtanong kung na-deploy na ang nauna; sundin ang "Huling na-deploy" sa NEXT.md. Huwag burahin ang lumang delivery folders.
 
@@ -52,3 +52,5 @@ Kapag sinabi ni John na "dashboard", default requirement ang Monthly / Quarterly
 
 ## Bar design - John, 27 Oct 2026 (V2.721, pinalitan ang V2.720 flat-only)
 Iisang bar design = Charges bar: 3D extruded default + Bar style option (Extruded/Deep/Floor/Flat), value label sa itaas (series color + white halo) mula sa shared label engine; walang inside-label. Axis label ayon sa period (Quarterly Q1-Q4, Monthly January...). Dashboard = "2026 Charges Summary" AS IS. Kusang i-apply at i-sweep. Palaging i-update ang vault kapag may napag-usapan. Vault: rules/dashboard-standard-universal.md.
+
+English-only UI (John, 2026-10-28): lahat ng UI text sa patch/module ay English; tingnan rules/english-only-ui.md sa vault.

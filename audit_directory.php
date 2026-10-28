@@ -192,7 +192,14 @@ $actionTone = ['NEW' => 'green', 'UPDATE' => 'blue', 'SAME' => 'gray', 'ERROR' =
 <!-- patch-v2.722 -->
 <!-- patch-v2.723 -->
 <!-- patch-v2.724 -->
-<meta name="ordesk-build" content="audit_directory V2.724">
+<!-- patch-v2.726 -->
+<!-- patch-v2.727 -->
+<!-- patch-v2.728 -->
+<!-- patch-v2.731 -->
+<!-- patch-v2.732 -->
+<!-- patch-v2.733 -->
+<!-- patch-v2.735 -->
+<meta name="ordesk-build" content="audit_directory V2.727">
 <meta name="robots" content="noindex,nofollow">
 <link rel="stylesheet" href="assets/dorm.css?v=2.626">
 <link rel="stylesheet" href="assets/dashboard_kpi.css?v=2.689">
@@ -200,7 +207,7 @@ $actionTone = ['NEW' => 'green', 'UPDATE' => 'blue', 'SAME' => 'gray', 'ERROR' =
 <link rel="stylesheet" href="assets/charges_overview.css?v=2.689">
 <link rel="stylesheet" href="assets/charges_graph_options.css?v=2.689">
 <link rel="stylesheet" href="assets/audit_personnel.css?v=2.689">
-<link rel="stylesheet" href="assets/audit_directory.css?v=2.724">
+<link rel="stylesheet" href="assets/audit_directory.css?v=2.732">
 <link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.687">
 </head><body class="audit-directory-page">
 <button type="button" class="btn btn-light adir-menu-toggle" data-directory-menu aria-expanded="false">Menu</button>
@@ -375,6 +382,6 @@ $actionTone = ['NEW' => 'green', 'UPDATE' => 'blue', 'SAME' => 'gray', 'ERROR' =
 <script src="assets/dashboard_prefs.js?v=2.675" defer></script>
 <?php if($view==='dashboard'):?><script src="assets/dashboard_table_totals.js?v=2.689" defer></script><script src="assets/charges_overview.js?v=2.689" defer></script><script src="assets/dashboard_report_export.js?v=2.723" defer></script><?php endif;?>
 <dialog class="adir-profile-drawer" data-profile-drawer aria-labelledby="adirProfileTitle"><div class="adir-drawer-header"><h2 id="adirProfileTitle">Employee Profile</h2><button type="button" class="btn btn-light" data-profile-close aria-label="Close employee profile">Close</button></div><div data-profile-content></div></dialog>
-<script src="assets/audit_directory_insights.js?v=2.724" defer></script>
+<script src="assets/audit_directory_insights.js?v=2.735" defer></script>
 </body></html>
 

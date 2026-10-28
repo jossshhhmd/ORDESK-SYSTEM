@@ -3,8 +3,11 @@
  * the same model as the KPI cards, the period values table, CSV and Download Report. */
 $tenurePayload = [];
 $hireYears = [];
+$tenureLedger = adir_ledger_rows($conn, array_column(adir_unique_people($records), 'id'));
 foreach (adir_unique_people($records) as $person) {
-    $tenurePayload[] = array_intersect_key($person, array_flip(['id','employee_code','full_name','position','status','date_hired','resignation_date','transfer_date','awol_date','termination_date']));
+    $entry = array_intersect_key($person, array_flip(['id','employee_code','full_name','position','status','date_hired','resignation_date','transfer_date','awol_date','termination_date']));
+    $entry['episodes'] = adir_status_episodes($person, $tenureLedger[(int)$person['id']] ?? []);
+    $tenurePayload[] = $entry;
     if (adir_status_date($person, 'ACTIVE')) $hireYears[(int)substr($person['date_hired'], 0, 4)] = true;
 }
 $hireYears = array_keys($hireYears); sort($hireYears);
@@ -34,7 +37,7 @@ foreach ((array)($historyModel['positions'] ?? []) as $row) if (!empty($row['gro
   <summary><span><b>Filters</b><small data-tenure-filter-text></small></span><span class="filter-summary-action">Show / Hide</span></summary>
   <div class="adir-tenure-controls">
    <label>Employment Status<select data-tenure-setting="status"><option value="ALL">All Employees</option><?php foreach(adir_status_labels() as $status=>$label):?><option value="<?=$status?>"><?=$label?></option><?php endforeach;?><option value="LEFT">Left (Resigned, AWOL, Terminated)</option></select></label>
-   <label>Hire Year<select data-tenure-setting="year"><option value="">All Years</option><?php foreach($hireYears as $year):?><option value="<?=$year?>"><?=$year?></option><?php endforeach;?></select></label>
+   <label>Year hired<select data-tenure-setting="year"><option value="">All Years</option><?php foreach($hireYears as $year):?><option value="<?=$year?>"><?=$year?></option><?php endforeach;?></select></label>
    <div class="adir-tool adir-position-tool" data-tenure-positions></div>
   </div>
   <div class="dashboard-filter-actions"><button class="btn btn-light" type="button" data-tenure-reset-filters>Reset filters</button></div>

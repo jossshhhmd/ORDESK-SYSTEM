@@ -1,6 +1,7 @@
 <?php
 /* V2.704: employee-owned field activity, independent of inventory/report statuses. */
 require_once __DIR__ . '/audit_calendar.php';
+require_once __DIR__ . '/audit_field_reports.php';
 
 function af_labels() {
     return ['SCHEDULED'=>'Scheduled', 'ON_THE_WAY'=>'On the Way', 'ARRIVED'=>'Arrived at Branch',
@@ -102,6 +103,21 @@ function af_list($conn, array $query) {
     return $out;
 }
 
+function af_month($conn, $year, $month) {
+    if ($year < 1900 || $year > 2100 || $month < 1 || $month > 12) af_error('Invalid calendar month.');
+    $person = af_identity($conn);
+    $out = ['person'=>$person, 'mapping_required'=>!$person, 'rows'=>[], 'undated'=>[]];
+    if (!$person) return $out;
+    $start = sprintf('%04d-%02d-01', $year, $month);
+    $end = (new DateTimeImmutable($start))->modify('first day of next month')->format('Y-m-d');
+    $rows = aper_query($conn, 'SELECT i.* FROM audit_cal_inventories i WHERE i.inventory_date<? AND COALESCE(i.inventory_end_date,i.inventory_date)>=? AND EXISTS(SELECT 1 FROM audit_cal_personnel_assignments a WHERE a.inventory_id=i.id AND a.employee_id=?) ORDER BY i.inventory_date,i.id', [$end,$start,$person['id']]);
+    $names = acal_calendar_branch_names($conn);
+    $out['rows'] = array_map(fn($row)=>af_summary($conn,$row,$person['id'],$names), $rows);
+    $undated = aper_query($conn, 'SELECT i.* FROM audit_cal_inventories i WHERE i.inventory_date IS NULL AND EXISTS(SELECT 1 FROM audit_cal_personnel_assignments a WHERE a.inventory_id=i.id AND a.employee_id=?) ORDER BY i.id', [$person['id']]);
+    $out['undated'] = array_map(fn($row)=>af_summary($conn,$row,$person['id'],$names), $undated);
+    return $out;
+}
+
 function af_history($conn, $id, $employee, $before = 0) {
     af_schedule($conn, $id);
     if (!af_coordinator() && (int)(af_identity($conn)['id'] ?? 0) !== $employee) af_error('Activity history is unavailable.', 403);
@@ -137,7 +153,7 @@ function af_detail($conn, $id) {
     unset($member);
     return ['schedule'=>af_summary($conn,$row,(int)($person['id'] ?? 0)),'team'=>$team,
         'legacy_physical'=>$row['physical_by'],'legacy_reporting'=>$row['reporting_by'],
-        'coordinator'=>af_coordinator(),'labels'=>af_labels()];
+        'coordinator'=>af_coordinator(),'labels'=>af_labels()] + af_report_data($conn,$id,$row,$person);
 }
 
 function af_diagnostics($conn) {

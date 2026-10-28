@@ -81,7 +81,7 @@
 
     const roster = new Map((data.roster || []).map(r=>[String(r.id),r.full_name+' ('+r.employee_code+')']));
     const personnelLabel = id => roster.get(String(id)) || String(id);
-    const Y = data.year, TODAY = data.today, canManage = !!data.canManage, DUE = data.dueDays || 2;
+    const Y = data.year, TODAY = data.today, canManage = !!data.canManage, canReportManage = canManage && !!data.canReportManage, DUE = data.dueDays || 2;
     const MONTHS = data.months, SHORT = MONTHS.map(name => name.slice(0, 3));
     const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     const LABEL = {PLANNED: 'Planned', TODAY: 'Today', REPORTING: 'Reporting', LATE: 'Late', CLOSED: 'Closed', OPEN: 'Not yet scheduled', MISSED: 'No schedule', CHECK: 'Check date'};
@@ -315,9 +315,9 @@
         let actions = '';
         if (canManage) {
             if (isOpen) actions = '<button type="button" class="btn primary" data-edit="' + r.id + '">Set inventory date</button>';
-            else if (r.grp === 'CLOSED') actions = '<button type="button" class="btn" data-edit="' + r.id + '">Edit</button>';
+            else if (r.grp === 'CLOSED') actions = canReportManage ? '<button type="button" class="btn" data-edit="' + r.id + '">Edit</button>' : '';
             else if (r.grp === 'PLANNED' || r.grp === 'TODAY') actions = '<button type="button" class="btn primary" data-edit="' + r.id + '">Reschedule</button><button type="button" class="btn" data-edit="' + r.id + '">Edit</button>';
-            else actions = '<button type="button" class="btn green" data-closereport="' + r.id + '">Close report…</button><button type="button" class="btn" data-edit="' + r.id + '">Edit</button>';
+            else actions = (canReportManage ? '<button type="button" class="btn green" data-closereport="' + r.id + '">Close report…</button>' : '') + '<button type="button" class="btn" data-edit="' + r.id + '">Edit</button>';
         }
         const overdue = r.st === 'LATE' && r.due ? Math.max(1, Math.round((utc(TODAY) - utc(r.due)) / 86400000)) : 0;
         show('<div class="dhead"><div><span class="pill ' + PILL[r.grp] + '">' + esc(LABEL[r.st] || r.st) + (r.cl ? ' · closed late' : '') + '</span><h2 style="margin-top:8px">' + esc(r.b) + ' · ' + esc(r.co) + '</h2><div class="sub">' + esc([r.a, r.t, TYPE_LABEL[r.ty] + (r.ty === 'O' && r.tyRaw ? ' (' + r.tyRaw + ')' : '')].filter(Boolean).join(' · ')) + '</div></div><button type="button" class="btn sm" data-close aria-label="Close details">Close ✕</button></div>'
@@ -330,10 +330,10 @@
     }
     function openClose(id) {
         const r = byId.get(Number(id));
-        if (!r || !canManage) return;
+        if (!r || !canReportManage) return;
         const min = r.days[0] || '', val = TODAY >= min ? TODAY : min;
         const box = $('rowActions');
-        box.innerHTML = '<form method="post" action="audit_calendar.php" class="row" style="width:100%">' + data.csrf + '<input type="hidden" name="action" value="close_report"><input type="hidden" name="entry_id" value="' + r.id + '"><div class="fld" style="flex:1;min-width:160px"><label for="calCloseDate">Closed report date</label><input id="calCloseDate" type="date" name="closed_report_date" value="' + esc(val) + '" min="' + esc(min) + '" required data-focus></div><button type="submit" class="btn green" style="align-self:flex-end">Save closed date</button></form>';
+        box.innerHTML = '<form method="post" action="audit_calendar.php" class="row" style="width:100%">' + data.csrf + '<input type="hidden" name="action" value="close_report"><input type="hidden" name="entry_id" value="' + r.id + '"><div class="fld" style="flex:1;min-width:160px"><label for="calCloseDate">Closed report date</label><input id="calCloseDate" type="date" name="closed_report_date" value="' + esc(val) + '" min="' + esc(min) + '" aria-describedby="calCloseHint" data-focus><small id="calCloseHint" style="display:block;margin-top:3px;font-size:11px;color:#5e6879;font-weight:650">Blank = today</small></div><button type="submit" class="btn green" style="align-self:flex-end">Save closed date</button></form>';
         const input = $('calCloseDate');
         if (input) input.focus();
     }
@@ -352,6 +352,7 @@
         if (!canManage) return;
         o = o || {};
         const r = o.row ? byId.get(Number(o.row)) : null;
+        if (r && r.closed && !canReportManage) { openRow(r.id); return; }
         const pool = (data.pool || []).map(String);
         AD = {pool: pool, id: r ? r.id : 0, b: r ? r.b : '', a: r ? r.a : '', co: r ? r.co : '', t: r ? r.t : '', ty: r ? r.ty : 'R', tyRaw: r ? r.tyRaw : '',
             mode: r && !r.days.length && !o.focusDate ? 'month' : (o.mode || 'date'), d1: r && r.days.length ? r.days[0] : (o.date || ''), d2: r && r.days.length > 1 ? r.days[r.days.length - 1] : '', multi: !!(r && r.days.length > 1),
@@ -362,7 +363,7 @@
     function pickRow(key) {
         const physical=key==='p', changed=physical?AD.replacePhysical:AD.replaceReporting;
         const history=physical?AD.historyP:AD.historyR;
-        return (AD.id?'<div class="note">Historical assignment: '+esc(history||'None')+'. '+(changed?'Will replace with selected ACTIVE personnel.':'Will keep until explicitly replaced.')+'</div><label><input type="checkbox" data-replace="'+key+'" '+(changed?'checked':'')+'> Replace assignment explicitly</label>':'')
+        return (AD.id?'<div class="note">Current assignment: '+esc(history||'None')+'. '+(changed?'Changes will be saved from the selected staff below.':'Select staff below to change this assignment.')+'</div><label class="chk"><input type="checkbox" data-replace="'+key+'" '+(changed?'checked':'')+'> Change assigned staff</label>':'')
             + '<div class="pick" data-pick="'+key+'">'+AD.pool.map(id=>'<button type="button" class="'+(AD[key].has(id)?'on':'')+'" data-pk="'+key+':'+esc(id)+'" aria-pressed="'+AD[key].has(id)+'">'+av(personnelLabel(id))+esc(personnelLabel(id))+'</button>').join('')+'</div>'
             + (!AD.pool.length?'<div class="note">No audit personnel yet. Add or import employees in Audit Directory.</div>':'');
     }
@@ -376,8 +377,8 @@
             + '<div class="fsec"><h4><i>3</i>Type of inventory</h4><div class="opt" id="adType">' + typeButtons + '</div></div>'
             + '<div class="fsec"><h4><i>4</i>Team</h4><div class="fld"><label>Physical inventory by</label>' + pickRow('p') + '</div><div class="fld"><label>Reporting by</label>' + pickRow('rp') + '</div></div>'
             + '<div class="fsec"><h4><i>5</i>Checks</h4><div class="checks" id="adChecks"></div></div>'
-            + (edit ? '<div class="fsec"><h4><i>6</i>Report</h4><div class="fld"><label for="adCl">Closed report date</label><input id="adCl" type="date" name="closed_report_date" value="' + esc(AD.closed) + '" min="' + Y + '-01-01"></div></div>' : '')
-            + '<div class="fsec"><h4><i>' + (edit ? 7 : 6) + '</i>Remarks</h4><div class="fld"><label for="adRm">Audit TC remarks</label><textarea id="adRm" name="remarks" rows="3" maxlength="500" placeholder="Optional">' + esc(AD.remarks) + '</textarea></div></div>'
+            + (edit && canReportManage ? '<div class="fsec"><h4><i>6</i>Report</h4><div class="fld"><label for="adCl">Closed report date</label><input id="adCl" type="date" name="closed_report_date" value="' + esc(AD.closed) + '" min="' + Y + '-01-01"></div></div>' : '')
+            + '<div class="fsec"><h4><i>' + (edit && canReportManage ? 7 : 6) + '</i>Remarks</h4><div class="fld"><label for="adRm">Audit TC remarks</label><textarea id="adRm" name="remarks" rows="3" maxlength="500" placeholder="Optional">' + esc(AD.remarks) + '</textarea></div></div>'
             + '<div class="fsec"><h4>Preview</h4><div class="prev" id="adPrev"></div></div></div>'
             + '<div class="dfoot">' + (edit ? '<button type="submit" class="btn danger sm" form="acalDelForm">Delete row</button>' : '') + '<span class="grow"></span><button type="button" class="btn" data-close>Cancel</button>' + (edit ? '' : '<button type="submit" class="btn" name="again" value="1" id="adAgain">Save and add another</button>') + '<button type="submit" class="btn primary" id="adSave">Save</button></div>';
         show('<form method="post" action="audit_calendar.php" id="acalForm" class="acal-form-drawer" style="display:flex;flex-direction:column;flex:1;min-height:0">' + data.csrf
@@ -455,7 +456,7 @@
     }
 
     document.addEventListener('change',e=>{const input=e.target.closest('[data-replace]');if(!input||!AD)return;if(input.dataset.replace==='p')AD.replacePhysical=input.checked;else AD.replaceReporting=input.checked;renderForm();});
-    document.addEventListener('click',e=>{const button=e.target.closest('[data-pk]');if(!button||!AD)return;if(button.dataset.pk.split(':')[0]==='p')AD.replacePhysical=true;else AD.replaceReporting=true;},true);
+    document.addEventListener('click',e=>{const button=e.target.closest('[data-pk]');if(!button||!AD)return;const key=button.dataset.pk.split(':')[0];if(key==='p')AD.replacePhysical=true;else AD.replaceReporting=true;const toggle=drawer.querySelector('[data-replace="'+key+'"]');if(toggle)toggle.checked=true;},true);
     /* ---------- events ---------- */
     document.addEventListener('click', e => {
         if (!holder.isConnected) return;
@@ -748,5 +749,5 @@ if(dlBtn&&dlPop){
   dlPop.addEventListener('click',e=>{const b=e.target.closest('[data-fmt]');if(!b)return;dlPop.hidden=true;dlBtn.setAttribute('aria-expanded','false');const fmt=b.dataset.fmt;
     setTimeout(()=>{const r=document.querySelector('dialog input[name="report-format"][value="'+fmt+'"]');if(r&&!(r.closest('label')&&r.closest('label').hidden)){r.checked=true;r.dispatchEvent(new Event('change',{bubbles:true}));}},0);});
 }
-repFilters();heads();report();
+repFilters();(function(){const i=DATA.init||{};[['a','acalFArea'],['c','acalFCo'],['u','acalFAud']].forEach(function(m){const e=document.getElementById(m[1]);if(e&&i[m[0]]&&i[m[0]]!=='All'&&[...e.options].some(function(o){return (o.value||o.text)===i[m[0]];})){e.value=i[m[0]];rF[m[0]]=i[m[0]];}});})();heads();report();
 })();
