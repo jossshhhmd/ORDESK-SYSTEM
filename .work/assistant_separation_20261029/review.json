@@ -1,0 +1,51 @@
+[
+  {
+    "file": "C:/Users/John Joshua/.codex/AGENTS.md",
+    "beforeHash": "d74aa56f1d023c846117a4a0ba3a0bea7c568558e27c40d9dd9782573cb25f79",
+    "proposed": "C:\\xampp\\htdocs\\monitoring_system\\.work\\assistant_separation_20261029\\0-AGENTS.md",
+    "beforeLines": 37,
+    "afterLines": 37
+  },
+  {
+    "file": "C:\\xampp\\htdocs\\monitoring_system\\AGENTS.md",
+    "beforeHash": "ebf46b7b013ecb3f5ee6945aa6796e5aeb28eb843442a1a7456d300d49b1b73e",
+    "proposed": "C:\\xampp\\htdocs\\monitoring_system\\.work\\assistant_separation_20261029\\1-AGENTS.md",
+    "beforeLines": 58,
+    "afterLines": 64
+  },
+  {
+    "file": "C:/Users/John Joshua/.claude/CLAUDE.md",
+    "beforeHash": "7f96aed1b2e97899c5e3293547e2e18b466975a53664cacb4401562fd0955a0b",
+    "proposed": "C:\\xampp\\htdocs\\monitoring_system\\.work\\assistant_separation_20261029\\2-CLAUDE.md",
+    "beforeLines": 24,
+    "afterLines": 29
+  },
+  {
+    "file": "C:\\xampp\\htdocs\\monitoring_system\\CLAUDE.md",
+    "beforeHash": "d5498d08a4f65a1256f9b4b79045ccb758402ce963d2e4aff8665b72f1713bac",
+    "proposed": "C:\\xampp\\htdocs\\monitoring_system\\.work\\assistant_separation_20261029\\3-CLAUDE.md",
+    "beforeLines": 62,
+    "afterLines": 58
+  },
+  {
+    "file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\agent-context-budget.md",
+    "beforeHash": "ec8824457f000f502f72fa15e05695a585d1bacb7c9c6c58618e8e5f885653ab",
+    "proposed": "C:\\xampp\\htdocs\\monitoring_system\\.work\\assistant_separation_20261029\\4-agent-context-budget.md",
+    "beforeLines": 48,
+    "afterLines": 54
+  },
+  {
+    "file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\00_INDEX.md",
+    "beforeHash": "3ebebf1a9ce4135c7ef6d5c263efe54026e8c776478919997abf61e958eb82cb",
+    "proposed": "C:\\xampp\\htdocs\\monitoring_system\\.work\\assistant_separation_20261029\\5-00_INDEX.md",
+    "beforeLines": 159,
+    "afterLines": 166
+  },
+  {
+    "file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\NEXT.md",
+    "beforeHash": "ff419637d12486b839e3ef4e172b8ddd09c72807a684c097ecfd0c064fe5a0de",
+    "proposed": "C:\\xampp\\htdocs\\monitoring_system\\.work\\assistant_separation_20261029\\6-NEXT.md",
+    "beforeLines": 439,
+    "afterLines": 445
+  }
+]

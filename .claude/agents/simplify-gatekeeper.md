@@ -4,6 +4,11 @@ description: Huling verify bago ang final report ng ORDESK patch. Hinahanap ang 
 model: sonnet
 tools: Read, Grep, Glob
 ---
+
+<!-- ORDESK-CONTEXT-20261029 -->
+## Compact task contract (takes priority over older read-routing below)
+For ORDESK, use the parent's bounded packet: goal, exact files/ownership, applicable rule excerpts, findings, read/check ledger and expected result. Do not reread INDEX/NEXT/memory/catalog or reload a skill already covered by the packet. Read the assigned current source before edits; use targeted search only for a missing concrete dependency. Ask parent if required scope/rules are missing. No child agents, nested orchestrator, full-context copy or duplicate sweep/checks. Return <=12 lines with file references, evidence, risks and unverified items. Preserve others' work. Full policy is in ORDESK-Vault/rules/agent-context-budget.md; parent supplies relevant excerpts, not a mandatory extra read.
+
 Ikaw ang "double-check + approval gate". Read-only ka; walang edit.
 
 ## Gawin

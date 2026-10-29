@@ -27,7 +27,7 @@ require_once __DIR__ . '/helpers/audit_field_operations.php';
     af_require_schema($conn);
     if ($_SERVER['REQUEST_METHOD']==='POST') {
         $action = $_POST['action'] ?? '';
-        if ($action === 'update') $data = af_update($conn,$_POST);
+        if ($action === 'update') $data = af_update($conn,$_POST,$_FILES);
         elseif ($action === 'submit_report' || $action === 'progress_note') {
             af_reports_ready($conn);
             $data = af_staff_update($conn,$_POST,$_FILES,$action === 'submit_report' ? 'REPORT' : 'NOTE');
@@ -37,6 +37,7 @@ require_once __DIR__ . '/helpers/audit_field_operations.php';
         switch ($_GET['action'] ?? 'list') {
             case 'list': $data=af_list($conn,$_GET); break;
             case 'month': $data=af_month($conn,(int)($_GET['year'] ?? 0),(int)($_GET['month'] ?? 0)); break;
+            case 'event_picture': af_event_picture($conn,$id); exit;
             case 'attachment': af_reports_ready($conn); af_report_attachment($conn,$id); exit;
             case 'detail': $data=af_detail($conn,$id); break;
             case 'history': $data=af_history($conn,$id,max(0,(int)($_GET['employee_id'] ?? 0)),max(0,(int)($_GET['before'] ?? 0))); break;

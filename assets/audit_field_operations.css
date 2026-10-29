@@ -59,3 +59,13 @@ body.af-sum-open{overflow:hidden}
 .af-sum .af-muted{color:#536783;font-size:14px}
 .af-sum .af-error{margin:0 0 12px}
 @media(max-width:480px){.af-sum-overlay{padding:8px}.af-sum{max-height:calc(100vh - 16px)}.af-sum-body{padding:14px}}
+
+/* V2.743: mobile picture controls */
+.af-picture{min-width:0;border:0;padding:0;margin:12px 0}.af-picture legend{font-weight:700}.af-picture-buttons{display:flex;flex-wrap:wrap;gap:8px}.af-picture-buttons label{position:relative;border:1px solid #bbc8dc;background:#fff;color:#172b4d}.af-picture-buttons input{position:absolute;width:1px;height:1px;opacity:0}.af-picture-buttons label:focus-within{outline:3px solid #2563eb;outline-offset:2px}.af-picture img{display:block;max-width:100%;max-height:240px;width:auto;height:auto;margin-top:10px;border-radius:8px}.af-picture img[hidden]{display:none}.af-picture p{margin:8px 0}.af-report-panel,.af-person,.af-facts,.af-picture{overflow-wrap:anywhere;box-sizing:border-box}@media(max-width:480px){.af-picture-buttons label{flex:1 1 100%}.af-report-panel{padding:15px}.af-app,.af-monitor{width:100%;min-width:0}}
+.af-history-picture{display:block;max-width:100%;max-height:220px;width:auto;height:auto;border-radius:8px;margin-top:8px}
+
+/* V2.745: keep dialog controls visible within the available viewport. */
+.af-sum{max-height:calc(100dvh - 32px)}.af-sum-top{flex-shrink:0}.af-sum-body{overscroll-behavior:contain}@media(max-width:480px){.af-sum{max-height:calc(100dvh - 16px)}}
+
+/* V2.746: compact report and independent camera previews. */
+.af-sum{max-width:900px}.af-sum .af-person{padding:10px;margin:8px 0}.af-sum .af-person h3{margin:0 0 4px}.af-sum .af-person p{margin:3px 0}.af-sum .af-timeline{margin:8px 0}.af-sum .af-timeline li{padding:0 0 8px 10px}.af-sum .af-history-picture,.af-sum-pic img{display:inline-block;width:72px;height:72px;object-fit:cover;margin:4px 4px 0 0;border-radius:6px}.af-sum-pic{margin:4px 4px 0 0}.af-sum-notes li{padding:6px 0}[data-af-previews]{display:flex;flex-wrap:wrap;gap:8px}[data-af-previews]>div{display:flex;flex-direction:column;align-items:flex-start;max-width:120px}[data-af-previews] img{width:96px;height:96px;object-fit:cover}[data-af-previews] button{margin-top:4px;min-height:36px}

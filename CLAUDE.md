@@ -1,4 +1,15 @@
 # ORDESK (monitoring_system)
+
+<!-- ASSISTANT-SEPARATION-20261029 -->
+## Separate assistants - John, 29 October 2026
+- Codex and Claude are independent assistants. Codex uses global/project AGENTS.md and its own memory, agents and skills; Claude uses global/project CLAUDE.md and its own memory, agents and skills. Neither loads the other's private configuration or memory by default.
+- Share only relevant project facts, approved requirements and patch/live status through the vault. Older same-brain, cross-memory, mandatory support/reviewer and automatic cross-assistant fallback instructions are superseded. Cross-assistant handoff only when John explicitly requests it.
+- Each assistant handles its own session. For ORDESK, small tasks stay with the main assistant under rules/agent-context-budget.md. Security, source inspection, planning, checks and delivery requirements remain in force.
+
+<!-- ORDESK-CONTEXT-20261029 -->
+## Context routing - John, 29 October 2026
+Follow `C:\Users\John Joshua\Desktop\ORDESK-Vault\rules\agent-context-budget.md` for agent/skill routing. Main session reads the routing/checkpoint once and keeps a read/check ledger; children receive relevant rule excerpts, exact scope, ownership and existing evidence. No repeated INDEX/NEXT/catalog loading. Small tasks default to main-agent plan/build/check; no mandatory all-agent/advisor pipeline. Delegate only useful bounded work; default max 2 active children, depth 1. No full chat copying. No browser/deploy/commit/unapproved data/schema/permission/payment change. Overrides conflicting older agent routing, not security or verification requirements.
+
 Bago kahit ano: basahin LANG `C:\Users\John Joshua\Desktop\ORDESK-Vault\00_INDEX.md`, tapos ang isang note na tugma sa task. Huwag basahin nang buo ang RULES/ARCHITECTURE/DESIGN/PRD/SCHEMA.md o i-scan ang repo; gamitin ang grep + partial read. Huwag buksan: .git, _codex_backups, uploads, private_storage, storage, deployment_exports, assets/vendor.
 Pagkatapos ng patch AT kapag may napagkasunduang topic/desisyon sa chat: kusang i-update ang vault (module changelog, NEXT.md, patch-history) nang hindi hinihintay ang paalala; tingnan ang rules/standing-rules.md #16.
 Skills: kusang gamitin ang tama ayon sa rules/skills-routing.md; buod at playbook (UI/UX, debugging, security, verify) sa rules/skills-catalog.md (isa lang bawat task; ORDESK rules ang nananaig sa skill).
@@ -34,18 +45,8 @@ When John points at one issue (UI, UX or backend), do not fix only that. Fix it,
 
 Fix small, clearly same-class items in the same patch. List, do not touch: schema changes, auth/permission rules, payments, deletes, anything large. No redesign, no unrelated features. Final report: Fixed (file:line) / Found and also fixed / Found but left alone (why) / Not verified. "Sweep" alone means apply this checklist to the whole project (plan first if large).
 
-## Agent pipeline (automatic, mandatory)
-Every prompt that asks to build, fix, change or patch something goes through this pipeline. John does not have to ask for it. The main session is the orchestrator (subagents cannot call other subagents).
-
-1. **Plan**: call `planner` first. It returns the goal, the frontend/backend split, exact files, order, the sweep list, risks and up to 3 test scenarios.
-   Follow rules/two-powershell-workflow.md: in PowerShell A (/plan) stop after the plan and do not edit. In PowerShell B (patch) continue automatically unless the plan touches permission, data or schema.
-2. **Build**: call `backend-engineer` and `ux-designer` (both 10 years experience) with their part of the plan. Backend first when the UI depends on a new endpoint/contract; in parallel only when their file sets do not overlap (both edit the repo).
-3. **Test + critique**: call `patch-tester`. It runs the checks, tries the scenarios, critiques against the plan, the project rules, security and the sweep, and returns PASS / FAIL / PASS WITH NOTES.
-4. **Fix loop**: on FAIL or MISSED SWEEP, send it back to the right engineer, then test again. Maximum 2 rounds; after that report honestly what still fails.
-5. **Finish**: build the patch package per rules/patch-delivery.md (changed files only, README, sentinel) and update the ORDESK-Vault per standing rule #16. John uploads to live; never deploy. The final report follows the Fix sweep format.
-
-Skip the pipeline for pure questions, docs-only work, and one-line fixes. Existing project rules above take priority over this section.
-
+## Claude workflow
+Plan -> implement -> verify. Small tasks stay with Claude main; useful bounded delegation uses Claude agents only under rules/agent-context-budget.md. No mandatory agent relay or automatic Codex handoff. Preserve fix sweep, security, checks, delivery and vault updates.
 
 ## Dashboard period picker - John, 27 October 2026 (V2.718-period-picker-20261027)
 Kapag sinabi ni John na "dashboard", default requirement ang Monthly / Quarterly / Yearly at Charges-style checkbox period picker (All/Clear), default Monthly/All. I-mirror ang piniling periods at settings sa Download Report. Ilapat sa authorized dashboard work; hindi ito utos para baguhin lahat ng lumang modules sa isang patch. ORDESK source: rules/dashboard-standard-universal.md.

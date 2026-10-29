@@ -1,0 +1,11 @@
+﻿from pathlib import Path
+def edit(path, pairs):
+ p=Path(path); b=p.read_bytes(); nl='\r\n' if b'\r\n' in b else '\n'; s=b.decode('utf-8').replace('\r\n','\n')
+ for a,c in pairs:
+  if a not in s: raise Exception(a[:100])
+  s=s.replace(a,c,1)
+ p.write_bytes(s.replace('\n',nl).encode('utf-8'))
+edit('helpers/audit_calendar.php', [('function acal_apply_filters(array $rows, array $f)', 'function acal_apply_filters(array $rows, array $f, $includeInactive = false)'), ("if (!empty($r['inactive'])) continue;", "if (!$includeInactive && !empty($r['inactive'])) continue;")])
+edit('audit_calendar.php', [('$xRows = acal_apply_filters($xAll, $xf);', '$xRows = acal_apply_filters($xAll, $xf, $xRecords);'), ('$rows = acal_apply_filters($allRows, $f);', "$rows = acal_apply_filters($allRows, $f, $workspace === 'records');"), ("if ($staffId !== ''): ?><p><a", "if (!$isRecords && $staffId !== ''): ?><p><a"), ("?view=dashboard&year=<?php echo intval($f['year']); ?>&workspace=", "?view=dashboard&year=<?php echo $workspace === 'records' ? 'all' : intval($f['year']); ?>&workspace="), ('        <div class="acal-tools">\n            <div class="seg"', '''        <div class="acal-tools">
+            <?php if ($isRecords): ?><form method="get" class="row"><input type="hidden" name="workspace" value="records"><?php foreach ($queryBase as $key => $value): if ($key === 'year' || $key === 'view') continue; foreach ((array)$value as $one): ?><input type="hidden" name="<?php echo acal_h($key . (is_array($value) ? '[]' : '')); ?>" value="<?php echo acal_h($one); ?>"><?php endforeach; endforeach; ?><label for="recordsYear">Year</label><select id="recordsYear" name="year"><option value="all"<?php echo $recordsAllYears ? ' selected' : ''; ?>>All years</option><?php foreach ($f['years'] as $year): ?><option value="<?php echo (int)$year; ?>"<?php echo !$recordsAllYears && (int)$year === (int)$f['year'] ? ' selected' : ''; ?>><?php echo (int)$year; ?></option><?php endforeach; ?></select><button class="btn btn-light btn-sm" type="submit">Apply</button></form><?php endif; ?>
+            <div class="seg"'''), ("filename=\"Branch_Inventory_Monitoring_' . (int)$xf['year']", "filename=\"Schedule_Monitoring_' . ($xAllYears ? 'All_Years' : (int)$xf['year'])")])

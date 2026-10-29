@@ -1,0 +1,37 @@
+{
+  "result": "PASS",
+  "groups": {
+    "routing_markers": 22,
+    "toml_profiles": 6,
+    "preserved_content": 21
+  },
+  "files": [
+    "C:\\xampp\\htdocs\\monitoring_system\\AGENTS.md",
+    "C:\\xampp\\htdocs\\monitoring_system\\CLAUDE.md",
+    "C:\\xampp\\htdocs\\monitoring_system\\.claude\\agents\\planner.md",
+    "C:\\xampp\\htdocs\\monitoring_system\\.claude\\agents\\researcher.md",
+    "C:\\xampp\\htdocs\\monitoring_system\\.claude\\agents\\backend-engineer.md",
+    "C:\\xampp\\htdocs\\monitoring_system\\.claude\\agents\\ux-designer.md",
+    "C:\\xampp\\htdocs\\monitoring_system\\.claude\\agents\\patch-tester.md",
+    "C:\\xampp\\htdocs\\monitoring_system\\.claude\\agents\\simplify-gatekeeper.md",
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\agent-context-budget.md",
+    "C:\\Users\\John Joshua\\.codex\\agents\\planner.toml",
+    "C:\\Users\\John Joshua\\.codex\\agents\\researcher.toml",
+    "C:\\Users\\John Joshua\\.codex\\agents\\backend-engineer.toml",
+    "C:\\Users\\John Joshua\\.codex\\agents\\ux-designer.toml",
+    "C:\\Users\\John Joshua\\.codex\\agents\\patch-tester.toml",
+    "C:\\Users\\John Joshua\\.codex\\agents\\simplify-gatekeeper.toml",
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\agents-team.md",
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\skills-routing.md",
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\standing-rules.md",
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\00_INDEX.md",
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\NEXT.md",
+    "C:\\Users\\John Joshua\\.codex\\AGENTS.md",
+    "C:\\Users\\John Joshua\\.claude\\CLAUDE.md"
+  ],
+  "not_verified": [
+    "future agent behavior",
+    "actual usage savings",
+    "client profile reload"
+  ]
+}

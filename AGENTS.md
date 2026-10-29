@@ -1,5 +1,16 @@
 # ORDESK: patakaran para sa Codex (basahin muna, maikli lang)
 
+<!-- ASSISTANT-SEPARATION-20261029 -->
+## Separate assistants - John, 29 October 2026
+- Codex and Claude are independent assistants. Codex uses global/project AGENTS.md and its own memory, agents and skills; Claude uses global/project CLAUDE.md and its own memory, agents and skills. Neither loads the other's private configuration or memory by default.
+- Share only relevant project facts, approved requirements and patch/live status through the vault. Older same-brain, cross-memory, mandatory support/reviewer and automatic cross-assistant fallback instructions are superseded. Cross-assistant handoff only when John explicitly requests it.
+- Each assistant handles its own session. For ORDESK, small tasks stay with the main assistant under rules/agent-context-budget.md. Security, source inspection, planning, checks and delivery requirements remain in force.
+
+<!-- ORDESK-CONTEXT-20261029 -->
+## Context routing - John, 29 October 2026
+Follow `C:\Users\John Joshua\Desktop\ORDESK-Vault\rules\agent-context-budget.md` for agent/skill routing. Main session reads the routing/checkpoint once and keeps a read/check ledger; children receive relevant rule excerpts, exact scope, ownership and existing evidence. No repeated INDEX/NEXT/catalog loading. Small tasks default to main-agent plan/build/check; no mandatory all-agent/advisor pipeline. Delegate only useful bounded work; default max 2 active children, depth 1. Codex: `fork_turns="none"` when supported; no full chat copying. No browser/deploy/commit/unapproved data/schema/permission/payment change. Overrides conflicting older agent routing, not security or verification requirements.
+
+
 Wika: Taglish, maikli. Planuhin muna bago mag-patch (lalo na UI/UX). Huwag mag-rush.
 
 ## Tipid sa token
@@ -34,7 +45,7 @@ Wika: Taglish, maikli. Planuhin muna bago mag-patch (lalo na UI/UX). Huwag mag-r
 - Kapag may salungat, ang master note ang nananaig.
 Detalye: C:\Users\John Joshua\Desktop\ORDESK-Vault\rules\design-and-report-standard.md
 
-## Paraan ng pag-edit (Codex ang gumagawa; kapareho ng pag-iisip ni Claude)
+## Paraan ng pag-edit (Codex)
 - Basahin ang NEXT.md sa vault sa simula. Planuhin muna ang frontend/backend split bago mag-edit.
 - CRLF ang mga file: HUWAG mag-rewrite ng buong file; targeted edit lang. Pagkatapos, `git diff --stat` para tiyaking maliit ang diff at walang line-ending churn.
 - Fix sweep (mandatory): kapag may itinuro si John, ayusin tapos i-grep ang parehong pattern sa buong project (UI: spacing/size/states/overflow/handler/label; backend: validation, CSRF, permission/role check, escaping, prepared queries, UI vs POST/AJAX mismatch). Ayusin ang maliit at malinaw na kauri; ILISTA lang (huwag galawin) ang schema, auth/permission rules, payments, deletes at malalaki.

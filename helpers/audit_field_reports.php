@@ -38,20 +38,24 @@ function af_report_data($conn, $id, $row, $person) {
     return ['report'=>$report, 'notes'=>$notes, 'can_note'=>(bool)$canWrite];
 }
 
+function af_read_picture($file, $required = false) {
+    if (!$file || (int)($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+        if ($required) af_error('A picture is required for this activity.');
+        return [null,null];
+    }
+    $meta = ordesk_validate_uploaded_file($file['tmp_name'] ?? '', $file['name'] ?? '', (int)($file['size'] ?? 0), (int)($file['error'] ?? UPLOAD_ERR_NO_FILE), 'Picture', 5*1024*1024);
+    if (!$meta || !in_array($meta['extension'], ['jpg','jpeg','png','webp'], true) || !in_array($meta['mime'], ['image/jpeg','image/png','image/webp'], true) || !@getimagesize($file['tmp_name'])) af_error('Picture must be a valid JPG, PNG or WEBP, up to 5 MB.');
+    $picture = file_get_contents($file['tmp_name']);
+    if ($picture === false || strlen($picture) !== (int)$meta['size']) af_error('Picture could not be read.');
+    return [$picture,$meta['mime']];
+}
+
 function af_staff_update($conn, array $post, array $files, $kind) {
     if (!ordesk_can_manage_module('AUDIT_CALENDAR')) af_error('Your account has view-only access.',403);
     $id = filter_var($post['id'] ?? '', FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
     $remarks = trim((string)($post['remarks'] ?? ''));
     if (!$id || $remarks === '' || mb_strlen($remarks) > 4000) af_error('Enter remarks of up to 4000 characters.');
-    $picture = null; $mime = null;
-    $file = $files['picture'] ?? null;
-    if ($file && (int)($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
-        $meta = ordesk_validate_uploaded_file($file['tmp_name'] ?? '', $file['name'] ?? '', (int)($file['size'] ?? 0), (int)($file['error'] ?? UPLOAD_ERR_NO_FILE), 'Picture', 5*1024*1024);
-        if (!$meta || !in_array($meta['extension'], ['jpg','jpeg','png','webp'], true) || !in_array($meta['mime'], ['image/jpeg','image/png','image/webp'], true)) af_error('Picture must be JPG, PNG or WEBP, up to 5 MB.');
-        $picture = file_get_contents($file['tmp_name']);
-        if ($picture === false || strlen($picture) !== (int)$meta['size']) af_error('Picture could not be read.');
-        $mime = $meta['mime'];
-    }
+    [$picture,$mime] = af_read_picture($files['picture'] ?? null);
     return aper_tx($conn, function() use($conn,$id,$remarks,$kind,$picture,$mime) {
         $row = af_schedule($conn,$id,true);
         $person = af_identity($conn,true);

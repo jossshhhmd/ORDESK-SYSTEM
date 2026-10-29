@@ -1,0 +1,41 @@
+from pathlib import Path
+
+def edit(path, fn):
+    p=Path(path); b=p.read_bytes(); crlf=b'\r\n' in b
+    s=b.decode('utf-8').replace('\r\n','\n'); s=fn(s)
+    p.write_bytes(s.replace('\n','\r\n').encode() if crlf else s.encode())
+
+def sub(s,a,b):
+    assert s.count(a)==1, (a[:100],s.count(a))
+    return s.replace(a,b)
+
+def page(s):
+    s=sub(s,"    try { $file = acal_monitor_xlsx(acal_export_header(), acal_export_rows($xRows, $xNames), $activity); }", "    $staffSheets = [];\n    foreach (aper_roster($conn) as $person) {\n        $staffRows = array_values(array_filter($xRows, function ($row) use ($person) { return in_array((string)$person['id'], array_map('strval', $row['auditor_ids'] ?? []), true); }));\n        $staffSheets[] = ['name' => $person['full_name'], 'id' => (int)$person['id'], 'rows' => acal_export_rows($staffRows, $xNames)];\n    }\n    try { $file = acal_monitor_xlsx(acal_export_header(), $staffSheets, $activity); }")
+    s=sub(s,"    $monthLabels = array_map(","    if ($workspace === 'schedule') {\n        foreach (['staff', 'sort', 'undated'] as $key) if (isset($_GET[$key]) && is_scalar($_GET[$key])) $queryBase[$key] = (string) $_GET[$key];\n    }\n    $monthLabels = array_map(")
+    s=sub(s,'<!-- patch-v2.747 -->','<!-- patch-v2.747 --><!-- patch-v2.748 -->')
+    s=sub(s,"            <input type=\"hidden\" name=\"view\" value=\"dashboard\"><input type=\"hidden\" name=\"workspace\" value=\"<?php echo acal_h($workspace); ?>\">", "            <input type=\"hidden\" name=\"view\" value=\"dashboard\"><input type=\"hidden\" name=\"workspace\" value=\"<?php echo acal_h($workspace); ?>\">\n            <?php if ($workspace === 'schedule'): foreach (['staff', 'sort', 'undated'] as $key): if (isset($queryBase[$key])): ?><input type=\"hidden\" name=\"<?php echo acal_h($key); ?>\" value=\"<?php echo acal_h($queryBase[$key]); ?>\"><?php endif; endforeach; endif; ?>")
+    s=sub(s,"    $totalRows = count($rows);", "    $staffRoster = [];\n    foreach (aper_roster($conn) as $person) $staffRoster[(string)$person['id']] = $person;\n    $staffId = (string) ($_GET['staff'] ?? '');\n    if (!isset($staffRoster[$staffId])) $staffId = '';\n    $staffName = $staffId !== '' ? $staffRoster[$staffId]['full_name'] : '';\n    $staffRows = [];\n    foreach ($staffRoster as $id => $person) $staffRows[$id] = [];\n    foreach ($rows as $row) foreach (array_unique(array_map('strval', $row['auditor_ids'] ?? [])) as $id) if (isset($staffRows[$id])) $staffRows[$id][] = $row;\n    if ($staffId !== '') $rows = $staffRows[$staffId];\n    $totalRows = count($rows);")
+    s=sub(s,"    $monitorBase = $queryBase; unset($monitorBase['view']);", "    $monitorBase = $queryBase; unset($monitorBase['view'], $monitorBase['staff']);\n    $staffListBase = $queryBase; unset($staffListBase['staff']);")
+    s=sub(s,"$showUndated ? [] : ['undated' => 1]));\n    $exportUrl", "$showUndated ? ['undated' => null] : ['undated' => 1]));\n    $exportUrl")
+    s=sub(s,"    <?php if (!$monitorAvailable): ?>", "    <?php if ($staffId !== ''): ?><p><a class=\"btn btn-light btn-sm\" href=\"<?php echo acal_h('audit_calendar.php?' . http_build_query(array_merge($staffListBase, ['workspace' => 'schedule']))); ?>\">&larr; All staff</a> <strong><?php echo acal_h($staffName); ?></strong></p><?php endif; ?>\n    <?php if ($staffId === ''): ?>\n    <div class=\"table-wrap\"><table class=\"acal-table\"><thead><tr><th>Staff</th><th>Matching assignments</th></tr></thead><tbody>\n    <?php foreach ($staffRoster as $id => $person): $count = count(array_filter($staffRows[$id], function ($row) use ($showUndated) { return $showUndated || $row['inventory_date'] !== null; })); ?><tr><td><a href=\"<?php echo acal_h('audit_calendar.php?' . http_build_query(array_merge $staffListBase)); ?>\"></a></td></tr><?php endforeach; ?>\n    </tbody></table></div>\n    <?php if (!$staffRoster): ?><div class=\"empty\">No active staff found.</div><?php endif; ?>\n    <?php else: ?>\n    <?php if (!$monitorAvailable): ?>")
+    s=sub(s,"<?php echo acal_h('audit_calendar.php?' . http_build_query(array_merge $staffListBase)); ?>\"></a></td></tr>","<?php echo acal_h('audit_calendar.php?' . http_build_query(array_merge($staffListBase, ['workspace' => 'schedule', 'staff' => $id]))); ?>\"><?php echo acal_h($person['full_name']); ?></a></td><td><?php echo $count; ?></td></tr>")
+    s=sub(s,"<?php echo acal_h(implode(', ', array_unique(array_merge($names['pn'] ?? [], $names['rn'] ?? []))) ?: 'Not available'); ?>","<?php echo acal_h($staffName); ?>")
+    s=sub(s,"    <?php endif; ?>\n</section>\n\n<?php else: /* report */ ?>", "    <?php endif; ?>\n    <?php endif; ?>\n</section>\n\n<?php else: /* report */ ?>")
+    s=sub(s,"<?php if ($listRows): ?><a class=\"btn btn-light btn-sm\"", "<?php if ($staffRoster): ?><a class=\"btn btn-light btn-sm\"")
+    return s
+
+def xlsx(s):
+    s=sub(s,"function acal_monitor_xlsx(array $headers, array $rows, array $activity)","function acal_monitor_xlsx(array $headers, array $staffSheets, array $activity)")
+    s=sub(s,"        $sheets = [[$headers,$rows], [['Branch','Staff','Status','Timestamp'],$activity]];", "        $sheets = []; $sheetNames = []; $used = ['staff activity' => true];\n        foreach ($staffSheets as $staff) {\n            $base = trim(preg_replace('/[\\\\\\/\\?\\*\\[\\]:]/u', ' ', $staff['name']), \" '\");\n            if ($base === '') $base = 'Staff';\n            $suffix = ' ('.$staff['id'].')';\n            $name = mb_substr($base, 0, max(1, 31 - mb_strlen($suffix))) . $suffix;\n            $candidate = $name; $n = 2;\n            while (isset($used[mb_strtolower($candidate)])) { $extra = ' '.$n++; $candidate = mb_substr($name, 0, 31 - mb_strlen($extra)).$extra; }\n            $used[mb_strtolower($candidate)] = true; $sheetNames[] = $candidate;\n            $sheets[] = [$headers, $staff['rows'], false];\n        }\n        $sheetNames[] = 'Staff Activity'; $sheets[] = [['Branch','Staff','Status','Timestamp'], $activity, true];")
+    s=sub(s,"foreach ($sheets as $i => [$columns,$values])", "foreach ($sheets as $i => [$columns,$values,$isActivity])")
+    s=s.replace('$i === 0 ? [7,14,18,20,36,18,25,18,24,36,36,22,48]', '!$isActivity ? [7,14,18,20,36,18,25,18,24,36,36,22,48]').replace('use ($i, $n, $row, $statusStyles)', 'use ($isActivity, $n, $row, $statusStyles)').replace('$i === 0 &&', '!$isActivity &&').replace('$i === 1 &&', '$isActivity &&')
+    s=sub(s,"        $parts = [", "        $overrides = ''; $sheetXml = ''; $relationships = '';\n        foreach ($sheetNames as $i => $name) {\n            $num = $i + 1;\n            $overrides .= '<Override PartName=\"/xl/worksheets/sheet'.$num.'.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>';\n            $sheetXml .= '<sheet name=\"'.htmlspecialchars($name, ENT_QUOTES | ENT_XML1, 'UTF-8').'\" sheetId=\"'.$num.'\" r:id=\"rId'.$num.'\"/>';\n            $relationships .= '<Relationship Id=\"rId'.$num.'\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet'.$num.'.xml\"/>';\n        }\n        $relationships .= '<Relationship Id=\"rId'.(count($sheetNames)+1).'\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>';\n        $parts = [")
+    a='<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+    s=sub(s,a,"'.$overrides.'")
+    s=sub(s,'<sheet name="Monitoring" sheetId="1" r:id="rId1"/><sheet name="Staff Activity" sheetId="2" r:id="rId2"/>',"'.$sheetXml.'")
+    a='<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+    s=sub(s,a,"'.$relationships.'")
+    return s
+
+edit('audit_calendar.php',page)
+edit('helpers/audit_calendar_xlsx.php',xlsx)

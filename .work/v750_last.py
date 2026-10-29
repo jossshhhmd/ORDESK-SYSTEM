@@ -1,0 +1,2 @@
+﻿from pathlib import Path
+p=Path('audit_calendar.php'); b=p.read_bytes(); s=b.decode('utf-8'); s=s.replace('acal_apply_filters($xAll, $xf, $xRecords)', 'acal_apply_filters($xAll, $xf)').replace("acal_apply_filters($allRows, $f, $workspace === 'records')", 'acal_apply_filters($allRows, $f)').replace("if (!empty($_GET['staff']) && (string)$person['id'] !== (string)$_GET['staff']) continue;", "if (isset($staff) && (string)$person['id'] !== $staff) continue;"); p.write_bytes(s.encode('utf-8'))

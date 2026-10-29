@@ -22,13 +22,13 @@
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 20000);
         try {
-            const encoded = new URLSearchParams(params);
+            const encoded = params instanceof FormData ? params : new URLSearchParams(params);
             const response = await fetch('audit_field_api.php' + (post ? '' : '?' + encoded), {
                 method: post ? 'POST' : 'GET', credentials:'same-origin', cache:'no-store', signal:controller.signal,
                 headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}, ...(post ? {body:encoded} : {})
             });
             const body = await response.json().catch(() => {throw new Error('Your session may have ended. Reload this page and sign in before retrying.');});
-            if (!response.ok || !body.ok) throw new Error(body.message || 'The request could not be completed.');
+            if (!response.ok || !body.ok) { const error=new Error(body.message || 'The request could not be completed.'); error.definitive=true; throw error; }
             return body.data;
         } catch (error) {
             if (error.name === 'AbortError' || error instanceof TypeError) throw new Error('Connection interrupted. A save may still have reached the server. Retry the same action or refresh to confirm its status.');
@@ -36,17 +36,17 @@
         } finally { clearTimeout(timer); }
     }
     function history(events) {
-        return '<ol class="af-timeline">' + events.map(event => '<li><strong>' + esc(labels[event.to_status]) + '</strong><p class="af-muted">' + time(event.created_at) + '</p><p class="af-muted">' + esc(event.actor_name) + (String(event.actor_user_id) !== String(event.effective_user_id) ? ' acting as ' + esc(event.effective_name) : '') + '</p>' + (Number(event.is_correction) ? '<p>Correction: ' + esc(event.reason) + '</p>' : '') + '</li>').join('') + '</ol>';
+        return '<ol class="af-timeline">' + events.map(event => '<li><strong>' + esc(labels[event.to_status] || event.to_status) + '</strong><p class="af-muted">' + time(event.created_at) + '</p><p class="af-muted">' + esc(event.actor_name) + (String(event.actor_user_id) !== String(event.effective_user_id) ? ' acting as ' + esc(event.effective_name) : '') + '</p>' + (Number(event.is_correction) ? '<p>Correction: ' + esc(event.reason) + '</p>' : '') + (event.picture_urls || (event.attachment_url ? [event.attachment_url] : [])).map(url=>'<a href="'+esc(url)+'" target="_blank" rel="noopener"><img class="af-history-picture" src="'+esc(url)+'" alt="Activity picture" loading="lazy"></a>').join('') + '</li>').join('') + '</ol>';
     }
     function memberHtml(member, row) {
         const next = steps[steps.indexOf(member.activity)+1];
-        const update = member.can_update && next ? '<form data-af-update><input type="hidden" name="status" value="' + esc(next) + '"><button class="btn af-primary" type="submit">Mark ' + esc(labels[next]) + '</button></form>' : '';
+        const update = member.can_update && next ? '<form data-af-update><input type="hidden" name="status" value="' + esc(next) + '">' + picturePicker(true) + '<button class="btn af-primary" type="submit">Mark ' + esc(labels[next]) + '</button></form>' : '';
         const correction = member.can_correct ? '<details class="af-correct"><summary>Correct field activity</summary><form data-af-correct><label>Correct status<select name="status">' + steps.filter(s => s !== member.activity).map(s=>'<option value="'+s+'">'+esc(labels[s])+'</option>').join('') + '</select></label><label>Reason<textarea name="reason" minlength="5" maxlength="500" rows="3" required></textarea></label><button class="btn" type="submit">Save correction</button></form></details>' : '';
         const more = member.history.length === 30 ? '<button type="button" class="btn" data-af-older data-before="' + esc(member.history.at(-1).id) + '">Load earlier activity</button>' : '';
         return '<article class="af-person" data-af-member="' + esc(member.employee_id) + '" data-version="' + esc(member.version) + '"><h3>' + esc(member.full_name) + (member.mine ? ' · You' : '') + '</h3><p class="af-muted">' + esc(member.kinds.replace('physical','Physical count').replace('reporting','Reporting').replace(',',' / ')) + '</p>' + pill(member.activity) + '<p class="af-muted">' + time(member.updated_at) + '</p>' + (cfg.coordinator && !member.user_id ? '<p class="af-error">No linked login account. Review the employee account link.</p>' : '') + '<div role="status" aria-live="polite" data-af-save-message></div><div class="af-actions">' + update + '</div>' + correction + '<div data-af-history>' + (member.history.length ? history(member.history) : (member.mine || cfg.coordinator ? '<p class="af-muted">Scheduled · No activity changes recorded.</p>' : '')) + '</div>' + more + '</article>';
     }
     function attachment(url) {
-        if (!/^audit_field_api\.php\?action=attachment&id=\d+$/.test(String(url || ''))) return '';
+        if (!/^audit_field_api\.php\?action=(?:attachment|event_picture)&id=\d+$/.test(String(url || ''))) return '';
         return '<p><a href="'+esc(url)+'" target="_blank" rel="noopener">View picture</a></p>';
     }
     function reportPanel(data) {
@@ -54,12 +54,59 @@
         const report=data.report;
         if (!report && !Array.isArray(data.notes) && !data.can_note) return '';
         const notes=(data.notes || []).map(note=>'<li><strong>'+esc(note.employee_name || 'Assigned staff')+'</strong><p>'+esc(note.remarks)+'</p><small>'+esc(note.created_at || '')+'</small>'+attachment(note.attachment_url)+'</li>').join('');
-        const progress=data.can_note ? '<form class="af-report-form" data-af-note enctype="multipart/form-data"><h3>Add progress update</h3><label>Remarks<textarea name="remarks" rows="3" maxlength="4000" required></textarea></label><label>Picture (optional; JPG, PNG or WebP, up to 5 MB)<input type="file" name="picture" accept="image/jpeg,image/png,image/webp"></label><button class="btn" type="submit">Save progress update</button><p role="status" aria-live="polite" data-af-form-message></p></form>' : '';
-        const reportDetails=report ? '<h3>Report submission</h3><p><strong>'+esc(report.historical ? (data.schedule && data.schedule.report_status === 'Closed' ? 'Previous reporter submission retained.' : 'Previous submission - current assigned reporter must submit before closure.') : (report.status === 'SUBMITTED' ? 'Submitted for TC review' : 'Not submitted'))+'</strong></p>'+(report.submitted_at?'<p>'+esc(report.remarks || '')+'</p><p class="af-muted">Submitted by '+esc(report.author || 'Reporting staff')+' - '+esc(report.submitted_at)+'</p>'+attachment(report.attachment_url):'')+(report.can_submit?'<form class="af-report-form" data-af-report enctype="multipart/form-data"><label>Report remarks<textarea name="remarks" rows="4" maxlength="4000" required></textarea></label><label>Picture (optional; JPG, PNG or WebP, up to 5 MB)<input type="file" name="picture" accept="image/jpeg,image/png,image/webp"></label><button class="btn af-primary" type="submit">Submit report for TC review</button><p role="status" aria-live="polite" data-af-form-message></p></form>':'') : '';
+        const progress=data.can_note ? '<form class="af-report-form" data-af-note enctype="multipart/form-data"><h3>Add progress update</h3><label>Remarks<textarea name="remarks" rows="3" maxlength="4000" required></textarea></label>' + picturePicker(false) + '<button class="btn" type="submit">Save progress update</button><p role="status" aria-live="polite" data-af-form-message></p></form>' : '';
+        const reportDetails=report ? '<h3>Report submission</h3><p><strong>'+esc(report.historical ? (data.schedule && data.schedule.report_status === 'Closed' ? 'Previous reporter submission retained.' : 'Previous submission - current assigned reporter must submit before closure.') : (report.status === 'SUBMITTED' ? 'Submitted for TC review' : 'Not submitted'))+'</strong></p>'+(report.submitted_at?'<p>'+esc(report.remarks || '')+'</p><p class="af-muted">Submitted by '+esc(report.author || 'Reporting staff')+' - '+esc(report.submitted_at)+'</p>'+attachment(report.attachment_url):'')+(report.can_submit?'<form class="af-report-form" data-af-report enctype="multipart/form-data"><label>Report remarks<textarea name="remarks" rows="4" maxlength="4000" required></textarea></label>' + picturePicker(false) + '<button class="btn af-primary" type="submit">Submit report for TC review</button><p role="status" aria-live="polite" data-af-form-message></p></form>':'') : '';
         return '<section class="af-report-panel"><h2>Progress and report</h2>'+progress+(notes?'<h3>Progress updates</h3><ol class="af-report-notes">'+notes+'</ol>':'')+reportDetails+'</section>';
     }
+    function picturePicker(required) {
+        if (required) return '<fieldset class="af-picture"><legend>Photos (minimum 1, maximum 5)</legend><div class="af-picture-buttons"><label class="btn">Take Photo<input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" data-ordesk-file-preview="off" data-af-multi></label></div><div data-af-previews></div><p class="af-muted" data-af-picture-message>Take at least 1 photo and up to 5 photos.</p></fieldset>';
+        return '<fieldset class="af-picture"><legend>Picture ' + (required ? '(required)' : '(optional)') + '</legend><div class="af-picture-buttons"><label class="btn">Take Photo<input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" data-ordesk-file-preview="off" data-af-picture></label></div><img data-af-preview alt="Selected picture preview" hidden><p class="af-muted" data-af-picture-message>JPG, PNG or WebP.</p></fieldset>';
+    }
+    async function compressPicture(file) {
+        if (!['image/jpeg','image/png','image/webp'].includes(file.type)) throw new Error('Choose a JPG, PNG or WebP picture.');
+        const url=URL.createObjectURL(file);
+        try {
+            const img=new Image();
+            await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(new Error('Picture could not be processed. Choose another picture.'));img.src=url;});
+            let scale=Math.min(1,2200/Math.max(img.naturalWidth,img.naturalHeight));
+            for (let attempt=0;attempt<7;attempt++) {
+                const canvas=document.createElement('canvas'); canvas.width=Math.max(1,Math.round(img.naturalWidth*scale)); canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+                const ctx=canvas.getContext('2d'); if (!ctx) throw new Error('Picture processing is unavailable on this device.');
+                ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
+                for (const quality of [0.9,0.82,0.74]) {
+                    const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));
+                    if (!blob) throw new Error('Picture could not be processed. Choose another picture.');
+                    if (blob.size<=1024*1024) return blob;
+                }
+                scale*=0.8;
+            }
+            throw new Error('Picture could not be compressed. Choose another picture.');
+        } finally { URL.revokeObjectURL(url); }
+    }
+    document.addEventListener('change', async event => {
+        const input=event.target.closest('[data-af-multi]'); if (!input || !input.files.length) return;
+        const form=input.closest('form'), box=form.querySelector('[data-af-previews]'), message=form.querySelector('[data-af-picture-message]');
+        form.afPictures=form.afPictures || [];
+        if (form.afPictures.length >= 5) {message.textContent='Maximum five photos.'; input.value=''; return;}
+        form.afProcessing=true; input.disabled=true; message.textContent='Processing picture...';
+        try {const blob=await compressPicture(input.files[0]); const url=URL.createObjectURL(blob); const item=document.createElement('div');
+            const img=document.createElement('img'); img.src=url; img.alt='Selected photo'; const remove=document.createElement('button'); remove.type='button'; remove.textContent='Remove photo';
+            const entry={blob,url,item}; form.afPictures.push(entry); remove.addEventListener('click',()=>{form.afPictures=form.afPictures.filter(x=>x!==entry); URL.revokeObjectURL(url); item.remove(); message.textContent=form.afPictures.length+' photo(s) selected.';}); item.append(img,remove); box.append(item); message.textContent=form.afPictures.length+' photo(s) selected.';
+        } catch(error) {message.textContent=error.message;} finally {form.afProcessing=false;input.disabled=false;input.value='';}
+    });
+    document.addEventListener('change', async event => {
+        const input=event.target.closest('[data-af-picture]'); if (!input || !input.files.length) return;
+        const picker=input.closest('.af-picture'), form=input.closest('form'), preview=picker.querySelector('[data-af-preview]'), message=picker.querySelector('[data-af-picture-message]');
+        const sequence=(form.afPictureSequence || 0)+1; form.afPictureSequence=sequence;
+        form.afPicture=null; form.afPictureError=false; form.afProcessing=true; preview.hidden=true; message.className='af-muted'; message.textContent='Processing picture…';
+        try { const blob=await compressPicture(input.files[0]); if (form.afPictureSequence!==sequence) return; form.afPicture=blob; if (form.afPreviewUrl) URL.revokeObjectURL(form.afPreviewUrl); form.afPreviewUrl=URL.createObjectURL(blob); preview.src=form.afPreviewUrl; preview.hidden=false; message.textContent='Picture ready. Choose another to replace it.'; }
+        catch(error) { if (form.afPictureSequence===sequence) {form.afPictureError=true; message.textContent=error.message; message.className='af-error';} }
+        finally { if (form.afPictureSequence===sequence) form.afProcessing=false; input.value=''; }
+    });
     async function multipart(form, action, id) {
-        const payload=new FormData(form); payload.set('action',action); payload.set('id',id); payload.set('csrf_token',cfg.csrf);
+        if (form.afProcessing) throw new Error('Wait for picture processing to finish.');
+        if (form.afPictureError) throw new Error('Picture processing failed. Choose another picture before saving.');
+        const payload=new FormData(form); if (form.afPicture) payload.set('picture',form.afPicture,'picture.jpg'); payload.set('action',action); payload.set('id',id); payload.set('csrf_token',cfg.csrf);
         let response;
         try {response=await fetch('audit_field_api.php',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'},body:payload});}
         catch(error){throw new Error('Connection interrupted. The update may have been saved; refresh activity to check before trying again.');}
@@ -160,7 +207,15 @@
         const message=member.querySelector('[data-af-save-message]');
         mount.querySelectorAll(':scope > .af-success').forEach(el=>el.remove());
         // Keep exact payload after an interrupted response; do not turn a retry into another transition.
-        const payload=form.afPending || Object.assign(Object.fromEntries(new FormData(form)),{action:'update',id:mount.dataset.scheduleId,employee_id:member.dataset.afMember,version:member.dataset.version,request_key:key(),csrf_token:cfg.csrf,correction:form.hasAttribute('data-af-correct')?'1':'0'});
+        if (form.afProcessing) {message.textContent='Wait for picture processing to finish.';return;}
+        if (form.afPictureError) {message.textContent='Picture processing failed. Choose another picture before saving.';return;}
+        if (form.hasAttribute('data-af-update') && !(form.afPictures || []).length && !form.afPending) {message.className='af-error';message.textContent='Take at least 1 photo before saving (maximum 5).';return;}
+        let payload=form.afPending;
+        if (!payload) {
+            payload=new FormData(form);
+            for (const [name,value] of Object.entries({action:'update',id:mount.dataset.scheduleId,employee_id:member.dataset.afMember,version:member.dataset.version,request_key:key(),csrf_token:cfg.csrf,correction:form.hasAttribute('data-af-correct')?'1':'0'})) payload.set(name,value);
+            for (const photo of (form.afPictures || [])) payload.append('pictures[]',photo.blob,'picture.jpg');
+        }
         form.afPending=payload; form.dataset.busy='1';
         const controls=Array.from(member.querySelectorAll('button,input,select,textarea')); controls.forEach(c=>c.disabled=true);
         message.className='af-muted'; message.textContent='Saving field activity…';
@@ -169,8 +224,8 @@
             await detail(mount,mount.dataset.scheduleId);
             const success=document.createElement('p');success.className='af-success';success.setAttribute('role','status');success.textContent='Field activity saved and confirmed by the server.';mount.prepend(success);
             if(app) list();
-        } catch(error) {message.className='af-error';message.textContent=error.message;}
-        finally {form.dataset.busy='0';controls.forEach(c=>c.disabled=false);}
+        } catch(error) {if (error.definitive) delete form.afPending; message.className='af-error';message.textContent=error.message;}
+        finally {form.dataset.busy='0';controls.forEach(c=>c.disabled=!!form.afPending && (c.form !== form || c.type !== 'submit'));}
     });
     // V2.742: read-only report summary dialog (Branch Inventory Monitoring "View report").
     function thumb(url, alt) {
@@ -189,7 +244,9 @@
         else reportBlock='<p class="af-empty" role="status">No report submitted yet.</p>';
         const notes=Array.isArray(data.notes) ? data.notes : [];
         const notesBlock=notes.length ? '<section class="af-sum-block"><h3>Progress updates</h3><ol class="af-sum-notes">'+notes.map(n=>'<li><strong>'+esc(n.employee_name || 'Assigned staff')+'</strong> <small class="af-muted">'+esc(n.created_at || '')+'</small><p class="af-sum-text">'+esc(n.remarks)+'</p>'+thumb(n.attachment_url,'Progress update picture')+'</li>').join('')+'</ol></section>' : '';
-        return head+reportBlock+notesBlock;
+        const team=Array.isArray(data.team) ? data.team : [];
+        const activity='<section class="af-sum-block"><h3>Staff activity</h3>'+ (team.length ? team.map(m=>'<article class="af-person"><h3>'+esc(m.full_name)+'</h3>'+pill(m.activity)+'<p class="af-muted">'+time(m.updated_at)+'</p>'+(m.history && m.history.length ? '<div data-sum-history>'+history(m.history)+'</div>'+'' : '<p class="af-muted">No activity history available.</p>')+'</article>').join('') : '<p class="af-muted">No assigned staff.</p>')+'</section>';
+        return head+activity+reportBlock+notesBlock;
     }
     function closeSummary(modal) {
         const back=modal.afReturn; modal.remove(); document.body.classList.remove('af-sum-open');
@@ -213,6 +270,7 @@
             else if (!e.shiftKey && document.activeElement===last) {e.preventDefault(); first.focus();}
         };
         modal.addEventListener('click', e=>{ if (e.target===modal || e.target.closest('[data-af-sum-close]')) closeSummary(modal); });
+        body.addEventListener('click', async e=>{ const button=e.target.closest('[data-sum-older]'); if (!button) return; button.disabled=true; try { const events=await api({action:'history',id,employee_id:button.dataset.sumOlder,before:button.dataset.before}); button.previousElementSibling.insertAdjacentHTML('beforeend',history(events)); if(events.length===30){button.dataset.before=events[events.length-1].id;button.disabled=false;} else button.remove(); } catch(error) {button.disabled=false; button.textContent='Retry earlier activity';} });
         document.addEventListener('keydown', modal.afKey, true);
         document.body.append(modal); document.body.classList.add('af-sum-open');
         box.querySelector('[data-af-sum-close]').focus();
@@ -221,6 +279,7 @@
             body.innerHTML='<p role="status" class="af-muted">Loading report…</p>';
             try {
                 const data=await api({action:'detail',id});
+                for (const member of (data.team || [])) { let page=member.history || []; const events=page.slice(); while (page.length===30) { page=await api({action:'history',id,employee_id:member.employee_id,before:page[page.length-1].id}); events.push(...page); } member.history=events.sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at)) || Number(a.id)-Number(b.id)); }
                 if (!modal.isConnected) return;
                 body.innerHTML=summaryBody(data);
             } catch (error) {

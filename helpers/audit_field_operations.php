@@ -5,7 +5,7 @@ require_once __DIR__ . '/audit_field_reports.php';
 
 function af_labels() {
     return ['SCHEDULED'=>'Scheduled', 'ON_THE_WAY'=>'On the Way', 'ARRIVED'=>'Arrived at Branch',
-        'COUNTING'=>'Counting in Progress', 'COMPLETED'=>'Count Completed'];
+        'COUNTING'=>'Ongoing Activity', 'COMPLETED'=>'Activity Completed'];
 }
 
 function af_coordinator() {
@@ -118,13 +118,44 @@ function af_month($conn, $year, $month) {
     return $out;
 }
 
+function af_picture_ready($conn) {
+    $tables = aper_query($conn, "SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='audit_cal_field_event_pictures' AND ENGINE='InnoDB'");
+    if (!$tables) af_error('Field picture setup is unavailable. Ask an administrator to apply the V2.743 migration.', 503);
+    $extra = aper_query($conn, "SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='audit_cal_field_event_picture_extra' AND ENGINE='InnoDB'");
+    if (!$extra) af_error('Apply the V2.745 field picture migration before continuing.', 503);
+}
+
+function af_event_picture($conn, $eventId) {
+    af_picture_ready($conn);
+    $slot = filter_var($_GET['slot'] ?? '1', FILTER_VALIDATE_INT, ['options'=>['min_range'=>1,'max_range'=>5]]);
+    if (!$slot) af_error('Invalid picture.', 404);
+    $record = $slot === 1
+        ? (aper_query($conn, 'SELECT e.inventory_id,e.employee_id,p.picture_mime,p.picture_data FROM audit_cal_field_event_pictures p JOIN audit_cal_field_events e ON e.id=p.event_id WHERE p.event_id=?', [$eventId])[0] ?? null)
+        : (aper_query($conn, 'SELECT e.inventory_id,e.employee_id,p.picture_mime,p.picture_data FROM audit_cal_field_event_picture_extra p JOIN audit_cal_field_events e ON e.id=p.event_id WHERE p.event_id=? AND p.slot=?', [$eventId,$slot])[0] ?? null);
+    if (!$record) af_error('Picture not found.',404);
+    af_schedule($conn,(int)$record['inventory_id']);
+    if (!af_coordinator() && (int)(af_identity($conn)['id'] ?? 0) !== (int)$record['employee_id']) af_error('Picture not found.',404);
+    header('Content-Type: '.$record['picture_mime']);
+    header('Content-Disposition: inline');
+    header('X-Content-Type-Options: nosniff');
+    echo $record['picture_data'];
+}
+
 function af_history($conn, $id, $employee, $before = 0) {
     af_schedule($conn, $id);
     if (!af_coordinator() && (int)(af_identity($conn)['id'] ?? 0) !== $employee) af_error('Activity history is unavailable.', 403);
-    $sql = 'SELECT id,from_status,to_status,is_correction,reason,actor_name,effective_name,actor_user_id,effective_user_id,created_at,branch_code,inventory_date,inventory_end_date FROM audit_cal_field_events WHERE inventory_id=? AND employee_id=?';
+    $sql = 'SELECT e.id,e.from_status,e.to_status,e.is_correction,e.reason,e.actor_name,e.effective_name,e.actor_user_id,e.effective_user_id,e.created_at,e.branch_code,e.inventory_date,e.inventory_end_date,(p.event_id IS NOT NULL) has_picture FROM audit_cal_field_events e LEFT JOIN audit_cal_field_event_pictures p ON p.event_id=e.id WHERE e.inventory_id=? AND e.employee_id=?';
     $params = [$id,$employee];
-    if ($before > 0) { $sql .= ' AND id<?'; $params[] = $before; }
-    return aper_query($conn, $sql . ' ORDER BY id DESC LIMIT 30', $params);
+    if ($before > 0) { $sql .= ' AND e.id<?'; $params[] = $before; }
+    af_picture_ready($conn);
+    $events = aper_query($conn, $sql . ' ORDER BY e.id DESC LIMIT 30', $params);
+    foreach ($events as &$event) {
+        $event['attachment_url'] = $event['has_picture'] ? 'audit_field_api.php?action=event_picture&id='.(int)$event['id'] : null;
+        $event['picture_urls'] = $event['attachment_url'] ? [$event['attachment_url']] : [];
+        foreach (aper_query($conn,'SELECT slot FROM audit_cal_field_event_picture_extra WHERE event_id=? ORDER BY slot',[$event['id']]) as $extra) $event['picture_urls'][] = 'audit_field_api.php?action=event_picture&id='.(int)$event['id'].'&slot='.(int)$extra['slot'];
+    }
+    unset($event);
+    return $events;
 }
 
 function af_detail($conn, $id) {
@@ -161,7 +192,7 @@ function af_diagnostics($conn) {
     return aper_query($conn, "SELECT u.id,u.full_name,CASE WHEN l.user_id IS NULL THEN 'Missing Directory account link' ELSE 'Employee Code mismatch' END issue FROM users u LEFT JOIN audit_personnel_links l ON l.user_id=u.id LEFT JOIN audit_directory d ON d.id=l.employee_id WHERE u.department='AUDIT' AND u.status='ACTIVE' AND (l.user_id IS NULL OR d.id IS NULL OR u.employee_code IS NULL OR BINARY u.employee_code<>BINARY d.employee_code) ORDER BY u.full_name LIMIT 100");
 }
 
-function af_update($conn, array $post) {
+function af_update($conn, array $post, array $files) {
     if (!ordesk_can_manage_module('AUDIT_CALENDAR')) af_error('Your account has view-only access.', 403);
     foreach (['id','employee_id','status','request_key','version','correction','reason'] as $field) {
         if (isset($post[$field]) && !is_string($post[$field]) && !is_int($post[$field])) af_error('Invalid activity input. Reload the assignment.');
@@ -176,7 +207,17 @@ function af_update($conn, array $post) {
     if (!$id || !$employee || !isset(af_labels()[$to]) || !preg_match('/^[a-f0-9]{64}$/D',$key) || !preg_match('/^\d{1,20}$/D',$expected)) af_error('Invalid activity request. Reload the assignment.');
     if ($correction && (!af_coordinator() || mb_strlen($reason)<5 || mb_strlen($reason)>500)) af_error('Authorized corrections require a reason of 5 to 500 characters.', 403);
     if (!$correction && $reason !== '') af_error('Use the correction form to record a correction reason.');
-    return aper_tx($conn, function() use($conn,$id,$employee,$to,$key,$expected,$correction,$reason) {
+    af_picture_ready($conn);
+    $pictures = [];
+    if (!$correction) {
+        $input = $files['pictures'] ?? null;
+        if (!$input || !isset($input['name']) || !is_array($input['name']) || count($input['name']) < 1 || count($input['name']) > 5) af_error('Select one to five pictures.');
+        foreach (array_keys($input['name']) as $i) {
+            $file = []; foreach (['name','type','tmp_name','error','size'] as $field) $file[$field] = $input[$field][$i] ?? null;
+            $pictures[] = af_read_picture($file, true);
+        }
+    }
+    return aper_tx($conn, function() use($conn,$id,$employee,$to,$key,$expected,$correction,$reason,$pictures) {
         // Schedule locking serializes transitions and cooperates with the existing schedule editor.
         $row = af_schedule($conn,$id,true);
         $person = af_identity($conn,true);
@@ -192,6 +233,12 @@ function af_update($conn, array $post) {
         $replay = aper_query($conn,'SELECT * FROM audit_cal_field_events WHERE request_key=?',[$key])[0] ?? null;
         if ($replay) {
             if ((int)$replay['inventory_id']!==$id || (int)$replay['employee_id']!==$employee || (int)$replay['actor_user_id']!==$actor || (int)$replay['effective_user_id']!==$effective || $replay['to_status']!==$to || (bool)$replay['is_correction']!==$correction || $replay['reason']!==$reason || (string)$replay['previous_event_id']!==$expected) af_error('Request key already used. Reload the assignment.',409);
+            if (!$correction) {
+                $saved = aper_query($conn,'SELECT picture_data,picture_mime FROM audit_cal_field_event_pictures WHERE event_id=?',[$replay['id']]);
+                $saved = array_merge($saved, aper_query($conn,'SELECT picture_data,picture_mime FROM audit_cal_field_event_picture_extra WHERE event_id=? ORDER BY slot',[$replay['id']]));
+                if (count($saved) !== count($pictures)) af_error('Request pictures differ from the original. Reload the assignment.',409);
+                foreach ($pictures as $i => $pic) if ($saved[$i]['picture_mime'] !== $pic[1] || !hash_equals(hash('sha256',$saved[$i]['picture_data']),hash('sha256',$pic[0]))) af_error('Request pictures differ from the original. Reload the assignment.',409);
+            }
             return ['saved'=>true,'duplicate'=>true];
         }
         $last = af_latest($conn,$id,$employee);
@@ -201,6 +248,11 @@ function af_update($conn, array $post) {
         if ($from === $to || (!$correction && ($keys[array_search($from,$keys,true)+1] ?? null)!==$to)) af_error('Invalid transition. Follow the next activity step.',409);
         aper_query($conn,'INSERT INTO audit_cal_field_events(inventory_id,employee_id,employee_name,branch_code,inventory_date,inventory_end_date,from_status,to_status,previous_event_id,request_key,is_correction,reason,actor_user_id,effective_user_id,actor_name,effective_name) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
             [$id,$employee,$member['full_name'],$row['branch_code'],$row['inventory_date'],$row['inventory_end_date'],$from,$to,$expected,$key,(int)$correction,$reason,$actor,$effective,$names[$actor],$names[$effective]]);
+        if (!$correction) {
+            $eventId = mysqli_insert_id($conn);
+            aper_query($conn,'INSERT INTO audit_cal_field_event_pictures(event_id,picture_mime,picture_data) VALUES(?,?,?)',[$eventId,$pictures[0][1],$pictures[0][0]]);
+            foreach (array_slice($pictures,1) as $i => $pic) aper_query($conn,'INSERT INTO audit_cal_field_event_picture_extra(event_id,slot,picture_mime,picture_data) VALUES(?,?,?,?)',[$eventId,$i+2,$pic[1],$pic[0]]);
+        }
         return ['saved'=>true,'duplicate'=>false];
     });
 }
