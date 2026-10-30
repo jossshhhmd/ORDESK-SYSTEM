@@ -1,0 +1,23 @@
+[
+  {
+    "scenario": "new",
+    "assertions": 2,
+    "status": "PASS",
+    "smtp_messages": 1,
+    "smtp_attempts": 1
+  },
+  {
+    "scenario": "approval",
+    "assertions": 11,
+    "status": "PASS",
+    "smtp_messages": 2,
+    "smtp_attempts": 2
+  },
+  {
+    "scenario": "failure",
+    "assertions": 2,
+    "status": "PASS",
+    "smtp_messages": 0,
+    "smtp_attempts": 2
+  }
+]

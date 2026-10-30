@@ -504,6 +504,13 @@ if (!function_exists("ordesk_collect_live_notifications")) {
                     ordesk_live_add($items, "STOCKREQ", $r["id"], $r["request_no"], "MANAGER_APPROVAL", $r["status"], "Manager approval required", $r["request_no"] . " from " . $source . " is waiting for Manager approval.", "stock_requests.php?mode=manager&request_id=" . intval($r["id"]), "Review Request", 98, $r["updated_at"], true);
                 }
             }
+            if (($ctx["is_manager"] ?? false) && ordesk_live_table_exists($conn, "stock_request_logs")) {
+                $rows = ordesk_live_rows($conn, "SELECT r.id,r.request_no,l.id event_id,l.to_status,l.created_at FROM stock_request_logs l INNER JOIN stock_requests r ON r.id=l.request_id WHERE r.request_type='STOCK_REPLENISHMENT' AND l.action='MANAGER_DECISION' AND l.to_status IN ('MANAGER_APPROVED','MANAGER_PARTIALLY_APPROVED') AND l.actor_user_id=? AND l.created_at>=DATE_SUB(NOW(),INTERVAL 30 DAY) ORDER BY l.id DESC LIMIT 50", "i", intval($ctx["user_id"]));
+                foreach ($rows as $r) {
+                    $partial = $r["to_status"] === "MANAGER_PARTIALLY_APPROVED";
+                    ordesk_live_add($items, "STOCKREQ", $r["id"], $r["request_no"], "MANAGER_CONFIRMATION", $r["to_status"], $partial ? "Replenishment partially approved" : "Replenishment approved", $r["request_no"] . " - your approval was saved. Admin Office is next.", "stock_requests.php?mode=manager&request_id=" . intval($r["id"]), "View Request", 60, $r["created_at"], false, "decision:" . intval($r["event_id"]));
+                }
+            }
             if ($ctx["is_stock"] || $isAdmin) {
                 $rows = ordesk_live_rows($conn, "SELECT id,request_no,request_type,branch,status,updated_at FROM stock_requests WHERE (request_type IN ('BRANCH_MATERIAL','BRANCH_SOLUTION') AND status IN ('SUBMITTED','MANAGER_APPROVED','MANAGER_PARTIALLY_APPROVED','STOCK_PREPARING')) OR (request_type='STOCK_REPLENISHMENT' AND status='RELEASED') ORDER BY updated_at DESC LIMIT 70");
                 foreach ($rows as $r) {

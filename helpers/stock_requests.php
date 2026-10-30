@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__.'/stock_request_mail.php';
 /* PATCH V2 369: Barcode Requests may share request-linked pouches without inventory deduction. */
 /* PATCH 323: Root-cause fix for Branch fulfillment validation, atomic Draft Pouch creation, reservation reconciliation, and clear errors. */
 /* PATCH 322: Controlled Branch fulfillment, request-linked Draft Pouch, dispatch-time inventory deduction. */
@@ -1048,8 +1049,10 @@ if (!function_exists('stockreq_create')) {
                 stockreq_inventory_reserve_request($conn,$requestId);
                 stockreq_log($conn,$requestId,'INVENTORY_RESERVED','',$status,'Available Stock Control inventory reserved for this request. Short quantities remain visible for fulfillment.');
             }
-            mysqli_commit($conn); return ['id'=>$requestId,'request_no'=>$requestNo,'status'=>$status];
+            if (!mysqli_commit($conn)) throw new Exception('Unable to commit request.');
         } catch(Throwable $e){mysqli_rollback($conn);throw $e;}
+        if ($type==='STOCK_REPLENISHMENT') stockreq_notify_manager_email($conn,$requestId,$status);
+        return ['id'=>$requestId,'request_no'=>$requestNo,'status'=>$status];
     }
 }
 if (!function_exists('stockreq_generate_pouch_code')) {
@@ -1169,8 +1172,10 @@ if (!function_exists('stockreq_apply_manager_decision')) {
             $uid=intval($actor['id']??($_SESSION['user_id']??0));$email=(string)($actor['email']??($_SESSION['email']??''));
             $stmt=mysqli_prepare($conn,"UPDATE stock_requests SET status=?,manager_action_by=?,manager_action_email=?,manager_notes=NULLIF(?,''),manager_action_at=NOW(),manager_action_source=? WHERE id=? AND status='PENDING_MANAGER_APPROVAL'");mysqli_stmt_bind_param($stmt,'sisssi',$new,$uid,$email,$notes,$source,$requestId);if(!mysqli_stmt_execute($stmt)||mysqli_stmt_affected_rows($stmt)!==1)throw new Exception('Unable to save manager decision.');mysqli_stmt_close($stmt);
             stockreq_log($conn,$requestId,'MANAGER_DECISION',$r['status'],$new,$notes,$source,$actor);
-            mysqli_commit($conn); return $new;
+            if (!mysqli_commit($conn)) throw new Exception('Unable to commit manager decision.');
         }catch(Throwable $e){mysqli_rollback($conn);throw $e;}
+        if (in_array($new,['MANAGER_APPROVED','MANAGER_PARTIALLY_APPROVED'],true)) stockreq_notify_manager_email($conn,$requestId,$new);
+        return $new;
     }
 }
 if (!function_exists('stockreq_transition')) {

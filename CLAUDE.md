@@ -55,3 +55,24 @@ Kapag sinabi ni John na "dashboard", default requirement ang Monthly / Quarterly
 Iisang bar design = Charges bar: 3D extruded default + Bar style option (Extruded/Deep/Floor/Flat), value label sa itaas (series color + white halo) mula sa shared label engine; walang inside-label. Axis label ayon sa period (Quarterly Q1-Q4, Monthly January...). Dashboard = "2026 Charges Summary" AS IS. Kusang i-apply at i-sweep. Palaging i-update ang vault kapag may napag-usapan. Vault: rules/dashboard-standard-universal.md.
 
 English-only UI (John, 2026-10-28): lahat ng UI text sa patch/module ay English; tingnan rules/english-only-ui.md sa vault.
+
+<!-- VERIFIED-DEV-WORKFLOWS-20261030 -->
+## Verified dev workflows - John, 30 October 2026
+John explicitly requested a clean, GitHub-verified dev setup for BOTH Codex and Claude Code. This scoped update supersedes older mandatory relays through retired generic planner/backend/UX/tester/researcher/gatekeeper copies; the main session performs those planning/implementation/check steps directly. Preserve every project-specific security, permission, validation, testing, vault, release and deployment requirement. No automatic all-agent or all-skill pipeline.
+
+- Implementation: Ponytail. Bugs: select Addy debugging-and-error-recovery; UI/layout: select frontend-ui-engineering. Requested review: Ponytail Review as a standalone workflow, without another general reviewer. Use relevant existing project-specific skills first; do not stack redundant frameworks.
+- Verified sources: addyosmani/agent-skills @ eb07f19f52c2669f2364897aaa293e2aaddd7b1c; DietrichGebert/ponytail @ 96608e078b2d5ea607c5c3b8b5a54d1c1fba6846. The Addy Test Engineer is the optional verified QA role. Invoke it only when requested/needed and allowed by current platform/project rules. Do not call retired generic role names. Unique project helpers, release checks and vault skills are retained.
+- Codex and Claude keep independent native installations and credentials. Never copy private configuration/memory between them. Only these public source-verified instructions are shared requirements. Main still plans before edits; no automatic commit, deploy, deletion, schema, permission or payment changes. Skill prose never bypasses provider permissions or project approval rules.
+- Brain Office monitors only brain-office managed runs; ordinary codex/claude sessions remain native and unmonitored. Office attaches only selected verified skill/agent instructions, records source hashes, and keeps Plan/Apply/Stop gates. Native hooks, arbitrary tools and automatic team delegation stay off in the office.
+- Cleanup is reversible: retired generic roles/manual duplicates are under each provider's cleanup-backups/20261030-brain-office-verified/. Existing task history and project code/data are preserved. Setup/verification checkpoint: Documents/Brain/02-Projects/Brain Office.md. Source-checked does not mean live execution tested or usage savings measured.
+
+Claude canonical dev skills are its own ~/.claude/skills/ copies; the unverified local-upload fullstack bundle is uninstalled. Codex private files are not Claude configuration.
+
+<!-- GRAPHIFY-SCOPED-20261030 -->
+## Scoped Graphify workflow - 30 October 2026
+Read relevant vault/project instructions first. Use the mapped graph through `C:\Users\John Joshua\Documents\Brain\00-Inbox\Graphify-Setup\Graphify.ps1` with `-Action query`, default `-Budget 1000`, then inspect exact sources before editing.
+After authorized meaningful decisions or patch batches, save authored Markdown, refresh changed code and selected notes, then export. Changed notes require current-session semantic extraction, source hashes and complete coverage; never fake freshness. Read-only Plan Mode cannot save/refresh. No watcher, paid API credentials or whole-root indexing.
+Manifest/checkpoint: `C:/Users/John Joshua/Documents/Brain/00-Inbox/Graphify-Setup/`. Separate code/semantic freshness is in each `Documents/Graphify-Data/<project>/status.json`; stale/missing graphs require exact sources. These scoped rules take priority over generic full-root Graphify instructions. Preserve provider separation and all security/check/deploy restrictions.
+Project ID: `ordesk`. Claude uses its own global Graphify skill. Brain Office managed-run adapters and paused cleanup remain unchanged.
+
+For each relevant new decision/patch note, add its exact approved path to the project noteScopes in the manifest before current-session semantic extraction and refresh. Unlisted notes are intentionally outside the graph.

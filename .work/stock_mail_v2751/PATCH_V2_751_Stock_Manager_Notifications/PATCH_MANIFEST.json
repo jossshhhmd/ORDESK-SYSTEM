@@ -1,0 +1,73 @@
+{
+  "patch": "V2.751",
+  "live_baseline": "UNVERIFIED",
+  "files": [
+    {
+      "path": "helpers/live_notifications.php",
+      "action": "replace",
+      "bytes": 94245,
+      "sha256": "a0e847f2ce5582825dda346a8ad2e182f8428455cd81d489a60c8c9dc1d84ed0",
+      "before_sha256": "79b5b51663b9d54b151cba864c71db41c4a0e196c0ee155dfa0cab8620911c80"
+    },
+    {
+      "path": "helpers/phpmailer/Exception.php",
+      "action": "add",
+      "bytes": 1256,
+      "sha256": "22ab858ae438d98f58f41f38ad2191d1b0d59570aebea0463a7948cfae1021b7",
+      "upstream": "https://github.com/PHPMailer/PHPMailer/tree/v7.1.1"
+    },
+    {
+      "path": "helpers/phpmailer/LICENSE",
+      "action": "add",
+      "bytes": 26529,
+      "sha256": "a1a33180d02960ab1c5de36cf20b1a2f0fe9888d83826ad263da5db52f1b183b",
+      "upstream": "https://github.com/PHPMailer/PHPMailer/tree/v7.1.1"
+    },
+    {
+      "path": "helpers/phpmailer/PHPMailer.php",
+      "action": "add",
+      "bytes": 196355,
+      "sha256": "45599a196ae7944ee2dcd4f3d3da0ac4243513d346b2d77bbd15dbd0c37f7064",
+      "upstream": "https://github.com/PHPMailer/PHPMailer/tree/v7.1.1"
+    },
+    {
+      "path": "helpers/phpmailer/SMTP.php",
+      "action": "add",
+      "bytes": 53629,
+      "sha256": "522bcf0d07be7e7e00114711db5c9ce2b4d59ac041c5ec36eaadd979d5fa7046",
+      "upstream": "https://github.com/PHPMailer/PHPMailer/tree/v7.1.1"
+    },
+    {
+      "path": "helpers/stock_request_mail.php",
+      "action": "add",
+      "bytes": 4231,
+      "sha256": "63b644991ed66374ed2a57a010d7630fa2bec70b03d99bb151eb32f950b15137"
+    },
+    {
+      "path": "helpers/stock_requests.php",
+      "action": "replace",
+      "bytes": 89914,
+      "sha256": "c9ca5a10a71e355c4b3029d8a157a82a2b9563bb1f7d9ecc109b2b262fe6f792",
+      "before_sha256": "75f77bb03da99576bbd7c4b7059f382640439d1eb5ae2b35ee096b05b1137d60"
+    },
+    {
+      "path": "README_FILIPINO.md",
+      "action": "add",
+      "bytes": 5988,
+      "sha256": "85dcdd02f940d177396db44574b9a514d236d23f07de631ac3eeeeef5dad13fb"
+    },
+    {
+      "path": "SMTP_CONFIGURATION_FILIPINO.md",
+      "action": "add",
+      "bytes": 3475,
+      "sha256": "76ef9cb71672dc702ec3b74bcb3ae6d01c318996e8e7df28803952ba1c30b654"
+    },
+    {
+      "path": "stock_requests.php",
+      "action": "replace",
+      "bytes": 108557,
+      "sha256": "3d5fe8de19e6bd726dce0c787ae2345c6ae287756efac6abae28d0dfc81bdaa1",
+      "before_sha256": "1ca208aabe4d584008515ec14350d6844cb76d1cd814f1bb39888546b9cf1cef"
+    }
+  ]
+}
