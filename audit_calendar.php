@@ -37,6 +37,7 @@ $view = (string) ($_GET['view'] ?? (af_coordinator() ? 'dashboard' : 'mine'));
 if (!af_coordinator() && $view !== 'mine') ordesk_forbidden('Open My Audit Schedule to view your own assignments.');
 if (!in_array($view, ['dashboard', 'entry', 'import', 'mine'], true)) $view = 'dashboard';
 
+function acal_can_reset_import() { return ordesk_is_admin() || af_report_coordinator(); }
 function acal_flash($type, $message) { $_SESSION['acal_flash_' . $type] = (string) $message; }
 function acal_take_flash($type) { $k = 'acal_flash_' . $type; $m = (string) ($_SESSION[$k] ?? ''); unset($_SESSION[$k]); return $m; }
 function acal_redirect(array $params = []) { header('Location: audit_calendar.php' . ($params ? '?' . http_build_query($params) : '')); exit; }
@@ -65,6 +66,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($action === 'undo_import') {
             acal_undo_batch($conn, (int) ($_POST['batch_id'] ?? 0), $userId, $userName);
             acal_flash('success', 'Import undone. The imported rows are back to how they were before that import.');
+            acal_redirect(['view' => 'import']);
+        } elseif ($action === 'delete_imported_calendar_data') {
+            if (!acal_can_reset_import()) throw new Exception('Only the Audit Team Coordinator or System Admin can delete imported Audit Calendar data.');
+            if (strtoupper(trim((string) ($_POST['delete_confirmation'] ?? ''))) !== 'DELETE IMPORTED DATA') throw new Exception('Type DELETE IMPORTED DATA exactly to confirm the reset.');
+            $gone = acal_delete_imported_data($conn, $userId, $userName);
+            acal_flash('success', number_format($gone['imported']) . ' imported schedule row(s) and ' . number_format($gone['history']) . ' staff assignment/activity/report row(s) were deleted. ' . number_format($gone['manual']) . ' manual row(s) were kept. You can now import the new workbook.');
             acal_redirect(['view' => 'import']);
         } elseif ($action === 'save_setting') {
             $days = (int) ($_POST['report_due_days'] ?? -1);
@@ -280,6 +287,24 @@ if ($view === 'entry') {
 <div class="hero"><div><h1>Audit Calendar · Import Excel</h1><p>Reads the BRANCH INVENTORY SCHEDULE sheet of your calendar workbook (the older MONTHLY and QUARTERLY BRANCH SCHEDULE sheets still work).</p>
     <div class="tabs"><a class="tab" href="audit_calendar.php?view=dashboard">Schedule</a><a class="tab active" href="audit_calendar.php?view=import">Import Excel</a></div></div><span class="pill blue">AUDIT</span></div>
 
+    <?php if ($canManage && acal_can_reset_import()): $wipe = acal_imported_data_counts($conn); ?>
+    <div class="panel" style="border-color:#efc8c8;background:#fffafa">
+        <div class="section-title"><div><h2>Audit Data Management</h2><div class="meta">Use this to clear the imported Audit Calendar data before importing a new workbook.</div></div><span class="pill red">TC / ADMIN ONLY</span></div>
+        <div class="recon" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+            <div><label>Imported schedule rows</label><strong><?php echo number_format($wipe['imported']); ?></strong></div>
+            <div><label>Staff assignment / activity / report rows</label><strong><?php echo number_format($wipe['history']); ?></strong></div>
+            <div><label>Manual rows kept</label><strong><?php echo number_format($wipe['manual']); ?></strong></div>
+        </div>
+        <div class="alert warn">This permanently deletes the imported schedule rows together with their staff assignments, field activity, pictures, submitted staff reports and old import history. Manual rows, Audit Directory, staff account links and settings are not removed. This cannot be undone.</div>
+        <form method="post" class="upload import-form" onsubmit="return confirm('Delete all imported Audit Calendar data and the related staff history now? This cannot be undone.');">
+            <?php echo csrf_field(); ?>
+            <input type="hidden" name="action" value="delete_imported_calendar_data">
+            <div class="form-group"><label>Type DELETE IMPORTED DATA to confirm</label><input name="delete_confirmation" autocomplete="off" required placeholder="DELETE IMPORTED DATA"></div>
+            <button class="btn btn-danger" type="submit"<?php echo ($wipe['imported'] + $wipe['history']) < 1 ? ' disabled' : ''; ?>>Delete Imported Audit Data</button>
+        </form>
+    </div>
+    <?php endif; ?>
+
     <?php if ($canManage): ?>
     <div class="panel">
         <div class="section-title"><div><h2>Import Excel</h2><div class="meta">Committing replaces the rows that came from an earlier import of the same year. Rows you added or edited here are never replaced. Undo brings the earlier rows back. The Transpo, Daily Schedule and Liquidation sheets are not read yet.</div></div></div>
@@ -423,7 +448,7 @@ if ($view === 'entry') {
     $hasData = (bool) $years || in_array($workspace, ['schedule', 'records'], true);
     $labels = acal_status_labels();
     ?>
-<!-- patch-v2.739 --><!-- patch-v2.741 --><!-- patch-v2.742 --><!-- patch-v2.743 --><!-- patch-v2.744 --><!-- patch-v2.745 --><!-- patch-v2.746 --><!-- patch-v2.747 --><!-- patch-v2.748 --><!-- patch-v2.749 --><!-- patch-v2.750 -->
+<!-- patch-v2.739 --><!-- patch-v2.741 --><!-- patch-v2.742 --><!-- patch-v2.743 --><!-- patch-v2.744 --><!-- patch-v2.745 --><!-- patch-v2.746 --><!-- patch-v2.747 --><!-- patch-v2.748 --><!-- patch-v2.749 --><!-- patch-v2.750 --><!-- patch-v2.752 -->
 <div class="mk" id="acalMk">
 <header class="hero big" data-year-switch="<?php echo acal_h(json_encode(['kind' => 'single', 'single' => true, 'years' => array_values(array_map('intval', $f['years'] ?: [$f['year']])), 'selected' => [intval($f['year'])]])); ?>">
     <div style="display:flex;flex-direction:column;justify-content:space-between;gap:14px">

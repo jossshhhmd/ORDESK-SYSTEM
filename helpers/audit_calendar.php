@@ -749,6 +749,56 @@ if (!function_exists('acal_discard_batch')) {
     }
 }
 
+if (!function_exists('acal_imported_data_counts')) {
+    function acal_imported_data_counts($conn)
+    {
+        $one = function ($sql) use ($conn) { $r = acal_rows($conn, $sql); return (int) ($r[0]['n'] ?? 0); };
+        $history = 0;
+        foreach (['audit_cal_personnel_assignments', 'audit_cal_field_events', 'audit_cal_staff_updates'] as $t) {
+            if (acal_table_exists($conn, $t)) $history += $one("SELECT COUNT(*) n FROM `{$t}` h JOIN audit_cal_inventories i ON i.id=h.inventory_id WHERE i.source='IMPORT'");
+        }
+        return [
+            'imported' => $one("SELECT COUNT(*) n FROM audit_cal_inventories WHERE source='IMPORT'"),
+            'manual' => $one("SELECT COUNT(*) n FROM audit_cal_inventories WHERE source<>'IMPORT'"),
+            'history' => $history,
+        ];
+    }
+}
+
+if (!function_exists('acal_delete_imported_data')) {
+    /* TC / System Admin clean-up before a fresh import. Removes IMPORT schedule rows with their staff assignments, activity, pictures and staff reports, plus import batch history. MANUAL rows, Audit Directory, links and settings stay. No foreign keys exist, so every child table is cleared explicitly. */
+    function acal_delete_imported_data($conn, $userId, $userName)
+    {
+        $counts = acal_imported_data_counts($conn);
+        $ids = "SELECT id FROM audit_cal_inventories WHERE source='IMPORT'";
+        $steps = [];
+        if (acal_table_exists($conn, 'audit_cal_field_events')) {
+            $ev = "SELECT id FROM audit_cal_field_events WHERE inventory_id IN ({$ids})";
+            foreach (['audit_cal_field_event_pictures', 'audit_cal_field_event_picture_extra'] as $t) {
+                if (acal_table_exists($conn, $t)) $steps[] = "DELETE FROM `{$t}` WHERE event_id IN ({$ev})";
+            }
+            $steps[] = "DELETE FROM audit_cal_field_events WHERE inventory_id IN ({$ids})";
+        }
+        foreach (['audit_cal_staff_updates', 'audit_cal_personnel_assignments'] as $t) {
+            if (acal_table_exists($conn, $t)) $steps[] = "DELETE FROM `{$t}` WHERE inventory_id IN ({$ids})";
+        }
+        $steps[] = "DELETE FROM audit_cal_inventories WHERE source='IMPORT'";
+        $steps[] = "DELETE FROM audit_cal_import_batches";
+        mysqli_begin_transaction($conn);
+        try {
+            foreach ($steps as $sql) {
+                if (!mysqli_query($conn, $sql)) throw new RuntimeException('Unable to clear the imported Audit Calendar data.');
+            }
+            acal_log($conn, 'IMPORT_RESET', $counts['imported'] . ' imported row(s), ' . $counts['history'] . ' staff history row(s)', null, $userId, $userName);
+            mysqli_commit($conn);
+        } catch (Throwable $e) {
+            mysqli_rollback($conn);
+            throw $e;
+        }
+        return $counts;
+    }
+}
+
 /* ---------------------------------------------------------------- manual entries */
 
 if (!function_exists('acal_clean_date')) {

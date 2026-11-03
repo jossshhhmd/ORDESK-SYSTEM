@@ -2902,7 +2902,7 @@ window.ORDESKReportStage = (() => {
             const snap = JSON.parse(panel.dataset.personnelSnapshot);
             if (panel.matches('[data-directory-position]') && snap.table) {
                 block.columns = snap.table.columns; block.rows = snap.table.rows; block.display = snap.table.display;
-                block.subtitle = snap.settings.periodLabel + '; totals are employee-period snapshots.';
+                block.subtitle = snap.settings.periodLabel + '; period columns are snapshots; Total persons counts each person once.';
                 return block;
             }
             const currentTable = panel.querySelector('table[data-ordesk-table-snapshot]');

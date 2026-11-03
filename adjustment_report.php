@@ -76,6 +76,7 @@ $department = strtoupper(trim((string)($_SESSION['department'] ?? '')));
 $isAudit = ($role === 'ADMIN') || (in_array((function_exists('ordesk_effective_role') ? ordesk_effective_role() : $role), ['STAFF','MANAGER'], true) && $department === 'AUDIT'); // V2.686: TC = MANAGER
 if (!$isAudit) ordesk_forbidden('Only Audit and System Admin accounts can open Adjustment Report.');
 $isSystemAdminActor = ($role === 'ADMIN') || (function_exists('ordesk_admin_mode_active') && ordesk_admin_mode_active() && function_exists('ordesk_workspace_actor_is_system_admin') && ordesk_workspace_actor_is_system_admin());
+$canResetAdjustment = $isSystemAdminActor || (ordesk_current_department() === 'AUDIT' && ordesk_raw_role() === 'TC'); // V2.756: Audit TC may also delete imported/all Adjustment data
 
 // V2.443: Never run schema/index maintenance on every page load.
 // With hundreds of thousands of Adjustment rows, an ALTER/INDEX retry can hold
@@ -534,7 +535,18 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
             mysqli_begin_transaction($conn);try{$count=0;foreach($parsed as $p){[$id,$recordNo]=arm_insert_record($conn,$p,'BULK_ENTRY',$userId,$userEmail,['import_identity'=>arm_import_identity($p),'import_hash'=>arm_import_hash($p)]);arm_log($conn,$id,'BULK_ENTRY_POSTED','Posted through Bulk Entry.',$userId,$userEmail,null,$p);$count++;}mysqli_commit($conn);}catch(Throwable$e){mysqli_rollback($conn);throw$e;}arm_flash('success',number_format($count).' validated Bulk Entries were posted.');arm_redirect(['view'=>'monitoring']);
         }
         if ($action === 'upload_import') {
+            $appendImport = (string) ($_POST['import_mode'] ?? 'replace') === 'append';
+
+            if ($appendImport && !$canResetAdjustment) {
+                throw new Exception('Only the Audit Team Coordinator or System Admin can add to existing Adjustment data.');
+            }
+
             [$original, $stored, $local] = ail_save_import_upload();
+
+            if ($appendImport && !ail_is_inventory_workbook($local)) {
+                @unlink($local);
+                throw new Exception('Add to existing data supports the Inventory Adjustment workbook format only.');
+            }
 
             if (ail_is_inventory_workbook($local)) {
                 $batch = ail_create_async_import_batch(
@@ -543,7 +555,8 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
                     $stored,
                     $local,
                     $userId,
-                    $userEmail
+                    $userEmail,
+                    $appendImport
                 );
 
                 arm_flash(
@@ -658,9 +671,9 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         }
 
         if ($action === 'rollback_import') {
-            if (!$isSystemAdminActor) {
+            if (!$canResetAdjustment) {
                 throw new Exception(
-                    'Only System Admin can rollback a committed Adjustment import batch.'
+                    'Only the Audit Team Coordinator or System Admin can rollback a committed Adjustment import batch.'
                 );
             }
 
@@ -703,8 +716,8 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
             $s=arm_reset_excel_import_data($conn,$userId,$userEmail);arm_flash('success','Imported Excel data reset: '.number_format($s['records_removed']).' imported records and '.number_format($s['batches_removed']).' import batches removed. New Entry and Bulk Entry records were kept.');arm_redirect(['view'=>'import']);
         }
         if ($action === 'reset_all_adjustments') {
-            if (!$isSystemAdminActor) {
-                throw new Exception('Only System Admin can delete all Adjustment data.');
+            if (!$canResetAdjustment) {
+                throw new Exception('Only the Audit Team Coordinator or System Admin can delete all Adjustment data.');
             }
 
             $confirmation = trim((string) ($_POST['reset_confirm'] ?? ''));
@@ -1648,7 +1661,7 @@ if ($armOpenProfile && !headers_sent()) {
     header('Server-Timing: ' . implode(',',$parts));
 }
 ?>
-<!doctype html><!-- patch-v2.687 --><html><head><!-- patch-v2.689 --><meta charset="utf-8"><meta name="ordesk-build" content="adjustment_report V2.687"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Adjustment Report | ORDESK</title><link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=20260608">
+<!doctype html><!-- patch-v2.687 --><html><head><!-- patch-v2.689 --><!-- patch-v2.756 --><!-- patch-v2.758 --><meta charset="utf-8"><meta name="ordesk-build" content="adjustment_report V2.687"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Adjustment Report | ORDESK</title><link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=20260608">
 <link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.687">
 <style>
 *{box-sizing:border-box;font-family:Inter,"Segoe UI",Arial,sans-serif}html,body{max-width:100%;overflow-x:hidden}body{margin:0;background:#f4f7fb;color:#17376c}.main{margin-left:260px;padding:28px}.hero,.panel{background:#fff;border:1px solid #e0e8f7;border-radius:18px;box-shadow:0 8px 24px rgba(18,61,120,.06);padding:20px;margin-bottom:18px}.hero{display:flex;justify-content:space-between;gap:18px;align-items:flex-start}.hero h1{margin:0;color:#174793;font-size:28px}.hero p{margin:7px 0 0;color:#6b7890;font-weight:600}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-top:15px}.tab,.btn{border:0;border-radius:10px;padding:10px 13px;font-weight:800;text-decoration:none;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}.tab{background:#eef4ff;color:#2453a5}.tab.active,.btn-primary{background:#245ac4;color:#fff}.btn-success{background:#16864a;color:#fff}.btn-danger{background:#c93636;color:#fff}.btn-warning{background:#d97706;color:#fff}.btn-light{background:#eef3fb;color:#254b8f}.btn-sm{padding:7px 10px;font-size:12px}.alert{padding:13px 15px;border-radius:12px;margin-bottom:14px;font-weight:800}.alert.success{background:#e2f8ea;color:#157541}.alert.error{background:#ffe4e4;color:#ac2424}.grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}.dashboard-kpis{margin-bottom:18px}.stat{background:#fff;border:1px solid #e0e8f7;border-radius:17px;padding:15px 13px;min-width:0;min-height:118px;display:flex;flex-direction:column;justify-content:center}.stat span{display:block;color:#6b7890;font-weight:800;font-size:11px;line-height:1.25;text-transform:uppercase;min-height:28px}.stat strong{display:block;max-width:100%;margin-top:7px;font-size:clamp(16px,1.15vw,21px);line-height:1.08;letter-spacing:-.55px;color:#174793;white-space:nowrap;overflow:visible;text-overflow:clip;font-variant-numeric:tabular-nums}.stat small{display:block;margin-top:7px;color:#7a879a;font-size:10.5px;font-weight:750}.stat.positive strong{color:#16864a}.stat.negative strong{color:#b42318}.dashboard-filter-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-items:end}.dashboard-filter-grid .search-wide{grid-column:span 2}.dashboard-filter-actions{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:12px;flex-wrap:wrap}.dashboard-year-note{display:inline-flex;align-items:center;gap:6px;color:#607089;font-size:11px;font-weight:750}.trend-value{display:block;font-size:9.5px;font-weight:900;color:#315786;white-space:nowrap;margin-bottom:4px}.trend-records{display:block;font-size:9px;color:#8490a2;font-weight:750;margin-top:2px}.section-title{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;margin-bottom:14px}.section-title h2{margin:0;color:#174793;font-size:20px}.meta{color:#6b7890;font-size:12px;font-weight:650;margin-top:4px}.filter-bar{display:grid;grid-template-columns:minmax(250px,2fr) repeat(7,minmax(112px,1fr));gap:9px;align-items:end}.filter-bar input,.filter-bar select,input,select,textarea{width:100%;border:1px solid #ced9ea;border-radius:9px;padding:10px;background:#fff;color:#203b68;min-height:40px}.form-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.form-group label{display:block;font-size:11px;font-weight:900;color:#4b5c75;margin-bottom:6px;text-transform:uppercase}.wide{grid-column:1/-1}.two{grid-column:span 2}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.table-wrap{overflow:hidden;border:1px solid #e0e8f7;border-radius:14px}table{width:100%;border-collapse:collapse;table-layout:fixed}th{background:#edf4ff;color:#244e96;font-size:10.5px;text-transform:uppercase;text-align:left;padding:10px}td{padding:11px 10px;border-bottom:1px solid #edf1f7;vertical-align:middle;color:#33445f;font-size:12.5px;overflow:hidden;text-overflow:ellipsis}td strong,td .one{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}.sub{font-size:11px;color:#78869a;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pill{display:inline-flex;padding:5px 8px;border-radius:999px;font-size:10.5px;font-weight:900;white-space:nowrap}.pill.green{background:#dcf7e8;color:#13733c}.pill.orange{background:#fff0d4;color:#a45b00}.pill.red{background:#ffe2e2;color:#a82121}.pill.blue{background:#e4efff;color:#1851a4}.pill.gray{background:#edf0f5;color:#5e6879}.records-table .c-ref{width:14%}.records-table .c-type{width:15%}.records-table .c-location{width:14%}.records-table .c-item{width:18%}.records-table .c-reason{width:15%}.records-table .c-qty{width:10%}.records-table .c-state{width:9%}.records-table .c-action{width:5%;text-align:center}.footer{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-top:13px}.pagination{display:flex;gap:5px;align-items:center}.pagination a{padding:7px 10px;border-radius:8px;background:#eef4ff;color:#2453a5;text-decoration:none;font-weight:800;font-size:12px}.pagination a.active{background:#245ac4;color:#fff}.smart-search{position:relative}.suggestions{position:absolute;left:0;right:0;top:44px;background:#fff;border:1px solid #d5e1f1;border-radius:12px;box-shadow:0 12px 30px rgba(18,61,120,.15);z-index:30;display:none;max-height:320px;overflow:auto}.suggestions.open{display:block}.suggestion{display:block;padding:10px 12px;border-bottom:1px solid #eef2f7;text-decoration:none;color:#17376c}.suggestion:last-child{border-bottom:0}.suggestion b{display:block}.suggestion span{display:block;color:#748196;font-size:11px;margin-top:3px}.rank-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.mini-list{display:grid;gap:5px}.mini-row{display:grid;grid-template-columns:1fr auto;gap:10px;padding:9px 0;border-bottom:1px solid #edf1f7}.trend{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:7px;align-items:end;min-height:210px;padding-top:16px}.monthbar{text-align:center}.barwrap{height:150px;display:flex;align-items:flex-end;justify-content:center}.bar{width:70%;min-height:4px;border-radius:7px 7px 2px 2px;background:#2d67c7}.bar.neg{background:#c55353}.monthbar small{display:block;font-weight:800;color:#6b7890;margin-top:6px}.quality-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.quality-box{border:1px solid #dce6f5;border-radius:13px;padding:12px;background:#f8fbff}.quality-box b{display:block;font-size:18px;color:#174793}.quality-box span{font-size:11px;color:#667085;font-weight:700}.import-steps{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.step{border:1px solid #dce6f5;border-radius:13px;padding:12px}.step b{color:#174793}.upload{border:1.5px dashed #91afe1;background:#f8fbff;border-radius:14px;padding:16px}.recon{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}.recon div{background:#f6f9fe;border-radius:11px;padding:10px}.recon label{display:block;font-size:10px;color:#76849a;font-weight:900;text-transform:uppercase}.recon strong{display:block;margin-top:5px;color:#174793}.recon.ok{border:1px solid #bfe6ce;background:#f0fbf5;padding:10px;border-radius:13px}.bulk-wrap{overflow:auto;border:1px solid #dce6f5;border-radius:13px}.bulk-table{min-width:1800px;table-layout:auto}.bulk-table th{position:sticky;top:0}.bulk-table input,.bulk-table select{min-width:120px;padding:8px}.bulk-table .wide-in{min-width:180px}.detail-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.detail-box{background:#f6f9fe;border:1px solid #e0e8f7;border-radius:12px;padding:12px}.detail-box label{display:block;font-size:10px;color:#748196;text-transform:uppercase;font-weight:900}.detail-box b{display:block;margin-top:5px;overflow-wrap:anywhere}.timeline{display:grid;gap:0}.timeline-item{padding:0 0 14px 20px;border-left:2px solid #dce6f5;position:relative;margin-left:6px}.timeline-item:before{content:"";position:absolute;left:-6px;top:2px;width:10px;height:10px;border-radius:50%;background:#2d67c7}.empty{text-align:center;padding:25px;color:#748196;font-weight:800}.source-note{background:#fff7df;border:1px solid #efdaa0;border-radius:12px;padding:12px;color:#805700;font-weight:700}.lock-list{display:flex;gap:7px;flex-wrap:wrap}.lock-chip{padding:6px 9px;border-radius:999px;background:#fff0d4;color:#9a5a00;font-size:11px;font-weight:900}.sheet-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.sheet-card{border:1px solid #dce6f5;border-radius:12px;padding:12px;background:#f8fbff;min-width:0}.sheet-card b{display:block;color:#174793;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.month-calc-table td,.month-calc-table th{white-space:nowrap}.money-pos{color:#13733c;font-weight:800}.money-neg{color:#b42318;font-weight:800}.company-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.company-card{border:1px solid #dce6f5;border-radius:14px;padding:14px;background:#f8fbff}.company-card span{display:block;color:#6b7890;font-size:11px;font-weight:900;text-transform:uppercase}.company-card .company-split{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px solid #e6edf8}.company-card .company-split em{font-style:normal;font-size:10.5px;font-weight:800}.compact-empty{padding:14px 4px;text-align:left;font-size:12px}.company-card strong{display:block;color:#174793;font-size:20px;margin-top:6px}.company-card small{display:block;color:#6b7890;font-weight:700;margin-top:4px}
@@ -2333,7 +2346,7 @@ arm_multiselect('categories','Inventory Category',arm_mix_option_labels('categor
 
 <?php if($view==='import'): ?>
 <div class="panel"><div class="section-title"><div><h2>Import Excel</h2><div class="meta">Upload the Adjustment Report workbook once. ORDESK reads the official yearly sources in the workbook together and reconciles each year/month before commit.</div></div></div>
-<?php if ($isSystemAdminActor): ?>
+<?php if ($canResetAdjustment): ?>
     <div
         class="source-note"
         style="margin-bottom:14px;border-color:#d92d20;background:#fff1f1"
@@ -2415,6 +2428,15 @@ arm_multiselect('categories','Inventory Category',arm_mix_option_labels('categor
             <label>Automatic Source Detection</label>
             <input value="All official yearly worksheets in this workbook" readonly>
         </div>
+        <?php if ($canResetAdjustment): ?>
+        <div class="form-group two">
+            <label>Import mode</label>
+            <select name="import_mode">
+                <option value="replace">Replace all (requires empty Adjustment Records)</option>
+                <option value="append">Add to existing data (keeps current records)</option>
+            </select>
+        </div>
+        <?php endif; ?>
     </div>
 
     <div class="source-note" style="margin-top:12px">
@@ -2639,6 +2661,13 @@ arm_multiselect('categories','Inventory Category',arm_mix_option_labels('categor
             Blocking issues: <?php echo number_format($blocking); ?>
         </div>
 <div class="table-wrap" style="margin-top:14px"><table><thead><tr><th>Year</th><th>Reporting Month</th><th>Source Records</th><th>Preview Records</th><th>Positive</th><th>Negative</th><th>Source Net</th><th>Preview Net</th><th>Status</th></tr></thead><tbody><?php $yearKeys=array_values(array_unique(array_merge(array_map('intval',array_keys((array)($sourceM['years']??[]))),array_map('intval',array_keys((array)($previewM['years']??[]))))));sort($yearKeys);foreach($yearKeys as $yr):$sy=$sourceM['years'][$yr]??[];$py=$previewM['years'][$yr]??[];$monthKeys=array_values(array_unique(array_merge(array_map('intval',array_keys((array)($sy['months']??[]))),array_map('intval',array_keys((array)($py['months']??[]))))));sort($monthKeys);foreach($monthKeys as $mo):$sm=$sy['months'][$mo]??[];$pm=$py['months'][$mo]??[];$monthOk=arm_metrics_compare_bucket($sm,$pm);?><tr><td><b><?php echo intval($yr);?></b></td><td><?php echo $mo===0?'Unmapped Month':arm_h(arm_month_name($mo));?></td><td><?php echo number_format($sm['records']??0);?></td><td><?php echo number_format($pm['records']??0);?></td><td><?php echo arm_money($sm['positive']??0);?></td><td><?php echo arm_money($sm['negative']??0);?></td><td><?php echo arm_money($sm['net']??0);?></td><td><?php echo arm_money($pm['net']??0);?></td><td><span class="pill <?php echo $monthOk?'green':'red';?>"><?php echo $monthOk?'MATCHED':'DIFFERENCE';?></span></td></tr><?php endforeach;endforeach;if(!$yearKeys):?><tr><td colspan="9" class="empty">No year/month source metrics.</td></tr><?php endif;?></tbody></table></div>
+<?php if ($inventoryBatchMode && !empty($sourceM['append_mode'])): ?>
+    <div class="source-note" style="margin-top:14px">
+        <b>Add to existing data:</b>
+        <?php echo number_format(intval($sourceM['records'] ?? 0)); ?> new row(s) will be added.
+        <?php echo number_format(intval($sourceM['append_skipped_rows'] ?? 0)); ?> row(s) were skipped because their document is already imported. Existing records are not changed.
+    </div>
+<?php endif; ?>
 <?php if ($inventoryBatchMode && $importBatch['status'] === 'FAILED'): ?>
     <?php $failedImportState = ail_async_batch_state($importBatch, 'committed_metrics_json'); ?>
     <div class="alert error" style="margin-top:14px"><?php echo arm_h($failedImportState['message'] ?? 'Inventory import failed.'); ?></div>
@@ -2724,7 +2753,7 @@ arm_multiselect('categories','Inventory Category',arm_mix_option_labels('categor
             </form>
         <?php endif; ?>
     </div>
-<?php elseif ($importBatch['status'] === 'COMMITTED' && $isSystemAdminActor): ?>
+<?php elseif ($importBatch['status'] === 'COMMITTED' && $canResetAdjustment): ?>
     <form
         method="POST"
         class="actions"

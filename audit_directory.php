@@ -199,6 +199,7 @@ $actionTone = ['NEW' => 'green', 'UPDATE' => 'blue', 'SAME' => 'gray', 'ERROR' =
 <!-- patch-v2.732 -->
 <!-- patch-v2.733 -->
 <!-- patch-v2.735 -->
+<!-- patch-v2.757 -->
 <meta name="ordesk-build" content="audit_directory V2.727">
 <meta name="robots" content="noindex,nofollow">
 <link rel="stylesheet" href="assets/dorm.css?v=2.626">
@@ -380,8 +381,8 @@ $actionTone = ['NEW' => 'green', 'UPDATE' => 'blue', 'SAME' => 'gray', 'ERROR' =
 </div>
 <script src="assets/dorm.js?v=2.623" defer></script>
 <script src="assets/dashboard_prefs.js?v=2.675" defer></script>
-<?php if($view==='dashboard'):?><script src="assets/dashboard_table_totals.js?v=2.689" defer></script><script src="assets/charges_overview.js?v=2.689" defer></script><script src="assets/dashboard_report_export.js?v=2.723" defer></script><?php endif;?>
+<?php if($view==='dashboard'):?><script src="assets/dashboard_table_totals.js?v=2.689" defer></script><script src="assets/charges_overview.js?v=2.689" defer></script><script src="assets/dashboard_report_export.js?v=2.759" defer></script><?php endif;?>
 <dialog class="adir-profile-drawer" data-profile-drawer aria-labelledby="adirProfileTitle"><div class="adir-drawer-header"><h2 id="adirProfileTitle">Employee Profile</h2><button type="button" class="btn btn-light" data-profile-close aria-label="Close employee profile">Close</button></div><div data-profile-content></div></dialog>
-<script src="assets/audit_directory_insights.js?v=2.735" defer></script>
+<script src="assets/audit_directory_insights.js?v=2.759" defer></script>
 </body></html>
 

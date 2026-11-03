@@ -3,7 +3,7 @@
 <!-- ASSISTANT-SEPARATION-20261029 -->
 ## Separate assistants - John, 29 October 2026
 - Codex and Claude are independent assistants. Codex uses global/project AGENTS.md and its own memory, agents and skills; Claude uses global/project CLAUDE.md and its own memory, agents and skills. Neither loads the other's private configuration or memory by default.
-- Share only relevant project facts, approved requirements and patch/live status through the vault. Older same-brain, cross-memory, mandatory support/reviewer and automatic cross-assistant fallback instructions are superseded. Cross-assistant handoff only when John explicitly requests it.
+- Share only relevant project facts, approved requirements and patch/live status through the vault. Older same-brain, cross-memory, mandatory support/reviewer and automatic cross-assistant fallback instructions are superseded. Shared project documentation and reading are automatic; launching another provider still requires John's explicit request.
 - Each assistant handles its own session. For ORDESK, small tasks stay with the main assistant under rules/agent-context-budget.md. Security, source inspection, planning, checks and delivery requirements remain in force.
 
 <!-- ORDESK-CONTEXT-20261029 -->
@@ -56,7 +56,7 @@ Detalye: C:\Users\John Joshua\Desktop\ORDESK-Vault\rules\design-and-report-stand
 
 ## Seguridad
 - Kapag itinatago ang menu para sa isang role, i-block din sa server (direktang URL, GET at POST/AJAX). Sundan ang EFFECTIVE role (kasama ang "System Admin acting as ...").
-Huling patch: V2.724 (2026-10-27; Audit Directory kulay bawat series + Status 3D; local, live pending; kailangan muna V2.723, na-deploy na ni John)
+Latest recorded patch: V2.751 (30 October 2026). John reports live upload; one new-request email evidenced in Spam. Manager recipient/approval delivery and full hosting baseline remain unverified. Read vault NEXT.md current checkpoint and plans/V2.751-stock-manager-notifications.md.
 
 
 ## Dashboard period picker - John, 27 October 2026 (V2.718-period-picker-20261027)
@@ -82,3 +82,17 @@ Manifest/checkpoint: `C:/Users/John Joshua/Documents/Brain/00-Inbox/Graphify-Set
 Project ID: `ordesk`. Codex uses its own global Graphify skill. Brain Office managed-run adapters and paused cleanup remain unchanged.
 
 For each relevant new decision/patch note, add its exact approved path to the project noteScopes in the manifest before current-session semantic extraction and refresh. Unlisted notes are intentionally outside the graph.
+
+<!-- SHARED-PROJECT-HANDOFF-20261031 -->
+## Automatic shared project continuity - John, 31 October 2026
+Use shared project vault facts automatically so John can switch Codex/Claude when usage runs out; no separate handoff request is needed. This supersedes earlier explicit-request-only wording for shared documentation and reading. Never launch the other provider or read its private configuration, memory, credentials or chat history.
+At session start, read the current checkpoint and relevant rules. Search all dated/version headings in NEXT.md (or the project status/log equivalent), then read the referenced task note before identifying the latest patch. The first entry is not proof of recency. Preserve conflicting evidence.
+After authorized meaningful decisions/patch batches, update the current checkpoint and index: evidenced assistant author, date/version, request/decisions, exact files, package/dependencies, checks/limits, local versus owner-reported/verified live status, blockers and next action. Unknown author/deployment stays unknown; backup names and ZIPs are not proof.
+Keep history and one clearly identified current checkpoint. Follow project security, backup, checks, scoped Graphify and manual deployment rules. Brain Office paused work and manual provider-run gates remain unchanged.
+Project rule/current handoff: `C:/Users/John Joshua/Desktop/ORDESK-Vault/rules/shared-project-handoff.md`; startup index: `C:/Users/John Joshua/Desktop/ORDESK-Vault/00_INDEX.md`.
+
+<!-- PROMPT-CONTINUITY-20261031 -->
+## Prompt-by-prompt shared checkpoint - John, 31 October 2026
+Before every project-related final response, persist the compact current checkpoint in the project's shared vault: latest actual patch/version, request and newly learned facts, approved decisions versus pending/unapproved requests, exact continuation files, package/dependencies, actual checks/limits, local versus owner-reported/verified live status, blockers and next step. Do this even when the prompt changes context but produces no patch; no reminder from John is needed. Never replace the latest application patch with a docs-only task, infer approval/deployment/authorship, copy secrets or store the raw conversation.
+At a new session, provider switch or context loss, automatically read that checkpoint and its exact latest task note before answering or working; locate newer dated/version evidence throughout NEXT/status logs. State the recorded version/status when relevant instead of asking John to repeat the last patch. Within an unchanged active task, reuse the verified read/check ledger.
+After changed notes are saved, perform genuine current-session semantic extraction of the approved selected notes, then Graphify refresh/export. If checkpoint content is unchanged, verify it still covers the current state and avoid duplicate entries/rewrites/refreshes. Read-only restrictions still apply; report pending save/graph work and failures explicitly. These are assistant-executed steps, not a background watcher or a guarantee against an interrupted session. Preserve all project safety rules and Brain Office pause/manual-run gates.

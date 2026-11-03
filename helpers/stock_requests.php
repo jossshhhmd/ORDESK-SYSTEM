@@ -1,5 +1,7 @@
 <?php
 require_once __DIR__.'/stock_request_mail.php';
+require_once __DIR__.'/upload.php';
+/* PATCH V2.761: Replenishment requires a Note to Manager and 1-5 attachments (stock_request_attachments). */
 /* PATCH V2 369: Barcode Requests may share request-linked pouches without inventory deduction. */
 /* PATCH 323: Root-cause fix for Branch fulfillment validation, atomic Draft Pouch creation, reservation reconciliation, and clear errors. */
 /* PATCH 322: Controlled Branch fulfillment, request-linked Draft Pouch, dispatch-time inventory deduction. */
@@ -913,6 +915,18 @@ if (!function_exists('stockreq_ensure_schema')) {
                 CONSTRAINT fk_stock_inventory_adjust_inventory FOREIGN KEY (inventory_id) REFERENCES stock_inventory(id) ON DELETE RESTRICT,
                 CONSTRAINT fk_stock_inventory_adjust_movement FOREIGN KEY (movement_id) REFERENCES stock_inventory_movements(id) ON DELETE SET NULL,
                 CONSTRAINT fk_stock_inventory_adjust_request FOREIGN KEY (reference_request_id) REFERENCES stock_requests(id) ON DELETE SET NULL
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+            "CREATE TABLE IF NOT EXISTS stock_request_attachments (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                request_id INT NOT NULL,
+                file_path VARCHAR(255) NOT NULL,
+                file_name VARCHAR(255) NOT NULL,
+                mime VARCHAR(100) NULL,
+                size INT NOT NULL DEFAULT 0,
+                uploaded_by INT NULL,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_stock_request_attachment_request (request_id),
+                CONSTRAINT fk_stock_request_attachments_request FOREIGN KEY (request_id) REFERENCES stock_requests(id) ON DELETE CASCADE
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
         ];
         foreach ($queries as $sql) {
@@ -976,7 +990,7 @@ if (!function_exists('stockreq_ensure_schema')) {
 }
 if (!function_exists('stockreq_generate_no')) {
     function stockreq_generate_no($conn, $type) {
-        $prefix = ['BRANCH_MATERIAL'=>'BRQ','BRANCH_SOLUTION'=>'SOL','STOCK_REPLENISHMENT'=>'REP'][$type] ?? 'SRQ';
+        $prefix = ['BRANCH_MATERIAL'=>'BRQ','BRANCH_SOLUTION'=>'SOL','STOCK_REPLENISHMENT'=>'REP','STOCK_DOCUMENT'=>'DOC'][$type] ?? 'SRQ';
         for ($i=0;$i<50;$i++) {
             $candidate = $prefix.'-'.date('Ymd').'-'.str_pad((string)random_int(1,9999),4,'0',STR_PAD_LEFT);
             $safe=mysqli_real_escape_string($conn,$candidate); $r=mysqli_query($conn,"SELECT id FROM stock_requests WHERE request_no='{$safe}' LIMIT 1");
@@ -1011,12 +1025,94 @@ if (!function_exists('stockreq_logs')) {
         $stmt=mysqli_prepare($conn,"SELECT * FROM stock_request_logs WHERE request_id=? ORDER BY id DESC LIMIT 60"); if(!$stmt)return[]; mysqli_stmt_bind_param($stmt,'i',$id); mysqli_stmt_execute($stmt); $r=mysqli_stmt_get_result($stmt); $rows=[]; while($r&&($row=mysqli_fetch_assoc($r)))$rows[]=$row; mysqli_stmt_close($stmt); return $rows;
     }
 }
+if (!function_exists('stockreq_move_upload')) {
+    function stockreq_move_upload($tmp,$dest) { return move_uploaded_file($tmp,$dest); }
+}
+if (!function_exists('stockreq_normalize_files')) {
+    /* V2.761: turn $_FILES['x'] (multiple) into a list of single-file arrays, skipping empty slots. */
+    function stockreq_normalize_files($f) {
+        $out=[]; if(!is_array($f)||!isset($f['name']))return $out;
+        foreach((array)$f['name'] as $i=>$n){
+            $err=intval(((array)$f['error'])[$i]??UPLOAD_ERR_NO_FILE);
+            if($err===UPLOAD_ERR_NO_FILE||trim((string)$n)==='')continue;
+            $out[]=['name'=>(string)$n,'tmp_name'=>(string)(((array)$f['tmp_name'])[$i]??''),'size'=>(int)(((array)$f['size'])[$i]??0),'error'=>$err];
+        }
+        return $out;
+    }
+}
+if (!function_exists('stockreq_validate_attachments')) {
+    function stockreq_validate_attachments($files) {
+        $list=stockreq_normalize_files($files);
+        if (!$list) throw new InvalidArgumentException('Attach at least one photo or PDF as proof.');
+        if (count($list)>5) throw new InvalidArgumentException('You can attach up to 5 files.');
+        $checked=[];
+        foreach ($list as $i=>$f) {
+            $label='Attachment '.($i+1);
+            $info=ordesk_validate_uploaded_file($f['tmp_name'],$f['name'],$f['size'],$f['error'],$label);
+            if (!$info || !in_array($info['extension'],['jpg','jpeg','png','webp','pdf'],true)) throw new InvalidArgumentException($label.' must be a JPG, PNG, WEBP, or PDF file.');
+            $checked[]=['tmp'=>$f['tmp_name'],'info'=>$info];
+        }
+        return $checked;
+    }
+}
+if (!function_exists('stockreq_save_attachments')) {
+    /* Moves files and inserts rows inside the caller's transaction; every moved path goes to $disk so the caller can unlink on failure. */
+    function stockreq_save_attachments($conn,$requestId,$requestNo,$checked,&$disk) {
+        $dir=dirname(__DIR__).DIRECTORY_SEPARATOR.'uploads'.DIRECTORY_SEPARATOR.'stock_requests';
+        ordesk_ensure_upload_dir($dir);
+        $safe=preg_replace('/[^A-Za-z0-9_-]/','_',(string)$requestNo); $uid=intval($_SESSION['user_id']??0);
+        $stmt=mysqli_prepare($conn,"INSERT INTO stock_request_attachments (request_id,file_path,file_name,mime,size,uploaded_by) VALUES (?,?,?,?,?,?)");
+        if(!$stmt)throw new RuntimeException('Unable to prepare attachments.');
+        foreach($checked as $c){
+            $info=$c['info']; $stored=$safe.'_'.date('Ymd_His').'_'.bin2hex(random_bytes(5)).'.'.$info['extension'];
+            $target=$dir.DIRECTORY_SEPARATOR.$stored;
+            if(!stockreq_move_upload($c['tmp'],$target))throw new RuntimeException('Failed to save attachment.');
+            $disk[]=$target;
+            $path='uploads/stock_requests/'.$stored; $name=substr((string)$info['original_name'],0,255); $mime=(string)$info['mime']; $size=(int)$info['size'];
+            mysqli_stmt_bind_param($stmt,'isssii',$requestId,$path,$name,$mime,$size,$uid);
+            if(!mysqli_stmt_execute($stmt))throw new RuntimeException('Unable to save attachment record.');
+        }
+        mysqli_stmt_close($stmt);
+    }
+}
+if (!function_exists('stockreq_attachments_for')) {
+    function stockreq_attachments_for($conn,$requestId) {
+        $stmt=mysqli_prepare($conn,"SELECT id,request_id,file_name,mime,size FROM stock_request_attachments WHERE request_id=? ORDER BY id ASC"); if(!$stmt)return[];
+        $requestId=intval($requestId); mysqli_stmt_bind_param($stmt,'i',$requestId); mysqli_stmt_execute($stmt); $r=mysqli_stmt_get_result($stmt); $rows=[]; while($r&&($row=mysqli_fetch_assoc($r)))$rows[]=$row; mysqli_stmt_close($stmt); return $rows;
+    }
+}
+if (!function_exists('stockreq_attachment_count')) {
+    function stockreq_attachment_count($conn,$requestId) { return count(stockreq_attachments_for($conn,$requestId)); }
+}
+if (!function_exists('stockreq_attachment_get')) {
+    /* Lookup by attachment id AND request id; the stored path never comes from user input. */
+    function stockreq_attachment_get($conn,$id,$requestId) {
+        $stmt=mysqli_prepare($conn,"SELECT * FROM stock_request_attachments WHERE id=? AND request_id=? LIMIT 1"); if(!$stmt)return null;
+        $id=intval($id); $requestId=intval($requestId); mysqli_stmt_bind_param($stmt,'ii',$id,$requestId); mysqli_stmt_execute($stmt); $r=mysqli_stmt_get_result($stmt); $row=$r?mysqli_fetch_assoc($r):null; mysqli_stmt_close($stmt); return $row?:null;
+    }
+}
+if (!function_exists('stockreq_can_view_attachments')) {
+    function stockreq_can_view_attachments($r,$isAdmin,$isManager,$isAdminOffice,$userId) {
+        $t=(string)($r['request_type']??''); if (!$r || !in_array($t,['STOCK_REPLENISHMENT','STOCK_DOCUMENT'],true)) return false;
+        return $isAdmin||$isManager||($isAdminOffice&&$t==='STOCK_REPLENISHMENT')||((int)($r['requested_by']??0)>0&&(int)$r['requested_by']===(int)$userId);
+    }
+}
 if (!function_exists('stockreq_create')) {
-    function stockreq_create($conn,$type,$branch,$purpose,$items) {
+    function stockreq_create($conn,$type,$branch,$purpose,$items,$files=null,$note='') {
         $type=strtoupper(trim((string)$type)); $branch=strtoupper(trim((string)$branch)); $purpose=trim((string)$purpose);
-        if (!in_array($type,['BRANCH_MATERIAL','BRANCH_SOLUTION','STOCK_REPLENISHMENT'],true)) throw new Exception('Invalid request type.');
+        if (!in_array($type,['BRANCH_MATERIAL','BRANCH_SOLUTION','STOCK_REPLENISHMENT','STOCK_DOCUMENT'],true)) throw new Exception('Invalid request type.');
         if ($type==='BRANCH_SOLUTION' && !stockreq_allowed_solution_branch($branch)) throw new Exception('Solution requests are limited to OGAL, OMOA, and OFAR.');
-        if (!$items) throw new Exception('Add at least one item.');
+        if (!$items && $type!=='STOCK_DOCUMENT') throw new Exception('Add at least one item.');
+        $checked=[]; $disk=[];
+        if (in_array($type,['STOCK_REPLENISHMENT','STOCK_DOCUMENT'],true)) {
+            $L=function_exists('mb_strlen')?'mb_strlen':'strlen'; $note=trim((string)$note);
+            /* Document: purpose = title (3-150), stock_notes = note (3-500). Replenishment: purpose = note (3-500). */
+            if ($type==='STOCK_DOCUMENT') {
+                if ($L($purpose)<3||$L($purpose)>150) throw new InvalidArgumentException('Enter what you are sending (3 to 150 characters).');
+                if ($L($note)<3||$L($note)>500) throw new InvalidArgumentException('Enter a Note to Manager of 3 to 500 characters.');
+            } elseif ($L($purpose)<3||$L($purpose)>500) throw new InvalidArgumentException('Enter a Note to Manager of 3 to 500 characters.');
+            $checked=stockreq_validate_attachments($files);
+        }
         foreach ($items as &$validateItem) {
             $code = strtoupper(trim((string)($validateItem['item_code'] ?? '')));
             if ($code !== 'GAS') continue;
@@ -1034,24 +1130,26 @@ if (!function_exists('stockreq_create')) {
         }
         unset($validateItem);
         $requestNo=stockreq_generate_no($conn,$type);
-        $status=$type==='STOCK_REPLENISHMENT'?'PENDING_MANAGER_APPROVAL':'SUBMITTED';
+        $status=in_array($type,['STOCK_REPLENISHMENT','STOCK_DOCUMENT'],true)?'PENDING_MANAGER_APPROVAL':'SUBMITTED';
         $uid=intval($_SESSION['user_id']??0);$email=(string)($_SESSION['email']??'');$name=(string)($_SESSION['full_name']??'');
         mysqli_begin_transaction($conn);
         try {
             $stmt=mysqli_prepare($conn,"INSERT INTO stock_requests (request_no,request_type,branch,requested_by,requested_by_email,requested_by_name,purpose,status) VALUES (?,?,?,?,?,?,NULLIF(?,''),?)");
             if(!$stmt)throw new Exception('Unable to prepare request.'); mysqli_stmt_bind_param($stmt,'sssissss',$requestNo,$type,$branch,$uid,$email,$name,$purpose,$status); if(!mysqli_stmt_execute($stmt))throw new Exception('Unable to save request.'); $requestId=mysqli_insert_id($conn); mysqli_stmt_close($stmt);
+            if ($type==='STOCK_DOCUMENT') { $ns=mysqli_prepare($conn,"UPDATE stock_requests SET stock_notes=? WHERE id=?"); if(!$ns)throw new Exception('Unable to prepare note.'); mysqli_stmt_bind_param($ns,'si',$note,$requestId); if(!mysqli_stmt_execute($ns))throw new Exception('Unable to save note.'); mysqli_stmt_close($ns); }
             $itemStmt=mysqli_prepare($conn,"INSERT INTO stock_request_items (request_id,item_code,item_name,unit_type,size_ml,requested_qty) VALUES (?,?,?,?,NULLIF(?,0),?)");
             if(!$itemStmt)throw new Exception('Unable to prepare request items.');
             foreach($items as $it){$code=(string)$it['item_code'];$iname=(string)$it['item_name'];$unit=(string)$it['unit_type'];$size=intval($it['size_ml']??0);$qty=(float)$it['qty'];if($qty<=0)continue;mysqli_stmt_bind_param($itemStmt,'isssid',$requestId,$code,$iname,$unit,$size,$qty);if(!mysqli_stmt_execute($itemStmt))throw new Exception('Unable to save request item.');}
             mysqli_stmt_close($itemStmt);
+            if ($checked) stockreq_save_attachments($conn,$requestId,$requestNo,$checked,$disk);
             stockreq_log($conn,$requestId,'REQUEST_CREATED','',$status,'Request submitted.');
             if (in_array($type,['BRANCH_MATERIAL','BRANCH_SOLUTION'],true)) {
                 stockreq_inventory_reserve_request($conn,$requestId);
                 stockreq_log($conn,$requestId,'INVENTORY_RESERVED','',$status,'Available Stock Control inventory reserved for this request. Short quantities remain visible for fulfillment.');
             }
             if (!mysqli_commit($conn)) throw new Exception('Unable to commit request.');
-        } catch(Throwable $e){mysqli_rollback($conn);throw $e;}
-        if ($type==='STOCK_REPLENISHMENT') stockreq_notify_manager_email($conn,$requestId,$status);
+        } catch(Throwable $e){mysqli_rollback($conn);foreach($disk as $p)@unlink($p);throw $e;}
+        if (in_array($type,['STOCK_REPLENISHMENT','STOCK_DOCUMENT'],true)) stockreq_notify_manager_email($conn,$requestId,$status);
         return ['id'=>$requestId,'request_no'=>$requestNo,'status'=>$status];
     }
 }
@@ -1161,20 +1259,20 @@ if (!function_exists('stockreq_apply_manager_decision')) {
         $decision=strtoupper(trim((string)$decision)); if(!in_array($decision,['APPROVE','REVIEW','DECLINE'],true))throw new Exception('Invalid manager decision.');
         mysqli_begin_transaction($conn);
         try{
-            $r=stockreq_get($conn,$requestId,true); if(!$r||$r['status']!=='PENDING_MANAGER_APPROVAL'||(string)$r['request_type']!=='STOCK_REPLENISHMENT')throw new Exception('Only Stock Control replenishment requests can receive Manager approval.');
+            $r=stockreq_get($conn,$requestId,true); if(!$r||$r['status']!=='PENDING_MANAGER_APPROVAL'||!in_array((string)$r['request_type'],['STOCK_REPLENISHMENT','STOCK_DOCUMENT'],true))throw new Exception('Only Stock Control replenishment or document requests can receive Manager approval.');
             $items=stockreq_items($conn,$requestId); $approvedCount=0;$declinedCount=0;$partialCount=0;
             foreach($items as $it){$iid=intval($it['id']);$requested=(float)$it['requested_qty'];$approved=$decision==='DECLINE'?0:$requested;$itemDecision=$decision==='DECLINE'?'DECLINED':'APPROVED';$reason=$decision==='DECLINE'?$notes:'';
                 if($decision==='REVIEW' && isset($itemApprovals[$iid])){$cfg=$itemApprovals[$iid];$itemDecision=strtoupper((string)($cfg['decision']??'APPROVED'));$approved=max(0,min($requested,(float)($cfg['approved_qty']??$requested)));$reason=trim((string)($cfg['reason']??''));if($itemDecision==='DECLINED')$approved=0;if($approved<=0)$itemDecision='DECLINED';}
                 if($approved>0){$approvedCount++;if($approved<$requested)$partialCount++;}else$declinedCount++;
                 $stmt=mysqli_prepare($conn,"UPDATE stock_request_items SET approved_qty=?,manager_decision=?,manager_reason=NULLIF(?, '') WHERE id=? AND request_id=?");mysqli_stmt_bind_param($stmt,'dssii',$approved,$itemDecision,$reason,$iid,$requestId);mysqli_stmt_execute($stmt);mysqli_stmt_close($stmt);
             }
-            if($decision==='DECLINE'||$approvedCount===0)$new='MANAGER_DECLINED'; elseif($declinedCount>0||$partialCount>0)$new='MANAGER_PARTIALLY_APPROVED'; else $new='MANAGER_APPROVED';
+            if($decision==='DECLINE'||($items&&$approvedCount===0))$new='MANAGER_DECLINED'; elseif($declinedCount>0||$partialCount>0)$new='MANAGER_PARTIALLY_APPROVED'; else $new='MANAGER_APPROVED';
             $uid=intval($actor['id']??($_SESSION['user_id']??0));$email=(string)($actor['email']??($_SESSION['email']??''));
             $stmt=mysqli_prepare($conn,"UPDATE stock_requests SET status=?,manager_action_by=?,manager_action_email=?,manager_notes=NULLIF(?,''),manager_action_at=NOW(),manager_action_source=? WHERE id=? AND status='PENDING_MANAGER_APPROVAL'");mysqli_stmt_bind_param($stmt,'sisssi',$new,$uid,$email,$notes,$source,$requestId);if(!mysqli_stmt_execute($stmt)||mysqli_stmt_affected_rows($stmt)!==1)throw new Exception('Unable to save manager decision.');mysqli_stmt_close($stmt);
             stockreq_log($conn,$requestId,'MANAGER_DECISION',$r['status'],$new,$notes,$source,$actor);
             if (!mysqli_commit($conn)) throw new Exception('Unable to commit manager decision.');
         }catch(Throwable $e){mysqli_rollback($conn);throw $e;}
-        if (in_array($new,['MANAGER_APPROVED','MANAGER_PARTIALLY_APPROVED'],true)) stockreq_notify_manager_email($conn,$requestId,$new);
+        if (in_array($new,['MANAGER_APPROVED','MANAGER_PARTIALLY_APPROVED','MANAGER_DECLINED'],true)) stockreq_notify_manager_email($conn,$requestId,$new);
         return $new;
     }
 }

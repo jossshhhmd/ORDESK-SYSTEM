@@ -584,7 +584,7 @@ if (!function_exists('acm_ensure_schema')) {
                 closed_at DATETIME NULL,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-                UNIQUE KEY uniq_acm_import_hash (import_hash),
+                INDEX idx_acm_import_hash (import_hash),
                 INDEX idx_acm_category (category),
                 INDEX idx_acm_period (report_year, report_month, report_quarter),
                 INDEX idx_acm_branch (branch_section),
@@ -758,6 +758,13 @@ if (!function_exists('acm_ensure_schema')) {
                     }
                 }
             }
+        }
+        // V2.753: workbook rows with identical visible values share one hash; dedupe uses import_identity, so the hash index must not be UNIQUE.
+        if (acm_index_exists($conn, 'audit_charge_monitoring', 'uniq_acm_import_hash')) {
+            @mysqli_query($conn, "ALTER TABLE audit_charge_monitoring DROP INDEX uniq_acm_import_hash");
+        }
+        if (!acm_index_exists($conn, 'audit_charge_monitoring', 'idx_acm_import_hash')) {
+            @mysqli_query($conn, "ALTER TABLE audit_charge_monitoring ADD INDEX idx_acm_import_hash (import_hash)");
         }
         if (!acm_index_exists($conn, 'audit_charge_monitoring', 'idx_acm_import_identity')) {
             @mysqli_query($conn, "ALTER TABLE audit_charge_monitoring ADD INDEX idx_acm_import_identity (import_identity)");
@@ -2400,8 +2407,9 @@ if (!function_exists('acm_delete_imported_audit_data')) {
 }
 
 if (!function_exists('acm_commit_import_batch')) {
-    function acm_commit_import_batch($conn, $batchId, $userId, $userEmail) {
+    function acm_commit_import_batch($conn, $batchId, $userId, $userEmail, $mode = 'upsert') {
         $batchId = intval($batchId);
+        $append = $mode === 'append'; // Add mode: insert NEW rows only, never touch existing records.
         $batchRows = acm_rows($conn, "SELECT * FROM audit_charge_monitoring_import_batches WHERE id={$batchId} LIMIT 1");
         if (!$batchRows) throw new Exception('Import batch not found.');
         $batch = $batchRows[0];
@@ -2419,7 +2427,7 @@ if (!function_exists('acm_commit_import_batch')) {
             throw new Exception('Another Audit import is currently being committed. Please try again in a moment.');
         }
 
-        $stats = ['new' => 0, 'updated' => 0, 'unchanged' => 0, 'processed' => 0];
+        $stats = ['new' => 0, 'updated' => 0, 'unchanged' => 0, 'processed' => 0, 'skipped' => 0];
         mysqli_begin_transaction($conn);
         try {
             // Snapshot only records that existed before this batch commit.
@@ -2449,6 +2457,11 @@ if (!function_exists('acm_commit_import_batch')) {
                     $identity,
                     $rowHash
                 );
+
+                if ($append && ($existing || strpos($matchReason, 'AMBIGUOUS_') === 0)) {
+                    $stats['skipped']++;
+                    continue;
+                }
 
                 if (strpos($matchReason, 'AMBIGUOUS_') === 0) {
                     throw new Exception('Import stopped because multiple ORDESK records match ' . $sourceSheet . ' row ' . $sourceRow . '. Use the Admin imported-data reset before the clean re-import.');
@@ -2546,7 +2559,7 @@ if (!function_exists('acm_commit_import_batch')) {
                 'IMPORT_BATCH_UPSERT',
                 'PREVIEW',
                 'COMPLETED',
-                'Import completed: ' . intval($stats['new']) . ' new, ' . intval($stats['updated']) . ' updated, ' . intval($stats['unchanged']) . ' unchanged. No existing matching record was duplicated.',
+                'Import completed' . ($append ? ' (Add to existing data)' : '') . ': ' . intval($stats['new']) . ' new, ' . intval($stats['updated']) . ' updated, ' . intval($stats['unchanged']) . ' unchanged' . ($append ? ', ' . intval($stats['skipped']) . ' already existing skipped' : '') . '. No existing matching record was duplicated.',
                 $userId,
                 $userEmail
             );

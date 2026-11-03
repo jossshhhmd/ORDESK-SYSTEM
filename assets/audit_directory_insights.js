@@ -37,7 +37,9 @@
         const dialog=document.createElement('dialog');dialog.setAttribute('aria-label',label);
         dialog.style.cssText='width:min(680px,90vw);max-height:80vh;border:1px solid #dbe5f2;border-radius:10px;padding:20px;color:#243f64;';
         const mismatch=rows.length!==expected;
-        dialog.innerHTML=`<h2 style="margin:0 0 8px">${escape(label)}</h2><p>${mismatch?'Employee details could not be matched to the chart count.':escape(String(expected))+(periods.length>1?' employee snapshots':view==='movement'?' events':' employees')}</p>${mismatch?'':`<div style="max-height:55vh;overflow:auto"><table class="cov-values-table"><thead><tr><th>Employee Code</th><th>Employee Name</th><th>Position</th>${periods.length>1?'<th>Period</th>':''}${view==='movement'||key!=='ACTIVE'?'<th>Event Date</th>':''}</tr></thead><tbody>${rows.map(r=>`<tr><td>${escape(r.employee_code)}</td><td>${escape(r.full_name)}</td><td>${escape(r.position||'Not Assigned')}</td>${periods.length>1?`<td>${escape(r.detail_period)}</td>`:''}${view==='movement'||key!=='ACTIVE'?`<td>${escape(r.event_date)}</td>`:''}</tr>`).join('')}</tbody></table></div>`}<button type="button" class="btn btn-light" data-close-detail style="margin-top:16px">Close</button>`;
+        // Multi-period totals list each employee once with all matched periods; count check above uses raw snapshots.
+        const shown=periods.length>1?[...rows.reduce((m,r)=>{const k=r.employee_code+'|'+(r.position||'');const g=m.get(k);g?g.detail_period+=', '+r.detail_period:m.set(k,{...r});return m;},new Map()).values()]:rows;
+        dialog.innerHTML=`<h2 style="margin:0 0 8px">${escape(label)}</h2><p>${mismatch?'Employee details could not be matched to the chart count.':escape(String(periods.length>1?shown.length:expected))+(periods.length>1?(shown.length===1?' employee':' employees')+' ('+expected+' period snapshots)':view==='movement'?' events':' employees')}</p>${mismatch?'':`<div style="max-height:55vh;overflow:auto"><table class="cov-values-table"><thead><tr><th>Employee Code</th><th>Employee Name</th><th>Position</th>${periods.length>1?'<th style="text-align:left">Period</th>':''}${view==='movement'||key!=='ACTIVE'?'<th>Event Date</th>':''}</tr></thead><tbody>${shown.map(r=>`<tr><td>${escape(r.employee_code)}</td><td>${escape(r.full_name)}</td><td>${escape(r.position||'Not Assigned')}</td>${periods.length>1?`<td style="text-align:left;min-width:190px"><span style="display:flex;flex-wrap:wrap;gap:4px">${String(r.detail_period||'').split(', ').filter(Boolean).map(t=>`<span style="white-space:nowrap;padding:2px 8px;border-radius:999px;background:#e8eefc;color:#1d4ed8;font-size:.78rem;font-weight:600">${escape(t)}</span>`).join('')}</span></td>`:''}${view==='movement'||key!=='ACTIVE'?`<td>${escape(r.event_date)}</td>`:''}</tr>`).join('')}</tbody></table></div>`}<button type="button" class="btn btn-light" data-close-detail style="margin-top:16px">Close</button>`;
         document.body.append(dialog);dialog.addEventListener('click',e=>{if(e.target.closest('[data-close-detail]'))dialog.close();});dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
     }
     const account = () => {try {return JSON.parse($('[data-ordesk-report-root]')?.dataset.reportContext || '{}').accountId || 0;} catch (_) {return 0;}};
@@ -760,14 +762,14 @@
         return '<div class="cov-legend">'+spec.keys.map(key=>chip(key.label,key.color)).join('')+'</div>';
     };
     function comparisonTable(spec,display='total',highlight='on',interactive=false) {
-        const columns=[{key:'label',label:spec.title||'Group'},...spec.keys.map((key,i)=>({key:'p'+i,label:key.label,numeric:true,...(!['total','count'].includes(display)?{percentKey:'share'+i}:{})})),{key:'total',label:spec.reportSlice?'Total in full checked scope':'Total across periods',numeric:true}];
+        const columns=[{key:'label',label:spec.title||'Group'},...spec.keys.map((key,i)=>({key:'p'+i,label:key.label,numeric:true,...(!['total','count'].includes(display)?{percentKey:'share'+i}:{})})),{key:'total',label:spec.reportSlice?'Total in full checked scope':spec.distinctTotal!==undefined?'Total persons':'Total across periods',numeric:true}];
         const values=spec.rows.map(row=>{
-            const item={label:row.full,total:row.scopeN??row.n};
+            const item={label:row.full,total:row.distinct??row.scopeN??row.n};
             spec.keys.forEach((key,i)=>{item['p'+i]=row.v[key.key].n;item['share'+i]=row.v[key.key].share;});
             return item;
         });
         const subtotal=spec.rows.reduce((sum,row)=>sum+row.n,0);
-        const total={label:spec.reportSlice?'Slice subtotal / full checked scope':'Total · snapshot sum across periods',total:spec.scopeTotal??subtotal};
+        const total={label:spec.reportSlice?'Slice subtotal / full checked scope':spec.distinctTotal!==undefined?'Total · persons':'Total · snapshot sum across periods',total:spec.distinctTotal??spec.scopeTotal??subtotal};
         spec.keys.forEach((key,i)=>{total['p'+i]=spec.rows.reduce((sum,row)=>sum+row.v[key.key].n,0);});
         const snapshot={columns,rows:[...values,total],display:display==='count'?'total':display};
         const line=(row,foot,index)=>{
@@ -1161,7 +1163,10 @@
             if(state.sort!=='default')rows.sort((a,b)=>(state.sort==='ascending'?a.n-b.n:b.n-a.n)||a.i-b.i);
             // V2.724: Bar / Line series = positions; each keeps its picked colour (state.posColors by name) or a fixed default tone, in the legend, the bars and the report.
             const seriesColors=Object.fromEntries(rows.map(row=>[row.i,hex(state.posColors[row.full],SERIES_TONES[row.i%SERIES_TONES.length])]));
-            const spec={title:'Position',type:state.type,barStyle:state.barStyle,donutStyle:state.donutStyle,keys,rows,seriesColors};
+            // V2.752: Total column = distinct persons active in any selected period (a person counts once); period columns stay snapshots.
+            const people=positions=>new Set(periods.flatMap(period=>historyDetails(period,'ACTIVE','headcount',positions).map(r=>r.employee_code))).size;
+            rows.forEach(row=>row.distinct=people([row.full]));
+            const spec={title:'Position',type:state.type,barStyle:state.barStyle,donutStyle:state.donutStyle,keys,rows,seriesColors,distinctTotal:people(rows.map(r=>r.full))};
             const table=comparisonTable(spec,state.display,state.highlight,'position'),host=$('[data-position-chart]',panel);
             host.replaceChildren();
             if(!periods.length)host.innerHTML='<p class="cov-empty">No periods selected.</p>';
@@ -1185,7 +1190,7 @@
             [['[data-charges-display]','chargesDisplay','display'],['[data-cov-sort]','covSort','sort'],['[data-cov-hi-btn]','covHiBtn','highlight']].forEach(([selector,attr,key])=>$$ (selector,panel).forEach(button=>button.setAttribute('aria-pressed',String(button.dataset[attr]===state[key]))));
             $('[data-charges-color="records"]',panel).value=hex(state.colors.records,'#8054cc');
             panel.dataset.positionPlot=JSON.stringify(spec);panel.dataset.covType=state.type;
-            snapshot={rows:rows.map(row=>({label:row.full,employees:row.n})),settings:periodSettings(model,state),table:table.snapshot};
+            snapshot={rows:rows.map(row=>({label:row.full,employees:row.distinct})),settings:periodSettings(model,state),table:table.snapshot};
             panel.dataset.personnelSnapshot=JSON.stringify(snapshot);
             $('.panel-head .sub',panel).textContent=scopeText+' · '+periodCaption(model,state);
             $('[data-position-download]',panel).disabled=!periods.length;

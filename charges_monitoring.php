@@ -29,6 +29,7 @@ $isAudit = ($role === 'ADMIN') || (in_array(ordesk_effective_role(), ['STAFF', '
 if (!$isAudit) ordesk_forbidden('Only Audit and System Admin accounts can open Charges Report.');
 
 $isSystemAdminActor = ($role === 'ADMIN') || (function_exists('ordesk_admin_mode_active') && ordesk_admin_mode_active() && function_exists('ordesk_workspace_actor_is_system_admin') && ordesk_workspace_actor_is_system_admin());
+$canResetAuditImport = $isSystemAdminActor || (ordesk_current_department() === 'AUDIT' && ordesk_raw_role() === 'TC'); // V2.753: Audit TC may also delete imported Audit data
 $systemAdminActionUserId = ($isSystemAdminActor && function_exists('ordesk_admin_mode_active') && ordesk_admin_mode_active()) ? intval(ordesk_admin_actor_id()) : $userId;
 $systemAdminActionEmail = ($isSystemAdminActor && function_exists('ordesk_admin_mode_active') && ordesk_admin_mode_active()) ? trim((string)ordesk_admin_actor_email()) : $userEmail;
 
@@ -570,7 +571,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         if ($action === 'delete_imported_audit_data') {
-            if (!$isSystemAdminActor) throw new Exception('Only System Admin can delete imported Audit data.');
+            if (!$canResetAuditImport) throw new Exception('Only the Audit Team Coordinator or System Admin can delete imported Audit data.');
             $confirmation = strtoupper(trim((string)($_POST['delete_confirmation'] ?? '')));
             if ($confirmation !== 'DELETE IMPORTED DATA') {
                 throw new Exception('Type DELETE IMPORTED DATA exactly to confirm the reset.');
@@ -601,13 +602,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($action === 'commit_import') {
             $batchId = intval($_POST['batch_id'] ?? 0);
-            $importStats = acm_commit_import_batch($conn, $batchId, $userId, $userEmail);
+            $importMode = (string)($_POST['import_mode'] ?? ($canResetAuditImport ? 'append' : 'upsert'));
+            $importMode = $importMode === 'append' ? 'append' : 'upsert';
+            if ($importMode === 'append' && !$canResetAuditImport) throw new Exception('Only the Audit Team Coordinator or System Admin can add to existing data.');
+            $importStats = acm_commit_import_batch($conn, $batchId, $userId, $userEmail, $importMode);
             acm_flash(
                 'success',
-                'Import completed: '
+                'Import completed' . ($importMode === 'append' ? ' (Add to existing data)' : '') . ': '
                 . number_format($importStats['new']) . ' new, '
                 . number_format($importStats['updated']) . ' updated, '
-                . number_format($importStats['unchanged']) . ' unchanged. '
+                . number_format($importStats['unchanged']) . ' unchanged'
+                . ($importMode === 'append' ? ', ' . number_format($importStats['skipped']) . ' already existing skipped' : '') . '. '
                 . 'No matching Audit record was duplicated.'
             );
             acm_redirect(['view' => 'import', 'batch' => $batchId]);
@@ -831,13 +836,13 @@ $recentBatches = $view === 'import' ? acm_rows($conn, 'SELECT * FROM audit_charg
 
 $adminImportedAuditCount = 0;
 $adminManualAuditCount = 0;
-if ($view === 'import' && $isSystemAdminActor) {
+if ($view === 'import' && $canResetAuditImport) {
     $adminImportedWhere = "(COALESCE(TRIM(c.import_hash),'')<>'' OR COALESCE(TRIM(c.source_file),'')<>'' OR c.record_no LIKE '%-IMP-%' OR EXISTS (SELECT 1 FROM audit_charge_monitoring_import_rows ir WHERE ir.imported_record_id=c.id))";
     $adminImportedAuditCount = acm_count($conn, "SELECT COUNT(*) total FROM audit_charge_monitoring c WHERE {$adminImportedWhere}");
     $adminManualAuditCount = acm_count($conn, "SELECT COUNT(*) total FROM audit_charge_monitoring c WHERE NOT {$adminImportedWhere}");
 }
 ?>
-<!DOCTYPE html>
+<!DOCTYPE html><!-- patch-v2.760 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -1094,14 +1099,14 @@ $recordBranchOptions=[];foreach($branches as $r){$b=strtoupper(trim((string)$r['
 <?php endif; ?>
 
 <?php if($view==='import'): ?>
-<?php if($isSystemAdminActor): ?>
+<?php if($canResetAuditImport): ?>
 <div class="panel" style="border-color:#efc8c8;background:#fffafa">
   <div class="section-title">
     <div>
       <h2>Audit Data Management</h2>
-      <div class="meta">System Admin only. Use this once to clear the currently imported Audit transaction data before the clean workbook re-import.</div>
+      <div class="meta">Audit TC / System Admin only. Use this once to clear the currently imported Audit transaction data before the clean workbook re-import.</div>
     </div>
-    <span class="pill red">ADMIN ONLY</span>
+    <span class="pill red">TC / ADMIN ONLY</span>
   </div>
   <div class="three-col" style="margin-top:12px">
     <div class="stat"><span>Imported Audit Records</span><strong><?php echo number_format($adminImportedAuditCount); ?></strong></div>
@@ -1140,7 +1145,7 @@ $recordBranchOptions=[];foreach($branches as $r){$b=strtoupper(trim((string)$r['
 <div class="panel"><div class="section-title"><div><h2>Workbook Preview</h2><div class="meta"><b><?php echo acm_h($importBatch['original_file_name']); ?></b> • Batch #<?php echo intval($importBatch['id']); ?></div></div><span class="pill <?php echo $importBatch['status']==='COMPLETED'?'green':'orange'; ?>"><?php echo acm_h(acm_display_status($importBatch['status'])); ?></span></div>
 <div class="sheet-grid" style="margin-top:14px"><?php foreach($importSheetSummary as $sheet):?><div class="sheet-card"><b>✓ <?php echo acm_h($sheet['source_sheet']); ?></b><div class="meta"><?php echo number_format($sheet['total_rows']); ?> rows detected<?php if((int)$sheet['review_rows']>0):?> • <?php echo number_format($sheet['review_rows']); ?> need review<?php endif;?><?php if((int)$sheet['error_rows']>0):?> • <?php echo number_format($sheet['error_rows']); ?> errors<?php endif;?></div></div><?php endforeach;?></div>
 <div class="import-summary" style="margin-top:14px"><div class="stat"><span>Total Rows</span><strong><?php echo number_format($importBatch['total_rows']); ?></strong></div><div class="stat"><span>New</span><strong><?php echo number_format($importBatch['new_rows']); ?></strong></div><div class="stat"><span>Will Update</span><strong><?php echo number_format($importBatch['updated_rows']); ?></strong></div><div class="stat"><span>Unchanged</span><strong><?php echo number_format($importBatch['unchanged_rows']); ?></strong></div><div class="stat"><span>Needs Review</span><strong><?php echo number_format($importBatch['warning_rows']); ?></strong></div><div class="stat"><span>Workbook Duplicates</span><strong><?php echo number_format($importBatch['duplicate_rows']); ?></strong></div><div class="stat"><span>Errors</span><strong><?php echo number_format($importBatch['error_rows']); ?></strong></div></div>
-<?php if($importBatch['status']==='PREVIEW'):?><?php $importableRows=(int)$importBatch['valid_rows']+(int)$importBatch['warning_rows']; ?><div class="import-actions-box" style="margin-top:14px"><form method="POST" onsubmit="return confirm('Apply this safe import? New records will be inserted, matching records will be updated, unchanged records will not be duplicated, and Error/Duplicate rows will be skipped.');"><?php echo csrf_field(); ?><input type="hidden" name="action" value="commit_import"><input type="hidden" name="batch_id" value="<?php echo intval($importBatch['id']); ?>"><button class="btn btn-success" <?php echo $importableRows<1?'disabled':''; ?>>Apply Safe Import (<?php echo number_format($importableRows); ?>)</button></form><?php if(((int)$importBatch['warning_rows']+(int)$importBatch['duplicate_rows']+(int)$importBatch['error_rows'])>0):?><a class="btn btn-light" href="charges_monitoring.php?view=import&batch=<?php echo intval($importBatch['id']); ?>&download=issues">Download Issues CSV</a><?php endif;?></div>
+<?php if($importBatch['status']==='PREVIEW'):?><?php $importableRows=(int)$importBatch['valid_rows']+(int)$importBatch['warning_rows']; ?><div class="import-actions-box" style="margin-top:14px"><form method="POST" onsubmit="return confirm('Apply this safe import with the selected option? New records are inserted, nothing is duplicated, and Error/Duplicate rows are skipped. Only Update existing + add changes matching records.');"><?php echo csrf_field(); ?><input type="hidden" name="action" value="commit_import"><input type="hidden" name="batch_id" value="<?php echo intval($importBatch['id']); ?>"><?php if($canResetAuditImport): ?><div style="margin-bottom:10px"><label style="display:block"><input type="radio" name="import_mode" value="append" checked> <strong>Add to existing data</strong> - insert new records only; existing records are not changed</label><label style="display:block"><input type="radio" name="import_mode" value="upsert"> <strong>Update existing + add</strong> - also overwrite matching records that changed in the workbook</label></div><?php endif; ?><button class="btn btn-success" <?php echo $importableRows<1?'disabled':''; ?>>Apply Safe Import (<?php echo number_format($importableRows); ?>)</button></form><?php if(((int)$importBatch['warning_rows']+(int)$importBatch['duplicate_rows']+(int)$importBatch['error_rows'])>0):?><a class="btn btn-light" href="charges_monitoring.php?view=import&batch=<?php echo intval($importBatch['id']); ?>&download=issues">Download Issues CSV</a><?php endif;?></div>
 <?php elseif($importBatch['status']==='COMPLETED'):?>
 <div class="result-banner" style="margin-top:14px"><b>Safe Import Complete</b><div style="margin-top:5px"><?php echo number_format($importBatch['new_rows']); ?> new record(s) added, <?php echo number_format($importBatch['updated_rows']); ?> existing record(s) updated, and <?php echo number_format($importBatch['unchanged_rows']); ?> already-current record(s) left unchanged. No matching record was inserted twice.<?php if((int)$importBatch['warning_rows']>0):?> <?php echo number_format($importBatch['warning_rows']); ?> non-blocking review note(s) were retained.<?php endif;?><?php if((int)$importBatch['error_rows']>0):?> <?php echo number_format($importBatch['error_rows']); ?> error row(s) still need correction.<?php endif;?><?php if((int)$importBatch['duplicate_rows']>0):?> <?php echo number_format($importBatch['duplicate_rows']); ?> duplicate/conflict row(s) were skipped.<?php endif;?></div></div>
 <div class="import-actions-box" style="margin-top:12px"><a class="btn btn-primary" href="charges_monitoring.php?view=records&type=EMPLOYEE">View in Records</a><?php if(((int)$importBatch['warning_rows']+(int)$importBatch['duplicate_rows']+(int)$importBatch['error_rows'])>0):?><a class="btn btn-light" href="charges_monitoring.php?view=import&batch=<?php echo intval($importBatch['id']); ?>&download=issues">Download Issues CSV</a><?php endif;?><?php [$undoAllowed,$undoReason]=acm_import_batch_undo_check($conn,intval($importBatch['id'])); if($undoAllowed):?><form method="POST" onsubmit="return confirm('Undo this import batch? Only records from this batch will be removed.');"><?php echo csrf_field(); ?><input type="hidden" name="action" value="undo_import"><input type="hidden" name="batch_id" value="<?php echo intval($importBatch['id']); ?>"><button class="btn btn-light">Undo Import Batch</button></form><?php else:?><span class="meta"><?php echo acm_h($undoReason); ?></span><?php endif;?></div>

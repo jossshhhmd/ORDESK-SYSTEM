@@ -330,11 +330,11 @@ if (isset($conn)) {
 
     if (sb_table_exists($conn, "stock_requests")) {
         if ($sb_is_admin) {
-            $sb_stock_request_pending_count = sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM stock_requests WHERE status NOT IN ('COMPLETED','CANCELLED','MANAGER_DECLINED')");
+            $sb_stock_request_pending_count = sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM stock_requests WHERE status NOT IN ('COMPLETED','CANCELLED','MANAGER_DECLINED') AND NOT (request_type='STOCK_DOCUMENT' AND status<>'PENDING_MANAGER_APPROVAL')");
         } elseif ($sb_is_manager_approver && $sb_is_admin_office) {
-            $sb_stock_request_pending_count = sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM stock_requests WHERE (request_type='STOCK_REPLENISHMENT' AND status='PENDING_MANAGER_APPROVAL') OR (request_type='STOCK_REPLENISHMENT' AND status IN ('MANAGER_APPROVED','MANAGER_PARTIALLY_APPROVED','READY_FOR_RELEASE'))");
+            $sb_stock_request_pending_count = sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM stock_requests WHERE (request_type IN ('STOCK_REPLENISHMENT','STOCK_DOCUMENT') AND status='PENDING_MANAGER_APPROVAL') OR (request_type='STOCK_REPLENISHMENT' AND status IN ('MANAGER_APPROVED','MANAGER_PARTIALLY_APPROVED','READY_FOR_RELEASE'))");
         } elseif ($sb_is_manager_approver) {
-            $sb_stock_request_pending_count = sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM stock_requests WHERE request_type='STOCK_REPLENISHMENT' AND status='PENDING_MANAGER_APPROVAL'");
+            $sb_stock_request_pending_count = sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM stock_requests WHERE request_type IN ('STOCK_REPLENISHMENT','STOCK_DOCUMENT') AND status='PENDING_MANAGER_APPROVAL'");
         } elseif ($sb_is_sm) {
             $sb_stock_request_pending_count = sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM stock_requests WHERE (request_type IN ('BRANCH_MATERIAL','BRANCH_SOLUTION') AND status IN ('SUBMITTED','MANAGER_APPROVED','MANAGER_PARTIALLY_APPROVED','STOCK_PREPARING')) OR (request_type='STOCK_REPLENISHMENT' AND status='RELEASED')");
         } elseif ($sb_is_admin_office) {
@@ -2340,6 +2340,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
                 <a href="stock_requests.php?mode=branch" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "branch") === "branch")) ? "active" : ""; ?>">Branch Requests</a>
                 <a href="stock_requests.php?mode=barcode" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "") === "barcode")) ? "active" : ""; ?>">Barcode Requests</a>
                 <a href="stock_requests.php?mode=replenishment" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "") === "replenishment")) ? "active" : ""; ?>">My Replenishment</a>
+                <a href="stock_requests.php?mode=docs" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "") === "docs")) ? "active" : ""; ?>">Manager Approval</a>
                 <a href="stock_requests.php?mode=receive" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "") === "receive")) ? "active" : ""; ?>">For Receive</a>
                 <a href="stock_requests.php?mode=inventory" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "") === "inventory")) ? "active" : ""; ?>">Inventory</a>
                 <a href="stock_requests.php?mode=history" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "") === "history")) ? "active" : ""; ?>">History</a>

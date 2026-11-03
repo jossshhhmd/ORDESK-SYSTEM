@@ -20,24 +20,35 @@ if (!function_exists('stockreq_notify_manager_email')) {
                 throw new RuntimeException('Invalid mail configuration.');
             }
             $request = stockreq_get($conn, $requestId);
-            if (!$request || $request['request_type'] !== 'STOCK_REPLENISHMENT'
-                || !in_array($eventStatus, ['PENDING_MANAGER_APPROVAL','MANAGER_APPROVED','MANAGER_PARTIALLY_APPROVED'], true)) return false;
+            if (!$request || !in_array($request['request_type'], ['STOCK_REPLENISHMENT','STOCK_DOCUMENT'], true)
+                || !in_array($eventStatus, ['PENDING_MANAGER_APPROVAL','MANAGER_APPROVED','MANAGER_PARTIALLY_APPROVED','MANAGER_DECLINED'], true)) return false;
             $pending = $eventStatus === 'PENDING_MANAGER_APPROVAL';
             $statusLabel = stockreq_status_label($eventStatus);
+            $doc = $request['request_type'] === 'STOCK_DOCUMENT'; // documents: title in purpose, note in stock_notes, no materials
             $lines = [
                 'Request: '.$request['request_no'],
                 'Requester: '.$request['requested_by_name'],
                 'Status: '.$statusLabel,
-                $pending ? 'Manager review required.' : 'Approval saved. Admin Office is next.',
-                '', 'Materials (requested):'
+                $pending ? 'Manager review required.' : ($eventStatus === 'MANAGER_DECLINED' ? 'Request declined by Manager.' : ($doc ? 'Approval saved.' : 'Approval saved. Admin Office is next.')),
+                '', $doc ? 'Document: '.trim(preg_replace('/\s+/', ' ', (string)$request['purpose'])) : 'Materials (requested):'
             ];
-            foreach (stockreq_items($conn, $requestId) as $item) {
+            foreach ($doc ? [] : stockreq_items($conn, $requestId) as $item) {
                 $lines[] = '- '.stockreq_format_item($item, false);
                 if (!$pending) $lines[] = '  Approved: '.stockreq_format_item($item, true);
             }
+            $lines[] = '';
+            $lines[] = 'Note: '.trim(preg_replace('/\s+/', ' ', (string)($doc ? $request['stock_notes'] : $request['purpose'])));
+            $atts = stockreq_attachments_for($conn, $requestId);
+            $files = []; $total = 0; // Gmail caps a message near 25 MB; attach up to 20 MB, the rest stays in ORDESK
+            foreach ($atts as $a) {
+                $row = stockreq_attachment_get($conn, (int)$a['id'], $requestId);
+                $path = $row ? dirname(__DIR__).'/uploads/stock_requests/'.basename((string)$row['file_path']) : '';
+                if ($path !== '' && is_file($path) && $total + filesize($path) <= 20 * 1024 * 1024) { $total += filesize($path); $files[] = [$path, (string)$a['file_name']]; }
+            }
+            $lines[] = 'Attachments: '.count($atts).(count($files) < count($atts) ? ' ('.(count($atts) - count($files)).' not attached because of size; open them in ORDESK)' : '');
             $url = $base.'/stock_requests.php?mode=manager&request_id='.(int)$requestId;
             $lines[] = '';
-            $lines[] = 'Open sa ORDESK: '.$url;
+            $lines[] = 'Open in ORDESK: '.$url;
             $lines[] = 'Log in to ORDESK to view and review the request.';
             require_once __DIR__.'/phpmailer/Exception.php';
             require_once __DIR__.'/phpmailer/SMTP.php';
@@ -56,8 +67,9 @@ if (!function_exists('stockreq_notify_manager_email')) {
             $mail->CharSet = 'UTF-8';
             $mail->setFrom($from, 'ORDESK');
             $mail->addAddress($recipient);
-            $mail->Subject = 'ORDESK '.$request['request_no'].' - '.$statusLabel;
+            $mail->Subject = 'ORDESK '.$request['request_no'].' - '.($doc ? trim(preg_replace('/\s+/', ' ', (string)$request['purpose'])).' - ' : '').$statusLabel;
             $mail->Body = implode("\n", $lines);
+            foreach ($files as $fl) $mail->addAttachment($fl[0], $fl[1]);
             // shortcut: one attempt only; add a durable outbox if automatic retries are required.
             if (!$mail->send()) throw new RuntimeException('Mail send failed.');
             return true;

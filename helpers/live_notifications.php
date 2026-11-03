@@ -498,17 +498,19 @@ if (!function_exists("ordesk_collect_live_notifications")) {
         /* STOCK REQUESTS / MANAGER APPROVAL */
         if (ordesk_live_table_exists($conn, "stock_requests")) {
             if (($ctx["is_manager"] ?? false) || $isAdmin) {
-                $rows = ordesk_live_rows($conn, "SELECT id,request_no,request_type,branch,status,updated_at FROM stock_requests WHERE request_type='STOCK_REPLENISHMENT' AND status='PENDING_MANAGER_APPROVAL' ORDER BY updated_at DESC LIMIT 50");
+                $attSql = ordesk_live_table_exists($conn, "stock_request_attachments") ? "(SELECT COUNT(*) FROM stock_request_attachments a WHERE a.request_id=stock_requests.id)" : "0";
+                $rows = ordesk_live_rows($conn, "SELECT id,request_no,request_type,branch,status,purpose,stock_notes,updated_at," . $attSql . " att FROM stock_requests WHERE request_type IN ('STOCK_REPLENISHMENT','STOCK_DOCUMENT') AND status='PENDING_MANAGER_APPROVAL' ORDER BY updated_at DESC LIMIT 50");
                 foreach ($rows as $r) {
-                    $source = $r["request_type"] === "STOCK_REPLENISHMENT" ? "Stock Control" : ($r["branch"] ?: "Branch");
-                    ordesk_live_add($items, "STOCKREQ", $r["id"], $r["request_no"], "MANAGER_APPROVAL", $r["status"], "Manager approval required", $r["request_no"] . " from " . $source . " is waiting for Manager approval.", "stock_requests.php?mode=manager&request_id=" . intval($r["id"]), "Review Request", 98, $r["updated_at"], true);
+                    $source = $r["request_type"] === "STOCK_REPLENISHMENT" || $r["request_type"] === "STOCK_DOCUMENT" ? "Stock Control" : ($r["branch"] ?: "Branch");
+                    $nt = $r["request_type"] === "STOCK_DOCUMENT" ? $r["stock_notes"] : $r["purpose"];
+                    ordesk_live_add($items, "STOCKREQ", $r["id"], $r["request_no"], "MANAGER_APPROVAL", $r["status"], "Manager approval required", ($r["request_type"] === "STOCK_DOCUMENT" ? $r["purpose"] . " (" . $r["request_no"] . ")" : $r["request_no"]) . " from " . $source . " is waiting for Manager approval." . (trim((string)$nt) !== "" ? " Note: " . substr(trim(preg_replace('/\s+/', ' ', (string)$nt)), 0, 80) . "." : "") . " Attachments: " . intval($r["att"]) . ".", "stock_requests.php?mode=manager&request_id=" . intval($r["id"]), "Review Request", 98, $r["updated_at"], true);
                 }
             }
             if (($ctx["is_manager"] ?? false) && ordesk_live_table_exists($conn, "stock_request_logs")) {
-                $rows = ordesk_live_rows($conn, "SELECT r.id,r.request_no,l.id event_id,l.to_status,l.created_at FROM stock_request_logs l INNER JOIN stock_requests r ON r.id=l.request_id WHERE r.request_type='STOCK_REPLENISHMENT' AND l.action='MANAGER_DECISION' AND l.to_status IN ('MANAGER_APPROVED','MANAGER_PARTIALLY_APPROVED') AND l.actor_user_id=? AND l.created_at>=DATE_SUB(NOW(),INTERVAL 30 DAY) ORDER BY l.id DESC LIMIT 50", "i", intval($ctx["user_id"]));
+                $rows = ordesk_live_rows($conn, "SELECT r.id,r.request_no,r.request_type,r.purpose,l.id event_id,l.to_status,l.created_at FROM stock_request_logs l INNER JOIN stock_requests r ON r.id=l.request_id WHERE r.request_type IN ('STOCK_REPLENISHMENT','STOCK_DOCUMENT') AND l.action='MANAGER_DECISION' AND l.to_status IN ('MANAGER_APPROVED','MANAGER_PARTIALLY_APPROVED') AND l.actor_user_id=? AND l.created_at>=DATE_SUB(NOW(),INTERVAL 30 DAY) ORDER BY l.id DESC LIMIT 50", "i", intval($ctx["user_id"]));
                 foreach ($rows as $r) {
                     $partial = $r["to_status"] === "MANAGER_PARTIALLY_APPROVED";
-                    ordesk_live_add($items, "STOCKREQ", $r["id"], $r["request_no"], "MANAGER_CONFIRMATION", $r["to_status"], $partial ? "Replenishment partially approved" : "Replenishment approved", $r["request_no"] . " - your approval was saved. Admin Office is next.", "stock_requests.php?mode=manager&request_id=" . intval($r["id"]), "View Request", 60, $r["created_at"], false, "decision:" . intval($r["event_id"]));
+                    ordesk_live_add($items, "STOCKREQ", $r["id"], $r["request_no"], "MANAGER_CONFIRMATION", $r["to_status"], $r["request_type"] === "STOCK_DOCUMENT" ? "Document approved" : ($partial ? "Replenishment partially approved" : "Replenishment approved"), $r["request_type"] === "STOCK_DOCUMENT" ? $r["purpose"] . " (" . $r["request_no"] . ") - your approval was saved." : $r["request_no"] . " - your approval was saved. Admin Office is next.", "stock_requests.php?mode=manager&request_id=" . intval($r["id"]), "View Request", 60, $r["created_at"], false, "decision:" . intval($r["event_id"]));
                 }
             }
             if ($ctx["is_stock"] || $isAdmin) {

@@ -1,4 +1,5 @@
 <?php
+/* PATCH V2.761: Replenishment requires Note to Manager + attachments; guarded attachment download. */
 /* PATCH V2 371: Barcode Request correction + same-ticket Branch resubmission. */
 /* PATCH V2 370: Required attachment for Branch Barcode Requests. */
 /* PATCH V2 369: Barcode Requests inside Stock Requests with non-inventory Pouch Delivery integration. */
@@ -19,7 +20,7 @@ ordesk_require_login();
 ordesk_require_module_access('STOCK_REQUESTS', 'You are not allowed to access Stock Requests.');
 ordesk_require_module_manage_on_post("STOCK_REQUESTS");
 // PHP discards both POST fields and files above post_max_size; reject without a save/CSRF bypass.
-if (($_SERVER['REQUEST_METHOD']??'GET')==='POST' && !$_POST && (($_GET['mode']??'')==='barcode' || ($_SERVER['HTTP_X_ORDESK_FEEDBACK']??'')==='1') && (int)($_SERVER['CONTENT_LENGTH']??0)>bfi_ini_bytes(ini_get('post_max_size'))) {
+if (($_SERVER['REQUEST_METHOD']??'GET')==='POST' && !$_POST && (in_array($_GET['mode']??'',['barcode','replenishment','docs'],true) || ($_SERVER['HTTP_X_ORDESK_FEEDBACK']??'')==='1') && (int)($_SERVER['CONTENT_LENGTH']??0)>bfi_ini_bytes(ini_get('post_max_size'))) {
     $message='The upload exceeds the server request limit. Resize photos or select fewer files, then submit again.';
     http_response_code(413);
     if(($_SERVER['HTTP_X_ORDESK_FEEDBACK']??'')==='1') {
@@ -67,6 +68,7 @@ function srp_type_label($type) {
         'BRANCH_MATERIAL'=>'Branch Materials',
         'BRANCH_SOLUTION'=>'Branch Goldsmith / Solution',
         'STOCK_REPLENISHMENT'=>'Stock Control Replenishment',
+        'STOCK_DOCUMENT'=>'Document for Approval',
     ];
     return $map[strtoupper((string)$type)] ?? ucwords(strtolower(str_replace('_',' ',(string)$type)));
 }
@@ -80,6 +82,9 @@ function srp_status_class($status) {
 function srp_qty($n, $decimals=2) {
     return rtrim(rtrim(number_format((float)$n,$decimals,'.',''),'0'),'.');
 }
+function srp_note($r) { return (string)(($r['request_type']??'')==='STOCK_DOCUMENT' ? ($r['stock_notes']??'') : ($r['purpose']??'')); }
+function srp_excerpt($t,$n=80) { $t=trim(preg_replace('/\s+/',' ',(string)$t)); if($t==='')return '—'; return (function_exists('mb_strlen')&&mb_strlen($t)>$n)?mb_substr($t,0,$n).'…':((!function_exists('mb_strlen')&&strlen($t)>$n)?substr($t,0,$n).'...':$t); }
+function srp_doc_suffix($r) { return ($r['request_type']??'')==='STOCK_DOCUMENT' ? ' for "'.$r['purpose'].'"' : ''; }
 function srp_date($value) {
     if (!$value) return '—';
     $ts = strtotime((string)$value);
@@ -89,6 +94,7 @@ function srp_request_visible($r, $isAdmin, $isBranch, $isStock, $isManager, $isA
     if (!$r) return false;
     if ($isAdmin) return true;
     $type = strtoupper((string)($r['request_type'] ?? ''));
+    if ($type === 'STOCK_DOCUMENT') return $isManager || ($isStock && (int)($r['requested_by'] ?? 0) === (int)$currentUserId);
     if ($isBranch) {
         return in_array($type,['BRANCH_MATERIAL','BRANCH_SOLUTION'],true)
             && strtoupper((string)($r['branch'] ?? '')) === strtoupper((string)$currentBranch);
@@ -211,14 +217,24 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $items = srp_build_items_from_post($type,$branch);
             $created = stockreq_create($conn,$type,$branch,$_POST['purpose'] ?? '',$items);
             srp_flash('success',$created['request_no'].' submitted to Stock Control.');
-            srp_redirect('my',(int)$created['id']);
+            srp_redirect('my');
         }
         if ($action === 'create_replenishment') {
             if (!$isStock && !$isAdmin) throw new Exception('Only Stock Control can create replenishment requests.');
+            $_SESSION['stockreq_repl_draft']=['purpose'=>(string)($_POST['purpose'] ?? ''),'qty'=>array_map('strval',array_filter(is_array($_POST['qty'] ?? null)?$_POST['qty']:[],'is_scalar'))]; // keeps typed values after a validation error
             $items = srp_build_items_from_post('STOCK_REPLENISHMENT','STOCK CONTROL');
-            $created = stockreq_create($conn,'STOCK_REPLENISHMENT','STOCK CONTROL',$_POST['purpose'] ?? '',$items);
+            $created = stockreq_create($conn,'STOCK_REPLENISHMENT','STOCK CONTROL',$_POST['purpose'] ?? '',$items,$_FILES['attachments'] ?? null);
+            unset($_SESSION['stockreq_repl_draft']);
             srp_flash('success',$created['request_no'].' submitted for Manager approval.');
-            srp_redirect('replenishment',(int)$created['id']);
+            srp_redirect('replenishment');
+        }
+        if ($action === 'create_document') {
+            if (!$isStock && !$isAdmin) throw new Exception('Only Stock Control can send documents for Manager approval.');
+            $_SESSION['stockreq_doc_draft']=['title'=>(string)($_POST['doc_title'] ?? ''),'note'=>(string)($_POST['doc_note'] ?? '')]; // keeps typed values after a validation error
+            $created = stockreq_create($conn,'STOCK_DOCUMENT','STOCK CONTROL',$_POST['doc_title'] ?? '',[],$_FILES['attachments'] ?? null,$_POST['doc_note'] ?? '');
+            unset($_SESSION['stockreq_doc_draft']);
+            srp_flash('success','"'.trim((string)$_POST['doc_title']).'" ('.$created['request_no'].') sent to the Manager.');
+            srp_redirect('docs');
         }
         if ($action === 'barcode_create') {
             if (!$isBranch && !$isAdmin) throw new Exception('Only Branch users can create Barcode Requests.');
@@ -283,7 +299,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         if ($action === 'manager_approve_all') {
             if (!$isManager && !$isAdmin) throw new Exception('Only the Manager approver can approve replenishment requests.');
             $to=stockreq_apply_manager_decision($conn,$requestId,'APPROVE',[],$_POST['decision_note'] ?? '');
-            srp_flash('success','Manager decision saved: '.stockreq_status_label($to).'.');
+            srp_flash('success','Manager decision saved'.srp_doc_suffix($r).': '.stockreq_status_label($to).'.');
             srp_redirect('manager',$requestId);
         }
         if ($action === 'manager_decline') {
@@ -291,11 +307,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $note=trim((string)($_POST['decision_note'] ?? ''));
             if ($note==='') throw new Exception('Enter a reason before declining.');
             $to=stockreq_apply_manager_decision($conn,$requestId,'DECLINE',[],$note);
-            srp_flash('success','Request declined.');
+            srp_flash('success','Request declined'.srp_doc_suffix($r).'.');
             srp_redirect('manager',$requestId);
         }
         if ($action === 'manager_review') {
             if (!$isManager && !$isAdmin) throw new Exception('Only the Manager approver can review quantities.');
+            if ($r && $r['request_type']==='STOCK_DOCUMENT') throw new Exception('Documents have no quantities. Use Approve or Decline.');
             $items=stockreq_items($conn,$requestId);$cfg=[];$posted=$_POST['approved_qty'] ?? [];$reasons=$_POST['manager_reason'] ?? [];
             foreach($items as$it){$iid=(int)$it['id'];$req=(float)$it['requested_qty'];$raw=is_array($posted)?($posted[$iid]??$req):$req;if(!is_numeric((string)$raw))throw new Exception('Invalid approved quantity for '.$it['item_name'].'.');$ap=max(0,min($req,(float)$raw));$cfg[$iid]=['decision'=>$ap>0?'APPROVED':'DECLINED','approved_qty'=>$ap,'reason'=>is_array($reasons)?trim((string)($reasons[$iid]??'')):'' ];}
             $to=stockreq_apply_manager_decision($conn,$requestId,'REVIEW',$cfg,$_POST['decision_note'] ?? '');
@@ -333,7 +350,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             if (!$r) throw new Exception('Request not found.');
             $canCancel = false;
             if ($isBranch && in_array($r['request_type'],['BRANCH_MATERIAL','BRANCH_SOLUTION'],true) && strtoupper((string)$r['branch'])===strtoupper($currentBranch) && $r['status']==='SUBMITTED') $canCancel=true;
-            if ($isStock && $r['request_type']==='STOCK_REPLENISHMENT' && $r['status']==='PENDING_MANAGER_APPROVAL' && ((int)$r['requested_by']===$currentUserId || $isAdmin)) $canCancel=true;
+            if ($isStock && in_array($r['request_type'],['STOCK_REPLENISHMENT','STOCK_DOCUMENT'],true) && $r['status']==='PENDING_MANAGER_APPROVAL' && ((int)$r['requested_by']===$currentUserId || $isAdmin)) $canCancel=true;
             if (!$canCancel && !$isAdmin) throw new Exception('This request can no longer be cancelled.');
             mysqli_begin_transaction($conn);
             try {
@@ -344,8 +361,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 stockreq_log($conn,$requestId,'REQUEST_CANCELLED',$from,'CANCELLED',trim((string)($_POST['cancel_note']??'')));
                 mysqli_commit($conn);
             } catch(Throwable $e){mysqli_rollback($conn);throw $e;}
-            srp_flash('success','Request cancelled.');
-            srp_redirect($isBranch?'my':'replenishment',$requestId);
+            srp_flash('success','Request cancelled'.srp_doc_suffix($r).'.');
+            srp_redirect($isBranch?'my':($r['request_type']==='STOCK_DOCUMENT'?'docs':'replenishment'),$requestId);
         }
         if ($action === 'inventory_manual_add') {
             if (!$isStock && !$isAdmin) throw new Exception('Only Stock Control can add physical stock.');
@@ -372,7 +389,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     } catch (Throwable $e) {
         srp_flash('error',$e->getMessage());
         if(strpos($action,'barcode_')===0) { header('Location: stock_requests.php?mode=barcode&barcode_id='.(int)($_POST['barcode_id']??0).bfi_context_suffix()); exit; }
-        $allowedReturn=['new','my','branch','replenishment','receive','inventory','manager','admin','history'];
+        $allowedReturn=['new','my','branch','replenishment','docs','receive','inventory','manager','admin','history'];
         if (!in_array($returnMode,$allowedReturn,true)) {
             $returnMode = $isBranch ? 'my' : ($isStock ? 'branch' : ($isManager ? 'manager' : ($isAdminOffice ? 'admin' : 'history')));
         }
@@ -385,16 +402,30 @@ $mode = strtolower(trim((string)($_GET['mode'] ?? '')));
 if ($mode==='') $mode = $isBranch ? 'new' : ($isStock ? 'branch' : ($isManager ? 'manager' : ($isAdminOffice ? 'admin' : 'history')));
 $allowed=[];
 if ($isBranch) $allowed=array_merge($allowed,['new','my','barcode']);
-if ($isStock) $allowed=array_merge($allowed,['branch','barcode','replenishment','receive','inventory','history']);
+if ($isStock) $allowed=array_merge($allowed,['branch','barcode','replenishment','docs','receive','inventory','history']);
 if ($isManager) $allowed=array_merge($allowed,['manager','history']);
 if ($isAdminOffice) $allowed=array_merge($allowed,['admin','history']);
-if ($isAdmin) $allowed=['new','my','branch','barcode','replenishment','receive','inventory','manager','admin','history'];
+if ($isAdmin) $allowed=['new','my','branch','barcode','replenishment','docs','receive','inventory','manager','admin','history'];
 $allowed=array_values(array_unique($allowed));
 if (!in_array($mode,$allowed,true)) $mode=$allowed[0]??'history';
 
 $selectedId=(int)($_GET['request_id']??0);
 $selected=$selectedId?stockreq_get($conn,$selectedId):null;
 if ($selected && !srp_request_visible($selected,$isAdmin,$isBranch,$isStock,$isManager,$isAdminOffice,$currentBranch,$currentUserId)) $selected=null;
+// V2.761: guarded attachment download (GET). Lookup by attachment id + request id; role check on the effective role.
+if (($_SERVER['REQUEST_METHOD']??'GET')==='GET' && ($_GET['action']??'')==='download_attachment') {
+    $att=stockreq_attachment_get($conn,(int)($_GET['id']??0),(int)($_GET['request_id']??0));
+    $req=$att?stockreq_get($conn,(int)$att['request_id']):null;
+    $file=$att?__DIR__.'/uploads/stock_requests/'.basename((string)$att['file_path']):'';
+    if(!$att||!stockreq_can_view_attachments($req,$isAdmin,$isManager,$isAdminOffice,$currentUserId)||!is_file($file)){ http_response_code(404); header('Content-Type: text/plain; charset=utf-8'); exit('Attachment not found.'); }
+    $types=['jpg'=>'image/jpeg','jpeg'=>'image/jpeg','png'=>'image/png','webp'=>'image/webp','pdf'=>'application/pdf'];
+    $ext=strtolower(pathinfo($file,PATHINFO_EXTENSION));
+    while(ob_get_level())ob_end_clean();
+    header('Content-Type: '.($types[$ext]??'application/octet-stream'));
+    header('X-Content-Type-Options: nosniff'); header("Content-Security-Policy: sandbox; default-src 'none'; img-src 'self'"); header('Cache-Control: private, no-store'); header('Content-Length: '.filesize($file));
+    header("Content-Disposition: ".(isset($types[$ext])?'inline':'attachment')."; filename*=UTF-8''".rawurlencode((string)$att['file_name']));
+    readfile($file); exit;
+}
 $selectedItems=$selected?stockreq_items($conn,$selectedId):[];
 $selectedLogs=$selected?stockreq_logs($conn,$selectedId):[];
 $flash=srp_take_flash();
@@ -427,21 +458,35 @@ if ($mode==='my') {
 } elseif ($mode==='replenishment') {
     if ($isAdmin) $where="request_type='STOCK_REPLENISHMENT'";
     else $where="request_type='STOCK_REPLENISHMENT' AND requested_by=".(int)$currentUserId;
+} elseif ($mode==='docs') {
+    $where=$isAdmin?"request_type='STOCK_DOCUMENT'":"request_type='STOCK_DOCUMENT' AND requested_by=".(int)$currentUserId;
 } elseif ($mode==='receive') {
     $where="request_type='STOCK_REPLENISHMENT' AND status='RELEASED'";
 } elseif ($mode==='manager') {
-    $where="request_type='STOCK_REPLENISHMENT' AND status='PENDING_MANAGER_APPROVAL'";
+    $mgrTab=in_array($_GET['tab']??'',['replenishment','documents'],true)?$_GET['tab']:'all';
+    $mgrTypes=$mgrTab==='replenishment'?"='STOCK_REPLENISHMENT'":($mgrTab==='documents'?"='STOCK_DOCUMENT'":"IN ('STOCK_REPLENISHMENT','STOCK_DOCUMENT')");
+    $where="request_type {$mgrTypes} AND status='PENDING_MANAGER_APPROVAL'";
 } elseif ($mode==='admin') {
     $where="request_type='STOCK_REPLENISHMENT' AND status IN ('MANAGER_APPROVED','MANAGER_PARTIALLY_APPROVED','ADMIN_PROCESSING','READY_FOR_RELEASE','RELEASED')";
 } elseif ($mode==='history') {
-    if ($isManager || $isAdminOffice) $where="request_type='STOCK_REPLENISHMENT' AND status IN ('MANAGER_APPROVED','MANAGER_PARTIALLY_APPROVED','MANAGER_DECLINED','READY_FOR_RELEASE','RELEASED','COMPLETED','CANCELLED')";
-    elseif ($isStock || $isAdmin) $where="status IN ('COMPLETED','CANCELLED','MANAGER_DECLINED','IN_TRANSIT','IN_POUCH')";
+    if ($isManager || $isAdminOffice) $where="request_type ".($isManager?"IN ('STOCK_REPLENISHMENT','STOCK_DOCUMENT')":"='STOCK_REPLENISHMENT'")." AND status IN ('MANAGER_APPROVED','MANAGER_PARTIALLY_APPROVED','MANAGER_DECLINED','READY_FOR_RELEASE','RELEASED','COMPLETED','CANCELLED')";
+    elseif ($isStock || $isAdmin) $where="status IN ('COMPLETED','CANCELLED','MANAGER_DECLINED','IN_TRANSIT','IN_POUCH') AND (request_type<>'STOCK_DOCUMENT' OR requested_by=".(int)$currentUserId.")";
     else $where='1=0';
 }
-$rows=[];
+$rows=[];$decidedRows=[];$attCounts=[];
 if ($mode!=='new' && $mode!=='inventory' && $mode!=='barcode') {
-    $res=mysqli_query($conn,"SELECT * FROM stock_requests WHERE {$where} ORDER BY updated_at DESC,id DESC LIMIT 250");
+    $order=$mode==='manager'?'created_at ASC,id ASC':'updated_at DESC,id DESC'; // Manager: oldest pending first
+    $res=mysqli_query($conn,"SELECT * FROM stock_requests WHERE {$where} ORDER BY {$order} LIMIT 250");
     while($res&&($row=mysqli_fetch_assoc($res)))$rows[]=$row;
+    if($mode==='manager'){
+        $mgrCnt=['all'=>0,'replenishment'=>0,'documents'=>0];
+        $cr=mysqli_query($conn,"SELECT request_type,COUNT(*) c FROM stock_requests WHERE status='PENDING_MANAGER_APPROVAL' AND request_type IN ('STOCK_REPLENISHMENT','STOCK_DOCUMENT') GROUP BY request_type");
+        while($cr&&($c=mysqli_fetch_assoc($cr))){$mgrCnt[$c['request_type']==='STOCK_DOCUMENT'?'documents':'replenishment']=(int)$c['c'];$mgrCnt['all']+=(int)$c['c'];}
+        $dr=mysqli_query($conn,"SELECT * FROM stock_requests WHERE request_type {$mgrTypes} AND manager_action_at IS NOT NULL AND status IN ('MANAGER_APPROVED','MANAGER_PARTIALLY_APPROVED','MANAGER_DECLINED','READY_FOR_RELEASE','RELEASED','COMPLETED') ORDER BY manager_action_at DESC LIMIT 15");
+        while($dr&&($row=mysqli_fetch_assoc($dr)))$decidedRows[]=$row;
+    }
+    $attCounts=[]; $aIds=array_map('intval',array_column(array_merge($rows,$decidedRows),'id'));
+    if($aIds){$ar=mysqli_query($conn,"SELECT request_id,COUNT(*) c FROM stock_request_attachments WHERE request_id IN (".implode(',',$aIds).") GROUP BY request_id");while($ar&&($a=mysqli_fetch_assoc($ar)))$attCounts[(int)$a['request_id']]=(int)$a['c'];}
 }
 
 $inventoryRows=$mode==='inventory'?stockreq_inventory_rows($conn):[];
@@ -456,11 +501,11 @@ $replenishCatalog=stockreq_material_catalog()+stockreq_solution_catalog()+stockr
 $newKind=strtolower(trim((string)($_GET['kind']??'material')));if(!in_array($newKind,['material','solution'],true))$newKind='material';if($newKind==='solution'&&!stockreq_allowed_solution_branch($currentBranch))$newKind='material';
 
 $modeTitle=[
-    'new'=>'New Stock Request','my'=>'My Stock Requests','branch'=>'Branch Requests','barcode'=>'Barcode Requests','replenishment'=>'My Replenishment','receive'=>'For Receive','inventory'=>'Stock Control Inventory','manager'=>'Manager Approval','admin'=>'Admin Office Release','history'=>'Stock Request History'
+    'new'=>'New Stock Request','my'=>'My Stock Requests','branch'=>'Branch Requests','barcode'=>'Barcode Requests','replenishment'=>'My Replenishment','docs'=>'My Documents for Approval','receive'=>'For Receive','inventory'=>'Stock Control Inventory','manager'=>'Manager Approval','admin'=>'Admin Office Release','history'=>'Stock Request History'
 ][$mode]??'Stock Requests';
 ?>
 <!DOCTYPE html>
-<!-- patch-v2.751 -->
+<!-- patch-v2.761 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -480,6 +525,7 @@ $modeTitle=[
 
 @media(max-width:1050px){.main{margin-left:0;max-width:100%;padding:84px 16px 50px}.summary,.catalog,.inventory-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.detail,.split{grid-template-columns:1fr}.item-line{grid-template-columns:1fr 1fr}.inventory-workspace-head{flex-direction:column}.inventory-toolbar{grid-template-columns:minmax(0,1fr) minmax(180px,.6fr)}.inventory-toolbar #clearInventoryFilters{grid-column:1/-1;justify-self:start}}
 @media(max-width:640px){.hero h1{font-size:24px}.summary,.catalog,.inventory-grid,.form-grid{grid-template-columns:1fr}.field.full{grid-column:auto}.row-controls{grid-template-columns:1fr}.item-line{grid-template-columns:1fr}.card,.hero{padding:16px}.btn{min-height:42px}.table{min-width:720px}.inventory-workspace{padding:0}.inventory-workspace-head,.inventory-toolbar,.inventory-summary-chips,.stock-inventory-table{padding-left:14px;padding-right:14px}.inventory-toolbar{grid-template-columns:1fr}.inventory-workspace-actions{width:100%}.inventory-workspace-actions .btn{flex:1}.inventory-result-line{padding-left:14px;padding-right:14px;align-items:flex-start;flex-direction:column}.inventory-drawer{width:100vw}.inventory-drawer-head,.inventory-drawer-body{padding-left:16px;padding-right:16px}}
+.sr-modal{position:fixed;inset:0;z-index:1500;background:rgba(15,30,60,.55);display:flex;align-items:flex-start;justify-content:center;padding:40px 16px;overflow-y:auto}.sr-modal-box{position:relative;width:min(1100px,100%);margin:0}.sr-modal-x{position:absolute;top:10px;right:16px;font-size:28px;line-height:1;color:#17478f;text-decoration:none}@media(max-width:800px){.detail{grid-template-columns:1fr}}
 </style>
 <link rel="stylesheet" href="assets/barcode_feedback.css?v=2.700">
 <script src="assets/barcode_feedback.js?v=2.717" defer></script>
@@ -498,7 +544,7 @@ $modeTitle=[
     <?php endif; ?>
     <nav class="tabs">
         <?php if($isBranch||$isAdmin): ?><a class="tab <?php echo $mode==='new'?'active':''; ?>" href="stock_requests.php?mode=new">New Request</a><a class="tab <?php echo $mode==='my'?'active':''; ?>" href="stock_requests.php?mode=my">My Requests</a><a class="tab <?php echo $mode==='barcode'?'active':''; ?>" href="stock_requests.php?mode=barcode">Barcode Requests</a><?php endif; ?>
-        <?php if($isStock||$isAdmin): ?><a class="tab <?php echo $mode==='branch'?'active':''; ?>" href="stock_requests.php?mode=branch">Branch Requests</a><a class="tab <?php echo $mode==='barcode'?'active':''; ?>" href="stock_requests.php?mode=barcode">Barcode Requests</a><a class="tab <?php echo $mode==='replenishment'?'active':''; ?>" href="stock_requests.php?mode=replenishment">My Replenishment</a><a class="tab <?php echo $mode==='receive'?'active':''; ?>" href="stock_requests.php?mode=receive">For Receive</a><a class="tab <?php echo $mode==='inventory'?'active':''; ?>" href="stock_requests.php?mode=inventory">Inventory</a><?php endif; ?>
+        <?php if($isStock||$isAdmin): ?><a class="tab <?php echo $mode==='docs'?'active':''; ?>" href="stock_requests.php?mode=docs">Documents for Approval</a><a class="tab <?php echo $mode==='branch'?'active':''; ?>" href="stock_requests.php?mode=branch">Branch Requests</a><a class="tab <?php echo $mode==='barcode'?'active':''; ?>" href="stock_requests.php?mode=barcode">Barcode Requests</a><a class="tab <?php echo $mode==='replenishment'?'active':''; ?>" href="stock_requests.php?mode=replenishment">My Replenishment</a><a class="tab <?php echo $mode==='receive'?'active':''; ?>" href="stock_requests.php?mode=receive">For Receive</a><a class="tab <?php echo $mode==='inventory'?'active':''; ?>" href="stock_requests.php?mode=inventory">Inventory</a><?php endif; ?>
         <?php if($isManager||$isAdmin): ?><a class="tab <?php echo $mode==='manager'?'active':''; ?>" href="stock_requests.php?mode=manager">Manager Approval</a><?php endif; ?>
         <?php if($isAdminOffice||$isAdmin): ?><a class="tab <?php echo $mode==='admin'?'active':''; ?>" href="stock_requests.php?mode=admin">Admin Office</a><?php endif; ?>
         <?php if($isStock||$isManager||$isAdminOffice||$isAdmin): ?><a class="tab <?php echo $mode==='history'?'active':''; ?>" href="stock_requests.php?mode=history">History</a><?php endif; ?>
@@ -654,33 +700,46 @@ $modeTitle=[
 
 <?php if($mode==='replenishment' && ($isStock||$isAdmin)): ?>
 <section class="card"><h2>Request Replenishment</h2><p class="muted">Stock Control replenishment follows Manager approval before Admin Office processing.</p>
-<form method="post"><?php echo csrf_field(); ?><input type="hidden" name="return_mode" value="replenishment"><div class="form-grid"><div class="field full"><label>Purpose / Note</label><textarea class="control textarea" name="purpose" placeholder="Reason for replenishment"></textarea></div></div>
+<form method="post" enctype="multipart/form-data"><?php echo csrf_field(); $dr=$_SESSION['stockreq_repl_draft']??[]; unset($_SESSION['stockreq_repl_draft']); $drq=is_array($dr['qty']??null)?$dr['qty']:[]; ?><input type="hidden" name="return_mode" value="replenishment"><div class="form-grid"><div class="field full"><label>Note to Manager *</label><textarea class="control textarea" name="purpose" placeholder="Reason for replenishment" required minlength="3" maxlength="500"><?php echo stockreq_h($dr['purpose']??''); ?></textarea></div><div class="field full"><label>Attachments *</label><input class="control" type="file" name="attachments[]" multiple required accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf"><span class="mini">Photo or PDF, up to 5 files, 10 MB each</span></div></div>
 <div class="catalog"><?php foreach($replenishCatalog as$code=>$cfg):$unit=strtoupper((string)($cfg['unit']??'UNIT'));$isLiquid=$unit==='ML'; ?>
-<div class="catalog-item"><h3><?php echo stockreq_h($cfg['name']); ?></h3><small><?php echo $isLiquid?'1 Liter unit':($unit==='UNIT'?'Piece(s)':ucfirst(strtolower($unit)).'(s)'); ?></small><div class="row-controls"><div><span class="label">Quantity</span><input class="control" type="number" min="0" step="<?php echo $unit==='UNIT'?'1':'0.01'; ?>" name="qty[<?php echo stockreq_h($code); ?>]" value="0"></div><div><span class="label">Unit</span><input class="control readonly" value="<?php echo $isLiquid?'Liter':stockreq_h($unit==='UNIT'?'PCS':$unit); ?>" readonly></div></div></div>
+<div class="catalog-item"><h3><?php echo stockreq_h($cfg['name']); ?></h3><small><?php echo $isLiquid?'1 Liter unit':($unit==='UNIT'?'Piece(s)':ucfirst(strtolower($unit)).'(s)'); ?></small><div class="row-controls"><div><span class="label">Quantity</span><input class="control" type="number" min="0" step="<?php echo $unit==='UNIT'?'1':'0.01'; ?>" name="qty[<?php echo stockreq_h($code); ?>]" value="<?php echo stockreq_h($drq[$code]??0); ?>"></div><div><span class="label">Unit</span><input class="control readonly" value="<?php echo $isLiquid?'Liter':stockreq_h($unit==='UNIT'?'PCS':$unit); ?>" readonly></div></div></div>
 <?php endforeach; ?></div><div class="sticky-actions"><button class="btn btn-primary" name="action" value="create_replenishment">Submit for Manager Approval</button></div></form></section>
+<?php endif; ?>
+
+<?php if($mode==='docs' && ($isStock||$isAdmin)): ?>
+<section class="card"><h2>Send Document to Manager</h2><p class="muted">Attach the document and a short note. The Manager will approve or reject it.</p>
+<form method="post" enctype="multipart/form-data"><?php echo csrf_field(); $dd=$_SESSION['stockreq_doc_draft']??[]; unset($_SESSION['stockreq_doc_draft']); ?><input type="hidden" name="return_mode" value="docs"><div class="form-grid">
+<div class="field full"><label>What are you sending? *</label><input class="control" name="doc_title" required minlength="3" maxlength="150" placeholder="e.g. Q4 supplies quotation" value="<?php echo stockreq_h($dd['title']??''); ?>"></div>
+<div class="field full"><label>Attachments *</label><input class="control" type="file" name="attachments[]" multiple required accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf"><span class="mini">Photo or PDF, up to 5 files, 10 MB each</span></div>
+<div class="field full"><label>Note to Manager *</label><textarea class="control textarea" name="doc_note" required minlength="3" maxlength="500"><?php echo stockreq_h($dd['note']??''); ?></textarea></div></div>
+<div class="sticky-actions"><button class="btn btn-primary" name="action" value="create_document">Send to Manager</button></div></form></section>
 <?php endif; ?>
 
 <?php if($mode!=='new' && $mode!=='inventory' && $mode!=='barcode'): ?>
 <?php $activeCount=0;$doneCount=0;$pendingCount=0;foreach($rows as$x){if(in_array($x['status'],['COMPLETED','CANCELLED','MANAGER_DECLINED'],true))$doneCount++;else$activeCount++;if(in_array($x['status'],['SUBMITTED','PENDING_MANAGER_APPROVAL','MANAGER_APPROVED','MANAGER_PARTIALLY_APPROVED','RELEASED'],true))$pendingCount++;} ?>
 <div class="summary"><div class="stat"><span>Records</span><b><?php echo count($rows); ?></b></div><div class="stat"><span>Needs Action</span><b><?php echo $pendingCount; ?></b></div><div class="stat"><span>Active</span><b><?php echo $activeCount; ?></b></div><div class="stat"><span>History / Done</span><b><?php echo $doneCount; ?></b></div></div>
+<?php if($mode==='manager'): ?><nav class="tabs" style="margin-bottom:12px"><?php foreach(['all'=>'All','replenishment'=>'Replenishment','documents'=>'Documents'] as $tk=>$tl): ?><a class="tab <?php echo $mgrTab===$tk?'active':''; ?>" href="stock_requests.php?mode=manager&tab=<?php echo $tk; ?>"><?php echo $tl; ?> <span class="badge orange"><?php echo (int)$mgrCnt[$tk]; ?></span></a><?php endforeach; ?></nav><?php endif; ?>
 <section class="card"><h2><?php echo stockreq_h($modeTitle); ?></h2><p class="muted">Open a request to review items, status, notes, and available actions.</p><div class="table-wrap">
-<?php if(!$rows): ?><div class="empty">No Stock Requests in this view.</div><?php else: ?><table class="table"><thead><tr><th>Request</th><th>Type</th><th>Branch</th><th>Requested By</th><th>Status</th><th>Updated</th><th>Action</th></tr></thead><tbody><?php foreach($rows as$r): ?><tr><td><span class="req"><?php echo stockreq_h($r['request_no']); ?></span><br><span class="mini"><?php echo stockreq_h(srp_date($r['created_at'])); ?></span></td><td><?php echo stockreq_h(srp_type_label($r['request_type'])); ?></td><td><?php echo stockreq_h($r['branch']?:'—'); ?></td><td><?php echo stockreq_h($r['requested_by_name']?:$r['requested_by_email']?:'—'); ?></td><td><span class="badge <?php echo srp_status_class($r['status']); ?>"><?php echo stockreq_h(stockreq_status_label($r['status'])); ?></span></td><td><?php echo stockreq_h(srp_date($r['updated_at'])); ?></td><td><a class="btn btn-light" href="stock_requests.php?mode=<?php echo stockreq_h($mode); ?>&request_id=<?php echo (int)$r['id']; ?>">View</a></td></tr><?php endforeach; ?></tbody></table><?php endif; ?></div></section>
+<?php if(!$rows): ?><div class="empty">No Stock Requests in this view.</div><?php else: $xc=in_array($mode,['manager','docs'],true); ?><table class="table"><thead><tr><th>Request</th><th>Type</th><?php if(!$xc): ?><th>Branch</th><?php endif; ?><th>Requested By</th><?php if($xc): ?><th>Note</th><th>Files</th><?php endif; ?><th>Status</th><?php if($mode==='docs'): ?><th>Manager Note</th><?php endif; ?><th>Updated</th><th>Action</th></tr></thead><tbody><?php foreach($rows as$r): ?><tr><td><?php if($r['request_type']==='STOCK_DOCUMENT'): ?><b><?php echo stockreq_h($r['purpose']); ?></b><br><?php endif; ?><span class="req"><?php echo stockreq_h($r['request_no']); ?></span><br><span class="mini"><?php echo stockreq_h(srp_date($r['created_at'])); ?></span></td><td><?php echo stockreq_h(srp_type_label($r['request_type'])); ?></td><?php if(!$xc): ?><td><?php echo stockreq_h($r['branch']?:'—'); ?></td><?php endif; ?><td><?php echo stockreq_h($r['requested_by_name']?:$r['requested_by_email']?:'—'); ?></td><?php if($xc): ?><td><?php echo stockreq_h(srp_excerpt(srp_note($r))); ?></td><td><?php echo (int)($attCounts[(int)$r['id']]??0); ?></td><?php endif; ?><td><span class="badge <?php echo srp_status_class($r['status']); ?>"><?php echo stockreq_h(stockreq_status_label($r['status'])); ?></span></td><?php if($mode==='docs'): ?><td><?php echo stockreq_h(srp_excerpt($r['manager_notes']??'')); ?></td><?php endif; ?><td><?php echo stockreq_h(srp_date($r['updated_at'])); ?></td><td><a class="btn btn-light" href="stock_requests.php?mode=<?php echo stockreq_h($mode); ?>&request_id=<?php echo (int)$r['id']; ?>">View</a></td></tr><?php endforeach; ?></tbody></table><?php endif; ?></div></section>
+<?php if($mode==='manager'): ?><section class="card"><h2>Recently Decided</h2><p class="muted">Last 15 decisions. <a href="stock_requests.php?mode=history">Open Approval History</a></p><div class="table-wrap"><?php if(!$decidedRows): ?><div class="empty">No decisions yet.</div><?php else: ?><table class="table"><thead><tr><th>Request</th><th>Type</th><th>Requested By</th><th>Note</th><th>Files</th><th>Status</th><th>Decided</th><th>Action</th></tr></thead><tbody><?php foreach($decidedRows as$r): ?><tr><td><?php if($r['request_type']==='STOCK_DOCUMENT'): ?><b><?php echo stockreq_h($r['purpose']); ?></b><br><?php endif; ?><span class="req"><?php echo stockreq_h($r['request_no']); ?></span></td><td><?php echo stockreq_h(srp_type_label($r['request_type'])); ?></td><td><?php echo stockreq_h($r['requested_by_name']?:$r['requested_by_email']?:'—'); ?></td><td><?php echo stockreq_h(srp_excerpt(srp_note($r))); ?></td><td><?php echo (int)($attCounts[(int)$r['id']]??0); ?></td><td><span class="badge <?php echo srp_status_class($r['status']); ?>"><?php echo stockreq_h(stockreq_status_label($r['status'])); ?></span></td><td><?php echo stockreq_h(srp_date($r['manager_action_at'])); ?></td><td><a class="btn btn-light" href="stock_requests.php?mode=manager&request_id=<?php echo (int)$r['id']; ?>">View</a></td></tr><?php endforeach; ?></tbody></table><?php endif; ?></div></section><?php endif; ?>
 <?php endif; ?>
 
 <?php if($selected): ?>
-<section class="card"><div class="detail"><div><h2><?php echo stockreq_h($selected['request_no']); ?></h2><p class="muted"><?php echo stockreq_h(srp_type_label($selected['request_type'])); ?> • <?php echo stockreq_h($selected['branch']?:'No branch'); ?> • <span class="badge <?php echo srp_status_class($selected['status']); ?>"><?php echo stockreq_h(stockreq_status_label($selected['status'])); ?></span></p>
+<div class="sr-modal" id="srDetailModal"><section class="card sr-modal-box"><a class="sr-modal-x" href="stock_requests.php?mode=<?php echo stockreq_h($mode); ?>" aria-label="Close">&times;</a><div class="detail"><div><h2><?php echo stockreq_h($selected['request_type']==='STOCK_DOCUMENT'?$selected['purpose']:$selected['request_no']); ?></h2><?php if($selected['request_type']==='STOCK_DOCUMENT'): ?><p class="muted"><span class="req"><?php echo stockreq_h($selected['request_no']); ?></span></p><?php endif; ?><p class="muted"><?php echo stockreq_h(srp_type_label($selected['request_type'])); ?> • <?php echo stockreq_h($selected['branch']?:'No branch'); ?> • <span class="badge <?php echo srp_status_class($selected['status']); ?>"><?php echo stockreq_h(stockreq_status_label($selected['status'])); ?></span></p>
 <div class="detail-box"><b>Requested By</b><br><?php echo stockreq_h($selected['requested_by_name']?:$selected['requested_by_email']?:'—'); ?><br><span class="mini"><?php echo stockreq_h(srp_date($selected['created_at'])); ?></span></div>
-<?php if(trim((string)$selected['purpose'])!==''): ?><div class="detail-box"><b>Purpose</b><br><?php echo nl2br(stockreq_h($selected['purpose'])); ?></div><?php endif; ?>
-<h3 class="section-title">Requested Items</h3><div class="detail-box">
+<?php $selNote=srp_note($selected); if(trim($selNote)!==''): ?><div class="detail-box"><b><?php echo in_array($selected['request_type'],['STOCK_REPLENISHMENT','STOCK_DOCUMENT'],true)?'Note to Manager':'Purpose'; ?></b><br><?php echo nl2br(stockreq_h($selNote)); ?></div><?php endif; ?>
+<?php if(stockreq_can_view_attachments($selected,$isAdmin,$isManager,$isAdminOffice,$currentUserId)): $selAtt=stockreq_attachments_for($conn,(int)$selected['id']); ?><div class="detail-box"><b>Attachments</b><br><?php if(!$selAtt): ?><span class="mini">No attachments (request created before attachments were required).</span><?php endif; foreach($selAtt as$at): $aUrl='stock_requests.php?action=download_attachment&request_id='.(int)$selected['id'].'&id='.(int)$at['id']; $isImg=strpos((string)$at['mime'],'image/')===0; ?><div style="margin-top:8px"><?php if($isImg): ?><a href="<?php echo stockreq_h($aUrl); ?>" target="_blank" rel="noopener"><img src="<?php echo stockreq_h($aUrl); ?>" alt="<?php echo stockreq_h($at['file_name']); ?>" style="max-width:100%;max-height:260px;border-radius:6px;display:block"></a><?php endif; ?><a href="<?php echo stockreq_h($aUrl); ?>" target="_blank" rel="noopener"><?php echo stockreq_h($at['file_name']); ?></a> <span class="mini">(<?php echo stockreq_h(barcode_format_file_size($at['size'])); ?>)</span></div><?php endforeach; ?></div><?php endif; ?>
+<?php if(in_array($selected['request_type'],['STOCK_REPLENISHMENT','STOCK_DOCUMENT'],true)&&trim((string)($selected['manager_notes']??''))!==''): ?><div class="detail-box"><b>Manager Note</b><br><?php echo nl2br(stockreq_h($selected['manager_notes'])); ?></div><?php endif; ?>
+<?php if($selected['request_type']!=='STOCK_DOCUMENT'): ?><h3 class="section-title">Requested Items</h3><div class="detail-box">
 <?php foreach($selectedItems as$it): ?><div class="item-line"><div><b><?php echo stockreq_h($it['item_name']); ?></b><br><span class="mini"><?php echo stockreq_h($it['item_code']); ?></span></div><div><span class="label">Requested</span><?php echo stockreq_h(stockreq_format_item($it,false)); ?></div><div><span class="label">Approved</span><?php echo $it['approved_qty']===null?'—':stockreq_h(srp_qty($it['approved_qty'])); ?></div><div><span class="label">Released</span><?php echo $it['released_qty']===null?'—':stockreq_h(srp_qty($it['released_qty'])); ?></div></div><?php endforeach; ?>
-</div>
+</div><?php endif; ?>
 <?php if(!empty($selected['pouch_code'])): ?><div class="detail-box"><b>Linked Draft Pouch</b><br><a class="pouch-link" href="pouch_delivery.php?view=tracking"><?php echo stockreq_h($selected['pouch_code']); ?></a><br><span class="mini">Physical stock is deducted only on confirmed pouch dispatch.</span></div><?php endif; ?>
 
 <?php if(($isStock||$isAdmin)&&in_array($selected['request_type'],['BRANCH_MATERIAL','BRANCH_SOLUTION'],true)&&in_array($selected['status'],['SUBMITTED','MANAGER_APPROVED','MANAGER_PARTIALLY_APPROVED'],true)): ?><form method="post" class="detail-box"><?php echo csrf_field(); ?><input type="hidden" name="request_id" value="<?php echo (int)$selected['id']; ?>"><input type="hidden" name="return_mode" value="branch"><b>Stock Control Action</b><p class="muted">Start processing to enter confirmed release quantities.</p><button class="btn btn-primary" name="action" value="start_branch_processing">Start Processing</button></form><?php endif; ?>
 
 <?php if(($isStock||$isAdmin)&&in_array($selected['request_type'],['BRANCH_MATERIAL','BRANCH_SOLUTION'],true)&&$selected['status']==='STOCK_PREPARING'): ?><form method="post" class="detail-box"><?php echo csrf_field(); ?><input type="hidden" name="request_id" value="<?php echo (int)$selected['id']; ?>"><input type="hidden" name="return_mode" value="branch"><b>Confirm Fulfillment</b><p class="muted">Enter the actual quantity that will be sent. This creates/updates the request-linked Draft Pouch atomically.</p><?php foreach($selectedItems as$it):$av=stockreq_inventory_availability_for_request($conn,(int)$selected['id'],$it,false);$max=$av?(float)$av['available_for_this']:0;$requested=stockreq_branch_requested_base_qty($it);$default=min($requested,$max); ?><div class="form-grid"><div class="field"><label><?php echo stockreq_h($it['item_name']); ?> — Release (<?php echo stockreq_h(stockreq_branch_base_unit($it)); ?>)</label><input class="control" type="number" min="0.01" step="0.01" max="<?php echo stockreq_h(srp_qty(min($requested,$max),2)); ?>" name="release_qty[<?php echo (int)$it['id']; ?>]" value="<?php echo stockreq_h(srp_qty($default,2)); ?>" required><span class="mini">Requested: <?php echo stockreq_h(stockreq_branch_requested_text($it)); ?> • Available for this request: <?php echo stockreq_h(stockreq_branch_release_text($it,$max)); ?></span></div><div class="field"><label>Item Note — Optional</label><input class="control" name="item_note[<?php echo (int)$it['id']; ?>]" maxlength="500"></div></div><?php endforeach; ?><div class="field" style="margin-top:10px"><label>Overall Note — Optional</label><textarea class="control textarea" name="overall_note"></textarea></div><div class="actions"><button class="btn btn-success" name="action" value="confirm_branch_fulfillment">Confirm & Create Draft Pouch</button></div></form><?php endif; ?>
 
-<?php if(($isManager||$isAdmin)&&$selected['request_type']==='STOCK_REPLENISHMENT'&&$selected['status']==='PENDING_MANAGER_APPROVAL'): ?><div class="detail-box"><b>Manager Approval</b><form method="post"><?php echo csrf_field(); ?><input type="hidden" name="request_id" value="<?php echo (int)$selected['id']; ?>"><input type="hidden" name="return_mode" value="manager"><p class="muted">Approve all as requested, or adjust individual quantities.</p><?php foreach($selectedItems as$it): ?><div class="form-grid"><div class="field"><label><?php echo stockreq_h($it['item_name']); ?> — Approved Qty</label><input class="control" type="number" min="0" max="<?php echo stockreq_h(srp_qty($it['requested_qty'])); ?>" step="0.01" name="approved_qty[<?php echo (int)$it['id']; ?>]" value="<?php echo stockreq_h(srp_qty($it['requested_qty'])); ?>"></div><div class="field"><label>Reason — Optional</label><input class="control" name="manager_reason[<?php echo (int)$it['id']; ?>]" maxlength="500"></div></div><?php endforeach; ?><div class="field" style="margin-top:10px"><label>Manager Note</label><textarea class="control textarea" name="decision_note"></textarea></div><div class="actions"><button class="btn btn-success" name="action" value="manager_approve_all">Approve All</button><button class="btn btn-primary" name="action" value="manager_review">Save Quantity Review</button><button class="btn btn-danger" name="action" value="manager_decline">Decline</button></div></form></div><?php endif; ?>
+<?php if(($isManager||$isAdmin)&&in_array($selected['request_type'],['STOCK_REPLENISHMENT','STOCK_DOCUMENT'],true)&&$selected['status']==='PENDING_MANAGER_APPROVAL'): ?><div class="detail-box"><b>Manager Approval</b><form method="post"><?php echo csrf_field(); ?><input type="hidden" name="request_id" value="<?php echo (int)$selected['id']; ?>"><input type="hidden" name="return_mode" value="manager"><p class="muted"><?php echo $selected['request_type']==='STOCK_DOCUMENT'?'Approve or decline this document. A note is required to decline.':'Approve all as requested, or adjust individual quantities.'; ?></p><?php foreach($selectedItems as$it): ?><div class="form-grid"><div class="field"><label><?php echo stockreq_h($it['item_name']); ?> — Approved Qty</label><input class="control" type="number" min="0" max="<?php echo stockreq_h(srp_qty($it['requested_qty'])); ?>" step="0.01" name="approved_qty[<?php echo (int)$it['id']; ?>]" value="<?php echo stockreq_h(srp_qty($it['requested_qty'])); ?>"></div><div class="field"><label>Reason — Optional</label><input class="control" name="manager_reason[<?php echo (int)$it['id']; ?>]" maxlength="500"></div></div><?php endforeach; ?><div class="field" style="margin-top:10px"><label>Manager Note (required to decline)</label><textarea class="control textarea" name="decision_note"></textarea></div><div class="actions"><button class="btn btn-success" name="action" value="manager_approve_all"><?php echo $selected['request_type']==='STOCK_DOCUMENT'?'Approve':'Approve All'; ?></button><?php if($selected['request_type']!=='STOCK_DOCUMENT'): ?><button class="btn btn-primary" name="action" value="manager_review">Save Quantity Review</button><?php endif; ?><button class="btn btn-danger" name="action" value="manager_decline">Decline</button></div></form></div><?php endif; ?>
 
 <?php if(($isAdminOffice||$isAdmin)&&$selected['request_type']==='STOCK_REPLENISHMENT'&&in_array($selected['status'],['MANAGER_APPROVED','MANAGER_PARTIALLY_APPROVED','ADMIN_PROCESSING'],true)): ?><div class="detail-box"><b>Admin Office Processing</b><form method="post"><?php echo csrf_field(); ?><input type="hidden" name="request_id" value="<?php echo (int)$selected['id']; ?>"><input type="hidden" name="return_mode" value="admin"><p class="muted">Enter actual quantities that Admin Office will release.</p><?php foreach($selectedItems as$it):$max=$it['approved_qty']!==null?(float)$it['approved_qty']:(float)$it['requested_qty']; ?><div class="field" style="margin-top:9px"><label><?php echo stockreq_h($it['item_name']); ?> — Release Qty (max <?php echo stockreq_h(srp_qty($max)); ?>)</label><input class="control" type="number" min="0" max="<?php echo stockreq_h(srp_qty($max)); ?>" step="0.01" name="released_qty[<?php echo (int)$it['id']; ?>]" value="<?php echo stockreq_h(srp_qty($max)); ?>"></div><?php endforeach; ?><div class="field" style="margin-top:10px"><label>Admin Office Note</label><textarea class="control textarea" name="admin_note"></textarea></div><div class="actions"><button class="btn btn-primary" name="action" value="admin_prepare_release">Mark Ready for Release</button></div></form></div><?php endif; ?>
 
@@ -688,9 +747,9 @@ $modeTitle=[
 
 <?php if(($isStock||$isAdmin)&&$selected['request_type']==='STOCK_REPLENISHMENT'&&$selected['status']==='RELEASED'): ?><form method="post" class="detail-box"><?php echo csrf_field(); ?><input type="hidden" name="request_id" value="<?php echo (int)$selected['id']; ?>"><input type="hidden" name="return_mode" value="receive"><b>Stock Control Receive</b><p class="muted">Confirm only after the physical items are actually received. This adds the released quantities to inventory.</p><button class="btn btn-success" name="action" value="stock_receive">Confirm Received & Add to Inventory</button></form><?php endif; ?>
 
-<?php $canCancelBranch=$isBranch&&$selected['status']==='SUBMITTED'&&in_array($selected['request_type'],['BRANCH_MATERIAL','BRANCH_SOLUTION'],true);$canCancelRep=$isStock&&$selected['request_type']==='STOCK_REPLENISHMENT'&&$selected['status']==='PENDING_MANAGER_APPROVAL'&&(int)$selected['requested_by']===$currentUserId;if($isAdmin&&in_array($selected['status'],['SUBMITTED','PENDING_MANAGER_APPROVAL'],true)){$canCancelBranch=true;} ?>
+<?php $canCancelBranch=$isBranch&&$selected['status']==='SUBMITTED'&&in_array($selected['request_type'],['BRANCH_MATERIAL','BRANCH_SOLUTION'],true);$canCancelRep=$isStock&&in_array($selected['request_type'],['STOCK_REPLENISHMENT','STOCK_DOCUMENT'],true)&&$selected['status']==='PENDING_MANAGER_APPROVAL'&&(int)$selected['requested_by']===$currentUserId;if($isAdmin&&in_array($selected['status'],['SUBMITTED','PENDING_MANAGER_APPROVAL'],true)){$canCancelBranch=true;} ?>
 <?php if($canCancelBranch||$canCancelRep): ?><form method="post" class="detail-box danger-zone"><?php echo csrf_field(); ?><input type="hidden" name="request_id" value="<?php echo (int)$selected['id']; ?>"><input type="hidden" name="return_mode" value="<?php echo stockreq_h($mode); ?>"><b>Cancel Request</b><div class="field" style="margin-top:8px"><label>Reason — Optional</label><input class="control" name="cancel_note"></div><div class="actions"><button class="btn btn-danger" name="action" value="cancel_request" onclick="return confirm('Cancel this Stock Request?');">Cancel Request</button></div></form><?php endif; ?>
-</div><aside><h3 style="color:#17478f;margin-top:0">Activity Timeline</h3><div class="timeline"><?php if(!$selectedLogs): ?><div class="empty">No activity yet.</div><?php else:foreach($selectedLogs as$l): ?><div class="timeline-row"><b><?php echo stockreq_h(ucwords(strtolower(str_replace('_',' ',$l['action'])))); ?></b><span class="muted"><?php echo stockreq_h($l['details']?:stockreq_status_label($l['to_status'])); ?></span><small><?php echo stockreq_h(($l['actor_name']?:$l['actor_email']?:'System').' • '.srp_date($l['created_at'])); ?></small></div><?php endforeach;endif; ?></div></aside></div></section>
+</div><aside><h3 style="color:#17478f;margin-top:0">Activity Timeline</h3><div class="timeline"><?php if(!$selectedLogs): ?><div class="empty">No activity yet.</div><?php else:foreach($selectedLogs as$l): ?><div class="timeline-row"><b><?php echo stockreq_h(ucwords(strtolower(str_replace('_',' ',$l['action'])))); ?></b><span class="muted"><?php echo stockreq_h($l['details']?:stockreq_status_label($l['to_status'])); ?></span><small><?php echo stockreq_h(($l['actor_name']?:$l['actor_email']?:'System').' • '.srp_date($l['created_at'])); ?></small></div><?php endforeach;endif; ?></div></aside></div></section></div><script>(function(){var m=document.getElementById("srDetailModal");if(!m)return;var c=m.querySelector(".sr-modal-x");document.body.style.overflow="hidden";m.addEventListener("click",function(e){if(e.target===m)location.href=c.href});document.addEventListener("keydown",function(e){if(e.key==="Escape")location.href=c.href})})();</script>
 <?php endif; ?>
 
 <?php if($mode==='inventory' && ($isStock||$isAdmin)): ?>

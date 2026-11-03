@@ -1591,6 +1591,58 @@ if (!function_exists('ail_async_import_mode')) {
     }
 }
 
+/*
+ * "Add to existing data" import mode (Audit TC / System Admin).
+ * The mode flag lives in the batch's source_metrics_json (preview state, then preview metrics),
+ * so no schema change is needed. A document ("No.") already stored by ANOTHER batch is skipped
+ * as a whole; every line of a new document is inserted. Preview and commit use the same test,
+ * so the reconciliation compares like with like.
+ */
+if (!function_exists('ail_batch_append_mode')) {
+    function ail_batch_append_mode($batch)
+    {
+        $metrics = json_decode((string) ($batch['source_metrics_json'] ?? ''), true);
+
+        return is_array($metrics) && !empty($metrics['append_mode']);
+    }
+}
+
+if (!function_exists('ail_append_should_skip')) {
+    function ail_append_should_skip($conn, $batchId, $payload)
+    {
+        static $cache = [];
+
+        $refNo = trim((string) ($payload['ref_no'] ?? ''));
+
+        if ($refNo === '') {
+            return false; // no document number: cannot match, so keep the row
+        }
+
+        $key = intval($batchId) . '|' . $refNo;
+
+        if (!isset($cache[$key])) {
+            $stmt = mysqli_prepare(
+                $conn,
+                'SELECT 1 FROM audit_adjustment_records
+                 WHERE ref_no=? AND (source_batch_id IS NULL OR source_batch_id<>?) LIMIT 1'
+            );
+
+            if (!$stmt) {
+                throw new Exception('Unable to check existing Adjustment documents.');
+            }
+
+            $id = intval($batchId);
+            mysqli_stmt_bind_param($stmt, 'si', $refNo, $id);
+            mysqli_stmt_execute($stmt);
+            mysqli_stmt_store_result($stmt);
+            $cache[$key] = mysqli_stmt_num_rows($stmt) > 0;
+            mysqli_stmt_close($stmt);
+        }
+
+        return $cache[$key];
+    }
+}
+
 if (!function_exists('ail_async_work_dir')) {
     function ail_async_work_dir($batchId)
     {
@@ -2002,7 +2054,8 @@ if (!function_exists('ail_create_async_import_batch')) {
         $stored,
         $local,
         $userId,
-        $userEmail
+        $userEmail,
+        $appendMode = false
     ) {
         [$sources, $estimatedTotal] = ail_async_source_meta($local);
 
@@ -2071,6 +2124,11 @@ if (!function_exists('ail_create_async_import_batch')) {
             'metrics' => $metrics,
             'sheet_stats' => ail_async_initial_sheet_stats(),
         ];
+
+        if ($appendMode) {
+            $state['append_mode'] = 1;
+            $state['append_skipped_rows'] = 0;
+        }
 
         $stateSql = arm_q(
             $conn,
@@ -2289,6 +2347,11 @@ if (!function_exists('ail_process_async_preview_step')) {
                 continue;
             }
 
+            if (!empty($state['append_mode']) && ail_append_should_skip($conn, $batch['id'], $payload)) {
+                $state['append_skipped_rows'] = intval($state['append_skipped_rows'] ?? 0) + 1;
+                continue;
+            }
+
             $state['processed_records'] = intval($state['processed_records'] ?? 0) + 1;
             $sheetStats['records']++;
             arm_metrics_add($metrics, $payload);
@@ -2360,6 +2423,10 @@ if (!function_exists('ail_process_async_preview_step')) {
                 $metrics['placeholders'] = intval($state['placeholder_count'] ?? 0);
                 $metrics['import_mode'] = ail_async_import_mode();
                 $metrics['estimated_total'] = intval($state['estimated_total'] ?? 0);
+                if (!empty($state['append_mode'])) {
+                    $metrics['append_mode'] = 1;
+                    $metrics['append_skipped_rows'] = intval($state['append_skipped_rows'] ?? 0);
+                }
                 ail_runtime_checkpoint($conn, intval($batch['id']), 'source_metrics_json', $metrics, 'PROCESSING', 'PREVIEW');
                 ail_runtime_commit($conn);
                 ail_async_remove_work_dir(intval($batch['id']));
@@ -2429,7 +2496,11 @@ if (!function_exists('ail_begin_async_commit')) {
                     'SELECT COUNT(*) c FROM audit_adjustment_records'
                 );
 
-                if (intval($existingRows[0]['c'] ?? 0) > 0) {
+                if (!empty($sourceMetrics['append_mode'])) {
+                    if (intval($sourceMetrics['records'] ?? 0) < 1) {
+                        throw new Exception('Nothing new to add: every document in this workbook is already imported.');
+                    }
+                } elseif (intval($existingRows[0]['c'] ?? 0) > 0) {
                     throw new Exception(
                         'Clean-slate import requires the existing Adjustment Records to be deleted first.'
                     );
@@ -2675,6 +2746,7 @@ if (!function_exists('ail_process_async_commit_step')) {
 
         try {
             $tuples = [];
+            $appendMode = ail_batch_append_mode($batch);
 
             foreach ($chunk['rows'] as $row) {
                 // Counted before the skip test so saving progress keeps moving through skipped rows.
@@ -2682,6 +2754,10 @@ if (!function_exists('ail_process_async_commit_step')) {
                 [$payload, $errors] = ail_payload_from_row($row);
 
                 if ($payload === null) {
+                    continue;
+                }
+
+                if ($appendMode && ail_append_should_skip($conn, $batch['id'], $payload)) {
                     continue;
                 }
 
@@ -2796,6 +2872,11 @@ if (!function_exists('ail_restart_async_preview')) {
                 'metrics' => $metrics,
                 'sheet_stats' => ail_async_initial_sheet_stats(),
             ];
+
+            if (ail_batch_append_mode($batch)) {
+                $state['append_mode'] = 1;
+                $state['append_skipped_rows'] = 0;
+            }
 
             ail_runtime_begin($conn);
             try {
