@@ -1535,6 +1535,7 @@ if (!function_exists('acal_report_rows')) {
             $last = $r['inventory_end_date'] ?: $r['inventory_date'];
             $m = (int) ($r['inventory_date'] ? substr($r['inventory_date'], 5, 2) : $r['month_no']);
             $out[] = [
+                'y' => (int) ($r['schedule_year'] ?? 0),
                 'm' => $m >= 1 && $m <= 12 ? $m - 1 : -1,
                 'a' => $r['area'] !== '' ? $r['area'] : 'UNSPECIFIED',
                 'c' => $r['company'],

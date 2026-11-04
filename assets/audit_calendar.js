@@ -258,7 +258,7 @@
         return MONTHS[st.m - 1] + ' ' + Y;
     }
     function render() {
-        const empty = st.view !== 'week' && st.view !== 'year' && monthRowsCount(st.m) === 0;
+        const empty = st.view !== 'week' && st.view !== 'year' && !(canManage && /[?&]auditors(%5B|\[)/.test(location.search)) && monthRowsCount(st.m) === 0;
         $('calBody').innerHTML = empty ? emptyView() : st.view === 'month' ? monthView() : st.view === 'week' ? weekView() : st.view === 'agenda' ? agendaView() : yearView();
         $('calTitle').textContent = titleText();
         document.querySelectorAll('#viewSeg button').forEach(b => { const on = b.dataset.view === st.view; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
@@ -348,15 +348,18 @@
     const TYPES = [['R', 'Regular', 'REGULAR'], ['S', 'T.O / Special', 'T.O/SPECIAL'], ['C', 'Closed branch', 'CLOSED BRANCH INVENTORY']];
     const typeValue = ty => (TYPES.find(t => t[0] === ty) || [0, 0, ''])[2];
     const splitNames = s => String(s || '').split('/').map(x => x.trim()).filter(Boolean).map(x => x.charAt(0).toUpperCase() + x.slice(1).toLowerCase());
+    /* V2.765: calendar opened for one staff (auditors filter) -> new schedules start with that staff in both teams. */
+    const staffFilter = Array.from(new URLSearchParams(location.search)).filter(kv => /^auditors(\[\d*\])?$/.test(kv[0])).map(kv => kv[1]).filter(id => /^\d+$/.test(id));
     function openForm(o) {
         if (!canManage) return;
         o = o || {};
         const r = o.row ? byId.get(Number(o.row)) : null;
         if (r && r.closed && !canReportManage) { openRow(r.id); return; }
         const pool = (data.pool || []).map(String);
+        const preset = staffFilter.filter(id => roster.has(id));
         AD = {pool: pool, id: r ? r.id : 0, b: r ? r.b : '', a: r ? r.a : '', co: r ? r.co : '', t: r ? r.t : '', ty: r ? r.ty : 'R', tyRaw: r ? r.tyRaw : '',
             mode: r && !r.days.length && !o.focusDate ? 'month' : (o.mode || 'date'), d1: r && r.days.length ? r.days[0] : (o.date || ''), d2: r && r.days.length > 1 ? r.days[r.days.length - 1] : '', multi: !!(r && r.days.length > 1),
-            month: r && r.m ? r.m : st.m, replacePhysical: !r, replaceReporting: !r, historyP:r?r.p:'', historyR:r?r.rp:'', p: new Set(r ? (r.pids||[]).map(String).filter(id=>roster.has(id)) : []), rp: new Set(r ? (r.rids||[]).map(String).filter(id=>roster.has(id)) : []), closed: r && r.closed ? r.closed : '', remarks: r ? r.rm : '', focusDate: !!o.focusDate};
+            month: r && r.m ? r.m : st.m, replacePhysical: !r, replaceReporting: !r, historyP:r?r.p:'', historyR:r?r.rp:'', p: new Set(r ? (r.pids||[]).map(String).filter(id=>roster.has(id)) : preset), rp: new Set(r ? (r.rids||[]).map(String).filter(id=>roster.has(id)) : preset), closed: r && r.closed ? r.closed : '', remarks: r ? r.rm : '', focusDate: !!o.focusDate};
         if (AD.b && data.branches[AD.b]) Object.assign(AD, {a: data.branches[AD.b].a, co: data.branches[AD.b].co, t: data.branches[AD.b].t});
         renderForm();
     }
@@ -383,7 +386,7 @@
             + '<div class="dfoot">' + (edit ? '<button type="submit" class="btn danger sm" form="acalDelForm">Delete row</button>' : '') + '<span class="grow"></span><button type="button" class="btn" data-close>Cancel</button>' + (edit ? '' : '<button type="submit" class="btn" name="again" value="1" id="adAgain">Save and add another</button>') + '<button type="submit" class="btn primary" id="adSave">Save</button></div>';
         show('<form method="post" action="audit_calendar.php" id="acalForm" class="acal-form-drawer" style="display:flex;flex-direction:column;flex:1;min-height:0">' + data.csrf
             + '<input type="hidden" name="action" value="save_entry"><input type="hidden" name="entry_id" value="' + AD.id + '"><input type="hidden" name="year" value="' + Y + '">'
-            + '<input type="hidden" name="inventory_type" id="adTypeVal" value=""><input type="hidden" name="physical_ids" id="adPVal"><input type="hidden" name="reporting_ids" id="adRVal">' + '<input type="hidden" name="replace_physical" value="'+(AD.replacePhysical?'1':'0')+'"><input type="hidden" name="replace_reporting" value="'+(AD.replaceReporting?'1':'0')+'">' + body + '</form>'
+            + staffFilter.map(id => '<input type="hidden" name="keep_auditors[]" value="' + esc(id) + '">').join('') + '<input type="hidden" name="inventory_type" id="adTypeVal" value=""><input type="hidden" name="physical_ids" id="adPVal"><input type="hidden" name="reporting_ids" id="adRVal">' + '<input type="hidden" name="replace_physical" value="'+(AD.replacePhysical?'1':'0')+'"><input type="hidden" name="replace_reporting" value="'+(AD.replaceReporting?'1':'0')+'">' + body + '</form>'
             + (edit ? '<form method="post" action="audit_calendar.php" id="acalDelForm">' + data.csrf + '<input type="hidden" name="action" value="delete_entry"><input type="hidden" name="entry_id" value="' + AD.id + '"><input type="hidden" name="year" value="' + Y + '"></form>' : ''), true);
         updForm(true);
         if (AD.focusDate && $('adD1')) $('adD1').focus();
@@ -587,19 +590,56 @@ const shadeHex=(hex,f)=>{const m=/^#([0-9a-f]{6})$/i.exec(String(hex));if(!m)ret
 const SCOL={closed:'#1f9d63',open:'#7c4dff',ahead:'#8aa4c8',nos:'#e0a100',counted:'#1765db',planned:'#8aa4c8',phys:'#1765db',rep:'#7c4dff',on:'#1f9d63',late:'#e5484d',q1:'#1765db',q2:'#7c4dff',q3:'#e0a100',q4:'#1f9d63'};
 const SLAB={closed:'Report closed',open:'Counted, report open',ahead:'Planned (date ahead)',nos:'Not yet scheduled',counted:'Counted',planned:'Planned',phys:'Physical count',rep:'Reporting',on:'On time',late:'Late'};
 const base=(extra)=>Object.assign({type:'bar',barStyle:'extruded',donutStyle:'tilt',highlight:'on',axis:'count',display:'total',labels:'on',topn:'all',col:{}},extra);
-const DEF={trend:base({data:'status',period:'m',order:'cal',per:{m:null,q:null}}),area:base({order:'az'}),aud:base({order:'work',topn:'10'}),tim:base({type:'gauge',group:'all',order:'az'}),qtr:base({type:'table',metric:'counted',by:'q',order:'az'})};
+const DEF={trend:base({data:'status',order:'cal'}),area:base({order:'az',gby:'per',sm:'counted'}),aud:base({order:'work',topn:'10',gby:'per',sm:'phys'}),tim:base({type:'bar',group:'per',order:'az'}),qtr:base({type:'bar',metric:'counted',by:'q',order:'az'})};
 let OPT=JSON.parse(JSON.stringify(DEF));
-try{const sv=JSON.parse((window.ORDESKPrefs||localStorage).getItem('acal_rep_opts2')||'null');if(sv)for(const w in DEF)if(sv[w])OPT[w]=Object.assign({},DEF[w],sv[w]);}catch(e){}
-const save=()=>{try{(window.ORDESKPrefs||localStorage).setItem('acal_rep_opts2',JSON.stringify(OPT));}catch(e){}};
+const store=()=>window.ORDESKPrefs||localStorage;
+let oldPer=null;
+try{const sv=JSON.parse(store().getItem('acal_rep_opts2')||'null');if(sv&&store().getItem('acal_rep_style3')!=='1'){['tim','qtr'].forEach(k=>{if(sv[k]&&(sv[k].type==='gauge'||sv[k].type==='table'))delete sv[k].type;});if(sv.tim)delete sv.tim.group;store().setItem('acal_rep_style3','1');}if(sv){oldPer=sv.trend&&sv.trend.per&&sv.trend.per.m;for(const w in DEF)if(sv[w])OPT[w]=Object.assign({},DEF[w],sv[w]);}}catch(e){}
+const save=()=>{try{store().setItem('acal_rep_opts2',JSON.stringify(OPT));}catch(e){}};
+/*PERIOD-CORE: Monthly / Quarterly / Yearly selection kept PER PANEL (kpi, trend, area, aud, tim, qtr); null = All, [] = Clear. use(w) points PER at that panel's state. */
+const MFULL=['January','February','March','April','May','June','July','August','September','October','November','December'];
+const YEARS=(DATA.years&&DATA.years.length?DATA.years:[DATA.year]).map(Number).sort((a,b)=>a-b);
+const newPer=()=>({mode:'m',sel:{m:null,q:null,y:null}}),PKEYS=['kpi','trend','area','aud','tim','qtr'],PERS={};
+PKEYS.forEach(k=>PERS[k]=newPer());
+let PER=PERS.kpi;
+const use=w=>{PER=PERS[w]||PERS.kpi;};
+const pAll=()=>PER.mode==='m'?MFULL.map((_,i)=>i):PER.mode==='q'?[0,1,2,3]:YEARS;
+const pPick=()=>PER.sel[PER.mode]||pAll();
+const pOf=r=>PER.mode==='y'?r.y:PER.mode==='q'?Math.floor(r.m/3):r.m;
+const plabel=id=>PER.mode==='m'?MFULL[id]:PER.mode==='q'?'Q'+(id+1):String(id);
+const plab=id=>PER.mode==='m'?MS[id].toUpperCase():plabel(id);
+const pUnit=()=>PER.mode==='m'?'months':PER.mode==='q'?'quarters':'years';
+// Monthly/Quarterly show the Year filter's year; undated rows count only while All is picked. Yearly spans every year.
+function inPer(r){const s=PER.sel[PER.mode];if(PER.mode==='y')return !s||s.includes(r.y);if(r.y!==DATA.year)return false;return !s||(r.m>=0&&s.includes(pOf(r)));}
+/*END-PERIOD-CORE*/
+function loadPer(p,sp){if(!sp||!['m','q','y'].includes(sp.mode))return;p.mode=sp.mode;['m','q','y'].forEach(k=>{const a=sp.sel&&sp.sel[k];p.sel[k]=Array.isArray(a)&&a.length?a:null;});/* a saved Clear ([]) must not reopen as an empty dashboard: reload = All */
+ if(p.sel.y){p.sel.y=p.sel.y.filter(y=>YEARS.includes(y));if(p.sel.y.length===YEARS.length)p.sel.y=null;}}
+try{const s2=JSON.parse(store().getItem('acal_rep_period2')||'null'),s1=JSON.parse(store().getItem('acal_rep_period')||'null');
+ if(s2)PKEYS.forEach(k=>loadPer(PERS[k],s2[k]));
+ else if(s1)PKEYS.forEach(k=>loadPer(PERS[k],s1));/* V2.766 shared selection: copy once to every panel */
+ else if(Array.isArray(oldPer)&&oldPer.length)PERS.trend.sel.m=oldPer;}catch(e){}
+const savePer=()=>{try{store().setItem('acal_rep_period2',JSON.stringify(PERS));}catch(e){}};
+const perTag=()=>{const ps=pPick(),all=ps.length===pAll().length;if(PER.mode==='y')return ps.join(' + ');return DATA.year+' · '+(PER.mode==='q'?ps.map(i=>'Q'+(i+1)).join(' + '):all?'January – December':ps.map(i=>MFULL[i].slice(0,3)).join(' + '));};
+const perText=()=>{const n=pPick().length,t=pAll().length;return (PER.mode==='m'?'Monthly':PER.mode==='q'?'Quarterly':'Yearly')+' · '+(n===t?'all '+t+' '+pUnit():n+' of '+t+' '+pUnit());};
+const perNames=()=>pPick().map(plabel).join(', ')||'None';
+/* Charges layout: Area / Auditor charts put the periods on the x-axis (Group by Period, default); splitOn = that layout. ENT = entity names that become the bars. */
+const ENT={};
+const splitOn=w=>(w==='area'||w==='aud')&&OPT[w].gby!=='ent';
+function qCols(){use('qtr');const by=PER.mode==='y'?'y':OPT.qtr.by,ps=pPick();
+ if(by==='y')return ps.map((y,i)=>({id:'y'+(i+1),label:String(y),t:r=>r.y===y}));
+ const ms=PER.mode==='m'?ps:PER.mode==='q'?ps.flatMap(q=>[q*3,q*3+1,q*3+2]):MFULL.map((_,i)=>i);
+ if(by==='m')return ms.map(m=>({id:'m'+m,label:MS[m].toUpperCase(),t:r=>r.m===m}));
+ const qs=PER.mode==='q'?ps:[...new Set(ms.map(m=>Math.floor(m/3)))];
+ return qs.map(q=>({id:'q'+(q+1),label:'Q'+(q+1),t:r=>r.m>=0&&Math.floor(r.m/3)===q}));}
 let rF={a:'All',c:'All',u:'All'};
 const TYPES={bar:'Bar',horizontal:'Horizontal Bar',line:'Line',table:'Table',gauge:'Semi-donut'};
 const T4=['bar','horizontal','line','table'],TG=['gauge','bar','horizontal','line','table'];
 const W={
- trend:{t:'Inventory Trend',types:T4,q:[['period','Trend Period',[['m','Monthly'],['q','Quarterly']]],['data','Trend Data',[['status','Report status'],['cov','Coverage']]]],opts:['type','barStyle','highlight','axis','display','labels',['order','Order',[['cal','Calendar'],['size','Most slots first']]],'per','col']},
- area:{t:'Area Coverage',s:'Counted vs planned slots per area',types:T4,opts:['type','barStyle','highlight','axis',['topn','Show',[['all','All'],['5','Top 5'],['10','Top 10']]],'display','labels',['order','Order',[['az','Area A-Z'],['hi','Highest coverage'],['lo','Lowest coverage'],['size','Most slots']]],'col']},
- aud:{t:'Auditor Workload',s:'Physical counts plus reports handled',types:T4,opts:['type','barStyle','highlight','axis',['topn','Show',[['all','All'],['5','Top 5'],['10','Top 10']]],'display','labels',['order','Order',[['work','Most work'],['az','Name A-Z']]],'col']},
- tim:{t:'Report Timeliness',s:'Closed reports vs the '+DUE+' working day rule',types:TG,opts:['type','barStyle','donutStyle','highlight','axis',['group','Group by',[['all','Overall'],['area','Area'],['rep','Reporting auditor']]],'display','labels','col']},
- qtr:{t:'QTR Report',s:'Counted and planned slots by area and period',types:T4,opts:['type','barStyle','highlight','axis',['metric','Metric',[['counted','Counted'],['planned','Planned'],['cov','Coverage %']]],['by','Compare by',[['q','Quarter'],['m','Month']]],['topn','Show',[['all','All'],['5','Top 5']]],'display','labels',['order','Order',[['az','Area A-Z'],['hi','Highest coverage'],['size','Most slots']]],'col']}};
+ trend:{t:'Inventory Trend',types:T4,s:'Report status per period',q:[['data','Trend Data',[['status','Report status'],['cov','Coverage']]]],opts:['type','barStyle','highlight','axis','display','labels',['order','Order',[['cal','Calendar'],['size','Most slots first']]],'col']},
+ area:{t:'Area Coverage',s:'Counted vs planned slots per area',q:[['gby','Group by',[['per','Period'],['ent','Area']]],['sm','Compare',[['counted','Counted'],['planned','Planned']],2]],types:T4,opts:['type','barStyle','highlight','axis',['topn','Show',[['all','All'],['5','Top 5'],['10','Top 10']]],'display','labels',['order','Order',[['az','Area A-Z'],['hi','Highest coverage'],['lo','Lowest coverage'],['size','Most slots']]],'col']},
+ aud:{t:'Auditor Workload',s:'Physical counts plus reports handled',q:[['gby','Group by',[['per','Period'],['ent','Auditor']]],['sm','Compare',[['phys','Physical count'],['rep','Reporting']],2]],types:T4,opts:['type','barStyle','highlight','axis',['topn','Show',[['all','All'],['5','Top 5'],['10','Top 10']]],'display','labels',['order','Order',[['work','Most work'],['az','Name A-Z']]],'col']},
+ tim:{t:'Report Timeliness',s:'Closed reports vs the '+DUE+' working day rule',types:TG,opts:['type','barStyle','donutStyle','highlight','axis',['group','Group by',[['all','Overall'],['per','Period'],['area','Area'],['rep','Reporting auditor']]],'display','labels','col']},
+ qtr:{t:'QTR Report',s:'Counted and planned slots by area and period',types:T4,opts:['type','barStyle','highlight','axis',['metric','Metric',[['counted','Counted'],['planned','Planned'],['cov','Coverage %']]],['by','Compare by',[['q','Quarter'],['m','Month'],['y','Year']]],['topn','Show',[['all','All'],['5','Top 5']]],'display','labels',['order','Order',[['az','Area A-Z'],['hi','Highest coverage'],['size','Most slots']]],'col']}};
 const sel=(w,k,l,o)=>`<label class="cov-type-label" data-gk-host="${k}">${l}<select data-gw="${w}" data-gk="${k}" aria-label="${l} for ${W[w].t}">${o.map(([x,y])=>`<option value="${x}"${String(OPT[w][k])===x?' selected':''}>${y}</option>`).join('')}</select></label>`;
 const sw=(w,k,l,o,host)=>`<div class="cov-label-controls" data-gk-host="${k}"><span>${l}</span><div role="group" aria-label="${l}">${o.map(([x,y])=>`<button type="button" data-gw="${w}" data-gk="${k}" data-gv="${x}" aria-pressed="${String(OPT[w][k])===x}">${y}</button>`).join('')}</div></div>`;
 function optHtml(w,o){const d=W[w];
@@ -610,12 +650,11 @@ function optHtml(w,o){const d=W[w];
  if(o==='axis')return sw(w,'axis','Side axis',[['count','Count'],['percent','%']])+'<small class="cov-note" data-gk-host="axis">Count keeps the numbers on the side in counts. % draws the bars by share and shows % on the side.</small>';
  if(o==='display')return sw(w,'display','Display',[['total','Total'],['percent','%'],['both','Total + %']]);
  if(o==='labels')return sw(w,'labels','Value labels',[['on','ON'],['off','OFF']]);
- if(o==='per'){const by=OPT.trend.period,n=by==='m'?12:4,cur=OPT.trend.per[by];return `<details class="gdet" id="perDet" data-gk-host="per"><summary>Compare periods <span id="perSum">${cur?cur.length+' of '+n+' selected':'All '+n+' periods'}</span><span class="gmini"><a data-gper="all" role="button" tabindex="0">All</a><a data-gper="none" role="button" tabindex="0">Clear</a></span></summary><div class="gchk">${Array.from({length:n},(_,i)=>`<label><input type="checkbox" data-gper-i="${i}"${!cur||cur.includes(i)?' checked':''}>${by==='m'?MS[i]:'Q'+(i+1)}</label>`).join('')}</div></details>`;}
  if(o==='col'){return `<div class="cov-colors" data-gk-host="col"><span>Colors</span><div class="gcol">${seriesOf(w).map(sid=>`<label><input type="color" data-gw="${w}" data-gcol="${sid}" value="${colorOf(w,sid)}" aria-label="${slab(w,sid)} color">${slab(w,sid)}</label>`).join('')}</div></div>`;}
  return sel(w,o[0],o[1],o[2]);}
-const slab=(w,sid)=>w==='qtr'?(OPT.qtr.by==='m'?MS[+sid.slice(1)]:'Q'+sid.slice(1)):SLAB[sid];
-const colorOf=(w,sid)=>OPT[w].col[sid]||SCOL[sid]||['#1765db','#7c4dff','#e0a100','#1f9d63','#e5484d','#5d7493','#d43e49','#0f9aa8','#c25ab0','#8a6d3b','#4a6fa5','#7a8b99'][(+sid.slice(1)||1)-1];
-function seriesOf(w){if(w==='trend')return OPT.trend.data==='status'?['closed','open','ahead','nos']:['counted','planned'];if(w==='area')return['counted','planned'];if(w==='aud')return['phys','rep'];if(w==='tim')return['on','late'];return OPT.qtr.by==='m'?Array.from({length:12},(_,i)=>'m'+i):['q1','q2','q3','q4'];}
+const slab=(w,sid)=>splitOn(w)?(ENT[w]||[])[+sid.slice(1)-1]||sid:splitOn(w)&&/^pd+$/.test(sid)?plabel(pPick()[+sid.slice(1)-1]):w==='qtr'?(qCols().find(c=>c.id===sid)||{label:sid}).label:SLAB[sid];
+const colorOf=(w,sid)=>OPT[w].col[sid]||SCOL[sid]||['#1765db','#7c4dff','#e0a100','#1f9d63','#e5484d','#5d7493','#d43e49','#0f9aa8','#c25ab0','#8a6d3b','#4a6fa5','#7a8b99'][(((+sid.slice(1)||0)-(sid[0]==='m'?0:1))%12+12)%12];
+function seriesOf(w){if(splitOn(w)){model(w,repRows(w));return (ENT[w]||[]).map((_,i)=>'e'+(i+1));}if(w==='trend')return OPT.trend.data==='status'?['closed','open','ahead','nos']:['counted','planned'];if(w==='area')return['counted','planned'];if(w==='aud')return['phys','rep'];if(w==='tim')return['on','late'];return qCols().map(c=>c.id);}
 const wid=w=>document.querySelector(`[data-gopt="${w}"]`);
 
 const KICON={list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',check:'<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',file:'<path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',blank:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',pct:'<path d="M19 5 5 19M7 7h.01M17 17h.01"/><circle cx="7" cy="7" r="2"/><circle cx="17" cy="17" r="2"/>'};
@@ -623,40 +662,49 @@ const esc=t=>String(t).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const kpiHtml=([l,val,sub,t,ic])=>'<article class="adjustment-kpi ordesk-kpi-card '+t+'"><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24">'+KICON[ic]+'</svg></span><div><span>'+esc(l)+'</span><strong>'+esc(val)+'</strong><small>'+esc(sub)+'</small></div></article>';
 const isCounted=r=>r.s==='C'||r.s==='R',isClosed=r=>r.s==='C';
 const pc=(a,b)=>b?Math.round(100*a/b):0;
-function repRows(){return ROWS.filter(r=>(rF.a==='All'||r.a===rF.a)&&(rF.c==='All'||r.c===rF.c)&&(rF.u==='All'||(r.aids||[]).map(String).includes(rF.u)));}
+function repRows(w){use(w);return ROWS.filter(r=>inPer(r)&&(rF.a==='All'||r.a===rF.a)&&(rF.c==='All'||r.c===rF.c)&&(rF.u==='All'||(r.aids||[]).map(String).includes(rF.u)));}
 function setOptions(id,all,list){const e=document.getElementById(id);if(!e)return;e.innerHTML='<option value="All">All '+all+'</option>'+list.map(x=>'<option>'+esc(x)+'</option>').join('');}
 function repFilters(){const u=k=>[...new Set(ROWS.map(r=>r[k]))].filter(Boolean).sort();const au=Object.keys(DATA.roster||{});setOptions('acalFArea','areas',u('a'));setOptions('acalFCo','companies',u('c'));const ae=document.getElementById('acalFAud');if(ae)ae.innerHTML='<option value="All">All auditors</option>'+au.map(id=>'<option value="'+esc(id)+'">'+esc(DATA.roster[id])+'</option>').join('');}
-function filterText(){return DATA.year+' · '+(rF.a==='All'?'All areas':rF.a)+' · '+(rF.c==='All'?'All companies':rF.c)+' · '+(rF.u==='All'?'All auditors':(DATA.roster||{})[rF.u]||rF.u);}
-function syncContext(){try{const c=JSON.parse(root.dataset.reportContext||'{}');c.filters=[{label:'Year',value:String(DATA.year)},{label:'Area',value:rF.a},{label:'Company',value:rF.c},{label:'Auditor',value:rF.u}];root.dataset.reportContext=JSON.stringify(c);}catch(e){}}
+function filterText(){return DATA.year+' • '+(rF.a==='All'?'All areas':rF.a)+' • '+(rF.c==='All'?'All companies':rF.c)+' • '+(rF.u==='All'?'All auditors':(DATA.roster||{})[rF.u]||rF.u);}
+function syncContext(){try{const c=JSON.parse(root.dataset.reportContext||'{}');c.filters=[{label:'Year',value:String(DATA.year)}].concat(PKEYS.map(k=>{use(k);return{label:'Period · '+(k==='kpi'?'Summary cards':W[k].t),value:perText()+(PER.sel[PER.mode]?' ('+perNames()+')':'')};}),[{label:'Area',value:rF.a},{label:'Company',value:rF.c},{label:'Auditor',value:rF.u}]);root.dataset.reportContext=JSON.stringify(c);}catch(e){}}
 function repKpis(rs){const t=rs.length,cnt=rs.filter(isCounted).length,cl=rs.filter(isClosed).length,m=rs.filter(r=>r.s==='C'&&r.d>=0),on=m.filter(r=>r.d<=DUE).length,avg=m.length?(m.reduce((a,r)=>a+r.d,0)/m.length).toFixed(1):'—',nos=rs.filter(r=>r.s==='N').length;
  document.getElementById('acalRepK').innerHTML=[['Planned slots',t,'Branch inventories','blue','list'],['Inventories counted',cnt,pc(cnt,t)+'% of planned slots','green','check'],['Reports closed',cl,pc(cl,cnt)+'% of counted','violet','file'],['On-time reports',m.length?pc(on,m.length)+'%':'—',on+' of '+m.length+' closed within '+DUE+' working days','green','pct'],['Avg days to close',avg,'Working days after the last count','gray','clock'],['Not yet scheduled',nos,'No inventory date yet','amber','blank']].map(kpiHtml).join('');
  const fs=document.getElementById('acalRepFs');if(fs)fs.textContent=filterText();syncContext();}
 /* ---- Graph Options bodies and quick controls ---- */
-function heads(){for(const w in W){const d=W[w],qk=panelOf(w).querySelector('[data-qk]');
-  qk.innerHTML=d.q?'<div class="ctl">'+d.q.map(([k,l,o])=>'<div class="c">'+l+' <div class="csw" role="group" aria-label="'+l+'">'+o.map(([x,y])=>'<button type="button" data-gw="'+w+'" data-gk="'+k+'" data-gv="'+x+'" aria-pressed="'+(OPT[w][k]===x)+'">'+y+'</button>').join('')+'</div></div>').join('')+'</div>':'';
+function qHtml(w){const d=W[w];return d.q?'<div class="ctl">'+d.q.map(([k,l,o,m])=>'<div class="c"'+(m?' data-multi="'+m+'" data-mw="'+w+'"':'')+'>'+l+' <div class="csw" role="group" aria-label="'+l+'">'+o.map(([x,y])=>'<button type="button" data-gw="'+w+'" data-gk="'+k+'" data-gv="'+x+'" aria-pressed="'+(OPT[w][k]===x)+'">'+y+'</button>').join('')+'</div></div>').join('')+'</div>':''}
+function heads(){for(const w in W){const qk=panelOf(w).querySelector('[data-qk]');qk.innerHTML='';
   buildOpts(w);}}
-function buildOpts(w){goEl(w).innerHTML=W[w].opts.map(o=>optHtml(w,o)).join('');optVis(w);}
+/* per-panel Period: first item of every Graph Options (Charges order: Period, Periods checklist, All / Clear) */
+function perHtml(w){use(w);const all=pAll(),on=pPick(),mo=[['m','Monthly'],['q','Quarterly'],['y','Yearly']],nm=W[w].t;
+ return '<div class="cov-label-controls" data-gk-host="period"><span>Period</span><div role="group" aria-label="Period for '+esc(nm)+'">'+mo.map(([k,l])=>'<button type="button" data-pw="'+w+'" data-pmode="'+k+'" aria-pressed="'+(PER.mode===k)+'">'+l+'</button>').join('')+'</div></div>'
+ +'<div class="gchk" role="group" aria-label="'+esc(nm)+' '+pUnit()+'">'+all.map(id=>'<label><input type="checkbox" data-pw="'+w+'" data-pi="'+id+'"'+(on.includes(id)?' checked':'')+'>'+esc(plabel(id))+'</label>').join('')+'</div>'
+ +'<div class="per-act"><button type="button" class="btn sm" data-pw="'+w+'" data-pall>All</button><button type="button" class="btn sm" data-pw="'+w+'" data-pnone>Clear</button><span>'+on.length+' of '+all.length+' '+pUnit()+'</span></div>'
+ +'<small class="cov-note">'+(PER.mode==='y'?'Yearly compares every year; the Year filter is not used.':'Showing '+DATA.year+'. Change the Year filter to view another year.')+'</small>';}
+function buildOpts(w){goEl(w).innerHTML=qHtml(w)+perHtml(w)+W[w].opts.map(o=>optHtml(w,o)).join('');optVis(w);}
 function optVis(w){const t=OPT[w].type,g=k=>goEl(w).querySelector('[data-gk-host="'+k+'"]'),hide=(k,h)=>{const e=g(k);if(e)e.hidden=h;};
  hide('barStyle',t!=='bar');hide('donutStyle',t!=='gauge');hide('highlight',t!=='table');hide('axis',!['bar','line'].includes(t));hide('labels',t==='table');hide('display',t==='table');hide('topn',false);
  if(w==='tim'){hide('axis',true);}}
 function sync(w){const p=panelOf(w);p.querySelectorAll('[data-gw="'+w+'"][data-gv]').forEach(b=>b.setAttribute('aria-pressed',String(String(OPT[w][b.dataset.gk])===b.dataset.gv)));p.querySelectorAll('select[data-gw="'+w+'"]').forEach(e=>e.value=OPT[w][e.dataset.gk]);optVis(w);}
 /* ---- models: rows [{label,v:{seriesId:n}}] ---- */
-function model(w,rs){const o=OPT[w];let rows=[];
- if(w==='trend'){const n=o.period==='m'?12:4,sel=o.per[o.period];rows=Array.from({length:n},(_,i)=>({i,label:o.period==='m'?MS[i]:'Q'+(i+1),v:{closed:0,open:0,ahead:0,nos:0,counted:0,planned:0}}));
-  rs.forEach(r=>{if(r.m<0)return;const x=rows[o.period==='m'?r.m:Math.floor(r.m/3)].v;x.planned++;if(r.s==='C')x.closed++;else if(r.s==='R')x.open++;else if(r.s==='P')x.ahead++;else x.nos++;if(isCounted(r))x.counted++;});
-  rows=rows.filter(x=>!sel||sel.includes(x.i));if(o.order==='size')rows.sort((a,b)=>b.v.planned-a.v.planned);}
+function model(w,rs){use(w);const o=OPT[w];let rows=[];
+ if(w==='trend'){const idx=new Map();rows=pPick().map((id,k)=>{idx.set(id,k);return{i:id,label:PER.mode==='m'?MS[id].toUpperCase():plabel(id),v:{closed:0,open:0,ahead:0,nos:0,counted:0,planned:0}};});
+  rs.forEach(r=>{if(r.m<0&&PER.mode!=='y')return;const b=rows[idx.get(pOf(r))];if(!b)return;const x=b.v;x.planned++;if(r.s==='C')x.closed++;else if(r.s==='R')x.open++;else if(r.s==='P')x.ahead++;else x.nos++;if(isCounted(r))x.counted++;});
+  if(o.order==='size')rows.sort((a,b)=>b.v.planned-a.v.planned);}
  else if(w==='area'||w==='qtr'){const ar=[...new Set(rs.map(r=>r.a))];rows=ar.map(a=>{const x=rs.filter(r=>r.a===a),c=x.filter(isCounted).length;const v={counted:c,planned:x.length};
-   if(w==='qtr'){const k=o.by==='m'?12:4;for(let i=0;i<k;i++){const y=x.filter(r=>r.m>=0&&(o.by==='m'?r.m:Math.floor(r.m/3))===i),cc=y.filter(isCounted).length;v[(o.by==='m'?'m':'q')+(o.by==='m'?i:i+1)]=o.metric==='planned'?y.length:o.metric==='cov'?pc(cc,y.length):cc;}}
+   if(w==='area'&&splitOn(w))pPick().forEach((id,k)=>{const y=x.filter(r=>pOf(r)===id&&(r.m>=0||PER.mode==='y'));v['p'+(k+1)]=o.sm==='planned'?y.length:y.filter(isCounted).length;});
+   if(w==='qtr')qCols().forEach(cc=>{const y=x.filter(cc.t),n=y.filter(isCounted).length;v[cc.id]=o.metric==='planned'?y.length:o.metric==='cov'?pc(n,y.length):n;});
    return{label:a,v,cov:pc(c,x.length)};});
   const cmp={az:(a,b)=>a.label.localeCompare(b.label),hi:(a,b)=>b.cov-a.cov,lo:(a,b)=>a.cov-b.cov,size:(a,b)=>b.v.planned-a.v.planned}[o.order]||((a,b)=>a.label.localeCompare(b.label));rows.sort(cmp);}
- else if(w==='aud'){const c={};rs.forEach(r=>{r.p.forEach(n=>(c[n]=c[n]||{phys:0,rep:0}).phys++);r.r.forEach(n=>(c[n]=c[n]||{phys:0,rep:0}).rep++);});rows=Object.entries(c).map(([n,v])=>({label:n,v}));rows.sort(o.order==='az'?(a,b)=>a.label.localeCompare(b.label):(a,b)=>(b.v.phys+b.v.rep)-(a.v.phys+a.v.rep));}
- else if(w==='tim'){const m=rs.filter(r=>r.s==='C'&&r.d>=0),key=r=>o.group==='area'?r.a:(r.r[0]||'Unassigned');const gr=o.group==='all'?[['All areas',m]]:[...new Set(m.map(key))].sort().map(k=>[k,m.filter(r=>key(r)===k)]);
+ else if(w==='aud'){const c={},ps=pPick(),sp=splitOn(w),mk=()=>{const v={phys:0,rep:0};if(sp)ps.forEach((_,k)=>v['p'+(k+1)]=0);return v;};rs.forEach(r=>{const k=sp&&(r.m>=0||PER.mode==='y')?ps.indexOf(pOf(r)):-1,add=(n,f)=>{const v=c[n]=c[n]||mk();v[f]++;if(k>=0&&o.sm===f)v['p'+(k+1)]++;};r.p.forEach(n=>add(n,'phys'));r.r.forEach(n=>add(n,'rep'));});rows=Object.entries(c).map(([n,v])=>({label:n,v}));rows.sort(o.order==='az'?(a,b)=>a.label.localeCompare(b.label):(a,b)=>(b.v.phys+b.v.rep)-(a.v.phys+a.v.rep));}
+ else if(w==='tim'){const m=rs.filter(r=>r.s==='C'&&r.d>=0),key=r=>o.group==='area'?r.a:(r.r[0]||'Unassigned');const gr=o.group==='all'?[['All areas',m]]:o.group==='per'?pPick().map(id=>[plab(id),m.filter(r=>pOf(r)===id)]).filter(g=>g[1].length):[...new Set(m.map(key))].sort().map(k=>[k,m.filter(r=>key(r)===k)]);
   rows=gr.map(([k,x])=>{const on=x.filter(r=>r.d<=DUE).length;return{label:k,v:{on,late:x.length-on},rate:pc(on,x.length),n:x.length};});}
- if(o.topn&&o.topn!=='all')rows=rows.slice(0,+o.topn);return rows;}
+ if(o.topn&&o.topn!=='all')rows=rows.slice(0,+o.topn);
+ if(splitOn(w)){ENT[w]=rows.map(r=>r.label);rows=pPick().map((id,k)=>({i:id,label:plab(id),v:Object.fromEntries(rows.map((r,j)=>['e'+(j+1),r.v['p'+(k+1)]||0]))}));}
+ return rows;}
 /* ---- numbers behind the chart: read by Download Report (PNG / PDF / Excel), never shown ---- */
-function exportTable(w,box,rows,series,c){const o=c.o,pct=w==='qtr'&&o.metric==='cov',extra=w==='area'?['Coverage %']:w==='tim'?['Closed reports','On-time rate %']:pct?[]:['Total'];
- const head=[w==='trend'?'Period':w==='aud'?'Auditor':w==='tim'?'Group':'Area'].concat(series.map(s=>slab(w,s)),extra);
- const body=rows.map(r=>{const vals=series.map(s=>c.val(r,s)),tot=vals.reduce((a,b)=>a+b,0);const ex=w==='area'?[r.cov]:w==='tim'?[r.n,r.rate]:pct?[]:[w==='trend'&&o.data!=='status'?r.v.planned:tot];return [r.label].concat(vals,ex);});
+function exportTable(w,box,rows,series,c){const o=c.o,pct=w==='qtr'&&o.metric==='cov',extra=w==='area'&&!splitOn(w)?['Coverage %']:w==='tim'?['Closed reports','On-time rate %']:pct?[]:['Total'];
+ const head=[w==='trend'||splitOn(w)?'Period':w==='aud'?'Auditor':w==='tim'?'Group':'Area'].concat(series.map(s=>slab(w,s)),extra);
+ const body=rows.map(r=>{const vals=series.map(s=>c.val(r,s)),tot=vals.reduce((a,b)=>a+b,0);const ex=w==='area'&&!splitOn(w)?[r.cov]:w==='tim'?[r.n,r.rate]:pct?[]:[w==='trend'&&o.data!=='status'?r.v.planned:tot];return [r.label].concat(vals,ex);});
  const t=document.createElement('table');t.className='acal-export';t.hidden=true;t.setAttribute('data-export-only','');
  t.innerHTML='<thead><tr>'+head.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+body.map(r=>'<tr>'+r.map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>').join('')+'</tbody>';box.append(t);}
 
@@ -668,19 +716,19 @@ function ctx(w,rows,series){const o=OPT[w],tot={};series.forEach(s=>tot[s]=rows.
  const text=(r,s)=>covM?fmtN(val(r,s)):o.display==='percent'?pcs(r,s):o.display==='both'?val(r,s)+' · '+pcs(r,s):String(val(r,s));
  const lines=(r,s)=>{const t=fmtN(val(r,s)),p=pcs(r,s);if(covM)return[t];return o.display==='percent'?[p]:o.display==='both'?(o.labels==='off'?[p]:[t,p]):(o.labels==='off'?[]:[t]);};
  return{o,tot,share,val,axisPct,text,lines,covM,title:(r,s)=>`${r.label} · ${slab(w,s)}: ${text(r,s)}`};}
-function legend(w,series){const o=OPT[w];return `<div class="cov-legend">${series.map((s,i)=>{const c=colorOf(w,s);const m=o.type==='line'?`<svg width="36" height="16" viewBox="0 0 36 16" aria-hidden="true"><line x1="2" x2="34" y1="8" y2="8" stroke="${c}" stroke-width="2.5" stroke-dasharray="${i%3===1?'7 5':i%3===2?'2 4':'none'}"/><circle cx="18" cy="8" r="4" fill="${c}"/></svg>`:o.type==='gauge'?`<svg width="36" height="16" viewBox="0 0 36 16" aria-hidden="true"><path d="M 9 13 A 9 9 0 0 1 27 13" fill="none" stroke="${c}" stroke-width="3"/></svg>`:`<svg width="36" height="16" viewBox="0 0 36 16" aria-hidden="true"><rect x="12" y="3" width="12" height="10" rx="2" fill="${c}"/></svg>`;return `<span class="cov-year-chip">${m}${slab(w,s)}</span>`;}).join('')}</div>`;}
+function legend(w,series){const o=OPT[w];const yr=['area','aud','tim','qtr'].includes(w)&&use(w)===undefined&&PER.mode!=='y'&&o.type!=='gauge'?`<span class="cov-year-chip"><svg class="dot" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="#5d7493"/></svg>${DATA.year}</span>`:'';return `<div class="cov-legend">${yr}${series.map((s,i)=>{const c=colorOf(w,s);const m=o.type==='line'?`<svg width="36" height="16" viewBox="0 0 36 16" aria-hidden="true"><line x1="2" x2="34" y1="8" y2="8" stroke="${c}" stroke-width="2.5" stroke-dasharray="${i%3===1?'7 5':i%3===2?'2 4':'none'}"/><circle cx="18" cy="8" r="4" fill="${c}"/></svg>`:o.type==='gauge'?`<svg width="36" height="16" viewBox="0 0 36 16" aria-hidden="true"><path d="M 9 13 A 9 9 0 0 1 27 13" fill="none" stroke="${c}" stroke-width="3"/></svg>`:`<svg class="dot" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="${c}"/></svg>`;return `<span class="cov-year-chip">${m}${slab(w,s)}</span>`;}).join('')}</div>`;}
 /* ---- Bar / Line plot: identical geometry to charges_overview.js drawPlot ---- */
-function drawPlot(w,box,rows,series,c,opt={}){const o=c.o,line=o.type==='line',W_=640,rot=rows.length>6&&rows.some(r=>r.label.length>4),H=rot?405:350,left=80,right=625,top=52,bottom=285;
+function drawPlot(w,box,rows,series,c,opt={}){const o=c.o,line=o.type==='line',pw=box.getBoundingClientRect?Math.round(box.getBoundingClientRect().width):0,fit=pw>=320,W_=fit?pw:640,left=fit?Math.min(80,Math.max(68,W_/8)):80,right=fit?W_-12:625,xs=(right-left)/545,slot0=(right-left)/Math.max(1,rows.length),rot=rows.some(r=>Math.min(17,r.label.length)*6.4>slot0-6),H=rot?405:350,top=52,bottom=285;
  const values=rows.flatMap(r=>series.map(s=>c.axisPct?c.share(r,s):c.val(r,s))),low=opt.range?opt.range.low:Math.min(0,...values),high=opt.range?opt.range.high:Math.max(1,...values);
  const mag=Math.pow(10,Math.floor(Math.log10(Math.max(1,high-low)))),step=Math.max(c.axisPct||c.covM?.01:1,Math.ceil((high-low)/4/mag*10)/10*mag),min=Math.floor(low/step)*step,max=Math.ceil(high/step)*step;
  const y=v=>bottom-(v-min)/Math.max(.01,max-min)*(bottom-top),slot=(right-left)/Math.max(1,rows.length),x=i=>left+(i+.5)*slot;
  const svg=svn('svg',{viewBox:`0 0 ${W_} ${H}`,role:'img','aria-label':`${W[opt.w||'trend'].t} chart`});
  for(let v=min;v<=max+step/100;v+=step){svg.append(svn('line',{x1:left,x2:right,y1:y(v),y2:y(v),stroke:Math.abs(v)<.001?'#ccd9eb':'#edf1f7'}));const t=svn('text',{x:left-8,y:y(v)+4,'text-anchor':'end',fill:'#627795','font-size':12});t.textContent=c.axisPct||c.covM?v.toFixed(step<1?2:0)+'%':String(Math.round(v));svg.append(t);}
  rows.forEach((r,i)=>{const t=rot?svn('text',{x:x(i),y:304,'text-anchor':'end',transform:'rotate(-38 '+x(i)+' 304)',fill:'#244a95','font-size':12,'font-weight':650}):svn('text',{x:x(i),y:310,'text-anchor':'middle',fill:'#244a95','font-size':rows.length>6?11:14,'font-weight':650});const lbl=opt.allNames||rows.length<=6||i%Math.ceil(rows.length/6)===0?(r.label.length>17?r.label.slice(0,16)+'…':r.label):'';t.textContent=lbl;const tt=svn('title',{});tt.textContent=r.label;t.append(tt);svg.append(t);});
- series.forEach((s,si)=>{const pts=[],col=colorOf(w,s);rows.forEach((r,i)=>{const v=c.axisPct?c.share(r,s):c.val(r,s),bw=Math.min(28,slot/(series.length+1)*.8),cx=x(i)+(line?0:(si-(series.length-1)/2)*(bw+2)),tip=svn('title',{});tip.textContent=c.title(r,s);
+ series.forEach((s,si)=>{const pts=[],col=colorOf(w,s);rows.forEach((r,i)=>{const v=c.axisPct?c.share(r,s):c.val(r,s),bw=Math.min(28*xs,slot/(series.length+1)*.8),cx=x(i)+(line?0:(si-(series.length-1)/2)*(bw+2)),tip=svn('title',{});tip.textContent=c.title(r,s);
    if(line){pts.push(`${cx},${y(v)}`);const d=svn('circle',{cx,cy:y(v),r:4,fill:col});d.append(tip);svg.append(d);const lt=c.lines(r,s);if(lt.length&&o.labels!=='off'||c.lines(r,s).length){const l=svn('text',{x:cx,y:y(v)-12,'text-anchor':'middle',fill:col,'font-size':11,'font-weight':650});l.textContent=c.text(r,s);l.style.pointerEvents='none';svg.append(l);}}
    else{const rect=svn('rect',{x:cx-bw/2,y:Math.min(y(v),y(0)),width:bw,height:Math.abs(y(v)-y(0)),rx:3,fill:col});rect.dataset.covBar='true';rect.append(tip);svg.append(rect);
-    const ln=c.lines(r,s);if(ln.length&&!(opt.dense&&rows.length*series.length>40)){const l=svn('text',{x:cx,y:y(v)-8,'text-anchor':'middle',fill:col,'font-size':11,'font-weight':650,stroke:'#fff','stroke-width':3,'stroke-linejoin':'round','paint-order':'stroke'});ln.forEach((t,k)=>{const sp=svn('tspan',{x:cx,dy:k?14:0,'font-size':k?10:11});sp.textContent=t;l.append(sp);});svg.append(l);}}});
+    const ln=c.lines(r,s);if(ln.length&&!opt.dense){const l=svn('text',{x:cx,y:y(v)-8,'text-anchor':'middle',fill:col,'font-size':11,'font-weight':650,stroke:'#fff','stroke-width':3,'stroke-linejoin':'round','paint-order':'stroke'});ln.forEach((t,k)=>{const sp=svn('tspan',{x:cx,dy:k?14:0,'font-size':k?10:11});sp.textContent=t;l.append(sp);});svg.append(l);}}});
   if(line)svg.insertBefore(svn('polyline',{points:pts.join(' '),fill:'none',stroke:col,'stroke-width':3,'stroke-dasharray':si%3===1?'7 5':si%3===2?'2 4':'none'}),svg.firstChild);});
  const sec=document.createElement('div');sec.className='cov-plot-section'+(opt.cls?' '+opt.cls:'');sec.append(svg);box.append(sec);if(!line)bars3d(svg,o.barStyle);}
 function bars3d(svg,style){const depth=BAR_DEPTHS[style]||0;if(!depth)return;const rects=[...svg.querySelectorAll('rect[data-cov-bar]')].filter(r=>+r.getAttribute('height')>.5);if(!rects.length)return;
@@ -695,7 +743,7 @@ function drawRows(w,box,rows,series,c,ranked){const mx=Math.max(1,...rows.flatMa
 /* ---- Table: Charges .cov-values-table ---- */
 function drawTable(w,box,rows,series,c){const o=c.o,wrap=document.createElement('div');wrap.className='cov-values-scroll';wrap.tabIndex=0;wrap.setAttribute('role','region');wrap.setAttribute('aria-label',W[w].t+' values');
  const hdr=series.map(s=>`<th scope="col">${slab(w,s)}</th>`).join('');
- wrap.innerHTML=`<table class="cov-values-table cov-year-table"><thead><tr><th scope="col">${w==='trend'?'Period':w==='aud'?'Auditor':w==='tim'?'Group':'Area'}</th>${hdr}</tr></thead><tbody>${rows.map(r=>{const vs=series.map(s=>c.val(r,s)),top=Math.max(...vs),lowv=Math.min(...vs);return `<tr><th scope="row">${r.label}</th>${series.map((s,i)=>`<td title="${c.title(r,s)}"${o.highlight!=='off'&&series.length>1&&top>0&&top>lowv&&vs[i]===top?' class="cov-hi"':''}>${c.text(r,s)}</td>`).join('')}</tr>`}).join('')}</tbody></table>`;box.append(wrap);}
+ wrap.innerHTML=`<table class="cov-values-table cov-year-table"><thead><tr><th scope="col">${w==='trend'||splitOn(w)?'Period':w==='aud'?'Auditor':w==='tim'?'Group':'Area'}</th>${hdr}</tr></thead><tbody>${rows.map(r=>{const vs=series.map(s=>c.val(r,s)),top=Math.max(...vs),lowv=Math.min(...vs);return `<tr><th scope="row">${r.label}</th>${series.map((s,i)=>`<td title="${c.title(r,s)}"${o.highlight!=='off'&&series.length>1&&top>0&&top>lowv&&vs[i]===top?' class="cov-hi"':''}>${c.text(r,s)}</td>`).join('')}</tr>`}).join('')}</tbody></table>`;box.append(wrap);}
 /* ---- Semi-donut: Charges gauge3d / drawGauge ---- */
 function gauge3d(svg,arc,pct,style){const st=DONUT_STYLES[style]||DONUT_STYLES.flat,len=Math.min(100,Math.abs(pct)),path=a=>svn('path',Object.assign({fill:'none','stroke-width':22},a)),d='M 20 95 A 80 '+st.ry+' 0 0 1 180 95';
  if(!st.depth){svg.append(path({d,stroke:'#e6edf5'}));svg.append(path({d,stroke:arc,pathLength:100,'stroke-dasharray':len+' 100'}));return;}
@@ -709,38 +757,56 @@ function drawGauge(w,box,rows,c){const g=document.createElement('div');g.classNa
   const v=document.createElement('strong');v.className='cov-gauge-value';v.textContent=c.o.display==='percent'?p.toFixed(1)+'% on time':c.o.display==='both'?`${r.v.on} of ${tot} · ${p.toFixed(1)}%`:`${r.v.on} of ${tot} on time`;grp.append(v);
   const cap=document.createElement('small');cap.className='cov-gauge-caption';cap.textContent=r.v.late+' closed late';grp.append(cap);g.append(grp);});box.append(g);}
 /* ---- panel render ---- */
-function renderW(w,rs){const o=OPT[w],box=boxEl(w),series=seriesOf(w),rows=model(w,rs);box.innerHTML='';
- const sub=panelOf(w).querySelector('[data-sub]');if(w==='trend'){const sl=o.per[o.period];if(sub)sub.textContent=(o.period==='m'?'Monthly':'Quarterly')+' · '+(o.data==='status'?'report status per period':'counted vs planned slots')+(sl?' · '+rows.length+' periods selected':'');}
- if(!rows.length){box.innerHTML='<p class="cov-empty">'+(w==='trend'?'Select at least one period in Graph Options.':'No data for these filters.')+'</p>';return;}
- const c=ctx(w,rows,series),type=o.type;exportTable(w,box,rows,series,c);
+function drawW(w,rs){use(w);const o=OPT[w],box=boxEl(w),series=seriesOf(w),rows=model(w,rs);use(w);box.innerHTML='';
+ const sub=panelOf(w).querySelector('[data-sub]');if(sub)sub.textContent=W[w].s;const cap=(w==='trend'?(o.data==='status'?'Report status':'Counted vs planned'):W[w].t)+' · '+perText()+' · '+perTag()+(splitOn(w)?' · '+(o.sm==='planned'||o.sm==='phys'?(w==='aud'?'physical counts':'planned slots'):(w==='aud'?'reporting':'counted slots')):'');
+ if(!rows.length){box.innerHTML='<p class="cov-empty">'+(PER.sel[PER.mode]&&!PER.sel[PER.mode].length?'Select at least one period in Graph Options.':'No data for these filters.')+'</p>';return;}
+ const c=ctx(w,rows,series),type=o.type;exportTable(w,box,rows,series,c);box.insertAdjacentHTML('beforeend','<p class="cov-data-scope">'+esc(cap)+'</p>');
  if(type==='gauge'){if(w!=='tim'){o.type='bar';}else{box.insertAdjacentHTML('beforeend',legend(w,['on']));drawGauge(w,box,rows,c);return;}}
  box.insertAdjacentHTML('beforeend',legend(w,series));
  if(type==='table')return drawTable(w,box,rows,series,c);
  if(type==='horizontal')return drawRows(w,box,rows,series,c,w==='area'||w==='aud'||w==='qtr');
- const ranked=w!=='trend',perRow=series.length<=1?14:series.length<=2?12:series.length<=4?8:6;
- if(!ranked||rows.length<=perRow)return drawPlot(w,box,rows,series,c,{w,allNames:true});
+ const ranked=w!=='trend'&&!splitOn(w),perRow=series.length<=1?14:series.length<=2?12:series.length<=4?8:series.length<=8?6:3;
+ if(!ranked||rows.length<=perRow)return drawPlot(w,box,rows,series,c,{w,allNames:true,dense:series.length>6});
  const vals=rows.flatMap(r=>series.map(s=>c.axisPct?c.share(r,s):c.val(r,s))),range={low:Math.min(0,...vals),high:Math.max(1,...vals)};
- for(let st=0;st<rows.length;st+=perRow){const e=Math.min(rows.length,st+perRow),h=document.createElement('h4');h.className='cov-rank-caption';h.textContent='#'+(st+1)+(e>st+1?'–'+e:'');box.append(h);drawPlot(w,box,rows.slice(st,e),series,c,{w,allNames:true,range,cls:'cov-rank-section'});}}
+ const nm=w==='aud'?'Auditors':'Areas',per=Math.ceil(rows.length/Math.ceil(rows.length/perRow)); /* equal pages: 9 rows = 5+4, never 8+1 */
+ for(let st=0;st<rows.length;st+=per){const e=Math.min(rows.length,st+per),h=document.createElement('h4');h.className='cov-rank-caption';h.textContent=nm+' '+(st+1)+(e>st+1?'–'+e:'')+' of '+rows.length;box.append(h);drawPlot(w,box,rows.slice(st,e),series,c,{w,allNames:true,dense:series.length>6,range,cls:'cov-rank-section'});}}
 
-function report(){const rs=repRows();repKpis(rs);for(const w in W)renderW(w,rs);}
-function gChanged(w){save();sync(w);const wasType=OPT[w].type;renderW(w,repRows());if(wasType!==OPT[w].type)sync(w);}
+/* Charges panel frame: caption (drawW), Period values expander and footnote; View All opens the expander */
+const VOPEN={},VLAB={trend:'Period values',area:'Area values',aud:'Auditor values',tim:'Group values',qtr:'Area values'},VUNIT={trend:'periods',area:'areas',aud:'auditors',tim:'groups',qtr:'areas'};
+function renderW(w,rs){drawW(w,rs);const box=boxEl(w);if(!box.querySelector('.cov-legend'))return;use(w);
+ const rows=model(w,rs),series=seriesOf(w);
+ if(OPT[w].type!=='table'){const d=document.createElement('details');d.className='cov-period-values';d.open=!!VOPEN[w];d.addEventListener('toggle',()=>{VOPEN[w]=d.open;});
+  d.innerHTML='<summary><span class="cov-values-chevron" aria-hidden="true">&rsaquo;</span><strong>'+VLAB[w]+'</strong><span class="cov-period-count">('+rows.length+' '+VUNIT[w]+')</span></summary>';
+  const bd=document.createElement('div');bd.className='cov-values-body';d.append(bd);drawTable(w,bd,rows,series,ctx(w,rows,series));box.append(d);}
+ box.insertAdjacentHTML('beforeend','<p class="cov-foot">Counts follow the selected periods and filters. Closed or not-open branches are not counted. Exact values are in '+VLAB[w]+'.</p>');}
+/* ---- shared period bar ---- */
+/* small Period picker for the summary cards only (the cards have no Graph Options); every chart panel has its own in Graph Options */
+function buildPer(){const el=document.getElementById('acalPerBody');if(!el)return;use('kpi');const all=pAll(),on=pPick(),mo=[['m','Monthly'],['q','Quarterly'],['y','Yearly']];
+ el.innerHTML='<div class="per-row"><div class="csw" role="group" aria-label="Summary period mode">'+mo.map(([k,l])=>'<button type="button" data-pw="kpi" data-pmode="'+k+'" aria-pressed="'+(PER.mode===k)+'">'+l+'</button>').join('')+'</div><div class="gchk" role="group" aria-label="Summary '+esc(pUnit())+'">'+all.map(id=>'<label><input type="checkbox" data-pw="kpi" data-pi="'+id+'"'+(on.includes(id)?' checked':'')+'>'+esc(plabel(id))+'</label>').join('')+'</div><div class="per-act"><button type="button" class="btn sm" data-pw="kpi" data-pall>All</button><button type="button" class="btn sm" data-pw="kpi" data-pnone>Clear</button><span>'+on.length+' of '+all.length+' '+pUnit()+'</span></div></div><small class="per-note">'+(PER.mode==='y'?'Yearly compares every year; the Year filter is not used.':'Showing '+DATA.year+'. Change the Year filter to view another year.')+'</small>';const cp=document.getElementById('acalPerCap');if(cp)cp.textContent=perText()+(PER.sel[PER.mode]?' ('+perNames()+')':'');const sm=document.querySelector('#acalPerBar>summary');if(sm)sm.textContent='Change period';}
+function multiVis(){root.querySelectorAll('[data-multi]').forEach(e=>{const w=e.dataset.mw;use(w);e.hidden=e.dataset.multi==='2'&&!splitOn(w);});}
+root.addEventListener('click',e=>{const b=e.target.closest('[data-viewall]');if(!b)return;const d=panelOf(b.dataset.viewall).querySelector('.cov-period-values');if(d){d.open=true;d.scrollIntoView({block:'nearest',behavior:'smooth'});}});
+let LASTW=0;if(window.ResizeObserver)new ResizeObserver(()=>{const w0=Math.round(root.getBoundingClientRect().width);if(w0&&LASTW&&Math.abs(w0-LASTW)>8){LASTW=w0;report();}}).observe(root);
+function perChanged(w){savePer();if(w==='kpi'){buildPer();return repKpis(repRows('kpi'));}buildOpts(w);renderW(w,repRows(w));multiVis();syncContext();}
+function report(){LASTW=root.getBoundingClientRect?Math.round(root.getBoundingClientRect().width||0):0;repKpis(repRows('kpi'));for(const w in W)renderW(w,repRows(w));multiVis();}
+function gChanged(w){save();sync(w);const wasType=OPT[w].type;renderW(w,repRows(w));if(wasType!==OPT[w].type)sync(w);}
 root.addEventListener('click',e=>{const t=e.target;
-  const gv=t.closest('[data-gv]');if(gv){const w=gv.dataset.gw;OPT[w][gv.dataset.gk]=gv.dataset.gv;if(w==='trend'&&gv.dataset.gk==='period')buildOpts('trend');return gChanged(w);}
-  const rs_=t.closest('[data-greset]');if(rs_){const w=rs_.dataset.greset;OPT[w]=JSON.parse(JSON.stringify(DEF[w]));buildOpts(w);heads_q(w);sync(w);return gChanged(w);}
-  if(t.closest('[data-gdone]')){const d=t.closest('details');d.open=false;d.querySelector('summary').focus();return;}
-  const gp=t.closest('[data-gper]');if(gp){e.preventDefault();OPT.trend.per[OPT.trend.period]=gp.dataset.gper==='all'?null:[];buildOpts('trend');return gChanged('trend');}});
+  const pm=t.closest('[data-pmode]');if(pm){use(pm.dataset.pw);PER.mode=pm.dataset.pmode;return perChanged(pm.dataset.pw);}
+  const pa=t.closest('[data-pall]');if(pa){use(pa.dataset.pw);PER.sel[PER.mode]=null;return perChanged(pa.dataset.pw);}
+  const pn=t.closest('[data-pnone]');if(pn){use(pn.dataset.pw);PER.sel[PER.mode]=[];return perChanged(pn.dataset.pw);}
+  const gv=t.closest('[data-gv]');if(gv){const w=gv.dataset.gw;OPT[w][gv.dataset.gk]=gv.dataset.gv;if(gv.dataset.gk==='sm'||gv.dataset.gk==='gby')buildOpts(w);gChanged(w);return report();}
+  const rs_=t.closest('[data-greset]');if(rs_){const w=rs_.dataset.greset;OPT[w]=JSON.parse(JSON.stringify(DEF[w]));PERS[w]=newPer();savePer();buildOpts(w);heads_q(w);sync(w);return gChanged(w);}
+  if(t.closest('[data-gdone]')){const d=t.closest('details');d.open=false;d.querySelector('summary').focus();return;}});
 function heads_q(w){const d=W[w],qk=panelOf(w).querySelector('[data-qk]');if(!d.q)return;qk.querySelectorAll('[data-gv]').forEach(b=>b.setAttribute('aria-pressed',String(OPT[w][b.dataset.gk]===b.dataset.gv)));}
 document.addEventListener('click',e=>{const t=e.target;
-  if(!t.closest('.gopt'))root.querySelectorAll('.gopt[open]').forEach(d=>d.open=false);
+  if(t.isConnected&&!t.closest('.gopt'))root.querySelectorAll('.gopt[open]').forEach(d=>d.open=false);
   if(!t.closest('.dlmenu')){const p=document.getElementById('acalDlPop'),b=document.getElementById('acalDlBtn');if(p&&!p.hidden){p.hidden=true;b.setAttribute('aria-expanded','false');}}});
 root.addEventListener('change',e=>{const t=e.target,w=t.dataset&&t.dataset.gw;
+  if(t.dataset&&t.dataset.pi!==undefined){use(t.dataset.pw);const all=pAll(),id=+t.dataset.pi,nx=pPick().filter(x=>x!==id);if(t.checked)nx.push(id);nx.sort((a,b)=>a-b);PER.sel[PER.mode]=nx.length===all.length?null:nx;return perChanged(t.dataset.pw);}
   if(t.id==='acalFYear'){const u=new URL(location.href);u.searchParams.set('year',t.value);u.searchParams.set('workspace','report');location.href=u.toString();return;}
   if(t.id==='acalFArea'){rF.a=t.value;return report();}if(t.id==='acalFCo'){rF.c=t.value;return report();}if(t.id==='acalFAud'){rF.u=t.value;return report();}
   if(!w)return;
-  if(t.dataset.gk){OPT[w][t.dataset.gk]=t.value;if(w==='qtr'&&t.dataset.gk==='by')buildOpts('qtr');return gChanged(w);}
+  if(t.dataset.gk){OPT[w][t.dataset.gk]=t.value;if(w==='qtr'&&t.dataset.gk==='by')buildOpts('qtr');if(t.dataset.gk==='gby'||splitOn(w)&&(t.dataset.gk==='topn'||t.dataset.gk==='order'))buildOpts(w);return gChanged(w);}
   if(t.dataset.gcol){OPT[w].col[t.dataset.gcol]=t.value;return gChanged(w);}});
-root.addEventListener('change',e=>{const t=e.target;
-  if(t.dataset&&t.dataset.gperI!==undefined){const by=OPT.trend.period,n=by==='m'?12:4,cur=OPT.trend.per[by]||Array.from({length:n},(_,i)=>i),i=+t.dataset.gperI,nx=cur.filter(x=>x!==i);if(t.checked)nx.push(i);nx.sort((a,b)=>a-b);OPT.trend.per[by]=nx.length===n?null:nx;const sm=document.getElementById('perSum');if(sm)sm.textContent=nx.length===n?'All '+n+' periods':nx.length+' of '+n+' selected';return gChanged('trend');}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){const p=document.getElementById('acalDlPop'),b=document.getElementById('acalDlBtn');if(p&&!p.hidden){p.hidden=true;b.setAttribute('aria-expanded','false');b.focus();}root.querySelectorAll('.gopt[open]').forEach(d=>d.open=false);}});
 /* Download Report: the menu items pre-select the format in the shared Preview & Download dialog. */
 const dlBtn=document.getElementById('acalDlBtn'),dlPop=document.getElementById('acalDlPop');
@@ -749,5 +815,5 @@ if(dlBtn&&dlPop){
   dlPop.addEventListener('click',e=>{const b=e.target.closest('[data-fmt]');if(!b)return;dlPop.hidden=true;dlBtn.setAttribute('aria-expanded','false');const fmt=b.dataset.fmt;
     setTimeout(()=>{const r=document.querySelector('dialog input[name="report-format"][value="'+fmt+'"]');if(r&&!(r.closest('label')&&r.closest('label').hidden)){r.checked=true;r.dispatchEvent(new Event('change',{bubbles:true}));}},0);});
 }
-repFilters();(function(){const i=DATA.init||{};[['a','acalFArea'],['c','acalFCo'],['u','acalFAud']].forEach(function(m){const e=document.getElementById(m[1]);if(e&&i[m[0]]&&i[m[0]]!=='All'&&[...e.options].some(function(o){return (o.value||o.text)===i[m[0]];})){e.value=i[m[0]];rF[m[0]]=i[m[0]];}});})();heads();report();
+repFilters();(function(){const i=DATA.init||{};[['a','acalFArea'],['c','acalFCo'],['u','acalFAud']].forEach(function(m){const e=document.getElementById(m[1]);if(e&&i[m[0]]&&i[m[0]]!=='All'&&[...e.options].some(function(o){return (o.value||o.text)===i[m[0]];})){e.value=i[m[0]];rF[m[0]]=i[m[0]];}});})();buildPer();heads();report();
 })();

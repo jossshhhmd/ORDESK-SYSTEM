@@ -109,6 +109,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             });
             acal_flash('success', $entryId > 0 ? 'Schedule updated.' : 'Schedule added.');
             $back = ['view' => 'dashboard', 'workspace' => 'calendar', 'year' => $entryYear, 'm' => (int) $row['month_no']];
+            $keepStaff = array_values(array_filter(array_map('strval', (array) ($_POST['keep_auditors'] ?? [])), 'ctype_digit'));
+            if ($keepStaff) $back['auditors'] = $keepStaff; // V2.765: stay on the staff calendar after Save
             if (!empty($_POST['again']) && $entryId <= 0) $back['add'] = 1;
             acal_redirect($back);
         } elseif ($action === 'close_report') {
@@ -218,7 +220,7 @@ function acal_kpi($label, $value, $note, $tone, $icon)
 
 function acal_rep_head($w, array $d)
 {
-    echo '<div class="panel-head rep-head"><div><h2>' . acal_h($d[0]) . '</h2><div class="sub" data-sub>' . acal_h($d[1]) . '</div></div><div class="cov-head-actions"><details class="gopt cov-options" data-gopt="' . acal_h($w) . '"><summary aria-label="Graph Options for ' . acal_h($d[0]) . '">Graph Options</summary><div class="gbody cov-options-body"><div data-go></div><div class="gfoot"><button class="btn sm" type="button" data-greset="' . acal_h($w) . '">Reset graph</button><button class="btn sm primary" type="button" data-gdone>Done</button></div></div></details></div></div>';
+    echo '<div class="panel-head rep-head"><div><h2>' . acal_h($d[0]) . '</h2><div class="sub" data-sub>' . acal_h($d[1]) . '</div></div><div class="cov-head-actions"><details class="gopt cov-options" data-gopt="' . acal_h($w) . '"><summary aria-label="Graph Options for ' . acal_h($d[0]) . '">Graph Options</summary><div class="gbody cov-options-body"><div data-go></div><div class="gfoot"><button class="btn sm" type="button" data-greset="' . acal_h($w) . '">Reset graph</button><button class="btn sm primary" type="button" data-gdone>Done</button></div></div></details><button class="cov-viewall" type="button" data-viewall="' . acal_h($w) . '">View All &rarr;</button></div></div>';
 }
 
 function acal_status_pill($status, $closedLate = 0)
@@ -268,7 +270,7 @@ if ($view === 'entry') {
 ?>
 <!doctype html><!-- patch-v2.687 --><html><head><meta charset="utf-8"><!-- patch-v2.689 --><meta name="viewport" content="width=device-width,initial-scale=1"><title>Audit Calendar | ORDESK</title><link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=20260608">
 <!-- patch-v2.703 --><!-- patch-v2.704 --><!-- patch-v2.705 --><!-- patch-v2.725 --><!-- patch-v2.737 --><!-- patch-v2.738 -->
-<link rel="stylesheet" href="assets/audit_calendar.css?v=2.749">
+<link rel="stylesheet" href="assets/audit_calendar.css?v=2.776">
 <link rel="stylesheet" href="assets/audit_field_operations.css?v=2.746">
 <link rel="stylesheet" href="assets/dashboard_kpi.css?v=2.588">
 <link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.687">
@@ -468,6 +470,16 @@ if ($view === 'entry') {
         <div class="qleg"><?php foreach ($segNames as $key => $name): ?><span style="--c:<?php echo $segDots[$key]; ?>"><?php echo acal_h($name); ?> <?php echo intval($progress[$key]); ?></span><?php endforeach; ?></div>
     </div>
 </header>
+<?php /* V2.765: context banner when the calendar is opened for one staff from Schedule Monitoring */
+$focusStaff = null;
+if ($workspace === 'calendar' && count($f['auditors']) === 1) foreach (aper_roster($conn) as $person) if ((string) $person['id'] === (string) $f['auditors'][0]) $focusStaff = $person;
+if ($focusStaff): $focusBack = 'audit_calendar.php?' . http_build_query(array_merge(array_diff_key($queryBase, ['auditors' => 1]), ['workspace' => 'schedule'])); ?>
+<section class="acal-focus" aria-label="Staff calendar">
+    <span class="acal-focus-av" aria-hidden="true"><?php echo acal_h(strtoupper(substr(trim((string) $focusStaff['full_name']), 0, 1))); ?></span>
+    <div class="acal-focus-text"><strong><?php echo acal_h($focusStaff['full_name']); ?></strong><span>Showing this staff's schedule only. Click a date to deploy them; they are added to Physical and Reporting, and you can add teammates.</span></div>
+    <a class="btn acal-focus-back" href="<?php echo acal_h($focusBack); ?>">&larr; All staff</a>
+</section>
+<?php endif; ?>
 
 <?php if (!$hasData): ?>
 <div class="panel"><div class="empty">No schedule yet.<?php if ($canManage): ?> <a href="audit_calendar.php?view=import">Import your calendar Excel</a> or <a href="audit_calendar.php?view=entry">add a schedule</a> to start.<?php endif; ?></div></div>
@@ -619,7 +631,7 @@ if ($view === 'entry') {
     <?php if ($legacyCount): ?><div class="acal-staff-notice"><strong>Identity review needed</strong><span><?php echo $legacyCount; ?> row(s) contain unlinked assignment names; those names are not matched to staff.</span></div><?php endif; ?>
     <?php if ($staffRoster): ?>
     <div class="table-wrap acal-staff-wrap"><table class="acal-table acal-staff-table"><thead><tr><th scope="col">Staff</th><th scope="col">Matching assignments</th><th scope="col"><span class="acal-staff-action-heading">Action</span></th></tr></thead><tbody>
-    <?php foreach ($staffRoster as $id => $person): $count = count(array_filter($staffRows[$id], function ($row) use ($showUndated) { return $showUndated || $row['inventory_date'] !== null; })); $staffUrl = 'audit_calendar.php?' . http_build_query(array_merge($staffListBase, ['workspace' => 'schedule', 'staff' => $id])); ?><tr><th scope="row"><a class="acal-staff-name" href="<?php echo acal_h($staffUrl); ?>"><?php echo acal_h($person['full_name']); ?></a></th><td class="acal-staff-count"><?php echo $count; ?></td><td class="acal-staff-action"><a href="<?php echo acal_h($staffUrl); ?>" aria-label="View assignments for <?php echo acal_h($person['full_name']); ?>">View assignments <span aria-hidden="true">&rarr;</span></a></td></tr><?php endforeach; ?>
+    <?php foreach ($staffRoster as $id => $person): $count = count(array_filter($staffRows[$id], function ($row) use ($showUndated) { return $showUndated || $row['inventory_date'] !== null; })); $staffUrl = 'audit_calendar.php?' . http_build_query(array_merge($staffListBase, ['workspace' => 'schedule', 'staff' => $id])); $calUrl = 'audit_calendar.php?' . http_build_query(array_merge(array_diff_key($staffListBase, ['auditors' => 1, 'sort' => 1, 'undated' => 1]), ['workspace' => 'calendar', 'auditors' => [(string) $id]])); ?><tr><th scope="row"><a class="acal-staff-name" href="<?php echo acal_h($staffUrl); ?>"><?php echo acal_h($person['full_name']); ?></a></th><td class="acal-staff-count"><?php echo $count; ?></td><td class="acal-staff-action"><a href="<?php echo acal_h($calUrl); ?>" aria-label="View assignments for <?php echo acal_h($person['full_name']); ?>">View assignments <span aria-hidden="true">&rarr;</span></a></td></tr><?php endforeach; ?>
     </tbody></table></div>
     <?php else: ?><div class="empty acal-staff-empty">No active staff found.</div><?php endif; ?>
     <?php else: ?>
@@ -661,8 +673,11 @@ if ($view === 'entry') {
 <?php
     $repLevel = ob_get_level();
     try {
-    $repRows = acal_report_rows($allRows);
     $repYears = $f['years'] ?: [$f['year']];
+    // Yearly mode compares every year, so the Dashboard loads all years (each row carries its year).
+    $repAll = [];
+    foreach ($repYears as $repY) $repAll = array_merge($repAll, acal_load_rows($conn, (int) $repY));
+    $repRows = acal_report_rows($repAll);
     $repPanels = [
         'trend' => ['Inventory Trend', 'Report status per period'],
         'area' => ['Area Coverage', 'Counted vs planned slots per area'],
@@ -687,7 +702,7 @@ if ($view === 'entry') {
                     <button type="button" role="menuitem" data-open-report data-fmt="xlsx">Excel Data<small>The numbers behind the charts</small></button>
                 </div></div></div>
     </div>
-    <details class="fshell" id="acalRepF"><summary>Filters <small id="acalRepFs"></small></summary>
+    <details class="fshell" id="acalRepF"><summary><span><b>Filters</b><small id="acalRepFs"></small></span><span class="filter-summary-action">Show / Hide</span></summary>
         <div class="fgrid">
             <div class="ffield"><label for="acalFYear">Year</label><select id="acalFYear"><?php foreach ($repYears as $y): ?><option value="<?php echo intval($y); ?>"<?php echo (int) $y === (int) $f['year'] ? ' selected' : ''; ?>><?php echo intval($y); ?></option><?php endforeach; ?></select></div>
             <div class="ffield"><label for="acalFArea">Area</label><select id="acalFArea"></select></div>
@@ -695,7 +710,7 @@ if ($view === 'entry') {
             <div class="ffield"><label for="acalFAud">Auditor</label><select id="acalFAud"></select></div>
         </div>
     </details>
-    <section class="panel adjustment-kpi-panel ordesk-kpi-panel" aria-label="Dashboard summary"><div class="adjustment-kpi-grid ordesk-kpi-grid" id="acalRepK" data-label-plain></div></section>
+    <section class="panel adjustment-kpi-panel ordesk-kpi-panel" aria-label="Dashboard summary"><div class="kpi-head"><div class="kpi-cap"><strong>Summary</strong><span id="acalPerCap"></span></div><details class="gopt cov-options" id="acalPerBar"><summary aria-label="Summary period">Change period</summary><div class="gbody cov-options-body" id="acalPerBody"></div></details></div><div class="adjustment-kpi-grid ordesk-kpi-grid" id="acalRepK" data-label-plain></div></section>
     <?php foreach (['trend'] as $w): ?>
     <section class="panel" data-w="<?php echo $w; ?>"><?php acal_rep_head($w, $repPanels[$w]); ?><div data-qk></div><div data-box></div></section>
     <?php endforeach; ?>
@@ -705,7 +720,7 @@ if ($view === 'entry') {
 </div>
 </div>
 <?php
-    $repJson = json_encode(['rows' => $repRows, 'due' => (int) $dueDays, 'year' => (int) $f['year'], 'roster'=>aper_roster_options($conn), 'init' => ['a' => count($f['areas']) === 1 ? (string) reset($f['areas']) : 'All', 'c' => count($f['companies']) === 1 ? (string) reset($f['companies']) : 'All', 'u' => count($f['auditors']) === 1 ? (string) reset($f['auditors']) : 'All']], JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    $repJson = json_encode(['rows' => $repRows, 'due' => (int) $dueDays, 'year' => (int) $f['year'], 'years' => array_values(array_map('intval', $repYears)), 'roster'=>aper_roster_options($conn), 'init' => ['a' => count($f['areas']) === 1 ? (string) reset($f['areas']) : 'All', 'c' => count($f['companies']) === 1 ? (string) reset($f['companies']) : 'All', 'u' => count($f['auditors']) === 1 ? (string) reset($f['auditors']) : 'All']], JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
     $repHtml = ob_get_clean();
     $repOut = odr_register_html($repHtml, $repContext);
     echo $repOut !== '' ? $repOut : $repHtml;
@@ -723,7 +738,7 @@ if ($view === 'entry') {
 <?php endif; /* view */ ?>
 </div>
 <script src="assets/dashboard_prefs.js?v=2.675" defer></script>
-<script src="assets/audit_calendar.js?v=2.739" defer></script>
+<script src="assets/audit_calendar.js?v=2.776" defer></script>
 <script type="application/json" id="afConfig"><?php echo json_encode(['csrf'=>csrf_token(),'coordinator'=>af_coordinator(),'labels'=>af_labels()], JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT); ?></script>
 <script src="assets/audit_field_operations.js?v=2.746" defer></script>
 <?php if ($view === 'dashboard' && $workspace === 'report'): ?><script src="assets/dashboard_report_export.js?v=2.689" defer></script><?php endif; ?>

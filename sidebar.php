@@ -2495,9 +2495,9 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             <summary><span class="nav-left"><?php echo sb_icon("calendar"); ?><span class="nav-text">Audit Calendar</span></span><span class="chev">&#8964;</span></summary>
             <div class="side-submenu">
                 <a href="audit_calendar.php?workspace=report" class="<?php echo sb_is_page("audit_calendar.php") && ($_GET['workspace'] ?? '') === 'report' ? 'active' : ''; ?>">Dashboard</a>
-                <a href="audit_calendar.php?workspace=schedule" class="<?php echo sb_is_page("audit_calendar.php") && ($_GET['workspace'] ?? '') === 'schedule' ? 'active' : ''; ?>">Schedule Monitoring</a>
+                <a href="audit_calendar.php?workspace=schedule" class="<?php echo sb_is_page("audit_calendar.php") && (($_GET['workspace'] ?? '') === 'schedule' || (($_GET['workspace'] ?? 'calendar') === 'calendar' && !empty($_GET['auditors']))) ? 'active' : ''; ?>">Schedule Monitoring</a>
                 <a href="audit_calendar.php?workspace=records" class="<?php echo sb_is_page("audit_calendar.php") && ($_GET['workspace'] ?? '') === 'records' ? 'active' : ''; ?>">Records</a>
-                <a href="audit_calendar.php?workspace=calendar" class="<?php echo sb_is_page("audit_calendar.php") && ($_GET['workspace'] ?? 'calendar') === 'calendar' ? 'active' : ''; ?>">Calendar</a>
+                <a href="audit_calendar.php?workspace=calendar" class="<?php echo sb_is_page("audit_calendar.php") && ($_GET['workspace'] ?? 'calendar') === 'calendar' && empty($_GET['auditors']) ? 'active' : ''; ?>">Calendar</a>
             </div>
         </details>
         <?php else: ?>

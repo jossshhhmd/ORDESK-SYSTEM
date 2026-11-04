@@ -653,7 +653,8 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .mk .cov-legend .cov-year-chip{display:inline-flex;align-items:center;gap:5px;background:transparent;border:0;padding:4px 0;font-size:12px;line-height:1.5;font-weight:600}
 .mk .cov-plot-section{min-width:0}
 .mk .cov-plot-section>svg{width:100%;height:auto;display:block;min-width:0;min-height:270px}
-.mk .cov-rank-caption{margin:12px 0 0;font-size:12px;font-weight:700;color:#527099}
+.mk .cov-rank-caption{margin:18px 0 0;padding-top:12px;border-top:1px dashed #d5e0f2;font-size:12px;font-weight:800;color:#35507a}
+.mk .cov-rank-caption:first-of-type{margin-top:6px;padding-top:0;border-top:0}
 .mk .cov-rank-section>svg{height:205px;max-height:205px;min-height:0}
 .mk .cov-row{border-top:1px solid #e7eef8;padding:16px 0}
 .mk .cov-row:last-child{padding-bottom:0}
@@ -748,3 +749,53 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .acal-staff-table a:focus-visible{outline:3px solid #397ee5;outline-offset:3px;border-radius:2px}
 .acal-staff-empty{border:1px dashed #cbd8eb;border-radius:10px;background:#f8fbff;color:#526783;font-size:13px}
 @media(max-width:600px){.acal-staff-table th:nth-child(1){width:42%}.acal-staff-table th:nth-child(2){width:25%}.acal-staff-table th:nth-child(3){width:33%}.acal-staff-table thead th,.acal-staff-table tbody th,.acal-staff-table tbody td{padding:10px 8px}.acal-staff-table thead th{font-size:10px}.acal-staff-action a{line-height:1.4}}
+/* V2.765: staff calendar context banner */
+.acal-focus{display:flex;align-items:center;gap:14px;margin:0 0 14px;padding:12px 16px;background:linear-gradient(90deg,#eef4ff,#fff);border:1px solid #cfe0fb;border-left:4px solid #1851a4;border-radius:14px}
+.acal-focus-av{flex:0 0 auto;width:40px;height:40px;border-radius:50%;background:#1851a4;color:#fff;display:grid;place-items:center;font-weight:800;font-size:16px}
+.acal-focus-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.acal-focus-text strong{color:#173c78;font-size:16px}.acal-focus-text span{color:#526783;font-size:12.5px;font-weight:600}
+.acal-focus-back{text-decoration:none;white-space:nowrap}.acal-focus-back:focus-visible{outline:3px solid #8db4f2;outline-offset:2px}
+@media(max-width:600px){.acal-focus{flex-wrap:wrap}.acal-focus-back{width:100%;justify-content:center}}
+
+/* V2.766 Dashboard period: small bar for the summary cards + per-panel Period inside Graph Options */
+.mk .per-act{display:flex;align-items:center;gap:8px;margin:8px 0;font-size:12px;font-weight:650;color:var(--muted)}
+.mk .gbody .gchk{margin-top:8px}
+/* Summary cards header: compact Period popover (same pattern as Graph Options) */
+.mk .kpi-head{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;margin:0 0 10px}
+.mk .kpi-cap{display:flex;flex-direction:column;gap:2px;min-width:0;color:#244a95}
+.mk .kpi-cap strong{font-size:18px;line-height:1.3;font-weight:800;color:#0f3a7d}
+.mk .kpi-cap span{font-size:12px;color:var(--muted);font-weight:600}
+.mk #acalPerBar>summary::after{content:"";width:7px;height:7px;margin-left:2px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
+.mk #acalPerBar[open]>summary::after{transform:translateY(2px) rotate(-135deg)}
+.mk #acalPerBar .gbody{min-width:300px}
+/* Combined periods note + chunk caption (V2.769) */
+.mk .cov-periods{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 10px;font-size:12px;color:#244a95}
+.mk .cov-periods span{padding:2px 9px;border:1px solid #cfe0fb;border-radius:999px;background:#eef4ff;font-weight:800}
+.mk .cov-periods small{flex-basis:100%;font-size:11px;color:var(--muted);font-weight:600}
+.mk #acalPerBody .per-row{display:grid;gap:10px}
+.mk #acalPerBody .csw{justify-self:start;max-width:100%;flex-wrap:wrap}
+.mk #acalPerBody .gchk{gap:6px}
+.mk #acalPerBody .gchk label{min-height:32px}
+.mk .per-note{display:block;margin-top:8px;font-size:11px;color:var(--muted)}
+
+/* V2.771 Charges-style Dashboard frame: Filters bar, panel head, caption, Period values, footnote */
+.mk .fshell>summary:after,.mk .fshell[open]>summary:after{content:none}
+.mk .fshell>summary{justify-content:space-between;flex-wrap:nowrap}
+.mk .fshell>summary b{font-size:12px;margin-right:10px;color:#1b2a4a}
+.mk .fshell>summary small{font-size:12px;font-weight:500}
+.mk .fshell .filter-summary-action{font-size:12px;font-weight:800;color:var(--accent2,#1764ca);white-space:nowrap}
+.mk .rep .panel-head h2{color:#1d4b94;font-size:22px}
+.mk .cov-viewall{box-sizing:border-box;min-height:36px;padding:8px 12px;border:1px solid #d9e6f6;border-radius:8px;background:#fff;color:#244a95;font:650 13px/1.4 var(--f);cursor:pointer}
+.mk .cov-viewall:hover{background:#f0f5ff;border-color:#aac8f3}
+.mk .cov-viewall:focus-visible{outline:3px solid #8bb9ff;outline-offset:2px}
+.mk .cov-data-scope{margin:10px 0 6px;color:#63758e;font-size:12px;line-height:1.5}
+.mk .cov-period-values{margin-top:14px;padding-top:12px;border-top:1px solid #e5ecf6}
+.mk .cov-period-values>summary{list-style:none;display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;color:#244a95}
+.mk .cov-period-values>summary::-webkit-details-marker{display:none}
+.mk .cov-values-chevron{display:inline-block;font-size:18px;line-height:1;transition:transform .15s}
+.mk .cov-period-values[open] .cov-values-chevron{transform:rotate(90deg)}
+.mk .cov-period-count{color:#63758e;font-size:12px}
+.mk .cov-values-body{margin-top:10px}
+.mk .cov-foot{margin:14px 0 0;color:#63758e;font-size:11.5px;line-height:1.5}
+.mk .cov-legend svg.dot{width:12px;height:12px;flex:0 0 12px;min-height:0}
+.mk .cov-legend .cov-year-chip{gap:7px}
+
