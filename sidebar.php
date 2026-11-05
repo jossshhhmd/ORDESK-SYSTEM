@@ -1881,6 +1881,17 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     }
 
     .ordesk-admin-mode-bar{box-sizing:border-box;position:fixed;left:260px;right:0;top:0;z-index:10050;min-height:46px;padding:7px 16px;display:flex;align-items:center;justify-content:center;gap:10px;background:#173f86;color:#fff;box-shadow:0 4px 18px rgba(8,27,60,.2);font-size:12px;font-weight:700;transition:left .18s ease}.ordesk-admin-mode-bar.live{background:#8e2d2d}.ordesk-admin-mode-pill{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:5px 9px;font-size:10px;font-weight:900;white-space:nowrap}.ordesk-admin-mode-bar form{margin:0}.ordesk-admin-return,.ordesk-admin-switch{border:1px solid rgba(255,255,255,.64);border-radius:8px;padding:6px 9px;font-size:10px;font-weight:900;cursor:pointer;white-space:nowrap}.ordesk-admin-return{background:#fff;color:#173f86}.ordesk-admin-switch{background:transparent;color:#fff}.ordesk-admin-mode-bar.live .ordesk-admin-return{color:#7b2525}.ordesk-admin-mode-active .sidebar{top:0;height:100vh}.ordesk-admin-mode-active .main,.ordesk-admin-mode-active .admin-control-main{padding-top:70px!important}@media screen and (min-width:761px){html.ordesk-sidebar-collapsed .ordesk-admin-mode-bar{left:84px}}@media(max-width:760px){.ordesk-admin-mode-bar{left:0;justify-content:space-between;font-size:10px}.ordesk-admin-mode-bar .mode-detail{display:none}.ordesk-admin-switch{display:none}.ordesk-admin-mode-active .sidebar{top:46px;height:auto}}
+    .ordesk-mobile-header,.ordesk-mobile-close,.ordesk-mobile-backdrop{display:none}
+    @media(max-width:760px){
+        .ordesk-mobile-header{display:flex;align-items:center;gap:14px;padding:10px 16px;background:#fff;border-bottom:1px solid #e4eaf2;color:#173f86;font-weight:800}
+        .ordesk-mobile-header button,.ordesk-mobile-close{min-height:44px;padding:8px 14px;border:1px solid #c7d2e4;border-radius:8px;background:#fff;color:#173f86;font:inherit;cursor:pointer}
+        .ordesk-mobile-header button:focus-visible,.ordesk-mobile-close:focus-visible{outline:3px solid #2563eb;outline-offset:2px}
+        .sidebar.ordesk-admin-sidebar{display:none!important;position:fixed!important;top:0!important;left:0!important;width:min(320px,88vw)!important;height:100dvh!important;overflow-y:auto!important;z-index:100001!important;box-sizing:border-box}
+        html.ordesk-mobile-open .sidebar.ordesk-admin-sidebar{display:block!important}
+        .ordesk-mobile-close{display:block;margin:0 0 14px auto}
+        html.ordesk-mobile-open .ordesk-mobile-backdrop{display:block;position:fixed;inset:0;z-index:100000;border:0;background:rgba(15,30,52,.5)}
+        html.ordesk-admin-mode-active .ordesk-mobile-header{margin-top:46px}
+    }
 </style>
 
 <?php if (ordesk_admin_mode_active()):
@@ -1899,7 +1910,12 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
 <script>document.documentElement.classList.add("ordesk-admin-mode-active");document.addEventListener("DOMContentLoaded",function(){document.body.classList.add("ordesk-admin-mode-active");});</script>
 <?php endif; ?>
 
-<div class="sidebar ordesk-admin-sidebar">
+<!-- patch-v2.780 -->
+<!-- patch-v2.781 -->
+<div class="ordesk-mobile-header"><button type="button" id="ordeskMobileMenu" aria-controls="ordeskMobileSidebar" aria-expanded="false">☰ <span>Menu</span></button><span>ORDESK</span></div>
+<button type="button" class="ordesk-mobile-backdrop" aria-label="Close navigation" tabindex="-1" hidden></button>
+<div class="sidebar ordesk-admin-sidebar" id="ordeskMobileSidebar">
+    <button type="button" class="ordesk-mobile-close" aria-label="Close navigation">Close ✕</button>
     <div class="brand-block">
         <div class="brand-row">
             <a class="brand-logo" href="dashboard.php" aria-label="ORDESK Home">
@@ -2792,6 +2808,25 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         const root = document.documentElement;
         const toggle = document.getElementById("ordeskSidebarToggle");
         const storageKey = "ordeskSidebarCollapsed";
+        const mobileMenu = document.getElementById("ordeskMobileMenu");
+        const mobileSidebar = document.getElementById("ordeskMobileSidebar");
+        const mobileClose = mobileSidebar.querySelector(".ordesk-mobile-close");
+        const backdrop = document.querySelector(".ordesk-mobile-backdrop");
+        const mobileWidth = window.matchMedia("(max-width: 760px)");
+        function setMobileMenu(open, restoreFocus) {
+            root.classList.toggle("ordesk-mobile-open", open);
+            mobileMenu.setAttribute("aria-expanded", String(open));
+            backdrop.hidden = !open;
+            if (open) mobileClose.focus();
+            else if (restoreFocus) mobileMenu.focus();
+        }
+        mobileMenu.addEventListener("click", function () { setMobileMenu(true, false); });
+        mobileClose.addEventListener("click", function () { setMobileMenu(false, true); });
+        backdrop.addEventListener("click", function () { setMobileMenu(false, true); });
+        document.addEventListener("keydown", function (event) {
+            if (event.key === "Escape" && root.classList.contains("ordesk-mobile-open")) setMobileMenu(false, true);
+        });
+        mobileWidth.addEventListener("change", function () { if (!mobileWidth.matches) setMobileMenu(false, false); });
 
         if (!toggle) return;
 

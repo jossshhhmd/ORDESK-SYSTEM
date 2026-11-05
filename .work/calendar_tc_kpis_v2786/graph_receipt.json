@@ -1,0 +1,47 @@
+{
+  "author": "Codex",
+  "patch": "V2.786",
+  "current_session_semantic_sources": [
+    "plans/audit-calendar-tc-kpis-spec.md",
+    "plans/audit-calendar-tc-kpis-plan.md",
+    "plans/V2.786-tc-branch-kpis.md",
+    "NEXT.md"
+  ],
+  "semantic_evidence": "semantic-delta.json, source hashes and complete source coverage",
+  "refresh": "PASS, code and semantic fresh",
+  "export": "PASS, five configured vaults verified-static",
+  "combined_sha256": "3a94c10c97ebfc82cb0b2c30c12cffe75f8d548bdf2741be1866d1c6fba30db2",
+  "exports": [
+    {
+      "vault": "ordesk",
+      "path": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\Graphify\\ordesk",
+      "status": "verified-static",
+      "version": "3a94c10c97ebfc82"
+    },
+    {
+      "vault": "brain",
+      "path": "C:\\Users\\John Joshua\\Documents\\Brain\\Graphify\\ordesk",
+      "status": "verified-static",
+      "version": "3a94c10c97ebfc82"
+    },
+    {
+      "vault": "blitzsync",
+      "path": "C:\\Users\\John Joshua\\Desktop\\BlitzSync\\Graphify\\ordesk",
+      "status": "verified-static",
+      "version": "3a94c10c97ebfc82"
+    },
+    {
+      "vault": "obsidian",
+      "path": "C:\\Users\\John Joshua\\Documents\\Obsidian Vault\\Graphify\\ordesk",
+      "status": "verified-static",
+      "version": "3a94c10c97ebfc82"
+    },
+    {
+      "vault": "chatgpt",
+      "path": "C:\\Users\\John Joshua\\Documents\\ChatGPT\\OBSIDIAN\\Graphify\\ordesk",
+      "status": "verified-static",
+      "version": "3a94c10c97ebfc82"
+    }
+  ],
+  "limitation": "Static graph/export evidence only; no hosting/device acceptance. First redirected wrapper attempt interrupted by stderr warning; rerun without stderr-to-PowerShell redirection passed."
+}

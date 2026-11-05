@@ -1,0 +1,14 @@
+{
+  "audit_calendar.php": {
+    "before_sha256": "a8c68ca228fc2b93a24e49d0fc3db7aa2cf42e99378197b2bbddb9899e9f224c",
+    "after_sha256": "e54b26be141c4e34361b876b9e446b7ccd85b57a5c8c8d1110853aea92890224"
+  },
+  "assets/audit_calendar.js": {
+    "before_sha256": "4fe798f8d31a736b2f8b415f91c34bf4915ca5428af8f23adc2e4c61c8f02cb8",
+    "after_sha256": "0a920ada52672ff682f2d5a3d7ee12843cf02fd6428aee31f928b3bd0b11cfc1"
+  },
+  "assets/audit_calendar.css": {
+    "before_sha256": "0e689e5e7052512560ae37eaec66ebe0928d8acf2a585c2aebeab97baed3712b",
+    "after_sha256": "de66f3848112c3a52f74b6bffd9ee72ff7d84049e79aed568baec6985d2c2f4d"
+  }
+}

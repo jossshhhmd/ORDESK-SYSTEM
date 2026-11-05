@@ -1,0 +1,31 @@
+{
+    "version": "V2.783",
+    "server": {
+        "p": "33318",
+        "d": "C:\\xampp\\htdocs\\monitoring_system\\.work\\calendar_ho_requests_v2783\\db_fixture\\",
+        "version": "10.4.32-MariaDB"
+    },
+    "database": "codex_ho_v2783",
+    "groups": {
+        "lifecycle_payload": "PASS (53 assertions across 3 groups)",
+        "validation_security": "PASS",
+        "persistence_concurrency": "PASS"
+    },
+    "followup": {
+        "public_import_commit_receipt_undo": "PASS",
+        "HO_partial_batch_rollback": "PASS",
+        "late_approval_storage_failure_rollback": "PASS"
+    },
+    "native_count": 8,
+    "actual_undone_batches": 1,
+    "unapproved_native_rows": 0,
+    "limits": [
+        "No browser/HTTP/device acceptance",
+        "No application or live DB writes",
+        "Fixture stubs for session role/module access; real account/role acceptance unverified"
+    ],
+    "fixture_setup_fixes": [
+        "Direct fixture imports had placeholder batch_id=1, so actual public Undo tested with a separate real batch",
+        "CREATE TRIGGER fixture uses direct query because prepared trigger DDL is unsupported"
+    ]
+}

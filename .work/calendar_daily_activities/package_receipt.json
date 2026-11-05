@@ -1,0 +1,22 @@
+{
+  "patch": "V2.777",
+  "folder": "C:\\Users\\John Joshua\\Desktop\\PATCH_V2_777_Audit_Calendar_Daily_Activities",
+  "zip": "C:\\Users\\John Joshua\\Desktop\\PATCH_V2_777_Audit_Calendar_Daily_Activities.zip",
+  "zip_sha256": "fad46293bcae598f2ffe737056b73ecc91d4e943007661efb26115994ae37784",
+  "zip_entries": [
+    "MANIFEST.json",
+    "README_FILIPINO.md",
+    "assets/audit_calendar.css",
+    "assets/audit_calendar.js",
+    "assets/audit_field_operations.js",
+    "audit_calendar.php",
+    "helpers/audit_calendar_daily.php",
+    "helpers/audit_calendar_daily_view.php",
+    "helpers/audit_field_operations.php",
+    "helpers/audit_field_view.php",
+    "migrations/audit_calendar_daily_activities.sql"
+  ],
+  "runtime_count": 9,
+  "hosting_baseline": "UNVERIFIED",
+  "deployed": false
+}

@@ -1,0 +1,20 @@
+{
+  "plan": "C:\\xampp\\htdocs\\monitoring_system\\tasks\\calendar-daily-activities\\plan.md",
+  "todo": "C:\\xampp\\htdocs\\monitoring_system\\tasks\\calendar-daily-activities\\todo.md",
+  "legacy_plan_unchanged_sha256": "e3048308701074915ea15e30894a7dd3ae1e48849870ad062cb939c08282a592",
+  "shared_copies_match": true,
+  "task_count": 5,
+  "implementation": "not authorized or started",
+  "changed_semantic_notes": [
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\NEXT.md",
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-daily-activities-plan.md",
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-daily-activities-spec.md",
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-daily-activities-tasks.md"
+  ],
+  "notes": 13,
+  "graph": {
+    "code": "fresh",
+    "semantic": "fresh"
+  },
+  "refresh": "fresh"
+}

@@ -393,6 +393,10 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .mk .ev:before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--c)}
 /* V2.703: full primary staff name + team count; names wrap inside compact cards. */
 .mk .ev span.b{flex:1;padding-left:3px;min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.4}
+/* V2.777: retain imported text and source without inventory status styling. */
+.mk .daily-text{display:block;white-space:pre-wrap;overflow-wrap:anywhere}
+.mk .daily-source{display:block;color:#63758b;font-size:10px;font-weight:650}
+.mk .chip.t-daily{display:block;background:#edf0f5;color:#203b68;border-left-color:#63758b}
 .mk .ev.t-S{background-image:repeating-linear-gradient(135deg,transparent 0 5px,rgba(36,90,196,.06) 5px 9px)}
 .mk .ev.t-C{box-shadow:inset 0 0 0 1.5px #7a8aa3}
 .mk .ev.sT{background:var(--c);color:#fff}
@@ -739,7 +743,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .acal-staff-notice strong{color:#624208}
 .acal-table-panel .acal-staff-wrap{overflow-x:auto}
 .acal-staff-table{min-width:0;table-layout:fixed;font-size:13px}
-.acal-staff-table th:nth-child(1){width:50%}.acal-staff-table th:nth-child(2){width:24%}.acal-staff-table th:nth-child(3){width:26%}
+.acal-staff-table th:nth-child(1){width:38%}.acal-staff-table th:nth-child(2){width:21%}.acal-staff-table th:nth-child(3){width:20%}.acal-staff-table th:nth-child(4){width:21%}
 .acal-staff-table thead th{padding:12px 16px;background:#edf4ff;color:#355580;font-size:11px;text-transform:uppercase;letter-spacing:.03em;text-align:left}
 .acal-staff-table tbody th,.acal-staff-table tbody td{padding:14px 16px;border-bottom:1px solid #e9eef6;vertical-align:middle;text-align:left}
 .acal-staff-table tbody tr:last-child>*{border-bottom:0}.acal-staff-table tbody tr:hover>*{background:#f5f9ff}
@@ -748,7 +752,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .acal-staff-action a{display:inline-block;color:#245ac4;font-weight:700;text-decoration:none}.acal-staff-action a:hover{text-decoration:underline}
 .acal-staff-table a:focus-visible{outline:3px solid #397ee5;outline-offset:3px;border-radius:2px}
 .acal-staff-empty{border:1px dashed #cbd8eb;border-radius:10px;background:#f8fbff;color:#526783;font-size:13px}
-@media(max-width:600px){.acal-staff-table th:nth-child(1){width:42%}.acal-staff-table th:nth-child(2){width:25%}.acal-staff-table th:nth-child(3){width:33%}.acal-staff-table thead th,.acal-staff-table tbody th,.acal-staff-table tbody td{padding:10px 8px}.acal-staff-table thead th{font-size:10px}.acal-staff-action a{line-height:1.4}}
+@media(max-width:600px){.acal-staff-table th:nth-child(1){width:32%}.acal-staff-table th:nth-child(2){width:23%}.acal-staff-table th:nth-child(3){width:22%}.acal-staff-table th:nth-child(4){width:23%}.acal-staff-table thead th,.acal-staff-table tbody th,.acal-staff-table tbody td{padding:10px 8px}.acal-staff-table thead th{font-size:10px}.acal-staff-action a{line-height:1.4}}
 /* V2.765: staff calendar context banner */
 .acal-focus{display:flex;align-items:center;gap:14px;margin:0 0 14px;padding:12px 16px;background:linear-gradient(90deg,#eef4ff,#fff);border:1px solid #cfe0fb;border-left:4px solid #1851a4;border-radius:14px}
 .acal-focus-av{flex:0 0 auto;width:40px;height:40px;border-radius:50%;background:#1851a4;color:#fff;display:grid;place-items:center;font-weight:800;font-size:16px}
@@ -799,3 +803,27 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .mk .cov-legend svg.dot{width:12px;height:12px;flex:0 0 12px;min-height:0}
 .mk .cov-legend .cov-year-chip{gap:7px}
 
+
+/* V2.779: fit the full month on phones; open a date for its complete list. */
+.mk .mobile-count{display:none}
+@media(max-width:700px){
+.mk .month2{gap:3px;min-width:0}
+.mk .day2{min-width:0;min-height:52px;padding:3px;gap:2px;align-items:center}
+.mk .day2 .dh{justify-content:center}
+.mk .day2 .ev,.mk .day2 .more,.mk .day2 .dots{display:none}
+.mk .mobile-count{display:block;font-size:9px;line-height:1.15;text-align:center;overflow-wrap:anywhere;color:#29466f}
+.mk .dow2{padding:2px 0;text-align:center;font-size:9px}
+.mk .toolbar .row{gap:4px}
+.mk .toolbar h2{min-width:0;font-size:16px}
+.mk .toolbar .btn,.mk .seg button{min-height:44px}
+.mk .seg{display:flex;width:100%}
+.mk .seg button{flex:1;min-width:0;padding:7px 3px}
+}
+
+/* V2.786: branch KPIs share one scoped four-card layout. */
+.mk .kpis.tc-branch-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+.mk .tc-branch-kpis .kpi{min-width:0}
+.mk .tc-branch-kpis .kpi label,.mk .tc-branch-kpis .kpi span{overflow-wrap:anywhere;line-height:1.4}
+.mk .tc-branch-kpis .kpi strong{overflow-wrap:anywhere}
+@media(max-width:1250px){.mk .kpis.tc-branch-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:400px){.mk .kpis.tc-branch-kpis{grid-template-columns:minmax(0,1fr)}}

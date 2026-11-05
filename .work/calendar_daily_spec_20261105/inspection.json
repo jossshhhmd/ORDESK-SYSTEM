@@ -1,0 +1,2210 @@
+{
+    "sha256": "2ed6b2111242203d8c5dd6c741b8e5ad2fda0be9a4d145d20b537009a5ab8bcd",
+    "sheets": {
+        "P2P": {
+            "nonempty_rows": 53,
+            "sample": {
+                "1": {
+                    "A": "o",
+                    "B": "Branch",
+                    "C": "Company",
+                    "D": "Meal Allowance",
+                    "E": "H.O to BRANCH",
+                    "F": "VEHICLE",
+                    "G": "AMOUNT",
+                    "H": "BRANCH to H.O",
+                    "I": "VEHICLE",
+                    "J": "AMOUNT",
+                    "K": "Total"
+                },
+                "2": {
+                    "A": "OFJI",
+                    "B": "OMEG",
+                    "C": "ARTCHIC VENTURES OPC",
+                    "E": "H.O TO SM MEGA MALL",
+                    "F": "UV",
+                    "G": 15,
+                    "H": "SM MEGA MALL TO H.O",
+                    "I": "UV",
+                    "J": 15,
+                    "K": 30
+                },
+                "3": {
+                    "A": "OFJI",
+                    "B": "ORMI",
+                    "C": "CRYSSOBERYL VENTURES, INC.",
+                    "E": "H.O TO MRT ORTIGAS STATION\nMRT ORTIGAS STATION TO TAFT\nTAFT TO PEDRO GIL\nPEDRO GIL TO ROBINSON ERMITA",
+                    "F": "MRT\nLRT",
+                    "G": "20\n25",
+                    "H": "ROBINSON ERMITA TO PEDRO GIL\nPEDRO GIL TO TAFT\nTAFT TO MRT ORTIGAS STATION\nMRT ORTIGAS STATION TO H.O",
+                    "I": "LRT\nMRT",
+                    "J": "25\n20",
+                    "K": 90
+                },
+                "4": {
+                    "A": "MM2",
+                    "B": "HILS",
+                    "C": "VICENZA TRADING CORP",
+                    "E": "ROBINSONS GALLERIA TO GREENHILLS MALL",
+                    "F": "BUS",
+                    "G": 15,
+                    "H": "GREENHILLS MALL TO ROBINSONS GALLERIA",
+                    "I": "BUS",
+                    "J": 15,
+                    "K": 30
+                },
+                "5": {
+                    "A": "OFJI",
+                    "B": "OFAR",
+                    "C": "CRYSSOBERYL VENTURES, INC.",
+                    "E": "H.O TO ORTIGAS MRT STATION\nORTIGAS MRT STATION TO GMA \nGMA TO SM FAIRVIEW",
+                    "F": "N\/A\nMRT\nBUS",
+                    "G": "N\/A\n16\n45",
+                    "H": "SM FAIRVIEW TO GMA\nGMA MRT STATION TO ORTIGAS MRT STATION\nORTIGAS MRT STATION TO H.O",
+                    "I": "BUS\nMRT\nN\/A",
+                    "J": "45\n16",
+                    "K": 122
+                },
+                "6": {
+                    "A": "MM1",
+                    "B": "FISH",
+                    "C": "POSITANO TRADING CORP",
+                    "E": "H.O TO Ortigas MRT Station\nOrtigas MRT Station TO North Ave. Station\nNorth Ave.Station to Fishermall",
+                    "F": "MRT\nJEEP",
+                    "G": "20\n13",
+                    "H": "Fishermall to North Ave.Station\nNorth Ave Station to Ortigas MRT Station\nMRT Station to H.O",
+                    "I": "JEEP\nMRT",
+                    "J": "13\n20",
+                    "K": 66
+                },
+                "7": {
+                    "A": "OFJI",
+                    "B": "OMOA",
+                    "C": "OCAMPO'S VENTURES, INC.",
+                    "E": "H.O TO ORTIGAS TO MRT STATION\nORTIGAS STATION TO SM MOA",
+                    "F": "N\/A\nBUS",
+                    "G": 38,
+                    "H": "SM MOA TO EDSA TAFT\nEDSA TAFT TO ORTIGAS MRT STATON",
+                    "I": "JEEP\nBUS",
+                    "J": "15\n38",
+                    "K": 91
+                }
+            }
+        },
+        "092926 P2P (H.O - BRANCH)": {
+            "nonempty_rows": 72,
+            "sample": {
+                "1": {
+                    "A": "NOTE: LCNA - ONLY BRANCH HAS NO MRT & HAS TRASNPO ALLOWANCE OF  UV AND BUS FROM H.O TO CUBAO"
+                },
+                "3": {
+                    "A": "AREA",
+                    "B": "BRANCH",
+                    "C": "COMPANY",
+                    "D": "H.O TO BRANCH",
+                    "E": "VEHICLE",
+                    "F": "AMOUNT",
+                    "G": "BRANCH TO H.O",
+                    "H": "VEHICLE",
+                    "I": "AMOUNT",
+                    "J": "MEAL ALLOWANCE",
+                    "K": "TOTAL",
+                    "L": "SST"
+                },
+                "4": {
+                    "A": "MM1",
+                    "B": "JOSE",
+                    "C": "STERLING WAREHOUSE INC",
+                    "D": "H.O TO ORTIGAS MRT STATION\nORTIGAS TO SM NORTH\nSM NORTH TO SM FAIRVIEW\nSM FAIRVIEW TO SM TUNGKO",
+                    "E": "WALK\nBUS\nBUS\nBUS",
+                    "F": "N\/A\n27\n42\n27",
+                    "G": "SM TUNGKO TO QUEZON AVE\nQUEZON AVE TO SM MEGA MALL\nSM MEGA MALL TO H.O",
+                    "H": "BUS\nBUS\nUV",
+                    "I": "80\n27\n15",
+                    "J": 100,
+                    "K": 318,
+                    "L": 46239
+                },
+                "5": {
+                    "A": "MM1",
+                    "B": "MLAO",
+                    "C": "ORVIETO TRADING CORP",
+                    "D": "H.O TO ORTIGAS MRT STATION\nORTIGAS MRT STATION TO NORTH AVE. STATION\nNORTH AVE STATION TO SM CITY MARILAO",
+                    "E": "WALK\nTRAIN\nUV EXPRESS",
+                    "F": "N\/A\n20\n80",
+                    "G": "SM CITY MARILAO TO MCU (MONUMENTO)\nMCU (MONUMENTO) TO SM CITY MEGA MALL\nSM CITY MEGA MALL TO H.O",
+                    "H": "JEEP\nBUS\nUV EXPRESS",
+                    "I": "40\n36\n15",
+                    "J": 100,
+                    "K": 291,
+                    "L": 46239
+                },
+                "6": {
+                    "A": "MM1",
+                    "B": "ASIA",
+                    "C": "CORTONA TRADING CORPORATION",
+                    "D": "H.O TO ORTIGAS MRT STATION\nORTIGAS MRT STATION TO SM MALL OF ASIA",
+                    "E": "WALK\nBUS",
+                    "F": "N\/A\n38",
+                    "G": "SM MALL OF ASIA TO TAFT MRT STATION \nTAFT MRT STATION  TO ORTIGAS MRT STATION\nORTIGAS MRT STATION TO H.O",
+                    "H": "E-JEEP\nBUS\nWALK",
+                    "I": "15\n38\nN\/A",
+                    "J": "N\/A",
+                    "K": 91,
+                    "L": 46302
+                },
+                "7": {
+                    "A": "MM1",
+                    "B": "ERMI",
+                    "C": "STERLING WAREHOUSE INC",
+                    "D": "H.O TO ORTIGAS MRT STATION\nORTIGAS MRT STATION TO TAFT STATION\nTAFT TO PEDRO GIL LRT STATION\nPEDRO GIL TO ROBINSONS ERMITA",
+                    "E": "WALK\nTRAIN\nTRAIN\nWALK",
+                    "F": "N\/A\n20\n28\nN\/A",
+                    "G": "ROBINSONS ERMITA TO PEDRO GIL\nPEDRO GIL LRT STATION TO TAFT\nTAFT STATION TO ORTIGAS MRT STATION\nORTIGAS MRT STATION TO H.O",
+                    "H": "WALK\nTRAIN\nTRAIN\nWALK",
+                    "I": "N\/A\n25\n20\nN\/A",
+                    "J": "N\/A",
+                    "K": 90,
+                    "L": 46302
+                },
+                "8": {
+                    "A": "MM1",
+                    "B": "FISH",
+                    "C": "POSITANO TRADING CORP",
+                    "D": "H.O TO SM CITY MEGA MALL \nSM CITY MEGA MALL TO SM NORTH EDSA\nSM NORTH EDSA TO FISHER MALL",
+                    "E": "UV EXPRESS\nBUS\nJEEP",
+                    "F": "15\n25\n14",
+                    "G": "FISHER MALL TO SM NORTH EDSA\nSM NORTH EDSA TO SM CITY MEGA MALL\nSM CITY MEGA MALL TO H.O",
+                    "H": "JEEP\nBUS\nUV EXPRESS",
+                    "I": "14\n25\n15",
+                    "J": "N\/A",
+                    "K": 108,
+                    "L": 46302
+                }
+            }
+        },
+        "BRANCH TO BRANCH": {
+            "nonempty_rows": 71,
+            "sample": {
+                "1": {
+                    "A": "AREA",
+                    "B": "BRANCH",
+                    "C": "COMPANY",
+                    "D": "FROM",
+                    "E": "VEHICLE",
+                    "F": "AMOUNT",
+                    "G": "TO",
+                    "H": "VEHICLE",
+                    "I": "AMOUNT",
+                    "J": "MEAL ALLOWANCE",
+                    "K": "TOTAL",
+                    "L": "SST"
+                },
+                "2": {
+                    "A": "MM1",
+                    "B": "JOSE",
+                    "C": "STERLING WAREHOUSE INC",
+                    "D": "SM CITY SAN JOSE TO SM CITY FAIRVIEW",
+                    "E": "BUS",
+                    "F": 27,
+                    "G": "SM CITY FAIRVIEW TO SM CITY SAN JOSE",
+                    "H": "BUS",
+                    "I": 27,
+                    "K": 54
+                },
+                "3": {
+                    "A": "MM1",
+                    "B": "MLAO",
+                    "C": "ORVIETO TRADING CORP"
+                },
+                "4": {
+                    "A": "MM1",
+                    "B": "ASIA",
+                    "C": "CORTONA TRADING CORPORATION"
+                },
+                "5": {
+                    "A": "MM1",
+                    "B": "ERMI",
+                    "C": "STERLING WAREHOUSE INC"
+                },
+                "6": {
+                    "A": "MM1",
+                    "B": "FISH",
+                    "C": "POSITANO TRADING CORP"
+                },
+                "7": {
+                    "A": "MM1",
+                    "B": "GLOR",
+                    "C": "VICENZA TRADING CORP"
+                }
+            }
+        },
+        "BRANCH TO CITY HALL": {
+            "nonempty_rows": 71,
+            "sample": {
+                "1": {
+                    "A": "AREA",
+                    "B": "BRANCH",
+                    "C": "COMPANY",
+                    "D": "FROM",
+                    "E": "VEHICLE",
+                    "F": "AMOUNT",
+                    "G": "TO",
+                    "H": "VEHICLE",
+                    "I": "AMOUNT",
+                    "J": "MEAL ALLOWANCE",
+                    "K": "TOTAL",
+                    "L": "TRAVEL TIME BACK & FORT"
+                },
+                "2": {
+                    "A": "MM1",
+                    "B": "JOSE",
+                    "C": "STERLING WAREHOUSE INC",
+                    "D": "SM TUNGKO TO PROPER\nPROPER TO BAGONG CITY HALL",
+                    "E": "BUS\nBUS",
+                    "F": "45\n17",
+                    "G": "BAGONG CITY HALL TO STAR MALL\nSTAR MALL TO SM TUNGKO",
+                    "H": "BUS\nBUS",
+                    "I": "19.50\n20",
+                    "J": 100,
+                    "K": 201.5,
+                    "L": "2HRS"
+                },
+                "3": {
+                    "A": "MM1",
+                    "B": "MLAO",
+                    "C": "ORVIETO TRADING CORP"
+                },
+                "4": {
+                    "A": "MM1",
+                    "B": "ASIA",
+                    "C": "CORTONA TRADING CORPORATION"
+                },
+                "5": {
+                    "A": "MM1",
+                    "B": "ERMI",
+                    "C": "STERLING WAREHOUSE INC"
+                },
+                "6": {
+                    "A": "MM1",
+                    "B": "FISH",
+                    "C": "POSITANO TRADING CORP"
+                },
+                "7": {
+                    "A": "MM1",
+                    "B": "GLOR",
+                    "C": "VICENZA TRADING CORP"
+                }
+            }
+        },
+        "TRANSPO MATRIX": {
+            "nonempty_rows": 78,
+            "sample": {
+                "1": {
+                    "A": "LZRO"
+                },
+                "2": {
+                    "B": "5:00AM - 2:00PM",
+                    "E": "9:00AM - 6:00PM"
+                },
+                "3": {
+                    "B": "6:00AM - 3:00PM",
+                    "E": "11:00AM - 8:00PM"
+                },
+                "4": {
+                    "B": "7:00AM - 4:00PM"
+                },
+                "5": {
+                    "B": "8:00AM - 5:00PM"
+                },
+                "6": {
+                    "B": "10:00AM - 7:00PM"
+                },
+                "7": {
+                    "B": "06:00AM - 1:00PM"
+                }
+            }
+        },
+        "TRANSPO LIQUIDATION": {
+            "nonempty_rows": 415,
+            "sample": {
+                "1": {
+                    "A": "DATE COVERED: JANUARY  02 , 2026"
+                },
+                "2": {
+                    "A": "EMPLOYEE CODE",
+                    "B": "NAME",
+                    "C": "CORT",
+                    "D": "STER",
+                    "E": "POSI",
+                    "F": "VICE",
+                    "G": "ORVI",
+                    "H": "MONTE",
+                    "I": "2.L.O.G",
+                    "J": "PERU",
+                    "K": "ALMANDITE",
+                    "L": "CRYSSO",
+                    "M": "ARTCHIC",
+                    "N": "OCAMPOS",
+                    "O": "SANGIMIG",
+                    "P": "TOTAL"
+                },
+                "3": {
+                    "A": 14570,
+                    "B": "GLAIZA FRANCISCO",
+                    "G": 282,
+                    "P": 282
+                },
+                "4": {
+                    "A": "TOTAL:",
+                    "G": 282,
+                    "P": 282
+                },
+                "5": {
+                    "A": "DATE COVERED: JANUARY  06 to 07 , 2026"
+                },
+                "6": {
+                    "A": "EMPLOYEE CODE",
+                    "B": "NAME",
+                    "C": "CORT",
+                    "D": "STER",
+                    "E": "POSI",
+                    "F": "VICE",
+                    "G": "ORVI",
+                    "H": "MONTE",
+                    "I": "2.L.O.G",
+                    "J": "PERU",
+                    "K": "ALMANDITE",
+                    "L": "CRYSSO",
+                    "M": "ARTCHIC",
+                    "N": "OCAMPOS",
+                    "O": "SANGIMIG",
+                    "P": "TOTAL"
+                },
+                "7": {
+                    "A": 16582,
+                    "B": "HAYDEN GAYE ALMARIO",
+                    "L": 90,
+                    "P": 90
+                }
+            }
+        },
+        "DAILY SCHEDULE": {
+            "nonempty_rows": 115,
+            "sample": {
+                "1": {
+                    "A": 46023,
+                    "B": "THURSDAY",
+                    "C": "FRIDAY",
+                    "D": "SATURDAY",
+                    "E": "SUNDAY",
+                    "F": "MONDAY",
+                    "G": "TUESDAY",
+                    "H": "WEDNESDAY",
+                    "I": "THURSDAY",
+                    "J": "FRIDAY",
+                    "K": "SATURDAY",
+                    "L": "SUNDAY",
+                    "M": "MONDAY",
+                    "N": "TUESDAY",
+                    "O": "WEDNESDAY",
+                    "P": "THURSDAY",
+                    "Q": "FRIDAY",
+                    "R": "SATURDAY",
+                    "S": "SUNDAY",
+                    "T": "MONDAY",
+                    "U": "TUESDAY",
+                    "V": "WEDNESDAY",
+                    "W": "THURSDAY",
+                    "X": "FRIDAY",
+                    "Y": "SATURDAY",
+                    "Z": "SUNDAY",
+                    "AA": "MONDAY",
+                    "AB": "TUESDAY",
+                    "AC": "WEDNESDAY",
+                    "AD": "THURSDAY",
+                    "AE": "FRIDAY",
+                    "AF": "SATURDAY"
+                },
+                "2": {
+                    "A": "AUDIT",
+                    "B": 1,
+                    "C": 2,
+                    "D": 3,
+                    "E": 4,
+                    "F": 5,
+                    "G": 6,
+                    "H": 7,
+                    "I": 8,
+                    "J": 9,
+                    "K": 10,
+                    "L": 11,
+                    "M": 12,
+                    "N": 13,
+                    "O": 14,
+                    "P": 15,
+                    "Q": 16,
+                    "R": 17,
+                    "S": 18,
+                    "T": 19,
+                    "U": 20,
+                    "V": 21,
+                    "W": 22,
+                    "X": 23,
+                    "Y": 24,
+                    "Z": 25,
+                    "AA": 26,
+                    "AB": 27,
+                    "AC": 28,
+                    "AD": 29,
+                    "AE": 30,
+                    "AF": 31
+                },
+                "3": {
+                    "A": "GLAIZA FRANCISCO",
+                    "B": "HOLIDAY",
+                    "C": "MLAO (RANDOM CHECKING)",
+                    "D": "RD",
+                    "E": "RD",
+                    "F": "H.O \/ MLAO REPORTING 9-6",
+                    "G": "H.O 9-6",
+                    "H": "H.O 9-6",
+                    "I": "H.O 9-6",
+                    "J": "H.O 9-6",
+                    "K": "RD",
+                    "L": "RD",
+                    "M": "H.O \/ SMLU",
+                    "N": "SMLU",
+                    "O": "H.O 9-6",
+                    "P": "H.O 9-6",
+                    "Q": "H.O 9-6",
+                    "R": "RD",
+                    "S": "RD",
+                    "T": "H.O 9-6",
+                    "U": "H.O 9-6",
+                    "V": "H.O \/ ERMI 10-7",
+                    "W": "H.O 9-6",
+                    "X": "SICK LEAVE",
+                    "Y": "RD",
+                    "Z": "RD",
+                    "AA": "SICK LEAVE",
+                    "AB": "H.O 9-6",
+                    "AC": "H.O 9-6",
+                    "AD": "H.O 9-6",
+                    "AE": "H.O 9-6",
+                    "AF": "RD"
+                },
+                "4": {
+                    "A": "ROSELLA CAMPOS",
+                    "B": "HOLIDAY",
+                    "C": "Leave",
+                    "D": "RD",
+                    "E": "RD",
+                    "F": "SCBU \/ REPORTING",
+                    "G": "SIDE\/REPORTING",
+                    "H": "LEAVE",
+                    "I": "LEAVE",
+                    "J": "SM\/PROD 9-6",
+                    "K": "RD",
+                    "L": "RD",
+                    "M": "HILS 10-7",
+                    "N": "H.O\/ HILS REPORTING 9-6",
+                    "O": "H.O 9-6",
+                    "P": "H.O 8-5",
+                    "Q": "ALTC 8-5",
+                    "R": "RD",
+                    "S": "RD",
+                    "T": "H.O\/ALTC\/PROD REPORTING 9-6",
+                    "U": "GLOR T.O 10-7",
+                    "V": "ERMI 10-7",
+                    "W": "MLAO 8-5",
+                    "X": "ABSENT",
+                    "Y": "RD",
+                    "Z": "RD",
+                    "AA": "H.O 8-5",
+                    "AB": "H.O 8-5",
+                    "AC": "ERMI 10-7",
+                    "AD": "NOMA 10-7",
+                    "AE": "H.O \/ PROD  8-5",
+                    "AF": "HAB2 6-3"
+                },
+                "5": {
+                    "A": "HAYDEN GAYE ALMARIO",
+                    "B": "HOLIDAY",
+                    "C": "Leave",
+                    "D": "RD",
+                    "E": "RD",
+                    "F": "H.O 9-6",
+                    "G": "H.O \/ MAN2 TEMPO CLOSED BRANCH INVENTORY8-5",
+                    "H": "ORMI \/ REPORTING 10-7",
+                    "I": "H.O 9-6",
+                    "J": "HAB2\/OBIC 6-3",
+                    "K": "RD",
+                    "L": "RD",
+                    "M": "SMLU",
+                    "N": "SMLU",
+                    "O": "H.O 9-6",
+                    "P": "H.O 9-6",
+                    "Q": "LZRO T.O 10-7",
+                    "R": "RD",
+                    "S": "RD",
+                    "T": "CENT T.O",
+                    "U": "GLOR T.O 10-7",
+                    "V": "H.O\/GLOR \nREPORTING 8-5",
+                    "W": "TNZA 7-4",
+                    "X": "H.O \/TNZA REPORTING 8-5",
+                    "Y": "RD",
+                    "Z": "RD",
+                    "AA": "H.O 8-5",
+                    "AB": "H.O 8-5",
+                    "AC": "H.O 8-5",
+                    "AD": "MAIN 10-7",
+                    "AE": "H.O \/WHSE\/ MAIN REPORTING 8-5",
+                    "AF": "OBIC 6-3"
+                },
+                "6": {
+                    "A": "ANNE MARTINEZ",
+                    "B": "HOLIDAY",
+                    "C": "SLOW",
+                    "D": "RD",
+                    "E": "RD",
+                    "F": "H.O 9-6",
+                    "G": "SLOW 9-6",
+                    "H": "SLOW",
+                    "I": "MRKT 10-7",
+                    "J": "GALE 10-7",
+                    "K": "RD",
+                    "L": "RD",
+                    "M": "H.O GALE\/REPORTING 8-5",
+                    "N": "VENI",
+                    "O": "H.O \/ VENI REPORTING 9-6",
+                    "P": "H.O\/OMOA BRIDAL 8-5",
+                    "Q": "LZRO T.O 10-7",
+                    "R": "RD",
+                    "S": "RD",
+                    "T": "H.O \/ LZRO REPORTING 8-5",
+                    "U": "H.O \/ SM-OFJI 9-6",
+                    "V": "FISH 10-7",
+                    "W": "H.O \/FISH REPORTING 8-5",
+                    "X": "H.O 8-5",
+                    "Y": "RD",
+                    "Z": "RD",
+                    "AA": "H.O\/MEGA 8-5",
+                    "AB": "H.O 8-5",
+                    "AC": "ERMI 10-7",
+                    "AD": "H.O \/NOMA 10-7",
+                    "AE": "H.O \/ NOMA REPORTING 8-5",
+                    "AF": "RD"
+                },
+                "7": {
+                    "A": "ANGELO ORO",
+                    "B": "HOLIDAY",
+                    "C": "SLOW",
+                    "D": "RD",
+                    "E": "RD",
+                    "F": "H.O 9-6",
+                    "G": "SLOW 9-6",
+                    "H": "SLOW",
+                    "I": "SLOW 9-6",
+                    "J": "SLOW 9-6",
+                    "K": "RD",
+                    "L": "RD",
+                    "M": "SLOW",
+                    "N": "SLOW",
+                    "O": "ABSENT",
+                    "P": "SLOW",
+                    "Q": "SLOW",
+                    "R": "RD",
+                    "S": "RD",
+                    "T": "SLOW",
+                    "U": "SLOW",
+                    "V": "SLOW",
+                    "W": "SLOW",
+                    "X": "SLOW",
+                    "Y": "RD",
+                    "Z": "RD",
+                    "AA": "SLOW",
+                    "AB": "ABSENT",
+                    "AC": "SLOW",
+                    "AD": "SLOW",
+                    "AE": "SLOW",
+                    "AF": "RD"
+                }
+            }
+        },
+        "BRANCH INVENTORY SCHEDULE": {
+            "nonempty_rows": 743,
+            "sample": {
+                "1": {
+                    "A": "No",
+                    "B": "Month",
+                    "C": "Area",
+                    "D": "Branch",
+                    "E": "Company",
+                    "F": "Store\/Kiosk",
+                    "G": "Inventory Date",
+                    "H": "Status",
+                    "I": "Types of Inventory",
+                    "J": "Physical Inventory",
+                    "K": "Reporting",
+                    "L": "Closed Report Date",
+                    "M": "Audit TC Remarks"
+                },
+                "2": {
+                    "A": 1,
+                    "B": "JANUARY",
+                    "C": "MM3",
+                    "D": "MAN2",
+                    "E": "POSITANO TRADING CORP",
+                    "F": "KIOSK",
+                    "G": 46028,
+                    "H": "ACTIVE",
+                    "I": "CLOSED BRANCH INVENTORY",
+                    "K": "HAYDEN",
+                    "L": 46030
+                },
+                "3": {
+                    "A": 1,
+                    "B": "JANUARY",
+                    "C": "OFJI",
+                    "D": "OGAL",
+                    "E": "OCAMPO'S VENTURES, INC.",
+                    "F": "STORE",
+                    "G": 46028,
+                    "H": "ACTIVE",
+                    "I": "REGULAR",
+                    "K": "BEA",
+                    "L": 46039
+                },
+                "4": {
+                    "A": 1,
+                    "B": "JANUARY",
+                    "C": "OFJI",
+                    "D": "OMEG",
+                    "E": "ARTCHIC VENTURES OPC",
+                    "F": "STORE",
+                    "G": 46028,
+                    "H": "ACTIVE",
+                    "I": "REGULAR",
+                    "K": "JANELLE",
+                    "L": 46039
+                },
+                "5": {
+                    "A": 1,
+                    "B": "JANUARY",
+                    "C": "OFJI",
+                    "D": "OFAR",
+                    "E": "CRYSSOBERYL VENTURES, INC.",
+                    "F": "STORE",
+                    "G": 46029,
+                    "H": "ACTIVE",
+                    "I": "REGULAR",
+                    "K": "BEA",
+                    "L": 46031
+                },
+                "6": {
+                    "A": 1,
+                    "B": "JANUARY",
+                    "C": "OFJI",
+                    "D": "OMOA",
+                    "E": "OCAMPO'S VENTURES, INC.",
+                    "F": "STORE",
+                    "G": 46029,
+                    "H": "ACTIVE",
+                    "I": "REGULAR",
+                    "K": "JANELLE",
+                    "L": 46031
+                },
+                "7": {
+                    "A": 1,
+                    "B": "JANUARY",
+                    "C": "OFJI",
+                    "D": "ORMI",
+                    "E": "CRYSSOBERYL VENTURES, INC.",
+                    "F": "STORE",
+                    "G": 46029,
+                    "H": "ACTIVE",
+                    "I": "REGULAR",
+                    "K": "HAYDEN",
+                    "L": "01.07.2026"
+                }
+            }
+        }
+    },
+    "daily": [
+        {
+            "row": 1,
+            "a": 46023,
+            "date": "2026-01-01",
+            "sample": {
+                "B": "THURSDAY",
+                "C": "FRIDAY",
+                "D": "SATURDAY",
+                "E": "SUNDAY",
+                "F": "MONDAY"
+            }
+        },
+        {
+            "row": 2,
+            "a": "AUDIT",
+            "date": null,
+            "sample": {
+                "B": 1,
+                "C": 2,
+                "D": 3,
+                "E": 4,
+                "F": 5
+            }
+        },
+        {
+            "row": 3,
+            "a": "GLAIZA FRANCISCO",
+            "date": null,
+            "sample": {
+                "B": "HOLIDAY",
+                "C": "MLAO (RANDOM CHECKING)",
+                "D": "RD",
+                "E": "RD",
+                "F": "H.O \/ MLAO REPORTING 9-6"
+            }
+        },
+        {
+            "row": 4,
+            "a": "ROSELLA CAMPOS",
+            "date": null,
+            "sample": {
+                "B": "HOLIDAY",
+                "C": "Leave",
+                "D": "RD",
+                "E": "RD",
+                "F": "SCBU \/ REPORTING"
+            }
+        },
+        {
+            "row": 5,
+            "a": "HAYDEN GAYE ALMARIO",
+            "date": null,
+            "sample": {
+                "B": "HOLIDAY",
+                "C": "Leave",
+                "D": "RD",
+                "E": "RD",
+                "F": "H.O 9-6"
+            }
+        },
+        {
+            "row": 6,
+            "a": "ANNE MARTINEZ",
+            "date": null,
+            "sample": {
+                "B": "HOLIDAY",
+                "C": "SLOW",
+                "D": "RD",
+                "E": "RD",
+                "F": "H.O 9-6"
+            }
+        },
+        {
+            "row": 7,
+            "a": "ANGELO ORO",
+            "date": null,
+            "sample": {
+                "B": "HOLIDAY",
+                "C": "SLOW",
+                "D": "RD",
+                "E": "RD",
+                "F": "H.O 9-6"
+            }
+        },
+        {
+            "row": 8,
+            "a": "BEATRICE GANAL",
+            "date": null,
+            "sample": {
+                "B": "HOLIDAY",
+                "C": "ABSENT",
+                "D": "RD",
+                "E": "RD",
+                "F": "H.O 8-5"
+            }
+        },
+        {
+            "row": 9,
+            "a": "JANELLE CRISPINO",
+            "date": null,
+            "sample": {
+                "B": "HOLIDAY",
+                "C": "ABSENT",
+                "D": "RD",
+                "E": "RD",
+                "F": "H.O 8-5"
+            }
+        },
+        {
+            "row": 10,
+            "a": "AKYZZA AGUILAR",
+            "date": null,
+            "sample": {
+                "B": "HOLIDAY",
+                "C": "SLOW",
+                "D": "RD",
+                "E": "RD",
+                "F": "H.O 9-6"
+            }
+        },
+        {
+            "row": 11,
+            "a": 46054,
+            "date": "2026-02-01",
+            "sample": {
+                "B": "SUNDAY",
+                "C": "MONDAY",
+                "D": "TUESDAY",
+                "E": "WEDNESDAY",
+                "F": "THURSDAY"
+            }
+        },
+        {
+            "row": 12,
+            "a": "AUDIT",
+            "date": null,
+            "sample": {
+                "B": 1,
+                "C": 2,
+                "D": 3,
+                "E": 4,
+                "F": 5
+            }
+        },
+        {
+            "row": 13,
+            "a": "GLAIZA FRANCISCO",
+            "date": null,
+            "sample": {
+                "B": "RD",
+                "C": "H.O 9-6",
+                "D": "H.O 9-6",
+                "E": "H.O 8-5",
+                "F": "H.O 9-6"
+            }
+        },
+        {
+            "row": 14,
+            "a": "ROSELLA CAMPOS",
+            "date": null,
+            "sample": {
+                "B": "RD",
+                "C": "MLAO 8-5",
+                "D": "MANI 10-7",
+                "E": "H.O \/ MLAO & MANI REPORT 8-5",
+                "F": "H.O \/ PROD 8-5"
+            }
+        },
+        {
+            "row": 15,
+            "a": "HAYDEN GAYE ALMARIO",
+            "date": null,
+            "sample": {
+                "B": "RD",
+                "C": "H.O \/ STLU 8-5",
+                "D": "FAR3 8-5",
+                "E": "H.O FAR3 REPORTING 8-5",
+                "F": "H.O 8-5"
+            }
+        },
+        {
+            "row": 16,
+            "a": "ANNE MARTINEZ",
+            "date": null,
+            "sample": {
+                "B": "RD",
+                "C": "H.O 8-5",
+                "D": "MANI 10-7",
+                "E": "H.O \/ MANI REPORTING 8-5",
+                "F": "H.O 8-5"
+            }
+        },
+        {
+            "row": 17,
+            "a": "ANGELO ORO",
+            "date": null,
+            "sample": {
+                "B": "RD",
+                "C": "SLOW",
+                "D": "SLOW",
+                "E": "SLOW",
+                "F": "SLOW"
+            }
+        },
+        {
+            "row": 18,
+            "a": "BEATRICE GANAL",
+            "date": null,
+            "sample": {
+                "B": "RD",
+                "C": "H.O 8-5",
+                "D": "H.O 8-5",
+                "E": "H.O 8-5",
+                "F": "H.O 8-5"
+            }
+        },
+        {
+            "row": 19,
+            "a": "JANELLE CRISPINO",
+            "date": null,
+            "sample": {
+                "B": "RD",
+                "C": "STLU 10-7",
+                "D": "FAR3 8-5",
+                "E": "H.O \/ STLU REPORTING 8-5",
+                "F": "H.O \/ PROD 8-5"
+            }
+        },
+        {
+            "row": 20,
+            "a": "AKYZZA AGUILAR",
+            "date": null,
+            "sample": {
+                "B": "RD",
+                "C": "H.O 8-5",
+                "D": "H.O 8-5",
+                "E": "H.O 8-5",
+                "F": "H.O 8-5"
+            }
+        },
+        {
+            "row": 21,
+            "a": 46082,
+            "date": "2026-03-01",
+            "sample": {
+                "B": "SUNDAY",
+                "C": "MONDAY",
+                "D": "TUESDAY",
+                "E": "WEDNESDAY",
+                "F": "THURSDAY"
+            }
+        },
+        {
+            "row": 22,
+            "a": "AUDIT",
+            "date": null,
+            "sample": {
+                "B": 1,
+                "C": 2,
+                "D": 3,
+                "E": 4,
+                "F": 5
+            }
+        },
+        {
+            "row": 23,
+            "a": "GLAIZA FRANCISCO",
+            "date": null,
+            "sample": {
+                "B": "RD",
+                "C": "H.O 9-6",
+                "D": "H.O 9-6",
+                "E": "H.O 9-6",
+                "F": "H.O 9-6"
+            }
+        },
+        {
+            "row": 24,
+            "a": "ROSELLA CAMPOS",
+            "date": null,
+            "sample": {
+                "B": "RD",
+                "C": "H.O 9-6",
+                "D": "BACO T.O 8-5",
+                "E": "BICU T.O 8-5",
+                "F": "FILI T.O 8-5"
+            }
+        },
+        {
+            "row": 25,
+            "a": "HAYDEN GAYE ALMARIO",
+            "date": null,
+            "sample": {
+                "B": "RD",
+                "C": "H.O 9-6",
+                "D": "OMOA\/ORMI",
+                "E": "H.O \/OGAL\/HAB2",
+                "F": "ALTC 9-6"
+            }
+        },
+        {
+            "row": 26,
+            "a": "ANNE MARTINEZ",
+            "date": null,
+            "sample": {
+                "B": "RD",
+                "C": "H.O 8-5",
+                "D": "JOSE T.O 8-5",
+                "E": "BICU T.O 8-5",
+                "F": "STLU T.O 10-7"
+            }
+        },
+        {
+            "row": 27,
+            "a": "ANGELO ORO",
+            "date": null,
+            "sample": {
+                "B": "RD",
+                "C": "H.O 9-6",
+                "D": "SLOW",
+                "E": "SLOW",
+                "F": "SLOW"
+            }
+        },
+        {
+            "row": 28,
+            "a": "JANELLE CRISPINO",
+            "date": null,
+            "sample": {
+                "B": "RD",
+                "C": "H.O 8-5",
+                "D": "BACO T.O 8-5",
+                "E": "ANGO T.O 10-7",
+                "F": "FILI T.O 8-5"
+            }
+        },
+        {
+            "row": 29,
+            "a": "AKYZZA AGUILAR",
+            "date": null,
+            "sample": {
+                "B": "RD",
+                "C": "H.O 9-6",
+                "D": "EARRINGS RECHECKING ACTUAL",
+                "E": "HAB2 8-5",
+                "F": "SLOW"
+            }
+        },
+        {
+            "row": 30,
+            "a": "JESSA MER DELOS SANTOS",
+            "date": null,
+            "sample": {
+                "Q": "H.O 8-5",
+                "R": "H.O 8-5",
+                "S": "H.O 8-5",
+                "T": "H.O 8-5",
+                "U": "HOLIDAY"
+            }
+        },
+        {
+            "row": 31,
+            "a": 46113,
+            "date": "2026-04-01",
+            "sample": {
+                "B": "WEDNESDAY",
+                "C": "THURSDAY",
+                "D": "FRIDAY",
+                "E": "SATURDAY",
+                "F": "SUNDAY"
+            }
+        },
+        {
+            "row": 32,
+            "a": "AUDIT",
+            "date": null,
+            "sample": {
+                "B": 1,
+                "C": 2,
+                "D": 3,
+                "E": 4,
+                "F": 5
+            }
+        },
+        {
+            "row": 33,
+            "a": "GLAIZA FRANCISCO",
+            "date": null,
+            "sample": {
+                "B": "H.O 9-6",
+                "C": "HOLIDAY",
+                "D": "HOLIDAY",
+                "E": "RD",
+                "F": "RD"
+            }
+        },
+        {
+            "row": 34,
+            "a": "ROSELLA CAMPOS",
+            "date": null,
+            "sample": {
+                "B": "H.O 9-6",
+                "C": "HOLIDAY",
+                "D": "HOLIDAY",
+                "E": "RD",
+                "F": "RD"
+            }
+        },
+        {
+            "row": 35,
+            "a": "HAYDEN GAYE ALMARIO",
+            "date": null,
+            "sample": {
+                "B": "H.O 9-6",
+                "C": "HOLIDAY",
+                "D": "HOLIDAY",
+                "E": "RD",
+                "F": "RD"
+            }
+        },
+        {
+            "row": 36,
+            "a": "ANNE MARTINEZ",
+            "date": null,
+            "sample": {
+                "B": "H.O 9-6",
+                "C": "HOLIDAY",
+                "D": "HOLIDAY",
+                "E": "RD",
+                "F": "RD"
+            }
+        },
+        {
+            "row": 37,
+            "a": "ANGELO ORO",
+            "date": null,
+            "sample": {
+                "B": "H.O 9-6",
+                "C": "HOLIDAY",
+                "D": "HOLIDAY",
+                "E": "RD",
+                "F": "RD"
+            }
+        },
+        {
+            "row": 38,
+            "a": "JANELLE CRISPINO",
+            "date": null,
+            "sample": {
+                "B": "H.O 9-6",
+                "C": "HOLIDAY",
+                "D": "HOLIDAY",
+                "E": "RD",
+                "F": "RD"
+            }
+        },
+        {
+            "row": 39,
+            "a": "AKYZZA AGUILAR",
+            "date": null,
+            "sample": {
+                "B": "H.O 8-5",
+                "C": "HOLIDAY",
+                "D": "HOLIDAY",
+                "E": "RD",
+                "F": "RD"
+            }
+        },
+        {
+            "row": 40,
+            "a": "JESSA MER DELOS SANTOS",
+            "date": null,
+            "sample": {
+                "B": "H.O 8-5",
+                "C": "HOLIDAY",
+                "D": "HOLIDAY",
+                "E": "RD",
+                "F": "RD"
+            }
+        },
+        {
+            "row": 41,
+            "a": 46143,
+            "date": "2026-05-01",
+            "sample": {
+                "B": "FRIDAY",
+                "C": "SATURDAY",
+                "D": "SUNDAY",
+                "E": "MONDAY",
+                "F": "TUESDAY"
+            }
+        },
+        {
+            "row": 42,
+            "a": "AUDIT",
+            "date": null,
+            "sample": {
+                "B": 1,
+                "C": 2,
+                "D": 3,
+                "E": 4,
+                "F": 5
+            }
+        },
+        {
+            "row": 43,
+            "a": "GLAIZA FRANCISCO",
+            "date": null,
+            "sample": {
+                "B": "HOLIDAY",
+                "C": "RD",
+                "D": "RD",
+                "E": "H.O 9-6",
+                "F": "NAGA T.O"
+            }
+        },
+        {
+            "row": 44,
+            "a": "ROSELLA CAMPOS",
+            "date": null,
+            "sample": {
+                "B": "HOLIDAY",
+                "C": "RD",
+                "D": "RD",
+                "E": "VENI T.O 11-8",
+                "F": "NOVA T.O 9-6"
+            }
+        },
+        {
+            "row": 45,
+            "a": "HAYDEN GAYE ALMARIO",
+            "date": null,
+            "sample": {
+                "B": "HOLIDAY",
+                "C": "RD",
+                "D": "RD",
+                "E": "MAN2 T.O 11-8",
+                "F": "KINA T.O 11-8"
+            }
+        },
+        {
+            "row": 46,
+            "a": "ANNE MARTINEZ",
+            "date": null,
+            "sample": {
+                "B": "HOLIDAY",
+                "C": "RD",
+                "D": "RD",
+                "E": "H.O 8-5",
+                "F": "NAGA T.O"
+            }
+        },
+        {
+            "row": 47,
+            "a": "ANGELO ORO",
+            "date": null,
+            "sample": {
+                "B": "HOLIDAY",
+                "C": "RD",
+                "D": "RD",
+                "E": "H.O 8-5",
+                "F": "H.O 8-5"
+            }
+        },
+        {
+            "row": 48,
+            "a": "JANELLE CRISPINO",
+            "date": null,
+            "sample": {
+                "B": "HOLIDAY",
+                "C": "RD",
+                "D": "RD",
+                "E": "VENI T.O 11-8",
+                "F": "OMEG \/ OGAL 11-8"
+            }
+        },
+        {
+            "row": 49,
+            "a": "AKYZZA AGUILAR",
+            "date": null,
+            "sample": {
+                "B": "HOLIDAY",
+                "C": "RD",
+                "D": "RD",
+                "E": "H.O 8-5",
+                "F": "H.O 8-5"
+            }
+        },
+        {
+            "row": 50,
+            "a": "JESSA MER DELOS SANTOS",
+            "date": null,
+            "sample": {
+                "B": "HOLIDAY",
+                "C": "RD",
+                "D": "RD",
+                "E": "MAN2 T.O 11-8",
+                "F": "KINA T.O 11-8"
+            }
+        },
+        {
+            "row": 51,
+            "a": "NEO RHECHE DE OCAMPO",
+            "date": null,
+            "sample": {
+                "E": "H.O 8-5",
+                "F": "OMEG \/ OGAL 11-8",
+                "G": "H.O 8-5",
+                "H": "H.O 8-5",
+                "I": "H.O 8-5"
+            }
+        },
+        {
+            "row": 52,
+            "a": "JOEL LUAREZ",
+            "date": null,
+            "sample": {
+                "Z": "H.O 8-5",
+                "AA": "H.O 8-5",
+                "AB": "HOLIDAY",
+                "AC": "H.0 8-5",
+                "AD": "H.0 8-5"
+            }
+        },
+        {
+            "row": 53,
+            "a": 46174,
+            "date": "2026-06-01",
+            "sample": {
+                "B": "MONDAY",
+                "C": "TUESDAY",
+                "D": "WEDNESDAY",
+                "E": "THURSDAY",
+                "F": "FRIDAY"
+            }
+        },
+        {
+            "row": 54,
+            "a": "AUDIT",
+            "date": null,
+            "sample": {
+                "B": 1,
+                "C": 2,
+                "D": 3,
+                "E": 4,
+                "F": 5
+            }
+        },
+        {
+            "row": 55,
+            "a": "GLAIZA FRANCISCO",
+            "date": null,
+            "sample": {
+                "B": "LEAVE",
+                "C": "LEAVE",
+                "D": "LEAVE",
+                "E": "H.O 9-6",
+                "F": "H.O 9-6"
+            }
+        },
+        {
+            "row": 56,
+            "a": "ROSELLA CAMPOS",
+            "date": null,
+            "sample": {
+                "B": "SMBB 7-4",
+                "C": "H.O\/SMBB REPORT 8-5",
+                "D": "FAR3 9-6",
+                "E": "H.O 8-5FAR3 REPORT 8-5",
+                "F": "SOUT 9-6"
+            }
+        },
+        {
+            "row": 57,
+            "a": "HAYDEN GAYE ALMARIO",
+            "date": null,
+            "sample": {
+                "B": "JOSE 9-6",
+                "C": "H.O\/JOSE REPORT 8-5",
+                "D": "H.O 8-5",
+                "E": "H.O 8-5",
+                "F": "OBIC 6-3"
+            }
+        },
+        {
+            "row": 58,
+            "a": "ANNE MARTINEZ",
+            "date": null,
+            "sample": {
+                "B": "OMEG 11-8",
+                "C": "H.O\/GLOR REPORT\/ OBIC SLA AND OMOA SLA 8-5",
+                "D": "GALE T.O 11-8",
+                "E": "H.O\/ 8-5",
+                "F": "H.O\/OFJI\/MERD OFJI 8-5"
+            }
+        },
+        {
+            "row": 59,
+            "a": "JANELLE CRISPINO",
+            "date": null,
+            "sample": {
+                "B": "H.O\/OMOA 9-6",
+                "C": "H.O\/OMOA REPORT\/ALTC 8-5",
+                "D": "OFAR\/FAR3 9-6",
+                "E": "H.O\/OFAR REPORT 8-5",
+                "F": "BALI 8-5"
+            }
+        },
+        {
+            "row": 60,
+            "a": "JESSA MER DELOS SANTOS",
+            "date": null,
+            "sample": {
+                "B": "OGAL 11-8",
+                "C": "H.O\/STAR REPORT 8-5",
+                "D": "ORMI 11-8",
+                "E": "H.O\/ORMI REPORT 8-5",
+                "F": "BALI 8-5"
+            }
+        },
+        {
+            "row": 61,
+            "a": "NEO RHECHE DE OCAMPO",
+            "date": null,
+            "sample": {
+                "B": "OGAL 11-8",
+                "C": "H.O\/OGAL REPORT 8-5",
+                "D": "GALE T.O 11-8",
+                "E": "H.O GALE REPORT 8-5",
+                "F": "SOUT 9-6"
+            }
+        },
+        {
+            "row": 62,
+            "a": "JOEL LUAREZ",
+            "date": null,
+            "sample": {
+                "B": "OMEG 11-8",
+                "C": "H.O 8-5",
+                "D": "FAR3 9-6",
+                "E": "H.O 8-5",
+                "F": "OBIC 6-3"
+            }
+        },
+        {
+            "row": 63,
+            "a": 46204,
+            "date": "2026-07-01",
+            "sample": {
+                "B": "WEDNESDAY",
+                "C": "THURSDAY",
+                "D": "FRIDAY",
+                "E": "SATURDAY",
+                "F": "SUNDAY"
+            }
+        },
+        {
+            "row": 64,
+            "a": "AUDIT",
+            "date": null,
+            "sample": {
+                "B": 1,
+                "C": 2,
+                "D": 3,
+                "E": 4,
+                "F": 5
+            }
+        },
+        {
+            "row": 65,
+            "a": "GLAIZA FRANCISCO",
+            "date": null,
+            "sample": {
+                "B": "H.O 9-6",
+                "C": "H.O 9-6",
+                "D": "H.O 9-6",
+                "E": "RD",
+                "F": "RD"
+            }
+        },
+        {
+            "row": 66,
+            "a": "ROSELLA CAMPOS",
+            "date": null,
+            "sample": {
+                "B": "SCT3 CLOSED BRANCH 8-5",
+                "C": "RD",
+                "D": "LEAVE",
+                "E": "RD",
+                "F": "RD"
+            }
+        },
+        {
+            "row": 67,
+            "a": "HAYDEN GAYE ALMARIO",
+            "date": null,
+            "sample": {
+                "B": "OMEG INVENTORY & REPORT 10-7",
+                "C": "H.O\/MRKT 10-7",
+                "D": "OGAL\/REPORT 8-5",
+                "E": "RD",
+                "F": "RD"
+            }
+        },
+        {
+            "row": 68,
+            "a": "ANNE MARTINEZ",
+            "date": null,
+            "sample": {
+                "B": "SCT3 CLOSED BRANCH 9-6",
+                "C": "MRKT 10-7",
+                "D": "H.O \/ MRKT REPORT 8-5",
+                "E": "RD",
+                "F": "RD"
+            }
+        },
+        {
+            "row": 69,
+            "a": "JANELLE CRISPINO",
+            "date": null,
+            "sample": {
+                "B": "SC OCAMPOS\/MERD OFJI 9-6",
+                "C": "MKT2 10-7",
+                "D": "H.O \/ MKT2 REPORT\/OGAL 8-5",
+                "E": "RD",
+                "F": "RD"
+            }
+        },
+        {
+            "row": 70,
+            "a": "JESSA MER DELOS SANTOS",
+            "date": null,
+            "sample": {
+                "B": "H.O 8-5",
+                "C": "RD",
+                "D": "H.O 8-5",
+                "E": "RD",
+                "F": "RD"
+            }
+        },
+        {
+            "row": 71,
+            "a": "NEO RHECHE DE OCAMPO",
+            "date": null,
+            "sample": {
+                "B": "H.O 8-5",
+                "C": "RD",
+                "D": "H.O 8-5",
+                "E": "RD",
+                "F": "RD"
+            }
+        },
+        {
+            "row": 72,
+            "a": "JOEL LUAREZ",
+            "date": null,
+            "sample": {
+                "B": "RESIGN",
+                "C": "RESIGN",
+                "D": "RESIGN",
+                "E": "RESIGN",
+                "F": "RESIGN"
+            }
+        },
+        {
+            "row": 73,
+            "a": 46235,
+            "date": "2026-08-01",
+            "sample": {
+                "B": "SATURDAY",
+                "C": "SUNDAY",
+                "D": "MONDAY",
+                "E": "TUESDAY",
+                "F": "WEDNESDAY"
+            }
+        },
+        {
+            "row": 74,
+            "a": "AUDIT",
+            "date": null,
+            "sample": {
+                "B": 1,
+                "C": 2,
+                "D": 3,
+                "E": 4,
+                "F": 5
+            }
+        },
+        {
+            "row": 75,
+            "a": "GLAIZA FRANCISCO",
+            "date": null,
+            "sample": {
+                "B": "RD",
+                "C": "RD",
+                "D": "LEAVE",
+                "E": "H.O 8-5",
+                "F": "H.O 8-5"
+            }
+        },
+        {
+            "row": 76,
+            "a": "ROSELLA CAMPOS",
+            "date": null,
+            "sample": {
+                "B": "RD",
+                "C": "RD",
+                "D": "SM BRACELET 9-6",
+                "E": "MAIN",
+                "F": "H.O 8-5"
+            }
+        },
+        {
+            "row": 77,
+            "a": "HAYDEN GAYE ALMARIO",
+            "date": null,
+            "sample": {
+                "B": "RD",
+                "C": "RD",
+                "D": "BALI CLOSED BRANCH 8-5",
+                "E": "MAN2",
+                "F": "H.O\/MAN2 REPORT"
+            }
+        },
+        {
+            "row": 78,
+            "a": "ANNE MARTINEZ",
+            "date": null,
+            "sample": {
+                "B": "RD",
+                "C": "RD",
+                "D": "OFAR \/ OFAR REPORT 8-5",
+                "E": "MAN2",
+                "F": "H.O 8-5"
+            }
+        },
+        {
+            "row": 79,
+            "a": "JANELLE CRISPINO",
+            "date": null,
+            "sample": {
+                "B": "RD",
+                "C": "RD",
+                "D": "ORMI\/ORMI REPORT 10-7",
+                "E": "MAIN",
+                "F": "H.O\/MAIN REPORT"
+            }
+        },
+        {
+            "row": 80,
+            "a": "JENNY PEREZ",
+            "date": null,
+            "sample": {
+                "K": "H.O 8-5",
+                "L": "H.O 8-5",
+                "M": "H.O 8-5",
+                "N": "H.O 8-5",
+                "O": "ABSENT"
+            }
+        },
+        {
+            "row": 81,
+            "a": 46266,
+            "date": "2026-09-01",
+            "sample": {
+                "B": "TUESDAY",
+                "C": "WEDNESDAY",
+                "D": "THURSDAY",
+                "E": "FRIDAY",
+                "F": "SATURDAY"
+            }
+        },
+        {
+            "row": 82,
+            "a": "AUDIT",
+            "date": null,
+            "sample": {
+                "B": 1,
+                "C": 2,
+                "D": 3,
+                "E": 4,
+                "F": 5
+            }
+        },
+        {
+            "row": 83,
+            "a": "GLAIZA FRANCISCO",
+            "date": null,
+            "sample": {
+                "B": "H.O 8-5",
+                "C": "H.O 8-5",
+                "D": "H.O 8-5",
+                "E": "H.O 8-5",
+                "F": "RD"
+            }
+        },
+        {
+            "row": 84,
+            "a": "ROSELLA CAMPOS",
+            "date": null,
+            "sample": {
+                "B": "FAR3 T.O 8-5",
+                "C": "H.O \/ FAR3 REPORT 8-5",
+                "D": "H.O 8-5",
+                "E": "GEN3 T.O 7-4",
+                "F": "RD"
+            }
+        },
+        {
+            "row": 85,
+            "a": "HAYDEN GAYE ALMARIO",
+            "date": null,
+            "sample": {
+                "B": "H.O \/ SPAB REPORT",
+                "C": "OGAL T.O \/ RETURN SLA OMEG \/ RELEASED FLAIRE OMOA 8-5",
+                "D": "H.O 8-5 \/ OGAL REPORT",
+                "E": "NOVA T.O 8-5",
+                "F": "RD"
+            }
+        },
+        {
+            "row": 86,
+            "a": "ANNE MARTINEZ",
+            "date": null,
+            "sample": {
+                "B": "H.O\/SCAB REPORT 8-5",
+                "C": "FISH",
+                "D": "H.O \/ FISH 8-5",
+                "E": "GEN3 T.O 7-4",
+                "F": "RD"
+            }
+        },
+        {
+            "row": 87,
+            "a": "JANELLE CRISPINO",
+            "date": null,
+            "sample": {
+                "B": "FAR3 T.O 8-5",
+                "C": "HILS",
+                "D": "H.O 8-5",
+                "E": "NOVA T.O 8-5",
+                "F": "RD"
+            }
+        },
+        {
+            "row": 88,
+            "a": "CJAY BOLANTE",
+            "date": null,
+            "sample": {
+                "J": "H.O 8-5",
+                "K": "H.O 8-5",
+                "L": "H.O 8-5",
+                "M": "RD",
+                "N": "RD"
+            }
+        },
+        {
+            "row": 89,
+            "a": "MARJORE POMIDA",
+            "date": null,
+            "sample": {
+                "O": "H.O 8-5",
+                "P": "H.O 8-5",
+                "Q": "H.O 8-5",
+                "R": "H.O 8-5",
+                "S": "H.O 8-5"
+            }
+        },
+        {
+            "row": 90,
+            "a": 46296,
+            "date": "2026-10-01",
+            "sample": {
+                "B": "THURSDAY",
+                "C": "FRIDAY",
+                "D": "SATURDAY",
+                "E": "WEDNESDAY",
+                "F": "MONDAY"
+            }
+        },
+        {
+            "row": 91,
+            "a": "AUDIT",
+            "date": null,
+            "sample": {
+                "B": 1,
+                "C": 2,
+                "D": 3,
+                "E": 4,
+                "F": 5
+            }
+        },
+        {
+            "row": 92,
+            "a": "GLAIZA FRANCISCO",
+            "date": null,
+            "sample": {
+                "B": "H.O 8-5",
+                "C": "H.O 8-5",
+                "D": "RD",
+                "E": "RD",
+                "F": "H.O 8-5"
+            }
+        },
+        {
+            "row": 93,
+            "a": "ROSELLA CAMPOS",
+            "date": null,
+            "sample": {
+                "B": "H.O 8-5",
+                "C": "H.O 8-5",
+                "D": "RD",
+                "E": "RD",
+                "F": "H.O \/ PROD"
+            }
+        },
+        {
+            "row": 94,
+            "a": "HAYDEN GAYE ALMARIO",
+            "date": null,
+            "sample": {
+                "B": "H.O 8-5",
+                "C": "H.O 8-5",
+                "D": "RD",
+                "E": "RD",
+                "F": "ORMI T.O\/H.O"
+            }
+        },
+        {
+            "row": 95,
+            "a": "ANNE MARTINEZ",
+            "date": null,
+            "sample": {
+                "B": "H.O 8-5",
+                "C": "H.O 8-5",
+                "D": "RD",
+                "E": "RD",
+                "F": "VENI T.O"
+            }
+        },
+        {
+            "row": 96,
+            "a": "JANELLE CRISPINO",
+            "date": null,
+            "sample": {
+                "B": "H.O 8-5",
+                "C": "H.O 8-5",
+                "D": "RD",
+                "E": "RD",
+                "F": "VENI T.O"
+            }
+        },
+        {
+            "row": 97,
+            "a": "CJAY BOLANTE",
+            "date": null,
+            "sample": {
+                "B": "H.O 8-5",
+                "C": "H.O 8-5",
+                "D": "RD",
+                "E": "RD",
+                "F": "H.O \/ PROD"
+            }
+        },
+        {
+            "row": 98,
+            "a": "MARJORE POMIDA",
+            "date": null,
+            "sample": {
+                "B": "H.O 8-5",
+                "C": "H.O 8-5",
+                "D": "RD",
+                "E": "RD",
+                "F": "ORMI T.O\/H.O"
+            }
+        },
+        {
+            "row": 99,
+            "a": 46327,
+            "date": "2026-11-01",
+            "sample": {
+                "B": "SUNDAY",
+                "C": "MONDAY",
+                "D": "TUESDAY",
+                "E": "WEDNESDAY",
+                "F": "THURSDAY"
+            }
+        },
+        {
+            "row": 100,
+            "a": "AUDIT",
+            "date": null,
+            "sample": {
+                "B": 1,
+                "C": 2,
+                "D": 3,
+                "E": 4,
+                "F": 5
+            }
+        },
+        {
+            "row": 101,
+            "a": "GLAIZA FRANCISCO",
+            "date": null,
+            "sample": {
+                "B": "RD",
+                "C": "H.O 8-5",
+                "D": "H.O 8-5",
+                "E": "H.O 8-5",
+                "F": "H.O 8-5"
+            }
+        },
+        {
+            "row": 102,
+            "a": "ROSELLA CAMPOS",
+            "date": null,
+            "sample": {
+                "B": "RD",
+                "C": "H.O 8-5",
+                "D": "H.O 8-5",
+                "E": "H.O 8-5",
+                "F": "H.O 8-5"
+            }
+        },
+        {
+            "row": 103,
+            "a": "HAYDEN GAYE ALMARIO",
+            "date": null,
+            "sample": {
+                "B": "RD",
+                "C": "RD",
+                "D": "H.O\/OMEG 8-5",
+                "E": "ERMI",
+                "F": "LZRO"
+            }
+        },
+        {
+            "row": 104,
+            "a": "ANNE MARTINEZ",
+            "date": null,
+            "sample": {
+                "B": "RD",
+                "C": "RD",
+                "D": "OFAR 8-5",
+                "E": "ORMI",
+                "F": "MANI"
+            }
+        },
+        {
+            "row": 105,
+            "a": "JANELLE CRISPINO",
+            "date": null,
+            "sample": {
+                "B": "RD",
+                "C": "RD",
+                "D": "H.O\/OGAL  8-5",
+                "E": "OMOA",
+                "F": "MANI"
+            }
+        },
+        {
+            "row": 106,
+            "a": "MARJORE POMIDA",
+            "date": null,
+            "sample": {
+                "B": "RD",
+                "C": "RD",
+                "D": "H.O 8-5",
+                "E": "ERMI",
+                "F": "LZRO"
+            }
+        },
+        {
+            "row": 107,
+            "a": "IVAN UGAY",
+            "date": null,
+            "sample": {
+                "B": "RD",
+                "C": "RD",
+                "D": "H.O 8-5",
+                "E": "H.O 8-5",
+                "F": "H.O 8-5"
+            }
+        },
+        {
+            "row": 108,
+            "a": "KELLY AARON DELA CRUZ",
+            "date": null,
+            "sample": {
+                "B": "RD",
+                "C": "RD",
+                "D": "H.O 8-5",
+                "E": "H.O 8-5",
+                "F": "H.O 8-5"
+            }
+        },
+        {
+            "row": 109,
+            "a": 46357,
+            "date": "2026-12-01",
+            "sample": {
+                "B": "TUESDAY",
+                "C": "WEDNESDAY",
+                "D": "THURSDAY",
+                "E": "FRIDAY",
+                "F": "SATURDAY"
+            }
+        },
+        {
+            "row": 110,
+            "a": "AUDIT",
+            "date": null,
+            "sample": {
+                "B": 1,
+                "C": 2,
+                "D": 3,
+                "E": 4,
+                "F": 5
+            }
+        },
+        {
+            "row": 111,
+            "a": "GLAIZA FRANCISCO",
+            "date": null,
+            "sample": []
+        },
+        {
+            "row": 112,
+            "a": "ROSELLA CAMPOS",
+            "date": null,
+            "sample": {
+                "AC": "SIDE",
+                "AD": "SCBU",
+                "AE": "SCBU\/SIDE REPORT"
+            }
+        },
+        {
+            "row": 113,
+            "a": "HAYDEN GAYE ALMARIO",
+            "date": null,
+            "sample": {
+                "Y": "LEAVE",
+                "AC": "LEAVE",
+                "AD": "LEAVE",
+                "AF": "LEAVE"
+            }
+        },
+        {
+            "row": 114,
+            "a": "ANNE MARTINEZ",
+            "date": null,
+            "sample": []
+        },
+        {
+            "row": 115,
+            "a": "JANELLE CRISPINO",
+            "date": null,
+            "sample": {
+                "V": "LEAVE",
+                "W": "LEAVE",
+                "X": "LEAVE",
+                "Y": "LEAVE"
+            }
+        }
+    ],
+    "parsed": {
+        "format": "BRANCH INVENTORY SCHEDULE",
+        "per_sheet": {
+            "BRANCH": 729
+        },
+        "rows": 729,
+        "date_counts": {
+            "2026-01": 31,
+            "2026-02": 27,
+            "2026-03": 43,
+            "2026-04": 31,
+            "2026-05": 42,
+            "2026-06": 26,
+            "2026-07": 30,
+            "2026-08": 27,
+            "2026-09": 34,
+            "2026-10": 29,
+            "UNDATED": 409
+        },
+        "warnings": [
+            "13 row(s) have no Month and were ignored."
+        ],
+        "november_rows": 56,
+        "november_sample": [
+            {
+                "sheet": "BRANCH",
+                "excel_row": 569,
+                "month_no": 11,
+                "quarter_no": 4,
+                "area": "MM1",
+                "branch_code": "ASIA",
+                "company": "CORTONA TRADING CORPORATION",
+                "outlet_type": "KIOSK",
+                "inventory_date": null,
+                "inventory_end_date": null,
+                "inventory_text": "",
+                "inventory_type": "",
+                "physical_by": "",
+                "reporting_by": "",
+                "closed_report_date": null,
+                "closed_text": "",
+                "remarks": "",
+                "branch_status": "ACTIVE",
+                "row_hash": "6a2048103a491f3d1517abbf12b3e411"
+            },
+            {
+                "sheet": "BRANCH",
+                "excel_row": 570,
+                "month_no": 11,
+                "quarter_no": 4,
+                "area": "MM1",
+                "branch_code": "CENT",
+                "company": "POSITANO TRADING CORP",
+                "outlet_type": "KIOSK",
+                "inventory_date": null,
+                "inventory_end_date": null,
+                "inventory_text": "",
+                "inventory_type": "",
+                "physical_by": "",
+                "reporting_by": "",
+                "closed_report_date": null,
+                "closed_text": "",
+                "remarks": "",
+                "branch_status": "ACTIVE",
+                "row_hash": "188706996c44f0cf607e9e53327d5746"
+            },
+            {
+                "sheet": "BRANCH",
+                "excel_row": 571,
+                "month_no": 11,
+                "quarter_no": 4,
+                "area": "MM1",
+                "branch_code": "ERMI",
+                "company": "STERLING WAREHOUSE INC",
+                "outlet_type": "STORE",
+                "inventory_date": null,
+                "inventory_end_date": null,
+                "inventory_text": "",
+                "inventory_type": "",
+                "physical_by": "",
+                "reporting_by": "",
+                "closed_report_date": null,
+                "closed_text": "",
+                "remarks": "",
+                "branch_status": "ACTIVE",
+                "row_hash": "7d772f011326682e6eb86899baddd7a4"
+            },
+            {
+                "sheet": "BRANCH",
+                "excel_row": 572,
+                "month_no": 11,
+                "quarter_no": 4,
+                "area": "MM1",
+                "branch_code": "FISH",
+                "company": "POSITANO TRADING CORP",
+                "outlet_type": "KIOSK",
+                "inventory_date": null,
+                "inventory_end_date": null,
+                "inventory_text": "",
+                "inventory_type": "",
+                "physical_by": "",
+                "reporting_by": "",
+                "closed_report_date": null,
+                "closed_text": "",
+                "remarks": "",
+                "branch_status": "ACTIVE",
+                "row_hash": "c9df1c6a0413b1487ba8699c3a88a8c3"
+            }
+        ]
+    }
+}

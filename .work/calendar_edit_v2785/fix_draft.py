@@ -1,0 +1,2 @@
+﻿from pathlib import Path
+p=Path('assets/audit_calendar.js');s=p.read_bytes().decode();start=s.index('    function editDaily(');end=s.index('    function dateRange',start);part=s[start:end].replace('const r = byId.get(String(id));','let r = byId.get(String(id));').replace('if (savedFields) Object.assign(r, savedFields);','if (savedFields) r = Object.assign({}, r, savedFields);');s=s[:start]+part+s[end:];p.write_bytes(s.encode())

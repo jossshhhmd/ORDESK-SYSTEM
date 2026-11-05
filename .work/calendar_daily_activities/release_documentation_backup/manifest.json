@@ -1,0 +1,558 @@
+{
+  "schemaVersion": 1,
+  "status": "installed-local-verification-passed",
+  "indexingEnabled": true,
+  "verifiedDate": "2026-10-30",
+  "package": "graphifyy",
+  "candidateVersion": "0.9.97",
+  "upstreamRevision": "0a8cd4e1e342235fe53e881fb5d591bf0460071f",
+  "installedVersion": "0.9.97",
+  "dataRoot": "C:\\Users\\John Joshua\\Documents\\Graphify-Data",
+  "queryBudget": 1000,
+  "watcher": false,
+  "cloud": false,
+  "vaults": [
+    {
+      "id": "ordesk",
+      "root": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault"
+    },
+    {
+      "id": "hris",
+      "root": "C:\\xampp\\htdocs\\HRIS_system\\HRIS-Vault"
+    },
+    {
+      "id": "malbcoff",
+      "root": "C:\\xampp\\htdocs\\malbcoff\\malbcoff-vault"
+    },
+    {
+      "id": "brain",
+      "root": "C:\\Users\\John Joshua\\Documents\\Brain"
+    },
+    {
+      "id": "blitzsync",
+      "root": "C:\\Users\\John Joshua\\Desktop\\BlitzSync"
+    },
+    {
+      "id": "obsidian",
+      "root": "C:\\Users\\John Joshua\\Documents\\Obsidian Vault"
+    },
+    {
+      "id": "chatgpt",
+      "root": "C:\\Users\\John Joshua\\Documents\\ChatGPT\\OBSIDIAN"
+    },
+    {
+      "id": "argentsphere",
+      "root": "C:\\Users\\John Joshua\\Documents\\Obsidian Vault\\SYSTEM\\Projects\\ArgentSphere"
+    }
+  ],
+  "projects": [
+    {
+      "id": "ordesk",
+      "codeRoot": "C:\\xampp\\htdocs\\monitoring_system",
+      "allowedCodePaths": [
+        "@root",
+        "helpers",
+        "assets"
+      ],
+      "codeScopeStatus": "reviewed-first-party-folders-and-root-code-only",
+      "noteScopes": [
+        {
+          "vault": "ordesk",
+          "paths": [
+            "rules/agent-context-budget.md",
+            "rules/dashboard-standard-universal.md",
+            "plans/V2.751-stock-manager-notifications.md",
+            "plans/V2.765-staff-calendar.md",
+            "plans/audit-calendar-tc-kpis-spec.md", "NEXT.md", "plans/audit-calendar-daily-activities-spec.md", "plans/audit-calendar-daily-activities-tasks.md", "plans/audit-calendar-daily-activities-plan.md",
+            "rules/shared-project-handoff.md"
+          ]
+        },
+        {
+          "vault": "blitzsync",
+          "paths": [
+            "Projects/ORDESK.md"
+          ]
+        },
+        {
+          "vault": "obsidian",
+          "paths": [
+            "SYSTEM/Projects/ORDESK/10 System Overview/Architecture.md"
+          ]
+        },
+        {
+          "vault": "chatgpt",
+          "paths": [
+            "30 Work/Patch Guides/Weekly ORDESK Reports 290-300.md"
+          ]
+        }
+      ],
+      "graphRoot": "C:\\Users\\John Joshua\\Documents\\Graphify-Data\\ordesk",
+      "codeGraph": "C:\\Users\\John Joshua\\Documents\\Graphify-Data\\ordesk\\code\\graph.json",
+      "semanticGraph": "C:\\Users\\John Joshua\\Documents\\Graphify-Data\\ordesk\\semantic\\graph.json",
+      "combinedGraph": "C:\\Users\\John Joshua\\Documents\\Graphify-Data\\ordesk\\combined\\graph.json",
+      "exports": [
+        {
+          "vault": "ordesk",
+          "path": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\Graphify\\ordesk",
+          "status": "verified-static",
+          "version": "045f35c2c51f7155"
+        },
+        {
+          "vault": "brain",
+          "path": "C:\\Users\\John Joshua\\Documents\\Brain\\Graphify\\ordesk",
+          "status": "verified-static",
+          "version": "045f35c2c51f7155"
+        },
+        {
+          "vault": "blitzsync",
+          "path": "C:\\Users\\John Joshua\\Desktop\\BlitzSync\\Graphify\\ordesk",
+          "status": "verified-static",
+          "version": "045f35c2c51f7155"
+        },
+        {
+          "vault": "obsidian",
+          "path": "C:\\Users\\John Joshua\\Documents\\Obsidian Vault\\Graphify\\ordesk",
+          "status": "verified-static",
+          "version": "045f35c2c51f7155"
+        },
+        {
+          "vault": "chatgpt",
+          "path": "C:\\Users\\John Joshua\\Documents\\ChatGPT\\OBSIDIAN\\Graphify\\ordesk",
+          "status": "verified-static",
+          "version": "045f35c2c51f7155"
+        }
+      ],
+      "codeStatus": "fresh",
+      "semanticStatus": "fresh",
+      "refreshStatus": "fresh",
+      "usage": null,
+      "html": "C:\\Users\\John Joshua\\Documents\\Graphify-Data\\ordesk\\combined\\graph.html"
+    },
+    {
+      "id": "hris",
+      "codeRoot": "C:\\xampp\\htdocs\\HRIS_system",
+      "allowedCodePaths": [
+        "@root",
+        "app",
+        "public",
+        "resources"
+      ],
+      "codeScopeStatus": "reviewed-first-party-folders-and-root-code-only",
+      "noteScopes": [
+        {
+          "vault": "hris",
+          "paths": [
+            "00-Meta/Conventions.md",
+            "00-Meta/Decision-Log.md",
+            "00-Meta/Shared Project Handoff.md",
+            "05-Implementation/Plans/2026-11-02-remove-portal-account.md"
+          ]
+        },
+        {
+          "vault": "brain",
+          "paths": [
+            "02-Projects/HRIS.md"
+          ]
+        },
+        {
+          "vault": "blitzsync",
+          "paths": [
+            "Projects/HRIS.md"
+          ]
+        }
+      ],
+      "graphRoot": "C:\\Users\\John Joshua\\Documents\\Graphify-Data\\hris",
+      "codeGraph": "C:\\Users\\John Joshua\\Documents\\Graphify-Data\\hris\\code\\graph.json",
+      "semanticGraph": "C:\\Users\\John Joshua\\Documents\\Graphify-Data\\hris\\semantic\\graph.json",
+      "combinedGraph": "C:\\Users\\John Joshua\\Documents\\Graphify-Data\\hris\\combined\\graph.json",
+      "exports": [
+        {
+          "vault": "hris",
+          "path": "C:\\xampp\\htdocs\\HRIS_system\\HRIS-Vault\\Graphify\\hris",
+          "status": "verified-static",
+          "version": "280637f08d9dde97"
+        },
+        {
+          "vault": "brain",
+          "path": "C:\\Users\\John Joshua\\Documents\\Brain\\Graphify\\hris",
+          "status": "verified-static",
+          "version": "280637f08d9dde97"
+        },
+        {
+          "vault": "blitzsync",
+          "path": "C:\\Users\\John Joshua\\Desktop\\BlitzSync\\Graphify\\hris",
+          "status": "verified-static",
+          "version": "280637f08d9dde97"
+        }
+      ],
+      "codeStatus": "fresh",
+      "semanticStatus": "fresh",
+      "refreshStatus": "fresh",
+      "usage": null,
+      "html": "C:\\Users\\John Joshua\\Documents\\Graphify-Data\\hris\\combined\\graph.html"
+    },
+    {
+      "id": "malbcoff",
+      "codeRoot": "C:\\xampp\\htdocs\\malbcoff",
+      "allowedCodePaths": [
+        "@root",
+        "actions",
+        "assets",
+        "core",
+        "pages",
+        "partials"
+      ],
+      "codeScopeStatus": "reviewed-first-party-folders-and-root-code-only",
+      "noteScopes": [
+        {
+          "vault": "malbcoff",
+          "paths": [
+            "Architecture Map.md",
+            "Conventions.md",
+            "Shared Project Handoff.md"
+          ]
+        },
+        {
+          "vault": "blitzsync",
+          "paths": [
+            "Projects/Malbcoff POS.md"
+          ]
+        }
+      ],
+      "graphRoot": "C:\\Users\\John Joshua\\Documents\\Graphify-Data\\malbcoff",
+      "codeGraph": "C:\\Users\\John Joshua\\Documents\\Graphify-Data\\malbcoff\\code\\graph.json",
+      "semanticGraph": "C:\\Users\\John Joshua\\Documents\\Graphify-Data\\malbcoff\\semantic\\graph.json",
+      "combinedGraph": "C:\\Users\\John Joshua\\Documents\\Graphify-Data\\malbcoff\\combined\\graph.json",
+      "exports": [
+        {
+          "vault": "malbcoff",
+          "path": "C:\\xampp\\htdocs\\malbcoff\\malbcoff-vault\\Graphify\\malbcoff",
+          "status": "verified-static",
+          "version": "5c3f2dbec46916e0"
+        },
+        {
+          "vault": "brain",
+          "path": "C:\\Users\\John Joshua\\Documents\\Brain\\Graphify\\malbcoff",
+          "status": "verified-static",
+          "version": "5c3f2dbec46916e0"
+        },
+        {
+          "vault": "blitzsync",
+          "path": "C:\\Users\\John Joshua\\Desktop\\BlitzSync\\Graphify\\malbcoff",
+          "status": "verified-static",
+          "version": "5c3f2dbec46916e0"
+        }
+      ],
+      "codeStatus": "fresh",
+      "semanticStatus": "fresh",
+      "refreshStatus": "fresh",
+      "usage": null,
+      "html": "C:\\Users\\John Joshua\\Documents\\Graphify-Data\\malbcoff\\combined\\graph.html"
+    },
+    {
+      "id": "argentsphere",
+      "codeRoot": "C:\\xampp\\htdocs\\ArgentSphere",
+      "allowedCodePaths": [
+        "@root",
+        "assets",
+        "branches",
+        "departments",
+        "includes"
+      ],
+      "codeScopeStatus": "reviewed-first-party-folders-and-root-code-only",
+      "noteScopes": [
+        {
+          "vault": "argentsphere",
+          "paths": [
+            "00 Home/Project Hub.md",
+            "00 Home/Shared Project Handoff.md"
+          ]
+        },
+        {
+          "vault": "brain",
+          "paths": [
+            "02-Projects/ArgentSphere.md"
+          ]
+        }
+      ],
+      "graphRoot": "C:\\Users\\John Joshua\\Documents\\Graphify-Data\\argentsphere",
+      "codeGraph": "C:\\Users\\John Joshua\\Documents\\Graphify-Data\\argentsphere\\code\\graph.json",
+      "semanticGraph": "C:\\Users\\John Joshua\\Documents\\Graphify-Data\\argentsphere\\semantic\\graph.json",
+      "combinedGraph": "C:\\Users\\John Joshua\\Documents\\Graphify-Data\\argentsphere\\combined\\graph.json",
+      "exports": [
+        {
+          "vault": "argentsphere",
+          "path": "C:\\Users\\John Joshua\\Documents\\Obsidian Vault\\SYSTEM\\Projects\\ArgentSphere\\Graphify\\argentsphere",
+          "status": "verified-static",
+          "version": "a7255d6c4a8dca3e"
+        },
+        {
+          "vault": "brain",
+          "path": "C:\\Users\\John Joshua\\Documents\\Brain\\Graphify\\argentsphere",
+          "status": "verified-static",
+          "version": "a7255d6c4a8dca3e"
+        }
+      ],
+      "codeStatus": "fresh",
+      "semanticStatus": "fresh",
+      "refreshStatus": "fresh",
+      "usage": null,
+      "html": "C:\\Users\\John Joshua\\Documents\\Graphify-Data\\argentsphere\\combined\\graph.html"
+    },
+    {
+      "id": "cebu-van-tours",
+      "codeRoot": "C:\\xampp\\htdocs\\cebu_van_tours",
+      "allowedCodePaths": [
+        "@root",
+        "admin",
+        "api",
+        "assets",
+        "includes",
+        "partials",
+        "public"
+      ],
+      "codeScopeStatus": "reviewed-first-party-folders-and-root-code-only",
+      "noteScopes": [
+        {
+          "vault": "brain",
+          "paths": [
+            "02-Projects/Cebu Van Tours.md",
+            "05-Knowledge/Dev/Shared Project Handoff.md"
+          ]
+        }
+      ],
+      "graphRoot": "C:\\Users\\John Joshua\\Documents\\Graphify-Data\\cebu-van-tours",
+      "codeGraph": "C:\\Users\\John Joshua\\Documents\\Graphify-Data\\cebu-van-tours\\code\\graph.json",
+      "semanticGraph": "C:\\Users\\John Joshua\\Documents\\Graphify-Data\\cebu-van-tours\\semantic\\graph.json",
+      "combinedGraph": "C:\\Users\\John Joshua\\Documents\\Graphify-Data\\cebu-van-tours\\combined\\graph.json",
+      "exports": [
+        {
+          "vault": "brain",
+          "path": "C:\\Users\\John Joshua\\Documents\\Brain\\Graphify\\cebu-van-tours",
+          "status": "verified-static",
+          "version": "b748d18a5f002962"
+        }
+      ],
+      "codeStatus": "fresh",
+      "semanticStatus": "fresh",
+      "refreshStatus": "fresh",
+      "usage": null,
+      "html": "C:\\Users\\John Joshua\\Documents\\Graphify-Data\\cebu-van-tours\\combined\\graph.html"
+    },
+    {
+      "id": "food-ordering",
+      "codeRoot": "C:\\xampp\\htdocs\\ezekiel-ezaiah-food-ordering",
+      "allowedCodePaths": [
+        "@root",
+        "admin",
+        "app",
+        "public"
+      ],
+      "codeScopeStatus": "reviewed-first-party-folders-and-root-code-only",
+      "noteScopes": [
+        {
+          "vault": "brain",
+          "paths": [
+            "02-Projects/Ezekiel Ezaiah Food Ordering.md",
+            "05-Knowledge/Dev/Shared Project Handoff.md"
+          ]
+        }
+      ],
+      "graphRoot": "C:\\Users\\John Joshua\\Documents\\Graphify-Data\\food-ordering",
+      "codeGraph": "C:\\Users\\John Joshua\\Documents\\Graphify-Data\\food-ordering\\code\\graph.json",
+      "semanticGraph": "C:\\Users\\John Joshua\\Documents\\Graphify-Data\\food-ordering\\semantic\\graph.json",
+      "combinedGraph": "C:\\Users\\John Joshua\\Documents\\Graphify-Data\\food-ordering\\combined\\graph.json",
+      "exports": [
+        {
+          "vault": "brain",
+          "path": "C:\\Users\\John Joshua\\Documents\\Brain\\Graphify\\food-ordering",
+          "status": "verified-static",
+          "version": "561ca7ca94ac240a"
+        }
+      ],
+      "codeStatus": "fresh",
+      "semanticStatus": "fresh",
+      "refreshStatus": "fresh",
+      "usage": null,
+      "html": "C:\\Users\\John Joshua\\Documents\\Graphify-Data\\food-ordering\\combined\\graph.html"
+    },
+    {
+      "id": "brain-office",
+      "codeRoot": "C:\\Users\\John Joshua\\Documents\\Brain-Office",
+      "allowedCodePaths": [
+        "@root",
+        "bin",
+        "lib",
+        "public",
+        "scripts"
+      ],
+      "codeScopeStatus": "reviewed-first-party-folders-and-root-code-only",
+      "noteScopes": [
+        {
+          "vault": "brain",
+          "paths": [
+            "02-Projects/Brain Office.md",
+            "05-Knowledge/Dev/Brain Office Rules.md",
+            "05-Knowledge/Dev/Shared Project Handoff.md"
+          ]
+        }
+      ],
+      "graphRoot": "C:\\Users\\John Joshua\\Documents\\Graphify-Data\\brain-office",
+      "codeGraph": "C:\\Users\\John Joshua\\Documents\\Graphify-Data\\brain-office\\code\\graph.json",
+      "semanticGraph": "C:\\Users\\John Joshua\\Documents\\Graphify-Data\\brain-office\\semantic\\graph.json",
+      "combinedGraph": "C:\\Users\\John Joshua\\Documents\\Graphify-Data\\brain-office\\combined\\graph.json",
+      "exports": [
+        {
+          "vault": "brain",
+          "path": "C:\\Users\\John Joshua\\Documents\\Brain\\Graphify\\brain-office",
+          "status": "verified-static",
+          "version": "916b1fbe55e9fc3b"
+        }
+      ],
+      "codeStatus": "fresh",
+      "semanticStatus": "fresh",
+      "refreshStatus": "fresh",
+      "usage": null,
+      "html": "C:\\Users\\John Joshua\\Documents\\Graphify-Data\\brain-office\\combined\\graph.html"
+    },
+    {
+      "id": "brain-workspace",
+      "codeRoot": "C:\\Users\\John Joshua\\Documents\\Brain",
+      "allowedCodePaths": [],
+      "codeScopeStatus": "documents-only",
+      "noteScopes": [
+        {
+          "vault": "brain",
+          "paths": [
+            "02-Projects/Project Registry.md",
+            "05-Knowledge/Dev/Shared Project Handoff.md",
+            "05-Knowledge/Dev/Graphify Rules.md",
+            "07-Decisions/2026-10-26 Fix Sweep Protocol.md",
+            "00-Inbox/devskills-20261031/Checkpoint.md",
+            "05-Knowledge/Dev/Dev Skills Policy.md",
+            "07-Decisions/2026-11-04 Frontend Skills.md",
+            "05-Knowledge/Dev/Agent Context Budget.md"
+          ]
+        }
+      ],
+      "graphRoot": "C:\\Users\\John Joshua\\Documents\\Graphify-Data\\brain-workspace",
+      "codeGraph": "C:\\Users\\John Joshua\\Documents\\Graphify-Data\\brain-workspace\\code\\graph.json",
+      "semanticGraph": "C:\\Users\\John Joshua\\Documents\\Graphify-Data\\brain-workspace\\semantic\\graph.json",
+      "combinedGraph": "C:\\Users\\John Joshua\\Documents\\Graphify-Data\\brain-workspace\\combined\\graph.json",
+      "exports": [
+        {
+          "vault": "brain",
+          "path": "C:\\Users\\John Joshua\\Documents\\Brain\\Graphify\\brain-workspace",
+          "status": "verified-static",
+          "version": "3048aa8f25363d92"
+        }
+      ],
+      "codeStatus": "fresh",
+      "semanticStatus": "fresh",
+      "refreshStatus": "fresh",
+      "usage": null,
+      "html": "C:\\Users\\John Joshua\\Documents\\Graphify-Data\\brain-workspace\\combined\\graph.html"
+    }
+  ],
+  "excludeDirectories": [
+    ".git",
+    ".obsidian",
+    ".agents",
+    ".codex",
+    ".claude",
+    ".aws",
+    ".runtime",
+    "node_modules",
+    "vendor",
+    "uploads",
+    "upload",
+    "storage",
+    "backups",
+    "backup",
+    "_codex_backups",
+    "cleanup-backups",
+    "deployment_exports",
+    "Graphify",
+    "graphify-out",
+    "Graphify-Setup",
+    "samples",
+    "fixtures",
+    "logs",
+    "cache",
+    "data",
+    ".local",
+    "private_storage",
+    "output",
+    "dist",
+    "build",
+    "coverage",
+    "test",
+    "tests",
+    "fixtures",
+    "examples",
+    "legacy",
+    "database",
+    "migrations",
+    "fonts",
+    "images",
+    "img",
+    "design-reference",
+    "deploy",
+    "docs",
+    "LOCAL_SETUP"
+  ],
+  "excludeFilePatterns": [
+    ".env*",
+    "*.sql",
+    "*.sqlite*",
+    "*.db",
+    "*.dump",
+    "*.bak",
+    "*.zip",
+    "*.pem",
+    "*.key",
+    "*.pfx",
+    "*.p12",
+    "*secret*",
+    "*credential*",
+    "config*.php",
+    "database*.php",
+    "*.local.*",
+    "*.min.js",
+    "*.min.css",
+    "*bundle*",
+    "jquery*",
+    "bootstrap*",
+    "chart.min*",
+    "three*",
+    "AGENTS.md",
+    "CLAUDE.md"
+  ],
+  "policyNotes": [
+    "Selected first-party code paths and exact Markdown files only; exclusions enforced by helper.",
+    "Never traverse links/junctions; never index generated exports, records, secrets or private AI files.",
+    "Canonical source paths identify notes; nested ArgentSphere owned only by dedicated vault.",
+    "Code and semantic source hashes/freshness tracked separately; changed semantics requires current host extraction.",
+    "Host semantic extraction consumes existing assistant session tokens; API credentials are never used."
+  ],
+  "deduplication": {
+    "excludeFromParent": "SYSTEM/Projects/ArgentSphere",
+    "nestedVault": "argentsphere",
+    "parentVault": "obsidian"
+  },
+  "providers": [
+    {
+      "installedVersion": "0.9.97",
+      "status": "registered",
+      "id": "codex"
+    },
+    {
+      "installedVersion": "0.9.97",
+      "status": "registered",
+      "id": "claude"
+    }
+  ],
+  "wheelSha256": "eb24dd7f93293753c001ca36e7304e0b52e86fe4124c2f531dcdb3d64865e01a",
+  "python": "C:\\Users\\John Joshua\\AppData\\Roaming\\uv\\tools\\graphifyy\\Scripts\\python.exe",
+  "verification": "verification.json"
+}

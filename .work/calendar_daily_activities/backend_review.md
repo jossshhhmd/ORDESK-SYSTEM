@@ -1,0 +1,11 @@
+Backend review - V2.777, Codex, 5 November 2026
+Owned production files: helpers/audit_calendar_daily.php; helpers/audit_calendar_daily_view.php; migrations/audit_calendar_daily_activities.sql.
+RED: workbook scenario failed before helper existed (RED: daily backend helper is missing). Recovery first failed readiness against fresh isolated fixture before migration.
+GREEN workbook: 2542 activities, 12 months, original SHA256 and November5 F101/F103-F106; original whitespace preserved; uncached formula, invalid November31 and orphan block rejected.
+GREEN recovery: explicit codex_daily_v2777 / 127.0.0.1:33317 / exact workspace db_fixture datadir, MYSQLI_REPORT_OFF. First/repeat/conflicting mapping imports, guards, immutable own scope, explicit unresolved acknowledgement, month/text filters, actor/effective receipts, discard and exact/changed/skipped Undo checked. Inventory sentinel unchanged.
+Actual concurrency: two PHP child processes/connections with start barrier and fixture-only delay trigger. One inserted2, one transaction safely blocked, exactly2 persisted; public receipt-only Undo then verified. All batch/audit history and fixture schema retained.
+Malformed schema: VARCHAR(1) activity text and missing AUTO_INCREMENT each fail readiness; restored fixture schema passes.
+Simplification: one bounded date/source/employee query for conflict classification; in-memory indexes; one receipt query per batch. Existing aper_query and aper_tx reused. No new dependency, alias table, inventory write or generic import infrastructure.
+Five axes: correctness (source/date and employee/date uniqueness plus stored preview); readability (daily-only helper and view); architecture (separate tables/payloads); security (current effective coordinator/manage, revalidated Directory IDs, prepared values and escaped view, exact Undo receipt); performance (bounded16MiB XML/100k nonblankcells/50k activities, bulk conflict reads).
+Syntax: all three PHP owned authored sources PASS php-l. New production files CRLF UTF8 noBOM.
+Not verified: browser/rendered UI, production database/migration, hosting upload, full original workbook commit with real confirmed Directory mappings. Fixture trigger/schema are not delivery files.

@@ -1,0 +1,177 @@
+{
+  "author": "Codex",
+  "extraction": "current-session authored documents, full coverage of these two sources only",
+  "nodes": [
+    {
+      "id": "ordesk_tc_kpi_audit_calendar_tc_kpis_spec",
+      "label": "Spec: Audit Calendar TC branch KPIs",
+      "file_type": "document",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-spec.md",
+      "source_location": "L1-L82",
+      "author": "Codex"
+    },
+    {
+      "id": "tc_kpi_four_cards",
+      "label": "Four distinct-branch inventory cards shared across Calendar, Schedule Monitoring and Records",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-spec.md",
+      "source_location": "L8-L11",
+      "author": "Codex"
+    },
+    {
+      "id": "tc_kpi_confirmed_submission",
+      "label": "John confirmed Submitted includes later closed reports; detailed SDD remains pending review",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-spec.md",
+      "source_location": "L12-L16",
+      "author": "Codex"
+    },
+    {
+      "id": "tc_kpi_partition",
+      "label": "Visited takes precedence over Remaining; Planned takes precedence over unscheduled for remaining branches",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-spec.md",
+      "source_location": "L17-L31",
+      "author": "Codex"
+    },
+    {
+      "id": "tc_kpi_independent_evidence",
+      "label": "Initial and final report coverage use independent evidence; no synthetic funnel or backfill",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-spec.md",
+      "source_location": "L17-L31",
+      "author": "Codex"
+    },
+    {
+      "id": "tc_kpi_no_runtime",
+      "label": "SDD only; latest application V2.785 remains local scoped and broader plan incomplete",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-spec.md",
+      "source_location": "L81-L82",
+      "author": "Codex"
+    },
+    {
+      "id": "ordesk_tc_kpi_audit_calendar_tc_kpis_plan",
+      "label": "Plan: Audit Calendar TC branch KPIs",
+      "file_type": "document",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-plan.md",
+      "source_location": "L1-L53",
+      "author": "Codex"
+    },
+    {
+      "id": "tc_kpi_runtime_scope",
+      "label": "Planned runtime changes: helpers/audit_calendar.php, audit_calendar.php, assets/audit_calendar.css",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-plan.md",
+      "source_location": "L11-L19",
+      "author": "Codex"
+    },
+    {
+      "id": "tc_kpi_build_order",
+      "label": "After approval: baseline fixture, shared branch KPI slice, then review and manual-owner package",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-plan.md",
+      "source_location": "L20-L24",
+      "author": "Codex"
+    },
+    {
+      "id": "tc_kpi_boundaries",
+      "label": "No schema, endpoint, dependency, browser testing or automatic deployment; preserve unfinished work",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-plan.md",
+      "source_location": "L6-L10",
+      "author": "Codex"
+    },
+    {
+      "id": "tc_kpi_checks",
+      "label": "Three focused verification groups and exact prerequisite hashes; no live acceptance claimed",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-plan.md",
+      "source_location": "L35-L38",
+      "author": "Codex"
+    }
+  ],
+  "edges": [
+    {
+      "source": "ordesk_tc_kpi_audit_calendar_tc_kpis_spec",
+      "target": "tc_kpi_four_cards",
+      "relation": "specifies",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-spec.md",
+      "source_location": "L8-L11",
+      "confidence": 1.0
+    },
+    {
+      "source": "ordesk_tc_kpi_audit_calendar_tc_kpis_spec",
+      "target": "tc_kpi_confirmed_submission",
+      "relation": "specifies",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-spec.md",
+      "source_location": "L12-L16",
+      "confidence": 1.0
+    },
+    {
+      "source": "ordesk_tc_kpi_audit_calendar_tc_kpis_spec",
+      "target": "tc_kpi_partition",
+      "relation": "specifies",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-spec.md",
+      "source_location": "L17-L31",
+      "confidence": 1.0
+    },
+    {
+      "source": "ordesk_tc_kpi_audit_calendar_tc_kpis_spec",
+      "target": "tc_kpi_independent_evidence",
+      "relation": "specifies",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-spec.md",
+      "source_location": "L17-L31",
+      "confidence": 1.0
+    },
+    {
+      "source": "ordesk_tc_kpi_audit_calendar_tc_kpis_spec",
+      "target": "tc_kpi_no_runtime",
+      "relation": "specifies",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-spec.md",
+      "source_location": "L81-L82",
+      "confidence": 1.0
+    },
+    {
+      "source": "ordesk_tc_kpi_audit_calendar_tc_kpis_plan",
+      "target": "tc_kpi_runtime_scope",
+      "relation": "specifies",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-plan.md",
+      "source_location": "L11-L19",
+      "confidence": 1.0
+    },
+    {
+      "source": "ordesk_tc_kpi_audit_calendar_tc_kpis_plan",
+      "target": "tc_kpi_build_order",
+      "relation": "specifies",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-plan.md",
+      "source_location": "L20-L24",
+      "confidence": 1.0
+    },
+    {
+      "source": "ordesk_tc_kpi_audit_calendar_tc_kpis_plan",
+      "target": "tc_kpi_boundaries",
+      "relation": "specifies",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-plan.md",
+      "source_location": "L6-L10",
+      "confidence": 1.0
+    },
+    {
+      "source": "ordesk_tc_kpi_audit_calendar_tc_kpis_plan",
+      "target": "tc_kpi_checks",
+      "relation": "specifies",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-plan.md",
+      "source_location": "L35-L38",
+      "confidence": 1.0
+    }
+  ],
+  "source_hashes": {
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-spec.md": "78a387c0346ddbc9acaae277fc3cfc6d3e5f6b49062756aac79860e600b601a4",
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-plan.md": "b67b09098d0e33641711578e4d947b803f786b99abd0289309beeefcb207ef8a"
+  },
+  "coverage": {
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-spec.md": 82,
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-plan.md": 53
+  },
+  "other_sources": "Previous evidence preserved; no freshness claim for unrelated pending notes"
+}

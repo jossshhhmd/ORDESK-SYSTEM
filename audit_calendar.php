@@ -47,7 +47,46 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string) ($_POST['action'] ?? '');
     $backYear = (int) ($_POST['year'] ?? 0);
     try {
-        if ($action === 'upload_import') {
+        if (str_starts_with($action, 'daily_')) {
+            $actorId = (int) (ordesk_admin_actor_id() ?: $userId);
+            $actorNames = array_column(aper_query($conn, "SELECT id,full_name FROM users WHERE id IN (?,?) AND status='ACTIVE'", [$actorId, $userId]), 'full_name', 'id');
+            if (!isset($actorNames[$actorId], $actorNames[$userId])) throw new RuntimeException('Account access has ended. Sign in again.');
+            $dailyActor = ['id' => $actorId, 'name' => $actorNames[$actorId], 'effective_id' => $userId, 'effective_name' => $actorNames[$userId]];
+            if ($action === 'daily_upload') {
+                acd_require_ready($conn);
+                [$original, $stored, $local] = acal_save_import_upload('daily_file');
+                $dailyId = acd_create_batch($conn, $original, $stored, $local, $dailyActor);
+                acal_flash('success', 'Daily activities read. Review dates, staff mappings and conflicts before committing. Inventory rows were not changed.');
+            } else {
+                $dailyId = filter_var($_POST['daily_batch_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+                if (!$dailyId) throw new RuntimeException('Select a valid daily import.');
+                if ($action === 'daily_commit') {
+                    if (!is_array($_POST['mappings'] ?? [])) throw new RuntimeException('Invalid staff mappings.');
+                    $result = acd_commit_batch($conn, $dailyId, $_POST['mappings'] ?? [], ($_POST['ack_unresolved'] ?? '') === '1', $dailyActor);
+                    acal_flash('success', number_format($result['inserted']) . ' daily activities added; ' . number_format($result['skipped']) . ' identical activities skipped. Inventory rows were not changed.');
+                } elseif ($action === 'daily_discard') {
+                    acd_discard_batch($conn, $dailyId, $dailyActor);
+                    acal_flash('success', 'Daily preview discarded.');
+                } elseif ($action === 'daily_undo') {
+                    $confirmation = $_POST['undo_confirmation'] ?? '';
+                    if (!is_string($confirmation)) throw new RuntimeException('Invalid undo confirmation.');
+                    acd_undo_batch($conn, $dailyId, $dailyActor, $confirmation);
+                    acal_flash('success', 'Only this daily import\'s unchanged inserted activities were removed. Inventories and earlier skipped activities were kept.');
+                } else throw new RuntimeException('Unknown daily import action.');
+            }
+            acal_redirect(['view' => 'import', 'daily_batch' => $dailyId]);
+        } elseif ($action === 'correct_activity') {
+            $result = acx_save($conn, $_POST);
+            acal_flash('success', $result === 'REMOVE' ? 'Activity removed.' : 'Activity updated.');
+            $date = is_string($_POST['activity_date'] ?? null) ? $_POST['activity_date'] : '';
+            if (!acd_valid_date($date)) $date = sprintf('%04d-01-01', max(2000, min(2100, $backYear)));
+            acal_redirect(['view' => 'dashboard', 'workspace' => 'calendar', 'year' => (int) substr($date, 0, 4), 'm' => (int) substr($date, 5, 2)]);
+        } elseif ($action === 'create_ho_drawer') {
+            $count = acn_create_ho($conn, $_POST);
+            acal_flash('success', 'Head Office saved for ' . $count . ' staff.');
+            $date = (string) ($_POST['activity_date'] ?? '');
+            acal_redirect(['view' => 'dashboard', 'workspace' => 'calendar', 'year' => (int) substr($date, 0, 4), 'm' => (int) substr($date, 5, 2)]);
+        } elseif ($action === 'upload_import') {
             $year = (int) ($_POST['schedule_year'] ?? 0);
             if ($year !== 0 && ($year < 2000 || $year > 2100)) throw new Exception('Enter a valid schedule year, or leave it empty to read it from the dates.');
             [$original, $stored, $local] = acal_save_import_upload('import_file');
@@ -93,6 +132,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($entryYear < 2000 || $entryYear > 2100) throw new Exception('The year of this schedule is missing.');
             $entryId = (int) ($_POST['entry_id'] ?? 0);
             $savedId=aper_tx($conn,function()use($conn,$entryId,$entryYear,$userId,$userName,&$row){
+                acn_lock($conn);
+                $converting=isset($_POST['convert_activity']);
+                if($converting) {
+                    if($entryId!==0 || ($_POST['convert_activity']??null)!=='1')throw new RuntimeException('Invalid schedule conversion.',422);
+                    acx_save($conn,array_merge($_POST,['correction_action'=>'REMOVE']));
+                }
                 $existing=$entryId>0 ? (aper_query($conn,'SELECT * FROM audit_cal_inventories WHERE id=? FOR UPDATE',[$entryId])[0]??null):null;
                 if($entryId>0&&!$existing)throw new RuntimeException('Schedule not found.');
                 if ($existing && !empty($existing['closed_report_date']) && !af_report_coordinator()) throw new RuntimeException('Only the Audit Team Coordinator can edit a closed report.');
@@ -104,7 +149,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($existing && empty($existing['closed_report_date']) && !empty($row['closed_report_date']) && !af_report_coordinator()) throw new RuntimeException('Only the Audit Team Coordinator can close a report.');
                 $id=acal_save_entry($conn,$entryId,$entryYear,$row,$userId,$userName);
                 aper_calendar_save($conn,$id,$assignment);
+                acn_inventory_guard($conn,$id);
                 if ($existing && empty($existing['closed_report_date']) && !empty($row['closed_report_date'])) af_require_submitted_report($conn,$id);
+                if($converting)aper_query($conn,'INSERT INTO audit_cal_logs(action,detail,record_id,user_id,user_name) VALUES(?,?,?,?,?)',['ACTIVITY_CONVERT','Source '.$_POST['source_kind'].':'.$_POST['source_id'].'; revision '.$_POST['revision'].' replaced by inventory #'.$id,$id,$userId,$userName]);
                 return $id;
             });
             acal_flash('success', $entryId > 0 ? 'Schedule updated.' : 'Schedule added.');
@@ -132,7 +179,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } catch (Throwable $e) {
         error_log('ORDESK Audit Calendar: ' . $e->getMessage());
-        acal_flash('error', $e->getMessage());
+        $safeError = in_array($action, ['correct_activity', 'create_ho_drawer'], true) && !in_array($e->getCode(), [403, 404, 409, 422, 503], true) ? 'Could not save the activity. Please retry or contact your Audit Coordinator.' : $e->getMessage();
+        acal_flash('error', $safeError);
+        if ($action === 'correct_activity') {
+            acal_redirect(['view' => 'dashboard', 'workspace' => 'calendar', 'year' => max(2000, min(2100, $backYear))]);
+        }
+        if ($action === 'create_ho_drawer') {
+            $_SESSION['acal_ho_retry'] = [
+                'activity_date' => is_string($_POST['activity_date'] ?? null) ? substr($_POST['activity_date'], 0, 10) : '',
+                'time_text' => is_string($_POST['time_text'] ?? null) ? mb_substr($_POST['time_text'], 0, 40) : '',
+                'staff_ids' => array_slice(array_values(array_filter((array) ($_POST['staff_ids'] ?? []), fn($id) => is_string($id) && ctype_digit($id))), 0, 100),
+                'request_key' => is_string($_POST['request_key'] ?? null) ? substr($_POST['request_key'], 0, 64) : '',
+            ];
+            acal_redirect(['view' => 'dashboard', 'workspace' => 'calendar', 'year' => $backYear, 'ho' => 1]);
+        }
         if ($action === 'save_entry') {
             $failId = (int) ($_POST['entry_id'] ?? 0);
             acal_redirect(['view' => 'dashboard', 'workspace' => 'calendar', 'year' => (int) ($_POST['year'] ?? 0)] + ($failId > 0 ? ['edit' => $failId] : ['add' => 1]));
@@ -141,6 +201,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $failRow = acal_get_entry($conn, (int) ($_POST['entry_id'] ?? 0));
             acal_redirect(['view' => 'dashboard', 'workspace' => 'calendar', 'year' => (int) ($failRow['schedule_year'] ?? 0), 'edit' => (int) ($_POST['entry_id'] ?? 0)]);
         }
+        if (str_starts_with($action, 'daily_')) acal_redirect(['view' => 'import', 'daily_batch' => max(0, (int) ($_POST['daily_batch_id'] ?? 0))]);
         acal_redirect(['view' => $view === 'entry' ? 'dashboard' : $view]);
     }
 }
@@ -244,6 +305,17 @@ $entryYear = 0;
 
 if ($view === 'dashboard') {
     $filters = acal_filter_state($conn, $_GET);
+    // Inventory workspaces keep their own year scope; Calendar also supports daily-only years.
+    if ($view === 'dashboard' && (string) ($_GET['workspace'] ?? 'calendar') === 'calendar') {
+        try {
+            $dailyYears = acd_years($conn);
+            $filters['years'] = array_values(array_unique(array_merge($filters['years'], $dailyYears)));
+            rsort($filters['years']);
+            $requestedYear = filter_var($_GET['year'] ?? date('Y'), FILTER_VALIDATE_INT);
+            if (in_array($requestedYear, $filters['years'], true)) $filters['year'] = $requestedYear;
+            elseif ($filters['years'] && !in_array($filters['year'], $filters['years'], true)) $filters['year'] = $filters['years'][0];
+        } catch (Throwable $e) { error_log('ORDESK daily Calendar years unavailable.'); }
+    }
 }
 if ($view === 'import') {
     $batchId = (int) ($_GET['batch'] ?? 0);
@@ -269,25 +341,29 @@ if ($view === 'entry') {
 
 ?>
 <!doctype html><!-- patch-v2.687 --><html><head><meta charset="utf-8"><!-- patch-v2.689 --><meta name="viewport" content="width=device-width,initial-scale=1"><title>Audit Calendar | ORDESK</title><link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=20260608">
-<!-- patch-v2.703 --><!-- patch-v2.704 --><!-- patch-v2.705 --><!-- patch-v2.725 --><!-- patch-v2.737 --><!-- patch-v2.738 -->
-<link rel="stylesheet" href="assets/audit_calendar.css?v=2.776">
-<link rel="stylesheet" href="assets/audit_field_operations.css?v=2.746">
+<!-- patch-v2.703 --><!-- patch-v2.704 --><!-- patch-v2.705 --><!-- patch-v2.725 --><!-- patch-v2.737 --><!-- patch-v2.738 --><!-- patch-v2.782 --><!-- patch-v2.783-head-office-requests -->
+<link rel="stylesheet" href="assets/audit_calendar.css?v=2.786">
+<link rel="stylesheet" href="assets/audit_field_operations.css?v=2.782">
 <link rel="stylesheet" href="assets/dashboard_kpi.css?v=2.588">
 <link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.687">
 </head><body<?php if ($view === 'mine') echo ' class="af-field-page"'; ?>>
-<?php if ($view === 'mine'): ?><div class="af-mobile-top"><button type="button" data-af-menu aria-expanded="false" aria-controls="afMobileSidebar">Menu</button><span>Audit Field Operations</span></div><?php endif; ?>
+<!-- patch-v2.777-daily-activities -->
+<!-- patch-v2.778-calendar-privacy -->
 <!-- patch-v2.689 -->
 <?php include __DIR__ . '/sidebar.php'; ?>
 <div class="main">
 <?php if (af_coordinator()): ?><nav class="af-nav" aria-label="Audit workspaces"><a href="audit_calendar.php?view=dashboard">Coordinator Calendar</a><a href="audit_calendar.php?view=mine">My Audit Schedule</a><a href="audit_team.php#staff-account-linking">Staff Account Linking</a></nav><?php endif; ?>
+<nav class="af-nav" aria-label="Head Office and requests"><a href="audit_time_off.php?view=mine">My RD/Leave Requests</a><?php if (af_report_coordinator() && $canManage): ?><a href="audit_time_off.php?view=review">TC Review</a><?php endif; ?><?php if (af_coordinator() && $canManage): ?><a href="audit_calendar.php?view=dashboard&amp;workspace=calendar&amp;ho=1">Head Office</a><?php endif; ?></nav>
 <?php if($personnelEmpty && af_coordinator()):?><div class="alert">No audit personnel yet. Add or import employees in Audit Directory.</div><?php endif;?>
 <?php if ($success !== ''): ?><div class="alert success"><?php echo acal_h($success); ?></div><?php endif; ?>
 <?php if ($error !== ''): ?><div class="alert error"><?php echo acal_h($error); ?></div><?php endif; ?>
 
 <?php if ($view === 'mine'): require __DIR__ . '/helpers/audit_field_view.php'; ?>
 <?php elseif ($view === 'import'): ?>
-<div class="hero"><div><h1>Audit Calendar · Import Excel</h1><p>Reads the BRANCH INVENTORY SCHEDULE sheet of your calendar workbook (the older MONTHLY and QUARTERLY BRANCH SCHEDULE sheets still work).</p>
+<div class="hero"><div><h1>Audit Calendar · Import Excel</h1><p>Import branch inventories or daily staff activities separately. Daily activities keep existing inventory records and counts unchanged.</p>
     <div class="tabs"><a class="tab" href="audit_calendar.php?view=dashboard">Schedule</a><a class="tab active" href="audit_calendar.php?view=import">Import Excel</a></div></div><span class="pill blue">AUDIT</span></div>
+
+    <?php if ($canManage) { require_once __DIR__ . '/helpers/audit_calendar_daily_view.php'; acd_render_import($conn); } ?>
 
     <?php if ($canManage && acal_can_reset_import()): $wipe = acal_imported_data_counts($conn); ?>
     <div class="panel" style="border-color:#efc8c8;background:#fffafa">
@@ -309,7 +385,7 @@ if ($view === 'entry') {
 
     <?php if ($canManage): ?>
     <div class="panel">
-        <div class="section-title"><div><h2>Import Excel</h2><div class="meta">Committing replaces the rows that came from an earlier import of the same year. Rows you added or edited here are never replaced. Undo brings the earlier rows back. The Transpo, Daily Schedule and Liquidation sheets are not read yet.</div></div></div>
+        <div class="section-title"><div><h2>Import branch inventories</h2><div class="meta">Committing replaces the rows that came from an earlier import of the same year. Rows you added or edited here are never replaced. Undo brings the earlier rows back. This inventory import does not read DAILY SCHEDULE; use Import daily activities above. Transpo and Liquidation are not read.</div></div></div>
         <form method="post" enctype="multipart/form-data" class="upload import-form" data-busy-submit>
             <?php echo csrf_field(); ?>
             <input type="hidden" name="action" value="upload_import">
@@ -393,6 +469,7 @@ if ($view === 'entry') {
 <div class="hero"><div><h1><?php echo $entry ? 'Edit schedule' : 'Add schedule'; ?> · <?php echo $entryYear; ?></h1><p>One branch inventory: when, who counts, who reports, and when the report was closed.</p>
     <div class="tabs"><a class="tab" href="audit_calendar.php?view=dashboard&year=<?php echo $entryYear; ?>">Back to schedule</a></div></div><span class="pill blue">AUDIT</span></div>
 <div class="panel">
+    <?php if ($canManage && empty($entry['id'])): ?><p><a class="btn" href="audit_calendar.php?view=dashboard&amp;workspace=calendar&amp;ho=1">Add Head Office activity</a></p><?php endif; ?>
     <?php if (!$canEditThis): ?><div class="alert warn">You can view this schedule but not change it.</div><?php endif; ?>
     <form method="post" class="entry-form" data-busy-submit data-branch-map="<?php echo acal_h(json_encode($sugg['branches'], JSON_UNESCAPED_UNICODE)); ?>">
         <?php echo csrf_field(); ?>
@@ -521,35 +598,50 @@ if ($focusStaff): $focusBack = 'audit_calendar.php?' . http_build_query(array_me
 
 <?php endif; /* filters */ ?>
 <?php if ($workspace !== 'report'): ?>
-<section class="kpis" aria-label="Summary">
-    <div class="kpi"><label>Scheduled slots</label><strong><?php echo number_format($kpis['total']); ?></strong><span><?php echo intval($kpis['branches']); ?> branches</span></div>
-    <div class="kpi green"><label>Inventory done</label><strong><?php echo number_format($kpis['done']); ?></strong><span>Count day passed</span></div>
-    <div class="kpi violet"><label>Planned</label><strong><?php echo number_format($kpis['planned']); ?></strong><span><?php echo intval($kpis['today'] ?? 0); ?> happening today</span></div>
-    <div class="kpi green"><label>Reports closed</label><strong><?php echo number_format($kpis['closed']); ?></strong><span><?php echo intval($kpis['closed_late']); ?> closed late</span></div>
-    <div class="kpi red"><label>Late reports</label><strong><?php echo number_format($kpis['late']); ?></strong><span>Not closed <?php echo intval($dueDays); ?> working days after count</span></div>
-    <div class="kpi amber"><label>Not yet scheduled</label><strong><?php echo number_format($kpis['noschedule']); ?></strong><span>No inventory date yet</span></div>
+<!-- patch-v2.786-tc-branch-kpis -->
+<section class="kpis tc-branch-kpis" aria-label="Summary">
+    <div class="kpi green"><label>Visited Branch</label><strong><?php echo number_format($kpis['tc_visited']); ?></strong><span>Count day passed</span></div>
+    <div class="kpi amber"><label>Remaining Branch for visit</label><strong><?php echo number_format($kpis['tc_remaining']); ?></strong><span><?php echo number_format($kpis['tc_planned']); ?> planned - <?php echo number_format($kpis['tc_noschedule']); ?> not yet scheduled</span></div>
+    <div class="kpi violet"><label>Submitted Report (initial)</label><strong><?php echo number_format($kpis['tc_submitted']); ?></strong><span>Includes later closed reports</span></div>
+    <div class="kpi green"><label>Final / Close Report</label><strong><?php echo number_format($kpis['tc_closed']); ?></strong><span><?php echo number_format($kpis['tc_closed_late']); ?> branches closed late</span></div>
 </section>
+<?php if ($kpis['tc_blank_rows'] > 0): ?><p class="meta"><?php echo number_format($kpis['tc_blank_rows']); ?> inventory rows without a Branch Code are excluded from these branch counts.</p><?php endif; ?>
 <?php endif; ?>
 
 <div id="acalDashboardContent" data-workspace="<?php echo acal_h($workspace); ?>">
 <?php if ($workspace === 'calendar'): ?>
 <?php
     $calPayload = acal_calendar_payload($conn, $rows, $allRows, $f['year'], $canManage, $dueDays, date('Y-m-d'));
+    $calPayload['activities'] = [];
+    $calPayload['dailyNotice'] = '';
+    try {
+        if (acd_ready($conn)) {
+            $dailyMonths = acal_effective_months($f);
+            if (!($f['months'] && $f['quarters'] && !$dailyMonths)) $calPayload['activities'] = acd_calendar_rows($conn, $f['year'], $dailyMonths, $f['auditors'], $f['q']);
+        } else $calPayload['dailyNotice'] = acd_notice();
+    } catch (Throwable $e) {
+        error_log('ORDESK daily Calendar load failed.');
+        $calPayload['dailyNotice'] = 'Daily activities could not be loaded. Retry or contact your Audit Coordinator.';
+    }
     $calPayload['canReportManage'] = $canManage && af_report_coordinator();
     $calPayload['csrf'] = csrf_field();
+    $calPayload['canHeadOffice'] = $canManage && af_coordinator();
+    $calPayload['hoError'] = !empty($_GET['ho']) ? $error : '';
+    $calPayload['hoRetry'] = $_SESSION['acal_ho_retry'] ?? null;
+    unset($_SESSION['acal_ho_retry']);
+    $calPayload['hoKey'] = bin2hex(random_bytes(32));
     $calPayload['links'] = ['import' => 'audit_calendar.php?view=import'];
     $calPayload['monthStart'] = (int) ($_GET['m'] ?? 0);
-    $calPayload['open'] = ['edit' => (int) ($_GET['edit'] ?? 0), 'add' => !empty($_GET['add']) ? 1 : 0, 'date' => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($_GET['date'] ?? '')) ? (string) $_GET['date'] : ''];
+    $calPayload['open'] = ['edit' => (int) ($_GET['edit'] ?? 0), 'add' => !empty($_GET['add']) ? 1 : 0, 'date' => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($_GET['date'] ?? '')) ? (string) $_GET['date'] : '', 'ho' => !empty($_GET['ho']) ? 1 : 0];
     $calJson = json_encode($calPayload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_HEX_TAG | JSON_HEX_AMP);
 ?>
-<section id="acalCal" data-year="<?php echo intval($f['year']); ?>">
+<!-- patch-v2.785-calendar-edit --><!-- patch-v2.784-calendar-actions --><!-- patch-v2.779 --><section id="acalCal" data-year="<?php echo intval($f['year']); ?>">
     <div class="cal-layout">
         <div class="panel">
             <div class="toolbar">
                 <div class="row"><button class="btn sm" type="button" id="prevBtn" aria-label="Previous">‹</button><h2 id="calTitle"></h2><button class="btn sm" type="button" id="nextBtn" aria-label="Next">›</button><button class="btn sm" type="button" id="todayBtn">Today</button></div>
                 <div class="seg" id="viewSeg" role="group" aria-label="Calendar view"><button type="button" class="on" data-view="month" aria-pressed="true">Month</button><button type="button" data-view="week" aria-pressed="false">Week</button><button type="button" data-view="agenda" aria-pressed="false">Agenda</button><button type="button" data-view="year" aria-pressed="false">Year</button></div>
             </div>
-            <div class="aud" id="aud" style="margin-bottom:12px" aria-label="Filter by auditor"></div>
             <div id="calBody"></div>
             <div class="legend">
                 <span class="pill blue">Planned</span><span class="pill" style="background:#1767d5;color:#fff">Today</span><span class="pill purple-p">Reporting</span><span class="pill red-p">Late</span><span class="pill green-p">Closed</span>
@@ -579,6 +671,20 @@ if ($focusStaff): $focusBack = 'audit_calendar.php?' . http_build_query(array_me
     if (!isset($staffRoster[$staffId])) $staffId = '';
     $staffName = $staffId !== '' ? $staffRoster[$staffId]['full_name'] : '';
     $legacyCount = count(array_filter($rows, function ($row) { foreach (['physical' => 'physical_by', 'reporting' => 'reporting_by'] as $kind => $field) if (empty($row['personnel_links'][$kind]) && trim((string)$row[$field]) !== '') return true; return false; }));
+    $dailyCounts = null;
+    if (!$isRecords && $staffId === '') {
+        try {
+            if (acd_ready($conn)) {
+                $dailyCounts = [];
+                $dailyMonths = acal_effective_months($f);
+                $dailyRows = ($f['months'] && $f['quarters'] && !$dailyMonths) ? [] : acd_calendar_rows($conn, $f['year'], $dailyMonths, [], $f['q']);
+                foreach ($dailyRows as $dailyRow) if ($dailyRow['employee_id'] !== null) {
+                    $id = (string) $dailyRow['employee_id'];
+                    $dailyCounts[$id] = ($dailyCounts[$id] ?? 0) + 1;
+                }
+            }
+        } catch (Throwable $e) { $dailyCounts = null; error_log('ORDESK daily schedule count unavailable.'); }
+    }
     $staffRows = [];
     foreach ($staffRoster as $id => $person) $staffRows[$id] = [];
     foreach ($rows as $row) foreach (array_unique(array_map('strval', $row['auditor_ids'] ?? [])) as $id) if (isset($staffRows[$id])) $staffRows[$id][] = $row;
@@ -630,8 +736,8 @@ if ($focusStaff): $focusBack = 'audit_calendar.php?' . http_build_query(array_me
     <?php if (!$isRecords && $staffId === ''): ?>
     <?php if ($legacyCount): ?><div class="acal-staff-notice"><strong>Identity review needed</strong><span><?php echo $legacyCount; ?> row(s) contain unlinked assignment names; those names are not matched to staff.</span></div><?php endif; ?>
     <?php if ($staffRoster): ?>
-    <div class="table-wrap acal-staff-wrap"><table class="acal-table acal-staff-table"><thead><tr><th scope="col">Staff</th><th scope="col">Matching assignments</th><th scope="col"><span class="acal-staff-action-heading">Action</span></th></tr></thead><tbody>
-    <?php foreach ($staffRoster as $id => $person): $count = count(array_filter($staffRows[$id], function ($row) use ($showUndated) { return $showUndated || $row['inventory_date'] !== null; })); $staffUrl = 'audit_calendar.php?' . http_build_query(array_merge($staffListBase, ['workspace' => 'schedule', 'staff' => $id])); $calUrl = 'audit_calendar.php?' . http_build_query(array_merge(array_diff_key($staffListBase, ['auditors' => 1, 'sort' => 1, 'undated' => 1]), ['workspace' => 'calendar', 'auditors' => [(string) $id]])); ?><tr><th scope="row"><a class="acal-staff-name" href="<?php echo acal_h($staffUrl); ?>"><?php echo acal_h($person['full_name']); ?></a></th><td class="acal-staff-count"><?php echo $count; ?></td><td class="acal-staff-action"><a href="<?php echo acal_h($calUrl); ?>" aria-label="View assignments for <?php echo acal_h($person['full_name']); ?>">View assignments <span aria-hidden="true">&rarr;</span></a></td></tr><?php endforeach; ?>
+    <div class="table-wrap acal-staff-wrap"><table class="acal-table acal-staff-table"><thead><tr><th scope="col">Staff</th><th scope="col">Inventory assignments</th><th scope="col">Daily activities</th><th scope="col"><span class="acal-staff-action-heading">Action</span></th></tr></thead><tbody>
+    <?php foreach ($staffRoster as $id => $person): $count = count(array_filter($staffRows[$id], function ($row) use ($showUndated) { return $showUndated || $row['inventory_date'] !== null; })); $staffUrl = 'audit_calendar.php?' . http_build_query(array_merge($staffListBase, ['workspace' => 'schedule', 'staff' => $id])); $calUrl = 'audit_calendar.php?' . http_build_query(array_merge(array_diff_key($staffListBase, ['auditors' => 1, 'sort' => 1, 'undated' => 1]), ['workspace' => 'calendar', 'auditors' => [(string) $id]])); ?><tr><th scope="row"><a class="acal-staff-name" href="<?php echo acal_h($staffUrl); ?>"><?php echo acal_h($person['full_name']); ?></a></th><td class="acal-staff-count"><?php echo $count; ?></td><td><?php echo $dailyCounts === null ? 'Unavailable' : number_format($dailyCounts[(string)$id] ?? 0); ?></td><td class="acal-staff-action"><a href="<?php echo acal_h($calUrl); ?>" aria-label="View assignments for <?php echo acal_h($person['full_name']); ?>">View assignments <span aria-hidden="true">&rarr;</span></a></td></tr><?php endforeach; ?>
     </tbody></table></div>
     <?php else: ?><div class="empty acal-staff-empty">No active staff found.</div><?php endif; ?>
     <?php else: ?>
@@ -738,8 +844,8 @@ if ($focusStaff): $focusBack = 'audit_calendar.php?' . http_build_query(array_me
 <?php endif; /* view */ ?>
 </div>
 <script src="assets/dashboard_prefs.js?v=2.675" defer></script>
-<script src="assets/audit_calendar.js?v=2.776" defer></script>
+<script src="assets/audit_calendar.js?v=2.785" defer></script>
 <script type="application/json" id="afConfig"><?php echo json_encode(['csrf'=>csrf_token(),'coordinator'=>af_coordinator(),'labels'=>af_labels()], JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT); ?></script>
-<script src="assets/audit_field_operations.js?v=2.746" defer></script>
+<script src="assets/audit_field_operations.js?v=2.783" defer></script>
 <?php if ($view === 'dashboard' && $workspace === 'report'): ?><script src="assets/dashboard_report_export.js?v=2.689" defer></script><?php endif; ?>
 </body></html>

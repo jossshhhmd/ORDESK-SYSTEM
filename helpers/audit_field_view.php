@@ -18,7 +18,20 @@ catch(Throwable $e){error_log('ORDESK initial field schedule: '.$e->getMessage()
         <?php if(!$afGroup['rows']):?><p class="af-empty">No <?=acal_h($group)?> assignments.</p><?php endif;?>
         <?php foreach($afGroup['rows'] as $r):?><a class="af-card" href="audit_calendar.php?view=mine&amp;assignment=<?=(int)$r['id']?>" data-af-open="<?=(int)$r['id']?>"><span class="af-muted"><?=acal_h($r['date']?:'Date not set')?><?=($r['end_date']&&$r['end_date']!==$r['date'])?' to '.acal_h($r['end_date']):''?></span><strong><?=acal_h($r['branch_name']?:$r['branch_code'])?></strong><p><?=acal_h($r['branch_code'].' · '.$r['company'])?></p><span class="af-status"><?=acal_h(af_labels()[$r['activity']])?></span><p>Report: <?=acal_h($r['report_status'])?></p><span>Open assignment and teammates →</span></a><?php endforeach;?>
         </div></section>
-    <?php endforeach;endif;?>
+    <?php endforeach; ?>
+        <?php if (!empty($afInitial['dailyNotice'])): ?><p class="af-notice" role="status"><?=acal_h($afInitial['dailyNotice'])?></p><?php endif; ?>
+        <section aria-label="My daily activities"><h2>Daily activities · <?=acal_h(date('F Y'))?></h2>
+            <?php if (empty($afInitial['activities'])): ?><p class="af-empty">No daily activities this month.</p><?php endif; ?>
+            <?php foreach ($afInitial['activities'] ?? [] as $activity): ?>
+                <details class="af-card"><summary><?=acal_h($activity['date'].' · '.$activity['text'])?></summary>
+                    <p class="af-muted">Daily activity · <?=acal_h($activity['staff_name'])?></p>
+                    <p style="white-space:pre-wrap"><?=acal_h($activity['text'])?></p>
+                    <p class="af-muted">Original staff: <?=acal_h($activity['source_staff_name'])?></p>
+                    <p class="af-muted"><?=acal_h($activity['source_label']??implode(' · ',array_filter([$activity['source_sheet'],$activity['source_cell']])))?></p>
+                </details>
+            <?php endforeach; ?>
+        </section>
+    <?php endif; ?>
     </div>
     <noscript><p class="af-notice">Enable JavaScript to open assignment details and update field activity.</p></noscript>
     <section data-af-detail hidden tabindex="-1" aria-label="Assignment details"></section>

@@ -1,0 +1,18 @@
+{
+  "patch": "V2.778",
+  "requires": "V2.777 compatible",
+  "files": {
+    "audit_calendar.php": {
+      "sha256": "a8c68ca228fc2b93a24e49d0fc3db7aa2cf42e99378197b2bbddb9899e9f224c",
+      "before_sha256": "f93e751b9c24f5ceeac53902df14096df59df1b6a28aa3c130586f794a2248d3"
+    },
+    "assets/audit_calendar.js": {
+      "sha256": "4fe798f8d31a736b2f8b415f91c34bf4915ca5428af8f23adc2e4c61c8f02cb8",
+      "before_sha256": "0fe1c225eee8fb24055ba092621c5d3ca2a157e5f4f4c1d617f0d9ca4e4bd403"
+    },
+    "assets/audit_calendar.css": {
+      "sha256": "0e689e5e7052512560ae37eaec66ebe0928d8acf2a585c2aebeab97baed3712b",
+      "before_sha256": "2570bfb3a6074448641d64b4ec1460d5b58ecf99f7817cbf01d24532094a363d"
+    }
+  }
+}

@@ -116,21 +116,32 @@
         const status = r.s === 'PLANNED' && days.includes(TODAY) ? 'TODAY' : r.s;
         return Object.assign({}, r, {days: days, names: names, st: status, grp: GROUP[status] || 'OPEN'});
     });
-    const byId = new Map(rows.map(r => [r.id, r]));
+    // Daily activities share only display/navigation; inventory calculations keep using rows.
+    const activities = (data.activities || []).map(r => Object.assign({}, r, {
+        days: [r.date], names: [r.staff_name || r.source_staff_name],
+        aids: r.employee_id == null ? [] : [String(r.employee_id)], grp: 'DAILY', st: 'DAILY', ty: 'daily'
+    }));
+    const events = rows.concat(activities);
+    const byId = new Map(events.map(r => [String(r.id), r]));
+    STC.DAILY = '#63758b'; STB.DAILY = '#edf0f5'; LABEL.DAILY = 'Daily activity';
 
     /* ---------- state ---------- */
-    const st = {view: window.innerWidth < 700 ? 'agenda' : 'month', m: 1, sel: TODAY, aud: new Set()};
+    const st = {view: 'month', m: 1, sel: TODAY, aud: new Set()};
     (function initial() {
         const start = data.monthStart >= 1 && data.monthStart <= 12 ? data.monthStart : 0;
         if (start) { st.m = start; st.sel = iso(Y, start, 1); return; }
         if (TODAY.slice(0, 4) === String(Y)) { st.m = parse(TODAY).m; st.sel = TODAY; return; }
-        const first = rows.filter(r => r.days.length).map(r => r.days[0]).sort()[0];
+        const first = events.filter(r => r.days.length).map(r => r.days[0]).sort()[0];
         st.m = first ? parse(first).m : 1;
         st.sel = iso(Y, st.m, 1);
     })();
 
-    const vis = () => rows.filter(r => !st.aud.size || (r.aids || []).some(n => st.aud.has(String(n))));
+    const vis = () => events.filter(r => !st.aud.size || (r.aids || []).some(n => st.aud.has(String(n))));
     const onDay = (list, d) => list.filter(r => r.days.includes(d));
+    const eventCount = items => {
+        const daily = items.filter(r => r.kind === 'daily').length, inventory = items.length - daily;
+        return inventory + ' inventor' + (inventory === 1 ? 'y' : 'ies') + ', ' + daily + ' daily activit' + (daily === 1 ? 'y' : 'ies');
+    };
 
     /* ---------- small builders ---------- */
     const av = name => '<span class="av" style="background:' + (AUC[name.toUpperCase()] || '#7a8aa3') + '" title="' + esc(name) + '">' + esc(name.charAt(0)) + '</span>';
@@ -138,13 +149,20 @@
     // V2.703: full assigned names lead every path; compact cards keep the primary name and team count.
     const eventLabel = r => r.names.join(' / ') || 'Unassigned Auditor';
     const compactLabel = r => r.names.length ? r.names[0] + (r.names.length > 1 ? ' +' + (r.names.length - 1) + ' more' : '') : 'Unassigned Auditor';
-    const chipTitle = r => eventLabel(r) + ' · ' + (r.bn ? r.bn + ' (' + r.b + ')' : r.b) + ' · ' + r.co + ' · ' + (LABEL[r.st] || r.st) + (r.ty === 'S' ? ' · T.O / Special' : r.ty === 'C' ? ' · Closed branch' : '');
+    const safeActivity = r => {
+        if (r.kind !== 'daily') return '';
+        const text = r.text || '';
+        if (/\bleave\b/i.test(text)) return 'Leave';
+        if (/\b(?:rd|rest\s*day)\b/i.test(text)) return 'Rest Day';
+        return /^\s*H\.?O\.?\s*(?:\d{1,2}\s*[-–]\s*\d{1,2})?\s*$/i.test(text) ? text : '';
+    };
+    const chipTitle = r => eventLabel(r) + (safeActivity(r) ? ' · ' + safeActivity(r) : '');
     function chip(r, d) {
         const part = r.days.length > 1 ? ' ' + (r.days.indexOf(d) + 1) + '/' + r.days.length : '';
-        return '<button type="button" class="ev t-' + r.ty + (r.st === 'TODAY' ? ' sT' : '') + '" style="--c:' + STC[r.grp] + '" data-i="' + r.id + '" title="' + esc(chipTitle(r)) + '"><span class="b">' + esc(compactLabel(r)) + part + '</span>' + (r.st === 'LATE' ? '<i class="tag" aria-label="Late">!</i>' : '') + '</button>';
+        return '<button type="button" class="ev t-' + r.ty + (r.st === 'TODAY' ? ' sT' : '') + '" style="--c:' + STC[r.grp] + '" data-d="' + esc(d) + '" title="' + esc(chipTitle(r)) + '"><span class="b">' + esc(compactLabel(r)) + part + (r.kind === 'daily' ? '<small class="daily-source">Daily activity</small><span class="daily-text">' + esc(safeActivity(r)) + '</span>' : '') + '</span>' + (r.st === 'LATE' ? '<i class="tag" aria-label="Late">!</i>' : '') + '</button>';
     }
-    function listEvent(r) {
-        return '<button type="button" class="chip s-' + r.grp + ' t-' + r.ty + '" data-i="' + r.id + '" title="' + esc(chipTitle(r)) + '">' + esc(eventLabel(r)) + ' — ' + esc(LABEL[r.st] || r.st) + '</button>';
+    function listEvent(r, details, date) {
+        return '<button type="button" class="chip s-' + r.grp + ' t-' + r.ty + '" ' + (details ? 'data-i="' + esc(r.id) + '"' : 'data-d="' + esc(date) + '"') + ' title="' + esc(chipTitle(r)) + '">' + esc(eventLabel(r)) + ' — ' + esc(LABEL[r.st] || r.st) + (r.kind === 'daily' ? '<span class="daily-text">' + esc(details ? r.text : safeActivity(r)) + '</span>' : details ? '<span>' + esc(r.bn || r.b) + '</span>' : '') + '</button>';
     }
     function toast(text) {
         const el = document.createElement('div');
@@ -167,8 +185,8 @@
             if (wd === 0 || wd === 6) cls.push('we');
             if (date === TODAY) cls.push('tod');
             const dots = [...new Set(items.map(r => r.grp))].map(g => '<i style="--c:' + STC[g] + '"></i>').join('');
-            h += '<div class="' + cls.join(' ') + '" data-d="' + date + '" tabindex="0" role="button" aria-label="' + esc(MONTHS[st.m - 1] + ' ' + day + ', ' + items.length + ' inventories') + '"><div class="dh"><span class="dnum">' + day + '</span><span class="dots">' + dots + '</span></div>'
-                + items.slice(0, 3).map(r => chip(r, date)).join('') + (items.length > 3 ? '<span class="more">+' + (items.length - 3) + ' more</span>' : '') + '</div>';
+            h += '<div class="' + cls.join(' ') + '" data-d="' + date + '" tabindex="0" role="button" aria-label="' + esc(MONTHS[st.m - 1] + ' ' + day + ', ' + eventCount(items)) + '"><div class="dh"><span class="dnum">' + day + '</span><span class="dots">' + dots + '</span></div>'
+                + (items.length ? '<span class="mobile-count" aria-hidden="true">' + items.length + ' ' + (items.length === 1 ? 'activity' : 'activities') + '</span>' : '') + items.slice(0, 3).map(r => chip(r, date)).join('') + (items.length > 3 ? '<span class="more">+' + (items.length - 3) + ' more</span>' : '') + '</div>';
         }
         return h + '</div></div>';
     }
@@ -178,8 +196,8 @@
         for (let k = 0; k < 7; k++) {
             const date = addDays(start, k), inYear = date.slice(0, 4) === String(Y), items = inYear ? onDay(list, date) : [];
             h += '<div class="wcol' + (date === TODAY ? ' tod' : '') + '"><h4>' + DOW[k] + '<b>' + (inYear ? parse(date).d : '') + '</b></h4>'
-                + items.map(r => '<button type="button" class="wcard" style="--c:' + STC[r.grp] + '" data-i="' + r.id + '" title="' + esc(chipTitle(r)) + '"><div class="row2"><b>' + esc(compactLabel(r)) + '</b>' + '</div><small>' + esc(r.co) + (r.t ? ' · ' + esc(r.t) : '') + '</small><div class="row2"><span class="sp" style="--bg:' + STB[r.grp] + ';--c:' + (r.st === 'TODAY' ? '#fff' : STC[r.grp]) + (r.st === 'TODAY' ? ';background:#1767d5' : '') + '">' + (LABEL[r.st] || r.st) + '</span>' + (r.ty === 'S' ? '<small>T.O</small>' : r.ty === 'C' ? '<small>Closed branch</small>' : '') + '</div></button>').join('')
-                + (inYear && !items.length ? '<small style="color:#9aa8bf;font-weight:700;padding:4px">No inventory</small>' : '') + '</div>';
+                + items.map(r => '<button type="button" class="wcard" style="--c:' + STC[r.grp] + '" data-d="' + esc(date) + '" title="' + esc(chipTitle(r)) + '"><div class="row2"><b>' + esc(compactLabel(r)) + '</b>' + '</div>' + (r.kind === 'daily' ? '<span class="daily-text">' + esc(safeActivity(r)) + '</span>' : '') + '<div class="row2"><span class="sp" style="--bg:' + STB[r.grp] + ';--c:' + (r.st === 'TODAY' ? '#fff' : STC[r.grp]) + (r.st === 'TODAY' ? ';background:#1767d5' : '') + '">' + (LABEL[r.st] || r.st) + '</span>' + (r.ty === 'S' ? '<small>T.O</small>' : r.ty === 'C' ? '<small>Closed branch</small>' : '') + '</div></button>').join('')
+                + (inYear && !items.length ? '<small style="color:#9aa8bf;font-weight:700;padding:4px">No inventory or daily activity</small>' : '') + '</div>';
         }
         return h + '</div></div>';
     }
@@ -191,21 +209,21 @@
             if (!items.length) continue;
             any = true;
             h += '<div class="ag-day"><div class="d">' + day + '<small>' + DOW[dow(date)] + (date === TODAY ? ' · today' : '') + '</small></div><div class="ag-items">'
-                + items.map(listEvent).join('') + '</div></div>';
+                + items.map(r => listEvent(r, false, date)).join('') + '</div></div>';
         }
-        if (!any) h += '<div class="note">No dated inventory in ' + MONTHS[st.m - 1] + ' ' + Y + '.</div>';
+        if (!any) h += '<div class="note">No dated inventory or daily activity in ' + MONTHS[st.m - 1] + ' ' + Y + '.</div>';
         return h + '</div>';
     }
     function yearView() {
         const list = vis();
-        let h = '<div class="note" style="margin-bottom:10px">Year view: one mini-month per month, each day shaded by how many inventories fall on it. Use it to spot crowded weeks and empty months when planning a quarter. Click a month name to open it, or a day to see it.</div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px">';
+        let h = '<div class="note" style="margin-bottom:10px">Year view: one mini-month per month, each day shaded by how many inventories and daily activities fall on it. Use it to spot crowded weeks and empty months when planning a quarter. Click a month name to open it, or a day to see it.</div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px">';
         for (let m = 1; m <= 12; m++) {
             const lead = dow(iso(Y, m, 1)), len = daysIn(Y, m);
             let g = '';
             for (let k = 0; k < lead; k++) g += '<span></span>';
             for (let day = 1; day <= len; day++) {
                 const date = iso(Y, m, day), items = onDay(list, date), n = items.length;
-                const summary = MONTHS[m - 1] + ' ' + day + ', ' + n + ' inventories' + (n ? ': ' + items.map(eventLabel).join('; ') : '');
+                const summary = MONTHS[m - 1] + ' ' + day + ', ' + eventCount(items) + (n ? ': ' + items.map(r => r.kind === 'daily' ? chipTitle(r) : eventLabel(r)).join('; ') : '');
                 g += '<button type="button" data-d="' + date + '" title="' + esc(summary) + '" aria-label="' + esc(summary) + '" style="aspect-ratio:1;border:0;padding:0;cursor:pointer;border-radius:3px;background:' + (n ? 'rgba(36,90,196,' + Math.min(0.2 + n * 0.2, 1) + ')' : '#eef2f8') + '"></button>';
             }
             h += '<div class="panel" style="padding:10px;box-shadow:none"><button type="button" data-month="' + m + '" style="border:0;background:none;padding:0;cursor:pointer;font:inherit"><b style="color:var(--title);font-size:12px">' + MONTHS[m - 1] + '</b></button><div style="display:grid;grid-template-columns:repeat(7,1fr);gap:2px;margin-top:6px">' + g + '</div></div>';
@@ -221,13 +239,13 @@
 
     /* ---------- rail ---------- */
     function rail() {
-        const list = vis();
+        const display = vis(), list = display.filter(r => r.kind !== 'daily');
         // mini month
         const lead = dow(iso(Y, st.m, 1)), len = daysIn(Y, st.m), weekStart = addDays(st.sel, -dow(st.sel));
         let mini = ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(d => '<span class="h">' + d + '</span>').join('');
         for (let k = 0; k < lead; k++) mini += '<span></span>';
         for (let day = 1; day <= len; day++) {
-            const date = iso(Y, st.m, day), has = onDay(list, date).length > 0, inWeek = st.view === 'week' && date >= weekStart && date <= addDays(weekStart, 6);
+            const date = iso(Y, st.m, day), has = onDay(display, date).length > 0, inWeek = st.view === 'week' && date >= weekStart && date <= addDays(weekStart, 6);
             mini += '<button type="button" data-mini="' + date + '" class="' + (date === TODAY ? 'tdy' : has ? 'has' : '') + (inWeek ? ' sel' : '') + '" aria-label="' + esc(MONTHS[st.m - 1] + ' ' + day) + '">' + day + '</button>';
         }
         $('mini').innerHTML = mini;
@@ -241,13 +259,13 @@
         const q = Math.ceil(st.m / 3);
         const open = list.filter(r => !r.days.length && (r.m === st.m || (!r.m && r.q === q)));
         $('trayCount').textContent = open.length ? open.length + ' branch' + (open.length === 1 ? '' : 'es') + ' due in ' + MONTHS[st.m - 1] + ' ' + (open.length === 1 ? 'has' : 'have') + ' no inventory date.' + (canManage ? ' Click Set date.' : '') : 'Nothing waiting in ' + MONTHS[st.m - 1] + '.';
-        $('tray').innerHTML = open.slice(0, 60).map(r => '<div class="tray-item"><div><b>' + esc(compactLabel(r)) + '</b><small>' + esc([r.a, r.co, r.t].filter(Boolean).join(' · ')) + '</small></div>' + (canManage ? '<button type="button" class="btn sm" data-edit="' + r.id + '">Set date</button>' : '<button type="button" class="btn sm" data-i="' + r.id + '">View</button>') + '</div>').join('')
+        $('tray').innerHTML = open.slice(0, 60).map(r => '<div class="tray-item"><div><b>' + esc(compactLabel(r)) + '</b><small>' + esc(r.a || '') + '</small></div>' + (canManage ? '<button type="button" class="btn sm" data-edit="' + r.id + '">Set date</button>' : '<button type="button" class="btn sm" data-i="' + r.id + '">View</button>') + '</div>').join('')
             + (open.length > 60 ? '<div class="note">+' + (open.length - 60) + ' more. Narrow the filters to see them.</div>' : '') || '<div class="note">Everything has a date.</div>';
     }
     function auditors() {
         const counts = {};
-        rows.forEach(r => (r.aids || []).forEach(id=>{counts[id]=(counts[id]||0)+1;}));
-        $('aud').innerHTML = [...roster].map(([id,name])=>'<button type="button" data-aud="'+esc(id)+'" class="'+(st.aud.has(id)?'on':'')+'" aria-pressed="'+st.aud.has(id)+'">'+av(name)+'<span>'+esc(name)+'</span><em>'+(counts[id]||0)+'</em></button>').join('') || '<div class="note">No audit personnel yet. Add or import employees in Audit Directory.</div>';
+        events.forEach(r => (r.aids || []).forEach(id=>{counts[id]=(counts[id]||0)+1;}));
+        $('aud').innerHTML = [...roster].map(([id,name])=>'<button type="button" data-aud="'+esc(id)+'" class="'+(st.aud.has(id)?'on':'')+'" aria-pressed="'+st.aud.has(id)+'">'+av(name)+'<span>'+esc(name)+'</span><em>'+(counts[id]||0)+' events</em></button>').join('') || '<div class="note">No audit personnel yet. Add or import employees in Audit Directory.</div>';
         if(st.aud.size)$('aud').innerHTML+='<button type="button" data-audclear>Show everyone</button>';
     }
 
@@ -258,13 +276,14 @@
         return MONTHS[st.m - 1] + ' ' + Y;
     }
     function render() {
-        const empty = st.view !== 'week' && st.view !== 'year' && !(canManage && /[?&]auditors(%5B|\[)/.test(location.search)) && monthRowsCount(st.m) === 0;
-        $('calBody').innerHTML = empty ? emptyView() : st.view === 'month' ? monthView() : st.view === 'week' ? weekView() : st.view === 'agenda' ? agendaView() : yearView();
+        const empty = st.view !== 'month' && st.view !== 'week' && st.view !== 'year' && !(canManage && /[?&]auditors(%5B|\[)/.test(location.search)) && monthRowsCount(st.m) === 0;
+        $('calBody').innerHTML = (data.dailyNotice ? '<p class="note" role="status">' + esc(data.dailyNotice) + '</p>' : '')
+            + '<p class="note">Area, company, inventory type and status filters apply to inventories only. Daily activities follow year, month, staff and text filters.</p>'
+            + (empty ? emptyView() : st.view === 'month' ? monthView() : st.view === 'week' ? weekView() : st.view === 'agenda' ? agendaView() : yearView());
         $('calTitle').textContent = titleText();
         document.querySelectorAll('#viewSeg button').forEach(b => { const on = b.dataset.view === st.view; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
         $('prevBtn').disabled = st.view === 'year' || (st.view !== 'week' && st.m <= 1) || (st.view === 'week' && addDays(st.sel, -7).slice(0, 4) !== String(Y));
         $('nextBtn').disabled = st.view === 'year' || (st.view !== 'week' && st.m >= 12) || (st.view === 'week' && addDays(st.sel, 7).slice(0, 4) !== String(Y));
-        auditors();
         rail();
     }
     function go(dir) {
@@ -280,6 +299,7 @@
     /* ---------- drawer ---------- */
     const drawer = $('drawer'), scrim = $('scrim');
     let lastFocus = null, AD = null;
+    const activityDrafts = new Map();
     function show(html, wide) {
         lastFocus = document.activeElement;
         drawer.className = 'drawer' + (wide ? ' wide' : '');
@@ -294,7 +314,29 @@
         scrim.hidden = true;
         drawer.innerHTML = '';
         AD = null;
+        activityDrafts.clear();
         if (lastFocus && document.body.contains(lastFocus)) lastFocus.focus();
+    }
+    function editDaily(id, fieldsOnly) {
+        let r = byId.get(String(id));
+        if (!r || r.kind !== 'daily' || !canReportManage) return;
+        const match = /^daily:(?:(native):)?(\d+)$/.exec(String(r.id));
+        if (!match) return;
+        if (!fieldsOnly) { openForm({activity: id, date: r.date}); return; }
+        const savedFields = activityDrafts.get('fields:' + r.id);
+        if (savedFields) r = Object.assign({}, r, savedFields);
+        const currentMissing = r.employee_id != null && !roster.has(String(r.employee_id));
+        const options = (currentMissing ? '<option value="' + esc(r.employee_id) + '" selected>' + esc(r.staff_name) + ' (inactive)</option>' : '') + (data.roster || []).map(person => '<option value="' + esc(person.id) + '"' + (String(person.id) === String(r.employee_id) ? ' selected' : '') + '>' + esc(personnelLabel(person.id)) + '</option>').join('');
+        if (AD && AD.activity) activityDrafts.set(AD.activity.id, AD);
+        AD = null;
+        show('<form method="post" action="audit_calendar.php" id="dailyCorrection" class="acal-form-drawer" style="display:flex;flex-direction:column;flex:1;min-height:0">' + data.csrf
+            + '<input type="hidden" name="action" value="correct_activity"><input type="hidden" name="year" value="' + Y + '"><input type="hidden" name="source_kind" value="' + (match[1] ? 'NATIVE' : 'IMPORTED') + '"><input type="hidden" name="source_id" value="' + esc(match[2]) + '"><input type="hidden" name="revision" value="' + esc(r.revision || '0') + '">'
+            + '<div class="dhead"><div><h2>Edit schedule</h2><div class="sub">The original source and history are kept.</div></div><button type="button" class="btn sm" data-close aria-label="Close form">Close ✕</button></div>'
+            + '<div class="dbody"><nav class="tabs" aria-label="Schedule type"><button type="button" class="tab" data-daily-branch="' + esc(r.id) + '">Branch inventory</button><span class="tab active">Daily / Head Office activity</span></nav><div class="fsec"><div class="fld"><label for="corDate">Date</label><input id="corDate" data-focus type="date" name="activity_date" required min="2000-01-01" max="2100-12-31" value="' + esc(r.date) + '"></div>'
+            + '<div class="fld"><label for="corStaff">Staff</label><select id="corStaff" name="employee_id" required><option value="">Select staff</option>' + options + '</select></div>'
+            + '<div class="fld"><label for="corText">Activity</label><textarea id="corText" name="activity_text" maxlength="65535" rows="3" required>' + esc(r.text) + '</textarea></div></div>'
+            + (r.native && /request/i.test(r.source_label || '') ? '<p class="note">This correction changes the Calendar entry; the original request and decision remain in history.</p>' : '') + '</div>'
+            + '<div class="dfoot"><button type="submit" name="correction_action" value="REMOVE" class="btn danger sm" formnovalidate>Remove</button><span class="grow"></span><button type="button" class="btn" data-close>Cancel</button><button type="submit" name="correction_action" value="EDIT" class="btn primary">Save</button></div></form>', true);
     }
     function dateRange(r) { return r.days.length ? (r.days.length > 1 ? long(r.days[0]) + ' to ' + long(r.days[r.days.length - 1]) : long(r.days[0])) : (r.dtext ? r.dtext + ' (could not be read as a date)' : 'Not set'); }
     function timeline(r) {
@@ -309,8 +351,14 @@
             + '<div class="' + s4 + '">Report closed<small>' + esc(r.closed ? long(r.closed) + (r.cl ? ' · closed late' : '') : 'Not yet') + (r.rn.length ? ' · ' + esc(r.rn.join(' / ')) : '') + '</small></div></div>';
     }
     function openRow(id) {
-        const r = byId.get(Number(id));
+        const r = byId.get(String(id));
         if (!r) return;
+        if (r.kind === 'daily') {
+            const actions = canReportManage ? '<div class="dfoot"><span class="grow"></span><button type="button" class="btn primary" data-daily-edit="' + esc(r.id) + '">Edit / Remove</button></div>' : '';
+            show('<div class="dhead"><div><span class="pill gray">Daily activity</span><h2>' + esc(eventLabel(r)) + '</h2></div><button type="button" class="btn sm" data-close aria-label="Close details">Close ✕</button></div>'
+                + '<div class="dbody"><dl class="dl"><dt>Date</dt><dd>' + esc(r.date) + '</dd><dt>Activity</dt><dd class="daily-text">' + esc(r.text) + '</dd><dt>Original staff label</dt><dd>' + esc(r.source_staff_name) + '</dd><dt>Assigned staff</dt><dd>' + esc(r.employee_id == null ? 'Unresolved (coordinator only)' : eventLabel(r)) + '</dd><dt>Source</dt><dd>' + esc(r.source_label || [r.source_sheet, r.source_cell].filter(Boolean).join(' · ')) + '</dd></dl></div>' + actions, false);
+            return;
+        }
         const isOpen = r.grp === 'OPEN';
         let actions = '';
         if (canManage) {
@@ -329,8 +377,8 @@
             + '<div class="row" id="rowActions" data-row="' + r.id + '">' + actions + '</div></div>', false);
     }
     function openClose(id) {
-        const r = byId.get(Number(id));
-        if (!r || !canReportManage) return;
+        const r = byId.get(String(id));
+        if (!r || r.kind === 'daily' || !canReportManage) return;
         const min = r.days[0] || '', val = TODAY >= min ? TODAY : min;
         const box = $('rowActions');
         box.innerHTML = '<form method="post" action="audit_calendar.php" class="row" style="width:100%">' + data.csrf + '<input type="hidden" name="action" value="close_report"><input type="hidden" name="entry_id" value="' + r.id + '"><div class="fld" style="flex:1;min-width:160px"><label for="calCloseDate">Closed report date</label><input id="calCloseDate" type="date" name="closed_report_date" value="' + esc(val) + '" min="' + esc(min) + '" aria-describedby="calCloseHint" data-focus><small id="calCloseHint" style="display:block;margin-top:3px;font-size:11px;color:#5e6879;font-weight:650">Blank = today</small></div><button type="submit" class="btn green" style="align-self:flex-end">Save closed date</button></form>';
@@ -339,8 +387,8 @@
     }
     function openDay(date) {
         const items = onDay(vis(), date);
-        show('<div class="dhead"><div><span class="pill gray">' + esc(DOW[dow(date)] + ', ' + short(date)) + '</span><h2 style="margin-top:8px">' + items.length + ' inventor' + (items.length === 1 ? 'y' : 'ies') + '</h2></div><button type="button" class="btn sm" data-close aria-label="Close details">Close ✕</button></div>'
-            + '<div class="dbody"><div class="ag-items">' + (items.map(listEvent).join('') || '<div class="note">No inventory on this day.</div>') + '</div>'
+        show('<div class="dhead"><div><span class="pill gray">' + esc(DOW[dow(date)] + ', ' + short(date)) + '</span><h2 style="margin-top:8px">' + eventCount(items) + '</h2></div><button type="button" class="btn sm" data-close aria-label="Close details">Close ✕</button></div>'
+            + '<div class="dbody"><div class="ag-items">' + (items.map(r => listEvent(r, true)).join('') || '<div class="note">No inventory or daily activity on this day.</div>') + '</div>'
             + (canManage ? '<div class="row"><button type="button" class="btn primary" data-addday="' + date + '">+ Add schedule on ' + esc(short(date)) + '</button></div>' : '') + '</div>', false);
     }
 
@@ -353,15 +401,34 @@
     function openForm(o) {
         if (!canManage) return;
         o = o || {};
-        const r = o.row ? byId.get(Number(o.row)) : null;
+        const r = o.row ? byId.get(String(o.row)) : null;
+        if (o.row && (!r || r.kind === 'daily')) return;
         if (r && r.closed && !canReportManage) { openRow(r.id); return; }
         const pool = (data.pool || []).map(String);
-        const preset = staffFilter.filter(id => roster.has(id));
-        AD = {pool: pool, id: r ? r.id : 0, b: r ? r.b : '', a: r ? r.a : '', co: r ? r.co : '', t: r ? r.t : '', ty: r ? r.ty : 'R', tyRaw: r ? r.tyRaw : '',
+        const activity = o.activity ? byId.get(String(o.activity)) : null;
+        const preset = activity && activity.employee_id && roster.has(String(activity.employee_id)) ? [String(activity.employee_id)] : staffFilter.filter(id => roster.has(id));
+        AD = {activity: activity, pool: pool, id: r ? r.id : 0, b: r ? r.b : '', a: r ? r.a : '', co: r ? r.co : '', t: r ? r.t : '', ty: r ? r.ty : 'R', tyRaw: r ? r.tyRaw : '',
             mode: r && !r.days.length && !o.focusDate ? 'month' : (o.mode || 'date'), d1: r && r.days.length ? r.days[0] : (o.date || ''), d2: r && r.days.length > 1 ? r.days[r.days.length - 1] : '', multi: !!(r && r.days.length > 1),
             month: r && r.m ? r.m : st.m, replacePhysical: !r, replaceReporting: !r, historyP:r?r.p:'', historyR:r?r.rp:'', p: new Set(r ? (r.pids||[]).map(String).filter(id=>roster.has(id)) : preset), rp: new Set(r ? (r.rids||[]).map(String).filter(id=>roster.has(id)) : preset), closed: r && r.closed ? r.closed : '', remarks: r ? r.rm : '', focusDate: !!o.focusDate};
         if (AD.b && data.branches[AD.b]) Object.assign(AD, {a: data.branches[AD.b].a, co: data.branches[AD.b].co, t: data.branches[AD.b].t});
+        if (activity && activityDrafts.has(activity.id)) AD = activityDrafts.get(activity.id);
         renderForm();
+    }
+    function openHeadOffice(retry) {
+        if (!data.canHeadOffice) return;
+        const date = (retry && retry.activity_date) || (AD && AD.d1) || st.sel || TODAY;
+        const key = retry && /^[a-f0-9]{64}$/.test(retry.request_key || '') ? retry.request_key : data.hoKey;
+        const selected = new Set((retry && retry.staff_ids) || staffFilter);
+        AD = null;
+        const staff = (data.roster || []).map(r => '<label class="chk"><input type="checkbox" name="staff_ids[]" value="' + esc(r.id) + '"' + (selected.has(String(r.id)) ? ' checked' : '') + '> ' + esc(personnelLabel(r.id)) + '</label>').join('');
+        show('<form method="post" action="audit_calendar.php" class="acal-form-drawer" style="display:flex;flex-direction:column;flex:1;min-height:0">' + data.csrf
+            + '<input type="hidden" name="action" value="create_ho_drawer"><input type="hidden" name="year" value="' + Y + '"><input type="hidden" name="request_key" value="' + esc(key) + '">'
+            + '<div class="dhead"><div><h2>Add schedule</h2><div class="sub">Schedule Head Office work for your team.</div></div><button type="button" class="btn sm" data-close aria-label="Close form">Close ✕</button></div>'
+            + '<div class="dbody"><nav class="tabs" aria-label="Schedule type"><button type="button" class="tab" data-branch>Branch inventory</button><span class="tab active">Head Office activity</span></nav>'
+            + (data.hoError && retry ? '<p class="note" role="alert">' + esc(data.hoError) + '</p>' : '')
+            + '<div class="fsec"><div class="fld"><label for="hoDate">Date</label><input id="hoDate" data-focus type="date" name="activity_date" min="2000-01-01" max="2100-12-31" required value="' + esc(date) + '"></div><div class="fld"><label for="hoTime">Time (optional)</label><input id="hoTime" name="time_text" maxlength="40" placeholder="For example, 8-5" value="' + esc((retry && retry.time_text) || '') + '"></div></div>'
+            + '<fieldset class="fsec"><legend>Staff</legend>' + (staff || '<p class="note">No active staff available.</p>') + '</fieldset><p class="note">Existing daily activities or dated branch assignments must be resolved before saving. Check month-only assignments with your team.</p></div>'
+            + '<div class="dfoot"><span class="grow"></span><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn primary"' + (staff ? '' : ' disabled') + '>Save Head Office</button></div></form>', true);
     }
     function pickRow(key) {
         const physical=key==='p', changed=physical?AD.replacePhysical:AD.replaceReporting;
@@ -373,8 +440,10 @@
     function renderForm() {
         const edit = AD.id > 0;
         const typeButtons = TYPES.map(t => '<button type="button" data-ad="ty:' + t[0] + '" class="' + (AD.ty === t[0] ? 'on' : '') + '">' + t[1] + '</button>').join('') + (AD.ty === 'O' && AD.tyRaw ? '<button type="button" class="on" data-ad="ty:O">' + esc(AD.tyRaw) + '</button>' : '');
-        const body = '<div class="dhead"><div><h2>' + (edit ? 'Edit schedule' : 'Add schedule') + '</h2><div class="sub">One branch inventory: when, who counts, who reports.</div></div><button type="button" class="btn sm" data-close aria-label="Close form">Close ✕</button></div>'
+        const body = '<div class="dhead"><div><h2>' + (edit || AD.activity ? 'Edit schedule' : 'Add schedule') + '</h2><div class="sub">One branch inventory: when, who counts, who reports.</div></div><button type="button" class="btn sm" data-close aria-label="Close form">Close ✕</button></div>'
             + '<div class="dbody">'
+            + (AD.activity ? '<nav class="tabs" aria-label="Schedule type"><span class="tab active">Branch inventory</span><button type="button" class="tab" data-daily-fields="' + esc(AD.activity.id) + '">Daily / Head Office activity</button></nav><p class="note">Choose a branch to replace this daily activity with an inventory schedule. The original activity and history are kept. Cancel leaves it unchanged.</p>' : '')
+            + (!edit && !AD.activity ? '<nav class="tabs" aria-label="Schedule type"><span class="tab active">Branch inventory</span><button type="button" class="tab" data-ho>Head Office activity</button></nav>' : '')
             + '<div class="fsec"><h4><i>1</i>Branch</h4><div class="fld sugwrap"><label for="adB">Branch code</label><input id="adB" name="branch_code" autocomplete="off" maxlength="30" placeholder="Type a code, for example MLAO" value="' + esc(AD.b) + '"' + (edit ? ' readonly' : '') + ' required data-focus><div class="sug" id="adSug" hidden></div></div><div id="adMeta"></div></div>'
             + '<div class="fsec"><h4><i>2</i>When</h4><div class="opt" id="adMode"><button type="button" data-ad="mode:date" class="' + (AD.mode === 'date' ? 'on' : '') + '">Specific date</button><button type="button" data-ad="mode:month" class="' + (AD.mode === 'month' ? 'on' : '') + '">Month only (no date yet)</button></div><div id="adWhen"></div></div>'
             + '<div class="fsec"><h4><i>3</i>Type of inventory</h4><div class="opt" id="adType">' + typeButtons + '</div></div>'
@@ -383,9 +452,10 @@
             + (edit && canReportManage ? '<div class="fsec"><h4><i>6</i>Report</h4><div class="fld"><label for="adCl">Closed report date</label><input id="adCl" type="date" name="closed_report_date" value="' + esc(AD.closed) + '" min="' + Y + '-01-01"></div></div>' : '')
             + '<div class="fsec"><h4><i>' + (edit && canReportManage ? 7 : 6) + '</i>Remarks</h4><div class="fld"><label for="adRm">Audit TC remarks</label><textarea id="adRm" name="remarks" rows="3" maxlength="500" placeholder="Optional">' + esc(AD.remarks) + '</textarea></div></div>'
             + '<div class="fsec"><h4>Preview</h4><div class="prev" id="adPrev"></div></div></div>'
-            + '<div class="dfoot">' + (edit ? '<button type="submit" class="btn danger sm" form="acalDelForm">Delete row</button>' : '') + '<span class="grow"></span><button type="button" class="btn" data-close>Cancel</button>' + (edit ? '' : '<button type="submit" class="btn" name="again" value="1" id="adAgain">Save and add another</button>') + '<button type="submit" class="btn primary" id="adSave">Save</button></div>';
+            + '<div class="dfoot">' + (edit ? '<button type="submit" class="btn danger sm" form="acalDelForm">Delete row</button>' : '') + '<span class="grow"></span><button type="button" class="btn" data-close>Cancel</button>' + (edit || AD.activity ? '' : '<button type="submit" class="btn" name="again" value="1" id="adAgain">Save and add another</button>') + '<button type="submit" class="btn primary" id="adSave">Save</button></div>';
         show('<form method="post" action="audit_calendar.php" id="acalForm" class="acal-form-drawer" style="display:flex;flex-direction:column;flex:1;min-height:0">' + data.csrf
             + '<input type="hidden" name="action" value="save_entry"><input type="hidden" name="entry_id" value="' + AD.id + '"><input type="hidden" name="year" value="' + Y + '">'
+            + (AD.activity ? '<input type="hidden" name="convert_activity" value="1"><input type="hidden" name="source_kind" value="' + (AD.activity.native ? 'NATIVE' : 'IMPORTED') + '"><input type="hidden" name="source_id" value="' + esc(AD.activity.id.split(':').pop()) + '"><input type="hidden" name="revision" value="' + esc(AD.activity.revision || '0') + '">' : '')
             + staffFilter.map(id => '<input type="hidden" name="keep_auditors[]" value="' + esc(id) + '">').join('') + '<input type="hidden" name="inventory_type" id="adTypeVal" value=""><input type="hidden" name="physical_ids" id="adPVal"><input type="hidden" name="reporting_ids" id="adRVal">' + '<input type="hidden" name="replace_physical" value="'+(AD.replacePhysical?'1':'0')+'"><input type="hidden" name="replace_reporting" value="'+(AD.replaceReporting?'1':'0')+'">' + body + '</form>'
             + (edit ? '<form method="post" action="audit_calendar.php" id="acalDelForm">' + data.csrf + '<input type="hidden" name="action" value="delete_entry"><input type="hidden" name="entry_id" value="' + AD.id + '"><input type="hidden" name="year" value="' + Y + '"></form>' : ''), true);
         updForm(true);
@@ -411,7 +481,8 @@
         // branch meta
         const meta = $('adMeta'), keepFocus = document.activeElement && meta.contains(document.activeElement);
         if (!keepFocus) {
-            if (known) meta.innerHTML = '<div class="bcard"><div><b>' + esc(AD.b) + ' · ' + esc(AD.co) + '</b><small>' + esc([AD.a, AD.t].filter(Boolean).join(' · ')) + ' (filled in automatically)</small></div></div><input type="hidden" name="area" value="' + esc(AD.a) + '"><input type="hidden" name="company" value="' + esc(AD.co) + '"><input type="hidden" name="outlet_type" value="' + esc(AD.t) + '">';
+            if (['H.O','H.O.','HEAD OFFICE'].includes(AD.b.trim().toUpperCase())) meta.innerHTML = '<p class="note">For Head Office work, <button type="button" class="btn sm" data-ho>add a Head Office activity</button>.</p>';
+            else if (known) meta.innerHTML = '<div class="bcard"><div><b>' + esc(AD.b) + ' · ' + esc(AD.co) + '</b><small>' + esc([AD.a, AD.t].filter(Boolean).join(' · ')) + ' (filled in automatically)</small></div></div><input type="hidden" name="area" value="' + esc(AD.a) + '"><input type="hidden" name="company" value="' + esc(AD.co) + '"><input type="hidden" name="outlet_type" value="' + esc(AD.t) + '">';
             else if (AD.b) meta.innerHTML = '<div class="note" style="margin-bottom:8px">New branch code. Fill in its details.</div><div class="two"><div class="fld"><label for="adA">Area</label><input id="adA" name="area" maxlength="40" value="' + esc(AD.a) + '"></div><div class="fld"><label for="adC">Company</label><input id="adC" name="company" maxlength="190" value="' + esc(AD.co) + '"></div></div><div class="fld" style="margin-top:8px"><label for="adT">Store / Kiosk</label><select id="adT" name="outlet_type">' + ['', 'STORE', 'KIOSK', 'SM'].map(x => '<option value="' + x + '"' + (AD.t === x ? ' selected' : '') + '>' + (x ? x.charAt(0) + x.slice(1).toLowerCase() : '—') + '</option>').join('') + '</select></div>';
             else meta.innerHTML = '';
         }
@@ -445,7 +516,7 @@
         const names = [...new Set([...AD.p, ...AD.rp])];
         $('adPrev').innerHTML = '<div class="ev t-' + AD.ty + (stt === 'TODAY' ? ' sT' : '') + '" style="--c:' + STC[GROUP[stt]] + '"><span class="b">' + esc(AD.b || 'CODE') + '</span>' + (names.length ? '<span class="avs">' + names.slice(0, 3).map(av).join('') + '</span>' : '') + '</div><small>' + (days.length ? (days.length > 1 ? short(days[0]) + ' to ' + short(last) : short(last)) + ' · report due on or before ' + short(workingAfter(last, DUE)) : (AD.mode === 'month' ? 'No date yet · it will appear in the Not yet scheduled tray' : 'Pick a date')) + '</small>';
         const save = $('adSave'), again = $('adAgain');
-        const bad = !AD.b || (AD.mode === 'date' && !days.length);
+        const bad = !AD.b || ['H.O','H.O.','HEAD OFFICE'].includes(AD.b.trim().toUpperCase()) || (AD.mode === 'date' && !days.length);
         save.disabled = bad;
         if (again) again.disabled = bad;
     }
@@ -479,6 +550,11 @@
         if ((n = q('[data-mini]'))) { st.sel = n.dataset.mini; st.m = parse(st.sel).m; st.view = 'week'; render(); return; }
         if (!drawer.hidden && drawer.contains(t)) {
             if (q('[data-close]')) { hide(); return; }
+            if ((n = q('[data-daily-fields]'))) { editDaily(n.dataset.dailyFields, true); return; }
+            if ((n = q('[data-daily-branch]'))) { activityDrafts.set('fields:' + n.dataset.dailyBranch, {date: $('corDate').value, employee_id: $('corStaff').value, text: $('corText').value}); editDaily(n.dataset.dailyBranch); return; }
+            if (q('[data-ho]')) { if (AD && AD.activity) editDaily(AD.activity.id, true); else openHeadOffice(); return; }
+            if (q('[data-branch]')) { openForm({}); return; }
+            if ((n = q('[data-daily-edit]'))) { editDaily(n.dataset.dailyEdit); return; }
             if ((n = q('[data-i]'))) { openRow(n.dataset.i); return; }
             if ((n = q('[data-edit]'))) { openForm({row: n.dataset.edit, focusDate: true}); return; }
             if ((n = q('[data-closereport]'))) { openClose(n.dataset.closereport); return; }
@@ -529,8 +605,10 @@
         if (day && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openDay(day.dataset.d); }
     });
     document.addEventListener('submit', e => {
+        if (e.target.id === 'dailyCorrection' && e.submitter && e.submitter.value === 'REMOVE' && !window.confirm('Remove this activity from the Calendar? The original history will be kept.')) e.preventDefault();
         if (e.target.id === 'acalDelForm' && !window.confirm('Delete this schedule row? This cannot be undone.')) e.preventDefault();
         if (e.target.id === 'acalForm' && AD) {
+            if (AD.activity && !window.confirm('Replace this daily activity with the branch inventory shown? The original activity and its history will be kept.')) { e.preventDefault(); return; }
             // an unticked "more than one day" must not send a stale end date
             if (!AD.multi && $('adD2')) $('adD2').value = '';
         }
@@ -538,9 +616,10 @@
 
     render();
     const open = data.open || {};
-    if (canManage && open.add) openForm({date: open.date || ''});
+    if (canManage && open.ho) openHeadOffice(data.hoRetry);
+    else if (canManage && open.add) openForm({date: open.date || ''});
     else if (open.edit) {
-        if (byId.has(open.edit)) { if (canManage) openForm({row: open.edit, focusDate: false}); else openRow(open.edit); }
+        if (byId.has(String(open.edit))) { if (canManage) openForm({row: open.edit, focusDate: false}); else openRow(open.edit); }
         else toast('That row is hidden by the current filters.');
     }
 })();

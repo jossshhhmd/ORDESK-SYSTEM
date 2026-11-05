@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__."/audit_personnel.php";
+require_once __DIR__."/audit_calendar_requests.php";
 /* V2.643: Audit Calendar - Branch Inventory Schedule (first patch).
  * Schema, native XLSX reader (ZipArchive + SimpleXML, no PhpSpreadsheet), Excel import with preview / commit / undo,
  * statuses and the aggregations behind the Audit Calendar page. It only reads/writes its own audit_cal_* tables and
@@ -658,6 +659,7 @@ if (!function_exists('acal_insert_row')) {
 
 if (!function_exists('acal_guard_import_history')) {
     function acal_guard_import_history($conn, $year) {
+        acn_lock($conn);
         $year=(int)$year;
         aper_query($conn, "SELECT id FROM audit_cal_inventories WHERE schedule_year=? AND source='IMPORT' FOR UPDATE", [$year]);
         foreach (['audit_cal_personnel_assignments','audit_cal_field_events','audit_cal_staff_updates'] as $table) {
@@ -816,6 +818,7 @@ if (!function_exists('acal_entry_from_post')) {
     function acal_entry_from_post(array $post, $year)
     {
         $branch = strtoupper(trim((string) ($post['branch_code'] ?? '')));
+        if (in_array($branch, ['H.O', 'H.O.', 'HEAD OFFICE'], true)) throw new InvalidArgumentException('Use Head Office activity instead of a branch inventory.');
         if ($branch === '' || !preg_match('/^[A-Z0-9 .\-]{2,30}$/', $branch)) throw new InvalidArgumentException('Enter the branch code (letters and numbers).');
         $start = acal_clean_date($post['inventory_date'] ?? '');
         $end = acal_clean_date($post['inventory_end_date'] ?? '');
@@ -1130,12 +1133,28 @@ if (!function_exists('acal_filter_options')) {
 }
 
 if (!function_exists('acal_kpis')) {
-    function acal_kpis(array $rows)
+    function acal_kpis(array $rows, $today = null)
     {
         $k = ['today' => 0, 'total' => count($rows), 'done' => 0, 'planned' => 0, 'closed' => 0, 'late' => 0, 'reporting' => 0, 'noschedule' => 0, 'missed' => 0, 'open' => 0, 'closed_late' => 0, 'branches' => 0];
         $branches = [];
+        $tcBranches = [];
+        $today = $today ?? date('Y-m-d');
+        $k += ['tc_visited' => 0, 'tc_remaining' => 0, 'tc_planned' => 0, 'tc_noschedule' => 0, 'tc_submitted' => 0, 'tc_closed' => 0, 'tc_closed_late' => 0, 'tc_blank_rows' => 0];
         foreach ($rows as $r) {
             $branches[$r['branch_code']] = true;
+            $code = strtoupper(trim((string) $r['branch_code']));
+            if ($code === '') {
+                $k['tc_blank_rows']++;
+            } else {
+                if (!isset($tcBranches[$code])) $tcBranches[$code] = ['visited' => false, 'planned' => false, 'submitted' => false, 'closed' => false, 'closed_late' => false];
+                try { $end = acal_clean_date(($r['inventory_end_date'] ?? null) ?: ($r['inventory_date'] ?? null)); }
+                catch (InvalidArgumentException $e) { $end = null; }
+                $tcBranches[$code]['visited'] = $tcBranches[$code]['visited'] || ($end !== null && $end < $today);
+                $tcBranches[$code]['planned'] = $tcBranches[$code]['planned'] || ($end !== null && $end >= $today);
+                $tcBranches[$code]['submitted'] = $tcBranches[$code]['submitted'] || !empty($r['report_submitted_at']);
+                $tcBranches[$code]['closed'] = $tcBranches[$code]['closed'] || !empty($r['closed_report_date']);
+                $tcBranches[$code]['closed_late'] = $tcBranches[$code]['closed_late'] || (!empty($r['closed_report_date']) && !empty($r['closed_late']));
+            }
             switch ($r['status']) {
                 case 'CLOSED': $k['closed']++; $k['done']++; if ($r['closed_late']) $k['closed_late']++; break;
                 case 'REPORTING': $k['reporting']++; $k['done']++; break;
@@ -1146,6 +1165,17 @@ if (!function_exists('acal_kpis')) {
             }
         }
         $k['branches'] = count($branches);
+        foreach ($tcBranches as $branch) {
+            // Branch coverage: a past visit takes precedence over another upcoming slot.
+            if ($branch['visited']) $k['tc_visited']++;
+            else {
+                $k['tc_remaining']++;
+                $k[$branch['planned'] ? 'tc_planned' : 'tc_noschedule']++;
+            }
+            if ($branch['submitted']) $k['tc_submitted']++;
+            if ($branch['closed']) $k['tc_closed']++;
+            if ($branch['closed_late']) $k['tc_closed_late']++;
+        }
         return $k;
     }
 }

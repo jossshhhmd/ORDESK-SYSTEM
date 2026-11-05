@@ -1,6 +1,7 @@
 <?php
 /* V2.704: employee-owned field activity, independent of inventory/report statuses. */
 require_once __DIR__ . '/audit_calendar.php';
+require_once __DIR__ . '/audit_calendar_daily.php';
 require_once __DIR__ . '/audit_field_reports.php';
 
 function af_labels() {
@@ -80,9 +81,23 @@ function af_summary($conn, array $row, $employee = 0, $branchNames = null) {
         'blocked'=>af_writable($row)];
 }
 
+function af_with_daily($conn, array $out, $from, $to) {
+    $out['activities'] = [];
+    $out['dailyNotice'] = '';
+    if (empty($out['person']['id'])) return $out;
+    try {
+        if (acd_ready($conn)) $out['activities'] = acd_own_rows($conn, (int) $out['person']['id'], $from, $to);
+        else $out['dailyNotice'] = acd_notice();
+    } catch (Throwable $e) {
+        error_log('ORDESK own daily activities load failed.');
+        $out['dailyNotice'] = 'Daily activities could not be loaded. Retry or contact your Audit Coordinator.';
+    }
+    return $out;
+}
+
 function af_list($conn, array $query) {
     $person = af_identity($conn);
-    $out = ['person'=>$person,'mapping_required'=>!$person,'groups'=>[],'coordinator'=>af_coordinator()];
+    $out = ['person'=>$person,'mapping_required'=>!$person,'groups'=>[],'coordinator'=>af_coordinator(),'activities'=>[],'dailyNotice'=>''];
     if (!$person) return $out;
     $today = date('Y-m-d');
     $groups = ['today'=>"i.inventory_date<=? AND COALESCE(i.inventory_end_date,i.inventory_date)>=?",
@@ -100,13 +115,14 @@ function af_list($conn, array $query) {
         $rows = aper_query($conn, 'SELECT i.*' . $base . ' ORDER BY i.inventory_date ' . $order . ',i.id ' . $order . ' LIMIT 20 OFFSET ' . (($page-1)*20), $params);
         $out['groups'][$group] = ['total'=>$total,'page'=>$page,'more'=>$page*20<$total,'rows'=>array_map(fn($r)=>af_summary($conn,$r,$person['id'],$branchNames), $rows)];
     }
-    return $out;
+    $monthStart = date('Y-m-01');
+    return af_with_daily($conn, $out, $monthStart, (new DateTimeImmutable($monthStart))->modify('first day of next month')->format('Y-m-d'));
 }
 
 function af_month($conn, $year, $month) {
     if ($year < 1900 || $year > 2100 || $month < 1 || $month > 12) af_error('Invalid calendar month.');
     $person = af_identity($conn);
-    $out = ['person'=>$person, 'mapping_required'=>!$person, 'rows'=>[], 'undated'=>[]];
+    $out = ['person'=>$person, 'mapping_required'=>!$person, 'rows'=>[], 'undated'=>[], 'activities'=>[], 'dailyNotice'=>''];
     if (!$person) return $out;
     $start = sprintf('%04d-%02d-01', $year, $month);
     $end = (new DateTimeImmutable($start))->modify('first day of next month')->format('Y-m-d');
@@ -115,7 +131,7 @@ function af_month($conn, $year, $month) {
     $out['rows'] = array_map(fn($row)=>af_summary($conn,$row,$person['id'],$names), $rows);
     $undated = aper_query($conn, 'SELECT i.* FROM audit_cal_inventories i WHERE i.inventory_date IS NULL AND EXISTS(SELECT 1 FROM audit_cal_personnel_assignments a WHERE a.inventory_id=i.id AND a.employee_id=?) ORDER BY i.id', [$person['id']]);
     $out['undated'] = array_map(fn($row)=>af_summary($conn,$row,$person['id'],$names), $undated);
-    return $out;
+    return af_with_daily($conn, $out, $start, $end);
 }
 
 function af_picture_ready($conn) {

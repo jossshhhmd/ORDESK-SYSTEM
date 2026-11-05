@@ -1,0 +1,61 @@
+{
+    "coordinator": [
+        {
+            "id": "daily:1",
+            "kind": "daily",
+            "date": "2026-11-05",
+            "text": "H.O <script>safe<\/script>\nREPORTING",
+            "staff_name": "Staff One",
+            "source_staff_name": "Staff One",
+            "source_sheet": "DAILY SCHEDULE",
+            "source_cell": "F3",
+            "employee_id": "11"
+        },
+        {
+            "id": "daily:2",
+            "kind": "daily",
+            "date": "2026-11-05",
+            "text": "PRIVATE TWO",
+            "staff_name": "Staff Two",
+            "source_staff_name": "Staff Two",
+            "source_sheet": "DAILY SCHEDULE",
+            "source_cell": "F4",
+            "employee_id": "12"
+        },
+        {
+            "id": "daily:3",
+            "kind": "daily",
+            "date": "2026-11-05",
+            "text": "RD",
+            "staff_name": "Unknown Historical Staff",
+            "source_staff_name": "Unknown Historical Staff",
+            "source_sheet": "DAILY SCHEDULE",
+            "source_cell": "F5",
+            "employee_id": null
+        }
+    ],
+    "own": {
+        "person": {
+            "id": 11,
+            "full_name": "Staff One",
+            "employee_code": "E11"
+        },
+        "mapping_required": false,
+        "rows": [],
+        "undated": [],
+        "activities": [
+            {
+                "id": "daily:1",
+                "kind": "daily",
+                "date": "2026-11-05",
+                "text": "H.O <script>safe<\/script>\nREPORTING",
+                "staff_name": "Staff One",
+                "source_staff_name": "Staff One",
+                "source_sheet": "DAILY SCHEDULE",
+                "source_cell": "F3",
+                "employee_id": "11"
+            }
+        ],
+        "dailyNotice": ""
+    }
+}

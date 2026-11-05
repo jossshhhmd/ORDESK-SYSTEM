@@ -1,0 +1,171 @@
+{
+  "patch": "V2.783",
+  "author": "Codex",
+  "date": "2026-11-05",
+  "status": "LOCAL / PACKAGED; hosting baseline and acceptance unverified",
+  "prerequisite": "V2.782-compatible runtime, V2.777 daily and V2.688 personnel schema; exact before/dependency hashes must match actual hosting baseline",
+  "backup": "C:\\xampp\\htdocs\\monitoring_system\\_codex_backups\\V2_783_Head_Office_RD_Leave_20261105",
+  "files": [
+    {
+      "path": "audit_calendar.php",
+      "action": "replace",
+      "bytes": 80194,
+      "sha256": "882d719bc8dc480f4fa651953eaf9afb4594f0b553414fdd4226d8bd2cd0d29b",
+      "before_sha256": "0a5718a8b590f6902a70df231788e17742c4299c44ed8efc17ff5e2bf1ef5fde",
+      "added_lines": 7,
+      "removed_lines": 3
+    },
+    {
+      "path": "audit_time_off.php",
+      "action": "add",
+      "bytes": 11888,
+      "sha256": "fd8c7219a821913efb421bb2bf0d1f58af86196907be2c1f39399e256a4bb948",
+      "before_sha256": null
+    },
+    {
+      "path": "helpers/audit_calendar.php",
+      "action": "replace",
+      "bytes": 90908,
+      "sha256": "2096bbe25fe0a182531582583e1c67114e9df5a3f064c7dd5f504ea2a832223c",
+      "before_sha256": "3ab6d5e7f4cc5b493e1b970150b2f22a36a8b4d61184ce97a36952647abfb73e",
+      "added_lines": 4,
+      "removed_lines": 1
+    },
+    {
+      "path": "helpers/audit_calendar_daily.php",
+      "action": "replace",
+      "bytes": 25528,
+      "sha256": "5b9508f889b55e9e9084afc09718f402637fcd40c77942ba474bae7e01ace3ab",
+      "before_sha256": "710096799b0331bbb92b5df0c93071859ba116e8c7cc40131ed7efaf5657701a",
+      "added_lines": 14,
+      "removed_lines": 4
+    },
+    {
+      "path": "helpers/audit_calendar_requests.php",
+      "action": "add",
+      "bytes": 19085,
+      "sha256": "42505e9e796ab773087527bdde4e49e8b5081da230d1dff69694e138d07b162d",
+      "before_sha256": null
+    },
+    {
+      "path": "helpers/audit_field_view.php",
+      "action": "replace",
+      "bytes": 4224,
+      "sha256": "7423ce5aee4acea69caf77b451e14313a9e5ad4d9176ab966c63d2893506b7d7",
+      "before_sha256": "63ae82c5d909f9f85d567f8c57a73a62d98be5dd13ba9cf586225cf444fbdf78",
+      "added_lines": 1,
+      "removed_lines": 1
+    },
+    {
+      "path": "assets/audit_calendar.js",
+      "action": "replace",
+      "bytes": 91789,
+      "sha256": "10d75ad8b0f498685d112e2f42465f19f9cc8ddc2318e1c679d2e9cf828d74ea",
+      "before_sha256": "0a920ada52672ff682f2d5a3d7ee12843cf02fd6428aee31f928b3bd0b11cfc1",
+      "added_lines": 5,
+      "removed_lines": 3
+    },
+    {
+      "path": "assets/audit_field_operations.js",
+      "action": "replace",
+      "bytes": 36259,
+      "sha256": "b8090aecec49f2d104615da957fe8c4183a0d9638b77ae3c5731c9685ec8c5b4",
+      "before_sha256": "ba83cbcc10f38040f94e260c0b33aa77dc2ace2ef4474bcaa69996503e28249e",
+      "added_lines": 1,
+      "removed_lines": 1
+    },
+    {
+      "path": "assets/audit_time_off.css",
+      "action": "add",
+      "bytes": 2130,
+      "sha256": "d75265f554f2afe2c43ba550b908b8964208bba391be897e910a0131760d6387",
+      "before_sha256": null
+    },
+    {
+      "path": "migrations/audit_calendar_manual_requests.sql",
+      "action": "add",
+      "bytes": 2759,
+      "sha256": "2ca0210e579b0dcfe9d8ee4e474095885f41e80bce1ad2c7c2e83af77cea6efc",
+      "before_sha256": null
+    }
+  ],
+  "unchanged_dependencies": [
+    {
+      "path": "helpers/audit_field_operations.php",
+      "sha256": "518ebda56f0647410abb2e20cdc4a252e6007f2eae74df2ab8d5202b812e05a3",
+      "bytes": 21202
+    },
+    {
+      "path": "helpers/audit_field_reports.php",
+      "sha256": "ef1fd47e323c0d04ce4c5dbacca910cecce41fbabe59873b123b13191ea1973f",
+      "bytes": 8445
+    },
+    {
+      "path": "helpers/audit_personnel.php",
+      "sha256": "df2775f1f949404b518f5e8f82e0607e9ad7e5afecdc6b715e2b5dfae0941a0d",
+      "bytes": 13435
+    },
+    {
+      "path": "helpers/audit_personnel_schema.php",
+      "sha256": "b35fe337c02f1ef451f4540a64c238fe97b035af27c30ce72c970f2704febbe1",
+      "bytes": 3207
+    },
+    {
+      "path": "helpers/personnel_access.php",
+      "sha256": "5843968cb2e60608ce698a7e6225b15503d6e2b4d850f6727b1487a0a89f20d8",
+      "bytes": 3670
+    },
+    {
+      "path": "helpers/access.php",
+      "sha256": "7779701fdfb5f57d25dc6c907d8dd39993f54dbaa1305c507edd1185f65ef57c",
+      "bytes": 33871
+    },
+    {
+      "path": "assets/audit_calendar.css",
+      "sha256": "de66f3848112c3a52f74b6bffd9ee72ff7d84049e79aed568baec6985d2c2f4d",
+      "bytes": 69555
+    },
+    {
+      "path": "assets/audit_field_operations.css",
+      "sha256": "76d962d142bbff848f5caf29d8df3c7cfbccdcbba7fe62405370a8fdba275ef2",
+      "bytes": 11132
+    },
+    {
+      "path": "sidebar.php",
+      "sha256": "5b9360fa3d4b4b34fcdcb31080007766a2f7f2ec761704178fe6de4336db706b",
+      "bytes": 177690
+    }
+  ],
+  "checks": {
+    "version": "V2.783",
+    "server": {
+      "p": "33318",
+      "d": "C:\\xampp\\htdocs\\monitoring_system\\.work\\calendar_ho_requests_v2783\\db_fixture\\",
+      "version": "10.4.32-MariaDB"
+    },
+    "database": "codex_ho_v2783",
+    "groups": {
+      "lifecycle_payload": "PASS (53 assertions across 3 groups)",
+      "validation_security": "PASS",
+      "persistence_concurrency": "PASS"
+    },
+    "followup": {
+      "public_import_commit_receipt_undo": "PASS",
+      "HO_partial_batch_rollback": "PASS",
+      "late_approval_storage_failure_rollback": "PASS"
+    },
+    "native_count": 8,
+    "actual_undone_batches": 1,
+    "unapproved_native_rows": 0,
+    "limits": [
+      "No browser/HTTP/device acceptance",
+      "No application or live DB writes",
+      "Fixture stubs for session role/module access; real account/role acceptance unverified"
+    ],
+    "fixture_setup_fixes": [
+      "Direct fixture imports had placeholder batch_id=1, so actual public Undo tested with a separate real batch",
+      "CREATE TRIGGER fixture uses direct query because prepared trigger DDL is unsupported"
+    ]
+  },
+  "sql_applied_to_application_or_live": false
+}

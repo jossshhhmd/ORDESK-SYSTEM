@@ -1,0 +1,10 @@
+{
+  "documentation": "SDD and draft plan saved; review pending",
+  "semantic_delta": "semantic-delta.json: two current-session authored notes, full coverage",
+  "refresh": "pending-semantic",
+  "code_state": "fresh",
+  "semantic_state": "pending",
+  "reason": "Notes changed; re-extract selected notes in the current assistant session.",
+  "export": "pending if refresh not fresh; stale sources are not re-certified",
+  "application_tests": "not run; docs only"
+}

@@ -1,0 +1,419 @@
+{
+  "nodes": [
+    {
+      "id": "ordesk_current_audit_calendar_tc_kpis_spec",
+      "label": "Spec: Audit Calendar TC branch KPIs",
+      "file_type": "document",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-spec.md",
+      "source_location": "L1-L85",
+      "contributor": "Codex"
+    },
+    {
+      "id": "ordesk_current_audit_calendar_tc_kpis_spec_fact_0",
+      "label": "Approved shared four distinct-branch inventory cards for existing coordinator Calendar, Schedule Monitoring and Records",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-spec.md",
+      "source_location": "L8-L11",
+      "contributor": "Codex"
+    },
+    {
+      "id": "ordesk_current_audit_calendar_tc_kpis_spec_fact_1",
+      "label": "Visited precedence over Remaining; last inventory day before today; Remaining planned/undated partition, CHECK unscheduled, blank codes excluded with disclosure",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-spec.md",
+      "source_location": "L17-L31",
+      "contributor": "Codex"
+    },
+    {
+      "id": "ordesk_current_audit_calendar_tc_kpis_spec_fact_2",
+      "label": "Submitted includes later closed; final/initial evidence independent; legacy close never synthesizes initial or visit evidence",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-spec.md",
+      "source_location": "L17-L31",
+      "contributor": "Codex"
+    },
+    {
+      "id": "ordesk_current_audit_calendar_tc_kpis_spec_fact_3",
+      "label": "Scoped four/two/one grid preserves existing styles and report grids; no new click actions",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-spec.md",
+      "source_location": "L32-L34",
+      "contributor": "Codex"
+    },
+    {
+      "id": "ordesk_current_audit_calendar_tc_kpis_spec_fact_4",
+      "label": "At most three focused groups: counting/legacy, template/scope, static/delivery; no browser/device/hosting acceptance",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-spec.md",
+      "source_location": "L65-L69",
+      "contributor": "Codex"
+    },
+    {
+      "id": "ordesk_current_audit_calendar_tc_kpis_spec_fact_5",
+      "label": "John approved SDD and plan; locally implemented as V2.786; earlier draft-pending statements are historical",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-spec.md",
+      "source_location": "L84-L85",
+      "contributor": "Codex"
+    },
+    {
+      "id": "ordesk_current_audit_calendar_tc_kpis_plan",
+      "label": "Plan: Audit Calendar TC branch KPIs",
+      "file_type": "document",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-plan.md",
+      "source_location": "L1-L56",
+      "contributor": "Codex"
+    },
+    {
+      "id": "ordesk_current_audit_calendar_tc_kpis_plan_fact_0",
+      "label": "Three runtime files: helpers/audit_calendar.php, audit_calendar.php, assets/audit_calendar.css; JS inspection only",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-plan.md",
+      "source_location": "L11-L19",
+      "contributor": "Codex"
+    },
+    {
+      "id": "ordesk_current_audit_calendar_tc_kpis_plan_fact_1",
+      "label": "Preserve all legacy slot counters and existing filter/effective-role/CSRF guards; no new query/schema/dependency",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-plan.md",
+      "source_location": "L25-L34",
+      "contributor": "Codex"
+    },
+    {
+      "id": "ordesk_current_audit_calendar_tc_kpis_plan_fact_2",
+      "label": "Past and future slots measure branch coverage not outstanding appointment workload; legacy inconsistent evidence remains unrepaired",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-plan.md",
+      "source_location": "L39-L48",
+      "contributor": "Codex"
+    },
+    {
+      "id": "ordesk_current_audit_calendar_tc_kpis_plan_fact_3",
+      "label": "Baseline/red fixture, shared slice and delivery completed locally; 100 counting plus 22 template/scope assertions and lint/static/package passed",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-plan.md",
+      "source_location": "L55-L56",
+      "contributor": "Codex"
+    },
+    {
+      "id": "ordesk_current_V2_786_tc_branch_kpis",
+      "label": "V2.786 - TC Branch KPIs",
+      "file_type": "document",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.786-tc-branch-kpis.md",
+      "source_location": "L1-L28",
+      "contributor": "Codex"
+    },
+    {
+      "id": "ordesk_current_V2_786_tc_branch_kpis_fact_0",
+      "label": "V2.786 adds tc_* aggregation, four shared cards, CSS version/sentinel 2.786 and scoped 4/2/1 layout",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.786-tc-branch-kpis.md",
+      "source_location": "L5-L10",
+      "contributor": "Codex"
+    },
+    {
+      "id": "ordesk_current_V2_786_tc_branch_kpis_fact_1",
+      "label": "100 counting/legacy and 22 actual PHP template/source-scope assertions plus PHP lint/static/ZIP verification passed; initial harness selector corrected",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.786-tc-branch-kpis.md",
+      "source_location": "L11-L16",
+      "contributor": "Codex"
+    },
+    {
+      "id": "ordesk_current_V2_786_tc_branch_kpis_fact_2",
+      "label": "Five-entry Desktop package contains only three runtime files plus README/manifest; exact V2.785-compatible before/dependency hashes; no SQL",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.786-tc-branch-kpis.md",
+      "source_location": "L17-L22",
+      "contributor": "Codex"
+    },
+    {
+      "id": "ordesk_current_V2_786_tc_branch_kpis_fact_3",
+      "label": "V2.785 broader Calendar edit plan remains incomplete; historical conflicting checkpoint evidence preserved; owner manual hosting acceptance next",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.786-tc-branch-kpis.md",
+      "source_location": "L23-L28",
+      "contributor": "Codex"
+    },
+    {
+      "id": "ordesk_current_NEXT",
+      "label": "NEXT - current checkpoint (keep this file under ~3 KB)",
+      "file_type": "document",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\NEXT.md",
+      "source_location": "L1-L64",
+      "contributor": "Codex"
+    },
+    {
+      "id": "ordesk_current_NEXT_fact_0",
+      "label": "Latest actual app V2.786 local/Desktop packaged, not deployed; approved four branch KPIs; 122 focused assertions and lint/static/ZIP checks pass; unknown hosting baseline",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\NEXT.md",
+      "source_location": "L8-L48",
+      "contributor": "Codex"
+    },
+    {
+      "id": "ordesk_current_NEXT_fact_1",
+      "label": "V2.785 scoped daily-to-inventory Calendar edit packaged, broader approved conversion/editor/failed-POST plan incomplete; older contradictory no-change checkpoint preserved",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\NEXT.md",
+      "source_location": "L8-L48",
+      "contributor": "Codex"
+    },
+    {
+      "id": "ordesk_current_NEXT_fact_2",
+      "label": "V2.777 daily activities through V2.784 requests/privacy/mobile/corrections remain locally packaged with per-note schema prerequisites and unverified hosting",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\NEXT.md",
+      "source_location": "L8-L48",
+      "contributor": "Codex"
+    },
+    {
+      "id": "ordesk_current_NEXT_fact_3",
+      "label": "V2.776 and earlier Audit Dashboard chart/period workspace patches have separate local package/check evidence and unverified exports or real-browser acceptance",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\NEXT.md",
+      "source_location": "L8-L48",
+      "contributor": "Codex"
+    },
+    {
+      "id": "ordesk_current_NEXT_fact_4",
+      "label": "Last owner-reported live patch V2.751; mail recipient/approval and hosting baseline unverified. Older Directory/import/Manager approval/mail tasks retain their independent status and unresolved issues",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\NEXT.md",
+      "source_location": "L8-L48",
+      "contributor": "Codex"
+    },
+    {
+      "id": "ordesk_current_NEXT_fact_5",
+      "label": "Start from checkpoint and one relevant note, check patch collisions, do not load entire archive",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\NEXT.md",
+      "source_location": "L49-L51",
+      "contributor": "Codex"
+    },
+    {
+      "id": "ordesk_current_NEXT_fact_6",
+      "label": "Keep independent provider facts, changed-file-only manual delivery, English UI and no browser/deploy/commit/unapproved sensitive changes; current routing rules supersede abbreviated legacy relay wording",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\NEXT.md",
+      "source_location": "L52-L57",
+      "contributor": "Codex"
+    },
+    {
+      "id": "ordesk_current_NEXT_fact_7",
+      "label": "Update compact checkpoint after decisions and preserve task detail in patch notes",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\NEXT.md",
+      "source_location": "L58-L60",
+      "contributor": "Codex"
+    },
+    {
+      "id": "ordesk_current_NEXT_fact_8",
+      "label": "Historical shared period bar corrected to per-panel pickers in V2.768; per-panel state/report context and unresolved real export acceptance remain separate from TC strip",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\NEXT.md",
+      "source_location": "L61-L64",
+      "contributor": "Codex"
+    }
+  ],
+  "edges": [
+    {
+      "source": "ordesk_current_audit_calendar_tc_kpis_spec",
+      "target": "ordesk_current_audit_calendar_tc_kpis_spec_fact_0",
+      "relation": "documents",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-spec.md",
+      "source_location": "L8-L11",
+      "confidence": 1.0
+    },
+    {
+      "source": "ordesk_current_audit_calendar_tc_kpis_spec",
+      "target": "ordesk_current_audit_calendar_tc_kpis_spec_fact_1",
+      "relation": "documents",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-spec.md",
+      "source_location": "L17-L31",
+      "confidence": 1.0
+    },
+    {
+      "source": "ordesk_current_audit_calendar_tc_kpis_spec",
+      "target": "ordesk_current_audit_calendar_tc_kpis_spec_fact_2",
+      "relation": "documents",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-spec.md",
+      "source_location": "L17-L31",
+      "confidence": 1.0
+    },
+    {
+      "source": "ordesk_current_audit_calendar_tc_kpis_spec",
+      "target": "ordesk_current_audit_calendar_tc_kpis_spec_fact_3",
+      "relation": "documents",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-spec.md",
+      "source_location": "L32-L34",
+      "confidence": 1.0
+    },
+    {
+      "source": "ordesk_current_audit_calendar_tc_kpis_spec",
+      "target": "ordesk_current_audit_calendar_tc_kpis_spec_fact_4",
+      "relation": "documents",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-spec.md",
+      "source_location": "L65-L69",
+      "confidence": 1.0
+    },
+    {
+      "source": "ordesk_current_audit_calendar_tc_kpis_spec",
+      "target": "ordesk_current_audit_calendar_tc_kpis_spec_fact_5",
+      "relation": "documents",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-spec.md",
+      "source_location": "L84-L85",
+      "confidence": 1.0
+    },
+    {
+      "source": "ordesk_current_audit_calendar_tc_kpis_plan",
+      "target": "ordesk_current_audit_calendar_tc_kpis_plan_fact_0",
+      "relation": "documents",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-plan.md",
+      "source_location": "L11-L19",
+      "confidence": 1.0
+    },
+    {
+      "source": "ordesk_current_audit_calendar_tc_kpis_plan",
+      "target": "ordesk_current_audit_calendar_tc_kpis_plan_fact_1",
+      "relation": "documents",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-plan.md",
+      "source_location": "L25-L34",
+      "confidence": 1.0
+    },
+    {
+      "source": "ordesk_current_audit_calendar_tc_kpis_plan",
+      "target": "ordesk_current_audit_calendar_tc_kpis_plan_fact_2",
+      "relation": "documents",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-plan.md",
+      "source_location": "L39-L48",
+      "confidence": 1.0
+    },
+    {
+      "source": "ordesk_current_audit_calendar_tc_kpis_plan",
+      "target": "ordesk_current_audit_calendar_tc_kpis_plan_fact_3",
+      "relation": "documents",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-plan.md",
+      "source_location": "L55-L56",
+      "confidence": 1.0
+    },
+    {
+      "source": "ordesk_current_V2_786_tc_branch_kpis",
+      "target": "ordesk_current_V2_786_tc_branch_kpis_fact_0",
+      "relation": "documents",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.786-tc-branch-kpis.md",
+      "source_location": "L5-L10",
+      "confidence": 1.0
+    },
+    {
+      "source": "ordesk_current_V2_786_tc_branch_kpis",
+      "target": "ordesk_current_V2_786_tc_branch_kpis_fact_1",
+      "relation": "documents",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.786-tc-branch-kpis.md",
+      "source_location": "L11-L16",
+      "confidence": 1.0
+    },
+    {
+      "source": "ordesk_current_V2_786_tc_branch_kpis",
+      "target": "ordesk_current_V2_786_tc_branch_kpis_fact_2",
+      "relation": "documents",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.786-tc-branch-kpis.md",
+      "source_location": "L17-L22",
+      "confidence": 1.0
+    },
+    {
+      "source": "ordesk_current_V2_786_tc_branch_kpis",
+      "target": "ordesk_current_V2_786_tc_branch_kpis_fact_3",
+      "relation": "documents",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.786-tc-branch-kpis.md",
+      "source_location": "L23-L28",
+      "confidence": 1.0
+    },
+    {
+      "source": "ordesk_current_NEXT",
+      "target": "ordesk_current_NEXT_fact_0",
+      "relation": "documents",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\NEXT.md",
+      "source_location": "L8-L48",
+      "confidence": 1.0
+    },
+    {
+      "source": "ordesk_current_NEXT",
+      "target": "ordesk_current_NEXT_fact_1",
+      "relation": "documents",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\NEXT.md",
+      "source_location": "L8-L48",
+      "confidence": 1.0
+    },
+    {
+      "source": "ordesk_current_NEXT",
+      "target": "ordesk_current_NEXT_fact_2",
+      "relation": "documents",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\NEXT.md",
+      "source_location": "L8-L48",
+      "confidence": 1.0
+    },
+    {
+      "source": "ordesk_current_NEXT",
+      "target": "ordesk_current_NEXT_fact_3",
+      "relation": "documents",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\NEXT.md",
+      "source_location": "L8-L48",
+      "confidence": 1.0
+    },
+    {
+      "source": "ordesk_current_NEXT",
+      "target": "ordesk_current_NEXT_fact_4",
+      "relation": "documents",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\NEXT.md",
+      "source_location": "L8-L48",
+      "confidence": 1.0
+    },
+    {
+      "source": "ordesk_current_NEXT",
+      "target": "ordesk_current_NEXT_fact_5",
+      "relation": "documents",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\NEXT.md",
+      "source_location": "L49-L51",
+      "confidence": 1.0
+    },
+    {
+      "source": "ordesk_current_NEXT",
+      "target": "ordesk_current_NEXT_fact_6",
+      "relation": "documents",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\NEXT.md",
+      "source_location": "L52-L57",
+      "confidence": 1.0
+    },
+    {
+      "source": "ordesk_current_NEXT",
+      "target": "ordesk_current_NEXT_fact_7",
+      "relation": "documents",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\NEXT.md",
+      "source_location": "L58-L60",
+      "confidence": 1.0
+    },
+    {
+      "source": "ordesk_current_NEXT",
+      "target": "ordesk_current_NEXT_fact_8",
+      "relation": "documents",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\NEXT.md",
+      "source_location": "L61-L64",
+      "confidence": 1.0
+    }
+  ],
+  "source_hashes": {
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-spec.md": "da461c7480a8dc442a37ac002f9922ca5976383b40bbb5c497ecf5f75986fd87",
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-plan.md": "141cb379536ee67bec6039cb754166f76c74d8d9f5a63042f113c7f196a49025",
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.786-tc-branch-kpis.md": "b8b3ced2b26cb45e26abfd876a9a9ed6092769181b44da48a3e8623758650368",
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\NEXT.md": "83b0e0fa591dd429ecdc45062a895a2baaff848dfe44a6a5c1a7a18d6b577d1c"
+  },
+  "coverage": {
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-spec.md": 85,
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-plan.md": 56,
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.786-tc-branch-kpis.md": 28,
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\NEXT.md": 64
+  },
+  "extraction": "Current-session authored semantic facts with full document coverage for four changed selected notes; unchanged notes retain prior extraction"
+}

@@ -131,11 +131,16 @@
     function cards(data, group) {
         return data.rows.map(row => '<a class="af-card" href="audit_calendar.php?view=mine&amp;assignment=' + row.id + '" data-af-open="' + row.id + '"><span class="af-muted">' + dates(row) + '</span><strong>' + esc(row.branch_name || row.branch_code) + '</strong><p>' + esc([row.branch_code,row.company].filter(Boolean).join(' · ')) + '</p>' + pill(row.activity) + '<p>Report: ' + esc(row.report_status) + '</p>' + (row.blocked ? '<p class="af-muted">' + esc(row.blocked) + '</p>' : '') + '<span class="af-muted">Open assignment and teammates →</span></a>').join('') + (data.more ? '<button type="button" class="btn" data-af-more="' + group + '" data-page="' + (data.page+1) + '">Load more assignments</button>' : '');
     }
+    function dailyActivity(row) {
+        return '<details class="af-day-event" style="background:#edf0f5;border-left-color:#63758b;color:#203b68"><summary><strong style="white-space:pre-wrap">' + esc(row.text) + '</strong><small>Daily activity</small></summary>'
+            + '<p>' + esc(row.date + ' · ' + row.staff_name) + '</p><p>Original staff: ' + esc(row.source_staff_name) + '</p><p>Source: ' + esc(row.source_label || [row.source_sheet, row.source_cell].filter(Boolean).join(' · ')) + '</p></details>';
+    }
     const app = document.getElementById('afApp');
     let calendarMonth = new Date();
     calendarMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), 1);
     let monthRequest = 0;
     function monthView(data) {
+        const activities=data.activities || [];
         const year=calendarMonth.getFullYear(), month=calendarMonth.getMonth();
         const first=new Date(year,month,1).getDay(), count=new Date(year,month+1,0).getDate();
         const monthName=calendarMonth.toLocaleDateString('en-US',{month:'long',year:'numeric'});
@@ -145,9 +150,11 @@
         for(let day=1;day<=count;day++) {
             const date=prefix+String(day).padStart(2,'0');
             const events=data.rows.filter(row=>row.date && row.date<=date && (row.end_date || row.date)>=date);
-            days+='<div class="af-day"><span class="af-day-number">'+day+'</span>'+events.map(row=>'<a href="audit_calendar.php?view=mine&amp;assignment='+Number(row.id)+'" data-af-open="'+Number(row.id)+'" class="af-day-event" aria-label="'+esc(date+' '+row.branch_code+' '+row.activity)+'"><strong>'+esc(row.branch_code)+'</strong><span>'+esc(labels[row.activity] || row.activity)+'</span></a>').join('')+'</div>';
+            const daily=activities.filter(row=>row.date===date), total=events.length+daily.length;
+            const dayContent=events.map(row=>'<a href="audit_calendar.php?view=mine&amp;assignment='+Number(row.id)+'" data-af-open="'+Number(row.id)+'" class="af-day-event"><strong>'+esc(row.branch_code)+'</strong><span>'+esc(labels[row.activity] || row.activity)+'</span></a>').join('')+daily.map(dailyActivity).join('');
+            days+='<div class="af-day">'+(total?'<button type="button" class="af-day-mobile" aria-pressed="false" data-af-day="'+date+'" aria-label="'+date+', '+total+' '+(total===1?'activity':'activities')+'">'+day+'<span class="af-day-count" aria-hidden="true">'+total+'</span></button><template>'+dayContent+'</template>':'<span class="af-day-number">'+day+'</span>')+'<span class="af-day-number af-day-desktop">'+(total?day:'')+'</span>'+events.map(row=>'<a href="audit_calendar.php?view=mine&amp;assignment='+Number(row.id)+'" data-af-open="'+Number(row.id)+'" class="af-day-event" aria-label="'+esc(date+' '+row.branch_code+' '+row.activity)+'"><strong>'+esc(row.branch_code)+'</strong><span>'+esc(labels[row.activity] || row.activity)+'</span></a>').join('')+daily.map(dailyActivity).join('')+'</div>';
         }
-        return '<p class="af-muted">Assigned auditor: '+esc(data.person.full_name)+'</p><section aria-label="My assignment calendar"><div class="af-calendar-head"><button class="btn" type="button" data-af-month="-1" aria-label="Previous month">Previous</button><h2 aria-live="polite">'+esc(monthName)+'</h2><button class="btn" type="button" data-af-month="1" aria-label="Next month">Next</button></div><div class="af-calendar-week" aria-hidden="true">'+['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>'<span>'+d+'</span>').join('')+'</div><div class="af-calendar-days">'+days+'</div>'+(!data.rows.length?'<p class="af-empty">No assignments this month.</p>':'')+'</section>'+((data.undated || []).length?'<section><h2>Not yet scheduled</h2><div class="af-grid">'+cards({rows:data.undated,more:false},'undated')+'</div></section>':'');
+        return (data.dailyNotice?'<p class="af-muted" role="status">'+esc(data.dailyNotice)+'</p>':'')+'<p class="af-muted">Assigned auditor: '+esc(data.person.full_name)+'</p><section aria-label="My assignment calendar"><div class="af-calendar-head"><button class="btn" type="button" data-af-month="-1" aria-label="Previous month">Previous</button><h2 aria-live="polite">'+esc(monthName)+'</h2><button class="btn" type="button" data-af-month="1" aria-label="Next month">Next</button></div><div class="af-calendar-week" aria-hidden="true">'+['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>'<span>'+d+'</span>').join('')+'</div><p class="af-calendar-legend">Badge = number of activities. Tap a date for details.</p><div class="af-calendar-days">'+days+'</div><section class="af-day-panel" data-af-day-panel tabindex="-1" hidden aria-live="polite"></section>'+(!data.rows.length&&!activities.length?'<p class="af-empty">No assignments or daily activities this month.</p>':'')+'</section>'+((data.undated || []).length?'<section><h2>Not yet scheduled</h2><div class="af-grid">'+cards({rows:data.undated,more:false},'undated')+'</div></section>':'');
     }
     async function list() {
         const mount = app.querySelector('[data-af-list]');
@@ -166,8 +173,8 @@
     document.addEventListener('click', async event => {
         const monthButton=event.target.closest('[data-af-month]');
         if(monthButton && app){calendarMonth=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth()+Number(monthButton.dataset.afMonth),1);await list();return;}
-        const menu=event.target.closest('[data-af-menu]');
-        if(menu){const expanded=document.body.classList.toggle('af-menu-open');menu.setAttribute('aria-expanded',String(expanded));return;}
+        const dayButton=event.target.closest('[data-af-day]');
+        if(dayButton && app){const panel=app.querySelector('[data-af-day-panel]');app.querySelectorAll('[data-af-day]').forEach(button=>button.setAttribute('aria-pressed',String(button===dayButton)));const date=new Date(dayButton.dataset.afDay+'T12:00:00');panel.innerHTML='<h3>'+esc(date.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'}))+'</h3>'+dayButton.parentElement.querySelector('template').innerHTML;panel.hidden=false;panel.focus();return;}
         if(event.target.closest('[data-af-back]') && app){app.querySelector('[data-af-list]').hidden=false;app.querySelector('[data-af-detail]').hidden=true;window.history.replaceState(null,'','audit_calendar.php?view=mine');app.querySelector('[data-af-refresh]').focus();return;}
         const open = event.target.closest('[data-af-open]');
         if (open && app) {
@@ -298,7 +305,6 @@
     const scan=() => document.querySelectorAll('[data-af-monitor]:not([data-af-loaded])').forEach(mount=>{mount.dataset.afLoaded='1';mount.classList.add('af-monitor');detail(mount,mount.dataset.afMonitor);});
     new MutationObserver(scan).observe(document.body,{childList:true,subtree:true}); scan();
     if(app) {
-        const sidebar=document.querySelector('.sidebar');if(sidebar)sidebar.id='afMobileSidebar';
         list();
         if(Number(app.dataset.schedule)>0){const mount=app.querySelector('[data-af-detail]');mount.hidden=false;app.querySelector('[data-af-list]').hidden=true;detail(mount,app.dataset.schedule);}
         const diagnostics=app.querySelector('[data-af-diagnostics]');

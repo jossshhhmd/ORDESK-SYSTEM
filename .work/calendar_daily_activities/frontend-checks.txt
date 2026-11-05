@@ -1,0 +1,10 @@
+V2.777 frontend stream - Codex - 2026-11-05
+Ownership: assets/audit_calendar.js; assets/audit_calendar.css; assets/audit_field_operations.js; calendar.test.cjs.
+RED before application edits: node .work/calendar_daily_activities/calendar.test.cjs exited 1: monthView includes daily text.
+GREEN: same command exited 0 after implementation and again after neutral daily own-card color plus inventory regression assertions.
+Scenario 3: actual coordinator Month/Week/Agenda/Year renderers; daily-only and empty months; +N/day drawer; escaped multiline source; mapped/unresolved staff selection; event count labels; inventory-only Today rail; daily read-only details/edit-close rejection; numeric inventory detail/field monitor preserved; keyboard day; own month, missing-setup notice with inventory controls still usable, AJAX refresh/empty response.
+Syntax: node --check assets/audit_calendar.js; node --check assets/audit_field_operations.js; node --check .work/calendar_daily_activities/calendar.test.cjs all exit 0.
+Diff: git diff --check for owned assets exit 0; small targeted diff. Actual LF retained in audit_calendar.js/css; existing CRLF retained in audit_field_operations.js.
+Simplification: shared display-only events and eventCount; original inventory rows retained for form conflict checks and metrics; rail takes one visible display snapshot. No unrelated refactor.
+Five-axis review: correctness - normalized IDs/counts/source and unchanged inventory action paths covered; readability - reuse current builders/drawers; architecture - separate payload arrays and read-only renderer; security - all daily strings/IDs escaped, no action attributes/forms on daily, own scope delegated to server; performance - bounded year/month existing loops, no dependency/network request added.
+Limits: synthetic Node VM/DOM only; does not verify real browser layout/focus, real PHP identity/SQL, live import or hosting. Main owns PHP caller/fallback, server scope tests, sentinel/version bumps, package and vault/Graphify receipts.

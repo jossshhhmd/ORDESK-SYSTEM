@@ -1,0 +1,97 @@
+--- before/helpers/audit_calendar.php
++++ helpers/audit_calendar.php
+@@ -1133,12 +1133,28 @@
+ }
+ 
+ if (!function_exists('acal_kpis')) {
+-    function acal_kpis(array $rows)
++    function acal_kpis(array $rows, $today = null)
+     {
+         $k = ['today' => 0, 'total' => count($rows), 'done' => 0, 'planned' => 0, 'closed' => 0, 'late' => 0, 'reporting' => 0, 'noschedule' => 0, 'missed' => 0, 'open' => 0, 'closed_late' => 0, 'branches' => 0];
+         $branches = [];
++        $tcBranches = [];
++        $today = $today ?? date('Y-m-d');
++        $k += ['tc_visited' => 0, 'tc_remaining' => 0, 'tc_planned' => 0, 'tc_noschedule' => 0, 'tc_submitted' => 0, 'tc_closed' => 0, 'tc_closed_late' => 0, 'tc_blank_rows' => 0];
+         foreach ($rows as $r) {
+             $branches[$r['branch_code']] = true;
++            $code = strtoupper(trim((string) $r['branch_code']));
++            if ($code === '') {
++                $k['tc_blank_rows']++;
++            } else {
++                if (!isset($tcBranches[$code])) $tcBranches[$code] = ['visited' => false, 'planned' => false, 'submitted' => false, 'closed' => false, 'closed_late' => false];
++                try { $end = acal_clean_date(($r['inventory_end_date'] ?? null) ?: ($r['inventory_date'] ?? null)); }
++                catch (InvalidArgumentException $e) { $end = null; }
++                $tcBranches[$code]['visited'] = $tcBranches[$code]['visited'] || ($end !== null && $end < $today);
++                $tcBranches[$code]['planned'] = $tcBranches[$code]['planned'] || ($end !== null && $end >= $today);
++                $tcBranches[$code]['submitted'] = $tcBranches[$code]['submitted'] || !empty($r['report_submitted_at']);
++                $tcBranches[$code]['closed'] = $tcBranches[$code]['closed'] || !empty($r['closed_report_date']);
++                $tcBranches[$code]['closed_late'] = $tcBranches[$code]['closed_late'] || (!empty($r['closed_report_date']) && !empty($r['closed_late']));
++            }
+             switch ($r['status']) {
+                 case 'CLOSED': $k['closed']++; $k['done']++; if ($r['closed_late']) $k['closed_late']++; break;
+                 case 'REPORTING': $k['reporting']++; $k['done']++; break;
+@@ -1149,6 +1165,17 @@
+             }
+         }
+         $k['branches'] = count($branches);
++        foreach ($tcBranches as $branch) {
++            // Branch coverage: a past visit takes precedence over another upcoming slot.
++            if ($branch['visited']) $k['tc_visited']++;
++            else {
++                $k['tc_remaining']++;
++                $k[$branch['planned'] ? 'tc_planned' : 'tc_noschedule']++;
++            }
++            if ($branch['submitted']) $k['tc_submitted']++;
++            if ($branch['closed']) $k['tc_closed']++;
++            if ($branch['closed_late']) $k['tc_closed_late']++;
++        }
+         return $k;
+     }
+ }
+--- before/audit_calendar.php
++++ audit_calendar.php
+@@ -342,7 +342,7 @@
+ ?>
+ <!doctype html><!-- patch-v2.687 --><html><head><meta charset="utf-8"><!-- patch-v2.689 --><meta name="viewport" content="width=device-width,initial-scale=1"><title>Audit Calendar | ORDESK</title><link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=20260608">
+ <!-- patch-v2.703 --><!-- patch-v2.704 --><!-- patch-v2.705 --><!-- patch-v2.725 --><!-- patch-v2.737 --><!-- patch-v2.738 --><!-- patch-v2.782 --><!-- patch-v2.783-head-office-requests -->
+-<link rel="stylesheet" href="assets/audit_calendar.css?v=2.779">
++<link rel="stylesheet" href="assets/audit_calendar.css?v=2.786">
+ <link rel="stylesheet" href="assets/audit_field_operations.css?v=2.782">
+ <link rel="stylesheet" href="assets/dashboard_kpi.css?v=2.588">
+ <link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.687">
+@@ -598,14 +598,14 @@
+ 
+ <?php endif; /* filters */ ?>
+ <?php if ($workspace !== 'report'): ?>
+-<section class="kpis" aria-label="Summary">
+-    <div class="kpi"><label>Scheduled slots</label><strong><?php echo number_format($kpis['total']); ?></strong><span><?php echo intval($kpis['branches']); ?> branches</span></div>
+-    <div class="kpi green"><label>Inventory done</label><strong><?php echo number_format($kpis['done']); ?></strong><span>Count day passed</span></div>
+-    <div class="kpi violet"><label>Planned</label><strong><?php echo number_format($kpis['planned']); ?></strong><span><?php echo intval($kpis['today'] ?? 0); ?> happening today</span></div>
+-    <div class="kpi green"><label>Reports closed</label><strong><?php echo number_format($kpis['closed']); ?></strong><span><?php echo intval($kpis['closed_late']); ?> closed late</span></div>
+-    <div class="kpi red"><label>Late reports</label><strong><?php echo number_format($kpis['late']); ?></strong><span>Not closed <?php echo intval($dueDays); ?> working days after count</span></div>
+-    <div class="kpi amber"><label>Not yet scheduled</label><strong><?php echo number_format($kpis['noschedule']); ?></strong><span>No inventory date yet</span></div>
++<!-- patch-v2.786-tc-branch-kpis -->
++<section class="kpis tc-branch-kpis" aria-label="Summary">
++    <div class="kpi green"><label>Visited Branch</label><strong><?php echo number_format($kpis['tc_visited']); ?></strong><span>Count day passed</span></div>
++    <div class="kpi amber"><label>Remaining Branch for visit</label><strong><?php echo number_format($kpis['tc_remaining']); ?></strong><span><?php echo number_format($kpis['tc_planned']); ?> planned - <?php echo number_format($kpis['tc_noschedule']); ?> not yet scheduled</span></div>
++    <div class="kpi violet"><label>Submitted Report (initial)</label><strong><?php echo number_format($kpis['tc_submitted']); ?></strong><span>Includes later closed reports</span></div>
++    <div class="kpi green"><label>Final / Close Report</label><strong><?php echo number_format($kpis['tc_closed']); ?></strong><span><?php echo number_format($kpis['tc_closed_late']); ?> branches closed late</span></div>
+ </section>
++<?php if ($kpis['tc_blank_rows'] > 0): ?><p class="meta"><?php echo number_format($kpis['tc_blank_rows']); ?> inventory rows without a Branch Code are excluded from these branch counts.</p><?php endif; ?>
+ <?php endif; ?>
+ 
+ <div id="acalDashboardContent" data-workspace="<?php echo acal_h($workspace); ?>">
+--- before/assets/audit_calendar.css
++++ assets/audit_calendar.css
+@@ -819,3 +819,11 @@
+ .mk .seg{display:flex;width:100%}
+ .mk .seg button{flex:1;min-width:0;padding:7px 3px}
+ }
++
++/* V2.786: branch KPIs share one scoped four-card layout. */
++.mk .kpis.tc-branch-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
++.mk .tc-branch-kpis .kpi{min-width:0}
++.mk .tc-branch-kpis .kpi label,.mk .tc-branch-kpis .kpi span{overflow-wrap:anywhere;line-height:1.4}
++.mk .tc-branch-kpis .kpi strong{overflow-wrap:anywhere}
++@media(max-width:1250px){.mk .kpis.tc-branch-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
++@media(max-width:400px){.mk .kpis.tc-branch-kpis{grid-template-columns:minmax(0,1fr)}}

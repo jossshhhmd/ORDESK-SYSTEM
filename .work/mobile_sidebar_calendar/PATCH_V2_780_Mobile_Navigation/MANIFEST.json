@@ -1,0 +1,18 @@
+{
+  "sidebar.php": {
+    "before_sha256": "dbc97671f2e14db829d5f068e4e1ab94ee4446117c77dc2be93765b2e7ad7e09",
+    "after_sha256": "15564f702556c1f9c10eb215e5429ad2811400b055756b291f3ecb517639e623"
+  },
+  "audit_calendar.php": {
+    "before_sha256": "e54b26be141c4e34361b876b9e446b7ccd85b57a5c8c8d1110853aea92890224",
+    "after_sha256": "96b522f157126d1f64188b423c6986fee7b7a26ab0befb7acf50bc0b1638a72a"
+  },
+  "assets/audit_field_operations.css": {
+    "before_sha256": "0171054032cffc283cd4368084202071490e26c52b871bb73db37a249157489e",
+    "after_sha256": "e33968466f6da6fcfd8bb7473cee1efd48130b5574bf59021adfc90f55157ea9"
+  },
+  "assets/audit_field_operations.js": {
+    "before_sha256": "7c8609300eae329de97b5b256ac1e668212465671d86dd8a1a5bb7a0fecef279",
+    "after_sha256": "0f665a053bb80088d94a609c0281d372389263682f856ef4a3fe2656848962fe"
+  }
+}

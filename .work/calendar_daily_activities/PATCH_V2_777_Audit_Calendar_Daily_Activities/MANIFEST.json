@@ -1,0 +1,86 @@
+{
+  "patch": "V2.777",
+  "date": "2026-11-05",
+  "author": "Codex",
+  "dependency": "V2.776-compatible existing runtime/personnel/field schema; hosting baseline UNVERIFIED",
+  "files": [
+    {
+      "path": "audit_calendar.php",
+      "bytes": 78918,
+      "sha256": "f93e751b9c24f5ceeac53902df14096df59df1b6a28aa3c130586f794a2248d3",
+      "baseline_sha256": "35b9fadf2a9b7f56479ac2a9422e6d650ad995e6d69fbf2c09fc918242d9f982"
+    },
+    {
+      "path": "assets/audit_calendar.js",
+      "bytes": 90861,
+      "sha256": "0fe1c225eee8fb24055ba092621c5d3ca2a157e5f4f4c1d617f0d9ca4e4bd403",
+      "baseline_sha256": "0663523d8be4ae92163044671040bbec771b640299c240931036291e30a57ada"
+    },
+    {
+      "path": "assets/audit_calendar.css",
+      "bytes": 68735,
+      "sha256": "2570bfb3a6074448641d64b4ec1460d5b58ecf99f7817cbf01d24532094a363d",
+      "baseline_sha256": "27b5a1103ca7c967835cde4cbcc3ae7b5f7ad8fe313d3bb17bb9dd8f9e1b03a6"
+    },
+    {
+      "path": "assets/audit_field_operations.js",
+      "bytes": 35031,
+      "sha256": "7c8609300eae329de97b5b256ac1e668212465671d86dd8a1a5bb7a0fecef279",
+      "baseline_sha256": "ff3ae3e0474e298dc037a7317acf66a508bde6e28df667e0a3dfd291bada918c"
+    },
+    {
+      "path": "helpers/audit_field_operations.php",
+      "bytes": 21202,
+      "sha256": "518ebda56f0647410abb2e20cdc4a252e6007f2eae74df2ab8d5202b812e05a3",
+      "baseline_sha256": "53047ee8c4f8a0c2c0c8b90461f32335b341667da07129138b2710ad063c7bad"
+    },
+    {
+      "path": "helpers/audit_field_view.php",
+      "bytes": 4172,
+      "sha256": "63ae82c5d909f9f85d567f8c57a73a62d98be5dd13ba9cf586225cf444fbdf78",
+      "baseline_sha256": "c837df97fb4642f0e46241fa1748777e8c6b3d6c3bea8f2871359badbf0c3956"
+    },
+    {
+      "path": "helpers/audit_calendar_daily.php",
+      "bytes": 24505,
+      "sha256": "710096799b0331bbb92b5df0c93071859ba116e8c7cc40131ed7efaf5657701a",
+      "baseline_sha256": null
+    },
+    {
+      "path": "helpers/audit_calendar_daily_view.php",
+      "bytes": 7705,
+      "sha256": "fdf09e8e73d97753a7e4260a03ff7978b658319b922bdd1f9bc3071ad9ee9b9a",
+      "baseline_sha256": null
+    },
+    {
+      "path": "migrations/audit_calendar_daily_activities.sql",
+      "bytes": 2137,
+      "sha256": "8e76d168f78527851cd6c54b8dafb13883361d39be5473afb56c55c668346a2e",
+      "baseline_sha256": null
+    }
+  ],
+  "unchanged_local_dependencies": [
+    {
+      "path": "helpers/audit_calendar.php",
+      "sha256": "3ab6d5e7f4cc5b493e1b970150b2f22a36a8b4d61184ce97a36952647abfb73e"
+    },
+    {
+      "path": "helpers/audit_personnel.php",
+      "sha256": "df2775f1f949404b518f5e8f82e0607e9ad7e5afecdc6b715e2b5dfae0941a0d"
+    },
+    {
+      "path": "helpers/audit_branch_catalog.php",
+      "sha256": "29d473694fbaf58b0720d10d1ea21137cabdeb6b76f0ac1818157b2a58550282"
+    },
+    {
+      "path": "helpers/audit_field_reports.php",
+      "sha256": "ef1fd47e323c0d04ce4c5dbacca910cecce41fbabe59873b123b13191ea1973f"
+    },
+    {
+      "path": "assets/audit_field_operations.css",
+      "sha256": "0171054032cffc283cd4368084202071490e26c52b871bb73db37a249157489e"
+    }
+  ],
+  "sql": "Two additive daily-only tables. Manual selected-database apply after verified backup; not run on hosting.",
+  "checks": "See README; workbook, isolated DB/concurrency/security and synthetic Calendar/own-scope contracts passed; PHP/JS lint passed. No browser/hosting/live import/restore checks."
+}

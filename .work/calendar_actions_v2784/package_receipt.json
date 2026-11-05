@@ -1,0 +1,16 @@
+{
+  "folder": "C:\\Users\\John Joshua\\Desktop\\PATCH_V2_784_Calendar_Activity_Actions",
+  "zip": "C:\\Users\\John Joshua\\Desktop\\PATCH_V2_784_Calendar_Activity_Actions.zip",
+  "zip_sha256": "16443a0ea4227175085a06b8888d222d5fb7bbe7980a04f5a9c019199308f995",
+  "entries": 9,
+  "files": [
+    "audit_calendar.php",
+    "audit_time_off.php",
+    "assets/audit_calendar.js",
+    "helpers/audit_calendar_daily.php",
+    "helpers/audit_calendar_requests.php",
+    "helpers/audit_calendar_corrections.php",
+    "migrations/audit_calendar_activity_corrections.sql"
+  ],
+  "status": "LOCAL / PACKAGED; not deployed"
+}

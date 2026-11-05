@@ -1,0 +1,23 @@
+{
+  "patch": "V2.786",
+  "package": "C:\\Users\\John Joshua\\Desktop\\PATCH_V2_786_TC_Branch_KPIs.zip",
+  "folder": "C:\\Users\\John Joshua\\Desktop\\PATCH_V2_786_TC_Branch_KPIs",
+  "bytes": 61957,
+  "sha256": "de461768ed2a2c5fa8107defcf5ec7a56a923e734b7f56182dfea0fdcd56aa90",
+  "entries": [
+    "helpers/audit_calendar.php",
+    "audit_calendar.php",
+    "assets/audit_calendar.css",
+    "PATCH_MANIFEST.json",
+    "README_FILIPINO.md"
+  ],
+  "checks": {
+    "counting_assertions": 100,
+    "template_scope_assertions": 22,
+    "php_lint": "PASS: two runtime files and focused test",
+    "browser_device_hosting": "NOT RUN"
+  },
+  "static_delivery": "PASS: scoped CSS structure, preserved baseline prefix/line endings, new whitespace, sentinel/cache, ZIP paths/CRC/hash",
+  "status": "LOCAL / DESKTOP PACKAGED; NOT DEPLOYED",
+  "graph": "PASS: current-session semantic extraction, both layers fresh, five vault exports verified-static"
+}

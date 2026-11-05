@@ -1,0 +1,1342 @@
+{
+  "nodes": [
+    {
+      "id": "c__users_john_joshua_desktop_blitzsync_projects_ordesk_document",
+      "label": "ORDESK: Office Request & Dispatch System",
+      "file_type": "document",
+      "source_location": "L1-L25",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\BlitzSync\\Projects\\ORDESK.md",
+      "source_url": null,
+      "captured_at": null,
+      "author": null,
+      "contributor": null
+    },
+    {
+      "id": "c__users_john_joshua_desktop_blitzsync_projects_ordesk_platform",
+      "label": "ORDESK request and dispatch platform",
+      "file_type": "concept",
+      "source_location": "L6-L8",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\BlitzSync\\Projects\\ORDESK.md",
+      "source_url": null,
+      "captured_at": null,
+      "author": null,
+      "contributor": null
+    },
+    {
+      "id": "c__users_john_joshua_desktop_blitzsync_projects_ordesk_flow",
+      "label": "Branch request to management oversight flow",
+      "file_type": "concept",
+      "source_location": "L20",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\BlitzSync\\Projects\\ORDESK.md",
+      "source_url": null,
+      "captured_at": null,
+      "author": null,
+      "contributor": null
+    },
+    {
+      "id": "c__users_john_joshua_desktop_blitzsync_projects_ordesk_capabilities",
+      "label": "Ticketing, transfers, audit, inventory and reporting",
+      "file_type": "concept",
+      "source_location": "L10-L18",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\BlitzSync\\Projects\\ORDESK.md",
+      "source_url": null,
+      "captured_at": null,
+      "author": null,
+      "contributor": null
+    },
+    {
+      "id": "c__users_john_joshua_documents_obsidian_vault_system_projects_ordesk_10_system_overview_architecture_document",
+      "label": "ORDESK Architecture",
+      "file_type": "document",
+      "source_location": "L1-L69",
+      "source_file": "C:\\Users\\John Joshua\\Documents\\Obsidian Vault\\SYSTEM\\Projects\\ORDESK\\10 System Overview\\Architecture.md",
+      "source_url": null,
+      "captured_at": null,
+      "author": null,
+      "contributor": null
+    },
+    {
+      "id": "c__users_john_joshua_documents_obsidian_vault_system_projects_ordesk_10_system_overview_architecture_controllers",
+      "label": "PHP page controllers and shared helpers",
+      "file_type": "concept",
+      "source_location": "L13-L34",
+      "source_file": "C:\\Users\\John Joshua\\Documents\\Obsidian Vault\\SYSTEM\\Projects\\ORDESK\\10 System Overview\\Architecture.md",
+      "source_url": null,
+      "captured_at": null,
+      "author": null,
+      "contributor": null
+    },
+    {
+      "id": "c__users_john_joshua_documents_obsidian_vault_system_projects_ordesk_10_system_overview_architecture_storage",
+      "label": "Protected uploads and private storage",
+      "file_type": "rationale",
+      "source_location": "L54-L58",
+      "source_file": "C:\\Users\\John Joshua\\Documents\\Obsidian Vault\\SYSTEM\\Projects\\ORDESK\\10 System Overview\\Architecture.md",
+      "source_url": null,
+      "captured_at": null,
+      "author": null,
+      "contributor": null,
+      "rationale": "Database rows contain metadata and paths; physical files need backups separate from SQL."
+    },
+    {
+      "id": "c__users_john_joshua_documents_obsidian_vault_system_projects_ordesk_10_system_overview_architecture_schema",
+      "label": "Runtime module-owned schema initialization",
+      "file_type": "rationale",
+      "source_location": "L47-L52",
+      "source_file": "C:\\Users\\John Joshua\\Documents\\Obsidian Vault\\SYSTEM\\Projects\\ORDESK\\10 System Overview\\Architecture.md",
+      "source_url": null,
+      "captured_at": null,
+      "author": null,
+      "contributor": null,
+      "rationale": "Keeps local upgrades convenient but is not versioned migrations; production needs backup and a tested migration run before patched pages open."
+    },
+    {
+      "id": "c__users_john_joshua_documents_chatgpt_obsidian_30_work_patch_guides_weekly_ordesk_reports_290_300_document",
+      "label": "Weekly ORDESK Reports 290-300",
+      "file_type": "document",
+      "source_location": "L1-L30",
+      "source_file": "C:\\Users\\John Joshua\\Documents\\ChatGPT\\OBSIDIAN\\30 Work\\Patch Guides\\Weekly ORDESK Reports 290-300.md",
+      "source_url": null,
+      "captured_at": null,
+      "author": null,
+      "contributor": null
+    },
+    {
+      "id": "c__users_john_joshua_documents_chatgpt_obsidian_30_work_patch_guides_weekly_ordesk_reports_290_300_archive",
+      "label": "Archived patches 290 and 293-300 report evidence",
+      "file_type": "concept",
+      "source_location": "L14-L21",
+      "source_file": "C:\\Users\\John Joshua\\Documents\\ChatGPT\\OBSIDIAN\\30 Work\\Patch Guides\\Weekly ORDESK Reports 290-300.md",
+      "source_url": null,
+      "captured_at": null,
+      "author": null,
+      "contributor": null
+    },
+    {
+      "id": "c__users_john_joshua_documents_chatgpt_obsidian_30_work_patch_guides_weekly_ordesk_reports_290_300_ledger",
+      "label": "Patch Ledger status reference",
+      "file_type": "concept",
+      "source_location": "L22",
+      "source_file": "C:\\Users\\John Joshua\\Documents\\ChatGPT\\OBSIDIAN\\30 Work\\Patch Guides\\Weekly ORDESK Reports 290-300.md",
+      "source_url": null,
+      "captured_at": null,
+      "author": null,
+      "contributor": null
+    },
+    {
+      "id": "c__users_john_joshua_documents_chatgpt_obsidian_30_work_patch_guides_weekly_ordesk_reports_290_300_verification",
+      "label": "Current code and deployment confirmation required",
+      "file_type": "rationale",
+      "source_location": "L24-L25",
+      "source_file": "C:\\Users\\John Joshua\\Documents\\ChatGPT\\OBSIDIAN\\30 Work\\Patch Guides\\Weekly ORDESK Reports 290-300.md",
+      "source_url": null,
+      "captured_at": null,
+      "author": null,
+      "contributor": null,
+      "rationale": "This note is navigation for archived conversations and does not establish a chat-reported patch as live."
+    },
+    {
+      "id": "ordesk_v2751",
+      "label": "V2.751 Stock Manager notifications: new-request delivery evidenced in Spam",
+      "file_type": "document",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.751-stock-manager-notifications.md",
+      "source_location": "L1-L44"
+    },
+    {
+      "id": "ordesk_v2751_section_0",
+      "label": "Approved requirement",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.751-stock-manager-notifications.md",
+      "source_location": "L5-L7"
+    },
+    {
+      "id": "ordesk_v2751_section_1",
+      "label": "Implementation and scope",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.751-stock-manager-notifications.md",
+      "source_location": "L8-L15"
+    },
+    {
+      "id": "ordesk_v2751_section_2",
+      "label": "Read/check ledger",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.751-stock-manager-notifications.md",
+      "source_location": "L16-L20"
+    },
+    {
+      "id": "ordesk_v2751_section_3",
+      "label": "Verification actually performed",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.751-stock-manager-notifications.md",
+      "source_location": "L21-L28"
+    },
+    {
+      "id": "ordesk_v2751_section_4",
+      "label": "Delivery, application and rollback",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.751-stock-manager-notifications.md",
+      "source_location": "L29-L35"
+    },
+    {
+      "id": "ordesk_v2751_section_5",
+      "label": "Live email evidence - 30 October 2026",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.751-stock-manager-notifications.md",
+      "source_location": "L36-L44"
+    },
+    {
+      "id": "ordesk_v2751_live_delivery",
+      "label": "One live new-request email delivered; Gmail classified it as Spam",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.751-stock-manager-notifications.md",
+      "source_location": "L36-L44"
+    },
+    {
+      "id": "ordesk_v2751_live_pending",
+      "label": "Approval emails and Manager delivery remain unverified; test recipient restoration pending",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.751-stock-manager-notifications.md",
+      "source_location": "L36-L44"
+    },
+    {
+      "id": "ordesk_v2751_live_secrets",
+      "label": "Exposed credentials require rotation; no credential values stored",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.751-stock-manager-notifications.md",
+      "source_location": "L36-L44"
+    },
+    {
+      "id": "handoff_20261031_db6e5ec5ad_0",
+      "label": "ORDESK bounded context routing",
+      "file_type": "rationale",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\agent-context-budget.md",
+      "source_location": "L7",
+      "description": "Scoped 29 October rules supersede conflicting automatic relays without weakening security, checks or release boundaries.",
+      "author": "Codex semantic extraction; source authorship as documented"
+    },
+    {
+      "id": "handoff_20261031_db6e5ec5ad_1",
+      "label": "ORDESK main routes once",
+      "file_type": "rationale",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\agent-context-budget.md",
+      "source_location": "L12",
+      "description": "Independent native sessions automatically share project vault facts; no automatic provider launch or second orchestrator. INDEX/current NEXT/relevant note plus read/check ledger avoid repeated history reads; small docs tasks use no children.",
+      "author": "Codex semantic extraction; source authorship as documented"
+    },
+    {
+      "id": "handoff_20261031_db6e5ec5ad_2",
+      "label": "Bounded independent task packet",
+      "file_type": "rationale",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\agent-context-budget.md",
+      "source_location": "L21",
+      "description": "When useful and allowed, assign exact scope/ownership, rules, source facts, evidence and forbidden actions; default max two children depth one, Codex isolated forks and no full chat copies.",
+      "author": "Codex semantic extraction; source authorship as documented"
+    },
+    {
+      "id": "handoff_20261031_db6e5ec5ad_3",
+      "label": "Child current-source and evidence contract",
+      "file_type": "rationale",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\agent-context-budget.md",
+      "source_location": "L35",
+      "description": "Use provided packet and exact current sources, avoid duplicate indexes/catalog scans, return concise evidence and escalation. Parent owns sweep/integration/vault; checks not claimed without execution.",
+      "author": "Codex semantic extraction; source authorship as documented"
+    },
+    {
+      "id": "handoff_20261031_db6e5ec5ad_4",
+      "label": "Task-selected skills only",
+      "file_type": "rationale",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\agent-context-budget.md",
+      "source_location": "L42",
+      "description": "Load relevant installed skill once per task; catalog is not automatic pipeline and vault does not install skills.",
+      "author": "Codex semantic extraction; source authorship as documented"
+    },
+    {
+      "id": "handoff_20261031_db6e5ec5ad_5",
+      "label": "Compact task checkpoint on context loss",
+      "file_type": "rationale",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\agent-context-budget.md",
+      "source_location": "L48",
+      "description": "Current task includes goal/files/decisions/read-check ledger/completed/remaining/blockers/next step; keep historical patch/live evidence and refresh changed sources after context loss.",
+      "author": "Codex semantic extraction; source authorship as documented"
+    },
+    {
+      "id": "handoff_20261031_db6e5ec5ad_6",
+      "label": "Context routing limits",
+      "file_type": "rationale",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\agent-context-budget.md",
+      "source_location": "L51",
+      "description": "Workflow is not a hard token cap; static configuration evidence only, no measured usage reduction.",
+      "author": "Codex semantic extraction; source authorship as documented"
+    },
+    {
+      "id": "handoff_20261031_db6e5ec5ad_7",
+      "label": "Automatic Obsidian and genuine Graphify checkpoint",
+      "file_type": "rationale",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\agent-context-budget.md",
+      "source_location": "L55",
+      "description": "Save authorized decisions/patch results and owner-confirmed evidence automatically. Add exact new note scopes, use genuine current-session complete semantic extraction/hashes before refresh/export; report failures and respect read-only Plan Mode.",
+      "author": "Codex semantic extraction; source authorship as documented"
+    },
+    {
+      "id": "handoff_20261031_db6e5ec5ad_8",
+      "label": "Automatic shared project continuity",
+      "file_type": "rationale",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\agent-context-budget.md",
+      "source_location": "L62",
+      "description": "John authorizes automatic shared project vault documentation and reading across independent Codex/Claude sessions; no private provider configuration, memory, credentials, chat history or automatic provider launch.",
+      "author": "Codex semantic extraction; source authorship as documented"
+    },
+    {
+      "id": "handoff_20261031_db6e5ec5ad_9",
+      "label": "Discover latest evidence across dated headings",
+      "file_type": "rationale",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\agent-context-budget.md",
+      "source_location": "L64",
+      "description": "Read the current checkpoint and relevant rules; inspect all dated/version headings in NEXT or equivalent and the referenced task note. Preserve conflicts; the first entry is not proof of recency.",
+      "author": "Codex semantic extraction; source authorship as documented"
+    },
+    {
+      "id": "handoff_20261031_db6e5ec5ad_10",
+      "label": "Evidence-based current checkpoint and index",
+      "file_type": "rationale",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\agent-context-budget.md",
+      "source_location": "L65",
+      "description": "Record evidenced author, date/version, request, exact files/package/dependencies, checks/limits, local versus owner-reported/verified live evidence, blockers and next action. Unknown author/deployment stays unknown.",
+      "author": "Codex semantic extraction; source authorship as documented"
+    },
+    {
+      "id": "handoff_20261031_f6fdb6bf45_0",
+      "label": "Automatic shared project continuity",
+      "file_type": "rationale",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\shared-project-handoff.md",
+      "source_location": "L12",
+      "description": "John authorizes automatic shared project vault documentation and reading across independent Codex/Claude sessions; no private provider configuration, memory, credentials, chat history or automatic provider launch.",
+      "author": "Codex semantic extraction; source authorship as documented"
+    },
+    {
+      "id": "handoff_20261031_f6fdb6bf45_1",
+      "label": "Discover latest evidence across dated headings",
+      "file_type": "rationale",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\shared-project-handoff.md",
+      "source_location": "L14",
+      "description": "Read the current checkpoint and relevant rules; inspect all dated/version headings in NEXT or equivalent and the referenced task note. Preserve conflicts; the first entry is not proof of recency.",
+      "author": "Codex semantic extraction; source authorship as documented"
+    },
+    {
+      "id": "handoff_20261031_f6fdb6bf45_2",
+      "label": "Evidence-based current checkpoint and index",
+      "file_type": "rationale",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\shared-project-handoff.md",
+      "source_location": "L15",
+      "description": "Record evidenced author, date/version, request, exact files/package/dependencies, checks/limits, local versus owner-reported/verified live evidence, blockers and next action. Unknown author/deployment stays unknown.",
+      "author": "Codex semantic extraction; source authorship as documented"
+    },
+    {
+      "id": "handoff_20261031_f6fdb6bf45_3",
+      "label": "Documentation-only rollout with static limits",
+      "file_type": "rationale",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\shared-project-handoff.md",
+      "source_location": "L18",
+      "description": "Codex applied this project routing on 31 October 2026; no app release or live revalidation. Receipt records backups/checks; future provider adherence untested. Resume from latest application task evidence.",
+      "author": "Codex semantic extraction; source authorship as documented"
+    },
+    {
+      "id": "prompt_20261031_f6fdb6bf4579_0",
+      "label": "Save current state before every project-related final response",
+      "description": "John requires automatic compact shared checkpoints for every project-related response, including context changes without code. Persist latest actual patch/files/package/checks/local-live evidence and next step; separate approved decisions from pending requests, never replace an app patch with a docs task or store raw conversation/secrets.",
+      "file_type": "rationale",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\shared-project-handoff.md",
+      "source_location": "L5"
+    },
+    {
+      "id": "prompt_20261031_f6fdb6bf4579_1",
+      "label": "Automatically recover latest patch at session or provider switch",
+      "description": "Read current shared checkpoint and exact latest task note at new session/provider switch/context loss; search dated/version log evidence. State recorded patch/status when relevant instead of asking John to repeat it; reuse verified read/check ledger during unchanged active tasks.",
+      "file_type": "rationale",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\shared-project-handoff.md",
+      "source_location": "L6"
+    },
+    {
+      "id": "prompt_20261031_f6fdb6bf4579_2",
+      "label": "Save notes then refresh approved graph with honest failure limits",
+      "description": "Extract changed selected notes genuinely before Graphify refresh/export. Unchanged checkpoint state avoids duplicate writes/refreshes. Read-only or failed/interrupted saves remain explicitly pending; no watcher/guaranteed recovery or Brain Office pause revocation.",
+      "file_type": "rationale",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\shared-project-handoff.md",
+      "source_location": "L7"
+    },
+    {
+      "id": "delegation_20261103_0",
+      "label": "ORDESK hybrid delegation tiers",
+      "file_type": "rationale",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\agent-context-budget.md",
+      "source_location": "L70",
+      "description": "John approved 3 Nov 2026: refines existing routing without removing limits (max 2 active children, depth 1, one owner per file, no commit/deploy/browser/unapproved data-schema-permission-payment change). Claude session only.",
+      "author": "Claude semantic extraction; source authorship as documented"
+    },
+    {
+      "id": "delegation_20261103_1",
+      "label": "Main reads once, children never re-read",
+      "file_type": "rationale",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\agent-context-budget.md",
+      "source_location": "L74",
+      "description": "Main runs graphify query, NEXT checkpoint and one task note, saves plans/Vxxx-packet.md in the vault, then spawns; children read only the packet and assigned source files, not INDEX/NEXT/graphify/catalog.",
+      "author": "Claude semantic extraction; source authorship as documented"
+    },
+    {
+      "id": "delegation_20261103_2",
+      "label": "Delegation tier table",
+      "file_type": "rationale",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\agent-context-budget.md",
+      "source_location": "L76",
+      "description": "Small tasks main only; 3+ files or backend+UI or new module: one general-purpose implementer then one test-engineer checker; big sweeps split per module max 2; Explore for lookups; security-auditor for permission/upload/auth diffs; ponytail-review only when requested; web-performance-auditor for perf.",
+      "author": "Claude semantic extraction; source authorship as documented"
+    },
+    {
+      "id": "delegation_20261103_3",
+      "label": "Task packet contents",
+      "file_type": "rationale",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\agent-context-budget.md",
+      "source_location": "L86",
+      "description": "Packet needs goal, allowed files and owner, file:symbol facts, approved decisions, security constraints, rule excerpts, already-read ledger, max 3 checks, output <=12 lines. A vague packet is the main risk.",
+      "author": "Claude semantic extraction; source authorship as documented"
+    },
+    {
+      "id": "delegation_20261103_4",
+      "label": "Main always owns review and delivery",
+      "file_type": "rationale",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\agent-context-budget.md",
+      "source_location": "L88",
+      "description": "Main reviews every changed file, runs the fix sweep once, builds patch folder/README/zip and vault/NEXT/Graphify checkpoint; child PASS is accepted only with shown check output, unrun = NOT RUN.",
+      "author": "Claude semantic extraction; source authorship as documented"
+    },
+    {
+      "id": "delegation_20261103_5",
+      "label": "Delegation cost note",
+      "file_type": "rationale",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\agent-context-budget.md",
+      "source_location": "L89",
+      "description": "Delegation does not itself save usage because each child pays its own context; it is used for size and independence. Savings come from packet reuse and no repeated reads; unmeasured.",
+      "author": "Claude semantic extraction; source authorship as documented"
+    },
+    {
+      "id": "c__users_john_joshua_desktop_ordesk_vault_plans_v2_765_staff_calendar_document",
+      "label": "V2.765 Audit Calendar staff calendar (local, not live)",
+      "file_type": "document",
+      "source_location": "L1-L31",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.765-staff-calendar.md",
+      "source_url": null,
+      "captured_at": null,
+      "author": null,
+      "contributor": null
+    },
+    {
+      "id": "c__users_john_joshua_desktop_ordesk_vault_plans_v2_765_staff_calendar_flow",
+      "label": "View assignments opens one staff calendar; date click pre-selects staff in Physical + Reporting",
+      "file_type": "concept",
+      "source_location": "L8-L9",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.765-staff-calendar.md",
+      "source_url": null,
+      "captured_at": null,
+      "author": null,
+      "contributor": null
+    },
+    {
+      "id": "c__users_john_joshua_desktop_ordesk_vault_plans_v2_765_staff_calendar_sidebar",
+      "label": "Staff calendar keeps Schedule Monitoring highlighted; Calendar link shows everyone",
+      "file_type": "rationale",
+      "source_location": "L13",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.765-staff-calendar.md",
+      "source_url": null,
+      "captured_at": null,
+      "author": null,
+      "contributor": null
+    },
+    {
+      "id": "c__users_john_joshua_desktop_ordesk_vault_plans_v2_765_staff_calendar_grid",
+      "label": "Zero-assignment staff still gets month grid (empty state skipped when auditors[] in URL)",
+      "file_type": "rationale",
+      "source_location": "L14",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.765-staff-calendar.md",
+      "source_url": null,
+      "captured_at": null,
+      "author": null,
+      "contributor": null
+    },
+    {
+      "id": "c__users_john_joshua_desktop_ordesk_vault_plans_v2_765_staff_calendar_cache",
+      "label": "Bug: CSS/JS cache-pinned at old ?v= so banner unstyled; bump ?v= on asset change",
+      "file_type": "rationale",
+      "source_location": "L17",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.765-staff-calendar.md",
+      "source_url": null,
+      "captured_at": null,
+      "author": null,
+      "contributor": null
+    },
+    {
+      "id": "c__users_john_joshua_desktop_ordesk_vault_plans_v2_765_staff_calendar_process",
+      "label": "Do not edit code after /agent-skills:spec until John explicitly approves",
+      "file_type": "rationale",
+      "source_location": "L27-L28",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.765-staff-calendar.md",
+      "source_url": null,
+      "captured_at": null,
+      "author": null,
+      "contributor": null
+    },
+    {
+      "id": "codex_20261105_b8a044ce017de9",
+      "label": "NEXT",
+      "file_type": "document",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\NEXT.md",
+      "source_location": "L1-L44",
+      "author": "Codex"
+    },
+    {
+      "id": "codex_20261105_b8a044ce017de9_active",
+      "label": "Daily Calendar spec approved; recommended separate plan location awaits user choice; app patch remains V2.776",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\NEXT.md",
+      "source_location": "L9"
+    },
+    {
+      "id": "codex_20261105_b8a044ce017de9_latest",
+      "label": "Latest recorded actual patch V2.776 by Claude, local not live",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\NEXT.md",
+      "source_location": "L12"
+    },
+    {
+      "id": "codex_20261105_b8a044ce017de9_live",
+      "label": "Last explicitly recorded full patch upload V2.751; later pending email delivery also reported",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\NEXT.md",
+      "source_location": "L17"
+    },
+    {
+      "id": "codex_20261105_b8a044ce017de9_pending",
+      "label": "TC KPIs and chip removal remain an unapproved spec",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\NEXT.md",
+      "source_location": "L11"
+    },
+    {
+      "id": "codex_20261105_b8a044ce017de9_history",
+      "label": "Older local patch and verification status retained; latest state is not inferred from list order",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\NEXT.md",
+      "source_location": "L13"
+    },
+    {
+      "id": "codex_20261105_c9b1824b5dbaa1",
+      "label": "audit-calendar-daily-activities-spec",
+      "file_type": "document",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-daily-activities-spec.md",
+      "source_location": "L1-L81",
+      "author": "Codex"
+    },
+    {
+      "id": "codex_20261105_c9b1824b5dbaa1_coverage",
+      "label": "All nonblank staff activities, including branch visits, reporting, H.O, leave, RD and holiday",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-daily-activities-spec.md",
+      "source_location": "L7"
+    },
+    {
+      "id": "codex_20261105_c9b1824b5dbaa1_cause",
+      "label": "Native importer ignores DAILY SCHEDULE; all November inventory rows are undated",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-daily-activities-spec.md",
+      "source_location": "L10"
+    },
+    {
+      "id": "codex_20261105_c9b1824b5dbaa1_dates",
+      "label": "Monthly blocks and day-number columns determine exact activity dates",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-daily-activities-spec.md",
+      "source_location": "L20"
+    },
+    {
+      "id": "codex_20261105_c9b1824b5dbaa1_identity",
+      "label": "Verified immutable Directory identity; unresolved spelling and historical names require review",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-daily-activities-spec.md",
+      "source_location": "L25"
+    },
+    {
+      "id": "codex_20261105_c9b1824b5dbaa1_counts",
+      "label": "Daily activities stay separate from inventory metrics and records",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-daily-activities-spec.md",
+      "source_location": "L33"
+    },
+    {
+      "id": "codex_20261105_c9b1824b5dbaa1_recovery",
+      "label": "Daily-only preview and recovery must preserve inventories, manual edits and history",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-daily-activities-spec.md",
+      "source_location": "L36"
+    },
+    {
+      "id": "codex_20261105_c9b1824b5dbaa1_boundary",
+      "label": "John approved the spec; technical planning requested, implementation and schema/data execution not approved",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-daily-activities-spec.md",
+      "source_location": "L71"
+    },
+    {
+      "id": "codex_20261105_c9b1824b5dbaa1_checks",
+      "label": "Workbook/native parser diagnosis and diagnostic lint only; no live DB/browser checks",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-daily-activities-spec.md",
+      "source_location": "L60"
+    },
+    {
+      "id": "codex_20261105_a3508f92ffedd3",
+      "label": "audit-calendar-tc-kpis-spec",
+      "file_type": "document",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-spec.md",
+      "source_location": "L1-L18",
+      "author": null
+    },
+    {
+      "id": "codex_20261105_a3508f92ffedd3_pending",
+      "label": "TC Calendar cleanup and KPI replacement are drafted but not approved or implemented",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-spec.md",
+      "source_location": "L3"
+    },
+    {
+      "id": "codex_20261105_a3508f92ffedd3_kpi",
+      "label": "Proposed distinct-branch visit remaining submitted and closed KPIs across TC workspaces",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-spec.md",
+      "source_location": "L8"
+    },
+    {
+      "id": "codex_20261105_a3508f92ffedd3_next",
+      "label": "Wait for John approval before planning and building; dashboard workspace excluded",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-spec.md",
+      "source_location": "L17"
+    },
+    {
+      "id": "codex_20261105_c220fc106a2587",
+      "label": "dashboard-standard-universal",
+      "file_type": "document",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\dashboard-standard-universal.md",
+      "source_location": "L1-L52",
+      "author": null
+    },
+    {
+      "id": "codex_20261105_c220fc106a2587_period",
+      "label": "Each dashboard panel has its own Monthly Quarterly Yearly period controls",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\dashboard-standard-universal.md",
+      "source_location": "L34"
+    },
+    {
+      "id": "codex_20261105_c220fc106a2587_design",
+      "label": "Charges Summary card anatomy, series colors and label design are required",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\dashboard-standard-universal.md",
+      "source_location": "L40"
+    },
+    {
+      "id": "codex_20261105_c220fc106a2587_export",
+      "label": "Overview is the Download Report entry point; shared report engine preserved",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\dashboard-standard-universal.md",
+      "source_location": "L8"
+    },
+    {
+      "id": "codex_20261105_c220fc106a2587_scope",
+      "label": "Dashboard rules apply within authorized scope without permission or schema changes",
+      "file_type": "concept",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\dashboard-standard-universal.md",
+      "source_location": "L22"
+    }
+  ],
+  "edges": [
+    {
+      "source": "c__users_john_joshua_desktop_blitzsync_projects_ordesk_document",
+      "target": "c__users_john_joshua_desktop_blitzsync_projects_ordesk_platform",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\BlitzSync\\Projects\\ORDESK.md",
+      "source_location": "L6-L8",
+      "weight": 1
+    },
+    {
+      "source": "c__users_john_joshua_desktop_blitzsync_projects_ordesk_document",
+      "target": "c__users_john_joshua_desktop_blitzsync_projects_ordesk_flow",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\BlitzSync\\Projects\\ORDESK.md",
+      "source_location": "L20",
+      "weight": 1
+    },
+    {
+      "source": "c__users_john_joshua_desktop_blitzsync_projects_ordesk_document",
+      "target": "c__users_john_joshua_desktop_blitzsync_projects_ordesk_capabilities",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\BlitzSync\\Projects\\ORDESK.md",
+      "source_location": "L10-L18",
+      "weight": 1
+    },
+    {
+      "source": "c__users_john_joshua_desktop_blitzsync_projects_ordesk_platform",
+      "target": "c__users_john_joshua_desktop_blitzsync_projects_ordesk_capabilities",
+      "relation": "implements",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\BlitzSync\\Projects\\ORDESK.md",
+      "source_location": "L8-L18",
+      "weight": 1
+    },
+    {
+      "source": "c__users_john_joshua_desktop_blitzsync_projects_ordesk_flow",
+      "target": "c__users_john_joshua_desktop_blitzsync_projects_ordesk_platform",
+      "relation": "conceptually_related_to",
+      "confidence": "INFERRED",
+      "confidence_score": 0.75,
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\BlitzSync\\Projects\\ORDESK.md",
+      "source_location": "L20",
+      "weight": 1
+    },
+    {
+      "source": "c__users_john_joshua_documents_obsidian_vault_system_projects_ordesk_10_system_overview_architecture_document",
+      "target": "c__users_john_joshua_documents_obsidian_vault_system_projects_ordesk_10_system_overview_architecture_controllers",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "C:\\Users\\John Joshua\\Documents\\Obsidian Vault\\SYSTEM\\Projects\\ORDESK\\10 System Overview\\Architecture.md",
+      "source_location": "L13-L34",
+      "weight": 1
+    },
+    {
+      "source": "c__users_john_joshua_documents_obsidian_vault_system_projects_ordesk_10_system_overview_architecture_document",
+      "target": "c__users_john_joshua_documents_obsidian_vault_system_projects_ordesk_10_system_overview_architecture_storage",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "C:\\Users\\John Joshua\\Documents\\Obsidian Vault\\SYSTEM\\Projects\\ORDESK\\10 System Overview\\Architecture.md",
+      "source_location": "L54-L58",
+      "weight": 1
+    },
+    {
+      "source": "c__users_john_joshua_documents_obsidian_vault_system_projects_ordesk_10_system_overview_architecture_document",
+      "target": "c__users_john_joshua_documents_obsidian_vault_system_projects_ordesk_10_system_overview_architecture_schema",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "C:\\Users\\John Joshua\\Documents\\Obsidian Vault\\SYSTEM\\Projects\\ORDESK\\10 System Overview\\Architecture.md",
+      "source_location": "L47-L52",
+      "weight": 1
+    },
+    {
+      "source": "c__users_john_joshua_documents_obsidian_vault_system_projects_ordesk_10_system_overview_architecture_controllers",
+      "target": "c__users_john_joshua_documents_obsidian_vault_system_projects_ordesk_10_system_overview_architecture_storage",
+      "relation": "shares_data_with",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "C:\\Users\\John Joshua\\Documents\\Obsidian Vault\\SYSTEM\\Projects\\ORDESK\\10 System Overview\\Architecture.md",
+      "source_location": "L17-L19; L32",
+      "weight": 1
+    },
+    {
+      "source": "c__users_john_joshua_documents_obsidian_vault_system_projects_ordesk_10_system_overview_architecture_schema",
+      "target": "c__users_john_joshua_documents_obsidian_vault_system_projects_ordesk_10_system_overview_architecture_controllers",
+      "relation": "conceptually_related_to",
+      "confidence": "INFERRED",
+      "confidence_score": 0.75,
+      "source_file": "C:\\Users\\John Joshua\\Documents\\Obsidian Vault\\SYSTEM\\Projects\\ORDESK\\10 System Overview\\Architecture.md",
+      "source_location": "L49-L52",
+      "weight": 1
+    },
+    {
+      "source": "c__users_john_joshua_documents_chatgpt_obsidian_30_work_patch_guides_weekly_ordesk_reports_290_300_document",
+      "target": "c__users_john_joshua_documents_chatgpt_obsidian_30_work_patch_guides_weekly_ordesk_reports_290_300_archive",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "C:\\Users\\John Joshua\\Documents\\ChatGPT\\OBSIDIAN\\30 Work\\Patch Guides\\Weekly ORDESK Reports 290-300.md",
+      "source_location": "L14-L21",
+      "weight": 1
+    },
+    {
+      "source": "c__users_john_joshua_documents_chatgpt_obsidian_30_work_patch_guides_weekly_ordesk_reports_290_300_document",
+      "target": "c__users_john_joshua_documents_chatgpt_obsidian_30_work_patch_guides_weekly_ordesk_reports_290_300_ledger",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "C:\\Users\\John Joshua\\Documents\\ChatGPT\\OBSIDIAN\\30 Work\\Patch Guides\\Weekly ORDESK Reports 290-300.md",
+      "source_location": "L22",
+      "weight": 1
+    },
+    {
+      "source": "c__users_john_joshua_documents_chatgpt_obsidian_30_work_patch_guides_weekly_ordesk_reports_290_300_document",
+      "target": "c__users_john_joshua_documents_chatgpt_obsidian_30_work_patch_guides_weekly_ordesk_reports_290_300_verification",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "C:\\Users\\John Joshua\\Documents\\ChatGPT\\OBSIDIAN\\30 Work\\Patch Guides\\Weekly ORDESK Reports 290-300.md",
+      "source_location": "L24-L25",
+      "weight": 1
+    },
+    {
+      "source": "c__users_john_joshua_documents_chatgpt_obsidian_30_work_patch_guides_weekly_ordesk_reports_290_300_archive",
+      "target": "c__users_john_joshua_documents_chatgpt_obsidian_30_work_patch_guides_weekly_ordesk_reports_290_300_ledger",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "C:\\Users\\John Joshua\\Documents\\ChatGPT\\OBSIDIAN\\30 Work\\Patch Guides\\Weekly ORDESK Reports 290-300.md",
+      "source_location": "L18-L22",
+      "weight": 1
+    },
+    {
+      "source": "c__users_john_joshua_documents_chatgpt_obsidian_30_work_patch_guides_weekly_ordesk_reports_290_300_verification",
+      "target": "c__users_john_joshua_documents_chatgpt_obsidian_30_work_patch_guides_weekly_ordesk_reports_290_300_archive",
+      "relation": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "C:\\Users\\John Joshua\\Documents\\ChatGPT\\OBSIDIAN\\30 Work\\Patch Guides\\Weekly ORDESK Reports 290-300.md",
+      "source_location": "L24-L25",
+      "weight": 1
+    },
+    {
+      "source": "ordesk_v2751",
+      "target": "ordesk_v2751_section_0",
+      "relation": "documents",
+      "weight": 1,
+      "confidence": "EXTRACTED",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.751-stock-manager-notifications.md"
+    },
+    {
+      "source": "ordesk_v2751",
+      "target": "ordesk_v2751_section_1",
+      "relation": "documents",
+      "weight": 1,
+      "confidence": "EXTRACTED",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.751-stock-manager-notifications.md"
+    },
+    {
+      "source": "ordesk_v2751",
+      "target": "ordesk_v2751_section_2",
+      "relation": "documents",
+      "weight": 1,
+      "confidence": "EXTRACTED",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.751-stock-manager-notifications.md"
+    },
+    {
+      "source": "ordesk_v2751",
+      "target": "ordesk_v2751_section_3",
+      "relation": "documents",
+      "weight": 1,
+      "confidence": "EXTRACTED",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.751-stock-manager-notifications.md"
+    },
+    {
+      "source": "ordesk_v2751",
+      "target": "ordesk_v2751_section_4",
+      "relation": "documents",
+      "weight": 1,
+      "confidence": "EXTRACTED",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.751-stock-manager-notifications.md"
+    },
+    {
+      "source": "ordesk_v2751",
+      "target": "ordesk_v2751_section_5",
+      "relation": "documents",
+      "weight": 1,
+      "confidence": "EXTRACTED",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.751-stock-manager-notifications.md"
+    },
+    {
+      "source": "ordesk_v2751",
+      "target": "ordesk_v2751_live_delivery",
+      "relation": "records",
+      "weight": 1,
+      "confidence": "EXTRACTED",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.751-stock-manager-notifications.md"
+    },
+    {
+      "source": "ordesk_v2751",
+      "target": "ordesk_v2751_live_pending",
+      "relation": "records",
+      "weight": 1,
+      "confidence": "EXTRACTED",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.751-stock-manager-notifications.md"
+    },
+    {
+      "source": "ordesk_v2751",
+      "target": "ordesk_v2751_live_secrets",
+      "relation": "records",
+      "weight": 1,
+      "confidence": "EXTRACTED",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.751-stock-manager-notifications.md"
+    },
+    {
+      "source": "handoff_20261031_db6e5ec5ad_0",
+      "target": "handoff_20261031_db6e5ec5ad_1",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\agent-context-budget.md",
+      "source_location": "L12"
+    },
+    {
+      "source": "handoff_20261031_db6e5ec5ad_0",
+      "target": "handoff_20261031_db6e5ec5ad_2",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\agent-context-budget.md",
+      "source_location": "L21"
+    },
+    {
+      "source": "handoff_20261031_db6e5ec5ad_0",
+      "target": "handoff_20261031_db6e5ec5ad_3",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\agent-context-budget.md",
+      "source_location": "L35"
+    },
+    {
+      "source": "handoff_20261031_db6e5ec5ad_0",
+      "target": "handoff_20261031_db6e5ec5ad_4",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\agent-context-budget.md",
+      "source_location": "L42"
+    },
+    {
+      "source": "handoff_20261031_db6e5ec5ad_0",
+      "target": "handoff_20261031_db6e5ec5ad_5",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\agent-context-budget.md",
+      "source_location": "L48"
+    },
+    {
+      "source": "handoff_20261031_db6e5ec5ad_0",
+      "target": "handoff_20261031_db6e5ec5ad_6",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\agent-context-budget.md",
+      "source_location": "L51"
+    },
+    {
+      "source": "handoff_20261031_db6e5ec5ad_0",
+      "target": "handoff_20261031_db6e5ec5ad_7",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\agent-context-budget.md",
+      "source_location": "L55"
+    },
+    {
+      "source": "handoff_20261031_db6e5ec5ad_0",
+      "target": "handoff_20261031_db6e5ec5ad_8",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\agent-context-budget.md",
+      "source_location": "L62"
+    },
+    {
+      "source": "handoff_20261031_db6e5ec5ad_0",
+      "target": "handoff_20261031_db6e5ec5ad_9",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\agent-context-budget.md",
+      "source_location": "L64"
+    },
+    {
+      "source": "handoff_20261031_db6e5ec5ad_0",
+      "target": "handoff_20261031_db6e5ec5ad_10",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\agent-context-budget.md",
+      "source_location": "L65"
+    },
+    {
+      "source": "handoff_20261031_f6fdb6bf45_0",
+      "target": "handoff_20261031_f6fdb6bf45_1",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\shared-project-handoff.md",
+      "source_location": "L14"
+    },
+    {
+      "source": "handoff_20261031_f6fdb6bf45_0",
+      "target": "handoff_20261031_f6fdb6bf45_2",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\shared-project-handoff.md",
+      "source_location": "L15"
+    },
+    {
+      "source": "handoff_20261031_f6fdb6bf45_0",
+      "target": "handoff_20261031_f6fdb6bf45_3",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\shared-project-handoff.md",
+      "source_location": "L18"
+    },
+    {
+      "source": "prompt_20261031_f6fdb6bf4579_0",
+      "target": "prompt_20261031_f6fdb6bf4579_1",
+      "relation": "requires",
+      "confidence": "EXTRACTED",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\shared-project-handoff.md",
+      "source_location": "L6"
+    },
+    {
+      "source": "prompt_20261031_f6fdb6bf4579_0",
+      "target": "prompt_20261031_f6fdb6bf4579_2",
+      "relation": "requires",
+      "confidence": "EXTRACTED",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\shared-project-handoff.md",
+      "source_location": "L7"
+    },
+    {
+      "source": "handoff_20261031_db6e5ec5ad_0",
+      "target": "delegation_20261103_0",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\agent-context-budget.md",
+      "source_location": "L70"
+    },
+    {
+      "source": "delegation_20261103_0",
+      "target": "delegation_20261103_1",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\agent-context-budget.md",
+      "source_location": "L74"
+    },
+    {
+      "source": "delegation_20261103_0",
+      "target": "delegation_20261103_2",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\agent-context-budget.md",
+      "source_location": "L76"
+    },
+    {
+      "source": "delegation_20261103_2",
+      "target": "delegation_20261103_3",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\agent-context-budget.md",
+      "source_location": "L86"
+    },
+    {
+      "source": "delegation_20261103_0",
+      "target": "delegation_20261103_4",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\agent-context-budget.md",
+      "source_location": "L88"
+    },
+    {
+      "source": "delegation_20261103_0",
+      "target": "delegation_20261103_5",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\agent-context-budget.md",
+      "source_location": "L89"
+    },
+    {
+      "source": "c__users_john_joshua_desktop_ordesk_vault_plans_v2_765_staff_calendar_document",
+      "target": "c__users_john_joshua_desktop_ordesk_vault_plans_v2_765_staff_calendar_flow",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.765-staff-calendar.md",
+      "source_location": "L8-L9",
+      "weight": 1
+    },
+    {
+      "source": "c__users_john_joshua_desktop_ordesk_vault_plans_v2_765_staff_calendar_document",
+      "target": "c__users_john_joshua_desktop_ordesk_vault_plans_v2_765_staff_calendar_sidebar",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.765-staff-calendar.md",
+      "source_location": "L13",
+      "weight": 1
+    },
+    {
+      "source": "c__users_john_joshua_desktop_ordesk_vault_plans_v2_765_staff_calendar_document",
+      "target": "c__users_john_joshua_desktop_ordesk_vault_plans_v2_765_staff_calendar_grid",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.765-staff-calendar.md",
+      "source_location": "L14",
+      "weight": 1
+    },
+    {
+      "source": "c__users_john_joshua_desktop_ordesk_vault_plans_v2_765_staff_calendar_document",
+      "target": "c__users_john_joshua_desktop_ordesk_vault_plans_v2_765_staff_calendar_cache",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.765-staff-calendar.md",
+      "source_location": "L17",
+      "weight": 1
+    },
+    {
+      "source": "c__users_john_joshua_desktop_ordesk_vault_plans_v2_765_staff_calendar_document",
+      "target": "c__users_john_joshua_desktop_ordesk_vault_plans_v2_765_staff_calendar_process",
+      "relation": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.765-staff-calendar.md",
+      "source_location": "L27-L28",
+      "weight": 1
+    },
+    {
+      "source": "codex_20261105_b8a044ce017de9",
+      "target": "codex_20261105_b8a044ce017de9_active",
+      "relation": "documents",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\NEXT.md",
+      "source_location": "L9",
+      "weight": 1
+    },
+    {
+      "source": "codex_20261105_b8a044ce017de9",
+      "target": "codex_20261105_b8a044ce017de9_latest",
+      "relation": "documents",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\NEXT.md",
+      "source_location": "L12",
+      "weight": 1
+    },
+    {
+      "source": "codex_20261105_b8a044ce017de9",
+      "target": "codex_20261105_b8a044ce017de9_live",
+      "relation": "documents",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\NEXT.md",
+      "source_location": "L17",
+      "weight": 1
+    },
+    {
+      "source": "codex_20261105_b8a044ce017de9",
+      "target": "codex_20261105_b8a044ce017de9_pending",
+      "relation": "documents",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\NEXT.md",
+      "source_location": "L11",
+      "weight": 1
+    },
+    {
+      "source": "codex_20261105_b8a044ce017de9",
+      "target": "codex_20261105_b8a044ce017de9_history",
+      "relation": "documents",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\NEXT.md",
+      "source_location": "L13",
+      "weight": 1
+    },
+    {
+      "source": "codex_20261105_c9b1824b5dbaa1",
+      "target": "codex_20261105_c9b1824b5dbaa1_coverage",
+      "relation": "documents",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-daily-activities-spec.md",
+      "source_location": "L7",
+      "weight": 1
+    },
+    {
+      "source": "codex_20261105_c9b1824b5dbaa1",
+      "target": "codex_20261105_c9b1824b5dbaa1_cause",
+      "relation": "documents",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-daily-activities-spec.md",
+      "source_location": "L10",
+      "weight": 1
+    },
+    {
+      "source": "codex_20261105_c9b1824b5dbaa1",
+      "target": "codex_20261105_c9b1824b5dbaa1_dates",
+      "relation": "documents",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-daily-activities-spec.md",
+      "source_location": "L20",
+      "weight": 1
+    },
+    {
+      "source": "codex_20261105_c9b1824b5dbaa1",
+      "target": "codex_20261105_c9b1824b5dbaa1_identity",
+      "relation": "documents",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-daily-activities-spec.md",
+      "source_location": "L25",
+      "weight": 1
+    },
+    {
+      "source": "codex_20261105_c9b1824b5dbaa1",
+      "target": "codex_20261105_c9b1824b5dbaa1_counts",
+      "relation": "documents",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-daily-activities-spec.md",
+      "source_location": "L33",
+      "weight": 1
+    },
+    {
+      "source": "codex_20261105_c9b1824b5dbaa1",
+      "target": "codex_20261105_c9b1824b5dbaa1_recovery",
+      "relation": "documents",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-daily-activities-spec.md",
+      "source_location": "L36",
+      "weight": 1
+    },
+    {
+      "source": "codex_20261105_c9b1824b5dbaa1",
+      "target": "codex_20261105_c9b1824b5dbaa1_boundary",
+      "relation": "documents",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-daily-activities-spec.md",
+      "source_location": "L71",
+      "weight": 1
+    },
+    {
+      "source": "codex_20261105_c9b1824b5dbaa1",
+      "target": "codex_20261105_c9b1824b5dbaa1_checks",
+      "relation": "documents",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-daily-activities-spec.md",
+      "source_location": "L60",
+      "weight": 1
+    },
+    {
+      "source": "codex_20261105_a3508f92ffedd3",
+      "target": "codex_20261105_a3508f92ffedd3_pending",
+      "relation": "documents",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-spec.md",
+      "source_location": "L3",
+      "weight": 1
+    },
+    {
+      "source": "codex_20261105_a3508f92ffedd3",
+      "target": "codex_20261105_a3508f92ffedd3_kpi",
+      "relation": "documents",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-spec.md",
+      "source_location": "L8",
+      "weight": 1
+    },
+    {
+      "source": "codex_20261105_a3508f92ffedd3",
+      "target": "codex_20261105_a3508f92ffedd3_next",
+      "relation": "documents",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-spec.md",
+      "source_location": "L17",
+      "weight": 1
+    },
+    {
+      "source": "codex_20261105_c220fc106a2587",
+      "target": "codex_20261105_c220fc106a2587_period",
+      "relation": "documents",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\dashboard-standard-universal.md",
+      "source_location": "L34",
+      "weight": 1
+    },
+    {
+      "source": "codex_20261105_c220fc106a2587",
+      "target": "codex_20261105_c220fc106a2587_design",
+      "relation": "documents",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\dashboard-standard-universal.md",
+      "source_location": "L40",
+      "weight": 1
+    },
+    {
+      "source": "codex_20261105_c220fc106a2587",
+      "target": "codex_20261105_c220fc106a2587_export",
+      "relation": "documents",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\dashboard-standard-universal.md",
+      "source_location": "L8",
+      "weight": 1
+    },
+    {
+      "source": "codex_20261105_c220fc106a2587",
+      "target": "codex_20261105_c220fc106a2587_scope",
+      "relation": "documents",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1,
+      "source_file": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\dashboard-standard-universal.md",
+      "source_location": "L22",
+      "weight": 1
+    }
+  ],
+  "hyperedges": [],
+  "input_tokens": 0,
+  "output_tokens": 0,
+  "usage_measured": false,
+  "coverage": {
+    "C:\\Users\\John Joshua\\Desktop\\BlitzSync\\Projects\\ORDESK.md": 25,
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\NEXT.md": 44,
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-daily-activities-spec.md": 81,
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-spec.md": 18,
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.751-stock-manager-notifications.md": 44,
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.765-staff-calendar.md": 31,
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\agent-context-budget.md": 89,
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\dashboard-standard-universal.md": 52,
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\shared-project-handoff.md": 20,
+    "C:\\Users\\John Joshua\\Documents\\ChatGPT\\OBSIDIAN\\30 Work\\Patch Guides\\Weekly ORDESK Reports 290-300.md": 30,
+    "C:\\Users\\John Joshua\\Documents\\Obsidian Vault\\SYSTEM\\Projects\\ORDESK\\10 System Overview\\Architecture.md": 69
+  },
+  "source_hashes": {
+    "C:\\Users\\John Joshua\\Desktop\\BlitzSync\\Projects\\ORDESK.md": "2a0dad4eb89449cbf062ac306e8115ffcc5900bf9781c5f9884136b1477539d1",
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\NEXT.md": "5a426e1f780b0133b93eae619304a7158576e1cd806b2143acb370ab673f6096",
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-daily-activities-spec.md": "5a7c0f6183391af0ea5352c7340b621337a7356cc4d6933e332042f34c864837",
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-tc-kpis-spec.md": "7fa25f404f001bf554065632167cbeb702fb882d9caf41f6b516dbb531951cc7",
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.751-stock-manager-notifications.md": "830eff572d3fe4784eb889357717b48542f995e60b463440f12fc84194a74ee3",
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.765-staff-calendar.md": "39ab57ef97b6327937c84b6ef4d827ab17a33fb27f957b1902cbc80e54d6a622",
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\agent-context-budget.md": "e5c691437469c01dc008585a3df57b4822097d5eab3d83d6e03552ff88da70b4",
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\dashboard-standard-universal.md": "993feee5cf2a3aa41e770c0713111b8f1ec7e39924dd147d44c5a028d2444d16",
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\shared-project-handoff.md": "b98518d0b0c2314801f049e7d1bbd1a6c2082837da1b1b9d14717b079f4ad939",
+    "C:\\Users\\John Joshua\\Documents\\ChatGPT\\OBSIDIAN\\30 Work\\Patch Guides\\Weekly ORDESK Reports 290-300.md": "3a7e5aa3f60f81ade9c818c00074be8c4ca6e0f658ae9c6a218642329b38ce49",
+    "C:\\Users\\John Joshua\\Documents\\Obsidian Vault\\SYSTEM\\Projects\\ORDESK\\10 System Overview\\Architecture.md": "1ad6449e9e5c61c5458dcc648a93bdc102c1a39b07e8d5e92e925bdd8276d87a"
+  },
+  "extraction_note": "Codex 31 October 2026 current-session incremental semantic extraction of authored prompt-continuity insertions. Unchanged source text/supporting evidence verified against exact prior hashes and remapped lines; coverage complete. Token usage unmeasured.",
+  "session_extraction": {
+    "author": "Codex",
+    "date": "2026-11-05",
+    "changed_sources": [
+      "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\NEXT.md",
+      "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-daily-activities-spec.md"
+    ],
+    "claims": "Spec approval and pending independent plan location re-extracted this turn; unchanged source hashes retain prior extraction."
+  }
+}

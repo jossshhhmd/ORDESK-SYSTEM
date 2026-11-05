@@ -1,0 +1,4 @@
+﻿# Mobile sidebar overlay tasks (5 Nov 2026, Codex; pending plan review)
+- [ ] Back up and adjust mobile stacking in `sidebar.php` after approval. Acceptance: sidebar > backdrop > notification overlays while open, with existing desktop and closed-menu behavior retained. Verify: inspect CSS cascade and targeted diff; `C:\xampp\php\php.exe -l sidebar.php`. Dependency: approved plan. Scope: one runtime file.
+- [ ] Review same-pattern overlay risks and prepare non-cumulative package with manifest and Filipino README. Acceptance: exact baseline/dependencies and unverified phone/live status documented. Verify: package paths and hashes. Dependency: first task.
+- [ ] Owner checks mobile menu links/scroll/Close, outside dismissal/notification, and desktop after baseline verification and manual upload. Dependency: package and owner action.

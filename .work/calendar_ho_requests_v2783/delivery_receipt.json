@@ -1,0 +1,36 @@
+{
+  "patch": "V2.783",
+  "desktop_folder": "C:\\Users\\John Joshua\\Desktop\\PATCH_V2_783_Head_Office_RD_Leave",
+  "desktop_zip": "C:\\Users\\John Joshua\\Desktop\\PATCH_V2_783_Head_Office_RD_Leave.zip",
+  "zip_sha256": "6660d36099220fed1c4b6669251fe2adb02f556dc6cba3b01231d261628a6c30",
+  "entry_count": 12,
+  "shared_note": "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.783-head-office-rd-leave.md",
+  "shared_backup": "C:\\xampp\\htdocs\\monitoring_system\\_codex_backups\\V2_783_Head_Office_RD_Leave_20261105\\shared_docs",
+  "application_live_db_writes": false,
+  "deployed": false,
+  "graph_commands": {
+    "refresh": {
+      "returncode": 0,
+      "log": "C:\\xampp\\htdocs\\monitoring_system\\.work\\calendar_ho_requests_v2783\\graph_refresh.log"
+    },
+    "export": {
+      "returncode": 0,
+      "log": "C:\\xampp\\htdocs\\monitoring_system\\.work\\calendar_ho_requests_v2783\\graph_export.log"
+    }
+  },
+  "graph_status": {
+    "refresh": "fresh",
+    "code": "fresh",
+    "semantic": "fresh",
+    "reason": null
+  },
+  "semantic_delta_sources": [
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\NEXT.md",
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-manual-ho-spec.md",
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-ho-requests-capability-map.md",
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-time-off-requests-spec.md",
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-ho-requests-plan.md",
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-ho-requests-tasks.md",
+    "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.783-head-office-rd-leave.md"
+  ]
+}

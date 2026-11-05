@@ -1,0 +1,58 @@
+{
+  "name": "PATCH_V2_783_Head_Office_RD_Leave",
+  "stage": "C:\\xampp\\htdocs\\monitoring_system\\.work\\calendar_ho_requests_v2783\\PATCH_V2_783_Head_Office_RD_Leave",
+  "archive": "C:\\xampp\\htdocs\\monitoring_system\\.work\\calendar_ho_requests_v2783\\PATCH_V2_783_Head_Office_RD_Leave.zip",
+  "zip_bytes": 106892,
+  "zip_sha256": "6660d36099220fed1c4b6669251fe2adb02f556dc6cba3b01231d261628a6c30",
+  "entry_count": 12,
+  "files": [
+    "audit_calendar.php",
+    "audit_time_off.php",
+    "helpers/audit_calendar.php",
+    "helpers/audit_calendar_daily.php",
+    "helpers/audit_calendar_requests.php",
+    "helpers/audit_field_view.php",
+    "assets/audit_calendar.js",
+    "assets/audit_field_operations.js",
+    "assets/audit_time_off.css",
+    "migrations/audit_calendar_manual_requests.sql"
+  ],
+  "new_files": [
+    "audit_time_off.php",
+    "helpers/audit_calendar_requests.php",
+    "assets/audit_time_off.css",
+    "migrations/audit_calendar_manual_requests.sql"
+  ],
+  "diff": [
+    {
+      "path": "audit_calendar.php",
+      "added": 7,
+      "removed": 3
+    },
+    {
+      "path": "helpers/audit_calendar.php",
+      "added": 4,
+      "removed": 1
+    },
+    {
+      "path": "helpers/audit_calendar_daily.php",
+      "added": 14,
+      "removed": 4
+    },
+    {
+      "path": "helpers/audit_field_view.php",
+      "added": 1,
+      "removed": 1
+    },
+    {
+      "path": "assets/audit_calendar.js",
+      "added": 5,
+      "removed": 3
+    },
+    {
+      "path": "assets/audit_field_operations.js",
+      "added": 1,
+      "removed": 1
+    }
+  ]
+}

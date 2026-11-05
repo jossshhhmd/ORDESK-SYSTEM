@@ -1,0 +1,18 @@
+const assert = require('assert');
+const fs = require('fs');
+const vm = require('vm');
+const source = fs.readFileSync('assets/audit_field_operations.js', 'utf8');
+const start = source.indexOf('    function monthView(data) {');
+const end = source.indexOf('    async function list()', start);
+const context = { calendarMonth: new Date(2026, 10, 1), labels: {}, esc: s => String(s), dailyActivity: row => '<details>' + row.text + '</details>', cards: () => '' };
+vm.createContext(context);
+vm.runInContext(source.slice(start, end), context);
+const html = context.monthView({rows: [], activities: [{date:'2026-11-01', text:'RD'}, {date:'2026-11-01', text:'H.O'}], person:{full_name:'Auditor'}});
+assert.match(html, /data-af-day="2026-11-01"/);
+assert.match(html, /2 activities/);
+assert.match(html, /<details>RD<\/details>/);
+assert.match(html, /<details>H.O<\/details>/);
+const sidebar = fs.readFileSync('sidebar.php', 'utf8');
+assert.match(sidebar, /id="ordeskMobileMenu"/);
+assert.match(sidebar, /aria-controls="ordeskMobileSidebar"/);
+console.log('PASS: busy day details and shared mobile menu contract');

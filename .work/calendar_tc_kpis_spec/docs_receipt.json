@@ -1,0 +1,8 @@
+{
+  "author": "Codex",
+  "date": "2026-11-05",
+  "scope": "SDD and draft Plan only",
+  "runtime_changed": false,
+  "checks": "source inspection only",
+  "next": "John reviews SDD/plan before implementation"
+}

@@ -1,0 +1,23 @@
+[
+  {
+    "path": "helpers/audit_calendar.php",
+    "sha256": "2096bbe25fe0a182531582583e1c67114e9df5a3f064c7dd5f504ea2a832223c",
+    "bytes": 90908,
+    "crlf": 1617,
+    "lf": 1617
+  },
+  {
+    "path": "audit_calendar.php",
+    "sha256": "ad1a0855b1c063b0a303caef7775565a0dda6f883e24b2f4b8d57a9cd29ebe07",
+    "bytes": 83438,
+    "crlf": 0,
+    "lf": 851
+  },
+  {
+    "path": "assets/audit_calendar.css",
+    "sha256": "de66f3848112c3a52f74b6bffd9ee72ff7d84049e79aed568baec6985d2c2f4d",
+    "bytes": 69555,
+    "crlf": 0,
+    "lf": 821
+  }
+]
