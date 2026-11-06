@@ -1,0 +1,34 @@
+﻿{
+    "desktop_zip":  "C:\\Users\\John Joshua\\Desktop\\Codex\\PATCH_V2_792_Records_Branch_Visits.zip",
+    "zip_sha256":  "1369c1176672b5b99ea71990c07c2a010f51e22c59538c28e3bcc22526e15148",
+    "changed_notes":  [
+                          "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-branch-visit-counts-spec.md",
+                          "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-branch-visit-counts-plan.md",
+                          "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\audit-calendar-branch-visit-counts-tasks.md",
+                          "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\plans\\V2.792-records-branch-visits.md",
+                          "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\audit-calendar-recorded-visits.md",
+                          "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\NEXT.md",
+                          "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\00_INDEX.md",
+                          "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\modules\\audit-calendar.md"
+                      ],
+    "semantic_unreviewed_drift":  [
+
+                                  ],
+    "runtime_files":  [
+                          "audit_calendar.php",
+                          "helpers/audit_calendar.php",
+                          "assets/audit_calendar_kpi_ui.css",
+                          "README.md",
+                          "PATCH_MANIFEST.json"
+                      ],
+    "commands":  {
+                     "refresh":  0,
+                     "export":  0
+                 },
+    "graph_version":  "5c2bc00352aa70b7",
+    "graph_states":  {
+                         "code":  "fresh",
+                         "semantic":  "fresh",
+                         "verified_exports":  5
+                     }
+}

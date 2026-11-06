@@ -1,0 +1,69 @@
+{
+  "files": {
+    "audit_calendar.php": {
+      "sha256": "aaa98ed9738d76328f501d096e84ca13088dd3c9428058803f7f6105628adbbd",
+      "bytes": 89943,
+      "crlf": 0,
+      "lf": 908
+    },
+    "helpers/audit_calendar.php": {
+      "sha256": "524db5c1f811971931189e348b54617bf737cc34b4d28216712be1f453786d53",
+      "bytes": 96877,
+      "crlf": 1725,
+      "lf": 1725
+    },
+    "tools/calendar-kpi-ui/input.css": {
+      "sha256": "58fe8b0fe5c8497e462b01fd3d3e17755d74799e5d5d31b97a4c31008fe37319",
+      "bytes": 5261,
+      "crlf": 0,
+      "lf": 67
+    },
+    "assets/audit_calendar_kpi_ui.css": {
+      "sha256": "9751a9c301519b3018a9517a34e2e6c6dea0d4b5ad41b96a94022551f2916078",
+      "bytes": 14918,
+      "crlf": 0,
+      "lf": 1
+    },
+    "tasks/calendar-kpi-ui/ui.test.php": {
+      "sha256": "0e206d30be5e9ff221bd0adf25655cd6c45dc293b8cf26fe808f9a4c7d908ff5",
+      "bytes": 2630,
+      "crlf": 0,
+      "lf": 30
+    },
+    "tasks/calendar-kpi-ui/ui.test.cjs": {
+      "sha256": "b77bce5d7159fdcca46b1ee0931d7d773c763a71a68ba16ef2033302b36a1e78",
+      "bytes": 1469,
+      "crlf": 0,
+      "lf": 18
+    },
+    "SPEC-calendar-branch-visit-counts.md": {
+      "sha256": "d884d94d99578635d5934fba9c6e6e35545a07e489045afec385c6b314de9244",
+      "bytes": 7539,
+      "crlf": 0,
+      "lf": 83
+    },
+    "tasks/calendar-branch-visits/plan.md": {
+      "sha256": "984c46945e526cfef3d3b8e5e421733a32061fa453f5efd95bc15ef7c2aec9f2",
+      "bytes": 12354,
+      "crlf": 0,
+      "lf": 95
+    },
+    "tasks/calendar-branch-visits/todo.md": {
+      "sha256": "f95a6c39a730e7ca38a0b62cabf933f8657f192fba5cdf0572a0765fd9bc89c0",
+      "bytes": 5785,
+      "crlf": 0,
+      "lf": 41
+    }
+  },
+  "unchanged": {
+    "assets/audit_calendar.js": "27c7906de7c15202ce6c7d8f8b1dac0de8885633a46fc357fd711478b2c18353",
+    "assets/audit_calendar.css": "97d8afbcaa3e73202c1a7971da817bfb0537130ee3e4bcefe0cbdb928f286ce5",
+    "assets/calendar_kpi_alpine.min.js": "8928e279f4534ba5f815fa45406f5e92210e3792d606daa848387ca3574b5e3b",
+    "assets/calendar_kpi_ui.LICENSE.txt": "dd57328608c55c56eee637b83c0d21bfabd0b936b694b3873db9682fa4c9e635",
+    "tools/calendar-kpi-ui/package-lock.json": "430da5cf2469004806d4f843f2411121229576683b4b48a0599724899d31feca",
+    "helpers/audit_field_operations.php": "518ebda56f0647410abb2e20cdc4a252e6007f2eae74df2ab8d5202b812e05a3",
+    "helpers/audit_personnel.php": "df2775f1f949404b518f5e8f82e0607e9ad7e5afecdc6b715e2b5dfae0941a0d",
+    "helpers/audit_branch_catalog.php": "29d473694fbaf58b0720d10d1ea21137cabdeb6b76f0ac1818157b2a58550282",
+    "helpers/access.php": "7779701fdfb5f57d25dc6c907d8dd39993f54dbaa1305c507edd1185f65ef57c"
+  }
+}

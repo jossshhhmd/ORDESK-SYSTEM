@@ -1,0 +1,340 @@
+{
+  "cutoff": "2026-11-06",
+  "scope": "2026 all inventory rows, no area/company/staff/type/status narrowing; local DB only",
+  "workbook_sha256": "2ed6b2111242203d8c5dd6c741b8e5ad2fda0be9a4d145d20b537009a5ab8bcd",
+  "workbook_rows": 729,
+  "local_rows": 723,
+  "workbook_unique_company_labels": 12,
+  "workbook_company_labels": [
+    "2LOG",
+    "ALMANDITE VENTURES INC",
+    "ARTCHIC VENTURES OPC",
+    "CORTONA TRADING CORPORATION",
+    "CRYSSOBERYL VENTURES, INC.",
+    "MONTEPULCIANO TRADING CORP",
+    "OCAMPO'S VENTURES, INC.",
+    "ORVIETO TRADING CORP",
+    "PERUGIA VENTURES INC",
+    "POSITANO TRADING CORP",
+    "STERLING WAREHOUSE INC",
+    "VICENZA TRADING CORP"
+  ],
+  "raw_sheet_company_labels_including_monthless": [
+    "2LOG",
+    "ALMANDITE VENTURES INC",
+    "ARTCHIC VENTURES OPC",
+    "CORTONA TRADING CORPORATION",
+    "CRYSSOBERYL VENTURES, INC.",
+    "MONTEPULCIANO TRADING CORP",
+    "OCAMPO'S VENTURES, INC.",
+    "ORVIETO TRADING CORP",
+    "PERUGIA VENTURES INC",
+    "POSITANO TRADING CORP",
+    "SAN GIMIGNANO HOLDINGS INC",
+    "STERLING WAREHOUSE INC",
+    "VICENZA TRADING CORP"
+  ],
+  "workbook_branch_statuses": {
+    "ACTIVE": 694,
+    "CLOSED": 34,
+    "NOT OPEN": 1
+  },
+  "exact_common_field_matches": 616,
+  "excel_unmatched_exact_signatures": 113,
+  "local_unmatched_exact_signatures": 107,
+  "raw_no_month_rows_ignored_by_parser": [
+    {
+      "excel_row": 731,
+      "branch": "LIM2",
+      "company": "CORTONA TRADING CORPORATION"
+    },
+    {
+      "excel_row": 732,
+      "branch": "SCDO",
+      "company": "CORTONA TRADING CORPORATION"
+    },
+    {
+      "excel_row": 733,
+      "branch": "SDAV",
+      "company": "VICENZA TRADING CORP"
+    },
+    {
+      "excel_row": 734,
+      "branch": "SGEN",
+      "company": "POSITANO TRADING CORP"
+    },
+    {
+      "excel_row": 735,
+      "branch": "TRIO",
+      "company": "CORTONA TRADING CORPORATION"
+    },
+    {
+      "excel_row": 736,
+      "branch": "PMMD",
+      "company": "SAN GIMIGNANO HOLDINGS INC"
+    },
+    {
+      "excel_row": 737,
+      "branch": "SMLU",
+      "company": "VICENZA TRADING CORP"
+    },
+    {
+      "excel_row": 738,
+      "branch": "NAGA",
+      "company": "VICENZA TRADING CORP"
+    },
+    {
+      "excel_row": 739,
+      "branch": "SIDE",
+      "company": "VICENZA TRADING CORP"
+    },
+    {
+      "excel_row": 740,
+      "branch": "JARO",
+      "company": "VICENZA TRADING CORP"
+    },
+    {
+      "excel_row": 741,
+      "branch": "SBAC",
+      "company": "MONTEPULCIANO TRADING CORP"
+    },
+    {
+      "excel_row": 742,
+      "branch": "SCBU",
+      "company": "MONTEPULCIANO TRADING CORP"
+    },
+    {
+      "excel_row": 743,
+      "branch": "SILO",
+      "company": "VICENZA TRADING CORP"
+    }
+  ],
+  "parser_changed_month_from_source_label": [
+    {
+      "excel_row": 380,
+      "branch": "DSMA",
+      "label_month": 9,
+      "parser_month": 8,
+      "inventory_date": "2026-08-14"
+    },
+    {
+      "excel_row": 404,
+      "branch": "GEN3",
+      "label_month": 9,
+      "parser_month": 8,
+      "inventory_date": "2026-08-04"
+    }
+  ],
+  "independent_excel_numeric_date_checks": 260,
+  "company_label_mismatches_vs_static_catalog": [
+    [
+      "ASIA",
+      "CORTONA TRADING CORPORATION",
+      "CORTONA TRADING CORP"
+    ],
+    [
+      "CLRK",
+      "CORTONA TRADING CORPORATION",
+      "CORTONA TRADING CORP"
+    ],
+    [
+      "LIM2",
+      "CORTONA TRADING CORPORATION",
+      "CORTONA TRADING CORP"
+    ],
+    [
+      "LIP2",
+      "CORTONA TRADING CORPORATION",
+      "CORTONA TRADING CORP"
+    ],
+    [
+      "LZRO",
+      "CORTONA TRADING CORPORATION",
+      "CORTONA TRADING CORP"
+    ],
+    [
+      "MAIN",
+      "CORTONA TRADING CORPORATION",
+      "CORTONA TRADING CORP"
+    ],
+    [
+      "OGAL",
+      "OCAMPO'S VENTURES, INC.",
+      "OCAMPO'S VENTURES INC"
+    ],
+    [
+      "OMEG",
+      "ARTCHIC VENTURES OPC",
+      "ARTCHIC VENTURES INC"
+    ],
+    [
+      "OMOA",
+      "OCAMPO'S VENTURES, INC.",
+      "OCAMPO'S VENTURES INC"
+    ],
+    [
+      "ROSA",
+      "CORTONA TRADING CORPORATION",
+      "CORTONA TRADING CORP"
+    ],
+    [
+      "SCAB",
+      "CORTONA TRADING CORPORATION",
+      "CORTONA TRADING CORP"
+    ],
+    [
+      "SCDO",
+      "CORTONA TRADING CORPORATION",
+      "CORTONA TRADING CORP"
+    ],
+    [
+      "SM-OCAMPOS",
+      "2LOG",
+      "2LOG INC"
+    ],
+    [
+      "SMLU",
+      "VICENZA TRADING CORP",
+      "STERLING WAREHOUSE INC"
+    ],
+    [
+      "TRIO",
+      "CORTONA TRADING CORPORATION",
+      "CORTONA TRADING CORP"
+    ]
+  ],
+  "workbook_raw_counts": {
+    "dated": 320,
+    "passed": 320,
+    "final": 107,
+    "initial_submission": "UNAVAILABLE; workbook has no initial submission timestamp/column"
+  },
+  "provisional_cadence_excel_parsed_period": {
+    "counts": {
+      "eligible_obligations": 306,
+      "visited": 265,
+      "remaining": 41,
+      "planned": 0,
+      "not_scheduled": 41,
+      "final": 91
+    },
+    "by_group": {
+      "SW": {
+        "visited": 196,
+        "remaining": 27,
+        "planned": 0,
+        "not_scheduled": 27,
+        "final": 70,
+        "eligible_obligations": 223
+      },
+      "OCAMPOS": {
+        "visited": 69,
+        "remaining": 14,
+        "planned": 0,
+        "not_scheduled": 14,
+        "final": 21,
+        "eligible_obligations": 83
+      }
+    },
+    "excluded_inactive_rows": 35,
+    "unresolved_rows": 0,
+    "unresolved_branches": {},
+    "submitted": "not derivable from workbook: no initial submission column",
+    "duplicate_rows_collapsed": 388
+  },
+  "provisional_cadence_excel_source_month_label": {
+    "counts": {
+      "eligible_obligations": 306,
+      "visited": 265,
+      "remaining": 41,
+      "planned": 0,
+      "not_scheduled": 41,
+      "final": 91
+    },
+    "by_group": {
+      "SW": {
+        "visited": 196,
+        "remaining": 27,
+        "planned": 0,
+        "not_scheduled": 27,
+        "final": 70,
+        "eligible_obligations": 223
+      },
+      "OCAMPOS": {
+        "visited": 69,
+        "remaining": 14,
+        "planned": 0,
+        "not_scheduled": 14,
+        "final": 21,
+        "eligible_obligations": 83
+      }
+    },
+    "excluded_inactive_rows": 35,
+    "unresolved_rows": 0,
+    "unresolved_branches": {},
+    "submitted": "not derivable from workbook: no initial submission column",
+    "duplicate_rows_collapsed": 388
+  },
+  "provisional_cadence_local": {
+    "counts": {
+      "eligible_obligations": 331,
+      "visited": 229,
+      "remaining": 102,
+      "planned": 0,
+      "not_scheduled": 102,
+      "final": 89
+    },
+    "by_group": {
+      "SW": {
+        "visited": 167,
+        "remaining": 81,
+        "planned": 0,
+        "not_scheduled": 81,
+        "final": 69,
+        "eligible_obligations": 248
+      },
+      "OCAMPOS": {
+        "visited": 62,
+        "remaining": 21,
+        "planned": 0,
+        "not_scheduled": 21,
+        "final": 20,
+        "eligible_obligations": 83
+      }
+    },
+    "excluded_inactive_rows": 0,
+    "unresolved_rows": 0,
+    "unresolved_branches": {},
+    "submitted": 0,
+    "duplicate_rows_collapsed": 392
+  },
+  "current_local_cards": {
+    "tc_visited": 67,
+    "tc_remaining": 2,
+    "tc_planned": 0,
+    "tc_noschedule": 2,
+    "tc_submitted": 0,
+    "tc_closed": 53,
+    "tc_closed_late": 16,
+    "tc_blank_rows": 0
+  },
+  "screenshot_observed": {
+    "slots": 699,
+    "visited": 67,
+    "remaining": 1,
+    "submitted": 2,
+    "final": 54,
+    "closed_slots": 111,
+    "late_slots": 211,
+    "not_scheduled_slots": 377
+  },
+  "limits": [
+    "SNUV group unresolved but row is NOT OPEN and excluded under existing inactive policy; all active workbook rows resolve via static catalog or exact local Charges history, not a hosting-verified master",
+    "Company label/ownership conflicts still need review; provisional branch-period figures are not final hosting targets",
+    "Scheduled-label vs actual-date period policy remains for review",
+    "Workbook absent SM-SW rows are not invented",
+    "Initial submissions require system event evidence, cannot equate to closed dates",
+    "John confirms screenshot is hosting; hosting data not queried, local DB is a different dataset",
+    "No runtime patch/import/migration/browser/deployment or workbook changes"
+  ]
+}

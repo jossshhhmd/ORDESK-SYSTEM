@@ -1,0 +1,16 @@
+{
+  "package": "C:\\Users\\John Joshua\\Desktop\\Codex\\PATCH_V2_791_Calendar_KPI_UI.zip",
+  "files": [
+    "audit_calendar.php",
+    "assets/audit_calendar_kpi_ui.css",
+    "assets/calendar_kpi_alpine.min.js",
+    "assets/calendar_kpi_ui.LICENSE.txt"
+  ],
+  "commands": {
+    "refresh": 0,
+    "export": 0
+  },
+  "unreviewed_drift": [],
+  "export_first_attempt": "TIMEOUT",
+  "export_retry": "exit 0; five verified-static exports"
+}

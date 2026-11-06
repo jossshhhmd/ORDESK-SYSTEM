@@ -14,7 +14,10 @@ function expect_same($actual, $expected, $label) {
     if ($actual !== $expected) throw new RuntimeException($label . ': ' . json_encode([$actual, $expected]));
 }
 function fixture_row($branch, $date = null, $status = 'OPEN', $submitted = null, $closed = null, $end = null) {
-    return ['branch_code' => $branch, 'inventory_date' => $date, 'inventory_end_date' => $end, 'status' => $status, 'report_submitted_at' => $submitted, 'closed_report_date' => $closed, 'closed_late' => 0];
+    // V2.787: KPIs now count per branch-period, so letters map to real Ocampos branches inside one month (same expectations as V2.786).
+    $map = ['A' => 'OGAL', 'B' => 'OBIC', 'C' => 'OMEG', 'D' => 'OFAR', 'E' => 'OMOA', 'F' => 'ORMI', 'L' => 'OFJI', 'TODAY' => 'OGAL', 'MULTI' => 'OBIC', 'BAD' => 'OMEG', 'ZERO' => 'OFAR'];
+    $branch = $map[strtoupper(trim($branch))] ?? $branch;
+    return ['schedule_year' => 2026, 'month_no' => 11, 'quarter_no' => 4, 'branch_code' => $branch, 'inventory_date' => $date, 'inventory_end_date' => $end, 'status' => $status, 'report_submitted_at' => $submitted, 'closed_report_date' => $closed, 'closed_late' => 0];
 }
 function check_counts($rows, $expected, $label) {
     $k = acal_kpis($rows, '2026-11-05');

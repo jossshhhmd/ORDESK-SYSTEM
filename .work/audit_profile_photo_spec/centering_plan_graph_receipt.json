@@ -1,0 +1,11 @@
+{
+  "runtime_changed": false,
+  "spec_approved": true,
+  "plan_approved": false,
+  "tasks_created": false,
+  "unreviewed_drift": [],
+  "commands": {
+    "refresh": 0,
+    "export": 0
+  }
+}

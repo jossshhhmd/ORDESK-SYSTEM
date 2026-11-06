@@ -3,6 +3,10 @@
 (() => {
     'use strict';
 
+    // Restore focus only for the KPI navigation targets.
+    if (location.hash === '#acalKpiDetails') document.getElementById('acalKpiHeading')?.focus();
+    else if (/^#acalKpi-(visited|remaining|submitted|closed)$/.test(location.hash)) document.getElementById(location.hash.slice(1))?.focus();
+
     const fields = () => document.querySelectorAll('.ms-field');
 
     function refresh(field) {

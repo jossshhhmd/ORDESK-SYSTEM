@@ -1,0 +1,42 @@
+{
+  "helpers/audit_profile_photos.php": {
+    "sha256": "5e86e3a3bc150026acaadb721fdbc2e9d675dc8c2a8ebac50015569eb36d4019",
+    "crlf": 0,
+    "lf": 180
+  },
+  "assets/audit_profile_photos.js": {
+    "sha256": "2014e4acc3cf6b0a91e8544af5b45ab3fbf0d8621fa8adbd250ea468e524f5bd",
+    "crlf": 0,
+    "lf": 74
+  },
+  "assets/audit_profile_photos.css": {
+    "sha256": "46cc84ed7650ce910f3bcfe861e0d9c88597cf7deb7ae69382d64aaa8ce67e0e",
+    "crlf": 0,
+    "lf": 17
+  },
+  "assets/ordesk-file-preview.js": {
+    "sha256": "6806309b35886d28abddee72246e5488efeaf6b4b33fb82fbaf29afc97e83787",
+    "crlf": 0,
+    "lf": 254
+  },
+  "audit_profile_photo.php": {
+    "sha256": "07043d7f275db6903a97b743f7359585f01878f60c8c68c602546eaaf4566775",
+    "crlf": 0,
+    "lf": 63
+  },
+  "audit_directory.php": {
+    "sha256": "54bcb83d85fb7399135ad684a295e6cc2d48d086df70493f7ec63352a3fb0263",
+    "crlf": 0,
+    "lf": 389
+  },
+  "profile.php": {
+    "sha256": "f68e2c7d4d957a6717db6c4b9a5202b15f871137eb140d67809c2f08890d64cf",
+    "crlf": 548,
+    "lf": 548
+  },
+  "helpers/audit_directory_cards.php": {
+    "sha256": "408923d47afab1fe1872821d7c2b2c605c6f5c60d5708ac7400a95d802ff0566",
+    "crlf": 0,
+    "lf": 16
+  }
+}

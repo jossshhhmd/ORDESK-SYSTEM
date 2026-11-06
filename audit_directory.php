@@ -11,6 +11,7 @@ require_once __DIR__ . '/helpers/security.php';
 require_once __DIR__ . '/helpers/upload.php';
 require_once __DIR__ . '/helpers/admin_user_control.php';
 require_once __DIR__ . '/helpers/audit_directory.php';
+require_once __DIR__ . '/helpers/audit_profile_photos.php';
 
 ordesk_require_audit_personnel();
 require_csrf_for_post();
@@ -209,7 +210,7 @@ $actionTone = ['NEW' => 'green', 'UPDATE' => 'blue', 'SAME' => 'gray', 'ERROR' =
 <link rel="stylesheet" href="assets/charges_graph_options.css?v=2.689">
 <link rel="stylesheet" href="assets/audit_personnel.css?v=2.689">
 <link rel="stylesheet" href="assets/audit_directory.css?v=2.732">
-<link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.687">
+<link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.687"><?=aph_assets()?>
 </head><body class="audit-directory-page">
 <button type="button" class="btn btn-light adir-menu-toggle" data-directory-menu aria-expanded="false">Menu</button>
 <?php include __DIR__ . '/sidebar.php'; ?>
@@ -270,8 +271,8 @@ $actionTone = ['NEW' => 'green', 'UPDATE' => 'blue', 'SAME' => 'gray', 'ERROR' =
 
 <?php elseif($view==='details'): $r=$editRow; ?>
 <article class="panel directory-details">
-    <div class="section-title"><div><h2><?=adir_h($r['full_name'])?></h2><p class="meta">Employee Code <?=adir_h($r['employee_code'])?></p></div><div class="actions"><a class="btn btn-primary" href="<?=adir_h(adir_url(['view'=>'form','id'=>(int)$r['id'],'return_context'=>$returnQuery]))?>">Edit</a><a class="btn btn-light" href="<?=adir_h(adir_url($returnContext))?>">Back to Directory</a></div></div>
-    <dl class="directory-detail-grid"><?php foreach(adir_fields()as $field=>$label):if(in_array($field,['employee_code','full_name'],true))continue;$value=$r[$field]??'';if(in_array($field,['birth_date','date_hired','resignation_date','transfer_date','awol_date','termination_date'],true))$value=adir_display_date($value);?>
+    <div class="section-title"><div class="aph-head"><span class="aph-avatar aph-lg" aria-hidden="true"><?=aph_avatar_inner((int)$r['id'],$r['full_name'],adir_initials($r['full_name']))?></span><div><h2><?=adir_h($r['full_name'])?></h2><p class="meta">Employee Code <?=adir_h($r['employee_code'])?></p></div></div><div class="actions"><a class="btn btn-primary" href="<?=adir_h(adir_url(['view'=>'form','id'=>(int)$r['id'],'return_context'=>$returnQuery]))?>">Edit</a><a class="btn btn-light" href="<?=adir_h(adir_url($returnContext))?>">Back to Directory</a></div></div>
+    <?php if(aph_can_write_other()):?><?=aph_form_html('save_employee',(int)$r['id'],$returnQuery)?><?php endif;?><dl class="directory-detail-grid"><?php foreach(adir_fields()as $field=>$label):if(in_array($field,['employee_code','full_name'],true))continue;$value=$r[$field]??'';if(in_array($field,['birth_date','date_hired','resignation_date','transfer_date','awol_date','termination_date'],true))$value=adir_display_date($value);?>
         <div><dt><?=adir_h($label)?></dt><dd><?=nl2br(adir_h((string)$value!==''?(string)$value:'Not available'))?></dd></div>
     <?php endforeach;?><?php if(!empty($r['mobile_original'])):?><div><dt>Mobile as first entered</dt><dd><?=adir_h($r['mobile_original'])?></dd></div><?php endif;?></dl>
     <h3>Employment Duration</h3><dl class="directory-detail-grid"><?php $durations=adir_durations($r);foreach($durations as $label=>$value):?><div><dt><?=adir_h($label)?></dt><dd><?=adir_h(adir_duration_value($label,$value))?></dd></div><?php endforeach;?><?php if(!$durations):?><div><dt>Duration</dt><dd>Not applicable</dd></div><?php endif;?></dl>

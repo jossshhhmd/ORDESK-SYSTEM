@@ -1,0 +1,22 @@
+{
+  "zip": "C:\\xampp\\htdocs\\monitoring_system\\.work\\branch_visits_v2792\\PATCH_V2_792_Records_Branch_Visits.zip",
+  "zip_sha256": "1369c1176672b5b99ea71990c07c2a010f51e22c59538c28e3bcc22526e15148",
+  "entries": [
+    "audit_calendar.php",
+    "helpers/audit_calendar.php",
+    "assets/audit_calendar_kpi_ui.css",
+    "README.md",
+    "PATCH_MANIFEST.json"
+  ],
+  "baseline": "Exact local V2.791 before hashes PASS; hosting unverified",
+  "checks": {
+    "personal_visits": "43 assertions / 3 groups PASS; synthetic prepared-read stub, no DB",
+    "cadence_details": "169 assertions PASS",
+    "panel_render": "3 groups PASS",
+    "focus": "21 cases PASS",
+    "compiled_css_bulk": "PASS",
+    "php_js_syntax": "PASS",
+    "line_endings_dependencies": "PASS",
+    "initial_failure": "Normalizer was lazy-loaded; explicit existing catalog dependency added; failed checks rerun PASS"
+  }
+}

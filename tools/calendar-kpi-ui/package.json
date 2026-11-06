@@ -1,0 +1,11 @@
+{
+  "name": "ordesk-calendar-kpi-ui",
+  "private": true,
+  "scripts": { "build": "node build.cjs" },
+  "dependencies": {
+    "@tailwindcss/cli": "4.3.4",
+    "alpinejs": "3.17.5",
+    "daisyui": "5.7.50",
+    "tailwindcss": "4.3.4"
+  }
+}

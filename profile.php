@@ -12,7 +12,7 @@ date_default_timezone_set("Asia/Manila");
 require_once "config/database.php";
 require_once __DIR__ . "/helpers/security.php";
 require_once __DIR__ . "/helpers/password_policy.php";
-require_once __DIR__."/helpers/audit_personnel.php";
+require_once __DIR__."/helpers/audit_personnel.php";require_once __DIR__."/helpers/audit_profile_photos.php";
 
 if (!isset($_SESSION["user_id"])) {
     header("Location: login.php");
@@ -183,7 +183,7 @@ $workspace = $department ?: ($branch ?: $role);
     <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32x32.png?v=20260608">
     <link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16x16.png?v=20260608">
     <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=20260608">
-    <link rel="manifest" href="assets/site.webmanifest?v=20260608">
+    <link rel="manifest" href="assets/site.webmanifest?v=20260608"><?php if(aph_is_audit()) echo aph_assets(); ?>
     <meta name="theme-color" content="#075BCF">
 
     <meta charset="UTF-8">
@@ -450,6 +450,7 @@ $workspace = $department ?: ($branch ?: $role);
     <?php if ($error): ?><div class="error"><?php echo h($error); ?></div><?php endif; ?>
 
     <!-- patch-v2.690 -->
+    <?php $aphE=null; if(aph_is_audit()){ try{$aphE=aph_self_employee($conn,$user_id);}catch(Throwable $aphX){} ?><section class="card aph-card"><h2>Profile Picture</h2><?php if($aphE): ?><div class="aph-self"><span class="aph-avatar aph-lg" aria-hidden="true"><?php echo aph_avatar_inner((int)$aphE["id"],(string)$aphE["full_name"],strtoupper(substr((string)$aphE["full_name"],0,1))); ?></span><div><strong><?php echo h($aphE["full_name"]); ?></strong><br><small>Employee Code <?php echo h($aphE["employee_code"]); ?></small></div></div><?php echo aph_form_html("save_self",(int)$aphE["id"]); ?><?php else: ?><p>No linked Audit Directory employee, so a picture cannot be saved. <?php echo in_array(strtoupper(trim((string)($_SESSION["role"] ?? ""))),["TC","MANAGER"],true) ? "Ask a System Admin to link your Employee Code in User Control." : "Ask your Audit Team Coordinator or Audit Manager to link your Employee Code in My Audit Team."; ?></p><?php endif; ?></section><?php } ?>
     <?php echo aper_profile_html($conn,$user_id); ?>
     <div class="grid">
         <div>
@@ -511,7 +512,7 @@ $workspace = $department ?: ($branch ?: $role);
         </div>
 
         <div class="card profile-summary">
-            <div class="big-avatar"><?php echo h(strtoupper(substr(($user["full_name"] ?: $user["email"]), 0, 1))); ?></div>
+            <div class="big-avatar"><?php $aphInit=strtoupper(substr(($user["full_name"] ?: $user["email"]), 0, 1)); echo $aphE ? aph_avatar_inner((int)$aphE["id"],"",$aphInit) : h($aphInit); ?></div>
             <h3><?php echo h($user["full_name"] ?: "User Account"); ?></h3>
             <small><?php echo h($user["email"] ?? ""); ?></small>
 

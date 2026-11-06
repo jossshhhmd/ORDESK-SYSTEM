@@ -342,7 +342,8 @@ if ($view === 'entry') {
 ?>
 <!doctype html><!-- patch-v2.687 --><html><head><meta charset="utf-8"><!-- patch-v2.689 --><meta name="viewport" content="width=device-width,initial-scale=1"><title>Audit Calendar | ORDESK</title><link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=20260608">
 <!-- patch-v2.703 --><!-- patch-v2.704 --><!-- patch-v2.705 --><!-- patch-v2.725 --><!-- patch-v2.737 --><!-- patch-v2.738 --><!-- patch-v2.782 --><!-- patch-v2.783-head-office-requests -->
-<link rel="stylesheet" href="assets/audit_calendar.css?v=2.786">
+<link rel="stylesheet" href="assets/audit_calendar.css?v=2.790">
+<link rel="stylesheet" href="assets/audit_calendar_kpi_ui.css?v=2.794">
 <link rel="stylesheet" href="assets/audit_field_operations.css?v=2.782">
 <link rel="stylesheet" href="assets/dashboard_kpi.css?v=2.588">
 <link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.687">
@@ -509,7 +510,12 @@ if ($view === 'entry') {
     $options = acal_filter_options($allRows,$conn);
     $f['auditors']=array_values(array_intersect($f['auditors'],array_map('strval',array_keys($options['auditors']))));
     $rows = acal_apply_filters($allRows, $f);
-    $kpis = acal_kpis($rows);
+    // V2.794: coverage targets come from the schedule roster; status/search filters narrow lists, not the target. An auditor filter has no per-auditor target, so coverage is Unavailable and the old filtered cards stay.
+    $fCover = $f;
+    if ($f['auditors']) $coverRoster = ['available' => false, 'reason' => 'Targets are not assigned per auditor, so coverage is unavailable while an auditor filter is applied'];
+    else { $fCover['statuses'] = []; $fCover['q'] = ''; $coverRoster = acal_tc_roster($allRows, $f); }
+    $tcSummary = acal_tc_summary(acal_kpi_rows($allRows, $fCover), null, $coverRoster);
+    $kpis = acal_kpis($rows, null, null, $tcSummary);
     $workspaceItems = ['calendar' => 'Calendar', 'schedule' => 'Schedule Monitoring', 'records' => 'Records', 'report' => 'Dashboard'];
     $workspace = (string) ($_GET['workspace'] ?? 'calendar');
     if ($workspace === 'coverage') $workspace = 'report';
@@ -598,14 +604,111 @@ if ($focusStaff): $focusBack = 'audit_calendar.php?' . http_build_query(array_me
 
 <?php endif; /* filters */ ?>
 <?php if ($workspace !== 'report'): ?>
-<!-- patch-v2.786-tc-branch-kpis -->
-<section class="kpis tc-branch-kpis" aria-label="Summary">
-    <div class="kpi green"><label>Visited Branch</label><strong><?php echo number_format($kpis['tc_visited']); ?></strong><span>Count day passed</span></div>
-    <div class="kpi amber"><label>Remaining Branch for visit</label><strong><?php echo number_format($kpis['tc_remaining']); ?></strong><span><?php echo number_format($kpis['tc_planned']); ?> planned - <?php echo number_format($kpis['tc_noschedule']); ?> not yet scheduled</span></div>
-    <div class="kpi violet"><label>Submitted Report (initial)</label><strong><?php echo number_format($kpis['tc_submitted']); ?></strong><span>Includes later closed reports</span></div>
-    <div class="kpi green"><label>Final / Close Report</label><strong><?php echo number_format($kpis['tc_closed']); ?></strong><span><?php echo number_format($kpis['tc_closed_late']); ?> branches closed late</span></div>
+<!-- patch-v2.787-kpi-cadence -->
+<!-- patch-v2.790-kpi-details -->
+<?php
+$tcLabels = ['visited' => 'Visited Branch', 'remaining' => 'Remaining Branch for visit', 'submitted' => 'Submitted Report (initial)', 'closed' => 'Final / Close Report'];
+$tcNotes = ['visited' => 'Inventory day passed', 'remaining' => number_format($kpis['tc_planned']) . ' planned - ' . number_format($kpis['tc_noschedule']) . ' not yet scheduled', 'submitted' => 'Includes later closed reports', 'closed' => number_format($kpis['tc_closed_late']) . ' closed late'];
+$tcKey = is_string($_GET['kpi'] ?? null) ? $_GET['kpi'] : '';
+$tcPage = acal_tc_detail_page($tcSummary, $tcKey, $_GET['kpi_page'] ?? 1);
+$tcQuery = $queryBase;
+$tcQuery['workspace'] = $workspace;
+foreach (['page', 'staff'] as $key) {
+    $value = is_scalar($_GET[$key] ?? null) ? filter_var($_GET[$key], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : false;
+    if ($value) $tcQuery[$key] = $value; else unset($tcQuery[$key]);
+}
+$tcQuery['sort'] = ($_GET['sort'] ?? '') === 'oldest' ? 'oldest' : 'latest';
+if (isset($tcQuery['undated'])) $tcQuery['undated'] = $tcQuery['undated'] === '1' ? '1' : '0';
+$tcUrl = function ($category, $page = 1) use ($tcQuery) {
+    $q = $tcQuery;
+    if ($category !== '') { $q['kpi'] = $category; $q['kpi_page'] = $page; }
+    return 'audit_calendar.php?' . http_build_query($q);
+};
+?>
+<!-- patch-v2.794-kpi-coverage -->
+<section id="acalCoverage" class="panel tc-coverage" aria-labelledby="acalCoverageHeading">
+<div><p class="tc-eyebrow">Inventory coverage</p><h2 id="acalCoverageHeading"><?php echo acal_h($scopeLabel); ?></h2><p class="tc-cov-cycle">Ocampos branches count monthly, SW branches quarterly.</p></div>
+<?php if ($kpis['tc_target'] === null): ?>
+<p class="tc-cov-unavail"><strong>Coverage unavailable</strong><span><?php echo acal_h($kpis['tc_coverage_reason']); ?></span></p>
+<?php elseif ($kpis['tc_target'] === 0): ?>
+<p class="tc-cov-unavail"><strong>No target branches</strong><span>No branch is due for inventory in this selection.</span></p>
+<?php else: $covPct = (float) $kpis['tc_coverage']; ?>
+<div class="tc-cov-main"><p class="tc-cov-pct"><strong><?php echo acal_h(rtrim(rtrim(number_format($covPct, 2), '0'), '.')); ?>%</strong> <span><?php echo number_format($kpis['tc_visited']); ?> of <?php echo number_format($kpis['tc_target']); ?> target branch-periods visited</span></p>
+<div class="tc-cov-bar" role="progressbar" aria-label="Inventory coverage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="<?php echo acal_h((string) round($covPct)); ?>"><span style="width:<?php echo acal_h((string) min(100, max(0, $covPct))); ?>%"></span></div></div>
+<ul class="tc-cov-chips"><li>Remaining <strong><?php echo number_format($kpis['tc_remaining']); ?></strong></li><li>Team visits <strong><?php echo number_format($kpis['tc_team_visits']); ?></strong></li><li>Repeat visits <strong><?php echo number_format($kpis['tc_repeat_visits']); ?></strong></li></ul>
+<?php endif; ?>
+<p class="tc-cov-note">Target includes branches with no schedule row. Status and search filters do not change coverage. Visits are distinct inventory start dates that have passed, not attendance.<?php if ($kpis['tc_out_of_target'] + $kpis['tc_period_conflicts'] > 0): ?> Not counted: <?php echo number_format($kpis['tc_out_of_target']); ?> branch-periods outside the target and <?php echo number_format($kpis['tc_period_conflicts']); ?> records whose date is outside their scheduled period.<?php endif; ?></p>
 </section>
-<?php if ($kpis['tc_blank_rows'] > 0): ?><p class="meta"><?php echo number_format($kpis['tc_blank_rows']); ?> inventory rows without a Branch Code are excluded from these branch counts.</p><?php endif; ?>
+<section class="kpis tc-branch-kpis" aria-label="Summary">
+<?php foreach ($tcLabels as $key => $label): ?>
+<a id="acalKpi-<?php echo $key; ?>" class="kpi <?php echo $key === 'remaining' ? 'amber' : ($key === 'submitted' ? 'violet' : 'green'); ?>" href="<?php echo acal_h($tcUrl($key)); ?>#acalKpiDetails" aria-controls="acalKpiDetails" aria-expanded="<?php echo $tcPage && $tcKey === $key ? 'true' : 'false'; ?>"><span class="tc-kpi-label"><?php echo acal_h($label); ?></span><strong><?php echo number_format($kpis['tc_' . $key]); ?></strong><span><?php echo acal_h($tcNotes[$key]); ?></span></a>
+<?php endforeach; ?>
+</section>
+<p class="meta">Branch counts follow each group's inventory cycle: an Ocampos branch counts once per month, an SW branch once per quarter. Picking a month includes the SW visits of its whole quarter.</p>
+<?php if ($kpis['tc_blank_rows'] + $kpis['tc_unresolved_rows'] > 0): ?><p class="meta">Not counted: <?php echo number_format($kpis['tc_blank_rows']); ?> inventory rows without a Branch Code and <?php echo number_format($kpis['tc_unresolved_rows']); ?> rows with an unknown branch group or missing month/quarter.</p><?php endif; ?>
+<?php if ($tcPage):
+    $tcRowsShown = [];
+    foreach ($tcPage['groups'] as $g) foreach ($g['rows'] as $r) $tcRowsShown[] = $r;
+    $tcNames = [];
+    if ($tcRowsShown) foreach (acal_calendar_payload($conn, $tcRowsShown, [], $f['year'], $canManage, $dueDays, date('Y-m-d'))['rows'] as $r) $tcNames[$r['id']] = $r;
+    $tcPersonal = $workspace === 'records';
+    $tcVisitRows = null;
+    $tcVisitEmployee = 0;
+    $tcVisitToday = date('Y-m-d');
+    $tcVisitReason = 'Personal account link required';
+    if ($tcPersonal && $tcPage['groups']) {
+        try {
+            $tcVisitIdentity = af_identity($conn);
+            if ($tcVisitIdentity) {
+                $tcVisitEmployee = (int) $tcVisitIdentity['id'];
+                $tcVisitRows = acal_recorded_visit_source($conn, $tcPage['groups'], $tcVisitEmployee);
+            }
+        } catch (Throwable $e) {
+            $tcVisitReason = 'Visit data unavailable';
+            error_log('ORDESK personal recorded visits unavailable.');
+        }
+    }
+?>
+<!-- patch-v2.791-kpi-ui -->
+<!-- patch-v2.792-branch-visits -->
+<!-- patch-v2.793-visit-size -->
+<section id="acalKpiDetails" class="panel tc-details" aria-labelledby="acalKpiHeading" x-data>
+<div class="tc-details-head"><div><p class="tc-eyebrow">Branch overview</p><h2 id="acalKpiHeading" tabindex="-1"><?php echo acal_h($tcLabels[$tcKey]); ?></h2><p><?php echo number_format($tcPage['total']); ?> branch-periods · <?php echo acal_h($scopeLabel); ?> · Current card filters</p></div><a class="tw:kpi-btn" href="<?php echo acal_h($tcUrl('')); ?>#acalKpi-<?php echo $tcKey; ?>">Close details</a></div>
+<?php if (!$tcPage['total']): ?><p class="tc-empty">No branch-periods match this card and the current filters.</p><?php else: ?>
+<div class="tc-toolbar tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3"><p>Showing <?php echo ($tcPage['page'] - 1) * 20 + 1; ?>–<?php echo min($tcPage['page'] * 20, $tcPage['total']); ?> of <?php echo number_format($tcPage['total']); ?></p><div class="tw:flex tw:flex-wrap tw:gap-2" x-cloak><button class="tw:kpi-btn" type="button" x-on:click="$root.querySelectorAll('details.tc-inventory, details.tc-visits').forEach(item => item.open = true)">Expand page</button><button class="tw:kpi-btn" type="button" x-on:click="$root.querySelectorAll('details.tc-inventory, details.tc-visits').forEach(item => item.open = false)">Collapse page</button></div></div>
+<?php endif; ?>
+<?php if ($tcPersonal && $tcPage['total']): ?><p class="tc-visit-scope">Your physical inventory dates for each labelled period, across companies and card filters. Based on past inventory schedules; not attendance confirmation.</p><?php endif; ?>
+<div class="tc-detail-list">
+<?php foreach ($tcPage['groups'] as $g): $v = $tcPersonal ? acal_recorded_visits($tcVisitRows, $g, $tcVisitEmployee, $tcVisitToday, $tcVisitReason) : null; ?>
+<article class="tc-detail-item tw:kpi-card">
+<div class="tc-branch-overview"><div><div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2"><h3><?php echo acal_h($g['code']); ?></h3><span class="tw:kpi-badge tc-neutral"><?php echo acal_h($g['group']); ?></span><span class="tw:kpi-badge tc-neutral"><?php echo acal_h($g['year'] . ' ' . $g['period']); ?></span></div>
+<p class="tc-company"><?php echo acal_h($g['rows'] ? implode(' · ', array_unique(array_column($g['rows'], 'company'))) : ($g['company'] ?? '')); ?></p><p class="tc-area">Area · <?php echo acal_h($g['rows'] ? implode(', ', array_unique(array_column($g['rows'], 'area'))) : ($g['area'] ?? '')); ?></p>
+<?php if (isset($g['visit_count'])): ?><p class="tc-team-visits"><span class="tw:kpi-badge <?php echo $g['visit_count'] > 1 ? 'tc-pending' : 'tc-neutral'; ?>">Team visits x<?php echo (int) $g['visit_count']; ?></span><?php if ($g['visit_count'] > 1): ?> <?php echo (int) $g['visit_count']; ?> total · <?php echo (int) $g['visit_count'] - 1; ?> repeat<?php endif; ?></p>
+<?php if ($g['visit_dates']): ?><details class="tc-visits"><summary>Team visit dates</summary><ol class="tc-visit-dates"><?php foreach ($g['visit_dates'] as $d => $ids): ?><li><time datetime="<?php echo acal_h($d); ?>"><?php echo acal_h((new DateTimeImmutable($d))->format('M j, Y')); ?></time><span class="tc-visit-records">Inventory records: #<?php echo acal_h(implode(', #', array_unique($ids))); ?></span></li><?php endforeach; ?></ol></details><?php endif; endif; ?>
+<?php if ($v): ?><div class="tc-visit-summary">
+<p class="tc-visit-label">Recorded visits</p><p class="tc-visit-total"><strong><?php echo $v['total'] === null ? 'Unavailable' : number_format($v['total']); ?></strong> <span>in <?php echo acal_h($v['label']); ?></span></p>
+<?php if ($v['secondary']): ?><dl class="tc-visit-periods tw:flex tw:flex-wrap tw:gap-2"><?php foreach ($v['secondary'] as $period): ?><div><dt><?php echo acal_h($period['label']); ?></dt><dd><?php echo $period['total'] === null ? 'Unavailable' : number_format($period['total']) . ($period['total'] === 1 ? ' visit' : ' visits'); ?></dd></div><?php endforeach; ?></dl><?php endif; ?>
+<?php if ($v['total'] !== null): ?><p class="tc-visit-last"><?php if ($v['last']): ?>Last recorded visit: <time datetime="<?php echo acal_h($v['last']); ?>"><?php echo acal_h((new DateTimeImmutable($v['last']))->format('M j, Y')); ?></time><?php else: ?>No recorded visit<?php endif; ?></p><?php endif; ?>
+<?php if ($v['reason']): ?><p class="tc-visit-reason"><?php echo acal_h($v['reason']); ?></p><?php endif; ?>
+</div><?php endif; ?></div>
+<dl class="tc-statuses"><div><dt>Visit</dt><dd><span class="tw:kpi-badge <?php echo $g['visited'] ? 'tc-success' : 'tc-neutral'; ?>"><?php echo $g['visited'] ? 'Visited' : ($g['planned'] ? 'Planned visit' : 'Not scheduled'); ?></span></dd></div>
+<div><dt>Initial report</dt><dd><span class="tw:kpi-badge <?php echo $g['submitted'] ? 'tc-success' : 'tc-pending'; ?>"><?php echo $g['submitted'] ? 'Submitted' : 'Not submitted'; ?></span></dd></div>
+<div><dt>Final report</dt><dd><span class="tw:kpi-badge <?php echo $g['closed'] ? 'tc-success' : 'tc-neutral'; ?>"><?php echo $g['closed'] ? 'Closed' : 'Open'; ?></span><?php if ($g['closed_late']): ?><span class="tc-late">Closed late</span><?php endif; ?></dd></div></dl></div>
+<?php if ($v && $v['visits']): ?><details class="tc-visits"><summary aria-label="<?php echo acal_h('View visit dates for ' . $g['code'] . ' · ' . $v['label']); ?>">View visit dates (<?php echo number_format($v['total']); ?>)</summary><ol class="tc-visit-dates"><?php foreach ($v['visits'] as $visit): ?><li><time datetime="<?php echo acal_h($visit['date']); ?>"><?php echo acal_h((new DateTimeImmutable($visit['date']))->format('M j, Y')); ?></time><?php if ($visit['end'] !== $visit['date']): ?> – <?php echo acal_h((new DateTimeImmutable($visit['end']))->format('M j, Y')); ?> <span class="tw:kpi-badge tc-neutral">1 visit</span><?php endif; ?><span class="tc-visit-records">Inventory records: #<?php echo acal_h(implode(', #', $visit['ids'])); ?></span></li><?php endforeach; ?></ol></details><?php endif; ?>
+<?php if (!$g['rows']): ?><p class="tc-empty">No schedule record for this branch and period.</p><?php else: ?><details class="tc-inventory"><summary>View <?php echo count($g['rows']); ?> inventory record(s) · Dates, staff &amp; reports</summary><div class="tc-source-list">
+<?php foreach ($g['rows'] as $r): $names = $tcNames[$r['id']] ?? []; ?>
+<dl class="tc-source"><dt>Record / Company / Area</dt><dd><?php echo acal_h($r['id'] . ' · ' . $r['company'] . ' · ' . $r['area']); ?></dd>
+<dt>Inventory</dt><dd><?php echo acal_h($r['inventory_date'] ? $r['inventory_date'] . (!empty($r['inventory_end_date']) && $r['inventory_end_date'] !== $r['inventory_date'] ? ' to ' . $r['inventory_end_date'] : '') : ($r['inventory_text'] ?: 'Not yet scheduled')); ?></dd>
+<dt>Physical staff</dt><dd><?php echo acal_h(implode(', ', $names['pn'] ?? []) ?: '—'); ?></dd><dt>Reporting staff</dt><dd><?php echo acal_h(implode(', ', $names['rn'] ?? []) ?: '—'); ?></dd>
+<dt>Initial submitted</dt><dd><?php echo acal_h($r['report_submitted_at'] ?: 'Not submitted'); ?></dd><dt>Final closed</dt><dd><?php echo acal_h(($r['closed_report_date'] ?: 'Not closed') . (!empty($r['closed_late']) ? ' · Closed late' : '')); ?></dd></dl>
+<?php endforeach; ?></div></details><?php endif; ?></article>
+<?php endforeach; ?>
+</div>
+<nav class="tc-details-head tc-pagination" aria-label="KPI detail pages"><span>Page <?php echo $tcPage['page']; ?> of <?php echo $tcPage['pages']; ?> · 20 branch-periods per page</span><div class="tw:flex tw:flex-wrap tw:gap-2">
+<?php if ($tcPage['page'] > 1): ?><a class="tw:kpi-btn" href="<?php echo acal_h($tcUrl($tcKey, $tcPage['page'] - 1)); ?>#acalKpiDetails">Previous</a><?php endif; ?>
+<?php if ($tcPage['page'] < $tcPage['pages']): ?><a class="tw:kpi-btn" href="<?php echo acal_h($tcUrl($tcKey, $tcPage['page'] + 1)); ?>#acalKpiDetails">Next</a><?php endif; ?></div></nav>
+</section>
+<?php endif; ?>
 <?php endif; ?>
 
 <div id="acalDashboardContent" data-workspace="<?php echo acal_h($workspace); ?>">
@@ -844,7 +947,8 @@ if ($focusStaff): $focusBack = 'audit_calendar.php?' . http_build_query(array_me
 <?php endif; /* view */ ?>
 </div>
 <script src="assets/dashboard_prefs.js?v=2.675" defer></script>
-<script src="assets/audit_calendar.js?v=2.785" defer></script>
+<script src="assets/audit_calendar.js?v=2.790" defer></script>
+<?php if (!empty($tcPage)): ?><script src="assets/calendar_kpi_alpine.min.js?v=3.17.5" defer></script><?php endif; ?>
 <script type="application/json" id="afConfig"><?php echo json_encode(['csrf'=>csrf_token(),'coordinator'=>af_coordinator(),'labels'=>af_labels()], JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT); ?></script>
 <script src="assets/audit_field_operations.js?v=2.783" defer></script>
 <?php if ($view === 'dashboard' && $workspace === 'report'): ?><script src="assets/dashboard_report_export.js?v=2.689" defer></script><?php endif; ?>

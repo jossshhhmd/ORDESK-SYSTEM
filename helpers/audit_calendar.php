@@ -1087,6 +1087,57 @@ if (!function_exists('acal_sort_monitor')) {
     }
 }
 
+if (!function_exists('acal_row_quarter')) {
+    function acal_row_quarter(array $r)
+    {
+        $m = (int) ($r['month_no'] ?? 0);
+        $q = $m >= 1 && $m <= 12 ? (int) ceil($m / 3) : (int) ($r['quarter_no'] ?? 0);
+        return $q >= 1 && $q <= 4 ? $q : 0;
+    }
+}
+
+if (!function_exists('acal_period_hit')) {
+    /* V2.787: does a row fall inside the picked months? $wholeQuarter = judge by the row's quarter (SW quarterly cadence). */
+    function acal_period_hit(array $r, array $months, $wholeQuarter)
+    {
+        $m = (int) ($r['month_no'] ?? 0);
+        if ($m > 0 && !$wholeQuarter) return in_array($m, $months, true);
+        $q = acal_row_quarter($r);
+        return $q > 0 && (bool) array_intersect([$q * 3 - 2, $q * 3 - 1, $q * 3], $months);
+    }
+}
+
+if (!function_exists('acal_branch_group')) {
+    /* V2.787: OCAMPOS (monthly) or SW (quarterly) from ORDESK branch ownership, then the Charges entry directory; '' = unknown. */
+    function acal_branch_group($code)
+    {
+        static $cache = [];
+        $raw = strtoupper(trim((string) $code));
+        if (isset($cache[$raw])) return $cache[$raw];
+        require_once __DIR__ . '/audit_branch_catalog.php';
+        require_once __DIR__ . '/charges_entry_catalog.php';
+        $code = abc_normalize_branch_code($code);
+        $cache[$raw] = abc_operational_group_for_branch($code) ?: (string) (acd_entry_catalog()['branches'][$code]['group'] ?? '');
+        return $cache[$raw];
+    }
+}
+
+if (!function_exists('acal_kpi_rows')) {
+    /* V2.787: rows for the branch KPI cards = the list filters, except a picked month keeps the whole quarter for SW branches. */
+    function acal_kpi_rows(array $rows, array $f)
+    {
+        $months = acal_effective_months($f);
+        $periodPicked = $f['months'] || $f['quarters'];
+        $f['months'] = $f['quarters'] = [];
+        $out = [];
+        foreach (acal_apply_filters($rows, $f) as $r) {
+            if ($periodPicked && !acal_period_hit($r, $months, acal_branch_group($r['branch_code']) === 'SW')) continue;
+            $out[] = $r;
+        }
+        return $out;
+    }
+}
+
 if (!function_exists('acal_apply_filters')) {
     function acal_apply_filters(array $rows, array $f)
     {
@@ -1096,13 +1147,8 @@ if (!function_exists('acal_apply_filters')) {
         foreach ($rows as $r) {
             // V2.646: rows of a branch that is CLOSED / CL / NOT OPEN are kept in the data but never counted or shown.
             if (!empty($r['inactive'])) continue;
-            if ($months || $f['quarters']) {
-                $m = (int) $r['month_no'];
-                // A quarterly row without a month is judged by its quarter.
-                if ($m > 0) { if ($months && !in_array($m, $months, true)) continue; }
-                elseif ($f['quarters'] && !in_array((int) $r['quarter_no'], $f['quarters'], true)) continue;
-                elseif (!$f['quarters']) continue;
-            }
+            // V2.787: a disjoint month+quarter pick shows nothing; a quarterly row without a month counts when a month of its quarter is picked.
+            if (($f['months'] || $f['quarters']) && !acal_period_hit($r, $months, false)) continue;
             if ($f['areas'] && !in_array($r['area'], $f['areas'], true)) continue;
             if ($f['companies'] && !in_array($r['company'], $f['companies'], true)) continue;
             if ($f['types'] && !in_array($r['type_group'], $f['types'], true)) continue;
@@ -1132,39 +1178,66 @@ if (!function_exists('acal_filter_options')) {
     }
 }
 
-if (!function_exists('acal_kpis')) {
-    function acal_kpis(array $rows, $today = null)
+if (!function_exists('acal_tc_summary')) {
+    function acal_tc_summary(array $rows, $today = null, $roster = null)
     {
-        $k = ['today' => 0, 'total' => count($rows), 'done' => 0, 'planned' => 0, 'closed' => 0, 'late' => 0, 'reporting' => 0, 'noschedule' => 0, 'missed' => 0, 'open' => 0, 'closed_late' => 0, 'branches' => 0];
-        $branches = [];
         $tcBranches = [];
         $today = $today ?? date('Y-m-d');
-        $k += ['tc_visited' => 0, 'tc_remaining' => 0, 'tc_planned' => 0, 'tc_noschedule' => 0, 'tc_submitted' => 0, 'tc_closed' => 0, 'tc_closed_late' => 0, 'tc_blank_rows' => 0];
+        // V2.794: tc_target/tc_coverage/team visits stay null (= Unavailable) unless an available roster is given.
+        $k = ['tc_visited' => 0, 'tc_remaining' => 0, 'tc_planned' => 0, 'tc_noschedule' => 0, 'tc_submitted' => 0, 'tc_closed' => 0, 'tc_closed_late' => 0, 'tc_blank_rows' => 0, 'tc_unresolved_rows' => 0,
+            'tc_target' => null, 'tc_coverage' => null, 'tc_team_visits' => null, 'tc_repeat_visits' => null, 'tc_out_of_target' => 0, 'tc_period_conflicts' => 0, 'tc_coverage_reason' => (string) ($roster['reason'] ?? 'Target roster not loaded')];
+        $useRoster = is_array($roster) && !empty($roster['available']);
         foreach ($rows as $r) {
-            $branches[$r['branch_code']] = true;
             $code = strtoupper(trim((string) $r['branch_code']));
-            if ($code === '') {
-                $k['tc_blank_rows']++;
-            } else {
-                if (!isset($tcBranches[$code])) $tcBranches[$code] = ['visited' => false, 'planned' => false, 'submitted' => false, 'closed' => false, 'closed_late' => false];
-                try { $end = acal_clean_date(($r['inventory_end_date'] ?? null) ?: ($r['inventory_date'] ?? null)); }
-                catch (InvalidArgumentException $e) { $end = null; }
-                $tcBranches[$code]['visited'] = $tcBranches[$code]['visited'] || ($end !== null && $end < $today);
-                $tcBranches[$code]['planned'] = $tcBranches[$code]['planned'] || ($end !== null && $end >= $today);
-                $tcBranches[$code]['submitted'] = $tcBranches[$code]['submitted'] || !empty($r['report_submitted_at']);
-                $tcBranches[$code]['closed'] = $tcBranches[$code]['closed'] || !empty($r['closed_report_date']);
-                $tcBranches[$code]['closed_late'] = $tcBranches[$code]['closed_late'] || (!empty($r['closed_report_date']) && !empty($r['closed_late']));
+            if ($code === '') { $k['tc_blank_rows']++; continue; }
+            // V2.787: one count per branch-period. Ocampos = month, SW = quarter; unknown group or period is reported, never guessed.
+            $group = acal_branch_group($code);
+            $m = (int) ($r['month_no'] ?? 0);
+            $q = acal_row_quarter($r);
+            $period = $group === 'OCAMPOS' ? ($m >= 1 && $m <= 12 ? 'M' . $m : '') : ($group === 'SW' && $q ? 'Q' . $q : '');
+            if ($period === '') { $k['tc_unresolved_rows']++; continue; }
+            $key = $group . '|' . abc_normalize_branch_code($code) . '|' . (int) ($r['schedule_year'] ?? 0) . '|' . $period;
+            $o = $tcBranches[$key] ?? ['visited' => false, 'planned' => false, 'submitted' => false, 'closed' => false, 'closed_late' => false];
+            try { $end = acal_clean_date(($r['inventory_end_date'] ?? null) ?: ($r['inventory_date'] ?? null)); }
+            catch (InvalidArgumentException $e) { $end = null; }
+            $start = null;
+            if ($useRoster && $end !== null) {
+                try { $start = acal_clean_date($r['inventory_date'] ?? null); } catch (InvalidArgumentException $e) { $start = null; }
+                $sm = $start === null ? 0 : (int) substr($start, 5, 2);
+                $inPeriod = $start !== null && (int) substr($start, 0, 4) === (int) ($r['schedule_year'] ?? 0) && ($group === 'SW' ? (int) ceil($sm / 3) === $q : $sm === $m);
+                // A start date outside its scheduled period is disclosed, never moved: it counts for neither coverage nor frequency.
+                if (!$inPeriod || $end < $start) { $k['tc_period_conflicts']++; $end = null; $start = null; }
             }
-            switch ($r['status']) {
-                case 'CLOSED': $k['closed']++; $k['done']++; if ($r['closed_late']) $k['closed_late']++; break;
-                case 'REPORTING': $k['reporting']++; $k['done']++; break;
-                case 'LATE': $k['late']++; $k['done']++; break;
-                case 'PLANNED': $k['planned']++; $todayIso = date('Y-m-d'); if ($r['inventory_date'] !== null && $r['inventory_date'] <= $todayIso && ($r['inventory_end_date'] ?: $r['inventory_date']) >= $todayIso) $k['today']++; break;
-                case 'MISSED': $k['missed']++; $k['noschedule']++; break;
-                case 'OPEN': $k['open']++; $k['noschedule']++; break;
-            }
+            $o['visited'] = $o['visited'] || ($end !== null && $end < $today);
+            $o['planned'] = $o['planned'] || ($end !== null && $end >= $today);
+            if ($useRoster && $start !== null && $end < $today) $o['visit_dates'][$start][] = (int) ($r['id'] ?? 0);
+            $o['submitted'] = $o['submitted'] || !empty($r['report_submitted_at']);
+            $o['closed'] = $o['closed'] || !empty($r['closed_report_date']);
+            $o['closed_late'] = $o['closed_late'] || (!empty($r['closed_report_date']) && !empty($r['closed_late']));
+            $o['code'] = abc_normalize_branch_code($code);
+            $o['group'] = $group;
+            $o['year'] = (int) ($r['schedule_year'] ?? 0);
+            $o['period'] = $period;
+            $o['month'] = $group === 'SW' ? ($q - 1) * 3 + 1 : $m;
+            $o['rows'][] = $r;
+            $tcBranches[$key] = $o;
         }
-        $k['branches'] = count($branches);
+        if ($useRoster) {
+            // Coverage target = every roster obligation, with or without a schedule row; evidence outside the roster is disclosed, not counted.
+            foreach ($tcBranches as $key => $o) if (!isset($roster['targets'][$key])) { $k['tc_out_of_target']++; unset($tcBranches[$key]); }
+            foreach ($roster['targets'] as $key => $t) if (!isset($tcBranches[$key])) $tcBranches[$key] = $t + ['visited' => false, 'planned' => false, 'submitted' => false, 'closed' => false, 'closed_late' => false, 'rows' => [], 'no_row' => true];
+            $k['tc_target'] = count($tcBranches);
+            $k['tc_team_visits'] = $k['tc_repeat_visits'] = 0;
+            foreach ($tcBranches as $key => &$o) {
+                $dates = $o['visit_dates'] ?? [];
+                ksort($dates);
+                $o['visit_dates'] = $dates;
+                $o['visit_count'] = count($dates);
+                $k['tc_team_visits'] += $o['visit_count'];
+                $k['tc_repeat_visits'] += max($o['visit_count'] - 1, 0);
+            }
+            unset($o);
+        }
         foreach ($tcBranches as $branch) {
             // Branch coverage: a past visit takes precedence over another upcoming slot.
             if ($branch['visited']) $k['tc_visited']++;
@@ -1176,6 +1249,183 @@ if (!function_exists('acal_kpis')) {
             if ($branch['closed']) $k['tc_closed']++;
             if ($branch['closed_late']) $k['tc_closed_late']++;
         }
+        if ($useRoster && $k['tc_target'] > 0) $k['tc_coverage'] = round(100 * $k['tc_visited'] / $k['tc_target'], 2);
+        return ['groups' => $tcBranches, 'counts' => $k];
+    }
+}
+
+if (!function_exists('acal_tc_roster')) {
+    /* V2.794: coverage targets from the imported annual schedule (every code with an ACTIVE row that year). A branch counts from its first
+       scheduled period; CLOSED / NOT OPEN rows end it. Shortcut: opening/closing is read from the sheet's own status rows, not a master table. */
+    function acal_tc_roster(array $allRows, array $f)
+    {
+        require_once __DIR__ . '/audit_branch_catalog.php';
+        $months = acal_effective_months($f);
+        $picked = (bool) ($f['months'] || $f['quarters']);
+        $by = [];
+        $seen = 0;
+        foreach ($allRows as $r) {
+            $raw = strtoupper(trim((string) ($r['branch_code'] ?? '')));
+            if ($raw === '') continue;
+            $seen++;
+            $by[abc_normalize_branch_code($raw) . '|' . (int) ($r['schedule_year'] ?? 0)][] = $r;
+        }
+        if (!$seen) return ['available' => false, 'reason' => 'No imported schedule found for the selected year', 'targets' => []];
+        $targets = [];
+        foreach ($by as $list) {
+            $group = acal_branch_group($list[0]['branch_code']);
+            if ($group !== 'OCAMPOS' && $group !== 'SW') continue;
+            $monthly = $group === 'OCAMPOS';
+            $active = $closed = $all = [];
+            $any = null;
+            foreach ($list as $r) {
+                $p = $monthly ? (int) ($r['month_no'] ?? 0) : acal_row_quarter($r);
+                if (empty($r['inactive'])) { $any = $any ?? $r; if ($p > 0) $active[$p] = true; } elseif ($p > 0) $closed[$p] = true;
+                if ($p > 0) $all[$p] = true;
+            }
+            if ($any === null) continue;
+            foreach ($active as $p => $_) unset($closed[$p]);
+            $first = $all ? min(array_keys($all)) : 1;
+            $lastActive = $active ? max(array_keys($active)) : ($monthly ? 12 : 4);
+            $closedAfter = $closed && max(array_keys($closed)) > $lastActive;
+            if (($f['areas'] && !in_array($any['area'], $f['areas'], true)) || ($f['companies'] && !in_array($any['company'], $f['companies'], true)) || ($f['types'] && !in_array($any['type_group'], $f['types'], true))) continue;
+            $code = abc_normalize_branch_code($any['branch_code']);
+            $year = (int) ($any['schedule_year'] ?? 0);
+            for ($p = $first; $p <= ($monthly ? 12 : 4); $p++) {
+                if (isset($closed[$p]) || ($closedAfter && $p > $lastActive)) continue;
+                if ($picked && !array_intersect($monthly ? [$p] : [$p * 3 - 2, $p * 3 - 1, $p * 3], $months)) continue;
+                $period = ($monthly ? 'M' : 'Q') . $p;
+                $targets[$group . '|' . $code . '|' . $year . '|' . $period] = ['code' => $code, 'group' => $group, 'year' => $year, 'period' => $period, 'month' => $monthly ? $p : ($p - 1) * 3 + 1, 'company' => (string) $any['company'], 'area' => (string) $any['area']];
+            }
+        }
+        return ['available' => true, 'reason' => '', 'targets' => $targets];
+    }
+}
+
+if (!function_exists('acal_tc_detail_page')) {
+    function acal_tc_detail_page(array $summary, $category, $page)
+    {
+        if (!is_string($category) || !in_array($category, ['visited', 'remaining', 'submitted', 'closed'], true)) return null;
+        $groups = array_values(array_filter($summary['groups'], function ($g) use ($category) { return $category === 'remaining' ? !$g['visited'] : $g[$category]; }));
+        usort($groups, function ($a, $b) { return ($b['year'] <=> $a['year']) ?: ($b['month'] <=> $a['month']) ?: strcmp($a['code'], $b['code']) ?: strcmp($a['group'], $b['group']); });
+        $pages = max(1, (int) ceil(count($groups) / 20));
+        $page = is_scalar($page) ? filter_var($page, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : false;
+        $page = min($pages, $page ?: 1);
+        return ['total' => count($groups), 'pages' => $pages, 'page' => $page, 'groups' => array_slice($groups, ($page - 1) * 20, 20)];
+    }
+}
+
+/* V2.792: personal recorded inventory visits, independent of team coverage and card filters. */
+if (!function_exists('acal_visit_window')) {
+    function acal_visit_window(array $group)
+    {
+        require_once __DIR__ . '/audit_branch_catalog.php';
+        $year = (int) ($group['year'] ?? 0);
+        $monthly = ($group['group'] ?? '') === 'OCAMPOS';
+        $period = (string) ($group['period'] ?? '');
+        if (!in_array($group['group'] ?? '', ['OCAMPOS', 'SW'], true) || $year < 2000 || $year > 2100 || !preg_match($monthly ? '/^M([1-9]|1[0-2])$/' : '/^Q([1-4])$/', $period, $m)) return null;
+        $month = $monthly ? (int) $m[1] : ((int) $m[1] - 1) * 3 + 1;
+        $quarter = (int) ceil($month / 3);
+        $from = new DateTimeImmutable(sprintf('%04d-%02d-01', $year, ($quarter - 1) * 3 + 1));
+        return ['code' => abc_normalize_branch_code($group['code']), 'year' => $year, 'month' => $monthly ? $month : 0,
+            'quarter' => $quarter, 'from' => $from->format('Y-m-d'), 'until' => $from->modify('+3 months')->format('Y-m-d'),
+            'label' => $monthly ? (new DateTimeImmutable(sprintf('%04d-%02d-01', $year, $month)))->format('F Y') : 'Q' . $quarter . ' ' . $year];
+    }
+}
+
+if (!function_exists('acal_recorded_visit_source')) {
+    function acal_recorded_visit_source($conn, array $groups, $employeeId)
+    {
+        if ((int) $employeeId <= 0 || !$groups) return [];
+        $where = [];
+        $values = [(int) $employeeId];
+        foreach ($groups as $group) {
+            $w = acal_visit_window($group);
+            if (!$w || $w['code'] === '') continue;
+            $codes = [$w['code']];
+            foreach ($group['rows'] as $row) if (abc_normalize_branch_code($row['branch_code']) === $w['code']) $codes[] = strtoupper(trim($row['branch_code']));
+            if ($w['code'] === 'SWASIA') $codes = array_merge($codes, ['SW ASIA', 'SW-ASIA', 'SW ASIAN']);
+            $codes = array_values(array_unique($codes));
+            $where[] = '(UPPER(TRIM(i.branch_code)) IN (' . implode(',', array_fill(0, count($codes), '?')) . ') AND i.inventory_date>=? AND i.inventory_date<?)';
+            array_push($values, ...array_merge($codes, [$w['from'], $w['until']]));
+        }
+        if (!$where) return [];
+        return aper_query($conn, "SELECT v.* FROM (SELECT i.id,i.branch_code,i.inventory_date,i.inventory_end_date,i.branch_status,
+            EXISTS(SELECT 1 FROM audit_cal_personnel_assignments a WHERE a.inventory_id=i.id AND a.kind='physical' AND a.employee_id=?) own_physical,
+            (TRIM(COALESCE(i.physical_by,''))<>'' AND NOT EXISTS(SELECT 1 FROM audit_cal_personnel_assignments a WHERE a.inventory_id=i.id AND a.kind='physical')) unlinked_physical
+            FROM audit_cal_inventories i WHERE " . implode(' OR ', $where) . ') v WHERE v.own_physical=1 OR v.unlinked_physical=1', $values);
+    }
+}
+
+if (!function_exists('acal_recorded_visits')) {
+    function acal_recorded_visits($rows, array $group, $employeeId, $today = null, $reason = 'Visit data unavailable')
+    {
+        $w = acal_visit_window($group);
+        $out = ['total' => null, 'label' => $w['label'] ?? 'Period unavailable', 'secondary' => [], 'last' => null, 'visits' => [], 'reason' => $reason];
+        if (!$w || !is_array($rows) || (int) $employeeId <= 0) return $out;
+        $today = acal_clean_date($today ?? date('Y-m-d'));
+        $months = array_fill_keys(range(($w['quarter'] - 1) * 3 + 1, $w['quarter'] * 3), 0);
+        $dates = [];
+        foreach ($rows as $r) {
+            if (abc_normalize_branch_code($r['branch_code']) !== $w['code'] || acal_branch_inactive($r['branch_status'] ?? 'ACTIVE')) continue;
+            try {
+                $start = acal_clean_date($r['inventory_date'] ?? null);
+                $end = acal_clean_date(($r['inventory_end_date'] ?? null) ?: $start);
+            } catch (InvalidArgumentException $e) { continue; }
+            if (!$start || !$end || $end < $start || $end >= $today || $start < $w['from'] || $start >= $w['until']) continue;
+            $month = (int) substr($start, 5, 2);
+            if (!empty($r['unlinked_physical'])) $months[$month] = null;
+            if (empty($r['own_physical'])) continue;
+            if (!isset($dates[$start])) $dates[$start] = ['date' => $start, 'end' => $end, 'ids' => []];
+            $dates[$start]['end'] = max($dates[$start]['end'], $end);
+            $dates[$start]['ids'][(int) $r['id']] = (int) $r['id'];
+        }
+        foreach ($dates as $visit) {
+            $month = (int) substr($visit['date'], 5, 2);
+            if ($months[$month] !== null) $months[$month]++;
+        }
+        $quarterTotal = in_array(null, $months, true) ? null : array_sum($months);
+        $out['total'] = $w['month'] ? $months[$w['month']] : $quarterTotal;
+        $out['reason'] = $quarterTotal === null ? 'Historical physical assignments need linking' : '';
+        if ($w['month']) {
+            $out['secondary'][] = ['label' => 'Q' . $w['quarter'] . ' ' . $w['year'], 'total' => $quarterTotal];
+        } else {
+            $currentMonth = (int) substr($today, 5, 2);
+            $selected = (int) substr($today, 0, 4) === $w['year'] && array_key_exists($currentMonth, $months) ? [$currentMonth] : array_keys($months);
+            foreach ($selected as $month) $out['secondary'][] = ['label' => (new DateTimeImmutable(sprintf('%04d-%02d-01', $w['year'], $month)))->format('F Y'), 'total' => $months[$month]];
+        }
+        if ($out['total'] !== null) {
+            krsort($dates);
+            foreach ($dates as $visit) {
+                if ($w['month'] && (int) substr($visit['date'], 5, 2) !== $w['month']) continue;
+                sort($visit['ids'], SORT_NUMERIC);
+                $out['visits'][] = $visit;
+            }
+            $out['last'] = $out['visits'][0]['date'] ?? null;
+        }
+        return $out;
+    }
+}
+
+if (!function_exists('acal_kpis')) {
+    function acal_kpis(array $rows, $today = null, $tcRows = null, $tcSummary = null)
+    {
+        $k = ['today' => 0, 'total' => count($rows), 'done' => 0, 'planned' => 0, 'closed' => 0, 'late' => 0, 'reporting' => 0, 'noschedule' => 0, 'missed' => 0, 'open' => 0, 'closed_late' => 0, 'branches' => 0];
+        $branches = [];
+        $summary = $tcSummary ?? acal_tc_summary($tcRows ?? $rows, $today);
+        $k += $summary['counts'];
+        foreach ($rows as $r) {
+            $branches[$r['branch_code']] = true;
+            switch ($r['status']) {
+                case 'CLOSED': $k['closed']++; $k['done']++; if ($r['closed_late']) $k['closed_late']++; break;
+                case 'REPORTING': $k['reporting']++; $k['done']++; break;
+                case 'LATE': $k['late']++; $k['done']++; break;
+                case 'PLANNED': $k['planned']++; $todayIso = date('Y-m-d'); if ($r['inventory_date'] !== null && $r['inventory_date'] <= $todayIso && ($r['inventory_end_date'] ?: $r['inventory_date']) >= $todayIso) $k['today']++; break;
+                case 'MISSED': $k['missed']++; $k['noschedule']++; break;
+                case 'OPEN': $k['open']++; $k['noschedule']++; break;
+            }
+        }
+        $k['branches'] = count($branches);
         return $k;
     }
 }

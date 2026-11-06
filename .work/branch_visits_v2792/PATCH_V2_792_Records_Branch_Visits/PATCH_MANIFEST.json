@@ -1,0 +1,82 @@
+{
+  "version": "V2.792",
+  "author": "Codex",
+  "status": "LOCAL / PACKAGED; NOT DEPLOYED",
+  "requires": "V2.791-compatible Calendar; exact before and unchanged dependency hashes. Hosting not verified.",
+  "sql": false,
+  "runtime_files": [
+    {
+      "path": "audit_calendar.php",
+      "bytes": 92973,
+      "before_sha256": "aaa98ed9738d76328f501d096e84ca13088dd3c9428058803f7f6105628adbbd",
+      "after_sha256": "0e6716f76aa72b2fccbf74c8e9a0f5c6518dd3e602d10bd26dd98dae7a7629f2"
+    },
+    {
+      "path": "helpers/audit_calendar.php",
+      "bytes": 102824,
+      "before_sha256": "524db5c1f811971931189e348b54617bf737cc34b4d28216712be1f453786d53",
+      "after_sha256": "bcdb2f9a941a3f9b1503a619057516f4d1828c68fb3eb18184b0e24c62484887"
+    },
+    {
+      "path": "assets/audit_calendar_kpi_ui.css",
+      "bytes": 16706,
+      "before_sha256": "9751a9c301519b3018a9517a34e2e6c6dea0d4b5ad41b96a94022551f2916078",
+      "after_sha256": "21bb359a7b4a728e04610c116732f1a2c8ff403e96c6b4586760f7b540a1d223"
+    }
+  ],
+  "unchanged_dependencies": [
+    {
+      "path": "assets/audit_calendar.js",
+      "sha256": "27c7906de7c15202ce6c7d8f8b1dac0de8885633a46fc357fd711478b2c18353"
+    },
+    {
+      "path": "assets/audit_calendar.css",
+      "sha256": "97d8afbcaa3e73202c1a7971da817bfb0537130ee3e4bcefe0cbdb928f286ce5"
+    },
+    {
+      "path": "assets/calendar_kpi_alpine.min.js",
+      "sha256": "8928e279f4534ba5f815fa45406f5e92210e3792d606daa848387ca3574b5e3b"
+    },
+    {
+      "path": "assets/calendar_kpi_ui.LICENSE.txt",
+      "sha256": "dd57328608c55c56eee637b83c0d21bfabd0b936b694b3873db9682fa4c9e635"
+    },
+    {
+      "path": "helpers/audit_field_operations.php",
+      "sha256": "518ebda56f0647410abb2e20cdc4a252e6007f2eae74df2ab8d5202b812e05a3"
+    },
+    {
+      "path": "helpers/audit_personnel.php",
+      "sha256": "df2775f1f949404b518f5e8f82e0607e9ad7e5afecdc6b715e2b5dfae0941a0d"
+    },
+    {
+      "path": "helpers/audit_branch_catalog.php",
+      "sha256": "29d473694fbaf58b0720d10d1ea21137cabdeb6b76f0ac1818157b2a58550282"
+    },
+    {
+      "path": "helpers/access.php",
+      "sha256": "7779701fdfb5f57d25dc6c907d8dd39993f54dbaa1305c507edd1185f65ef57c"
+    }
+  ],
+  "libraries": {
+    "tailwindcss": "4.3.4",
+    "daisyui": "5.7.50",
+    "alpinejs": "3.17.5"
+  },
+  "checks": {
+    "personal_visits": "43 assertions / 3 groups PASS; synthetic prepared-read stub, no DB",
+    "cadence_details": "169 assertions PASS",
+    "panel_render": "3 groups PASS",
+    "focus": "21 cases PASS",
+    "compiled_css_bulk": "PASS",
+    "php_js_syntax": "PASS",
+    "line_endings_dependencies": "PASS",
+    "initial_failure": "Normalizer was lazy-loaded; explicit existing catalog dependency added; failed checks rerun PASS"
+  },
+  "not_verified": [
+    "browser/phone/keyboard/screen-reader/axe",
+    "HTTP/real DB/hosting hashes/performance",
+    "manual upload/live acceptance/restore"
+  ],
+  "backup": "C:\\xampp\\htdocs\\monitoring_system\\_codex_backups\\V2_792_Branch_Visits_20261106"
+}

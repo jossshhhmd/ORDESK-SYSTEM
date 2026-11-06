@@ -1,0 +1,46 @@
+{
+  "patch": "V2.789",
+  "folder": "C:\\Users\\John Joshua\\Desktop\\Codex\\PATCH_V2_789_Audit_Photo_Centering",
+  "zip": "C:\\Users\\John Joshua\\Desktop\\Codex\\PATCH_V2_789_Audit_Photo_Centering.zip",
+  "zip_sha256": "853ccd31ad2771fa13f875d10e15e0480c17b5416a410341edfd7666047c1565",
+  "entries": [
+    "README.md",
+    "assets/audit_profile_photos.css",
+    "assets/audit_profile_photos.js",
+    "helpers/audit_profile_photos.php",
+    "manifest.json"
+  ],
+  "runtime_files": [
+    {
+      "path": "helpers/audit_profile_photos.php",
+      "action": "replace",
+      "bytes": 13219,
+      "before_sha256": "5e86e3a3bc150026acaadb721fdbc2e9d675dc8c2a8ebac50015569eb36d4019",
+      "sha256": "cdfbae7b5df2a894057a7f894a52cfed81e7518ef64b682a96e8ac7abb8e5152"
+    },
+    {
+      "path": "assets/audit_profile_photos.js",
+      "action": "replace",
+      "bytes": 7756,
+      "before_sha256": "2014e4acc3cf6b0a91e8544af5b45ab3fbf0d8621fa8adbd250ea468e524f5bd",
+      "sha256": "fefb1389f762b7cec96bbb87567762aa6224ade171dc1b0d2cdc6f484d26d4f6"
+    },
+    {
+      "path": "assets/audit_profile_photos.css",
+      "action": "replace",
+      "bytes": 1480,
+      "before_sha256": "46cc84ed7650ce910f3bcfe861e0d9c88597cf7deb7ae69382d64aaa8ce67e0e",
+      "sha256": "1d2419ecbb65e41c05b20bc7ff8772b8682705723c1a21e6cf2643ac41f3156a"
+    }
+  ],
+  "package_verified": true,
+  "checks": {
+    "node_groups": 3,
+    "php_regressions_passed": 28,
+    "php_regressions_failed": 0,
+    "php_js_syntax": "PASS",
+    "diff_newlines": "PASS",
+    "global_preview_unchanged": true
+  },
+  "deployed": false
+}

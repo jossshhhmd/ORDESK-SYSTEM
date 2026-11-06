@@ -1,0 +1,39 @@
+{
+    "code":  "fresh",
+    "semantic":  "fresh",
+    "combined":  null,
+    "exports":  [
+                    {
+                        "vault":  "ordesk",
+                        "path":  "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\Graphify\\ordesk",
+                        "status":  "verified-static",
+                        "version":  "5c2bc00352aa70b7"
+                    },
+                    {
+                        "vault":  "brain",
+                        "path":  "C:\\Users\\John Joshua\\Documents\\Brain\\Graphify\\ordesk",
+                        "status":  "verified-static",
+                        "version":  "5c2bc00352aa70b7"
+                    },
+                    {
+                        "vault":  "blitzsync",
+                        "path":  "C:\\Users\\John Joshua\\Desktop\\BlitzSync\\Graphify\\ordesk",
+                        "status":  "verified-static",
+                        "version":  "5c2bc00352aa70b7"
+                    },
+                    {
+                        "vault":  "obsidian",
+                        "path":  "C:\\Users\\John Joshua\\Documents\\Obsidian Vault\\Graphify\\ordesk",
+                        "status":  "verified-static",
+                        "version":  "5c2bc00352aa70b7"
+                    },
+                    {
+                        "vault":  "chatgpt",
+                        "path":  "C:\\Users\\John Joshua\\Documents\\ChatGPT\\OBSIDIAN\\Graphify\\ordesk",
+                        "status":  "verified-static",
+                        "version":  "5c2bc00352aa70b7"
+                    }
+                ],
+    "query":  "Initial read-only query interrupted after no output; exact sources used",
+    "refresh_exit":  0
+}
