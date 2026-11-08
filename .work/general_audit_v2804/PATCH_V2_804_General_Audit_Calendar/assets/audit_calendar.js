@@ -1,0 +1,1044 @@
+/* V2.643: Audit Calendar page helpers - multi-select filter dropdowns, the import busy state,
+ * branch auto-fill on the add / edit form, and the delete confirmation. */
+(() => {
+    'use strict';
+
+    // Restore focus only for the KPI navigation targets.
+    if (location.hash === '#acalKpiDetails') document.getElementById('acalKpiHeading')?.focus();
+    else if (/^#acalKpi-(visited|remaining|submitted|closed)$/.test(location.hash)) document.getElementById(location.hash.slice(1))?.focus();
+
+    const fields = () => document.querySelectorAll('.ms-field');
+
+    function refresh(field) {
+        const boxes = [...field.querySelectorAll('.ms-value input[type="checkbox"]')];
+        const checked = boxes.filter(box => box.checked);
+        const all = field.querySelector('[data-select-all]');
+        if (all) all.checked = boxes.length > 0 && checked.length === boxes.length;
+        const summary = field.querySelector('.ms-summary');
+        if (!summary) return;
+        if (!checked.length || checked.length === boxes.length) summary.textContent = field.dataset.allLabel || 'All';
+        else if (checked.length <= 2) summary.textContent = checked.map(box => box.nextElementSibling.textContent).join(', ');
+        else summary.textContent = checked.length + ' ' + (field.dataset.plural || 'Selected');
+    }
+
+    document.addEventListener('click', event => {
+        const trigger = event.target.closest('.ms-trigger');
+        const inside = event.target.closest('.ms-field');
+        fields().forEach(field => { if (field !== inside) field.classList.remove('open'); });
+        if (trigger) inside.classList.toggle('open');
+    });
+
+    document.addEventListener('change', event => {
+        const field = event.target.closest('.ms-field');
+        if (!field) return;
+        if (event.target.matches('[data-select-all]')) {
+            field.querySelectorAll('.ms-value input[type="checkbox"]').forEach(box => { box.checked = event.target.checked; });
+        }
+        refresh(field);
+    });
+
+    fields().forEach(refresh);
+
+    document.querySelectorAll('form[data-busy-submit]').forEach(form => {
+        form.addEventListener('submit', () => {
+            const button = form.querySelector('button[type="submit"]');
+            if (button) { button.disabled = true; button.textContent = 'Working...'; }
+        });
+    });
+
+    /* Typing a known branch code fills the area and company if they are still empty. */
+    const entryForm = document.querySelector('.entry-form');
+    if (entryForm) {
+        let map = {};
+        try { map = JSON.parse(entryForm.dataset.branchMap || '{}'); } catch (_) { map = {}; }
+        const branch = entryForm.querySelector('[name="branch_code"]');
+        const area = entryForm.querySelector('[name="area"]');
+        const company = entryForm.querySelector('[name="company"]');
+        if (branch) branch.addEventListener('change', () => {
+            const known = map[branch.value.trim().toUpperCase()];
+            if (!known) return;
+            if (area && !area.value) area.value = known.area || '';
+            if (company && !company.value) company.value = known.company || '';
+        });
+        const start = entryForm.querySelector('[name="inventory_date"]');
+        const end = entryForm.querySelector('[name="inventory_end_date"]');
+        if (start && end) start.addEventListener('change', () => { if (!end.value || end.value < start.value) end.value = ''; });
+    }
+
+    document.querySelectorAll('.acal-delete-form').forEach(form => {
+        form.addEventListener('submit', event => {
+            if (!window.confirm('Delete this schedule row? This cannot be undone.')) event.preventDefault();
+        });
+    });
+})();
+
+/* V2.644: Calendar tab - Month / Week / Agenda / Year, the detail drawer, close report and the add / edit drawer.
+ * The rows come from the server as JSON (already filtered by the page filters). Saving posts the same form fields
+ * and the same handler as the Schedule tab, so the server stays the only place that validates and writes. */
+(() => {
+    'use strict';
+    const holder = document.getElementById('acalCal');
+    const dataNode = document.getElementById('acalCalData');
+    if (!holder || !dataNode) return;
+    let data;
+    try { data = JSON.parse(dataNode.textContent); } catch (_) { return; }
+
+    const roster = new Map((data.roster || []).map(r=>[String(r.id),r.full_name+' ('+r.employee_code+')']));
+    const personnelLabel = id => roster.get(String(id)) || String(id);
+    const Y = data.year, TODAY = data.today, canManage = !!data.canManage, canReportManage = canManage && !!data.canReportManage, DUE = data.dueDays || 2;
+    const MONTHS = data.months, SHORT = MONTHS.map(name => name.slice(0, 3));
+    const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const LABEL = {PLANNED: 'Planned', TODAY: 'Today', REPORTING: 'Reporting', LATE: 'Late', CLOSED: 'Closed', OPEN: 'Not yet scheduled', MISSED: 'No schedule', CHECK: 'Check date'};
+    const GROUP = {PLANNED: 'PLANNED', TODAY: 'TODAY', REPORTING: 'REPORTING', LATE: 'LATE', CLOSED: 'CLOSED', OPEN: 'OPEN', MISSED: 'OPEN', CHECK: 'OPEN'};
+    const STC = {PLANNED: '#4c80df', TODAY: '#1767d5', REPORTING: '#8054cc', LATE: '#c65054', CLOSED: '#2f8f6b', OPEN: '#9aa8bf'};
+    const STB = {PLANNED: '#e4efff', TODAY: '#1767d5', REPORTING: '#efe7ff', LATE: '#ffe2e2', CLOSED: '#dcf7e8', OPEN: '#edf0f5'};
+    const STF = {PLANNED: '#1851a4', TODAY: '#ffffff', REPORTING: '#6a3fc0', LATE: '#a82121', CLOSED: '#13733c', OPEN: '#5e6879'};
+    const PILL = {PLANNED: 'blue', TODAY: 'blue', REPORTING: 'purple-p', LATE: 'red-p', CLOSED: 'green-p', OPEN: 'gray-p'};
+    const TYPE_LABEL = {R: 'Regular', S: 'T.O / Special', C: 'Closed branch', O: 'Other'};
+    const AUC = {ANNE: '#e0668a', BEATRICE: '#8054cc', JANELLE: '#2f9e8f', ROSELLA: '#d98a1c', HAYDEN: '#245ac4', GLAIZA: '#c65054', JESSA: '#6b7d3f', NEO: '#4a6485', JOEL: '#9a5b2e', MARJORE: '#b24fa0', AKYZZA: '#3d8bd6'};
+
+    /* ---------- dates ---------- */
+    const pad = n => String(n).padStart(2, '0');
+    const iso = (y, m, d) => y + '-' + pad(m) + '-' + pad(d);
+    const parse = s => { const p = String(s).split('-').map(Number); return {y: p[0], m: p[1], d: p[2]}; };
+    const utc = s => { const p = parse(s); return Date.UTC(p.y, p.m - 1, p.d); };
+    const fromUtc = t => { const d = new Date(t); return iso(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()); };
+    const addDays = (s, n) => fromUtc(utc(s) + n * 86400000);
+    const dow = s => new Date(utc(s)).getUTCDay();
+    const daysIn = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const short = s => { const p = parse(s); return SHORT[p.m - 1] + ' ' + p.d; };
+    const long = s => short(s) + ' (' + DOW[dow(s)] + ')';
+    const workingAfter = (s, n) => { let d = s, left = n; while (left > 0) { d = addDays(d, 1); const w = dow(d); if (w !== 0 && w !== 6) left--; } return d; };
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, m => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[m]));
+    const $ = id => document.getElementById(id);
+
+    /* ---------- rows ---------- */
+    const rows = data.rows.map(r => {
+        const days = [];
+        if (r.ds) { let d = r.ds; const last = r.de || r.ds; for (let k = 0; k < 62 && d <= last; k++) { days.push(d); d = addDays(d, 1); } }
+        const names = [...new Set((r.names || [...(r.pn || []), ...(r.rn || [])]).map(n => String(n).trim()).filter(Boolean))];
+        const status = r.s === 'PLANNED' && days.includes(TODAY) ? 'TODAY' : r.s;
+        return Object.assign({}, r, {days: days, names: names, st: status, grp: GROUP[status] || 'OPEN'});
+    });
+    // Daily activities share only display/navigation; inventory calculations keep using rows.
+    const activities = (data.activities || []).map(r => Object.assign({}, r, {
+        days: [r.date], names: [r.staff_name || r.source_staff_name],
+        aids: r.employee_id == null ? [] : [String(r.employee_id)], grp: 'DAILY', st: 'DAILY', ty: 'daily'
+    }));
+    const events = rows.concat(activities);
+    const byId = new Map(events.map(r => [String(r.id), r]));
+    STC.DAILY = '#63758b'; STB.DAILY = '#edf0f5'; LABEL.DAILY = 'Daily activity';
+
+    /* ---------- state ---------- */
+    const st = {view: 'month', m: 1, sel: TODAY, aud: new Set()};
+    (function initial() {
+        const start = data.monthStart >= 1 && data.monthStart <= 12 ? data.monthStart : 0;
+        if (start) { st.m = start; st.sel = iso(Y, start, 1); return; }
+        if (TODAY.slice(0, 4) === String(Y)) { st.m = parse(TODAY).m; st.sel = TODAY; return; }
+        const first = events.filter(r => r.days.length).map(r => r.days[0]).sort()[0];
+        st.m = first ? parse(first).m : 1;
+        st.sel = iso(Y, st.m, 1);
+    })();
+
+    const vis = () => events.filter(r => !st.aud.size || (r.aids || []).some(n => st.aud.has(String(n))));
+    const onDay = (list, d) => list.filter(r => r.days.includes(d));
+    const eventCount = items => {
+        const daily = items.filter(r => r.kind === 'daily').length, inventory = items.length - daily;
+        return inventory + ' inventor' + (inventory === 1 ? 'y' : 'ies') + ', ' + daily + ' daily activit' + (daily === 1 ? 'y' : 'ies');
+    };
+
+    /* ---------- small builders ---------- */
+    const av = name => '<span class="av" style="background:' + (AUC[name.toUpperCase()] || '#7a8aa3') + '" title="' + esc(name) + '">' + esc(name.charAt(0)) + '</span>';
+    const avs = r => r.names.length ? '<span class="avs">' + r.names.slice(0, 3).map(av).join('') + '</span>' : '';
+    // V2.703: full assigned names lead every path; compact cards keep the primary name and team count.
+    const eventLabel = r => r.names.join(' / ') || 'Unassigned Auditor';
+    const compactLabel = r => r.names.length ? r.names[0] + (r.names.length > 1 ? ' +' + (r.names.length - 1) + ' more' : '') : 'Unassigned Auditor';
+    const safeActivity = r => {
+        if (r.kind !== 'daily') return '';
+        const text = r.text || '';
+        if (/\bleave\b/i.test(text)) return 'Leave';
+        if (/\b(?:rd|rest\s*day)\b/i.test(text)) return 'Rest Day';
+        return /^\s*H\.?O\.?\s*(?:\d{1,2}\s*[-–]\s*\d{1,2})?\s*$/i.test(text) ? text : '';
+    };
+    const chipTitle = r => eventLabel(r) + (safeActivity(r) ? ' · ' + safeActivity(r) : '');
+    function chip(r, d) {
+        const part = r.days.length > 1 ? ' ' + (r.days.indexOf(d) + 1) + '/' + r.days.length : '';
+        return '<button type="button" class="ev t-' + r.ty + (r.st === 'TODAY' ? ' sT' : '') + '" style="--c:' + STC[r.grp] + '" data-d="' + esc(d) + '" title="' + esc(chipTitle(r)) + '"><span class="b">' + esc(compactLabel(r)) + part + (r.kind === 'daily' ? '<small class="daily-source">Daily activity</small><span class="daily-text">' + esc(safeActivity(r)) + '</span>' : '') + '</span>' + (r.st === 'LATE' ? '<i class="tag" aria-label="Late">!</i>' : '') + '</button>';
+    }
+    function listEvent(r, details, date) {
+        return '<button type="button" class="chip s-' + r.grp + ' t-' + r.ty + '" ' + (details ? 'data-i="' + esc(r.id) + '"' : 'data-d="' + esc(date) + '"') + ' title="' + esc(chipTitle(r)) + '">' + esc(eventLabel(r)) + ' — ' + esc(LABEL[r.st] || r.st) + (r.kind === 'daily' ? '<span class="daily-text">' + esc(details ? r.text : safeActivity(r)) + '</span>' : details ? '<span>' + esc(r.bn || r.b) + '</span>' : '') + '</button>';
+    }
+    function toast(text) {
+        const el = document.createElement('div');
+        el.className = 'toast';
+        el.setAttribute('role', 'status');
+        el.textContent = text;
+        document.body.appendChild(el);
+        setTimeout(() => el.remove(), 2600);
+    }
+
+    /* ---------- views ---------- */
+    function monthView() {
+        const first = iso(Y, st.m, 1), lead = dow(first), len = daysIn(Y, st.m), cells = Math.ceil((lead + len) / 7) * 7;
+        const list = vis();
+        let h = '<div class="grid-scroll"><div class="month2">' + DOW.map(d => '<div class="dow2">' + d + '</div>').join('');
+        for (let k = 0; k < cells; k++) {
+            const day = k - lead + 1;
+            if (day < 1 || day > len) { h += '<div class="day2 out" aria-hidden="true"></div>'; continue; }
+            const date = iso(Y, st.m, day), items = onDay(list, date), wd = k % 7, cls = ['day2'];
+            if (wd === 0 || wd === 6) cls.push('we');
+            if (date === TODAY) cls.push('tod');
+            const dots = [...new Set(items.map(r => r.grp))].map(g => '<i style="--c:' + STC[g] + '"></i>').join('');
+            h += '<div class="' + cls.join(' ') + '" data-d="' + date + '" tabindex="0" role="button" aria-label="' + esc(MONTHS[st.m - 1] + ' ' + day + ', ' + eventCount(items)) + '"><div class="dh"><span class="dnum">' + day + '</span><span class="dots">' + dots + '</span></div>'
+                + (items.length ? '<span class="mobile-count" aria-hidden="true">' + items.length + ' ' + (items.length === 1 ? 'activity' : 'activities') + '</span>' : '') + items.slice(0, 3).map(r => chip(r, date)).join('') + (items.length > 3 ? '<span class="more">+' + (items.length - 3) + ' more</span>' : '') + '</div>';
+        }
+        return h + '</div></div>';
+    }
+    function weekView() {
+        const start = addDays(st.sel, -dow(st.sel)), list = vis();
+        let h = '<div class="grid-scroll"><div class="week">';
+        for (let k = 0; k < 7; k++) {
+            const date = addDays(start, k), inYear = date.slice(0, 4) === String(Y), items = inYear ? onDay(list, date) : [];
+            h += '<div class="wcol' + (date === TODAY ? ' tod' : '') + '"><h4>' + DOW[k] + '<b>' + (inYear ? parse(date).d : '') + '</b></h4>'
+                + items.map(r => '<button type="button" class="wcard" style="--c:' + STC[r.grp] + '" data-d="' + esc(date) + '" title="' + esc(chipTitle(r)) + '"><div class="row2"><b>' + esc(compactLabel(r)) + '</b>' + '</div>' + (r.kind === 'daily' ? '<span class="daily-text">' + esc(safeActivity(r)) + '</span>' : '') + '<div class="row2"><span class="sp" style="--bg:' + STB[r.grp] + ';--c:' + (r.st === 'TODAY' ? '#fff' : STC[r.grp]) + (r.st === 'TODAY' ? ';background:#1767d5' : '') + '">' + (LABEL[r.st] || r.st) + '</span>' + (r.ty === 'S' ? '<small>T.O</small>' : r.ty === 'C' ? '<small>Closed branch</small>' : '') + '</div></button>').join('')
+                + (inYear && !items.length ? '<small style="color:#9aa8bf;font-weight:700;padding:4px">No inventory or daily activity</small>' : '') + '</div>';
+        }
+        return h + '</div></div>';
+    }
+    function agendaView() {
+        const list = vis(), len = daysIn(Y, st.m);
+        let h = '<div class="agenda">', any = false;
+        for (let day = 1; day <= len; day++) {
+            const date = iso(Y, st.m, day), items = onDay(list, date);
+            if (!items.length) continue;
+            any = true;
+            h += '<div class="ag-day"><div class="d">' + day + '<small>' + DOW[dow(date)] + (date === TODAY ? ' · today' : '') + '</small></div><div class="ag-items">'
+                + items.map(r => listEvent(r, false, date)).join('') + '</div></div>';
+        }
+        if (!any) h += '<div class="note">No dated inventory or daily activity in ' + MONTHS[st.m - 1] + ' ' + Y + '.</div>';
+        return h + '</div>';
+    }
+    function yearView() {
+        const list = vis();
+        let h = '<div class="note" style="margin-bottom:10px">Year view: one mini-month per month, each day shaded by how many inventories and daily activities fall on it. Use it to spot crowded weeks and empty months when planning a quarter. Click a month name to open it, or a day to see it.</div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px">';
+        for (let m = 1; m <= 12; m++) {
+            const lead = dow(iso(Y, m, 1)), len = daysIn(Y, m);
+            let g = '';
+            for (let k = 0; k < lead; k++) g += '<span></span>';
+            for (let day = 1; day <= len; day++) {
+                const date = iso(Y, m, day), items = onDay(list, date), n = items.length;
+                const summary = MONTHS[m - 1] + ' ' + day + ', ' + eventCount(items) + (n ? ': ' + items.map(r => r.kind === 'daily' ? chipTitle(r) : eventLabel(r)).join('; ') : '');
+                g += '<button type="button" data-d="' + date + '" title="' + esc(summary) + '" aria-label="' + esc(summary) + '" style="aspect-ratio:1;border:0;padding:0;cursor:pointer;border-radius:3px;background:' + (n ? 'rgba(36,90,196,' + Math.min(0.2 + n * 0.2, 1) + ')' : '#eef2f8') + '"></button>';
+            }
+            h += '<div class="panel" style="padding:10px;box-shadow:none"><button type="button" data-month="' + m + '" style="border:0;background:none;padding:0;cursor:pointer;font:inherit"><b style="color:var(--title);font-size:12px">' + MONTHS[m - 1] + '</b></button><div style="display:grid;grid-template-columns:repeat(7,1fr);gap:2px;margin-top:6px">' + g + '</div></div>';
+        }
+        return h + '</div>';
+    }
+    function monthRowsCount(m) { return vis().filter(r => (r.days.length ? parse(r.days[0]).m === m : (r.m === m || (!r.m && r.q === Math.ceil(m / 3))))).length; }
+    function emptyView() {
+        return '<div class="empty-m"><b>No schedule for ' + MONTHS[st.m - 1] + ' ' + Y + '</b><p>Nothing is imported or added for this month yet' + (st.aud.size ? ' (an auditor filter is on).' : '.') + '</p><div class="row">'
+            + (canManage ? '<a class="btn primary" href="' + esc(data.links.import) + '">Import Excel</a><button type="button" class="btn" data-addany>+ Add schedule</button>' : '')
+            + '<button type="button" class="btn" data-backnow>Back to current month</button></div></div>';
+    }
+
+    /* ---------- rail ---------- */
+    function rail() {
+        const display = vis(), list = display.filter(r => r.kind !== 'daily');
+        // mini month
+        const lead = dow(iso(Y, st.m, 1)), len = daysIn(Y, st.m), weekStart = addDays(st.sel, -dow(st.sel));
+        let mini = ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(d => '<span class="h">' + d + '</span>').join('');
+        for (let k = 0; k < lead; k++) mini += '<span></span>';
+        for (let day = 1; day <= len; day++) {
+            const date = iso(Y, st.m, day), has = onDay(display, date).length > 0, inWeek = st.view === 'week' && date >= weekStart && date <= addDays(weekStart, 6);
+            mini += '<button type="button" data-mini="' + date + '" class="' + (date === TODAY ? 'tdy' : has ? 'has' : '') + (inWeek ? ' sel' : '') + '" aria-label="' + esc(MONTHS[st.m - 1] + ' ' + day) + '">' + day + '</button>';
+        }
+        $('mini').innerHTML = mini;
+        // today
+        const n = g => list.filter(r => r.grp === g).length, todayRows = list.filter(r => r.st === 'TODAY');
+        const tp = TODAY.slice(0, 4) === String(Y) ? short(TODAY) : String(Y);
+        $('calTodayTitle').textContent = 'Today · ' + tp;
+        $('todayList').innerHTML = [['Counting today', todayRows.map(eventLabel).join('; ') || 'None', 'blue'], ['Reports due (within ' + DUE + ' working days)', n('REPORTING'), 'purple'], ['Late reports', n('LATE'), 'red']]
+            .map(x => '<div><span>' + x[0] + '</span><span class="pill ' + x[2] + '">' + esc(x[1]) + '</span></div>').join('');
+        // tray
+        const q = Math.ceil(st.m / 3);
+        const open = list.filter(r => !r.days.length && (r.m === st.m || (!r.m && r.q === q)));
+        $('trayCount').textContent = open.length ? open.length + ' branch' + (open.length === 1 ? '' : 'es') + ' due in ' + MONTHS[st.m - 1] + ' ' + (open.length === 1 ? 'has' : 'have') + ' no inventory date.' + (canManage ? ' Click Set date.' : '') : 'Nothing waiting in ' + MONTHS[st.m - 1] + '.';
+        $('tray').innerHTML = open.slice(0, 60).map(r => '<div class="tray-item"><div><b>' + esc(compactLabel(r)) + '</b><small>' + esc(r.a || '') + '</small></div>' + (canManage ? '<button type="button" class="btn sm" data-edit="' + r.id + '">Set date</button>' : '<button type="button" class="btn sm" data-i="' + r.id + '">View</button>') + '</div>').join('')
+            + (open.length > 60 ? '<div class="note">+' + (open.length - 60) + ' more. Narrow the filters to see them.</div>' : '') || '<div class="note">Everything has a date.</div>';
+    }
+    function auditors() {
+        const counts = {};
+        events.forEach(r => (r.aids || []).forEach(id=>{counts[id]=(counts[id]||0)+1;}));
+        $('aud').innerHTML = [...roster].map(([id,name])=>'<button type="button" data-aud="'+esc(id)+'" class="'+(st.aud.has(id)?'on':'')+'" aria-pressed="'+st.aud.has(id)+'">'+av(name)+'<span>'+esc(name)+'</span><em>'+(counts[id]||0)+' events</em></button>').join('') || '<div class="note">No audit personnel yet. Add or import employees in Audit Directory.</div>';
+        if(st.aud.size)$('aud').innerHTML+='<button type="button" data-audclear>Show everyone</button>';
+    }
+
+    /* ---------- render ---------- */
+    function titleText() {
+        if (st.view === 'year') return String(Y);
+        if (st.view === 'week') { const start = addDays(st.sel, -dow(st.sel)); return 'Week of ' + short(start); }
+        return MONTHS[st.m - 1] + ' ' + Y;
+    }
+    function render() {
+        const empty = st.view !== 'month' && st.view !== 'week' && st.view !== 'year' && !(canManage && /[?&]auditors(%5B|\[)/.test(location.search)) && monthRowsCount(st.m) === 0;
+        $('calBody').innerHTML = (data.dailyNotice ? '<p class="note" role="status">' + esc(data.dailyNotice) + '</p>' : '')
+            + '<p class="note">Area, company, inventory type and status filters apply to inventories only. Daily activities follow year, month, staff and text filters.</p>'
+            + (empty ? emptyView() : st.view === 'month' ? monthView() : st.view === 'week' ? weekView() : st.view === 'agenda' ? agendaView() : yearView());
+        $('calTitle').textContent = titleText();
+        document.querySelectorAll('#viewSeg button').forEach(b => { const on = b.dataset.view === st.view; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+        $('prevBtn').disabled = st.view === 'year' || (st.view !== 'week' && st.m <= 1) || (st.view === 'week' && addDays(st.sel, -7).slice(0, 4) !== String(Y));
+        $('nextBtn').disabled = st.view === 'year' || (st.view !== 'week' && st.m >= 12) || (st.view === 'week' && addDays(st.sel, 7).slice(0, 4) !== String(Y));
+        rail();
+    }
+    function go(dir) {
+        if (st.view === 'week') { st.sel = addDays(st.sel, dir * 7); st.m = parse(st.sel).m; }
+        else { st.m = Math.min(12, Math.max(1, st.m + dir)); st.sel = iso(Y, st.m, 1); }
+        render();
+    }
+    function backNow() {
+        if (TODAY.slice(0, 4) === String(Y)) { st.m = parse(TODAY).m; st.sel = TODAY; } else { st.m = 1; st.sel = iso(Y, 1, 1); }
+        render();
+    }
+
+    /* ---------- drawer ---------- */
+    const drawer = $('drawer'), scrim = $('scrim');
+    let lastFocus = null, AD = null, HO = null, branchDraft = null, dirty = false;
+    const inertNodes = new Map();
+    let bodyOverflow = null;
+    const activityDrafts = new Map();
+    let savedOffice = null;
+    function show(html, wide) {
+        if (drawer.hidden) {
+            lastFocus = document.activeElement; dirty = false;
+            bodyOverflow = document.body.style.overflow; document.body.style.overflow = 'hidden';
+            for (let node = drawer; node.parentElement; node = node.parentElement) {
+                for (const sibling of node.parentElement.children) {
+                    if (sibling === node || sibling === scrim || /^(SCRIPT|STYLE|LINK)$/.test(sibling.tagName)) continue;
+                    inertNodes.set(sibling, sibling.inert); sibling.inert = true;
+                }
+                if (node.parentElement === document.body) break;
+            }
+        }
+        drawer.className = 'drawer' + (wide ? ' wide acal-scheduling' : '');
+        drawer.innerHTML = html;
+        drawer.hidden = false;
+        scrim.hidden = false;
+        const target = drawer.querySelector('[data-focus]') || drawer.querySelector('button, input, select, textarea');
+        if (target) target.focus();
+    }
+    function hide() {
+        if (dirty && !window.confirm('Discard your unsaved assignment changes?')) return;
+        for (const [node, wasInert] of inertNodes) node.inert = wasInert;
+        inertNodes.clear(); document.body.style.overflow = bodyOverflow || '';
+        dirty = false; HO = null; branchDraft = null; savedOffice = null;
+        drawer.hidden = true;
+        scrim.hidden = true;
+        drawer.innerHTML = '';
+        AD = null;
+        activityDrafts.clear();
+        if (lastFocus && document.body.contains(lastFocus)) lastFocus.focus();
+    }
+    const SECTIONS = {SM_OFJI: 'SM OFJI', SM_SW: 'SM SW', SW_PROD: 'SW PROD', ALL: 'All sections'};
+    function teamHtml(state, office) {
+        const selected = state.selected;
+        return '<fieldset class="fsec acal-team"><legend>Personnel and work instructions</legend><label class="fld">Search personnel<input type="search" data-team-search placeholder="Name or employee code"></label>'
+            + (office ? '<div class="row"><button type="button" class="btn" data-team-all>Select all</button><button type="button" class="btn" data-team-clear>Clear</button></div>' : '')
+            + '<p role="status" aria-live="polite" data-team-count>Selected: ' + selected.size + (office ? '' : ' / 3') + '</p><p data-team-error role="alert"></p>'
+            + (data.roster || []).map(person => {
+                const id = String(person.id), on = selected.has(id);
+                return '<div class="acal-person" data-team-person="' + esc(id) + '" data-search="' + esc(personnelLabel(id).toLowerCase()) + '"><label class="acal-person-choice"><input class="tw:sched-checkbox" type="checkbox" name="staff_ids[]" value="' + esc(id) + '" data-team-check' + (on ? ' checked' : '') + '> ' + esc(personnelLabel(id)) + '</label><div class="acal-person-fields"' + (on ? '' : ' hidden') + '>'
+                    + (office ? '' : '<label class="fld">Duty for ' + esc(person.full_name) + '<select class="tw:sched-select" name="duties[' + esc(id) + ']" data-team-duty="' + esc(id) + '"' + (on ? '' : ' disabled') + '>' + [['both','Inventory and Reporting'],['physical','Inventory'],['reporting','Reporting']].map(([key,label]) => '<option value="' + key + '"' + ((state.duties[id] || 'both') === key ? ' selected' : '') + '>' + label + '</option>').join('') + '</select></label>')
+                    + '<label class="fld">Work instructions for ' + esc(person.full_name) + ' <span aria-hidden="true">*</span><textarea class="tw:sched-textarea" name="instructions[' + esc(id) + ']" data-team-remarks="' + esc(id) + '" maxlength="4000" rows="3"' + (on ? ' required' : ' disabled') + '>' + esc(state.instructions[id] || '') + '</textarea></label></div></div>';
+            }).join('') + (!(data.roster || []).length ? '<p class="note">No active Audit personnel available.</p>' : '') + '</fieldset>';
+    }
+    function syncTeam() {
+        const state = HO || AD;
+        if (!state) return;
+        if (!HO) {
+            AD.p = new Set([...state.selected].filter(id => (state.duties[id] || 'both') !== 'reporting'));
+            AD.rp = new Set([...state.selected].filter(id => (state.duties[id] || 'both') !== 'physical'));
+            AD.replacePhysical = AD.replaceReporting = true;
+            updForm();
+        }
+        drawer.querySelectorAll('[data-team-person]').forEach(card => {
+            const id = card.dataset.teamPerson, on = state.selected.has(id);
+            card.querySelector('[data-team-check]').checked = on;
+            card.querySelector('.acal-person-fields').hidden = !on;
+            card.querySelectorAll('select, textarea').forEach(field => {field.disabled = !on; if (field.tagName === 'TEXTAREA') field.required = on;});
+        });
+        const count = drawer.querySelector('[data-team-count]');
+        if (count) count.textContent = 'Selected: ' + state.selected.size + (HO ? '' : ' / 3');
+    }
+    function assignmentChoice(date) {
+        if (!canManage) return;
+        show('<div class="dhead"><div><h2>Add assignment</h2><p>Choose a date and assignment type.</p></div><button class="btn" type="button" data-close>Close</button></div><div class="dbody"><label class="fld">Assignment date<input type="date" id="assignmentDate" value="' + esc(date || st.sel || TODAY) + '" min="' + Y + '-01-01" max="' + Y + '-12-31" required></label><div class="acal-type-choice"><button class="tw:sched-btn" type="button" data-choice="office">Head Office assignment<span>Section, personnel and individual work instructions</span></button><button class="tw:sched-btn" type="button" data-choice="branch">On-site assignment<span>Branch, activity and 1-3 personnel</span></button></div></div>', true);
+    }
+    function editDaily(id, fieldsOnly) {
+        let r = byId.get(String(id));
+        if (!r || r.kind !== 'daily' || !canReportManage) return;
+        const match = /^daily:(?:(native):)?(\d+)$/.exec(String(r.id));
+        if (!match) return;
+        if (!fieldsOnly) { openForm({activity: id, date: r.date}); return; }
+        const savedFields = activityDrafts.get('fields:' + r.id);
+        if (savedFields) r = Object.assign({}, r, savedFields);
+        const retry = data.correctionRetry;
+        if (retry && retry.source_id === match[2] && retry.source_kind === (match[1] ? 'NATIVE' : 'IMPORTED')) {
+            r = Object.assign({}, r, {date:retry.activity_date || r.date, employee_id:retry.employee_id || r.employee_id, text:retry.activity_text || r.text});
+            if (r.instruction && typeof retry.instruction_remarks === 'string') r.instruction = Object.assign({}, r.instruction, {remarks:retry.instruction_remarks});
+            data.correctionRetry = null;
+        }
+        const currentMissing = r.employee_id != null && !roster.has(String(r.employee_id));
+        const options = (currentMissing ? '<option value="' + esc(r.employee_id) + '" selected>' + esc(r.staff_name) + ' (inactive)</option>' : '') + (data.roster || []).map(person => '<option value="' + esc(person.id) + '"' + (String(person.id) === String(r.employee_id) ? ' selected' : '') + '>' + esc(personnelLabel(person.id)) + '</option>').join('');
+        HO = null;
+        if (AD && AD.activity) activityDrafts.set(AD.activity.id, AD);
+        AD = null;
+        show('<form method="post" action="audit_calendar.php" id="dailyCorrection" class="acal-form-drawer" style="display:flex;flex-direction:column;flex:1;min-height:0">' + data.csrf
+            + '<input type="hidden" name="action" value="correct_activity"><input type="hidden" name="year" value="' + Y + '"><input type="hidden" name="source_kind" value="' + (match[1] ? 'NATIVE' : 'IMPORTED') + '"><input type="hidden" name="source_id" value="' + esc(match[2]) + '"><input type="hidden" name="revision" value="' + esc(r.revision || '0') + '">'
+            + '<div class="dhead"><div><h2>Edit schedule</h2><div class="sub">The original source and history are kept.</div></div><button type="button" class="btn sm" data-close aria-label="Close form">Close ✕</button></div>'
+            + '<div class="dbody"><nav class="tabs" aria-label="Schedule type"><button type="button" class="tab" data-daily-branch="' + esc(r.id) + '">Branch inventory</button><span class="tab active">Daily / Head Office activity</span></nav><div class="fsec"><div class="fld"><label for="corDate">Date</label><input id="corDate" data-focus type="date" name="activity_date" required min="2000-01-01" max="2100-12-31" value="' + esc(r.date) + '"></div>'
+            + '<div class="fld"><label for="corStaff">Staff</label><select id="corStaff" name="employee_id" required><option value="">Select staff</option>' + options + '</select></div>'
+            + '<div class="fld"><label for="corText">Activity</label><textarea id="corText" name="activity_text" maxlength="65535" rows="3" required>' + esc(r.text) + '</textarea></div></div>'
+            + (r.instruction ? '<div class="fsec"><p>Section: ' + esc(r.instruction.section) + '</p><label class="fld">Work instructions for selected staff<textarea name="instruction_remarks" maxlength="4000" rows="4" required>' + esc(r.instruction.remarks) + '</textarea></label><p>Changing staff requires instructions for the new person.</p></div>' : '')
+            + (r.native && /request/i.test(r.source_label || '') ? '<p class="note">This correction changes the Calendar entry; the original request and decision remain in history.</p>' : '') + '</div>'
+            + '<div class="dfoot"><button type="submit" name="correction_action" value="REMOVE" class="btn danger sm" formnovalidate>Remove</button><span class="grow"></span><button type="button" class="btn" data-close>Cancel</button><button type="submit" name="correction_action" value="EDIT" class="btn primary">Save</button></div></form>', true);
+    }
+    function dateRange(r) { return r.days.length ? (r.days.length > 1 ? long(r.days[0]) + ' to ' + long(r.days[r.days.length - 1]) : long(r.days[0])) : (r.dtext ? r.dtext + ' (could not be read as a date)' : 'Not set'); }
+    function timeline(r) {
+        const last = r.days.length ? r.days[r.days.length - 1] : null, due = r.due;
+        const s1 = last ? 'ok' : '';
+        const s2 = !last ? '' : last < TODAY ? 'ok' : r.days.includes(TODAY) ? 'now' : '';
+        const s3 = r.grp === 'CLOSED' ? 'ok' : r.st === 'LATE' ? 'bad' : r.st === 'REPORTING' ? 'now' : '';
+        const s4 = r.closed ? 'ok' : '';
+        return '<div class="tl"><div class="' + s1 + '">Scheduled<small>' + esc(last ? dateRange(r) : 'No inventory date yet') + '</small></div>'
+            + '<div class="' + s2 + '">Inventory count<small>' + esc(r.pn.join(' / ') || 'Nobody named yet') + '</small></div>'
+            + '<div class="' + s3 + '">Report due<small>' + esc(due ? long(due) + ' (' + DUE + ' working days after the count)' : '—') + '</small></div>'
+            + '<div class="' + s4 + '">Report closed<small>' + esc(r.closed ? long(r.closed) + (r.cl ? ' · closed late' : '') : 'Not yet') + (r.rn.length ? ' · ' + esc(r.rn.join(' / ')) : '') + '</small></div></div>';
+    }
+    function openRow(id) {
+        const r = byId.get(String(id));
+        if (!r) return;
+        if (r.kind === 'daily') {
+            const actions = canReportManage ? '<div class="dfoot"><span class="grow"></span><button type="button" class="btn primary" data-daily-edit="' + esc(r.id) + '">Edit / Remove</button></div>' : '';
+            show('<div class="dhead"><div><span class="pill gray">Daily activity</span><h2>' + esc(eventLabel(r)) + '</h2></div><button type="button" class="btn sm" data-close aria-label="Close details">Close ✕</button></div>'
+                + '<div class="dbody"><dl class="dl"><dt>Date</dt><dd>' + esc(r.date) + '</dd><dt>Activity</dt><dd class="daily-text">' + esc(r.text) + '</dd>' + (r.instruction ? '<dt>H.O. section</dt><dd>' + esc(r.instruction.section) + '</dd><dt>Work instructions</dt><dd class="daily-text">' + esc(r.instruction.remarks) + '</dd>' : '') + '<dt>Original staff label</dt><dd>' + esc(r.source_staff_name) + '</dd><dt>Assigned staff</dt><dd>' + esc(r.employee_id == null ? 'Unresolved (coordinator only)' : eventLabel(r)) + '</dd><dt>Source</dt><dd>' + esc(r.source_label || [r.source_sheet, r.source_cell].filter(Boolean).join(' · ')) + '</dd></dl></div>' + actions, false);
+            return;
+        }
+        const isOpen = r.grp === 'OPEN';
+        let actions = '';
+        if (canManage) {
+            if (isOpen) actions = '<button type="button" class="btn primary" data-edit="' + r.id + '">Set inventory date</button>';
+            else if (r.grp === 'CLOSED') actions = canReportManage ? '<button type="button" class="btn" data-edit="' + r.id + '">Edit</button>' : '';
+            else if (r.grp === 'PLANNED' || r.grp === 'TODAY') actions = '<button type="button" class="btn primary" data-edit="' + r.id + '">Reschedule</button><button type="button" class="btn" data-edit="' + r.id + '">Edit</button>';
+            else actions = (canReportManage ? '<button type="button" class="btn green" data-closereport="' + r.id + '">Close report…</button>' : '') + '<button type="button" class="btn" data-edit="' + r.id + '">Edit</button>';
+        }
+        const overdue = r.st === 'LATE' && r.due ? Math.max(1, Math.round((utc(TODAY) - utc(r.due)) / 86400000)) : 0;
+        show('<div class="dhead"><div><span class="pill ' + PILL[r.grp] + '">' + esc(LABEL[r.st] || r.st) + (r.cl ? ' · closed late' : '') + '</span><h2 style="margin-top:8px">' + esc(r.b) + ' · ' + esc(r.co) + '</h2><div class="sub">' + esc([r.a, r.t, r.tyRaw || TYPE_LABEL[r.ty]].filter(Boolean).join(' · ')) + '</div></div><button type="button" class="btn sm" data-close aria-label="Close details">Close ✕</button></div>'
+            + '<div class="dbody">' + timeline(r)
+            + '<dl class="dl"><dt>Branch name</dt><dd>' + esc(r.bn || 'Not available') + '</dd><dt>Branch code</dt><dd>' + esc(r.b) + '</dd><dt>Assigned staff</dt><dd>' + esc(eventLabel(r)) + '</dd><dt>Company</dt><dd>' + esc(r.co || 'Not available') + '</dd><dt>Inventory date</dt><dd>' + esc(dateRange(r)) + '</dd><dt>Physical count</dt><dd>' + esc(r.pn.join(' / ') || 'Unassigned Auditor') + '</dd><dt>Reporting</dt><dd>' + esc(r.rn.join(' / ') || 'Unassigned Auditor') + '</dd><dt>Report due</dt><dd>' + esc(r.due ? long(r.due) : '—') + '</dd><dt>Report closed</dt><dd>' + esc(r.closed ? long(r.closed) : 'Not yet') + '</dd>' + (overdue ? '<dt>Days overdue</dt><dd style="color:#a82121">' + overdue + '</dd>' : '') + (r.rm ? '<dt>Remarks</dt><dd>' + esc(r.rm) + '</dd>' : '') + '<dt>From</dt><dd>' + esc(r.src === 'IMPORT' ? 'Excel import (' + r.freq + ')' : 'Added or edited here') + '</dd></dl>'
+            + (r.st === 'LATE' ? '<div class="note">Late because the report is not closed ' + DUE + ' working days after the last count day.</div>' : '')
+            + (!canManage ? '<div class="note">You can view this schedule but not change it.</div>' : '')
+            + instructionList(r.instructions)
+            + '<section data-af-monitor="' + r.id + '" aria-label="Individual field activity"></section>'
+            + '<div class="row" id="rowActions" data-row="' + r.id + '">' + actions + '</div></div>', false);
+    }
+    function instructionList(instructions) {
+        const entries = Object.entries(instructions || {});
+        return entries.length ? '<section class="acal-instructions"><h3>Personnel work instructions</h3>' + entries.map(([id, item]) => '<article><strong>' + esc(personnelLabel(id)) + '</strong><p class="daily-text">' + esc(item.remarks) + '</p></article>').join('') + '</section>' : '';
+    }
+    function openClose(id) {
+        const r = byId.get(String(id));
+        if (!r || r.kind === 'daily' || !canReportManage) return;
+        const min = r.days[0] || '', val = TODAY >= min ? TODAY : min;
+        const box = $('rowActions');
+        box.innerHTML = '<form method="post" action="audit_calendar.php" class="row" style="width:100%">' + data.csrf + '<input type="hidden" name="action" value="close_report"><input type="hidden" name="entry_id" value="' + r.id + '"><div class="fld" style="flex:1;min-width:160px"><label for="calCloseDate">Closed report date</label><input id="calCloseDate" type="date" name="closed_report_date" value="' + esc(val) + '" min="' + esc(min) + '" aria-describedby="calCloseHint" data-focus><small id="calCloseHint" style="display:block;margin-top:3px;font-size:11px;color:#5e6879;font-weight:650">Blank = today</small></div><button type="submit" class="btn green" style="align-self:flex-end">Save closed date</button></form>';
+        const input = $('calCloseDate');
+        if (input) input.focus();
+    }
+    function openDay(date) {
+        const items = onDay(vis(), date);
+        show('<div class="dhead"><div><span class="pill gray">' + esc(DOW[dow(date)] + ', ' + short(date)) + '</span><h2 style="margin-top:8px">' + eventCount(items) + '</h2></div><button type="button" class="btn sm" data-close aria-label="Close details">Close ✕</button></div>'
+            + '<div class="dbody"><div class="ag-items">' + (items.map(r => listEvent(r, true)).join('') || '<div class="note">No inventory or daily activity on this day.</div>') + '</div>'
+            + (canManage ? '<div class="acal-type-choice"><button type="button" class="btn primary" data-day-office="' + date + '">Head Office assignment</button><button type="button" class="btn" data-day-branch="' + date + '">On-site assignment</button></div>' : '') + '</div>', false);
+    }
+
+    /* ---------- add / edit drawer ---------- */
+    const TYPES = [['R', 'Regular Inventory', 'REGULAR INVENTORY'], ['T', 'Turnover Inventory', 'TURNOVER INVENTORY'], ['S', 'Special Inventory', 'SPECIAL INVENTORY']];
+    const typeValue = ty => (TYPES.find(t => t[0] === ty) || [0, 0, ''])[2];
+    const splitNames = s => String(s || '').split('/').map(x => x.trim()).filter(Boolean).map(x => x.charAt(0).toUpperCase() + x.slice(1).toLowerCase());
+    /* V2.765: calendar opened for one staff (auditors filter) -> new schedules start with that staff in both teams. */
+    const staffFilter = Array.from(new URLSearchParams(location.search)).filter(kv => /^auditors(\[\d*\])?$/.test(kv[0])).map(kv => kv[1]).filter(id => /^\d+$/.test(id));
+    function openForm(o) {
+        if (!canManage) return;
+        o = o || {};
+        HO = null;
+        const r = o.row ? byId.get(String(o.row)) : null;
+        if (o.row && (!r || r.kind === 'daily')) return;
+        if (r && r.closed && !canReportManage) { openRow(r.id); return; }
+        const pool = (data.pool || []).map(String);
+        const activity = o.activity ? byId.get(String(o.activity)) : null;
+        const preset = activity && activity.employee_id && roster.has(String(activity.employee_id)) ? [String(activity.employee_id)] : staffFilter.filter(id => roster.has(id));
+        AD = {activity: activity, pool: pool, id: r ? r.id : 0, b: r ? r.b : '', a: r ? r.a : '', co: r ? r.co : '', t: r ? r.t : '', ty: r ? (/TURNOVER/i.test(r.tyRaw) ? 'T' : TYPES.some(t => t[2] === r.tyRaw) ? r.ty : 'O') : 'R', tyRaw: r ? r.tyRaw : '',
+            mode: r && !r.days.length && !o.focusDate ? 'month' : (o.mode || 'date'), d1: r && r.days.length ? r.days[0] : (o.date || ''), d2: r && r.days.length > 1 ? r.days[r.days.length - 1] : '', multi: !!(r && r.days.length > 1),
+            month: r && r.m ? r.m : st.m, replacePhysical: !r, replaceReporting: !r, historyP:r?r.p:'', historyR:r?r.rp:'', p: new Set(r ? (r.pids||[]).map(String).filter(id=>roster.has(id)) : preset), rp: new Set(r ? (r.rids||[]).map(String).filter(id=>roster.has(id)) : preset), closed: r && r.closed ? r.closed : '', remarks: r ? r.rm : '', focusDate: !!o.focusDate};
+        AD.selected = new Set([...AD.p, ...AD.rp]); AD.instructions = {}; AD.duties = {};
+        for (const id of AD.selected) { AD.instructions[id] = (r && r.instructions && r.instructions[id] || {}).remarks || ''; AD.duties[id] = AD.p.has(id) ? (AD.rp.has(id) ? 'both' : 'physical') : 'reporting'; }
+        AD.teamEdit = !r;
+        const retry = data.branchRetry;
+        if (retry && Number(retry.entry_id || 0) === AD.id) {
+            Object.assign(AD, {mode:retry.inventory_date ? 'date' : 'month', month:Number(retry.month_no) || AD.month, closed:retry.closed_report_date || '', b: retry.branch_code || '', d1: retry.inventory_date || '', d2: retry.inventory_end_date || '', multi: !!retry.inventory_end_date && retry.inventory_end_date !== retry.inventory_date, remarks: retry.remarks || '', tyRaw: retry.inventory_type || ''});
+            AD.ty = (TYPES.find(t => t[2] === AD.tyRaw) || ['O'])[0]; AD.teamEdit = retry.assignment_flow === '1';
+            AD.selected = new Set(retry.staff_ids || []); AD.instructions = retry.instructions || {}; AD.duties = retry.duties || {};
+            AD.p = new Set([...AD.selected].filter(id => AD.duties[id] !== 'reporting')); AD.rp = new Set([...AD.selected].filter(id => AD.duties[id] !== 'physical'));
+            data.branchRetry = null;
+        } else if (!r && branchDraft) AD = branchDraft;
+        if (AD.b && data.branches[AD.b]) Object.assign(AD, {a: data.branches[AD.b].a, co: data.branches[AD.b].co, t: data.branches[AD.b].t});
+        if (activity && activityDrafts.has(activity.id)) AD = activityDrafts.get(activity.id);
+        renderForm();
+    }
+    function openHeadOffice(retry) {
+        if (!data.canHeadOffice) return;
+        if (AD) branchDraft = AD;
+        const date = (retry && retry.activity_date) || (AD && AD.d1) || st.sel || TODAY;
+        if (!HO && !retry && savedOffice) HO = savedOffice;
+        if (!HO || retry) HO = {date, time: (retry && retry.time_text) || '', section: (retry && retry.section_code) || '', selected: new Set((retry && retry.staff_ids) || staffFilter), instructions: (retry && retry.instructions) || {}, duties: {}, key: retry && /^[a-f0-9]{64}$/.test(retry.request_key || '') ? retry.request_key : data.hoKey};
+        AD = null;
+        show('<form method="post" action="audit_calendar.php" id="hoForm" class="acal-form-drawer">' + data.csrf
+            + '<input type="hidden" name="action" value="create_ho_drawer"><input type="hidden" name="year" value="' + Y + '"><input type="hidden" name="request_key" value="' + esc(HO.key) + '">'
+            + '<div class="dhead"><div><h2>Head Office assignment</h2><p>Section and personal work instructions</p></div><button type="button" class="btn" data-close>Close</button></div><div class="dbody"><nav class="tabs"><span class="tab active">Head Office</span><button class="tab" type="button" data-branch>On-site</button></nav>'
+            + (data.hoError && retry ? '<p role="alert" class="note">' + esc(data.hoError) + '</p>' : '')
+            + '<section class="fsec"><div class="two"><label class="fld">Date<input class="tw:sched-input" data-ho-field="date" name="activity_date" type="date" min="2000-01-01" max="2100-12-31" value="' + esc(HO.date) + '" required></label><label class="fld">Time (optional)<input class="tw:sched-input" data-ho-field="time" name="time_text" maxlength="40" value="' + esc(HO.time) + '"></label></div><label class="fld">H.O. section<select class="tw:sched-select" data-ho-field="section" name="section_code" required><option value="">Choose section</option>' + Object.entries(SECTIONS).map(([key,label]) => '<option value="' + key + '"' + (key === HO.section ? ' selected' : '') + '>' + label + '</option>').join('') + '</select></label></section>'
+            + teamHtml(HO, true) + '<p class="note">All sections sets the work scope. Select personnel separately. Existing schedule conflicts must be resolved before saving.</p><div data-assignment-review hidden></div></div>'
+            + '<div class="dfoot"><button class="btn" type="button" data-close>Cancel</button><span class="grow"></span><button class="tw:sched-btn tw:sched-btn-primary" type="submit">Review assignment</button></div><input type="hidden" name="assignment_complete" value="1"></form>', true);
+    }
+    function renderForm() {
+        const edit = AD.id > 0;
+        const typeButtons = TYPES.map(t => '<button type="button" data-ad="ty:' + t[0] + '" class="' + (AD.ty === t[0] ? 'on' : '') + '">' + t[1] + '</button>').join('') + (AD.ty === 'O' && AD.tyRaw ? '<button type="button" class="on" data-ad="ty:O">' + esc(AD.tyRaw) + '</button>' : '');
+        const body = '<div class="dhead"><div><h2>' + (edit || AD.activity ? 'Edit schedule' : 'Add schedule') + '</h2><div class="sub">One branch inventory: when, who counts, who reports.</div></div><button type="button" class="btn sm" data-close aria-label="Close form">Close ✕</button></div>'
+            + '<div class="dbody">'
+            + (AD.activity ? '<nav class="tabs" aria-label="Schedule type"><span class="tab active">Branch inventory</span><button type="button" class="tab" data-daily-fields="' + esc(AD.activity.id) + '">Daily / Head Office activity</button></nav><p class="note">Choose a branch to replace this daily activity with an inventory schedule. The original activity and history are kept. Cancel leaves it unchanged.</p>' : '')
+            + (!edit && !AD.activity ? '<nav class="tabs" aria-label="Schedule type"><span class="tab active">Branch inventory</span><button type="button" class="tab" data-ho>Head Office activity</button></nav>' : '')
+            + '<div class="fsec"><h4><i>1</i>Branch</h4><div class="fld sugwrap"><label for="adB">Branch code</label><input id="adB" name="branch_code" autocomplete="off" maxlength="30" placeholder="Type a code, for example MLAO" value="' + esc(AD.b) + '"' + (edit ? ' readonly' : '') + ' required data-focus><div class="sug" id="adSug" hidden></div></div><div id="adMeta"></div></div>'
+            + '<div class="fsec"><h4><i>2</i>When</h4><div class="opt" id="adMode"><button type="button" data-ad="mode:date" class="' + (AD.mode === 'date' ? 'on' : '') + '">Specific date</button><button type="button" data-ad="mode:month" class="' + (AD.mode === 'month' ? 'on' : '') + '">Month only (no date yet)</button></div><div id="adWhen"></div></div>'
+            + '<div class="fsec"><h4><i>3</i>Type of inventory</h4><div class="opt" id="adType">' + typeButtons + '</div></div>'
+            + (AD.teamEdit ? teamHtml(AD, false) : '<section class="fsec"><h3>Current team</h3><p>Physical: ' + esc(AD.historyP || 'None') + '</p><p>Reporting: ' + esc(AD.historyR || 'None') + '</p>' + instructionList((byId.get(String(AD.id)) || {}).instructions) + '<button type="button" class="btn" data-team-replace>Replace team and instructions</button><p>Historical teams are preserved until explicitly replaced.</p></section>')
+            + '<div class="fsec"><h4><i>5</i>Checks</h4><div class="checks" id="adChecks"></div></div>'
+            + (edit && canReportManage ? '<div class="fsec"><h4><i>6</i>Report</h4><div class="fld"><label for="adCl">Closed report date</label><input id="adCl" type="date" name="closed_report_date" value="' + esc(AD.closed) + '" min="' + Y + '-01-01"></div></div>' : '')
+            + '<div class="fsec"><h4><i>' + (edit && canReportManage ? 7 : 6) + '</i>Remarks</h4><div class="fld"><label for="adRm">Audit TC remarks</label><textarea id="adRm" name="remarks" rows="3" maxlength="500" placeholder="Optional">' + esc(AD.remarks) + '</textarea></div></div>'
+            + '<div class="fsec"><h4>Preview</h4><div class="prev" id="adPrev"></div></div><div data-assignment-review hidden></div></div>'
+            + '<div class="dfoot">' + (edit ? '<button type="submit" class="btn danger sm" form="acalDelForm">Delete row</button>' : '') + '<span class="grow"></span><button type="button" class="btn" data-close>Cancel</button>' + (edit || AD.activity ? '' : '<button type="submit" class="btn" name="again" value="1" id="adAgain">Save and add another</button>') + '<button type="submit" class="btn primary" id="adSave">Save</button></div>';
+        show('<form method="post" action="audit_calendar.php" id="acalForm" class="acal-form-drawer" style="display:flex;flex-direction:column;flex:1;min-height:0">' + data.csrf
+            + '<input type="hidden" name="assignment_flow" value="' + (AD.teamEdit ? '1' : '0') + '"><input type="hidden" name="action" value="save_entry"><input type="hidden" name="entry_id" value="' + AD.id + '"><input type="hidden" name="year" value="' + Y + '">'
+            + (AD.activity ? '<input type="hidden" name="convert_activity" value="1"><input type="hidden" name="source_kind" value="' + (AD.activity.native ? 'NATIVE' : 'IMPORTED') + '"><input type="hidden" name="source_id" value="' + esc(AD.activity.id.split(':').pop()) + '"><input type="hidden" name="revision" value="' + esc(AD.activity.revision || '0') + '">' : '')
+            + staffFilter.map(id => '<input type="hidden" name="keep_auditors[]" value="' + esc(id) + '">').join('') + '<input type="hidden" name="inventory_type" id="adTypeVal" value=""><input type="hidden" name="physical_ids" id="adPVal"><input type="hidden" name="reporting_ids" id="adRVal">' + '<input type="hidden" name="replace_physical" value="'+(AD.replacePhysical?'1':'0')+'"><input type="hidden" name="replace_reporting" value="'+(AD.replaceReporting?'1':'0')+'">' + body + '<input type="hidden" name="assignment_complete" value="1"></form>'
+            + (edit ? '<form method="post" action="audit_calendar.php" id="acalDelForm">' + data.csrf + '<input type="hidden" name="action" value="delete_entry"><input type="hidden" name="entry_id" value="' + AD.id + '"><input type="hidden" name="year" value="' + Y + '"></form>' : ''), true);
+        if (AD.teamEdit) syncTeam();
+        updForm(true);
+        if (AD.focusDate && $('adD1')) $('adD1').focus();
+        else if (edit && $('adD1')) $('adD1').focus();
+    }
+    function adDays() {
+        if (AD.mode !== 'date' || !AD.d1) return [];
+        const end = AD.multi && AD.d2 && AD.d2 >= AD.d1 ? AD.d2 : AD.d1, out = [];
+        for (let d = AD.d1, k = 0; d <= end && k < 62; d = addDays(d, 1), k++) out.push(d);
+        return out;
+    }
+    function updForm(force) {
+        const known = !!data.branches[AD.b];
+        const tyVal = AD.ty === 'O' ? AD.tyRaw : typeValue(AD.ty);
+        $('adTypeVal').value = tyVal;
+        $('adPVal').value = [...AD.p].join(',');
+        $('adRVal').value = [...AD.rp].join(',');
+        const physicalReplace = document.querySelector('#adPVal').form.elements.namedItem('replace_physical');
+        const reportingReplace = document.querySelector('#adRVal').form.elements.namedItem('replace_reporting');
+        if (physicalReplace) physicalReplace.value = AD.replacePhysical ? '1' : '0';
+        if (reportingReplace) reportingReplace.value = AD.replaceReporting ? '1' : '0';
+        // branch meta
+        const meta = $('adMeta'), keepFocus = document.activeElement && meta.contains(document.activeElement);
+        if (!keepFocus) {
+            if (['H.O','H.O.','HEAD OFFICE'].includes(AD.b.trim().toUpperCase())) meta.innerHTML = '<p class="note">For Head Office work, <button type="button" class="btn sm" data-ho>add a Head Office activity</button>.</p>';
+            else if (known) meta.innerHTML = '<div class="bcard"><div><b>' + esc(AD.b) + ' · ' + esc(AD.co) + '</b><small>' + esc([AD.a, AD.t].filter(Boolean).join(' · ')) + ' (filled in automatically)</small></div></div><input type="hidden" name="area" value="' + esc(AD.a) + '"><input type="hidden" name="company" value="' + esc(AD.co) + '"><input type="hidden" name="outlet_type" value="' + esc(AD.t) + '">';
+            else if (AD.b) meta.innerHTML = '<div class="note" style="margin-bottom:8px">Choose an existing branch code from the suggestions.</div><div class="two"><div class="fld"><label for="adA">Area</label><input id="adA" name="area" maxlength="40" value="' + esc(AD.a) + '"></div><div class="fld"><label for="adC">Company</label><input id="adC" name="company" maxlength="190" value="' + esc(AD.co) + '"></div></div><div class="fld" style="margin-top:8px"><label for="adT">Store / Kiosk</label><select id="adT" name="outlet_type">' + ['', 'STORE', 'KIOSK', 'SM'].map(x => '<option value="' + x + '"' + (AD.t === x ? ' selected' : '') + '>' + (x ? x.charAt(0) + x.slice(1).toLowerCase() : '—') + '</option>').join('') + '</select></div>';
+            else meta.innerHTML = '';
+        }
+        // when
+        const w = $('adWhen'), key = AD.mode + (AD.multi ? '1' : '0');
+        if (force || w.dataset.m !== key) {
+            w.dataset.m = key;
+            w.innerHTML = AD.mode === 'date'
+                ? '<div class="two"><div class="fld"><label for="adD1">' + (AD.multi ? 'Start date' : 'Inventory date') + '</label><input id="adD1" type="date" name="inventory_date" min="' + Y + '-01-01" max="' + Y + '-12-31" value="' + esc(AD.d1) + '"></div>' + (AD.multi ? '<div class="fld"><label for="adD2">End date</label><input id="adD2" type="date" name="inventory_end_date" min="' + Y + '-01-01" max="' + Y + '-12-31" value="' + esc(AD.d2) + '"></div>' : '') + '</div><label class="chk"><input type="checkbox" id="adMulti"' + (AD.multi ? ' checked' : '') + '>Takes more than one day</label>'
+                : '<div class="fld"><label for="adMo">Month</label><select id="adMo" name="month_no">' + MONTHS.map((name, i) => '<option value="' + (i + 1) + '"' + (AD.month === i + 1 ? ' selected' : '') + '>' + name + '</option>').join('') + '</select></div><div class="note">It stays in the Not yet scheduled tray until you set a date.</div>';
+        }
+        // checks
+        const days = adDays(), C = [], list = rows.filter(r => r.id !== AD.id);
+        if (AD.mode === 'date' && !days.length) C.push(['i', 'Pick a date to see conflicts.']);
+        days.slice(0, 7).forEach(d => {
+            const wd = dow(d);
+            if (wd === 0 || wd === 6) C.push(['i', short(d) + ' is a ' + (wd ? 'Saturday' : 'Sunday') + '.']);
+            const same = onDay(list, d);
+            if (same.length >= 3) C.push(['i', same.length + ' other inventories are already on ' + short(d) + '.']);
+        });
+        if (AD.b) {
+            const dup = list.filter(r => r.b === AD.b && r.days.length);
+            if (dup.length) C.push(['i', AD.b + ' already has an inventory on ' + dup.slice(0, 4).map(r => short(r.days[0])).join(', ') + '.']);
+        }
+        if (![...AD.p, ...AD.rp].length) C.push(['i', 'Nobody assigned yet. You can add auditors later.']);
+        if (!C.some(c => c[0] === 'w') && days.length) C.push(['g', 'No scheduling conflicts found.']);
+        $('adChecks').innerHTML = C.slice(0, 8).map(c => '<div class="ck ' + c[0] + '">' + esc(c[1]) + '</div>').join('');
+        // preview
+        const last = days.length ? days[days.length - 1] : null;
+        const stt = AD.mode === 'date' && days.length ? (last >= TODAY ? (days.includes(TODAY) ? 'TODAY' : 'PLANNED') : (workingAfter(last, DUE) < TODAY ? 'LATE' : 'REPORTING')) : 'OPEN';
+        const names = [...new Set([...AD.p, ...AD.rp])];
+        $('adPrev').innerHTML = '<div class="ev t-' + AD.ty + (stt === 'TODAY' ? ' sT' : '') + '" style="--c:' + STC[GROUP[stt]] + '"><span class="b">' + esc(AD.b || 'CODE') + '</span>' + (names.length ? '<span class="avs">' + names.slice(0, 3).map(av).join('') + '</span>' : '') + '</div><small>' + (days.length ? (days.length > 1 ? short(days[0]) + ' to ' + short(last) : short(last)) + ' · report due on or before ' + short(workingAfter(last, DUE)) : (AD.mode === 'month' ? 'No date yet · it will appear in the Not yet scheduled tray' : 'Pick a date')) + '</small>';
+        const save = $('adSave'), again = $('adAgain');
+        const bad = (!AD.id && !known) || (AD.teamEdit && (!AD.selected.size || AD.selected.size > 3)) || !AD.b || ['H.O','H.O.','HEAD OFFICE'].includes(AD.b.trim().toUpperCase()) || (AD.mode === 'date' && !days.length);
+        save.disabled = bad;
+        if (again) again.disabled = bad;
+    }
+    function showSug() {
+        const input = $('adB'), el = $('adSug');
+        if (!input || !el || AD.id) return;
+        const q = input.value.trim().toUpperCase();
+        const found = Object.keys(data.branches).filter(b => !q || b.indexOf(q) === 0 || data.branches[b].co.toUpperCase().indexOf(q) >= 0 || String(data.branches[b].name || '').toUpperCase().includes(q)).slice(0, 8);
+        el.hidden = !found.length || (found.length === 1 && found[0] === q);
+        el.innerHTML = found.map(b => '<button type="button" data-sug="' + esc(b) + '"><span>' + esc(b) + '</span><small>' + esc([data.branches[b].name, data.branches[b].co, data.branches[b].a].filter(Boolean).join(' · ')) + '</small></button>').join('');
+    }
+
+    /* ---------- events ---------- */
+    document.addEventListener('click', e => {
+        if (!holder.isConnected) return;
+        const t = e.target;
+        const q = sel => t.closest(sel);
+        let n;
+        if (q('[data-acal-add]') && canManage) { e.preventDefault(); assignmentChoice(st.sel); return; }
+        if ((n = q('#viewSeg button'))) { st.view = n.dataset.view; if (st.view === 'week' && parse(st.sel).m !== st.m) st.sel = iso(Y, st.m, 1); render(); return; }
+        if (q('#prevBtn')) { go(-1); return; }
+        if (q('#nextBtn')) { go(1); return; }
+        if (q('#todayBtn')) { backNow(); return; }
+        if (q('[data-backnow]')) { backNow(); return; }
+        if (q('[data-addany]')) { assignmentChoice(st.sel); return; }
+        if ((n = q('[data-audclear]'))) { st.aud.clear(); render(); return; }
+        if ((n = q('[data-aud]'))) { const name = n.dataset.aud; if (st.aud.has(name)) st.aud.delete(name); else st.aud.add(name); render(); return; }
+        if ((n = q('[data-month]'))) { st.m = Number(n.dataset.month); st.sel = iso(Y, st.m, 1); st.view = 'month'; render(); return; }
+        if ((n = q('[data-mini]'))) { st.sel = n.dataset.mini; st.m = parse(st.sel).m; st.view = 'week'; render(); return; }
+        if (!drawer.hidden && drawer.contains(t)) {
+            if ((n = q('[data-day-office]'))) { openHeadOffice({activity_date:n.dataset.dayOffice}); return; }
+            if ((n = q('[data-day-branch]'))) { openForm({date:n.dataset.dayBranch}); return; }
+            if ((n = q('[data-choice]'))) {
+                const input = $('assignmentDate'); if (!input.reportValidity()) return;
+                const date = input.value;
+                if (n.dataset.choice === 'office') openHeadOffice({activity_date: date}); else openForm({date});
+                return;
+            }
+            if (q('[data-team-replace]') && AD) { AD.teamEdit = true; AD.replacePhysical = AD.replaceReporting = true; renderForm(); syncTeam(); dirty = true; return; }
+            if (q('[data-team-all]') && HO) { delete $('hoForm').dataset.reviewed; HO.selected = new Set((data.roster || []).map(p => String(p.id))); syncTeam(); dirty = true; return; }
+            if (q('[data-team-clear]') && HO) { delete $('hoForm').dataset.reviewed; HO.selected.clear(); syncTeam(); dirty = true; return; }
+            if (q('[data-close]')) { hide(); return; }
+            if ((n = q('[data-daily-fields]'))) { editDaily(n.dataset.dailyFields, true); return; }
+            if ((n = q('[data-daily-branch]'))) { activityDrafts.set('fields:' + n.dataset.dailyBranch, {date: $('corDate').value, employee_id: $('corStaff').value, text: $('corText').value}); editDaily(n.dataset.dailyBranch); return; }
+            if (q('[data-ho]')) { if (AD && AD.activity) editDaily(AD.activity.id, true); else openHeadOffice(); return; }
+            if (q('[data-branch]')) { const date = HO && HO.date; const officeDraft = HO; openForm({date}); HO = null; savedOffice = officeDraft; return; }
+            if ((n = q('[data-daily-edit]'))) { editDaily(n.dataset.dailyEdit); return; }
+            if ((n = q('[data-i]'))) { openRow(n.dataset.i); return; }
+            if ((n = q('[data-edit]'))) { openForm({row: n.dataset.edit, focusDate: true}); return; }
+            if ((n = q('[data-closereport]'))) { openClose(n.dataset.closereport); return; }
+            if ((n = q('[data-addday]'))) { assignmentChoice(n.dataset.addday); return; }
+            if (AD) formClick(e);
+            return;
+        }
+        if (q('#scrim')) { hide(); return; }
+        if ((n = q('[data-edit]'))) { openForm({row: n.dataset.edit, focusDate: true}); return; }
+        if ((n = q('[data-i]'))) { openRow(n.dataset.i); return; }
+        if ((n = q('[data-d]'))) { if (!n.classList.contains('out')) openDay(n.dataset.d); }
+    });
+    function formClick(e) {
+        const currentForm = drawer.querySelector('form'); if (currentForm) delete currentForm.dataset.reviewed;
+        dirty = true;
+        const t = e.target;
+        let n = t.closest('[data-sug]');
+        if (n) { AD.b = n.dataset.sug; const k = data.branches[AD.b]; if (k) Object.assign(AD, {a: k.a, co: k.co, t: k.t}); $('adB').value = AD.b; $('adSug').hidden = true; updForm(); return; }
+        if ($('adSug') && !t.closest('.sugwrap')) $('adSug').hidden = true;
+        n = t.closest('[data-ad]');
+        if (!n) return;
+        const bits = n.dataset.ad.split(':');
+        if (bits[0] === 'mode') { AD.mode = bits[1]; if (AD.mode === 'month') { AD.d1 = ''; AD.d2 = ''; AD.multi = false; } document.querySelectorAll('#adMode button').forEach(b => b.classList.toggle('on', b === n)); updForm(true); }
+        else if (bits[0] === 'ty') { AD.ty = bits[1]; document.querySelectorAll('#adType button').forEach(b => b.classList.toggle('on', b === n)); updForm(); }
+    }
+    document.addEventListener('input', e => {
+        if (!AD || drawer.hidden) return;
+        const t = e.target;
+        if (t.id === 'adB') { AD.b = t.value.trim().toUpperCase(); t.value = AD.b; const k = data.branches[AD.b]; if (k) Object.assign(AD, {a: k.a, co: k.co, t: k.t}); showSug(); updForm(); }
+        else if (t.id === 'adD1') { AD.d1 = t.value; if (AD.multi && AD.d2 && AD.d2 < AD.d1) { AD.d2 = AD.d1; if ($('adD2')) $('adD2').value = AD.d2; } updForm(); }
+        else if (t.id === 'adD2') { AD.d2 = t.value; updForm(); }
+        else if (t.id === 'adA') AD.a = t.value;
+        else if (t.id === 'adC') AD.co = t.value;
+        else if (t.id === 'adCl') AD.closed = t.value;
+        else if (t.id === 'adRm') AD.remarks = t.value;
+    });
+    document.addEventListener('change', e => {
+        if (!AD || drawer.hidden) return;
+        const t = e.target;
+        if (t.id === 'adT') AD.t = t.value;
+        else if (t.id === 'adMo') { AD.month = Number(t.value); updForm(); }
+        else if (t.id === 'adMulti') { AD.multi = t.checked; if (!AD.multi) AD.d2 = ''; updForm(true); }
+    });
+    document.addEventListener('input', e => {
+        if (drawer.hidden || !drawer.contains(e.target)) return;
+        const t = e.target, state = HO || AD;
+        dirty = true;
+        const form = t.closest('form'); if (form) {delete form.dataset.reviewed; const review = form.querySelector('[data-assignment-review]'); if (review) review.hidden = true;}
+        if (t.hasAttribute('data-team-search')) drawer.querySelectorAll('[data-team-person]').forEach(card => {card.hidden = !card.dataset.search.includes(t.value.toLowerCase());});
+        if (state && t.dataset.teamRemarks) state.instructions[t.dataset.teamRemarks] = t.value;
+        if (state && t.dataset.teamDuty) {state.duties[t.dataset.teamDuty] = t.value; syncTeam();}
+        if (HO && t.dataset.hoField) HO[t.dataset.hoField] = t.value;
+    });
+    document.addEventListener('change', e => {
+        if (drawer.hidden || !drawer.contains(e.target)) return;
+        dirty = true;
+        const t = e.target, state = HO || AD, form = t.closest('form');
+        if (form) delete form.dataset.reviewed;
+        if (state && t.hasAttribute('data-team-check')) {
+            const id = t.value;
+            if (t.checked && !HO && state.selected.size >= 3) {t.checked = false; drawer.querySelector('[data-team-error]').textContent = 'On-site assignments allow a maximum of three people.'; return;}
+            if (t.checked) state.selected.add(id); else state.selected.delete(id);
+            syncTeam();
+        }
+    });
+    document.addEventListener('focusin', e => { if (AD && e.target.id === 'adB' && !AD.id) showSug(); });
+    document.addEventListener('keydown', e => {
+        if (!drawer.hidden && e.key === 'Tab') {
+            const focusable = [...drawer.querySelectorAll('button, input, select, textarea, a[href], [tabindex="0"]')].filter(el => !el.disabled && el.getClientRects().length);
+            const first = focusable[0], last = focusable.at(-1);
+            if (e.shiftKey && document.activeElement === first) {e.preventDefault(); last.focus();}
+            else if (!e.shiftKey && document.activeElement === last) {e.preventDefault(); first.focus();}
+        }
+        if (e.key === 'Escape' && !drawer.hidden) { e.preventDefault(); hide(); return; }
+        const day = e.target && e.target.closest ? e.target.closest('.day2[data-d]') : null;
+        if (day && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openDay(day.dataset.d); }
+    });
+    document.addEventListener('submit', e => {
+        if (e.target.id === 'dailyCorrection' && e.submitter && e.submitter.value === 'REMOVE' && !window.confirm('Remove this activity from the Calendar? The original history will be kept.')) e.preventDefault();
+        if (e.target.id === 'acalDelForm' && !window.confirm('Delete this schedule row? This cannot be undone.')) e.preventDefault();
+        if (['acalForm','hoForm'].includes(e.target.id)) {
+            const state = HO || AD, form = e.target;
+            if ((HO || AD.teamEdit) && !state.selected.size) {e.preventDefault(); toast('Select at least one person.'); return;}
+            if (!form.dataset.reviewed) {
+                e.preventDefault();
+                const review = form.querySelector('[data-assignment-review]');
+                review.innerHTML = '<section class="fsec"><h3>Review assignment</h3><p>' + esc(HO ? HO.date + ' / ' + SECTIONS[HO.section] : AD.b + ' / ' + (AD.d1 || MONTHS[AD.month - 1]) + ' / ' + (AD.ty === 'O' ? AD.tyRaw : typeValue(AD.ty))) + '</p>' + [...state.selected].map(id => '<article><strong>' + esc(personnelLabel(id)) + '</strong><p>' + esc(HO ? 'Head Office' : ({both:'Inventory and Reporting',physical:'Inventory',reporting:'Reporting'})[state.duties[id] || 'both']) + '</p><p class="daily-text">' + esc(state.instructions[id] || 'Historical instruction preserved') + '</p></article>').join('') + '<p>Review the details, then press Save to confirm.</p></section>';
+                review.hidden = false; review.tabIndex = -1; review.focus(); review.scrollIntoView({block:'nearest'}); form.dataset.reviewed = '1';
+                if (e.submitter) e.submitter.textContent = 'Save assignment';
+                return;
+            }
+        }
+        if (e.target.id === 'acalForm' && AD) {
+            if (AD.activity && !window.confirm('Replace this daily activity with the branch inventory shown? The original activity and its history will be kept.')) { e.preventDefault(); return; }
+            // an unticked "more than one day" must not send a stale end date
+            if (!AD.multi && $('adD2')) $('adD2').value = '';
+        }
+    });
+
+    render();
+    const open = data.open || {};
+    if (canManage && open.ho) openHeadOffice(data.hoRetry);
+    else if (data.correctionRetry && canReportManage) editDaily('daily:' + (data.correctionRetry.source_kind === 'NATIVE' ? 'native:' : '') + data.correctionRetry.source_id, true);
+    else if (canManage && open.add) {if (data.branchRetry) openForm({date:open.date || ''}); else assignmentChoice(open.date || st.sel);}
+    else if (open.edit) {
+        if (byId.has(String(open.edit))) { if (canManage) openForm({row: open.edit, focusDate: false}); else openRow(open.edit); }
+        else toast('That row is hidden by the current filters.');
+    }
+})();
+
+/* V2.644: "More filters" panel and the "/" shortcut that focuses the search box. */
+(() => {
+    'use strict';
+    const button = document.getElementById('acalMoreBtn');
+    const panel = document.getElementById('acalMore');
+    if (button && panel) {
+        button.addEventListener('click', () => {
+            const open = panel.hidden;
+            panel.hidden = !open;
+            button.setAttribute('aria-expanded', String(open));
+            button.textContent = open ? 'Hide filters' : 'More filters';
+        });
+    }
+    const search = document.getElementById('acalSearch');
+    if (search) {
+        document.addEventListener('keydown', event => {
+            if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return;
+            const tag = (event.target && event.target.tagName) || '';
+            if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag) || (event.target && event.target.isContentEditable)) return;
+            event.preventDefault();
+            search.focus();
+        });
+    }
+})();
+
+/* V2.647: Report tab - Charges Monitoring chart engine (same chart types, geometry and Graph Options as assets/charges_overview.js). Replaces the V2.646 stacked-bar block. */
+(() => {
+    'use strict';
+    const root = document.getElementById('acalReportContent');
+    const dataEl = document.getElementById('acalRepData');
+    if (!root || !dataEl) return;
+    let DATA;
+    try { DATA = JSON.parse(dataEl.textContent); } catch (e) { return; }
+    const ROWS = DATA.rows || [];
+    const DUE = Number(DATA.due) || 0;
+    const panelOf = w => root.querySelector('[data-w="' + w + '"]');
+    const boxEl = w => panelOf(w).querySelector('[data-box]');
+    const goEl = w => panelOf(w).querySelector('[data-go]');
+const MS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const NS='http://www.w3.org/2000/svg',BAR_DEPTHS={flat:0,extruded:8,deep:16,floor:9},DONUT_STYLES={tilt:{ry:62,depth:9,floor:false},face:{ry:80,depth:9,floor:false},deep:{ry:62,depth:15,floor:true},flat:{ry:80,depth:0,floor:false}};
+const svn=(t,a)=>{const n=document.createElementNS(NS,t);for(const k in a)n.setAttribute(k,String(a[k]));return n;};
+const shadeHex=(hex,f)=>{const m=/^#([0-9a-f]{6})$/i.exec(String(hex));if(!m)return hex;const n=parseInt(m[1],16);return 'rgb('+[(n>>16)&255,(n>>8)&255,n&255].map(c=>Math.max(0,Math.min(255,Math.round(f>=0?c+(255-c)*f:c*(1+f))))).join(',')+')';};
+const SCOL={closed:'#1f9d63',open:'#7c4dff',ahead:'#8aa4c8',nos:'#e0a100',counted:'#1765db',planned:'#8aa4c8',phys:'#1765db',rep:'#7c4dff',on:'#1f9d63',late:'#e5484d',q1:'#1765db',q2:'#7c4dff',q3:'#e0a100',q4:'#1f9d63'};
+const SLAB={closed:'Report closed',open:'Counted, report open',ahead:'Planned (date ahead)',nos:'Not yet scheduled',counted:'Counted',planned:'Planned',phys:'Physical count',rep:'Reporting',on:'On time',late:'Late'};
+const base=(extra)=>Object.assign({type:'bar',barStyle:'extruded',donutStyle:'tilt',highlight:'on',axis:'count',display:'total',labels:'on',topn:'all',col:{}},extra);
+const DEF={trend:base({data:'status',order:'cal'}),area:base({order:'az',gby:'per',sm:'counted'}),aud:base({order:'work',topn:'10',gby:'per',sm:'phys'}),tim:base({type:'bar',group:'per',order:'az'}),qtr:base({type:'bar',metric:'counted',by:'q',order:'az'})};
+let OPT=JSON.parse(JSON.stringify(DEF));
+const store=()=>window.ORDESKPrefs||localStorage;
+let oldPer=null;
+try{const sv=JSON.parse(store().getItem('acal_rep_opts2')||'null');if(sv&&store().getItem('acal_rep_style3')!=='1'){['tim','qtr'].forEach(k=>{if(sv[k]&&(sv[k].type==='gauge'||sv[k].type==='table'))delete sv[k].type;});if(sv.tim)delete sv.tim.group;store().setItem('acal_rep_style3','1');}if(sv){oldPer=sv.trend&&sv.trend.per&&sv.trend.per.m;for(const w in DEF)if(sv[w])OPT[w]=Object.assign({},DEF[w],sv[w]);}}catch(e){}
+const save=()=>{try{store().setItem('acal_rep_opts2',JSON.stringify(OPT));}catch(e){}};
+/*PERIOD-CORE: Monthly / Quarterly / Yearly selection kept PER PANEL (kpi, trend, area, aud, tim, qtr); null = All, [] = Clear. use(w) points PER at that panel's state. */
+const MFULL=['January','February','March','April','May','June','July','August','September','October','November','December'];
+const YEARS=(DATA.years&&DATA.years.length?DATA.years:[DATA.year]).map(Number).sort((a,b)=>a-b);
+const newPer=()=>({mode:'m',sel:{m:null,q:null,y:null}}),PKEYS=['kpi','trend','area','aud','tim','qtr'],PERS={};
+PKEYS.forEach(k=>PERS[k]=newPer());
+let PER=PERS.kpi;
+const use=w=>{PER=PERS[w]||PERS.kpi;};
+const pAll=()=>PER.mode==='m'?MFULL.map((_,i)=>i):PER.mode==='q'?[0,1,2,3]:YEARS;
+const pPick=()=>PER.sel[PER.mode]||pAll();
+const pOf=r=>PER.mode==='y'?r.y:PER.mode==='q'?Math.floor(r.m/3):r.m;
+const plabel=id=>PER.mode==='m'?MFULL[id]:PER.mode==='q'?'Q'+(id+1):String(id);
+const plab=id=>PER.mode==='m'?MS[id].toUpperCase():plabel(id);
+const pUnit=()=>PER.mode==='m'?'months':PER.mode==='q'?'quarters':'years';
+// Monthly/Quarterly show the Year filter's year; undated rows count only while All is picked. Yearly spans every year.
+function inPer(r){const s=PER.sel[PER.mode];if(PER.mode==='y')return !s||s.includes(r.y);if(r.y!==DATA.year)return false;return !s||(r.m>=0&&s.includes(pOf(r)));}
+/*END-PERIOD-CORE*/
+function loadPer(p,sp){if(!sp||!['m','q','y'].includes(sp.mode))return;p.mode=sp.mode;['m','q','y'].forEach(k=>{const a=sp.sel&&sp.sel[k];p.sel[k]=Array.isArray(a)&&a.length?a:null;});/* a saved Clear ([]) must not reopen as an empty dashboard: reload = All */
+ if(p.sel.y){p.sel.y=p.sel.y.filter(y=>YEARS.includes(y));if(p.sel.y.length===YEARS.length)p.sel.y=null;}}
+try{const s2=JSON.parse(store().getItem('acal_rep_period2')||'null'),s1=JSON.parse(store().getItem('acal_rep_period')||'null');
+ if(s2)PKEYS.forEach(k=>loadPer(PERS[k],s2[k]));
+ else if(s1)PKEYS.forEach(k=>loadPer(PERS[k],s1));/* V2.766 shared selection: copy once to every panel */
+ else if(Array.isArray(oldPer)&&oldPer.length)PERS.trend.sel.m=oldPer;}catch(e){}
+const savePer=()=>{try{store().setItem('acal_rep_period2',JSON.stringify(PERS));}catch(e){}};
+const perTag=()=>{const ps=pPick(),all=ps.length===pAll().length;if(PER.mode==='y')return ps.join(' + ');return DATA.year+' · '+(PER.mode==='q'?ps.map(i=>'Q'+(i+1)).join(' + '):all?'January – December':ps.map(i=>MFULL[i].slice(0,3)).join(' + '));};
+const perText=()=>{const n=pPick().length,t=pAll().length;return (PER.mode==='m'?'Monthly':PER.mode==='q'?'Quarterly':'Yearly')+' · '+(n===t?'all '+t+' '+pUnit():n+' of '+t+' '+pUnit());};
+const perNames=()=>pPick().map(plabel).join(', ')||'None';
+/* Charges layout: Area / Auditor charts put the periods on the x-axis (Group by Period, default); splitOn = that layout. ENT = entity names that become the bars. */
+const ENT={};
+const splitOn=w=>(w==='area'||w==='aud')&&OPT[w].gby!=='ent';
+function qCols(){use('qtr');const by=PER.mode==='y'?'y':OPT.qtr.by,ps=pPick();
+ if(by==='y')return ps.map((y,i)=>({id:'y'+(i+1),label:String(y),t:r=>r.y===y}));
+ const ms=PER.mode==='m'?ps:PER.mode==='q'?ps.flatMap(q=>[q*3,q*3+1,q*3+2]):MFULL.map((_,i)=>i);
+ if(by==='m')return ms.map(m=>({id:'m'+m,label:MS[m].toUpperCase(),t:r=>r.m===m}));
+ const qs=PER.mode==='q'?ps:[...new Set(ms.map(m=>Math.floor(m/3)))];
+ return qs.map(q=>({id:'q'+(q+1),label:'Q'+(q+1),t:r=>r.m>=0&&Math.floor(r.m/3)===q}));}
+let rF={a:'All',c:'All',u:'All'};
+const TYPES={bar:'Bar',horizontal:'Horizontal Bar',line:'Line',table:'Table',gauge:'Semi-donut'};
+const T4=['bar','horizontal','line','table'],TG=['gauge','bar','horizontal','line','table'];
+const W={
+ trend:{t:'Inventory Trend',types:T4,s:'Report status per period',q:[['data','Trend Data',[['status','Report status'],['cov','Coverage']]]],opts:['type','barStyle','highlight','axis','display','labels',['order','Order',[['cal','Calendar'],['size','Most slots first']]],'col']},
+ area:{t:'Area Coverage',s:'Counted vs planned slots per area',q:[['gby','Group by',[['per','Period'],['ent','Area']]],['sm','Compare',[['counted','Counted'],['planned','Planned']],2]],types:T4,opts:['type','barStyle','highlight','axis',['topn','Show',[['all','All'],['5','Top 5'],['10','Top 10']]],'display','labels',['order','Order',[['az','Area A-Z'],['hi','Highest coverage'],['lo','Lowest coverage'],['size','Most slots']]],'col']},
+ aud:{t:'Auditor Workload',s:'Physical counts plus reports handled',q:[['gby','Group by',[['per','Period'],['ent','Auditor']]],['sm','Compare',[['phys','Physical count'],['rep','Reporting']],2]],types:T4,opts:['type','barStyle','highlight','axis',['topn','Show',[['all','All'],['5','Top 5'],['10','Top 10']]],'display','labels',['order','Order',[['work','Most work'],['az','Name A-Z']]],'col']},
+ tim:{t:'Report Timeliness',s:'Closed reports vs the '+DUE+' working day rule',types:TG,opts:['type','barStyle','donutStyle','highlight','axis',['group','Group by',[['all','Overall'],['per','Period'],['area','Area'],['rep','Reporting auditor']]],'display','labels','col']},
+ qtr:{t:'QTR Report',s:'Counted and planned slots by area and period',types:T4,opts:['type','barStyle','highlight','axis',['metric','Metric',[['counted','Counted'],['planned','Planned'],['cov','Coverage %']]],['by','Compare by',[['q','Quarter'],['m','Month'],['y','Year']]],['topn','Show',[['all','All'],['5','Top 5']]],'display','labels',['order','Order',[['az','Area A-Z'],['hi','Highest coverage'],['size','Most slots']]],'col']}};
+const sel=(w,k,l,o)=>`<label class="cov-type-label" data-gk-host="${k}">${l}<select data-gw="${w}" data-gk="${k}" aria-label="${l} for ${W[w].t}">${o.map(([x,y])=>`<option value="${x}"${String(OPT[w][k])===x?' selected':''}>${y}</option>`).join('')}</select></label>`;
+const sw=(w,k,l,o,host)=>`<div class="cov-label-controls" data-gk-host="${k}"><span>${l}</span><div role="group" aria-label="${l}">${o.map(([x,y])=>`<button type="button" data-gw="${w}" data-gk="${k}" data-gv="${x}" aria-pressed="${String(OPT[w][k])===x}">${y}</button>`).join('')}</div></div>`;
+function optHtml(w,o){const d=W[w];
+ if(o==='type')return sel(w,'type','Chart Type',d.types.map(t=>[t,TYPES[t]]));
+ if(o==='barStyle')return sel(w,'barStyle','Bar style',[['extruded','Extruded 3D'],['deep','Deep block 3D'],['floor','Floor grid 3D'],['flat','Flat']]);
+ if(o==='donutStyle')return sel(w,'donutStyle','Donut style',[['tilt','Tilted 3D'],['face','Face-on 3D'],['deep','Deep block + floor 3D'],['flat','Flat']]);
+ if(o==='highlight')return sw(w,'highlight','Highlight highest',[['on','ON'],['off','OFF']]);
+ if(o==='axis')return sw(w,'axis','Side axis',[['count','Count'],['percent','%']])+'<small class="cov-note" data-gk-host="axis">Count keeps the numbers on the side in counts. % draws the bars by share and shows % on the side.</small>';
+ if(o==='display')return sw(w,'display','Display',[['total','Total'],['percent','%'],['both','Total + %']]);
+ if(o==='labels')return sw(w,'labels','Value labels',[['on','ON'],['off','OFF']]);
+ if(o==='col'){return `<div class="cov-colors" data-gk-host="col"><span>Colors</span><div class="gcol">${seriesOf(w).map(sid=>`<label><input type="color" data-gw="${w}" data-gcol="${sid}" value="${colorOf(w,sid)}" aria-label="${slab(w,sid)} color">${slab(w,sid)}</label>`).join('')}</div></div>`;}
+ return sel(w,o[0],o[1],o[2]);}
+const slab=(w,sid)=>splitOn(w)?(ENT[w]||[])[+sid.slice(1)-1]||sid:splitOn(w)&&/^pd+$/.test(sid)?plabel(pPick()[+sid.slice(1)-1]):w==='qtr'?(qCols().find(c=>c.id===sid)||{label:sid}).label:SLAB[sid];
+const colorOf=(w,sid)=>OPT[w].col[sid]||SCOL[sid]||['#1765db','#7c4dff','#e0a100','#1f9d63','#e5484d','#5d7493','#d43e49','#0f9aa8','#c25ab0','#8a6d3b','#4a6fa5','#7a8b99'][(((+sid.slice(1)||0)-(sid[0]==='m'?0:1))%12+12)%12];
+function seriesOf(w){if(splitOn(w)){model(w,repRows(w));return (ENT[w]||[]).map((_,i)=>'e'+(i+1));}if(w==='trend')return OPT.trend.data==='status'?['closed','open','ahead','nos']:['counted','planned'];if(w==='area')return['counted','planned'];if(w==='aud')return['phys','rep'];if(w==='tim')return['on','late'];return qCols().map(c=>c.id);}
+const wid=w=>document.querySelector(`[data-gopt="${w}"]`);
+
+const KICON={list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',check:'<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',file:'<path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',blank:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',pct:'<path d="M19 5 5 19M7 7h.01M17 17h.01"/><circle cx="7" cy="7" r="2"/><circle cx="17" cy="17" r="2"/>'};
+const esc=t=>String(t).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
+const kpiHtml=([l,val,sub,t,ic])=>'<article class="adjustment-kpi ordesk-kpi-card '+t+'"><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24">'+KICON[ic]+'</svg></span><div><span>'+esc(l)+'</span><strong>'+esc(val)+'</strong><small>'+esc(sub)+'</small></div></article>';
+const isCounted=r=>r.s==='C'||r.s==='R',isClosed=r=>r.s==='C';
+const pc=(a,b)=>b?Math.round(100*a/b):0;
+function repRows(w){use(w);return ROWS.filter(r=>inPer(r)&&(rF.a==='All'||r.a===rF.a)&&(rF.c==='All'||r.c===rF.c)&&(rF.u==='All'||(r.aids||[]).map(String).includes(rF.u)));}
+function setOptions(id,all,list){const e=document.getElementById(id);if(!e)return;e.innerHTML='<option value="All">All '+all+'</option>'+list.map(x=>'<option>'+esc(x)+'</option>').join('');}
+function repFilters(){const u=k=>[...new Set(ROWS.map(r=>r[k]))].filter(Boolean).sort();const au=Object.keys(DATA.roster||{});setOptions('acalFArea','areas',u('a'));setOptions('acalFCo','companies',u('c'));const ae=document.getElementById('acalFAud');if(ae)ae.innerHTML='<option value="All">All auditors</option>'+au.map(id=>'<option value="'+esc(id)+'">'+esc(DATA.roster[id])+'</option>').join('');}
+function filterText(){return DATA.year+' • '+(rF.a==='All'?'All areas':rF.a)+' • '+(rF.c==='All'?'All companies':rF.c)+' • '+(rF.u==='All'?'All auditors':(DATA.roster||{})[rF.u]||rF.u);}
+function syncContext(){try{const c=JSON.parse(root.dataset.reportContext||'{}');c.filters=[{label:'Year',value:String(DATA.year)}].concat(PKEYS.map(k=>{use(k);return{label:'Period · '+(k==='kpi'?'Summary cards':W[k].t),value:perText()+(PER.sel[PER.mode]?' ('+perNames()+')':'')};}),[{label:'Area',value:rF.a},{label:'Company',value:rF.c},{label:'Auditor',value:rF.u}]);root.dataset.reportContext=JSON.stringify(c);}catch(e){}}
+function repKpis(rs){const t=rs.length,cnt=rs.filter(isCounted).length,cl=rs.filter(isClosed).length,m=rs.filter(r=>r.s==='C'&&r.d>=0),on=m.filter(r=>r.d<=DUE).length,avg=m.length?(m.reduce((a,r)=>a+r.d,0)/m.length).toFixed(1):'—',nos=rs.filter(r=>r.s==='N').length;
+ document.getElementById('acalRepK').innerHTML=[['Planned slots',t,'Branch inventories','blue','list'],['Inventories counted',cnt,pc(cnt,t)+'% of planned slots','green','check'],['Reports closed',cl,pc(cl,cnt)+'% of counted','violet','file'],['On-time reports',m.length?pc(on,m.length)+'%':'—',on+' of '+m.length+' closed within '+DUE+' working days','green','pct'],['Avg days to close',avg,'Working days after the last count','gray','clock'],['Not yet scheduled',nos,'No inventory date yet','amber','blank']].map(kpiHtml).join('');
+ const fs=document.getElementById('acalRepFs');if(fs)fs.textContent=filterText();syncContext();}
+/* ---- Graph Options bodies and quick controls ---- */
+function qHtml(w){const d=W[w];return d.q?'<div class="ctl">'+d.q.map(([k,l,o,m])=>'<div class="c"'+(m?' data-multi="'+m+'" data-mw="'+w+'"':'')+'>'+l+' <div class="csw" role="group" aria-label="'+l+'">'+o.map(([x,y])=>'<button type="button" data-gw="'+w+'" data-gk="'+k+'" data-gv="'+x+'" aria-pressed="'+(OPT[w][k]===x)+'">'+y+'</button>').join('')+'</div></div>').join('')+'</div>':''}
+function heads(){for(const w in W){const qk=panelOf(w).querySelector('[data-qk]');qk.innerHTML='';
+  buildOpts(w);}}
+/* per-panel Period: first item of every Graph Options (Charges order: Period, Periods checklist, All / Clear) */
+function perHtml(w){use(w);const all=pAll(),on=pPick(),mo=[['m','Monthly'],['q','Quarterly'],['y','Yearly']],nm=W[w].t;
+ return '<div class="cov-label-controls" data-gk-host="period"><span>Period</span><div role="group" aria-label="Period for '+esc(nm)+'">'+mo.map(([k,l])=>'<button type="button" data-pw="'+w+'" data-pmode="'+k+'" aria-pressed="'+(PER.mode===k)+'">'+l+'</button>').join('')+'</div></div>'
+ +'<div class="gchk" role="group" aria-label="'+esc(nm)+' '+pUnit()+'">'+all.map(id=>'<label><input type="checkbox" data-pw="'+w+'" data-pi="'+id+'"'+(on.includes(id)?' checked':'')+'>'+esc(plabel(id))+'</label>').join('')+'</div>'
+ +'<div class="per-act"><button type="button" class="btn sm" data-pw="'+w+'" data-pall>All</button><button type="button" class="btn sm" data-pw="'+w+'" data-pnone>Clear</button><span>'+on.length+' of '+all.length+' '+pUnit()+'</span></div>'
+ +'<small class="cov-note">'+(PER.mode==='y'?'Yearly compares every year; the Year filter is not used.':'Showing '+DATA.year+'. Change the Year filter to view another year.')+'</small>';}
+function buildOpts(w){goEl(w).innerHTML=qHtml(w)+perHtml(w)+W[w].opts.map(o=>optHtml(w,o)).join('');optVis(w);}
+function optVis(w){const t=OPT[w].type,g=k=>goEl(w).querySelector('[data-gk-host="'+k+'"]'),hide=(k,h)=>{const e=g(k);if(e)e.hidden=h;};
+ hide('barStyle',t!=='bar');hide('donutStyle',t!=='gauge');hide('highlight',t!=='table');hide('axis',!['bar','line'].includes(t));hide('labels',t==='table');hide('display',t==='table');hide('topn',false);
+ if(w==='tim'){hide('axis',true);}}
+function sync(w){const p=panelOf(w);p.querySelectorAll('[data-gw="'+w+'"][data-gv]').forEach(b=>b.setAttribute('aria-pressed',String(String(OPT[w][b.dataset.gk])===b.dataset.gv)));p.querySelectorAll('select[data-gw="'+w+'"]').forEach(e=>e.value=OPT[w][e.dataset.gk]);optVis(w);}
+/* ---- models: rows [{label,v:{seriesId:n}}] ---- */
+function model(w,rs){use(w);const o=OPT[w];let rows=[];
+ if(w==='trend'){const idx=new Map();rows=pPick().map((id,k)=>{idx.set(id,k);return{i:id,label:PER.mode==='m'?MS[id].toUpperCase():plabel(id),v:{closed:0,open:0,ahead:0,nos:0,counted:0,planned:0}};});
+  rs.forEach(r=>{if(r.m<0&&PER.mode!=='y')return;const b=rows[idx.get(pOf(r))];if(!b)return;const x=b.v;x.planned++;if(r.s==='C')x.closed++;else if(r.s==='R')x.open++;else if(r.s==='P')x.ahead++;else x.nos++;if(isCounted(r))x.counted++;});
+  if(o.order==='size')rows.sort((a,b)=>b.v.planned-a.v.planned);}
+ else if(w==='area'||w==='qtr'){const ar=[...new Set(rs.map(r=>r.a))];rows=ar.map(a=>{const x=rs.filter(r=>r.a===a),c=x.filter(isCounted).length;const v={counted:c,planned:x.length};
+   if(w==='area'&&splitOn(w))pPick().forEach((id,k)=>{const y=x.filter(r=>pOf(r)===id&&(r.m>=0||PER.mode==='y'));v['p'+(k+1)]=o.sm==='planned'?y.length:y.filter(isCounted).length;});
+   if(w==='qtr')qCols().forEach(cc=>{const y=x.filter(cc.t),n=y.filter(isCounted).length;v[cc.id]=o.metric==='planned'?y.length:o.metric==='cov'?pc(n,y.length):n;});
+   return{label:a,v,cov:pc(c,x.length)};});
+  const cmp={az:(a,b)=>a.label.localeCompare(b.label),hi:(a,b)=>b.cov-a.cov,lo:(a,b)=>a.cov-b.cov,size:(a,b)=>b.v.planned-a.v.planned}[o.order]||((a,b)=>a.label.localeCompare(b.label));rows.sort(cmp);}
+ else if(w==='aud'){const c={},ps=pPick(),sp=splitOn(w),mk=()=>{const v={phys:0,rep:0};if(sp)ps.forEach((_,k)=>v['p'+(k+1)]=0);return v;};rs.forEach(r=>{const k=sp&&(r.m>=0||PER.mode==='y')?ps.indexOf(pOf(r)):-1,add=(n,f)=>{const v=c[n]=c[n]||mk();v[f]++;if(k>=0&&o.sm===f)v['p'+(k+1)]++;};r.p.forEach(n=>add(n,'phys'));r.r.forEach(n=>add(n,'rep'));});rows=Object.entries(c).map(([n,v])=>({label:n,v}));rows.sort(o.order==='az'?(a,b)=>a.label.localeCompare(b.label):(a,b)=>(b.v.phys+b.v.rep)-(a.v.phys+a.v.rep));}
+ else if(w==='tim'){const m=rs.filter(r=>r.s==='C'&&r.d>=0),key=r=>o.group==='area'?r.a:(r.r[0]||'Unassigned');const gr=o.group==='all'?[['All areas',m]]:o.group==='per'?pPick().map(id=>[plab(id),m.filter(r=>pOf(r)===id)]).filter(g=>g[1].length):[...new Set(m.map(key))].sort().map(k=>[k,m.filter(r=>key(r)===k)]);
+  rows=gr.map(([k,x])=>{const on=x.filter(r=>r.d<=DUE).length;return{label:k,v:{on,late:x.length-on},rate:pc(on,x.length),n:x.length};});}
+ if(o.topn&&o.topn!=='all')rows=rows.slice(0,+o.topn);
+ if(splitOn(w)){ENT[w]=rows.map(r=>r.label);rows=pPick().map((id,k)=>({i:id,label:plab(id),v:Object.fromEntries(rows.map((r,j)=>['e'+(j+1),r.v['p'+(k+1)]||0]))}));}
+ return rows;}
+/* ---- numbers behind the chart: read by Download Report (PNG / PDF / Excel), never shown ---- */
+function exportTable(w,box,rows,series,c){const o=c.o,pct=w==='qtr'&&o.metric==='cov',extra=w==='area'&&!splitOn(w)?['Coverage %']:w==='tim'?['Closed reports','On-time rate %']:pct?[]:['Total'];
+ const head=[w==='trend'||splitOn(w)?'Period':w==='aud'?'Auditor':w==='tim'?'Group':'Area'].concat(series.map(s=>slab(w,s)),extra);
+ const body=rows.map(r=>{const vals=series.map(s=>c.val(r,s)),tot=vals.reduce((a,b)=>a+b,0);const ex=w==='area'&&!splitOn(w)?[r.cov]:w==='tim'?[r.n,r.rate]:pct?[]:[w==='trend'&&o.data!=='status'?r.v.planned:tot];return [r.label].concat(vals,ex);});
+ const t=document.createElement('table');t.className='acal-export';t.hidden=true;t.setAttribute('data-export-only','');
+ t.innerHTML='<thead><tr>'+head.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+body.map(r=>'<tr>'+r.map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>').join('')+'</tbody>';box.append(t);}
+
+/* ---- shared helpers (Charges: valueOf, share, formatted, barLabelLines) ---- */
+function ctx(w,rows,series){const o=OPT[w],tot={};series.forEach(s=>tot[s]=rows.reduce((a,r)=>a+Math.abs(r.v[s]||0),0));
+ const covM=w==='qtr'&&o.metric==='cov';
+ const share=(r,s)=>covM?(r.v[s]||0):(tot[s]?100*(r.v[s]||0)/tot[s]:0),val=(r,s)=>r.v[s]||0,axisPct=o.axis==='percent'&&!covM;
+ const fmtN=n=>covM?n+'%':String(n),pcs=(r,s)=>share(r,s).toFixed(1)+'%';
+ const text=(r,s)=>covM?fmtN(val(r,s)):o.display==='percent'?pcs(r,s):o.display==='both'?val(r,s)+' · '+pcs(r,s):String(val(r,s));
+ const lines=(r,s)=>{const t=fmtN(val(r,s)),p=pcs(r,s);if(covM)return[t];return o.display==='percent'?[p]:o.display==='both'?(o.labels==='off'?[p]:[t,p]):(o.labels==='off'?[]:[t]);};
+ return{o,tot,share,val,axisPct,text,lines,covM,title:(r,s)=>`${r.label} · ${slab(w,s)}: ${text(r,s)}`};}
+function legend(w,series){const o=OPT[w];const yr=['area','aud','tim','qtr'].includes(w)&&use(w)===undefined&&PER.mode!=='y'&&o.type!=='gauge'?`<span class="cov-year-chip"><svg class="dot" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="#5d7493"/></svg>${DATA.year}</span>`:'';return `<div class="cov-legend">${yr}${series.map((s,i)=>{const c=colorOf(w,s);const m=o.type==='line'?`<svg width="36" height="16" viewBox="0 0 36 16" aria-hidden="true"><line x1="2" x2="34" y1="8" y2="8" stroke="${c}" stroke-width="2.5" stroke-dasharray="${i%3===1?'7 5':i%3===2?'2 4':'none'}"/><circle cx="18" cy="8" r="4" fill="${c}"/></svg>`:o.type==='gauge'?`<svg width="36" height="16" viewBox="0 0 36 16" aria-hidden="true"><path d="M 9 13 A 9 9 0 0 1 27 13" fill="none" stroke="${c}" stroke-width="3"/></svg>`:`<svg class="dot" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="${c}"/></svg>`;return `<span class="cov-year-chip">${m}${slab(w,s)}</span>`;}).join('')}</div>`;}
+/* ---- Bar / Line plot: identical geometry to charges_overview.js drawPlot ---- */
+function drawPlot(w,box,rows,series,c,opt={}){const o=c.o,line=o.type==='line',pw=box.getBoundingClientRect?Math.round(box.getBoundingClientRect().width):0,fit=pw>=320,W_=fit?pw:640,left=fit?Math.min(80,Math.max(68,W_/8)):80,right=fit?W_-12:625,xs=(right-left)/545,slot0=(right-left)/Math.max(1,rows.length),rot=rows.some(r=>Math.min(17,r.label.length)*6.4>slot0-6),H=rot?405:350,top=52,bottom=285;
+ const values=rows.flatMap(r=>series.map(s=>c.axisPct?c.share(r,s):c.val(r,s))),low=opt.range?opt.range.low:Math.min(0,...values),high=opt.range?opt.range.high:Math.max(1,...values);
+ const mag=Math.pow(10,Math.floor(Math.log10(Math.max(1,high-low)))),step=Math.max(c.axisPct||c.covM?.01:1,Math.ceil((high-low)/4/mag*10)/10*mag),min=Math.floor(low/step)*step,max=Math.ceil(high/step)*step;
+ const y=v=>bottom-(v-min)/Math.max(.01,max-min)*(bottom-top),slot=(right-left)/Math.max(1,rows.length),x=i=>left+(i+.5)*slot;
+ const svg=svn('svg',{viewBox:`0 0 ${W_} ${H}`,role:'img','aria-label':`${W[opt.w||'trend'].t} chart`});
+ for(let v=min;v<=max+step/100;v+=step){svg.append(svn('line',{x1:left,x2:right,y1:y(v),y2:y(v),stroke:Math.abs(v)<.001?'#ccd9eb':'#edf1f7'}));const t=svn('text',{x:left-8,y:y(v)+4,'text-anchor':'end',fill:'#627795','font-size':12});t.textContent=c.axisPct||c.covM?v.toFixed(step<1?2:0)+'%':String(Math.round(v));svg.append(t);}
+ rows.forEach((r,i)=>{const t=rot?svn('text',{x:x(i),y:304,'text-anchor':'end',transform:'rotate(-38 '+x(i)+' 304)',fill:'#244a95','font-size':12,'font-weight':650}):svn('text',{x:x(i),y:310,'text-anchor':'middle',fill:'#244a95','font-size':rows.length>6?11:14,'font-weight':650});const lbl=opt.allNames||rows.length<=6||i%Math.ceil(rows.length/6)===0?(r.label.length>17?r.label.slice(0,16)+'…':r.label):'';t.textContent=lbl;const tt=svn('title',{});tt.textContent=r.label;t.append(tt);svg.append(t);});
+ series.forEach((s,si)=>{const pts=[],col=colorOf(w,s);rows.forEach((r,i)=>{const v=c.axisPct?c.share(r,s):c.val(r,s),bw=Math.min(28*xs,slot/(series.length+1)*.8),cx=x(i)+(line?0:(si-(series.length-1)/2)*(bw+2)),tip=svn('title',{});tip.textContent=c.title(r,s);
+   if(line){pts.push(`${cx},${y(v)}`);const d=svn('circle',{cx,cy:y(v),r:4,fill:col});d.append(tip);svg.append(d);const lt=c.lines(r,s);if(lt.length&&o.labels!=='off'||c.lines(r,s).length){const l=svn('text',{x:cx,y:y(v)-12,'text-anchor':'middle',fill:col,'font-size':11,'font-weight':650});l.textContent=c.text(r,s);l.style.pointerEvents='none';svg.append(l);}}
+   else{const rect=svn('rect',{x:cx-bw/2,y:Math.min(y(v),y(0)),width:bw,height:Math.abs(y(v)-y(0)),rx:3,fill:col});rect.dataset.covBar='true';rect.append(tip);svg.append(rect);
+    const ln=c.lines(r,s);if(ln.length&&!opt.dense){const l=svn('text',{x:cx,y:y(v)-8,'text-anchor':'middle',fill:col,'font-size':11,'font-weight':650,stroke:'#fff','stroke-width':3,'stroke-linejoin':'round','paint-order':'stroke'});ln.forEach((t,k)=>{const sp=svn('tspan',{x:cx,dy:k?14:0,'font-size':k?10:11});sp.textContent=t;l.append(sp);});svg.append(l);}}});
+  if(line)svg.insertBefore(svn('polyline',{points:pts.join(' '),fill:'none',stroke:col,'stroke-width':3,'stroke-dasharray':si%3===1?'7 5':si%3===2?'2 4':'none'}),svg.firstChild);});
+ const sec=document.createElement('div');sec.className='cov-plot-section'+(opt.cls?' '+opt.cls:'');sec.append(svg);box.append(sec);if(!line)bars3d(svg,o.barStyle);}
+function bars3d(svg,style){const depth=BAR_DEPTHS[style]||0;if(!depth)return;const rects=[...svg.querySelectorAll('rect[data-cov-bar]')].filter(r=>+r.getAttribute('height')>.5);if(!rects.length)return;
+ let zero=null;svg.querySelectorAll('line').forEach(l=>{if(l.getAttribute('stroke')==='#ccd9eb')zero=l;});
+ if(style==='floor'&&zero){const z=+zero.getAttribute('y1'),l=+zero.getAttribute('x1'),r=+zero.getAttribute('x2');svg.insertBefore(svn('polygon',{points:[l,z,l+depth,z-depth,r,z-depth,r-depth,z].join(' '),fill:'#8a97ad',opacity:.13}),rects[0]);}
+ rects.forEach(rect=>{const x=+rect.getAttribute('x'),y=+rect.getAttribute('y'),w=+rect.getAttribute('width'),h=+rect.getAttribute('height');if(!(w>0))return;const d=Math.min(depth,w*.5),f=rect.getAttribute('fill');rect.setAttribute('rx','0');
+  const side=svn('polygon',{points:[x+w,y,x+w+d,y-d,x+w+d,y+h-d,x+w,y+h].join(' '),fill:shadeHex(f,-.28)}),top=svn('polygon',{points:[x,y,x+d,y-d,x+w+d,y-d,x+w,y].join(' '),fill:shadeHex(f,.28)});side.style.pointerEvents=top.style.pointerEvents='none';rect.after(side,top);
+  if(style==='deep'&&zero&&Math.abs(y+h-+zero.getAttribute('y1'))<2)svg.insertBefore(svn('ellipse',{cx:x+w/2+d/2,cy:y+h+d*.3,rx:w*.72+d/2,ry:Math.max(2,d*.45),fill:'#000',opacity:.12}),rect);});}
+/* ---- Horizontal Bar: Charges drawRows (.cov-row) ---- */
+function drawRows(w,box,rows,series,c,ranked){const mx=Math.max(1,...rows.flatMap(r=>series.map(s=>Math.abs(c.o.display==='percent'?c.share(r,s):c.val(r,s)))));
+ rows.forEach((r,i)=>{const g=document.createElement('div');g.className='cov-row';g.innerHTML=`<div class="cov-row-heading"><h3 class="cov-name" title="${r.label}">${ranked?`<span class="cov-rank">${i+1}.</span> `:''}<span>${r.label}</span></h3></div>`+series.map(s=>{const v=c.o.display==='percent'?c.share(r,s):c.val(r,s);return `<div class="cov-series"><span class="cov-series-label">${slab(w,s)}</span><span class="cov-track" title="${c.title(r,s)}"><i class="cov-fill" style="width:${Math.abs(v)/mx*100}%;background:${colorOf(w,s)}"></i></span><span class="cov-value" title="${c.title(r,s)}">${c.text(r,s)}</span></div>`}).join('');box.append(g);});}
+/* ---- Table: Charges .cov-values-table ---- */
+function drawTable(w,box,rows,series,c){const o=c.o,wrap=document.createElement('div');wrap.className='cov-values-scroll';wrap.tabIndex=0;wrap.setAttribute('role','region');wrap.setAttribute('aria-label',W[w].t+' values');
+ const hdr=series.map(s=>`<th scope="col">${slab(w,s)}</th>`).join('');
+ wrap.innerHTML=`<table class="cov-values-table cov-year-table"><thead><tr><th scope="col">${w==='trend'||splitOn(w)?'Period':w==='aud'?'Auditor':w==='tim'?'Group':'Area'}</th>${hdr}</tr></thead><tbody>${rows.map(r=>{const vs=series.map(s=>c.val(r,s)),top=Math.max(...vs),lowv=Math.min(...vs);return `<tr><th scope="row">${r.label}</th>${series.map((s,i)=>`<td title="${c.title(r,s)}"${o.highlight!=='off'&&series.length>1&&top>0&&top>lowv&&vs[i]===top?' class="cov-hi"':''}>${c.text(r,s)}</td>`).join('')}</tr>`}).join('')}</tbody></table>`;box.append(wrap);}
+/* ---- Semi-donut: Charges gauge3d / drawGauge ---- */
+function gauge3d(svg,arc,pct,style){const st=DONUT_STYLES[style]||DONUT_STYLES.flat,len=Math.min(100,Math.abs(pct)),path=a=>svn('path',Object.assign({fill:'none','stroke-width':22},a)),d='M 20 95 A 80 '+st.ry+' 0 0 1 180 95';
+ if(!st.depth){svg.append(path({d,stroke:'#e6edf5'}));svg.append(path({d,stroke:arc,pathLength:100,'stroke-dasharray':len+' 100'}));return;}
+ const top=Math.max(0,95-st.ry-13),bottom=95+11+st.depth+(st.floor?14:3);svg.setAttribute('viewBox','0 '+top+' 200 '+(bottom-top));
+ if(st.floor)svg.append(svn('ellipse',{cx:100,cy:95+st.depth+9,rx:92,ry:8,fill:'#000',opacity:.11}));const copies=Math.ceil(st.depth/3);
+ for(let i=copies;i>=1;i--)svg.append(path({d,stroke:'#cdd8e6',transform:'translate(0 '+i*3+')'}));svg.append(path({d,stroke:'#e6edf5'}));const dash={pathLength:100,'stroke-dasharray':len+' 100'};
+ for(let i=copies;i>=1;i--)svg.append(path(Object.assign({d,stroke:shadeHex(arc,-.3),transform:'translate(0 '+i*3+')'},dash)));svg.append(path(Object.assign({d,stroke:arc},dash)));svg.append(path(Object.assign({d,stroke:shadeHex(arc,.38),'stroke-width':3,transform:'translate(0 -9)',opacity:.9},dash)));}
+function drawGauge(w,box,rows,c){const g=document.createElement('div');g.className='cov-gauges';rows.forEach(r=>{const grp=document.createElement('div');grp.className='cov-gauge-group';const tot=r.v.on+r.v.late,p=pc(r.v.on,tot);
+  grp.innerHTML=`<h3 class="cov-name">${r.label}</h3><span class="cov-gauge-period">On-time rate · Gauge</span>`;const svg=svn('svg',{viewBox:'0 0 200 110',role:'img','aria-label':`${r.label}: ${p}% on time`});gauge3d(svg,colorOf('tim','on'),p,OPT.tim.donutStyle);
+  const t=svn('text',{x:100,y:84,'text-anchor':'middle',fill:'#244a95','font-size':23,'font-weight':700});t.textContent=p.toFixed(1)+'%';svg.append(t);grp.append(svg);
+  const v=document.createElement('strong');v.className='cov-gauge-value';v.textContent=c.o.display==='percent'?p.toFixed(1)+'% on time':c.o.display==='both'?`${r.v.on} of ${tot} · ${p.toFixed(1)}%`:`${r.v.on} of ${tot} on time`;grp.append(v);
+  const cap=document.createElement('small');cap.className='cov-gauge-caption';cap.textContent=r.v.late+' closed late';grp.append(cap);g.append(grp);});box.append(g);}
+/* ---- panel render ---- */
+function drawW(w,rs){use(w);const o=OPT[w],box=boxEl(w),series=seriesOf(w),rows=model(w,rs);use(w);box.innerHTML='';
+ const sub=panelOf(w).querySelector('[data-sub]');if(sub)sub.textContent=W[w].s;const cap=(w==='trend'?(o.data==='status'?'Report status':'Counted vs planned'):W[w].t)+' · '+perText()+' · '+perTag()+(splitOn(w)?' · '+(o.sm==='planned'||o.sm==='phys'?(w==='aud'?'physical counts':'planned slots'):(w==='aud'?'reporting':'counted slots')):'');
+ if(!rows.length){box.innerHTML='<p class="cov-empty">'+(PER.sel[PER.mode]&&!PER.sel[PER.mode].length?'Select at least one period in Graph Options.':'No data for these filters.')+'</p>';return;}
+ const c=ctx(w,rows,series),type=o.type;exportTable(w,box,rows,series,c);box.insertAdjacentHTML('beforeend','<p class="cov-data-scope">'+esc(cap)+'</p>');
+ if(type==='gauge'){if(w!=='tim'){o.type='bar';}else{box.insertAdjacentHTML('beforeend',legend(w,['on']));drawGauge(w,box,rows,c);return;}}
+ box.insertAdjacentHTML('beforeend',legend(w,series));
+ if(type==='table')return drawTable(w,box,rows,series,c);
+ if(type==='horizontal')return drawRows(w,box,rows,series,c,w==='area'||w==='aud'||w==='qtr');
+ const ranked=w!=='trend'&&!splitOn(w),perRow=series.length<=1?14:series.length<=2?12:series.length<=4?8:series.length<=8?6:3;
+ if(!ranked||rows.length<=perRow)return drawPlot(w,box,rows,series,c,{w,allNames:true,dense:series.length>6});
+ const vals=rows.flatMap(r=>series.map(s=>c.axisPct?c.share(r,s):c.val(r,s))),range={low:Math.min(0,...vals),high:Math.max(1,...vals)};
+ const nm=w==='aud'?'Auditors':'Areas',per=Math.ceil(rows.length/Math.ceil(rows.length/perRow)); /* equal pages: 9 rows = 5+4, never 8+1 */
+ for(let st=0;st<rows.length;st+=per){const e=Math.min(rows.length,st+per),h=document.createElement('h4');h.className='cov-rank-caption';h.textContent=nm+' '+(st+1)+(e>st+1?'–'+e:'')+' of '+rows.length;box.append(h);drawPlot(w,box,rows.slice(st,e),series,c,{w,allNames:true,dense:series.length>6,range,cls:'cov-rank-section'});}}
+
+/* Charges panel frame: caption (drawW), Period values expander and footnote; View All opens the expander */
+const VOPEN={},VLAB={trend:'Period values',area:'Area values',aud:'Auditor values',tim:'Group values',qtr:'Area values'},VUNIT={trend:'periods',area:'areas',aud:'auditors',tim:'groups',qtr:'areas'};
+function renderW(w,rs){drawW(w,rs);const box=boxEl(w);if(!box.querySelector('.cov-legend'))return;use(w);
+ const rows=model(w,rs),series=seriesOf(w);
+ if(OPT[w].type!=='table'){const d=document.createElement('details');d.className='cov-period-values';d.open=!!VOPEN[w];d.addEventListener('toggle',()=>{VOPEN[w]=d.open;});
+  d.innerHTML='<summary><span class="cov-values-chevron" aria-hidden="true">&rsaquo;</span><strong>'+VLAB[w]+'</strong><span class="cov-period-count">('+rows.length+' '+VUNIT[w]+')</span></summary>';
+  const bd=document.createElement('div');bd.className='cov-values-body';d.append(bd);drawTable(w,bd,rows,series,ctx(w,rows,series));box.append(d);}
+ box.insertAdjacentHTML('beforeend','<p class="cov-foot">Counts follow the selected periods and filters. Closed or not-open branches are not counted. Exact values are in '+VLAB[w]+'.</p>');}
+/* ---- shared period bar ---- */
+/* small Period picker for the summary cards only (the cards have no Graph Options); every chart panel has its own in Graph Options */
+function buildPer(){const el=document.getElementById('acalPerBody');if(!el)return;use('kpi');const all=pAll(),on=pPick(),mo=[['m','Monthly'],['q','Quarterly'],['y','Yearly']];
+ el.innerHTML='<div class="per-row"><div class="csw" role="group" aria-label="Summary period mode">'+mo.map(([k,l])=>'<button type="button" data-pw="kpi" data-pmode="'+k+'" aria-pressed="'+(PER.mode===k)+'">'+l+'</button>').join('')+'</div><div class="gchk" role="group" aria-label="Summary '+esc(pUnit())+'">'+all.map(id=>'<label><input type="checkbox" data-pw="kpi" data-pi="'+id+'"'+(on.includes(id)?' checked':'')+'>'+esc(plabel(id))+'</label>').join('')+'</div><div class="per-act"><button type="button" class="btn sm" data-pw="kpi" data-pall>All</button><button type="button" class="btn sm" data-pw="kpi" data-pnone>Clear</button><span>'+on.length+' of '+all.length+' '+pUnit()+'</span></div></div><small class="per-note">'+(PER.mode==='y'?'Yearly compares every year; the Year filter is not used.':'Showing '+DATA.year+'. Change the Year filter to view another year.')+'</small>';const cp=document.getElementById('acalPerCap');if(cp)cp.textContent=perText()+(PER.sel[PER.mode]?' ('+perNames()+')':'');const sm=document.querySelector('#acalPerBar>summary');if(sm)sm.textContent='Change period';}
+function multiVis(){root.querySelectorAll('[data-multi]').forEach(e=>{const w=e.dataset.mw;use(w);e.hidden=e.dataset.multi==='2'&&!splitOn(w);});}
+root.addEventListener('click',e=>{const b=e.target.closest('[data-viewall]');if(!b)return;const d=panelOf(b.dataset.viewall).querySelector('.cov-period-values');if(d){d.open=true;d.scrollIntoView({block:'nearest',behavior:'smooth'});}});
+let LASTW=0;if(window.ResizeObserver)new ResizeObserver(()=>{const w0=Math.round(root.getBoundingClientRect().width);if(w0&&LASTW&&Math.abs(w0-LASTW)>8){LASTW=w0;report();}}).observe(root);
+function perChanged(w){savePer();if(w==='kpi'){buildPer();return repKpis(repRows('kpi'));}buildOpts(w);renderW(w,repRows(w));multiVis();syncContext();}
+function report(){LASTW=root.getBoundingClientRect?Math.round(root.getBoundingClientRect().width||0):0;repKpis(repRows('kpi'));for(const w in W)renderW(w,repRows(w));multiVis();}
+function gChanged(w){save();sync(w);const wasType=OPT[w].type;renderW(w,repRows(w));if(wasType!==OPT[w].type)sync(w);}
+root.addEventListener('click',e=>{const t=e.target;
+  const pm=t.closest('[data-pmode]');if(pm){use(pm.dataset.pw);PER.mode=pm.dataset.pmode;return perChanged(pm.dataset.pw);}
+  const pa=t.closest('[data-pall]');if(pa){use(pa.dataset.pw);PER.sel[PER.mode]=null;return perChanged(pa.dataset.pw);}
+  const pn=t.closest('[data-pnone]');if(pn){use(pn.dataset.pw);PER.sel[PER.mode]=[];return perChanged(pn.dataset.pw);}
+  const gv=t.closest('[data-gv]');if(gv){const w=gv.dataset.gw;OPT[w][gv.dataset.gk]=gv.dataset.gv;if(gv.dataset.gk==='sm'||gv.dataset.gk==='gby')buildOpts(w);gChanged(w);return report();}
+  const rs_=t.closest('[data-greset]');if(rs_){const w=rs_.dataset.greset;OPT[w]=JSON.parse(JSON.stringify(DEF[w]));PERS[w]=newPer();savePer();buildOpts(w);heads_q(w);sync(w);return gChanged(w);}
+  if(t.closest('[data-gdone]')){const d=t.closest('details');d.open=false;d.querySelector('summary').focus();return;}});
+function heads_q(w){const d=W[w],qk=panelOf(w).querySelector('[data-qk]');if(!d.q)return;qk.querySelectorAll('[data-gv]').forEach(b=>b.setAttribute('aria-pressed',String(OPT[w][b.dataset.gk]===b.dataset.gv)));}
+document.addEventListener('click',e=>{const t=e.target;
+  if(t.isConnected&&!t.closest('.gopt'))root.querySelectorAll('.gopt[open]').forEach(d=>d.open=false);
+  if(!t.closest('.dlmenu')){const p=document.getElementById('acalDlPop'),b=document.getElementById('acalDlBtn');if(p&&!p.hidden){p.hidden=true;b.setAttribute('aria-expanded','false');}}});
+root.addEventListener('change',e=>{const t=e.target,w=t.dataset&&t.dataset.gw;
+  if(t.dataset&&t.dataset.pi!==undefined){use(t.dataset.pw);const all=pAll(),id=+t.dataset.pi,nx=pPick().filter(x=>x!==id);if(t.checked)nx.push(id);nx.sort((a,b)=>a-b);PER.sel[PER.mode]=nx.length===all.length?null:nx;return perChanged(t.dataset.pw);}
+  if(t.id==='acalFYear'){const u=new URL(location.href);u.searchParams.set('year',t.value);u.searchParams.set('workspace','report');location.href=u.toString();return;}
+  if(t.id==='acalFArea'){rF.a=t.value;return report();}if(t.id==='acalFCo'){rF.c=t.value;return report();}if(t.id==='acalFAud'){rF.u=t.value;return report();}
+  if(!w)return;
+  if(t.dataset.gk){OPT[w][t.dataset.gk]=t.value;if(w==='qtr'&&t.dataset.gk==='by')buildOpts('qtr');if(t.dataset.gk==='gby'||splitOn(w)&&(t.dataset.gk==='topn'||t.dataset.gk==='order'))buildOpts(w);return gChanged(w);}
+  if(t.dataset.gcol){OPT[w].col[t.dataset.gcol]=t.value;return gChanged(w);}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){const p=document.getElementById('acalDlPop'),b=document.getElementById('acalDlBtn');if(p&&!p.hidden){p.hidden=true;b.setAttribute('aria-expanded','false');b.focus();}root.querySelectorAll('.gopt[open]').forEach(d=>d.open=false);}});
+/* Download Report: the menu items pre-select the format in the shared Preview & Download dialog. */
+const dlBtn=document.getElementById('acalDlBtn'),dlPop=document.getElementById('acalDlPop');
+if(dlBtn&&dlPop){
+  dlBtn.addEventListener('click',()=>{dlPop.hidden=!dlPop.hidden;dlBtn.setAttribute('aria-expanded',String(!dlPop.hidden));});
+  dlPop.addEventListener('click',e=>{const b=e.target.closest('[data-fmt]');if(!b)return;dlPop.hidden=true;dlBtn.setAttribute('aria-expanded','false');const fmt=b.dataset.fmt;
+    setTimeout(()=>{const r=document.querySelector('dialog input[name="report-format"][value="'+fmt+'"]');if(r&&!(r.closest('label')&&r.closest('label').hidden)){r.checked=true;r.dispatchEvent(new Event('change',{bubbles:true}));}},0);});
+}
+repFilters();(function(){const i=DATA.init||{};[['a','acalFArea'],['c','acalFCo'],['u','acalFAud']].forEach(function(m){const e=document.getElementById(m[1]);if(e&&i[m[0]]&&i[m[0]]!=='All'&&[...e.options].some(function(o){return (o.value||o.text)===i[m[0]];})){e.value=i[m[0]];rF[m[0]]=i[m[0]];}});})();buildPer();heads();report();
+})();
+
+/* V2.804: alternate server form shares the same personnel contract. */
+(() => {
+    const team = document.querySelector('[data-entry-team]');
+    if (!team) return;
+    const replacement = team.querySelector('[data-entry-replace]');
+    const people = [...team.querySelectorAll('[data-entry-person]')];
+    function sync(changed) {
+        const enabled = !replacement || replacement.checked;
+        if (changed && changed.matches('[data-entry-person]') && changed.checked && people.filter(p => p.checked).length > 3) {
+            changed.checked = false; team.querySelector('[data-entry-count]').textContent = 'On-site assignments allow 1-3 personnel.'; return;
+        }
+        people.forEach(person => {
+            person.disabled = !enabled;
+            const fields = person.closest('.acal-entry-person').querySelector('[data-entry-fields]');
+            fields.hidden = !enabled || !person.checked;
+            fields.querySelectorAll('select,textarea').forEach(field => {field.disabled = !enabled || !person.checked; if (field.tagName === 'TEXTAREA') field.required = enabled && person.checked;});
+        });
+        team.querySelector('[data-entry-count]').textContent = enabled ? 'Selected: ' + people.filter(p => p.checked).length + ' / 3' : 'Team unchanged';
+    }
+    team.addEventListener('change', e => sync(e.target)); sync();
+})();

@@ -1,0 +1,22 @@
+﻿[
+    {
+        "target":  "C:\\Users\\John Joshua\\.codex\\AGENTS.md",
+        "source":  "global-AGENTS.md"
+    },
+    {
+        "target":  "C:\\xampp\\htdocs\\monitoring_system\\AGENTS.md",
+        "source":  "project-AGENTS.md"
+    },
+    {
+        "target":  "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\rules\\agent-context-budget.md",
+        "source":  "agent-context-budget.md"
+    },
+    {
+        "target":  "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\NEXT.md",
+        "source":  "NEXT.md"
+    },
+    {
+        "target":  "C:\\Users\\John Joshua\\Desktop\\ORDESK-Vault\\00_INDEX.md",
+        "source":  "00_INDEX.md"
+    }
+]

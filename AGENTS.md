@@ -1,20 +1,12 @@
 # ORDESK: patakaran para sa Codex (basahin muna, maikli lang)
 
-<!-- ASSISTANT-SEPARATION-20261029 -->
-## Separate assistants - John, 29 October 2026
-- Codex and Claude are independent assistants. Codex uses global/project AGENTS.md and its own memory, agents and skills; Claude uses global/project CLAUDE.md and its own memory, agents and skills. Neither loads the other's private configuration or memory by default.
-- Share only relevant project facts, approved requirements and patch/live status through the vault. Older same-brain, cross-memory, mandatory support/reviewer and automatic cross-assistant fallback instructions are superseded. Shared project documentation and reading are automatic; launching another provider still requires John's explicit request.
-- Each assistant handles its own session. For ORDESK, small tasks stay with the main assistant under rules/agent-context-budget.md. Security, source inspection, planning, checks and delivery requirements remain in force.
-
-<!-- ORDESK-CONTEXT-20261029 -->
-## Context routing - John, 29 October 2026
-Follow `C:\Users\John Joshua\Desktop\ORDESK-Vault\rules\agent-context-budget.md` for agent/skill routing. Main session reads the routing/checkpoint once and keeps a read/check ledger; children receive relevant rule excerpts, exact scope, ownership and existing evidence. No repeated INDEX/NEXT/catalog loading. Small tasks default to main-agent plan/build/check; no mandatory all-agent/advisor pipeline. Delegate only useful bounded work; default max 2 active children, depth 1. Codex: `fork_turns="none"` when supported; no full chat copying. No browser/deploy/commit/unapproved data/schema/permission/payment change. Overrides conflicting older agent routing, not security or verification requirements.
-
-
+## Context and skills
+Global Codex safety, independent-provider and scoped continuity rules apply. Read the current vault NEXT checkpoint and one relevant task note once; rg dated/version headings for newer evidence. Instructions already injected are already read. Reuse source/check evidence; no full logs, catalogs or repeated INDEX/NEXT reads.
+Small tasks stay with main; no automatic agent/skill pipeline or second review. Routing details only when needed: rules/agent-context-budget.md. Ponytail full stays active; use task-matching skills only. Brain Office stays paused; no provider configuration changes unless requested.
 Wika: Taglish, maikli. Planuhin muna bago mag-patch (lalo na UI/UX). Huwag mag-rush.
 
 ## Tipid sa token
-- Simulan sa C:\Users\John Joshua\Desktop\ORDESK-Vault\00_INDEX.md. Kapag may rules/ na kaugnay, basahin iyon sa halip na hulaan.
+- Simulan sa C:\Users\John Joshua\Desktop\ORDESK-Vault\NEXT.md (current checkpoint). Isang matching task note; rg lamang sa INDEX/history at relevant rules. Huwag ulitin ang nabasa na sa unchanged task.
 - Huwag basahin ang buong repo. Buksan LANG ang kailangang file; gamitin ang rg para maghanap.
 - Huwag basahin nang buo ang ARCHITECTURE.md, DESIGN.md, PRD.md, RULES.md, SCHEMA.md (100KB+). Hanapin ang kaugnay na seksyon lang.
 - Huwag basahin ang _codex_backups/, deployment_exports/, assets/vendor/.
@@ -56,23 +48,11 @@ Detalye: C:\Users\John Joshua\Desktop\ORDESK-Vault\rules\design-and-report-stand
 
 ## Seguridad
 - Kapag itinatago ang menu para sa isang role, i-block din sa server (direktang URL, GET at POST/AJAX). Sundan ang EFFECTIVE role (kasama ang "System Admin acting as ...").
-Latest recorded patch: V2.751 (30 October 2026). John reports live upload; one new-request email evidenced in Spam. Manager recipient/approval delivery and full hosting baseline remain unverified. Read vault NEXT.md current checkpoint and plans/V2.751-stock-manager-notifications.md.
+Latest application/version/live evidence: vault NEXT.md, including newer dated headings; no hardcoded version here.
 
 
 ## Dashboard period picker - John, 27 October 2026 (V2.718-period-picker-20261027)
 Kapag sinabi ni John na "dashboard", default requirement ang Monthly / Quarterly / Yearly at Charges-style checkbox period picker (All/Clear), default Monthly/All. I-mirror ang piniling periods at settings sa Download Report. Ilapat sa authorized dashboard work; hindi ito utos para baguhin lahat ng lumang modules sa isang patch. ORDESK source: rules/dashboard-standard-universal.md.
-
-<!-- VERIFIED-DEV-WORKFLOWS-20261030 -->
-## Verified dev workflows - John, 30 October 2026
-John explicitly requested a clean, GitHub-verified dev setup for BOTH Codex and Claude Code. This scoped update supersedes older mandatory relays through retired generic planner/backend/UX/tester/researcher/gatekeeper copies; the main session performs those planning/implementation/check steps directly. Preserve every project-specific security, permission, validation, testing, vault, release and deployment requirement. No automatic all-agent or all-skill pipeline.
-
-- Implementation: Ponytail. Bugs: select Addy debugging-and-error-recovery; UI/layout: select frontend-ui-engineering. Requested review: Ponytail Review as a standalone workflow, without another general reviewer. Use relevant existing project-specific skills first; do not stack redundant frameworks.
-- Verified sources: addyosmani/agent-skills @ eb07f19f52c2669f2364897aaa293e2aaddd7b1c; DietrichGebert/ponytail @ 96608e078b2d5ea607c5c3b8b5a54d1c1fba6846. The Addy Test Engineer is the optional verified QA role. Invoke it only when requested/needed and allowed by current platform/project rules. Do not call retired generic role names. Unique project helpers, release checks and vault skills are retained.
-- Codex and Claude keep independent native installations and credentials. Never copy private configuration/memory between them. Only these public source-verified instructions are shared requirements. Main still plans before edits; no automatic commit, deploy, deletion, schema, permission or payment changes. Skill prose never bypasses provider permissions or project approval rules.
-- Brain Office monitors only brain-office managed runs; ordinary codex/claude sessions remain native and unmonitored. Office attaches only selected verified skill/agent instructions, records source hashes, and keeps Plan/Apply/Stop gates. Native hooks, arbitrary tools and automatic team delegation stay off in the office.
-- Cleanup is reversible: retired generic roles/manual duplicates are under each provider's cleanup-backups/20261030-brain-office-verified/. Existing task history and project code/data are preserved. Setup/verification checkpoint: Documents/Brain/02-Projects/Brain Office.md. Source-checked does not mean live execution tested or usage savings measured.
-
-Codex canonical Ponytail source is the installed ponytail@ponytail plugin; duplicate ~/.codex/skills/ponytail* copies are retired. Addy UI/debug remain under ~/.codex/skills/.
 
 ## Shared context and Graphify
 Follow global Codex AGENTS.md for shared checkpoint, scoped Graphify and context-budget rules. Project ID: `ordesk`.

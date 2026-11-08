@@ -1,0 +1,26 @@
+{
+  "patch": "V2.802",
+  "requires": "V2.801",
+  "files": [
+    {
+      "path": "audit_calendar.php",
+      "before_sha256": "39015643b50530ea9773eb043acfc574f1faa61fef2e69f1aef8a1d22047f680",
+      "after_sha256": "7c01631a0ad9ebe5702498359536d1c3a1761a0ca3f8ddc4f89e9f1e86402830"
+    },
+    {
+      "path": "assets/audit_calendar_kpi_ui.css",
+      "before_sha256": "ebe62b5187c7c0bebae72244f781dfdf9686cb633392946d4a08edfe8b51cc35",
+      "after_sha256": "48153af2aaffa0fc30f16b5da04fb378efaeefd5fd1dd9ba12c8f477e4c27493"
+    },
+    {
+      "path": "tools/calendar-kpi-ui/input.css",
+      "before_sha256": "a97cdcb4f156a28d8e3339a92ed53ff725799ac2c3aa9ee37b2443973d65768d",
+      "after_sha256": "3f6b567766173729dccd513be071608fae16ead8344c40ddbb3e5f652ec73c60"
+    },
+    {
+      "path": "tasks/calendar-kpi-ui/ui.test.cjs",
+      "before_sha256": "26c2636ca3af03f93eeeaf70776ba28a217fc826ebd1834d1ece5cf56413d2b1",
+      "after_sha256": "5a3f994948608a9e6fa7e79c0d94a3753ccc3b8effa081939937bcdc3c506953"
+    }
+  ]
+}

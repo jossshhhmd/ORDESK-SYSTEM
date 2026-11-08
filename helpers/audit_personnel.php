@@ -110,7 +110,19 @@ function aper_calendar_links($conn) {
 }
 function aper_calendar_prepare($conn,array $post,$existing) {
     aper_require_schema($conn);$roster=[];foreach(aper_roster($conn)as $r)$roster[(string)$r['id']]=$r;
-    $out=[];
+    $structured=($post['assignment_flow']??'')==='1';
+    $replace=$structured||!$existing||($post['replace_physical']??'')==='1'||($post['replace_reporting']??'')==='1';
+    $instructions=null;
+    if($replace) {
+        if(!$structured)throw new RuntimeException('Use the personnel/duty/instruction assignment form to create or replace a team.',422);
+        aci_require_ready($conn);
+        if(($post['assignment_complete']??'')!=='1')throw new RuntimeException('Incomplete assignment input. Check PHP input limits and retry.',422);
+        $team=aci_branch_input($post);$instructions=$team['instructions'];
+        $post=array_merge($post,$team,['replace_physical'=>'1','replace_reporting'=>'1']);
+        $allowed=['REGULAR','REGULAR INVENTORY','SPECIAL INVENTORY','TURNOVER INVENTORY'];
+        if(!in_array($post['inventory_type']??null,$allowed,true)&&(!$existing||($post['inventory_type']??null)!==$existing['inventory_type']))throw new RuntimeException('Choose Regular, Special or Turnover Inventory.',422);
+    }
+    $out=['instructions'=>$instructions];
     foreach(['physical'=>'physical_by','reporting'=>'reporting_by']as $kind=>$field){
         $replace=!$existing || ($post['replace_'.$kind]??'')==='1';
         if(!$replace){$out[$field]=$existing[$field];$out[$kind.'_ids']=null;continue;}

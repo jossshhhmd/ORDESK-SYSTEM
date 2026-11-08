@@ -33,6 +33,10 @@ function acx_rows($conn,$from,$to) {
             $out[]=$row;
         }
     }
+    $nativeIds=array_column(array_filter($out,fn($r)=>$r['kind_code']==='NATIVE'),'id');
+    $instructions=aci_load($conn,'NATIVE',$nativeIds);
+    foreach($out as &$row)$row['instruction']=$row['kind_code']==='NATIVE'?($instructions[$row['id']][(int)$row['employee_id']]??null):null;
+    unset($row);
     return $out;
 }
 function acx_payload(array $row) {
@@ -42,7 +46,7 @@ function acx_payload(array $row) {
         'staff_name'=>$row['employee_name']?:$row['source_staff_name'],'source_staff_name'=>$row['source_staff_name'],
         'source_sheet'=>$source,'source_cell'=>'','source_label'=>$source.($row['correction_id']!==null?' (corrected)':''),
         'native'=>$native,'employee_id'=>$row['employee_id']===null?null:(string)$row['employee_id'],
-        'revision'=>(string)($row['correction_id']??'0')];
+        'revision'=>(string)($row['correction_id']??'0'),'instruction'=>$row['instruction']??null];
 }
 function acx_save($conn,array $post) {
     acn_require_tc(); acd_require_ready($conn); acn_require_ready($conn); acx_require_ready($conn);
@@ -78,6 +82,18 @@ function acx_save($conn,array $post) {
                 }
                 $inventory=aper_query($conn,'SELECT i.id FROM audit_cal_inventories i JOIN audit_cal_personnel_assignments a ON a.inventory_id=i.id WHERE a.employee_id=? AND i.inventory_date<=? AND COALESCE(i.inventory_end_date,i.inventory_date)>=? LIMIT 1',[$employee,$date,$date]);
                 if($inventory)throw new RuntimeException('Staff has a branch inventory on that date.',409);
+            }
+        }
+        if($kind==='NATIVE'&&$action==='EDIT') {
+            $saved=aci_load($conn,'NATIVE',[$id]);
+            $previous=(int)($last['employee_id']??$original['employee_id']);
+            if($saved) {
+                $current=$saved[$id][$previous]??null;
+                if(!$current)throw new RuntimeException('The current assignment instruction is unavailable. Contact your administrator.',503);
+                if((int)$employee!==$previous||array_key_exists('instruction_remarks',$post)) {
+                    $remarks=aci_instructions([(int)$employee=>$post['instruction_remarks']??null],[(int)$employee]);
+                    aci_save($conn,'NATIVE',$id,$remarks,$current['section_code'],$actor);
+                }
             }
         }
         aper_query($conn,'INSERT INTO audit_cal_activity_corrections(source_kind,source_id,action,activity_date,employee_id,employee_name,activity_text,actor_user_id,effective_user_id,actor_name,effective_name) VALUES(?,?,?,?,?,?,?,?,?,?,?)',[$kind,$id,$action,$date,$employee,$name,$text,$actor['actor'],$actor['effective'],$actor['actor_name'],$actor['effective_name']]);

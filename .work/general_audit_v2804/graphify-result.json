@@ -1,0 +1,14 @@
+{
+  "refresh": {
+    "exit_code": 0,
+    "log": "C:\\xampp\\htdocs\\monitoring_system\\.work\\general_audit_v2804\\graphify-refresh.log"
+  },
+  "export": {
+    "exit_code": 0,
+    "log": "C:\\xampp\\htdocs\\monitoring_system\\.work\\general_audit_v2804\\graphify-export-retry.log"
+  },
+  "status": {
+    "exit_code": 0,
+    "log": "C:\\xampp\\htdocs\\monitoring_system\\.work\\general_audit_v2804\\graphify-status.log"
+  }
+}

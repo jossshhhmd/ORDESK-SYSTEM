@@ -1,0 +1,16 @@
+{
+  "audit_calendar.php": "7cdc8fdfe175fe7e49b1e244769b1de8f6874ce8a035ed1a224d175b3ffb00bb",
+  "helpers/audit_calendar.php": "de75dbd82ea05ccf96f08f572bc6c4a1c0f8594b356bfadb1a51e892956742bb",
+  "helpers/audit_calendar_requests.php": "fc1230473a862d61f06f0d9d69723ea45793a11c4db40dc5b31387a1f9327905",
+  "helpers/audit_personnel.php": "df2775f1f949404b518f5e8f82e0607e9ad7e5afecdc6b715e2b5dfae0941a0d",
+  "helpers/audit_calendar_corrections.php": "17cd948510af11298427c5f9a364f63a00db3923ccb76edd531f955b59f52f8d",
+  "helpers/audit_field_operations.php": "518ebda56f0647410abb2e20cdc4a252e6007f2eae74df2ab8d5202b812e05a3",
+  "helpers/audit_field_view.php": "7423ce5aee4acea69caf77b451e14313a9e5ad4d9176ab966c63d2893506b7d7",
+  "assets/audit_calendar.js": "27c7906de7c15202ce6c7d8f8b1dac0de8885633a46fc357fd711478b2c18353",
+  "assets/audit_calendar.css": "97d8afbcaa3e73202c1a7971da817bfb0537130ee3e4bcefe0cbdb928f286ce5",
+  "assets/audit_field_operations.js": "b8090aecec49f2d104615da957fe8c4183a0d9638b77ae3c5731c9685ec8c5b4",
+  "tools/calendar-kpi-ui/input.css": "3f6b567766173729dccd513be071608fae16ead8344c40ddbb3e5f652ec73c60",
+  "assets/audit_calendar_kpi_ui.css": "48153af2aaffa0fc30f16b5da04fb378efaeefd5fd1dd9ba12c8f477e4c27493",
+  "assets/calendar_kpi_alpine.min.js": "8928e279f4534ba5f815fa45406f5e92210e3792d606daa848387ca3574b5e3b",
+  "tasks/calendar-kpi-ui/ui.test.cjs": "fe9d73ada1c7c12044d09db74274ce31b39392a62650691a994785db68b98584"
+}

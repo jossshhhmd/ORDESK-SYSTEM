@@ -362,7 +362,7 @@ if (!function_exists('acal_type_group')) {
         $text = strtoupper((string) $value);
         if ($text === '') return '';
         if (strpos($text, 'CLOSED') !== false) return 'CLOSED';
-        if (strpos($text, 'T.O') !== false || strpos($text, 'TAKE') !== false || strpos($text, 'SPECIAL') !== false) return 'SPECIAL';
+        if (strpos($text, 'T.O') !== false || strpos($text, 'TAKE') !== false || strpos($text, 'TURNOVER') !== false || strpos($text, 'SPECIAL') !== false) return 'SPECIAL';
         if (strpos($text, 'REGULAR') !== false) return 'REGULAR';
         return 'OTHER';
     }
@@ -1315,6 +1315,58 @@ if (!function_exists('acal_tc_detail_page')) {
     }
 }
 
+if (!function_exists('acal_branch_overview')) {
+    /* V2.795: one row per branch code, folded from the branch-period summary. Visits = distinct completed start dates (same date = one visit);
+       repeat visits never add to Visited. Unavailable (available=false) when the summary had no usable target roster. */
+    function acal_branch_overview(array $summary, $group = '', $category = '', $q = '', $page = 1)
+    {
+        $reason = (string) ($summary['counts']['tc_coverage_reason'] ?? '');
+        if (($summary['counts']['tc_target'] ?? null) === null) return ['available' => false, 'reason' => $reason];
+        $by = [];
+        $conflicts = 0;
+        foreach ($summary['groups'] as $g) {
+            if ($group !== '' && $g['group'] !== $group) continue;
+            $k = (string) $g['code'];
+            $b = $by[$k] ?? ['code' => $k, 'group' => $g['group'], 'conflict' => false, 'company' => '', 'area' => '', 'dates' => [], 'periods' => [], 'obligations' => 0, 'done' => 0, 'submitted' => 0, 'closed' => 0];
+            if ($b['group'] !== $g['group']) { if (!$b['conflict']) $conflicts++; $b['conflict'] = true; }
+            $first = $g['rows'][0] ?? [];
+            $b['company'] = $b['company'] ?: (string) ($first['company'] ?? $g['company'] ?? '');
+            $b['area'] = $b['area'] ?: (string) ($first['area'] ?? $g['area'] ?? '');
+            foreach (($g['visit_dates'] ?? []) as $d => $ids) $b['dates'][$d] = array_merge($b['dates'][$d] ?? [], $ids);
+            $b['obligations']++;
+            $b['done'] += !empty($g['visited']) ? 1 : 0;
+            $b['submitted'] += !empty($g['submitted']) ? 1 : 0;
+            $b['closed'] += !empty($g['closed']) ? 1 : 0;
+            $b['periods'][] = $g;
+            $by[$k] = $b;
+        }
+        ksort($by, SORT_STRING);
+        $out = ['total' => count($by), 'visited' => 0, 'remaining' => 0, 'repeat' => 0, 'team_visits' => 0, 'conflicts' => $conflicts];
+        $rows = [];
+        $q = strtoupper(trim((string) $q));
+        foreach ($by as $b) {
+            ksort($b['dates']);
+            $b['visits'] = count($b['dates']);
+            $b['latest'] = $b['dates'] ? array_key_last($b['dates']) : null;
+            usort($b['periods'], function ($x, $y) { return ($y['year'] <=> $x['year']) ?: ($y['month'] <=> $x['month']); });
+            $out['visited'] += $b['visits'] >= 1 ? 1 : 0;
+            $out['remaining'] += $b['visits'] >= 1 ? 0 : 1;
+            $out['repeat'] += $b['visits'] >= 2 ? 1 : 0;
+            $out['team_visits'] += $b['visits'];
+            if ($category === 'visited' && $b['visits'] < 1) continue;
+            if ($category === 'remaining' && $b['visits'] >= 1) continue;
+            if ($category === 'repeat' && $b['visits'] < 2) continue;
+            if ($q !== '' && strpos(strtoupper($b['code'] . ' ' . $b['company'] . ' ' . $b['area']), $q) === false) continue;
+            $rows[] = $b;
+        }
+        $pages = max(1, (int) ceil(count($rows) / 20));
+        $page = is_scalar($page) ? filter_var($page, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : false;
+        $page = min($pages, $page ?: 1);
+        return $out + ['available' => true, 'reason' => $reason, 'pct' => $out['total'] > 0 ? round(100 * $out['visited'] / $out['total'], 2) : null,
+            'count' => count($rows), 'pages' => $pages, 'page' => $page, 'rows' => array_slice($rows, ($page - 1) * 20, 20)];
+    }
+}
+
 /* V2.792: personal recorded inventory visits, independent of team coverage and card filters. */
 if (!function_exists('acal_visit_window')) {
     function acal_visit_window(array $group)
@@ -1678,9 +1730,10 @@ if (!function_exists('acal_calendar_branch_names')) {
 
 if (!function_exists('acal_calendar_payload')) {
     /* Everything the Calendar tab needs, from rows that already went through acal_load_rows and acal_apply_filters. */
-    function acal_calendar_payload($conn, array $rows, array $allRows, $year, $canManage, $dueDays, $today)
+    function acal_calendar_payload($conn, array $rows, array $allRows, $year, $canManage, $dueDays, $today, $withInstructions = false)
     {
         $out = [];
+        $instructions = $withInstructions && $canManage && af_coordinator() ? aci_load($conn, 'INVENTORY', array_column($rows, 'id')) : [];
         $pool = array_map('strval',array_column(aper_roster($conn),'id'));
         $roster=aper_roster($conn);
         $branchNames = acal_calendar_branch_names($conn);
@@ -1711,6 +1764,7 @@ if (!function_exists('acal_calendar_payload')) {
                 'closed' => $r['closed_report_date'], 'cl' => (int) $r['closed_late'], 'rs' => $r['report_submitted_at'] ?? null, 'as' => $r['audit_status'] ?? '',
                 'p' => $r['physical_by'], 'rp' => $r['reporting_by'], 'pn' => array_values(array_unique($physicalNames)), 'rn' => array_values(array_unique($reportingNames)),
                 'pids'=>$r['personnel_links']['physical']??[], 'rids'=>$r['personnel_links']['reporting']??[], 'aids'=>$r['auditor_ids']??[],
+                'instructions' => $instructions[$r['id']] ?? [],
                 'rm' => $r['remarks'], 'src' => $r['source'], 'freq' => $r['frequency'],
             ];
         }

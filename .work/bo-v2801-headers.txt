@@ -1,0 +1,19 @@
+HTTP/1.1 200 OK
+Date: Sat, 07 Nov 2026 11:49:54 GMT
+Content-Type: text/css
+Transfer-Encoding: chunked
+Connection: keep-alive
+Server: cloudflare
+last-modified: Sat, 07 Nov 2026 11:43:55 GMT
+vary: Accept-Encoding
+etag: W/"6aef0efb-6a08"
+expires: Thu, 31 Dec 2037 23:55:55 GMT
+Cache-Control: max-age=315360000
+access-control-allow-origin: *
+Report-To: {"group":"cf-nel","max_age":604800,"endpoints":[{"url":"https://a.nel.cloudflare.com/report/v4?s=rr%2B1FOGifvIDZXfcLqDIeoMVPrgjtjflKHeAxigGVMr6y97zQMoY7NR%2BILxlpLz9XkopClL%2FP4ynsbRCWocjHhcS%2Bj9fWpRpmd9a%2FwoAaxF7duCSEUCHnxyHrNjdpEK3xP0I2AnXm0SWyz3I1PudXEOoQ9TLJdUA5wFMYx3O"}]}
+Age: 235
+cf-cache-status: HIT
+Nel: {"report_to":"cf-nel","success_fraction":0.0,"max_age":604800}
+CF-RAY: a56c1e060f94f890-SIN
+alt-svc: h3=":443"; ma=86400
+

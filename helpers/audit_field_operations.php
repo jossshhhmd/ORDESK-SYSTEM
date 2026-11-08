@@ -68,11 +68,12 @@ function af_schedule($conn, $id, $lock = false) {
     return $row;
 }
 
-function af_summary($conn, array $row, $employee = 0, $branchNames = null) {
+function af_summary($conn, array $row, $employee = 0, $branchNames = null, $instructions = null) {
     if ($branchNames === null) $branchNames = acal_calendar_branch_names($conn);
     [$report,$due] = acal_row_status($row, date('Y-m-d'), acal_report_due_days($conn));
     $event = $employee ? af_latest($conn, $row['id'], $employee) : null;
-    return ['id'=>(int)$row['id'],'branch_code'=>$row['branch_code'],
+    if($instructions===null)$instructions=$employee?aci_load($conn,'INVENTORY',[$row['id']],$employee):[];
+    return ['instruction'=>$instructions[$row['id']][$employee]??null,'inventory_type'=>$row['inventory_type'],'id'=>(int)$row['id'],'branch_code'=>$row['branch_code'],
         'branch_name'=>$branchNames[abc_normalize_branch_code($row['branch_code'])] ?? '',
         'company'=>$row['company'],'date'=>$row['inventory_date'],'end_date'=>$row['inventory_end_date'],
         'report_status'=>acal_status_labels()[$report] ?? $report,'report_due'=>$due,
@@ -113,7 +114,8 @@ function af_list($conn, array $query) {
         $total = (int)aper_query($conn, 'SELECT COUNT(*) n' . $base, $params)[0]['n'];
         $order = $group === 'previous' ? 'DESC' : 'ASC';
         $rows = aper_query($conn, 'SELECT i.*' . $base . ' ORDER BY i.inventory_date ' . $order . ',i.id ' . $order . ' LIMIT 20 OFFSET ' . (($page-1)*20), $params);
-        $out['groups'][$group] = ['total'=>$total,'page'=>$page,'more'=>$page*20<$total,'rows'=>array_map(fn($r)=>af_summary($conn,$r,$person['id'],$branchNames), $rows)];
+        $instructions=aci_load($conn,'INVENTORY',array_column($rows,'id'),$person['id']);
+        $out['groups'][$group] = ['total'=>$total,'page'=>$page,'more'=>$page*20<$total,'rows'=>array_map(fn($r)=>af_summary($conn,$r,$person['id'],$branchNames,$instructions), $rows)];
     }
     $monthStart = date('Y-m-01');
     return af_with_daily($conn, $out, $monthStart, (new DateTimeImmutable($monthStart))->modify('first day of next month')->format('Y-m-d'));
@@ -128,9 +130,11 @@ function af_month($conn, $year, $month) {
     $end = (new DateTimeImmutable($start))->modify('first day of next month')->format('Y-m-d');
     $rows = aper_query($conn, 'SELECT i.* FROM audit_cal_inventories i WHERE i.inventory_date<? AND COALESCE(i.inventory_end_date,i.inventory_date)>=? AND EXISTS(SELECT 1 FROM audit_cal_personnel_assignments a WHERE a.inventory_id=i.id AND a.employee_id=?) ORDER BY i.inventory_date,i.id', [$end,$start,$person['id']]);
     $names = acal_calendar_branch_names($conn);
-    $out['rows'] = array_map(fn($row)=>af_summary($conn,$row,$person['id'],$names), $rows);
+    $instructions=aci_load($conn,'INVENTORY',array_column($rows,'id'),$person['id']);
+    $out['rows'] = array_map(fn($row)=>af_summary($conn,$row,$person['id'],$names,$instructions), $rows);
     $undated = aper_query($conn, 'SELECT i.* FROM audit_cal_inventories i WHERE i.inventory_date IS NULL AND EXISTS(SELECT 1 FROM audit_cal_personnel_assignments a WHERE a.inventory_id=i.id AND a.employee_id=?) ORDER BY i.id', [$person['id']]);
-    $out['undated'] = array_map(fn($row)=>af_summary($conn,$row,$person['id'],$names), $undated);
+    $instructions=aci_load($conn,'INVENTORY',array_column($undated,'id'),$person['id']);
+    $out['undated'] = array_map(fn($row)=>af_summary($conn,$row,$person['id'],$names,$instructions), $undated);
     return af_with_daily($conn, $out, $start, $end);
 }
 
@@ -186,7 +190,9 @@ function af_detail($conn, $id) {
     }
     $team = array_values($members);
     usort($team,fn($a,$b)=>strcasecmp($a['full_name'],$b['full_name']));
+    $instructions=aci_load($conn,'INVENTORY',[$id],af_coordinator()?null:(int)($person['id']??0));
     foreach ($team as &$member) {
+        $member['instruction']=$instructions[$id][$member['employee_id']]??null;
         $event = af_latest($conn,$id,$member['employee_id']);
         $member['activity'] = $event['to_status'] ?? 'SCHEDULED';
         $member['version'] = (string)($event['id'] ?? '0');

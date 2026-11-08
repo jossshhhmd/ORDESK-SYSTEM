@@ -1,0 +1,932 @@
+--- before/audit_calendar.php
++++ audit_calendar.php
+@@ -144,11 +144,13 @@
+                 $assignment=aper_calendar_prepare($conn,$_POST,$existing);
+                 $post=array_merge($_POST,['physical_by'=>$assignment['physical_by'],'reporting_by'=>$assignment['reporting_by']]);
+                 $row=acal_entry_from_post($post,$entryYear);
++                if(!$existing&&!isset(acal_branch_suggestions($conn)['branches'][$row['branch_code']]))throw new RuntimeException('Choose an existing branch code from the branch list.',422);
+                 if ($existing && !empty($existing['closed_report_date']) && empty($row['closed_report_date'])) throw new RuntimeException('A closed report must remain closed.');
+                 if (!$existing && !empty($row['closed_report_date'])) throw new RuntimeException('Save the schedule first; the assigned reporting staff must submit the report before closing.');
+                 if ($existing && empty($existing['closed_report_date']) && !empty($row['closed_report_date']) && !af_report_coordinator()) throw new RuntimeException('Only the Audit Team Coordinator can close a report.');
+                 $id=acal_save_entry($conn,$entryId,$entryYear,$row,$userId,$userName);
+                 aper_calendar_save($conn,$id,$assignment);
++                if($assignment['instructions']!==null)aci_save($conn,'INVENTORY',$id,$assignment['instructions'],'',acn_actor($conn));
+                 acn_inventory_guard($conn,$id);
+                 if ($existing && empty($existing['closed_report_date']) && !empty($row['closed_report_date'])) af_require_submitted_report($conn,$id);
+                 if($converting)aper_query($conn,'INSERT INTO audit_cal_logs(action,detail,record_id,user_id,user_name) VALUES(?,?,?,?,?)',['ACTIVITY_CONVERT','Source '.$_POST['source_kind'].':'.$_POST['source_id'].'; revision '.$_POST['revision'].' replaced by inventory #'.$id,$id,$userId,$userName]);
+@@ -182,18 +184,22 @@
+         $safeError = in_array($action, ['correct_activity', 'create_ho_drawer'], true) && !in_array($e->getCode(), [403, 404, 409, 422, 503], true) ? 'Could not save the activity. Please retry or contact your Audit Coordinator.' : $e->getMessage();
+         acal_flash('error', $safeError);
+         if ($action === 'correct_activity') {
++            $_SESSION['acal_correction_retry'] = aci_retry_post($_POST);
+             acal_redirect(['view' => 'dashboard', 'workspace' => 'calendar', 'year' => max(2000, min(2100, $backYear))]);
+         }
+         if ($action === 'create_ho_drawer') {
+             $_SESSION['acal_ho_retry'] = [
++                'section_code' => is_string($_POST['section_code'] ?? null) ? $_POST['section_code'] : '',
++                'instructions' => aci_retry_instructions($_POST['instructions'] ?? []),
+                 'activity_date' => is_string($_POST['activity_date'] ?? null) ? substr($_POST['activity_date'], 0, 10) : '',
+                 'time_text' => is_string($_POST['time_text'] ?? null) ? mb_substr($_POST['time_text'], 0, 40) : '',
+-                'staff_ids' => array_slice(array_values(array_filter((array) ($_POST['staff_ids'] ?? []), fn($id) => is_string($id) && ctype_digit($id))), 0, 100),
++                'staff_ids' => array_values(array_filter((array) ($_POST['staff_ids'] ?? []), fn($id) => is_string($id) && ctype_digit($id))),
+                 'request_key' => is_string($_POST['request_key'] ?? null) ? substr($_POST['request_key'], 0, 64) : '',
+             ];
+             acal_redirect(['view' => 'dashboard', 'workspace' => 'calendar', 'year' => $backYear, 'ho' => 1]);
+         }
+         if ($action === 'save_entry') {
++            $_SESSION['acal_branch_retry'] = aci_retry_post($_POST);
+             $failId = (int) ($_POST['entry_id'] ?? 0);
+             acal_redirect(['view' => 'dashboard', 'workspace' => 'calendar', 'year' => (int) ($_POST['year'] ?? 0)] + ($failId > 0 ? ['edit' => $failId] : ['add' => 1]));
+         }
+@@ -342,8 +348,9 @@
+ ?>
+ <!doctype html><!-- patch-v2.687 --><html><head><meta charset="utf-8"><!-- patch-v2.689 --><meta name="viewport" content="width=device-width,initial-scale=1"><title>Audit Calendar | ORDESK</title><link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=20260608">
+ <!-- patch-v2.703 --><!-- patch-v2.704 --><!-- patch-v2.705 --><!-- patch-v2.725 --><!-- patch-v2.737 --><!-- patch-v2.738 --><!-- patch-v2.782 --><!-- patch-v2.783-head-office-requests -->
+-<link rel="stylesheet" href="assets/audit_calendar.css?v=2.790">
+-<link rel="stylesheet" href="assets/audit_calendar_kpi_ui.css?v=2.803">
++<!-- patch-v2.804-general-audit-calendar -->
++<link rel="stylesheet" href="assets/audit_calendar.css?v=2.804">
++<link rel="stylesheet" href="assets/audit_calendar_kpi_ui.css?v=2.804">
+ <link rel="stylesheet" href="assets/audit_field_operations.css?v=2.782">
+ <link rel="stylesheet" href="assets/dashboard_kpi.css?v=2.588">
+ <link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.687">
+@@ -353,7 +360,7 @@
+ <!-- patch-v2.689 -->
+ <?php include __DIR__ . '/sidebar.php'; ?>
+ <div class="main">
+-<?php if (af_coordinator()): ?><nav class="af-nav" aria-label="Audit workspaces"><a href="audit_calendar.php?view=dashboard">Coordinator Calendar</a><a href="audit_calendar.php?view=mine">My Audit Schedule</a><a href="audit_team.php#staff-account-linking">Staff Account Linking</a></nav><?php endif; ?>
++<?php if (af_coordinator()): ?><nav class="af-nav" aria-label="Audit workspaces"><a href="audit_calendar.php?view=dashboard">General Audit Calendar</a><a href="audit_calendar.php?view=mine">My Audit Schedule</a><a href="audit_team.php#staff-account-linking">Staff Account Linking</a></nav><?php endif; ?>
+ <nav class="af-nav" aria-label="Head Office and requests"><a href="audit_time_off.php?view=mine">My RD/Leave Requests</a><?php if (af_report_coordinator() && $canManage): ?><a href="audit_time_off.php?view=review">TC Review</a><?php endif; ?><?php if (af_coordinator() && $canManage): ?><a href="audit_calendar.php?view=dashboard&amp;workspace=calendar&amp;ho=1">Head Office</a><?php endif; ?></nav>
+ <?php if($personnelEmpty && af_coordinator()):?><div class="alert">No audit personnel yet. Add or import employees in Audit Directory.</div><?php endif;?>
+ <?php if ($success !== ''): ?><div class="alert success"><?php echo acal_h($success); ?></div><?php endif; ?>
+@@ -482,18 +489,32 @@
+         <div class="form-group"><label>Inventory date (start)</label><input type="date" name="inventory_date" value="<?php echo acal_h($e['inventory_date']); ?>"></div>
+         <div class="form-group"><label>Inventory date (end, if more than a day)</label><input type="date" name="inventory_end_date" value="<?php echo acal_h($e['inventory_end_date']); ?>"></div>
+         <div class="form-group"><label>Month (when there is no date yet)</label><select name="month_no"><option value="0">—</option><?php foreach (acal_month_names() as $n => $name): ?><option value="<?php echo $n; ?>"<?php echo (int) $e['month_no'] === $n ? ' selected' : ''; ?>><?php echo acal_h(ucfirst(strtolower($name))); ?></option><?php endforeach; ?></select></div>
+-        <div class="form-group"><label>Type of inventory</label><select name="inventory_type"><?php $types = ['REGULAR', 'T.O/SPECIAL', 'CLOSED BRANCH INVENTORY']; if ($e['inventory_type'] !== '' && !in_array($e['inventory_type'], $types, true)) $types[] = $e['inventory_type']; foreach ($types as $t): ?><option<?php echo $e['inventory_type'] === $t ? ' selected' : ''; ?>><?php echo acal_h($t); ?></option><?php endforeach; ?></select></div>
+-        <?php foreach(['physical'=>'Physical inventory by','reporting'=>'Reporting by'] as $kind=>$label): ?>
+-        <div class="form-group"><label><?=acal_h($label)?></label>
+-        <?php if($entry):?><p class="meta">Historical assignment: <?=acal_h($e[$kind==='physical'?'physical_by':'reporting_by']?:'None')?></p><label><input type="checkbox" name="replace_<?=$kind?>" value="1"> Replace assignment explicitly</label><?php else:?><input type="hidden" name="replace_<?=$kind?>" value="1"><?php endif;?>
+-        <select name="<?=$kind?>_ids[]" multiple><?php foreach(aper_roster_options($conn) as $eid=>$name):?><option value="<?=(int)$eid?>"><?=acal_h($name)?></option><?php endforeach;?></select></div>
+-        <?php endforeach;?>
++        <div class="form-group"><label>Type of inventory</label><select name="inventory_type"><?php $types = ['REGULAR INVENTORY', 'TURNOVER INVENTORY', 'SPECIAL INVENTORY']; if ($e['inventory_type'] !== '' && !in_array($e['inventory_type'], $types, true)) $types[] = $e['inventory_type']; foreach ($types as $t): ?><option<?php echo $e['inventory_type'] === $t ? ' selected' : ''; ?>><?php echo acal_h($t); ?></option><?php endforeach; ?></select></div>
++        <?php $entryInstructions = $entry ? (aci_load($conn,'INVENTORY',[(int)$entry['id']])[(int)$entry['id']] ?? []) : [];
++        $entryLinks = $entry ? (aper_calendar_links($conn)[(int)$entry['id']] ?? []) : [];
++        $retry = $_SESSION['acal_branch_retry'] ?? null; unset($_SESSION['acal_branch_retry']);
++        ?>
++        <fieldset class="form-group wide" data-entry-team>
++        <legend>Personnel, duties and work instructions</legend>
++        <?php if($entry): ?><p>Current physical: <?=acal_h($e['physical_by'])?>; reporting: <?=acal_h($e['reporting_by'])?>. Unchanged teams and historical instructions are preserved.</p><label><input type="checkbox" name="assignment_flow" value="1" data-entry-replace> Replace team (1-3 personnel)</label>
++        <?php else: ?><input type="hidden" name="assignment_flow" value="1"><?php endif; ?>
++        <p data-entry-count role="status"></p>
++        <?php foreach(aper_roster($conn) as $person): $eid=(int)$person['id'];
++            $physical=in_array((string)$eid,array_map('strval',$entryLinks['physical']??[]),true);$reporting=in_array((string)$eid,array_map('strval',$entryLinks['reporting']??[]),true);
++            $selected=$retry ? in_array((string)$eid,(array)($retry['staff_ids']??[]),true) : ($physical||$reporting);
++            $duty=$retry['duties'][$eid]??($physical?($reporting?'both':'physical'):'reporting');
++            $instruction=$retry['instructions'][$eid]??($entryInstructions[$eid]['remarks']??''); ?>
++            <div class="acal-entry-person"><label><input type="checkbox" name="staff_ids[]" value="<?=$eid?>" data-entry-person <?=$selected?'checked':''?>> <?=acal_h($person['full_name'].' ('.$person['employee_code'].')')?></label>
++            <div data-entry-fields><label>Duty for <?=acal_h($person['full_name'])?><select name="duties[<?=$eid?>]"><?php foreach(['both'=>'Inventory and Reporting','physical'=>'Inventory','reporting'=>'Reporting'] as $key=>$label): ?><option value="<?=$key?>" <?=$key===$duty?'selected':''?>><?=$label?></option><?php endforeach; ?></select></label>
++            <label>Work instructions for <?=acal_h($person['full_name'])?><textarea name="instructions[<?=$eid?>]" maxlength="4000" rows="3"><?=acal_h($instruction)?></textarea></label></div></div>
++        <?php endforeach; ?></fieldset>
+         <div class="form-group"><label>Closed report date</label><input type="date" name="closed_report_date" value="<?php echo acal_h($e['closed_report_date']); ?>"<?php echo af_report_coordinator() ? '' : ' readonly'; ?>></div>
+         <div class="form-group wide"><label>Audit TC remarks</label><textarea name="remarks" rows="3" maxlength="500"><?php echo acal_h($e['remarks']); ?></textarea></div>
+         <datalist id="acalBranches"><?php foreach ($sugg['branches'] as $code => $meta): ?><option value="<?php echo acal_h($code); ?>"><?php echo acal_h($meta['company']); ?></option><?php endforeach; ?></datalist>
+         <datalist id="acalAreas"><?php foreach (array_keys($sugg['areas']) as $a): ?><option value="<?php echo acal_h($a); ?>"></option><?php endforeach; ?></datalist>
+         <datalist id="acalCompanies"><?php foreach (array_keys($sugg['companies']) as $c): ?><option value="<?php echo acal_h($c); ?>"></option><?php endforeach; ?></datalist>
+ 
++        <input type="hidden" name="assignment_complete" value="1">
+         <?php if ($canEditThis): ?><div class="actions wide"><button class="btn btn-primary" type="submit">Save</button><a class="btn btn-light" href="audit_calendar.php?view=dashboard&year=<?php echo $entryYear; ?>">Cancel</a></div><?php endif; ?>
+     </form>
+     <?php if ($entry && $canManage): ?>
+@@ -555,7 +576,7 @@
+ <div class="mk" id="acalMk">
+ <header class="hero big" data-year-switch="<?php echo acal_h(json_encode(['kind' => 'single', 'single' => true, 'years' => array_values(array_map('intval', $f['years'] ?: [$f['year']])), 'selected' => [intval($f['year'])]])); ?>">
+     <div style="display:flex;flex-direction:column;justify-content:space-between;gap:14px">
+-        <div><h1>Audit Calendar</h1><p>Who counts which branch, and which reports are still open.</p></div>
++        <div><h1><?php echo $workspace === 'calendar' ? 'General Audit Calendar' : 'Audit Calendar'; ?></h1><p>Who counts which branch, and which reports are still open.</p></div>
+         <div class="row">
+             <?php if ($canManage): ?><a class="btn primary" href="audit_calendar.php?<?php echo acal_h(http_build_query(array_merge($queryBase, ['workspace' => 'calendar', 'add' => 1]))); ?>" data-acal-add>+ Add schedule</a><a class="btn" href="audit_calendar.php?view=import">Import Excel</a><?php endif; ?>
+             <form method="get" role="search" style="margin:0">
+@@ -582,12 +603,13 @@
+ </section>
+ <?php endif; ?>
+ 
+-<?php if (!$hasData): ?>
++<?php if (!$hasData && $workspace !== 'calendar'): ?>
+ <div class="panel"><div class="empty">No schedule yet.<?php if ($canManage): ?> <a href="audit_calendar.php?view=import">Import your calendar Excel</a> or <a href="audit_calendar.php?view=entry">add a schedule</a> to start.<?php endif; ?></div></div>
+ <?php else: ?>
+ 
+ 
+ <?php if ($workspace !== 'report' && $workspace !== 'branches'): ?>
++<?php if ($workspace === 'calendar'): ?><details class="panel acal-calendar-filters"><summary>Filters &middot; <?=acal_h($scopeLabel)?> &middot; <?=count($f['auditors'])?> selected staff<?= $f['q'] !== '' ? ' &middot; '.acal_h($f['q']) : '' ?></summary><?php endif; ?>
+ <div class="panel filters">
+     <div><b>Filters</b><small><?php echo $recordsAllYears ? 'All years' : intval($f['year']); ?> · <?php echo acal_h($f['quarters'] ? implode(' + ', array_map(function ($q) { return 'Q' . $q; }, $f['quarters'])) : $filterLabel($monthLabels, 'All months')); ?> · <?php echo acal_h($filterLabel($f['areas'], 'All areas')); ?> · <?php echo acal_h($filterLabel($f['auditors'], 'All auditors')); ?> · <?php echo count($rows); ?> slots</small></div>
+     <div class="fchips" aria-label="Quick area filter">
+@@ -620,8 +642,9 @@
+     </div>
+ </div>
+ 
++<?php if ($workspace === 'calendar'): ?></details><p class="acal-summary-link"><a href="audit_calendar.php?workspace=branches">Branch Overview &rarr;</a></p><?php endif; ?>
+ <?php endif; /* filters */ ?>
+-<?php if ($workspace !== 'report' && $workspace !== 'branches'): ?>
++<?php if ($workspace === 'schedule' || $workspace === 'records'): /* Calendar has no summary or stale kpi details. */ ?>
+ <!-- patch-v2.787-kpi-cadence -->
+ <!-- patch-v2.790-kpi-details -->
+ <?php
+@@ -734,7 +757,12 @@
+ <div id="acalDashboardContent" data-workspace="<?php echo acal_h($workspace); ?>">
+ <?php if ($workspace === 'calendar'): ?>
+ <?php
+-    $calPayload = acal_calendar_payload($conn, $rows, $allRows, $f['year'], $canManage, $dueDays, date('Y-m-d'));
++    $calPayload = acal_calendar_payload($conn, $rows, $allRows, $f['year'], $canManage, $dueDays, date('Y-m-d'), true);
++    $branchNames = acal_calendar_branch_names($conn);
++    foreach(acal_branch_suggestions($conn)['branches'] as $code=>$meta) {
++        if(!isset($calPayload['branches'][$code]))$calPayload['branches'][$code]=['co'=>$meta['company'],'a'=>$meta['area'],'t'=>''];
++        $calPayload['branches'][$code]['name']=$branchNames[abc_normalize_branch_code($code)]??'';
++    }
+     $calPayload['activities'] = [];
+     $calPayload['dailyNotice'] = '';
+     try {
+@@ -752,6 +780,10 @@
+     $calPayload['hoError'] = !empty($_GET['ho']) ? $error : '';
+     $calPayload['hoRetry'] = $_SESSION['acal_ho_retry'] ?? null;
+     unset($_SESSION['acal_ho_retry']);
++    $calPayload['correctionRetry'] = $_SESSION['acal_correction_retry'] ?? null;
++    unset($_SESSION['acal_correction_retry']);
++    $calPayload['branchRetry'] = $_SESSION['acal_branch_retry'] ?? null;
++    unset($_SESSION['acal_branch_retry']);
+     $calPayload['hoKey'] = bin2hex(random_bytes(32));
+     $calPayload['links'] = ['import' => 'audit_calendar.php?view=import'];
+     $calPayload['monthStart'] = (int) ($_GET['m'] ?? 0);
+@@ -1062,9 +1094,9 @@
+ <?php endif; /* view */ ?>
+ </div>
+ <script src="assets/dashboard_prefs.js?v=2.675" defer></script>
+-<script src="assets/audit_calendar.js?v=2.790" defer></script>
++<script src="assets/audit_calendar.js?v=2.804" defer></script>
+ <?php if (!empty($tcPage)): ?><script src="assets/calendar_kpi_alpine.min.js?v=3.17.5" defer></script><?php endif; ?>
+ <script type="application/json" id="afConfig"><?php echo json_encode(['csrf'=>csrf_token(),'coordinator'=>af_coordinator(),'labels'=>af_labels()], JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT); ?></script>
+-<script src="assets/audit_field_operations.js?v=2.783" defer></script>
++<script src="assets/audit_field_operations.js?v=2.804" defer></script>
+ <?php if ($view === 'dashboard' && $workspace === 'report'): ?><script src="assets/dashboard_report_export.js?v=2.689" defer></script><?php endif; ?>
+ </body></html>
+--- before/helpers/audit_calendar.php
++++ helpers/audit_calendar.php
+@@ -362,7 +362,7 @@
+         $text = strtoupper((string) $value);
+         if ($text === '') return '';
+         if (strpos($text, 'CLOSED') !== false) return 'CLOSED';
+-        if (strpos($text, 'T.O') !== false || strpos($text, 'TAKE') !== false || strpos($text, 'SPECIAL') !== false) return 'SPECIAL';
++        if (strpos($text, 'T.O') !== false || strpos($text, 'TAKE') !== false || strpos($text, 'TURNOVER') !== false || strpos($text, 'SPECIAL') !== false) return 'SPECIAL';
+         if (strpos($text, 'REGULAR') !== false) return 'REGULAR';
+         return 'OTHER';
+     }
+@@ -1730,9 +1730,10 @@
+ 
+ if (!function_exists('acal_calendar_payload')) {
+     /* Everything the Calendar tab needs, from rows that already went through acal_load_rows and acal_apply_filters. */
+-    function acal_calendar_payload($conn, array $rows, array $allRows, $year, $canManage, $dueDays, $today)
++    function acal_calendar_payload($conn, array $rows, array $allRows, $year, $canManage, $dueDays, $today, $withInstructions = false)
+     {
+         $out = [];
++        $instructions = $withInstructions && $canManage && af_coordinator() ? aci_load($conn, 'INVENTORY', array_column($rows, 'id')) : [];
+         $pool = array_map('strval',array_column(aper_roster($conn),'id'));
+         $roster=aper_roster($conn);
+         $branchNames = acal_calendar_branch_names($conn);
+@@ -1763,6 +1764,7 @@
+                 'closed' => $r['closed_report_date'], 'cl' => (int) $r['closed_late'], 'rs' => $r['report_submitted_at'] ?? null, 'as' => $r['audit_status'] ?? '',
+                 'p' => $r['physical_by'], 'rp' => $r['reporting_by'], 'pn' => array_values(array_unique($physicalNames)), 'rn' => array_values(array_unique($reportingNames)),
+                 'pids'=>$r['personnel_links']['physical']??[], 'rids'=>$r['personnel_links']['reporting']??[], 'aids'=>$r['auditor_ids']??[],
++                'instructions' => $instructions[$r['id']] ?? [],
+                 'rm' => $r['remarks'], 'src' => $r['source'], 'freq' => $r['frequency'],
+             ];
+         }
+--- before/helpers/audit_calendar_requests.php
++++ helpers/audit_calendar_requests.php
+@@ -1,6 +1,7 @@
+ <?php
+ /* V2.783: native Head Office and TC-reviewed time off; workbook receipts stay independent. */
+ require_once __DIR__.'/audit_personnel.php';
++require_once __DIR__.'/audit_calendar_instructions.php';
+ 
+ function acn_notice() { return 'Head Office and RD/Leave requests are unavailable. Ask the administrator to back up the selected database and apply migrations/audit_calendar_manual_requests.sql after the existing daily/personnel setup.'; }
+ function acn_ready($conn,$lock=false) {
+@@ -104,23 +105,28 @@
+ function acn_create_ho($conn,array $post) {
+     acd_require_manage();acd_require_ready($conn);acn_require_ready($conn);
+     $key=acn_key($post['request_key']??null);$date=$post['activity_date']??null;$days=acn_dates($date,$date,false);
+-    $time=acn_text($post['time_text']??'',40,false);$text='H.O'.($time!==''?' '.$time:'');
+-    $ids=$post['staff_ids']??null;
+-    if(!is_array($ids)||!$ids||count($ids)>100)throw new RuntimeException('Select one or more active staff (up to 100).',422);
+-    foreach($ids as $id)if(!is_string($id)||!ctype_digit($id)||(int)$id<1)throw new RuntimeException('Select valid staff.',422);
+-    $ids=array_values(array_unique(array_map('intval',$ids)));sort($ids,SORT_NUMERIC);
+-    return aper_tx($conn,function()use($conn,$post,$key,$days,$text,$ids) {
++    aci_require_ready($conn);
++    $section=$post['section_code']??null;
++    if(!is_string($section)||!isset(aci_sections()[$section]))throw new RuntimeException('Choose a Head Office section.',422);
++    $time=acn_text($post['time_text']??'',40,false);$text='H.O - '.aci_sections()[$section].($time!==''?' / '.$time:'');
++    $ids=aci_ids($post['staff_ids']??null);
++    $instructions=aci_instructions($post['instructions']??null,$ids);
++    if(($post['assignment_complete']??'')!=='1')throw new RuntimeException('Incomplete assignment input. Check PHP input limits and retry.',422);
++    return aper_tx($conn,function()use($conn,$post,$key,$days,$text,$ids,$section,$instructions) {
+         acn_lock($conn,true);$actor=acn_actor($conn);
+         $old=aper_query($conn,'SELECT * FROM audit_cal_native_daily WHERE operation_key=? ORDER BY employee_id',[$key]);
+         if($old) {
+             if(array_map('intval',array_column($old,'employee_id'))!==$ids)throw new RuntimeException('Form already saved with different staff. Reload it.',409);
+             foreach($old as $r)if($r['origin']!=='HO'||$r['activity_date']!==$days[0]||$r['activity_text']!==$text||(int)$r['actor_user_id']!==$actor['actor']||(int)$r['effective_user_id']!==$actor['effective'])throw new RuntimeException('Form already saved with different details. Reload it.',409);
++            $saved=aci_load($conn,'NATIVE',array_column($old,'id'));
++            foreach($old as $r)if(($saved[$r['id']][$r['employee_id']]??null)!==['section_code'=>$section,'section'=>aci_sections()[$section],'remarks'=>$instructions[(int)$r['employee_id']]])throw new RuntimeException('Form already saved with different instructions. Reload it.',409);
+             return count($old);
+         }
+         foreach($ids as $id) {
+             $person=aper_query($conn,"SELECT id,full_name FROM audit_directory WHERE id=? AND status='ACTIVE' FOR UPDATE",[$id])[0]??null;
+             if(!$person)throw new RuntimeException('Staff is no longer active. Reload the form.',409);
+             acn_assert_free($conn,$person,$days);acn_insert_daily($conn,$person,$days[0],$text,'HO',$key,null,$actor);
++            aci_save($conn,'NATIVE',mysqli_insert_id($conn),[$id=>$instructions[$id]],$section,$actor);
+         }
+         return count($ids);
+     });
+--- before/helpers/audit_personnel.php
++++ helpers/audit_personnel.php
+@@ -110,7 +110,19 @@
+ }
+ function aper_calendar_prepare($conn,array $post,$existing) {
+     aper_require_schema($conn);$roster=[];foreach(aper_roster($conn)as $r)$roster[(string)$r['id']]=$r;
+-    $out=[];
++    $structured=($post['assignment_flow']??'')==='1';
++    $replace=$structured||!$existing||($post['replace_physical']??'')==='1'||($post['replace_reporting']??'')==='1';
++    $instructions=null;
++    if($replace) {
++        if(!$structured)throw new RuntimeException('Use the personnel/duty/instruction assignment form to create or replace a team.',422);
++        aci_require_ready($conn);
++        if(($post['assignment_complete']??'')!=='1')throw new RuntimeException('Incomplete assignment input. Check PHP input limits and retry.',422);
++        $team=aci_branch_input($post);$instructions=$team['instructions'];
++        $post=array_merge($post,$team,['replace_physical'=>'1','replace_reporting'=>'1']);
++        $allowed=['REGULAR','REGULAR INVENTORY','SPECIAL INVENTORY','TURNOVER INVENTORY'];
++        if(!in_array($post['inventory_type']??null,$allowed,true)&&(!$existing||($post['inventory_type']??null)!==$existing['inventory_type']))throw new RuntimeException('Choose Regular, Special or Turnover Inventory.',422);
++    }
++    $out=['instructions'=>$instructions];
+     foreach(['physical'=>'physical_by','reporting'=>'reporting_by']as $kind=>$field){
+         $replace=!$existing || ($post['replace_'.$kind]??'')==='1';
+         if(!$replace){$out[$field]=$existing[$field];$out[$kind.'_ids']=null;continue;}
+--- before/helpers/audit_calendar_corrections.php
++++ helpers/audit_calendar_corrections.php
+@@ -33,6 +33,10 @@
+             $out[]=$row;
+         }
+     }
++    $nativeIds=array_column(array_filter($out,fn($r)=>$r['kind_code']==='NATIVE'),'id');
++    $instructions=aci_load($conn,'NATIVE',$nativeIds);
++    foreach($out as &$row)$row['instruction']=$row['kind_code']==='NATIVE'?($instructions[$row['id']][(int)$row['employee_id']]??null):null;
++    unset($row);
+     return $out;
+ }
+ function acx_payload(array $row) {
+@@ -42,7 +46,7 @@
+         'staff_name'=>$row['employee_name']?:$row['source_staff_name'],'source_staff_name'=>$row['source_staff_name'],
+         'source_sheet'=>$source,'source_cell'=>'','source_label'=>$source.($row['correction_id']!==null?' (corrected)':''),
+         'native'=>$native,'employee_id'=>$row['employee_id']===null?null:(string)$row['employee_id'],
+-        'revision'=>(string)($row['correction_id']??'0')];
++        'revision'=>(string)($row['correction_id']??'0'),'instruction'=>$row['instruction']??null];
+ }
+ function acx_save($conn,array $post) {
+     acn_require_tc(); acd_require_ready($conn); acn_require_ready($conn); acx_require_ready($conn);
+@@ -80,6 +84,18 @@
+                 if($inventory)throw new RuntimeException('Staff has a branch inventory on that date.',409);
+             }
+         }
++        if($kind==='NATIVE'&&$action==='EDIT') {
++            $saved=aci_load($conn,'NATIVE',[$id]);
++            $previous=(int)($last['employee_id']??$original['employee_id']);
++            if($saved) {
++                $current=$saved[$id][$previous]??null;
++                if(!$current)throw new RuntimeException('The current assignment instruction is unavailable. Contact your administrator.',503);
++                if((int)$employee!==$previous||array_key_exists('instruction_remarks',$post)) {
++                    $remarks=aci_instructions([(int)$employee=>$post['instruction_remarks']??null],[(int)$employee]);
++                    aci_save($conn,'NATIVE',$id,$remarks,$current['section_code'],$actor);
++                }
++            }
++        }
+         aper_query($conn,'INSERT INTO audit_cal_activity_corrections(source_kind,source_id,action,activity_date,employee_id,employee_name,activity_text,actor_user_id,effective_user_id,actor_name,effective_name) VALUES(?,?,?,?,?,?,?,?,?,?,?)',[$kind,$id,$action,$date,$employee,$name,$text,$actor['actor'],$actor['effective'],$actor['actor_name'],$actor['effective_name']]);
+         return $action;
+     });
+--- before/helpers/audit_field_operations.php
++++ helpers/audit_field_operations.php
+@@ -68,11 +68,12 @@
+     return $row;
+ }
+ 
+-function af_summary($conn, array $row, $employee = 0, $branchNames = null) {
++function af_summary($conn, array $row, $employee = 0, $branchNames = null, $instructions = null) {
+     if ($branchNames === null) $branchNames = acal_calendar_branch_names($conn);
+     [$report,$due] = acal_row_status($row, date('Y-m-d'), acal_report_due_days($conn));
+     $event = $employee ? af_latest($conn, $row['id'], $employee) : null;
+-    return ['id'=>(int)$row['id'],'branch_code'=>$row['branch_code'],
++    if($instructions===null)$instructions=$employee?aci_load($conn,'INVENTORY',[$row['id']],$employee):[];
++    return ['instruction'=>$instructions[$row['id']][$employee]??null,'inventory_type'=>$row['inventory_type'],'id'=>(int)$row['id'],'branch_code'=>$row['branch_code'],
+         'branch_name'=>$branchNames[abc_normalize_branch_code($row['branch_code'])] ?? '',
+         'company'=>$row['company'],'date'=>$row['inventory_date'],'end_date'=>$row['inventory_end_date'],
+         'report_status'=>acal_status_labels()[$report] ?? $report,'report_due'=>$due,
+@@ -113,7 +114,8 @@
+         $total = (int)aper_query($conn, 'SELECT COUNT(*) n' . $base, $params)[0]['n'];
+         $order = $group === 'previous' ? 'DESC' : 'ASC';
+         $rows = aper_query($conn, 'SELECT i.*' . $base . ' ORDER BY i.inventory_date ' . $order . ',i.id ' . $order . ' LIMIT 20 OFFSET ' . (($page-1)*20), $params);
+-        $out['groups'][$group] = ['total'=>$total,'page'=>$page,'more'=>$page*20<$total,'rows'=>array_map(fn($r)=>af_summary($conn,$r,$person['id'],$branchNames), $rows)];
++        $instructions=aci_load($conn,'INVENTORY',array_column($rows,'id'),$person['id']);
++        $out['groups'][$group] = ['total'=>$total,'page'=>$page,'more'=>$page*20<$total,'rows'=>array_map(fn($r)=>af_summary($conn,$r,$person['id'],$branchNames,$instructions), $rows)];
+     }
+     $monthStart = date('Y-m-01');
+     return af_with_daily($conn, $out, $monthStart, (new DateTimeImmutable($monthStart))->modify('first day of next month')->format('Y-m-d'));
+@@ -128,9 +130,11 @@
+     $end = (new DateTimeImmutable($start))->modify('first day of next month')->format('Y-m-d');
+     $rows = aper_query($conn, 'SELECT i.* FROM audit_cal_inventories i WHERE i.inventory_date<? AND COALESCE(i.inventory_end_date,i.inventory_date)>=? AND EXISTS(SELECT 1 FROM audit_cal_personnel_assignments a WHERE a.inventory_id=i.id AND a.employee_id=?) ORDER BY i.inventory_date,i.id', [$end,$start,$person['id']]);
+     $names = acal_calendar_branch_names($conn);
+-    $out['rows'] = array_map(fn($row)=>af_summary($conn,$row,$person['id'],$names), $rows);
++    $instructions=aci_load($conn,'INVENTORY',array_column($rows,'id'),$person['id']);
++    $out['rows'] = array_map(fn($row)=>af_summary($conn,$row,$person['id'],$names,$instructions), $rows);
+     $undated = aper_query($conn, 'SELECT i.* FROM audit_cal_inventories i WHERE i.inventory_date IS NULL AND EXISTS(SELECT 1 FROM audit_cal_personnel_assignments a WHERE a.inventory_id=i.id AND a.employee_id=?) ORDER BY i.id', [$person['id']]);
+-    $out['undated'] = array_map(fn($row)=>af_summary($conn,$row,$person['id'],$names), $undated);
++    $instructions=aci_load($conn,'INVENTORY',array_column($undated,'id'),$person['id']);
++    $out['undated'] = array_map(fn($row)=>af_summary($conn,$row,$person['id'],$names,$instructions), $undated);
+     return af_with_daily($conn, $out, $start, $end);
+ }
+ 
+@@ -186,7 +190,9 @@
+     }
+     $team = array_values($members);
+     usort($team,fn($a,$b)=>strcasecmp($a['full_name'],$b['full_name']));
++    $instructions=aci_load($conn,'INVENTORY',[$id],af_coordinator()?null:(int)($person['id']??0));
+     foreach ($team as &$member) {
++        $member['instruction']=$instructions[$id][$member['employee_id']]??null;
+         $event = af_latest($conn,$id,$member['employee_id']);
+         $member['activity'] = $event['to_status'] ?? 'SCHEDULED';
+         $member['version'] = (string)($event['id'] ?? '0');
+--- before/helpers/audit_field_view.php
++++ helpers/audit_field_view.php
+@@ -16,7 +16,7 @@
+     <?php foreach(['today'=>"Today's Assignments",'upcoming'=>'Upcoming Assignments','previous'=>'Previous Assignments'] as $group=>$title):$afGroup=$afInitial['groups'][$group];?>
+         <section><h2><?=acal_h($title)?> (<?=(int)$afGroup['total']?>)</h2><div class="af-grid">
+         <?php if(!$afGroup['rows']):?><p class="af-empty">No <?=acal_h($group)?> assignments.</p><?php endif;?>
+-        <?php foreach($afGroup['rows'] as $r):?><a class="af-card" href="audit_calendar.php?view=mine&amp;assignment=<?=(int)$r['id']?>" data-af-open="<?=(int)$r['id']?>"><span class="af-muted"><?=acal_h($r['date']?:'Date not set')?><?=($r['end_date']&&$r['end_date']!==$r['date'])?' to '.acal_h($r['end_date']):''?></span><strong><?=acal_h($r['branch_name']?:$r['branch_code'])?></strong><p><?=acal_h($r['branch_code'].' · '.$r['company'])?></p><span class="af-status"><?=acal_h(af_labels()[$r['activity']])?></span><p>Report: <?=acal_h($r['report_status'])?></p><span>Open assignment and teammates →</span></a><?php endforeach;?>
++        <?php foreach($afGroup['rows'] as $r):?><a class="af-card" href="audit_calendar.php?view=mine&amp;assignment=<?=(int)$r['id']?>" data-af-open="<?=(int)$r['id']?>"><span class="af-muted"><?=acal_h($r['date']?:'Date not set')?><?=($r['end_date']&&$r['end_date']!==$r['date'])?' to '.acal_h($r['end_date']):''?></span><strong><?=acal_h($r['branch_name']?:$r['branch_code'])?></strong><p><?=acal_h($r['branch_code'].' · '.$r['company'])?></p><span class="af-status"><?=acal_h(af_labels()[$r['activity']])?></span><p>Report: <?=acal_h($r['report_status'])?></p><?php if($r['instruction']):?><p style="white-space:pre-wrap;overflow-wrap:anywhere"><strong>Your work instructions:</strong> <?=acal_h($r['instruction']['remarks'])?></p><?php endif;?><span>Open assignment and teammates →</span></a><?php endforeach;?>
+         </div></section>
+     <?php endforeach; ?>
+         <?php if (!empty($afInitial['dailyNotice'])): ?><p class="af-notice" role="status"><?=acal_h($afInitial['dailyNotice'])?></p><?php endif; ?>
+@@ -25,7 +25,7 @@
+             <?php foreach ($afInitial['activities'] ?? [] as $activity): ?>
+                 <details class="af-card"><summary><?=acal_h($activity['date'].' · '.$activity['text'])?></summary>
+                     <p class="af-muted">Daily activity · <?=acal_h($activity['staff_name'])?></p>
+-                    <p style="white-space:pre-wrap"><?=acal_h($activity['text'])?></p>
++                    <p style="white-space:pre-wrap"><?=acal_h($activity['text'])?></p><?php if($activity['instruction']??null):?><p><?=acal_h($activity['instruction']['section'])?></p><p style="white-space:pre-wrap;overflow-wrap:anywhere"><?=acal_h($activity['instruction']['remarks'])?></p><?php endif;?>
+                     <p class="af-muted">Original staff: <?=acal_h($activity['source_staff_name'])?></p>
+                     <p class="af-muted"><?=acal_h($activity['source_label']??implode(' · ',array_filter([$activity['source_sheet'],$activity['source_cell']])))?></p>
+                 </details>
+--- before/assets/audit_calendar.js
++++ assets/audit_calendar.js
+@@ -302,11 +302,24 @@
+ 
+     /* ---------- drawer ---------- */
+     const drawer = $('drawer'), scrim = $('scrim');
+-    let lastFocus = null, AD = null;
++    let lastFocus = null, AD = null, HO = null, branchDraft = null, dirty = false;
++    const inertNodes = new Map();
++    let bodyOverflow = null;
+     const activityDrafts = new Map();
++    let savedOffice = null;
+     function show(html, wide) {
+-        lastFocus = document.activeElement;
+-        drawer.className = 'drawer' + (wide ? ' wide' : '');
++        if (drawer.hidden) {
++            lastFocus = document.activeElement; dirty = false;
++            bodyOverflow = document.body.style.overflow; document.body.style.overflow = 'hidden';
++            for (let node = drawer; node.parentElement; node = node.parentElement) {
++                for (const sibling of node.parentElement.children) {
++                    if (sibling === node || sibling === scrim || /^(SCRIPT|STYLE|LINK)$/.test(sibling.tagName)) continue;
++                    inertNodes.set(sibling, sibling.inert); sibling.inert = true;
++                }
++                if (node.parentElement === document.body) break;
++            }
++        }
++        drawer.className = 'drawer' + (wide ? ' wide acal-scheduling' : '');
+         drawer.innerHTML = html;
+         drawer.hidden = false;
+         scrim.hidden = false;
+@@ -314,12 +327,51 @@
+         if (target) target.focus();
+     }
+     function hide() {
++        if (dirty && !window.confirm('Discard your unsaved assignment changes?')) return;
++        for (const [node, wasInert] of inertNodes) node.inert = wasInert;
++        inertNodes.clear(); document.body.style.overflow = bodyOverflow || '';
++        dirty = false; HO = null; branchDraft = null; savedOffice = null;
+         drawer.hidden = true;
+         scrim.hidden = true;
+         drawer.innerHTML = '';
+         AD = null;
+         activityDrafts.clear();
+         if (lastFocus && document.body.contains(lastFocus)) lastFocus.focus();
++    }
++    const SECTIONS = {SM_OFJI: 'SM OFJI', SM_SW: 'SM SW', SW_PROD: 'SW PROD', ALL: 'All sections'};
++    function teamHtml(state, office) {
++        const selected = state.selected;
++        return '<fieldset class="fsec acal-team"><legend>Personnel and work instructions</legend><label class="fld">Search personnel<input type="search" data-team-search placeholder="Name or employee code"></label>'
++            + (office ? '<div class="row"><button type="button" class="btn" data-team-all>Select all</button><button type="button" class="btn" data-team-clear>Clear</button></div>' : '')
++            + '<p role="status" aria-live="polite" data-team-count>Selected: ' + selected.size + (office ? '' : ' / 3') + '</p><p data-team-error role="alert"></p>'
++            + (data.roster || []).map(person => {
++                const id = String(person.id), on = selected.has(id);
++                return '<div class="acal-person" data-team-person="' + esc(id) + '" data-search="' + esc(personnelLabel(id).toLowerCase()) + '"><label class="acal-person-choice"><input class="tw:sched-checkbox" type="checkbox" name="staff_ids[]" value="' + esc(id) + '" data-team-check' + (on ? ' checked' : '') + '> ' + esc(personnelLabel(id)) + '</label><div class="acal-person-fields"' + (on ? '' : ' hidden') + '>'
++                    + (office ? '' : '<label class="fld">Duty for ' + esc(person.full_name) + '<select class="tw:sched-select" name="duties[' + esc(id) + ']" data-team-duty="' + esc(id) + '"' + (on ? '' : ' disabled') + '>' + [['both','Inventory and Reporting'],['physical','Inventory'],['reporting','Reporting']].map(([key,label]) => '<option value="' + key + '"' + ((state.duties[id] || 'both') === key ? ' selected' : '') + '>' + label + '</option>').join('') + '</select></label>')
++                    + '<label class="fld">Work instructions for ' + esc(person.full_name) + ' <span aria-hidden="true">*</span><textarea class="tw:sched-textarea" name="instructions[' + esc(id) + ']" data-team-remarks="' + esc(id) + '" maxlength="4000" rows="3"' + (on ? ' required' : ' disabled') + '>' + esc(state.instructions[id] || '') + '</textarea></label></div></div>';
++            }).join('') + (!(data.roster || []).length ? '<p class="note">No active Audit personnel available.</p>' : '') + '</fieldset>';
++    }
++    function syncTeam() {
++        const state = HO || AD;
++        if (!state) return;
++        if (!HO) {
++            AD.p = new Set([...state.selected].filter(id => (state.duties[id] || 'both') !== 'reporting'));
++            AD.rp = new Set([...state.selected].filter(id => (state.duties[id] || 'both') !== 'physical'));
++            AD.replacePhysical = AD.replaceReporting = true;
++            updForm();
++        }
++        drawer.querySelectorAll('[data-team-person]').forEach(card => {
++            const id = card.dataset.teamPerson, on = state.selected.has(id);
++            card.querySelector('[data-team-check]').checked = on;
++            card.querySelector('.acal-person-fields').hidden = !on;
++            card.querySelectorAll('select, textarea').forEach(field => {field.disabled = !on; if (field.tagName === 'TEXTAREA') field.required = on;});
++        });
++        const count = drawer.querySelector('[data-team-count]');
++        if (count) count.textContent = 'Selected: ' + state.selected.size + (HO ? '' : ' / 3');
++    }
++    function assignmentChoice(date) {
++        if (!canManage) return;
++        show('<div class="dhead"><div><h2>Add assignment</h2><p>Choose a date and assignment type.</p></div><button class="btn" type="button" data-close>Close</button></div><div class="dbody"><label class="fld">Assignment date<input type="date" id="assignmentDate" value="' + esc(date || st.sel || TODAY) + '" min="' + Y + '-01-01" max="' + Y + '-12-31" required></label><div class="acal-type-choice"><button class="tw:sched-btn" type="button" data-choice="office">Head Office assignment<span>Section, personnel and individual work instructions</span></button><button class="tw:sched-btn" type="button" data-choice="branch">On-site assignment<span>Branch, activity and 1-3 personnel</span></button></div></div>', true);
+     }
+     function editDaily(id, fieldsOnly) {
+         let r = byId.get(String(id));
+@@ -329,8 +381,15 @@
+         if (!fieldsOnly) { openForm({activity: id, date: r.date}); return; }
+         const savedFields = activityDrafts.get('fields:' + r.id);
+         if (savedFields) r = Object.assign({}, r, savedFields);
++        const retry = data.correctionRetry;
++        if (retry && retry.source_id === match[2] && retry.source_kind === (match[1] ? 'NATIVE' : 'IMPORTED')) {
++            r = Object.assign({}, r, {date:retry.activity_date || r.date, employee_id:retry.employee_id || r.employee_id, text:retry.activity_text || r.text});
++            if (r.instruction && typeof retry.instruction_remarks === 'string') r.instruction = Object.assign({}, r.instruction, {remarks:retry.instruction_remarks});
++            data.correctionRetry = null;
++        }
+         const currentMissing = r.employee_id != null && !roster.has(String(r.employee_id));
+         const options = (currentMissing ? '<option value="' + esc(r.employee_id) + '" selected>' + esc(r.staff_name) + ' (inactive)</option>' : '') + (data.roster || []).map(person => '<option value="' + esc(person.id) + '"' + (String(person.id) === String(r.employee_id) ? ' selected' : '') + '>' + esc(personnelLabel(person.id)) + '</option>').join('');
++        HO = null;
+         if (AD && AD.activity) activityDrafts.set(AD.activity.id, AD);
+         AD = null;
+         show('<form method="post" action="audit_calendar.php" id="dailyCorrection" class="acal-form-drawer" style="display:flex;flex-direction:column;flex:1;min-height:0">' + data.csrf
+@@ -339,6 +398,7 @@
+             + '<div class="dbody"><nav class="tabs" aria-label="Schedule type"><button type="button" class="tab" data-daily-branch="' + esc(r.id) + '">Branch inventory</button><span class="tab active">Daily / Head Office activity</span></nav><div class="fsec"><div class="fld"><label for="corDate">Date</label><input id="corDate" data-focus type="date" name="activity_date" required min="2000-01-01" max="2100-12-31" value="' + esc(r.date) + '"></div>'
+             + '<div class="fld"><label for="corStaff">Staff</label><select id="corStaff" name="employee_id" required><option value="">Select staff</option>' + options + '</select></div>'
+             + '<div class="fld"><label for="corText">Activity</label><textarea id="corText" name="activity_text" maxlength="65535" rows="3" required>' + esc(r.text) + '</textarea></div></div>'
++            + (r.instruction ? '<div class="fsec"><p>Section: ' + esc(r.instruction.section) + '</p><label class="fld">Work instructions for selected staff<textarea name="instruction_remarks" maxlength="4000" rows="4" required>' + esc(r.instruction.remarks) + '</textarea></label><p>Changing staff requires instructions for the new person.</p></div>' : '')
+             + (r.native && /request/i.test(r.source_label || '') ? '<p class="note">This correction changes the Calendar entry; the original request and decision remain in history.</p>' : '') + '</div>'
+             + '<div class="dfoot"><button type="submit" name="correction_action" value="REMOVE" class="btn danger sm" formnovalidate>Remove</button><span class="grow"></span><button type="button" class="btn" data-close>Cancel</button><button type="submit" name="correction_action" value="EDIT" class="btn primary">Save</button></div></form>', true);
+     }
+@@ -360,7 +420,7 @@
+         if (r.kind === 'daily') {
+             const actions = canReportManage ? '<div class="dfoot"><span class="grow"></span><button type="button" class="btn primary" data-daily-edit="' + esc(r.id) + '">Edit / Remove</button></div>' : '';
+             show('<div class="dhead"><div><span class="pill gray">Daily activity</span><h2>' + esc(eventLabel(r)) + '</h2></div><button type="button" class="btn sm" data-close aria-label="Close details">Close ✕</button></div>'
+-                + '<div class="dbody"><dl class="dl"><dt>Date</dt><dd>' + esc(r.date) + '</dd><dt>Activity</dt><dd class="daily-text">' + esc(r.text) + '</dd><dt>Original staff label</dt><dd>' + esc(r.source_staff_name) + '</dd><dt>Assigned staff</dt><dd>' + esc(r.employee_id == null ? 'Unresolved (coordinator only)' : eventLabel(r)) + '</dd><dt>Source</dt><dd>' + esc(r.source_label || [r.source_sheet, r.source_cell].filter(Boolean).join(' · ')) + '</dd></dl></div>' + actions, false);
++                + '<div class="dbody"><dl class="dl"><dt>Date</dt><dd>' + esc(r.date) + '</dd><dt>Activity</dt><dd class="daily-text">' + esc(r.text) + '</dd>' + (r.instruction ? '<dt>H.O. section</dt><dd>' + esc(r.instruction.section) + '</dd><dt>Work instructions</dt><dd class="daily-text">' + esc(r.instruction.remarks) + '</dd>' : '') + '<dt>Original staff label</dt><dd>' + esc(r.source_staff_name) + '</dd><dt>Assigned staff</dt><dd>' + esc(r.employee_id == null ? 'Unresolved (coordinator only)' : eventLabel(r)) + '</dd><dt>Source</dt><dd>' + esc(r.source_label || [r.source_sheet, r.source_cell].filter(Boolean).join(' · ')) + '</dd></dl></div>' + actions, false);
+             return;
+         }
+         const isOpen = r.grp === 'OPEN';
+@@ -372,13 +432,18 @@
+             else actions = (canReportManage ? '<button type="button" class="btn green" data-closereport="' + r.id + '">Close report…</button>' : '') + '<button type="button" class="btn" data-edit="' + r.id + '">Edit</button>';
+         }
+         const overdue = r.st === 'LATE' && r.due ? Math.max(1, Math.round((utc(TODAY) - utc(r.due)) / 86400000)) : 0;
+-        show('<div class="dhead"><div><span class="pill ' + PILL[r.grp] + '">' + esc(LABEL[r.st] || r.st) + (r.cl ? ' · closed late' : '') + '</span><h2 style="margin-top:8px">' + esc(r.b) + ' · ' + esc(r.co) + '</h2><div class="sub">' + esc([r.a, r.t, TYPE_LABEL[r.ty] + (r.ty === 'O' && r.tyRaw ? ' (' + r.tyRaw + ')' : '')].filter(Boolean).join(' · ')) + '</div></div><button type="button" class="btn sm" data-close aria-label="Close details">Close ✕</button></div>'
++        show('<div class="dhead"><div><span class="pill ' + PILL[r.grp] + '">' + esc(LABEL[r.st] || r.st) + (r.cl ? ' · closed late' : '') + '</span><h2 style="margin-top:8px">' + esc(r.b) + ' · ' + esc(r.co) + '</h2><div class="sub">' + esc([r.a, r.t, r.tyRaw || TYPE_LABEL[r.ty]].filter(Boolean).join(' · ')) + '</div></div><button type="button" class="btn sm" data-close aria-label="Close details">Close ✕</button></div>'
+             + '<div class="dbody">' + timeline(r)
+             + '<dl class="dl"><dt>Branch name</dt><dd>' + esc(r.bn || 'Not available') + '</dd><dt>Branch code</dt><dd>' + esc(r.b) + '</dd><dt>Assigned staff</dt><dd>' + esc(eventLabel(r)) + '</dd><dt>Company</dt><dd>' + esc(r.co || 'Not available') + '</dd><dt>Inventory date</dt><dd>' + esc(dateRange(r)) + '</dd><dt>Physical count</dt><dd>' + esc(r.pn.join(' / ') || 'Unassigned Auditor') + '</dd><dt>Reporting</dt><dd>' + esc(r.rn.join(' / ') || 'Unassigned Auditor') + '</dd><dt>Report due</dt><dd>' + esc(r.due ? long(r.due) : '—') + '</dd><dt>Report closed</dt><dd>' + esc(r.closed ? long(r.closed) : 'Not yet') + '</dd>' + (overdue ? '<dt>Days overdue</dt><dd style="color:#a82121">' + overdue + '</dd>' : '') + (r.rm ? '<dt>Remarks</dt><dd>' + esc(r.rm) + '</dd>' : '') + '<dt>From</dt><dd>' + esc(r.src === 'IMPORT' ? 'Excel import (' + r.freq + ')' : 'Added or edited here') + '</dd></dl>'
+             + (r.st === 'LATE' ? '<div class="note">Late because the report is not closed ' + DUE + ' working days after the last count day.</div>' : '')
+             + (!canManage ? '<div class="note">You can view this schedule but not change it.</div>' : '')
++            + instructionList(r.instructions)
+             + '<section data-af-monitor="' + r.id + '" aria-label="Individual field activity"></section>'
+             + '<div class="row" id="rowActions" data-row="' + r.id + '">' + actions + '</div></div>', false);
++    }
++    function instructionList(instructions) {
++        const entries = Object.entries(instructions || {});
++        return entries.length ? '<section class="acal-instructions"><h3>Personnel work instructions</h3>' + entries.map(([id, item]) => '<article><strong>' + esc(personnelLabel(id)) + '</strong><p class="daily-text">' + esc(item.remarks) + '</p></article>').join('') + '</section>' : '';
+     }
+     function openClose(id) {
+         const r = byId.get(String(id));
+@@ -393,11 +458,11 @@
+         const items = onDay(vis(), date);
+         show('<div class="dhead"><div><span class="pill gray">' + esc(DOW[dow(date)] + ', ' + short(date)) + '</span><h2 style="margin-top:8px">' + eventCount(items) + '</h2></div><button type="button" class="btn sm" data-close aria-label="Close details">Close ✕</button></div>'
+             + '<div class="dbody"><div class="ag-items">' + (items.map(r => listEvent(r, true)).join('') || '<div class="note">No inventory or daily activity on this day.</div>') + '</div>'
+-            + (canManage ? '<div class="row"><button type="button" class="btn primary" data-addday="' + date + '">+ Add schedule on ' + esc(short(date)) + '</button></div>' : '') + '</div>', false);
++            + (canManage ? '<div class="acal-type-choice"><button type="button" class="btn primary" data-day-office="' + date + '">Head Office assignment</button><button type="button" class="btn" data-day-branch="' + date + '">On-site assignment</button></div>' : '') + '</div>', false);
+     }
+ 
+     /* ---------- add / edit drawer ---------- */
+-    const TYPES = [['R', 'Regular', 'REGULAR'], ['S', 'T.O / Special', 'T.O/SPECIAL'], ['C', 'Closed branch', 'CLOSED BRANCH INVENTORY']];
++    const TYPES = [['R', 'Regular Inventory', 'REGULAR INVENTORY'], ['T', 'Turnover Inventory', 'TURNOVER INVENTORY'], ['S', 'Special Inventory', 'SPECIAL INVENTORY']];
+     const typeValue = ty => (TYPES.find(t => t[0] === ty) || [0, 0, ''])[2];
+     const splitNames = s => String(s || '').split('/').map(x => x.trim()).filter(Boolean).map(x => x.charAt(0).toUpperCase() + x.slice(1).toLowerCase());
+     /* V2.765: calendar opened for one staff (auditors filter) -> new schedules start with that staff in both teams. */
+@@ -405,41 +470,45 @@
+     function openForm(o) {
+         if (!canManage) return;
+         o = o || {};
++        HO = null;
+         const r = o.row ? byId.get(String(o.row)) : null;
+         if (o.row && (!r || r.kind === 'daily')) return;
+         if (r && r.closed && !canReportManage) { openRow(r.id); return; }
+         const pool = (data.pool || []).map(String);
+         const activity = o.activity ? byId.get(String(o.activity)) : null;
+         const preset = activity && activity.employee_id && roster.has(String(activity.employee_id)) ? [String(activity.employee_id)] : staffFilter.filter(id => roster.has(id));
+-        AD = {activity: activity, pool: pool, id: r ? r.id : 0, b: r ? r.b : '', a: r ? r.a : '', co: r ? r.co : '', t: r ? r.t : '', ty: r ? r.ty : 'R', tyRaw: r ? r.tyRaw : '',
++        AD = {activity: activity, pool: pool, id: r ? r.id : 0, b: r ? r.b : '', a: r ? r.a : '', co: r ? r.co : '', t: r ? r.t : '', ty: r ? (/TURNOVER/i.test(r.tyRaw) ? 'T' : TYPES.some(t => t[2] === r.tyRaw) ? r.ty : 'O') : 'R', tyRaw: r ? r.tyRaw : '',
+             mode: r && !r.days.length && !o.focusDate ? 'month' : (o.mode || 'date'), d1: r && r.days.length ? r.days[0] : (o.date || ''), d2: r && r.days.length > 1 ? r.days[r.days.length - 1] : '', multi: !!(r && r.days.length > 1),
+             month: r && r.m ? r.m : st.m, replacePhysical: !r, replaceReporting: !r, historyP:r?r.p:'', historyR:r?r.rp:'', p: new Set(r ? (r.pids||[]).map(String).filter(id=>roster.has(id)) : preset), rp: new Set(r ? (r.rids||[]).map(String).filter(id=>roster.has(id)) : preset), closed: r && r.closed ? r.closed : '', remarks: r ? r.rm : '', focusDate: !!o.focusDate};
++        AD.selected = new Set([...AD.p, ...AD.rp]); AD.instructions = {}; AD.duties = {};
++        for (const id of AD.selected) { AD.instructions[id] = (r && r.instructions && r.instructions[id] || {}).remarks || ''; AD.duties[id] = AD.p.has(id) ? (AD.rp.has(id) ? 'both' : 'physical') : 'reporting'; }
++        AD.teamEdit = !r;
++        const retry = data.branchRetry;
++        if (retry && Number(retry.entry_id || 0) === AD.id) {
++            Object.assign(AD, {mode:retry.inventory_date ? 'date' : 'month', month:Number(retry.month_no) || AD.month, closed:retry.closed_report_date || '', b: retry.branch_code || '', d1: retry.inventory_date || '', d2: retry.inventory_end_date || '', multi: !!retry.inventory_end_date && retry.inventory_end_date !== retry.inventory_date, remarks: retry.remarks || '', tyRaw: retry.inventory_type || ''});
++            AD.ty = (TYPES.find(t => t[2] === AD.tyRaw) || ['O'])[0]; AD.teamEdit = retry.assignment_flow === '1';
++            AD.selected = new Set(retry.staff_ids || []); AD.instructions = retry.instructions || {}; AD.duties = retry.duties || {};
++            AD.p = new Set([...AD.selected].filter(id => AD.duties[id] !== 'reporting')); AD.rp = new Set([...AD.selected].filter(id => AD.duties[id] !== 'physical'));
++            data.branchRetry = null;
++        } else if (!r && branchDraft) AD = branchDraft;
+         if (AD.b && data.branches[AD.b]) Object.assign(AD, {a: data.branches[AD.b].a, co: data.branches[AD.b].co, t: data.branches[AD.b].t});
+         if (activity && activityDrafts.has(activity.id)) AD = activityDrafts.get(activity.id);
+         renderForm();
+     }
+     function openHeadOffice(retry) {
+         if (!data.canHeadOffice) return;
++        if (AD) branchDraft = AD;
+         const date = (retry && retry.activity_date) || (AD && AD.d1) || st.sel || TODAY;
+-        const key = retry && /^[a-f0-9]{64}$/.test(retry.request_key || '') ? retry.request_key : data.hoKey;
+-        const selected = new Set((retry && retry.staff_ids) || staffFilter);
++        if (!HO && !retry && savedOffice) HO = savedOffice;
++        if (!HO || retry) HO = {date, time: (retry && retry.time_text) || '', section: (retry && retry.section_code) || '', selected: new Set((retry && retry.staff_ids) || staffFilter), instructions: (retry && retry.instructions) || {}, duties: {}, key: retry && /^[a-f0-9]{64}$/.test(retry.request_key || '') ? retry.request_key : data.hoKey};
+         AD = null;
+-        const staff = (data.roster || []).map(r => '<label class="chk"><input type="checkbox" name="staff_ids[]" value="' + esc(r.id) + '"' + (selected.has(String(r.id)) ? ' checked' : '') + '> ' + esc(personnelLabel(r.id)) + '</label>').join('');
+-        show('<form method="post" action="audit_calendar.php" class="acal-form-drawer" style="display:flex;flex-direction:column;flex:1;min-height:0">' + data.csrf
+-            + '<input type="hidden" name="action" value="create_ho_drawer"><input type="hidden" name="year" value="' + Y + '"><input type="hidden" name="request_key" value="' + esc(key) + '">'
+-            + '<div class="dhead"><div><h2>Add schedule</h2><div class="sub">Schedule Head Office work for your team.</div></div><button type="button" class="btn sm" data-close aria-label="Close form">Close ✕</button></div>'
+-            + '<div class="dbody"><nav class="tabs" aria-label="Schedule type"><button type="button" class="tab" data-branch>Branch inventory</button><span class="tab active">Head Office activity</span></nav>'
+-            + (data.hoError && retry ? '<p class="note" role="alert">' + esc(data.hoError) + '</p>' : '')
+-            + '<div class="fsec"><div class="fld"><label for="hoDate">Date</label><input id="hoDate" data-focus type="date" name="activity_date" min="2000-01-01" max="2100-12-31" required value="' + esc(date) + '"></div><div class="fld"><label for="hoTime">Time (optional)</label><input id="hoTime" name="time_text" maxlength="40" placeholder="For example, 8-5" value="' + esc((retry && retry.time_text) || '') + '"></div></div>'
+-            + '<fieldset class="fsec"><legend>Staff</legend>' + (staff || '<p class="note">No active staff available.</p>') + '</fieldset><p class="note">Existing daily activities or dated branch assignments must be resolved before saving. Check month-only assignments with your team.</p></div>'
+-            + '<div class="dfoot"><span class="grow"></span><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn primary"' + (staff ? '' : ' disabled') + '>Save Head Office</button></div></form>', true);
+-    }
+-    function pickRow(key) {
+-        const physical=key==='p', changed=physical?AD.replacePhysical:AD.replaceReporting;
+-        const history=physical?AD.historyP:AD.historyR;
+-        return (AD.id?'<div class="note">Current assignment: '+esc(history||'None')+'. '+(changed?'Changes will be saved from the selected staff below.':'Select staff below to change this assignment.')+'</div><label class="chk"><input type="checkbox" data-replace="'+key+'" '+(changed?'checked':'')+'> Change assigned staff</label>':'')
+-            + '<div class="pick" data-pick="'+key+'">'+AD.pool.map(id=>'<button type="button" class="'+(AD[key].has(id)?'on':'')+'" data-pk="'+key+':'+esc(id)+'" aria-pressed="'+AD[key].has(id)+'">'+av(personnelLabel(id))+esc(personnelLabel(id))+'</button>').join('')+'</div>'
+-            + (!AD.pool.length?'<div class="note">No audit personnel yet. Add or import employees in Audit Directory.</div>':'');
++        show('<form method="post" action="audit_calendar.php" id="hoForm" class="acal-form-drawer">' + data.csrf
++            + '<input type="hidden" name="action" value="create_ho_drawer"><input type="hidden" name="year" value="' + Y + '"><input type="hidden" name="request_key" value="' + esc(HO.key) + '">'
++            + '<div class="dhead"><div><h2>Head Office assignment</h2><p>Section and personal work instructions</p></div><button type="button" class="btn" data-close>Close</button></div><div class="dbody"><nav class="tabs"><span class="tab active">Head Office</span><button class="tab" type="button" data-branch>On-site</button></nav>'
++            + (data.hoError && retry ? '<p role="alert" class="note">' + esc(data.hoError) + '</p>' : '')
++            + '<section class="fsec"><div class="two"><label class="fld">Date<input class="tw:sched-input" data-ho-field="date" name="activity_date" type="date" min="2000-01-01" max="2100-12-31" value="' + esc(HO.date) + '" required></label><label class="fld">Time (optional)<input class="tw:sched-input" data-ho-field="time" name="time_text" maxlength="40" value="' + esc(HO.time) + '"></label></div><label class="fld">H.O. section<select class="tw:sched-select" data-ho-field="section" name="section_code" required><option value="">Choose section</option>' + Object.entries(SECTIONS).map(([key,label]) => '<option value="' + key + '"' + (key === HO.section ? ' selected' : '') + '>' + label + '</option>').join('') + '</select></label></section>'
++            + teamHtml(HO, true) + '<p class="note">All sections sets the work scope. Select personnel separately. Existing schedule conflicts must be resolved before saving.</p><div data-assignment-review hidden></div></div>'
++            + '<div class="dfoot"><button class="btn" type="button" data-close>Cancel</button><span class="grow"></span><button class="tw:sched-btn tw:sched-btn-primary" type="submit">Review assignment</button></div><input type="hidden" name="assignment_complete" value="1"></form>', true);
+     }
+     function renderForm() {
+         const edit = AD.id > 0;
+@@ -451,17 +520,18 @@
+             + '<div class="fsec"><h4><i>1</i>Branch</h4><div class="fld sugwrap"><label for="adB">Branch code</label><input id="adB" name="branch_code" autocomplete="off" maxlength="30" placeholder="Type a code, for example MLAO" value="' + esc(AD.b) + '"' + (edit ? ' readonly' : '') + ' required data-focus><div class="sug" id="adSug" hidden></div></div><div id="adMeta"></div></div>'
+             + '<div class="fsec"><h4><i>2</i>When</h4><div class="opt" id="adMode"><button type="button" data-ad="mode:date" class="' + (AD.mode === 'date' ? 'on' : '') + '">Specific date</button><button type="button" data-ad="mode:month" class="' + (AD.mode === 'month' ? 'on' : '') + '">Month only (no date yet)</button></div><div id="adWhen"></div></div>'
+             + '<div class="fsec"><h4><i>3</i>Type of inventory</h4><div class="opt" id="adType">' + typeButtons + '</div></div>'
+-            + '<div class="fsec"><h4><i>4</i>Team</h4><div class="fld"><label>Physical inventory by</label>' + pickRow('p') + '</div><div class="fld"><label>Reporting by</label>' + pickRow('rp') + '</div></div>'
++            + (AD.teamEdit ? teamHtml(AD, false) : '<section class="fsec"><h3>Current team</h3><p>Physical: ' + esc(AD.historyP || 'None') + '</p><p>Reporting: ' + esc(AD.historyR || 'None') + '</p>' + instructionList((byId.get(String(AD.id)) || {}).instructions) + '<button type="button" class="btn" data-team-replace>Replace team and instructions</button><p>Historical teams are preserved until explicitly replaced.</p></section>')
+             + '<div class="fsec"><h4><i>5</i>Checks</h4><div class="checks" id="adChecks"></div></div>'
+             + (edit && canReportManage ? '<div class="fsec"><h4><i>6</i>Report</h4><div class="fld"><label for="adCl">Closed report date</label><input id="adCl" type="date" name="closed_report_date" value="' + esc(AD.closed) + '" min="' + Y + '-01-01"></div></div>' : '')
+             + '<div class="fsec"><h4><i>' + (edit && canReportManage ? 7 : 6) + '</i>Remarks</h4><div class="fld"><label for="adRm">Audit TC remarks</label><textarea id="adRm" name="remarks" rows="3" maxlength="500" placeholder="Optional">' + esc(AD.remarks) + '</textarea></div></div>'
+-            + '<div class="fsec"><h4>Preview</h4><div class="prev" id="adPrev"></div></div></div>'
++            + '<div class="fsec"><h4>Preview</h4><div class="prev" id="adPrev"></div></div><div data-assignment-review hidden></div></div>'
+             + '<div class="dfoot">' + (edit ? '<button type="submit" class="btn danger sm" form="acalDelForm">Delete row</button>' : '') + '<span class="grow"></span><button type="button" class="btn" data-close>Cancel</button>' + (edit || AD.activity ? '' : '<button type="submit" class="btn" name="again" value="1" id="adAgain">Save and add another</button>') + '<button type="submit" class="btn primary" id="adSave">Save</button></div>';
+         show('<form method="post" action="audit_calendar.php" id="acalForm" class="acal-form-drawer" style="display:flex;flex-direction:column;flex:1;min-height:0">' + data.csrf
+-            + '<input type="hidden" name="action" value="save_entry"><input type="hidden" name="entry_id" value="' + AD.id + '"><input type="hidden" name="year" value="' + Y + '">'
++            + '<input type="hidden" name="assignment_flow" value="' + (AD.teamEdit ? '1' : '0') + '"><input type="hidden" name="action" value="save_entry"><input type="hidden" name="entry_id" value="' + AD.id + '"><input type="hidden" name="year" value="' + Y + '">'
+             + (AD.activity ? '<input type="hidden" name="convert_activity" value="1"><input type="hidden" name="source_kind" value="' + (AD.activity.native ? 'NATIVE' : 'IMPORTED') + '"><input type="hidden" name="source_id" value="' + esc(AD.activity.id.split(':').pop()) + '"><input type="hidden" name="revision" value="' + esc(AD.activity.revision || '0') + '">' : '')
+-            + staffFilter.map(id => '<input type="hidden" name="keep_auditors[]" value="' + esc(id) + '">').join('') + '<input type="hidden" name="inventory_type" id="adTypeVal" value=""><input type="hidden" name="physical_ids" id="adPVal"><input type="hidden" name="reporting_ids" id="adRVal">' + '<input type="hidden" name="replace_physical" value="'+(AD.replacePhysical?'1':'0')+'"><input type="hidden" name="replace_reporting" value="'+(AD.replaceReporting?'1':'0')+'">' + body + '</form>'
++            + staffFilter.map(id => '<input type="hidden" name="keep_auditors[]" value="' + esc(id) + '">').join('') + '<input type="hidden" name="inventory_type" id="adTypeVal" value=""><input type="hidden" name="physical_ids" id="adPVal"><input type="hidden" name="reporting_ids" id="adRVal">' + '<input type="hidden" name="replace_physical" value="'+(AD.replacePhysical?'1':'0')+'"><input type="hidden" name="replace_reporting" value="'+(AD.replaceReporting?'1':'0')+'">' + body + '<input type="hidden" name="assignment_complete" value="1"></form>'
+             + (edit ? '<form method="post" action="audit_calendar.php" id="acalDelForm">' + data.csrf + '<input type="hidden" name="action" value="delete_entry"><input type="hidden" name="entry_id" value="' + AD.id + '"><input type="hidden" name="year" value="' + Y + '"></form>' : ''), true);
++        if (AD.teamEdit) syncTeam();
+         updForm(true);
+         if (AD.focusDate && $('adD1')) $('adD1').focus();
+         else if (edit && $('adD1')) $('adD1').focus();
+@@ -487,7 +557,7 @@
+         if (!keepFocus) {
+             if (['H.O','H.O.','HEAD OFFICE'].includes(AD.b.trim().toUpperCase())) meta.innerHTML = '<p class="note">For Head Office work, <button type="button" class="btn sm" data-ho>add a Head Office activity</button>.</p>';
+             else if (known) meta.innerHTML = '<div class="bcard"><div><b>' + esc(AD.b) + ' · ' + esc(AD.co) + '</b><small>' + esc([AD.a, AD.t].filter(Boolean).join(' · ')) + ' (filled in automatically)</small></div></div><input type="hidden" name="area" value="' + esc(AD.a) + '"><input type="hidden" name="company" value="' + esc(AD.co) + '"><input type="hidden" name="outlet_type" value="' + esc(AD.t) + '">';
+-            else if (AD.b) meta.innerHTML = '<div class="note" style="margin-bottom:8px">New branch code. Fill in its details.</div><div class="two"><div class="fld"><label for="adA">Area</label><input id="adA" name="area" maxlength="40" value="' + esc(AD.a) + '"></div><div class="fld"><label for="adC">Company</label><input id="adC" name="company" maxlength="190" value="' + esc(AD.co) + '"></div></div><div class="fld" style="margin-top:8px"><label for="adT">Store / Kiosk</label><select id="adT" name="outlet_type">' + ['', 'STORE', 'KIOSK', 'SM'].map(x => '<option value="' + x + '"' + (AD.t === x ? ' selected' : '') + '>' + (x ? x.charAt(0) + x.slice(1).toLowerCase() : '—') + '</option>').join('') + '</select></div>';
++            else if (AD.b) meta.innerHTML = '<div class="note" style="margin-bottom:8px">Choose an existing branch code from the suggestions.</div><div class="two"><div class="fld"><label for="adA">Area</label><input id="adA" name="area" maxlength="40" value="' + esc(AD.a) + '"></div><div class="fld"><label for="adC">Company</label><input id="adC" name="company" maxlength="190" value="' + esc(AD.co) + '"></div></div><div class="fld" style="margin-top:8px"><label for="adT">Store / Kiosk</label><select id="adT" name="outlet_type">' + ['', 'STORE', 'KIOSK', 'SM'].map(x => '<option value="' + x + '"' + (AD.t === x ? ' selected' : '') + '>' + (x ? x.charAt(0) + x.slice(1).toLowerCase() : '—') + '</option>').join('') + '</select></div>';
+             else meta.innerHTML = '';
+         }
+         // when
+@@ -520,7 +590,7 @@
+         const names = [...new Set([...AD.p, ...AD.rp])];
+         $('adPrev').innerHTML = '<div class="ev t-' + AD.ty + (stt === 'TODAY' ? ' sT' : '') + '" style="--c:' + STC[GROUP[stt]] + '"><span class="b">' + esc(AD.b || 'CODE') + '</span>' + (names.length ? '<span class="avs">' + names.slice(0, 3).map(av).join('') + '</span>' : '') + '</div><small>' + (days.length ? (days.length > 1 ? short(days[0]) + ' to ' + short(last) : short(last)) + ' · report due on or before ' + short(workingAfter(last, DUE)) : (AD.mode === 'month' ? 'No date yet · it will appear in the Not yet scheduled tray' : 'Pick a date')) + '</small>';
+         const save = $('adSave'), again = $('adAgain');
+-        const bad = !AD.b || ['H.O','H.O.','HEAD OFFICE'].includes(AD.b.trim().toUpperCase()) || (AD.mode === 'date' && !days.length);
++        const bad = (!AD.id && !known) || (AD.teamEdit && (!AD.selected.size || AD.selected.size > 3)) || !AD.b || ['H.O','H.O.','HEAD OFFICE'].includes(AD.b.trim().toUpperCase()) || (AD.mode === 'date' && !days.length);
+         save.disabled = bad;
+         if (again) again.disabled = bad;
+     }
+@@ -528,41 +598,50 @@
+         const input = $('adB'), el = $('adSug');
+         if (!input || !el || AD.id) return;
+         const q = input.value.trim().toUpperCase();
+-        const found = Object.keys(data.branches).filter(b => !q || b.indexOf(q) === 0 || data.branches[b].co.toUpperCase().indexOf(q) >= 0).slice(0, 8);
++        const found = Object.keys(data.branches).filter(b => !q || b.indexOf(q) === 0 || data.branches[b].co.toUpperCase().indexOf(q) >= 0 || String(data.branches[b].name || '').toUpperCase().includes(q)).slice(0, 8);
+         el.hidden = !found.length || (found.length === 1 && found[0] === q);
+-        el.innerHTML = found.map(b => '<button type="button" data-sug="' + esc(b) + '"><span>' + esc(b) + '</span><small>' + esc(data.branches[b].co + ' · ' + data.branches[b].a) + '</small></button>').join('');
+-    }
+-
+-    document.addEventListener('change',e=>{const input=e.target.closest('[data-replace]');if(!input||!AD)return;if(input.dataset.replace==='p')AD.replacePhysical=input.checked;else AD.replaceReporting=input.checked;renderForm();});
+-    document.addEventListener('click',e=>{const button=e.target.closest('[data-pk]');if(!button||!AD)return;const key=button.dataset.pk.split(':')[0];if(key==='p')AD.replacePhysical=true;else AD.replaceReporting=true;const toggle=drawer.querySelector('[data-replace="'+key+'"]');if(toggle)toggle.checked=true;},true);
++        el.innerHTML = found.map(b => '<button type="button" data-sug="' + esc(b) + '"><span>' + esc(b) + '</span><small>' + esc([data.branches[b].name, data.branches[b].co, data.branches[b].a].filter(Boolean).join(' · ')) + '</small></button>').join('');
++    }
++
+     /* ---------- events ---------- */
+     document.addEventListener('click', e => {
+         if (!holder.isConnected) return;
+         const t = e.target;
+         const q = sel => t.closest(sel);
+         let n;
+-        if (q('[data-acal-add]') && canManage) { e.preventDefault(); openForm({}); return; }
++        if (q('[data-acal-add]') && canManage) { e.preventDefault(); assignmentChoice(st.sel); return; }
+         if ((n = q('#viewSeg button'))) { st.view = n.dataset.view; if (st.view === 'week' && parse(st.sel).m !== st.m) st.sel = iso(Y, st.m, 1); render(); return; }
+         if (q('#prevBtn')) { go(-1); return; }
+         if (q('#nextBtn')) { go(1); return; }
+         if (q('#todayBtn')) { backNow(); return; }
+         if (q('[data-backnow]')) { backNow(); return; }
+-        if (q('[data-addany]')) { openForm({}); return; }
++        if (q('[data-addany]')) { assignmentChoice(st.sel); return; }
+         if ((n = q('[data-audclear]'))) { st.aud.clear(); render(); return; }
+         if ((n = q('[data-aud]'))) { const name = n.dataset.aud; if (st.aud.has(name)) st.aud.delete(name); else st.aud.add(name); render(); return; }
+         if ((n = q('[data-month]'))) { st.m = Number(n.dataset.month); st.sel = iso(Y, st.m, 1); st.view = 'month'; render(); return; }
+         if ((n = q('[data-mini]'))) { st.sel = n.dataset.mini; st.m = parse(st.sel).m; st.view = 'week'; render(); return; }
+         if (!drawer.hidden && drawer.contains(t)) {
++            if ((n = q('[data-day-office]'))) { openHeadOffice({activity_date:n.dataset.dayOffice}); return; }
++            if ((n = q('[data-day-branch]'))) { openForm({date:n.dataset.dayBranch}); return; }
++            if ((n = q('[data-choice]'))) {
++                const input = $('assignmentDate'); if (!input.reportValidity()) return;
++                const date = input.value;
++                if (n.dataset.choice === 'office') openHeadOffice({activity_date: date}); else openForm({date});
++                return;
++            }
++            if (q('[data-team-replace]') && AD) { AD.teamEdit = true; AD.replacePhysical = AD.replaceReporting = true; renderForm(); syncTeam(); dirty = true; return; }
++            if (q('[data-team-all]') && HO) { delete $('hoForm').dataset.reviewed; HO.selected = new Set((data.roster || []).map(p => String(p.id))); syncTeam(); dirty = true; return; }
++            if (q('[data-team-clear]') && HO) { delete $('hoForm').dataset.reviewed; HO.selected.clear(); syncTeam(); dirty = true; return; }
+             if (q('[data-close]')) { hide(); return; }
+             if ((n = q('[data-daily-fields]'))) { editDaily(n.dataset.dailyFields, true); return; }
+             if ((n = q('[data-daily-branch]'))) { activityDrafts.set('fields:' + n.dataset.dailyBranch, {date: $('corDate').value, employee_id: $('corStaff').value, text: $('corText').value}); editDaily(n.dataset.dailyBranch); return; }
+             if (q('[data-ho]')) { if (AD && AD.activity) editDaily(AD.activity.id, true); else openHeadOffice(); return; }
+-            if (q('[data-branch]')) { openForm({}); return; }
++            if (q('[data-branch]')) { const date = HO && HO.date; const officeDraft = HO; openForm({date}); HO = null; savedOffice = officeDraft; return; }
+             if ((n = q('[data-daily-edit]'))) { editDaily(n.dataset.dailyEdit); return; }
+             if ((n = q('[data-i]'))) { openRow(n.dataset.i); return; }
+             if ((n = q('[data-edit]'))) { openForm({row: n.dataset.edit, focusDate: true}); return; }
+             if ((n = q('[data-closereport]'))) { openClose(n.dataset.closereport); return; }
+-            if ((n = q('[data-addday]'))) { openForm({date: n.dataset.addday}); return; }
++            if ((n = q('[data-addday]'))) { assignmentChoice(n.dataset.addday); return; }
+             if (AD) formClick(e);
+             return;
+         }
+@@ -572,12 +651,12 @@
+         if ((n = q('[data-d]'))) { if (!n.classList.contains('out')) openDay(n.dataset.d); }
+     });
+     function formClick(e) {
++        const currentForm = drawer.querySelector('form'); if (currentForm) delete currentForm.dataset.reviewed;
++        dirty = true;
+         const t = e.target;
+         let n = t.closest('[data-sug]');
+         if (n) { AD.b = n.dataset.sug; const k = data.branches[AD.b]; if (k) Object.assign(AD, {a: k.a, co: k.co, t: k.t}); $('adB').value = AD.b; $('adSug').hidden = true; updForm(); return; }
+         if ($('adSug') && !t.closest('.sugwrap')) $('adSug').hidden = true;
+-        n = t.closest('[data-pk]');
+-        if (n) { const parts = n.dataset.pk.split(':'), g = parts[0], name = parts.slice(1).join(':'); if (AD[g].has(name)) AD[g].delete(name); else AD[g].add(name); n.classList.toggle('on'); n.setAttribute('aria-pressed', String(AD[g].has(name))); updForm(); return; }
+         n = t.closest('[data-ad]');
+         if (!n) return;
+         const bits = n.dataset.ad.split(':');
+@@ -602,15 +681,55 @@
+         else if (t.id === 'adMo') { AD.month = Number(t.value); updForm(); }
+         else if (t.id === 'adMulti') { AD.multi = t.checked; if (!AD.multi) AD.d2 = ''; updForm(true); }
+     });
++    document.addEventListener('input', e => {
++        if (drawer.hidden || !drawer.contains(e.target)) return;
++        const t = e.target, state = HO || AD;
++        dirty = true;
++        const form = t.closest('form'); if (form) {delete form.dataset.reviewed; const review = form.querySelector('[data-assignment-review]'); if (review) review.hidden = true;}
++        if (t.hasAttribute('data-team-search')) drawer.querySelectorAll('[data-team-person]').forEach(card => {card.hidden = !card.dataset.search.includes(t.value.toLowerCase());});
++        if (state && t.dataset.teamRemarks) state.instructions[t.dataset.teamRemarks] = t.value;
++        if (state && t.dataset.teamDuty) {state.duties[t.dataset.teamDuty] = t.value; syncTeam();}
++        if (HO && t.dataset.hoField) HO[t.dataset.hoField] = t.value;
++    });
++    document.addEventListener('change', e => {
++        if (drawer.hidden || !drawer.contains(e.target)) return;
++        dirty = true;
++        const t = e.target, state = HO || AD, form = t.closest('form');
++        if (form) delete form.dataset.reviewed;
++        if (state && t.hasAttribute('data-team-check')) {
++            const id = t.value;
++            if (t.checked && !HO && state.selected.size >= 3) {t.checked = false; drawer.querySelector('[data-team-error]').textContent = 'On-site assignments allow a maximum of three people.'; return;}
++            if (t.checked) state.selected.add(id); else state.selected.delete(id);
++            syncTeam();
++        }
++    });
+     document.addEventListener('focusin', e => { if (AD && e.target.id === 'adB' && !AD.id) showSug(); });
+     document.addEventListener('keydown', e => {
+-        if (e.key === 'Escape' && !drawer.hidden) { hide(); return; }
++        if (!drawer.hidden && e.key === 'Tab') {
++            const focusable = [...drawer.querySelectorAll('button, input, select, textarea, a[href], [tabindex="0"]')].filter(el => !el.disabled && el.getClientRects().length);
++            const first = focusable[0], last = focusable.at(-1);
++            if (e.shiftKey && document.activeElement === first) {e.preventDefault(); last.focus();}
++            else if (!e.shiftKey && document.activeElement === last) {e.preventDefault(); first.focus();}
++        }
++        if (e.key === 'Escape' && !drawer.hidden) { e.preventDefault(); hide(); return; }
+         const day = e.target && e.target.closest ? e.target.closest('.day2[data-d]') : null;
+         if (day && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openDay(day.dataset.d); }
+     });
+     document.addEventListener('submit', e => {
+         if (e.target.id === 'dailyCorrection' && e.submitter && e.submitter.value === 'REMOVE' && !window.confirm('Remove this activity from the Calendar? The original history will be kept.')) e.preventDefault();
+         if (e.target.id === 'acalDelForm' && !window.confirm('Delete this schedule row? This cannot be undone.')) e.preventDefault();
++        if (['acalForm','hoForm'].includes(e.target.id)) {
++            const state = HO || AD, form = e.target;
++            if ((HO || AD.teamEdit) && !state.selected.size) {e.preventDefault(); toast('Select at least one person.'); return;}
++            if (!form.dataset.reviewed) {
++                e.preventDefault();
++                const review = form.querySelector('[data-assignment-review]');
++                review.innerHTML = '<section class="fsec"><h3>Review assignment</h3><p>' + esc(HO ? HO.date + ' / ' + SECTIONS[HO.section] : AD.b + ' / ' + (AD.d1 || MONTHS[AD.month - 1]) + ' / ' + (AD.ty === 'O' ? AD.tyRaw : typeValue(AD.ty))) + '</p>' + [...state.selected].map(id => '<article><strong>' + esc(personnelLabel(id)) + '</strong><p>' + esc(HO ? 'Head Office' : ({both:'Inventory and Reporting',physical:'Inventory',reporting:'Reporting'})[state.duties[id] || 'both']) + '</p><p class="daily-text">' + esc(state.instructions[id] || 'Historical instruction preserved') + '</p></article>').join('') + '<p>Review the details, then press Save to confirm.</p></section>';
++                review.hidden = false; review.tabIndex = -1; review.focus(); review.scrollIntoView({block:'nearest'}); form.dataset.reviewed = '1';
++                if (e.submitter) e.submitter.textContent = 'Save assignment';
++                return;
++            }
++        }
+         if (e.target.id === 'acalForm' && AD) {
+             if (AD.activity && !window.confirm('Replace this daily activity with the branch inventory shown? The original activity and its history will be kept.')) { e.preventDefault(); return; }
+             // an unticked "more than one day" must not send a stale end date
+@@ -621,7 +740,8 @@
+     render();
+     const open = data.open || {};
+     if (canManage && open.ho) openHeadOffice(data.hoRetry);
+-    else if (canManage && open.add) openForm({date: open.date || ''});
++    else if (data.correctionRetry && canReportManage) editDaily('daily:' + (data.correctionRetry.source_kind === 'NATIVE' ? 'native:' : '') + data.correctionRetry.source_id, true);
++    else if (canManage && open.add) {if (data.branchRetry) openForm({date:open.date || ''}); else assignmentChoice(open.date || st.sel);}
+     else if (open.edit) {
+         if (byId.has(String(open.edit))) { if (canManage) openForm({row: open.edit, focusDate: false}); else openRow(open.edit); }
+         else toast('That row is hidden by the current filters.');
+@@ -900,3 +1020,25 @@
+ }
+ repFilters();(function(){const i=DATA.init||{};[['a','acalFArea'],['c','acalFCo'],['u','acalFAud']].forEach(function(m){const e=document.getElementById(m[1]);if(e&&i[m[0]]&&i[m[0]]!=='All'&&[...e.options].some(function(o){return (o.value||o.text)===i[m[0]];})){e.value=i[m[0]];rF[m[0]]=i[m[0]];}});})();buildPer();heads();report();
+ })();
++
++/* V2.804: alternate server form shares the same personnel contract. */
++(() => {
++    const team = document.querySelector('[data-entry-team]');
++    if (!team) return;
++    const replacement = team.querySelector('[data-entry-replace]');
++    const people = [...team.querySelectorAll('[data-entry-person]')];
++    function sync(changed) {
++        const enabled = !replacement || replacement.checked;
++        if (changed && changed.matches('[data-entry-person]') && changed.checked && people.filter(p => p.checked).length > 3) {
++            changed.checked = false; team.querySelector('[data-entry-count]').textContent = 'On-site assignments allow 1-3 personnel.'; return;
++        }
++        people.forEach(person => {
++            person.disabled = !enabled;
++            const fields = person.closest('.acal-entry-person').querySelector('[data-entry-fields]');
++            fields.hidden = !enabled || !person.checked;
++            fields.querySelectorAll('select,textarea').forEach(field => {field.disabled = !enabled || !person.checked; if (field.tagName === 'TEXTAREA') field.required = enabled && person.checked;});
++        });
++        team.querySelector('[data-entry-count]').textContent = enabled ? 'Selected: ' + people.filter(p => p.checked).length + ' / 3' : 'Team unchanged';
++    }
++    team.addEventListener('change', e => sync(e.target)); sync();
++})();
+--- before/assets/audit_calendar.css
++++ assets/audit_calendar.css
+@@ -841,3 +841,43 @@
+ .mk .tc-source{display:grid;grid-template-columns:160px minmax(0,1fr);gap:8px 14px;background:#f5f8ff;padding:14px;border-radius:10px}
+ .mk .tc-source dt{font-weight:700}.mk .tc-source dd{margin:0;min-width:0}
+ @media(max-width:600px){.mk .tc-source{grid-template-columns:minmax(0,1fr);gap:4px}.mk .tc-source dd{margin-bottom:10px}.mk .tc-details{padding:14px}}
++
++/* V2.804: true overlay, independent scrolling and employee-paired fields. */
++.mk .acal-calendar-filters { margin-block: 16px 8px; padding: 0; }
++.mk .acal-calendar-filters > summary { padding: 14px 18px; cursor: pointer; color: var(--title); font-weight: 700; overflow-wrap: anywhere; }
++.mk .acal-calendar-filters .filters { margin: 0; border: 0; box-shadow: none; }
++.mk .acal-summary-link { margin: 8px 0 16px; text-align: right; }
++.mk #scrim { z-index: 100120; }
++.mk #drawer { z-index: 100121; }
++.mk #drawer.acal-scheduling { width: min(720px, 100vw); padding: 0; gap: 0; overflow: hidden; box-sizing: border-box; }
++.mk #drawer .acal-form-drawer { display: flex; flex-direction: column; flex: 1; min-height: 0; margin: 0; }
++.mk #drawer .dhead { padding: 20px 24px; flex-shrink: 0; border-bottom: 1px solid #dce5f1; background: #fff; }
++.mk #drawer .dhead p { margin: 6px 0 0; color: #536681; font-size: 13px; }
++.mk #drawer .dbody { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 20px 24px; }
++.mk #drawer .dfoot { padding: 14px 24px max(14px, env(safe-area-inset-bottom)); flex-shrink: 0; border-top: 1px solid #dce5f1; background: #fff; flex-wrap: wrap; }
++.mk #drawer .btn, .mk #drawer .sched-btn { min-height: 44px; }
++.mk #drawer input:not([type=checkbox]):not([type=hidden]), .mk #drawer select, .mk #drawer textarea { width: 100%; min-height: 44px; box-sizing: border-box; font: inherit; }
++.mk #drawer textarea { resize: vertical; min-height: 100px; }
++.mk #drawer .fld { display: flex; flex-direction: column; gap: 7px; margin-bottom: 14px; }
++.mk #drawer :is(input,select,textarea,button,a):focus-visible, .mk .acal-calendar-filters > summary:focus-visible { outline: 3px solid #185cc3; outline-offset: 3px; }
++.mk #drawer .acal-person { border: 1px solid #dce5f1; border-radius: 10px; background: #fff; margin: 10px 0; overflow: hidden; }
++.mk #drawer .acal-person-choice { min-height: 48px; display: flex; align-items: center; gap: 12px; padding: 10px 14px; font-weight: 650; cursor: pointer; }
++.mk #drawer .acal-person-choice input { flex: 0 0 auto; width: 20px; height: 20px; accent-color: #185cc3; }
++.mk #drawer .acal-person-fields { padding: 14px; border-top: 1px solid #dce5f1; background: #f7f9fc; }
++.mk #drawer .acal-type-choice { display: grid; gap: 16px; margin-block: 16px; }
++.mk #drawer .acal-type-choice button { white-space: normal; height: auto; padding: 18px; text-align: left; display: block; }
++.mk #drawer .acal-type-choice span { display: block; font-weight: 400; font-size: 13px; margin-top: 6px; }
++.mk #drawer .acal-instructions article, .mk #drawer [data-assignment-review] article { border-top: 1px solid #dce5f1; padding-block: 12px; }
++.mk #drawer .daily-text, .mk #drawer [data-assignment-review] p { white-space: pre-wrap; overflow-wrap: anywhere; }
++.mk #drawer [data-team-error] { color: #a82121; }
++.mk #drawer .acal-team legend { font-weight: 700; padding-inline: 4px; }
++.mk #drawer [hidden] { display: none !important; }
++.mk .acal-entry-person { padding: 14px; margin: 10px 0; border: 1px solid #dce5f1; border-radius: 10px; }
++.mk .acal-entry-person label { display: block; margin-block: 8px; }
++@media (max-width: 600px) {
++  .mk #drawer.acal-scheduling { width: 100vw; height: 100dvh; }
++  .mk #drawer :is(.dhead,.dbody,.dfoot) { padding-inline: max(16px,env(safe-area-inset-left)); }
++  .mk #drawer .two { grid-template-columns: minmax(0,1fr); }
++  .mk #drawer .dfoot .btn { flex: 1 1 auto; }
++}
++@media (prefers-reduced-motion: reduce) { .mk #drawer { animation: none; scroll-behavior: auto; } }
+--- before/assets/audit_field_operations.js
++++ assets/audit_field_operations.js
+@@ -38,12 +38,15 @@
+     function history(events) {
+         return '<ol class="af-timeline">' + events.map(event => '<li><strong>' + esc(labels[event.to_status] || event.to_status) + '</strong><p class="af-muted">' + time(event.created_at) + '</p><p class="af-muted">' + esc(event.actor_name) + (String(event.actor_user_id) !== String(event.effective_user_id) ? ' acting as ' + esc(event.effective_name) : '') + '</p>' + (Number(event.is_correction) ? '<p>Correction: ' + esc(event.reason) + '</p>' : '') + (event.picture_urls || (event.attachment_url ? [event.attachment_url] : [])).map(url=>'<a href="'+esc(url)+'" target="_blank" rel="noopener"><img class="af-history-picture" src="'+esc(url)+'" alt="Activity picture" loading="lazy"></a>').join('') + '</li>').join('') + '</ol>';
+     }
++    function instructionHtml(item) {
++        return item ? '<section class="af-instruction"><h3>Work instructions</h3>' + (item.section ? '<p>' + esc(item.section) + '</p>' : '') + '<p style="white-space:pre-wrap;overflow-wrap:anywhere">' + esc(item.remarks) + '</p></section>' : '';
++    }
+     function memberHtml(member, row) {
+         const next = steps[steps.indexOf(member.activity)+1];
+         const update = member.can_update && next ? '<form data-af-update><input type="hidden" name="status" value="' + esc(next) + '">' + picturePicker(true) + '<button class="btn af-primary" type="submit">Mark ' + esc(labels[next]) + '</button></form>' : '';
+         const correction = member.can_correct ? '<details class="af-correct"><summary>Correct field activity</summary><form data-af-correct><label>Correct status<select name="status">' + steps.filter(s => s !== member.activity).map(s=>'<option value="'+s+'">'+esc(labels[s])+'</option>').join('') + '</select></label><label>Reason<textarea name="reason" minlength="5" maxlength="500" rows="3" required></textarea></label><button class="btn" type="submit">Save correction</button></form></details>' : '';
+         const more = member.history.length === 30 ? '<button type="button" class="btn" data-af-older data-before="' + esc(member.history.at(-1).id) + '">Load earlier activity</button>' : '';
+-        return '<article class="af-person" data-af-member="' + esc(member.employee_id) + '" data-version="' + esc(member.version) + '"><h3>' + esc(member.full_name) + (member.mine ? ' · You' : '') + '</h3><p class="af-muted">' + esc(member.kinds.replace('physical','Physical count').replace('reporting','Reporting').replace(',',' / ')) + '</p>' + pill(member.activity) + '<p class="af-muted">' + time(member.updated_at) + '</p>' + (cfg.coordinator && !member.user_id ? '<p class="af-error">No linked login account. Review the employee account link.</p>' : '') + '<div role="status" aria-live="polite" data-af-save-message></div><div class="af-actions">' + update + '</div>' + correction + '<div data-af-history>' + (member.history.length ? history(member.history) : (member.mine || cfg.coordinator ? '<p class="af-muted">Scheduled · No activity changes recorded.</p>' : '')) + '</div>' + more + '</article>';
++        return '<article class="af-person" data-af-member="' + esc(member.employee_id) + '" data-version="' + esc(member.version) + '"><h3>' + esc(member.full_name) + (member.mine ? ' · You' : '') + '</h3><p class="af-muted">' + esc(member.kinds.replace('physical','Physical count').replace('reporting','Reporting').replace(',',' / ')) + '</p>' + instructionHtml(member.instruction) + pill(member.activity) + '<p class="af-muted">' + time(member.updated_at) + '</p>' + (cfg.coordinator && !member.user_id ? '<p class="af-error">No linked login account. Review the employee account link.</p>' : '') + '<div role="status" aria-live="polite" data-af-save-message></div><div class="af-actions">' + update + '</div>' + correction + '<div data-af-history>' + (member.history.length ? history(member.history) : (member.mine || cfg.coordinator ? '<p class="af-muted">Scheduled · No activity changes recorded.</p>' : '')) + '</div>' + more + '</article>';
+     }
+     function attachment(url) {
+         if (!/^audit_field_api\.php\?action=(?:attachment|event_picture)&id=\d+$/.test(String(url || ''))) return '';
+@@ -124,16 +127,16 @@
+             const data = await api({action:'detail',id});
+             if (!mount.isConnected || mount.dataset.ticket !== ticket) return;
+             const row = data.schedule;
+-            mount.innerHTML = (mount.hasAttribute('data-af-detail') ? '<button class="btn" type="button" data-af-back>← Back to assignments</button>' : '') + '<h2>Assignment details</h2><dl class="af-facts"><dt>Branch</dt><dd>' + esc(row.branch_name || 'Branch name not available') + ' · ' + esc(row.branch_code) + '</dd><dt>Inventory date</dt><dd>' + dates(row) + '</dd><dt>Company</dt><dd>' + esc(row.company || 'Not available') + '</dd><dt>Report progress</dt><dd>' + esc(row.report_status) + (row.report_due ? ' · Due ' + esc(row.report_due) : '') + '</dd><dt>Assigned staff</dt><dd>' + esc(data.team.map(m=>m.full_name).join(' / ') || data.legacy_physical || data.legacy_reporting || 'Unassigned Auditor') + '</dd><dt>Remarks</dt><dd>' + esc(row.remarks || 'None') + '</dd></dl><p class="af-notice">Individual field activity does not change report progress. Times: Asia/Manila.</p>' + (row.blocked ? '<p class="af-muted">' + esc(row.blocked) + '</p>' : '') + (!data.team.length ? '<p class="af-empty">No employee-ID assignments. An authorized coordinator must explicitly select Directory personnel when editing this schedule. Historical names are not account links.</p>' : data.team.map(m=>memberHtml(m,row)).join('')) + reportPanel(data) + '<button class="btn" type="button" data-af-reload>Refresh activity</button>';
++            mount.innerHTML = (mount.hasAttribute('data-af-detail') ? '<button class="btn" type="button" data-af-back>← Back to assignments</button>' : '') + '<h2>Assignment details</h2><dl class="af-facts"><dt>Branch</dt><dd>' + esc(row.branch_name || 'Branch name not available') + ' · ' + esc(row.branch_code) + '</dd><dt>Inventory date</dt><dd>' + dates(row) + '</dd><dt>Company</dt><dd>' + esc(row.company || 'Not available') + '</dd><dt>Report progress</dt><dd>' + esc(row.report_status) + (row.report_due ? ' · Due ' + esc(row.report_due) : '') + '</dd><dt>Assigned staff</dt><dd>' + esc(data.team.map(m=>m.full_name).join(' / ') || data.legacy_physical || data.legacy_reporting || 'Unassigned Auditor') + '</dd><dt>Legacy shared remarks</dt><dd>' + esc(row.remarks || 'None') + '</dd></dl><p class="af-notice">Individual field activity does not change report progress. Times: Asia/Manila.</p>' + (row.blocked ? '<p class="af-muted">' + esc(row.blocked) + '</p>' : '') + (!data.team.length ? '<p class="af-empty">No employee-ID assignments. An authorized coordinator must explicitly select Directory personnel when editing this schedule. Historical names are not account links.</p>' : data.team.map(m=>memberHtml(m,row)).join('')) + reportPanel(data) + '<button class="btn" type="button" data-af-reload>Refresh activity</button>';
+         } catch (error) { if (mount.dataset.ticket === ticket) mount.innerHTML = (mount.hasAttribute('data-af-detail') ? '<button class="btn" type="button" data-af-back>← Back to assignments</button>' : '') + '<p class="af-error" role="alert">' + esc(error.message) + '</p><button class="btn" type="button" data-af-reload>Try again</button>'; }
+         finally { if (mount.dataset.ticket === ticket) mount.setAttribute('aria-busy','false'); }
+     }
+     function cards(data, group) {
+-        return data.rows.map(row => '<a class="af-card" href="audit_calendar.php?view=mine&amp;assignment=' + row.id + '" data-af-open="' + row.id + '"><span class="af-muted">' + dates(row) + '</span><strong>' + esc(row.branch_name || row.branch_code) + '</strong><p>' + esc([row.branch_code,row.company].filter(Boolean).join(' · ')) + '</p>' + pill(row.activity) + '<p>Report: ' + esc(row.report_status) + '</p>' + (row.blocked ? '<p class="af-muted">' + esc(row.blocked) + '</p>' : '') + '<span class="af-muted">Open assignment and teammates →</span></a>').join('') + (data.more ? '<button type="button" class="btn" data-af-more="' + group + '" data-page="' + (data.page+1) + '">Load more assignments</button>' : '');
++        return data.rows.map(row => '<a class="af-card" href="audit_calendar.php?view=mine&amp;assignment=' + row.id + '" data-af-open="' + row.id + '"><span class="af-muted">' + dates(row) + '</span><strong>' + esc(row.branch_name || row.branch_code) + '</strong><p>' + esc([row.branch_code,row.company].filter(Boolean).join(' · ')) + '</p>' + pill(row.activity) + '<p>Report: ' + esc(row.report_status) + '</p>' + (row.blocked ? '<p class="af-muted">' + esc(row.blocked) + '</p>' : '') + instructionHtml(row.instruction) + '<span class="af-muted">Open assignment and teammates →</span></a>').join('') + (data.more ? '<button type="button" class="btn" data-af-more="' + group + '" data-page="' + (data.page+1) + '">Load more assignments</button>' : '');
+     }
+     function dailyActivity(row) {
+         return '<details class="af-day-event" style="background:#edf0f5;border-left-color:#63758b;color:#203b68"><summary><strong style="white-space:pre-wrap">' + esc(row.text) + '</strong><small>Daily activity</small></summary>'
+-            + '<p>' + esc(row.date + ' · ' + row.staff_name) + '</p><p>Original staff: ' + esc(row.source_staff_name) + '</p><p>Source: ' + esc(row.source_label || [row.source_sheet, row.source_cell].filter(Boolean).join(' · ')) + '</p></details>';
++            + instructionHtml(row.instruction) + '<p>' + esc(row.date + ' · ' + row.staff_name) + '</p><p>Original staff: ' + esc(row.source_staff_name) + '</p><p>Source: ' + esc(row.source_label || [row.source_sheet, row.source_cell].filter(Boolean).join(' · ')) + '</p></details>';
+     }
+     const app = document.getElementById('afApp');
+     let calendarMonth = new Date();
+--- before/tools/calendar-kpi-ui/input.css
++++ tools/calendar-kpi-ui/input.css
+@@ -3,6 +3,14 @@
+ @import "tailwindcss/theme.css" layer(theme) prefix(tw);
+ @import "tailwindcss/utilities.css" layer(utilities) prefix(tw) source(none);
+ @source "../../audit_calendar.php";
++@source "../../assets/audit_calendar.js";
++@plugin "daisyui" {
++  themes: false;
++  root: "#drawer.acal-scheduling";
++  include: button, badge, checkbox, input, select, textarea;
++  prefix: "sched-";
++  logs: false;
++}
+ @plugin "daisyui" {
+   themes: false;
+   root: "#acalKpiDetails";
+@@ -217,3 +225,11 @@
+ }
+ @media (pointer: coarse) { .bo .bo-hist, .bo .bo-filters > summary { min-height: 44px; } }
+ @media (prefers-reduced-motion: reduce) { .bo .bo-row, .bo .bo-row *, .bo .bo-filters *, .bo .tc-branch-kpis .kpi { transition: none !important; } }
++
++/* V2.804: scheduling component tokens are independent of the existing KPI root. */
++.mk #drawer.acal-scheduling {
++  --color-base-100: #fff; --color-base-200: #f3f6fb; --color-base-300: #dce5f1;
++  --color-base-content: #233b60; --color-primary: #185cc3; --color-primary-content: #fff;
++  --radius-selector: .5rem; --radius-field: .5rem; --radius-box: .75rem;
++  --size-field: .25rem; --size-selector: .25rem; --border: 1px; --depth: 0; --noise: 0;
++}
+--- before/tasks/calendar-kpi-ui/ui.test.cjs
++++ tasks/calendar-kpi-ui/ui.test.cjs
+@@ -17,7 +17,7 @@
+ assert.equal(php.includes('\r'), false, 'preserve original LF');
+ assert(css.includes('.tc-visits>summary:focus-visible') && css.includes('.tc-visit-total') && css.includes('overflow-wrap:anywhere'), 'visit disclosure focus and readable wrapping');
+ // John 7 Nov 2026: one stylesheet filename, overwritten each patch; only ?v= changes (no versioned copies).
+-assert(php.includes('href="assets/audit_calendar_kpi_ui.css?v=2.803"') && !/audit_calendar_kpi_ui_v\d+\.css/.test(php), 'single overwritten stylesheet, cache bump only');
++assert(php.includes('href="assets/audit_calendar_kpi_ui.css?v=2.804"') && !/audit_calendar_kpi_ui_v\d+\.css/.test(php), 'single overwritten stylesheet, cache bump only');
+ assert(php.includes('patch-v2.794-kpi-coverage') && php.includes('patch-v2.799-branch-overview-row-alignment') && php.includes('patch-v2.801-branch-overview-layout-filters'), 'sentinels');
+ assert(/\.bo \.bo-hist\{[^}]*width:5\.5rem/.test(css) && /@media \(pointer:coarse\)\{[^}]*\.bo \.bo-hist[^}]*\{min-height:44px\}/.test(css) && css.includes('min-height:36px') && !css.includes('min-width:1040px'), 'History 88px column, 36px mouse/44px touch, width budget threshold');
+ assert(css.includes('.bo .bo-filters>summary:focus-visible') && css.includes('.bo .bo-filters[open]>summary') && css.includes('.bo .tc-branch-kpis .kpi[aria-current=true]') && css.includes('@container bo-page (min-width:56rem)') && css.includes('.bo .bo-periods'), 'V2.801 filter disclosure states, selected KPI, page container, history grid');

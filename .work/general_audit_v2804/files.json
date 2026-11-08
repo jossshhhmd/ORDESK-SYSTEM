@@ -1,0 +1,19 @@
+[
+  "audit_calendar.php",
+  "helpers/audit_calendar.php",
+  "helpers/audit_calendar_requests.php",
+  "helpers/audit_personnel.php",
+  "helpers/audit_calendar_corrections.php",
+  "helpers/audit_field_operations.php",
+  "helpers/audit_field_view.php",
+  "assets/audit_calendar.js",
+  "assets/audit_calendar.css",
+  "assets/audit_field_operations.js",
+  "tools/calendar-kpi-ui/input.css",
+  "assets/audit_calendar_kpi_ui.css",
+  "tasks/calendar-kpi-ui/ui.test.cjs",
+  "helpers/audit_calendar_instructions.php",
+  "migrations/audit_calendar_assignment_instructions.sql",
+  "tasks/general-audit-calendar/instructions.test.php",
+  "tasks/general-audit-calendar/instructions.test.cjs"
+]

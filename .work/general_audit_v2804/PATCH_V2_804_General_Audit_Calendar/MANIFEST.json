@@ -1,0 +1,100 @@
+{
+  "patch": "V2.804",
+  "author": "Codex",
+  "date": "2026-11-08",
+  "requires": "V2.803 files and existing personnel/daily/native/corrections database setup",
+  "status": "Local verified; application/live SQL not executed; not deployed",
+  "files": [
+    {
+      "path": "audit_calendar.php",
+      "before_sha256": "7cdc8fdfe175fe7e49b1e244769b1de8f6874ce8a035ed1a224d175b3ffb00bb",
+      "after_sha256": "4d4f20e53b69961d5d96200e77e351e5723b71eff2ffe90606904adeaa44227c",
+      "action": "replace"
+    },
+    {
+      "path": "helpers/audit_calendar.php",
+      "before_sha256": "de75dbd82ea05ccf96f08f572bc6c4a1c0f8594b356bfadb1a51e892956742bb",
+      "after_sha256": "124d1667bc3d017273d3630b9210e4ab69c5f81644ad8ceac03d1a141b094e55",
+      "action": "replace"
+    },
+    {
+      "path": "helpers/audit_calendar_requests.php",
+      "before_sha256": "fc1230473a862d61f06f0d9d69723ea45793a11c4db40dc5b31387a1f9327905",
+      "after_sha256": "fc15aea5b828f7155462a27149198faeb78d0645b8e6b2ab053a594ddcab1c4a",
+      "action": "replace"
+    },
+    {
+      "path": "helpers/audit_personnel.php",
+      "before_sha256": "df2775f1f949404b518f5e8f82e0607e9ad7e5afecdc6b715e2b5dfae0941a0d",
+      "after_sha256": "e8e3b2fe95dfc676bb6cc1be589862728484869005a55ea0c303dc455c52a4f9",
+      "action": "replace"
+    },
+    {
+      "path": "helpers/audit_calendar_corrections.php",
+      "before_sha256": "17cd948510af11298427c5f9a364f63a00db3923ccb76edd531f955b59f52f8d",
+      "after_sha256": "d647a41c097443dd883d8e04aefb87c239965a6db0161a9490004c6284e390ac",
+      "action": "replace"
+    },
+    {
+      "path": "helpers/audit_field_operations.php",
+      "before_sha256": "518ebda56f0647410abb2e20cdc4a252e6007f2eae74df2ab8d5202b812e05a3",
+      "after_sha256": "499020accc66945e59221490bca978d6e9afc57430bcc2ae34c9c84e8ee701f0",
+      "action": "replace"
+    },
+    {
+      "path": "helpers/audit_field_view.php",
+      "before_sha256": "7423ce5aee4acea69caf77b451e14313a9e5ad4d9176ab966c63d2893506b7d7",
+      "after_sha256": "c0f03bb8dffa11ed7acef6618dad75162801cee3047df4db16b36475e2aef8fb",
+      "action": "replace"
+    },
+    {
+      "path": "assets/audit_calendar.js",
+      "before_sha256": "27c7906de7c15202ce6c7d8f8b1dac0de8885633a46fc357fd711478b2c18353",
+      "after_sha256": "7b402920db530606328a02fde0810b0cc4d8690272fdb36284d02dd7be0761bc",
+      "action": "replace"
+    },
+    {
+      "path": "assets/audit_calendar.css",
+      "before_sha256": "97d8afbcaa3e73202c1a7971da817bfb0537130ee3e4bcefe0cbdb928f286ce5",
+      "after_sha256": "acf7f2e81d98e07a077759552819af20762f2d6bee6c02d195d538b49d6b790a",
+      "action": "replace"
+    },
+    {
+      "path": "assets/audit_field_operations.js",
+      "before_sha256": "b8090aecec49f2d104615da957fe8c4183a0d9638b77ae3c5731c9685ec8c5b4",
+      "after_sha256": "950292725b6c1cfcb8372f6bda521722bfde19ad90a232f56353eda5bc86b4af",
+      "action": "replace"
+    },
+    {
+      "path": "assets/audit_calendar_kpi_ui.css",
+      "before_sha256": "48153af2aaffa0fc30f16b5da04fb378efaeefd5fd1dd9ba12c8f477e4c27493",
+      "after_sha256": "9bf1fadcafdc33f91c3186f5008307ea5be16e84afac7006090b954579c4ddd3",
+      "action": "replace"
+    },
+    {
+      "path": "helpers/audit_calendar_instructions.php",
+      "before_sha256": null,
+      "after_sha256": "b052f820643a443e8cc935015735901e863659f3dabb8d8c40efadf45c764b1c",
+      "action": "add"
+    },
+    {
+      "path": "migrations/audit_calendar_assignment_instructions.sql",
+      "before_sha256": null,
+      "after_sha256": "e3248c006f27c54e466981308319c2b0798405b934c67f4eeeb9326ed47cc4be",
+      "action": "add"
+    }
+  ],
+  "checks": "PHP lint; Node syntax; isolated MariaDB three scenario groups; Node static UI/build/form/escaping; existing KPI and Branch Overview render regression; original newlines; unchanged Alpine; scoped diff check",
+  "not_verified": [
+    "browser/phone/keyboard visual behavior",
+    "authenticated HTTP/CSRF execution",
+    "hosting baseline hashes/live migration/deployment",
+    "independent live KPI accuracy"
+  ],
+  "source_only": [
+    "tools/calendar-kpi-ui/input.css",
+    "tasks/calendar-kpi-ui/ui.test.cjs",
+    "tasks/general-audit-calendar/instructions.test.php",
+    "tasks/general-audit-calendar/instructions.test.cjs"
+  ]
+}

@@ -16,5 +16,14 @@ assert(php.includes('x-cloak') && php.includes('type="button" x-on:click='));
 assert(php.includes('if (!empty($tcPage))') && php.includes('calendar_kpi_alpine.min.js?v=3.17.5'));
 assert.equal(php.includes('\r'), false, 'preserve original LF');
 assert(css.includes('.tc-visits>summary:focus-visible') && css.includes('.tc-visit-total') && css.includes('overflow-wrap:anywhere'), 'visit disclosure focus and readable wrapping');
-assert(php.includes('audit_calendar_kpi_ui.css?v=2.794') && php.includes('patch-v2.794-kpi-coverage'), 'caller bump and sentinel');
+// John 7 Nov 2026: one stylesheet filename, overwritten each patch; only ?v= changes (no versioned copies).
+assert(php.includes('href="assets/audit_calendar_kpi_ui.css?v=2.804"') && !/audit_calendar_kpi_ui_v\d+\.css/.test(php), 'single overwritten stylesheet, cache bump only');
+assert(php.includes('patch-v2.794-kpi-coverage') && php.includes('patch-v2.799-branch-overview-row-alignment') && php.includes('patch-v2.801-branch-overview-layout-filters'), 'sentinels');
+assert(/\.bo \.bo-hist\{[^}]*width:5\.5rem/.test(css) && /@media \(pointer:coarse\)\{[^}]*\.bo \.bo-hist[^}]*\{min-height:44px\}/.test(css) && css.includes('min-height:36px') && !css.includes('min-width:1040px'), 'History 88px column, 36px mouse/44px touch, width budget threshold');
+assert(css.includes('.bo .bo-filters>summary:focus-visible') && css.includes('.bo .bo-filters[open]>summary') && css.includes('.bo .tc-branch-kpis .kpi[aria-current=true]') && css.includes('@container bo-page (min-width:56rem)') && css.includes('.bo .bo-periods'), 'V2.801 filter disclosure states, selected KPI, page container, history grid');
+assert(!/\.bo [^{]*\{[^}]*(translateY|linear-gradient)/.test(css), 'V2.801 no hover lift or gradients in Branch Overview');
+assert(php.includes('patch-v2.797-branch-overview-redesign') && css.includes('@container (min-width:1080px)') && css.includes('.bo .bo-sum:focus-visible') && css.includes('.bo .bo-row *'), 'V2.797 sentinel, container grid, focus, reduced motion');
+assert(!/(^|[,}]).bo-(sum|row|list|head)/.test(css), 'new bo rules are all scoped under .bo');
+assert(/\.mk \.bo \.bo-sum\{[^}]*padding:12px var\(--bo-pad\)/.test(css), 'row inset outranks legacy .mk .tc-details summary on compact cards');
+assert(/@container \(min-width:1080px\)\{[^]*?\.mk \.bo \.bo-sum\{[^}]*padding-block:8px/.test(css), 'desktop row spacing outranks legacy summary padding');
 console.log('PASS compiled framework isolation and bulk expand/collapse expressions; no browser.');

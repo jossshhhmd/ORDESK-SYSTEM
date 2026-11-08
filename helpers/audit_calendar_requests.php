@@ -1,6 +1,7 @@
 <?php
 /* V2.783: native Head Office and TC-reviewed time off; workbook receipts stay independent. */
 require_once __DIR__.'/audit_personnel.php';
+require_once __DIR__.'/audit_calendar_instructions.php';
 
 function acn_notice() { return 'Head Office and RD/Leave requests are unavailable. Ask the administrator to back up the selected database and apply migrations/audit_calendar_manual_requests.sql after the existing daily/personnel setup.'; }
 function acn_ready($conn,$lock=false) {
@@ -104,23 +105,28 @@ function acn_insert_daily($conn,array $person,$day,$text,$origin,$key,$request,a
 function acn_create_ho($conn,array $post) {
     acd_require_manage();acd_require_ready($conn);acn_require_ready($conn);
     $key=acn_key($post['request_key']??null);$date=$post['activity_date']??null;$days=acn_dates($date,$date,false);
-    $time=acn_text($post['time_text']??'',40,false);$text='H.O'.($time!==''?' '.$time:'');
-    $ids=$post['staff_ids']??null;
-    if(!is_array($ids)||!$ids||count($ids)>100)throw new RuntimeException('Select one or more active staff (up to 100).',422);
-    foreach($ids as $id)if(!is_string($id)||!ctype_digit($id)||(int)$id<1)throw new RuntimeException('Select valid staff.',422);
-    $ids=array_values(array_unique(array_map('intval',$ids)));sort($ids,SORT_NUMERIC);
-    return aper_tx($conn,function()use($conn,$post,$key,$days,$text,$ids) {
+    aci_require_ready($conn);
+    $section=$post['section_code']??null;
+    if(!is_string($section)||!isset(aci_sections()[$section]))throw new RuntimeException('Choose a Head Office section.',422);
+    $time=acn_text($post['time_text']??'',40,false);$text='H.O - '.aci_sections()[$section].($time!==''?' / '.$time:'');
+    $ids=aci_ids($post['staff_ids']??null);
+    $instructions=aci_instructions($post['instructions']??null,$ids);
+    if(($post['assignment_complete']??'')!=='1')throw new RuntimeException('Incomplete assignment input. Check PHP input limits and retry.',422);
+    return aper_tx($conn,function()use($conn,$post,$key,$days,$text,$ids,$section,$instructions) {
         acn_lock($conn,true);$actor=acn_actor($conn);
         $old=aper_query($conn,'SELECT * FROM audit_cal_native_daily WHERE operation_key=? ORDER BY employee_id',[$key]);
         if($old) {
             if(array_map('intval',array_column($old,'employee_id'))!==$ids)throw new RuntimeException('Form already saved with different staff. Reload it.',409);
             foreach($old as $r)if($r['origin']!=='HO'||$r['activity_date']!==$days[0]||$r['activity_text']!==$text||(int)$r['actor_user_id']!==$actor['actor']||(int)$r['effective_user_id']!==$actor['effective'])throw new RuntimeException('Form already saved with different details. Reload it.',409);
+            $saved=aci_load($conn,'NATIVE',array_column($old,'id'));
+            foreach($old as $r)if(($saved[$r['id']][$r['employee_id']]??null)!==['section_code'=>$section,'section'=>aci_sections()[$section],'remarks'=>$instructions[(int)$r['employee_id']]])throw new RuntimeException('Form already saved with different instructions. Reload it.',409);
             return count($old);
         }
         foreach($ids as $id) {
             $person=aper_query($conn,"SELECT id,full_name FROM audit_directory WHERE id=? AND status='ACTIVE' FOR UPDATE",[$id])[0]??null;
             if(!$person)throw new RuntimeException('Staff is no longer active. Reload the form.',409);
             acn_assert_free($conn,$person,$days);acn_insert_daily($conn,$person,$days[0],$text,'HO',$key,null,$actor);
+            aci_save($conn,'NATIVE',mysqli_insert_id($conn),[$id=>$instructions[$id]],$section,$actor);
         }
         return count($ids);
     });

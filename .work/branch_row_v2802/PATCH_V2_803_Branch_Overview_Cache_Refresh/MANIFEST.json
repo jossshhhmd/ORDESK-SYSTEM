@@ -1,0 +1,16 @@
+{
+  "patch": "V2.803",
+  "requires": "V2.802",
+  "files": [
+    {
+      "path": "audit_calendar.php",
+      "before_sha256": "7c01631a0ad9ebe5702498359536d1c3a1761a0ca3f8ddc4f89e9f1e86402830",
+      "after_sha256": "7cdc8fdfe175fe7e49b1e244769b1de8f6874ce8a035ed1a224d175b3ffb00bb"
+    },
+    {
+      "path": "tasks/calendar-kpi-ui/ui.test.cjs",
+      "before_sha256": "5a3f994948608a9e6fa7e79c0d94a3753ccc3b8effa081939937bcdc3c506953",
+      "after_sha256": "fe9d73ada1c7c12044d09db74274ce31b39392a62650691a994785db68b98584"
+    }
+  ]
+}
