@@ -1,0 +1,86 @@
+{
+  "support_calendar.php": {
+    "sha256": "c2dca526d9a4b4d08db7ed5e80f19dfc22eb1660ec59e4ca838ad0eb88333ddc",
+    "bytes": 27174,
+    "crlf": 115,
+    "lf": 115
+  },
+  "system_support.php": {
+    "sha256": "127fec8e194365dc866b0ac90b5bdf07e1a4b12184ca4f44c15c8ec264887990",
+    "bytes": 60441,
+    "crlf": 374,
+    "lf": 374
+  },
+  "helpers/system_support.php": {
+    "sha256": "2d25aff04687982a1d4e9c8ab251a233dd6b24ca5757cdb3eb09614917e8d013",
+    "bytes": 53669,
+    "crlf": 924,
+    "lf": 924
+  },
+  "helpers/support_calendar.php": {
+    "sha256": "24af3c8216fd98cd460466af4bc89242380638e2d185e40e9b0b005d39085658",
+    "bytes": 23081,
+    "crlf": 174,
+    "lf": 174
+  },
+  "assets/support_calendar.css": {
+    "sha256": "5a5214032191d6c1939f1b53de3bc4b59b285fbe39feae008d91d30d3baeede5",
+    "bytes": 4875,
+    "crlf": 0,
+    "lf": 6
+  },
+  "assets/support_calendar.js": {
+    "sha256": "bb9a1f4031a856b9a4c4b3127cf056b9b4ca2783d07af62ac4fd4f54f46deb03",
+    "bytes": 1043,
+    "crlf": 0,
+    "lf": 25
+  },
+  "tools/calendar-kpi-ui/package.json": {
+    "sha256": "4e01112c4ad97add33d9bd96bbdedc5a4d5a8c95a9d3b703335fa0ad683fa6c2",
+    "bytes": 238,
+    "crlf": 0,
+    "lf": 11
+  },
+  "tools/calendar-kpi-ui/package-lock.json": {
+    "sha256": "430da5cf2469004806d4f843f2411121229576683b4b48a0599724899d31feca",
+    "bytes": 35648,
+    "crlf": 0,
+    "lf": 1067
+  },
+  "tasks/support-calendar/check.php": {
+    "sha256": "9388689429a8f3a8d0d5174f0d15aa5fd3c515989a5f9060162d75168a82dcd1",
+    "bytes": 29302,
+    "crlf": 132,
+    "lf": 132
+  },
+  "assets/audit_calendar_kpi_ui.css": {
+    "sha256": "9bf1fadcafdc33f91c3186f5008307ea5be16e84afac7006090b954579c4ddd3",
+    "bytes": 59721,
+    "crlf": 0,
+    "lf": 1
+  },
+  "assets/calendar_kpi_alpine.min.js": {
+    "sha256": "8928e279f4534ba5f815fa45406f5e92210e3792d606daa848387ca3574b5e3b",
+    "bytes": 55987,
+    "crlf": 0,
+    "lf": 22
+  },
+  "tools/calendar-kpi-ui/input.css": {
+    "sha256": "beeb360278b738fc4dfad977cf137272e6e8e2aff3ecd1c40ebd5a19a95b5281",
+    "bytes": 20491,
+    "crlf": 0,
+    "lf": 235
+  },
+  "tools/calendar-kpi-ui/build.cjs": {
+    "sha256": "318acbfeb79f22696008b42a4e8147f576b8a7a51b9e143696d06d96b300d333",
+    "bytes": 816,
+    "crlf": 0,
+    "lf": 8
+  },
+  "sidebar.php": {
+    "sha256": "927a7a020cb14997228ad97fe79da359bc6b037db9b13954de2caa6fbcd30613",
+    "bytes": 178061,
+    "crlf": 2867,
+    "lf": 2867
+  }
+}

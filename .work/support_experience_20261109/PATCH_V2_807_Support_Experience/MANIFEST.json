@@ -1,0 +1,201 @@
+{
+  "patch": "V2.807",
+  "author": "Codex",
+  "date": "2026-11-09",
+  "status": "LOCAL VERIFIED / NOT DEPLOYED",
+  "requires": "Verified V2.806 baseline before hashes, complete existing Support workflow/calendar prerequisites, assets/calendar_kpi_alpine.min.js 3.17.5 already installed",
+  "sql": "No new SQL or schema/owner/data changes",
+  "files": [
+    {
+      "path": "support_calendar.php",
+      "destination": "ORDESK root/support_calendar.php",
+      "before_sha256": "c2dca526d9a4b4d08db7ed5e80f19dfc22eb1660ec59e4ca838ad0eb88333ddc",
+      "after_sha256": "29c11901545db4361e2ec6c9a143d44b5139ea898b14114d210f3fd041d2a0e3",
+      "bytes": 32738
+    },
+    {
+      "path": "system_support.php",
+      "destination": "ORDESK root/system_support.php",
+      "before_sha256": "127fec8e194365dc866b0ac90b5bdf07e1a4b12184ca4f44c15c8ec264887990",
+      "after_sha256": "52547cb76db8ef4056b7df15a1897ba00f36e94d97c4b233a678f47a70b1a34a",
+      "bytes": 62869
+    },
+    {
+      "path": "helpers/system_support.php",
+      "destination": "ORDESK root/helpers/system_support.php",
+      "before_sha256": "2d25aff04687982a1d4e9c8ab251a233dd6b24ca5757cdb3eb09614917e8d013",
+      "after_sha256": "2f8903629003b09734c39919e30e86222f499986ac48511bd53dd434c04349e5",
+      "bytes": 55827
+    },
+    {
+      "path": "helpers/support_calendar.php",
+      "destination": "ORDESK root/helpers/support_calendar.php",
+      "before_sha256": "24af3c8216fd98cd460466af4bc89242380638e2d185e40e9b0b005d39085658",
+      "after_sha256": "5b79dd419c71c81619029a18663c20d4872b6dba57bd86b4c953ac9293c51a3a",
+      "bytes": 27786
+    },
+    {
+      "path": "assets/support_calendar.css",
+      "destination": "ORDESK root/assets/support_calendar.css",
+      "before_sha256": "5a5214032191d6c1939f1b53de3bc4b59b285fbe39feae008d91d30d3baeede5",
+      "after_sha256": "a8249ee7e05f5194b56fa7b8333a041ff762df0370de0d69cd4b6e620e079e33",
+      "bytes": 9616
+    },
+    {
+      "path": "assets/support_calendar.js",
+      "destination": "ORDESK root/assets/support_calendar.js",
+      "before_sha256": "bb9a1f4031a856b9a4c4b3127cf056b9b4ca2783d07af62ac4fd4f54f46deb03",
+      "after_sha256": "3b1e1facc639314191d6f0058c33f613882f877a4ab12dab28a899f77c7c9ff8",
+      "bytes": 6740
+    },
+    {
+      "path": "assets/support_ui.css",
+      "destination": "ORDESK root/assets/support_ui.css",
+      "before_sha256": null,
+      "after_sha256": "8054e8b768742a3482e2b9d673a8a4a9c7749bd826f610c9ee0e72dd55678d94",
+      "bytes": 24207
+    },
+    {
+      "path": "assets/support_gantt.min.js",
+      "destination": "ORDESK root/assets/support_gantt.min.js",
+      "before_sha256": null,
+      "after_sha256": "cfd7240c173996946b6762e5cabf8d846a6e35c0ee452dab1eb700e0c578b9f2",
+      "bytes": 48238
+    },
+    {
+      "path": "assets/support_gantt_LICENSE.txt",
+      "destination": "ORDESK root/assets/support_gantt_LICENSE.txt",
+      "before_sha256": null,
+      "after_sha256": "f0ee9b1340ea287eacdc522f04f85b80304c2009c237809920ff9cf7684fc4f1",
+      "bytes": 1095
+    }
+  ],
+  "checks": {
+    "syntax": [
+      {
+        "command": [
+          "C:\\xampp\\php\\php.exe",
+          "-l",
+          "support_calendar.php"
+        ],
+        "exit_code": 0,
+        "stdout": "No syntax errors detected in support_calendar.php\n",
+        "stderr": ""
+      },
+      {
+        "command": [
+          "C:\\xampp\\php\\php.exe",
+          "-l",
+          "system_support.php"
+        ],
+        "exit_code": 0,
+        "stdout": "No syntax errors detected in system_support.php\n",
+        "stderr": ""
+      },
+      {
+        "command": [
+          "C:\\xampp\\php\\php.exe",
+          "-l",
+          "helpers/system_support.php"
+        ],
+        "exit_code": 0,
+        "stdout": "No syntax errors detected in helpers/system_support.php\n",
+        "stderr": ""
+      },
+      {
+        "command": [
+          "C:\\xampp\\php\\php.exe",
+          "-l",
+          "helpers/support_calendar.php"
+        ],
+        "exit_code": 0,
+        "stdout": "No syntax errors detected in helpers/support_calendar.php\n",
+        "stderr": ""
+      },
+      {
+        "command": [
+          "C:\\xampp\\php\\php.exe",
+          "-l",
+          "tasks/support-calendar/check.php"
+        ],
+        "exit_code": 0,
+        "stdout": "No syntax errors detected in tasks/support-calendar/check.php\n",
+        "stderr": ""
+      },
+      {
+        "command": [
+          "node",
+          "--check",
+          "assets/support_calendar.js"
+        ],
+        "exit_code": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "command": [
+          "node",
+          "--check",
+          "assets/support_gantt.min.js"
+        ],
+        "exit_code": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "command": [
+          "node",
+          "--check",
+          "tools/calendar-kpi-ui/build-support.cjs"
+        ],
+        "exit_code": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      {
+        "command": [
+          "node",
+          "--check",
+          "C:\\xampp\\htdocs\\monitoring_system\\.work\\support_experience_20261109\\system_support-inline-2.js"
+        ],
+        "exit_code": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    ],
+    "inline_scripts": 1,
+    "reproducible_build": {
+      "assets/support_ui.css": "8054e8b768742a3482e2b9d673a8a4a9c7749bd826f610c9ee0e72dd55678d94",
+      "assets/support_gantt.min.js": "cfd7240c173996946b6762e5cabf8d846a6e35c0ee452dab1eb700e0c578b9f2",
+      "assets/support_gantt_LICENSE.txt": "f0ee9b1340ea287eacdc522f04f85b80304c2009c237809920ff9cf7684fc4f1"
+    },
+    "client_assertions": "PASS: chart escaping/clipping/immutable inputs/cancellation/one-day dates and 185 scoped CSS selectors.",
+    "unchanged_audit_sidebar_alpine": true,
+    "line_endings_preserved": true,
+    "limits": "No browser/HTTP/device/application or live DB tests."
+  },
+  "fixture_groups": [
+    {
+      "group": 1,
+      "assertions": 41,
+      "result": "PASS",
+      "database": "codex_support_v2806_fixture_g1_ccb9349c_20261109025851_cc2a",
+      "limits": "No browser/HTTP/device/live tests; isolated local MariaDB only."
+    },
+    {
+      "group": 2,
+      "assertions": 46,
+      "result": "PASS",
+      "database": "codex_support_v2806_fixture_g2_ccb9349c_20261109025850_60a6",
+      "limits": "No browser/HTTP/device/live tests; isolated local MariaDB only."
+    },
+    {
+      "group": 3,
+      "assertions": 60,
+      "result": "PASS",
+      "database": "codex_support_v2806_fixture_g3_548099ba_20261109030014_8beb",
+      "limits": "No browser/HTTP/device/live tests; isolated local MariaDB only."
+    }
+  ],
+  "limits": "No browser/UI/device/HTTP/app/live DB tests or live deployment/acceptance. Exact hosting unavailable/redirect cause UNKNOWN. Groups 1-2 before final Gantt-only template/encoding assertions; affected group 3 rerun on final source."
+}

@@ -150,17 +150,28 @@ function aper_profile_html($conn,$userId) {
     if(!$e){
         $privileged=strtoupper(trim((string)($_SESSION['department']??'')))==='AUDIT'&&in_array(strtoupper(trim((string)($_SESSION['role']??''))),['TC','MANAGER'],true);
         $help=$privileged?'Ask a System Admin to link your Employee Code in User Control.':'Ask your Audit Team Coordinator or Audit Manager to link your Employee Code in My Audit Team.';
-        return '<section class="card"><h2>Job Description</h2><p>No linked Audit Directory employee. '.$help.'</p></section>';
+        return '<section class="card jd-card"><h2>Job Description</h2><p class="jd-note">No linked Audit Directory employee. '.$help.'</p></section>';
     }
     return aper_employee_profile_html($e);
 }
 function aper_employee_profile_html(array $e) {
     $h=fn($v)=>htmlspecialchars((string)$v,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');$j=aper_jobs()[$e['position']]??null;
-    $html='<!-- patch-v2.693 --><section class="card personnel-jd"><h2>Job Description</h2><p><strong>Position:</strong> '.$h($e['position']?:'Not assigned').'<br><strong>Employee Code:</strong> '.$h($e['employee_code']).'</p>';
-    if(!$j)return $html.'<p>No Job Description is available for this Position. Ask your Audit Team Coordinator or Audit Manager to review your Directory Position.</p></section>';
-    $html.='<p><strong>Reports To:</strong> '.$h($j['reports_to']).'<br><strong>Section:</strong> '.$h($j['section']).'</p><h3>Primary Functions</h3><ul>';
-    foreach($j['primary_functions']as $f)$html.='<li>'.$h($f).'</li>';
-    $html.='</ul><h3>Duties and Responsibilities</h3><div class="personnel-duties">';
-    foreach($j['duties']as $d)$html.='<article><div class="personnel-duty">'.$h($d['duty']).'</div>'.($d['sections']!==''?'<p><strong>Sections Involved:</strong> '.$h($d['sections']).'</p>':'').($d['time_frame']!==''?'<p><strong>Time Frame:</strong> '.$h($d['time_frame']).'</p>':'').'</article>';
-    return $html.'</div></section>';
+    $clean=fn($v)=>trim((string)preg_replace('/\s+/u',' ',(string)$v));
+    $tile=fn($k,$v,$cls='')=>'<div class="jd-tile'.$cls.'"><dt>'.$k.'</dt><dd>'.$h($clean($v)).'</dd></div>';
+    $html='<!-- patch-v2.693 --><!-- patch-profile-photo-sidebar-jd --><section class="card personnel-jd jd-card"><h2>Job Description</h2><dl class="jd-tiles">'.$tile('Position',$e['position']?:'Not assigned',' jd-tile-main').$tile('Employee Code',$e['employee_code']);
+    if(!$j)return $html.'</dl><p class="jd-note">No Job Description is available for this Position. Ask your Audit Team Coordinator or Audit Manager to review your Directory Position.</p></section>';
+    $html.=$tile('Reports To',$j['reports_to']).$tile('Section',$j['section']).'</dl><h3 class="jd-h">Primary Functions</h3><ol class="jd-functions">';
+    foreach(array_values($j['primary_functions'])as $i=>$f)$html.='<li><span class="jd-num" aria-hidden="true">'.($i+1).'</span><p>'.$h(preg_replace('/^\d+\.\s*/','',$clean($f))).'</p></li>';
+    $n=count($j['duties']);
+    $html.='</ol><div class="jd-duties" data-jd><div class="jd-duties-head"><h3 class="jd-h">Duties and Responsibilities <span class="jd-badge">'.$n.($n===1?' duty':' duties').'</span></h3>'
+        .'<div class="jd-tools" data-jd-tools hidden><label class="jd-search"><span>Search duties</span><input type="search" data-jd-search placeholder="Search duties or sections" autocomplete="off"></label>'
+        .'<button type="button" class="btn btn-light" data-jd-toggle aria-pressed="false">Expand all</button></div></div>'
+        .'<p class="jd-count" role="status" aria-live="polite" data-jd-count></p><div class="jd-list">';
+    foreach($j['duties']as $d){
+        $lines=preg_split('/\R/u',trim((string)$d['duty']))?:[''];$title=$clean(array_shift($lines));$rest=trim(implode("\n",$lines));
+        $meta=($d['sections']!==''?'<span class="jd-chip"><b>Sections Involved</b>'.$h($clean($d['sections'])).'</span>':'').($d['time_frame']!==''?'<span class="jd-chip"><b>Time Frame</b>'.$h($clean($d['time_frame'])).'</span>':'');
+        if($rest===''&&$meta==='')$html.='<div class="jd-duty jd-duty-plain" data-jd-item><span class="jd-duty-title">'.$h($title).'</span></div>';
+        else $html.='<details class="jd-duty" data-jd-item><summary><span class="jd-duty-title">'.$h($title).'</span></summary><div class="jd-duty-body">'.($rest!==''?'<p class="personnel-duty">'.$h($rest).'</p>':'').($meta!==''?'<div class="jd-meta">'.$meta.'</div>':'').'</div></details>';
+    }
+    return $html.'<p class="jd-empty" data-jd-empty hidden>No duties match your search.</p></div></div></section>';
 }

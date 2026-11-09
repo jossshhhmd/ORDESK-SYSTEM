@@ -1,0 +1,769 @@
+--- before/support_calendar.php
+
++++ after/support_calendar.php
+
+@@ -10,5 +10,6 @@
+
+ $setupReason=null;$config=sc_readiness($conn,$setupReason);$owner=sc_is_owner($config);$isSupportOperator=ss_is_support_operator();$workflowReady=ss_ensure_schema($conn);$calendarLoaded=false;$error='';$notice='';$preview=false;$form=null;
+ function sc_url($changes=[]) {
+-    $query=array_intersect_key($_GET,array_flip(['view','date','department','stage','entry','day','day_page','history_page','edit','ticket_search','ticket_page']));
++    $query=array_intersect_key($_GET,array_flip(['view','date','department','stage','entry','day','day_page','history_page','edit','ticket_search','ticket_page','display','gantt_page']));
++    if(array_intersect(array_keys($changes),['view','date','department','stage','display']))unset($query['gantt_page']);
+     foreach($changes as$k=>$v){if($v===null)unset($query[$k]);else$query[$k]=$v;}
+     return 'support_calendar.php?'.http_build_query($query);
+@@ -17,5 +18,7 @@
+
+     $view=ss_text($_GET['view']??'month',10);$date=ss_date(ss_text($_GET['date']??date('Y-m-d'),10));[$from,$to]=sc_window($date,$view);
+     $day=ss_date(ss_text($_GET['day']??$date,10));$department=ss_text($_GET['department']??'',120);$stage=ss_text($_GET['stage']??'',80);
++    $display=ss_text($_GET['display']??'calendar',10);if(!in_array($display,['calendar','gantt'],true))throw new InvalidArgumentException('Invalid calendar display.');
+ }catch(Throwable $e){http_response_code(400);exit('Invalid calendar date or view.');}
++$gantt=['rows'=>[],'total'=>0,'page'=>1,'pages'=>1];$dayResult=null;
+ $selected=(int)($_GET['entry']??0);$edit=(int)($_GET['edit']??0);
+ if(($_SERVER['REQUEST_METHOD']??'GET')==='POST') {
+@@ -43,7 +46,8 @@
+
+ try {
+     if($config&&$workflowReady){
+-        $entries=sc_list_range($conn,$from,$to,$department,$owner,$stage);
++        if($display==='gantt'){$gantt=sc_gantt_page($conn,$from,$to,$department,$stage,max(1,(int)($_GET['gantt_page']??1)));$dayResult=sc_gantt_page($conn,$day,$day,$department,$stage,max(1,(int)($_GET['day_page']??1)));}
++        else $entries=sc_list_range($conn,$from,$to,$department,$owner,$stage);
+         if($selected){$rows=ss_rows($conn,'SELECT * FROM system_support_calendar_entries WHERE id=?',[$selected]);$raw=$rows[0]??null;
+-            if(!$raw||(!in_array($raw['publication_state'],['PUBLISHED','CANCELLED'],true)&&(!$owner||(int)$raw['owner_user_id']!==(int)$_SESSION['user_id'])))throw new InvalidArgumentException('Calendar item unavailable.');
++            if(!$raw||($display==='gantt'&&!in_array($raw['publication_state'],['PUBLISHED','CANCELLED'],true))||(!in_array($raw['publication_state'],['PUBLISHED','CANCELLED'],true)&&(!$owner||(int)$raw['owner_user_id']!==(int)$_SESSION['user_id'])))throw new InvalidArgumentException('Calendar item unavailable.');
+             $detail=sc_public_entry($raw);$statuses=ss_rows($conn,'SELECT r.status FROM system_support_calendar_links l JOIN system_support_requests r ON r.id=l.request_id WHERE l.entry_id=?',[$selected]);$detail['progress']=sc_entry_progress($conn,$raw);
+             [$publicHistory,$historyTotal,$historyPage]=sc_public_history($conn,$selected,max(1,(int)($_GET['history_page']??1)));
+@@ -55,5 +59,5 @@
+
+     }
+ }catch(Throwable $e){error_log('Support Calendar load: '.$e->getMessage());$error=$e instanceof InvalidArgumentException?$e->getMessage():'Calendar data is unavailable.';$entries=[];$detail=null;$calendarLoaded=false;}
+-$editing=$owner && $workflowReady && $calendarLoaded && (isset($_GET['edit'])||$form!==null||isset($_GET['create'])||isset($_GET['ticket']));
++$editing=$display==='calendar' && $owner && $workflowReady && $calendarLoaded && (isset($_GET['edit'])||$form!==null||isset($_GET['create'])||isset($_GET['ticket']));
+ $picker=[];$pickerTotal=0;$pickerPage=max(1,(int)($_GET['ticket_page']??1));$focusOptions=[];
+ if($editing){
+@@ -80,28 +84,55 @@
+
+ $d=new DateTimeImmutable($date);$prev=$view==='month'?$d->modify('first day of previous month'):$d->modify('-7 days');$next=$view==='month'?$d->modify('first day of next month'):$d->modify('+7 days');
+ $dayEntries=array_values(array_filter($entries,fn($e)=>$e['start_date']<=$day&&$e['end_date']>=$day));$dayPage=max(1,min((int)($_GET['day_page']??1),max(1,(int)ceil(count($dayEntries)/15))));
++$today=(new DateTimeImmutable('today',new DateTimeZone('Asia/Manila')))->format('Y-m-d');
++$past=$day<$today;$requestDay=$past?$today:$day;
++$calendarContext=ss_calendar_context(['view'=>$view,'date'=>$date,'day'=>$day,'department'=>$department,'stage'=>$stage,'display'=>$display]);
++$requestUrl=ss_calendar_request_url($requestDay,$calendarContext);
++$daySize=$display==='gantt'?25:15;$dayTotal=$dayResult?$dayResult['total']:count($dayEntries);
++if($dayResult)$dayPage=$dayResult['page'];
++$visibleDayEntries=$dayResult?$dayResult['rows']:array_slice($dayEntries,($dayPage-1)*15,15);
+ ?>
+-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Support Calendar | ORDESK</title><link rel="stylesheet" href="assets/support_calendar.css?v=2.806"></head><body>
++<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Support Calendar | ORDESK</title><link rel="stylesheet" href="assets/support_ui.css?v=2.807"><link rel="stylesheet" href="assets/support_calendar.css?v=2.807"><script defer src="assets/calendar_kpi_alpine.min.js?v=3.17.5"></script></head><body>
+ <!-- patch-v2.805-support-calendar -->
+ <!-- patch-v2.806-support-calendar-fix -->
++<!-- patch-v2.807-support-experience -->
+ <?php include __DIR__.'/sidebar.php'; ?>
+-<main class="sc"><header class="sc-head"><div><p class="sc-kicker">SYSTEM SUPPORT</p><h1>Support Calendar</h1><p class="sc-muted">Published allocations and work progress. <?php echo ss_h($config['public_owner_label']??''); ?></p></div><div class="sc-actions"><?php if($workflowReady): ?><a class="sc-btn primary" href="system_support.php?mode=new&amp;preferred_date=<?php echo ss_h($day); ?>">Request Support</a><?php endif; ?><?php if($owner&&$workflowReady&&$calendarLoaded): ?><a class="sc-btn" href="<?php echo ss_h(sc_url(['create'=>1,'edit'=>null])); ?>">Create focus / work</a><?php endif; ?></div></header>
++<main class="sc"><header class="sc-head"><div><p class="sc-kicker">SYSTEM SUPPORT</p><h1>Support Calendar</h1><p class="sc-muted">Published allocations and work progress. <?php echo ss_h($config['public_owner_label']??''); ?></p></div><div class="sc-actions"><?php if($workflowReady): ?><a class="sup-btn sc-btn primary" data-sc-request href="<?php echo ss_h($requestUrl); ?>"><?php echo $past?'Request support today':'Request Support'; ?></a><?php endif; ?><?php if($owner&&$workflowReady&&$calendarLoaded&&$display==='calendar'): ?><a class="sup-btn sc-btn" href="<?php echo ss_h(sc_url(['create'=>1,'edit'=>null])); ?>">Create focus / work</a><?php endif; ?></div></header>
+ <?php if($error): ?><div class="sc-alert" role="alert"><?php echo ss_h($error); ?><?php if($form): ?> Your form remains below. For conflicts, copy your changes then close and reopen the item to review the latest version.<?php endif; ?></div><?php endif; ?>
+-<?php if(!$calendarLoaded): ?><section class="sc-card sc-unavailable" id="calendar-availability" role="status"><h2>Schedule unavailable</h2><p>Published schedules cannot be loaded. The dates below do not indicate free time or confirmed availability.</p>
++<?php if(!$calendarLoaded): ?><section class="sup-card sc-card sc-unavailable" id="calendar-availability" role="status"><h2>Schedule unavailable</h2><p>Published schedules cannot be loaded. The dates below do not indicate free time or confirmed availability.</p>
+ <?php if(!$workflowReady): ?><p>Support requests are also temporarily unavailable while setup is checked.</p><?php endif; ?>
+ <?php if(!$config&&$isSupportOperator): $setupMessages=['MISSING_TABLE'=>'A required calendar table is missing.','INVALID_ENGINE'=>'A calendar table requires InnoDB.','MISSING_COLUMNS'=>'Required calendar columns are missing.','INVALID_INDEX'=>'A required unique calendar index is missing or incompatible.','MISSING_CONFIG'=>'The calendar owner has not been configured.','INVALID_OWNER'=>'The configured owner must be an existing active support operator.','MISSING_LABEL'=>'The public calendar owner label is missing.','QUERY_FAILED'=>'Setup could not be verified; check database connectivity and metadata access.']; ?><p><strong>Setup check: <?php echo ss_h($setupReason); ?></strong> — <?php echo ss_h($setupMessages[$setupReason]??'Setup could not be verified.'); ?></p><p class="sc-muted">Verify the V2.805 prerequisites and owner configuration with the system administrator. Do not guess an account ID or re-import SQL blindly.</p><?php endif; ?></section><?php endif; ?>
+-<nav class="sc-toolbar" aria-label="Calendar navigation"><div class="sc-actions"><a class="sc-btn" href="<?php echo ss_h(sc_url(['date'=>$prev->format('Y-m-d'),'day'=>null])); ?>" aria-label="Previous <?php echo ss_h($view); ?>">&#8592;</a><h2><?php echo ss_h($view==='month'?$d->format('F Y'):$from.' — '.$to); ?></h2><a class="sc-btn" href="<?php echo ss_h(sc_url(['date'=>$next->format('Y-m-d'),'day'=>null])); ?>" aria-label="Next <?php echo ss_h($view); ?>">&#8594;</a><a class="sc-btn" href="<?php echo ss_h(sc_url(['date'=>date('Y-m-d'),'day'=>null])); ?>">Today</a></div><div class="sc-actions"><?php foreach(['month'=>'Month','week'=>'Week']as$k=>$label): ?><a class="sc-btn" <?php echo $view===$k?'aria-current="page"':''; ?> href="<?php echo ss_h(sc_url(['view'=>$k])); ?>"><?php echo $label; ?></a><?php endforeach; ?></div></nav>
+-<details class="sc-filters"><summary>Filters<?php echo $department!==''||$stage!==''?' • active':''; ?></summary><form method="get"><input type="hidden" name="date" value="<?php echo ss_h($date); ?>"><input type="hidden" name="view" value="<?php echo ss_h($view); ?>"><label>Department<input name="department" maxlength="120" value="<?php echo ss_h($department); ?>"></label><label>Work stage<select name="stage"><option value="">All stages</option><?php foreach(['Under Review','Planned','In Progress','Waiting for Requester','Deferred','For Checking','Completed support workflow','Completed','Rejected / removed from accepted work']as$label): ?><option <?php echo $stage===$label?'selected':''; ?>><?php echo ss_h($label); ?></option><?php endforeach; ?></select></label><button class="sc-btn">Apply</button><a class="sc-btn" href="support_calendar.php">Clear</a></form></details>
+-<section class="sc-card sc-calendar" <?php echo !$calendarLoaded?'aria-describedby="calendar-availability"':''; ?> aria-label="<?php echo ss_h(ucfirst($view)); ?> allocations"><div class="sc-weekdays" aria-hidden="true"><?php foreach(['Mon','Tue','Wed','Thu','Fri','Sat','Sun']as$label): ?><span><?php echo $label; ?></span><?php endforeach; ?></div><div class="sc-grid <?php echo $view==='week'?'sc-week':''; ?>">
++<nav class="sc-toolbar" aria-label="Calendar navigation"><div class="sc-actions"><a class="sup-btn sc-btn" href="<?php echo ss_h(sc_url(['date'=>$prev->format('Y-m-d'),'day'=>null])); ?>" aria-label="Previous <?php echo ss_h($view); ?>">&#8592;</a><h2><?php echo ss_h($view==='month'?$d->format('F Y'):$from.' — '.$to); ?></h2><a class="sup-btn sc-btn" href="<?php echo ss_h(sc_url(['date'=>$next->format('Y-m-d'),'day'=>null])); ?>" aria-label="Next <?php echo ss_h($view); ?>">&#8594;</a><a class="sup-btn sc-btn" href="<?php echo ss_h(sc_url(['date'=>date('Y-m-d'),'day'=>null])); ?>">Today</a></div><div class="sc-actions"><?php foreach(['month'=>'Month','week'=>'Week']as$k=>$label): ?><a class="sup-btn sc-btn" <?php echo $view===$k?'aria-current="page"':''; ?> href="<?php echo ss_h(sc_url(['view'=>$k])); ?>"><?php echo $label; ?></a><?php endforeach; ?></div></nav>
++<nav class="sc-actions sc-view-switch" aria-label="Support view"><?php foreach(['calendar'=>'Calendar','gantt'=>'Project Gantt']as$mode=>$label): ?><a class="sup-btn sc-btn" <?php echo $display===$mode?'aria-current="page"':''; ?> href="<?php echo ss_h(sc_url(['display'=>$mode,'entry'=>null,'day_page'=>null])); ?>"><?php echo $label; ?></a><?php endforeach; ?></nav>
++<details class="sc-filters"><summary>Filters<?php echo $department!==''||$stage!==''?' • active':''; ?></summary><form method="get"><input type="hidden" name="display" value="<?php echo ss_h($display); ?>"><input type="hidden" name="date" value="<?php echo ss_h($date); ?>"><input type="hidden" name="view" value="<?php echo ss_h($view); ?>"><label>Department<input name="department" maxlength="120" value="<?php echo ss_h($department); ?>"></label><label>Work stage<select name="stage"><option value="">All stages</option><?php foreach(['Under Review','Planned','In Progress','Waiting for Requester','Deferred','For Checking','Completed support workflow','Completed','Rejected / removed from accepted work']as$label): ?><option <?php echo $stage===$label?'selected':''; ?>><?php echo ss_h($label); ?></option><?php endforeach; ?></select></label><button class="sup-btn sc-btn">Apply</button><a class="sup-btn sc-btn" href="support_calendar.php">Clear</a></form></details>
++<section class="sup-card sc-card" id="day-list" tabindex="-1" aria-live="polite"><div class="sc-head"><div><p class="sc-kicker">SELECTED DAY</p><h2><?php echo ss_h((new DateTimeImmutable($day))->format('l, j F Y')); ?></h2></div><div class="sc-actions"><?php if($calendarLoaded): ?><span class="sc-pill"><?php echo $dayTotal; ?> allocations</span><?php endif; ?><?php if($workflowReady): ?><a class="sup-btn sc-btn primary" data-sc-request href="<?php echo ss_h($requestUrl); ?>"><?php echo $past?'Request schedule for today':'Request schedule for this day'; ?></a><?php endif; ?></div></div><?php if(!$calendarLoaded): ?><p class="sc-muted">Schedule unavailable. Availability cannot be confirmed.</p><?php elseif(!$dayTotal): ?><p class="sc-muted">No published allocation. This does not guarantee availability.</p><?php endif; ?><?php if($past): ?><p class="sc-muted">This is a past date. New preferred dates must be today or later; the action above explicitly requests today.</p><?php endif; ?><p class="sc-muted">Requested dates are tentative until the calendar owner confirms and publishes the schedule.</p>
++<?php foreach($visibleDayEntries as$e): ?><article class="sc-item"><div><span class="sc-kicker"><?php echo ss_h($e['department'].' · '.$e['entry_kind']); ?></span><h3><a href="<?php echo ss_h(sc_url(['entry'=>$e['id'],'history_page'=>null])); ?>"><?php echo ss_h($e['public_title']); ?></a></h3><p class="sc-muted"><?php echo ss_h($e['start_date'].' to '.$e['end_date']); ?></p><p><?php foreach($e['progress']as$label=>$n): ?><span class="sc-pill"><?php echo intval($n).' '.ss_h($label); ?></span> <?php endforeach; ?></p></div><span class="sc-pill"><?php echo ss_h($e['publication_state']); ?></span></article><?php endforeach; ?>
++<?php if($dayTotal>$daySize): ?><nav class="sc-actions" aria-label="Day list pages"><?php if($dayPage>1): ?><a class="sup-btn sc-btn" href="<?php echo ss_h(sc_url(['day_page'=>$dayPage-1])); ?>">Previous</a><?php endif; ?><span>Page <?php echo $dayPage; ?></span><?php if($dayPage*$daySize<$dayTotal): ?><a class="sup-btn sc-btn" href="<?php echo ss_h(sc_url(['day_page'=>$dayPage+1])); ?>">Next</a><?php endif; ?></nav><?php endif; ?></section>
++<?php if($display==='calendar'): ?>
++<section class="sup-card sc-card sc-calendar" <?php echo !$calendarLoaded?'aria-describedby="calendar-availability"':''; ?> aria-label="<?php echo ss_h(ucfirst($view)); ?> allocations"><div class="sc-weekdays" aria-hidden="true"><?php foreach(['Mon','Tue','Wed','Thu','Fri','Sat','Sun']as$label): ?><span><?php echo $label; ?></span><?php endforeach; ?></div><div class="sc-grid <?php echo $view==='week'?'sc-week':''; ?>">
+ <?php for($cell=new DateTimeImmutable($from);$cell->format('Y-m-d')<=$to;$cell=$cell->modify('+1 day')): $key=$cell->format('Y-m-d');$items=array_values(array_filter($entries,fn($e)=>$e['start_date']<=$key&&$e['end_date']>=$key)); ?>
+-<a class="sc-day <?php echo $key===$day?'selected':''; ?> <?php echo $cell->format('m')!==$d->format('m')?'outside':''; ?>" href="<?php echo ss_h(sc_url(['day'=>$key,'day_page'=>null])); ?>" <?php echo $key===$day?'aria-current="date"':''; ?> aria-label="<?php echo ss_h($cell->format('l, j F Y').($calendarLoaded?', '.count($items).' allocations':', schedule unavailable')); ?>"><time datetime="<?php echo ss_h($key); ?>"><?php echo $cell->format('j'); ?></time><span class="sc-day-count"><?php if($calendarLoaded): ?><?php echo count($items); ?> <span>allocations</span><?php else: ?>Unavailable<?php endif; ?></span><?php foreach(array_slice($items,0,$view==='week'?4:2)as$item): ?><span class="sc-cell-title"><?php echo ss_h($item['public_title']); ?></span><?php endforeach; ?><?php if(count($items)>($view==='week'?4:2)): ?><span class="sc-muted">More in day list</span><?php endif; ?></a>
++<a class="sc-day <?php echo $key===$day?'selected':''; ?> <?php echo $cell->format('m')!==$d->format('m')?'outside':''; ?>" data-sc-day="<?php echo ss_h($key); ?>" href="<?php echo ss_h(sc_url(['day'=>$key,'day_page'=>null])); ?>#day-list" <?php echo $key===$day?'aria-current="date"':''; ?> aria-label="<?php echo ss_h($cell->format('l, j F Y').($calendarLoaded?', '.count($items).' allocations':', schedule unavailable')); ?>"><time datetime="<?php echo ss_h($key); ?>"><?php echo $cell->format('j'); ?></time><span class="sc-day-count"><?php if($calendarLoaded): ?><?php echo count($items); ?> <span>allocations</span><?php else: ?>Unavailable<?php endif; ?></span><?php foreach(array_slice($items,0,$view==='week'?4:2)as$item): ?><span class="sc-cell-title"><?php echo ss_h($item['public_title']); ?></span><?php endforeach; ?><?php if(count($items)>($view==='week'?4:2)): ?><span class="sc-muted">More in day list</span><?php endif; ?></a>
+ <?php endfor; ?></div></section>
+-<section class="sc-card" id="day-list"><div class="sc-head"><div><p class="sc-kicker">SELECTED DAY</p><h2><?php echo ss_h((new DateTimeImmutable($day))->format('l, j F Y')); ?></h2></div><div class="sc-actions"><?php if($calendarLoaded): ?><span class="sc-pill"><?php echo count($dayEntries); ?> allocations</span><?php endif; ?><?php if($workflowReady): ?><a class="sc-btn primary" href="system_support.php?mode=new&amp;preferred_date=<?php echo ss_h($day); ?>">Request schedule for this day</a><?php endif; ?></div></div><?php if(!$calendarLoaded): ?><p class="sc-muted">Schedule unavailable. Availability cannot be confirmed.</p><?php elseif(!$dayEntries): ?><p class="sc-muted">No published allocation. This does not guarantee availability.</p><?php endif; ?><p class="sc-muted">Requested dates are tentative until the calendar owner confirms and publishes the schedule.</p>
+-<?php foreach(array_slice($dayEntries,($dayPage-1)*15,15)as$e): ?><article class="sc-item"><div><span class="sc-kicker"><?php echo ss_h($e['department'].' · '.$e['entry_kind']); ?></span><h3><a href="<?php echo ss_h(sc_url(['entry'=>$e['id'],'history_page'=>null])); ?>"><?php echo ss_h($e['public_title']); ?></a></h3><p class="sc-muted"><?php echo ss_h($e['start_date'].' to '.$e['end_date']); ?></p><p><?php foreach($e['progress']as$label=>$n): ?><span class="sc-pill"><?php echo intval($n).' '.ss_h($label); ?></span> <?php endforeach; ?></p></div><span class="sc-pill"><?php echo ss_h($e['publication_state']); ?></span></article><?php endforeach; ?>
+-<?php if(count($dayEntries)>15): ?><nav class="sc-actions" aria-label="Day list pages"><?php if($dayPage>1): ?><a class="sc-btn" href="<?php echo ss_h(sc_url(['day_page'=>$dayPage-1])); ?>">Previous</a><?php endif; ?><span>Page <?php echo $dayPage; ?></span><?php if($dayPage*15<count($dayEntries)): ?><a class="sc-btn" href="<?php echo ss_h(sc_url(['day_page'=>$dayPage+1])); ?>">Next</a><?php endif; ?></nav><?php endif; ?></section>
+-<?php if($detail): ?><section class="sc-card" id="work-detail"><p class="sc-kicker"><?php echo ss_h($detail['department'].' · '.$detail['publication_state']); ?></p><h2><?php echo ss_h($detail['public_title']); ?></h2><p><?php echo ss_h($detail['start_date'].' to '.$detail['end_date']); ?></p><p><?php echo nl2br(ss_h($detail['public_note'])); ?></p><div class="sc-actions"><?php foreach($detail['progress']as$label=>$n): ?><span class="sc-pill"><?php echo intval($n).' '.ss_h($label); ?></span><?php endforeach; ?></div><?php if($owner): ?><p><a class="sc-btn" href="<?php echo ss_h(sc_url(['edit'=>$detail['id']])); ?>">Edit / update work</a></p><?php endif; ?>
++<?php endif; ?>
++<?php if($display==='gantt'): ?>
++<section class="sup-card sc-card sup-card" aria-labelledby="gantt-title">
++<div class="sc-head"><div><p class="sc-kicker">PROJECT PROGRESS</p><h2 id="gantt-title">Published work timeline</h2><p class="sc-muted">Stages describe the work. Uploaded and live accepted are separate release facts.</p></div><span class="sc-pill sup-badge">Read only</span></div>
++<?php if(!$calendarLoaded): ?><p role="status">Schedule unavailable. Project progress cannot be loaded.</p>
++<?php elseif(!$gantt['total']): ?><p>No published allocations match this period and filters.</p>
++<?php else: ?><p class="sc-muted">Showing <?php echo ($gantt['page']-1)*25+1; ?>–<?php echo min($gantt['page']*25,$gantt['total']); ?> of <?php echo $gantt['total']; ?> matching allocations. Groups can continue on other pages; counts describe published work, not page completion.</p>
++<details class="sc-timeline-toggle" open><summary>Timeline — scroll within chart</summary><div id="support-gantt" data-today="<?php echo ss_h($today); ?>" data-from="<?php echo ss_h($from); ?>" data-to="<?php echo ss_h($to); ?>"></div><p id="gantt-status" role="status">Timeline requires JavaScript. All work is available in the list below.</p></details>
++<ul class="sc-work-list" aria-label="Published project work">
++<?php foreach($gantt['rows']as$e): ?><li class="sc-item" data-work-id="<?php echo intval($e['id']); ?>">
++<div><?php if($e['parent_title']!==''): ?><p class="sc-kicker">Focus: <?php echo ss_h($e['parent_title']); ?> · displayed group may be partial</p><?php endif; ?>
++<h3><a data-work-link="<?php echo intval($e['id']); ?>" href="<?php echo ss_h(sc_url(['entry'=>$e['id'],'history_page'=>null])); ?>#work-detail"><?php echo ss_h($e['public_title']); ?></a></h3>
++<p class="sc-muted"><?php echo ss_h($e['department'].' · '.$e['entry_kind'].' · '.$e['start_date'].' to '.$e['end_date']); ?></p>
++<p><?php foreach($e['progress']as$label=>$n): ?><span class="sc-pill sup-badge"><?php echo intval($n).' '.ss_h($label); ?></span> <?php endforeach; ?></p></div><span class="sc-pill <?php echo $e['publication_state']==='CANCELLED'?'sc-cancelled':''; ?>"><?php echo ss_h($e['publication_state']); ?></span></li><?php endforeach; ?></ul>
++<?php if($gantt['pages']>1): ?><nav class="sc-actions" aria-label="Project timeline pages"><?php if($gantt['page']>1): ?><a class="sup-btn sc-btn sup-btn" href="<?php echo ss_h(sc_url(['gantt_page'=>$gantt['page']-1])); ?>">Previous</a><?php endif; ?><span>Page <?php echo $gantt['page'].' of '.$gantt['pages']; ?></span><?php if($gantt['page']<$gantt['pages']): ?><a class="sup-btn sc-btn sup-btn" href="<?php echo ss_h(sc_url(['gantt_page'=>$gantt['page']+1])); ?>">Next</a><?php endif; ?></nav><?php endif; ?>
++<script type="application/json" id="support-gantt-data"><?php echo json_encode($gantt['rows'],JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_THROW_ON_ERROR); ?></script>
++<?php endif; ?></section><?php endif; ?>
++<?php if($detail): ?><section class="sup-card sc-card" id="work-detail"><p class="sc-kicker"><?php echo ss_h($detail['department'].' · '.$detail['publication_state']); ?></p><h2><?php echo ss_h($detail['public_title']); ?></h2><p><?php echo ss_h($detail['start_date'].' to '.$detail['end_date']); ?></p><p><?php echo nl2br(ss_h($detail['public_note'])); ?></p><div class="sc-actions"><?php foreach($detail['progress']as$label=>$n): ?><span class="sc-pill"><?php echo intval($n).' '.ss_h($label); ?></span><?php endforeach; ?></div><?php if($owner): ?><p><a class="sup-btn sc-btn" href="<?php echo ss_h(sc_url(['edit'=>$detail['id'],'display'=>'calendar'])); ?>">Edit / update work</a></p><?php endif; ?>
+ <?php if($ticketLinks): ?><h3>Your accessible tickets</h3><div class="sc-actions"><?php foreach($ticketLinks as$t): ?><a href="system_support.php?mode=detail&amp;request_id=<?php echo intval($t['id']); ?>"><?php echo ss_h($t['ticket_no']); ?></a><?php endforeach; ?></div><?php endif; ?>
+ <h3>Release evidence</h3><p class="sc-muted">Ticket completion does not establish deployment or live acceptance.</p><div class="sc-evidence"><?php foreach(['LOCAL_PREPARED'=>'Local patch prepared','OWNER_UPLOADED'=>'Owner-reported uploaded','LIVE_ACCEPTED'=>'Live accepted']as$kind=>$label): $fact=null;foreach($evidence as$ev)if($ev['evidence_kind']===$kind){$fact=$ev;break;} ?><div><strong><?php echo ss_h($label); ?></strong><p><?php echo ss_h($fact?$config['public_owner_label'].' · '.$fact['created_at']:'Unknown'); ?></p><?php if($fact): ?><p><?php echo nl2br(ss_h($fact['public_text'])); ?></p><?php endif; ?></div><?php endforeach; ?></div>
+ <h3>Public updates</h3><?php if(!$publicHistory): ?><p class="sc-muted">No public update yet.</p><?php endif; ?><?php foreach($publicHistory as$h): ?><article class="sc-update"><span class="sc-kicker"><?php echo ss_h(str_replace('_',' ',$h['event_type']).' · '.$h['created_at'].' · '.$config['public_owner_label']); ?></span><?php if($owner): ?><small> Reference #<?php echo intval($h['id']); ?></small><?php endif; ?><p><?php echo nl2br(ss_h($h['public_text'])); ?></p><?php if($h['public_blocker']): ?><p><strong>Blocker:</strong> <?php echo ss_h($h['public_blocker']); ?></p><?php endif; ?><?php if($h['public_next_step']): ?><p><strong>Next step:</strong> <?php echo ss_h($h['public_next_step']); ?></p><?php endif; ?></article><?php endforeach; ?><?php if($historyTotal>15): ?><nav class="sc-actions" aria-label="Public history pages"><?php if($historyPage>1): ?><a href="<?php echo ss_h(sc_url(['history_page'=>$historyPage-1])); ?>">Previous</a><?php endif; ?><span>Page <?php echo $historyPage; ?></span><?php if($historyPage*15<$historyTotal): ?><a href="<?php echo ss_h(sc_url(['history_page'=>$historyPage+1])); ?>">Next</a><?php endif; ?></nav><?php endif; ?></section><?php endif; ?>
+-<?php if($editing&&$form): ?><section class="sc-card sc-editor" id="calendar-editor"><div class="sc-head"><h2><?php echo $form['id']?'Edit / update work':'Create focus / work'; ?></h2><a class="sc-btn" data-sc-cancel href="support_calendar.php">Close editor</a></div><p class="sc-muted">Publish only safe summaries. Private ticket text is never copied automatically.</p>
++<?php if($editing&&$form): ?><section class="sup-card sc-card sc-editor" id="calendar-editor"><div class="sc-head"><h2><?php echo $form['id']?'Edit / update work':'Create focus / work'; ?></h2><a class="sup-btn sc-btn" data-sc-cancel href="support_calendar.php">Close editor</a></div><p class="sc-muted">Publish only safe summaries. Private ticket text is never copied automatically.</p>
+ <?php if($preview): ?><aside class="sc-preview" role="status"><h3>Review this public change</h3><p>Action: <?php echo ss_h($form['action']); ?></p><h3><?php echo ss_h($form['public_title']); ?></h3><p><?php echo ss_h($form['department'].' · '.$form['start_date'].' to '.$form['end_date'].' · '.$form['publication_state']); ?></p><p><?php echo nl2br(ss_h($form['public_note'])); ?></p><p><?php echo nl2br(ss_h($form['public_text'])); ?></p><?php if(in_array($form['action'],['save','cancel'],true)): ?><p>Public change note: <?php echo ss_h($form['public_text']?:($form['action']==='cancel'?'Published allocation cancelled.':'Published allocation updated.')); ?></p><?php endif; ?><p>Blocker: <?php echo ss_h($form['public_blocker']); ?></p><p>Next step: <?php echo ss_h($form['public_next_step']); ?></p><p>Release evidence: <?php echo ss_h($form['evidence_kind']?:'No new release fact'); ?></p><p>Safe linked stage summaries may be visible; private ticket details remain restricted.</p></aside><?php endif; ?>
+ <form method="post" data-sc-form><?php echo csrf_field(); ?><input type="hidden" name="id" value="<?php echo intval($form['id']); ?>"><input type="hidden" name="expected_version" value="<?php echo intval($form['expected_version']); ?>"><input type="hidden" name="submission_token" value="<?php echo ss_h($form['submission_token']); ?>">
+@@ -111,5 +142,5 @@
+
+ <?php foreach($form['ticket_versions']as$id=>$version): ?><input type="hidden" name="ticket_versions[<?php echo intval($id); ?>]" value="<?php echo intval($version); ?>"><?php endforeach; ?><?php foreach($form['move_versions']as$id=>$version): ?><input type="hidden" name="move_versions[<?php echo intval($id); ?>]" value="<?php echo intval($version); ?>"><?php endforeach; ?>
+ <label>Private reason / overlap override<textarea name="reason" maxlength="5000"><?php echo ss_h($form['reason']); ?></textarea></label><label>Deliberate public update / evidence note<textarea name="public_text" maxlength="5000"><?php echo ss_h($form['public_text']); ?></textarea></label><div class="sc-form-grid"><label>Public blocker<textarea name="public_blocker" maxlength="5000"><?php echo ss_h($form['public_blocker']); ?></textarea></label><label>Public next step<textarea name="public_next_step" maxlength="5000"><?php echo ss_h($form['public_next_step']); ?></textarea></label><label>Release evidence<select name="evidence_kind"><option value="">No new release fact</option><?php foreach(['LOCAL_PREPARED'=>'Local patch prepared','OWNER_UPLOADED'=>'Owner-reported uploaded','LIVE_ACCEPTED'=>'Live accepted']as$k=>$label): ?><option value="<?php echo $k; ?>" <?php echo $form['evidence_kind']===$k?'selected':''; ?>><?php echo $label; ?></option><?php endforeach; ?></select></label><label>Public note reference to correct<input type="number" min="0" name="supersedes_history_id" value="<?php echo intval($form['supersedes_history_id']); ?>"></label></div>
+-<footer class="sc-actions sc-sticky"><button class="sc-btn" name="intent" value="preview">Preview change</button><?php if($preview): ?><button class="sc-btn primary" name="intent" value="commit">Confirm and save reviewed change</button><?php endif; ?><a class="sc-btn" data-sc-cancel href="support_calendar.php">Cancel</a></footer></form>
+-<details><summary>Find tickets before editing</summary><p class="sc-muted">Changing search reloads the editor. Save or finish your current form first.</p><form method="get"><input type="hidden" name="edit" value="<?php echo intval($form['id']); ?>"><label>Ticket number or subject<input name="ticket_search" value="<?php echo ss_h($_GET['ticket_search']??''); ?>"></label><button class="sc-btn" data-sc-cancel>Search</button></form><p><?php echo intval($pickerTotal); ?> matching tickets, page <?php echo $pickerPage; ?></p><div class="sc-actions"><?php if($pickerPage>1): ?><a data-sc-cancel href="<?php echo ss_h(sc_url(['edit'=>$form['id'],'ticket_page'=>$pickerPage-1])); ?>">Previous tickets</a><?php endif; ?><?php if($pickerPage*25<$pickerTotal): ?><a data-sc-cancel href="<?php echo ss_h(sc_url(['edit'=>$form['id'],'ticket_page'=>$pickerPage+1])); ?>">Next tickets</a><?php endif; ?></div></details></section><?php endif; ?>
+-</main><script src="assets/support_calendar.js?v=2.805" defer></script></body></html>
++<footer class="sc-actions sc-sticky"><button class="sup-btn sc-btn" name="intent" value="preview">Preview change</button><?php if($preview): ?><button class="sup-btn sc-btn primary" name="intent" value="commit">Confirm and save reviewed change</button><?php endif; ?><a class="sup-btn sc-btn" data-sc-cancel href="support_calendar.php">Cancel</a></footer></form>
++<details><summary>Find tickets before editing</summary><p class="sc-muted">Changing search reloads the editor. Save or finish your current form first.</p><form method="get"><input type="hidden" name="edit" value="<?php echo intval($form['id']); ?>"><label>Ticket number or subject<input name="ticket_search" value="<?php echo ss_h($_GET['ticket_search']??''); ?>"></label><button class="sup-btn sc-btn" data-sc-cancel>Search</button></form><p><?php echo intval($pickerTotal); ?> matching tickets, page <?php echo $pickerPage; ?></p><div class="sc-actions"><?php if($pickerPage>1): ?><a data-sc-cancel href="<?php echo ss_h(sc_url(['edit'=>$form['id'],'ticket_page'=>$pickerPage-1])); ?>">Previous tickets</a><?php endif; ?><?php if($pickerPage*25<$pickerTotal): ?><a data-sc-cancel href="<?php echo ss_h(sc_url(['edit'=>$form['id'],'ticket_page'=>$pickerPage+1])); ?>">Next tickets</a><?php endif; ?></div></details></section><?php endif; ?>
++</main><?php if($display==='gantt'): ?><script src="assets/support_gantt.min.js?v=1.2.2" defer></script><?php endif; ?><script src="assets/support_calendar.js?v=2.807" defer></script></body></html>
+--- before/system_support.php
+
++++ after/system_support.php
+
+@@ -101,4 +101,6 @@
+
+ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+     $action=ss_text($_POST['action']??'',40);
++    $returnContext=$action==='create_request'?ss_calendar_context($_POST['calendar']??[]):[];
++    $contextQuery=$returnContext?'&'.http_build_query(['calendar'=>$returnContext]):'';
+     try {
+         $out=ss_command($conn,$action,$_POST);
+@@ -106,11 +108,11 @@
+
+         ss_flash('success','Saved successfully.');
+         $id=$action==='create_request'?(int)$out[0]:($action==='convert_feedback'?(int)$out:(int)($_POST['request_id']??0));
+-        ss_redirect($id?'system_support.php?mode=detail&request_id='.$id:'system_support.php?mode=feedback');
++        ss_redirect($id?'system_support.php?mode=detail&request_id='.$id.$contextQuery:'system_support.php?mode=feedback');
+     } catch (Throwable $e) {
+         error_log('Support save: '.$e->getMessage());
+         ss_flash('error',$e instanceof InvalidArgumentException?$e->getMessage():($e instanceof RuntimeException&&str_contains($e->getMessage(),'outcome uncertain')?$e->getMessage():'Unable to complete the save. Your input is retained; retry this form.'));
+-        try { $draft=ss_command_fields($action,$_POST);$draft['submission_token']=ss_text($_POST['submission_token']??'',64);$_SESSION['ss_draft']=['time'=>time(),'action'=>$action,'fields'=>$draft]; } catch(Throwable $ignored) {}
++        try { $draft=ss_command_fields($action,$_POST);$draft['submission_token']=ss_text($_POST['submission_token']??'',64);$_SESSION['ss_draft']=['time'=>time(),'action'=>$action,'fields'=>$draft,'calendar'=>$returnContext]; } catch(Throwable $ignored) {}
+         $id=(int)($_POST['request_id']??0);
+-        ss_redirect($id?'system_support.php?mode=detail&request_id='.$id:($action==='create_request'?'system_support.php?mode=new':'system_support.php?mode=feedback'));
++        ss_redirect($id?'system_support.php?mode=detail&request_id='.$id:($action==='create_request'?'system_support.php?mode=new'.$contextQuery:'system_support.php?mode=feedback'));
+     }
+ }
+@@ -184,8 +186,11 @@
+
+ 
+ $preferredStart='';$preferredEnd='';$preferredNote='';
+-try{$preferredStart=ss_date(ss_text($_GET['preferred_date']??'',10));}catch(InvalidArgumentException $ignored){}
+-$preferenceFields=$savedDraft&&$savedDraft['action']==='create_request'?$savedDraft['fields']:null;
+-if($preferenceFields!==null){$preferredStart=$preferenceFields['preferred_start_date']??'';$preferredEnd=$preferenceFields['preferred_end_date']??'';$preferredNote=$preferenceFields['preferred_date_note']??'';}
++[$preferredStart,$preferredEnd,$preferredNote,$preferenceError]=ss_calendar_preferences($_GET,$savedDraft);
++$calendarContext=ss_calendar_context($_GET['calendar']??[]);
++if($mode==='new'&&$savedDraft&&$savedDraft['action']==='create_request')$calendarContext=ss_calendar_context($savedDraft['calendar']??$calendarContext);
++if($preferenceError!==''&&$error==='')$error=$preferenceError;
+ $preferencesOpen=$preferredStart!==''||$preferredEnd!==''||$preferredNote!=='';
++$requestDraft=$savedDraft&&$savedDraft['action']==='create_request'?$savedDraft['fields']:[];
++if($mode==='new'&&!empty($requestDraft['submission_token']))$newRequestToken=$requestDraft['submission_token'];
+ 
+ $types = ss_request_types(); $statuses = ss_statuses(); $impacts = ss_impacts(); $priorities = ss_priorities(); $feedbackCategories = ss_feedback_categories();
+@@ -229,13 +234,17 @@
+
+ *{box-sizing:border-box}body{margin:0;background:#f4f7fb;color:#17365f;font-family:Inter,Arial,sans-serif}.ss-main{margin-left:260px;min-height:100vh;padding:28px}.ss-wrap{max-width:1240px;margin:0 auto}.ss-head{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;margin-bottom:18px}.ss-head h1{margin:0;color:#174c96;font-size:28px;line-height:1.15}.ss-head p{margin:7px 0 0;color:#667b96;font-size:13px}.ss-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}.ss-tab{display:inline-flex;align-items:center;text-decoration:none;border:1px solid #d9e4f1;background:#fff;color:#416181;border-radius:10px;padding:9px 12px;font-size:12px;font-weight:800}.ss-tab.active{background:#1766cf;border-color:#1766cf;color:#fff}.ss-alert{border-radius:12px;padding:12px 14px;margin:0 0 14px;font-size:13px;font-weight:700}.ss-alert.success{background:#eaf9f0;border:1px solid #bde6cb;color:#24744a}.ss-alert.error{background:#fff0f0;border:1px solid #f1c1c1;color:#a13737}.ss-card{background:#fff;border:1px solid #dce6f2;border-radius:18px;box-shadow:0 8px 24px rgba(25,57,92,.06);padding:18px;margin-bottom:16px}.ss-card h2,.ss-card h3{margin:0 0 5px;color:#174c96}.ss-muted{color:#73859a;font-size:12px;line-height:1.45}.ss-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.ss-grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.ss-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}.ss-stat{background:#fff;border:1px solid #dce6f2;border-radius:15px;padding:15px}.ss-stat span{display:block;color:#71839b;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.04em}.ss-stat strong{display:block;margin-top:5px;font-size:25px;color:#17365f}.ss-field{display:grid;gap:6px}.ss-field label,.ss-label{color:#405a78;font-size:11px;font-weight:900;text-transform:uppercase;letter-spacing:.04em}.ss-input,.ss-select,.ss-textarea{width:100%;border:1px solid #cfdceb;border-radius:10px;background:#fff;color:#17365f;padding:11px 12px;font:inherit;font-size:13px;outline:none}.ss-input:focus,.ss-select:focus,.ss-textarea:focus{border-color:#4a8ee6;box-shadow:0 0 0 3px rgba(74,142,230,.12)}.ss-textarea{min-height:120px;resize:vertical}.ss-type-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}.ss-type{position:relative}.ss-type input{position:absolute;opacity:0;pointer-events:none}.ss-type label{display:flex;min-height:72px;align-items:center;justify-content:center;text-align:center;border:1px solid #d7e2ef;border-radius:12px;padding:10px;color:#46627f;font-size:12px;font-weight:850;cursor:pointer;background:#fff}.ss-type input:checked+label{border-color:#1766cf;background:#eef5ff;color:#1456ae;box-shadow:inset 0 0 0 1px #1766cf}.ss-impact-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.ss-impact{position:relative}.ss-impact input{position:absolute;opacity:0}.ss-impact label{display:block;text-align:center;border:1px solid #d7e2ef;border-radius:10px;padding:11px 8px;font-size:12px;font-weight:800;cursor:pointer}.ss-impact input:checked+label{border-color:#1766cf;background:#eef5ff;color:#1456ae}.ss-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:0;border-radius:10px;padding:10px 14px;font-size:12px;font-weight:900;cursor:pointer;text-decoration:none}.ss-btn.primary{background:#1766cf;color:#fff}.ss-btn.green{background:#168b50;color:#fff}.ss-btn.light{background:#eef4fb;color:#24558c}.ss-btn.danger{background:#fff0f0;color:#a53636}.ss-btn:disabled{opacity:.65;cursor:not-allowed}.ss-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.ss-table-wrap{overflow:auto}.ss-table{width:100%;border-collapse:collapse;min-width:760px}.ss-table th{padding:10px 9px;text-align:left;color:#708198;font-size:10px;text-transform:uppercase;letter-spacing:.05em;border-bottom:1px solid #dce6f2}.ss-table td{padding:12px 9px;border-bottom:1px solid #edf2f7;font-size:12px;vertical-align:top}.ss-table a{color:#1766cf;font-weight:850;text-decoration:none}.ss-pill{display:inline-flex;border-radius:999px;padding:5px 8px;font-size:10px;font-weight:900}.ss-pill.neutral{background:#edf2f7;color:#52677e}.ss-pill.info{background:#eaf3ff;color:#225da5}.ss-pill.success{background:#e7f7ee;color:#24744a}.ss-pill.warning{background:#fff5df;color:#97650c}.ss-pill.danger{background:#fff0f0;color:#a13737}.ss-empty{text-align:center;padding:34px 14px;color:#7a8da4}.ss-empty strong{display:block;color:#49637e;margin-bottom:5px}.ss-request-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.ss-meta{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.ss-info-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:14px}.ss-info{background:#f7f9fc;border:1px solid #e3eaf2;border-radius:10px;padding:10px}.ss-info span{display:block;color:#7b8ba0;font-size:10px;font-weight:800;text-transform:uppercase}.ss-info b{display:block;margin-top:4px;font-size:12px}.ss-desc{white-space:pre-wrap;line-height:1.55;font-size:13px;color:#40566f;margin-top:14px}.ss-thread{display:grid;gap:10px}.ss-message{border:1px solid #e0e8f1;background:#fff;border-radius:14px;padding:13px}.ss-message.admin{border-left:4px solid #1766cf}.ss-message.internal{border-left:4px solid #9c6d16;background:#fffaf0}.ss-message-head{display:flex;justify-content:space-between;gap:10px;margin-bottom:7px;font-size:11px;color:#73859a}.ss-message-head b{color:#2b4c70}.ss-message-body{white-space:pre-wrap;font-size:13px;line-height:1.5}.ss-attachment-list{display:flex;gap:7px;flex-wrap:wrap;margin-top:9px}.ss-file{display:inline-flex;text-decoration:none;background:#edf4fc;color:#245a94;border-radius:8px;padding:7px 9px;font-size:11px;font-weight:800}.ss-history{display:grid;gap:0}.ss-history-row{display:grid;grid-template-columns:16px 1fr;gap:9px;padding:9px 0;border-bottom:1px solid #edf2f7}.ss-history-dot{width:9px;height:9px;border-radius:50%;background:#6e9bd3;margin-top:4px}.ss-history-row b{font-size:12px}.ss-history-row small{display:block;color:#7c8ea4;margin-top:3px}.ss-admin-layout{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:16px}.ss-filter-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.ss-choice{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ss-choice button{width:100%}.ss-rating{display:flex;flex-direction:row-reverse;justify-content:flex-end;gap:2px}.ss-rating input{position:absolute;opacity:0}.ss-rating label{font-size:30px;color:#cbd5e1;cursor:pointer;line-height:1}.ss-rating input:checked~label,.ss-rating label:hover,.ss-rating label:hover~label{color:#f0ad20}.ss-distinction{display:grid;grid-template-columns:1fr 1fr;gap:12px}.ss-distinction>div{border:1px solid #dce6f2;border-radius:13px;padding:13px;background:#f9fbfd}.ss-distinction b{display:block;color:#24558c;margin-bottom:4px}.ss-extra[hidden]{display:none!important}.ss-sticky-submit{display:flex;justify-content:flex-end;margin-top:14px}.ss-feedback-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.ss-feedback-card{border:1px solid #e0e8f1;border-radius:13px;padding:13px;background:#fff}.ss-feedback-card p{white-space:pre-wrap;color:#425b75;font-size:12px;line-height:1.45}.ss-feedback-card .top{display:flex;justify-content:space-between;gap:8px}.ss-stars{color:#e2a421;font-weight:900}.ss-section-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;margin-bottom:12px}.ss-help{font-size:11px;color:#7f91a7;margin-top:4px}.ss-file-input{padding:10px;border:1px dashed #b8c9dc;border-radius:10px;background:#f9fbfd}.ss-note{background:#f7f9fc;border:1px solid #e2e9f1;border-radius:10px;padding:10px;font-size:11px;color:#657b95}.ss-summary-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.ss-feedback-stat{font-size:24px;font-weight:900;color:#174c96}.ss-inline-form{margin:0}.ss-danger-text{color:#a13737}.ss-userline{color:#60748b;font-size:11px}.ss-page-note{margin-top:5px;color:#8595a8;font-size:10px;word-break:break-all}@media(max-width:1100px){.ss-type-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ss-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ss-admin-layout{grid-template-columns:1fr}.ss-info-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ss-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.ss-feedback-grid{grid-template-columns:1fr 1fr}}@media(max-width:760px){.ss-main{margin-left:0;padding:72px 12px 90px}.ss-head{display:block}.ss-tabs{margin-top:12px}.ss-grid,.ss-grid-3,.ss-filter-grid,.ss-info-grid,.ss-stats,.ss-feedback-grid,.ss-distinction{grid-template-columns:1fr}.ss-type-grid{grid-template-columns:1fr 1fr}.ss-impact-grid{grid-template-columns:1fr}.ss-card{padding:14px;border-radius:14px}.ss-sticky-submit{position:sticky;bottom:8px;background:rgba(244,247,251,.94);padding:8px 0}.ss-sticky-submit .ss-btn{width:100%;min-height:46px}.ss-request-top{display:block}.ss-request-top .ss-actions{margin-top:10px}}
+ </style>
++<link rel="stylesheet" href="assets/support_ui.css?v=2.807">
++<link rel="stylesheet" href="assets/support_calendar.css?v=2.807">
++<script defer src="assets/calendar_kpi_alpine.min.js?v=3.17.5"></script>
++<script defer src="assets/support_calendar.js?v=2.807"></script>
+ </head>
+ <body>
+ <!-- patch-v2.805-support-calendar -->
+ <?php include __DIR__ . '/sidebar.php'; ?>
+-<main class="ss-main">
++<main class="ss-main" data-support-workspace>
+ <div class="ss-wrap">
+ <header class="ss-head">
+   <div><h1><?php echo ss_h($pageTitle); ?></h1><p>Get help, request an improvement, or share feedback without needing technical details.</p></div>
+-  <?php if ($mode !== 'new'): ?><a class="ss-btn primary" href="system_support.php?mode=new">New Request</a><?php endif; ?>
++  <?php if ($mode !== 'new'): ?><a class="sup-btn ss-btn primary" href="system_support.php?mode=new">New Request</a><?php endif; ?>
+ </header>
+ <nav class="ss-tabs" aria-label="System Support navigation"><a class="ss-tab" href="support_calendar.php">Support Calendar</a><?php if($isSupportOperator): ?><a class="ss-tab" href="system_support.php?mode=new">New Request</a><a class="ss-tab" href="system_support.php?mode=my">My Requests</a><?php endif; ?>
+@@ -250,30 +259,32 @@
+
+ <?php endif; ?>
+ </nav>
++<?php if($calendarContext): ?><p class="ss-context"><a class="sup-btn ss-btn" href="<?php echo ss_h(ss_calendar_return($calendarContext)); ?>">&#8592; Back to selected calendar day</a> <span class="ss-muted">Requested dates stay tentative until confirmed.</span></p><?php endif; ?>
+ <?php if ($success!==''): ?><div class="ss-alert success"><?php echo ss_h($success); ?></div><?php endif; ?>
+-<?php if ($error!==''): ?><div class="ss-alert error"><?php echo ss_h($error); ?></div><?php endif; ?>
++<?php if ($error!==''): ?><div class="ss-alert error" id="support-errors" role="alert" tabindex="-1"><strong>Please review your request.</strong> <?php echo ss_h($error); ?></div><?php endif; ?>
+ 
+ <?php if ($mode === 'new'): ?>
+-<section class="ss-card">
++<section class="sup-card ss-card">
+   <div class="ss-section-head"><div><h2>Tell us what you need</h2><div class="ss-muted">Most requests take less than a minute to submit.</div></div></div>
+-  <form method="post" enctype="multipart/form-data" data-support-submit>
+-    <?php echo csrf_field(); echo ss_form_identity($request); ?><input type="hidden" name="action" value="create_request"><input type="hidden" name="submission_token" value="<?php echo ss_h($newRequestToken); ?>"><input type="hidden" name="return_to" value="system_support.php?mode=new"><input type="hidden" name="page_path" value="<?php echo ss_h($currentPagePath); ?>">
++  <form method="post" enctype="multipart/form-data" data-support-submit data-support-request>
++    <?php foreach($calendarContext as$key=>$value): ?><input type="hidden" name="calendar[<?php echo ss_h($key); ?>]" value="<?php echo ss_h($value); ?>"><?php endforeach; ?>
++    <?php echo csrf_field(); echo ss_form_identity($request); ?><input type="hidden" name="action" value="create_request"><input type="hidden" name="submission_token" value="<?php echo ss_h($newRequestToken); ?>"><input type="hidden" name="return_to" value="system_support.php?mode=new"><input type="hidden" name="page_path" value="<?php echo ss_h($requestDraft['page_path']??$currentPagePath); ?>">
+     <div class="ss-label" style="margin-bottom:8px">What do you need help with?</div>
+     <div class="ss-type-grid">
+-      <?php foreach ($types as $value=>$label): ?><div class="ss-type"><input type="radio" id="type-<?php echo ss_h($value); ?>" name="request_type" value="<?php echo ss_h($value); ?>" <?php echo $value==='SYSTEM_PROBLEM'?'checked':''; ?>><label for="type-<?php echo ss_h($value); ?>"><?php echo ss_h($label); ?></label></div><?php endforeach; ?>
++      <?php foreach ($types as $value=>$label): ?><div class="ss-type"><input type="radio" id="type-<?php echo ss_h($value); ?>" name="request_type" value="<?php echo ss_h($value); ?>" <?php echo $value===($requestDraft['request_type']??'SYSTEM_PROBLEM')?'checked':''; ?>><label for="type-<?php echo ss_h($value); ?>"><?php echo ss_h($label); ?></label></div><?php endforeach; ?>
+     </div>
+     <div class="ss-grid" style="margin-top:16px">
+-      <div class="ss-field"><label for="subject">Subject</label><input class="ss-input" id="subject" name="subject" maxlength="180" required placeholder="Approve button is not working"></div>
+-      <div class="ss-field"><label for="module_area">Module / Area</label><input class="ss-input" id="module_area" name="module_area" list="support-modules" value="<?php echo ss_h($currentModule); ?>" autocomplete="off" required><datalist id="support-modules"><?php foreach($moduleOptions as $m): ?><option value="<?php echo ss_h($m); ?>"><?php endforeach; ?></datalist></div>
++      <div class="ss-field"><label for="subject">Subject</label><input class="ss-input" id="subject" name="subject" value="<?php echo ss_h($requestDraft['subject']??''); ?>" maxlength="180" required placeholder="Approve button is not working"></div>
++      <div class="ss-field"><label for="module_area">Module / Area</label><input class="ss-input" id="module_area" name="module_area" list="support-modules" value="<?php echo ss_h($requestDraft['module_area']??$currentModule); ?>" autocomplete="off" required><datalist id="support-modules"><?php foreach($moduleOptions as $m): ?><option value="<?php echo ss_h($m); ?>"><?php endforeach; ?></datalist></div>
+     </div>
+-    <div class="ss-field" style="margin-top:14px"><label for="description">Tell us what you need</label><textarea class="ss-textarea" id="description" name="description" required placeholder="Briefly describe the problem or improvement you need."></textarea></div>
+-    <div class="ss-extra" data-extra="SYSTEM_PROBLEM" style="margin-top:12px"><div class="ss-field"><label for="extra_when_happened">When did this happen? <span class="ss-muted">Optional</span></label><input class="ss-input" id="extra_when_happened" name="extra_when_happened" maxlength="160" placeholder="Example: This morning after opening the Audit Dashboard"></div></div>
+-    <div class="ss-extra" data-extra="ACCESS_PERMISSION" hidden style="margin-top:12px"><div class="ss-field"><label for="extra_permission_needed">What access do you need? <span class="ss-muted">Optional</span></label><textarea class="ss-textarea" id="extra_permission_needed" name="extra_permission_needed" placeholder="Tell us which page or action you need access to."></textarea></div></div>
+-    <div class="ss-extra" data-extra="REPORT_DATA" hidden style="margin-top:12px"><div class="ss-field"><label for="extra_report_data_needed">What report or data do you need? <span class="ss-muted">Optional</span></label><textarea class="ss-textarea" id="extra_report_data_needed" name="extra_report_data_needed" placeholder="Briefly describe the report or data you need."></textarea></div></div>
++    <div class="ss-field" style="margin-top:14px"><label for="description">Tell us what you need</label><textarea class="ss-textarea" id="description" name="description" required placeholder="Briefly describe the problem or improvement you need."><?php echo ss_h($requestDraft['description']??''); ?></textarea></div>
++    <div class="ss-extra" data-extra="SYSTEM_PROBLEM" style="margin-top:12px"><div class="ss-field"><label for="extra_when_happened">When did this happen? <span class="ss-muted">Optional</span></label><input class="ss-input" id="extra_when_happened" name="extra_when_happened" value="<?php echo ss_h($requestDraft['extra_when_happened']??''); ?>" maxlength="160" placeholder="Example: This morning after opening the Audit Dashboard"></div></div>
++    <div class="ss-extra" data-extra="ACCESS_PERMISSION" <?php echo ($requestDraft['request_type']??'SYSTEM_PROBLEM')!=='ACCESS_PERMISSION'?'hidden':''; ?> style="margin-top:12px"><div class="ss-field"><label for="extra_permission_needed">What access do you need? <span class="ss-muted">Optional</span></label><textarea class="ss-textarea" id="extra_permission_needed" name="extra_permission_needed" placeholder="Tell us which page or action you need access to."><?php echo ss_h($requestDraft['extra_permission_needed']??''); ?></textarea></div></div>
++    <div class="ss-extra" data-extra="REPORT_DATA" <?php echo ($requestDraft['request_type']??'SYSTEM_PROBLEM')!=='REPORT_DATA'?'hidden':''; ?> style="margin-top:12px"><div class="ss-field"><label for="extra_report_data_needed">What report or data do you need? <span class="ss-muted">Optional</span></label><textarea class="ss-textarea" id="extra_report_data_needed" name="extra_report_data_needed" placeholder="Briefly describe the report or data you need."><?php echo ss_h($requestDraft['extra_report_data_needed']??''); ?></textarea></div></div>
+     <div class="ss-label" style="margin:16px 0 8px">How is this affecting your work?</div>
+-    <div class="ss-impact-grid"><?php foreach($impacts as $value=>$label): ?><div class="ss-impact"><input type="radio" name="impact" id="impact-<?php echo ss_h($value); ?>" value="<?php echo ss_h($value); ?>" <?php echo $value==='NORMAL'?'checked':''; ?>><label for="impact-<?php echo ss_h($value); ?>"><?php echo ss_h($label); ?></label></div><?php endforeach; ?></div>
++    <div class="ss-impact-grid"><?php foreach($impacts as $value=>$label): ?><div class="ss-impact"><input type="radio" name="impact" id="impact-<?php echo ss_h($value); ?>" value="<?php echo ss_h($value); ?>" <?php echo $value===($requestDraft['impact']??'NORMAL')?'checked':''; ?>><label for="impact-<?php echo ss_h($value); ?>"><?php echo ss_h($label); ?></label></div><?php endforeach; ?></div>
+     <div class="ss-field" style="margin-top:14px"><label for="support-attachments">Attachment <span class="ss-muted">Optional</span></label><input class="ss-file-input" id="support-attachments" type="file" name="attachments[]" multiple accept=".jpg,.jpeg,.png,.webp,.pdf,.doc,.docx,.xls,.xlsx"><div class="ss-help">You can attach up to 5 screenshots, images, PDFs, or supporting documents.</div></div>
+-    <?php if ($currentPagePath!==''): ?><div class="ss-page-note">Current page captured automatically: <?php echo ss_h($currentPagePath); ?></div><?php endif; ?>
+-    <details class="ss-card" <?php echo $preferencesOpen?'open':''; ?>><summary>Preferred support dates (optional, tentative)</summary><p class="ss-muted">A preference is a request. Only the calendar owner confirms a schedule.</p><div class="ss-grid"><div class="ss-field"><label for="preferred-start">Preferred start</label><input class="ss-input" type="date" id="preferred-start" name="preferred_start_date" value="<?php echo ss_h($preferredStart); ?>"></div><div class="ss-field"><label for="preferred-end">Preferred end</label><input class="ss-input" type="date" id="preferred-end" name="preferred_end_date" value="<?php echo ss_h($preferredEnd); ?>"></div></div><label for="preferred-note">Scheduling note (private)</label><textarea class="ss-textarea" id="preferred-note" name="preferred_date_note" maxlength="5000"><?php echo ss_h($preferredNote); ?></textarea></details>
+-    <div class="ss-sticky-submit"><button class="ss-btn primary" type="submit" data-submit-button>Submit Request</button></div>
++    <?php if ($currentPagePath!==''): ?><div class="ss-page-note">Current page captured automatically: <?php echo ss_h($requestDraft['page_path']??$currentPagePath); ?></div><?php endif; ?>
++    <details class="sup-card ss-card" <?php echo $preferencesOpen?'open':''; ?>><summary>Preferred support dates (optional, tentative)</summary><p class="ss-muted">A preference is a request. Only the calendar owner confirms a schedule.</p><div class="ss-grid"><div class="ss-field"><label for="preferred-start">Preferred start</label><input class="ss-input" type="date" id="preferred-start" name="preferred_start_date" value="<?php echo ss_h($preferredStart); ?>"></div><div class="ss-field"><label for="preferred-end">Preferred end</label><input class="ss-input" type="date" id="preferred-end" name="preferred_end_date" value="<?php echo ss_h($preferredEnd); ?>"></div></div><label for="preferred-note">Scheduling note (private)</label><textarea class="ss-textarea" id="preferred-note" name="preferred_date_note" maxlength="5000"><?php echo ss_h($preferredNote); ?></textarea></details>
++    <p class="ss-help">On a failed submission, your safe text and dates are retained. If attachments are not recovered, please select them again before retrying.</p><div class="ss-sticky-submit"><button class="sup-btn ss-btn primary" type="submit" data-submit-button>Submit Request</button></div>
+   </form>
+ </section>
+@@ -282,5 +293,5 @@
+
+ <?php if ($mode === 'my'): ?>
+ <div class="ss-stats"><div class="ss-stat"><span>Open</span><strong><?php echo intval($userCounts['OPEN']??0); ?></strong></div><div class="ss-stat"><span>Waiting for Me</span><strong><?php echo intval($userCounts['WAITING']??0); ?></strong></div><div class="ss-stat"><span>Resolved</span><strong><?php echo intval($userCounts['RESOLVED']??0); ?></strong></div></div>
+-<section class="ss-card"><div class="ss-section-head"><div><h2>My Requests</h2><div class="ss-muted">Track your requests and reply when more information is needed.</div></div></div>
++<section class="sup-card ss-card"><div class="ss-section-head"><div><h2>My Requests</h2><div class="ss-muted">Track your requests and reply when more information is needed.</div></div></div>
+ <div class="ss-table-wrap"><table class="ss-table"><thead><tr><th>Ticket</th><th>Type</th><th>Subject</th><th>Status</th><th>Submitted</th><th>Action</th></tr></thead><tbody>
+ <?php if(!$requestRows): ?><tr><td colspan="6"><div class="ss-empty"><strong>No support requests yet</strong>Need help or want something improved? <a href="system_support.php?mode=new">Submit a request.</a></div></td></tr><?php else: foreach($requestRows as $r): ?>
+@@ -291,10 +302,10 @@
+
+ <?php if ($mode === 'dashboard' && $isSupportOperator): ?>
+ <div class="ss-stats"><div class="ss-stat"><span>Needs Review</span><strong><?php echo intval($adminCounts['NEEDS_REVIEW']??0); ?></strong></div><div class="ss-stat"><span>In Progress</span><strong><?php echo intval($adminCounts['IN_PROGRESS']??0); ?></strong></div><div class="ss-stat"><span>Waiting for User</span><strong><?php echo intval($adminCounts['WAITING_FOR_USER']??0); ?></strong></div><div class="ss-stat"><span>Resolved</span><strong><?php echo intval($adminCounts['RESOLVED']??0); ?></strong></div></div>
+-<div class="ss-grid"><section class="ss-card"><h2>Support Queue</h2><div class="ss-muted">Shared queue for System Admin and MIS Support.</div><div class="ss-table-wrap" style="margin-top:10px"><table class="ss-table"><thead><tr><th>Ticket</th><th>Requester</th><th>Subject</th><th>Status</th><th>Assigned To</th><th>Impact</th></tr></thead><tbody><?php foreach($requestRows as $r): ?><tr><td><a href="system_support.php?mode=detail&request_id=<?php echo intval($r['id']); ?>"><?php echo ss_h($r['ticket_no']); ?></a></td><td><?php echo ss_h($r['requester_name']?:$r['requester_email']); ?><div class="ss-userline"><?php echo ss_h($r['requester_department']?:$r['requester_branch']); ?></div></td><td><?php echo ss_h($r['subject']); ?></td><td><span class="ss-pill <?php echo ss_h(ss_status_class($r['status'])); ?>"><?php echo ss_h(ss_status_action_label($r['status'])); ?></span></td><td><?php echo ss_h($r['assigned_name']??'Unassigned'); ?></td><td><?php echo ss_h(ss_label($impacts,$r['impact'])); ?></td></tr><?php endforeach; ?></tbody></table></div><div style="margin-top:12px"><a class="ss-btn light" href="system_support.php?mode=all">View All Requests</a></div></section>
+-<section class="ss-card"><h2>Feedback Snapshot</h2><div class="ss-muted">Simple ORDESK experience feedback.</div><div class="ss-grid" style="margin-top:14px"><div><div class="ss-label">Average System Rating</div><div class="ss-feedback-stat"><?php echo number_format((float)($feedbackStats['avg_rating']??0),1); ?> / 5</div></div><div><div class="ss-label">Total Feedback</div><div class="ss-feedback-stat"><?php echo intval($feedbackStats['total']??0); ?></div></div><div><div class="ss-label">Low Ratings</div><div class="ss-feedback-stat"><?php echo intval($feedbackStats['low_ratings']??0); ?></div></div><div><div class="ss-label">Converted to Requests</div><div class="ss-feedback-stat"><?php echo intval($feedbackStats['converted']??0); ?></div></div></div><div style="margin-top:12px"><a class="ss-btn light" href="system_support.php?mode=feedback">Open Feedback</a></div></section></div>
++<div class="ss-grid"><section class="sup-card ss-card"><h2>Support Queue</h2><div class="ss-muted">Shared queue for System Admin and MIS Support.</div><div class="ss-table-wrap" style="margin-top:10px"><table class="ss-table"><thead><tr><th>Ticket</th><th>Requester</th><th>Subject</th><th>Status</th><th>Assigned To</th><th>Impact</th></tr></thead><tbody><?php foreach($requestRows as $r): ?><tr><td><a href="system_support.php?mode=detail&request_id=<?php echo intval($r['id']); ?>"><?php echo ss_h($r['ticket_no']); ?></a></td><td><?php echo ss_h($r['requester_name']?:$r['requester_email']); ?><div class="ss-userline"><?php echo ss_h($r['requester_department']?:$r['requester_branch']); ?></div></td><td><?php echo ss_h($r['subject']); ?></td><td><span class="ss-pill <?php echo ss_h(ss_status_class($r['status'])); ?>"><?php echo ss_h(ss_status_action_label($r['status'])); ?></span></td><td><?php echo ss_h($r['assigned_name']??'Unassigned'); ?></td><td><?php echo ss_h(ss_label($impacts,$r['impact'])); ?></td></tr><?php endforeach; ?></tbody></table></div><div style="margin-top:12px"><a class="sup-btn ss-btn light" href="system_support.php?mode=all">View All Requests</a></div></section>
++<section class="sup-card ss-card"><h2>Feedback Snapshot</h2><div class="ss-muted">Simple ORDESK experience feedback.</div><div class="ss-grid" style="margin-top:14px"><div><div class="ss-label">Average System Rating</div><div class="ss-feedback-stat"><?php echo number_format((float)($feedbackStats['avg_rating']??0),1); ?> / 5</div></div><div><div class="ss-label">Total Feedback</div><div class="ss-feedback-stat"><?php echo intval($feedbackStats['total']??0); ?></div></div><div><div class="ss-label">Low Ratings</div><div class="ss-feedback-stat"><?php echo intval($feedbackStats['low_ratings']??0); ?></div></div><div><div class="ss-label">Converted to Requests</div><div class="ss-feedback-stat"><?php echo intval($feedbackStats['converted']??0); ?></div></div></div><div style="margin-top:12px"><a class="sup-btn ss-btn light" href="system_support.php?mode=feedback">Open Feedback</a></div></section></div>
+ <?php endif; ?>
+ 
+ <?php if ($mode === 'all' && $isSupportOperator): ?>
+-<section class="ss-card"><div class="ss-section-head"><div><h2>Search & Filters</h2><div class="ss-muted">Filter the support queue without changing ticket data.</div></div></div><form method="get"><input type="hidden" name="mode" value="all"><div class="ss-filter-grid">
++<section class="sup-card ss-card"><div class="ss-section-head"><div><h2>Search & Filters</h2><div class="ss-muted">Filter the support queue without changing ticket data.</div></div></div><form method="get"><input type="hidden" name="mode" value="all"><div class="ss-filter-grid">
+ <div class="ss-field"><label>Search</label><input class="ss-input" name="search" value="<?php echo ss_h($filters['search']??''); ?>" placeholder="Ticket, subject, requester"></div>
+ <div class="ss-field"><label>Request Type</label><select class="ss-select" name="request_type"><option value="">All Types</option><?php foreach($types as $v=>$l): ?><option value="<?php echo ss_h($v); ?>" <?php echo ($filters['request_type']??'')===$v?'selected':''; ?>><?php echo ss_h($l); ?></option><?php endforeach; ?></select></div>
+@@ -306,19 +317,19 @@
+
+ <div class="ss-field"><label>Impact</label><select class="ss-select" name="impact"><option value="">All Impact</option><?php foreach($impacts as $v=>$l): ?><option value="<?php echo ss_h($v); ?>" <?php echo ($filters['impact']??'')===$v?'selected':''; ?>><?php echo ss_h($l); ?></option><?php endforeach; ?></select></div>
+ <div class="ss-field"><label>Date From</label><input class="ss-input" type="date" name="date_from" value="<?php echo ss_h($filters['date_from']??''); ?>"></div><div class="ss-field"><label>Date To</label><input class="ss-input" type="date" name="date_to" value="<?php echo ss_h($filters['date_to']??''); ?>"></div>
+-</div><div class="ss-actions" style="margin-top:12px"><button class="ss-btn primary" type="submit">Apply Filters</button><a class="ss-btn light" href="system_support.php?mode=all">Reset</a></div></form></section>
+-<section class="ss-card"><div class="ss-section-head"><div><h2>All Requests</h2><div class="ss-muted"><?php echo count($requestRows); ?> request(s) shown.</div></div></div><div class="ss-table-wrap"><table class="ss-table"><thead><tr><th>Ticket</th><th>Requester</th><th>Type / Module</th><th>Subject</th><th>Status</th><th>Assigned To</th><th>Impact</th><th>Updated</th></tr></thead><tbody><?php if(!$requestRows): ?><tr><td colspan="8"><div class="ss-empty">No requests match the current filters.</div></td></tr><?php else: foreach($requestRows as $r): ?><tr><td><a href="system_support.php?mode=detail&request_id=<?php echo intval($r['id']); ?>"><?php echo ss_h($r['ticket_no']); ?></a></td><td><?php echo ss_h($r['requester_name']?:$r['requester_email']); ?><div class="ss-userline"><?php echo ss_h(trim(($r['requester_department']?:'') . ' ' . ($r['requester_branch']?:''))); ?></div></td><td><?php echo ss_h(ss_label($types,$r['request_type'])); ?><div class="ss-userline"><?php echo ss_h($r['module_area']); ?></div></td><td><?php echo ss_h($r['subject']); ?></td><td><span class="ss-pill <?php echo ss_h(ss_status_class($r['status'])); ?>"><?php echo ss_h(ss_status_action_label($r['status'])); ?></span></td><td><?php echo ss_h($r['assigned_name']??'Unassigned'); ?></td><td><?php echo ss_h(ss_label($impacts,$r['impact'])); ?></td><td><?php echo ss_h(ss_datetime($r['updated_at'])); ?></td></tr><?php endforeach; endif; ?></tbody></table></div></section>
++</div><div class="ss-actions" style="margin-top:12px"><button class="sup-btn ss-btn primary" type="submit">Apply Filters</button><a class="sup-btn ss-btn light" href="system_support.php?mode=all">Reset</a></div></form></section>
++<section class="sup-card ss-card"><div class="ss-section-head"><div><h2>All Requests</h2><div class="ss-muted"><?php echo count($requestRows); ?> request(s) shown.</div></div></div><div class="ss-table-wrap"><table class="ss-table"><thead><tr><th>Ticket</th><th>Requester</th><th>Type / Module</th><th>Subject</th><th>Status</th><th>Assigned To</th><th>Impact</th><th>Updated</th></tr></thead><tbody><?php if(!$requestRows): ?><tr><td colspan="8"><div class="ss-empty">No requests match the current filters.</div></td></tr><?php else: foreach($requestRows as $r): ?><tr><td><a href="system_support.php?mode=detail&request_id=<?php echo intval($r['id']); ?>"><?php echo ss_h($r['ticket_no']); ?></a></td><td><?php echo ss_h($r['requester_name']?:$r['requester_email']); ?><div class="ss-userline"><?php echo ss_h(trim(($r['requester_department']?:'') . ' ' . ($r['requester_branch']?:''))); ?></div></td><td><?php echo ss_h(ss_label($types,$r['request_type'])); ?><div class="ss-userline"><?php echo ss_h($r['module_area']); ?></div></td><td><?php echo ss_h($r['subject']); ?></td><td><span class="ss-pill <?php echo ss_h(ss_status_class($r['status'])); ?>"><?php echo ss_h(ss_status_action_label($r['status'])); ?></span></td><td><?php echo ss_h($r['assigned_name']??'Unassigned'); ?></td><td><?php echo ss_h(ss_label($impacts,$r['impact'])); ?></td><td><?php echo ss_h(ss_datetime($r['updated_at'])); ?></td></tr><?php endforeach; endif; ?></tbody></table></div></section>
+ <?php endif; ?>
+ 
+ <?php if ($mode === 'feedback'): ?>
+ <?php if (!$isSupportOperator): ?>
+-<section class="ss-card"><div class="ss-distinction"><div><b>Something is broken or needs action</b><span class="ss-muted">Use a New System Support Request so the Support Team can follow up and track the work.</span><div style="margin-top:8px"><a class="ss-btn light" href="system_support.php?mode=new">New Request</a></div></div><div><b>Want to share an idea or opinion?</b><span class="ss-muted">Use Feedback & Suggestions. It does not automatically become a development ticket.</span></div></div></section>
+-<section class="ss-card"><h2>Feedback & Suggestions</h2><div class="ss-muted">Share what would make ORDESK better. This usually takes less than one minute.</div><form method="post" enctype="multipart/form-data" data-support-submit style="margin-top:14px"><?php echo csrf_field(); echo ss_form_identity($request); ?><input type="hidden" name="action" value="submit_feedback"><input type="hidden" name="submission_token" value="<?php echo ss_h($feedbackToken); ?>"><input type="hidden" name="return_to" value="system_support.php?mode=feedback"><input type="hidden" name="page_path" value="<?php echo ss_h($currentPagePath); ?>">
++<section class="sup-card ss-card"><div class="ss-distinction"><div><b>Something is broken or needs action</b><span class="ss-muted">Use a New System Support Request so the Support Team can follow up and track the work.</span><div style="margin-top:8px"><a class="sup-btn ss-btn light" href="system_support.php?mode=new">New Request</a></div></div><div><b>Want to share an idea or opinion?</b><span class="ss-muted">Use Feedback & Suggestions. It does not automatically become a development ticket.</span></div></div></section>
++<section class="sup-card ss-card"><h2>Feedback & Suggestions</h2><div class="ss-muted">Share what would make ORDESK better. This usually takes less than one minute.</div><form method="post" enctype="multipart/form-data" data-support-submit style="margin-top:14px"><?php echo csrf_field(); echo ss_form_identity($request); ?><input type="hidden" name="action" value="submit_feedback"><input type="hidden" name="submission_token" value="<?php echo ss_h($feedbackToken); ?>"><input type="hidden" name="return_to" value="system_support.php?mode=feedback"><input type="hidden" name="page_path" value="<?php echo ss_h($currentPagePath); ?>">
+ <div class="ss-field"><label>How would you rate your ORDESK experience?</label><div class="ss-rating"><?php for($i=5;$i>=1;$i--): ?><input id="sys-rating-<?php echo $i; ?>" type="radio" name="rating" value="<?php echo $i; ?>" <?php echo $i===5?'checked':''; ?>><label for="sys-rating-<?php echo $i; ?>" title="<?php echo $i; ?> stars">★</label><?php endfor; ?></div></div>
+ <div class="ss-grid" style="margin-top:12px"><div class="ss-field"><label>What would you like to share?</label><select class="ss-select" name="category" required><?php foreach($feedbackCategories as $v=>$l): ?><option value="<?php echo ss_h($v); ?>"><?php echo ss_h($l); ?></option><?php endforeach; ?></select></div><div class="ss-field"><label>Module <span class="ss-muted">Optional</span></label><input class="ss-input" name="module_area" list="support-modules-feedback" value="<?php echo ss_h($currentModule==='Other'?'':$currentModule); ?>"><datalist id="support-modules-feedback"><?php foreach($moduleOptions as $m): ?><option value="<?php echo ss_h($m); ?>"><?php endforeach; ?></datalist></div></div>
+-<div class="ss-field" style="margin-top:12px"><label>Feedback</label><textarea class="ss-textarea" name="feedback_text" required placeholder="Tell us what would make ORDESK better."></textarea></div><div class="ss-field" style="margin-top:12px"><label>Attachment <span class="ss-muted">Optional</span></label><input class="ss-file-input" type="file" name="attachments[]" multiple accept=".jpg,.jpeg,.png,.webp,.pdf,.doc,.docx,.xls,.xlsx"></div><div class="ss-sticky-submit"><button class="ss-btn primary" type="submit" data-submit-button>Submit Feedback</button></div></form></section>
+-<section class="ss-card"><h3>Your Recent Feedback</h3><?php if(!$feedbackRows): ?><div class="ss-empty"><strong>No feedback submitted yet</strong>Your ideas are always welcome.</div><?php else: ?><div class="ss-feedback-grid" style="margin-top:12px"><?php foreach($feedbackRows as $f): ?><article class="ss-feedback-card"><div class="top"><span class="ss-stars"><?php echo str_repeat('★',intval($f['rating'])); ?></span><small><?php echo ss_h(ss_datetime($f['created_at'])); ?></small></div><b><?php echo ss_h(ss_label($feedbackCategories,$f['category'])); ?></b><p><?php echo ss_h($f['feedback_text']); ?></p><?php if(!empty($f['converted_ticket_no'])): ?><span class="ss-pill info">Converted: <?php echo ss_h($f['converted_ticket_no']); ?></span><?php endif; ?></article><?php endforeach; ?></div><?php endif; ?></section>
++<div class="ss-field" style="margin-top:12px"><label>Feedback</label><textarea class="ss-textarea" name="feedback_text" required placeholder="Tell us what would make ORDESK better."></textarea></div><div class="ss-field" style="margin-top:12px"><label>Attachment <span class="ss-muted">Optional</span></label><input class="ss-file-input" type="file" name="attachments[]" multiple accept=".jpg,.jpeg,.png,.webp,.pdf,.doc,.docx,.xls,.xlsx"></div><div class="ss-sticky-submit"><button class="sup-btn ss-btn primary" type="submit" data-submit-button>Submit Feedback</button></div></form></section>
++<section class="sup-card ss-card"><h3>Your Recent Feedback</h3><?php if(!$feedbackRows): ?><div class="ss-empty"><strong>No feedback submitted yet</strong>Your ideas are always welcome.</div><?php else: ?><div class="ss-feedback-grid" style="margin-top:12px"><?php foreach($feedbackRows as $f): ?><article class="ss-feedback-card"><div class="top"><span class="ss-stars"><?php echo str_repeat('★',intval($f['rating'])); ?></span><small><?php echo ss_h(ss_datetime($f['created_at'])); ?></small></div><b><?php echo ss_h(ss_label($feedbackCategories,$f['category'])); ?></b><p><?php echo ss_h($f['feedback_text']); ?></p><?php if(!empty($f['converted_ticket_no'])): ?><span class="ss-pill info">Converted: <?php echo ss_h($f['converted_ticket_no']); ?></span><?php endif; ?></article><?php endforeach; ?></div><?php endif; ?></section>
+ <?php else: ?>
+ <div class="ss-stats"><div class="ss-stat"><span>Average System Rating</span><strong><?php echo number_format((float)($feedbackStats['avg_rating']??0),1); ?></strong></div><div class="ss-stat"><span>Total Feedback</span><strong><?php echo intval($feedbackStats['total']??0); ?></strong></div><div class="ss-stat"><span>UI / UX Feedback</span><strong><?php echo intval($feedbackStats['ui_ux']??0); ?></strong></div><div class="ss-stat"><span>Feature Ideas</span><strong><?php echo intval($feedbackStats['feature_ideas']??0); ?></strong></div><div class="ss-stat"><span>Workflow Suggestions</span><strong><?php echo intval($feedbackStats['workflow']??0); ?></strong></div><div class="ss-stat"><span>Low Ratings</span><strong><?php echo intval($feedbackStats['low_ratings']??0); ?></strong></div><div class="ss-stat"><span>Converted to Requests</span><strong><?php echo intval($feedbackStats['converted']??0); ?></strong></div></div>
+-<section class="ss-card"><h2>Feedback & Suggestions</h2><div class="ss-muted">Review user experience feedback. System Admin can convert useful items into tracked support requests.</div><?php if(!$feedbackRows): ?><div class="ss-empty">No feedback submitted yet.</div><?php else: ?><div class="ss-feedback-grid" style="margin-top:14px"><?php foreach($feedbackRows as $f): $fa=($feedbackAttachments[intval($f['id'])]??[]); ?><article class="ss-feedback-card"><div class="top"><span class="ss-stars"><?php echo str_repeat('★',intval($f['rating'])); ?></span><small><?php echo ss_h(ss_datetime($f['created_at'])); ?></small></div><b><?php echo ss_h(ss_label($feedbackCategories,$f['category'])); ?></b><div class="ss-userline"><?php echo ss_h($f['full_name']?:$f['email']); ?><?php echo !empty($f['module_area'])?' · '.ss_h($f['module_area']):''; ?></div><p><?php echo ss_h($f['feedback_text']); ?></p><?php if($fa): ?><div class="ss-attachment-list"><?php foreach($fa as $a): ?><a class="ss-file" href="system_support_file.php?id=<?php echo intval($a['id']); ?>" target="_blank"><?php echo ss_h($a['original_name']); ?></a><?php endforeach; ?></div><?php endif; ?><div style="margin-top:10px"><?php if(intval($f['converted_request_id'])>0): ?><a class="ss-btn light" href="system_support.php?mode=detail&request_id=<?php echo intval($f['converted_request_id']); ?>">Open <?php echo ss_h($f['converted_ticket_no']); ?></a><?php elseif($isAdmin): ?><form method="post" class="ss-inline-form"><?php echo csrf_field(); echo ss_form_identity($request); ?><input type="hidden" name="action" value="convert_feedback"><input type="hidden" name="submission_token" value="<?php echo ss_h(ss_new_form_token('convert_'.intval($f['id']))); ?>"><details><summary>Review conversion fields</summary><label>Subject<input class="ss-input" name="subject" minlength="4" maxlength="180" required value="<?php echo ss_h(mb_substr($f['feedback_text']??$r['feedback_text']??'',0,180)); ?>"></label><label>Description<textarea class="ss-textarea" name="description" minlength="5" required><?php echo ss_h($f['feedback_text']??$r['feedback_text']??''); ?></textarea></label><label>Request type<select name="request_type"><?php foreach($types as $type=>$label): ?><option value="<?php echo ss_h($type); ?>"><?php echo ss_h($label); ?></option><?php endforeach; ?></select></label><input type="hidden" name="impact" value="NORMAL"><input type="hidden" name="module_area" value="Other"></details><input type="hidden" name="feedback_id" value="<?php echo intval($f['id']); ?>"><input type="hidden" name="return_to" value="system_support.php?mode=feedback"><button class="ss-btn primary" type="submit">Convert to Support Request</button></form><?php else: ?><span class="ss-muted">System Admin can convert this feedback into a tracked request.</span><?php endif; ?></div></article><?php endforeach; ?></div><?php endif; ?></section>
++<section class="sup-card ss-card"><h2>Feedback & Suggestions</h2><div class="ss-muted">Review user experience feedback. System Admin can convert useful items into tracked support requests.</div><?php if(!$feedbackRows): ?><div class="ss-empty">No feedback submitted yet.</div><?php else: ?><div class="ss-feedback-grid" style="margin-top:14px"><?php foreach($feedbackRows as $f): $fa=($feedbackAttachments[intval($f['id'])]??[]); ?><article class="ss-feedback-card"><div class="top"><span class="ss-stars"><?php echo str_repeat('★',intval($f['rating'])); ?></span><small><?php echo ss_h(ss_datetime($f['created_at'])); ?></small></div><b><?php echo ss_h(ss_label($feedbackCategories,$f['category'])); ?></b><div class="ss-userline"><?php echo ss_h($f['full_name']?:$f['email']); ?><?php echo !empty($f['module_area'])?' · '.ss_h($f['module_area']):''; ?></div><p><?php echo ss_h($f['feedback_text']); ?></p><?php if($fa): ?><div class="ss-attachment-list"><?php foreach($fa as $a): ?><a class="ss-file" href="system_support_file.php?id=<?php echo intval($a['id']); ?>" target="_blank"><?php echo ss_h($a['original_name']); ?></a><?php endforeach; ?></div><?php endif; ?><div style="margin-top:10px"><?php if(intval($f['converted_request_id'])>0): ?><a class="sup-btn ss-btn light" href="system_support.php?mode=detail&request_id=<?php echo intval($f['converted_request_id']); ?>">Open <?php echo ss_h($f['converted_ticket_no']); ?></a><?php elseif($isAdmin): ?><form method="post" class="ss-inline-form"><?php echo csrf_field(); echo ss_form_identity($request); ?><input type="hidden" name="action" value="convert_feedback"><input type="hidden" name="submission_token" value="<?php echo ss_h(ss_new_form_token('convert_'.intval($f['id']))); ?>"><details><summary>Review conversion fields</summary><label>Subject<input class="ss-input" name="subject" minlength="4" maxlength="180" required value="<?php echo ss_h(mb_substr($f['feedback_text']??$r['feedback_text']??'',0,180)); ?>"></label><label>Description<textarea class="ss-textarea" name="description" minlength="5" required><?php echo ss_h($f['feedback_text']??$r['feedback_text']??''); ?></textarea></label><label>Request type<select name="request_type"><?php foreach($types as $type=>$label): ?><option value="<?php echo ss_h($type); ?>"><?php echo ss_h($label); ?></option><?php endforeach; ?></select></label><input type="hidden" name="impact" value="NORMAL"><input type="hidden" name="module_area" value="Other"></details><input type="hidden" name="feedback_id" value="<?php echo intval($f['id']); ?>"><input type="hidden" name="return_to" value="system_support.php?mode=feedback"><button class="sup-btn ss-btn primary" type="submit">Convert to Support Request</button></form><?php else: ?><span class="ss-muted">System Admin can convert this feedback into a tracked request.</span><?php endif; ?></div></article><?php endforeach; ?></div><?php endif; ?></section>
+ <?php endif; ?>
+ <?php endif; ?>
+@@ -327,5 +338,5 @@
+
+ <div class="ss-admin-layout">
+ <div>
+-<section class="ss-card"><div class="ss-request-top"><div><div class="ss-summary-row"><span class="ss-pill <?php echo ss_h(ss_status_class($request['status'])); ?>"><?php echo ss_h(ss_status_action_label($request['status'])); ?></span><span class="ss-pill neutral"><?php echo ss_h(ss_label($types,$request['request_type'])); ?></span><span class="ss-pill neutral"><?php echo ss_h(ss_label($impacts,$request['impact'])); ?></span></div><h2 style="margin-top:10px"><?php echo ss_h($request['subject']); ?></h2></div><?php if(!$isSupportOperator): ?><a class="ss-btn light" href="system_support.php?mode=my">Back to My Requests</a><?php else: ?><a class="ss-btn light" href="system_support.php?mode=all">Back to All Requests</a><?php endif; ?></div>
++<section class="sup-card ss-card"><div class="ss-request-top"><div><div class="ss-summary-row"><span class="ss-pill <?php echo ss_h(ss_status_class($request['status'])); ?>"><?php echo ss_h(ss_status_action_label($request['status'])); ?></span><span class="ss-pill neutral"><?php echo ss_h(ss_label($types,$request['request_type'])); ?></span><span class="ss-pill neutral"><?php echo ss_h(ss_label($impacts,$request['impact'])); ?></span></div><h2 style="margin-top:10px"><?php echo ss_h($request['subject']); ?></h2></div><?php if(!$isSupportOperator): ?><a class="sup-btn ss-btn light" href="system_support.php?mode=my">Back to My Requests</a><?php else: ?><a class="sup-btn ss-btn light" href="system_support.php?mode=all">Back to All Requests</a><?php endif; ?></div>
+ <div class="ss-info-grid"><div class="ss-info"><span>Requested By</span><b><?php echo ss_h($request['requester_name']?:$request['requester_email']); ?></b></div><div class="ss-info"><span>Department / Branch</span><b><?php echo ss_h($request['requester_department']?:($request['requester_branch']?:'-')); ?></b></div><div class="ss-info"><span>Module</span><b><?php echo ss_h($request['module_area']); ?></b></div><div class="ss-info"><span>Submitted</span><b><?php echo ss_h(ss_datetime($request['created_at'])); ?></b></div><?php if($isSupportOperator): ?><div class="ss-info"><span>Assigned To</span><b><?php echo ss_h($request['assigned_name']??'Shared Queue / Unassigned'); ?></b></div><?php endif; ?></div>
+ <div class="ss-desc"><?php echo ss_h($request['description']); ?></div>
+@@ -337,18 +348,18 @@
+
+ </section>
+ 
+-<?php if(!$isSupportOperator && strtoupper($request['status'])==='RESOLVED'): ?><section class="ss-card"><h3>Was your request resolved?</h3><div class="ss-muted">Please confirm before the request is permanently closed.</div><div class="ss-choice" style="margin-top:12px"><form method="post"><?php echo csrf_field(); echo ss_form_identity($request); ?><input type="hidden" name="action" value="resolution"><label for="resolution-reason">Reason if still an issue</label><textarea class="ss-textarea" id="resolution-reason" name="reason" maxlength="5000"></textarea><input type="hidden" name="request_id" value="<?php echo intval($request['id']); ?>"><input type="hidden" name="resolution_action" value="confirm"><input type="hidden" name="return_to" value="system_support.php?mode=detail&request_id=<?php echo intval($request['id']); ?>"><button class="ss-btn green" type="submit">Confirm Resolved</button></form><form method="post"><?php echo csrf_field(); echo ss_form_identity($request); ?><input type="hidden" name="action" value="resolution"><input type="hidden" name="request_id" value="<?php echo intval($request['id']); ?>"><input type="hidden" name="resolution_action" value="reopen"><input type="hidden" name="return_to" value="system_support.php?mode=detail&request_id=<?php echo intval($request['id']); ?>"><button class="ss-btn danger" type="submit">Still Having an Issue</button></form></div></section><?php endif; ?>
+-
+-<section class="ss-card" id="conversation"><div class="ss-section-head"><div><h3>Conversation</h3><div class="ss-muted">Reply here instead of creating another request.</div></div></div><div class="ss-thread"><p class="ss-muted">Request submitted; original description is above.</p><?php foreach($messages as $m): ?><div class="ss-message <?php echo ss_user_record_is_support_operator(['role'=>$m['sender_role']??'','department'=>$m['sender_department']??''])?'admin':''; ?> <?php echo intval($m['is_internal'])===1?'internal':''; ?>"><div class="ss-message-head"><b><?php echo ss_h($m['sender_name']?:'User'); ?><?php echo intval($m['is_internal'])===1?' · Internal':''; ?></b><span><?php echo ss_h(ss_datetime($m['created_at'])); ?></span></div><div class="ss-message-body"><?php echo ss_h($m['message_text']); ?></div><?php if(!empty($messageAttachments[intval($m['id'])])): ?><div class="ss-attachment-list"><?php foreach($messageAttachments[intval($m['id'])] as $a): ?><a class="ss-file" href="system_support_file.php?id=<?php echo intval($a['id']); ?>" target="_blank"><?php echo ss_h($a['original_name']); ?></a><?php endforeach; ?></div><?php endif; ?></div><?php endforeach; ?></div>
+-<?php if(!in_array(strtoupper((string)$request['status']),['CLOSED','REJECTED'],true)): ?><form method="post" enctype="multipart/form-data" data-support-submit style="margin-top:14px"><?php echo csrf_field(); echo ss_form_identity($request); ?><input type="hidden" name="action" value="reply"><input type="hidden" name="request_id" value="<?php echo intval($request['id']); ?>"><input type="hidden" name="submission_token" value="<?php echo ss_h($replyToken); ?>"><input type="hidden" name="return_to" value="system_support.php?mode=detail&request_id=<?php echo intval($request['id']); ?>"><div class="ss-field"><label>Reply</label><textarea class="ss-textarea" name="message_text" required placeholder="Write a short reply..."></textarea></div><div class="ss-grid" style="margin-top:10px"><div class="ss-field"><label>Attachment <span class="ss-muted">Optional</span></label><input class="ss-file-input" type="file" name="attachments[]" multiple accept=".jpg,.jpeg,.png,.webp,.pdf,.doc,.docx,.xls,.xlsx"></div><div class="ss-actions" style="align-self:end;justify-content:flex-end"><button class="ss-btn primary" type="submit" data-submit-button>Send Reply</button></div></div></form><?php endif; ?>
++<?php if(!$isSupportOperator && strtoupper($request['status'])==='RESOLVED'): ?><section class="sup-card ss-card"><h3>Was your request resolved?</h3><div class="ss-muted">Please confirm before the request is permanently closed.</div><div class="ss-choice" style="margin-top:12px"><form method="post"><?php echo csrf_field(); echo ss_form_identity($request); ?><input type="hidden" name="action" value="resolution"><label for="resolution-reason">Reason if still an issue</label><textarea class="ss-textarea" id="resolution-reason" name="reason" maxlength="5000"></textarea><input type="hidden" name="request_id" value="<?php echo intval($request['id']); ?>"><input type="hidden" name="resolution_action" value="confirm"><input type="hidden" name="return_to" value="system_support.php?mode=detail&request_id=<?php echo intval($request['id']); ?>"><button class="sup-btn ss-btn green" type="submit">Confirm Resolved</button></form><form method="post"><?php echo csrf_field(); echo ss_form_identity($request); ?><input type="hidden" name="action" value="resolution"><input type="hidden" name="request_id" value="<?php echo intval($request['id']); ?>"><input type="hidden" name="resolution_action" value="reopen"><input type="hidden" name="return_to" value="system_support.php?mode=detail&request_id=<?php echo intval($request['id']); ?>"><button class="sup-btn ss-btn danger" type="submit">Still Having an Issue</button></form></div></section><?php endif; ?>
++
++<section class="sup-card ss-card" id="conversation"><div class="ss-section-head"><div><h3>Conversation</h3><div class="ss-muted">Reply here instead of creating another request.</div></div></div><div class="ss-thread"><p class="ss-muted">Request submitted; original description is above.</p><?php foreach($messages as $m): ?><div class="ss-message <?php echo ss_user_record_is_support_operator(['role'=>$m['sender_role']??'','department'=>$m['sender_department']??''])?'admin':''; ?> <?php echo intval($m['is_internal'])===1?'internal':''; ?>"><div class="ss-message-head"><b><?php echo ss_h($m['sender_name']?:'User'); ?><?php echo intval($m['is_internal'])===1?' · Internal':''; ?></b><span><?php echo ss_h(ss_datetime($m['created_at'])); ?></span></div><div class="ss-message-body"><?php echo ss_h($m['message_text']); ?></div><?php if(!empty($messageAttachments[intval($m['id'])])): ?><div class="ss-attachment-list"><?php foreach($messageAttachments[intval($m['id'])] as $a): ?><a class="ss-file" href="system_support_file.php?id=<?php echo intval($a['id']); ?>" target="_blank"><?php echo ss_h($a['original_name']); ?></a><?php endforeach; ?></div><?php endif; ?></div><?php endforeach; ?></div>
++<?php if(!in_array(strtoupper((string)$request['status']),['CLOSED','REJECTED'],true)): ?><form method="post" enctype="multipart/form-data" data-support-submit style="margin-top:14px"><?php echo csrf_field(); echo ss_form_identity($request); ?><input type="hidden" name="action" value="reply"><input type="hidden" name="request_id" value="<?php echo intval($request['id']); ?>"><input type="hidden" name="submission_token" value="<?php echo ss_h($replyToken); ?>"><input type="hidden" name="return_to" value="system_support.php?mode=detail&request_id=<?php echo intval($request['id']); ?>"><div class="ss-field"><label>Reply</label><textarea class="ss-textarea" name="message_text" required placeholder="Write a short reply..."></textarea></div><div class="ss-grid" style="margin-top:10px"><div class="ss-field"><label>Attachment <span class="ss-muted">Optional</span></label><input class="ss-file-input" type="file" name="attachments[]" multiple accept=".jpg,.jpeg,.png,.webp,.pdf,.doc,.docx,.xls,.xlsx"></div><div class="ss-actions" style="align-self:end;justify-content:flex-end"><button class="sup-btn ss-btn primary" type="submit" data-submit-button>Send Reply</button></div></div></form><?php endif; ?>
+ </section>
+ 
+-<?php if(intval($request['requester_user_id'])===$userId && $request['status']==='CLOSED'): ?><section class="ss-card"><h3>Rate your support experience</h3><div class="ss-muted">This measures System Support, not your overall ORDESK rating.</div><form method="post" style="margin-top:12px"><?php echo csrf_field(); echo ss_form_identity($request); ?><input type="hidden" name="action" value="support_rating"><input type="hidden" name="request_id" value="<?php echo intval($request['id']); ?>"><input type="hidden" name="return_to" value="system_support.php?mode=detail&request_id=<?php echo intval($request['id']); ?>"><div class="ss-grid"><div class="ss-field"><label>Support Rating</label><select class="ss-select" name="rating" required><?php for($i=5;$i>=1;$i--): ?><option value="<?php echo $i; ?>" <?php echo $ratingRow&&intval($ratingRow['rating'])===$i?'selected':''; ?>><?php echo $i; ?> star<?php echo $i>1?'s':''; ?></option><?php endfor; ?></select></div></div><div class="ss-field" style="margin-top:10px"><label>Additional Feedback <span class="ss-muted">Optional</span></label><textarea class="ss-textarea" name="additional_feedback" placeholder="Anything else you want the Support Team to know?"><?php echo ss_h($ratingRow['additional_feedback']??''); ?></textarea></div><div class="ss-actions" style="margin-top:10px"><button class="ss-btn light" type="submit">Save Rating</button></div></form></section><?php endif; ?>
++<?php if(intval($request['requester_user_id'])===$userId && $request['status']==='CLOSED'): ?><section class="sup-card ss-card"><h3>Rate your support experience</h3><div class="ss-muted">This measures System Support, not your overall ORDESK rating.</div><form method="post" style="margin-top:12px"><?php echo csrf_field(); echo ss_form_identity($request); ?><input type="hidden" name="action" value="support_rating"><input type="hidden" name="request_id" value="<?php echo intval($request['id']); ?>"><input type="hidden" name="return_to" value="system_support.php?mode=detail&request_id=<?php echo intval($request['id']); ?>"><div class="ss-grid"><div class="ss-field"><label>Support Rating</label><select class="ss-select" name="rating" required><?php for($i=5;$i>=1;$i--): ?><option value="<?php echo $i; ?>" <?php echo $ratingRow&&intval($ratingRow['rating'])===$i?'selected':''; ?>><?php echo $i; ?> star<?php echo $i>1?'s':''; ?></option><?php endfor; ?></select></div></div><div class="ss-field" style="margin-top:10px"><label>Additional Feedback <span class="ss-muted">Optional</span></label><textarea class="ss-textarea" name="additional_feedback" placeholder="Anything else you want the Support Team to know?"><?php echo ss_h($ratingRow['additional_feedback']??''); ?></textarea></div><div class="ss-actions" style="margin-top:10px"><button class="sup-btn ss-btn light" type="submit">Save Rating</button></div></form></section><?php endif; ?>
+ </div>
+ 
+ <aside>
+-<section class="ss-card"><h3>Support dates</h3><p>Requested: <?php echo ss_h(($request['preferred_start_date']??'')? $request['preferred_start_date'].' to '.$request['preferred_end_date']:'No preferred dates'); ?></p><?php $confirmed=sc_confirmed($conn,(int)$request['id']); ?><p>Confirmed: <?php echo ss_h($confirmed?$confirmed['start_date'].' to '.$confirmed['end_date']:'Not confirmed'); ?></p><?php if(!empty($request['preferred_date_note'])): ?><p><?php echo nl2br(ss_h($request['preferred_date_note'])); ?></p><?php endif; ?></section>
+-<?php if($request['status']==='CLOSED' && (intval($request['requester_user_id'])===$userId||$isSupportOperator)): ?><section class="ss-card"><h3>Same issue again?</h3><form method="post"><?php echo csrf_field(); echo ss_form_identity($request); ?><input type="hidden" name="action" value="reopen_request"><input type="hidden" name="request_id" value="<?php echo intval($request['id']); ?>"><label for="reopen-reason">Reason for reopening</label><textarea class="ss-textarea" id="reopen-reason" name="reason" required maxlength="5000"></textarea><button class="ss-btn light">Reopen this request</button></form></section><?php endif; ?>
+-<?php if($isSupportOperator): ?><section class="ss-card"><h3>Support Team Actions</h3><form method="post"><?php echo csrf_field(); echo ss_form_identity($request); ?><input type="hidden" name="action" value="support_update"><input type="hidden" name="request_id" value="<?php echo intval($request['id']); ?>"><div class="ss-field"><label for="assigned">Assigned to</label><select class="ss-select" id="assigned" name="assigned_to_user_id"><option value="0">Shared Queue / Unassigned</option><?php foreach($supportOperators as $op): ?><option value="<?php echo intval($op['id']); ?>" <?php echo intval($request['assigned_to_user_id'])===intval($op['id'])?'selected':''; ?>><?php echo ss_h($op['full_name']?:$op['email']); ?></option><?php endforeach; ?></select></div><div class="ss-field"><label for="operator-status">Status</label><select class="ss-select" id="operator-status" name="status"><?php foreach($statuses as $v=>$label): if(!ss_transition_allowed($request['status'],$v))continue; ?><option value="<?php echo ss_h($v); ?>" <?php echo $request['status']===$v?'selected':''; ?>><?php echo ss_h($label); ?></option><?php endforeach; ?></select></div><label for="status-note">Public status note / reason</label><textarea class="ss-textarea" id="status-note" name="status_note" maxlength="5000"></textarea><label for="priority">Internal priority</label><select class="ss-select" id="priority" name="internal_priority"><?php foreach($priorities as $v=>$label): ?><option value="<?php echo ss_h($v); ?>" <?php echo $request['internal_priority']===$v?'selected':''; ?>><?php echo ss_h($label); ?></option><?php endforeach; ?></select><label for="internal-note">Internal note</label><textarea class="ss-textarea" id="internal-note" name="internal_note" maxlength="5000"><?php echo ss_h($request['internal_note']); ?></textarea><button class="ss-btn primary" type="submit">Save support update</button></form><p><a href="support_calendar.php?ticket=<?php echo intval($request['id']); ?>">Review calendar allocation</a></p></section><?php endif; ?>
+-<section class="ss-card"><h3>Activity History</h3><div class="ss-history" style="margin-top:8px"><?php foreach($history as $h): ?><div class="ss-history-row"><span class="ss-history-dot"></span><div><b><?php echo ss_h(ss_history_label($h)); ?></b><small><?php echo ss_h($h['actor_name']?:'System'); ?> · <?php echo ss_h(ss_datetime($h['created_at'])); ?></small><?php if(!empty($h['note'])): ?><small><?php echo ss_h($h['note']); ?></small><?php endif; ?></div></div><?php endforeach; ?></div></section>
++<section class="sup-card ss-card"><h3>Support dates</h3><p>Requested: <?php echo ss_h(($request['preferred_start_date']??'')? $request['preferred_start_date'].' to '.$request['preferred_end_date']:'No preferred dates'); ?></p><?php $confirmed=sc_confirmed($conn,(int)$request['id']); ?><p>Confirmed: <?php echo ss_h($confirmed?$confirmed['start_date'].' to '.$confirmed['end_date']:'Not confirmed'); ?></p><?php if(!empty($request['preferred_date_note'])): ?><p><?php echo nl2br(ss_h($request['preferred_date_note'])); ?></p><?php endif; ?></section>
++<?php if($request['status']==='CLOSED' && (intval($request['requester_user_id'])===$userId||$isSupportOperator)): ?><section class="sup-card ss-card"><h3>Same issue again?</h3><form method="post"><?php echo csrf_field(); echo ss_form_identity($request); ?><input type="hidden" name="action" value="reopen_request"><input type="hidden" name="request_id" value="<?php echo intval($request['id']); ?>"><label for="reopen-reason">Reason for reopening</label><textarea class="ss-textarea" id="reopen-reason" name="reason" required maxlength="5000"></textarea><button class="sup-btn ss-btn light">Reopen this request</button></form></section><?php endif; ?>
++<?php if($isSupportOperator): ?><section class="sup-card ss-card"><h3>Support Team Actions</h3><form method="post"><?php echo csrf_field(); echo ss_form_identity($request); ?><input type="hidden" name="action" value="support_update"><input type="hidden" name="request_id" value="<?php echo intval($request['id']); ?>"><div class="ss-field"><label for="assigned">Assigned to</label><select class="ss-select" id="assigned" name="assigned_to_user_id"><option value="0">Shared Queue / Unassigned</option><?php foreach($supportOperators as $op): ?><option value="<?php echo intval($op['id']); ?>" <?php echo intval($request['assigned_to_user_id'])===intval($op['id'])?'selected':''; ?>><?php echo ss_h($op['full_name']?:$op['email']); ?></option><?php endforeach; ?></select></div><div class="ss-field"><label for="operator-status">Status</label><select class="ss-select" id="operator-status" name="status"><?php foreach($statuses as $v=>$label): if(!ss_transition_allowed($request['status'],$v))continue; ?><option value="<?php echo ss_h($v); ?>" <?php echo $request['status']===$v?'selected':''; ?>><?php echo ss_h($label); ?></option><?php endforeach; ?></select></div><label for="status-note">Public status note / reason</label><textarea class="ss-textarea" id="status-note" name="status_note" maxlength="5000"></textarea><label for="priority">Internal priority</label><select class="ss-select" id="priority" name="internal_priority"><?php foreach($priorities as $v=>$label): ?><option value="<?php echo ss_h($v); ?>" <?php echo $request['internal_priority']===$v?'selected':''; ?>><?php echo ss_h($label); ?></option><?php endforeach; ?></select><label for="internal-note">Internal note</label><textarea class="ss-textarea" id="internal-note" name="internal_note" maxlength="5000"><?php echo ss_h($request['internal_note']); ?></textarea><button class="sup-btn ss-btn primary" type="submit">Save support update</button></form><p><a href="support_calendar.php?ticket=<?php echo intval($request['id']); ?>">Review calendar allocation</a></p></section><?php endif; ?>
++<section class="sup-card ss-card"><h3>Activity History</h3><div class="ss-history" style="margin-top:8px"><?php foreach($history as $h): ?><div class="ss-history-row"><span class="ss-history-dot"></span><div><b><?php echo ss_h(ss_history_label($h)); ?></b><small><?php echo ss_h($h['actor_name']?:'System'); ?> · <?php echo ss_h(ss_datetime($h['created_at'])); ?></small><?php if(!empty($h['note'])): ?><small><?php echo ss_h($h['note']); ?></small><?php endif; ?></div></div><?php endforeach; ?></div></section>
+ </aside>
+ </div>
+@@ -371,4 +382,5 @@
+
+ </script>
+ <!-- patch-v2.806-support-calendar-fix -->
++<!-- patch-v2.807-support-experience -->
+ </body>
+ </html>
+--- before/helpers/system_support.php
+
++++ after/helpers/system_support.php
+
+@@ -768,4 +768,44 @@
+
+     }
+ }
++/* patch-v2.807: navigation is separate from the durable request payload. */
++function ss_calendar_stages() {
++    return ['Under Review','Planned','In Progress','Waiting for Requester','Deferred','For Checking','Completed support workflow','Completed','Rejected / removed from accepted work'];
++}
++function ss_calendar_context($input) {
++    if (!is_array($input)) return [];
++    $out=[];
++    try {
++        foreach (['date','day','view','display','department','stage'] as $key) {
++            if (!isset($input[$key])) continue;
++            $value=ss_text($input[$key],$key==='department'?120:80);
++            if ($key==='date'||$key==='day') $value=ss_date($value);
++            if ($key==='view'&&!in_array($value,['month','week'],true)) return [];
++            if ($key==='display'&&!in_array($value,['calendar','gantt'],true)) return [];
++            if ($key==='stage'&&$value!==''&&!in_array($value,ss_calendar_stages(),true)) return [];
++            $out[$key]=$value;
++        }
++    } catch (InvalidArgumentException $e) { return []; }
++    return $out;
++}
++function ss_calendar_return($context) {
++    $query=http_build_query(ss_calendar_context($context));
++    return 'support_calendar.php'.($query?'?'.$query:'').'#day-list';
++}
++function ss_calendar_request_url($day,$context) {
++    return 'system_support.php?'.http_build_query(['mode'=>'new','preferred_date'=>ss_date($day),'calendar'=>ss_calendar_context($context)]);
++}
++function ss_calendar_preferences($query,$draft) {
++    if ($draft&&($draft['action']??'')==='create_request') {
++        $f=$draft['fields'];
++        return [$f['preferred_start_date']??'',$f['preferred_end_date']??'',$f['preferred_date_note']??'',''];
++    }
++    if (!array_key_exists('preferred_date',$query)) return ['','','',''];
++    try {
++        $date=ss_date(ss_text($query['preferred_date'],10));
++        ss_preferences(['preferred_start_date'=>$date,'preferred_end_date'=>$date]);
++        return [$date,$date,'',''];
++    } catch (InvalidArgumentException $e) { return ['','','','Choose a valid preferred date today or later. Your request can also be submitted without preferred dates.']; }
++}
++
+ function ss_date($value) {
+     $date=DateTimeImmutable::createFromFormat('!Y-m-d',(string)$value,new DateTimeZone('Asia/Manila'));
+--- before/helpers/support_calendar.php
+
++++ after/helpers/support_calendar.php
+
+@@ -62,4 +62,48 @@
+
+     return $out;
+ }
++/* patch-v2.807: bounded published projection; ticket text never enters chart rows. */
++function sc_gantt_page($conn,$start,$end,$department='',$stage='',$page=1) {
++    sc_window(ss_date($start),'week');ss_date($end);
++    if($end<$start||(new DateTimeImmutable($start))->diff(new DateTimeImmutable($end))->days>42)throw new InvalidArgumentException('Calendar range is too large.');
++    $department=ss_text($department,120);
++    if($stage!==''&&!in_array($stage,ss_calendar_stages(),true))throw new InvalidArgumentException('Invalid work stage.');
++    $where="e.publication_state IN ('PUBLISHED','CANCELLED') AND e.start_date<=? AND e.end_date>=?";
++    $params=[$end,$start];
++    if($department!==''){$where.=' AND e.department=?';$params[]=$department;}
++    if($stage!==''){
++        $linked=[];foreach(['NEEDS_REVIEW','PLANNED','IN_PROGRESS','WAITING_FOR_USER','DEFERRED','RESOLVED','CLOSED','REJECTED']as$status)if(isset(sc_progress(['entry_kind'=>'WORK'],[$status])[$stage]))$linked[]=$status;
++        $standalone=[];foreach(sc_stages()as$key=>$label)if($label===$stage)$standalone[]=$key;
++        // All values below come from the fixed house stage maps, never user SQL.
++        $linkedSql=$linked?"r.status IN ('".implode("','",$linked)."')":'0=1';
++        $standaloneSql=$standalone?"w.standalone_stage IN ('".implode("','",$standalone)."')":'0=1';
++        $matches="(EXISTS(SELECT 1 FROM system_support_calendar_links l JOIN system_support_requests r ON r.id=l.request_id WHERE l.entry_id=w.id AND $linkedSql) OR (NOT EXISTS(SELECT 1 FROM system_support_calendar_links l WHERE l.entry_id=w.id) AND $standaloneSql))";
++        $where.=" AND ((e.entry_kind='WORK' AND EXISTS(SELECT 1 FROM system_support_calendar_entries w WHERE w.id=e.id AND $matches)) OR (e.entry_kind='FOCUS' AND EXISTS(SELECT 1 FROM system_support_calendar_entries w WHERE w.parent_focus_id=e.id AND w.publication_state='PUBLISHED' AND $matches)))";
++    }
++    $total=(int)ss_rows($conn,"SELECT COUNT(*) n FROM system_support_calendar_entries e WHERE $where",$params)[0]['n'];
++    $pages=max(1,(int)ceil($total/25));$page=max(1,min((int)$page,$pages));$offset=($page-1)*25;
++    $raw=ss_rows($conn,"SELECT e.* FROM system_support_calendar_entries e WHERE $where ORDER BY e.start_date,e.id LIMIT 25 OFFSET $offset",$params);
++    $rows=[];$counts=[];$parents=[];
++    if($raw){
++        $ids=array_map('intval',array_column($raw,'id'));$ph=implode(',',array_fill(0,count($ids),'?'));
++        $groups=ss_rows($conn,"SELECT l.entry_id id,r.status marker,COUNT(*) n FROM system_support_calendar_links l JOIN system_support_requests r ON r.id=l.request_id WHERE l.entry_id IN ($ph) GROUP BY l.entry_id,r.status",$ids);
++        $children=ss_rows($conn,"SELECT e.parent_focus_id id,r.status marker,COUNT(*) n FROM system_support_calendar_entries e JOIN system_support_calendar_links l ON l.entry_id=e.id JOIN system_support_requests r ON r.id=l.request_id WHERE e.parent_focus_id IN ($ph) AND e.publication_state='PUBLISHED' GROUP BY e.parent_focus_id,r.status",$ids);
++        $standalones=ss_rows($conn,"SELECT e.parent_focus_id id,CONCAT('@',e.standalone_stage) marker,COUNT(*) n FROM system_support_calendar_entries e WHERE e.parent_focus_id IN ($ph) AND e.publication_state='PUBLISHED' AND NOT EXISTS(SELECT 1 FROM system_support_calendar_links l WHERE l.entry_id=e.id) GROUP BY e.parent_focus_id,e.standalone_stage",$ids);
++        $kind=array_column($raw,'entry_kind','id');
++        foreach($groups as$g)if(($kind[$g['id']]??'')==='WORK')$counts[$g['id']][]=$g;
++        foreach(array_merge($children,$standalones)as$g)if(($kind[$g['id']]??'')==='FOCUS')$counts[$g['id']][]=$g;
++        $parentIds=array_values(array_unique(array_filter(array_map('intval',array_column($raw,'parent_focus_id')))));
++        if($parentIds){$pp=implode(',',array_fill(0,count($parentIds),'?'));$parents=array_column(ss_rows($conn,"SELECT id,public_title FROM system_support_calendar_entries WHERE id IN ($pp) AND publication_state='PUBLISHED'",$parentIds),'public_title','id');}
++        foreach($raw as$entry){
++            $row=sc_public_entry($entry);$row['progress']=[];
++            foreach($counts[$entry['id']]??[]as$g){$label=array_key_first(sc_progress($entry,[$g['marker']]));$row['progress'][$label]=($row['progress'][$label]??0)+(int)$g['n'];}
++            if(!$row['progress'])$row['progress']=sc_progress($entry,[]);
++            $parent=(int)($entry['parent_focus_id']??0);$row['parent_title']=$parents[$parent]??'';
++            if($row['parent_title']==='')$row['parent_focus_id']=null;
++            $rows[]=$row;
++        }
++    }
++    return ['rows'=>$rows,'total'=>$total,'page'=>$page,'pages'=>$pages];
++}
++
+ function sc_public_entry($entry) {
+     return array_intersect_key($entry,array_flip(['id','entry_kind','parent_focus_id','department','start_date','end_date','public_title','public_note','publication_state','standalone_stage','updated_at']));
+--- before/assets/support_calendar.css
+
++++ after/assets/support_calendar.css
+
+@@ -5,2 +5,31 @@
+
+ @media(min-width:761px){.sc{margin-left:260px}html.ordesk-sidebar-collapsed .sc{margin-left:84px}html.ordesk-admin-mode-active .sc{padding-top:78px}}
+ @media(max-width:760px){.sc{margin-left:0}html.ordesk-admin-mode-active .sc{padding-top:18px}.sc #day-list .sc-actions{width:100%}.sc #day-list .sc-btn{width:100%}}
++
++/* patch-v2.807: Support components and layout stay inside the existing shell. */
++.sc,.ss-main{--color-base-100:#fff;--color-base-200:#f3f6fb;--color-base-300:#dce5f1;--color-base-content:#17365f;--color-primary:#1766cf;--color-primary-content:#fff;--radius-selector:.5rem;--radius-field:.65rem;--radius-box:1rem;--size-field:.25rem;--size-selector:.25rem;--border:1px;--depth:0;--noise:0;min-width:0}
++.sc{max-width:1800px}.sc-head h1,.ss-main .ss-head h1{font-size:clamp(24px,2.2vw,32px);letter-spacing:-.7px;line-height:1.2}
++.sc .sc-card,.ss-main .ss-card{border:1px solid #dce6f2;box-shadow:0 3px 16px #17365f06;border-radius:16px}
++.sc .sup-btn,.ss-main .sup-btn{font:inherit;min-height:44px;height:auto;white-space:normal;text-decoration:none;box-shadow:none}
++.sc .sc-btn,.ss-main .ss-btn{gap:7px;line-height:1.35}.ss-main .ss-btn{display:inline-flex;align-items:center;justify-content:center;padding:11px 16px;border-radius:10px}
++.sc .sc-btn[aria-current=page]{background:#1766cf;color:#fff}.sc .sc-view-switch{margin:0 0 14px;padding:5px;background:#eaf0f8;border-radius:12px;width:fit-content}
++.sc .sc-view-switch .sc-btn{border-color:transparent}.sc #day-list{border-left:4px solid #1766cf;scroll-margin-top:90px;outline-offset:4px}.sc #day-list .sc-head{margin-bottom:8px}
++.sc #day-list h2{font-size:clamp(18px,1.6vw,22px)}.sc #day-list p:last-child{margin-bottom:0}.sc [aria-busy=true]{opacity:.65;cursor:progress}
++.sc .sc-calendar{margin-top:18px}.sc .sc-day{transition:background .12s ease}.sc .sc-day time{display:inline-flex;align-items:center;justify-content:center;min-width:25px;min-height:25px}
++.sc .sc-day.selected time{background:#1766cf;color:#fff;border-radius:7px}.sc .sc-day.selected{box-shadow:inset 0 0 0 2px #1766cf}
++.sc .sc-toolbar{align-items:center}.sc .sc-toolbar h2{align-self:center;margin:0}.sc .sc-muted,.ss-main .ss-muted{color:#536b89;line-height:1.6}
++.sc .sc-work-list{list-style:none;padding:0;margin:18px 0 0}.sc .sc-work-list .sc-item>div{min-width:0}.sc .sc-work-list h3{overflow-wrap:anywhere}
++.sc .sc-work-list .sc-pill{margin-bottom:5px}.sc .sc-cancelled{background:#fff0ed;color:#9c3225}.sc .sc-work-list .sc-item{gap:16px}
++.sc .sc-timeline-toggle{margin-top:15px;min-width:0}.sc #support-gantt{max-width:100%;overflow:auto;border-radius:10px;border:1px solid #dce6f2;background:#fff}
++#support-gantt{--g-bar-color:#3d7bd7;--g-bar-border:#3d7bd7;--g-text-dark:#17365f;--g-row-border-color:#e2eaf4;--g-today-highlight:#1766cf}
++#support-gantt .gantt-container{max-height:650px}.sc #support-gantt .bar-label{fill:#17365f;font-family:Inter,Arial,sans-serif;font-size:12px}
++#support-gantt .support-completed .bar{fill:#8cc5a0}#support-gantt .support-mixed .bar{fill:#e4bc70}#support-gantt .support-cancelled .bar{fill:#d6a7a0;stroke-dasharray:5 3}
++#support-gantt .bar-progress,#support-gantt .bar-expected-progress,#support-gantt .today-highlight,#support-gantt .current-highlight{display:none}
++#support-gantt .support-today-line{position:absolute;top:0;bottom:0;border-left:2px solid #1766cf;color:#174c96;font:700 11px Inter,Arial,sans-serif;padding:2px 4px;pointer-events:none;z-index:2}
++.ss-main .ss-context{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:0 0 18px}.ss-main .ss-alert[role=alert]{scroll-margin-top:90px}
++.ss-main .ss-alert[role=alert] strong{display:block;margin-bottom:6px}.ss-main .ss-sticky-submit{gap:10px}.ss-main .ss-help{line-height:1.6}
++.ss-main [data-support-request]>details{margin-top:22px;background:#f8faff}.ss-main [data-support-request] .ss-field label{line-height:1.5}
++.ss-main :focus-visible{outline:3px solid #e79e16;outline-offset:3px}.ss-main[aria-label="Support list pages"]{min-height:0;padding-top:10px;padding-bottom:30px}
++@media(min-width:761px){html.ordesk-admin-mode-active .ss-main{padding-top:88px}html.ordesk-admin-mode-active .ss-main[aria-label="Support list pages"]{padding-top:10px}html.ordesk-sidebar-collapsed .ss-main{margin-left:84px}}
++@media(max-width:760px){.sc .sc-head,.ss-main .ss-head{flex-direction:column;gap:12px}.sc .sc-head>.sc-actions{width:100%}.sc .sc-head>.sc-actions .sc-btn{flex:1}.ss-main .ss-context{align-items:flex-start}.sc #day-list{scroll-margin-top:26px}.sc .sc-work-list .sc-item{flex-direction:column;gap:5px}.ss-main[aria-label="Support list pages"]{margin-left:0}}
++@media(max-width:600px){.sc .sc-view-switch{width:100%}.sc .sc-view-switch .sc-btn{flex:1}.sc #support-gantt{min-height:120px}.sc .sc-toolbar>.sc-actions{gap:6px}.sc .sc-toolbar h2{font-size:17px}.sc .sc-day{min-height:76px}.sc .sc-pill{font-size:12px}.ss-main .ss-context .ss-btn{width:100%}}
++@media(prefers-reduced-motion:reduce){.sc *,.ss-main *{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+--- before/assets/support_calendar.js
+
++++ after/assets/support_calendar.js
+
+@@ -1,5 +1,5 @@
+
+ /* patch-v2.805-support-calendar */
+ (() => {
+-  const form = document.querySelector('[data-sc-form]');
++  const form = document.querySelector('[data-sc-form], [data-support-request]');
+   if (!form) return;
+   let dirty = false;
+@@ -11,9 +11,10 @@
+
+   form.addEventListener('submit', () => { dirty = false; });
+   const close = document.querySelector('[data-sc-cancel]');
+-  document.querySelectorAll('a').forEach(link => link.addEventListener('click', event => {
++  document.addEventListener('click', event => {
++    if (!event.target.closest('a')) return;
+     if (!dirty) return;
+-    if (!window.confirm('Discard unsaved calendar changes?')) event.preventDefault();
++    if (!window.confirm('Discard unsaved changes?')) event.preventDefault();
+     else dirty = false;
+-  }));
++  }, true);
+   window.addEventListener('beforeunload', event => {
+     if (dirty) { event.preventDefault(); event.returnValue = ''; }
+@@ -22,4 +23,86 @@
+
+     if (event.key === 'Escape' && close) { event.preventDefault(); close.click(); }
+   });
+-  form.querySelector('select, input:not([type="hidden"])')?.focus({ preventScroll: true });
++  if (form.matches('[data-sc-form]')) form.querySelector('select, input:not([type="hidden"])')?.focus({ preventScroll: true });
+ })();
++
++/* Public text only: upstream SVG labels accept HTML. */
++function supportChartRows(rows, from, to) {
++  const escape = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
++  return rows.filter(row => /^\d+$/.test(String(row.id)) && /^\d{4}-\d{2}-\d{2}$/.test(row.start_date) && /^\d{4}-\d{2}-\d{2}$/.test(row.end_date))
++    .map(row => ({id: String(row.id), name: escape(row.public_title), start: row.start_date < from ? from : row.start_date,
++      end: row.end_date > to ? to : row.end_date, progress: 0, dependencies: [],
++      custom_class: row.publication_state === 'CANCELLED' ? 'support-cancelled' : Object.keys(row.progress).length > 1 ? 'support-mixed' : Object.keys(row.progress).some(stage => stage.startsWith('Completed')) ? 'support-completed' : 'support-active'}));
++}
++(() => {
++  let pending;
++  const selectDay = async (url, push = true) => {
++    if (pending) pending.abort();
++    const request = new AbortController(); pending = request;
++    const current = document.getElementById('day-list');
++    if (!current) return;
++    current.setAttribute('aria-busy', 'true');
++    try {
++      const response = await fetch(url, {signal: request.signal, credentials: 'same-origin'});
++      if (!response.ok || new URL(response.url).pathname !== url.pathname) throw new Error('Selection unavailable');
++      const page = new DOMParser().parseFromString(await response.text(), 'text/html');
++      const panel = page.getElementById('day-list');
++      if (!panel || request !== pending) throw new Error('Selection unavailable');
++      current.replaceWith(document.importNode(panel, true));
++      document.querySelectorAll('[data-sc-day]').forEach(cell => {
++        const selected = cell.dataset.scDay === url.searchParams.get('day');
++        cell.classList.toggle('selected', selected);
++        if (selected) cell.setAttribute('aria-current', 'date'); else cell.removeAttribute('aria-current');
++      });
++      const headerAction = document.querySelector('main.sc > header [data-sc-request]');
++      const nextAction = page.querySelector('main.sc > header [data-sc-request]');
++      if (headerAction && nextAction) headerAction.replaceWith(document.importNode(nextAction, true));
++      if (push) history.pushState(null, '', url);
++      const selected = document.getElementById('day-list');
++      selected.focus({preventScroll: true}); selected.scrollIntoView({block: 'start', behavior: 'auto'});
++    } catch (error) {
++      if (error.name !== 'AbortError' && request === pending) location.assign(url);
++    } finally { if (request === pending) document.getElementById('day-list')?.removeAttribute('aria-busy'); }
++  };
++  document.addEventListener('click', event => {
++    const link = event.target.closest('a[data-sc-day]');
++    if (!link || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || document.querySelector('[data-sc-form]')) return;
++    const url = new URL(link.href);
++    if (url.origin !== location.origin) return;
++    event.preventDefault(); selectDay(url);
++  });
++  window.addEventListener('popstate', () => {
++    if (document.querySelector('[data-sc-day]')) location.reload();
++  });
++  const errors = document.getElementById('support-errors');
++  if (errors) errors.focus({preventScroll: true});
++  const container = document.getElementById('support-gantt');
++  const data = document.getElementById('support-gantt-data');
++  if (!container || !data) return;
++  const status = document.getElementById('gantt-status');
++  try {
++    if (typeof Gantt !== 'function') throw new Error('Timeline library unavailable');
++    const tasks = supportChartRows(JSON.parse(data.textContent), container.dataset.from, container.dataset.to);
++    const chart = new Gantt(container, tasks, {readonly: true, readonly_dates: true, readonly_progress: true,
++      move_dependencies: false, show_expected_progress: false, popup: () => false, holidays: {},
++      infinite_padding: false, today_button: false, view_mode_select: false, scroll_to: 'start',
++      view_mode: 'Support', view_modes: [{name: 'Support', padding: '0d', step: '1d', date_format: 'YYYY-MM-DD', lower_text: 'D', upper_text: 'MMMM YYYY'}],
++      on_click: task => {
++        if (!/^\d+$/.test(task.id)) return;
++        document.querySelector(`[data-work-link="${task.id}"]`)?.click();
++      }});
++    // Use civil day components: browser timezone must not change Manila's Today date.
++    const civil = value => { const parts = value.split('-').map(Number); return Date.UTC(parts[0], parts[1] - 1, parts[2]); };
++    const start = chart.gantt_start;
++    const index = (civil(container.dataset.today) - Date.UTC(start.getFullYear(), start.getMonth(), start.getDate())) / 86400000;
++    const line = document.createElement('div'); line.className = 'support-today-line'; line.textContent = 'Today';
++    line.style.left = `${index * chart.config.column_width}px`;
++    if (index >= 0 && index < chart.dates.length) container.querySelector('.gantt-container').append(line);
++    container.querySelector('svg')?.setAttribute('aria-hidden', 'true');
++    if (matchMedia('(prefers-reduced-motion: reduce)').matches) container.querySelectorAll('animate').forEach(node => node.remove());
++    if (matchMedia('(max-width: 600px)').matches) document.querySelector('.sc-timeline-toggle')?.removeAttribute('open');
++    status.textContent = 'Read-only timeline. Use the work list for full dates, stages and accessible details.';
++  } catch (error) {
++    container.replaceChildren();
++    status.textContent = 'Timeline unavailable. All work remains available in the list below.';
++  }
++})();
+--- before/tools/calendar-kpi-ui/package.json
+
++++ after/tools/calendar-kpi-ui/package.json
+
+@@ -2,9 +2,13 @@
+
+   "name": "ordesk-calendar-kpi-ui",
+   "private": true,
+-  "scripts": { "build": "node build.cjs" },
++  "scripts": {
++    "build": "node build.cjs",
++    "build:support": "node build-support.cjs"
++  },
+   "dependencies": {
+     "@tailwindcss/cli": "4.3.4",
+     "alpinejs": "3.17.5",
+     "daisyui": "5.7.50",
++    "frappe-gantt": "1.2.2",
+     "tailwindcss": "4.3.4"
+   }
+--- before/tools/calendar-kpi-ui/package-lock.json
+
++++ after/tools/calendar-kpi-ui/package-lock.json
+
+@@ -1,12 +1,14 @@
+
+ {
+-  "name": "calendar-kpi-ui",
++  "name": "ordesk-calendar-kpi-ui",
+   "lockfileVersion": 3,
+   "requires": true,
+   "packages": {
+     "": {
++      "name": "ordesk-calendar-kpi-ui",
+       "dependencies": {
+         "@tailwindcss/cli": "4.3.4",
+         "alpinejs": "3.17.5",
+         "daisyui": "5.7.50",
++        "frappe-gantt": "1.2.2",
+         "tailwindcss": "4.3.4"
+       }
+@@ -709,4 +711,10 @@
+
+       }
+     },
++    "node_modules/frappe-gantt": {
++      "version": "1.2.2",
++      "resolved": "https://registry.npmjs.org/frappe-gantt/-/frappe-gantt-1.2.2.tgz",
++      "integrity": "sha512-1+uPNRa92LBIeKiZCVhJMiGIifJk5ONaoerXI8eBREXWRZGGoTJR5ATpMpsnAQcyBA6Gnq5wIht4eL+e4eHMBA==",
++      "license": "MIT"
++    },
+     "node_modules/graceful-fs": {
+       "version": "4.2.11",
+--- before/tasks/support-calendar/check.php
+
++++ after/tasks/support-calendar/check.php
+
+@@ -4,6 +4,6 @@
+
+ $arg=$argv[1]??'';if(!preg_match('/^--group=([123])$/D',$arg,$m))exit('Use --group=1|2|3'.PHP_EOL);
+ $group=(int)$m[1];$root=dirname(__DIR__,2);
+-ini_set('error_log',$root.'/.work/support_calendar_fix_20261109/fixture-errors.log');
+-$sources=['tasks/support-calendar/check.php','helpers/system_support.php','helpers/support_calendar.php','support_calendar.php','system_support.php','sidebar.php','assets/support_calendar.css'];
++ini_set('error_log',$root.'/.work/support_experience_20261109/fixture-errors.log');
++$sources=['assets/support_calendar.js','assets/support_ui.css','tasks/support-calendar/check.php','helpers/system_support.php','helpers/support_calendar.php','support_calendar.php','system_support.php','sidebar.php','assets/support_calendar.css'];
+ $revision=substr(hash('sha256',implode('',array_map(fn($f)=>file_get_contents($root.'/'.$f),$sources))),0,8);
+ $db='codex_support_v2806_fixture_g'.$group.'_'.$revision.'_'.gmdate('YmdHis').'_'.bin2hex(random_bytes(2));
+@@ -30,5 +30,5 @@
+
+ function calendar($extra=[]){global$conn;$t=token('calendar');$v=array_merge(['action'=>'save','entry_kind'=>'WORK','public_title'=>'Safe work','department'=>'Audit','start_date'=>date('Y-m-d'),'end_date'=>date('Y-m-d'),'publication_state'=>'PUBLISHED','standalone_stage'=>'PLANNED','submission_token'=>$t],$extra);$normalized=sc_normalize($v);$_SESSION['sc_previews'][$t]=hash('sha256',json_encode($normalized,JSON_THROW_ON_ERROR));return [$v,sc_apply_command($conn,$v)];}
+ // Evaluate only real presentation fragments; never include an application controller/bootstrap.
+-function calendar_view($config=null,$entries=[],$calendarLoaded=false,$workflowReady=true,$operator=false,$setupReason='MISSING_CONFIG',$renderDate='2035-02-01') {
++function calendar_view($config=null,$entries=[],$calendarLoaded=false,$workflowReady=true,$operator=false,$setupReason='MISSING_CONFIG',$renderDate='2035-02-01',$renderDisplay='calendar',$renderGantt=null) {
+     global $root;
+     $source=file_get_contents($root.'/support_calendar.php');
+@@ -37,9 +37,11 @@
+
+     $html=str_replace("<?php include __DIR__.'/sidebar.php'; ?>",'',$html);
+     $_GET=[];$view='month';$date=$day=$renderDate;[$from,$to]=sc_window($date,$view);$d=new DateTimeImmutable($date);$prev=$d->modify('first day of previous month');$next=$d->modify('first day of next month');
++    $display=$renderDisplay;$gantt=$renderGantt??['rows'=>[],'total'=>0,'page'=>1,'pages'=>1];$today=date('Y-m-d');$past=$day<$today;$requestDay=$past?$today:$day;$requestUrl=ss_calendar_request_url($requestDay,['date'=>$date,'day'=>$day,'view'=>$view]);$daySize=15;
+     $owner=false;$error='';$form=null;$preview=false;$department=$stage='';$detail=null;$editing=false;$dayPage=1;$dayEntries=array_values(array_filter($entries,fn($e)=>$e['start_date']<=$day&&$e['end_date']>=$day));$isSupportOperator=$operator;
++    $dayTotal=count($dayEntries);$visibleDayEntries=$dayEntries;
+     ob_start();try{eval('?>'.$html);return ob_get_contents();}finally{ob_end_clean();}
+ }
+ function preference_view($query=[],$savedDraft=null) {
+-    global $root;$_GET=$query;$page=file_get_contents($root.'/system_support.php');
++    global $root;$_GET=$query;$mode='new';$error='';$page=file_get_contents($root.'/system_support.php');
+     if(preg_match('/^\$preferredStart=.*?(?=^\$types =)/ms',$page,$m))eval($m[0]);
+     $summary=strpos($page,'<summary>Preferred support dates');if($summary===false)throw new RuntimeException('Missing preferred date form');
+@@ -51,4 +53,12 @@
+
+ actor(2);check(ss_ensure_schema($conn),'workflow setup ready');check(sc_readiness($conn)===null,'missing owner is explicit');
+ if($group===1){
++    check(function_exists('ss_calendar_context'),'selected-day return context has strict shared contract');
++
++    $context=ss_calendar_context(['date'=>'2035-02-01','day'=>'2035-02-03','view'=>'week','display'=>'gantt','department'=>'Audit','stage'=>'Planned','edit'=>'99','return_to'=>'https://evil.invalid']);
++    check(count($context)===6&&!isset($context['edit'])&&!isset($context['return_to']),'return context excludes editor and arbitrary destinations');
++    check(str_starts_with(ss_calendar_return($context),'support_calendar.php?')&&str_ends_with(ss_calendar_return($context),'#day-list'),'calendar return is local with panel anchor');
++    check(ss_calendar_context(['date'=>['2035-01-01']])===[]&&ss_calendar_context(['view'=>'https://evil.invalid'])===[]&&ss_calendar_context(['stage'=>'UNTRUSTED'])===[],'invalid context rejected');
++    $url=ss_calendar_request_url('2035-02-03',$context);parse_str(parse_url($url,PHP_URL_QUERY),$handoff);
++    check($handoff['preferred_date']==='2035-02-03'&&$handoff['calendar']===$context,'date and return context survive handoff');
+     $unavailable=calendar_view();$dom=html_document($unavailable);
+     check($dom->query('//a[contains(concat(" ",normalize-space(@class)," ")," sc-day ")]')->length>=28,'unavailable setup still renders actual month dates');
+@@ -82,5 +92,11 @@
+
+     $dom=html_document(preference_view(['preferred_date'=>'2035-02-03']));
+     check($dom->query('//details[@open]')->length===1,'calendar-selected preference controls are open');
++    check($dom->evaluate('string(//input[@name="preferred_end_date"]/@value)')==='2035-02-03','selected day prefills both start and end');
+     check($dom->evaluate('string(//input[@name="preferred_start_date"]/@value)')==='2035-02-03','selected day reaches request form');
++
++    check(ss_calendar_preferences(['preferred_date'=>'2020-01-01'],null)[3]!=='','past selected day gets visible recoverable error');
++    check(ss_calendar_preferences(['preferred_date'=>'2035-02-30'],null)[3]!=='','invalid selected day gets recoverable error');
++    $cleared=['action'=>'create_request','fields'=>['preferred_start_date'=>'','preferred_end_date'=>'','preferred_date_note'=>'']];
++    check(ss_calendar_preferences(['preferred_date'=>'2035-02-03'],$cleared)===['','','',''],'intentionally cleared preferences override query');
+     $draft=['action'=>'create_request','fields'=>['preferred_start_date'=>'2035-03-04','preferred_end_date'=>'2035-03-05','preferred_date_note'=>'Private <note>']];
+     $dom=html_document(preference_view(['preferred_date'=>'2035-02-03'],$draft));
+@@ -91,4 +107,13 @@
+
+     check(html_document(preference_view([],['action'=>'reply','fields'=>['preferred_start_date'=>'2035-02-03']]))->query('//details[@open]')->length===0,'unrelated draft does not alter schedule request');
+ 
++
++    $page=file_get_contents($root.'/system_support.php');$requestDraft=['subject'=>'Preserved <subject>','description'=>'Private <script>alert(1)</script>'];
++    preg_match('/<input[^>]+name="subject"[^\n]+?maxlength="180"[^>]*>/', $page, $match);
++    check(!empty($match),'server-rendered subject fragment exists');
++    ob_start();eval('?>'.$match[0]);$rendered=ob_get_clean();
++    check(str_contains($rendered,'Preserved &lt;subject&gt;'),'subject survives failure without client draft script');
++    preg_match('/<textarea[^>]+name="description".*?<\/textarea>/s',$page,$match);
++    ob_start();eval('?>'.$match[0]);$rendered=ob_get_clean();
++    check(str_contains($rendered,'&lt;script&gt;')&&!str_contains($rendered,'<script>'),'description recovers escaped on server');
+     $t=token('new_request');$input=['request_type'=>'SYSTEM_PROBLEM','subject'=>'One durable request','description'=>'Private fixture description','module_area'=>'Other','impact'=>'NORMAL','preferred_start_date'=>'2035-01-02','submission_token'=>$t];
+     $a=ss_command($conn,'create_request',$input);$b=ss_command($conn,'create_request',$input);check($a[0]===$b[0]&&$b[2],'create receipt retry same request');fails(fn()=>ss_command($conn,'create_request',array_merge($input,['preferred_start_date'=>'2035-01-03'])),'changed preference hash denied');
+@@ -113,4 +138,5 @@
+
+     $n=(int)ss_rows($conn,'SELECT COUNT(*) n FROM system_support_requests')[0]['n'];$out2=ss_command($conn,'convert_feedback',['feedback_id'=>$fid,'subject'=>'Bug follow-up','description'=>'Reviewed extra detail','request_type'=>'OTHER','module_area'=>'Other','impact'=>'NORMAL','submission_token'=>token('convert_'.$fid)]);check($out===$out2&&(int)ss_rows($conn,'SELECT COUNT(*) n FROM system_support_requests')[0]['n']===$n,'conversion one request');
+ }else{
++    check(function_exists('sc_gantt_page'),'bounded public Gantt projection exists');
+     $configView=['public_owner_label'=>'Fixture Owner'];$empty=calendar_view($configView,[],true);check(str_contains($empty,'No published allocation')&&!str_contains($empty,'Schedule unavailable'),'valid empty schedule is distinct from unavailable');
+     $failed=calendar_view($configView,[],false);check(!str_contains($failed,'0 allocations')&&!str_contains($failed,'No published allocation'),'failed schedule load cannot claim empty success');
+@@ -128,5 +154,41 @@
+
+     $page=file_get_contents($root.'/system_support.php');check(!str_contains($page,'name="resolved_yes"'),'rating question independent');check(substr_count($page,"ss_h(\$request['description'])")===1,'initial description once');check(str_contains($page,'LIMIT 25 OFFSET')&&str_contains($page,'ss_list_total'),'list pagination counts');check(str_contains($page,'preferred_start_date')&&str_contains($page,'sc_confirmed'),'requested/confirmed separation');
+     preg_match('/function ss_request_list\(.*?\n\}/s',$page,$match);if(!$match)throw new RuntimeException('Missing real list query');eval($match[0]);actor(2);for($i=0;$i<29;$i++)request(['subject'=>'Page fixture '.$i]);$_GET=['list_page'=>1];$first=ss_request_list($conn,false,2);$_GET=['list_page'=>2];$second=ss_request_list($conn,false,2);check(count($first)===25&&count($second)===5&&$GLOBALS['ss_list_total']===30,'real pagination crosses first cap');check(!array_intersect(array_column($first,'id'),array_column($second,'id')),'pagination stable nonoverlapping');actor(1);$_GET=[];$pending=ss_request_list($conn,true,1,['pending_only'=>true]);check(count($pending)===25,'active work queue reachable');
+-    $calendar=file_get_contents($root.'/support_calendar.php');check(str_contains($calendar,'require_csrf_for_post()')&&str_contains($calendar,'sc_normalize($_POST)'),'calendar controller boundary');check(str_contains($calendar,'assets/support_calendar.css?v=2.806')&&str_contains($calendar,'patch-v2.806-support-calendar-fix'),'version/sentinel');check(str_contains(file_get_contents($root.'/assets/support_calendar.js'),'beforeunload'),'dirty form guard');check(str_contains(file_get_contents($root.'/system_support_file.php'),"empty(\$parent['is_internal'])||ss_is_support_operator()"),'internal attachment guard');
++    $calendar=file_get_contents($root.'/support_calendar.php');check(str_contains($calendar,'require_csrf_for_post()')&&str_contains($calendar,'sc_normalize($_POST)'),'calendar controller boundary');check(str_contains($calendar,'assets/support_calendar.css?v=2.807')&&str_contains($calendar,'patch-v2.806-support-calendar-fix'),'version/sentinel');check(str_contains(file_get_contents($root.'/assets/support_calendar.js'),'beforeunload'),'dirty form guard');check(str_contains(file_get_contents($root.'/system_support_file.php'),"empty(\$parent['is_internal'])||ss_is_support_operator()"),'internal attachment guard');
++    actor(1);$fixtureStart='2040-02-01';$fixtureEnd='2040-02-29';
++    $insert=function($title,$kind='WORK',$publication='PUBLISHED',$parent=null,$stage='IN_PROGRESS')use($conn){ss_exec($conn,'INSERT INTO system_support_calendar_entries(owner_user_id,entry_kind,department,start_date,end_date,public_title,public_note,publication_state,parent_focus_id,standalone_stage,created_at,updated_at) VALUES(1,?,?,?,?,?,?,?,?,?,NOW(),NOW())',[$kind,'Gantt fixture','2040-02-01','2040-02-29',$title,'Safe public note',$publication,$parent,$stage]);return (int)$conn->insert_id;};
++    $focus=$insert('Public focus','FOCUS');$hidden=$insert('PRIVATE DRAFT TITLE','FOCUS','DRAFT');
++    for($i=0;$i<29;$i++)$insert('Work '.$i,'WORK','PUBLISHED',$i===28?$hidden:$focus,$i<6?'COMPLETED':'IN_PROGRESS');
++    $cancelled=$insert('Cancelled fixture','WORK','CANCELLED');
++    $draftId=$insert('PRIVATE WORK DRAFT','WORK','DRAFT');
++    actor(2);$first=sc_gantt_page($conn,$fixtureStart,$fixtureEnd,'Gantt fixture');$second=sc_gantt_page($conn,$fixtureStart,$fixtureEnd,'Gantt fixture','',2);
++    check($first['total']===31&&count($first['rows'])===25&&count($second['rows'])===6,'Gantt 25-row pagination has complete matching count');
++    check(!array_intersect(array_column($first['rows'],'id'),array_column($second['rows'],'id')),'Gantt pages are stable and disjoint');
++    $all=array_merge($first['rows'],$second['rows']);$by=array_column($all,null,'id');
++    check(!isset($by[$hidden])&&!isset($by[$draftId])&&!str_contains(json_encode($all),'PRIVATE'),'drafts and private parent names excluded even from chart JSON');
++    $hiddenChildren=array_filter($all,fn($row)=>$row['public_title']==='Work 28');$hiddenChild=array_values($hiddenChildren)[0];
++    check($hiddenChild['parent_focus_id']===null&&$hiddenChild['parent_title']==='','inaccessible parent reference removed');
++    check($by[$focus]['progress']===['Completed'=>6,'In Progress'=>22]||$by[$focus]['progress']===['In Progress'=>22,'Completed'=>6],'focus counts include all published children beyond displayed page');
++    $filtered=sc_gantt_page($conn,$fixtureStart,$fixtureEnd,'Gantt fixture','Completed');
++    check($filtered['total']===7&&count($filtered['rows'])===7,'stage predicate and COUNT agree before LIMIT');
++    check(sc_gantt_page($conn,$fixtureStart,$fixtureEnd,'Gantt fixture','',999)['page']===2,'out-of-range Gantt page clamps safely');
++    check($by[$cancelled]['publication_state']==='CANCELLED','cancelled allocation remains explicitly labelled');
++    actor(1);check(sc_gantt_page($conn,$fixtureStart,$fixtureEnd,'Gantt fixture')['total']===31,'owner Gantt does not include private drafts');
++    fails(fn()=>sc_gantt_page($conn,'2040-01-01','2040-04-01'),'oversized Gantt window rejected');fails(fn()=>sc_gantt_page($conn,$fixtureStart,$fixtureEnd,'','SQL injection'),'unknown stage rejected');
++    $client=file_get_contents($root.'/assets/support_calendar.js');
++    check(str_contains($client,'readonly: true')&&str_contains($client,'readonly_dates: true')&&str_contains($client,'popup: () => false')&&!str_contains($client,'on_date_change'),'timeline has no editing callback');
++    check(str_contains($client,'request !== pending')&&str_contains($client,'AbortController')&&str_contains($client,'event.defaultPrevented'),'day selection handles racing responses and discard guard');
++    check(strpos($calendar,'id="day-list"')<strpos($calendar,'sc-calendar"'),'selected-day action is before the calendar grid');
++    check(str_contains($page,"'calendar'=>\$returnContext")&&str_contains($page,"'system_support.php?mode=new'.\$contextQuery"),'failed request preserves normalized return context');
++
++
++    $rendered=calendar_view(['public_owner_label'=>'Fixture owner'],[],true,true,false,'','2040-02-01','gantt',$first);
++    $dom=html_document($rendered);
++    check($dom->query('//ul[@class="sc-work-list"]/li')->length===25,'actual Gantt server template renders bounded accessible work list');
++    $json=$dom->evaluate('string(//script[@id="support-gantt-data"])');$payload=json_decode($json,true,512,JSON_THROW_ON_ERROR);
++    check(count($payload)===25&&!str_contains($json,'PRIVATE'),'actual chart payload matches public page and excludes drafts');
++    check(str_contains($rendered,'Showing 1–25 of 31')&&str_contains($rendered,'Groups can continue'),'actual template reports total and partial grouping');
++    check($dom->query('//div[@id="support-gantt"]')->length===1&&str_contains($rendered,'All work is available in the list below'),'actual timeline has useful no-JS fallback');
++    $output=[];$exit=1;exec('node '.escapeshellarg($root.'/.work/support_experience_20261109/client-check.cjs'),$output,$exit);check($exit===0,'client adapter and compiled CSS safety assertions: '.implode(' ',$output));
++
+ }
+ echo json_encode(['group'=>$group,'assertions'=>$count,'result'=>'PASS','database'=>$db,'limits'=>'No browser/HTTP/device/live tests; isolated local MariaDB only.'],JSON_PRETTY_PRINT).PHP_EOL;

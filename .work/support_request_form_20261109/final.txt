@@ -1,0 +1,8 @@
+OK group 1: 24 assertions, revision 2603f234
+OK group 2: 32 assertions, revision 2603f234
+OK group 3: 31 assertions, revision 2603f234
+ℹ tests 9 ℹ pass 9 ℹ fail 0 
+"group":1,"assertions":41,"result":"PASS",
+"group":2,"assertions":46,"result":"PASS",
+"group":3,"assertions":121,"result":"PASS",
+ℹ tests 19 ℹ pass 19 ℹ fail 0 

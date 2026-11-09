@@ -1,0 +1,117 @@
+{
+  "patch": "V2.805",
+  "baseline": "V2.804 + exact existing-file before hashes",
+  "files": [
+    {
+      "path": "system_support.php",
+      "before_sha256": "13da8e9515ced14837633f08551c6ad3e2d73d6c247065d2ab509f9334e65b6c",
+      "after_sha256": "95a3ccfa665412ac442103850b3035035f964c91456604605f99f7da1ac70d98",
+      "bytes": 59797
+    },
+    {
+      "path": "system_support_file.php",
+      "before_sha256": "4d811f1d742268867e51a8e52693e9a68f34220e060bcbe862d2272d938fb9f1",
+      "after_sha256": "c4f1fb4ec638cbb326ee796e15d9142cdadd5c64bd01368b07fb14e226422b96",
+      "bytes": 2956
+    },
+    {
+      "path": "sidebar.php",
+      "before_sha256": "aca99f4a8d9e6782a2623084a166a033e6b1974b7844396f2cabdcd9bc759ff6",
+      "after_sha256": "42e4c77e422853b2c5e1ed32703346ce73ae3790b8fcf982a64771bf51489414",
+      "bytes": 177874
+    },
+    {
+      "path": "helpers/system_support.php",
+      "before_sha256": "f79c88c7b7fe37d877346ef658f6e9dedfe5992cf67e8c6b8bc645735116cf4e",
+      "after_sha256": "2d25aff04687982a1d4e9c8ab251a233dd6b24ca5757cdb3eb09614917e8d013",
+      "bytes": 53669
+    },
+    {
+      "path": "helpers/live_notifications.php",
+      "before_sha256": "2f2fefb88b23d8d13c65d1f9ff724bab090a13a8a0ec6604d98694472b11bd3b",
+      "after_sha256": "d7eab11970645864d68e6ad7ff5c279d9749177a679bc114db42ceb05e683ea7",
+      "bytes": 97224
+    },
+    {
+      "path": "support_calendar.php",
+      "before_sha256": null,
+      "after_sha256": "e94f2fb53b0b76a4d7d4437c914cc549d4c6ab84654dbf18a210ec381ea9519f",
+      "bytes": 25038
+    },
+    {
+      "path": "helpers/support_calendar.php",
+      "before_sha256": null,
+      "after_sha256": "6d57f55f4cac64c992bf5389628996c39dd0cf2e08f67bd75e32ecb08cd643c4",
+      "bytes": 22715
+    },
+    {
+      "path": "assets/support_calendar.css",
+      "before_sha256": null,
+      "after_sha256": "09bcb13ab1afa702eeeac6b09e3e5b84bf75b06cc4fa60615ffc98220562fbac",
+      "bytes": 4270
+    },
+    {
+      "path": "assets/support_calendar.js",
+      "before_sha256": null,
+      "after_sha256": "bb9a1f4031a856b9a4c4b3127cf056b9b4ca2783d07af62ac4fd4f54f46deb03",
+      "bytes": 1043
+    },
+    {
+      "path": "migrations/system_support_workflow_create.sql",
+      "before_sha256": null,
+      "after_sha256": "08f243a2a2cf233ce2deb7f48455b5127582a49ee54ada75234471bae4a72b7c",
+      "bytes": 8070
+    },
+    {
+      "path": "migrations/system_support_workflow_upgrade.sql",
+      "before_sha256": null,
+      "after_sha256": "16c2b183c71e64c2a7092af2d18f4d0a6e417d2c6cdf1d101a86f298dae13c71",
+      "bytes": 915
+    },
+    {
+      "path": "migrations/system_support_calendar_create.sql",
+      "before_sha256": null,
+      "after_sha256": "6444f01c33db12bbd0a0f72a5452be4b28e2770c26d5272fb776a193bb5e8fb8",
+      "bytes": 2428
+    }
+  ],
+  "verification": {
+    "syntax": {
+      "system_support.php": "PASS",
+      "system_support_file.php": "PASS",
+      "sidebar.php": "PASS",
+      "helpers/system_support.php": "PASS",
+      "helpers/live_notifications.php": "PASS",
+      "support_calendar.php": "PASS",
+      "helpers/support_calendar.php": "PASS",
+      "tasks/support-calendar/check.php": "PASS",
+      "assets/support_calendar.js": "PASS",
+      ".work\\support_calendar_20261109\\system_support-inline-0.js": "PASS",
+      ".work\\support_calendar_20261109\\support_calendar-inline-0.js": "PASS"
+    },
+    "fixtures": {
+      "group1": {
+        "result": "PASS",
+        "assertions": 26
+      },
+      "group2": {
+        "result": "PASS",
+        "assertions": 29
+      },
+      "group3": {
+        "result": "PASS",
+        "assertions": 32
+      }
+    },
+    "fixture_revisions": {
+      "group1": "1cfbb23d",
+      "group2": "1cfbb23d",
+      "group3": "6c927975"
+    },
+    "limits": [
+      "No browser/phone/HTTP/live tests",
+      "No app/live database reads or writes",
+      "Actual upload transport and abrupt cross-resource crash/ambiguous-commit transport not injected; bounded staged-file and SQL rollback cases were checked."
+    ]
+  }
+}

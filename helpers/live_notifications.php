@@ -110,6 +110,7 @@ if (!function_exists("ordesk_live_context")) {
 
 if (!function_exists("ordesk_live_event_key")) {
     function ordesk_live_event_key($module, $recordId, $kind, $status, $extra = "") {
+        if ($module === "SYSTEM_SUPPORT") $status = "";
         return substr(strtoupper(preg_replace('/[^A-Z0-9_]/i', '', (string)$module)), 0, 16) . ":" . sha1(implode("|", [(string)$module, (string)$recordId, (string)$kind, (string)$status, (string)$extra]));
     }
 }
@@ -167,7 +168,7 @@ if (!function_exists("ordesk_live_goldsmith_work_state")) {
 if (!function_exists("ordesk_live_normalize_modules")) {
     function ordesk_live_normalize_modules($modules) {
         $allowed = [
-            "JOBS", "POUCH", "STOCKREQ", "SUPPLIES", "DISPLAY", "BILLING", "CARD",
+            "JOBS", "POUCH", "STOCKREQ", "STOCKTRANSFER", "SUPPLIES", "DISPLAY", "BILLING", "CARD",
             "HR", "HR_INVENTORY", "CREATIVES", "CREATIVE_MATERIALS",
             "AUDIT", "AUDIT_ADJUSTMENTS", "SYSTEM_SUPPORT"
         ];
@@ -238,6 +239,7 @@ if (!function_exists("ordesk_live_module_revisions")) {
             ],
             "POUCH" => ["pouches" => ["id","status","updated_at","source_branch","target_branch"], "pouch_items" => ["id","pouch_id","quantity","created_at"]],
             "STOCKREQ" => ["stock_requests" => ["id","status","fulfillment_status","updated_at","branch","pouch_id"], "stock_request_items" => ["id","request_id","requested_qty","stock_release_qty","released_qty","received_qty","updated_at"], "barcode_requests" => ["id","status","updated_at","branch","pouch_id","prepared_qty"], "barcode_feedback" => ["request_id","status","version","verified_qty","latest_submission_id","updated_at"], "barcode_feedback_activation" => ["id","receipt_floor"], "pouch_receipts" => ["id","pouch_id","received_at","verification_note"], "pouches" => ["id","status","target_branch","archived_status"], "pouch_dispatch_items" => ["id","pouch_id","pouch_item_id","linked_request_no","quantity"], "pouch_items" => ["id","pouch_id","barcode_request_id","quantity"]],
+            "STOCKTRANSFER" => ["stock_transfers" => ["id","status","updated_at","from_loc","to_loc","on_hold"]],
             "SUPPLIES" => ["office_supply_requests" => ["id","status","updated_at","branch"]],
             "DISPLAY" => ["display_assets" => ["id","status","updated_at","assigned_branch"]],
             "BILLING" => ["billing_tickets" => ["id","status","updated_at","sender_branch","receiver"]],
@@ -491,6 +493,30 @@ if (!function_exists("ordesk_collect_live_notifications")) {
                 if (ordesk_live_column_exists($conn,"pouches","request_linked")) {
                     $rows = ordesk_live_rows($conn, "SELECT id,pouch_code,status,source_branch,target_branch,updated_at FROM pouches WHERE source_branch='SM' AND current_branch='SM' AND request_linked=1 AND status='DRAFT' ORDER BY updated_at DESC LIMIT 50");
                     foreach ($rows as $r) ordesk_live_add($items, "POUCH", $r["id"], $r["pouch_code"], "REQUEST_DRAFT_DISPATCH", $r["status"], "Request pouch ready to dispatch", $r["pouch_code"] . " is a Draft for " . ($r["target_branch"] ?: "Branch") . ". Add any pasabay items, then dispatch it.", "pouch_delivery.php?pouch_search=" . rawurlencode((string)$r["pouch_code"]), "Open Draft", 92, $r["updated_at"], true);
+                }
+            }
+        }
+
+        /* STOCK TRANSFER: bell + pop-up. Same rules as sttr_action_where(); the sender's name is in the message. */
+        if (ordesk_live_table_exists($conn, "stock_transfers")) {
+            $sttrLabel = function ($v) { return strtoupper((string)$v) === "SM" ? "H.O. Stock Control" : (function_exists("ordesk_branch_label") ? ordesk_branch_label($v) : $v); };
+            $sttrAdd = function ($r, $kind, $title, $message, $button) use (&$items, $sttrLabel) {
+                ordesk_live_add($items, "STOCKTRANSFER", $r["id"], $r["transfer_no"], $kind, $r["status"], $title, $message, "stock_transfers.php?id=" . intval($r["id"]), $button, 96, $r["updated_at"], true);
+            };
+            $sttrCols = "id,transfer_no,route,status,from_loc,to_loc,sent_by_name,requested_by_name,updated_at";
+            $sttrLoc = $ctx["is_stock"] ? "SM" : ($ctx["is_branch"] ? $branch : "");
+            if ($isAdmin || $ctx["is_stock"]) {
+                foreach (ordesk_live_rows($conn, "SELECT $sttrCols FROM stock_transfers WHERE status='PENDING_VERIFY' ORDER BY updated_at DESC LIMIT 50") as $r)
+                    $sttrAdd($r, "TRANSFER_VERIFY", "Transfer waiting for verification", $r["transfer_no"] . " was sent by " . ($r["sent_by_name"] ?: "a branch") . " (" . $sttrLabel($r["from_loc"]) . ") for " . $sttrLabel($r["to_loc"]) . ".", "Verify Transfer");
+                foreach (ordesk_live_rows($conn, "SELECT $sttrCols FROM stock_transfers WHERE status='RECEIVED' ORDER BY updated_at DESC LIMIT 50") as $r)
+                    $sttrAdd($r, "TRANSFER_CHECK", "Transfer received - check and approve", $r["transfer_no"] . " was received by " . $sttrLabel($r["to_loc"]) . ". Check the receipt and attachments, then Approve, Reject or keep Pending.", "Check Transfer");
+            }
+            if ($sttrLoc !== "" && !$isAdmin) {
+                foreach (ordesk_live_rows($conn, "SELECT $sttrCols FROM stock_transfers WHERE status='REQUESTED' AND route='DIRECT' AND from_loc=? ORDER BY updated_at DESC LIMIT 50", "s", $sttrLoc) as $r)
+                    $sttrAdd($r, "TRANSFER_REQUEST", "Transfer request from " . $sttrLabel($r["to_loc"]), ($r["requested_by_name"] ?: $sttrLabel($r["to_loc"])) . " (" . $sttrLabel($r["to_loc"]) . ") asked you for items. Send or decline.", "Open Request");
+                foreach (ordesk_live_rows($conn, "SELECT $sttrCols FROM stock_transfers WHERE status='FOR_RECEIVING' AND to_loc=? ORDER BY updated_at DESC LIMIT 50", "s", $sttrLoc) as $r) {
+                    $who = $r["route"] === "VIA_HO" ? "H.O. Stock Control (from " . $sttrLabel($r["from_loc"]) . ")" : (($r["sent_by_name"] ?: $sttrLabel($r["from_loc"])) . " (" . $sttrLabel($r["from_loc"]) . ")");
+                    $sttrAdd($r, "TRANSFER_RECEIVE", "Incoming transfer to receive", $r["transfer_no"] . " was sent by " . $who . ". Confirm what arrived and attach proof.", "Receive Transfer");
                 }
             }
         }
@@ -863,28 +889,39 @@ if (!function_exists("ordesk_collect_live_notifications")) {
 
 
         /* SYSTEM SUPPORT — PATCH 355 restored */
+        $supportReadAliases = [];
         if (ordesk_live_table_exists($conn, "system_support_notification_events") && ordesk_live_table_exists($conn, "system_support_requests")) {
             $supportRows = [];
             if ($isSupportOperator) {
-                $supportRows = ordesk_live_rows($conn, "SELECT e.id event_id,e.request_id,e.event_type,e.title,e.message,e.actionable,e.created_at,r.ticket_no,r.status FROM system_support_notification_events e INNER JOIN system_support_requests r ON r.id=e.request_id WHERE (e.target_admin=1 OR e.target_user_id=?) AND e.created_at>=DATE_SUB(NOW(),INTERVAL 30 DAY) ORDER BY e.created_at DESC,e.id DESC LIMIT 100", "i", intval($ctx["user_id"]));
+                $supportRows = ordesk_live_rows($conn, "SELECT e.id event_id,e.request_id,e.event_type,e.title,e.message,e.actionable,e.created_at,r.ticket_no,r.status,r.assigned_to_user_id,r.requester_user_id,NOT EXISTS(SELECT 1 FROM system_support_notification_events later WHERE later.request_id=e.request_id AND later.id>e.id AND later.event_type IN ('USER_REPLY','USER_REOPENED','SUPPORT_REPLY','STATUS_CHANGED','USER_CONFIRMED','SUPPORT_ASSIGNED')) current_event FROM system_support_notification_events e INNER JOIN system_support_requests r ON r.id=e.request_id WHERE (e.target_admin=1 OR e.target_user_id=?) AND e.created_at>=DATE_SUB(NOW(),INTERVAL 30 DAY) ORDER BY e.created_at DESC,e.id DESC LIMIT 100", "i", intval($ctx["user_id"]));
             } else {
-                $supportRows = ordesk_live_rows($conn, "SELECT e.id event_id,e.request_id,e.event_type,e.title,e.message,e.actionable,e.created_at,r.ticket_no,r.status FROM system_support_notification_events e INNER JOIN system_support_requests r ON r.id=e.request_id WHERE e.target_user_id=? AND e.created_at>=DATE_SUB(NOW(),INTERVAL 30 DAY) ORDER BY e.created_at DESC,e.id DESC LIMIT 100", "i", intval($ctx["user_id"]));
+                $supportRows = ordesk_live_rows($conn, "SELECT e.id event_id,e.request_id,e.event_type,e.title,e.message,e.actionable,e.created_at,r.ticket_no,r.status,r.assigned_to_user_id,r.requester_user_id,NOT EXISTS(SELECT 1 FROM system_support_notification_events later WHERE later.request_id=e.request_id AND later.id>e.id AND later.event_type IN ('USER_REPLY','USER_REOPENED','SUPPORT_REPLY','STATUS_CHANGED','USER_CONFIRMED','SUPPORT_ASSIGNED')) current_event FROM system_support_notification_events e INNER JOIN system_support_requests r ON r.id=e.request_id WHERE e.target_user_id=? AND e.created_at>=DATE_SUB(NOW(),INTERVAL 30 DAY) ORDER BY e.created_at DESC,e.id DESC LIMIT 100", "i", intval($ctx["user_id"]));
             }
             foreach ($supportRows as $r) {
+                $actionNeeded = !empty($r["current_event"]) && !empty($r["actionable"]) && (
+                    ($isSupportOperator && in_array($r["status"],["NEEDS_REVIEW","PLANNED","IN_PROGRESS","DEFERRED"],true) && (!intval($r["assigned_to_user_id"]) || intval($r["assigned_to_user_id"])===intval($ctx["user_id"])) && in_array($r["event_type"],["REQUEST_CREATED","USER_REPLY","USER_REOPENED","SUPPORT_ASSIGNED"],true)) ||
+                    (intval($r["requester_user_id"])===intval($ctx["user_id"]) && in_array($r["status"],["WAITING_FOR_USER","RESOLVED"],true) && in_array($r["event_type"],["STATUS_CHANGED","SUPPORT_REPLY"],true))
+                );
+                $stable=ordesk_live_event_key("SYSTEM_SUPPORT",intval($r["request_id"]),(string)$r["event_type"],"","event:".intval($r["event_id"]));
+                foreach(["NEEDS_REVIEW","PLANNED","IN_PROGRESS","WAITING_FOR_USER","DEFERRED","RESOLVED","CLOSED","REJECTED"] as $legacyStatus) {
+                    $old="SYSTEM_SUPPORT:".sha1(implode("|",["SYSTEM_SUPPORT",(string)$r["request_id"],(string)$r["event_type"],$legacyStatus,"event:".intval($r["event_id"])]));
+                    $supportReadAliases[$old]=$stable;
+                }
                 ordesk_live_add(
                     $items,
                     "SYSTEM_SUPPORT",
                     intval($r["request_id"]),
-                    (string)$r["ticket_no"],
+                    /* V2.810: department schedule notices carry public text only and open the calendar; members cannot open the ticket. */
+                    $r["event_type"] === "DEPARTMENT_SCHEDULED" ? "Support Calendar" : (string)$r["ticket_no"],
                     (string)$r["event_type"],
-                    (string)$r["status"],
+                    $r["event_type"] === "DEPARTMENT_SCHEDULED" ? "" : (string)$r["status"],
                     (string)$r["title"],
                     (string)$r["message"],
-                    "system_support.php?mode=detail&request_id=" . intval($r["request_id"]),
-                    "Open Request",
-                    !empty($r["actionable"]) ? 95 : 58,
+                    $r["event_type"] === "DEPARTMENT_SCHEDULED" ? "support_calendar.php" : "system_support.php?mode=detail&request_id=" . intval($r["request_id"]),
+                    $r["event_type"] === "DEPARTMENT_SCHEDULED" ? "Open Calendar" : "Open Request",
+                    $actionNeeded ? 95 : 58,
                     (string)$r["created_at"],
-                    !empty($r["actionable"]),
+                    $actionNeeded,
                     "event:" . intval($r["event_id"])
                 );
             }
@@ -893,7 +930,7 @@ if (!function_exists("ordesk_collect_live_notifications")) {
         /* Apply per-user read state. */
         $userId = intval($ctx["user_id"]);
         if ($userId > 0 && ordesk_live_ensure_read_table($conn) && count($items) > 0) {
-            $keys = array_keys($items);
+            $keys = array_values(array_unique(array_merge(array_keys($items),array_keys($supportReadAliases))));
             $placeholders = implode(',', array_fill(0, count($keys), '?'));
             $types = 'i' . str_repeat('s', count($keys));
             $params = array_merge([$userId], $keys);
@@ -901,6 +938,7 @@ if (!function_exists("ordesk_collect_live_notifications")) {
             foreach ($readRows as $readRow) {
                 $key = (string)($readRow["event_key"] ?? "");
                 if (isset($items[$key])) $items[$key]["is_read"] = true;
+                if (isset($supportReadAliases[$key],$items[$supportReadAliases[$key]])) $items[$supportReadAliases[$key]]["is_read"] = true;
             }
         }
 

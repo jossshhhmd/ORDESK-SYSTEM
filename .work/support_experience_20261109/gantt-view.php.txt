@@ -1,0 +1,16 @@
+<?php if($display==='gantt'): ?>
+<section class="sc-card sup-card" aria-labelledby="gantt-title">
+<div class="sc-head"><div><p class="sc-kicker">PROJECT PROGRESS</p><h2 id="gantt-title">Published work timeline</h2><p class="sc-muted">Stages describe the work. Uploaded and live accepted are separate release facts.</p></div><span class="sc-pill sup-badge">Read only</span></div>
+<?php if(!$calendarLoaded): ?><p role="status">Schedule unavailable. Project progress cannot be loaded.</p>
+<?php elseif(!$gantt['total']): ?><p>No published allocations match this period and filters.</p>
+<?php else: ?><p class="sc-muted">Showing <?php echo ($gantt['page']-1)*25+1; ?>–<?php echo min($gantt['page']*25,$gantt['total']); ?> of <?php echo $gantt['total']; ?> matching allocations. Groups can continue on other pages; counts describe published work, not page completion.</p>
+<details class="sc-timeline-toggle" open><summary>Timeline — scroll within chart</summary><div id="support-gantt" data-today="<?php echo ss_h($today); ?>" data-from="<?php echo ss_h($from); ?>" data-to="<?php echo ss_h($to); ?>"></div><p id="gantt-status" role="status">Timeline requires JavaScript. All work is available in the list below.</p></details>
+<ul class="sc-work-list" aria-label="Published project work">
+<?php foreach($gantt['rows']as$e): ?><li class="sc-item" data-work-id="<?php echo intval($e['id']); ?>">
+<div><?php if($e['parent_title']!==''): ?><p class="sc-kicker">Focus: <?php echo ss_h($e['parent_title']); ?> · displayed group may be partial</p><?php endif; ?>
+<h3><a data-work-link="<?php echo intval($e['id']); ?>" href="<?php echo ss_h(sc_url(['entry'=>$e['id'],'history_page'=>null])); ?>#work-detail"><?php echo ss_h($e['public_title']); ?></a></h3>
+<p class="sc-muted"><?php echo ss_h($e['department'].' · '.$e['entry_kind'].' · '.$e['start_date'].' to '.$e['end_date']); ?></p>
+<p><?php foreach($e['progress']as$label=>$n): ?><span class="sc-pill sup-badge"><?php echo intval($n).' '.ss_h($label); ?></span> <?php endforeach; ?></p></div><span class="sc-pill <?php echo $e['publication_state']==='CANCELLED'?'sc-cancelled':''; ?>"><?php echo ss_h($e['publication_state']); ?></span></li><?php endforeach; ?></ul>
+<?php if($gantt['pages']>1): ?><nav class="sc-actions" aria-label="Project timeline pages"><?php if($gantt['page']>1): ?><a class="sc-btn sup-btn" href="<?php echo ss_h(sc_url(['gantt_page'=>$gantt['page']-1])); ?>">Previous</a><?php endif; ?><span>Page <?php echo $gantt['page'].' of '.$gantt['pages']; ?></span><?php if($gantt['page']<$gantt['pages']): ?><a class="sc-btn sup-btn" href="<?php echo ss_h(sc_url(['gantt_page'=>$gantt['page']+1])); ?>">Next</a><?php endif; ?></nav><?php endif; ?>
+<script type="application/json" id="support-gantt-data"><?php echo json_encode($gantt['rows'],JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_THROW_ON_ERROR); ?></script>
+<?php endif; ?></section><?php endif; ?>

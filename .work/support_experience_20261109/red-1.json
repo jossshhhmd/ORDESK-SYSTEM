@@ -1,0 +1,5 @@
+{
+  "exit_code": 255,
+  "stdout": "\nFatal error: Uncaught RuntimeException: FAIL: selected-day return context has strict shared contract in C:\\xampp\\htdocs\\monitoring_system\\tasks\\support-calendar\\check.php:23\nStack trace:\n#0 C:\\xampp\\htdocs\\monitoring_system\\tasks\\support-calendar\\check.php(53): check(false, 'selected-day re...')\n#1 {main}\n  thrown in C:\\xampp\\htdocs\\monitoring_system\\tasks\\support-calendar\\check.php on line 23\n",
+  "stderr": ""
+}

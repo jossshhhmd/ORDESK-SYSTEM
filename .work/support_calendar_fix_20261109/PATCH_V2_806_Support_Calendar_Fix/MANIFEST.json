@@ -1,0 +1,67 @@
+{
+  "patch": "V2.806",
+  "baseline": "V2.805 FINAL runtime and existing workflow/calendar prerequisites; verify all before_sha256 values before upload",
+  "deployment": "NOT DEPLOYED",
+  "sql": "No new SQL; live prerequisite/owner setup not verified or changed",
+  "files": [
+    {
+      "path": "support_calendar.php",
+      "before_sha256": "e94f2fb53b0b76a4d7d4437c914cc549d4c6ab84654dbf18a210ec381ea9519f",
+      "after_sha256": "c2dca526d9a4b4d08db7ed5e80f19dfc22eb1660ec59e4ca838ad0eb88333ddc",
+      "bytes": 27174
+    },
+    {
+      "path": "helpers/support_calendar.php",
+      "before_sha256": "6d57f55f4cac64c992bf5389628996c39dd0cf2e08f67bd75e32ecb08cd643c4",
+      "after_sha256": "24af3c8216fd98cd460466af4bc89242380638e2d185e40e9b0b005d39085658",
+      "bytes": 23081
+    },
+    {
+      "path": "system_support.php",
+      "before_sha256": "95a3ccfa665412ac442103850b3035035f964c91456604605f99f7da1ac70d98",
+      "after_sha256": "127fec8e194365dc866b0ac90b5bdf07e1a4b12184ca4f44c15c8ec264887990",
+      "bytes": 60441
+    },
+    {
+      "path": "sidebar.php",
+      "before_sha256": "42e4c77e422853b2c5e1ed32703346ce73ae3790b8fcf982a64771bf51489414",
+      "after_sha256": "927a7a020cb14997228ad97fe79da359bc6b037db9b13954de2caa6fbcd30613",
+      "bytes": 178061
+    },
+    {
+      "path": "assets/support_calendar.css",
+      "before_sha256": "09bcb13ab1afa702eeeac6b09e3e5b84bf75b06cc4fa60615ffc98220562fbac",
+      "after_sha256": "5a5214032191d6c1939f1b53de3bc4b59b285fbe39feae008d91d30d3baeede5",
+      "bytes": 4875
+    }
+  ],
+  "checks": {
+    "tdd": "RED reproduced before runtime edits; GREEN 114 assertions across three isolated groups",
+    "groups": [
+      {
+        "group": 1,
+        "assertions": 36,
+        "result": "PASS",
+        "database": "codex_support_v2806_fixture_g1_fc487353_20261109020025_1bda",
+        "limits": "No browser/HTTP/device/live tests; isolated local MariaDB only."
+      },
+      {
+        "group": 2,
+        "assertions": 39,
+        "result": "PASS",
+        "database": "codex_support_v2806_fixture_g2_fc487353_20261109020025_d419",
+        "limits": "No browser/HTTP/device/live tests; isolated local MariaDB only."
+      },
+      {
+        "group": 3,
+        "assertions": 39,
+        "result": "PASS",
+        "database": "codex_support_v2806_fixture_g3_c3c22722_20261109020143_3ae1",
+        "limits": "No browser/HTTP/device/live tests; isolated local MariaDB only."
+      }
+    ],
+    "syntax": "5 PHP including fixture runner; 4 inline JS syntax checks with PHP values substituted",
+    "line_endings": "Original CRLF in PHP, original LF in CSS preserved",
+    "browser_http_device_live": "NOT VERIFIED"
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "helpers/support_calendar.php": {
+    "sha256": "6d57f55f4cac64c992bf5389628996c39dd0cf2e08f67bd75e32ecb08cd643c4",
+    "bytes": 22715,
+    "crlf": true
+  },
+  "support_calendar.php": {
+    "sha256": "e94f2fb53b0b76a4d7d4437c914cc549d4c6ab84654dbf18a210ec381ea9519f",
+    "bytes": 25038,
+    "crlf": true
+  },
+  "system_support.php": {
+    "sha256": "95a3ccfa665412ac442103850b3035035f964c91456604605f99f7da1ac70d98",
+    "bytes": 59797,
+    "crlf": true
+  },
+  "assets/support_calendar.css": {
+    "sha256": "09bcb13ab1afa702eeeac6b09e3e5b84bf75b06cc4fa60615ffc98220562fbac",
+    "bytes": 4270,
+    "crlf": false
+  },
+  "sidebar.php": {
+    "sha256": "42e4c77e422853b2c5e1ed32703346ce73ae3790b8fcf982a64771bf51489414",
+    "bytes": 177874,
+    "crlf": true
+  },
+  "tasks/support-calendar/check.php": {
+    "sha256": "cd84b5e9bfb17671da3838733e7bc706f5df4f1ff25469e0c8d7f4f2c31a5fe7",
+    "bytes": 21046,
+    "crlf": true
+  },
+  "tasks/support-calendar-availability-font/todo.md": {
+    "sha256": "0892890d0089a00bba6741dfbaf50b08dcb04ce32d4d952e0c7d8e3c02243bba",
+    "bytes": 7511,
+    "crlf": false
+  },
+  "tasks/support-calendar-availability-font/plan.md": {
+    "sha256": "c738042495b2aacad769f978e08303b06a81efde9c36621d9ce5857c22db9e34",
+    "bytes": 12153,
+    "crlf": true
+  },
+  "SPEC-support-calendar-availability-font.md": {
+    "sha256": "d94933bf013491bab8050dcf91ca117330f6e8779cfba1feb6debcf4a03c35fd",
+    "bytes": 11204,
+    "crlf": true
+  }
+}

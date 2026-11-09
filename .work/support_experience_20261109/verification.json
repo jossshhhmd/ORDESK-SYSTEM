@@ -1,0 +1,104 @@
+{
+  "syntax": [
+    {
+      "command": [
+        "C:\\xampp\\php\\php.exe",
+        "-l",
+        "support_calendar.php"
+      ],
+      "exit_code": 0,
+      "stdout": "No syntax errors detected in support_calendar.php\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "C:\\xampp\\php\\php.exe",
+        "-l",
+        "system_support.php"
+      ],
+      "exit_code": 0,
+      "stdout": "No syntax errors detected in system_support.php\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "C:\\xampp\\php\\php.exe",
+        "-l",
+        "helpers/system_support.php"
+      ],
+      "exit_code": 0,
+      "stdout": "No syntax errors detected in helpers/system_support.php\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "C:\\xampp\\php\\php.exe",
+        "-l",
+        "helpers/support_calendar.php"
+      ],
+      "exit_code": 0,
+      "stdout": "No syntax errors detected in helpers/support_calendar.php\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "C:\\xampp\\php\\php.exe",
+        "-l",
+        "tasks/support-calendar/check.php"
+      ],
+      "exit_code": 0,
+      "stdout": "No syntax errors detected in tasks/support-calendar/check.php\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "node",
+        "--check",
+        "assets/support_calendar.js"
+      ],
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "node",
+        "--check",
+        "assets/support_gantt.min.js"
+      ],
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "node",
+        "--check",
+        "tools/calendar-kpi-ui/build-support.cjs"
+      ],
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "node",
+        "--check",
+        "C:\\xampp\\htdocs\\monitoring_system\\.work\\support_experience_20261109\\system_support-inline-2.js"
+      ],
+      "exit_code": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  ],
+  "inline_scripts": 1,
+  "reproducible_build": {
+    "assets/support_ui.css": "8054e8b768742a3482e2b9d673a8a4a9c7749bd826f610c9ee0e72dd55678d94",
+    "assets/support_gantt.min.js": "cfd7240c173996946b6762e5cabf8d846a6e35c0ee452dab1eb700e0c578b9f2",
+    "assets/support_gantt_LICENSE.txt": "f0ee9b1340ea287eacdc522f04f85b80304c2009c237809920ff9cf7684fc4f1"
+  },
+  "client_assertions": "PASS: chart escaping/clipping/immutable inputs/cancellation/one-day dates and 185 scoped CSS selectors.",
+  "unchanged_audit_sidebar_alpine": true,
+  "line_endings_preserved": true,
+  "limits": "No browser/HTTP/device/application or live DB tests."
+}

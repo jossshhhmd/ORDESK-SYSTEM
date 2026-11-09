@@ -1,0 +1,145 @@
+✖ date math crosses month/year edges and clamps month ends (0.5823ms)
+✖ keyboard moves focus by day, week and month (0.1271ms)
+✖ range selection orders dates and refuses past starts (0.0737ms)
+✖ range request link keeps calendar context and adds exact dates (0.1068ms)
+✖ shortcuts never fire while typing or with modifier keys (0.1014ms)
+✖ focus trap wraps both directions (0.0616ms)
+✖ editor shows only the chosen action fields (0.0986ms)
+✖ live preview text is escaped (0.6208ms)
+✖ status chip colors meet WCAG AA contrast (4.5:1) (0.758ms)
+✖ new client code never writes data through innerHTML (2.5965ms)
+ℹ tests 10
+ℹ suites 0
+ℹ pass 0
+ℹ fail 10
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 72.1972
+
+✖ failing tests:
+
+test at tasks\support-ui-upgrade\ui.test.cjs:11:1
+✖ date math crosses month/year edges and clamps month ends (0.5823ms)
+  TypeError: ctx.scAddDays is not a function
+      at TestContext.<anonymous> (C:\xampp\htdocs\monitoring_system\tasks\support-ui-upgrade\ui.test.cjs:12:20)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.start (node:internal/test_runner/test:1003:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)
+
+test at tasks\support-ui-upgrade\ui.test.cjs:19:1
+✖ keyboard moves focus by day, week and month (0.1271ms)
+  TypeError: ctx.scMoveDate is not a function
+      at TestContext.<anonymous> (C:\xampp\htdocs\monitoring_system\tasks\support-ui-upgrade\ui.test.cjs:20:20)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+      at Test.postRun (node:internal/test_runner/test:1235:19)
+      at Test.run (node:internal/test_runner/test:1163:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3)
+
+test at tasks\support-ui-upgrade\ui.test.cjs:29:1
+✖ range selection orders dates and refuses past starts (0.0737ms)
+  TypeError: ctx.scRange is not a function
+      at TestContext.<anonymous> (C:\xampp\htdocs\monitoring_system\tasks\support-ui-upgrade\ui.test.cjs:30:28)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+      at Test.postRun (node:internal/test_runner/test:1235:19)
+      at Test.run (node:internal/test_runner/test:1163:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+
+test at tasks\support-ui-upgrade\ui.test.cjs:36:1
+✖ range request link keeps calendar context and adds exact dates (0.1068ms)
+  TypeError: ctx.scRangeHref is not a function
+      at TestContext.<anonymous> (C:\xampp\htdocs\monitoring_system\tasks\support-ui-upgrade\ui.test.cjs:38:27)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+      at Test.postRun (node:internal/test_runner/test:1235:19)
+      at Test.run (node:internal/test_runner/test:1163:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+
+test at tasks\support-ui-upgrade\ui.test.cjs:46:1
+✖ shortcuts never fire while typing or with modifier keys (0.1014ms)
+  TypeError: ctx.scShortcut is not a function
+      at TestContext.<anonymous> (C:\xampp\htdocs\monitoring_system\tasks\support-ui-upgrade\ui.test.cjs:48:20)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+      at Test.postRun (node:internal/test_runner/test:1235:19)
+      at Test.run (node:internal/test_runner/test:1163:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+
+test at tasks\support-ui-upgrade\ui.test.cjs:58:1
+✖ focus trap wraps both directions (0.0616ms)
+  TypeError: ctx.scTrapIndex is not a function
+      at TestContext.<anonymous> (C:\xampp\htdocs\monitoring_system\tasks\support-ui-upgrade\ui.test.cjs:59:20)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+      at Test.postRun (node:internal/test_runner/test:1235:19)
+      at Test.run (node:internal/test_runner/test:1163:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+
+test at tasks\support-ui-upgrade\ui.test.cjs:65:1
+✖ editor shows only the chosen action fields (0.0986ms)
+  TypeError: ctx.scEditorFields is not a function or its return value is not iterable
+      at TestContext.<anonymous> (C:\xampp\htdocs\monitoring_system\tasks\support-ui-upgrade\ui.test.cjs:66:24)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+      at Test.postRun (node:internal/test_runner/test:1235:19)
+      at Test.run (node:internal/test_runner/test:1163:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+
+test at tasks\support-ui-upgrade\ui.test.cjs:75:1
+✖ live preview text is escaped (0.6208ms)
+  TypeError: ctx.scEscape is not a function
+      at TestContext.<anonymous> (C:\xampp\htdocs\monitoring_system\tasks\support-ui-upgrade\ui.test.cjs:76:20)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+      at Test.postRun (node:internal/test_runner/test:1235:19)
+      at Test.run (node:internal/test_runner/test:1163:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7)
+
+test at tasks\support-ui-upgrade\ui.test.cjs:79:1
+✖ status chip colors meet WCAG AA contrast (4.5:1) (0.758ms)
+  AssertionError [ERR_ASSERTION]: tone neutral defined
+      at TestContext.<anonymous> (C:\xampp\htdocs\monitoring_system\tasks\support-ui-upgrade\ui.test.cjs:85:12)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+      at Test.postRun (node:internal/test_runner/test:1235:19)
+      at Test.run (node:internal/test_runner/test:1163:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: null,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tasks\support-ui-upgrade\ui.test.cjs:91:1
+✖ new client code never writes data through innerHTML (2.5965ms)
+  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+  
+    assert.ok(js.includes('patch-v2.808'))
+  
+      at TestContext.<anonymous> (C:\xampp\htdocs\monitoring_system\tasks\support-ui-upgrade\ui.test.cjs:93:10)
+      at Test.runInAsyncScope (node:async_hooks:214:14)
+      at Test.run (node:internal/test_runner/test:1106:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:788:18)
+      at Test.postRun (node:internal/test_runner/test:1235:19)
+      at Test.run (node:internal/test_runner/test:1163:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:788:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

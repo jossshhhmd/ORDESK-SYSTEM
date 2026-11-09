@@ -1,0 +1,40 @@
+{
+  "syntax": {
+    "system_support.php": "PASS",
+    "system_support_file.php": "PASS",
+    "sidebar.php": "PASS",
+    "helpers/system_support.php": "PASS",
+    "helpers/live_notifications.php": "PASS",
+    "support_calendar.php": "PASS",
+    "helpers/support_calendar.php": "PASS",
+    "tasks/support-calendar/check.php": "PASS",
+    "assets/support_calendar.js": "PASS",
+    ".work\\support_calendar_20261109\\system_support-inline-0.js": "PASS",
+    ".work\\support_calendar_20261109\\support_calendar-inline-0.js": "PASS"
+  },
+  "fixtures": {
+    "group1": {
+      "result": "PASS",
+      "assertions": 26
+    },
+    "group2": {
+      "result": "PASS",
+      "assertions": 29
+    },
+    "group3": {
+      "result": "PASS",
+      "assertions": 32
+    }
+  },
+  "fixture_revisions": {
+    "group1": "1cfbb23d",
+    "group2": "1cfbb23d",
+    "group3": "6c927975"
+  },
+  "limits": [
+    "No browser/phone/HTTP/live tests",
+    "No app/live database reads or writes",
+    "Actual upload transport and abrupt cross-resource crash/ambiguous-commit transport not injected; bounded staged-file and SQL rollback cases were checked."
+  ],
+  "package": "PASS: 14 entries, forward slash paths and exact SHA256"
+}

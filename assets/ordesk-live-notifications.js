@@ -71,6 +71,7 @@
             "goldsmith_accomplishments.php": ["JOBS"],
             "pouch_delivery.php": ["POUCH","STOCKREQ"],
             "stock_requests.php": ["STOCKREQ","POUCH"],
+            "stock_transfers.php": ["STOCKTRANSFER"],
             "admin_supplies.php": ["SUPPLIES"],
             "inventory.php": ["SUPPLIES"],
             "display_assets.php": ["DISPLAY"],
@@ -392,6 +393,7 @@
         var routes = {
             POUCH: "a[href^='pouch_delivery.php']",
             STOCKREQ: "a[href^='stock_requests.php']",
+            STOCKTRANSFER: "a[href^='stock_transfers.php']",
             DISPLAY: "a[href^='display_assets.php']",
             BILLING: "a[href^='billing_ticketing.php']",
             CARD: "a[href^='card_ticketing.php']",
@@ -436,7 +438,7 @@
     }
 
     function moduleLabel(module) {
-        var labels = {JOBS:"Jobs",POUCH:"Pouch Delivery",STOCKREQ:"Stock Requests",SUPPLIES:"Office Supplies",DISPLAY:"Display Assets",BILLING:"Billing Ticketing",CARD:"Sales Payment Approval",HR:"HR Requests",HR_INVENTORY:"HR Inventory",CREATIVES:"Marketing Materials",CREATIVE_MATERIALS:"Creative Materials",AUDIT:"Audit Findings",AUDIT_ADJUSTMENTS:"Audit Adjustments"};
+        var labels = {JOBS:"Jobs",POUCH:"Pouch Delivery",STOCKREQ:"Stock Requests",STOCKTRANSFER:"Stock Transfer",SUPPLIES:"Office Supplies",DISPLAY:"Display Assets",BILLING:"Billing Ticketing",CARD:"Sales Payment Approval",HR:"HR Requests",HR_INVENTORY:"HR Inventory",CREATIVES:"Marketing Materials",CREATIVE_MATERIALS:"Creative Materials",AUDIT:"Audit Findings",AUDIT_ADJUSTMENTS:"Audit Adjustments"};
         return labels[String(module || "").toUpperCase()] || String(module || "").replace(/_/g, " ");
     }
 

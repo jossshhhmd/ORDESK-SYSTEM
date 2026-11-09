@@ -1,0 +1,29 @@
+
+/* patch-v2.807: Support components and layout stay inside the existing shell. */
+.sc,.ss-main{--color-base-100:#fff;--color-base-200:#f3f6fb;--color-base-300:#dce5f1;--color-base-content:#17365f;--color-primary:#1766cf;--color-primary-content:#fff;--radius-selector:.5rem;--radius-field:.65rem;--radius-box:1rem;--size-field:.25rem;--size-selector:.25rem;--border:1px;--depth:0;--noise:0;min-width:0}
+.sc{max-width:1800px}.sc-head h1,.ss-main .ss-head h1{font-size:clamp(24px,2.2vw,32px);letter-spacing:-.7px;line-height:1.2}
+.sc .sc-card,.ss-main .ss-card{border:1px solid #dce6f2;box-shadow:0 3px 16px #17365f06;border-radius:16px}
+.sc .sup-btn,.ss-main .sup-btn{font:inherit;min-height:44px;height:auto;white-space:normal;text-decoration:none;box-shadow:none}
+.sc .sc-btn,.ss-main .ss-btn{gap:7px;line-height:1.35}.ss-main .ss-btn{display:inline-flex;align-items:center;justify-content:center;padding:11px 16px;border-radius:10px}
+.sc .sc-btn[aria-current=page]{background:#1766cf;color:#fff}.sc .sc-view-switch{margin:0 0 14px;padding:5px;background:#eaf0f8;border-radius:12px;width:fit-content}
+.sc .sc-view-switch .sc-btn{border-color:transparent}.sc #day-list{border-left:4px solid #1766cf;scroll-margin-top:90px;outline-offset:4px}.sc #day-list .sc-head{margin-bottom:8px}
+.sc #day-list h2{font-size:clamp(18px,1.6vw,22px)}.sc #day-list p:last-child{margin-bottom:0}.sc [aria-busy=true]{opacity:.65;cursor:progress}
+.sc .sc-calendar{margin-top:18px}.sc .sc-day{transition:background .12s ease}.sc .sc-day time{display:inline-flex;align-items:center;justify-content:center;min-width:25px;min-height:25px}
+.sc .sc-day.selected time{background:#1766cf;color:#fff;border-radius:7px}.sc .sc-day.selected{box-shadow:inset 0 0 0 2px #1766cf}
+.sc .sc-toolbar{align-items:center}.sc .sc-toolbar h2{align-self:center;margin:0}.sc .sc-muted,.ss-main .ss-muted{color:#536b89;line-height:1.6}
+.sc .sc-work-list{list-style:none;padding:0;margin:18px 0 0}.sc .sc-work-list .sc-item>div{min-width:0}.sc .sc-work-list h3{overflow-wrap:anywhere}
+.sc .sc-work-list .sc-pill{margin-bottom:5px}.sc .sc-cancelled{background:#fff0ed;color:#9c3225}.sc .sc-work-list .sc-item{gap:16px}
+.sc .sc-timeline-toggle{margin-top:15px;min-width:0}.sc #support-gantt{max-width:100%;overflow:auto;border-radius:10px;border:1px solid #dce6f2;background:#fff}
+#support-gantt{--g-bar-color:#3d7bd7;--g-bar-border:#3d7bd7;--g-text-dark:#17365f;--g-row-border-color:#e2eaf4;--g-today-highlight:#1766cf}
+#support-gantt .gantt-container{max-height:650px}.sc #support-gantt .bar-label{fill:#17365f;font-family:Inter,Arial,sans-serif;font-size:12px}
+#support-gantt .support-completed .bar{fill:#8cc5a0}#support-gantt .support-mixed .bar{fill:#e4bc70}#support-gantt .support-cancelled .bar{fill:#d6a7a0;stroke-dasharray:5 3}
+#support-gantt .bar-progress,#support-gantt .bar-expected-progress,#support-gantt .today-highlight,#support-gantt .current-highlight{display:none}
+#support-gantt .support-today-line{position:absolute;top:0;bottom:0;border-left:2px solid #1766cf;color:#174c96;font:700 11px Inter,Arial,sans-serif;padding:2px 4px;pointer-events:none;z-index:2}
+.ss-main .ss-context{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:0 0 18px}.ss-main .ss-alert[role=alert]{scroll-margin-top:90px}
+.ss-main .ss-alert[role=alert] strong{display:block;margin-bottom:6px}.ss-main .ss-sticky-submit{gap:10px}.ss-main .ss-help{line-height:1.6}
+.ss-main [data-support-request]>details{margin-top:22px;background:#f8faff}.ss-main [data-support-request] .ss-field label{line-height:1.5}
+.ss-main :focus-visible{outline:3px solid #e79e16;outline-offset:3px}.ss-main[aria-label="Support list pages"]{min-height:0;padding-top:10px;padding-bottom:30px}
+@media(min-width:761px){html.ordesk-admin-mode-active .ss-main{padding-top:88px}html.ordesk-admin-mode-active .ss-main[aria-label="Support list pages"]{padding-top:10px}html.ordesk-sidebar-collapsed .ss-main{margin-left:84px}}
+@media(max-width:760px){.sc .sc-head,.ss-main .ss-head{flex-direction:column;gap:12px}.sc .sc-head>.sc-actions{width:100%}.sc .sc-head>.sc-actions .sc-btn{flex:1}.ss-main .ss-context{align-items:flex-start}.sc #day-list{scroll-margin-top:26px}.sc .sc-work-list .sc-item{flex-direction:column;gap:5px}.ss-main[aria-label="Support list pages"]{margin-left:0}}
+@media(max-width:600px){.sc .sc-view-switch{width:100%}.sc .sc-view-switch .sc-btn{flex:1}.sc #support-gantt{min-height:120px}.sc .sc-toolbar>.sc-actions{gap:6px}.sc .sc-toolbar h2{font-size:17px}.sc .sc-day{min-height:76px}.sc .sc-pill{font-size:12px}.ss-main .ss-context .ss-btn{width:100%}}
+@media(prefers-reduced-motion:reduce){.sc *,.ss-main *{scroll-behavior:auto!important;transition:none!important;animation:none!important}}

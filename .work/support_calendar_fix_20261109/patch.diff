@@ -1,0 +1,277 @@
+--- before/helpers/support_calendar.php
+
++++ after/helpers/support_calendar.php
+
+@@ -3,5 +3,6 @@
+
+ require_once __DIR__.'/system_support.php';
+ 
+-function sc_readiness($conn) {
++function sc_readiness($conn, &$reason=null) {
++    $reason='QUERY_FAILED';
+     try {
+         $tables=[
+@@ -13,12 +14,17 @@
+
+         foreach($tables as $table=>$columns){
+             $status=ss_rows($conn,'SHOW TABLE STATUS WHERE Name=?',[$table]);
+-            if(!$status||strtoupper($status[0]['Engine'])!=='INNODB'||array_diff($columns,array_column(ss_rows($conn,"SHOW COLUMNS FROM `$table`"),'Field')))return null;
++            if(!$status){$reason='MISSING_TABLE';return null;}
++            if(strtoupper($status[0]['Engine'])!=='INNODB'){$reason='INVALID_ENGINE';return null;}
++            if(array_diff($columns,array_column(ss_rows($conn,"SHOW COLUMNS FROM `$table`"),'Field'))){$reason='MISSING_COLUMNS';return null;}
+         }
+         foreach(['system_support_calendar_links'=>['uq_sc_request','request_id'],'system_support_calendar_history'=>['uq_sc_history_token','submission_token']]as$t=>[$key,$column]){
+-            $idx=ss_rows($conn,"SHOW INDEX FROM `$t` WHERE Key_name=?",[$key]);if(count($idx)!==1||$idx[0]['Non_unique']||$idx[0]['Column_name']!==$column)return null;
++            $idx=ss_rows($conn,"SHOW INDEX FROM `$t` WHERE Key_name=?",[$key]);if(count($idx)!==1||$idx[0]['Non_unique']||$idx[0]['Column_name']!==$column){$reason='INVALID_INDEX';return null;}
+         }
+         $c=ss_rows($conn,'SELECT * FROM system_support_calendar_config WHERE id=1')[0]??null;
+-        $u=$c?ss_get_user($conn,(int)$c['owner_user_id']):null;
+-        return $u&&$u['status']==='ACTIVE'&&ss_user_record_is_support_operator($u)&&trim($c['public_owner_label'])!==''?$c:null;
++        if(!$c){$reason='MISSING_CONFIG';return null;}
++        $u=ss_get_user($conn,(int)$c['owner_user_id']);
++        if(!$u||$u['status']!=='ACTIVE'||!ss_user_record_is_support_operator($u)){$reason='INVALID_OWNER';return null;}
++        if(trim($c['public_owner_label'])===''){$reason='MISSING_LABEL';return null;}
++        $reason=null;return $c;
+     } catch(Throwable $e){error_log('Support Calendar readiness: '.$e->getMessage());return null;}
+ }
+--- before/support_calendar.php
+
++++ after/support_calendar.php
+
+@@ -8,5 +8,5 @@
+
+ ordesk_require_login();
+ require_csrf_for_post();
+-$config=sc_readiness($conn);$owner=sc_is_owner($config);$error='';$notice='';$preview=false;$form=null;
++$setupReason=null;$config=sc_readiness($conn,$setupReason);$owner=sc_is_owner($config);$isSupportOperator=ss_is_support_operator();$workflowReady=ss_ensure_schema($conn);$calendarLoaded=false;$error='';$notice='';$preview=false;$form=null;
+ function sc_url($changes=[]) {
+     $query=array_intersect_key($_GET,array_flip(['view','date','department','stage','entry','day','day_page','history_page','edit','ticket_search','ticket_page']));
+@@ -42,5 +42,5 @@
+
+ $entries=[];$detail=null;$raw=null;$publicHistory=[];$historyTotal=0;$historyPage=1;$ticketLinks=[];$evidence=[];
+ try {
+-    if($config){
++    if($config&&$workflowReady){
+         $entries=sc_list_range($conn,$from,$to,$department,$owner,$stage);
+         if($selected){$rows=ss_rows($conn,'SELECT * FROM system_support_calendar_entries WHERE id=?',[$selected]);$raw=$rows[0]??null;
+@@ -52,7 +52,8 @@
+
+             $evidence=sc_evidence($conn,$selected);
+         }
++        $calendarLoaded=true;
+     }
+-}catch(Throwable $e){$error=$e instanceof InvalidArgumentException?$e->getMessage():'Calendar data is unavailable.';$entries=[];}
+-$editing=$owner && (isset($_GET['edit'])||$form!==null||isset($_GET['create'])||isset($_GET['ticket']));
++}catch(Throwable $e){error_log('Support Calendar load: '.$e->getMessage());$error=$e instanceof InvalidArgumentException?$e->getMessage():'Calendar data is unavailable.';$entries=[];$detail=null;$calendarLoaded=false;}
++$editing=$owner && $workflowReady && $calendarLoaded && (isset($_GET['edit'])||$form!==null||isset($_GET['create'])||isset($_GET['ticket']));
+ $picker=[];$pickerTotal=0;$pickerPage=max(1,(int)($_GET['ticket_page']??1));$focusOptions=[];
+ if($editing){
+@@ -80,17 +81,20 @@
+
+ $dayEntries=array_values(array_filter($entries,fn($e)=>$e['start_date']<=$day&&$e['end_date']>=$day));$dayPage=max(1,min((int)($_GET['day_page']??1),max(1,(int)ceil(count($dayEntries)/15))));
+ ?>
+-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Support Calendar | ORDESK</title><link rel="stylesheet" href="assets/support_calendar.css?v=2.805"></head><body>
++<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Support Calendar | ORDESK</title><link rel="stylesheet" href="assets/support_calendar.css?v=2.806"></head><body>
+ <!-- patch-v2.805-support-calendar -->
++<!-- patch-v2.806-support-calendar-fix -->
+ <?php include __DIR__.'/sidebar.php'; ?>
+-<main class="sc"><header class="sc-head"><div><p class="sc-kicker">SYSTEM SUPPORT</p><h1>Support Calendar</h1><p class="sc-muted">Published allocations and work progress. <?php echo ss_h($config['public_owner_label']??''); ?></p></div><div class="sc-actions"><a class="sc-btn primary" href="system_support.php?mode=new&amp;preferred_date=<?php echo ss_h($day); ?>">Request Support</a><?php if($owner): ?><a class="sc-btn" href="<?php echo ss_h(sc_url(['create'=>1,'edit'=>null])); ?>">Create focus / work</a><?php endif; ?></div></header>
++<main class="sc"><header class="sc-head"><div><p class="sc-kicker">SYSTEM SUPPORT</p><h1>Support Calendar</h1><p class="sc-muted">Published allocations and work progress. <?php echo ss_h($config['public_owner_label']??''); ?></p></div><div class="sc-actions"><?php if($workflowReady): ?><a class="sc-btn primary" href="system_support.php?mode=new&amp;preferred_date=<?php echo ss_h($day); ?>">Request Support</a><?php endif; ?><?php if($owner&&$workflowReady&&$calendarLoaded): ?><a class="sc-btn" href="<?php echo ss_h(sc_url(['create'=>1,'edit'=>null])); ?>">Create focus / work</a><?php endif; ?></div></header>
+ <?php if($error): ?><div class="sc-alert" role="alert"><?php echo ss_h($error); ?><?php if($form): ?> Your form remains below. For conflicts, copy your changes then close and reopen the item to review the latest version.<?php endif; ?></div><?php endif; ?>
+-<?php if(!$config): ?><section class="sc-card"><h2>Calendar setup unavailable</h2><p>The calendar tables and verified active owner must be configured before published allocations can be shown.</p><a class="sc-btn" href="system_support.php?mode=new">Submit an ordinary support request</a></section><?php else: ?>
++<?php if(!$calendarLoaded): ?><section class="sc-card sc-unavailable" id="calendar-availability" role="status"><h2>Schedule unavailable</h2><p>Published schedules cannot be loaded. The dates below do not indicate free time or confirmed availability.</p>
++<?php if(!$workflowReady): ?><p>Support requests are also temporarily unavailable while setup is checked.</p><?php endif; ?>
++<?php if(!$config&&$isSupportOperator): $setupMessages=['MISSING_TABLE'=>'A required calendar table is missing.','INVALID_ENGINE'=>'A calendar table requires InnoDB.','MISSING_COLUMNS'=>'Required calendar columns are missing.','INVALID_INDEX'=>'A required unique calendar index is missing or incompatible.','MISSING_CONFIG'=>'The calendar owner has not been configured.','INVALID_OWNER'=>'The configured owner must be an existing active support operator.','MISSING_LABEL'=>'The public calendar owner label is missing.','QUERY_FAILED'=>'Setup could not be verified; check database connectivity and metadata access.']; ?><p><strong>Setup check: <?php echo ss_h($setupReason); ?></strong> — <?php echo ss_h($setupMessages[$setupReason]??'Setup could not be verified.'); ?></p><p class="sc-muted">Verify the V2.805 prerequisites and owner configuration with the system administrator. Do not guess an account ID or re-import SQL blindly.</p><?php endif; ?></section><?php endif; ?>
+ <nav class="sc-toolbar" aria-label="Calendar navigation"><div class="sc-actions"><a class="sc-btn" href="<?php echo ss_h(sc_url(['date'=>$prev->format('Y-m-d'),'day'=>null])); ?>" aria-label="Previous <?php echo ss_h($view); ?>">&#8592;</a><h2><?php echo ss_h($view==='month'?$d->format('F Y'):$from.' — '.$to); ?></h2><a class="sc-btn" href="<?php echo ss_h(sc_url(['date'=>$next->format('Y-m-d'),'day'=>null])); ?>" aria-label="Next <?php echo ss_h($view); ?>">&#8594;</a><a class="sc-btn" href="<?php echo ss_h(sc_url(['date'=>date('Y-m-d'),'day'=>null])); ?>">Today</a></div><div class="sc-actions"><?php foreach(['month'=>'Month','week'=>'Week']as$k=>$label): ?><a class="sc-btn" <?php echo $view===$k?'aria-current="page"':''; ?> href="<?php echo ss_h(sc_url(['view'=>$k])); ?>"><?php echo $label; ?></a><?php endforeach; ?></div></nav>
+ <details class="sc-filters"><summary>Filters<?php echo $department!==''||$stage!==''?' • active':''; ?></summary><form method="get"><input type="hidden" name="date" value="<?php echo ss_h($date); ?>"><input type="hidden" name="view" value="<?php echo ss_h($view); ?>"><label>Department<input name="department" maxlength="120" value="<?php echo ss_h($department); ?>"></label><label>Work stage<select name="stage"><option value="">All stages</option><?php foreach(['Under Review','Planned','In Progress','Waiting for Requester','Deferred','For Checking','Completed support workflow','Completed','Rejected / removed from accepted work']as$label): ?><option <?php echo $stage===$label?'selected':''; ?>><?php echo ss_h($label); ?></option><?php endforeach; ?></select></label><button class="sc-btn">Apply</button><a class="sc-btn" href="support_calendar.php">Clear</a></form></details>
+-<section class="sc-card sc-calendar" aria-label="<?php echo ss_h(ucfirst($view)); ?> allocations"><div class="sc-weekdays" aria-hidden="true"><?php foreach(['Mon','Tue','Wed','Thu','Fri','Sat','Sun']as$label): ?><span><?php echo $label; ?></span><?php endforeach; ?></div><div class="sc-grid <?php echo $view==='week'?'sc-week':''; ?>">
++<section class="sc-card sc-calendar" <?php echo !$calendarLoaded?'aria-describedby="calendar-availability"':''; ?> aria-label="<?php echo ss_h(ucfirst($view)); ?> allocations"><div class="sc-weekdays" aria-hidden="true"><?php foreach(['Mon','Tue','Wed','Thu','Fri','Sat','Sun']as$label): ?><span><?php echo $label; ?></span><?php endforeach; ?></div><div class="sc-grid <?php echo $view==='week'?'sc-week':''; ?>">
+ <?php for($cell=new DateTimeImmutable($from);$cell->format('Y-m-d')<=$to;$cell=$cell->modify('+1 day')): $key=$cell->format('Y-m-d');$items=array_values(array_filter($entries,fn($e)=>$e['start_date']<=$key&&$e['end_date']>=$key)); ?>
+-<a class="sc-day <?php echo $key===$day?'selected':''; ?> <?php echo $cell->format('m')!==$d->format('m')?'outside':''; ?>" href="<?php echo ss_h(sc_url(['day'=>$key,'day_page'=>null])); ?>" <?php echo $key===$day?'aria-current="date"':''; ?> aria-label="<?php echo ss_h($cell->format('l, j F Y').', '.count($items).' allocations'); ?>"><time datetime="<?php echo ss_h($key); ?>"><?php echo $cell->format('j'); ?></time><span class="sc-day-count"><?php echo count($items); ?> <span>allocations</span></span><?php foreach(array_slice($items,0,$view==='week'?4:2)as$item): ?><span class="sc-cell-title"><?php echo ss_h($item['public_title']); ?></span><?php endforeach; ?><?php if(count($items)>($view==='week'?4:2)): ?><span class="sc-muted">More in day list</span><?php endif; ?></a>
++<a class="sc-day <?php echo $key===$day?'selected':''; ?> <?php echo $cell->format('m')!==$d->format('m')?'outside':''; ?>" href="<?php echo ss_h(sc_url(['day'=>$key,'day_page'=>null])); ?>" <?php echo $key===$day?'aria-current="date"':''; ?> aria-label="<?php echo ss_h($cell->format('l, j F Y').($calendarLoaded?', '.count($items).' allocations':', schedule unavailable')); ?>"><time datetime="<?php echo ss_h($key); ?>"><?php echo $cell->format('j'); ?></time><span class="sc-day-count"><?php if($calendarLoaded): ?><?php echo count($items); ?> <span>allocations</span><?php else: ?>Unavailable<?php endif; ?></span><?php foreach(array_slice($items,0,$view==='week'?4:2)as$item): ?><span class="sc-cell-title"><?php echo ss_h($item['public_title']); ?></span><?php endforeach; ?><?php if(count($items)>($view==='week'?4:2)): ?><span class="sc-muted">More in day list</span><?php endif; ?></a>
+ <?php endfor; ?></div></section>
+-<section class="sc-card" id="day-list"><div class="sc-head"><div><p class="sc-kicker">SELECTED DAY</p><h2><?php echo ss_h((new DateTimeImmutable($day))->format('l, j F Y')); ?></h2></div><span class="sc-pill"><?php echo count($dayEntries); ?> allocations</span></div><?php if(!$dayEntries): ?><p class="sc-muted">No published allocation. This does not guarantee availability.</p><?php endif; ?>
++<section class="sc-card" id="day-list"><div class="sc-head"><div><p class="sc-kicker">SELECTED DAY</p><h2><?php echo ss_h((new DateTimeImmutable($day))->format('l, j F Y')); ?></h2></div><div class="sc-actions"><?php if($calendarLoaded): ?><span class="sc-pill"><?php echo count($dayEntries); ?> allocations</span><?php endif; ?><?php if($workflowReady): ?><a class="sc-btn primary" href="system_support.php?mode=new&amp;preferred_date=<?php echo ss_h($day); ?>">Request schedule for this day</a><?php endif; ?></div></div><?php if(!$calendarLoaded): ?><p class="sc-muted">Schedule unavailable. Availability cannot be confirmed.</p><?php elseif(!$dayEntries): ?><p class="sc-muted">No published allocation. This does not guarantee availability.</p><?php endif; ?><p class="sc-muted">Requested dates are tentative until the calendar owner confirms and publishes the schedule.</p>
+ <?php foreach(array_slice($dayEntries,($dayPage-1)*15,15)as$e): ?><article class="sc-item"><div><span class="sc-kicker"><?php echo ss_h($e['department'].' · '.$e['entry_kind']); ?></span><h3><a href="<?php echo ss_h(sc_url(['entry'=>$e['id'],'history_page'=>null])); ?>"><?php echo ss_h($e['public_title']); ?></a></h3><p class="sc-muted"><?php echo ss_h($e['start_date'].' to '.$e['end_date']); ?></p><p><?php foreach($e['progress']as$label=>$n): ?><span class="sc-pill"><?php echo intval($n).' '.ss_h($label); ?></span> <?php endforeach; ?></p></div><span class="sc-pill"><?php echo ss_h($e['publication_state']); ?></span></article><?php endforeach; ?>
+ <?php if(count($dayEntries)>15): ?><nav class="sc-actions" aria-label="Day list pages"><?php if($dayPage>1): ?><a class="sc-btn" href="<?php echo ss_h(sc_url(['day_page'=>$dayPage-1])); ?>">Previous</a><?php endif; ?><span>Page <?php echo $dayPage; ?></span><?php if($dayPage*15<count($dayEntries)): ?><a class="sc-btn" href="<?php echo ss_h(sc_url(['day_page'=>$dayPage+1])); ?>">Next</a><?php endif; ?></nav><?php endif; ?></section>
+@@ -109,3 +113,3 @@
+
+ <footer class="sc-actions sc-sticky"><button class="sc-btn" name="intent" value="preview">Preview change</button><?php if($preview): ?><button class="sc-btn primary" name="intent" value="commit">Confirm and save reviewed change</button><?php endif; ?><a class="sc-btn" data-sc-cancel href="support_calendar.php">Cancel</a></footer></form>
+ <details><summary>Find tickets before editing</summary><p class="sc-muted">Changing search reloads the editor. Save or finish your current form first.</p><form method="get"><input type="hidden" name="edit" value="<?php echo intval($form['id']); ?>"><label>Ticket number or subject<input name="ticket_search" value="<?php echo ss_h($_GET['ticket_search']??''); ?>"></label><button class="sc-btn" data-sc-cancel>Search</button></form><p><?php echo intval($pickerTotal); ?> matching tickets, page <?php echo $pickerPage; ?></p><div class="sc-actions"><?php if($pickerPage>1): ?><a data-sc-cancel href="<?php echo ss_h(sc_url(['edit'=>$form['id'],'ticket_page'=>$pickerPage-1])); ?>">Previous tickets</a><?php endif; ?><?php if($pickerPage*25<$pickerTotal): ?><a data-sc-cancel href="<?php echo ss_h(sc_url(['edit'=>$form['id'],'ticket_page'=>$pickerPage+1])); ?>">Next tickets</a><?php endif; ?></div></details></section><?php endif; ?>
+-<?php endif; ?></main><script src="assets/support_calendar.js?v=2.805" defer></script></body></html>
++</main><script src="assets/support_calendar.js?v=2.805" defer></script></body></html>
+--- before/system_support.php
+
++++ after/system_support.php
+
+@@ -182,4 +182,10 @@
+
+ if($savedDraft && (time()-(int)$savedDraft['time']>43200)){$savedDraft=null;unset($_SESSION['ss_draft']);}
+ if($savedDraft){$a=$savedDraft['action'];$f=$savedDraft['fields'];$scope=$a==='create_request'?'new_request':($a==='reply'?'reply_'.intval($f['request_id']??0):($a==='submit_feedback'?'feedback':($a==='convert_feedback'?'convert_'.intval($f['feedback_id']??0):'command')));if(!ss_form_token_valid($scope,$f['submission_token']??'',false)&&!ss_rows($conn,'SELECT id FROM system_support_history WHERE submission_token=? AND actor_user_id=?',[$f['submission_token']??'', $userId]))unset($savedDraft['fields']['submission_token']);}
++
++$preferredStart='';$preferredEnd='';$preferredNote='';
++try{$preferredStart=ss_date(ss_text($_GET['preferred_date']??'',10));}catch(InvalidArgumentException $ignored){}
++$preferenceFields=$savedDraft&&$savedDraft['action']==='create_request'?$savedDraft['fields']:null;
++if($preferenceFields!==null){$preferredStart=$preferenceFields['preferred_start_date']??'';$preferredEnd=$preferenceFields['preferred_end_date']??'';$preferredNote=$preferenceFields['preferred_date_note']??'';}
++$preferencesOpen=$preferredStart!==''||$preferredEnd!==''||$preferredNote!=='';
+ 
+ $types = ss_request_types(); $statuses = ss_statuses(); $impacts = ss_impacts(); $priorities = ss_priorities(); $feedbackCategories = ss_feedback_categories();
+@@ -268,5 +274,5 @@
+
+     <div class="ss-field" style="margin-top:14px"><label for="support-attachments">Attachment <span class="ss-muted">Optional</span></label><input class="ss-file-input" id="support-attachments" type="file" name="attachments[]" multiple accept=".jpg,.jpeg,.png,.webp,.pdf,.doc,.docx,.xls,.xlsx"><div class="ss-help">You can attach up to 5 screenshots, images, PDFs, or supporting documents.</div></div>
+     <?php if ($currentPagePath!==''): ?><div class="ss-page-note">Current page captured automatically: <?php echo ss_h($currentPagePath); ?></div><?php endif; ?>
+-    <details class="ss-card"><summary>Preferred support dates (optional, tentative)</summary><p class="ss-muted">A preference is a request. Only the calendar owner confirms a schedule.</p><div class="ss-grid"><div class="ss-field"><label for="preferred-start">Preferred start</label><input class="ss-input" type="date" id="preferred-start" name="preferred_start_date" value="<?php echo ss_h(preg_match('/^\d{4}-\d{2}-\d{2}$/D',(string)($_GET['preferred_date']??''))?$_GET['preferred_date']:''); ?>"></div><div class="ss-field"><label for="preferred-end">Preferred end</label><input class="ss-input" type="date" id="preferred-end" name="preferred_end_date"></div></div><label for="preferred-note">Scheduling note (private)</label><textarea class="ss-textarea" id="preferred-note" name="preferred_date_note" maxlength="5000"></textarea></details>
++    <details class="ss-card" <?php echo $preferencesOpen?'open':''; ?>><summary>Preferred support dates (optional, tentative)</summary><p class="ss-muted">A preference is a request. Only the calendar owner confirms a schedule.</p><div class="ss-grid"><div class="ss-field"><label for="preferred-start">Preferred start</label><input class="ss-input" type="date" id="preferred-start" name="preferred_start_date" value="<?php echo ss_h($preferredStart); ?>"></div><div class="ss-field"><label for="preferred-end">Preferred end</label><input class="ss-input" type="date" id="preferred-end" name="preferred_end_date" value="<?php echo ss_h($preferredEnd); ?>"></div></div><label for="preferred-note">Scheduling note (private)</label><textarea class="ss-textarea" id="preferred-note" name="preferred_date_note" maxlength="5000"><?php echo ss_h($preferredNote); ?></textarea></details>
+     <div class="ss-sticky-submit"><button class="ss-btn primary" type="submit" data-submit-button>Submit Request</button></div>
+   </form>
+@@ -364,4 +370,5 @@
+
+ })();
+ </script>
++<!-- patch-v2.806-support-calendar-fix -->
+ </body>
+ </html>
+--- before/assets/support_calendar.css
+
++++ after/assets/support_calendar.css
+
+@@ -1 +1,6 @@
+
+ .sc{margin-left:260px;padding:28px;color:#17365f;font:14px/1.5 Inter,Arial,sans-serif;min-height:100vh;background:#f4f7fb}.sc *{box-sizing:border-box}.sc a{color:#174c96}.sc h1,.sc h2,.sc h3,.sc p{margin:0 0 10px}.sc h1{font-size:28px;letter-spacing:-.5px}.sc h2{font-size:20px}.sc h3{font-size:16px}.sc-head,.sc-toolbar,.sc-item{display:flex;justify-content:space-between;align-items:flex-start;gap:18px}.sc-head,.sc-toolbar{margin-bottom:20px}.sc-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.sc-btn{display:inline-flex;justify-content:center;align-items:center;min-height:44px;padding:10px 15px;border:1px solid #d7e3f0;border-radius:10px;background:#fff;color:#174c96;text-decoration:none;font:inherit;font-weight:700;cursor:pointer}.sc-btn.primary,.sc-btn[aria-current=page]{background:#1766cf;color:#fff;border-color:#1766cf}.sc :focus-visible{outline:3px solid #e79e16;outline-offset:3px}.sc-card{background:#fff;border:1px solid #dce6f2;border-radius:16px;padding:22px;margin-bottom:18px;box-shadow:0 5px 20px #17365f08}.sc-muted{color:#627690;font-size:13px}.sc-kicker{color:#637995;font-size:11px;font-weight:800;letter-spacing:.08em}.sc-pill{display:inline-block;border-radius:7px;background:#eef4fd;color:#245b99;font-size:12px;padding:5px 8px}.sc-alert{padding:16px;border:1px solid #e5b1b1;border-radius:12px;background:#fff1f1;color:#8a2424;margin-bottom:18px}.sc-grid,.sc-weekdays{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px}.sc-calendar{padding:12px}.sc-weekdays{padding:8px 0 12px;text-align:center;font-size:12px;color:#637995;font-weight:700}.sc-grid{background:#dce6f2;border:1px solid #dce6f2;border-radius:10px;overflow:hidden}.sc-day{display:block;min-height:118px;background:#fff;padding:10px;text-decoration:none;overflow-wrap:anywhere}.sc-day:hover{background:#f1f6ff}.sc-day.selected{background:#eaf2ff;box-shadow:inset 0 0 0 2px #1766cf}.sc-day.outside{color:#71839c;background:#f8fafd}.sc-day time{font-weight:800}.sc-day-count{display:block;color:#536a88;font-size:11px;margin:5px 0}.sc-cell-title{display:block;font-size:11px;line-height:1.4;margin:5px 0;background:#eef4fd;padding:3px 5px;border-radius:4px}.sc-item{padding:18px 0;border-bottom:1px solid #e6edf5}.sc-item:last-of-type{border:0}.sc-filters{margin-bottom:16px}.sc summary{cursor:pointer;min-height:44px;padding:10px 0;font-weight:700}.sc-filters form,.sc-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.sc-filters form{padding:14px;background:#fff;border:1px solid #dce6f2;border-radius:12px}.sc label{display:block;font-size:13px;font-weight:700;margin-bottom:14px}.sc input,.sc select,.sc textarea{display:block;width:100%;margin-top:6px;min-height:44px;border:1px solid #bdcee2;border-radius:8px;background:#fff;color:#17365f;padding:10px;font:inherit}.sc textarea{min-height:100px;resize:vertical}.sc select[multiple]{min-height:160px}.sc-evidence{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:18px 0}.sc-evidence>div{padding:14px;background:#f4f7fb;border-radius:10px;overflow-wrap:anywhere}.sc-update{border-left:3px solid #dce6f2;padding:4px 0 14px 18px;margin-top:18px}.sc-preview{padding:20px;background:#edf7f0;border:1px solid #b8d9c0;border-radius:12px;margin-bottom:20px}.sc-sticky{position:sticky;bottom:0;background:#fff;padding:14px 0;border-top:1px solid #dce6f2}.sc-editor{max-width:960px;scroll-margin-top:20px}.sc-week .sc-day{min-height:180px}@media(min-width:1600px){.sc{padding-left:max(28px,calc((100vw - 1700px)/2));padding-right:max(28px,calc((100vw - 1700px)/2))}}@media(max-width:1000px){.sc{margin-left:0;padding:18px}.sc-head,.sc-toolbar{flex-wrap:wrap}.sc-evidence{grid-template-columns:1fr}.sc-day{min-height:96px;padding:8px}.sc-cell-title{font-size:10px}}@media(max-width:600px){.sc{padding:14px 10px}.sc h1{font-size:24px}.sc-card{padding:16px}.sc-calendar{padding:6px}.sc-form-grid,.sc-filters form{grid-template-columns:1fr;gap:4px}.sc-day{min-height:72px;padding:6px 3px}.sc-day-count{font-size:11px}.sc-day-count>span,.sc-cell-title{display:none}.sc-week .sc-day{min-height:90px}.sc-weekdays{font-size:11px}.sc-item{gap:8px}.sc-sticky .sc-btn{flex:1}.sc-preview{padding:14px}.sc-toolbar h2{font-size:17px}.sc-btn{padding:9px 12px}}
++
++/* patch-v2.806-support-calendar-fix: keep dates visible without implying availability. */
++.sc-unavailable{border-color:#e5c792;background:#fffaf0}.sc-unavailable p:last-child{margin-bottom:0}.sc-calendar[aria-describedby] .sc-day-count{color:#627690}.sc #day-list{scroll-margin-top:78px}
++@media(min-width:761px){.sc{margin-left:260px}html.ordesk-sidebar-collapsed .sc{margin-left:84px}html.ordesk-admin-mode-active .sc{padding-top:78px}}
++@media(max-width:760px){.sc{margin-left:0}html.ordesk-admin-mode-active .sc{padding-top:18px}.sc #day-list .sc-actions{width:100%}.sc #day-list .sc-btn{width:100%}}
+--- before/sidebar.php
+
++++ after/sidebar.php
+
+@@ -1872,5 +1872,5 @@
+
+     }
+ 
+-    .ordesk-admin-mode-bar{box-sizing:border-box;position:fixed;left:260px;right:0;top:0;z-index:10050;min-height:46px;padding:7px 16px;display:flex;align-items:center;justify-content:center;gap:10px;background:#173f86;color:#fff;box-shadow:0 4px 18px rgba(8,27,60,.2);font-size:12px;font-weight:700;transition:left .18s ease}.ordesk-admin-mode-bar.live{background:#8e2d2d}.ordesk-admin-mode-pill{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:5px 9px;font-size:10px;font-weight:900;white-space:nowrap}.ordesk-admin-mode-bar form{margin:0}.ordesk-admin-return,.ordesk-admin-switch{border:1px solid rgba(255,255,255,.64);border-radius:8px;padding:6px 9px;font-size:10px;font-weight:900;cursor:pointer;white-space:nowrap}.ordesk-admin-return{background:#fff;color:#173f86}.ordesk-admin-switch{background:transparent;color:#fff}.ordesk-admin-mode-bar.live .ordesk-admin-return{color:#7b2525}.ordesk-admin-mode-active .sidebar{top:0;height:100vh}.ordesk-admin-mode-active .main,.ordesk-admin-mode-active .admin-control-main{padding-top:70px!important}@media screen and (min-width:761px){html.ordesk-sidebar-collapsed .ordesk-admin-mode-bar{left:84px}}@media(max-width:760px){.ordesk-admin-mode-bar{left:0;justify-content:space-between;font-size:10px}.ordesk-admin-mode-bar .mode-detail{display:none}.ordesk-admin-switch{display:none}.ordesk-admin-mode-active .sidebar{top:46px;height:auto}}
++    .ordesk-admin-mode-bar{font-family:Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;box-sizing:border-box;position:fixed;left:260px;right:0;top:0;z-index:10050;min-height:46px;padding:7px 16px;display:flex;align-items:center;justify-content:center;gap:10px;background:#173f86;color:#fff;box-shadow:0 4px 18px rgba(8,27,60,.2);font-size:12px;font-weight:700;transition:left .18s ease}.ordesk-admin-mode-bar.live{background:#8e2d2d}.ordesk-admin-mode-pill{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:5px 9px;font-size:10px;font-weight:900;white-space:nowrap}.ordesk-admin-mode-bar form{margin:0}.ordesk-admin-mode-bar button{font-family:inherit}.ordesk-admin-return,.ordesk-admin-switch{border:1px solid rgba(255,255,255,.64);border-radius:8px;padding:6px 9px;font-size:10px;font-weight:900;cursor:pointer;white-space:nowrap}.ordesk-admin-return{background:#fff;color:#173f86}.ordesk-admin-switch{background:transparent;color:#fff}.ordesk-admin-mode-bar.live .ordesk-admin-return{color:#7b2525}.ordesk-admin-mode-active .sidebar{top:0;height:100vh}.ordesk-admin-mode-active .main,.ordesk-admin-mode-active .admin-control-main{padding-top:70px!important}@media screen and (min-width:761px){html.ordesk-sidebar-collapsed .ordesk-admin-mode-bar{left:84px}}@media(max-width:760px){.ordesk-admin-mode-bar{left:0;justify-content:space-between;font-size:10px}.ordesk-admin-mode-bar .mode-detail{display:none}.ordesk-admin-switch{display:none}.ordesk-admin-mode-active .sidebar{top:46px;height:auto}}
+     .ordesk-mobile-header,.ordesk-mobile-close,.ordesk-mobile-backdrop{display:none}
+     @media(max-width:760px){
+@@ -1902,4 +1902,5 @@
+
+ <?php endif; ?>
+ 
++<!-- patch-v2.806-support-calendar-fix -->
+ <!-- patch-v2.780 -->
+ <!-- patch-v2.781 -->
+--- before/tasks/support-calendar/check.php
+
++++ after/tasks/support-calendar/check.php
+
+@@ -3,6 +3,10 @@
+
+ if(PHP_SAPI!=='cli')exit(1);
+ $arg=$argv[1]??'';if(!preg_match('/^--group=([123])$/D',$arg,$m))exit('Use --group=1|2|3'.PHP_EOL);
+-$group=(int)$m[1];$root=dirname(__DIR__,2);$revision=substr(hash('sha256',file_get_contents(__FILE__).file_get_contents($root.'/helpers/system_support.php').file_get_contents($root.'/helpers/support_calendar.php')),0,8);$db='codex_support_v2805_fixture_20261109_g'.$group.'_'.$revision;
+-if(!preg_match('/^codex_support_v2805_fixture_20261109_g[123]_[a-f0-9]{8}$/D',$db))exit('Unsafe fixture target');
++$group=(int)$m[1];$root=dirname(__DIR__,2);
++ini_set('error_log',$root.'/.work/support_calendar_fix_20261109/fixture-errors.log');
++$sources=['tasks/support-calendar/check.php','helpers/system_support.php','helpers/support_calendar.php','support_calendar.php','system_support.php','sidebar.php','assets/support_calendar.css'];
++$revision=substr(hash('sha256',implode('',array_map(fn($f)=>file_get_contents($root.'/'.$f),$sources))),0,8);
++$db='codex_support_v2806_fixture_g'.$group.'_'.$revision.'_'.gmdate('YmdHis').'_'.bin2hex(random_bytes(2));
++if(!preg_match('/^codex_support_v2806_fixture_g[123]_[a-f0-9]{8}_[0-9]{14}_[a-f0-9]{4}$/D',$db))exit('Unsafe fixture target');
+ mysqli_report(MYSQLI_REPORT_ERROR|MYSQLI_REPORT_STRICT);
+ $conn=new mysqli('127.0.0.1','root','');$conn->set_charset('utf8mb4');
+@@ -10,5 +14,5 @@
+
+ $conn->query("CREATE DATABASE `$db` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");$conn->select_db($db);
+ if($conn->query('SELECT DATABASE()')->fetch_row()[0]!==$db)exit('Wrong fixture database');
+-$root=dirname(__DIR__,2);define('SS_FIXTURE_STORAGE',$root.'/.work/support_calendar_20261109/fixture_storage_g'.$group);
++$root=dirname(__DIR__,2);define('SS_FIXTURE_STORAGE',$root.'/.work/support_calendar_fix_20261109/fixture_storage_'.$db);
+ date_default_timezone_set('Asia/Manila');
+ require_once $root.'/helpers/support_calendar.php';
+@@ -25,6 +29,38 @@
+
+ function configure(){global$conn;ss_exec($conn,'INSERT INTO system_support_calendar_config(id,owner_user_id,public_owner_label,updated_at) VALUES(1,1,?,NOW())',['Fixture Owner']);}
+ function calendar($extra=[]){global$conn;$t=token('calendar');$v=array_merge(['action'=>'save','entry_kind'=>'WORK','public_title'=>'Safe work','department'=>'Audit','start_date'=>date('Y-m-d'),'end_date'=>date('Y-m-d'),'publication_state'=>'PUBLISHED','standalone_stage'=>'PLANNED','submission_token'=>$t],$extra);$normalized=sc_normalize($v);$_SESSION['sc_previews'][$t]=hash('sha256',json_encode($normalized,JSON_THROW_ON_ERROR));return [$v,sc_apply_command($conn,$v)];}
++// Evaluate only real presentation fragments; never include an application controller/bootstrap.
++function calendar_view($config=null,$entries=[],$calendarLoaded=false,$workflowReady=true,$operator=false,$setupReason='MISSING_CONFIG',$renderDate='2035-02-01') {
++    global $root;
++    $source=file_get_contents($root.'/support_calendar.php');
++    if(!function_exists('sc_url')){preg_match('/function sc_url\(.*?\n\}/s',$source,$m);if(!$m)throw new RuntimeException('Missing calendar URL function');eval($m[0]);}
++    $html=substr($source,strpos($source,'<!DOCTYPE html>'));
++    $html=str_replace("<?php include __DIR__.'/sidebar.php'; ?>",'',$html);
++    $_GET=[];$view='month';$date=$day=$renderDate;[$from,$to]=sc_window($date,$view);$d=new DateTimeImmutable($date);$prev=$d->modify('first day of previous month');$next=$d->modify('first day of next month');
++    $owner=false;$error='';$form=null;$preview=false;$department=$stage='';$detail=null;$editing=false;$dayPage=1;$dayEntries=array_values(array_filter($entries,fn($e)=>$e['start_date']<=$day&&$e['end_date']>=$day));$isSupportOperator=$operator;
++    ob_start();try{eval('?>'.$html);return ob_get_contents();}finally{ob_end_clean();}
++}
++function preference_view($query=[],$savedDraft=null) {
++    global $root;$_GET=$query;$page=file_get_contents($root.'/system_support.php');
++    if(preg_match('/^\$preferredStart=.*?(?=^\$types =)/ms',$page,$m))eval($m[0]);
++    $summary=strpos($page,'<summary>Preferred support dates');if($summary===false)throw new RuntimeException('Missing preferred date form');
++    $start=strrpos(substr($page,0,$summary),'<details ');$end=strpos($page,'</details>',$summary);
++    if($start===false||$end===false)throw new RuntimeException('Incomplete preferred date form');
++    ob_start();try{eval('?>'.substr($page,$start,$end+10-$start));return ob_get_contents();}finally{ob_end_clean();}
++}
++function html_document($html) {$doc=new DOMDocument();$old=libxml_use_internal_errors(true);$doc->loadHTML($html);libxml_clear_errors();libxml_use_internal_errors($old);return new DOMXPath($doc);}
+ actor(2);check(ss_ensure_schema($conn),'workflow setup ready');check(sc_readiness($conn)===null,'missing owner is explicit');
+ if($group===1){
++    $unavailable=calendar_view();$dom=html_document($unavailable);
++    check($dom->query('//a[contains(concat(" ",normalize-space(@class)," ")," sc-day ")]')->length>=28,'unavailable setup still renders actual month dates');
++    check(!str_contains($unavailable,'0 allocations')&&!str_contains($unavailable,'No published allocation'),'unavailable never masquerades as empty schedule');
++    check(str_contains($unavailable,'Schedule unavailable')&&!str_contains($unavailable,'MISSING_CONFIG'),'ordinary user sees safe unavailable state');
++    check(str_contains(calendar_view(null,[],false,true,true),'MISSING_CONFIG'),'operator receives safe setup reason');
++    check(!str_contains(calendar_view(null,[],false,false),'system_support.php?mode=new'),'workflow unavailable does not offer a broken request action');
++    $reason=null;check(sc_readiness($conn,$reason)===null&&$reason==='MISSING_CONFIG','missing owner config reason');
++    $conn->query('RENAME TABLE system_support_calendar_entries TO fixture_hidden_entries');check(sc_readiness($conn,$reason)===null&&$reason==='MISSING_TABLE','missing calendar table reason');$conn->query('RENAME TABLE fixture_hidden_entries TO system_support_calendar_entries');
++    $conn->query('ALTER TABLE system_support_calendar_entries CHANGE public_note fixture_hidden_note TEXT NULL');check(sc_readiness($conn,$reason)===null&&$reason==='MISSING_COLUMNS','missing calendar column reason');$conn->query('ALTER TABLE system_support_calendar_entries CHANGE fixture_hidden_note public_note TEXT NULL');
++    $conn->query('ALTER TABLE system_support_calendar_links DROP INDEX uq_sc_request');check(sc_readiness($conn,$reason)===null&&$reason==='INVALID_INDEX','missing unique index reason');$conn->query('ALTER TABLE system_support_calendar_links ADD UNIQUE KEY uq_sc_request(request_id)');
++    $queryFailure=new mysqli('127.0.0.1','root','',$db);$queryFailure->close();check(sc_readiness($queryFailure,$reason)===null&&$reason==='QUERY_FAILED','metadata failure stays unavailable');
++
+     [$rid]=request();check(ss_can_view_request(ss_get_request($conn,$rid)),'own request view');actor(3);check(!ss_can_view_request(ss_get_request($conn,$rid)),'other requester denied');fails(fn()=>command('reply',$rid,['message_text'=>'forged','submission_token'=>token('reply_'.$rid)]),'forged reply denied');
+     actor(1);configure();check(sc_is_owner(sc_readiness($conn)),'owner exact identity');actor(4);check(!sc_is_owner(sc_readiness($conn)),'MIS has no delegated edit');fails(fn()=>calendar(),'nonowner command denied');actor(1);
+@@ -44,9 +80,21 @@
+
+     fails(fn()=>$other->query('SELECT * FROM system_support_calendar_config WHERE id=1 FOR UPDATE'),'competing owner lock blocked');$conn->rollback();$other->close();
+ }elseif($group===2){
++    $dom=html_document(preference_view(['preferred_date'=>'2035-02-03']));
++    check($dom->query('//details[@open]')->length===1,'calendar-selected preference controls are open');
++    check($dom->evaluate('string(//input[@name="preferred_start_date"]/@value)')==='2035-02-03','selected day reaches request form');
++    $draft=['action'=>'create_request','fields'=>['preferred_start_date'=>'2035-03-04','preferred_end_date'=>'2035-03-05','preferred_date_note'=>'Private <note>']];
++    $dom=html_document(preference_view(['preferred_date'=>'2035-02-03'],$draft));
++    check($dom->evaluate('string(//input[@name="preferred_start_date"]/@value)')==='2035-03-04'&&$dom->evaluate('string(//input[@name="preferred_end_date"]/@value)')==='2035-03-05','recovered submitted range overrides query prefill');
++    check($dom->evaluate('string(//textarea[@name="preferred_date_note"])')==='Private <note>'&&$dom->query('//note')->length===0,'private note recovered and escaped');
++    $dom=html_document(preference_view(['preferred_date'=>'2035-02-30']));check($dom->evaluate('string(//input[@name="preferred_start_date"]/@value)')==='','impossible query date not prefilled');
++    $dom=html_document(preference_view(['preferred_date'=>['2035-02-03']]));check($dom->evaluate('string(//input[@name="preferred_start_date"]/@value)')==='','array query date rejected safely');
++    check(html_document(preference_view([],['action'=>'reply','fields'=>['preferred_start_date'=>'2035-02-03']]))->query('//details[@open]')->length===0,'unrelated draft does not alter schedule request');
++
+     $t=token('new_request');$input=['request_type'=>'SYSTEM_PROBLEM','subject'=>'One durable request','description'=>'Private fixture description','module_area'=>'Other','impact'=>'NORMAL','preferred_start_date'=>'2035-01-02','submission_token'=>$t];
+     $a=ss_command($conn,'create_request',$input);$b=ss_command($conn,'create_request',$input);check($a[0]===$b[0]&&$b[2],'create receipt retry same request');fails(fn()=>ss_command($conn,'create_request',array_merge($input,['preferred_start_date'=>'2035-01-03'])),'changed preference hash denied');
++    check(sc_confirmed($conn,$a[0])===null&&(int)ss_rows($conn,'SELECT COUNT(*) n FROM system_support_calendar_entries')[0]['n']===0,'preferred request creates no reservation');
+     $before=ss_get_request($conn,$a[0]);$replyToken=token('reply_'.$a[0]);$reply=['request_id'=>$a[0],'expected_version'=>$before['workflow_version'],'message_text'=>'More information','submission_token'=>$replyToken];ss_command($conn,'reply',$reply);ss_command($conn,'reply',$reply);check((int)ss_rows($conn,'SELECT COUNT(*) n FROM system_support_messages WHERE request_id=?',[$a[0]])[0]['n']===1,'reply receipt no duplicate');
+     actor(1);configure();$before=ss_get_request($conn,$a[0]);ss_mark_admin_viewed($conn,$before);ss_mark_admin_viewed($conn,$before);$after=ss_get_request($conn,$a[0]);check($before['workflow_version']===$after['workflow_version']&&$before['updated_at']===$after['updated_at'],'first view preserves activity');check((int)ss_rows($conn,"SELECT COUNT(*) n FROM system_support_history WHERE action_code='SUPPORT_VIEWED'")[0]['n']===1,'first view history exactly once');
+-    $r=ss_get_request($conn,$a[0]);[$input,$id]=calendar(['start_date'=>'2035-01-02','end_date'=>'2035-01-02','request_ids'=>[$a[0]],'ticket_versions'=>[$a[0]=>$r['workflow_version']]]);check(sc_apply_command($conn,$input)===$id,'calendar committed receipt retry');check(sc_confirmed($conn,$a[0])['start_date']==='2035-01-02','confirmed from published link');
++    $r=ss_get_request($conn,$a[0]);[$input,$id]=calendar(['start_date'=>'2035-01-02','end_date'=>'2035-01-02','request_ids'=>[$a[0]],'ticket_versions'=>[$a[0]=>$r['workflow_version']]]);check(sc_apply_command($conn,$input)===$id,'calendar committed receipt retry');check(sc_confirmed($conn,$a[0])['start_date']==='2035-01-02','confirmed from published link');actor(2);check(count(sc_list_range($conn,'2035-01-02','2035-01-02'))===1,'confirmed allocation visible to requester');actor(3);check(count(sc_list_range($conn,'2035-01-02','2035-01-02'))===1&&!ss_can_view_request(ss_get_request($conn,$a[0])),'other user sees allocation without private request access');actor(1);
+     $h=ss_rows($conn,'SELECT * FROM system_support_calendar_entries WHERE id=?',[$id])[0];[$unused,$same]=calendar(['action'=>'evidence','id'=>$id,'expected_version'=>$h['version'],'public_text'=>'Owner uploaded this fixture','evidence_kind'=>'OWNER_UPLOADED']);check($same===$id,'explicit release evidence');
+     $h=ss_rows($conn,'SELECT * FROM system_support_calendar_entries WHERE id=?',[$id])[0];[$unused,$same]=calendar(['action'=>'update','id'=>$id,'expected_version'=>$h['version'],'public_text'=>'Deliberate public progress','public_blocker'=>'Awaiting details']);
+@@ -65,6 +113,13 @@
+
+     $n=(int)ss_rows($conn,'SELECT COUNT(*) n FROM system_support_requests')[0]['n'];$out2=ss_command($conn,'convert_feedback',['feedback_id'=>$fid,'subject'=>'Bug follow-up','description'=>'Reviewed extra detail','request_type'=>'OTHER','module_area'=>'Other','impact'=>'NORMAL','submission_token'=>token('convert_'.$fid)]);check($out===$out2&&(int)ss_rows($conn,'SELECT COUNT(*) n FROM system_support_requests')[0]['n']===$n,'conversion one request');
+ }else{
++    $configView=['public_owner_label'=>'Fixture Owner'];$empty=calendar_view($configView,[],true);check(str_contains($empty,'No published allocation')&&!str_contains($empty,'Schedule unavailable'),'valid empty schedule is distinct from unavailable');
++    $failed=calendar_view($configView,[],false);check(!str_contains($failed,'0 allocations')&&!str_contains($failed,'No published allocation'),'failed schedule load cannot claim empty success');
++    $dom=html_document($empty);check($dom->query('//a[contains(@href,"preferred_date=2035-02-01") and contains(.,"Request schedule")]')->length===1,'selected-day action carries chosen date');
++    $style=file_get_contents($root.'/assets/support_calendar.css');check(str_contains($style,'html.ordesk-admin-mode-active .sc')&&str_contains($style,'padding-top:')&&str_contains($style,'760px'),'calendar clearance covers admin banner/mobile breakpoint');
++    $sidebar=file_get_contents($root.'/sidebar.php');check(preg_match('/\.ordesk-admin-mode-bar\{[^}]*font-family:[^}]*sans-serif/s',$sidebar)===1&&preg_match('/\.ordesk-admin-mode-bar button\{[^}]*font-family:inherit/s',$sidebar)===1,'banner and controls have consistent shared sans-serif font');
+     [$rid]=request();actor(1);configure();[$draft,$id]=calendar(['publication_state'=>'DRAFT']);actor(2);check(sc_list_range($conn,date('Y-m-d'),date('Y-m-d'))===[],'draft excluded from public range');actor(1);$e=ss_rows($conn,'SELECT * FROM system_support_calendar_entries WHERE id=?',[$id])[0];calendar(['id'=>$id,'expected_version'=>$e['version'],'publication_state'=>'PUBLISHED']);actor(2);$list=sc_list_range($conn,date('Y-m-d'),date('Y-m-d'));check(count($list)===1,'published visible');check(!array_intersect(['owner_user_id','version','private_payload','requester_email'],array_keys($list[0])),'public allowlist');
+     check(count(sc_list_range($conn,date('Y-m-d'),date('Y-m-d'),'Audit'))===1,'department filter binds actual department before dates');check(sc_list_range($conn,date('Y-m-d'),date('Y-m-d'),'Other')===[],'department mismatch empty');actor(1);ss_exec($conn,"INSERT INTO system_support_calendar_entries(owner_user_id,entry_kind,department,start_date,end_date,public_title,publication_state,standalone_stage,created_at,updated_at) VALUES(4,'WORK','Audit',?,?,'Other owners private draft','DRAFT','PLANNED',NOW(),NOW())",[date('Y-m-d'),date('Y-m-d')]);check(count(sc_list_range($conn,date('Y-m-d'),date('Y-m-d'),'Audit',true))===1,'owner range excludes another owners draft');
++    actor(1);calendar(['department'=>'Finance','public_title'=>'Finance schedule','reason'=>'Cross-department fixture']);actor(2);$all=sc_list_range($conn,date('Y-m-d'),date('Y-m-d'));check(count($all)===2&&count(array_unique(array_column($all,'department')))===2,'default shared calendar shows both departments');
++    $html=calendar_view($configView,$all,true,true,false,'MISSING_CONFIG',date('Y-m-d'));check(str_contains($html,'Finance schedule')&&str_contains($html,'Safe work')&&!str_contains($html,'Other owners private draft'),'actual calendar renders cross-department public titles only');
+     $labels=['NEEDS_REVIEW'=>'Under Review','PLANNED'=>'Planned','IN_PROGRESS'=>'In Progress','WAITING_FOR_USER'=>'Waiting for Requester','DEFERRED'=>'Deferred','RESOLVED'=>'For Checking','CLOSED'=>'Completed support workflow','REJECTED'=>'Rejected / removed from accepted work'];foreach($labels as$status=>$label)check(isset(sc_progress(['entry_kind'=>'WORK','standalone_stage'=>'PLANNED'],[$status])[$label]),'linked label '.$status);
+     [$start,$end]=sc_window('2035-02-01','month');check((new DateTimeImmutable($start))->format('N')==='1'&&(new DateTimeImmutable($end))->format('N')==='7','month whole weeks');check(sc_window('2035-02-01','week')[1]>=sc_window('2035-02-01','week')[0],'week date range');
+@@ -73,5 +128,5 @@
+
+     $page=file_get_contents($root.'/system_support.php');check(!str_contains($page,'name="resolved_yes"'),'rating question independent');check(substr_count($page,"ss_h(\$request['description'])")===1,'initial description once');check(str_contains($page,'LIMIT 25 OFFSET')&&str_contains($page,'ss_list_total'),'list pagination counts');check(str_contains($page,'preferred_start_date')&&str_contains($page,'sc_confirmed'),'requested/confirmed separation');
+     preg_match('/function ss_request_list\(.*?\n\}/s',$page,$match);if(!$match)throw new RuntimeException('Missing real list query');eval($match[0]);actor(2);for($i=0;$i<29;$i++)request(['subject'=>'Page fixture '.$i]);$_GET=['list_page'=>1];$first=ss_request_list($conn,false,2);$_GET=['list_page'=>2];$second=ss_request_list($conn,false,2);check(count($first)===25&&count($second)===5&&$GLOBALS['ss_list_total']===30,'real pagination crosses first cap');check(!array_intersect(array_column($first,'id'),array_column($second,'id')),'pagination stable nonoverlapping');actor(1);$_GET=[];$pending=ss_request_list($conn,true,1,['pending_only'=>true]);check(count($pending)===25,'active work queue reachable');
+-    $calendar=file_get_contents($root.'/support_calendar.php');check(str_contains($calendar,'require_csrf_for_post()')&&str_contains($calendar,'sc_normalize($_POST)'),'calendar controller boundary');check(str_contains($calendar,'assets/support_calendar.css?v=2.805')&&str_contains($calendar,'patch-v2.805-support-calendar'),'version/sentinel');check(str_contains(file_get_contents($root.'/assets/support_calendar.js'),'beforeunload'),'dirty form guard');check(str_contains(file_get_contents($root.'/system_support_file.php'),"empty(\$parent['is_internal'])||ss_is_support_operator()"),'internal attachment guard');
++    $calendar=file_get_contents($root.'/support_calendar.php');check(str_contains($calendar,'require_csrf_for_post()')&&str_contains($calendar,'sc_normalize($_POST)'),'calendar controller boundary');check(str_contains($calendar,'assets/support_calendar.css?v=2.806')&&str_contains($calendar,'patch-v2.806-support-calendar-fix'),'version/sentinel');check(str_contains(file_get_contents($root.'/assets/support_calendar.js'),'beforeunload'),'dirty form guard');check(str_contains(file_get_contents($root.'/system_support_file.php'),"empty(\$parent['is_internal'])||ss_is_support_operator()"),'internal attachment guard');
+ }
+ echo json_encode(['group'=>$group,'assertions'=>$count,'result'=>'PASS','database'=>$db,'limits'=>'No browser/HTTP/device/live tests; isolated local MariaDB only.'],JSON_PRETTY_PRINT).PHP_EOL;

@@ -1,0 +1,12 @@
+/* Support only: no global Preflight/theme, use existing scoped tokens. */
+@layer components, utilities;
+@import "tailwindcss/utilities.css" layer(utilities) prefix(tw) source(none);
+@source "../../support_calendar.php";
+@source "../../system_support.php";
+@plugin "daisyui" {
+  themes: false;
+  root: ":is(.sc,.ss-main)";
+  include: button, badge, card, alert, input, select, textarea;
+  prefix: "sup-";
+  logs: false;
+}

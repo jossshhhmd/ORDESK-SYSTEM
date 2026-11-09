@@ -311,6 +311,7 @@ $sb_omoa_sw_asia_support_count = 0;
 $sb_jobs_actionable_count = 0;
 $sb_supply_pending_count = 0;
 $sb_stock_request_pending_count = 0;
+$sb_stock_transfer_pending_count = 0;
 $sb_reimbursement_pending_count = 0;
 
 if (isset($conn)) {
@@ -361,6 +362,15 @@ if (isset($conn)) {
         $feedbackAttention=bfi_attention($conn,$sb_is_admin || $sb_is_sm,$sb_branch,true);
         if($feedbackAttention===null) $sb_feedback_count_unknown=true;
         else $sb_stock_request_pending_count+=$feedbackAttention;
+    }
+
+    // Stock Transfer: same rules as sttr_action_where() in helpers/stock_transfers.php (inline so every page does not load the helper).
+    if (($sb_is_branch || $sb_is_sm) && sb_table_exists($conn, "stock_transfers")) {
+        $sb_st_loc = $sb_is_sm ? "SM" : $sb_branch;
+        $sb_st_own = "((status='REQUESTED' AND route='DIRECT' AND from_loc=?) OR (status='FOR_RECEIVING' AND to_loc=?))";
+        if ($sb_is_admin) $sb_stock_transfer_pending_count = sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM stock_transfers WHERE status IN ('PENDING_VERIFY','RECEIVED')");
+        elseif ($sb_is_sm) $sb_stock_transfer_pending_count = sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM stock_transfers WHERE status IN ('PENDING_VERIFY','RECEIVED') OR $sb_st_own", "ss", $sb_st_loc, $sb_st_loc);
+        elseif ($sb_st_loc !== "") $sb_stock_transfer_pending_count = sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM stock_transfers WHERE $sb_st_own", "ss", $sb_st_loc, $sb_st_loc);
     }
 
     if (sb_table_exists($conn, "stock_reimbursements")) {
@@ -908,6 +918,7 @@ $sb_supply_badge = sb_badge($sb_supply_pending_count);
 $sb_stock_request_badge = !empty($sb_feedback_count_unknown)
     ? '<span class="nav-badge nav-warning-badge" title="Installation feedback count unavailable" aria-label="Installation feedback count unavailable">!</span>'
     : sb_badge($sb_stock_request_pending_count);
+$sb_stock_transfer_badge = sb_badge($sb_stock_transfer_pending_count);
 $sb_reimbursement_badge = sb_badge($sb_reimbursement_pending_count);
 $sb_pouch_badge = sb_badge($sb_pouch_pending_count);
 $sb_display_badge = sb_badge($sb_display_pending_count);
@@ -957,25 +968,17 @@ $sb_goldsmith_assigned_badge = sb_badge($sb_goldsmith_assigned_count);
 $sb_goldsmith_monitor_attention_badge = sb_warning_badge($sb_goldsmith_monitor_attention_count);
 $sb_ofji_jobs_attention_badge = sb_warning_badge($sb_ofji_jobs_attention_count);
 
-// PATCH 355: Restore System Support badge for every authenticated user.
-$sb_support_pending_count = 0;
-if (isset($conn) && $conn && sb_table_exists($conn, 'system_support_requests')) {
-    if ($sb_is_support_operator) {
-        $sb_support_pending_count = sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM system_support_requests WHERE status='NEEDS_REVIEW'");
-    } else {
-        $sb_uid = intval($_SESSION['user_id'] ?? 0);
-        if ($sb_uid > 0) {
-            $sb_support_pending_count = sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM system_support_requests WHERE requester_user_id=? AND status IN ('WAITING_FOR_USER','RESOLVED')", 'i', $sb_uid);
-        }
-    }
-}
-$sb_support_badge = sb_badge($sb_support_pending_count);
+// patch-v2.805: one support pending definition; unavailable is explicit.
+require_once __DIR__ . '/helpers/system_support.php';
+$sb_support_pending_count = isset($conn) && $conn ? ss_pending_count($conn) : null;
+$sb_support_badge = $sb_support_pending_count===null ? '<span class="badge" title="Support pending count unavailable">Unavailable</span>' : sb_badge($sb_support_pending_count);
 if ($sb_has_custom_access) {
     // Custom users only receive actionable badges from modules where System Admin granted Manage.
     $sb_notifications_pending_count = intval($sb_support_pending_count);
     if (ordesk_can_manage_module("POUCH_DELIVERY")) $sb_notifications_pending_count += intval($sb_pouch_pending_count);
     if (ordesk_can_manage_module("ADMIN_SUPPLIES")) $sb_notifications_pending_count += intval($sb_supply_pending_count);
     if (ordesk_can_manage_module("STOCK_REQUESTS")) $sb_notifications_pending_count += intval($sb_stock_request_pending_count);
+    if (ordesk_can_manage_module("STOCK_TRANSFERS")) $sb_notifications_pending_count += intval($sb_stock_transfer_pending_count);
     if (ordesk_can_manage_module("JOBS_TICKETING") || ordesk_can_manage_module("GOLDSMITH_ACCOMPLISHMENTS")) $sb_notifications_pending_count += intval($sb_jobs_actionable_count);
     if (ordesk_can_manage_module("DISPLAY_ASSETS")) $sb_notifications_pending_count += intval($sb_display_pending_count);
     if (ordesk_can_manage_module("BILLING")) $sb_notifications_pending_count += intval($sb_billing_pending_count) + intval($sb_bsr_pending_count);
@@ -988,6 +991,7 @@ if ($sb_has_custom_access) {
     $sb_notifications_pending_count = intval($sb_pouch_pending_count)
         + intval($sb_supply_pending_count)
         + intval($sb_stock_request_pending_count)
+        + intval($sb_stock_transfer_pending_count)
         + intval($sb_jobs_actionable_count)
         + intval($sb_display_pending_count)
         + intval($sb_billing_pending_count)
@@ -1215,6 +1219,10 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         font-weight: 900;
         font-size: 17px;
     }
+
+    .sidebar .avatar { position: relative; overflow: hidden; }
+    .sidebar .avatar:has(.sb-avatar-img) { border-radius: 50%; }
+    .sidebar .avatar .sb-avatar-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; background: #fff; }
 
     .sidebar .avatar svg {
         width: 23px;
@@ -1880,16 +1888,17 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         .sidebar.ordesk-admin-sidebar .profile-card { max-width: 420px; }
     }
 
-    .ordesk-admin-mode-bar{box-sizing:border-box;position:fixed;left:260px;right:0;top:0;z-index:10050;min-height:46px;padding:7px 16px;display:flex;align-items:center;justify-content:center;gap:10px;background:#173f86;color:#fff;box-shadow:0 4px 18px rgba(8,27,60,.2);font-size:12px;font-weight:700;transition:left .18s ease}.ordesk-admin-mode-bar.live{background:#8e2d2d}.ordesk-admin-mode-pill{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:5px 9px;font-size:10px;font-weight:900;white-space:nowrap}.ordesk-admin-mode-bar form{margin:0}.ordesk-admin-return,.ordesk-admin-switch{border:1px solid rgba(255,255,255,.64);border-radius:8px;padding:6px 9px;font-size:10px;font-weight:900;cursor:pointer;white-space:nowrap}.ordesk-admin-return{background:#fff;color:#173f86}.ordesk-admin-switch{background:transparent;color:#fff}.ordesk-admin-mode-bar.live .ordesk-admin-return{color:#7b2525}.ordesk-admin-mode-active .sidebar{top:0;height:100vh}.ordesk-admin-mode-active .main,.ordesk-admin-mode-active .admin-control-main{padding-top:70px!important}@media screen and (min-width:761px){html.ordesk-sidebar-collapsed .ordesk-admin-mode-bar{left:84px}}@media(max-width:760px){.ordesk-admin-mode-bar{left:0;justify-content:space-between;font-size:10px}.ordesk-admin-mode-bar .mode-detail{display:none}.ordesk-admin-switch{display:none}.ordesk-admin-mode-active .sidebar{top:46px;height:auto}}
-    .ordesk-mobile-header,.ordesk-mobile-close,.ordesk-mobile-backdrop{display:none}
+    .ordesk-admin-mode-bar{font-family:Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;box-sizing:border-box;position:fixed;left:293px;right:0;top:0;z-index:10050;min-height:46px;padding:7px 16px;display:flex;align-items:center;justify-content:center;gap:10px;background:#173f86;color:#fff;box-shadow:0 4px 18px rgba(8,27,60,.2);font-size:12px;font-weight:700;transition:left .18s ease}.ordesk-admin-mode-bar.live{background:#8e2d2d}.ordesk-admin-mode-pill{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:5px 9px;font-size:10px;font-weight:900;white-space:nowrap}.ordesk-admin-mode-bar form{margin:0}.ordesk-admin-mode-bar button{font-family:inherit}.ordesk-admin-return,.ordesk-admin-switch{border:1px solid rgba(255,255,255,.64);border-radius:8px;padding:6px 9px;font-size:10px;font-weight:900;cursor:pointer;white-space:nowrap}.ordesk-admin-return{background:#fff;color:#173f86}.ordesk-admin-switch{background:transparent;color:#fff}.ordesk-admin-mode-bar.live .ordesk-admin-return{color:#7b2525}.ordesk-admin-mode-active .sidebar{top:0;height:100vh}.ordesk-admin-mode-active .main,.ordesk-admin-mode-active .admin-control-main{padding-top:70px!important}@media screen and (min-width:761px){html.ordesk-sidebar-collapsed .ordesk-admin-mode-bar{left:105px}}@media(max-width:760px){.ordesk-admin-mode-bar{left:0;justify-content:space-between;font-size:10px}.ordesk-admin-mode-bar .mode-detail{display:none}.ordesk-admin-switch{display:none}.ordesk-admin-mode-active .sidebar{top:46px;height:auto}}
+    .ordesk-mobile-header{display:none}
+    .ordesk-mobile-close,.ordesk-mobile-backdrop{display:none!important}/* ordesk-ui.css sets button{display:inline-flex!important}; must out-rank it */
     @media(max-width:760px){
         .ordesk-mobile-header{display:flex;align-items:center;gap:14px;padding:10px 16px;background:#fff;border-bottom:1px solid #e4eaf2;color:#173f86;font-weight:800}
         .ordesk-mobile-header button,.ordesk-mobile-close{min-height:44px;padding:8px 14px;border:1px solid #c7d2e4;border-radius:8px;background:#fff;color:#173f86;font:inherit;cursor:pointer}
         .ordesk-mobile-header button:focus-visible,.ordesk-mobile-close:focus-visible{outline:3px solid #2563eb;outline-offset:2px}
         .sidebar.ordesk-admin-sidebar{display:none!important;position:fixed!important;top:0!important;left:0!important;width:min(320px,88vw)!important;height:100dvh!important;overflow-y:auto!important;z-index:100001!important;box-sizing:border-box}
         html.ordesk-mobile-open .sidebar.ordesk-admin-sidebar{display:block!important}
-        .ordesk-mobile-close{display:block;margin:0 0 14px auto}
-        html.ordesk-mobile-open .ordesk-mobile-backdrop{display:block;position:fixed;inset:0;z-index:100000;border:0;background:rgba(15,30,52,.5)}
+        .ordesk-mobile-close{display:block!important;margin:0 0 14px auto}
+        html.ordesk-mobile-open .ordesk-mobile-backdrop{display:block!important;position:fixed;inset:0;z-index:100000;border:0;background:rgba(15,30,52,.5)}
         html.ordesk-admin-mode-active .ordesk-mobile-header{margin-top:46px}
     }
 </style>
@@ -1910,6 +1919,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
 <script>document.documentElement.classList.add("ordesk-admin-mode-active");document.addEventListener("DOMContentLoaded",function(){document.body.classList.add("ordesk-admin-mode-active");});</script>
 <?php endif; ?>
 
+<!-- patch-v2.806-support-calendar-fix -->
 <!-- patch-v2.780 -->
 <!-- patch-v2.781 -->
 <div class="ordesk-mobile-header"><button type="button" id="ordeskMobileMenu" aria-controls="ordeskMobileSidebar" aria-expanded="false">☰ <span>Menu</span></button><span>ORDESK</span></div>
@@ -1935,7 +1945,13 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     </div>
 
     <div class="profile-card">
-        <div class="avatar"><?php echo sb_profile_icon(); ?></div>
+        <?php
+        $sb_photo = "";
+        if ((function_exists("ordesk_current_department") ? ordesk_current_department() : $sb_department) === "AUDIT") {
+            try { require_once __DIR__ . "/helpers/audit_profile_photos.php"; $sb_photo = aph_sidebar_photo_url($conn ?? null); } catch (Throwable $sb_photo_error) { $sb_photo = ""; }
+        }
+        ?>
+        <div class="avatar"><?php echo sb_profile_icon(); ?><?php if ($sb_photo !== ""): ?><img class="sb-avatar-img" src="<?php echo sb_h($sb_photo); ?>" alt="" onerror="this.remove()"><?php endif; ?></div>
         <div>
             <div class="profile-name" title="<?php echo sb_h($sb_full_name ?: "User Account"); ?>"><?php echo sb_h($sb_full_name ?: "User Account"); ?></div>
             <div class="profile-role"><?php echo sb_h($sb_workspace_label); ?></div>
@@ -1972,6 +1988,10 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         <a href="stock_requests.php?mode=manager" class="<?php echo sb_active("stock_requests.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("requests"); ?><span class="nav-text">Stock Requests</span></span><?php echo $sb_stock_request_badge; ?>
         </a>
+<a href="stock_transfers.php" class="<?php echo sb_active("stock_transfers.php"); ?>">
+            <span class="nav-left"><?php echo sb_icon("requests"); ?><span class="nav-text">Stock Transfer</span></span><?php echo $sb_stock_transfer_badge; ?>
+        </a>
+
 
         <a href="telegram_pmmd_setup.php" class="<?php echo sb_active("telegram_pmmd_setup.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("telegram"); ?><span class="nav-text">Telegram PMMD Setup</span></span>
@@ -2231,6 +2251,10 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             </div>
         </details>
 
+<a href="stock_transfers.php" class="<?php echo sb_active("stock_transfers.php"); ?>">
+            <span class="nav-left"><?php echo sb_icon("requests"); ?><span class="nav-text">Stock Transfer</span></span><?php echo $sb_stock_transfer_badge; ?>
+        </a>
+
         <details class="side-dropdown" <?php echo sb_is_page("admin_supplies.php") ? "open" : ""; ?>>
             <summary>
                 <span class="nav-left"><?php echo sb_icon("requests"); ?><span class="nav-text">Supply Requests</span></span>
@@ -2362,6 +2386,10 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
                 <a href="stock_requests.php?mode=history" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "") === "history")) ? "active" : ""; ?>">History</a>
             </div>
         </details>
+
+<a href="stock_transfers.php" class="<?php echo sb_active("stock_transfers.php"); ?>">
+            <span class="nav-left"><?php echo sb_icon("requests"); ?><span class="nav-text">Stock Transfer</span></span><?php echo $sb_stock_transfer_badge; ?>
+        </a>
 
         <details class="side-dropdown" <?php echo sb_is_page("admin_supplies.php") ? "open" : ""; ?>>
             <summary>
@@ -2739,12 +2767,14 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     <?php endif; ?>
 
     <!-- PATCH 355: Global System Support menu restored outside department-specific navigation. -->
-    <details class="side-dropdown" <?php echo sb_is_page("system_support.php") ? "open" : ""; ?>>
+    <details class="side-dropdown" <?php echo (sb_is_page("system_support.php") || sb_is_page("support_calendar.php")) ? "open" : ""; ?>>
         <summary>
             <span class="nav-left"><?php echo sb_icon("ticket"); ?><span class="nav-text">System Support</span></span><?php echo $sb_support_badge; ?>
             <span class="chev">&#8964;</span>
         </summary>
         <div class="side-submenu">
+            <a href="support_calendar.php" class="<?php echo sb_is_page("support_calendar.php")?'active':''; ?>">Support Calendar</a>
+            <?php if ($sb_is_support_operator): ?><a href="system_support.php?mode=new">New Request</a><a href="system_support.php?mode=my">My Requests</a><?php endif; ?>
             <?php if ($sb_is_support_operator): ?>
                 <a href="system_support.php?mode=dashboard" class="<?php echo (sb_is_page("system_support.php") && strtolower((string)($_GET["mode"] ?? "dashboard")) === "dashboard") ? "active" : ""; ?>">Support Dashboard</a>
                 <a href="system_support.php?mode=all" class="<?php echo (sb_is_page("system_support.php") && strtolower((string)($_GET["mode"] ?? "")) === "all") ? "active" : ""; ?>">All Requests</a>
@@ -2801,7 +2831,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     </section>
 </div>
 <div id="ordeskLiveToasts" class="ordesk-live-toasts" aria-live="polite" aria-atomic="false"></div>
-<script src="assets/ordesk-live-notifications.js?v=2.699" defer></script>
+<script src="assets/ordesk-live-notifications.js?v=2.815" defer></script>
 <script src="assets/ordesk-file-preview.js?v=20260807-230" defer></script>
 
 <script>

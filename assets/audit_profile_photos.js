@@ -5,6 +5,7 @@
   var states = new WeakMap();
 
   function form(el) { return el && el.closest ? el.closest('[data-aph-form]') : null; }
+  function name(f, text) { var n = f.querySelector('[data-aph-fname]'); if (n) n.textContent = text || n.getAttribute('data-default'); }
   function status(f, text) { var s = f.querySelector('.aph-status'); if (s) s.textContent = text || ''; }
   function release(f, s) {
     if (!s) return;
@@ -20,6 +21,7 @@
     var p = f.querySelector('.aph-preview'); if (p) p.hidden = true;
     f.querySelector('[type=submit]').disabled = true;
     f.querySelector('[data-aph-cancel]').hidden = true;
+    name(f, '');
     status(f, '');
   }
   function current(f, s) { return f.isConnected && states.get(f) === s; }
@@ -60,6 +62,7 @@
     if (!file) { reset(f); return; }
     f.querySelector('.aph-preview').hidden = true;
     f.querySelector('[data-aph-cancel]').hidden = false;
+    name(f, file.name);
     status(f, '');
     f.querySelector('[type=submit]').disabled = true;
     if (!/\.(jpe?g|png|webp)$/i.test(file.name) || (file.type && !/^image\/(jpeg|png|webp)$/.test(file.type))) {
@@ -150,4 +153,47 @@
     if (!img || img.tagName !== 'IMG' || !img.hasAttribute('data-aph-employee')) return;
     img.replaceWith(document.createTextNode(img.getAttribute('data-initials') || ''));
   }, true);
+})();
+
+/* Job Description: duty search + expand/collapse. Without JS the list is plain native accordions. */
+(function () {
+  'use strict';
+  function items(root) { return Array.prototype.slice.call(root.querySelectorAll('[data-jd-item]')); }
+  function visibleDetails(root) { return items(root).filter(function (i) { return !i.hidden && i.tagName === 'DETAILS'; }); }
+  function sync(root) {
+    var all = items(root), shown = all.filter(function (i) { return !i.hidden; }).length;
+    var q = root.querySelector('[data-jd-search]').value.trim();
+    root.querySelector('[data-jd-count]').textContent = q ? shown + ' of ' + all.length + ' duties shown' : '';
+    root.querySelector('[data-jd-empty]').hidden = shown !== 0;
+    var d = visibleDetails(root), btn = root.querySelector('[data-jd-toggle]');
+    var open = d.length > 0 && d.every(function (x) { return x.open; });
+    btn.textContent = open ? 'Collapse all' : 'Expand all';
+    btn.setAttribute('aria-pressed', open ? 'true' : 'false');
+    btn.disabled = d.length === 0;
+  }
+  function init(root) {
+    root.querySelector('[data-jd-tools]').hidden = false;
+    sync(root);
+  }
+  document.addEventListener('input', function (e) {
+    var root = e.target.closest && e.target.closest('[data-jd]');
+    if (!root || !e.target.hasAttribute('data-jd-search')) return;
+    var q = e.target.value.trim().toLowerCase();
+    items(root).forEach(function (i) { i.hidden = q !== '' && i.textContent.toLowerCase().indexOf(q) === -1; });
+    sync(root);
+  });
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-jd-toggle]');
+    var root = b && b.closest('[data-jd]');
+    if (!root) return;
+    var d = visibleDetails(root), open = !d.every(function (x) { return x.open; });
+    d.forEach(function (x) { x.open = open; });
+    sync(root);
+  });
+  document.addEventListener('toggle', function (e) {
+    var root = e.target.closest && e.target.closest('[data-jd]');
+    if (root && e.target.hasAttribute('data-jd-item')) sync(root);
+  }, true);
+  function boot() { Array.prototype.forEach.call(document.querySelectorAll('[data-jd]'), init); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();

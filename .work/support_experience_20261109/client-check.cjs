@@ -1,0 +1,25 @@
+const fs = require('node:fs');
+const vm = require('node:vm');
+const assert = require('node:assert/strict');
+const root = require('node:path').resolve(__dirname, '../..');
+const source = fs.readFileSync(root + '/assets/support_calendar.js', 'utf8');
+const handlers = {};
+const context = {document: {querySelector: () => null, getElementById: () => null, addEventListener: (key, fn) => { handlers[key] = fn; }}, window: {addEventListener() {}}};
+vm.createContext(context);vm.runInContext(source, context);
+const rows = [{id: 7, public_title: '</text><svg onload="alert(1)">&', start_date: '2040-01-28', end_date: '2040-03-02', progress: {'In Progress': 2, Completed: 1}, publication_state: 'PUBLISHED'}];
+const before = JSON.stringify(rows);
+const result = context.supportChartRows(rows, '2040-02-01', '2040-02-29');
+assert.equal(result[0].start, '2040-02-01');assert.equal(result[0].end, '2040-02-29');
+assert.ok(!result[0].name.includes('<svg'));assert.ok(result[0].name.includes('&lt;svg'));
+assert.equal(result[0].custom_class, 'support-mixed');assert.equal(JSON.stringify(rows), before);
+assert.equal(context.supportChartRows([{...rows[0], id: 'bad"id'}], '2040-02-01', '2040-02-29').length, 0);
+const one = context.supportChartRows([{...rows[0], start_date: '2040-02-03', end_date: '2040-02-03', publication_state: 'CANCELLED'}], '2040-02-01', '2040-02-29')[0];
+assert.equal(one.start, one.end);assert.equal(one.custom_class, 'support-cancelled');
+let selectorCount = 0;
+require(root + '/tools/calendar-kpi-ui/node_modules/lightningcss').transform({code: fs.readFileSync(root + '/assets/support_ui.css'), visitor: {Selector(selector) {
+  const first = selector[0];
+  assert.ok((first.type === 'class' && ['sc', 'ss-main'].includes(first.name)) || (first.type === 'id' && first.name === 'support-gantt'), 'Unscoped generated selector: ' + JSON.stringify(selector));
+  selectorCount++;
+}}});
+assert.ok(selectorCount > 10);
+console.log('PASS: chart escaping/clipping/immutable inputs/cancellation/one-day dates and ' + selectorCount + ' scoped CSS selectors.');

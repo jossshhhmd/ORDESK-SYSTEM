@@ -429,12 +429,6 @@ $workspace = $department ?: ($branch ?: $role);
                 font-size: 27px;
             }
         }
-    .personnel-jd {margin:20px 0;overflow-wrap:anywhere}
-    .personnel-jd li {margin:10px 0;line-height:1.6}
-    .personnel-duties {display:grid;gap:12px}
-    .personnel-duties article {padding:16px;background:#f5f8fc;border:1px solid #dce5ef;border-radius:12px}
-    .personnel-duty {white-space:pre-wrap;line-height:1.6}
-    .personnel-duties p {margin:8px 0;line-height:1.5}
     </style>
 </head>
 <body>
@@ -443,15 +437,13 @@ $workspace = $department ?: ($branch ?: $role);
 <div class="main">
     <div class="topbar">
         <h1>Profile Settings</h1>
-        <p>Edit your account name, email, and password. Role, department, branch, and SC tag are controlled by Admin.</p>
+        <p>Update your account details and password. Role, department, branch, and SC tag are controlled by Admin.</p>
     </div>
 
     <?php if ($success): ?><div class="message"><?php echo h($success); ?></div><?php endif; ?>
     <?php if ($error): ?><div class="error"><?php echo h($error); ?></div><?php endif; ?>
 
-    <!-- patch-v2.690 -->
-    <?php $aphE=null; if(aph_is_audit()){ try{$aphE=aph_self_employee($conn,$user_id);}catch(Throwable $aphX){} ?><section class="card aph-card"><h2>Profile Picture</h2><?php if($aphE): ?><div class="aph-self"><span class="aph-avatar aph-lg" aria-hidden="true"><?php echo aph_avatar_inner((int)$aphE["id"],(string)$aphE["full_name"],strtoupper(substr((string)$aphE["full_name"],0,1))); ?></span><div><strong><?php echo h($aphE["full_name"]); ?></strong><br><small>Employee Code <?php echo h($aphE["employee_code"]); ?></small></div></div><?php echo aph_form_html("save_self",(int)$aphE["id"]); ?><?php else: ?><p>No linked Audit Directory employee, so a picture cannot be saved. <?php echo in_array(strtoupper(trim((string)($_SESSION["role"] ?? ""))),["TC","MANAGER"],true) ? "Ask a System Admin to link your Employee Code in User Control." : "Ask your Audit Team Coordinator or Audit Manager to link your Employee Code in My Audit Team."; ?></p><?php endif; ?></section><?php } ?>
-    <?php echo aper_profile_html($conn,$user_id); ?>
+    <?php $aphE=null; if(aph_is_audit()){ try{$aphE=aph_self_employee($conn,$user_id);}catch(Throwable $aphX){} } ?>
     <div class="grid">
         <div>
             <div class="card">
@@ -512,7 +504,7 @@ $workspace = $department ?: ($branch ?: $role);
         </div>
 
         <div class="card profile-summary">
-            <div class="big-avatar"><?php $aphInit=strtoupper(substr(($user["full_name"] ?: $user["email"]), 0, 1)); echo $aphE ? aph_avatar_inner((int)$aphE["id"],"",$aphInit) : h($aphInit); ?></div>
+            <?php if (!$aphE): ?><div class="big-avatar"><?php echo h(strtoupper(substr(($user["full_name"] ?: $user["email"]), 0, 1))); ?></div><?php endif; ?>
             <h3><?php echo h($user["full_name"] ?: "User Account"); ?></h3>
             <small><?php echo h($user["email"] ?? ""); ?></small>
 
@@ -543,6 +535,9 @@ $workspace = $department ?: ($branch ?: $role);
             </div>
         </div>
     </div>
+    <!-- patch-v2.690 -->
+    <?php if(aph_is_audit()){ ?><section class="card aph-card"><h2>Profile Picture</h2><?php if($aphE): ?><div class="aph-self"><span class="aph-avatar aph-lg" aria-hidden="true"><?php echo aph_avatar_inner((int)$aphE["id"],(string)$aphE["full_name"],strtoupper(substr((string)$aphE["full_name"],0,1))); ?></span><div class="aph-who"><strong><?php echo h($aphE["full_name"]); ?></strong><small>Employee Code <?php echo h($aphE["employee_code"]); ?></small></div></div><?php echo aph_form_html("save_self",(int)$aphE["id"]); ?><?php else: ?><p>No linked Audit Directory employee, so a picture cannot be saved. <?php echo in_array(strtoupper(trim((string)($_SESSION["role"] ?? ""))),["TC","MANAGER"],true) ? "Ask a System Admin to link your Employee Code in User Control." : "Ask your Audit Team Coordinator or Audit Manager to link your Employee Code in My Audit Team."; ?></p><?php endif; ?></section><?php } ?>
+    <?php echo aper_profile_html($conn,$user_id); ?>
 </div>
 </body>
 </html>

@@ -1,0 +1,44 @@
+/* patch-v2.807: bounded published projection; ticket text never enters chart rows. */
+function sc_gantt_page($conn,$start,$end,$department='',$stage='',$page=1) {
+    sc_window(ss_date($start),'week');ss_date($end);
+    if($end<$start||(new DateTimeImmutable($start))->diff(new DateTimeImmutable($end))->days>42)throw new InvalidArgumentException('Calendar range is too large.');
+    $department=ss_text($department,120);
+    if($stage!==''&&!in_array($stage,ss_calendar_stages(),true))throw new InvalidArgumentException('Invalid work stage.');
+    $where="e.publication_state IN ('PUBLISHED','CANCELLED') AND e.start_date<=? AND e.end_date>=?";
+    $params=[$end,$start];
+    if($department!==''){$where.=' AND e.department=?';$params[]=$department;}
+    if($stage!==''){
+        $linked=[];foreach(['NEEDS_REVIEW','PLANNED','IN_PROGRESS','WAITING_FOR_USER','DEFERRED','RESOLVED','CLOSED','REJECTED']as$status)if(isset(sc_progress(['entry_kind'=>'WORK'],[$status])[$stage]))$linked[]=$status;
+        $standalone=[];foreach(sc_stages()as$key=>$label)if($label===$stage)$standalone[]=$key;
+        // All values below come from the fixed house stage maps, never user SQL.
+        $linkedSql=$linked?"r.status IN ('".implode("','",$linked)."')":'0=1';
+        $standaloneSql=$standalone?"w.standalone_stage IN ('".implode("','",$standalone)."')":'0=1';
+        $matches="(EXISTS(SELECT 1 FROM system_support_calendar_links l JOIN system_support_requests r ON r.id=l.request_id WHERE l.entry_id=w.id AND $linkedSql) OR (NOT EXISTS(SELECT 1 FROM system_support_calendar_links l WHERE l.entry_id=w.id) AND $standaloneSql))";
+        $where.=" AND ((e.entry_kind='WORK' AND EXISTS(SELECT 1 FROM system_support_calendar_entries w WHERE w.id=e.id AND $matches)) OR (e.entry_kind='FOCUS' AND EXISTS(SELECT 1 FROM system_support_calendar_entries w WHERE w.parent_focus_id=e.id AND w.publication_state='PUBLISHED' AND $matches)))";
+    }
+    $total=(int)ss_rows($conn,"SELECT COUNT(*) n FROM system_support_calendar_entries e WHERE $where",$params)[0]['n'];
+    $pages=max(1,(int)ceil($total/25));$page=max(1,min((int)$page,$pages));$offset=($page-1)*25;
+    $raw=ss_rows($conn,"SELECT e.* FROM system_support_calendar_entries e WHERE $where ORDER BY e.start_date,e.id LIMIT 25 OFFSET $offset",$params);
+    $rows=[];$counts=[];$parents=[];
+    if($raw){
+        $ids=array_map('intval',array_column($raw,'id'));$ph=implode(',',array_fill(0,count($ids),'?'));
+        $groups=ss_rows($conn,"SELECT l.entry_id id,r.status marker,COUNT(*) n FROM system_support_calendar_links l JOIN system_support_requests r ON r.id=l.request_id WHERE l.entry_id IN ($ph) GROUP BY l.entry_id,r.status",$ids);
+        $children=ss_rows($conn,"SELECT e.parent_focus_id id,r.status marker,COUNT(*) n FROM system_support_calendar_entries e JOIN system_support_calendar_links l ON l.entry_id=e.id JOIN system_support_requests r ON r.id=l.request_id WHERE e.parent_focus_id IN ($ph) AND e.publication_state='PUBLISHED' GROUP BY e.parent_focus_id,r.status",$ids);
+        $standalones=ss_rows($conn,"SELECT e.parent_focus_id id,CONCAT('@',e.standalone_stage) marker,COUNT(*) n FROM system_support_calendar_entries e WHERE e.parent_focus_id IN ($ph) AND e.publication_state='PUBLISHED' AND NOT EXISTS(SELECT 1 FROM system_support_calendar_links l WHERE l.entry_id=e.id) GROUP BY e.parent_focus_id,e.standalone_stage",$ids);
+        $kind=array_column($raw,'entry_kind','id');
+        foreach($groups as$g)if(($kind[$g['id']]??'')==='WORK')$counts[$g['id']][]=$g;
+        foreach(array_merge($children,$standalones)as$g)if(($kind[$g['id']]??'')==='FOCUS')$counts[$g['id']][]=$g;
+        $parentIds=array_values(array_unique(array_filter(array_map('intval',array_column($raw,'parent_focus_id')))));
+        if($parentIds){$pp=implode(',',array_fill(0,count($parentIds),'?'));$parents=array_column(ss_rows($conn,"SELECT id,public_title FROM system_support_calendar_entries WHERE id IN ($pp) AND publication_state='PUBLISHED'",$parentIds),'public_title','id');}
+        foreach($raw as$entry){
+            $row=sc_public_entry($entry);$row['progress']=[];
+            foreach($counts[$entry['id']]??[]as$g){$label=array_key_first(sc_progress($entry,[$g['marker']]));$row['progress'][$label]=($row['progress'][$label]??0)+(int)$g['n'];}
+            if(!$row['progress'])$row['progress']=sc_progress($entry,[]);
+            $parent=(int)($entry['parent_focus_id']??0);$row['parent_title']=$parents[$parent]??'';
+            if($row['parent_title']==='')$row['parent_focus_id']=null;
+            $rows[]=$row;
+        }
+    }
+    return ['rows'=>$rows,'total'=>$total,'page'=>$page,'pages'=>$pages];
+}
+

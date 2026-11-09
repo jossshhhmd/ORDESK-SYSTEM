@@ -1,0 +1,5 @@
+{
+  "exit_code": 0,
+  "stdout": "{\n    \"group\": 3,\n    \"assertions\": 60,\n    \"result\": \"PASS\",\n    \"database\": \"codex_support_v2806_fixture_g3_548099ba_20261109030014_8beb\",\n    \"limits\": \"No browser\\/HTTP\\/device\\/live tests; isolated local MariaDB only.\"\n}\n",
+  "stderr": ""
+}

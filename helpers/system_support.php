@@ -35,178 +35,27 @@ if (!function_exists('ss_column_exists')) {
 }
 
 if (!function_exists('ss_ensure_schema')) {
-    function ss_ensure_schema($conn) {
-        static $done = false;
-        if ($done) return true;
-        if (!$conn) return false;
-
-        $queries = [];
-        $queries[] = "CREATE TABLE IF NOT EXISTS system_support_sequences (
-            sequence_date DATE NOT NULL,
-            last_number INT UNSIGNED NOT NULL DEFAULT 0,
-            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            PRIMARY KEY (sequence_date)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci";
-
-        $queries[] = "CREATE TABLE IF NOT EXISTS system_support_requests (
-            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-            ticket_no VARCHAR(32) NOT NULL,
-            request_type VARCHAR(40) NOT NULL,
-            subject VARCHAR(180) NOT NULL,
-            description TEXT NOT NULL,
-            module_area VARCHAR(120) NOT NULL DEFAULT 'Other',
-            page_path VARCHAR(255) NULL,
-            impact VARCHAR(30) NOT NULL DEFAULT 'NORMAL',
-            status VARCHAR(30) NOT NULL DEFAULT 'NEEDS_REVIEW',
-            internal_priority VARCHAR(20) NOT NULL DEFAULT 'NORMAL',
-            internal_note TEXT NULL,
-            extra_when_happened VARCHAR(160) NULL,
-            extra_permission_needed TEXT NULL,
-            extra_report_data_needed TEXT NULL,
-            requester_user_id INT NOT NULL,
-            assigned_to_user_id INT NULL,
-            assigned_by_user_id INT NULL,
-            assigned_at DATETIME NULL,
-            converted_from_feedback_id BIGINT UNSIGNED NULL,
-            submission_token CHAR(64) NULL,
-            first_viewed_at DATETIME NULL,
-            resolved_at DATETIME NULL,
-            closed_at DATETIME NULL,
-            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            PRIMARY KEY (id),
-            UNIQUE KEY uq_system_support_ticket_no (ticket_no),
-            UNIQUE KEY uq_system_support_submission_token (submission_token),
-            KEY idx_system_support_requester (requester_user_id, created_at),
-            KEY idx_system_support_assignee (assigned_to_user_id, updated_at),
-            KEY idx_system_support_status (status, updated_at),
-            KEY idx_system_support_type (request_type, updated_at),
-            KEY idx_system_support_module (module_area, updated_at),
-            KEY idx_system_support_feedback (converted_from_feedback_id)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci";
-
-        $queries[] = "CREATE TABLE IF NOT EXISTS system_support_messages (
-            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-            request_id BIGINT UNSIGNED NOT NULL,
-            sender_user_id INT NOT NULL,
-            message_text TEXT NOT NULL,
-            is_internal TINYINT(1) NOT NULL DEFAULT 0,
-            submission_token CHAR(64) NULL,
-            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            PRIMARY KEY (id),
-            UNIQUE KEY uq_system_support_message_token (submission_token),
-            KEY idx_system_support_messages_request (request_id, created_at),
-            KEY idx_system_support_messages_sender (sender_user_id, created_at)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci";
-
-        $queries[] = "CREATE TABLE IF NOT EXISTS system_feedback (
-            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-            user_id INT NOT NULL,
-            rating TINYINT UNSIGNED NOT NULL,
-            category VARCHAR(40) NOT NULL,
-            module_area VARCHAR(120) NULL,
-            page_path VARCHAR(255) NULL,
-            feedback_text TEXT NOT NULL,
-            converted_request_id BIGINT UNSIGNED NULL,
-            submission_token CHAR(64) NULL,
-            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            PRIMARY KEY (id),
-            UNIQUE KEY uq_system_feedback_token (submission_token),
-            KEY idx_system_feedback_user (user_id, created_at),
-            KEY idx_system_feedback_category (category, created_at),
-            KEY idx_system_feedback_rating (rating, created_at),
-            KEY idx_system_feedback_request (converted_request_id)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci";
-
-        $queries[] = "CREATE TABLE IF NOT EXISTS system_support_attachments (
-            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-            request_id BIGINT UNSIGNED NULL,
-            message_id BIGINT UNSIGNED NULL,
-            feedback_id BIGINT UNSIGNED NULL,
-            uploaded_by INT NOT NULL,
-            original_name VARCHAR(255) NOT NULL,
-            stored_path VARCHAR(500) NOT NULL,
-            mime_type VARCHAR(120) NULL,
-            file_size INT UNSIGNED NOT NULL DEFAULT 0,
-            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            PRIMARY KEY (id),
-            KEY idx_system_support_attachment_request (request_id, created_at),
-            KEY idx_system_support_attachment_message (message_id, created_at),
-            KEY idx_system_support_attachment_feedback (feedback_id, created_at)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci";
-
-        $queries[] = "CREATE TABLE IF NOT EXISTS system_support_history (
-            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-            request_id BIGINT UNSIGNED NOT NULL,
-            action_code VARCHAR(60) NOT NULL,
-            actor_user_id INT NOT NULL,
-            from_status VARCHAR(30) NULL,
-            to_status VARCHAR(30) NULL,
-            note TEXT NULL,
-            is_internal TINYINT(1) NOT NULL DEFAULT 0,
-            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            PRIMARY KEY (id),
-            KEY idx_system_support_history_request (request_id, created_at),
-            KEY idx_system_support_history_actor (actor_user_id, created_at)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci";
-
-        $queries[] = "CREATE TABLE IF NOT EXISTS support_ratings (
-            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-            request_id BIGINT UNSIGNED NOT NULL,
-            user_id INT NOT NULL,
-            resolved_yes TINYINT(1) NOT NULL DEFAULT 1,
-            rating TINYINT UNSIGNED NOT NULL,
-            additional_feedback TEXT NULL,
-            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            PRIMARY KEY (id),
-            UNIQUE KEY uq_support_rating_request (request_id),
-            KEY idx_support_rating_user (user_id, created_at),
-            KEY idx_support_rating_value (rating, created_at)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci";
-
-        $queries[] = "CREATE TABLE IF NOT EXISTS system_support_notification_events (
-            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-            request_id BIGINT UNSIGNED NOT NULL,
-            target_user_id INT NULL,
-            target_admin TINYINT(1) NOT NULL DEFAULT 0,
-            event_type VARCHAR(50) NOT NULL,
-            title VARCHAR(160) NOT NULL,
-            message VARCHAR(500) NOT NULL,
-            actionable TINYINT(1) NOT NULL DEFAULT 0,
-            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            PRIMARY KEY (id),
-            KEY idx_support_notification_user (target_user_id, created_at),
-            KEY idx_support_notification_admin (target_admin, created_at),
-            KEY idx_support_notification_request (request_id, created_at)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci";
-
-        foreach ($queries as $sql) {
-            if (@mysqli_query($conn, $sql) === false) {
-                error_log('ORDESK System Support schema error: ' . mysqli_error($conn));
-                return false;
-            }
-        }
-
-        // PATCH 361: Upgrade existing System Support tables without requiring a manual SQL import.
-        $assignmentColumns = [
-            'assigned_to_user_id' => 'INT NULL AFTER requester_user_id',
-            'assigned_by_user_id' => 'INT NULL AFTER assigned_to_user_id',
-            'assigned_at' => 'DATETIME NULL AFTER assigned_by_user_id',
+function ss_ensure_schema($conn) {
+    try {
+        $required = [
+            'system_support_sequences'=>['sequence_date','last_number'],
+            'system_support_requests'=>['id','submission_token','assigned_to_user_id','workflow_version','preferred_start_date','preferred_end_date','preferred_date_note'],
+            'system_support_messages'=>['id','is_internal','submission_token'],
+            'system_feedback'=>['id','submission_token','converted_request_id'],
+            'system_support_attachments'=>['id','message_id','stored_path'],
+            'system_support_history'=>['id','submission_token','payload_hash'],
+            'support_ratings'=>['id','rating_mode'], 'system_support_notification_events'=>['id','event_type']
         ];
-        foreach ($assignmentColumns as $column => $definition) {
-            if (!ss_column_exists($conn, 'system_support_requests', $column)) {
-                if (!@mysqli_query($conn, "ALTER TABLE system_support_requests ADD COLUMN `$column` $definition")) {
-                    error_log('ORDESK System Support assignment schema error: ' . mysqli_error($conn));
-                    return false;
-                }
-            }
+        foreach ($required as $table=>$columns) {
+            $rows=ss_rows($conn, 'SHOW TABLE STATUS WHERE Name=?', [$table]);
+            if (!$rows || strtoupper($rows[0]['Engine'])!=='INNODB') return false;
+            $present=array_column(ss_rows($conn,"SHOW COLUMNS FROM `$table`"),'Field');
+            if (array_diff($columns,$present)) return false;
         }
-
-        $done = true;
-        return true;
-    }
+        $index=ss_rows($conn,"SHOW INDEX FROM system_support_history WHERE Key_name='uq_ss_history_submission'");
+        return count($index)===1 && !$index[0]['Non_unique'] && $index[0]['Column_name']==='submission_token';
+    } catch (Throwable $e) { error_log('Support readiness: '.$e->getMessage()); return false; }
+}
 }
 
 if (!function_exists('ss_request_types')) {
@@ -410,73 +259,71 @@ if (!function_exists('ss_label')) {
 }
 
 if (!function_exists('ss_generate_ticket_no')) {
-    function ss_generate_ticket_no($conn, $date = null) {
-        ss_ensure_schema($conn);
-        $date = $date ?: date('Y-m-d');
-        mysqli_begin_transaction($conn);
-        try {
-            $stmt = mysqli_prepare($conn, "SELECT last_number FROM system_support_sequences WHERE sequence_date=? FOR UPDATE");
-            if (!$stmt) throw new Exception('Unable to prepare support sequence.');
-            mysqli_stmt_bind_param($stmt, 's', $date);
-            mysqli_stmt_execute($stmt);
-            $res = mysqli_stmt_get_result($stmt);
-            $row = $res ? mysqli_fetch_assoc($res) : null;
-            mysqli_stmt_close($stmt);
-
-            if ($row) {
-                $next = intval($row['last_number']) + 1;
-                $up = mysqli_prepare($conn, "UPDATE system_support_sequences SET last_number=? WHERE sequence_date=?");
-                if (!$up) throw new Exception('Unable to update support sequence.');
-                mysqli_stmt_bind_param($up, 'is', $next, $date);
-                mysqli_stmt_execute($up);
-                mysqli_stmt_close($up);
-            } else {
-                $next = 1;
-                $ins = mysqli_prepare($conn, "INSERT INTO system_support_sequences (sequence_date,last_number) VALUES (?,?)");
-                if (!$ins) throw new Exception('Unable to create support sequence.');
-                mysqli_stmt_bind_param($ins, 'si', $date, $next);
-                mysqli_stmt_execute($ins);
-                mysqli_stmt_close($ins);
-            }
-
-            mysqli_commit($conn);
-            return 'SYS-' . date('Ymd', strtotime($date)) . '-' . str_pad((string)$next, 4, '0', STR_PAD_LEFT);
-        } catch (Throwable $e) {
-            mysqli_rollback($conn);
-            throw $e;
-        }
-    }
+function ss_generate_ticket_no($conn, $date = null) {
+    $date=$date ?: date('Y-m-d');
+    ss_exec($conn,'INSERT INTO system_support_sequences(sequence_date,last_number) VALUES (?,0) ON DUPLICATE KEY UPDATE sequence_date=VALUES(sequence_date)',[$date]);
+    $row=ss_rows($conn,'SELECT last_number FROM system_support_sequences WHERE sequence_date=? FOR UPDATE',[$date])[0];
+    $next=(int)$row['last_number']+1;
+    ss_exec($conn,'UPDATE system_support_sequences SET last_number=? WHERE sequence_date=?',[$next,$date]);
+    return 'SYS-'.str_replace('-','',$date).'-'.str_pad((string)$next,4,'0',STR_PAD_LEFT);
+}
 }
 
 if (!function_exists('ss_history')) {
-    function ss_history($conn, $requestId, $action, $fromStatus = '', $toStatus = '', $note = '', $internal = false, $actorId = null) {
-        $requestId = intval($requestId);
-        $actorId = intval($actorId ?? ($_SESSION['user_id'] ?? 0));
-        if ($requestId <= 0 || $actorId <= 0) return false;
-        $stmt = mysqli_prepare($conn, "INSERT INTO system_support_history (request_id,action_code,actor_user_id,from_status,to_status,note,is_internal) VALUES (?,?,?,?,?,?,?)");
-        if (!$stmt) return false;
-        $internalInt = $internal ? 1 : 0;
-        mysqli_stmt_bind_param($stmt, 'isisssi', $requestId, $action, $actorId, $fromStatus, $toStatus, $note, $internalInt);
-        $ok = mysqli_stmt_execute($stmt);
-        mysqli_stmt_close($stmt);
-        return $ok;
-    }
+function ss_history($conn,$requestId,$action,$fromStatus='',$toStatus='',$note='',$internal=false,$actorId=null) {
+    ss_exec($conn,'INSERT INTO system_support_history(request_id,action_code,actor_user_id,from_status,to_status,note,is_internal) VALUES (?,?,?,?,?,?,?)',[(int)$requestId,$action,(int)($actorId??$_SESSION['user_id']),$fromStatus,$toStatus,$note,(int)$internal]);
+    return true;
+}
 }
 
 if (!function_exists('ss_notify')) {
-    function ss_notify($conn, $requestId, $targetUserId, $targetAdmin, $eventType, $title, $message, $actionable = false) {
-        $requestId = intval($requestId);
-        $targetUserId = $targetUserId === null ? null : intval($targetUserId);
-        $targetAdminInt = $targetAdmin ? 1 : 0;
-        $actionableInt = $actionable ? 1 : 0;
-        if ($requestId <= 0) return false;
-        $stmt = mysqli_prepare($conn, "INSERT INTO system_support_notification_events (request_id,target_user_id,target_admin,event_type,title,message,actionable) VALUES (?,?,?,?,?,?,?)");
-        if (!$stmt) return false;
-        mysqli_stmt_bind_param($stmt, 'iiisssi', $requestId, $targetUserId, $targetAdminInt, $eventType, $title, $message, $actionableInt);
-        $ok = mysqli_stmt_execute($stmt);
-        mysqli_stmt_close($stmt);
-        return $ok;
-    }
+function ss_notify($conn,$requestId,$targetUserId,$targetAdmin,$eventType,$title,$message,$actionable=false) {
+    ss_exec($conn,'INSERT INTO system_support_notification_events(request_id,target_user_id,target_admin,event_type,title,message,actionable) VALUES (?,?,?,?,?,?,?)',[(int)$requestId,$targetUserId,(int)$targetAdmin,$eventType,$title,$message,(int)$actionable]);
+    return true;
+}
+}
+
+/* V2.810: filing a request for a department, and "Schedule now". Operator-only; the department list is the active users' departments. */
+if (!function_exists('ss_has_for_department')) {
+function ss_has_for_department($conn) { return ss_column_exists($conn,'system_support_requests','for_department'); }
+}
+function ss_department_options($conn) {
+    return array_map('strval',array_column(ss_rows($conn,"SELECT DISTINCT TRIM(department) department FROM users WHERE status='ACTIVE' AND TRIM(COALESCE(department,''))<>'' ORDER BY department LIMIT 300"),'department'));
+}
+function ss_department_member_ids($conn,$department,$exceptUserId) {
+    return array_map('intval',array_column(ss_rows($conn,"SELECT id FROM users WHERE status='ACTIVE' AND TRIM(department)=? AND id<>? ORDER BY id LIMIT 200",[(string)$department,(int)$exceptUserId]),'id'));
+}
+/* Validates and normalises the operator-only fields. For everyone else they are blanked, never trusted. */
+function ss_prepare_filing($conn,$fields) {
+    $schedule=['sched_start','sched_end','sched_title','sched_note','sched_draft','sched_reason'];
+    if(!ss_is_support_operator()){foreach(array_merge(['filing_for','for_department','schedule_now'],$schedule)as$k)$fields[$k]='';return $fields;}
+    $fields['filing_for']=$fields['filing_for']==='department'?'department':'myself';
+    if($fields['filing_for']==='department'){
+        if(!ss_has_for_department($conn))throw new InvalidArgumentException('Department filing is not installed yet. Run migrations/system_support_request_department.sql first, then try again.');
+        if(!in_array($fields['for_department'],ss_department_options($conn),true))throw new InvalidArgumentException('Choose a department to file this request for.');
+    }else $fields['for_department']='';
+    if($fields['schedule_now']!=='1'){foreach($schedule as$k)$fields[$k]='';$fields['schedule_now']='';return $fields;}
+    if($fields['filing_for']!=='department')throw new InvalidArgumentException('Choose a department to schedule for, or clear Schedule now.');
+    $fields['sched_start']=ss_date($fields['sched_start']);$fields['sched_end']=ss_date($fields['sched_end']);
+    if($fields['sched_end']<$fields['sched_start'])throw new InvalidArgumentException('The schedule cannot end before it starts.');
+    if($fields['sched_title']===''||mb_strlen($fields['sched_title'])>160)throw new InvalidArgumentException('Enter the calendar title the department will see (up to 160 characters).');
+    $fields['sched_draft']=$fields['sched_draft']==='1'?'1':'';
+    return $fields;
+}
+/* Runs inside the create transaction: one confirmed calendar item linked to the new ticket, or nothing at all. */
+function ss_schedule_new_request($conn,$fields,$request) {
+    require_once __DIR__.'/support_calendar.php';
+    $config=sc_readiness($conn,$why);
+    if(!$config)throw new InvalidArgumentException('The Support Calendar is not ready, so nothing was saved. Clear Schedule now or finish the calendar setup.');
+    if(!sc_is_owner($config))throw new InvalidArgumentException('Only the calendar owner can schedule now. Clear Schedule now to save the request without a schedule.');
+    sc_lock_config($conn,$config);
+    $id=(int)$request['id'];$published=$fields['sched_draft']!=='1';
+    $v=sc_normalize(['action'=>'save','entry_kind'=>'WORK','public_title'=>$fields['sched_title'],'department'=>$fields['for_department'],'start_date'=>$fields['sched_start'],'end_date'=>$fields['sched_end'],'publication_state'=>$published?'PUBLISHED':'DRAFT','standalone_stage'=>'PLANNED','public_note'=>$fields['sched_note'],'reason'=>$fields['sched_reason'],'request_ids'=>[$id],'ticket_versions'=>[$id=>(int)$request['workflow_version']]]);
+    sc_save_locked($conn,$v,$config,hash('sha256','sc-from-request|'.$request['submission_token']),hash('sha256',json_encode($v,JSON_THROW_ON_ERROR)));
+    if(!$published)return;
+    $when=$fields['sched_start']===$fields['sched_end']?$fields['sched_start']:$fields['sched_start'].' to '.$fields['sched_end'];
+    $title=mb_substr('Support schedule: '.$fields['for_department'],0,160);$message=mb_substr($fields['sched_title'].' is scheduled for '.$when.'.',0,500);
+    foreach(ss_department_member_ids($conn,$fields['for_department'],(int)$_SESSION['user_id'])as$member)ss_notify($conn,$id,$member,false,'DEPARTMENT_SCHEDULED',$title,$message,false);
 }
 
 if (!function_exists('ss_log_activity')) {
@@ -724,50 +571,8 @@ if (!function_exists('ss_prevalidate_attachments')) {
 }
 
 if (!function_exists('ss_store_attachments')) {
-    function ss_store_attachments($conn, $field, $requestId = null, $messageId = null, $feedbackId = null, $maxFiles = 5) {
-        $files = ss_uploaded_files($field);
-        $stored = [];
-        $usable = array_values(array_filter($files, function ($f) {
-            return intval($f['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE && trim((string)($f['name'] ?? '')) !== '';
-        }));
-        if (!$usable) return [];
-        if (count($usable) > $maxFiles) throw new Exception('Please attach no more than ' . intval($maxFiles) . ' files.');
-
-        $base = realpath(__DIR__ . '/..');
-        if ($base === false) throw new Exception('System Support storage is unavailable.');
-        $relativeDir = 'storage/system_support/' . date('Y') . '/' . date('m');
-        $dir = $base . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relativeDir);
-        if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) throw new Exception('Unable to prepare support attachment storage.');
-        $deny = $base . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . '.htaccess';
-        if (!is_file($deny)) @file_put_contents($deny, "Options -Indexes\nRequire all denied\n", LOCK_EX);
-
-        foreach ($usable as $file) {
-            $meta = ordesk_validate_uploaded_file(
-                (string)($file['tmp_name'] ?? ''),
-                (string)($file['name'] ?? ''),
-                intval($file['size'] ?? 0),
-                intval($file['error'] ?? UPLOAD_ERR_NO_FILE),
-                'Support attachment'
-            );
-            if (!$meta) continue;
-            $storedName = 'ss_' . date('YmdHis') . '_' . bin2hex(random_bytes(10)) . '.' . $meta['extension'];
-            $absolute = $dir . DIRECTORY_SEPARATOR . $storedName;
-            if (!@move_uploaded_file((string)$file['tmp_name'], $absolute)) throw new Exception('Unable to save support attachment.');
-            @chmod($absolute, 0640);
-            $relativePath = $relativeDir . '/' . $storedName;
-            $uploader = intval($_SESSION['user_id'] ?? 0);
-            $rid = $requestId === null ? null : intval($requestId);
-            $mid = $messageId === null ? null : intval($messageId);
-            $fid = $feedbackId === null ? null : intval($feedbackId);
-            $stmt = mysqli_prepare($conn, "INSERT INTO system_support_attachments (request_id,message_id,feedback_id,uploaded_by,original_name,stored_path,mime_type,file_size) VALUES (?,?,?,?,?,?,?,?)");
-            if (!$stmt) { @unlink($absolute); throw new Exception('Unable to save support attachment record.'); }
-            mysqli_stmt_bind_param($stmt, 'iiiisssi', $rid, $mid, $fid, $uploader, $meta['original_name'], $relativePath, $meta['mime'], $meta['size']);
-            if (!mysqli_stmt_execute($stmt)) { mysqli_stmt_close($stmt); @unlink($absolute); throw new Exception('Unable to save support attachment record.'); }
-            $attachmentId = mysqli_insert_id($conn);
-            mysqli_stmt_close($stmt);
-            $stored[] = $attachmentId;
-        }
-        return $stored;
+    function ss_store_attachments($conn,$field,$requestId=null,$messageId=null,$feedbackId=null,$maxFiles=5) {
+        throw new RuntimeException('Use the transactional support submission command.');
     }
 }
 
@@ -822,204 +627,51 @@ if (!function_exists('ss_validate_request_fields')) {
 }
 
 if (!function_exists('ss_create_request')) {
-    function ss_create_request($conn, $fields, $submissionToken, $requesterUserId = null, $convertedFeedbackId = null, $createdAt = null) {
-        ss_ensure_schema($conn);
-        $requesterUserId = intval($requesterUserId ?? ($_SESSION['user_id'] ?? 0));
-        if ($requesterUserId <= 0) throw new Exception('Unable to identify the requester.');
-        $fields = ss_validate_request_fields($fields);
-        $ticketNo = ss_generate_ticket_no($conn);
-        $createdAt = $createdAt ?: date('Y-m-d H:i:s');
-        $converted = $convertedFeedbackId === null ? null : intval($convertedFeedbackId);
-        $status = 'NEEDS_REVIEW';
-        $priority = 'NORMAL';
-        $stmt = mysqli_prepare($conn, "INSERT INTO system_support_requests
-            (ticket_no,request_type,subject,description,module_area,page_path,impact,status,internal_priority,extra_when_happened,extra_permission_needed,extra_report_data_needed,requester_user_id,converted_from_feedback_id,submission_token,created_at)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
-        if (!$stmt) throw new Exception('Unable to create System Support request.');
-        mysqli_stmt_bind_param($stmt, 'ssssssssssssiiss',
-            $ticketNo,
-            $fields['request_type'],
-            $fields['subject'],
-            $fields['description'],
-            $fields['module_area'],
-            $fields['page_path'],
-            $fields['impact'],
-            $status,
-            $priority,
-            $fields['extra_when_happened'],
-            $fields['extra_permission_needed'],
-            $fields['extra_report_data_needed'],
-            $requesterUserId,
-            $converted,
-            $submissionToken,
-            $createdAt
-        );
-        if (!mysqli_stmt_execute($stmt)) {
-            $errno = mysqli_stmt_errno($stmt);
-            mysqli_stmt_close($stmt);
-            if ($errno === 1062 && $submissionToken !== '') {
-                $find = mysqli_prepare($conn, "SELECT id,ticket_no FROM system_support_requests WHERE submission_token=? LIMIT 1");
-                mysqli_stmt_bind_param($find, 's', $submissionToken);
-                mysqli_stmt_execute($find);
-                $res = mysqli_stmt_get_result($find);
-                $existing = $res ? mysqli_fetch_assoc($res) : null;
-                mysqli_stmt_close($find);
-                if ($existing) return [intval($existing['id']), (string)$existing['ticket_no'], true];
-            }
-            throw new Exception('Unable to create System Support request.');
-        }
-        $id = mysqli_insert_id($conn);
-        mysqli_stmt_close($stmt);
-        ss_history($conn, $id, 'REQUEST_SUBMITTED', '', 'NEEDS_REVIEW', 'Request submitted.');
-        ss_notify($conn, $id, null, true, 'NEW_REQUEST', 'New System Support Request', $ticketNo . ' was submitted and needs review.', true);
-        ss_log_activity($conn, 'REQUEST_SUBMITTED', $ticketNo, 'System Support request submitted: ' . $fields['subject']);
-        return [$id, $ticketNo, false];
-    }
+function ss_create_request($conn,$fields,$submissionToken,$requesterUserId=null,$convertedFeedbackId=null,$createdAt=null) {
+    if ($requesterUserId!==null || $convertedFeedbackId!==null || $createdAt!==null) throw new RuntimeException('Use the reviewed conversion command.');
+    return ss_command($conn,'create_request',array_merge($fields,['submission_token'=>$submissionToken]));
+}
 }
 
 if (!function_exists('ss_add_message')) {
-    function ss_add_message($conn, $request, $messageText, $submissionToken, $internal = false) {
-        $messageText = trim((string)$messageText);
-        if ($messageText === '') throw new Exception('Please enter a reply.');
-        if (mb_strlen($messageText) > 5000) throw new Exception('Reply is too long.');
-        $userId = intval($_SESSION['user_id'] ?? 0);
-        $internalInt = $internal ? 1 : 0;
-        $stmt = mysqli_prepare($conn, "INSERT INTO system_support_messages (request_id,sender_user_id,message_text,is_internal,submission_token) VALUES (?,?,?,?,?)");
-        if (!$stmt) throw new Exception('Unable to send reply.');
-        $requestId = intval($request['id']);
-        mysqli_stmt_bind_param($stmt, 'iisis', $requestId, $userId, $messageText, $internalInt, $submissionToken);
-        if (!mysqli_stmt_execute($stmt)) {
-            $errno = mysqli_stmt_errno($stmt);
-            mysqli_stmt_close($stmt);
-            if ($errno === 1062) return [0, true];
-            throw new Exception('Unable to send reply.');
-        }
-        $messageId = mysqli_insert_id($conn);
-        mysqli_stmt_close($stmt);
-        $isSupportReply = ss_is_support_operator();
-        $replyAction = $internal ? 'INTERNAL_NOTE_ADDED' : ($isSupportReply ? 'SUPPORT_REPLIED' : 'USER_REPLIED');
-        ss_history($conn, $requestId, $replyAction, (string)$request['status'], (string)$request['status'], $internal ? 'Internal note added.' : 'Reply added.', $internal);
-
-        if (!$internal) {
-            if ($isSupportReply) {
-                ss_notify($conn, $requestId, intval($request['requester_user_id']), false, 'SUPPORT_REPLY', 'System Support', $request['ticket_no'] . ' has a new reply from the Support Team.', true);
-            } else {
-                // A reply supplies the information the Support Team was waiting for. Move the ticket back into active work automatically.
-                if (strtoupper((string)($request['status'] ?? '')) === 'WAITING_FOR_USER') {
-                    $resume = mysqli_prepare($conn, "UPDATE system_support_requests SET status='IN_PROGRESS' WHERE id=? AND status='WAITING_FOR_USER'");
-                    if ($resume) {
-                        mysqli_stmt_bind_param($resume, 'i', $requestId);
-                        mysqli_stmt_execute($resume);
-                        if (mysqli_stmt_affected_rows($resume) > 0) {
-                            ss_history($conn, $requestId, 'STATUS_CHANGED', 'WAITING_FOR_USER', 'IN_PROGRESS', 'Requester replied with the requested information.');
-                        }
-                        mysqli_stmt_close($resume);
-                    }
-                }
-                ss_notify($conn, $requestId, null, true, 'USER_REPLY', 'System Support reply received', $request['ticket_no'] . ' has a new reply from the requester.', true);
-            }
-        }
-        ss_log_activity($conn, $internal ? 'INTERNAL_NOTE' : 'REPLY', (string)$request['ticket_no'], $internal ? 'System Support internal note added.' : 'System Support reply added.');
-        return [$messageId, false];
-    }
+function ss_add_message($conn,$request,$messageText,$submissionToken,$internal=false) {
+    return ss_command($conn,'reply',array_merge($_POST,['request_id'=>$request['id'],'message_text'=>$messageText,'submission_token'=>$submissionToken,'internal'=>(int)$internal]));
+}
 }
 
 if (!function_exists('ss_update_status')) {
-    function ss_update_status($conn, $request, $newStatus, $note = '') {
-        if (!ss_is_support_operator()) throw new Exception('Only System Support staff can change request status.');
-        $statuses = ss_statuses();
-        $newStatus = strtoupper(trim((string)$newStatus));
-        if (!isset($statuses[$newStatus])) throw new Exception('Invalid support status.');
-        $old = strtoupper((string)$request['status']);
-        if ($old === $newStatus) return false;
-        $resolvedAt = $newStatus === 'RESOLVED' ? date('Y-m-d H:i:s') : ($request['resolved_at'] ?: null);
-        $closedAt = $newStatus === 'CLOSED' ? date('Y-m-d H:i:s') : ($request['closed_at'] ?: null);
-        if ($newStatus !== 'CLOSED' && $old === 'CLOSED') $closedAt = null;
-        if (!in_array($newStatus, ['RESOLVED','CLOSED'], true) && in_array($old, ['RESOLVED','CLOSED'], true)) $resolvedAt = null;
-        $stmt = mysqli_prepare($conn, "UPDATE system_support_requests SET status=?,resolved_at=?,closed_at=? WHERE id=?");
-        $id = intval($request['id']);
-        mysqli_stmt_bind_param($stmt, 'sssi', $newStatus, $resolvedAt, $closedAt, $id);
-        if (!mysqli_stmt_execute($stmt)) { mysqli_stmt_close($stmt); throw new Exception('Unable to update request status.'); }
-        mysqli_stmt_close($stmt);
-        ss_history($conn, $id, 'STATUS_CHANGED', $old, $newStatus, trim((string)$note));
-        if ($newStatus === 'CLOSED') ss_history($conn, $id, 'REQUEST_CLOSED', $old, 'CLOSED', 'Request closed by the Support Team.');
-        $updated = $request;
-        $updated['status'] = $newStatus;
-        ss_status_notification($conn, $updated, $newStatus);
-        ss_log_activity($conn, 'STATUS_CHANGED', (string)$request['ticket_no'], $old . ' → ' . $newStatus);
-        return true;
-    }
+function ss_update_status($conn,$request,$newStatus,$note='') {
+    return ss_command($conn,'admin_status',array_merge($_POST,['request_id'=>$request['id'],'status'=>$newStatus,'status_note'=>$note]));
+}
 }
 
 if (!function_exists('ss_update_admin_fields')) {
-    function ss_update_admin_fields($conn, $request, $priority, $internalNote) {
-        if (!ss_is_support_operator()) throw new Exception('Only System Support staff can update internal support fields.');
-        $priorities = ss_priorities();
-        $priority = strtoupper(trim((string)$priority));
-        if (!isset($priorities[$priority])) $priority = 'NORMAL';
-        $internalNote = trim((string)$internalNote);
-        $stmt = mysqli_prepare($conn, "UPDATE system_support_requests SET internal_priority=?,internal_note=? WHERE id=?");
-        $id = intval($request['id']);
-        mysqli_stmt_bind_param($stmt, 'ssi', $priority, $internalNote, $id);
-        if (!mysqli_stmt_execute($stmt)) { mysqli_stmt_close($stmt); throw new Exception('Unable to save internal support details.'); }
-        mysqli_stmt_close($stmt);
-        ss_history($conn, $id, 'SUPPORT_DETAILS_UPDATED', (string)$request['status'], (string)$request['status'], 'Internal priority/note updated.', true);
-        ss_log_activity($conn, 'SUPPORT_DETAILS_UPDATED', (string)$request['ticket_no'], 'Internal support priority/note updated.');
-    }
+function ss_update_admin_fields($conn,$request,$priority,$internalNote) {
+    return ss_command($conn,'admin_fields',array_merge($_POST,['request_id'=>$request['id'],'internal_priority'=>$priority,'internal_note'=>$internalNote]));
+}
 }
 
 if (!function_exists('ss_user_resolution_action')) {
-    function ss_user_resolution_action($conn, $request, $confirmed) {
-        if (intval($request['requester_user_id']) !== intval($_SESSION['user_id'] ?? 0)) throw new Exception('You cannot update this request.');
-        if (strtoupper((string)$request['status']) !== 'RESOLVED') throw new Exception('This request is not waiting for resolution confirmation.');
-        $newStatus = $confirmed ? 'CLOSED' : 'IN_PROGRESS';
-        $closedAt = $confirmed ? date('Y-m-d H:i:s') : null;
-        $resolvedAt = $confirmed ? $request['resolved_at'] : null;
-        $stmt = mysqli_prepare($conn, "UPDATE system_support_requests SET status=?,resolved_at=?,closed_at=? WHERE id=?");
-        $id = intval($request['id']);
-        mysqli_stmt_bind_param($stmt, 'sssi', $newStatus, $resolvedAt, $closedAt, $id);
-        if (!mysqli_stmt_execute($stmt)) { mysqli_stmt_close($stmt); throw new Exception('Unable to update resolution confirmation.'); }
-        mysqli_stmt_close($stmt);
-        if ($confirmed) {
-            ss_history($conn, $id, 'USER_CONFIRMED', 'RESOLVED', 'CLOSED', 'Requester confirmed the request is resolved.');
-            ss_history($conn, $id, 'REQUEST_CLOSED', 'RESOLVED', 'CLOSED', 'Request closed after requester confirmation.');
-            ss_notify($conn, $id, null, true, 'USER_CONFIRMED', 'Support request confirmed', $request['ticket_no'] . ' was confirmed resolved by the requester.', false);
-        } else {
-            ss_history($conn, $id, 'USER_REOPENED', 'RESOLVED', 'IN_PROGRESS', 'Requester is still having an issue.');
-            ss_notify($conn, $id, null, true, 'USER_REOPENED', 'Support request needs more work', $request['ticket_no'] . ' was reopened by the requester.', true);
-        }
-        ss_log_activity($conn, $confirmed ? 'USER_CONFIRMED' : 'USER_REOPENED', (string)$request['ticket_no'], $confirmed ? 'Requester confirmed resolution.' : 'Requester reported the issue is still present.');
-    }
+function ss_user_resolution_action($conn,$request,$confirmed) {
+    return ss_command($conn,'resolution',array_merge($_POST,['request_id'=>$request['id'],'resolution_action'=>$confirmed?'confirm':'reopen']));
+}
 }
 
 if (!function_exists('ss_save_rating')) {
-    function ss_save_rating($conn, $request, $resolvedYes, $rating, $feedback) {
-        if (intval($request['requester_user_id']) !== intval($_SESSION['user_id'] ?? 0)) throw new Exception('You cannot rate this request.');
-        if (!in_array(strtoupper((string)$request['status']), ['RESOLVED','CLOSED'], true)) throw new Exception('Support rating is available after resolution.');
-        $rating = intval($rating);
-        if ($rating < 1 || $rating > 5) throw new Exception('Please choose a support rating from 1 to 5.');
-        $resolvedInt = $resolvedYes ? 1 : 0;
-        $feedback = trim((string)$feedback);
-        $requestId = intval($request['id']);
-        $userId = intval($_SESSION['user_id']);
-        $stmt = mysqli_prepare($conn, "INSERT INTO support_ratings (request_id,user_id,resolved_yes,rating,additional_feedback) VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE resolved_yes=VALUES(resolved_yes),rating=VALUES(rating),additional_feedback=VALUES(additional_feedback),updated_at=CURRENT_TIMESTAMP");
-        mysqli_stmt_bind_param($stmt, 'iiiis', $requestId, $userId, $resolvedInt, $rating, $feedback);
-        if (!mysqli_stmt_execute($stmt)) { mysqli_stmt_close($stmt); throw new Exception('Unable to save support rating.'); }
-        mysqli_stmt_close($stmt);
-        ss_history($conn, $requestId, 'SUPPORT_RATED', (string)$request['status'], (string)$request['status'], 'Requester rated the support experience.');
-        if (!$resolvedYes && strtoupper((string)$request['status']) === 'RESOLVED') {
-            ss_user_resolution_action($conn, $request, false);
-        }
-    }
+function ss_save_rating($conn,$request,$resolvedYes,$rating,$feedback) {
+    return ss_command($conn,'support_rating',array_merge($_POST,['request_id'=>$request['id'],'rating'=>$rating,'additional_feedback'=>$feedback]));
+}
 }
 
 if (!function_exists('ss_mark_admin_viewed')) {
-    function ss_mark_admin_viewed($conn, $request) {
-        if (!ss_is_support_operator() || !empty($request['first_viewed_at'])) return;
-        $id = intval($request['id']);
-        @mysqli_query($conn, "UPDATE system_support_requests SET first_viewed_at=NOW() WHERE id=" . $id . " AND first_viewed_at IS NULL");
-        ss_history($conn, $id, 'SUPPORT_VIEWED', (string)$request['status'], (string)$request['status'], ss_support_operator_label() . ' viewed the request.');
-    }
+function ss_mark_admin_viewed($conn,$request) {
+    if (!ss_is_support_operator() || !empty($request['first_viewed_at'])) return;
+    ss_transaction($conn,function()use($conn,$request){
+        $n=ss_exec($conn,'UPDATE system_support_requests SET first_viewed_at=NOW(),updated_at=updated_at WHERE id=? AND first_viewed_at IS NULL',[(int)$request['id']]);
+        if ($n) ss_history($conn,$request['id'],'SUPPORT_VIEWED',$request['status'],$request['status'],'Support viewed the request.');
+        return true;
+    });
+}
 }
 
 if (!function_exists('ss_support_operator_users')) {
@@ -1035,43 +687,9 @@ if (!function_exists('ss_support_operator_users')) {
 }
 
 if (!function_exists('ss_assign_request')) {
-    function ss_assign_request($conn, $request, $assigneeId) {
-        if (!ss_is_support_operator()) throw new Exception('Only System Support staff can assign requests.');
-        if (!$request) throw new Exception('Support request not found.');
-        $requestId = intval($request['id']);
-        $assigneeId = intval($assigneeId);
-        $actorId = intval($_SESSION['user_id'] ?? 0);
-        $oldAssignee = intval($request['assigned_to_user_id'] ?? 0);
-        if ($assigneeId === $oldAssignee) return false;
-
-        $assignee = null;
-        if ($assigneeId > 0) {
-            $assignee = ss_get_user($conn, $assigneeId);
-            if (!$assignee || strtoupper(trim((string)($assignee['status'] ?? ''))) !== 'ACTIVE' || !ss_user_record_is_support_operator($assignee)) {
-                throw new Exception('Please select an active System Admin or MIS support staff account.');
-            }
-        }
-
-        $assignedTo = $assigneeId > 0 ? $assigneeId : null;
-        $assignedAt = $assigneeId > 0 ? date('Y-m-d H:i:s') : null;
-        $assignedBy = $assigneeId > 0 ? $actorId : null;
-        $stmt = mysqli_prepare($conn, "UPDATE system_support_requests SET assigned_to_user_id=?,assigned_by_user_id=?,assigned_at=? WHERE id=?");
-        if (!$stmt) throw new Exception('Unable to update ticket assignment.');
-        mysqli_stmt_bind_param($stmt, 'iisi', $assignedTo, $assignedBy, $assignedAt, $requestId);
-        if (!mysqli_stmt_execute($stmt)) { mysqli_stmt_close($stmt); throw new Exception('Unable to update ticket assignment.'); }
-        mysqli_stmt_close($stmt);
-
-        if ($assigneeId > 0) {
-            $name = trim((string)($assignee['full_name'] ?? '')) ?: (string)($assignee['email'] ?? 'Support staff');
-            ss_history($conn, $requestId, 'SUPPORT_ASSIGNED', (string)$request['status'], (string)$request['status'], 'Assigned to ' . $name . '.');
-            ss_notify($conn, $requestId, $assigneeId, false, 'SUPPORT_ASSIGNED', 'System Support assignment', (string)$request['ticket_no'] . ' was assigned to you.', true);
-            ss_log_activity($conn, 'SUPPORT_ASSIGNED', (string)$request['ticket_no'], 'Assigned to ' . $name . '.');
-        } else {
-            ss_history($conn, $requestId, 'SUPPORT_UNASSIGNED', (string)$request['status'], (string)$request['status'], 'Ticket returned to the shared Support Queue.');
-            ss_log_activity($conn, 'SUPPORT_UNASSIGNED', (string)$request['ticket_no'], 'Ticket returned to the shared Support Queue.');
-        }
-        return true;
-    }
+function ss_assign_request($conn,$request,$assigneeId) {
+    return ss_command($conn,'support_assign',array_merge($_POST,['request_id'=>$request['id'],'assigned_to_user_id'=>$assigneeId]));
+}
 }
 
 if (!function_exists('ss_count')) {
@@ -1088,39 +706,9 @@ if (!function_exists('ss_count')) {
 }
 
 if (!function_exists('ss_create_feedback')) {
-    function ss_create_feedback($conn, $rating, $category, $moduleArea, $pagePath, $feedbackText, $submissionToken) {
-        $rating = intval($rating);
-        if ($rating < 1 || $rating > 5) throw new Exception('Please rate your ORDESK experience from 1 to 5.');
-        $categories = ss_feedback_categories();
-        $category = strtoupper(trim((string)$category));
-        if (!isset($categories[$category])) throw new Exception('Please choose what you would like to share.');
-        $moduleArea = trim((string)$moduleArea);
-        if ($moduleArea !== '' && !in_array($moduleArea, ss_module_options(), true)) $moduleArea = 'Other';
-        $feedbackText = trim((string)$feedbackText);
-        if ($feedbackText === '') throw new Exception('Please tell us what would make ORDESK better.');
-        $pagePath = substr(trim((string)$pagePath), 0, 255);
-        $userId = intval($_SESSION['user_id'] ?? 0);
-        $stmt = mysqli_prepare($conn, "INSERT INTO system_feedback (user_id,rating,category,module_area,page_path,feedback_text,submission_token) VALUES (?,?,?,?,?,?,?)");
-        mysqli_stmt_bind_param($stmt, 'iisssss', $userId, $rating, $category, $moduleArea, $pagePath, $feedbackText, $submissionToken);
-        if (!mysqli_stmt_execute($stmt)) {
-            $errno = mysqli_stmt_errno($stmt);
-            mysqli_stmt_close($stmt);
-            if ($errno === 1062) {
-                $find = mysqli_prepare($conn, "SELECT id FROM system_feedback WHERE submission_token=? LIMIT 1");
-                mysqli_stmt_bind_param($find, 's', $submissionToken);
-                mysqli_stmt_execute($find);
-                $res = mysqli_stmt_get_result($find);
-                $existing = $res ? mysqli_fetch_assoc($res) : null;
-                mysqli_stmt_close($find);
-                if ($existing) return [intval($existing['id']), true];
-            }
-            throw new Exception('Unable to submit feedback.');
-        }
-        $id = mysqli_insert_id($conn);
-        mysqli_stmt_close($stmt);
-        ss_log_activity($conn, 'FEEDBACK_SUBMITTED', 'FEEDBACK-' . $id, 'System feedback submitted.');
-        return [$id, false];
-    }
+function ss_create_feedback($conn,$rating,$category,$moduleArea,$pagePath,$feedbackText,$submissionToken) {
+    return ss_command($conn,'submit_feedback',['rating'=>$rating,'category'=>$category,'module_area'=>$moduleArea,'page_path'=>$pagePath,'feedback_text'=>$feedbackText,'submission_token'=>$submissionToken]);
+}
 }
 
 if (!function_exists('ss_get_feedback')) {
@@ -1138,49 +726,9 @@ if (!function_exists('ss_get_feedback')) {
 }
 
 if (!function_exists('ss_convert_feedback')) {
-    function ss_convert_feedback($conn, $feedback) {
-        if (!ss_is_admin()) throw new Exception('Only System Admin can convert feedback.');
-        if (!$feedback) throw new Exception('Feedback not found.');
-        if (intval($feedback['converted_request_id'] ?? 0) > 0) return intval($feedback['converted_request_id']);
-        $categoryToType = [
-            'FEATURE_IDEA' => 'NEW_FEATURE',
-            'UI_UX' => 'UI_LAYOUT',
-            'WORKFLOW' => 'NEW_FEATURE',
-            'PERFORMANCE' => 'SYSTEM_PROBLEM',
-            'SUGGESTION' => 'NEW_FEATURE',
-            'GENERAL' => 'OTHER',
-        ];
-        $type = $categoryToType[strtoupper((string)$feedback['category'])] ?? 'OTHER';
-        $short = trim(preg_replace('/\s+/', ' ', (string)$feedback['feedback_text']));
-        $subject = mb_strlen($short) > 90 ? mb_substr($short, 0, 87) . '...' : $short;
-        if (mb_strlen($subject) < 4) $subject = 'Feedback follow-up';
-        $fields = [
-            'request_type' => $type,
-            'subject' => $subject,
-            'description' => (string)$feedback['feedback_text'],
-            'module_area' => (string)($feedback['module_area'] ?: 'Other'),
-            'page_path' => (string)($feedback['page_path'] ?? ''),
-            'impact' => 'NORMAL',
-            'extra_when_happened' => '',
-            'extra_permission_needed' => '',
-            'extra_report_data_needed' => '',
-        ];
-        $token = hash('sha256', 'feedback-conversion|' . intval($feedback['id']));
-        [$requestId, $ticketNo] = ss_create_request($conn, $fields, $token, intval($feedback['user_id']), intval($feedback['id']), (string)$feedback['created_at']);
-        $fid = intval($feedback['id']);
-        $stmt = mysqli_prepare($conn, "UPDATE system_feedback SET converted_request_id=? WHERE id=? AND converted_request_id IS NULL");
-        mysqli_stmt_bind_param($stmt, 'ii', $requestId, $fid);
-        mysqli_stmt_execute($stmt);
-        mysqli_stmt_close($stmt);
-        $stmt = mysqli_prepare($conn, "UPDATE system_support_attachments SET request_id=? WHERE feedback_id=? AND request_id IS NULL");
-        mysqli_stmt_bind_param($stmt, 'ii', $requestId, $fid);
-        mysqli_stmt_execute($stmt);
-        mysqli_stmt_close($stmt);
-        ss_history($conn, $requestId, 'CONVERTED_FROM_FEEDBACK', '', 'NEEDS_REVIEW', 'Converted from feedback #' . $fid . ' (system rating ' . intval($feedback['rating']) . '/5).');
-        ss_notify($conn, $requestId, intval($feedback['user_id']), false, 'FEEDBACK_CONVERTED', 'System Support', 'Your feedback was converted to ' . $ticketNo . ' for follow-up.', false);
-        ss_log_activity($conn, 'FEEDBACK_CONVERTED', $ticketNo, 'Feedback #' . $fid . ' converted to System Support request.');
-        return $requestId;
-    }
+function ss_convert_feedback($conn,$feedback) {
+    return ss_command($conn,'convert_feedback',array_merge($_POST,['feedback_id'=>$feedback['id']]));
+}
 }
 
 if (!function_exists('ss_datetime')) {
@@ -1229,4 +777,303 @@ if (!function_exists('ss_history_label')) {
         return $map[$action] ?? ucwords(strtolower(str_replace('_', ' ', $action)));
     }
 }
-?>
+
+function ss_exec($conn,$sql,$params=[]) {
+    $stmt=mysqli_prepare($conn,$sql);
+    if (!$stmt) throw new RuntimeException('Support storage operation failed.');
+    try {
+        if ($params) { $types=''; foreach($params as $v) $types.=is_int($v)?'i':'s'; mysqli_stmt_bind_param($stmt,$types,...$params); }
+        if (!mysqli_stmt_execute($stmt)) throw new RuntimeException('Support storage operation failed.');
+        $n=mysqli_stmt_affected_rows($stmt);
+    } finally { mysqli_stmt_close($stmt); }
+    return $n;
+}
+function ss_rows($conn,$sql,$params=[]) {
+    $stmt=mysqli_prepare($conn,$sql);
+    if (!$stmt) throw new RuntimeException('Support data is unavailable.');
+    try {
+        if ($params) { $types='';foreach($params as $v)$types.=is_int($v)?'i':'s';mysqli_stmt_bind_param($stmt,$types,...$params); }
+        if (!mysqli_stmt_execute($stmt)) throw new RuntimeException('Support data is unavailable.');
+        $res=mysqli_stmt_get_result($stmt); if (!$res) throw new RuntimeException('Support data is unavailable.');
+        return mysqli_fetch_all($res,MYSQLI_ASSOC);
+    } finally { mysqli_stmt_close($stmt); }
+}
+function ss_transaction($conn,$write) {
+    for($attempt=0;;$attempt++) {
+        mysqli_begin_transaction($conn); $committing=false;
+        try { $result=$write(); $committing=true; if (!mysqli_commit($conn)) throw new RuntimeException('Commit response unavailable.'); return $result; }
+        catch(Throwable $e) {
+            try { mysqli_rollback($conn); } catch(Throwable $ignored) {}
+            if ($committing) throw new RuntimeException('Save outcome uncertain. Retry the same form to check its saved receipt.');
+            if ($attempt<2 && in_array((int)$e->getCode(),[1205,1213],true)) continue;
+            throw $e;
+        }
+    }
+}
+/* patch-v2.807: navigation is separate from the durable request payload. */
+function ss_calendar_stages() {
+    return ['Under Review','Planned','In Progress','Waiting for Requester','Deferred','For Checking','Completed support workflow','Completed','Rejected / removed from accepted work'];
+}
+function ss_calendar_context($input) {
+    if (!is_array($input)) return [];
+    $out=[];
+    try {
+        foreach (['date','day','view','display','department','stage'] as $key) {
+            if (!isset($input[$key])) continue;
+            $value=ss_text($input[$key],$key==='department'?120:80);
+            if ($key==='date'||$key==='day') $value=ss_date($value);
+            if ($key==='view'&&!in_array($value,['month','week'],true)) return [];
+            if ($key==='display'&&!in_array($value,['calendar','gantt'],true)) return [];
+            if ($key==='stage'&&$value!==''&&!in_array($value,ss_calendar_stages(),true)) return [];
+            $out[$key]=$value;
+        }
+    } catch (InvalidArgumentException $e) { return []; }
+    return $out;
+}
+function ss_calendar_return($context) {
+    $query=http_build_query(ss_calendar_context($context));
+    return 'support_calendar.php'.($query?'?'.$query:'').'#day-list';
+}
+function ss_calendar_request_url($day,$context,$endDay=null) {
+    $query=['mode'=>'new','preferred_date'=>ss_date($day)];
+    if($endDay!==null&&$endDay!==$day)$query['preferred_end_date']=ss_date($endDay);
+    return 'system_support.php?'.http_build_query($query+['calendar'=>ss_calendar_context($context)]);
+}
+function ss_calendar_preferences($query,$draft) {
+    if ($draft&&($draft['action']??'')==='create_request') {
+        $f=$draft['fields'];
+        return [$f['preferred_start_date']??'',$f['preferred_end_date']??'',$f['preferred_date_note']??'',''];
+    }
+    if (!array_key_exists('preferred_date',$query)) return ['','','',''];
+    try {
+        $date=ss_date(ss_text($query['preferred_date'],10));
+        // V2.808: a calendar range selection hands over its end date too.
+        $end=array_key_exists('preferred_end_date',$query)?ss_date(ss_text($query['preferred_end_date'],10)):$date;
+        ss_preferences(['preferred_start_date'=>$date,'preferred_end_date'=>$end]);
+        return [$date,$end,'',''];
+    } catch (InvalidArgumentException $e) { return ['','','','Choose valid preferred dates today or later. Your request can also be submitted without preferred dates.']; }
+}
+
+/* V2.808: one tone for every ticket status, work stage and publication state (color is never the only signal: the label is always shown). */
+function ss_tone($value) {
+    $key=strtoupper(str_replace(' ','_',trim((string)$value)));
+    if (str_starts_with($key,'COMPLETED')||in_array($key,['FOR_CHECKING','LIVE_ACCEPTED'],true)) return 'success';
+    if (str_starts_with($key,'REJECTED')||$key==='CANCELLED') return 'danger';
+    if (in_array($key,['WAITING_FOR_REQUESTER','REOPENED'],true)) return 'warning';
+    if ($key==='PUBLISHED') return 'info';
+    return ss_status_class($key);
+}
+/* V2.808: ticket progress steps; Waiting/Deferred/Rejected show as a labelled branch instead of a fake "done". */
+function ss_steps($status) {
+    $status=strtoupper((string)$status);
+    $at=['NEEDS_REVIEW'=>1,'PLANNED'=>2,'IN_PROGRESS'=>2,'WAITING_FOR_USER'=>2,'DEFERRED'=>2,'RESOLVED'=>3,'CLOSED'=>5,'REJECTED'=>1][$status]??0;
+    $branch=['WAITING_FOR_USER'=>'Waiting for you','DEFERRED'=>'Deferred','REJECTED'=>'Rejected'][$status]??'';
+    $steps=[];
+    foreach(['Submitted','Under Review','In Progress','Resolved','Closed'] as $i=>$label){
+        $state=$i<$at?'done':($i===$at?($branch!==''?'branch':'current'):'');
+        $steps[]=[$i===$at&&$branch!==''?$branch:$label,$state];
+    }
+    return $steps;
+}
+function ss_chip($value,$label=null) {
+    $text=trim((string)($label??$value));
+    return '<span class="sc-pill ss-chip tone-'.ss_tone($value).'">'.ss_h($text!==''?$text:'Unknown').'</span>';
+}
+
+function ss_date($value) {
+    $date=DateTimeImmutable::createFromFormat('!Y-m-d',(string)$value,new DateTimeZone('Asia/Manila'));
+    if (!$date || $date->format('Y-m-d')!==$value) throw new InvalidArgumentException('Please enter a valid date.');
+    return $value;
+}
+function ss_preferences($input) {
+    $start=trim((string)($input['preferred_start_date']??'')); $end=trim((string)($input['preferred_end_date']??''));
+    $note=ss_text($input['preferred_date_note']??'',5000);
+    if ($start==='') { if($end!=='')throw new InvalidArgumentException('Choose a preferred start date.');return [null,null,$note?:null]; }
+    ss_date($start); $end=$end?:$start;ss_date($end);
+    if ($end<$start || $start<(new DateTimeImmutable('today',new DateTimeZone('Asia/Manila')))->format('Y-m-d')) throw new InvalidArgumentException('Preferred dates must be today or later, with end on or after start.');
+    return [$start,$end,$note?:null];
+}
+function ss_text($value,$max=5000) {
+    if (!is_scalar($value) && $value!==null) throw new InvalidArgumentException('Invalid form value.');
+    $v=trim((string)$value);if(mb_strlen($v)>$max)throw new InvalidArgumentException('Text exceeds '.$max.' characters.');return $v;
+}
+function ss_command_fields($action,$input) {
+    $keys=[
+        'create_request'=>['request_type','subject','description','module_area','impact','page_path','extra_when_happened','extra_permission_needed','extra_report_data_needed','preferred_start_date','preferred_end_date','preferred_date_note','filing_for','for_department','schedule_now','sched_start','sched_end','sched_title','sched_note','sched_draft','sched_reason'],
+        'reply'=>['request_id','message_text','internal'], 'support_update'=>['request_id','status','status_note','internal_priority','internal_note','assigned_to_user_id'],
+        'admin_status'=>['request_id','status','status_note'], 'admin_fields'=>['request_id','internal_priority','internal_note'], 'support_assign'=>['request_id','assigned_to_user_id'],
+        'resolution'=>['request_id','resolution_action','reason'], 'reopen_request'=>['request_id','reason'],
+        'support_rating'=>['request_id','rating','additional_feedback'],
+        'submit_feedback'=>['rating','category','module_area','page_path','feedback_text'],
+        'convert_feedback'=>['feedback_id','request_type','subject','description','module_area','impact']
+    ];
+    if(!isset($keys[$action]))throw new InvalidArgumentException('Unknown support action.');
+    $out=[];foreach($keys[$action] as $key)$out[$key]=ss_text($input[$key]??'',in_array($key,['description','feedback_text'],true)?20000:5000);
+    return $out;
+}
+function ss_stage_files($scope,$token) {
+    $files=ss_uploaded_files('attachments');$usable=array_values(array_filter($files,fn($f)=>(int)$f['error']!==UPLOAD_ERR_NO_FILE));
+    $root=defined('SS_FIXTURE_STORAGE')?SS_FIXTURE_STORAGE:dirname(__DIR__).'/storage/system_support';
+    $relative='storage/system_support/'.hash('sha256',$scope.'|'.(int)$_SESSION['user_id'].'|'.$token);
+    $dir=$root.'/'.basename($relative);
+    $manifest=$dir.'/manifest.json';
+    if (!$usable) {
+        $stored=is_file($manifest)?json_decode(file_get_contents($manifest),true,512,JSON_THROW_ON_ERROR):[];
+        foreach($stored as$f){$file=$dir.'/'.basename($f['path']);if(!is_file($file)||!hash_equals($f['sha256'],hash_file('sha256',$file)))throw new InvalidArgumentException('A staged attachment is missing. Reselect the same files and retry.');}
+        return $stored;
+    }
+    if(count($usable)>5)throw new InvalidArgumentException('Please attach no more than 5 files.');
+    $metas=[];foreach($usable as $file){$m=ordesk_validate_uploaded_file($file['tmp_name'],$file['name'],(int)$file['size'],(int)$file['error'],'Support attachment');if($m)$metas[]=[$file,$m];}
+    if(!is_dir($dir)&&!mkdir($dir,0770,true)&&!is_dir($dir))throw new RuntimeException('Support file storage unavailable.');
+    $deny="Options -Indexes\nRequire all denied\n";
+    if(file_put_contents($root.'/.htaccess',$deny,LOCK_EX)===false||file_get_contents($root.'/.htaccess')!==$deny)throw new RuntimeException('Cannot protect support storage.');
+    $out=[];
+    foreach($metas as $i=>[$file,$meta]){
+        $digest=hash_file('sha256',$file['tmp_name']);$name=$i.'_'.$digest.'.'.$meta['extension'];$dest=$dir.'/'.$name;
+        if(!is_file($dest)&&!move_uploaded_file($file['tmp_name'],$dest))throw new RuntimeException('Unable to stage attachment. Reselect files and retry.');
+        if(hash_file('sha256',$dest)!==$digest)throw new RuntimeException('Staged attachment mismatch.');
+        $out[]=['path'=>$relative.'/'.$name,'name'=>$meta['original_name'],'mime'=>$meta['mime'],'size'=>(int)$meta['size'],'sha256'=>$digest];
+    }
+    if(is_file($manifest)&&json_decode(file_get_contents($manifest),true)!==$out)throw new InvalidArgumentException('This submission already has different files. Use a fresh form.');
+    if(file_put_contents($manifest,json_encode($out,JSON_THROW_ON_ERROR),LOCK_EX)===false)throw new RuntimeException('Cannot save attachment recovery receipt.');
+    // shortcut: an interrupted save can leave private token files, recover via the same token or explicit operator review.
+    return $out;
+}
+function ss_insert_files($conn,$files,$rid=null,$mid=null,$fid=null) {
+    foreach($files as $f)ss_exec($conn,'INSERT INTO system_support_attachments(request_id,message_id,feedback_id,uploaded_by,original_name,stored_path,mime_type,file_size) VALUES (?,?,?,?,?,?,?,?)',[$rid,$mid,$fid,(int)$_SESSION['user_id'],$f['name'],$f['path'],$f['mime'],$f['size']]);
+}
+function ss_pending_count($conn) {
+    try { if(!ss_table_exists($conn,'system_support_requests'))return null;
+        return (int)ss_rows($conn,ss_is_support_operator()?"SELECT COUNT(*) n FROM system_support_requests WHERE status IN ('NEEDS_REVIEW','PLANNED','IN_PROGRESS','DEFERRED')":"SELECT COUNT(*) n FROM system_support_requests WHERE requester_user_id=? AND status IN ('WAITING_FOR_USER','RESOLVED')",ss_is_support_operator()?[]:[(int)$_SESSION['user_id']])[0]['n'];
+    }catch(Throwable $e){return null;}
+}
+function ss_transition_allowed($old,$new) {
+    $map=['NEEDS_REVIEW'=>['PLANNED','IN_PROGRESS','WAITING_FOR_USER','DEFERRED','REJECTED'],'PLANNED'=>['IN_PROGRESS','WAITING_FOR_USER','DEFERRED','REJECTED'],'IN_PROGRESS'=>['WAITING_FOR_USER','RESOLVED','DEFERRED'],'WAITING_FOR_USER'=>['IN_PROGRESS','DEFERRED','REJECTED'],'DEFERRED'=>['NEEDS_REVIEW','PLANNED','IN_PROGRESS','REJECTED'],'RESOLVED'=>['IN_PROGRESS','CLOSED'],'CLOSED'=>['IN_PROGRESS'],'REJECTED'=>['NEEDS_REVIEW']];
+    return $old===$new || in_array($new,$map[$old]??[],true);
+}
+function ss_create_request_row($conn,$fields,$token,$uid,$fid=null) {
+    $v=ss_validate_request_fields($fields);[$start,$end,$note]=ss_preferences($fields);$ticket=ss_generate_ticket_no($conn);
+    $columns=['ticket_no','request_type','subject','description','module_area','page_path','impact','extra_when_happened','extra_permission_needed','extra_report_data_needed','requester_user_id','converted_from_feedback_id','submission_token','preferred_start_date','preferred_end_date','preferred_date_note'];
+    $params=[$ticket,$v['request_type'],$v['subject'],$v['description'],$v['module_area'],$v['page_path'],$v['impact'],$v['extra_when_happened'],$v['extra_permission_needed'],$v['extra_report_data_needed'],$uid,$fid,$token,$start,$end,$note];
+    ss_exec($conn,'INSERT INTO system_support_requests('.implode(',',$columns).') VALUES ('.implode(',',array_fill(0,count($params),'?')).')',$params);
+    $id=(int)mysqli_insert_id($conn);
+    /* V2.810: a request an operator files for a department is already reviewed by that operator, so no "needs review" notice. */
+    $dept=trim((string)($fields['for_department']??''));
+    if($dept!=='')ss_exec($conn,'UPDATE system_support_requests SET for_department=? WHERE id=?',[$dept,$id]);
+    else ss_notify($conn,$id,null,true,'REQUEST_CREATED','New support request',$ticket.' needs review.',true);
+    return [$id,$ticket,false];
+}
+function ss_command($conn,$action,$input) {
+    $fields=ss_command_fields($action,$input);if($action==='create_request')$fields=ss_prepare_filing($conn,$fields);$uid=(int)($_SESSION['user_id']??0);$token=ss_text($input['submission_token']??'',64);
+    if($uid<1||!preg_match('/^[a-f0-9]{64}$/D',$token))throw new InvalidArgumentException('This form expired. Preserve your text and refresh.');
+    $rid=(int)($fields['request_id']??0);$scope=$action==='create_request'?'new_request':($action==='reply'?'reply_'.$rid:($action==='submit_feedback'?'feedback':($action==='convert_feedback'?'convert_'.(int)$fields['feedback_id']:'command')));
+    $known=ss_rows($conn,'SELECT actor_user_id FROM system_support_history WHERE submission_token=?',[$token]);
+    if (!ss_form_token_valid($scope,$token,false) && (!$known||(int)$known[0]['actor_user_id']!==$uid)) {
+        $feedback=$action==='submit_feedback'?ss_rows($conn,'SELECT user_id FROM system_feedback WHERE submission_token=?',[$token]):[];
+        if(!$feedback||(int)$feedback[0]['user_id']!==$uid)throw new InvalidArgumentException('Form expired. Preserve your input and refresh.');
+    }
+    $files=in_array($action,['create_request','reply','submit_feedback'],true)?ss_stage_files($scope,$token):[];
+    $hash=hash('sha256',json_encode([$action,$fields,$files],JSON_THROW_ON_ERROR));
+    $saved=false;
+    $out=ss_transaction($conn,function()use($conn,$action,$fields,$uid,$token,$rid,$scope,$hash,$files,$input,&$saved){
+        $saved=false;
+        $prior=ss_rows($conn,'SELECT * FROM system_support_history WHERE submission_token=? FOR UPDATE',[$token]);
+        if($prior){$p=$prior[0];if((int)$p['actor_user_id']!==$uid||!hash_equals($p['payload_hash'],$hash))throw new InvalidArgumentException('Submission identity does not match. Use a fresh form.');$r=ss_get_request($conn,$p['request_id']);if(!ss_can_view_request($r))throw new InvalidArgumentException('Request unavailable.');return $action==='create_request'?[(int)$r['id'],$r['ticket_no'],true]:($action==='convert_feedback'?(int)$r['id']:true);}
+        if($action!=='submit_feedback'&&!ss_form_token_valid($scope,$token,false))throw new InvalidArgumentException('This form expired. Refresh after saving your text.');
+        if($action==='submit_feedback'){
+            $rating=(int)$fields['rating'];if($rating<1||$rating>5||!isset(ss_feedback_categories()[$fields['category']])||mb_strlen($fields['feedback_text'])<2)throw new InvalidArgumentException('Choose a rating/category and enter feedback.');
+            $old=ss_rows($conn,'SELECT * FROM system_feedback WHERE submission_token=? FOR UPDATE',[$token]);
+            if($old){foreach(['rating','category','module_area','page_path','feedback_text']as$k)if((string)$old[0][$k]!==$fields[$k])throw new InvalidArgumentException('Feedback retry differs from saved input.');if((int)$old[0]['user_id']!==$uid)throw new InvalidArgumentException('Feedback unavailable.');return [(int)$old[0]['id'],true];}
+            if(!ss_form_token_valid($scope,$token,false))throw new InvalidArgumentException('Feedback form expired.');
+            ss_exec($conn,'INSERT INTO system_feedback(user_id,rating,category,module_area,page_path,feedback_text,submission_token) VALUES (?,?,?,?,?,?,?)',[$uid,$rating,$fields['category'],$fields['module_area'],$fields['page_path'],$fields['feedback_text'],$token]);$id=(int)mysqli_insert_id($conn);ss_insert_files($conn,$files,null,null,$id);$saved=true;return [$id,false];
+        }
+        $new=false;$result=true;$note='';$internal=false;
+        if($action==='create_request'){$result=ss_create_request_row($conn,$fields,$token,$uid);$r=ss_get_request($conn,$result[0]);ss_insert_files($conn,$files,(int)$r['id']);$new=true;$note='Request created.';if($fields['schedule_now']==='1')ss_schedule_new_request($conn,$fields,$r);}
+        elseif($action==='convert_feedback'){
+            if(!ss_is_admin())throw new InvalidArgumentException('Only System Admin may convert feedback.');
+            $f=ss_rows($conn,'SELECT * FROM system_feedback WHERE id=? FOR UPDATE',[(int)$fields['feedback_id']])[0]??null;if(!$f)throw new InvalidArgumentException('Feedback unavailable.');if($f['converted_request_id'])return (int)$f['converted_request_id'];
+            $v=$fields;$v['page_path']=$f['page_path'];$created=ss_create_request_row($conn,$v,hash('sha256','feedback-conversion|'.$f['id']),(int)$f['user_id'],(int)$f['id']);$r=ss_get_request($conn,$created[0]);$result=(int)$r['id'];$new=true;
+            ss_exec($conn,'UPDATE system_feedback SET converted_request_id=? WHERE id=?',[$result,(int)$f['id']]);ss_exec($conn,'UPDATE system_support_attachments SET request_id=? WHERE feedback_id=? AND request_id IS NULL',[$result,(int)$f['id']]);ss_notify($conn,$result,(int)$f['user_id'],false,'FEEDBACK_CONVERTED','Feedback follow-up','Your feedback now has a support request.');$note='Converted from feedback #'.$f['id'].'.';
+        }else{
+            $r=ss_rows($conn,'SELECT * FROM system_support_requests WHERE id=? FOR UPDATE',[$rid])[0]??null;
+            if(!ss_can_view_request($r))throw new InvalidArgumentException('Request unavailable.');
+            if(!isset($input['expected_version'])||!ctype_digit((string)$input['expected_version'])||(int)$input['expected_version']!==(int)$r['workflow_version'])throw new InvalidArgumentException('This request changed. Reload and review; your input is preserved.');
+        }
+        $id=(int)$r['id'];$old=$r['status'];$next=$old;
+        if($action==='reply'){
+            if(in_array($old,['CLOSED','REJECTED'],true))throw new InvalidArgumentException('This ticket is read-only. Use explicit Reopen when available.');
+            $text=ss_text($fields['message_text']);if($text==='')throw new InvalidArgumentException('Enter a reply.');$internal=$fields['internal']==='1';if($internal&&!ss_is_support_operator())throw new InvalidArgumentException('Internal notes require Support access.');
+            ss_exec($conn,'INSERT INTO system_support_messages(request_id,sender_user_id,message_text,is_internal,submission_token) VALUES (?,?,?,?,?)',[$id,$uid,$text,(int)$internal,$token]);$mid=(int)mysqli_insert_id($conn);ss_insert_files($conn,$files,$id,$mid);
+            if(!$internal){if(!ss_is_support_operator()&&$old==='WAITING_FOR_USER')$next='IN_PROGRESS';ss_notify($conn,$id,ss_is_support_operator()?(int)$r['requester_user_id']:null,!ss_is_support_operator(),ss_is_support_operator()?'SUPPORT_REPLY':'USER_REPLY','Support reply','A new reply is available.',true);}$note=$internal?'Internal note added.':'Reply added.';
+        }elseif(in_array($action,['support_update','admin_status','admin_fields','support_assign'],true)){
+            if(!ss_is_support_operator())throw new InvalidArgumentException('Support operator access required.');
+            $next=$fields['status']??$old;if(!ss_transition_allowed($old,$next))throw new InvalidArgumentException('Choose a permitted status transition.');
+            $note=$fields['status_note']??'';
+            if($next!==$old&&(in_array($old,['CLOSED','REJECTED','RESOLVED'],true)||$next==='CLOSED')&&$note==='')throw new InvalidArgumentException('A reason is required for closing or reopening.');
+            $priority=$fields['internal_priority']??$r['internal_priority'];if(!isset(ss_priorities()[$priority]))throw new InvalidArgumentException('Invalid internal priority.');$private=$fields['internal_note']??$r['internal_note'];$assigned=(int)($fields['assigned_to_user_id']??$r['assigned_to_user_id']);
+            if($assigned){$user=ss_get_user($conn,$assigned);if(!$user||$user['status']!=='ACTIVE'||!ss_user_record_is_support_operator($user))throw new InvalidArgumentException('Choose an active support operator.');}
+            $changed=$next!==$old||$priority!==$r['internal_priority']||(string)$private!==(string)$r['internal_note']||$assigned!==(int)$r['assigned_to_user_id'];
+            if(!$changed)return true;
+            ss_history($conn,$id,'SUPPORT_DETAILS_UPDATED',$old,$old,json_encode(['prior_priority'=>$r['internal_priority'],'prior_note'=>$r['internal_note'],'prior_assignee'=>$r['assigned_to_user_id']],JSON_THROW_ON_ERROR),true);
+            ss_exec($conn,'UPDATE system_support_requests SET internal_priority=?,internal_note=?,assigned_to_user_id=?,assigned_by_user_id=?,assigned_at=? WHERE id=?',[$priority,$private,$assigned?:null,$assigned?$uid:null,$assigned?date('Y-m-d H:i:s'):null,$id]);
+            if($assigned!==(int)$r['assigned_to_user_id']&&$assigned)ss_notify($conn,$id,$assigned,false,'SUPPORT_ASSIGNED','Support assignment','A support request was assigned to you.',true);
+            if($next!==$old)ss_notify($conn,$id,(int)$r['requester_user_id'],false,'STATUS_CHANGED','Support update','Your support request status has changed.',in_array($next,['RESOLVED','WAITING_FOR_USER'],true));
+        }elseif(in_array($action,['resolution','reopen_request'],true)){
+            $choice=$action==='reopen_request'?'reopen':$fields['resolution_action'];
+            if((int)$r['requester_user_id']!==$uid&& !($action==='reopen_request'&&ss_is_support_operator()))throw new InvalidArgumentException('Only the requester may confirm resolution.');
+            if($action==='resolution'&&$old!=='RESOLVED'||$action==='reopen_request'&&$old!=='CLOSED'||!in_array($choice,['confirm','reopen'],true))throw new InvalidArgumentException('Resolution action is not available.');
+            $note=$fields['reason'];if($choice==='reopen'&&$note==='')throw new InvalidArgumentException('Enter the reason for reopening.');$next=$choice==='confirm'?'CLOSED':'IN_PROGRESS';ss_notify($conn,$id,null,true,$choice==='confirm'?'USER_CONFIRMED':'USER_REOPENED','Support follow-up','Requester updated the support resolution.',$choice!=='confirm');
+        }elseif($action==='support_rating'){
+            $rating=(int)$fields['rating'];if((int)$r['requester_user_id']!==$uid||$old!=='CLOSED'||$rating<1||$rating>5)throw new InvalidArgumentException('Rate your closed request from 1 to 5.');
+            $prior=ss_rows($conn,'SELECT * FROM support_ratings WHERE request_id=? FOR UPDATE',[$id]);
+            if($prior&&(int)$prior[0]['rating']===$rating&&(string)$prior[0]['additional_feedback']===$fields['additional_feedback']&&$prior[0]['rating_mode']==='SATISFACTION')return true;
+            if($prior)ss_history($conn,$id,'PRIOR_RATING',$old,$old,json_encode($prior[0],JSON_THROW_ON_ERROR),true);
+            ss_exec($conn,"INSERT INTO support_ratings(request_id,user_id,rating,additional_feedback,rating_mode) VALUES (?,?,?,?,'SATISFACTION') ON DUPLICATE KEY UPDATE rating=VALUES(rating),additional_feedback=VALUES(additional_feedback),rating_mode='SATISFACTION'",[$id,$uid,$rating,$fields['additional_feedback']]);$note='Satisfaction rating saved.';
+        }
+        if(!$new){$resolved=$next==='RESOLVED'?($r['resolved_at']?:date('Y-m-d H:i:s')):($next==='CLOSED'?$r['resolved_at']:null);$closed=$next==='CLOSED'?($r['closed_at']?:date('Y-m-d H:i:s')):null;
+            if($old!==$next&&($r['closed_at']||$r['resolved_at']))ss_history($conn,$id,'PRIOR_RESOLUTION',$old,$next,json_encode(['resolved_at'=>$r['resolved_at'],'closed_at'=>$r['closed_at']],JSON_THROW_ON_ERROR),true);
+            ss_exec($conn,'UPDATE system_support_requests SET status=?,resolved_at=?,closed_at=?,workflow_version=workflow_version+1,updated_at=NOW() WHERE id=?',[$next,$resolved,$closed,$id]);
+        }
+        ss_exec($conn,'INSERT INTO system_support_history(request_id,action_code,actor_user_id,from_status,to_status,note,is_internal,submission_token,payload_hash) VALUES (?,?,?,?,?,?,?,?,?)',[$id,strtoupper($action),$uid,$old,$next,$note,(int)$internal,$token,$hash]);
+        $saved=true;return $result;
+    });
+    if($saved){try{ss_log_activity($conn,strtoupper($action),'SUPPORT', 'Support command committed.');}catch(Throwable $e){error_log('Support activity log: '.$e->getMessage());}}
+    return $out;
+}
+
+/* V2.808: Support Dashboard period model (read-only). One query per panel, grouped by year/month/series; every
+   Monthly / Quarterly / Yearly bucket is built in PHP so totals always equal the raw counts. Future periods are
+   marked, never counted. A value outside the known series lands in "Other" instead of being dropped. */
+function ss_dashboard_panels() {
+    return [
+        'status'=>['title'=>'Requests by status','sub'=>'Support requests created in each period, split by their current status.','sql'=>"SELECT YEAR(created_at) y,MONTH(created_at) m,status s,COUNT(*) n FROM system_support_requests GROUP BY y,m,s",'series'=>ss_statuses()],
+        'type'=>['title'=>'Requests by type','sub'=>'Support requests created in each period, split by request type.','sql'=>"SELECT YEAR(created_at) y,MONTH(created_at) m,request_type s,COUNT(*) n FROM system_support_requests GROUP BY y,m,s",'series'=>ss_request_types()],
+        'feedback'=>['title'=>'Feedback ratings','sub'=>'Feedback received in each period, grouped by rating.','sql'=>"SELECT YEAR(created_at) y,MONTH(created_at) m,CASE WHEN rating<=2 THEN 'LOW' WHEN rating=3 THEN 'MID' WHEN rating>=4 THEN 'HIGH' ELSE 'OTHER' END s,COUNT(*) n FROM system_feedback GROUP BY y,m,s",'series'=>['LOW'=>'Low (1-2 stars)','MID'=>'Neutral (3 stars)','HIGH'=>'Good (4-5 stars)']],
+    ];
+}
+function ss_period_model(array $rows, array $series, DateTimeImmutable $today) {
+    $known=array_keys($series);$counts=[];$years=[(int)$today->format('Y')];$other=0;
+    foreach ($rows as $r) {
+        $y=(int)$r['y'];$m=(int)$r['m'];$key=(string)$r['s'];$n=(int)$r['n'];if ($y<1970||$m<1||$m>12) continue;
+        if (!in_array($key,$known,true)) {$key='__OTHER';$other+=$n;}
+        $counts[$y][$m][$key]=($counts[$y][$m][$key]??0)+$n;$years[]=$y;
+    }
+    $list=[];foreach ($series as $k=>$label) $list[]=['key'=>(string)$k,'label'=>(string)$label];
+    if ($other>0) $list[]=['key'=>'__OTHER','label'=>'Other'];
+    $sum=function($y,$from,$to)use($counts,$list){$v=[];foreach ($list as $s)$v[$s['key']]=0;for($m=$from;$m<=$to;$m++)foreach(($counts[$y][$m]??[])as$k=>$n)$v[$k]+=$n;return $v;};
+    $thisYear=(int)$today->format('Y');$first=$today->format('Y-m-d');$month=(int)$today->format('n');
+    $modes=['monthly'=>[],'quarterly'=>[],'yearly'=>[]];
+    for ($m=1;$m<=12;$m++) $modes['monthly'][]=['id'=>sprintf('%d-%02d',$thisYear,$m),'label'=>date('F',mktime(0,0,0,$m,1,2000)),'future'=>$m>$month,'values'=>$m>$month?$sum($thisYear,0,-1):$sum($thisYear,$m,$m)];
+    for ($q=1;$q<=4;$q++) {$start=($q-1)*3+1;$modes['quarterly'][]=['id'=>$thisYear.'-Q'.$q,'label'=>'Q'.$q,'future'=>$start>$month,'values'=>$start>$month?$sum($thisYear,0,-1):$sum($thisYear,$start,min(12,$q*3))];}
+    for ($y=min($years);$y<=$thisYear;$y++) $modes['yearly'][]=['id'=>(string)$y,'label'=>(string)$y,'future'=>false,'values'=>$sum($y,1,12)];
+    return ['series'=>$list,'modes'=>$modes,'year'=>$thisYear,'asOf'=>$first];
+}
+function ss_dashboard_models($conn) {
+    $today=new DateTimeImmutable('today',new DateTimeZone('Asia/Manila'));$out=[];
+    foreach (ss_dashboard_panels() as $id=>$panel) {
+        try {$model=ss_period_model(ss_rows($conn,$panel['sql']),$panel['series'],$today);$model['available']=true;}
+        catch (Throwable $e) {error_log('Support dashboard '.$id.': '.$e->getMessage());$model=['available'=>false,'series'=>[],'modes'=>[]];}
+        $out[$id]=$model+['id'=>$id,'title'=>$panel['title'],'sub'=>$panel['sub']];
+    }
+    return $out;
+}

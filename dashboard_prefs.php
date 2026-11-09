@@ -14,13 +14,15 @@ require_once __DIR__ . '/helpers/dashboard_prefs.php';
 try {
     if (empty($_SESSION['user_id']) || !is_string($_POST['csrf_token'] ?? null) || !verify_csrf_token($_POST['csrf_token'])) throw new RuntimeException('Your session changed. Reload the dashboard.');
     $module = (string) ($_POST['module'] ?? '');
-    $access = ['audit_directory' => 'AUDIT_DIRECTORY', 'adjustment' => 'ADJUSTMENT_REPORT', 'charges' => 'CHARGES_DASHBOARD', 'dorm' => 'DORM', 'audit_calendar' => 'AUDIT_CALENDAR'];
+    $access = ['audit_directory' => 'AUDIT_DIRECTORY', 'adjustment' => 'ADJUSTMENT_REPORT', 'charges' => 'CHARGES_DASHBOARD', 'dorm' => 'DORM', 'audit_calendar' => 'AUDIT_CALENDAR', 'system_support' => ''];
     if (!isset($access[$module])) throw new RuntimeException('Unknown dashboard.');
+    // V2.808: the Support Dashboard is shown only to support operators, so only they may save its settings.
+    if ($module === 'system_support' && !ordesk_is_system_support_operator()) throw new RuntimeException('Your account does not have access to this dashboard.');
     $role = strtoupper(trim((string) ($_SESSION['role'] ?? '')));
     $department = strtoupper(trim((string) ($_SESSION['department'] ?? '')));
     // Same gate as the Adjustment report itself (dashboard_report_authorize.php).
     if ($module === 'adjustment' && !($role === 'ADMIN' || (in_array(ordesk_effective_role($role), ['STAFF', 'MANAGER'], true) && $department === 'AUDIT'))) throw new RuntimeException('Your account does not have Adjustment report access.');
-    if (!ordesk_can_access_module($access[$module])) throw new RuntimeException('Your account does not have access to this dashboard.');
+    if ($module !== 'system_support' && !ordesk_can_access_module($access[$module])) throw new RuntimeException('Your account does not have access to this dashboard.');
     $key = (string) ($_POST['key'] ?? '');
     if (!dpref_valid_key($key)) throw new RuntimeException('Invalid preference.');
     $userId = intval($_SESSION['user_id']);

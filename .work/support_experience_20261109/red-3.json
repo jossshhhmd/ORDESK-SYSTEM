@@ -1,0 +1,5 @@
+{
+  "exit_code": 255,
+  "stdout": "\nFatal error: Uncaught RuntimeException: FAIL: bounded public Gantt projection exists in C:\\xampp\\htdocs\\monitoring_system\\tasks\\support-calendar\\check.php:23\nStack trace:\n#0 C:\\xampp\\htdocs\\monitoring_system\\tasks\\support-calendar\\check.php(117): check(false, 'bounded public ...')\n#1 {main}\n  thrown in C:\\xampp\\htdocs\\monitoring_system\\tasks\\support-calendar\\check.php on line 23\n",
+  "stderr": ""
+}

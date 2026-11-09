@@ -159,8 +159,21 @@ function aph_avatar_inner($employeeId, $name, $initials) {
     return $url === '' ? aph_h($initials) : '<img class="aph-img" src="'.aph_h($url).'" alt="" loading="lazy" data-aph-employee="'.(int)$employeeId.'" data-initials="'.aph_h($initials).'">';
 }
 
+/* Sidebar avatar URL for the signed-in (effective) Audit user, or ''. One light link lookup, no schema scan;
+ * audit_profile_photo.php still runs the full read authorization, and a refused image falls back to the icon. Never throws. */
+function aph_sidebar_photo_url($conn) {
+    try {
+        $uid = (int)($_SESSION['user_id'] ?? 0);
+        if (!$conn || $uid < 1 || !aph_is_audit()) return '';
+        $s = mysqli_prepare($conn, 'SELECT employee_id FROM audit_personnel_links WHERE user_id=?');
+        mysqli_stmt_bind_param($s, 'i', $uid); mysqli_stmt_execute($s); mysqli_stmt_bind_result($s, $eid);
+        $found = mysqli_stmt_fetch($s); mysqli_stmt_close($s);
+        return $found ? aph_url((int)$eid) : '';
+    } catch (Throwable $e) { return ''; }
+}
+
 function aph_assets() {
-    return '<!-- patch-v2.788-profile-photos --><!-- patch-v2.789-photo-centering --><link rel="stylesheet" href="assets/audit_profile_photos.css?v=2.789"><script src="assets/audit_profile_photos.js?v=2.789" defer></script>';
+    return '<!-- patch-v2.788-profile-photos --><!-- patch-v2.789-photo-centering --><!-- patch-profile-settings-ux --><!-- patch-profile-photo-sidebar-jd --><link rel="stylesheet" href="assets/audit_profile_photos.css?v=20261110"><script src="assets/audit_profile_photos.js?v=20261110" defer></script>';
 }
 
 /* Upload form. $action save_employee (TC, View Profile) or save_self (Profile Settings). */
@@ -171,12 +184,12 @@ function aph_form_html($action, $employeeId, $returnQuery = '') {
     return '<form class="aph-form" method="post" action="audit_profile_photo.php" enctype="multipart/form-data" data-aph-form>'.csrf_field()
         .'<input type="hidden" name="action" value="'.aph_h($action).'">'
         .($action === 'save_employee' ? '<input type="hidden" name="employee_id" value="'.(int)$employeeId.'"><input type="hidden" name="return_context" value="'.aph_h($returnQuery).'">' : '')
-        .'<label for="'.$id.'">Profile picture</label>'
-        .'<input id="'.$id.'" type="file" name="photo" accept="image/jpeg,image/png,image/webp" data-ordesk-file-preview="off" required>'
-        .'<small>JPG, PNG or WebP. Large photos are resized in your browser before upload (up to 2 MiB).</small>'
+        .'<div class="aph-pick"><input class="aph-file" id="'.$id.'" type="file" name="photo" accept="image/jpeg,image/png,image/webp" data-ordesk-file-preview="off" aria-describedby="'.$id.'-name" required>'
+        .'<label class="btn btn-light aph-choose" for="'.$id.'">Choose photo</label>'
+        .'<small id="'.$id.'-name" class="aph-fname" data-aph-fname data-default="JPG, PNG or WebP, up to 2 MiB. Large photos are resized in your browser.">JPG, PNG or WebP, up to 2 MiB. Large photos are resized in your browser.</small></div>'
         .'<div class="aph-preview" hidden><canvas width="512" height="512" tabindex="0" role="group" aria-roledescription="photo crop editor" aria-label="Picture position" aria-describedby="'.$id.'-help '.$id.'-position" data-aph-crop></canvas>'
         .'<small id="'.$id.'-help">Drag the picture to position it, or use arrow keys (Shift for larger steps).</small>'
         .'<small id="'.$id.'-position" data-aph-position></small><button class="btn btn-light" type="button" data-aph-reset>Reset position</button></div>'
-        .'<div class="aph-actions"><button class="btn btn-primary" type="submit" disabled>Save Picture</button><button class="btn btn-light" type="button" data-aph-cancel hidden>Cancel</button></div>'
+        .'<div class="aph-actions"><button class="btn btn-primary" type="submit" disabled>Save Picture</button><button class="btn btn-light" type="button" data-aph-cancel hidden>Cancel</button><small class="aph-hint">Choose a photo first to enable Save Picture.</small></div>'
         .'<p class="aph-status" role="status" aria-live="polite"></p></form>';
 }

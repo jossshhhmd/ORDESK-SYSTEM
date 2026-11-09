@@ -25,3 +25,10 @@
 ## Style
 - Chat sa Taglish; UI text sa English lang.
 - Maikli ang final report: Fixed (file:line) / Found but left alone (bakit) / Not verified.
+
+## Verification budget (John, 2026-11-09; same pace as HRIS)
+- Walang tuloy-tuloy na verify loop. Isang batch lang sa dulo: `php -l` sa lahat ng binagong PHP file sa ISANG command, at ISANG check script run (kung may task check.php). Kapag pumasa, tapos na.
+- Walang screenshot o browser/headless render maliban kung hinihingi ko. Kung kailangan, isang pass lang (max 3 scenario), tapos burahin ang screenshot.
+- Pagsamahin ang magkakaugnay na shell command sa isang call; huwag mag-Bash ng isang file bawat call.
+- Kapag may failure: ayusin, tapos isang rerun lang. Huwag mag-loop ng 3+ rerun; i-report kung ano ang natitira.
+- Isang topic kada session: spec -> /clear -> plan+build -> /clear -> constraints+simplify. Auto-compact ay naka-cap sa 150k (global settings).

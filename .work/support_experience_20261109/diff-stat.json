@@ -1,0 +1,38 @@
+{
+  "support_calendar.php": {
+    "added": 50,
+    "removed": 19
+  },
+  "system_support.php": {
+    "added": 56,
+    "removed": 44
+  },
+  "helpers/system_support.php": {
+    "added": 40,
+    "removed": 0
+  },
+  "helpers/support_calendar.php": {
+    "added": 44,
+    "removed": 0
+  },
+  "assets/support_calendar.css": {
+    "added": 29,
+    "removed": 0
+  },
+  "assets/support_calendar.js": {
+    "added": 88,
+    "removed": 5
+  },
+  "tools/calendar-kpi-ui/package.json": {
+    "added": 5,
+    "removed": 1
+  },
+  "tools/calendar-kpi-ui/package-lock.json": {
+    "added": 9,
+    "removed": 1
+  },
+  "tasks/support-calendar/check.php": {
+    "added": 67,
+    "removed": 5
+  }
+}

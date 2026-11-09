@@ -8,7 +8,7 @@ require_once __DIR__ . '/helpers/access.php';
 require_once __DIR__ . '/helpers/system_support.php';
 
 ordesk_require_login();
-ss_ensure_schema($conn);
+if (!ss_ensure_schema($conn)) { http_response_code(503); exit('System Support setup is unavailable.'); }
 $attachmentId = intval($_GET['id'] ?? 0);
 if ($attachmentId <= 0) { http_response_code(404); exit('File not found.'); }
 $stmt = mysqli_prepare($conn, "SELECT * FROM system_support_attachments WHERE id=? LIMIT 1");
@@ -29,6 +29,10 @@ if ($requestId > 0) {
 if (!$allowed && $feedbackId > 0) {
     $feedback = ss_get_feedback($conn, $feedbackId);
     $allowed = $feedback && (ss_is_support_operator() || intval($feedback['user_id']) === intval($_SESSION['user_id'] ?? 0));
+}
+if ($allowed && intval($attachment['message_id']??0)>0) {
+    $parent=ss_rows($conn,'SELECT request_id,is_internal FROM system_support_messages WHERE id=?',[intval($attachment['message_id'])])[0]??null;
+    $allowed=$parent && intval($parent['request_id'])===$requestId && (empty($parent['is_internal'])||ss_is_support_operator());
 }
 if (!$allowed) { http_response_code(403); include __DIR__ . '/403.php'; exit; }
 

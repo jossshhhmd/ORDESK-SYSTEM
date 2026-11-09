@@ -281,6 +281,7 @@ if (!function_exists("ordesk_module_catalog")) {
             "DISPLAY_ASSETS" => ["label" => "Display Assets", "route" => "display_assets.php", "icon" => "display"],
             "ADMIN_SUPPLIES" => ["label" => "Admin Office Supplies", "route" => "admin_supplies.php?mode=requests", "icon" => "inventory"],
             "STOCK_REQUESTS" => ["label" => "Stock Requests", "route" => "stock_requests.php", "icon" => "requests"],
+            "STOCK_TRANSFERS" => ["label" => "Stock Transfer", "route" => "stock_transfers.php", "icon" => "requests"],
             "HR_REQUESTS" => ["label" => "HR Requests", "route" => "hr_ticketing.php", "icon" => "ticket"],
             "HR_INVENTORY" => ["label" => "HR Inventory", "route" => "hr_inventory_request.php", "icon" => "inventory"],
             "JOBS_TICKETING" => ["label" => "Jobs Ticketing", "route" => "jobs_ticketing.php", "icon" => "jobs"],
@@ -460,6 +461,9 @@ if (!function_exists("ordesk_legacy_can_access_module")) {
             // V2.686: any real MANAGER keeps this; a TC (Manager-equivalent for team checks) does not gain it.
             return ordesk_is_stock_team() || ordesk_is_branch_user() || ordesk_is_admin_office_team() || ordesk_raw_role() === "MANAGER";
         }
+        if ($module === "STOCK_TRANSFERS") {
+            return ordesk_is_stock_team() || ordesk_is_branch_user();
+        }
         if ($module === "HR_REQUESTS") {
             return ordesk_is_staff_department(["HR"]) || ordesk_is_branch_user();
         }
@@ -613,6 +617,7 @@ if (!function_exists("ordesk_notification_permission_module")) {
             "JOBS" => "JOBS_TICKETING",
             "POUCH" => "POUCH_DELIVERY",
             "STOCKREQ" => "STOCK_REQUESTS",
+            "STOCKTRANSFER" => "STOCK_TRANSFERS",
             "SUPPLIES" => "ADMIN_SUPPLIES",
             "DISPLAY" => "DISPLAY_ASSETS",
             "BILLING" => "BILLING",

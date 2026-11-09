@@ -1,0 +1,42 @@
+{
+  "package": "PATCH_V2_806_Support_Calendar_Fix",
+  "files": [
+    "support_calendar.php",
+    "helpers/support_calendar.php",
+    "system_support.php",
+    "sidebar.php",
+    "assets/support_calendar.css"
+  ],
+  "entries": 7,
+  "zip_sha256": "91d5f528f1241a86888ace502b95c854fb8bdd379c86601ed107c97b4117dec2",
+  "checks": {
+    "tdd": "RED reproduced before runtime edits; GREEN 114 assertions across three isolated groups",
+    "groups": [
+      {
+        "group": 1,
+        "assertions": 36,
+        "result": "PASS",
+        "database": "codex_support_v2806_fixture_g1_fc487353_20261109020025_1bda",
+        "limits": "No browser/HTTP/device/live tests; isolated local MariaDB only."
+      },
+      {
+        "group": 2,
+        "assertions": 39,
+        "result": "PASS",
+        "database": "codex_support_v2806_fixture_g2_fc487353_20261109020025_d419",
+        "limits": "No browser/HTTP/device/live tests; isolated local MariaDB only."
+      },
+      {
+        "group": 3,
+        "assertions": 39,
+        "result": "PASS",
+        "database": "codex_support_v2806_fixture_g3_c3c22722_20261109020143_3ae1",
+        "limits": "No browser/HTTP/device/live tests; isolated local MariaDB only."
+      }
+    ],
+    "syntax": "5 PHP including fixture runner; 4 inline JS syntax checks with PHP values substituted",
+    "line_endings": "Original CRLF in PHP, original LF in CSS preserved",
+    "browser_http_device_live": "NOT VERIFIED"
+  },
+  "result": "PASS"
+}
