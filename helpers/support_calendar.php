@@ -61,6 +61,20 @@ function sc_list_range($conn,$start,$end,$department='',$owner=false,$stage='') 
     }
     return $out;
 }
+/* V2.816: open requests with preferred dates that are not scheduled yet. Operators see all, others only their own. */
+function sc_requested_range($conn,$start,$end,$all=false) {
+    ss_date($start);ss_date($end);
+    $mine='';$params=[$end,$start];
+    if(!$all&&!ss_is_support_operator()){$mine=' AND r.requester_user_id=?';$params[]=(int)$_SESSION['user_id'];}
+    return ss_rows($conn,"SELECT r.id,r.ticket_no,r.subject,r.status,COALESCE(NULLIF(u.department,''),NULLIF(u.branch,''),'-') AS department,r.preferred_start_date AS start_date,COALESCE(r.preferred_end_date,r.preferred_start_date) AS end_date FROM system_support_requests r LEFT JOIN users u ON u.id=r.requester_user_id WHERE r.preferred_start_date IS NOT NULL AND r.status IN ('NEEDS_REVIEW','PLANNED','IN_PROGRESS','WAITING_FOR_USER','DEFERRED') AND r.preferred_start_date<=? AND COALESCE(r.preferred_end_date,r.preferred_start_date)>=?$mine AND NOT EXISTS (SELECT 1 FROM system_support_calendar_links l JOIN system_support_calendar_entries e ON e.id=l.entry_id WHERE l.request_id=r.id AND e.publication_state<>'CANCELLED') ORDER BY r.preferred_start_date,r.id LIMIT 200",$params);
+}
+/* V2.818: request-form availability for every user. Public allocation titles + department name only of pending requests (never subject/ticket). */
+function sc_availability($conn,$start,$end) {
+    ss_date($start);ss_date($end);$out=[];
+    foreach(ss_rows($conn,"SELECT public_title,start_date,end_date FROM system_support_calendar_entries WHERE publication_state='PUBLISHED' AND start_date<=? AND end_date>=? ORDER BY start_date,id LIMIT 300",[$end,$start])as$e)$out[]=['k'=>'busy','s'=>$e['start_date'],'e'=>$e['end_date'],'t'=>$e['public_title']];
+    foreach(sc_requested_range($conn,$start,$end,true)as$r)$out[]=['k'=>'req','s'=>$r['start_date'],'e'=>$r['end_date'],'t'=>$r['department']];
+    return $out;
+}
 /* V2.808: filter choices come only from public allocations, so drafts never leak a department name. */
 function sc_departments($conn) {
     return array_column(ss_rows($conn,"SELECT DISTINCT department FROM system_support_calendar_entries WHERE publication_state IN ('PUBLISHED','CANCELLED') AND department<>'' ORDER BY department LIMIT 200"),'department');

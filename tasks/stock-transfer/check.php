@@ -71,6 +71,29 @@ try {
     $r3 = sttr_create_request($conn, $omeg, 'OGAL', '', $item);
     ok(sttr_cancel($conn, $omeg, $r3['id'], '') === true && sttr_get($conn, $r3['id'])['status'] === 'CANCELLED', 'requester cancels before send');
 
+    echo "-- Scenario 4: request route chosen by requester (Direct / Via H.O.)\n";
+    $d = sttr_create_request($conn, $omeg, 'OGAL', '', $item, 'DIRECT');
+    ok(sttr_get($conn, $d['id'])['route'] === 'DIRECT', 'request route DIRECT stored');
+    ok(sttr_send_request($conn, $ogal, $d['id'], 'WITHOUT_ITEM', 'Box', 1, [], '', $none) === true && sttr_get($conn, $d['id'])['status'] === 'FOR_RECEIVING', 'Direct request -> FOR_RECEIVING');
+    $v = sttr_create_request($conn, $omeg, 'OGAL', '', $item, 'VIA_HO');
+    $t = sttr_get($conn, $v['id']);
+    ok($t['route'] === 'VIA_HO' && $t['status'] === 'REQUESTED', 'request route VIA_HO stored, still REQUESTED');
+    ok(sttr_can('send', $t, $ogal) && sttr_can('decline', $t, $ogal) && !sttr_can('send', $t, $omeg), 'supplier answers a Via H.O. request; requester cannot');
+    ok(sttr_action_count($conn, $ogal) === 1, 'supplier action count includes the Via H.O. request');
+    $vi = sttr_items($conn, $v['id']);
+    ok(sttr_send_request($conn, $ogal, $v['id'], 'WITH_ITEM', '', '', [$vi[0]['id']=>'2', $vi[1]['id']=>'5'], '', $none) === true, 'supplier sends Via H.O. request');
+    $t = sttr_get($conn, $v['id']);
+    ok($t['status'] === 'PENDING_VERIFY' && $t['route'] === 'VIA_HO', 'Via H.O. request -> PENDING_VERIFY');
+    ok(sttr_verify_forward($conn, $stock, $v['id'], '', [$vi[0]['id']=>'2', $vi[1]['id']=>'5'], $proof) === true && sttr_get($conn, $v['id'])['status'] === 'FOR_RECEIVING', 'Stock Control forwards to the requester');
+    ok(sttr_can('receive', sttr_get($conn, $v['id']), $omeg), 'requester OMEG receives');
+    ok(sttr_receive($conn, $omeg, $v['id'], '', [$vi[0]['id']=>'2', $vi[1]['id']=>'5'], '', $proof) === true && sttr_decide($conn, $stock, $v['id'], 'APPROVE', '') === true && sttr_get($conn, $v['id'])['status'] === 'POSTED', 'receive + approve = POSTED');
+    $v2 = sttr_create_request($conn, $omeg, 'OGAL', '', $item, 'VIA_HO');
+    ok(sttr_decline($conn, $ogal, $v2['id'], 'No stock') === true && sttr_get($conn, $v2['id'])['status'] === 'DECLINED', 'supplier can decline a Via H.O. request');
+    $v3 = sttr_create_request($conn, $omeg, 'OGAL', '', $item, 'BOGUS');
+    ok(sttr_get($conn, $v3['id'])['route'] === 'DIRECT', 'invalid route falls back to DIRECT');
+    throws(function () use ($conn, $ofar, $v3, $none) { sttr_send_request($conn, $ofar, $v3['id'], 'WITHOUT_ITEM', 'Box', 1, [], '', $none); }, 'cannot send', 'non-supplier cannot send');
+    throws(function () use ($conn, $ogal, $d, $none) { sttr_send_request($conn, $ogal, $d['id'], 'WITHOUT_ITEM', 'Box', 1, [], '', $none); }, 'cannot send', 're-sending an answered request is refused');
+
     echo "-- Scenario 3: guards\n";
     throws(function () use ($conn, $omeg, $item) { sttr_create_request($conn, $omeg, 'OMEG', '', $item); }, 'different', 'same from/to rejected');
     throws(function () use ($conn, $omeg) { sttr_create_request($conn, $omeg, 'OGAL', '', ['name'=>[''], 'qty'=>['']]); }, 'at least one item', 'request with 0 lines rejected');

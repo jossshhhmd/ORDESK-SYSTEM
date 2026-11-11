@@ -102,3 +102,55 @@ function af_require_submitted_report($conn, $id) {
     $rows = aper_query($conn, "SELECT u.id FROM audit_cal_staff_updates u JOIN audit_cal_personnel_assignments a ON a.inventory_id=u.inventory_id AND a.employee_id=u.employee_id AND a.kind='reporting' WHERE u.inventory_id=? AND u.kind='REPORT' LIMIT 1", [$id]);
     if (!$rows) throw new RuntimeException('The assigned reporting staff must submit the report before it can be closed.');
 }
+
+/* V2.837: staff reports for Head Office / daily calendar activities (table audit_cal_daily_reports). */
+function afd_ready($conn) {
+    if (!aper_query($conn, "SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='audit_cal_daily_reports' AND ENGINE='InnoDB'"))
+        af_error('Daily activity reports are unavailable. Ask an administrator to apply the V2.837 migration.', 503);
+}
+
+function afd_activity($conn, $key, $date, $employee) {
+    $d = DateTimeImmutable::createFromFormat('!Y-m-d', (string)$date);
+    if (!$employee || !preg_match('/^daily:(native:)?\d{1,12}$/', (string)$key) || !$d || $d->format('Y-m-d') !== $date) af_error('Invalid daily activity.');
+    foreach (acd_own_rows($conn, $employee, $date, $d->modify('+1 day')->format('Y-m-d')) as $row)
+        if ($row['id'] === $key) return $row;
+    af_error('This activity is not assigned to your account.', 404);
+}
+
+function afd_list($conn, $key, $date) {
+    $person = af_identity($conn);
+    $employee = (int)($person['id'] ?? 0);
+    afd_activity($conn, $key, $date, $employee);
+    $coordinator = af_report_coordinator();
+    try { afd_ready($conn); } catch (Throwable $e) { return ['reports'=>[], 'can_report'=>false, 'unavailable'=>$e->getMessage()]; }
+    $rows = aper_query($conn, 'SELECT id,employee_name,remarks,created_at,(picture_data IS NOT NULL) has_picture FROM audit_cal_daily_reports WHERE activity_key=?' . ($coordinator ? '' : ' AND employee_id=?') . ' ORDER BY id DESC LIMIT 50', $coordinator ? [$key] : [$key,$employee]);
+    foreach ($rows as &$r) { $r['picture_url'] = $r['has_picture'] ? 'audit_field_api.php?action=daily_picture&id='.(int)$r['id'] : null; unset($r['has_picture']); }
+    unset($r);
+    return ['reports'=>$rows, 'can_report'=>ordesk_can_manage_module('AUDIT_CALENDAR')];
+}
+
+function afd_submit($conn, array $post, array $files) {
+    if (!ordesk_can_manage_module('AUDIT_CALENDAR')) af_error('Your account has view-only access.', 403);
+    $remarks = trim((string)($post['remarks'] ?? ''));
+    if ($remarks === '' || mb_strlen($remarks) > 4000) af_error('Enter a report of up to 4000 characters.');
+    [$picture, $mime] = af_read_picture($files['picture'] ?? null);
+    afd_ready($conn);
+    return aper_tx($conn, function() use($conn, $post, $remarks, $picture, $mime) {
+        $person = af_identity($conn, true);
+        $employee = (int)($person['id'] ?? 0);
+        afd_activity($conn, (string)($post['activity'] ?? ''), (string)($post['date'] ?? ''), $employee);
+        $effective = (int)$_SESSION['user_id']; $actor = (int)(ordesk_admin_actor_id() ?: $effective);
+        aper_query($conn, 'INSERT INTO audit_cal_daily_reports (activity_key,activity_date,employee_id,employee_name,remarks,actor_user_id,effective_user_id,picture_mime,picture_data) VALUES (?,?,?,?,?,?,?,?,?)',
+            [(string)$post['activity'], (string)$post['date'], $employee, (string)$person['full_name'], $remarks, $actor, $effective, $mime, $picture]);
+        return ['saved'=>true];
+    });
+}
+
+function afd_picture($conn, $id) {
+    afd_ready($conn);
+    $r = (aper_query($conn, 'SELECT employee_id,picture_mime,picture_data FROM audit_cal_daily_reports WHERE id=?', [$id]))[0] ?? null;
+    if (!$r || $r['picture_data'] === null) af_error('Picture not found.', 404);
+    if (!af_report_coordinator() && (int)(af_identity($conn)['id'] ?? 0) !== (int)$r['employee_id']) af_error('Picture not found.', 404);
+    header('Content-Type: '.$r['picture_mime']); header('Content-Disposition: inline'); header('X-Content-Type-Options: nosniff');
+    echo $r['picture_data'];
+}

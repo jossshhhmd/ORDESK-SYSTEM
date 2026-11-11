@@ -51,7 +51,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $files = $_FILES['proof'] ?? [];
         switch ($act) {
             case 'create_request':
-                $r = sttr_create_request($conn, $actor, $_POST['from_loc'] ?? '', $_POST['reason'] ?? '', $items);
+                $r = sttr_create_request($conn, $actor, $_POST['from_loc'] ?? '', $_POST['reason'] ?? '', $items, $_POST['route'] ?? 'DIRECT');
                 sttr_flash('success', $r['transfer_no'].' requested. The other side was notified.'); sttr_redirect('id='.$r['id']);
             case 'create_send':
                 $r = sttr_create_send($conn, $actor, $_POST['to_loc'] ?? '', $_POST['mode'] ?? '', $_POST['reason'] ?? '', $_POST['description'] ?? '', $_POST['package_count'] ?? 0, $items, $files, $_POST['courier'] ?? '', $_POST['courier_name'] ?? '', $_POST['route'] ?? 'VIA_HO');
@@ -78,11 +78,17 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     } catch (Throwable $e) {
         sttr_flash('error', 'Unable to save. Please try again.');
     }
+    if ($act === 'create_request' || $act === 'create_send') { // failed create: return to the same form and keep the choices (shortcut: item rows are not kept)
+        $_SESSION['sttr_old'] = ['route'=>(string)($_POST['route'] ?? ''), 'from_loc'=>(string)($_POST['from_loc'] ?? ''), 'to_loc'=>(string)($_POST['to_loc'] ?? ''), 'reason'=>(string)($_POST['reason'] ?? '')];
+        $back = 'view='.($act === 'create_request' ? 'request' : 'send');
+    }
     sttr_redirect($back);
 }
 
 /* ---------- view state ---------- */
 $flash = $_SESSION['sttr_flash'] ?? null; unset($_SESSION['sttr_flash']);
+$old = $_SESSION['sttr_old'] ?? []; unset($_SESSION['sttr_old']); $oldRoute = ($old['route'] ?? '') === 'VIA_HO' ? 'VIA_HO' : 'DIRECT';
+$oldSel = function ($f, $v) use ($old) { return ($old[$f] ?? '') === $v ? ' selected' : ''; };
 $selId = (int)($_GET['id'] ?? 0);
 $sel = $selId > 0 ? sttr_get($conn, $selId) : null;
 if ($sel && !sttr_can('view', $sel, $actor)) $sel = null;
@@ -139,6 +145,7 @@ $pageTitle = $sel ? $sel['transfer_no'] : 'Stock Transfer';
 <?php if ($sel): /* ================= DETAIL ================= */
     $items = sttr_items($conn, $selId); $atts = sttr_attachments($conn, $selId); $logs = sttr_logs($conn, $selId);
     if ($sel['route'] === 'DIRECT' && ($logs[0]['action'] ?? '') !== 'REQUEST') unset($steps['REQUESTED']); // H.O. dispatch has no request step
+    elseif ($sel['route'] === 'VIA_HO' && ($logs[0]['action'] ?? '') === 'REQUEST') $steps = ['REQUESTED'=>'Requested'] + $steps; // request routed via H.O.
     $canSend = sttr_can('send', $sel, $actor); $canCancel = sttr_can('cancel', $sel, $actor); $canVerify = sttr_can('verify', $sel, $actor);
     $canReceive = sttr_can('receive', $sel, $actor); $canDecide = sttr_can('decide', $sel, $actor);
     $stage = array_keys($steps); $curIdx = array_search($sel['status'], $stage, true);
@@ -180,7 +187,7 @@ $pageTitle = $sel ? $sel['transfer_no'] : 'Stock Transfer';
 <?php if ($canSend): ?>
 <section class="stx-card" aria-labelledby="stx-send-h">
     <h2 id="stx-send-h">Answer this request</h2>
-    <p class="stx-muted">Before sending, choose how you are sending it. If you cannot send, decline with a reason.</p>
+    <p class="stx-muted">Route chosen by <?php echo sttr_h(sttr_loc_label($sel['to_loc'])); ?>: <b><?php echo $sel['route'] === 'VIA_HO' ? 'Via H.O. (Stock Control verifies, then forwards it)' : 'Direct (sent straight to them)'; ?></b>. Before sending, choose With item or Without item. If you cannot send, decline with a reason.</p>
     <form method="post" enctype="multipart/form-data" class="stx-form" data-mode-form>
         <?php echo csrf_field(); ?><input type="hidden" name="action" value="send_request"><input type="hidden" name="id" value="<?php echo $selId; ?>">
         <fieldset class="stx-choice"><legend>Send</legend>
@@ -276,9 +283,13 @@ $pageTitle = $sel ? $sel['transfer_no'] : 'Stock Transfer';
 <section class="stx-card"><h2>Request items from another location</h2>
     <p class="stx-muted">Your branch (<?php echo sttr_h(sttr_loc_label($actor['loc'])); ?>) asks the location that has the item to send it to you. They will be notified.</p>
     <form method="post" class="stx-form"><?php echo csrf_field(); ?><input type="hidden" name="action" value="create_request">
-        <label class="stx-field narrow">Request from<select name="from_loc" required><option value="">Choose location</option><?php foreach ($locOptions as $l): ?><option value="<?php echo sttr_h($l); ?>"><?php echo sttr_h(sttr_loc_label($l)); ?></option><?php endforeach; ?></select></label>
+        <label class="stx-field narrow">Request from<select name="from_loc" required><option value="">Choose location</option><?php foreach ($locOptions as $l): ?><option value="<?php echo sttr_h($l); ?>"<?php echo $oldSel('from_loc', $l); ?>><?php echo sttr_h(sttr_loc_label($l)); ?></option><?php endforeach; ?></select></label>
         <?php echo sttr_item_rows_form(); ?>
-        <label class="stx-field">Reason / customer reference (optional)<input name="reason" maxlength="500" placeholder="Example: customer sale, customer will wait"></label>
+        <fieldset class="stx-choice"><legend>How should it be sent?</legend>
+            <label><input type="radio" name="route" value="DIRECT"<?php echo $oldRoute === 'DIRECT' ? ' checked' : ''; ?>> <b>Direct</b><small>The branch sends it straight to you.</small></label>
+            <label><input type="radio" name="route" value="VIA_HO"<?php echo $oldRoute === 'VIA_HO' ? ' checked' : ''; ?>> <b>Via H.O.</b><small>Stock Control verifies first, then forwards it.</small></label>
+        </fieldset>
+        <label class="stx-field">Reason / customer reference (optional)<input name="reason" maxlength="500" value="<?php echo sttr_h($old['reason'] ?? ''); ?>" placeholder="Example: customer sale, customer will wait"></label>
         <div class="stx-actions"><button class="stx-btn primary" type="submit">Send request</button></div>
     </form></section>
 
@@ -287,10 +298,10 @@ $pageTitle = $sel ? $sel['transfer_no'] : 'Stock Transfer';
     <p class="stx-muted"><?php echo $isBranch ? 'Send straight to another branch (no request needed), or send through H.O. Stock Control. Stock Control approves at the end either way.' :'Dispatch directly from H.O. to a branch. The branch receives it, then you approve.'; ?></p>
     <form method="post" enctype="multipart/form-data" class="stx-form" data-mode-form><?php echo csrf_field(); ?><input type="hidden" name="action" value="create_send">
         <?php if ($isBranch): ?><fieldset class="stx-choice"><legend>Send to</legend>
-            <label><input type="radio" name="route" value="DIRECT" checked> <b>Another branch (direct)</b><small>The branch receives it right away.</small></label>
-            <label><input type="radio" name="route" value="VIA_HO"> <b>Via H.O.</b><small>Stock Control verifies first, then forwards it.</small></label>
+            <label><input type="radio" name="route" value="DIRECT"<?php echo $oldRoute === 'DIRECT' ? ' checked' : ''; ?>> <b>Another branch (direct)</b><small>The branch receives it right away.</small></label>
+            <label><input type="radio" name="route" value="VIA_HO"<?php echo $oldRoute === 'VIA_HO' ? ' checked' : ''; ?>> <b>Via H.O.</b><small>Stock Control verifies first, then forwards it.</small></label>
         </fieldset><?php endif; ?>
-        <label class="stx-field narrow">Destination branch<select name="to_loc" required><option value="">Choose branch</option><?php foreach ($branchOptions as $l): ?><option value="<?php echo sttr_h($l); ?>"><?php echo sttr_h(sttr_loc_label($l)); ?></option><?php endforeach; ?></select></label>
+        <label class="stx-field narrow">Destination branch<select name="to_loc" required><option value="">Choose branch</option><?php foreach ($branchOptions as $l): ?><option value="<?php echo sttr_h($l); ?>"<?php echo $oldSel('to_loc', $l); ?>><?php echo sttr_h(sttr_loc_label($l)); ?></option><?php endforeach; ?></select></label>
         <fieldset class="stx-choice"><legend>Before sending, choose</legend>
             <label><input type="radio" name="mode" value="WITH_ITEM" required> <b>With item</b><small>List the items and quantities.</small></label>
             <label><input type="radio" name="mode" value="WITHOUT_ITEM"> <b>Without item</b><small>Describe the package(s) only.</small></label>

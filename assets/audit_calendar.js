@@ -307,27 +307,32 @@
     let bodyOverflow = null;
     const activityDrafts = new Map();
     let savedOffice = null;
+    // V2.830 Schedule Creation page: the same form, rendered inline (no modal, no scrim).
+    const inline = drawer.classList.contains('acal-inline');
     function show(html, wide) {
         if (drawer.hidden) {
             lastFocus = document.activeElement; dirty = false;
-            bodyOverflow = document.body.style.overflow; document.body.style.overflow = 'hidden';
-            for (let node = drawer; node.parentElement; node = node.parentElement) {
-                for (const sibling of node.parentElement.children) {
-                    if (sibling === node || sibling === scrim || /^(SCRIPT|STYLE|LINK)$/.test(sibling.tagName)) continue;
-                    inertNodes.set(sibling, sibling.inert); sibling.inert = true;
+            if (!inline) {
+                bodyOverflow = document.body.style.overflow; document.body.style.overflow = 'hidden';
+                for (let node = drawer; node.parentElement; node = node.parentElement) {
+                    for (const sibling of node.parentElement.children) {
+                        if (sibling === node || sibling === scrim || /^(SCRIPT|STYLE|LINK)$/.test(sibling.tagName)) continue;
+                        inertNodes.set(sibling, sibling.inert); sibling.inert = true;
+                    }
+                    if (node.parentElement === document.body) break;
                 }
-                if (node.parentElement === document.body) break;
             }
         }
-        drawer.className = 'drawer' + (wide ? ' wide acal-scheduling' : '');
+        drawer.className = 'drawer' + (wide ? ' wide acal-scheduling' : '') + (inline ? ' acal-inline' : '');
         drawer.innerHTML = html;
         drawer.hidden = false;
-        scrim.hidden = false;
+        scrim.hidden = inline;
         const target = drawer.querySelector('[data-focus]') || drawer.querySelector('button, input, select, textarea');
         if (target) target.focus();
     }
     function hide() {
         if (dirty && !window.confirm('Discard your unsaved assignment changes?')) return;
+        if (inline) { dirty = false; location.href = 'audit_calendar.php?view=dashboard&workspace=calendar&year=' + Y; return; }
         for (const [node, wasInert] of inertNodes) node.inert = wasInert;
         inertNodes.clear(); document.body.style.overflow = bodyOverflow || '';
         dirty = false; HO = null; branchDraft = null; savedOffice = null;
@@ -338,18 +343,42 @@
         activityDrafts.clear();
         if (lastFocus && document.body.contains(lastFocus)) lastFocus.focus();
     }
-    const SECTIONS = {SM_OFJI: 'SM OFJI', SM_SW: 'SM SW', SW_PROD: 'SW PROD', ALL: 'All sections'};
+    const DEPTS = data.hoDepartments || {}, REASONS = data.hoReasons || {};
+    const deptOf = code => Object.keys(DEPTS).find(d => code in DEPTS[d]) || '';
+    const optionsHtml = (list, sel, blank) => '<option value="">' + esc(blank) + '</option>' + Object.entries(list).map(([k, v]) => '<option value="' + esc(k) + '"' + (k === sel ? ' selected' : '') + '>' + esc(v) + '</option>').join('');
+    // V2.834: one H.O. schedule can cover several sections; grouped checkbox dropdown like the personnel picker.
+    function sectionsHtml(sel) {
+        return '<details class="acal-pick" data-sec-pick><summary><span class="acal-pick-label" data-sec-summary>' + esc(sectionSummary(sel)) + '</span><span class="acal-pick-count" role="status" aria-live="polite" data-sec-count>Selected: ' + sel.size + '</span></summary>'
+            + '<div class="acal-pick-panel"><div class="acal-pick-list">' + Object.entries(DEPTS).map(([dept, list]) => '<p class="acal-pick-group">' + esc(dept) + '</p>'
+                + Object.entries(list).map(([code, label]) => '<label class="acal-pick-opt"><input type="checkbox" name="section_codes[]" value="' + esc(code) + '" data-sec-check' + (sel.has(code) ? ' checked' : '') + '> ' + esc(label) + '</label>').join('')).join('')
+            + '</div></div></details>';
+    }
+    function sectionSummary(sel) {
+        const names = Object.entries(DEPTS).map(([dept, list]) => [dept, Object.keys(list).filter(c => sel.has(c)).map(c => list[c])]).filter(([, l]) => l.length).map(([dept, l]) => dept + ' · ' + l.join(', '));
+        return names.length ? names.join(' + ') : 'Select sections';
+    }
     function teamHtml(state, office) {
         const selected = state.selected;
-        return '<fieldset class="fsec acal-team"><legend>Personnel and work instructions</legend><label class="fld">Search personnel<input type="search" data-team-search placeholder="Name or employee code"></label>'
-            + (office ? '<div class="row"><button type="button" class="btn" data-team-all>Select all</button><button type="button" class="btn" data-team-clear>Clear</button></div>' : '')
-            + '<p role="status" aria-live="polite" data-team-count>Selected: ' + selected.size + (office ? '' : ' / 3') + '</p><p data-team-error role="alert"></p>'
-            + (data.roster || []).map(person => {
+        const roster = data.roster || [];
+        // Multi-select dropdown: checkboxes live in the panel, selected people's fields render below it.
+        return '<fieldset class="fsec acal-team"><legend>Personnel and work instructions</legend>'
+            + '<details class="acal-pick" data-team-pick><summary><span class="acal-pick-label" data-team-summary>' + esc(teamSummary(selected)) + '</span><span class="acal-pick-count" role="status" aria-live="polite" data-team-count>Selected: ' + selected.size + (office ? '' : ' / 3') + '</span></summary>'
+            + '<div class="acal-pick-panel"><input type="search" data-team-search aria-label="Search personnel" placeholder="Search name or employee code">'
+            + (office ? '<div class="acal-pick-actions"><button type="button" class="btn" data-team-all>Select all</button><button type="button" class="btn" data-team-clear>Clear</button></div>' : '')
+            + '<div class="acal-pick-list">' + roster.map(person => {
+                const id = String(person.id);
+                return '<label class="acal-pick-opt" data-team-opt data-search="' + esc(personnelLabel(id).toLowerCase()) + '"><input type="checkbox" name="staff_ids[]" value="' + esc(id) + '" data-team-check' + (selected.has(id) ? ' checked' : '') + '> ' + esc(personnelLabel(id)) + '</label>';
+            }).join('') + '<p class="note" data-team-none hidden>No personnel match your search.</p></div></div></details><p data-team-error role="alert"></p>'
+            + roster.map(person => {
                 const id = String(person.id), on = selected.has(id);
-                return '<div class="acal-person" data-team-person="' + esc(id) + '" data-search="' + esc(personnelLabel(id).toLowerCase()) + '"><label class="acal-person-choice"><input class="tw:sched-checkbox" type="checkbox" name="staff_ids[]" value="' + esc(id) + '" data-team-check' + (on ? ' checked' : '') + '> ' + esc(personnelLabel(id)) + '</label><div class="acal-person-fields"' + (on ? '' : ' hidden') + '>'
+                return '<div class="acal-person" data-team-person="' + esc(id) + '"' + (on ? '' : ' hidden') + '><p class="acal-person-choice">' + esc(personnelLabel(id)) + '</p><div class="acal-person-fields">'
                     + (office ? '' : '<label class="fld">Duty for ' + esc(person.full_name) + '<select class="tw:sched-select" name="duties[' + esc(id) + ']" data-team-duty="' + esc(id) + '"' + (on ? '' : ' disabled') + '>' + [['both','Inventory and Reporting'],['physical','Inventory'],['reporting','Reporting']].map(([key,label]) => '<option value="' + key + '"' + ((state.duties[id] || 'both') === key ? ' selected' : '') + '>' + label + '</option>').join('') + '</select></label>')
                     + '<label class="fld">Work instructions for ' + esc(person.full_name) + ' <span aria-hidden="true">*</span><textarea class="tw:sched-textarea" name="instructions[' + esc(id) + ']" data-team-remarks="' + esc(id) + '" maxlength="4000" rows="3"' + (on ? ' required' : ' disabled') + '>' + esc(state.instructions[id] || '') + '</textarea></label></div></div>';
-            }).join('') + (!(data.roster || []).length ? '<p class="note">No active Audit personnel available.</p>' : '') + '</fieldset>';
+            }).join('') + (!roster.length ? '<p class="note">No active Audit personnel available.</p>' : '') + '</fieldset>';
+    }
+    function teamSummary(selected) {
+        const names = [...selected].map(personnelLabel);
+        return !names.length ? 'Select personnel' : names.slice(0, 2).join(', ') + (names.length > 2 ? ' +' + (names.length - 2) + ' more' : '');
     }
     function syncTeam() {
         const state = HO || AD;
@@ -362,12 +391,14 @@
         }
         drawer.querySelectorAll('[data-team-person]').forEach(card => {
             const id = card.dataset.teamPerson, on = state.selected.has(id);
-            card.querySelector('[data-team-check]').checked = on;
-            card.querySelector('.acal-person-fields').hidden = !on;
+            card.hidden = !on;
             card.querySelectorAll('select, textarea').forEach(field => {field.disabled = !on; if (field.tagName === 'TEXTAREA') field.required = on;});
         });
         const count = drawer.querySelector('[data-team-count]');
         if (count) count.textContent = 'Selected: ' + state.selected.size + (HO ? '' : ' / 3');
+        drawer.querySelectorAll('[data-team-check]').forEach(box => {box.checked = state.selected.has(box.value);});
+        const summary = drawer.querySelector('[data-team-summary]');
+        if (summary) summary.textContent = teamSummary(state.selected);
     }
     function assignmentChoice(date) {
         if (!canManage) return;
@@ -500,14 +531,21 @@
         if (AD) branchDraft = AD;
         const date = (retry && retry.activity_date) || (AD && AD.d1) || st.sel || TODAY;
         if (!HO && !retry && savedOffice) HO = savedOffice;
-        if (!HO || retry) HO = {date, time: (retry && retry.time_text) || '', section: (retry && retry.section_code) || '', selected: new Set((retry && retry.staff_ids) || staffFilter), instructions: (retry && retry.instructions) || {}, duties: {}, key: retry && /^[a-f0-9]{64}$/.test(retry.request_key || '') ? retry.request_key : data.hoKey};
+        if (!HO || retry) {
+            const r = retry || {};
+            HO = {date, start: r.start_time || '', end: r.end_time || '', sections: new Set((r.section_codes || []).filter(c => deptOf(c))), reason: r.reason_code || '', remarks: r.reason_remarks || '', selected: new Set(r.staff_ids || staffFilter), instructions: r.instructions || {}, duties: {}, key: /^[a-f0-9]{64}$/.test(r.request_key || '') ? r.request_key : data.hoKey};
+        }
         AD = null;
+        const pi = HO.reason === 'PI';
         show('<form method="post" action="audit_calendar.php" id="hoForm" class="acal-form-drawer">' + data.csrf
-            + '<input type="hidden" name="action" value="create_ho_drawer"><input type="hidden" name="year" value="' + Y + '"><input type="hidden" name="request_key" value="' + esc(HO.key) + '">'
-            + '<div class="dhead"><div><h2>Head Office assignment</h2><p>Section and personal work instructions</p></div><button type="button" class="btn" data-close>Close</button></div><div class="dbody"><nav class="tabs"><span class="tab active">Head Office</span><button class="tab" type="button" data-branch>On-site</button></nav>'
+            + '<input type="hidden" name="action" value="create_ho_drawer"><input type="hidden" name="year" value="' + Y + '"><input type="hidden" name="request_key" value="' + esc(HO.key) + '">' + (inline ? '<input type="hidden" name="return_to" value="create">' : '')
+            + '<div class="dhead"><div><h2>Head Office assignment</h2><p>Sections, reason and personal work instructions</p></div><button type="button" class="btn" data-close>Close</button></div><div class="dbody"><nav class="tabs"><span class="tab active">Head Office</span><button class="tab" type="button" data-branch>On-site</button></nav>'
             + (data.hoError && retry ? '<p role="alert" class="note">' + esc(data.hoError) + '</p>' : '')
-            + '<section class="fsec"><div class="two"><label class="fld">Date<input class="tw:sched-input" data-ho-field="date" name="activity_date" type="date" min="2000-01-01" max="2100-12-31" value="' + esc(HO.date) + '" required></label><label class="fld">Time (optional)<input class="tw:sched-input" data-ho-field="time" name="time_text" maxlength="40" value="' + esc(HO.time) + '"></label></div><label class="fld">H.O. section<select class="tw:sched-select" data-ho-field="section" name="section_code" required><option value="">Choose section</option>' + Object.entries(SECTIONS).map(([key,label]) => '<option value="' + key + '"' + (key === HO.section ? ' selected' : '') + '>' + label + '</option>').join('') + '</select></label></section>'
-            + teamHtml(HO, true) + '<p class="note">All sections sets the work scope. Select personnel separately. Existing schedule conflicts must be resolved before saving.</p><div data-assignment-review hidden></div></div>'
+            + '<section class="fsec"><h4><i>1</i>When</h4><div class="three"><label class="fld">Date<input class="tw:sched-input" data-ho-field="date" name="activity_date" type="date" min="2000-01-01" max="2100-12-31" value="' + esc(HO.date) + '" required></label>'
+            + '<label class="fld">Start time<input class="tw:sched-input" data-ho-field="start" name="start_time" type="time" value="' + esc(HO.start) + '" required></label><label class="fld">End time<input class="tw:sched-input" data-ho-field="end" name="end_time" type="time" value="' + esc(HO.end) + '" required></label></div></section>'
+            + '<section class="fsec"><h4><i>2</i>Where</h4><div class="fld"><span>Department and sections <span class="fld-hint">(choose one or more)</span></span>' + sectionsHtml(HO.sections) + '</div></section>'
+            + '<section class="fsec"><h4><i>3</i>Reason</h4><div class="two"><label class="fld">Reason of visit<select class="tw:sched-select" data-ho-field="reason" name="reason_code" required>' + optionsHtml(REASONS, HO.reason, 'Choose reason') + '</select></label><label class="fld"><span>Remarks <span class="fld-hint" data-ho-remarks-hint>' + (pi ? '(required)' : '(optional)') + '</span></span><input class="tw:sched-input" data-ho-field="remarks" name="reason_remarks" maxlength="60" placeholder="Up to 60 characters" value="' + esc(HO.remarks) + '"' + (pi ? ' required' : '') + '></label></div></section>'
+            + teamHtml(HO, true) + '<p class="note">The selected sections set the work scope for everyone on this schedule. Select personnel separately. Existing schedule conflicts must be resolved before saving.</p><div data-assignment-review hidden></div></div>'
             + '<div class="dfoot"><button class="btn" type="button" data-close>Cancel</button><span class="grow"></span><button class="tw:sched-btn tw:sched-btn-primary" type="submit">Review assignment</button></div><input type="hidden" name="assignment_complete" value="1"></form>', true);
     }
     function renderForm() {
@@ -605,6 +643,7 @@
 
     /* ---------- events ---------- */
     document.addEventListener('click', e => {
+        drawer.querySelectorAll('.acal-pick[open]').forEach(pick => {if (!pick.contains(e.target)) pick.open = false;});
         if (!holder.isConnected) return;
         const t = e.target;
         const q = sel => t.closest(sel);
@@ -686,10 +725,19 @@
         const t = e.target, state = HO || AD;
         dirty = true;
         const form = t.closest('form'); if (form) {delete form.dataset.reviewed; const review = form.querySelector('[data-assignment-review]'); if (review) review.hidden = true;}
-        if (t.hasAttribute('data-team-search')) drawer.querySelectorAll('[data-team-person]').forEach(card => {card.hidden = !card.dataset.search.includes(t.value.toLowerCase());});
+        if (t.hasAttribute('data-team-search')) {
+            let shown = 0;
+            drawer.querySelectorAll('[data-team-opt]').forEach(opt => {opt.hidden = !opt.dataset.search.includes(t.value.trim().toLowerCase()); if (!opt.hidden) shown++;});
+            drawer.querySelector('[data-team-none]').hidden = shown > 0;
+        }
         if (state && t.dataset.teamRemarks) state.instructions[t.dataset.teamRemarks] = t.value;
         if (state && t.dataset.teamDuty) {state.duties[t.dataset.teamDuty] = t.value; syncTeam();}
-        if (HO && t.dataset.hoField) HO[t.dataset.hoField] = t.value;
+        if (HO && t.dataset.hoField) {
+            const field = t.dataset.hoField, ctl = name => drawer.querySelector('[data-ho-field="' + name + '"]');
+            HO[field] = t.value;
+            if (field === 'reason') { ctl('remarks').required = HO.reason === 'PI'; drawer.querySelector('[data-ho-remarks-hint]').textContent = HO.reason === 'PI' ? '(required)' : '(optional)'; }
+            if (field === 'start' || field === 'end') ctl('end').setCustomValidity(HO.start && HO.end && HO.end <= HO.start ? 'End time must be after start time.' : '');
+        }
     });
     document.addEventListener('change', e => {
         if (drawer.hidden || !drawer.contains(e.target)) return;
@@ -702,16 +750,23 @@
             if (t.checked) state.selected.add(id); else state.selected.delete(id);
             syncTeam();
         }
+        if (HO && t.hasAttribute('data-sec-check')) {
+            if (t.checked) HO.sections.add(t.value); else HO.sections.delete(t.value);
+            drawer.querySelector('[data-sec-summary]').textContent = sectionSummary(HO.sections);
+            drawer.querySelector('[data-sec-count]').textContent = 'Selected: ' + HO.sections.size;
+        }
     });
     document.addEventListener('focusin', e => { if (AD && e.target.id === 'adB' && !AD.id) showSug(); });
     document.addEventListener('keydown', e => {
-        if (!drawer.hidden && e.key === 'Tab') {
+        if (!drawer.hidden && !inline && e.key === 'Tab') {
             const focusable = [...drawer.querySelectorAll('button, input, select, textarea, a[href], [tabindex="0"]')].filter(el => !el.disabled && el.getClientRects().length);
             const first = focusable[0], last = focusable.at(-1);
             if (e.shiftKey && document.activeElement === first) {e.preventDefault(); last.focus();}
             else if (!e.shiftKey && document.activeElement === last) {e.preventDefault(); first.focus();}
         }
-        if (e.key === 'Escape' && !drawer.hidden) { e.preventDefault(); hide(); return; }
+        const openPick = e.key === 'Escape' && drawer.querySelector('.acal-pick[open]');
+        if (openPick) { e.preventDefault(); openPick.open = false; openPick.querySelector('summary').focus(); return; }
+        if (e.key === 'Escape' && !drawer.hidden && !inline) { e.preventDefault(); hide(); return; }
         const day = e.target && e.target.closest ? e.target.closest('.day2[data-d]') : null;
         if (day && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openDay(day.dataset.d); }
     });
@@ -720,11 +775,12 @@
         if (e.target.id === 'acalDelForm' && !window.confirm('Delete this schedule row? This cannot be undone.')) e.preventDefault();
         if (['acalForm','hoForm'].includes(e.target.id)) {
             const state = HO || AD, form = e.target;
+            if (HO && !HO.sections.size) {e.preventDefault(); toast('Select at least one section.'); return;}
             if ((HO || AD.teamEdit) && !state.selected.size) {e.preventDefault(); toast('Select at least one person.'); return;}
             if (!form.dataset.reviewed) {
                 e.preventDefault();
                 const review = form.querySelector('[data-assignment-review]');
-                review.innerHTML = '<section class="fsec"><h3>Review assignment</h3><p>' + esc(HO ? HO.date + ' / ' + SECTIONS[HO.section] : AD.b + ' / ' + (AD.d1 || MONTHS[AD.month - 1]) + ' / ' + (AD.ty === 'O' ? AD.tyRaw : typeValue(AD.ty))) + '</p>' + [...state.selected].map(id => '<article><strong>' + esc(personnelLabel(id)) + '</strong><p>' + esc(HO ? 'Head Office' : ({both:'Inventory and Reporting',physical:'Inventory',reporting:'Reporting'})[state.duties[id] || 'both']) + '</p><p class="daily-text">' + esc(state.instructions[id] || 'Historical instruction preserved') + '</p></article>').join('') + '<p>Review the details, then press Save to confirm.</p></section>';
+                review.innerHTML = '<section class="fsec"><h3>Review assignment</h3><p>' + esc(HO ? HO.date + ' ' + HO.start + '-' + HO.end + ' / ' + sectionSummary(HO.sections) + ' / ' + (REASONS[HO.reason] || '') + (HO.remarks.trim() ? ': ' + HO.remarks.trim() : '') : AD.b + ' / ' + (AD.d1 || MONTHS[AD.month - 1]) + ' / ' + (AD.ty === 'O' ? AD.tyRaw : typeValue(AD.ty))) + '</p>' + [...state.selected].map(id => '<article><strong>' + esc(personnelLabel(id)) + '</strong><p>' + esc(HO ? 'Head Office' : ({both:'Inventory and Reporting',physical:'Inventory',reporting:'Reporting'})[state.duties[id] || 'both']) + '</p><p class="daily-text">' + esc(state.instructions[id] || 'Historical instruction preserved') + '</p></article>').join('') + '<p>Review the details, then press Save to confirm.</p></section>';
                 review.hidden = false; review.tabIndex = -1; review.focus(); review.scrollIntoView({block:'nearest'}); form.dataset.reviewed = '1';
                 if (e.submitter) e.submitter.textContent = 'Save assignment';
                 return;
@@ -739,7 +795,8 @@
 
     render();
     const open = data.open || {};
-    if (canManage && open.ho) openHeadOffice(data.hoRetry);
+    if (data.createPage) { if (data.canHeadOffice) openHeadOffice((open.ho && data.hoRetry) || (open.date ? {activity_date: open.date} : null)); else openForm({date: open.date || ''}); }
+    else if (canManage && open.ho) openHeadOffice(data.hoRetry);
     else if (data.correctionRetry && canReportManage) editDaily('daily:' + (data.correctionRetry.source_kind === 'NATIVE' ? 'native:' : '') + data.correctionRetry.source_id, true);
     else if (canManage && open.add) {if (data.branchRetry) openForm({date:open.date || ''}); else assignmentChoice(open.date || st.sel);}
     else if (open.edit) {

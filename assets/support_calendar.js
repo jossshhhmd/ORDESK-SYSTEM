@@ -264,60 +264,83 @@ if (typeof document !== 'undefined' && document.documentElement) (() => {
     if (action && document.querySelector(targets[action])) { event.preventDefault(); document.querySelector(targets[action]).click(); }
   });
 
-  /* ---- Gantt: read-only chart with Day / Week / Month zoom ---- */
-  // Upper labels only when the month (or year) changes, so headers never overlap.
-  const monthLabel = (d, last) => !last || d.getMonth() !== last.getMonth() ? d.toLocaleDateString('en-GB', {month: 'long', year: 'numeric'}) : '';
-  const yearLabel = (d, last) => !last || d.getFullYear() !== last.getFullYear() ? String(d.getFullYear()) : '';
-  const zoomModes = {Day: {step: '1d', days: 1, lower: 'D', upper: monthLabel}, Week: {step: '7d', days: 7, lower: 'D MMM', upper: monthLabel}, Month: {step: '1m', days: 30.44, lower: 'MMM', upper: yearLabel}};
+  /* ---- Project Gantt (V2.820): read-only timeline. Compact sticky task pane, month/day header, labelled bars, Today auto-scroll; Timeline/List switch (no dropdowns) ---- */
   function initGantt() {
     const container = document.getElementById('support-gantt');
     const data = document.getElementById('support-gantt-data');
     if (!container || !data) return;
-    if (typeof Gantt !== 'function' && !document.querySelector('script[data-sc-gantt-lib]')) {
-      const lib = make('script'); lib.src = 'assets/support_gantt.min.js?v=1.2.2'; lib.dataset.scGanttLib = '1'; lib.onload = initGantt; document.head.append(lib); return;
-    }
     const status = document.getElementById('gantt-status');
+    const panels = document.querySelectorAll('[data-gt-panel]'), btns = document.querySelectorAll('[data-gt-view]');
+    const showView = v => {
+      panels.forEach(p => { p.hidden = p.dataset.gtPanel !== v; });
+      btns.forEach(b => { const on = b.dataset.gtView === v; b.setAttribute('aria-pressed', String(on)); b.classList.toggle('primary', on); });
+      if (v === 'chart') container._scrollToday?.();
+    };
+    btns.forEach(b => { if (!b._gt) { b._gt = 1; b.addEventListener('click', () => showView(b.dataset.gtView)); } });
     try {
-      if (typeof Gantt !== 'function') throw new Error('Timeline library unavailable');
-      const tasks = supportChartRows(JSON.parse(data.textContent), container.dataset.from, container.dataset.to);
-      const view_modes = Object.entries(zoomModes).map(([name, m]) => ({name, padding: '0d', step: m.step, date_format: 'YYYY-MM-DD', lower_text: m.lower, upper_text: m.upper}));
-      const chart = new Gantt(container, tasks, {readonly: true, readonly_dates: true, readonly_progress: true,
-        move_dependencies: false, show_expected_progress: false, popup: () => false, holidays: {},
-        infinite_padding: false, today_button: false, view_mode_select: false, scroll_to: 'start',
-        view_mode: 'Day', view_modes,
-        on_click: task => {
-          if (!/^\d+$/.test(task.id)) return;
-          document.querySelector(`[data-work-link="${task.id}"]`)?.click();
-        }});
-      // Use civil day components: browser timezone must not change Manila's Today date.
-      const civil = value => { const parts = value.split('-').map(Number); return Date.UTC(parts[0], parts[1] - 1, parts[2]); };
-      const marker = mode => {
-        container.querySelector('.support-today-line')?.remove();
-        const start = chart.gantt_start;
-        const index = (civil(container.dataset.today) - Date.UTC(start.getFullYear(), start.getMonth(), start.getDate())) / 86400000 / zoomModes[mode].days;
-        const line = make('div', 'support-today-line', 'Today');
-        line.style.left = `${index * chart.config.column_width}px`;
-        if (index >= 0 && index < chart.dates.length) container.querySelector('.gantt-container')?.append(line);
-        container.querySelector('svg')?.setAttribute('aria-hidden', 'true');
-        if (matchMedia('(prefers-reduced-motion: reduce)').matches) container.querySelectorAll('animate').forEach(node => node.remove());
-      };
-      marker('Day');
-      if (!container.previousElementSibling?.matches('.sc-zoom')) {
-        const zoom = make('div', 'sc-actions sc-segmented sc-zoom'); zoom.setAttribute('role', 'group'); zoom.setAttribute('aria-label', 'Timeline zoom');
-        Object.keys(zoomModes).forEach(mode => {
-          const button = make('button', 'sup-btn sc-btn', mode); button.type = 'button'; button.setAttribute('aria-pressed', String(mode === 'Day'));
-          button.addEventListener('click', () => { chart.change_view_mode(mode); marker(mode); zoom.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === button))); });
-          zoom.append(button);
-        });
-        container.before(zoom);
+      const rows = JSON.parse(data.textContent).filter(r => /^\d+$/.test(String(r.id)) && /^\d{4}-\d{2}-\d{2}$/.test(r.start_date) && /^\d{4}-\d{2}-\d{2}$/.test(r.end_date)).sort((a, b) => (a.department || '').localeCompare(b.department || '') || a.start_date.localeCompare(b.start_date));
+      // Civil UTC days: browser timezone must not change Manila's Today date.
+      const civil = v => { const p = v.split('-').map(Number); return Date.UTC(p[0], p[1] - 1, p[2]); };
+      const DAY = 86400000, from = civil(container.dataset.from), to = civil(container.dataset.to), today = civil(container.dataset.today);
+      const days = []; for (let t = from; t <= to; t += DAY) days.push(t);
+      // Fit the whole range in the panel (no sideways sliding); below 14px/day it scrolls instead.
+      const paneW = matchMedia('(max-width: 600px)').matches ? 160 : 392, W = container.clientWidth ? Math.max(26, Math.min(44, Math.floor((container.clientWidth - paneW - 18) / days.length))) : 28;
+      const dt = t => new Date(t), dow = t => (dt(t).getUTCDay() + 6) % 7; // Monday = 0
+      const fmt = t => dt(t).toLocaleDateString('en-GB', {day: '2-digit', month: 'short', timeZone: 'UTC'});
+      const table = make('table', 'sc-gt'); table.setAttribute('aria-hidden', 'true');
+      const head = make('thead'), r1 = make('tr'), r2 = make('tr');
+      [['Task', 'gt-c0'], ['Dates', 'gt-c1'], ['Days', 'gt-c2']].forEach(([h, c]) => { const e = make('th', 'gt-col ' + c, h); e.rowSpan = 2; r1.append(e); });
+      for (let i = 0; i < days.length;) { // consecutive days of one month = one header cell with a sticky label
+        const key = t => dt(t).getUTCFullYear() * 12 + dt(t).getUTCMonth(); let j = i; while (j + 1 < days.length && key(days[j + 1]) === key(days[i])) j++;
+        const c = make('th', 'gt-top'), s = make('span', '', dt(days[i]).toLocaleDateString('en-GB', {month: 'long', year: 'numeric', timeZone: 'UTC'})); c.colSpan = j - i + 1; c.append(s); r1.append(c); i = j + 1;
       }
-      if (matchMedia('(max-width: 600px)').matches) document.querySelector('.sc-timeline-toggle')?.removeAttribute('open');
-      else document.querySelector('.sc-list-toggle')?.removeAttribute('open');
-      status.textContent = 'Read-only timeline. Use Show as list for full dates, stages and accessible details.';
+      days.forEach(t => { const c = make('th', 'gt-day' + (dow(t) > 4 ? ' gt-we' : '') + (dow(t) === 0 ? ' gt-mon' : '') + (t === today ? ' gt-today' : '')); c.append(make('b', '', String(dt(t).getUTCDate())), make('small', '', 'MTWTFSS'[dow(t)])); r2.append(c); });
+      head.append(r1, r2); table.append(head);
+      const body = make('tbody'), cnt = {}; rows.forEach(r => { const k = r.department || 'No department'; cnt[k] = (cnt[k] || 0) + 1; });
+      let dept = null;
+      rows.forEach(r => {
+        const dname = r.department || 'No department';
+        if (dname !== dept) { dept = dname; const g = make('tr', 'gt-group'), c = make('td', 'gt-gname'); c.colSpan = 3 + days.length; c.append(make('span', '', dname + ' · ' + cnt[dname])); g.append(c); body.append(g); }
+        const s = civil(r.start_date), e = civil(r.end_date), tr = make('tr');
+        const stages = Object.keys(r.progress || {}), done = stages.some(x => x.startsWith('Completed')), cancelled = r.publication_state === 'CANCELLED';
+        const isReq = !!r.req, tone = isReq ? 'gt-req gt-req-' + (r.req_tone || 'neutral') : cancelled ? 'gt-cancel' : stages.length > 1 ? 'gt-mixed' : done ? 'gt-done' : 'gt-act';
+        const stageText = isReq ? 'Requested dates' : cancelled ? 'Cancelled' : (stages.join(', ') || 'No linked tickets');
+        const open = ev => { ev.preventDefault(); document.querySelector(`[data-work-link="${r.id}"]`)?.click(); };
+        const title = make('td', 'gt-c0'), a = make(isReq ? 'span' : 'a', '', r.public_title); if (!isReq) { a.href = '#work-detail'; a.addEventListener('click', open); } else a.className = 'gt-reqt';
+        title.append(a, make('small', '', stageText));
+        const tot = stages.reduce((n, k) => n + (+r.progress[k] || 0), 0);
+        if (tot) { const pb = make('span', 'gt-prog'); pb.title = stages.map(k => r.progress[k] + ' ' + k).join(', '); stages.forEach(k => { const seg = make('i', k.startsWith('Completed') ? 'gt-done' : k.startsWith('Cancel') ? 'gt-cancel' : 'gt-act'); seg.style.flex = String(+r.progress[k] || 0); pb.append(seg); }); title.append(pb); }
+        const dates = make('td', 'gt-c1', fmt(s) + ' – ' + fmt(e)), nd = Math.round((e - s) / DAY) + 1;
+        tr.append(title, dates, make('td', 'gt-c2', String(nd)));
+        const bs = Math.max(s, from), be = Math.min(e, to);
+        days.forEach(t => {
+          const c = make('td', 'gt-cell' + (dow(t) > 4 ? ' gt-we' : '') + (dow(t) === 0 ? ' gt-mon' : '') + (t === today ? ' gt-today' : ''));
+          if (t === bs && bs <= be) {
+            const n = Math.round((be - bs) / DAY) + 1, b = make(isReq ? 'span' : 'a', 'gt-barx gt-on ' + tone); if (!isReq) b.href = '#work-detail'; b.style.setProperty('--n', n);
+            b.title = `${r.public_title}\n${fmt(s)} to ${fmt(e)} (${nd} days)\n${stageText}`; if (!isReq) b.addEventListener('click', open);
+            if (n >= 4) b.append(make('span', '', stageText));
+            c.append(b);
+          }
+          tr.append(c);
+        });
+        body.append(tr);
+      });
+      table.append(body);
+      container.replaceChildren(table);
+      container.style.setProperty('--gt-w', W + 'px');
+      container._scrollToday = () => { // open on Today (or the range start when Today is outside the range)
+        if (!container.clientWidth) return;
+        const idx = Math.round((today - from) / DAY), pane = table.querySelector('.gt-c0').offsetWidth + (table.querySelector('.gt-c1')?.offsetWidth || 0) + (table.querySelector('.gt-c2')?.offsetWidth || 0);
+        container._todayLeft = idx >= 0 && idx < days.length ? Math.max(0, idx * W - (container.clientWidth - pane) / 2) : 0; container.scrollLeft = container._todayLeft;
+      };
+      container._scrollToday();
+      const lg = document.querySelector('.gt-legend'); if (lg && !lg.querySelector('.gt-jump')) { const li = make('li', 'gt-jump'), jb = make('button', 'sup-btn sc-btn', 'Jump to Today'); jb.type = 'button'; jb.addEventListener('click', () => { container.scrollTo({left: container._todayLeft ?? 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'}); }); li.append(jb); lg.append(li); }
+      status.textContent = 'Stages describe the work; uploaded and live accepted are separate release facts. Use List for full details.';
+      if (matchMedia('(max-width: 600px)').matches) showView('list');
     } catch (error) {
       container.replaceChildren();
-      document.querySelector('.sc-list-toggle')?.setAttribute('open', '');
-      status.textContent = 'Timeline unavailable. All work remains available in the list below.';
+      showView('list');
+      status.textContent = 'Timeline unavailable. All work remains available in the List view.';
     }
   }
   initGantt();

@@ -137,7 +137,7 @@ if (!function_exists('sttr_can')) {
         switch ($action) {
             case 'view':    return $stockLike || $atFrom || $atTo;
             case 'send':    // holder answers a request
-            case 'decline': return $s === 'REQUESTED' && $route === 'DIRECT' && $atFrom;
+            case 'decline': return $s === 'REQUESTED' && $atFrom;
             case 'cancel':
                 if ($s === 'REQUESTED') return $atTo;
                 if ($s === 'PENDING_VERIFY') return $atFrom;
@@ -183,7 +183,7 @@ if (!function_exists('sttr_action_where')) {
         if (!$a) return ['0=1', '', []];
         if ($a['kind'] === 'ADMIN') return ["status IN ('PENDING_VERIFY','RECEIVED')", '', []];
         $loc = $a['loc']; $p = [$loc, $loc];
-        $own = "((status='REQUESTED' AND route='DIRECT' AND from_loc=?) OR (status='FOR_RECEIVING' AND to_loc=?))";
+        $own = "((status='REQUESTED' AND from_loc=?) OR (status='FOR_RECEIVING' AND to_loc=?))";
         if ($a['kind'] === 'STOCK') return ["(status IN ('PENDING_VERIFY','RECEIVED') OR $own)", 'ss', $p];
         return [$own, 'ss', $p];
     }
@@ -320,16 +320,17 @@ if (!function_exists('sttr_guard_loc')) {
 
 /* 1) DIRECT: the branch that needs the item asks the branch that has it. */
 if (!function_exists('sttr_create_request')) {
-    function sttr_create_request($conn, $a, $fromLoc, $reason, $rawItems) {
+    function sttr_create_request($conn, $a, $fromLoc, $reason, $rawItems, $route = 'DIRECT') {
+        $route = $route === 'VIA_HO' ? 'VIA_HO' : 'DIRECT'; // requester decides; anything else = direct
         if (!$a || $a['kind'] !== 'BRANCH') throw new InvalidArgumentException('Only a branch can create a transfer request.');
         $from = sttr_guard_loc($fromLoc); $to = $a['loc'];
         if ($from === $to) throw new InvalidArgumentException('Choose a different location to request from.');
         $items = sttr_clean_items($rawItems); if (!$items) throw new InvalidArgumentException('Add at least one item.');
         $reason = sttr_note($reason, false, 'Reason');
-        return sttr_tx($conn, function (&$disk) use ($conn, $a, $from, $to, $reason, $items) {
+        return sttr_tx($conn, function (&$disk) use ($conn, $a, $from, $to, $reason, $items, $route) {
             $no = sttr_next_no($conn);
             [, $id] = sttr_exec($conn, "INSERT INTO stock_transfers (transfer_no,route,from_loc,to_loc,status,reason,requested_by,requested_by_name) VALUES (?,?,?,?,?,?,?,?)",
-                'ssssssis', [$no, 'DIRECT', $from, $to, 'REQUESTED', $reason, $a['id'], $a['name']]);
+                'ssssssis', [$no, $route, $from, $to, 'REQUESTED', $reason, $a['id'], $a['name']]);
             sttr_insert_items($conn, $id, $items, false);
             sttr_log($conn, $id, 'REQUEST', null, 'REQUESTED', $a, $reason);
             return ['id'=>(int)$id, 'transfer_no'=>$no];
@@ -393,7 +394,7 @@ if (!function_exists('sttr_send_request')) {
             sttr_mode_fields('WITHOUT_ITEM', [], $description, $packageCount); $sets['description'] = sttr_note($description, true); $sets['package_count'] = (int)$packageCount;
         }
         return sttr_tx($conn, function (&$disk) use ($conn, $a, $t, $id, $mode, $sets, $sent, $note, $checked) {
-            if (!sttr_transition($conn, $id, 'REQUESTED', 'FOR_RECEIVING', $a, 'SEND', $note, $sets)) throw new RuntimeException('This request was already updated by someone else. Refresh and check.');
+            if (!sttr_transition($conn, $id, 'REQUESTED', $t['route'] === 'VIA_HO' ? 'PENDING_VERIFY' : 'FOR_RECEIVING', $a, 'SEND', $note, $sets)) throw new RuntimeException('This request was already updated by someone else. Refresh and check.');
             foreach ($sent as $iid => $q) sttr_exec($conn, "UPDATE stock_transfer_items SET qty_sent=? WHERE id=? AND transfer_id=?", 'dii', [$q, $iid, $id]);
             sttr_save_attachments($conn, $id, $t['transfer_no'], 'SEND', $checked, $disk); return true;
         });

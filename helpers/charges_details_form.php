@@ -12,12 +12,12 @@ foreach ($entryCatalog['branches'] as $branchInfo) {
 }
 $areaOptions = array_values(array_unique($areaOptions));
 sort($areaOptions, SORT_NATURAL | SORT_FLAG_CASE);
-$entryType = $editRecord ? $editRecord['category'] : (in_array($type, ['LOST_PRODUCT','SR','ACCOUNTABILITY','OTHER_CHARGES'], true) ? $type : '');
+$entryType = $editRecord ? $editRecord['category'] : (in_array($type, ['LOST_PRODUCT','SR','ACCOUNTABILITY','OTHER_CHARGES','NOT_APPLICABLE'], true) ? $type : '');
 $retry = $_SESSION['acd_entry_retry'] ?? null;
 unset($_SESSION['acd_entry_retry']);
 if (is_array($retry) && intval($retry['record_id'] ?? 0) === intval($_GET['record'] ?? 0)) {
     $form = array_replace($form, $retry);
-    $entryType = in_array($retry['category'] ?? '', ['LOST_PRODUCT','SR','ACCOUNTABILITY','OTHER_CHARGES'], true) ? $retry['category'] : '';
+    $entryType = in_array($retry['category'] ?? '', ['LOST_PRODUCT','SR','ACCOUNTABILITY','OTHER_CHARGES','NOT_APPLICABLE'], true) ? $retry['category'] : '';
 }
 $initialItems = $form['items'] ?? ($editRecord ? aci_load($conn, intval($editRecord['id'])) : []);
 $legacyPriceNotice = false;
@@ -69,13 +69,13 @@ $detailCategoryOptions = $typeCategories['detail'] ?? [];
             <div class="form-group"><label for="chargesType">Charges Type *</label>
                 <select id="chargesType" name="category" required>
                     <option value="">Select Charges Type</option>
-                    <?php foreach (['LOST_PRODUCT'=>'Lost Product','SR'=>'SR','ACCOUNTABILITY'=>'Accountability','OTHER_CHARGES'=>'Other Charges'] as $key=>$label): ?>
+                    <?php foreach (['LOST_PRODUCT'=>'Lost Product','SR'=>'SR','ACCOUNTABILITY'=>'Accountability','OTHER_CHARGES'=>'Other Charges','NOT_APPLICABLE'=>'N/A'] as $key=>$label): ?>
                     <option value="<?php echo acm_h($key); ?>" <?php echo $entryType===$key?'selected':''; ?>><?php echo acm_h($label); ?></option>
                     <?php endforeach; ?>
                 </select>
             </div>
         </div>
-        <fieldset class="acd-type" id="chargeItemsSection" <?php echo $entryType ? '' : 'hidden disabled'; ?>>
+        <fieldset class="acd-type" id="chargeItemsSection" <?php echo $entryType && $entryType !== 'NOT_APPLICABLE' ? '' : 'hidden disabled'; ?>>
             <legend id="chargeTypeHeading">Charge items</legend>
             <p class="meta" id="itemInstructions">Add each category as its own item.</p>
             <?php if ($legacyPriceNotice): ?><p class="meta">Saved charge amount: <?php echo acm_h($form['charge_amount']); ?>. Review and enter the <?php echo $entryType === 'SR' ? 'Amount' : 'Unit Price'; ?> before saving; the saved amount cannot be reproduced exactly at two-decimal precision.</p><?php endif; ?>
@@ -103,4 +103,4 @@ $detailCategoryOptions = $typeCategories['detail'] ?? [];
 </div>
 <script type="application/json" id="chargesEntryCatalog"><?php echo json_encode($entryCatalog, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?></script>
 <script type="application/json" id="chargesInitialItems"><?php echo json_encode($initialItems, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?></script>
-<script src="assets/charges_details.js?v=535" defer></script>
+<script src="assets/charges_details.js?v=831" defer></script>

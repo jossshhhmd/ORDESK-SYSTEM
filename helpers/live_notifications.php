@@ -512,8 +512,10 @@ if (!function_exists("ordesk_collect_live_notifications")) {
                     $sttrAdd($r, "TRANSFER_CHECK", "Transfer received - check and approve", $r["transfer_no"] . " was received by " . $sttrLabel($r["to_loc"]) . ". Check the receipt and attachments, then Approve, Reject or keep Pending.", "Check Transfer");
             }
             if ($sttrLoc !== "" && !$isAdmin) {
-                foreach (ordesk_live_rows($conn, "SELECT $sttrCols FROM stock_transfers WHERE status='REQUESTED' AND route='DIRECT' AND from_loc=? ORDER BY updated_at DESC LIMIT 50", "s", $sttrLoc) as $r)
-                    $sttrAdd($r, "TRANSFER_REQUEST", "Transfer request from " . $sttrLabel($r["to_loc"]), ($r["requested_by_name"] ?: $sttrLabel($r["to_loc"])) . " (" . $sttrLabel($r["to_loc"]) . ") asked you for items. Send or decline.", "Open Request");
+                foreach (ordesk_live_rows($conn, "SELECT $sttrCols FROM stock_transfers WHERE status='REQUESTED' AND from_loc=? ORDER BY updated_at DESC LIMIT 50", "s", $sttrLoc) as $r)
+                    $sttrAdd($r, "TRANSFER_REQUEST", "Transfer request from " . $sttrLabel($r["to_loc"]), ($r["requested_by_name"] ?: $sttrLabel($r["to_loc"])) . " (" . $sttrLabel($r["to_loc"]) . ") asked you for items" . ($r["route"] === "VIA_HO" ? " (to be sent via H.O.)" : "") . ". Send or decline.", "Open Request");
+                foreach (ordesk_live_rows($conn, "SELECT $sttrCols FROM stock_transfers WHERE status='PENDING_VERIFY' AND to_loc=? AND EXISTS (SELECT 1 FROM stock_transfer_logs l WHERE l.transfer_id=stock_transfers.id AND l.action='REQUEST') ORDER BY updated_at DESC LIMIT 50", "s", $sttrLoc) as $r)
+                    $sttrAdd($r, "TRANSFER_VIA_HO", "Your request was sent via H.O.", $r["transfer_no"] . " was sent by " . $sttrLabel($r["from_loc"]) . " to H.O. Stock Control. They will verify it and forward it to you.", "Open Transfer");
                 foreach (ordesk_live_rows($conn, "SELECT $sttrCols FROM stock_transfers WHERE status='FOR_RECEIVING' AND to_loc=? ORDER BY updated_at DESC LIMIT 50", "s", $sttrLoc) as $r) {
                     $who = $r["route"] === "VIA_HO" ? "H.O. Stock Control (from " . $sttrLabel($r["from_loc"]) . ")" : (($r["sent_by_name"] ?: $sttrLabel($r["from_loc"])) . " (" . $sttrLabel($r["from_loc"]) . ")");
                     $sttrAdd($r, "TRANSFER_RECEIVE", "Incoming transfer to receive", $r["transfer_no"] . " was sent by " . $who . ". Confirm what arrived and attach proof.", "Receive Transfer");
@@ -885,6 +887,19 @@ if (!function_exists("ordesk_collect_live_notifications")) {
         if (ordesk_live_table_exists($conn, "audit_adjustments") && ($ctx["is_audit"] || $isAdmin)) {
             $rows = ordesk_live_rows($conn, "SELECT id,adjustment_no,status,transacting_branch,updated_at FROM audit_adjustments WHERE status IN ('DRAFT','FOR_REVIEW','DISPUTED') ORDER BY updated_at DESC LIMIT 50");
             foreach ($rows as $r) ordesk_live_add($items, "AUDIT_ADJUSTMENTS", $r["id"], $r["adjustment_no"], "ADJUSTMENT_ACTION", $r["status"], "Audit adjustment needs action", $r["adjustment_no"] . " is " . str_replace('_', ' ', $r["status"]) . ".", "audit_adjustments.php?mode=dashboard&adjustment_id=" . intval($r["id"]), "Open Adjustment", 84, $r["updated_at"], true);
+        }
+
+        /* V2.835: AUDIT CALENDAR - new schedules assigned to the linked auditor (H.O. and On-site), upcoming only, created/changed in the last 14 days. */
+        if ($ctx["user_id"] > 0 && ordesk_live_table_exists($conn, "audit_personnel_links")) {
+            if (ordesk_live_table_exists($conn, "audit_cal_native_daily")) {
+                $rows = ordesk_live_rows($conn, "SELECT d.id,d.activity_date,d.activity_text,d.actor_name,d.created_at FROM audit_cal_native_daily d JOIN audit_personnel_links l ON l.employee_id=d.employee_id WHERE l.user_id=? AND d.origin='HO' AND COALESCE(d.effective_user_id,0)<>? AND d.activity_date>=CURDATE() AND d.created_at>=DATE_SUB(NOW(), INTERVAL 14 DAY) ORDER BY d.created_at DESC LIMIT 20", "ii", $ctx["user_id"], $ctx["user_id"]);
+                foreach ($rows as $r) ordesk_live_add($items, "AUDIT", $r["id"], date("M j, Y", strtotime($r["activity_date"])), "HO_SCHEDULE", "ASSIGNED", "New Head Office schedule", date("D, M j", strtotime($r["activity_date"])) . ": " . $r["activity_text"] . (!empty($r["actor_name"]) ? " (by " . $r["actor_name"] . ")" : ""), "audit_calendar.php?view=mine", "View Schedule", 82, $r["created_at"], false);
+            }
+            if (ordesk_live_table_exists($conn, "audit_cal_personnel_assignments") && ordesk_live_table_exists($conn, "audit_cal_inventories")) {
+                $rows = ordesk_live_rows($conn, "SELECT i.id,i.branch_code,i.inventory_date,i.inventory_end_date,i.updated_at FROM audit_cal_inventories i JOIN audit_personnel_links l ON l.user_id=? WHERE EXISTS(SELECT 1 FROM audit_cal_personnel_assignments a WHERE a.inventory_id=i.id AND a.employee_id=l.employee_id) AND COALESCE(i.inventory_end_date,i.inventory_date)>=CURDATE() AND i.updated_at>=DATE_SUB(NOW(), INTERVAL 14 DAY) ORDER BY i.updated_at DESC LIMIT 20", "i", $ctx["user_id"]);
+                // Date in the key: a moved schedule notifies again.
+                foreach ($rows as $r) ordesk_live_add($items, "AUDIT", $r["id"], $r["branch_code"], "ONSITE_SCHEDULE", "ASSIGNED", "New On-site audit schedule", $r["branch_code"] . " on " . date("D, M j", strtotime($r["inventory_date"])) . ($r["inventory_end_date"] && $r["inventory_end_date"] !== $r["inventory_date"] ? " to " . date("M j", strtotime($r["inventory_end_date"])) : "") . ".", "audit_calendar.php?view=mine&assignment=" . intval($r["id"]), "Open Assignment", 83, $r["updated_at"], false, $r["inventory_date"] . "|" . $r["inventory_end_date"]);
+            }
         }
 
 

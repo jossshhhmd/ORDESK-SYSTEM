@@ -192,7 +192,7 @@ if($group===1){
     check(str_contains($rendered,'Showing 1–25 of 31')&&str_contains($rendered,'Groups can continue'),'actual template reports total and partial grouping');
     check($dom->query('//div[@id="support-gantt"]')->length===1&&str_contains($rendered,'All work is available in the list below'),'actual timeline has useful no-JS fallback');
     $output=[];$exit=1;exec('node '.escapeshellarg($root.'/.work/support_experience_20261109/client-check.cjs'),$output,$exit);check($exit===0,'client adapter and compiled CSS safety assertions: '.implode(' ',$output));
-    $gdom=html_document($rendered);check($gdom->query('//details[contains(@class,"sc-list-toggle")]//ul[@class="sc-work-list"]')->length===1,'V2.808 Gantt list sits in a Show as list toggle');
+    $gdom=html_document($rendered);check($gdom->query('//div[@data-gt-panel="list"]//ul[@class="sc-work-list"]')->length===1,'V2.808 Gantt list sits in the List view panel');
 
     // ---- V2.808 Support UI/UX upgrade ----
     foreach(array_merge(array_keys(ss_statuses()),array_values(sc_stages()),['Under Review','Waiting for Requester','Deferred','Completed support workflow','Rejected / removed from accepted work','PUBLISHED','DRAFT','CANCELLED'])as$v)check(in_array(ss_tone($v),['neutral','info','success','warning','danger'],true),'tone for '.$v);

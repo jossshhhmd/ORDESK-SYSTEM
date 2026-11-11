@@ -80,7 +80,7 @@ $roleOptions=['ADMIN','CEO','MANAGER','TC','STAFF','STOCK_CONTROL','STOCK_CONTRO
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title><?php echo $isSystemAdminViewer ? 'Admin User Control' : 'MIS User Control'; ?> | ORDESK</title>
+<title><?php echo $isSystemAdminViewer ? 'Admin User Control' : 'MIS User Control'; ?> | ORDESK</title><link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=20260608"><link rel="icon" type="image/png" sizes="48x48" href="assets/favicon-48x48.png?v=20260608"><link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32x32.png?v=20260608"><link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16x16.png?v=20260608"><link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=20260608">
 <!-- patch-v2.686 --><!-- patch-v2.705 -->
 <link rel="stylesheet" href="assets/ordesk-ui.css?v=20260813-254">
 <link rel="stylesheet" href="assets/ordesk-admin-control.css?v=20260813-254">

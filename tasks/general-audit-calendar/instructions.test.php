@@ -35,19 +35,28 @@ try {
     migration($conn,'audit_calendar_assignment_instructions.sql');migration($conn,'audit_calendar_assignment_instructions.sql');check(aci_ready($conn),'initial and repeat migration');
     $conn->query('ALTER TABLE audit_cal_assignment_instructions DROP INDEX idx_acai_employee');rejects(fn()=>aci_ready($conn),'partial index',503);
     $conn->query('ALTER TABLE audit_cal_assignment_instructions ADD KEY idx_acai_employee(employee_id,source_kind,source_id)');
-    $base=['activity_date'=>'2030-04-01','section_code'=>'SM_OFJI','staff_ids'=>['2','3'],'instructions'=>[2=>'Count stock\nShelf A',3=>'Prepare documents'],'request_key'=>str_repeat('a',64),'assignment_complete'=>'1'];
+    $base=['activity_date'=>'2030-04-01','section_codes'=>['FIN_AUD'],'start_time'=>'08:00','end_time'=>'17:00','reason_code'=>'TO','reason_remarks'=>'','staff_ids'=>['2','3'],'instructions'=>[2=>'Count stock\nShelf A',3=>'Prepare documents'],'request_key'=>str_repeat('a',64),'assignment_complete'=>'1'];
     // Group 1: actual H.O. helper, database transactions, replay, corrections and all eligible staff.
     check(acn_create_ho($conn,$base)===2,'H.O. save');check(acn_create_ho($conn,$base)===2,'idempotent retry');
     rejects(fn()=>acn_create_ho($conn,array_replace($base,['instructions'=>[2=>'Changed',3=>'Prepare documents']])),'changed remarks replay',409);
     $native=aper_query($conn,'SELECT * FROM audit_cal_native_daily ORDER BY id');$id=(int)$native[0]['id'];
+    check($native[0]['activity_text']==='H.O - Finance · Audit / T.O (Turn Over) / 08:00-17:00','H.O. activity text has department, section, reason and time');
+    check(aci_sections()['SM_OFJI']==='SM OFJI'&&!isset(aci_active_sections()['SM_OFJI']),'legacy section keeps label but is not offered');
     $saved=aci_load($conn,'NATIVE',array_column($native,'id'));check($saved[$id][2]['remarks']===$base['instructions'][2],'employee instruction round trip');
     $before=count($native);
     $bad=array_replace($base,['request_key'=>str_repeat('b',64),'staff_ids'=>['4','2'],'instructions'=>[4=>'Valid before conflict',2=>'Conflict']]);
     rejects(fn()=>acn_create_ho($conn,$bad),'atomic later conflict',409);check(count(aper_query($conn,'SELECT id FROM audit_cal_native_daily'))===$before,'conflict rollback');
-    foreach(array_keys(aci_sections()) as $n=>$section){$post=array_replace($base,['activity_date'=>'2030-04-'.str_pad(3+$n,2,'0',STR_PAD_LEFT),'request_key'=>hash('sha256',$section),'section_code'=>$section]);check(acn_create_ho($conn,$post)===2,'section '.$section);}
+    foreach(array_keys(aci_active_sections()) as $n=>$section){$post=array_replace($base,['activity_date'=>'2030-04-'.str_pad(3+$n,2,'0',STR_PAD_LEFT),'request_key'=>hash('sha256',$section),'section_codes'=>[$section]]);check(acn_create_ho($conn,$post)===2,'section '.$section);}
     $all=array_map('strval',range(1,105));$map=[];foreach($all as $eid)$map[(int)$eid]='Individual instruction '.$eid;
     check(acn_create_ho($conn,array_replace($base,['activity_date'=>'2030-05-01','request_key'=>hash('sha256','all'),'staff_ids'=>$all,'instructions'=>$map]))===105,'all 105 active personnel, no arbitrary cap');
-    foreach([['section_code'=>'FORGED'],['instructions'=>[2=>' ',3=>'Valid']],['instructions'=>[2=>'Valid',3=>'Valid',4=>'Injected']],['assignment_complete'=>'']] as $change)rejects(fn()=>acn_create_ho($conn,array_replace($base,$change)),'malformed H.O.',422);
+    $pi=array_replace($base,['activity_date'=>'2030-05-02','request_key'=>hash('sha256','pi'),'reason_code'=>'PI','reason_remarks'=>'Shelf A-C']);
+    check(acn_create_ho($conn,$pi)===2&&count(aper_query($conn,"SELECT id FROM audit_cal_native_daily WHERE activity_text='H.O - Finance · Audit / Product Inventory: Shelf A-C / 08:00-17:00'"))===2,'Product Inventory with remarks');
+    // V2.834: several sections on one schedule, grouped by department in department order; instruction rows store MULTI.
+    $multi=array_replace($base,['activity_date'=>'2030-05-03','request_key'=>hash('sha256','multi'),'section_codes'=>['OM_DIG','FIN_ACC','FIN_AUD','FIN_AUD']]);
+    check(acn_create_ho($conn,$multi)===2&&acn_create_ho($conn,$multi)===2,'multi-section save and replay');
+    $m=aper_query($conn,"SELECT d.activity_text,x.section_code FROM audit_cal_native_daily d JOIN audit_cal_assignment_instructions x ON x.source_kind='NATIVE' AND x.source_id=d.id WHERE d.operation_key=?",[hash('sha256','multi')]);
+    check(count($m)===2&&$m[0]['activity_text']==='H.O - Finance · Audit, Accounting + Online and Marketing Department · Digital Marketing / T.O (Turn Over) / 08:00-17:00'&&$m[0]['section_code']==='MULTI','multi-section text and MULTI code');
+    foreach([['section_codes'=>['FORGED']],['section_codes'=>['SM_OFJI']],['section_codes'=>['FIN_AUD','MULTI']],['section_codes'=>[]],['section_codes'=>'FIN_AUD'],['section_codes'=>array_keys(aci_active_sections())],['reason_code'=>''],['reason_code'=>'XX'],['start_time'=>'8-5'],['end_time'=>'08:00'],['end_time'=>'07:30'],['reason_code'=>'PI','reason_remarks'=>' '],['instructions'=>[2=>' ',3=>'Valid']],['instructions'=>[2=>'Valid',3=>'Valid',4=>'Injected']],['assignment_complete'=>'']] as $change)rejects(fn()=>acn_create_ho($conn,array_replace($base,$change)),'malformed H.O.',422);
     $cor=['source_kind'=>'NATIVE','source_id'=>$id,'revision'=>'0','correction_action'=>'EDIT','activity_date'=>'2030-04-02','employee_id'=>'2','activity_text'=>'Corrected Head Office'];
     acx_save($conn,$cor);$effective=array_values(array_filter(acx_rows($conn,'2030-04-02','2030-04-03'),fn($r)=>(int)$r['id']===$id&&$r['kind_code']==='NATIVE'))[0];check(acx_payload($effective)['instruction']['remarks']===$base['instructions'][2],'date correction preserves instruction');
     $cor['revision']=$effective['correction_id'];$cor['employee_id']='4';rejects(fn()=>acx_save($conn,$cor),'new person requires new instruction',422);

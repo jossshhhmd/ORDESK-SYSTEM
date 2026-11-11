@@ -69,3 +69,33 @@ body.af-sum-open{overflow:hidden}
 
 /* V2.746: compact report and independent camera previews. */
 .af-sum{max-width:900px}.af-sum .af-person{padding:10px;margin:8px 0}.af-sum .af-person h3{margin:0 0 4px}.af-sum .af-person p{margin:3px 0}.af-sum .af-timeline{margin:8px 0}.af-sum .af-timeline li{padding:0 0 8px 10px}.af-sum .af-history-picture,.af-sum-pic img{display:inline-block;width:72px;height:72px;object-fit:cover;margin:4px 4px 0 0;border-radius:6px}.af-sum-pic{margin:4px 4px 0 0}.af-sum-notes li{padding:6px 0}[data-af-previews]{display:flex;flex-wrap:wrap;gap:8px}[data-af-previews]>div{display:flex;flex-direction:column;align-items:flex-start;max-width:120px}[data-af-previews] img{width:96px;height:96px;object-fit:cover}[data-af-previews] button{margin-top:4px;min-height:36px}
+/* V2.835: My Audit Schedule calendar polish */
+.af-calendar-head{flex-wrap:wrap}.af-calendar-head h2{text-align:left}.af-calendar-nav{display:flex;gap:6px}.af-calendar-nav .btn{min-width:44px;min-height:40px;padding:6px 12px;font-size:15px;line-height:1}
+.af-calendar-week span{padding:4px 0;text-transform:uppercase;letter-spacing:.04em;font-size:11px}
+.af-day{min-height:88px;transition:border-color .15s}.af-day-busy{border-color:#c5d4ea}.af-day-today{border:2px solid #2563eb;background:#f5f9ff}.af-day-today .af-day-number{color:#2563eb}
+.af-day-event{border-radius:6px}.af-day-event:hover{filter:brightness(.97)}
+.af-day-daily{background:#f1f4f8;border-left-color:#63758b;color:#203b68}
+.af-day-daily summary{display:block;list-style:none;cursor:pointer}.af-day-daily summary::-webkit-details-marker{display:none}
+.af-day-daily summary small{display:block;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;color:#63758b}
+.af-day-daily summary strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;white-space:pre-line;font-weight:600}
+.af-day-daily[open] summary strong{display:block;-webkit-line-clamp:unset}.af-day-daily p{margin:6px 0 0;font-size:11px;color:#4a5d78}
+.af-day-daily summary:focus-visible{outline:3px solid #2563eb;outline-offset:1px}
+@media(max-width:600px){.af-calendar-head h2{font-size:17px}.af-day{min-height:56px}.af-day-today .af-day-mobile{color:#2563eb;font-weight:700}}
+/* V2.836: My Audit Schedule declutter */
+.af-navbar-narrow{max-width:1040px;margin:4px auto 8px}
+.af-heading{align-items:flex-end}.af-heading>div>p:last-child{font-size:14px}
+.af-refresh{min-height:36px;padding:6px 14px;font-size:13px;background:transparent;border:1px solid #dbe3ef}
+.af-notice{padding:8px 12px;margin:10px 0 0;font-size:13px;color:#4a5d78;background:#f1f5fb}
+.af-day-daily{padding:4px 6px}
+.af-day-daily summary strong{-webkit-line-clamp:2;font-size:12px;line-height:1.3}
+.af-day-daily[open] summary strong{-webkit-line-clamp:unset}
+.af-day-daily .af-instruction{margin-top:6px;padding-top:6px;border-top:1px solid #dbe3ef}
+.af-day-daily .af-instruction h3{margin:0 0 2px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#63758b}
+.af-day-daily .af-instruction p{margin:0;font-size:12px;font-weight:500;color:#203b68}
+.af-day-daily .af-day-meta{margin:6px 0 0;font-size:10px;color:#7a8aa3}
+.af-calendar-week span:first-child,.af-calendar-week span:last-child{color:#8a97ad}
+.af-day:nth-child(7n+1):not(.af-day-today):not(.af-day-busy),.af-day:nth-child(7n):not(.af-day-today):not(.af-day-busy){background:#fafbfd}
+/* V2.837: daily chip = title only, click opens inline detail */
+button.af-day-daily{display:block;width:100%;margin:4px 0 0;padding:4px 6px;border:0;border-left:3px solid #63758b;text-align:left;font:inherit;cursor:pointer}
+button.af-day-daily strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:12px;line-height:1.3;font-weight:600}
+button.af-day-daily:hover{background:#e6ecf5}button.af-day-daily:focus-visible{outline:3px solid #2563eb;outline-offset:1px}

@@ -18,7 +18,7 @@ $isLoggedIn = !empty($_SESSION["user_id"]);
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Access Denied | ORDESK</title>
+    <title>Access Denied | ORDESK</title><link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=20260608"><link rel="icon" type="image/png" sizes="48x48" href="assets/favicon-48x48.png?v=20260608"><link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32x32.png?v=20260608"><link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16x16.png?v=20260608"><link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=20260608">
     <style>
         * { box-sizing: border-box; font-family: Arial, sans-serif; letter-spacing: 0; }
         body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f4f7fb; color: #102a56; padding: 24px; }

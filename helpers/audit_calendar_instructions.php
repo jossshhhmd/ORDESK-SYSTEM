@@ -1,6 +1,16 @@
 <?php
 /* V2.804: employee-keyed instructions; caller owns authorization and transaction. */
-function aci_sections() { return ['SM_OFJI'=>'SM OFJI','SM_SW'=>'SM SW','SW_PROD'=>'SW PROD','ALL'=>'All sections']; }
+/* V2.830: H.O. Department -> Section offered in the form; codes fit section_code VARCHAR(8). */
+function aci_departments() { return [
+    'Finance'=>['FIN_AUD'=>'Audit','FIN_ACC'=>'Accounting','FIN_CASH'=>'Cash Management','FIN_BILL'=>'Billing'],
+    'Manpower Planning'=>['MP_MIS'=>'MIS','MP_PMBBD'=>'PMBBD','MP_ADMIN'=>'Admin'],
+    'Stock Management'=>['SM_SW'=>'SW SM','SM_OCA'=>'Ocampos SM','PR_SW'=>'Prod SW','PR_OCA'=>'Prod Ocampos'],
+    'Online and Marketing Department'=>['OM_CRE'=>'Online Creatives','OM_RET'=>'Retail Marketing','OM_DIG'=>'Digital Marketing'],
+]; }
+function aci_reasons() { return ['TO'=>'T.O (Turn Over)','PI'=>'Product Inventory','BS'=>'Borrowed (Support)','SAR'=>'Special Audit Request','OTH'=>'Other']; }
+/* Active sections first, then legacy labels (read-only: old records and corrections keep them). */
+function aci_active_sections() { $out=[];foreach(aci_departments() as $dept=>$list)foreach($list as $code=>$label)$out[$code]=$dept.' · '.$label;return $out; }
+function aci_sections() { return aci_active_sections()+['SM_OFJI'=>'SM OFJI','SW_PROD'=>'SW PROD','ALL'=>'All sections','MULTI'=>'Multiple sections']; }
 function aci_retry_instructions($raw) {
     $out=[];
     if(is_array($raw))foreach($raw as $id=>$text)if(ctype_digit((string)$id)&&is_string($text))$out[$id]=mb_substr($text,0,4000);

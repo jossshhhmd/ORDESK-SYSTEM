@@ -106,9 +106,24 @@ function acn_create_ho($conn,array $post) {
     acd_require_manage();acd_require_ready($conn);acn_require_ready($conn);
     $key=acn_key($post['request_key']??null);$date=$post['activity_date']??null;$days=acn_dates($date,$date,false);
     aci_require_ready($conn);
-    $section=$post['section_code']??null;
-    if(!is_string($section)||!isset(aci_sections()[$section]))throw new RuntimeException('Choose a Head Office section.',422);
-    $time=acn_text($post['time_text']??'',40,false);$text='H.O - '.aci_sections()[$section].($time!==''?' / '.$time:'');
+    // V2.834: one H.O. visit can cover several sections; instruction rows keep one code (MULTI when more than one).
+    $codes=is_array($post['section_codes']??null)?$post['section_codes']:[];
+    foreach($codes as $c)if(!is_string($c)||!isset(aci_active_sections()[$c]))throw new RuntimeException('Choose a department and section.',422);
+    $codes=array_values(array_unique($codes));
+    $groups=[];foreach(aci_departments() as $dept=>$list)foreach($list as $code=>$label)if(in_array($code,$codes,true))$groups[$dept][]=$label;
+    if(!$groups)throw new RuntimeException('Choose at least one department and section.',422);
+    $places=[];foreach($groups as $dept=>$labels)$places[]=$dept.' · '.implode(', ',$labels);
+    $section=count($codes)===1?$codes[0]:'MULTI';
+    $reason=$post['reason_code']??null;
+    if(!is_string($reason)||!isset(aci_reasons()[$reason]))throw new RuntimeException('Choose a reason of visit.',422);
+    $remarks=acn_text($post['reason_remarks']??'',60,false);
+    if($reason==='PI'&&$remarks==='')throw new RuntimeException('Remarks are required for Product Inventory.',422);
+    $start=$post['start_time']??null;$end=$post['end_time']??null;
+    foreach([$start,$end] as $t)if(!is_string($t)||!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/',$t))throw new RuntimeException('Enter a valid start and end time.',422);
+    if(strcmp($end,$start)<=0)throw new RuntimeException('End time must be after start time.',422);
+    $text='H.O - '.implode(' + ',$places).' / '.aci_reasons()[$reason].($remarks!==''?': '.$remarks:'').' / '.$start.'-'.$end;
+    // audit_cal_native_daily.activity_text is VARCHAR(190).
+    if(mb_strlen($text)>190)throw new RuntimeException('Too many sections for one schedule. Remove some sections or shorten the remarks, or split it into two schedules.',422);
     $ids=aci_ids($post['staff_ids']??null);
     $instructions=aci_instructions($post['instructions']??null,$ids);
     if(($post['assignment_complete']??'')!=='1')throw new RuntimeException('Incomplete assignment input. Check PHP input limits and retry.',422);

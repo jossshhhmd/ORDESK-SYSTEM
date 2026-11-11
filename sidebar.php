@@ -367,7 +367,7 @@ if (isset($conn)) {
     // Stock Transfer: same rules as sttr_action_where() in helpers/stock_transfers.php (inline so every page does not load the helper).
     if (($sb_is_branch || $sb_is_sm) && sb_table_exists($conn, "stock_transfers")) {
         $sb_st_loc = $sb_is_sm ? "SM" : $sb_branch;
-        $sb_st_own = "((status='REQUESTED' AND route='DIRECT' AND from_loc=?) OR (status='FOR_RECEIVING' AND to_loc=?))";
+        $sb_st_own = "((status='REQUESTED' AND from_loc=?) OR (status='FOR_RECEIVING' AND to_loc=?))";
         if ($sb_is_admin) $sb_stock_transfer_pending_count = sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM stock_transfers WHERE status IN ('PENDING_VERIFY','RECEIVED')");
         elseif ($sb_is_sm) $sb_stock_transfer_pending_count = sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM stock_transfers WHERE status IN ('PENDING_VERIFY','RECEIVED') OR $sb_st_own", "ss", $sb_st_loc, $sb_st_loc);
         elseif ($sb_st_loc !== "") $sb_stock_transfer_pending_count = sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM stock_transfers WHERE $sb_st_own", "ss", $sb_st_loc, $sb_st_loc);
@@ -1859,9 +1859,17 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         }
         html.ordesk-sidebar-collapsed .sidebar.ordesk-admin-sidebar .brand-mini { display: inline-flex !important; }
         html.ordesk-sidebar-collapsed .sidebar.ordesk-admin-sidebar .profile-card {
-            border-color: #e4eaf2 !important;
-            background: #ffffff !important;
+            padding: 0 !important;
+            border: 0 !important;
+            background: transparent !important;
             box-shadow: none !important;
+        }
+        /* V2.832: plain circle when collapsed; flex:none stops the photo squeezing into an oval */
+        html.ordesk-sidebar-collapsed .sidebar.ordesk-admin-sidebar .avatar {
+            flex: none !important;
+            width: 44px !important;
+            height: 44px !important;
+            box-shadow: 0 0 0 3px #ffffff, 0 0 0 4px #dce5f0 !important;
         }
         html.ordesk-sidebar-collapsed .sidebar.ordesk-admin-sidebar > a,
         html.ordesk-sidebar-collapsed .sidebar.ordesk-admin-sidebar > .side-dropdown > summary {
@@ -2543,6 +2551,9 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
                 <a href="audit_calendar.php?workspace=branches" class="<?php echo sb_is_page("audit_calendar.php") && ($_GET['workspace'] ?? '') === 'branches' ? 'active' : ''; ?>">Branch Overview</a>
                 <a href="audit_calendar.php?workspace=records" class="<?php echo sb_is_page("audit_calendar.php") && ($_GET['workspace'] ?? '') === 'records' ? 'active' : ''; ?>">Records</a>
                 <a href="audit_calendar.php?workspace=calendar" class="<?php echo sb_is_page("audit_calendar.php") && ($_GET['workspace'] ?? 'calendar') === 'calendar' && empty($_GET['auditors']) ? 'active' : ''; ?>">Calendar</a>
+                <?php if (!function_exists("ordesk_can_manage_module") || ordesk_can_manage_module("AUDIT_CALENDAR")): ?>
+                <a href="audit_calendar.php?view=dashboard&amp;workspace=create" class="<?php echo sb_is_page("audit_calendar.php") && ($_GET['workspace'] ?? '') === 'create' ? 'active' : ''; ?>">Schedule Creation</a>
+                <?php endif; ?>
             </div>
         </details>
         <?php else: ?>

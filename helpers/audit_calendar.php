@@ -757,8 +757,9 @@ if (!function_exists('acal_imported_data_counts')) {
         $one = function ($sql) use ($conn) { $r = acal_rows($conn, $sql); return (int) ($r[0]['n'] ?? 0); };
         $history = 0;
         foreach (['audit_cal_personnel_assignments', 'audit_cal_field_events', 'audit_cal_staff_updates'] as $t) {
-            if (acal_table_exists($conn, $t)) $history += $one("SELECT COUNT(*) n FROM `{$t}` h JOIN audit_cal_inventories i ON i.id=h.inventory_id WHERE i.source='IMPORT'");
+            if (acal_table_exists($conn, $t)) $history += $one("SELECT COUNT(*) n FROM `{$t}` h JOIN audit_cal_inventories i ON i.id=h.inventory_id");
         }
+        if (acal_table_exists($conn, 'audit_cal_daily_activities')) $history += $one('SELECT COUNT(*) n FROM audit_cal_daily_activities');
         return [
             'imported' => $one("SELECT COUNT(*) n FROM audit_cal_inventories WHERE source='IMPORT'"),
             'manual' => $one("SELECT COUNT(*) n FROM audit_cal_inventories WHERE source<>'IMPORT'"),
@@ -772,7 +773,7 @@ if (!function_exists('acal_delete_imported_data')) {
     function acal_delete_imported_data($conn, $userId, $userName)
     {
         $counts = acal_imported_data_counts($conn);
-        $ids = "SELECT id FROM audit_cal_inventories WHERE source='IMPORT'";
+        $ids = "SELECT id FROM audit_cal_inventories"; // every schedule row, manual too, so Branch Overview/Records are empty afterwards
         $steps = [];
         if (acal_table_exists($conn, 'audit_cal_field_events')) {
             $ev = "SELECT id FROM audit_cal_field_events WHERE inventory_id IN ({$ids})";
@@ -784,14 +785,20 @@ if (!function_exists('acal_delete_imported_data')) {
         foreach (['audit_cal_staff_updates', 'audit_cal_personnel_assignments'] as $t) {
             if (acal_table_exists($conn, $t)) $steps[] = "DELETE FROM `{$t}` WHERE inventory_id IN ({$ids})";
         }
-        $steps[] = "DELETE FROM audit_cal_inventories WHERE source='IMPORT'";
+        $steps[] = "DELETE FROM audit_cal_inventories";
         $steps[] = "DELETE FROM audit_cal_import_batches";
+        /* Imported "Daily activity" rows (Import daily activities workbook) and the corrections made on them. Staff-entered native daily rows are not touched. */
+        if (acal_table_exists($conn, 'audit_cal_daily_activities')) {
+            if (acal_table_exists($conn, 'audit_cal_activity_corrections')) $steps[] = "DELETE FROM audit_cal_activity_corrections WHERE source_kind='IMPORTED'";
+            $steps[] = "DELETE FROM audit_cal_daily_activities";
+        }
+        if (acal_table_exists($conn, 'audit_cal_daily_batches')) $steps[] = "DELETE FROM audit_cal_daily_batches";
         mysqli_begin_transaction($conn);
         try {
             foreach ($steps as $sql) {
                 if (!mysqli_query($conn, $sql)) throw new RuntimeException('Unable to clear the imported Audit Calendar data.');
             }
-            acal_log($conn, 'IMPORT_RESET', $counts['imported'] . ' imported row(s), ' . $counts['history'] . ' staff history row(s)', null, $userId, $userName);
+            acal_log($conn, 'IMPORT_RESET', $counts['imported'] . ' imported + ' . $counts['manual'] . ' manual row(s), ' . $counts['history'] . ' staff history row(s)', null, $userId, $userName);
             mysqli_commit($conn);
         } catch (Throwable $e) {
             mysqli_rollback($conn);

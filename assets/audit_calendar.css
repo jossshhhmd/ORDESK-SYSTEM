@@ -881,3 +881,62 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
   .mk #drawer .dfoot .btn { flex: 1 1 auto; }
 }
 @media (prefers-reduced-motion: reduce) { .mk #drawer { animation: none; scroll-behavior: auto; } }
+/* V2.830 Schedule Creation page: the assignment form sits in the page, not as an overlay. */
+.mk .acal-create-head { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; margin: 0 0 16px; }
+.mk .acal-create-head h1 { margin: 0; color: var(--title); font-size: 26px; }
+.mk .acal-create-head p { margin: 4px 0 0; color: #536681; }
+.mk #drawer.acal-inline { position: static; inset: auto; width: 100%; max-width: 860px; height: auto; overflow: visible; z-index: auto; box-shadow: none; animation: none; border: 1px solid #dce5f1; border-radius: 14px; }
+.mk #drawer.acal-inline .dbody { overflow: visible; }
+.mk #drawer.acal-inline .dhead { border-radius: 14px 14px 0 0; }
+.mk #drawer.acal-inline .dfoot { border-radius: 0 0 14px 14px; }
+/* V2.831 Schedule Creation polish: segmented tabs, section cards, one-row When. */
+.mk #drawer.acal-inline { max-width: 920px; box-shadow: 0 1px 2px rgba(16,42,84,.05), 0 8px 24px rgba(16,42,84,.06); }
+.mk #drawer.acal-inline .dhead [data-close] { display: none; }
+.mk #drawer.acal-inline .tabs { display: inline-flex; gap: 4px; padding: 4px; margin: 0 0 16px; background: #eef3fa; border: 1px solid #dce5f1; border-radius: 10px; }
+.mk #drawer.acal-inline .tab { border: 0; background: transparent; color: #4a5d78; font-weight: 600; padding: 8px 16px; border-radius: 7px; min-height: 36px; cursor: pointer; }
+.mk #drawer.acal-inline .tab:hover { color: #185cc3; }
+.mk #drawer.acal-inline .tab.active { background: #fff; color: #185cc3; box-shadow: 0 1px 3px rgba(16,42,84,.14); cursor: default; }
+.mk #drawer.acal-inline .fsec { background: #fbfcfe; border: 1px solid #e3eaf4; border-radius: 12px; padding: 16px 16px 4px; margin: 0 0 14px; }
+.mk #drawer.acal-inline .fsec > h4 { margin: 0 0 12px; }
+.mk #drawer.acal-inline .three { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; }
+.mk #drawer.acal-inline .fld-hint { color: #6b7d96; font-weight: 400; text-transform: none; }
+.mk #drawer.acal-inline .dfoot { box-shadow: 0 -6px 16px rgba(16,42,84,.06); }
+.mk .acal-create-head > .btn { font-weight: 600; }
+@media (max-width: 600px) {
+  .mk #drawer.acal-inline .three { grid-template-columns: minmax(0,1fr); }
+  .mk #drawer.acal-inline .tabs { display: flex; }
+  .mk #drawer.acal-inline .tab { flex: 1 1 0; }
+  .mk #drawer.acal-inline .fsec { padding: 12px 12px 2px; }
+}
+/* V2.832: workspace links as one segmented row; Schedule Creation form fills the page width */
+.af-navbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 4px 0 20px; }
+.af-navbar .af-nav { display: inline-flex; flex-wrap: wrap; gap: 2px; margin: 0; padding: 4px; background: #eef3fa; border: 1px solid #dce5f1; border-radius: 10px; }
+.af-navbar .af-nav a { display: inline-flex; align-items: center; min-height: 34px; padding: 7px 14px; border: 0; border-radius: 7px; background: transparent; color: #4a5d78; font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.af-navbar .af-nav a:hover { color: #185cc3; background: rgba(255,255,255,.65); }
+.af-navbar .af-nav a[aria-current="page"] { background: #fff; color: #185cc3; box-shadow: 0 1px 3px rgba(16,42,84,.14); }
+.af-navbar .af-nav a:focus-visible { outline: 2px solid #185cc3; outline-offset: 2px; }
+.mk #drawer.acal-inline { max-width: none; }
+@media (max-width: 600px) {
+  .af-navbar .af-nav { display: flex; width: 100%; flex-wrap: nowrap; overflow-x: auto; }
+}
+/* V2.833: personnel multi-select dropdown (checkbox list in a <details> panel; inline, no overlay) */
+.mk #drawer .acal-pick { border: 1px solid #c9d6e8; border-radius: 10px; background: #fff; margin: 4px 0 12px; }
+.mk #drawer .acal-pick > summary { list-style: none; display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 10px 44px 10px 14px; cursor: pointer; position: relative; border-radius: 10px; }
+.mk #drawer .acal-pick > summary::-webkit-details-marker { display: none; }
+.mk #drawer .acal-pick > summary::after { content: ""; position: absolute; right: 18px; top: 50%; width: 8px; height: 8px; border: solid #4a5a75; border-width: 0 2px 2px 0; transform: translateY(-70%) rotate(45deg); transition: transform .15s; }
+.mk #drawer .acal-pick[open] > summary::after { transform: translateY(-30%) rotate(-135deg); }
+.mk #drawer .acal-pick[open] > summary { border-bottom: 1px solid #dce5f1; border-radius: 10px 10px 0 0; }
+.mk #drawer .acal-pick-label { flex: 1; min-width: 0; font-weight: 650; color: #1d2b44; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mk #drawer .acal-pick-count { flex: none; font-size: 12px; font-weight: 700; color: #185cc3; background: #eaf1fc; border-radius: 999px; padding: 3px 10px; }
+.mk #drawer .acal-pick-panel { padding: 12px; display: grid; gap: 10px; }
+.mk #drawer .acal-pick-actions { display: flex; gap: 8px; }
+.mk #drawer .acal-pick-list { max-height: 280px; overflow-y: auto; border: 1px solid #e4ebf5; border-radius: 8px; overscroll-behavior: contain; }
+.mk #drawer .acal-pick-opt { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 12px; font-weight: 600; font-size: 14px; color: #33445f; cursor: pointer; border-bottom: 1px solid #eef2f8; }
+.mk #drawer .acal-pick-opt:last-of-type { border-bottom: 0; }
+.mk #drawer .acal-pick-opt:hover { background: #f3f7fd; }
+.mk #drawer .acal-pick-opt:has(input:checked) { background: #eaf1fc; color: #12408a; }
+.mk #drawer .acal-pick-opt input { appearance: auto; flex: none; width: 18px; height: 18px; min-height: 0; margin: 0; padding: 0; accent-color: #185cc3; }
+.mk #drawer .acal-pick-list .note { margin: 0; padding: 12px; }
+.mk #drawer .acal-person > .acal-person-choice { min-height: 0; margin: 0; padding: 10px 14px; cursor: default; }
+/* V2.834: H.O. sections dropdown reuses .acal-pick; department headings inside the list */
+.mk #drawer .acal-pick-group { margin: 0; padding: 10px 12px 6px; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #5b6b85; background: #f7f9fc; border-bottom: 1px solid #eef2f8; }

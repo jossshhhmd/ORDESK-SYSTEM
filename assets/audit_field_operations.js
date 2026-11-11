@@ -134,10 +134,31 @@
     function cards(data, group) {
         return data.rows.map(row => '<a class="af-card" href="audit_calendar.php?view=mine&amp;assignment=' + row.id + '" data-af-open="' + row.id + '"><span class="af-muted">' + dates(row) + '</span><strong>' + esc(row.branch_name || row.branch_code) + '</strong><p>' + esc([row.branch_code,row.company].filter(Boolean).join(' · ')) + '</p>' + pill(row.activity) + '<p>Report: ' + esc(row.report_status) + '</p>' + (row.blocked ? '<p class="af-muted">' + esc(row.blocked) + '</p>' : '') + instructionHtml(row.instruction) + '<span class="af-muted">Open assignment and teammates →</span></a>').join('') + (data.more ? '<button type="button" class="btn" data-af-more="' + group + '" data-page="' + (data.page+1) + '">Load more assignments</button>' : '');
     }
+    const dailyRows = {};
     function dailyActivity(row) {
-        return '<details class="af-day-event" style="background:#edf0f5;border-left-color:#63758b;color:#203b68"><summary><strong style="white-space:pre-wrap">' + esc(row.text) + '</strong><small>Daily activity</small></summary>'
-            + instructionHtml(row.instruction) + '<p>' + esc(row.date + ' · ' + row.staff_name) + '</p><p>Original staff: ' + esc(row.source_staff_name) + '</p><p>Source: ' + esc(row.source_label || [row.source_sheet, row.source_cell].filter(Boolean).join(' · ')) + '</p></details>';
+        dailyRows[row.id] = row;
+        return '<button type="button" class="af-day-event af-day-daily" data-af-daily="' + esc(row.id) + '" title="' + esc(row.text) + '"><strong>' + esc(row.text) + '</strong></button>';
     }
+    function dailyDetail(row) {
+        const src = row.source_label || [row.source_sheet, row.source_cell].filter(Boolean).join(' · ');
+        const orig = row.source_staff_name && row.source_staff_name !== row.staff_name ? row.source_staff_name : '';
+        const when = new Date(row.date + 'T12:00:00').toLocaleDateString('en-US', {weekday:'long', month:'long', day:'numeric', year:'numeric'});
+        return '<button class="btn" type="button" data-af-back>← Back to calendar</button><h2>Daily activity</h2><dl class="af-facts"><dt>Date</dt><dd>' + esc(when) + '</dd><dt>Activity</dt><dd style="white-space:pre-line">' + esc(row.text) + '</dd>'
+            + (row.instruction ? (row.instruction.section ? '<dt>Section</dt><dd>' + esc(row.instruction.section) + '</dd>' : '') + '<dt>Work instructions</dt><dd style="white-space:pre-wrap">' + esc(row.instruction.remarks) + '</dd>' : '')
+            + (orig ? '<dt>Original staff</dt><dd>' + esc(orig) + '</dd>' : '') + (src ? '<dt>Source</dt><dd>' + esc(src) + '</dd>' : '') + '</dl>'
+            + '<section class="af-panel" data-af-daily-reports data-activity="' + esc(row.id) + '" data-date="' + esc(row.date) + '"><h3>Report</h3><p class="af-muted">Loading reports…</p></section>';
+    }
+    async function loadDailyReports(mount) {
+        const box=mount.querySelector('[data-af-daily-reports]'); if(!box) return;
+        try {
+            const d=await api({action:'daily_reports',activity:box.dataset.activity,date:box.dataset.date});
+            const items=(d.reports||[]).map(r=>'<li><strong>'+esc(r.employee_name)+'</strong> <span class="af-muted">'+time(r.created_at)+'</span><p style="white-space:pre-wrap">'+esc(r.remarks)+'</p>'+(r.picture_url?'<a href="'+esc(r.picture_url)+'" target="_blank" rel="noopener"><img class="af-history-picture" src="'+esc(r.picture_url)+'" alt="Report picture" loading="lazy"></a>':'')+'</li>').join('');
+            box.innerHTML='<h3>Report</h3>'+(d.unavailable?'<p class="af-error">'+esc(d.unavailable)+'</p>':'')
+                +(d.can_report?'<form data-af-daily-form><input type="hidden" name="activity" value="'+esc(box.dataset.activity)+'"><input type="hidden" name="date" value="'+esc(box.dataset.date)+'"><label>What was done<textarea name="remarks" rows="4" maxlength="4000" required></textarea></label>'+picturePicker(false)+'<button class="btn btn-primary" type="submit">Submit report</button> <span class="af-muted" data-af-daily-msg></span></form>':'')
+                +(items?'<ol class="af-timeline">'+items+'</ol>':'<p class="af-muted">No reports submitted yet.</p>');
+        } catch(error) { box.innerHTML='<h3>Report</h3><p class="af-error">'+esc(error.message)+'</p>'; }
+    }
+
     const app = document.getElementById('afApp');
     let calendarMonth = new Date();
     calendarMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), 1);
@@ -148,6 +169,7 @@
         const first=new Date(year,month,1).getDay(), count=new Date(year,month+1,0).getDate();
         const monthName=calendarMonth.toLocaleDateString('en-US',{month:'long',year:'numeric'});
         const prefix=year+'-'+String(month+1).padStart(2,'0')+'-';
+        const now=new Date(), today=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');
         let days='';
         for(let i=0;i<first;i++) days+='<div class="af-day af-day-empty" aria-hidden="true"></div>';
         for(let day=1;day<=count;day++) {
@@ -155,9 +177,9 @@
             const events=data.rows.filter(row=>row.date && row.date<=date && (row.end_date || row.date)>=date);
             const daily=activities.filter(row=>row.date===date), total=events.length+daily.length;
             const dayContent=events.map(row=>'<a href="audit_calendar.php?view=mine&amp;assignment='+Number(row.id)+'" data-af-open="'+Number(row.id)+'" class="af-day-event"><strong>'+esc(row.branch_code)+'</strong><span>'+esc(labels[row.activity] || row.activity)+'</span></a>').join('')+daily.map(dailyActivity).join('');
-            days+='<div class="af-day">'+(total?'<button type="button" class="af-day-mobile" aria-pressed="false" data-af-day="'+date+'" aria-label="'+date+', '+total+' '+(total===1?'activity':'activities')+'">'+day+'<span class="af-day-count" aria-hidden="true">'+total+'</span></button><template>'+dayContent+'</template>':'<span class="af-day-number">'+day+'</span>')+'<span class="af-day-number af-day-desktop">'+(total?day:'')+'</span>'+events.map(row=>'<a href="audit_calendar.php?view=mine&amp;assignment='+Number(row.id)+'" data-af-open="'+Number(row.id)+'" class="af-day-event" aria-label="'+esc(date+' '+row.branch_code+' '+row.activity)+'"><strong>'+esc(row.branch_code)+'</strong><span>'+esc(labels[row.activity] || row.activity)+'</span></a>').join('')+daily.map(dailyActivity).join('')+'</div>';
+            days+='<div class="af-day'+(date===today?' af-day-today" aria-current="date':'')+(total?' af-day-busy':'')+'">'+(total?'<button type="button" class="af-day-mobile" aria-pressed="false" data-af-day="'+date+'" aria-label="'+date+', '+total+' '+(total===1?'activity':'activities')+'">'+day+'<span class="af-day-count" aria-hidden="true">'+total+'</span></button><template>'+dayContent+'</template>':'<span class="af-day-number">'+day+'</span>')+'<span class="af-day-number af-day-desktop">'+(total?day:'')+'</span>'+events.map(row=>'<a href="audit_calendar.php?view=mine&amp;assignment='+Number(row.id)+'" data-af-open="'+Number(row.id)+'" class="af-day-event" aria-label="'+esc(date+' '+row.branch_code+' '+row.activity)+'"><strong>'+esc(row.branch_code)+'</strong><span>'+esc(labels[row.activity] || row.activity)+'</span></a>').join('')+daily.map(dailyActivity).join('')+'</div>';
         }
-        return (data.dailyNotice?'<p class="af-muted" role="status">'+esc(data.dailyNotice)+'</p>':'')+'<p class="af-muted">Assigned auditor: '+esc(data.person.full_name)+'</p><section aria-label="My assignment calendar"><div class="af-calendar-head"><button class="btn" type="button" data-af-month="-1" aria-label="Previous month">Previous</button><h2 aria-live="polite">'+esc(monthName)+'</h2><button class="btn" type="button" data-af-month="1" aria-label="Next month">Next</button></div><div class="af-calendar-week" aria-hidden="true">'+['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>'<span>'+d+'</span>').join('')+'</div><p class="af-calendar-legend">Badge = number of activities. Tap a date for details.</p><div class="af-calendar-days">'+days+'</div><section class="af-day-panel" data-af-day-panel tabindex="-1" hidden aria-live="polite"></section>'+(!data.rows.length&&!activities.length?'<p class="af-empty">No assignments or daily activities this month.</p>':'')+'</section>'+((data.undated || []).length?'<section><h2>Not yet scheduled</h2><div class="af-grid">'+cards({rows:data.undated,more:false},'undated')+'</div></section>':'');
+        return (data.dailyNotice?'<p class="af-muted" role="status">'+esc(data.dailyNotice)+'</p>':'')+'<section aria-label="My assignment calendar"><div class="af-calendar-head"><h2 aria-live="polite">'+esc(monthName)+'</h2><div class="af-calendar-nav"><button class="btn" type="button" data-af-month="-1" aria-label="Previous month">‹</button><button class="btn" type="button" data-af-month="0">Today</button><button class="btn" type="button" data-af-month="1" aria-label="Next month">›</button></div></div><div class="af-calendar-week" aria-hidden="true">'+['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>'<span>'+d+'</span>').join('')+'</div><p class="af-calendar-legend">Badge = number of activities. Tap a date for details.</p><div class="af-calendar-days">'+days+'</div><section class="af-day-panel" data-af-day-panel tabindex="-1" hidden aria-live="polite"></section>'+(!data.rows.length&&!activities.length?'<p class="af-empty">No assignments or daily activities this month.</p>':'')+'</section>'+((data.undated || []).length?'<section><h2>Not yet scheduled</h2><div class="af-grid">'+cards({rows:data.undated,more:false},'undated')+'</div></section>':'');
     }
     async function list() {
         const mount = app.querySelector('[data-af-list]');
@@ -175,7 +197,9 @@
     }
     document.addEventListener('click', async event => {
         const monthButton=event.target.closest('[data-af-month]');
-        if(monthButton && app){calendarMonth=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth()+Number(monthButton.dataset.afMonth),1);await list();return;}
+        if(monthButton && app){const step=Number(monthButton.dataset.afMonth), base=step?calendarMonth:new Date();calendarMonth=new Date(base.getFullYear(),base.getMonth()+step,1);await list();return;}
+        const daily=event.target.closest('[data-af-daily]');
+        if(daily && app && dailyRows[daily.dataset.afDaily]){const mount=app.querySelector('[data-af-detail]');mount.removeAttribute('data-schedule-id');mount.innerHTML=dailyDetail(dailyRows[daily.dataset.afDaily]);mount.hidden=false;app.querySelector('[data-af-list]').hidden=true;loadDailyReports(mount);mount.focus();mount.scrollIntoView({block:'start',behavior:'smooth'});return;}
         const dayButton=event.target.closest('[data-af-day]');
         if(dayButton && app){const panel=app.querySelector('[data-af-day-panel]');app.querySelectorAll('[data-af-day]').forEach(button=>button.setAttribute('aria-pressed',String(button===dayButton)));const date=new Date(dayButton.dataset.afDay+'T12:00:00');panel.innerHTML='<h3>'+esc(date.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'}))+'</h3>'+dayButton.parentElement.querySelector('template').innerHTML;panel.hidden=false;panel.focus();return;}
         if(event.target.closest('[data-af-back]') && app){app.querySelector('[data-af-list]').hidden=false;app.querySelector('[data-af-detail]').hidden=true;window.history.replaceState(null,'','audit_calendar.php?view=mine');app.querySelector('[data-af-refresh]').focus();return;}
@@ -202,6 +226,8 @@
         }
     });
     document.addEventListener('submit', async event => {
+        const dform=event.target.closest('[data-af-daily-form]');
+        if(dform){event.preventDefault();const msg=dform.querySelector('[data-af-daily-msg]'),btn=dform.querySelector('button[type=submit]');btn.disabled=true;msg.className='af-muted';msg.textContent='Saving…';try{await multipart(dform,'daily_report',0);await loadDailyReports(dform.closest('[data-af-detail]'));}catch(error){msg.className='af-error';msg.textContent=error.message;btn.disabled=false;}return;}
         const reportForm=event.target.closest('[data-af-note],[data-af-report]');
         if(reportForm) {
             event.preventDefault(); if(reportForm.dataset.busy==='1') return;

@@ -37,7 +37,7 @@ $review=$_SESSION['atl_review']??null;
 if($review && (time()-$review['created']>600 || $review['effective']!==(int)$_SESSION['user_id'] || $review['actor']!==(int)(ordesk_admin_actor_id()?:$_SESSION['user_id']))) {unset($_SESSION['atl_review']);$review=null;}
 $success=$_SESSION['ateam_success']??'';$error=$_SESSION['ateam_error']??'';unset($_SESSION['ateam_success'],$_SESSION['ateam_error']);
 ?>
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>My Audit Team | ORDESK</title>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>My Audit Team | ORDESK</title><link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=20260608"><link rel="icon" type="image/png" sizes="48x48" href="assets/favicon-48x48.png?v=20260608"><link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32x32.png?v=20260608"><link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16x16.png?v=20260608"><link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=20260608">
 <!-- patch-v2.705 --><!-- patch-v2.706 --><!-- patch-v2.707 --><link rel="stylesheet" href="assets/dorm.css?v=2.626"><link rel="stylesheet" href="assets/audit_personnel.css?v=2.689"><link rel="stylesheet" href="assets/audit_account_linking.css?v=2.705"><link rel="stylesheet" href="assets/audit_directory.css?v=2.707"></head><body class="atl-page">
 <input class="atl-menu-toggle" type="checkbox" id="atlMenu"><label class="atl-menu-button" for="atlMenu">Menu</label>
 <?php include __DIR__.'/sidebar.php';?><main class="main">

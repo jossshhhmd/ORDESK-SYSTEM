@@ -6,13 +6,13 @@ catch(Throwable $e){error_log('ORDESK initial field schedule: '.$e->getMessage()
 <!-- patch-v2.705 -->
 <section class="af-app" id="afApp" data-schedule="<?php echo max(0,(int)($_GET['assignment'] ?? 0)); ?>">
     <header class="af-heading"><div><p class="af-eyebrow">AUDIT FIELD OPERATIONS</p><h1>My Audit Schedule</h1><p>Your assignments and individual field progress.</p></div>
-        <button class="btn" type="button" data-af-refresh>Refresh schedules</button></header>
-    <p class="af-notice">Field activity and report progress are separate. Activity Completed does not close the report. Times shown in Asia/Manila.</p>
+        <button class="btn af-refresh" type="button" data-af-refresh>Refresh</button></header>
+    <p class="af-notice" title="Activity Completed does not close the report.">Field activity and report progress are tracked separately · Times in Asia/Manila</p>
     <div data-af-message role="status" aria-live="polite"></div>
     <div data-af-list aria-busy="false">
     <?php if($afInitialError!==''):?><p class="af-error" role="alert"><?=acal_h($afInitialError)?></p><a class="btn" href="audit_calendar.php?view=mine">Retry</a>
     <?php elseif($afInitial['mapping_required']):?><p class="af-empty">Your Audit account is not yet linked. Please contact your Audit Coordinator or System Administrator.</p>
-    <?php else:?><p class="af-muted">Assigned auditor: <?=acal_h($afInitial['person']['full_name'])?></p>
+    <?php else:?>
     <?php foreach(['today'=>"Today's Assignments",'upcoming'=>'Upcoming Assignments','previous'=>'Previous Assignments'] as $group=>$title):$afGroup=$afInitial['groups'][$group];?>
         <section><h2><?=acal_h($title)?> (<?=(int)$afGroup['total']?>)</h2><div class="af-grid">
         <?php if(!$afGroup['rows']):?><p class="af-empty">No <?=acal_h($group)?> assignments.</p><?php endif;?>

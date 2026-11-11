@@ -118,11 +118,13 @@
     }
     function refresh(rows = [], preserve = false) {
         container.replaceChildren();
-        section.hidden = !type.value; section.disabled = !type.value;
+        const na = type.value === 'NOT_APPLICABLE';
+        section.hidden = !type.value || na; section.disabled = !type.value || na;
         document.getElementById('chargeTypeHeading').textContent = `${labels[type.value] || 'Charge'} items`;
         document.getElementById('itemInstructions').textContent = type.value === 'SR' ? 'Enter the Amount for each SR item. Total Charge Amount adds these amounts.' : 'Item Amount = Quantity × Unit Price. Total Charge Amount adds all item amounts.';
-        if (type.value) (rows.length ? rows : [{}]).forEach(row => itemRow(row, preserve));
+        if (type.value && !na) (rows.length ? rows : [{}]).forEach(row => itemRow(row, preserve));
         recalculate();
+        if (na) total.value = '0.00'; // N/A = cancelled, no amount
     }
     type.addEventListener('change', () => {
         if (previous) drafts.set(previous, readRows());
@@ -132,6 +134,7 @@
     add.addEventListener('click', () => { if (container.children.length < 100) { itemRow(); recalculate(); container.lastElementChild.querySelector('select, input').focus(); } });
     form.addEventListener('submit', event => {
         recalculate();
+        if (type.value === 'NOT_APPLICABLE') { if (!form.reportValidity()) event.preventDefault(); return; }
         if (!total.value || !form.reportValidity()) { event.preventDefault(); status.textContent = 'Complete the required fields and amount for every item.'; }
     });
     const group = form.querySelector('[name="business_group"]');

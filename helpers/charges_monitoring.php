@@ -71,6 +71,7 @@ if (!function_exists('acm_area_ho_query_values')) {
 
 if (!function_exists('acm_category_label')) {
     function acm_category_label($category) {
+        if ($category === 'NOT_APPLICABLE') return 'Cancel'; // N/A charges type; not an import sheet, so kept out of acm_categories()
         $categories = acm_categories();
         return $categories[$category]['label'] ?? 'Charges Report';
     }
