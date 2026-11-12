@@ -2066,16 +2066,10 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
           </div>
         </details>
         <?php endif; ?>
-        <a href="notifications.php" class="<?php echo sb_active("notifications.php"); ?>">
-            <span class="nav-left"><?php echo sb_icon("notifications"); ?><span class="nav-text">Notifications</span></span><?php echo $sb_notifications_badge; ?>
-        </a>
 
     <?php elseif ($sb_is_ceo): ?>
         <a href="dashboard.php" class="<?php echo sb_active("dashboard.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("dashboard"); ?><span class="nav-text">Home</span></span>
-        </a>
-        <a href="notifications.php" class="<?php echo sb_active("notifications.php"); ?>">
-            <span class="nav-left"><?php echo sb_icon("notifications"); ?><span class="nav-text">Notifications</span></span><?php echo $sb_notifications_badge; ?>
         </a>
 
     <?php elseif ($sb_is_stock_viewer): ?>
@@ -2135,9 +2129,6 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             </div>
         </details>
 
-        <a href="notifications.php" class="<?php echo sb_active("notifications.php"); ?>">
-            <span class="nav-left"><?php echo sb_icon("notifications"); ?><span class="nav-text">Notifications</span></span><?php echo $sb_notifications_badge; ?>
-        </a>
 
         <a href="telegram_manager_link.php" class="<?php echo sb_active("telegram_manager_link.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("telegram"); ?><span class="nav-text">Manager Telegram Link</span></span>
@@ -2148,9 +2139,6 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             <span class="nav-left"><?php echo sb_icon("dashboard"); ?><span class="nav-text">Home</span></span>
         </a>
 
-        <a href="notifications.php" class="<?php echo sb_active("notifications.php"); ?>">
-            <span class="nav-left"><?php echo sb_icon("notifications"); ?><span class="nav-text">Notifications</span></span><?php echo $sb_notifications_badge; ?>
-        </a>
 
         <a href="jobs_ticketing.php?mode=billing" class="<?php echo sb_is_page("jobs_ticketing.php") ? "active" : ""; ?>">
             <span class="nav-left"><?php echo sb_icon("jobs"); ?><span class="nav-text">Jobs Billing</span></span><?php echo $sb_jobs_badge; ?>
@@ -2358,9 +2346,6 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             </div>
         </details>
 
-        <a href="notifications.php" class="<?php echo sb_active("notifications.php"); ?>">
-            <span class="nav-left"><?php echo sb_icon("notifications"); ?><span class="nav-text">Notifications</span></span><?php echo $sb_notifications_badge; ?>
-        </a>
 
     <?php elseif ($sb_is_sm): ?>
         <a href="dashboard.php" class="<?php echo sb_active("dashboard.php"); ?>">
@@ -2444,9 +2429,6 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             </div>
         </details>
 
-        <a href="notifications.php" class="<?php echo sb_active("notifications.php"); ?>">
-            <span class="nav-left"><?php echo sb_icon("notifications"); ?><span class="nav-text">Notifications</span></span><?php echo $sb_notifications_badge; ?>
-        </a>
 
         <details class="side-dropdown" <?php echo sb_is_page("reports.php") ? "open" : ""; ?>>
             <summary>
@@ -2547,10 +2529,10 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             <summary><span class="nav-left"><?php echo sb_icon("calendar"); ?><span class="nav-text">Audit Calendar</span></span><span class="chev">&#8964;</span></summary>
             <div class="side-submenu">
                 <a href="audit_calendar.php?workspace=report" class="<?php echo sb_is_page("audit_calendar.php") && ($_GET['workspace'] ?? '') === 'report' ? 'active' : ''; ?>">Dashboard</a>
-                <a href="audit_calendar.php?workspace=schedule" class="<?php echo sb_is_page("audit_calendar.php") && (($_GET['workspace'] ?? '') === 'schedule' || (($_GET['workspace'] ?? 'calendar') === 'calendar' && !empty($_GET['auditors']))) ? 'active' : ''; ?>">Schedule Monitoring</a>
+                <a href="audit_calendar.php?workspace=schedule" data-live-badge="AUDIT_CALENDAR_REVIEW" class="<?php echo sb_is_page("audit_calendar.php") && (($_GET['workspace'] ?? '') === 'schedule' || (($_GET['workspace'] ?? 'calendar') === 'calendar' && !empty($_GET['auditors']))) ? 'active' : ''; ?>">Schedule Monitoring</a>
                 <a href="audit_calendar.php?workspace=branches" class="<?php echo sb_is_page("audit_calendar.php") && ($_GET['workspace'] ?? '') === 'branches' ? 'active' : ''; ?>">Branch Overview</a>
                 <a href="audit_calendar.php?workspace=records" class="<?php echo sb_is_page("audit_calendar.php") && ($_GET['workspace'] ?? '') === 'records' ? 'active' : ''; ?>">Records</a>
-                <a href="audit_calendar.php?workspace=calendar" class="<?php echo sb_is_page("audit_calendar.php") && ($_GET['workspace'] ?? 'calendar') === 'calendar' && empty($_GET['auditors']) ? 'active' : ''; ?>">Calendar</a>
+                <a href="audit_calendar.php?workspace=calendar" data-live-badge="AUDIT_CALENDAR" class="<?php echo sb_is_page("audit_calendar.php") && ($_GET['workspace'] ?? 'calendar') === 'calendar' && empty($_GET['auditors']) ? 'active' : ''; ?>">Audit Schedule</a>
                 <?php if (!function_exists("ordesk_can_manage_module") || ordesk_can_manage_module("AUDIT_CALENDAR")): ?>
                 <a href="audit_calendar.php?view=dashboard&amp;workspace=create" class="<?php echo sb_is_page("audit_calendar.php") && ($_GET['workspace'] ?? '') === 'create' ? 'active' : ''; ?>">Schedule Creation</a>
                 <?php endif; ?>
@@ -2622,9 +2604,6 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             <span class="nav-left"><?php echo sb_icon("dashboard"); ?><span class="nav-text">Home</span></span>
         </a>
 
-        <a href="notifications.php" class="<?php echo sb_active("notifications.php"); ?>">
-            <span class="nav-left"><?php echo sb_icon("notifications"); ?><span class="nav-text">Notifications</span></span><?php echo $sb_notifications_badge; ?>
-        </a>
 
         <?php if ($sb_is_adl): ?>
             <?php if (!function_exists("ordesk_can_access_module") || ordesk_can_access_module("CARD_TICKETING")): ?>
@@ -2777,6 +2756,29 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         </a>
     <?php endif; ?>
 
+    <?php /* V2.858 MIS Ticketing: branch files, MIS/Admin work the queue (badge = pending). */
+    $sb_mis_ticket_staff = $sb_is_admin || $sb_is_mis;
+    if ($sb_mis_ticket_staff || ($sb_is_branch && $sb_branch !== "")):
+        $sb_mis_ticket_badge = "";
+        if ($sb_mis_ticket_staff && sb_table_exists($conn, "mis_tickets")) {
+            $sb_mis_ticket_badge = sb_badge(sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM mis_tickets WHERE status='PENDING'"));
+        }
+        $sb_mis_ticket_mode = strtolower((string)($_GET["mode"] ?? ""));
+        $sb_mis_ticket_list = $sb_mis_ticket_staff ? "all" : "my"; ?>
+    <details class="side-dropdown" <?php echo sb_is_page("mis_ticketing.php") ? "open" : ""; ?>>
+        <summary>
+            <span class="nav-left"><?php echo sb_icon("ticket"); ?><span class="nav-text">MIS Ticketing</span></span><?php echo $sb_mis_ticket_badge; ?>
+            <span class="chev">&#8964;</span>
+        </summary>
+        <div class="side-submenu">
+            <?php if ($sb_is_branch && $sb_branch !== ""): /* only branches file tickets; MIS works the queue */ ?>
+            <a href="mis_ticketing.php?mode=new" class="<?php echo (sb_is_page("mis_ticketing.php") && $sb_mis_ticket_mode === "new") ? "active" : ""; ?>">New Ticket</a>
+            <?php endif; ?>
+            <a href="mis_ticketing.php?mode=<?php echo $sb_mis_ticket_list; ?>" class="<?php echo (sb_is_page("mis_ticketing.php") && $sb_mis_ticket_mode !== "new") ? "active" : ""; ?>"><?php echo $sb_mis_ticket_staff ? "All Tickets" : "My Tickets"; ?></a>
+        </div>
+    </details>
+    <?php endif; ?>
+
     <!-- PATCH 355: Global System Support menu restored outside department-specific navigation. -->
     <details class="side-dropdown" <?php echo (sb_is_page("system_support.php") || sb_is_page("support_calendar.php")) ? "open" : ""; ?>>
         <summary>
@@ -2842,7 +2844,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     </section>
 </div>
 <div id="ordeskLiveToasts" class="ordesk-live-toasts" aria-live="polite" aria-atomic="false"></div>
-<script src="assets/ordesk-live-notifications.js?v=2.815" defer></script>
+<script src="assets/ordesk-live-notifications.js?v=2.855" defer></script>
 <script src="assets/ordesk-file-preview.js?v=20260807-230" defer></script>
 
 <script>

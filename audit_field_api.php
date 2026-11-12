@@ -28,6 +28,7 @@ require_once __DIR__ . '/helpers/audit_field_operations.php';
     if ($_SERVER['REQUEST_METHOD']==='POST') {
         $action = $_POST['action'] ?? '';
         if ($action === 'daily_report') $data = afd_submit($conn,$_POST,$_FILES);
+        elseif ($action === 'daily_reopen') $data = afd_reopen($conn,$_POST);
         elseif ($action === 'update') $data = af_update($conn,$_POST,$_FILES);
         elseif ($action === 'submit_report' || $action === 'progress_note') {
             af_reports_ready($conn);
@@ -40,11 +41,15 @@ require_once __DIR__ . '/helpers/audit_field_operations.php';
             case 'month': $data=af_month($conn,(int)($_GET['year'] ?? 0),(int)($_GET['month'] ?? 0)); break;
             case 'event_picture': af_event_picture($conn,$id); exit;
             case 'daily_reports': $data=afd_list($conn,(string)($_GET['activity'] ?? ''),(string)($_GET['date'] ?? '')); break;
+            case 'daily_status': $data=afd_status($conn,(string)($_GET['date'] ?? '')); break;
             case 'daily_picture': afd_picture($conn,$id); exit;
             case 'attachment': af_reports_ready($conn); af_report_attachment($conn,$id); exit;
             case 'detail': $data=af_detail($conn,$id); break;
             case 'history': $data=af_history($conn,$id,max(0,(int)($_GET['employee_id'] ?? 0)),max(0,(int)($_GET['before'] ?? 0))); break;
             case 'diagnostics': $data=af_diagnostics($conn); break;
+            case 'schedule_history': // V2.856
+                if (!af_coordinator()) af_error('Only Audit coordinators can view schedule history.',403);
+                $data=ash_view($conn,(string)($_GET['kind'] ?? ''),$id); break;
             default: af_error('Unknown action.');
         }
     }

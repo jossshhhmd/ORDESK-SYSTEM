@@ -120,7 +120,7 @@ function aper_calendar_prepare($conn,array $post,$existing) {
         $team=aci_branch_input($post);$instructions=$team['instructions'];
         $post=array_merge($post,$team,['replace_physical'=>'1','replace_reporting'=>'1']);
         $allowed=['REGULAR','REGULAR INVENTORY','SPECIAL INVENTORY','TURNOVER INVENTORY'];
-        if(!in_array($post['inventory_type']??null,$allowed,true)&&(!$existing||($post['inventory_type']??null)!==$existing['inventory_type']))throw new RuntimeException('Choose Regular, Special or Turnover Inventory.',422);
+        if(empty($post['onsite_v2'])&&!in_array($post['inventory_type']??null,$allowed,true)&&(!$existing||($post['inventory_type']??null)!==$existing['inventory_type']))throw new RuntimeException('Choose Regular, Special or Turnover Inventory.',422);
     }
     $out=['instructions'=>$instructions];
     foreach(['physical'=>'physical_by','reporting'=>'reporting_by']as $kind=>$field){

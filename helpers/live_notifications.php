@@ -825,6 +825,15 @@ if (!function_exists("ordesk_collect_live_notifications")) {
             }
         }
 
+        /* MIS TICKETING (V2.860): the branch hears when MIS moves its ticket */
+        if ($ctx["is_branch"] && $branch !== "" && ordesk_live_table_exists($conn, "mis_tickets")) {
+            $rows = ordesk_live_rows($conn, "SELECT id,ticket_no,title,status,updated_at FROM mis_tickets WHERE request_branch=? AND status IN ('IN_PROGRESS','COMPLETED','REJECTED') AND updated_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY updated_at DESC LIMIT 30", "s", $branch);
+            foreach ($rows as $r) {
+                $statusLabel = ucwords(strtolower(str_replace("_", " ", (string)$r["status"])));
+                ordesk_live_add($items, "MIS", $r["id"], $r["ticket_no"], "MIS_UPDATE", $r["status"], "MIS ticket updated", $r["ticket_no"] . " — " . ($r["title"] ?: "MIS ticket") . " is now " . $statusLabel . ".", "mis_ticketing.php?mode=view&id=" . intval($r["id"]), "View Ticket", 46, $r["updated_at"], false);
+            }
+        }
+
         /* HR INVENTORY REQUESTS (legacy information handoff) */
         if (ordesk_live_table_exists($conn, "department_inventory_requests")) {
             if ($ctx["is_admin_office"] || $isAdmin) {
@@ -900,6 +909,18 @@ if (!function_exists("ordesk_collect_live_notifications")) {
                 // Date in the key: a moved schedule notifies again.
                 foreach ($rows as $r) ordesk_live_add($items, "AUDIT", $r["id"], $r["branch_code"], "ONSITE_SCHEDULE", "ASSIGNED", "New On-site audit schedule", $r["branch_code"] . " on " . date("D, M j", strtotime($r["inventory_date"])) . ($r["inventory_end_date"] && $r["inventory_end_date"] !== $r["inventory_date"] ? " to " . date("M j", strtotime($r["inventory_end_date"])) : "") . ".", "audit_calendar.php?view=mine&assignment=" . intval($r["id"]), "Open Assignment", 83, $r["updated_at"], false, $r["inventory_date"] . "|" . $r["inventory_end_date"]);
             }
+            /* V2.840: daily report bell. TC sees new reports; staff see a reopened report. Reopen needs the V2.840 column. */
+            if (ordesk_live_table_exists($conn, "audit_cal_daily_reports")) {
+                $hasReopen = ordesk_live_column_exists($conn, "audit_cal_daily_reports", "reopened_at");
+                if (function_exists("ordesk_raw_role") && function_exists("ordesk_current_department") && ordesk_current_department() === "AUDIT" && ordesk_raw_role() === "TC") {
+                    $rows = ordesk_live_rows($conn, "SELECT id,employee_name,activity_date,created_at FROM audit_cal_daily_reports WHERE " . ($hasReopen ? "reopened_at IS NULL AND " : "") . "created_at>=DATE_SUB(NOW(), INTERVAL 14 DAY) ORDER BY created_at DESC LIMIT 20");
+                    foreach ($rows as $r) ordesk_live_add($items, "AUDIT", $r["id"], date("M j, Y", strtotime($r["activity_date"])), "DAILY_REPORT", "SUBMITTED", "Daily report submitted", $r["employee_name"] . " submitted a report for " . date("D, M j", strtotime($r["activity_date"])) . ".", "audit_calendar.php?workspace=schedule", "Schedule Monitoring", 81, $r["created_at"], false);
+                }
+                if ($hasReopen) {
+                    $rows = ordesk_live_rows($conn, "SELECT r.id,r.activity_date,r.reopened_at FROM audit_cal_daily_reports r JOIN audit_personnel_links l ON l.employee_id=r.employee_id WHERE l.user_id=? AND r.reopened_at>=DATE_SUB(NOW(), INTERVAL 14 DAY) ORDER BY r.reopened_at DESC LIMIT 20", "i", $ctx["user_id"]);
+                    foreach ($rows as $r) ordesk_live_add($items, "AUDIT", $r["id"], date("M j, Y", strtotime($r["activity_date"])), "DAILY_REPORT_REOPENED", "REOPENED", "Daily report reopened", "Your Team Coordinator reopened your report for " . date("D, M j", strtotime($r["activity_date"])) . ". You can submit a new one.", "audit_calendar.php?view=mine", "Open Schedule", 82, $r["reopened_at"], false);
+                }
+            }
         }
 
 
@@ -974,7 +995,16 @@ if (!function_exists("ordesk_collect_live_notifications")) {
                 $module = (string)$item["module"];
                 $moduleCounts[$module] = intval($moduleCounts[$module] ?? 0) + 1;
             }
-            if (empty($item["is_read"])) $unreadCount++;
+            if (empty($item["is_read"])) {
+                $unreadCount++;
+                // Sidebar badge for Audit Calendar until the notification is opened.
+                // V2.854: keyed by destination; TC report notices open Schedule Monitoring, own notices open My Audit Schedule.
+                $calUrl = (string)$item["url"];
+                if (strpos($calUrl, "audit_calendar.php") === 0) {
+                    $calKey = strpos($calUrl, "workspace=schedule") !== false ? "AUDIT_CALENDAR_REVIEW" : "AUDIT_CALENDAR";
+                    $moduleCounts[$calKey] = intval($moduleCounts[$calKey] ?? 0) + 1;
+                }
+            }
         }
 
         $moduleRevisions = ordesk_live_module_revisions($conn, $revisionModules);

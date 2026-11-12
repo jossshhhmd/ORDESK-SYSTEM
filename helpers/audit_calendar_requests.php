@@ -2,6 +2,7 @@
 /* V2.783: native Head Office and TC-reviewed time off; workbook receipts stay independent. */
 require_once __DIR__.'/audit_personnel.php';
 require_once __DIR__.'/audit_calendar_instructions.php';
+require_once __DIR__.'/audit_schedule_history.php';
 
 function acn_notice() { return 'Head Office and RD/Leave requests are unavailable. Ask the administrator to back up the selected database and apply migrations/audit_calendar_manual_requests.sql after the existing daily/personnel setup.'; }
 function acn_ready($conn,$lock=false) {
@@ -101,9 +102,14 @@ function acn_assert_free($conn,array $person,array $days) {
 }
 function acn_insert_daily($conn,array $person,$day,$text,$origin,$key,$request,array $actor) {
     aper_query($conn,'INSERT INTO audit_cal_native_daily(employee_id,employee_name,activity_date,activity_text,origin,operation_key,request_id,actor_user_id,effective_user_id,actor_name,effective_name) VALUES(?,?,?,?,?,?,?,?,?,?,?)',[$person['id'],$person['full_name'],$day,$text,$origin,$key,$request,$actor['actor'],$actor['effective'],$actor['actor_name'],$actor['effective_name']]);
+    $id=mysqli_insert_id($conn); // read before ash_record inserts its own row
+    ash_record($conn,['source_kind'=>'NATIVE','source_id'=>$id,'event'=>'CREATE','date_new'=>$day,'employee_new'=>$person['full_name'],'place_new'=>mb_substr($text,0,190)],$actor);
+    return $id;
 }
+/* V2.857: leave has a pay type; requests made before V2.857 stay LEAVE. request_type is VARCHAR(8). */
+function acn_type_label($type) { return ['RD'=>'Rest Day','LWP'=>'Leave with pay','LWOP'=>'Leave without pay'][$type]??'Leave (type not set)'; }
 function acn_create_ho($conn,array $post) {
-    acd_require_manage();acd_require_ready($conn);acn_require_ready($conn);
+    acd_require_manage();acd_require_ready($conn);acn_require_ready($conn);ash_require_ready($conn);
     $key=acn_key($post['request_key']??null);$date=$post['activity_date']??null;$days=acn_dates($date,$date,false);
     aci_require_ready($conn);
     // V2.834: one H.O. visit can cover several sections; instruction rows keep one code (MULTI when more than one).
@@ -140,8 +146,8 @@ function acn_create_ho($conn,array $post) {
         foreach($ids as $id) {
             $person=aper_query($conn,"SELECT id,full_name FROM audit_directory WHERE id=? AND status='ACTIVE' FOR UPDATE",[$id])[0]??null;
             if(!$person)throw new RuntimeException('Staff is no longer active. Reload the form.',409);
-            acn_assert_free($conn,$person,$days);acn_insert_daily($conn,$person,$days[0],$text,'HO',$key,null,$actor);
-            aci_save($conn,'NATIVE',mysqli_insert_id($conn),[$id=>$instructions[$id]],$section,$actor);
+            acn_assert_free($conn,$person,$days);$dailyId=acn_insert_daily($conn,$person,$days[0],$text,'HO',$key,null,$actor);
+            aci_save($conn,'NATIVE',$dailyId,[$id=>$instructions[$id]],$section,$actor);
         }
         return count($ids);
     });
@@ -149,7 +155,7 @@ function acn_create_ho($conn,array $post) {
 function acn_submit($conn,array $post) {
     if(ordesk_current_department()!=='AUDIT'||!af_allowed()||!ordesk_can_manage_module('AUDIT_CALENDAR'))throw new RuntimeException('Audit request access required.',403);
     acd_require_ready($conn);acn_require_ready($conn);
-    $type=$post['request_type']??null;if(!in_array($type,['RD','LEAVE'],true))throw new RuntimeException('Select RD or Leave.',422);
+    $type=$post['request_type']??null;if(!in_array($type,['RD','LWP','LWOP'],true))throw new RuntimeException('Select Rest Day, Leave with pay or Leave without pay.',422);
     $key=acn_key($post['request_key']??null);$reason=acn_text($post['reason']??null,500);
     $from=$post['date_from']??null;$to=$post['date_to']??null;
     // Validate literal dates before the transaction; a saved retry can cross midnight.
@@ -172,7 +178,7 @@ function acn_submit($conn,array $post) {
     });
 }
 function acn_decide($conn,array $post) {
-    acn_require_tc();acd_require_ready($conn);acn_require_ready($conn);
+    acn_require_tc();acd_require_ready($conn);acn_require_ready($conn);ash_require_ready($conn);
     $id=filter_var($post['request_id']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
     $status=$post['decision']??null;
     if(!$id||!in_array($status,['APPROVED','REJECTED'],true))throw new RuntimeException('Select a valid request and decision.',422);
@@ -190,7 +196,7 @@ function acn_decide($conn,array $post) {
             $person=acn_person($conn,$request['requester_user_id'],true);
             if(!$person||(int)$person['id']!==(int)$request['employee_id'])throw new RuntimeException('Requester identity is no longer active or has changed.',409);
             $days=acn_dates($request['date_from'],$request['date_to']);acn_assert_free($conn,$person,$days);
-            foreach($days as $day)acn_insert_daily($conn,$person,$day,$request['request_type']==='RD'?'Rest Day':'Leave','REQUEST',$request['request_key'],$id,$actor);
+            foreach($days as $day)acn_insert_daily($conn,$person,$day,acn_type_label($request['request_type']),'REQUEST',$request['request_key'],$id,$actor);
         }
         aper_query($conn,'UPDATE audit_cal_time_off_requests SET status=?,decision_at=NOW(),reviewer_user_id=?,reviewer_actor_id=?,reviewer_name=?,reviewer_actor_name=?,decision_reason=? WHERE id=? AND status=\'PENDING\'',[$status,$actor['effective'],$actor['actor'],$actor['effective_name'],$actor['actor_name'],$reason,$id]);
         return $status;

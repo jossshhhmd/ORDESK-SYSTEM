@@ -24,6 +24,7 @@ try {
     $conn->query('INSERT INTO audit_personnel_schema(version) VALUES(2688)');
     migration($conn,'audit_calendar_manual_requests.sql');migration($conn,'audit_calendar_activity_corrections.sql');
     migration($conn,'audit_calendar_daily_activities.sql');
+    migration($conn,'V2_856_audit_schedule_history.sql');migration($conn,'V2_856_audit_master_items.sql'); // V2.856: daily saves now write history
     for($i=1;$i<=105;$i++) {
         aper_query($conn,"INSERT INTO audit_directory(id,employee_code,full_name,status) VALUES(?,?,?,'ACTIVE')",[$i,'TEST'.$i,'Tester '.$i]);
         aper_query($conn,"INSERT INTO users(id,full_name,email,role,department,status,employee_code) VALUES(?,?,?,?,'AUDIT','ACTIVE',?)",[$i,'Tester '.$i,'test'.$i.'@example.invalid',$i===1?'TC':'STAFF','TEST'.$i]);
@@ -57,7 +58,7 @@ try {
     $m=aper_query($conn,"SELECT d.activity_text,x.section_code FROM audit_cal_native_daily d JOIN audit_cal_assignment_instructions x ON x.source_kind='NATIVE' AND x.source_id=d.id WHERE d.operation_key=?",[hash('sha256','multi')]);
     check(count($m)===2&&$m[0]['activity_text']==='H.O - Finance · Audit, Accounting + Online and Marketing Department · Digital Marketing / T.O (Turn Over) / 08:00-17:00'&&$m[0]['section_code']==='MULTI','multi-section text and MULTI code');
     foreach([['section_codes'=>['FORGED']],['section_codes'=>['SM_OFJI']],['section_codes'=>['FIN_AUD','MULTI']],['section_codes'=>[]],['section_codes'=>'FIN_AUD'],['section_codes'=>array_keys(aci_active_sections())],['reason_code'=>''],['reason_code'=>'XX'],['start_time'=>'8-5'],['end_time'=>'08:00'],['end_time'=>'07:30'],['reason_code'=>'PI','reason_remarks'=>' '],['instructions'=>[2=>' ',3=>'Valid']],['instructions'=>[2=>'Valid',3=>'Valid',4=>'Injected']],['assignment_complete'=>'']] as $change)rejects(fn()=>acn_create_ho($conn,array_replace($base,$change)),'malformed H.O.',422);
-    $cor=['source_kind'=>'NATIVE','source_id'=>$id,'revision'=>'0','correction_action'=>'EDIT','activity_date'=>'2030-04-02','employee_id'=>'2','activity_text'=>'Corrected Head Office'];
+    $cor=['source_kind'=>'NATIVE','source_id'=>$id,'revision'=>'0','correction_action'=>'EDIT','activity_date'=>'2030-04-02','employee_id'=>'2','activity_text'=>'Corrected Head Office','change_reason'=>'PRIORITY']; // V2.856: date/staff moves need a reason
     acx_save($conn,$cor);$effective=array_values(array_filter(acx_rows($conn,'2030-04-02','2030-04-03'),fn($r)=>(int)$r['id']===$id&&$r['kind_code']==='NATIVE'))[0];check(acx_payload($effective)['instruction']['remarks']===$base['instructions'][2],'date correction preserves instruction');
     $cor['revision']=$effective['correction_id'];$cor['employee_id']='4';rejects(fn()=>acx_save($conn,$cor),'new person requires new instruction',422);
     $cor['instruction_remarks']='Instructions specifically for four';acx_save($conn,$cor);
@@ -75,7 +76,7 @@ try {
     }
     foreach([[],['10','11','12','13']] as $ids)rejects(fn()=>aci_branch_input(['staff_ids'=>$ids]),'branch personnel limit',422);
     rejects(fn()=>aci_branch_input(['staff_ids'=>['10'],'instructions'=>[10=>'Valid'],'duties'=>[11=>'both']]),'forged duty',422);
-    rejects(fn()=>aci_branch_input(['staff_ids'=>['10'],'instructions'=>[10=>' '],'duties'=>[10=>'reporting']]),'blank branch remarks',422);
+    $o=aci_branch_input(['staff_ids'=>['10'],'instructions'=>[10=>' '],'duties'=>[10=>'reporting']]);if($o['instructions']!==[10=>''])throw new RuntimeException('FAIL blank branch remarks should be optional');
     rejects(fn()=>aper_calendar_prepare($conn,['physical_ids'=>['10']],null),'alternate bypass',422);
     $out=aci_branch_input(['staff_ids'=>['10'],'instructions'=>[10=>'Reports only'],'duties'=>[10=>'reporting']]);check($out['physical_ids']===[]&&$out['reporting_ids']===['10'],'reporting-only remains valid');
     echo "PASS group 2: branch types/duties/1-3 staff/legacy/input validation\n";
@@ -95,6 +96,28 @@ try {
     check($start!==false&&$end!==false,'real summary template boundary');
     $workspace='calendar';$_GET['kpi']='visited';ob_start();eval('?>'.substr($template,$start,$end-$start));$html=ob_get_clean();check(!str_contains($html,'acalCoverage')&&!str_contains($html,'acalKpiDetails')&&!str_contains($html,'tc-branch-kpis'),'Calendar stale-kpi render omits summary/details');
     echo "PASS group 3: own projection/direct ID/manage denial; CSRF and HTML contracts checked by Node\n";
+    // Group 4 (V2.840): final daily report, TC read/status, TC-only reopen. Disposable DB only.
+    migration($conn,'V2_837_audit_daily_activity_reports.sql');migration($conn,'V2_840_audit_daily_report_reopen.sql');
+    $GLOBALS['testManage']=true;$GLOBALS['testRole']='STAFF';$_SESSION=['user_id'=>2];
+    $row=acd_own_rows($conn,2,'2030-01-01','2030-12-31')[0];$key=$row['id'];$day=$row['date'];
+    $post=['activity'=>$key,'date'=>$day,'remarks'=>'Done'];
+    check(afd_submit($conn,$post,[])['saved']===true,'first submit saved');
+    rejects(fn()=>afd_submit($conn,$post,[]),'second submit is final',409);
+    $own=afd_list($conn,$key,$day);check($own['can_report']===false&&$own['submitted']===true&&count($own['reports'])===1,'staff sees final report, no form');
+    $_SESSION=['user_id'=>20];rejects(fn()=>afd_list($conn,$key,$day),'other staff blocked',404);
+    rejects(fn()=>afd_status($conn,$day),'status is TC only',403);
+    $GLOBALS['testRole']='TC';$_SESSION=['user_id'=>1];
+    $tc=afd_list($conn,$key,$day);check(count($tc['reports'])===1&&$tc['reports'][0]['can_reopen']===true&&$tc['viewer']===true,'TC reads another staff report');
+    check(afd_status($conn,$day)['submitted']===[$key]&&afd_status($conn,'2031-01-01')['submitted']===[],'day status');
+    $rid=(string)$tc['reports'][0]['id'];
+    $GLOBALS['testRole']='STAFF';$_SESSION=['user_id'=>2];rejects(fn()=>afd_reopen($conn,['id'=>$rid]),'staff cannot reopen',403);
+    $GLOBALS['testRole']='TC';$_SESSION=['user_id'=>1];check(afd_reopen($conn,['id'=>$rid])['reopened']===true,'TC reopen');
+    rejects(fn()=>afd_reopen($conn,['id'=>$rid]),'double reopen',409);
+    check(afd_status($conn,$day)['submitted']===[],'reopened report is not live');
+    $GLOBALS['testRole']='STAFF';$_SESSION=['user_id'=>2];
+    check(afd_submit($conn,array_replace($post,['remarks'=>'Second']),[])['saved']===true,'one new report after reopen');
+    $all=afd_list($conn,$key,$day);check(count($all['reports'])===2&&$all['reports'][0]['reopened_at']!==null&&$all['can_report']===false,'history kept, locked again');
+    echo "PASS group 4: final daily report, TC view/status, TC-only reopen\n";
 } finally {
     // Only the random database successfully created by this exact process is eligible for cleanup.
     if($created&&preg_match('/^ordesk_test_instructions_[a-f0-9]{12}$/D',$fixture)){$conn->select_db('information_schema');$conn->query("DROP DATABASE `$fixture`");}

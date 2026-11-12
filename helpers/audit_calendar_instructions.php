@@ -1,16 +1,34 @@
 <?php
 /* V2.804: employee-keyed instructions; caller owns authorization and transaction. */
 /* V2.830: H.O. Department -> Section offered in the form; codes fit section_code VARCHAR(8). */
-function aci_departments() { return [
+/* V2.857: H.O sections come from the Settings master list (audit_cal_master_items); this built-in list is the fallback until the V2_856 SQL is imported. */
+function aci_builtin_departments() { return [
     'Finance'=>['FIN_AUD'=>'Audit','FIN_ACC'=>'Accounting','FIN_CASH'=>'Cash Management','FIN_BILL'=>'Billing'],
     'Manpower Planning'=>['MP_MIS'=>'MIS','MP_PMBBD'=>'PMBBD','MP_ADMIN'=>'Admin'],
     'Stock Management'=>['SM_SW'=>'SW SM','SM_OCA'=>'Ocampos SM','PR_SW'=>'Prod SW','PR_OCA'=>'Prod Ocampos'],
     'Online and Marketing Department'=>['OM_CRE'=>'Online Creatives','OM_RET'=>'Retail Marketing','OM_DIG'=>'Digital Marketing'],
 ]; }
 function aci_reasons() { return ['TO'=>'T.O (Turn Over)','PI'=>'Product Inventory','BS'=>'Borrowed (Support)','SAR'=>'Special Audit Request','OTH'=>'Other']; }
-/* Active sections first, then legacy labels (read-only: old records and corrections keep them). */
+function aci_section_rows($activeOnly = true) {
+    static $cache = [];
+    $k = (int) $activeOnly;
+    if (!array_key_exists($k, $cache)) {
+        $conn = $GLOBALS['conn'] ?? null; // shortcut: these helpers take no $conn; pass one in if a second DB connection is ever used
+        $cache[$k] = $conn instanceof mysqli && function_exists('ash_ready') && ash_ready($conn) ? ash_items($conn, 'HO_SECTION', $activeOnly) : null;
+    }
+    return $cache[$k];
+}
+function aci_departments($activeOnly = true) {
+    $rows = aci_section_rows($activeOnly);
+    if ($rows === null) return aci_builtin_departments();
+    $out = [];foreach ($rows as $r) $out[$r['department'] !== '' ? $r['department'] : 'Other'][$r['code']] = $r['label'];
+    return $out;
+}
+/* Company/Location auto-filled in the H.O form when a section is picked. */
+function aci_section_info() { $out = [];foreach (aci_section_rows() ?? [] as $r) $out[$r['code']] = ['company' => $r['company'], 'location' => $r['location']];return $out; }
+/* Active sections for the form; aci_sections() adds deactivated and legacy labels (read-only: old records and corrections keep them). */
 function aci_active_sections() { $out=[];foreach(aci_departments() as $dept=>$list)foreach($list as $code=>$label)$out[$code]=$dept.' · '.$label;return $out; }
-function aci_sections() { return aci_active_sections()+['SM_OFJI'=>'SM OFJI','SW_PROD'=>'SW PROD','ALL'=>'All sections','MULTI'=>'Multiple sections']; }
+function aci_sections() { $out=[];foreach(aci_departments(false) as $dept=>$list)foreach($list as $code=>$label)$out[$code]=$dept.' · '.$label;return $out+['SM_OFJI'=>'SM OFJI','SW_PROD'=>'SW PROD','ALL'=>'All sections','MULTI'=>'Multiple sections']; }
 function aci_retry_instructions($raw) {
     $out=[];
     if(is_array($raw))foreach($raw as $id=>$text)if(ctype_digit((string)$id)&&is_string($text))$out[$id]=mb_substr($text,0,4000);
@@ -18,7 +36,8 @@ function aci_retry_instructions($raw) {
 }
 function aci_retry_post(array $post) {
     $out=[];
-    foreach(['entry_id','year','branch_code','area','company','outlet_type','inventory_date','inventory_end_date','month_no','inventory_type','closed_report_date','remarks','assignment_flow','convert_activity','source_kind','source_id','revision','activity_date','employee_id','activity_text','instruction_remarks'] as $key)if(isset($post[$key])&&is_string($post[$key]))$out[$key]=mb_substr($post[$key],0,$key==='activity_text'?65535:4000);
+    foreach(['entry_id','year','branch_code','area','company','outlet_type','inventory_date','inventory_end_date','month_no','inventory_type','closed_report_date','remarks','assignment_flow','convert_activity','source_kind','source_id','revision','activity_date','employee_id','activity_text','instruction_remarks','start_time','end_time','visit_reason'] as $key)if(isset($post[$key])&&is_string($post[$key]))$out[$key]=mb_substr($post[$key],0,$key==='activity_text'?65535:4000);
+    $out['visit_checklist']=array_values(array_filter(array_map('strval',(array)($post['visit_checklist']??[])),fn($c)=>preg_match('/^[A-Z]{1,15}$/',$c)));
     $out['staff_ids']=array_values(array_filter((array)($post['staff_ids']??[]),fn($id)=>is_string($id)&&ctype_digit($id)));
     $out['instructions']=aci_retry_instructions($post['instructions']??[]);
     $out['duties']=[];
@@ -52,13 +71,13 @@ function aci_ids($raw,$limit=0) {
     if($limit&&count($ids)>$limit)throw new RuntimeException('On-site assignments allow 1-3 personnel.',422);
     return $ids;
 }
-function aci_instructions($raw,array $ids) {
+function aci_instructions($raw,array $ids,bool $optional=false) {
     if(!is_array($raw))throw new RuntimeException('Enter work instructions for every selected person.',422);
     $out=[];
     foreach($raw as $id=>$text) {
         if(!in_array((int)$id,$ids,true)||(string)(int)$id!==(string)$id||!is_string($text))throw new RuntimeException('Invalid personnel instruction mapping.',422);
         $text=trim(str_replace(["\r\n","\r"],"\n",$text));
-        if($text===''||mb_strlen($text)>4000||strlen($text)>65535||!mb_check_encoding($text,'UTF-8')||preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/',$text))throw new RuntimeException('Each selected person needs valid work instructions (maximum 4,000 characters).',422);
+        if((!$optional&&$text==='')||mb_strlen($text)>4000||strlen($text)>65535||!mb_check_encoding($text,'UTF-8')||preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/',$text))throw new RuntimeException('Each selected person needs valid work instructions (maximum 4,000 characters).',422);
         $out[(int)$id]=$text;
     }
     ksort($out,SORT_NUMERIC);
@@ -67,7 +86,7 @@ function aci_instructions($raw,array $ids) {
 }
 function aci_branch_input(array $post) {
     $ids=aci_ids($post['staff_ids']??null,3);
-    $remarks=aci_instructions($post['instructions']??null,$ids);
+    $remarks=aci_instructions($post['instructions']??null,$ids,true);
     $duties=$post['duties']??null;
     if(!is_array($duties)||count($duties)!==count($ids))throw new RuntimeException('Choose each selected person\'s duty.',422);
     $out=['physical_ids'=>[],'reporting_ids'=>[],'instructions'=>$remarks];

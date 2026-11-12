@@ -56,5 +56,5 @@ Kapag sinabi ni John na "dashboard", default requirement ang Monthly / Quarterly
 
 ## Shared context and Graphify
 Follow global Codex AGENTS.md for shared checkpoint, scoped Graphify and context-budget rules. Project ID: `ordesk`.
-Project rule/current handoff: `C:/Users/John Joshua/Desktop/ORDESK-Vault/rules/shared-project-handoff.md`; startup index: `C:/Users/John Joshua/Desktop/ORDESK-Vault/00_INDEX.md`.
+Project rule/current handoff: `C:/Users/John Joshua/Desktop/ORDESK-Vault/rules/shared-project-handoff.md`; index (rg only, never read whole): `C:/Users/John Joshua/Desktop/ORDESK-Vault/00_INDEX.md`. Start from vault NEXT.md.
 

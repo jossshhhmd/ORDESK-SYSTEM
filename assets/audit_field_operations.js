@@ -143,18 +143,25 @@
         const src = row.source_label || [row.source_sheet, row.source_cell].filter(Boolean).join(' · ');
         const orig = row.source_staff_name && row.source_staff_name !== row.staff_name ? row.source_staff_name : '';
         const when = new Date(row.date + 'T12:00:00').toLocaleDateString('en-US', {weekday:'long', month:'long', day:'numeric', year:'numeric'});
-        return '<button class="btn" type="button" data-af-back>← Back to calendar</button><h2>Daily activity</h2><dl class="af-facts"><dt>Date</dt><dd>' + esc(when) + '</dd><dt>Activity</dt><dd style="white-space:pre-line">' + esc(row.text) + '</dd>'
-            + (row.instruction ? (row.instruction.section ? '<dt>Section</dt><dd>' + esc(row.instruction.section) + '</dd>' : '') + '<dt>Work instructions</dt><dd style="white-space:pre-wrap">' + esc(row.instruction.remarks) + '</dd>' : '')
-            + (orig ? '<dt>Original staff</dt><dd>' + esc(orig) + '</dd>' : '') + (src ? '<dt>Source</dt><dd>' + esc(src) + '</dd>' : '') + '</dl>'
+        const tm = String(row.text).match(/\s*\/?\s*(\d{1,2}:\d{2}\s*-\s*\d{1,2}:\d{2})\s*$/);
+        const title = tm ? String(row.text).slice(0, tm.index) : row.text;
+        const info = (row.instruction && row.instruction.section ? '<div><span>Section</span><strong>' + esc(row.instruction.section) + '</strong></div>' : '')
+            + (orig ? '<div><span>Original staff</span><strong>' + esc(orig) + '</strong></div>' : '') + (src ? '<div><span>Source</span><strong>' + esc(src) + '</strong></div>' : '');
+        return '<button class="btn" type="button" data-af-back>← Back to calendar</button><h2>Daily activity <span class="af-badge" data-af-daily-badge hidden></span></h2>'
+            + '<section class="af-hero"><div class="af-chips"><span class="af-chip">📅 ' + esc(when) + '</span>' + (tm ? '<span class="af-chip af-chip-time">🕒 ' + esc(tm[1]) + '</span>' : '') + '</div><p class="af-hero-title">' + esc(title) + '</p>'
+            + (info ? '<div class="af-info">' + info + '</div>' : '') + '</section>'
+            + (row.instruction && row.instruction.remarks ? '<section class="af-callout"><h3>Work instructions</h3><p>' + esc(row.instruction.remarks) + '</p></section>' : '')
             + '<section class="af-panel" data-af-daily-reports data-activity="' + esc(row.id) + '" data-date="' + esc(row.date) + '"><h3>Report</h3><p class="af-muted">Loading reports…</p></section>';
     }
     async function loadDailyReports(mount) {
         const box=mount.querySelector('[data-af-daily-reports]'); if(!box) return;
         try {
             const d=await api({action:'daily_reports',activity:box.dataset.activity,date:box.dataset.date});
-            const items=(d.reports||[]).map(r=>'<li><strong>'+esc(r.employee_name)+'</strong> <span class="af-muted">'+time(r.created_at)+'</span><p style="white-space:pre-wrap">'+esc(r.remarks)+'</p>'+(r.picture_url?'<a href="'+esc(r.picture_url)+'" target="_blank" rel="noopener"><img class="af-history-picture" src="'+esc(r.picture_url)+'" alt="Report picture" loading="lazy"></a>':'')+'</li>').join('');
+            const badge=mount.querySelector('[data-af-daily-badge]');
+            if(badge&&!d.unavailable&&!d.viewer){badge.hidden=false;badge.className='af-badge '+(d.submitted?'af-badge-ok':'af-badge-wait');badge.textContent=d.submitted?'Report submitted':'Report pending';}
+            const items=(d.reports||[]).map(r=>'<li><strong>'+esc(r.employee_name)+'</strong> <span class="af-muted">Submitted '+time(r.created_at)+'</span>'+(r.reopened_at?' <span class="af-badge af-badge-wait">Reopened by TC '+time(r.reopened_at)+'</span>':'')+'<p style="white-space:pre-wrap">'+esc(r.remarks)+'</p>'+(r.picture_url?'<a href="'+esc(r.picture_url)+'" target="_blank" rel="noopener"><img class="af-history-picture" src="'+esc(r.picture_url)+'" alt="Report picture" loading="lazy"></a>':'')+'</li>').join('');
             box.innerHTML='<h3>Report</h3>'+(d.unavailable?'<p class="af-error">'+esc(d.unavailable)+'</p>':'')
-                +(d.can_report?'<form data-af-daily-form><input type="hidden" name="activity" value="'+esc(box.dataset.activity)+'"><input type="hidden" name="date" value="'+esc(box.dataset.date)+'"><label>What was done<textarea name="remarks" rows="4" maxlength="4000" required></textarea></label>'+picturePicker(false)+'<button class="btn btn-primary" type="submit">Submit report</button> <span class="af-muted" data-af-daily-msg></span></form>':'')
+                +(d.can_report?'<form data-af-daily-form><input type="hidden" name="activity" value="'+esc(box.dataset.activity)+'"><input type="hidden" name="date" value="'+esc(box.dataset.date)+'"><label>What was done<textarea name="remarks" rows="4" maxlength="4000" required></textarea></label>'+picturePicker(false)+'<button class="btn btn-primary" type="submit">Submit report</button> <span class="af-muted" data-af-daily-msg>This report is final. You cannot edit it after you submit.</span></form>':(d.submitted?'<p class="af-note">Your report is submitted and final. Ask your Team Coordinator if it needs to be reopened.</p>':''))
                 +(items?'<ol class="af-timeline">'+items+'</ol>':'<p class="af-muted">No reports submitted yet.</p>');
         } catch(error) { box.innerHTML='<h3>Report</h3><p class="af-error">'+esc(error.message)+'</p>'; }
     }

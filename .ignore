@@ -1,0 +1,2 @@
+# Hide old patch copies from ripgrep (Grep/Glob). Git is unaffected.
+.work/

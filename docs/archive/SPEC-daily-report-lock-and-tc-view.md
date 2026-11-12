@@ -1,6 +1,6 @@
 # Spec: Daily Activity report — final submit + TC report viewing + UI/UX
 
-Status: DRAFT, awaiting John's approval. No code edited. Scope: Audit Calendar, Daily / Head Office activity only (not branch inventory reports).
+Status: APPROVED 2026-11-11 (D1-D4) and BUILT as V2.840; SQL migrations/V2_840_audit_daily_report_reopen.sql is manual (John imports). Assumption A4 "No SQL" superseded by D1. Scope: Audit Calendar, Daily / Head Office activity only (not branch inventory reports).
 
 ## Findings (source-checked)
 - F1. Staff page `assets/audit_field_operations.js:142-160`: details are a plain label/value list; the report form stays open after submit, so staff can submit unlimited reports (`helpers/audit_field_reports.php:132 afd_submit` has no "already submitted" check).
@@ -64,8 +64,11 @@ Plus `php -l` and `node --check`. Race test: two near-simultaneous submits (tran
 - Day list badges match report existence.
 - php -l / node --check / the new check group pass; no existing check weakened.
 
+## Decisions (John, 2026-11-11)
+- D1. TC CAN reopen a submitted report; staff can NOT edit or resubmit by themselves. Reopen keeps the old report as history (never deleted); the staff may then submit one new report. Needs one additive nullable column `reopened_at` (+ `reopened_by`) on `audit_cal_daily_reports` via a manual SQL file (schema change: needs John's OK at plan approval). Lock rule = no report row without `reopened_at`.
+- D2. No unique index; code-level lock inside the existing transaction (a unique index would block reopen anyway).
+- D3. Show all reports for an activity (reopened ones marked "Reopened by TC <time>").
+- D4. Bell notification to Audit TC(s) when a report is submitted, and to the staff when their report is reopened. Reuse `helpers/live_notifications.php`; recipient lookup decided in plan.
+
 ## Open Questions
-Q1. Should a TC be able to "reopen" a wrongly submitted report so staff can resubmit? (Default: NO, per "wala ng babalikan".)
-Q2. Add a DB unique index on (activity_key, employee_id) for hard enforcement? (Default: NO, code-level lock only; avoids a schema change.)
-Q3. For old activities that already have 2+ reports, show all (default) or only the latest?
-Q4. Should the TC also be notified (bell) when a report is submitted? (Default: NO, out of scope.)
+None blocking. To confirm at plan: exact TC recipient set for D4 (all Audit TCs vs. only TC over that staff).

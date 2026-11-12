@@ -388,6 +388,22 @@
         old.textContent = String(count);
     }
 
+    var lastModuleCounts = {};
+
+    // V2.854: opening My Audit Schedule / Schedule Monitoring marks the Audit Calendar notices it shows as read.
+    function autoClearCalendar(items) {
+        if (!/(^|\/)audit_calendar\.php$/.test(window.location.pathname)) return;
+        var params = new URLSearchParams(window.location.search);
+        var view = params.get("view") || "", ws = params.get("workspace") || "calendar";
+        // V2.855: own notices (view=mine links) also clear on the Audit Schedule calendar without a staff filter.
+        var ownCalendar = view === "mine" || ((view === "" || view === "dashboard") && ws === "calendar" && !params.has("auditors[]"));
+        var dest = ownCalendar ? "view=mine" : (ws === "schedule" ? "workspace=schedule" : "");
+        if (!dest) return;
+        markRead(items.filter(function (item) {
+            return !item.is_read && String(item.url || "").indexOf("audit_calendar.php?" + dest) === 0;
+        }).map(function (item) { return item.event_key; }));
+    }
+
     function updateModuleBadges(counts) {
         counts = counts || {};
         var routes = {
@@ -407,6 +423,22 @@
             var link = document.querySelector(".sidebar " + routes[module]);
             if (link) replaceLinkBadge(link, counts[module] || 0, module === "STOCKREQ" && feedbackUnavailable);
         });
+        lastModuleCounts = counts;
+        var calLink = document.querySelector(".sidebar a[href^='audit_calendar.php']");
+        if (calLink) {
+            // V2.854: parent shows the total only while collapsed; expanded, the badge sits on the child it opens.
+            var calTotal = Number(counts.AUDIT_CALENDAR || 0) + Number(counts.AUDIT_CALENDAR_REVIEW || 0);
+            var calDetails = calLink.closest("details.side-dropdown");
+            if (calDetails) {
+                replaceLinkBadge(calDetails.querySelector("summary"), calDetails.open ? 0 : calTotal);
+                if (!calDetails.hasAttribute("data-live-toggle")) {
+                    calDetails.setAttribute("data-live-toggle", "1");
+                    calDetails.addEventListener("toggle", function () { updateModuleBadges(lastModuleCounts); });
+                }
+            } else replaceLinkBadge(calLink, calTotal);
+        }
+        // Each destination item (sidebar submenu + page tab) carries only its own count.
+        document.querySelectorAll("[data-live-badge^='AUDIT_CALENDAR']").forEach(function (el) { replaceLinkBadge(el, Number(counts[el.getAttribute("data-live-badge")] || 0)); });
         var stockRequestLink = document.querySelector(".sidebar a[href^='stock_requests.php']");
         if (stockRequestLink) {
             var stockDetails = stockRequestLink.closest("details.side-dropdown");
@@ -535,6 +567,7 @@
         updateBadge(snapshot.actionable_count || 0);
         render(currentItems, snapshot);
         updateModuleBadges(snapshot.module_counts || {});
+        autoClearCalendar(snapshot.items);
         renderCenter(snapshot);
         if (shouldSyncPage) queuePageSync();
     }

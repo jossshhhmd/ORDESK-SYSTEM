@@ -117,16 +117,62 @@ function afd_activity($conn, $key, $date, $employee) {
     af_error('This activity is not assigned to your account.', 404);
 }
 
+/* Team Coordinators (and audit-personnel managers) may read every staff report; only a TC may reopen. */
+function afd_viewer() { return af_report_coordinator() || ordesk_can_manage_audit_personnel(); }
+
+/* The additive reopened_at/reopened_by columns come from a manual SQL file; without them reports stay final. */
+function afd_has_reopen($conn) {
+    return (bool)aper_query($conn, "SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='audit_cal_daily_reports' AND COLUMN_NAME='reopened_at' LIMIT 1");
+}
+
 function afd_list($conn, $key, $date) {
     $person = af_identity($conn);
     $employee = (int)($person['id'] ?? 0);
-    afd_activity($conn, $key, $date, $employee);
-    $coordinator = af_report_coordinator();
+    $viewer = afd_viewer();
+    $own = false;
+    if ($employee) {
+        try { afd_activity($conn, $key, $date, $employee); $own = true; }
+        catch (Throwable $e) { if (!$viewer || $e->getCode() !== 404) throw $e; }
+    } elseif (!$viewer) afd_activity($conn, $key, $date, 0);
     try { afd_ready($conn); } catch (Throwable $e) { return ['reports'=>[], 'can_report'=>false, 'unavailable'=>$e->getMessage()]; }
-    $rows = aper_query($conn, 'SELECT id,employee_name,remarks,created_at,(picture_data IS NOT NULL) has_picture FROM audit_cal_daily_reports WHERE activity_key=?' . ($coordinator ? '' : ' AND employee_id=?') . ' ORDER BY id DESC LIMIT 50', $coordinator ? [$key] : [$key,$employee]);
-    foreach ($rows as &$r) { $r['picture_url'] = $r['has_picture'] ? 'audit_field_api.php?action=daily_picture&id='.(int)$r['id'] : null; unset($r['has_picture']); }
+    $re = afd_has_reopen($conn);
+    $rows = aper_query($conn, 'SELECT id,employee_id,employee_name,remarks,created_at,' . ($re ? 'reopened_at' : 'NULL reopened_at') . ',(picture_data IS NOT NULL) has_picture FROM audit_cal_daily_reports WHERE activity_key=?' . ($viewer ? '' : ' AND employee_id=?') . ' ORDER BY id ASC LIMIT 50', $viewer ? [$key] : [$key,$employee]);
+    $canManage = ordesk_can_manage_module('AUDIT_CALENDAR');
+    $mayReopen = $re && af_report_coordinator() && $canManage;
+    $active = false;
+    foreach ($rows as &$r) {
+        $r['picture_url'] = $r['has_picture'] ? 'audit_field_api.php?action=daily_picture&id='.(int)$r['id'] : null;
+        $r['can_reopen'] = $mayReopen && $r['reopened_at'] === null;
+        if ($own && (int)$r['employee_id'] === $employee && $r['reopened_at'] === null) $active = true;
+        unset($r['has_picture'], $r['employee_id']);
+    }
     unset($r);
-    return ['reports'=>$rows, 'can_report'=>ordesk_can_manage_module('AUDIT_CALENDAR')];
+    return ['reports'=>$rows, 'can_report'=>$own && $canManage && !$active, 'submitted'=>$active, 'viewer'=>$viewer];
+}
+
+/* Day list badges: which daily activities on a date already have a live (not reopened) report. */
+function afd_status($conn, $date) {
+    if (!afd_viewer()) af_error('Reports are available to Team Coordinators only.', 403);
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) af_error('Invalid date.');
+    try { afd_ready($conn); } catch (Throwable $e) { return ['submitted'=>[], 'unavailable'=>true]; }
+    $re = afd_has_reopen($conn);
+    $rows = aper_query($conn, 'SELECT DISTINCT activity_key FROM audit_cal_daily_reports WHERE activity_date=?' . ($re ? ' AND reopened_at IS NULL' : ''), [$date]);
+    return ['submitted'=>array_column($rows, 'activity_key'), 'unavailable'=>false];
+}
+
+function afd_reopen($conn, array $post) {
+    if (!af_report_coordinator() || !ordesk_can_manage_module('AUDIT_CALENDAR')) af_error('Only a Team Coordinator can reopen a report.', 403);
+    afd_ready($conn);
+    if (!afd_has_reopen($conn)) af_error('Reopening is unavailable. Ask an administrator to apply the daily report reopen migration.', 503);
+    $id = filter_var($post['id'] ?? '', FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+    if (!$id) af_error('Invalid report.');
+    return aper_tx($conn, function() use($conn, $id) {
+        $r = aper_query($conn, 'SELECT id,reopened_at FROM audit_cal_daily_reports WHERE id=? FOR UPDATE', [$id])[0] ?? null;
+        if (!$r) af_error('Report not found.', 404);
+        if ($r['reopened_at'] !== null) af_error('This report was already reopened.', 409);
+        aper_query($conn, 'UPDATE audit_cal_daily_reports SET reopened_at=NOW(), reopened_by=? WHERE id=?', [(int)$_SESSION['user_id'], $id]);
+        return ['reopened'=>true];
+    });
 }
 
 function afd_submit($conn, array $post, array $files) {
@@ -135,10 +181,14 @@ function afd_submit($conn, array $post, array $files) {
     if ($remarks === '' || mb_strlen($remarks) > 4000) af_error('Enter a report of up to 4000 characters.');
     [$picture, $mime] = af_read_picture($files['picture'] ?? null);
     afd_ready($conn);
-    return aper_tx($conn, function() use($conn, $post, $remarks, $picture, $mime) {
+    $re = afd_has_reopen($conn);
+    return aper_tx($conn, function() use($conn, $post, $remarks, $picture, $mime, $re) {
         $person = af_identity($conn, true);
         $employee = (int)($person['id'] ?? 0);
         afd_activity($conn, (string)($post['activity'] ?? ''), (string)($post['date'] ?? ''), $employee);
+        // Final: one live report per activity and person; only a TC reopen (reopened_at set) allows another.
+        if (aper_query($conn, 'SELECT id FROM audit_cal_daily_reports WHERE activity_key=? AND employee_id=?' . ($re ? ' AND reopened_at IS NULL' : '') . ' LIMIT 1 FOR UPDATE', [(string)$post['activity'], $employee]))
+            af_error('This report was already submitted and is final. Ask your Team Coordinator to reopen it.', 409);
         $effective = (int)$_SESSION['user_id']; $actor = (int)(ordesk_admin_actor_id() ?: $effective);
         aper_query($conn, 'INSERT INTO audit_cal_daily_reports (activity_key,activity_date,employee_id,employee_name,remarks,actor_user_id,effective_user_id,picture_mime,picture_data) VALUES (?,?,?,?,?,?,?,?,?)',
             [(string)$post['activity'], (string)$post['date'], $employee, (string)$person['full_name'], $remarks, $actor, $effective, $mime, $picture]);
@@ -150,7 +200,7 @@ function afd_picture($conn, $id) {
     afd_ready($conn);
     $r = (aper_query($conn, 'SELECT employee_id,picture_mime,picture_data FROM audit_cal_daily_reports WHERE id=?', [$id]))[0] ?? null;
     if (!$r || $r['picture_data'] === null) af_error('Picture not found.', 404);
-    if (!af_report_coordinator() && (int)(af_identity($conn)['id'] ?? 0) !== (int)$r['employee_id']) af_error('Picture not found.', 404);
+    if (!afd_viewer() && (int)(af_identity($conn)['id'] ?? 0) !== (int)$r['employee_id']) af_error('Picture not found.', 404);
     header('Content-Type: '.$r['picture_mime']); header('Content-Disposition: inline'); header('X-Content-Type-Options: nosniff');
     echo $r['picture_data'];
 }

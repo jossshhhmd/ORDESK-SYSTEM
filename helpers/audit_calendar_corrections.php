@@ -48,13 +48,14 @@ function acx_payload(array $row) {
         'native'=>$native,'employee_id'=>$row['employee_id']===null?null:(string)$row['employee_id'],
         'revision'=>(string)($row['correction_id']??'0'),'instruction'=>$row['instruction']??null];
 }
-function acx_save($conn,array $post) {
-    acn_require_tc(); acd_require_ready($conn); acn_require_ready($conn); acx_require_ready($conn);
+/* $converted: only save_entry passes true, when a daily activity is replaced by a branch inventory (not a cancel). */
+function acx_save($conn,array $post,$converted=false) {
+    acn_require_tc(); acd_require_ready($conn); acn_require_ready($conn); acx_require_ready($conn); ash_require_ready($conn);
     $kind=$post['source_kind']??'';$id=filter_var($post['source_id']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
     $revision=filter_var($post['revision']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>0]]);
     $action=$post['correction_action']??'';
     if(!in_array($kind,['IMPORTED','NATIVE'],true)||!$id||$revision===false||!in_array($action,['EDIT','REMOVE'],true))throw new RuntimeException('Invalid activity action.',422);
-    return aper_tx($conn,function()use($conn,$post,$kind,$id,$revision,$action) {
+    return aper_tx($conn,function()use($conn,$post,$kind,$id,$revision,$action,$converted) {
         acn_lock($conn,true); acn_require_tc(); $actor=acn_actor($conn);
         $table=$kind==='IMPORTED'?'audit_cal_daily_activities':'audit_cal_native_daily';
         $original=aper_query($conn,'SELECT * FROM '.$table.' WHERE id=? FOR UPDATE',[$id])[0]??null;
@@ -65,6 +66,7 @@ function acx_save($conn,array $post) {
         $employee=$last['employee_id']??$original['employee_id'];
         $name=$last['employee_name']??($original['employee_name']?:($original['source_staff_name']??''));
         $text=$last['activity_text']??$original['activity_text'];
+        $before=['date'=>$date,'name'=>$name,'text'=>$text];
         if($action==='EDIT') {
             $date=$post['activity_date']??null;if(!acd_valid_date($date))throw new RuntimeException('Select a valid date.',422);
             $employee=filter_var($post['employee_id']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
@@ -91,12 +93,18 @@ function acx_save($conn,array $post) {
                 $current=$saved[$id][$previous]??null;
                 if(!$current)throw new RuntimeException('The current assignment instruction is unavailable. Contact your administrator.',503);
                 if((int)$employee!==$previous||array_key_exists('instruction_remarks',$post)) {
-                    $remarks=aci_instructions([(int)$employee=>$post['instruction_remarks']??null],[(int)$employee]);
+                    $remarks=aci_instructions([(int)$employee=>$post['instruction_remarks']??null],[(int)$employee],true);
                     aci_save($conn,'NATIVE',$id,$remarks,$current['section_code'],$actor);
                 }
             }
         }
         aper_query($conn,'INSERT INTO audit_cal_activity_corrections(source_kind,source_id,action,activity_date,employee_id,employee_name,activity_text,actor_user_id,effective_user_id,actor_name,effective_name) VALUES(?,?,?,?,?,?,?,?,?,?,?)',[$kind,$id,$action,$date,$employee,$name,$text,$actor['actor'],$actor['effective'],$actor['actor_name'],$actor['effective_name']]);
+        $removed=$action==='REMOVE';
+        ash_record($conn,['source_kind'=>$kind,'source_id'=>$id,'event'=>$removed&&!$converted?'CANCEL':'EDIT',
+            'date_old'=>$before['date'],'date_new'=>$removed?($converted?$before['date']:null):$date,
+            'employee_old'=>$before['name'],'employee_new'=>$removed?($converted?$before['name']:''):$name,
+            'place_old'=>mb_substr($before['text'],0,190),'place_new'=>$converted?'Replaced by branch inventory':($removed?'':mb_substr($text,0,190)),
+            'reason_code'=>$post['change_reason']??'','reason_remarks'=>$post['change_remarks']??''],$actor);
         return $action;
     });
 }

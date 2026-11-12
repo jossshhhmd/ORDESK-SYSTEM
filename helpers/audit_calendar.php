@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__."/audit_personnel.php";
 require_once __DIR__."/audit_calendar_requests.php";
+require_once __DIR__."/audit_schedule_history.php";
 /* V2.643: Audit Calendar - Branch Inventory Schedule (first patch).
  * Schema, native XLSX reader (ZipArchive + SimpleXML, no PhpSpreadsheet), Excel import with preview / commit / undo,
  * statuses and the aggregations behind the Audit Calendar page. It only reads/writes its own audit_cal_* tables and
@@ -76,6 +77,50 @@ if (!function_exists('acal_has_report_submitted')) {
         static $has = null;
         if ($has === null) $has = acal_column_exists($conn, 'audit_cal_inventories', 'report_submitted_at');
         return $has;
+    }
+}
+
+if (!function_exists('acal_has_visit_columns')) {
+    /* V2.842: true once V2_842_audit_cal_onsite_visit.sql has been run (checked once per request). */
+    function acal_has_visit_columns($conn)
+    {
+        static $has = null;
+        if ($has === null) $has = acal_column_exists($conn, 'audit_cal_inventories', 'visit_checklist');
+        return $has;
+    }
+}
+
+if (!function_exists('acal_clean_visit')) {
+    /* V2.842: validates start/end time, reason of visit and checklist from the on-site form. */
+    function acal_clean_visit(array $post)
+    {
+        $time = function ($key, $label) use ($post) {
+            $v = trim((string) ($post[$key] ?? ''));
+            if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/', $v)) throw new InvalidArgumentException('Enter the ' . $label . ' time.');
+            return substr($v, 0, 5);
+        };
+        $start = $time('start_time', 'start');
+        $end = $time('end_time', 'end');
+        if ($end <= $start) throw new InvalidArgumentException('The end time must be after the start time.');
+        $reason = strtoupper(trim((string) ($post['visit_reason'] ?? '')));
+        if (!in_array($reason, ['REGULAR', 'TURNOVER', 'SPECIAL', 'OTHER'], true)) throw new InvalidArgumentException('Choose the reason of visit.');
+        $sent = array_map('strtoupper', array_map('strval', (array) ($post['visit_checklist'] ?? [])));
+        $checks = array_values(array_intersect(['PRODUCT', 'ACCOUNTABILITY', 'PERMITS', 'DOCUMENTS', 'SALES', 'PETTY', 'OTHER'], $sent));
+        if (!$checks) throw new InvalidArgumentException('Tick at least one checklist item.');
+        return ['start_time' => $start, 'end_time' => $end, 'visit_reason' => $reason, 'visit_checklist' => implode(',', $checks)];
+    }
+}
+
+if (!function_exists('acal_save_visit')) {
+    /* V2.842: writes the on-site visit columns only when the form sent them and the columns exist. */
+    function acal_save_visit($conn, $id, array $r)
+    {
+        if (empty($r['visit_reason']) || !acal_has_visit_columns($conn)) return;
+        $stmt = mysqli_prepare($conn, 'UPDATE audit_cal_inventories SET start_time=?, end_time=?, visit_reason=?, visit_checklist=? WHERE id=?');
+        $id = (int) $id;
+        mysqli_stmt_bind_param($stmt, 'ssssi', $r['start_time'], $r['end_time'], $r['visit_reason'], $r['visit_checklist'], $id);
+        if (!mysqli_stmt_execute($stmt)) { $e = mysqli_stmt_error($stmt); mysqli_stmt_close($stmt); throw new RuntimeException('Visit details save failed: ' . $e); }
+        mysqli_stmt_close($stmt);
     }
 }
 
@@ -653,6 +698,7 @@ if (!function_exists('acal_insert_row')) {
         if (!mysqli_stmt_execute($stmt)) { $e = mysqli_stmt_error($stmt); mysqli_stmt_close($stmt); throw new RuntimeException('Schedule save failed: ' . $e); }
         $id = (int) mysqli_insert_id($conn);
         mysqli_stmt_close($stmt);
+        acal_save_visit($conn, $id, $r);
         return $id;
     }
 }
@@ -698,6 +744,7 @@ if (!function_exists('acal_commit_batch')) {
             mysqli_stmt_execute($upd);
             mysqli_stmt_close($upd);
             acal_log($conn, 'IMPORT_COMMIT', 'Batch #' . $id . ' · ' . $year . ' · ' . count($rows) . ' rows', null, $userId, $userName);
+            ash_record($conn, ['source_kind' => 'BATCH', 'source_id' => $batchId, 'event' => 'IMPORT', 'place_new' => (string) $batch['original_name'], 'snapshot' => ['year' => $year, 'rows' => count($rows), 'replaced' => count($old)]], acn_actor($conn));
             mysqli_commit($conn);
         } catch (Throwable $e) {
             mysqli_rollback($conn);
@@ -735,6 +782,7 @@ if (!function_exists('acal_undo_batch')) {
             }
             mysqli_query($conn, "UPDATE audit_cal_import_batches SET status='UNDONE', undone_at=NOW() WHERE id={$id}");
             acal_log($conn, 'IMPORT_UNDO', 'Batch #' . $id . ' · ' . $year, null, $userId, $userName);
+            ash_record($conn, ['source_kind' => 'BATCH', 'source_id' => $id, 'event' => 'UNDO_IMPORT', 'snapshot' => ['year' => $year, 'restored' => count($snap)]], acn_actor($conn));
             mysqli_commit($conn);
         } catch (Throwable $e) {
             mysqli_rollback($conn);
@@ -799,6 +847,7 @@ if (!function_exists('acal_delete_imported_data')) {
                 if (!mysqli_query($conn, $sql)) throw new RuntimeException('Unable to clear the imported Audit Calendar data.');
             }
             acal_log($conn, 'IMPORT_RESET', $counts['imported'] . ' imported + ' . $counts['manual'] . ' manual row(s), ' . $counts['history'] . ' staff history row(s)', null, $userId, $userName);
+            ash_record($conn, ['source_kind' => 'BATCH', 'source_id' => 0, 'event' => 'DELETE_IMPORT', 'snapshot' => $counts], acn_actor($conn));
             mysqli_commit($conn);
         } catch (Throwable $e) {
             mysqli_rollback($conn);
@@ -839,6 +888,12 @@ if (!function_exists('acal_entry_from_post')) {
         if ($month < 1 || $month > 12) throw new InvalidArgumentException('Choose the month of the schedule, or enter the inventory date.');
         if ($start !== null && (int) substr($start, 0, 4) !== (int) $year) throw new InvalidArgumentException('The inventory date must be in ' . (int) $year . ' (the year you are editing).');
         $type = strtoupper(trim((string) ($post['inventory_type'] ?? '')));
+        $visit = ['start_time' => null, 'end_time' => null, 'visit_reason' => '', 'visit_checklist' => ''];
+        if (!empty($post['onsite_v2'])) { // V2.842 on-site form: times, reason of visit and checklist are required
+            $visit = acal_clean_visit($post);
+            $type = $visit['visit_reason'];
+            if ($type === 'OTHER' && trim((string) ($post['remarks'] ?? '')) === '') throw new InvalidArgumentException('Remarks are required when the reason of visit is Others.');
+        }
         $text = function ($key, $max) use ($post) { return mb_substr(trim(preg_replace('/\s+/', ' ', (string) ($post[$key] ?? ''))), 0, $max); };
         return [
             'sheet' => 'MANUAL', 'month_no' => $month, 'quarter_no' => acal_quarter_of_month($month),
@@ -847,7 +902,7 @@ if (!function_exists('acal_entry_from_post')) {
             'inventory_date' => $start, 'inventory_end_date' => $end, 'inventory_text' => '',
             'inventory_type' => mb_substr($type, 0, 60), 'physical_by' => $text('physical_by', 120), 'reporting_by' => $text('reporting_by', 120),
             'closed_report_date' => $closed, 'closed_text' => '', 'remarks' => $text('remarks', 500),
-        ];
+        ] + $visit;
     }
 }
 
@@ -869,6 +924,7 @@ if (!function_exists('acal_save_entry')) {
         mysqli_stmt_bind_param($stmt, 'iissssssssssssi', $month, $quarter, $row['area'], $row['branch_code'], $row['company'], $row['outlet_type'], $row['inventory_date'], $row['inventory_end_date'], $row['inventory_type'], $row['physical_by'], $row['reporting_by'], $row['closed_report_date'], $row['remarks'], $userName, $id);
         if (!mysqli_stmt_execute($stmt)) { $e = mysqli_stmt_error($stmt); mysqli_stmt_close($stmt); throw new RuntimeException('Schedule update failed: ' . $e); }
         mysqli_stmt_close($stmt);
+        acal_save_visit($conn, $id, $row);
         acal_log($conn, 'ENTRY_EDIT', $row['branch_code'] . ' · ' . ($row['inventory_date'] ?: 'no date'), $id, $userId, $userName);
         return $id;
     }
@@ -1584,11 +1640,20 @@ if (!function_exists('acal_branch_suggestions')) {
     function acal_branch_suggestions($conn)
     {
         $out = ['branches' => [], 'companies' => [], 'areas' => []];
+        // V2.842: every Charges branch (SW / Ocampos) + PMBBD Warehouse, not only branches already scheduled.
+        require_once __DIR__ . '/audit_branch_catalog.php';
+        foreach (abc_load_branch_catalog($conn) as $code => $entry) {
+            $code = (string) $code;
+            $group = (string) (($entry['groups'] ?? [])[0] ?? '');
+            $out['branches'][$code] = ['company' => '', 'area' => (string) (($entry['areas'] ?? [])[0] ?? ''), 'group' => $group === 'OCAMPOS' ? 'Ocampos' : $group];
+        }
+        $out['branches']['PMBBD-WH'] = ['company' => 'PMBBD Warehouse', 'area' => '', 'group' => 'Warehouse'];
         foreach (acal_rows($conn, "SELECT DISTINCT branch_code, company, area FROM audit_cal_inventories WHERE branch_code<>'' ORDER BY branch_code") as $r) {
-            $out['branches'][$r['branch_code']] = ['company' => $r['company'], 'area' => $r['area']];
+            $out['branches'][$r['branch_code']] = ['company' => $r['company'], 'area' => $r['area'], 'group' => $out['branches'][$r['branch_code']]['group'] ?? ''];
             if ($r['company'] !== '') $out['companies'][$r['company']] = true;
             if ($r['area'] !== '') $out['areas'][$r['area']] = true;
         }
+        ksort($out['branches']);
         ksort($out['companies']);
         ksort($out['areas']);
         return $out;
@@ -1773,6 +1838,8 @@ if (!function_exists('acal_calendar_payload')) {
                 'pids'=>$r['personnel_links']['physical']??[], 'rids'=>$r['personnel_links']['reporting']??[], 'aids'=>$r['auditor_ids']??[],
                 'instructions' => $instructions[$r['id']] ?? [],
                 'rm' => $r['remarks'], 'src' => $r['source'], 'freq' => $r['frequency'],
+                'vs' => substr((string) ($r['start_time'] ?? ''), 0, 5), 've' => substr((string) ($r['end_time'] ?? ''), 0, 5),
+                'vr' => (string) ($r['visit_reason'] ?? ''), 'vc' => (string) ($r['visit_checklist'] ?? ''),
             ];
         }
         $branches = [];
@@ -1885,6 +1952,12 @@ if (!function_exists('acal_report_rows')) {
                 'aids'=>$r['auditor_ids']??[],
                 'p' => acal_auditor_names($r['physical_by']),
                 'r' => acal_auditor_names($r['reporting_by']),
+                // V2.862 Schedule KPI: dates for Period date and Personnel onsite days, branch, reason of visit, physical counter ids.
+                'dt' => $r['inventory_date'] ?: null,
+                'de' => $r['inventory_end_date'] ?: null,
+                'b' => (string) ($r['branch_code'] ?? ''),
+                'vr' => (string) ($r['visit_reason'] ?? ''),
+                'pids' => array_values(array_map('strval', $r['personnel_links']['physical'] ?? [])),
             ];
         }
         return $out;
