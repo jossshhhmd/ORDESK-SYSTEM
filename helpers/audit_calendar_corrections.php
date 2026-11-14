@@ -108,3 +108,76 @@ function acx_save($conn,array $post,$converted=false) {
         return $action;
     });
 }
+
+/* V2.867 Delete data: TC/System Admin permanently delete daily activities with their reports, instructions and corrections.
+ * Schedule history rows and uploaded workbook files are kept. Request-backed rows are cancelled from TC Review instead. */
+function acx_require_delete_access() {
+    if(!(ordesk_is_admin()||af_report_coordinator())||!ordesk_can_manage_module('AUDIT_CALENDAR'))throw new RuntimeException('Only the Audit Team Coordinator or System Admin can delete data.',403);
+}
+function acx_delete_candidates($conn,array $staffIds,$from,$to,$kind) {
+    if(!acd_valid_date($from)||!acd_valid_date($to)||$to<$from)throw new RuntimeException('Select a valid From and To date.',422);
+    $end=(new DateTimeImmutable($to))->modify('+1 day');
+    if((new DateTimeImmutable($from))->diff($end)->days>366)throw new RuntimeException('Use a date range of up to 366 days.',422);
+    if(!in_array($kind,['NATIVE','IMPORTED','BOTH'],true))throw new RuntimeException('Choose which activities to match.',422);
+    $staff=array_flip(array_map('intval',$staffIds));
+    $rows=array_values(array_filter(acx_rows($conn,$from,$end->format('Y-m-d')),fn($r)=>($kind==='BOTH'||$r['kind_code']===$kind)&&(!$staff||isset($staff[(int)$r['employee_id']]))));
+    usort($rows,fn($a,$b)=>[$a['date'],$a['employee_name']?:$a['source_staff_name'],$a['kind_code'],(int)$a['id']]<=>[$b['date'],$b['employee_name']?:$b['source_staff_name'],$b['kind_code'],(int)$b['id']]);
+    $total=count($rows);$rows=array_slice($rows,0,500);
+    $reportKeys=array_map(fn($r)=>acx_payload($r)['id'],$rows);
+    $reported=[];
+    if($reportKeys&&aper_query($conn,"SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='audit_cal_daily_reports'"))
+        $reported=array_flip(array_column(aper_query($conn,'SELECT DISTINCT activity_key FROM audit_cal_daily_reports WHERE activity_key IN ('.implode(',',array_fill(0,count($reportKeys),'?')).')',$reportKeys),'activity_key'));
+    $instructions=aci_load($conn,'NATIVE',array_column(array_filter($rows,fn($r)=>$r['kind_code']==='NATIVE'),'id'));
+    $out=[];
+    foreach($rows as $i=>$r) {
+        $native=$r['kind_code']==='NATIVE';
+        $out[]=['key'=>$r['kind_code'].':'.$r['id'],'date'=>$r['date'],'staff_name'=>$r['employee_name']?:(string)$r['source_staff_name'],'text'=>$r['text'],
+            'has_report'=>isset($reported[$reportKeys[$i]]),'has_instruction'=>$native&&!empty($instructions[$r['id']]),
+            'blocked'=>$native&&$r['request_id']!==null?'This came from a request. Cancel it from TC Review instead.':''];
+    }
+    return ['rows'=>$out,'total'=>$total];
+}
+/* $filter (staff, from, to, kind) is the bulk tool's filter: every key must still match it. Per-record delete passes null. */
+function acx_delete_permanent($conn,array $keys,?array $filter=null) {
+    acx_require_delete_access(); acx_require_ready($conn); ash_require_ready($conn);
+    $keys=array_values(array_unique(array_filter($keys,'is_string')));
+    if(!$keys||count($keys)>500)throw new RuntimeException('Select from 1 to 500 records.',422);
+    $parsed=[];
+    foreach($keys as $key) {
+        if(!preg_match('/^(NATIVE|IMPORTED):([1-9]\d{0,9})$/D',$key,$m))throw new RuntimeException('Invalid record. Reload and try again.',422);
+        $parsed[]=[$m[1],(int)$m[2]];
+    }
+    return aper_tx($conn,function()use($conn,$keys,$parsed,$filter) {
+        acn_lock($conn,true); acx_require_delete_access(); $actor=acn_actor($conn);
+        if($filter!==null) {
+            $allowed=[];
+            foreach(acx_delete_candidates($conn,(array)($filter['staff']??[]),(string)($filter['from']??''),(string)($filter['to']??''),(string)($filter['kind']??''))['rows'] as $r)if($r['blocked']==='')$allowed[$r['key']]=true;
+            foreach($keys as $key)if(!isset($allowed[$key]))throw new RuntimeException('Some records are outside the filter. Press Show matches again.',422);
+        }
+        $hasReports=(bool)aper_query($conn,"SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='audit_cal_daily_reports'");
+        $hasInstructions=aci_ready($conn);
+        $purge=function($table,$where,array $values)use($conn) {
+            $n=(int)aper_query($conn,'SELECT COUNT(*) n FROM '.$table.' WHERE '.$where,$values)[0]['n'];
+            if($n)aper_query($conn,'DELETE FROM '.$table.' WHERE '.$where,$values);
+            return $n;
+        };
+        $total=['activities'=>0,'reports'=>0,'instructions'=>0,'corrections'=>0];
+        foreach($parsed as [$kind,$id]) {
+            $table=$kind==='IMPORTED'?'audit_cal_daily_activities':'audit_cal_native_daily';
+            $row=aper_query($conn,'SELECT * FROM '.$table.' WHERE id=? FOR UPDATE',[$id])[0]??null;
+            if(!$row)throw new RuntimeException('An activity no longer exists. Reload and try again.',404);
+            if($kind==='NATIVE'&&$row['request_id']!==null)throw new RuntimeException('This came from a request. Cancel it from TC Review instead.',409);
+            $last=aper_query($conn,'SELECT activity_date,employee_name,activity_text FROM audit_cal_activity_corrections WHERE source_kind=? AND source_id=? ORDER BY id DESC LIMIT 1',[$kind,$id])[0]??null;
+            $n=['reports'=>$hasReports?$purge('audit_cal_daily_reports','activity_key=?',['daily:'.($kind==='NATIVE'?'native:':'').$id]):0,
+                'instructions'=>$kind==='NATIVE'&&$hasInstructions?$purge('audit_cal_assignment_instructions',"source_kind='NATIVE' AND source_id=?",[$id]):0,
+                'corrections'=>$purge('audit_cal_activity_corrections','source_kind=? AND source_id=?',[$kind,$id])];
+            aper_query($conn,'DELETE FROM '.$table.' WHERE id=?',[$id]);
+            ash_record($conn,['source_kind'=>$kind,'source_id'=>$id,'event'=>'DATA_DELETE','date_old'=>$last['activity_date']??$row['activity_date'],
+                'employee_old'=>$last['employee_name']??($row['employee_name']?:($row['source_staff_name']??'')),
+                'place_old'=>mb_substr((string)($last['activity_text']??$row['activity_text']),0,190),'snapshot'=>['row'=>$row,'deleted'=>$n]],$actor);
+            $total['activities']++;
+            foreach($n as $k=>$v)$total[$k]+=$v;
+        }
+        return $total;
+    });
+}

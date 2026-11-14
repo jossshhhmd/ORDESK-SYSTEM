@@ -14,6 +14,7 @@ require_once __DIR__ . '/helpers/audit_calendar_overview.php';
 require_once __DIR__ . '/helpers/audit_field_operations.php';
 require_once __DIR__ . '/helpers/dashboard_report_export.php';
 require_once __DIR__ . '/helpers/audit_schedule_kpi.php';
+require_once __DIR__ . '/helpers/audit_transpo.php';
 
 ordesk_require_module_access('AUDIT_CALENDAR', 'Only Audit and System Admin accounts can open the Audit Calendar.');
 if (!af_allowed()) ordesk_forbidden('Audit staff or coordinator access required.');
@@ -47,9 +48,11 @@ function acal_redirect(array $params = []) { header('Location: audit_calendar.ph
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string) ($_POST['action'] ?? '');
     $backYear = (int) ($_POST['year'] ?? 0);
+    $delStr = fn($k) => is_string($_POST[$k] ?? null) ? substr($_POST[$k], 0, 10) : '';
+    $delFilter = ['del_staff' => array_values(array_filter((array) ($_POST['del_staff'] ?? []), fn($v) => is_string($v) && ctype_digit($v))), 'del_from' => $delStr('del_from'), 'del_to' => $delStr('del_to'), 'del_kind' => $delStr('del_kind')]; // Delete data filter, kept on redirect
     try {
         // V2.856: no schedule change without its history row.
-        if (in_array($action, ['save_entry', 'delete_entry', 'commit_import', 'undo_import', 'delete_imported_calendar_data'], true)) ash_require_ready($conn); // daily helpers check it themselves
+        if (in_array($action, ['save_entry', 'delete_entry', 'commit_import', 'undo_import', 'delete_imported_calendar_data', 'delete_activity_permanent', 'delete_data'], true)) ash_require_ready($conn); // daily helpers check it themselves
         if (str_starts_with($action, 'daily_')) {
             $actorId = (int) (ordesk_admin_actor_id() ?: $userId);
             $actorNames = array_column(aper_query($conn, "SELECT id,full_name FROM users WHERE id IN (?,?) AND status='ACTIVE'", [$actorId, $userId]), 'full_name', 'id');
@@ -104,24 +107,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($action === 'discard_import') {
             acal_discard_batch($conn, (int) ($_POST['batch_id'] ?? 0));
             acal_flash('success', 'Preview discarded.');
-            acal_redirect(['view' => 'import']);
+            acal_redirect(['view' => 'import', 'seg' => 'inventory']);
         } elseif ($action === 'undo_import') {
             acal_undo_batch($conn, (int) ($_POST['batch_id'] ?? 0), $userId, $userName);
             acal_flash('success', 'Import undone. The imported rows are back to how they were before that import.');
-            acal_redirect(['view' => 'import']);
+            acal_redirect(['view' => 'import', 'seg' => 'inventory']);
         } elseif ($action === 'delete_imported_calendar_data') {
             if (!acal_can_reset_import()) throw new Exception('Only the Audit Team Coordinator or System Admin can delete imported Audit Calendar data.');
             if (strtoupper(trim((string) ($_POST['delete_confirmation'] ?? ''))) !== 'DELETE IMPORTED DATA') throw new Exception('Type DELETE IMPORTED DATA exactly to confirm the reset.');
             $gone = acal_delete_imported_data($conn, $userId, $userName);
             acal_flash('success', number_format($gone['imported']) . ' imported and ' . number_format($gone['manual']) . ' manual schedule row(s) and ' . number_format($gone['history']) . ' staff assignment/activity/report row(s) were deleted. You can now import the new workbook.');
-            acal_redirect(['view' => 'import']);
+            acal_redirect(['view' => 'import', 'seg' => 'settings']);
+        } elseif ($action === 'delete_activity_permanent' || $action === 'delete_data') {
+            // V2.867: raw TC or System Admin; acx_delete_permanent() checks again. CSRF via require_csrf_for_post() above.
+            if (!$canManage || !acal_can_reset_import()) throw new RuntimeException('Only the Audit Team Coordinator or System Admin can delete data.', 403);
+            if (strtoupper(trim(is_string($_POST['delete_confirmation'] ?? null) ? $_POST['delete_confirmation'] : '')) !== 'DELETE DATA') throw new RuntimeException('Type DELETE DATA exactly to confirm. Nothing was deleted.', 422);
+            if ($action === 'delete_activity_permanent') {
+                $delKind = is_string($_POST['source_kind'] ?? null) ? $_POST['source_kind'] : '';
+                $delId = is_string($_POST['source_id'] ?? null) ? $_POST['source_id'] : '';
+                acx_delete_permanent($conn, [$delKind . ':' . $delId]);
+                acal_flash('success', 'Activity permanently deleted.');
+                $date = is_string($_POST['activity_date'] ?? null) ? $_POST['activity_date'] : '';
+                if (!acd_valid_date($date)) $date = sprintf('%04d-01-01', max(2000, min(2100, $backYear)));
+                acal_redirect(['view' => 'dashboard', 'workspace' => 'calendar', 'year' => (int) substr($date, 0, 4), 'm' => (int) substr($date, 5, 2)]);
+            }
+            $gone = acx_delete_permanent($conn, array_values(array_filter((array) ($_POST['keys'] ?? []), 'is_string')), ['staff' => $delFilter['del_staff'], 'from' => $delFilter['del_from'], 'to' => $delFilter['del_to'], 'kind' => $delFilter['del_kind']]);
+            acal_flash('success', 'Deleted ' . number_format($gone['activities']) . ' activities, ' . number_format($gone['reports']) . ' reports, ' . number_format($gone['instructions']) . ' instructions, ' . number_format($gone['corrections']) . ' corrections.');
+            acal_redirect(['view' => 'import', 'seg' => 'settings'] + $delFilter);
         } elseif ($action === 'save_setting') {
             $days = (int) ($_POST['report_due_days'] ?? -1);
             if ($days < 0 || $days > 60) throw new Exception('Enter a number of days from 0 to 60.');
             acal_set_setting($conn, 'report_due_days', (string) $days, $userName);
             acal_log($conn, 'SETTING', 'Report due days = ' . $days, null, $userId, $userName);
             acal_flash('success', 'Saved. A report is Late when it is not closed ' . $days . ' working day(s) after the last inventory day (Saturday and Sunday do not count).');
-            acal_redirect(['view' => 'import']);
+            acal_redirect(['view' => 'import', 'seg' => 'settings']);
         } elseif ($action === 'save_aliases') {
             $text = mb_substr(trim((string) ($_POST['auditor_aliases'] ?? '')), 0, 4000);
             $clean = [];
@@ -129,18 +148,60 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             acal_set_setting($conn, 'auditor_aliases', implode("\n", $clean), $userName);
             acal_log($conn, 'SETTING', 'Auditor name aliases = ' . count($clean) . ' line(s)', null, $userId, $userName);
             acal_flash('success', 'Saved. ' . count($clean) . ' name alias(es) are used in the filters, workload and Report.');
-            acal_redirect(['view' => 'import']);
+            acal_redirect(['view' => 'import', 'seg' => 'settings']);
         } elseif ($action === 'save_master_item') {
             if (!$canManage || !acal_can_reset_import()) throw new RuntimeException('Only the Audit Team Coordinator or System Admin can change these lists.', 403);
             $label = ash_save_item($conn, $_POST, $userName);
             acal_log($conn, 'SETTING', 'Master list ' . (string) ($_POST['list_key'] ?? '') . ' saved: ' . $label, null, $userId, $userName);
             acal_flash('success', 'Saved "' . $label . '".');
-            acal_redirect(['view' => 'import']);
+            acal_redirect(['view' => 'import', 'seg' => 'settings']);
+        } elseif (str_starts_with($action, 'transpo_')) {
+            // V2.863: the only transpo write path. Raw TC or admin (not the MANAGER alias); CSRF via require_csrf_for_post() above.
+            if (!$canManage || !acal_can_reset_import()) throw new RuntimeException('Only the Audit Team Coordinator or System Admin can change transpo.', 403);
+            atr_require_ready($conn);
+            $tActor = ['id' => $userId, 'name' => $userName];
+            $tRelease = (int) ($_POST['release_id'] ?? 0);
+            if ($action === 'transpo_save_rate') {
+                $label = atr_save_rate($conn, $_POST, $tActor);
+                acal_flash('success', 'P2P rate "' . $label . '" saved.');
+                acal_redirect(['view' => 'import', 'seg' => 'settings']);
+            } elseif ($action === 'transpo_prepare') {
+                $tRelease = atr_prepare($conn, (string) ($_POST['week_start'] ?? ''), (int) ($_POST['employee_id'] ?? 0), $tActor);
+                acal_flash('success', 'Draft release prepared. Review the lines before marking it released.');
+            } elseif ($action === 'transpo_save_line') {
+                atr_save_line($conn, $_POST, $tActor);
+                acal_flash('success', 'Line saved.');
+            } elseif ($action === 'transpo_remove_line') {
+                atr_remove_line($conn, $tRelease, (int) ($_POST['line_id'] ?? 0), $tActor);
+                acal_flash('success', 'Line removed.');
+            } elseif ($action === 'transpo_release') {
+                atr_mark_released($conn, $tRelease, $_POST['released_at'] ?? '', $_POST['received_by_name'] ?? '', $tActor);
+                acal_flash('success', 'Marked released. Advance amounts are now locked.');
+            } elseif ($action === 'transpo_actuals') {
+                atr_save_actuals($conn, $tRelease, $_POST['lines'] ?? null, $tActor);
+                acal_flash('success', 'Liquidation saved.');
+            } elseif ($action === 'transpo_upload') {
+                atr_save_file($conn, $tRelease, (int) ($_POST['line_id'] ?? 0), (string) ($_POST['kind'] ?? ''), 'transpo_file', $tActor);
+                acal_flash('success', 'File uploaded.');
+            } elseif ($action === 'transpo_liquidated') {
+                atr_mark_liquidated($conn, $tRelease, $tActor);
+                acal_flash('success', 'Marked liquidated.');
+            } elseif ($action === 'transpo_settle') {
+                atr_mark_settled($conn, $tRelease, $_POST['settled_at'] ?? '', $tActor);
+                acal_flash('success', 'Marked settled. This release is now read-only.');
+            } elseif ($action === 'transpo_reopen') {
+                if (!ordesk_is_admin()) throw new RuntimeException('Only a System Admin can reopen a release.', 403);
+                atr_reopen($conn, $tRelease, $_POST['reopen_reason'] ?? '', $tActor);
+                acal_flash('success', 'Release reopened.');
+            } else throw new RuntimeException('Unknown transpo action.', 422);
+            $tWeek = (string) ($_POST['week_start'] ?? '');
+            acal_redirect(['view' => 'dashboard', 'workspace' => 'transpo'] + (preg_match('/^\d{4}-\d{2}-\d{2}$/', $tWeek) ? ['week' => $tWeek] : []) + ($tRelease > 0 ? ['open' => $tRelease] : []));
         } elseif ($action === 'save_entry') {
             $entryYear = (int) ($_POST['year'] ?? 0);
             if ($entryYear < 2000 || $entryYear > 2100) throw new Exception('The year of this schedule is missing.');
             $entryId = (int) ($_POST['entry_id'] ?? 0);
-            $savedId=aper_tx($conn,function()use($conn,$entryId,$entryYear,$userId,$userName,&$row){
+            $made=0;
+            $savedId=aper_tx($conn,function()use($conn,$entryId,$entryYear,$userId,$userName,&$row,&$made){
                 acn_lock($conn);
                 $converting=isset($_POST['convert_activity']);
                 if($converting) {
@@ -150,8 +211,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $existing=$entryId>0 ? (aper_query($conn,'SELECT * FROM audit_cal_inventories WHERE id=? FOR UPDATE',[$entryId])[0]??null):null;
                 if($entryId>0&&!$existing)throw new RuntimeException('Schedule not found.');
                 if ($existing && !empty($existing['closed_report_date']) && !af_report_coordinator()) throw new RuntimeException('Only the Audit Team Coordinator can edit a closed report.');
-                $assignment=aper_calendar_prepare($conn,$_POST,$existing);
-                $post=array_merge($_POST,['physical_by'=>$assignment['physical_by'],'reporting_by'=>$assignment['reporting_by']]);
+                // New schedule: one row per chosen branch, same date/time/reason/checklist/team. Edit keeps the single branch_code.
+                $codes=[''];
+                if(!$existing&&is_array($_POST['branch_codes']??null)){
+                    $codes=array_slice(array_values(array_unique(array_filter(array_map(fn($c)=>strtoupper(trim((string)$c)),$_POST['branch_codes'])))),0,30);
+                    if(!$codes)throw new RuntimeException('Choose at least one location.',422);
+                    if($converting&&count($codes)>1)throw new RuntimeException('Replace a daily activity with one location only.',422);
+                }
+              foreach($codes as $code){
+                $sched=$_POST;
+                if($code!==''){
+                    $known=acal_branch_suggestions($conn)['branches'][$code]??null;
+                    if(!$known)throw new RuntimeException('Choose an existing branch code from the branch list.',422);
+                    $sched=array_merge($sched,['branch_code'=>$code,'area'=>$known['area'],'company'=>$known['company'],'outlet_type'=>$_POST['outlet_type']??'']);
+                }
+                $assignment=aper_calendar_prepare($conn,$sched,$existing);
+                $post=array_merge($sched,['physical_by'=>$assignment['physical_by'],'reporting_by'=>$assignment['reporting_by']]);
                 $row=acal_entry_from_post($post,$entryYear);
                 if(!$existing&&!isset(acal_branch_suggestions($conn)['branches'][$row['branch_code']]))throw new RuntimeException('Choose an existing branch code from the branch list.',422);
                 if ($existing && !empty($existing['closed_report_date']) && empty($row['closed_report_date'])) throw new RuntimeException('A closed report must remain closed.');
@@ -169,9 +244,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 acn_inventory_guard($conn,$id);
                 if ($existing && empty($existing['closed_report_date']) && !empty($row['closed_report_date'])) af_require_submitted_report($conn,$id);
                 if($converting)aper_query($conn,'INSERT INTO audit_cal_logs(action,detail,record_id,user_id,user_name) VALUES(?,?,?,?,?)',['ACTIVITY_CONVERT','Source '.$_POST['source_kind'].':'.$_POST['source_id'].'; revision '.$_POST['revision'].' replaced by inventory #'.$id,$id,$userId,$userName]);
+                $made++;
+              }
                 return $id;
             });
-            acal_flash('success', $entryId > 0 ? 'Schedule updated.' : 'Schedule added.');
+            acal_flash('success', $entryId > 0 ? 'Schedule updated.' : ($made > 1 ? $made . ' schedules added.' : 'Schedule added.'));
             $back = ['view' => 'dashboard', 'workspace' => 'calendar', 'year' => $entryYear, 'm' => (int) $row['month_no']];
             $keepStaff = array_values(array_filter(array_map('strval', (array) ($_POST['keep_auditors'] ?? [])), 'ctype_digit'));
             if ($keepStaff) $back['auditors'] = $keepStaff; // V2.765: stay on the staff calendar after Save
@@ -204,7 +281,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } catch (Throwable $e) {
         error_log('ORDESK Audit Calendar: ' . $e->getMessage());
-        $safeError = in_array($action, ['correct_activity', 'create_ho_drawer'], true) && !in_array($e->getCode(), [403, 404, 409, 422, 503], true) ? 'Could not save the activity. Please retry or contact your Audit Coordinator.' : $e->getMessage();
+        $coded = in_array($e->getCode(), [403, 404, 409, 422, 503], true);
+        $safeError = (in_array($action, ['correct_activity', 'create_ho_drawer', 'delete_activity_permanent', 'delete_data'], true) || strncmp($action, 'transpo_', 8) === 0) && !$coded ? 'Could not save. Please retry or contact your Audit Coordinator.' : (!$coded && $e->getMessage() === 'Personnel database operation failed.' ? 'The database rejected the change. Nothing was saved. Please retry or contact the System Admin.' : $e->getMessage());
         acal_flash('error', $safeError);
         if ($action === 'correct_activity') {
             $_SESSION['acal_correction_retry'] = aci_retry_post($_POST);
@@ -234,6 +312,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             acal_redirect(['view' => 'dashboard', 'workspace' => 'calendar', 'year' => (int) ($failRow['schedule_year'] ?? 0), 'edit' => (int) ($_POST['entry_id'] ?? 0)]);
         }
         if (str_starts_with($action, 'daily_')) acal_redirect(['view' => 'import', 'daily_batch' => max(0, (int) ($_POST['daily_batch_id'] ?? 0))]);
+        if ($action === 'transpo_save_rate') acal_redirect(['view' => 'import', 'seg' => 'settings']);
+        if ($action === 'delete_data') acal_redirect(['view' => 'import', 'seg' => 'settings'] + $delFilter);
+        if ($action === 'delete_activity_permanent') acal_redirect(['view' => 'dashboard', 'workspace' => 'calendar', 'year' => max(2000, min(2100, $backYear))]);
+        if (str_starts_with($action, 'transpo_')) {
+            $tWeek = (string) ($_POST['week_start'] ?? '');
+            acal_redirect(['view' => 'dashboard', 'workspace' => 'transpo'] + (preg_match('/^\d{4}-\d{2}-\d{2}$/', $tWeek) ? ['week' => $tWeek] : []) + ((int) ($_POST['release_id'] ?? 0) > 0 ? ['open' => (int) $_POST['release_id']] : []));
+        }
         acal_redirect(['view' => $view === 'entry' ? 'dashboard' : $view]);
     }
 }
@@ -282,6 +367,38 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && (string) ($_GET['action'] ?? '') ===
     exit;
 }
 
+/* V2.863: Transpo GET routes. File: TC/admin any file, everyone else only files of their own non-draft release. Export/print: TC/admin only. */
+$tGet = $_SERVER['REQUEST_METHOD'] === 'GET' ? (string) ($_GET['action'] ?? '') : '';
+if (in_array($tGet, ['transpo_file', 'transpo_export', 'transpo_print'], true)) {
+    $tManager = $canManage && acal_can_reset_import();
+    if (!atr_ready($conn)) { http_response_code(503); exit(acal_h($tManager ? atr_notice() : 'Not available yet.')); }
+    if ($tGet === 'transpo_file') {
+        $tPerson = $tManager ? null : af_identity($conn);
+        if (!atr_send_file($conn, (int) ($_GET['id'] ?? 0), $tManager, (int) ($tPerson['id'] ?? 0))) { http_response_code(404); exit('File not found.'); }
+        exit;
+    }
+    if (!$tManager) ordesk_forbidden('Only the Audit Team Coordinator or System Admin can open transpo reports.');
+    if ($tGet === 'transpo_print') {
+        try { $transpoWeek = atr_week_start(is_string($_GET['week'] ?? null) ? $_GET['week'] : date('Y-m-d')); }
+        catch (Throwable $e) { http_response_code(422); exit(acal_h($e->getMessage())); }
+        $transpoReleases = atr_week($conn, $transpoWeek);
+        require __DIR__ . '/helpers/audit_transpo_print.php';
+        exit;
+    }
+    try {
+        $tx = atr_export_rows($conn, is_string($_GET['from'] ?? null) ? $_GET['from'] : date('Y-m-01'), is_string($_GET['to'] ?? null) ? $_GET['to'] : date('Y-m-t'));
+        require_once __DIR__ . '/helpers/audit_calendar_xlsx.php';
+        $file = acal_monitor_xlsx($tx['summary_headers'], [['name' => 'Summary', 'id' => null, 'rows' => $tx['summary']]], $tx['detail'], 'Line Detail', $tx['detail_headers']);
+    } catch (InvalidArgumentException $e) { http_response_code(422); exit(acal_h($e->getMessage())); }
+    catch (Throwable $e) { error_log('Audit Transpo XLSX: '.$e->getMessage()); http_response_code(503); exit('Excel export is unavailable. Please contact the administrator.'); }
+    while (ob_get_level() > 0) ob_end_clean();
+    header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    header('Content-Disposition: attachment; filename="Transpo_Liquidation_' . $tx['from'] . '_to_' . $tx['to'] . '.xlsx"');
+    header('Cache-Control: no-store, private'); header('X-Content-Type-Options: nosniff');
+    header('Content-Length: '.filesize($file)); readfile($file); unlink($file);
+    exit;
+}
+
 $success = acal_take_flash('success');
 $error = acal_take_flash('error');
 $personnelEmpty = !aper_roster($conn);
@@ -289,13 +406,53 @@ $personnelEmpty = !aper_roster($conn);
 function acal_multiselect($name, $label, array $options, array $selected, $allLabel, $plural)
 {
     $sel = array_fill_keys(array_map('strval', $selected), true);
-    echo '<div class="form-group ms-field" data-all-label="' . acal_h($allLabel) . '" data-plural="' . acal_h($plural) . '"><label>' . acal_h($label) . '</label><div class="ms-wrap"><button type="button" class="ms-trigger"><span class="ms-summary">' . acal_h($allLabel) . '</span><span>⌄</span></button><div class="ms-menu">';
+    echo '<div class="form-group ms-field" data-all-label="' . acal_h($allLabel) . '" data-plural="' . acal_h($plural) . '"><label for="acalMs_' . acal_h($name) . '">' . acal_h($label) . '</label><div class="ms-wrap"><button type="button" class="ms-trigger" id="acalMs_' . acal_h($name) . '"><span class="ms-summary">' . acal_h($allLabel) . '</span><span>⌄</span></button><div class="ms-menu">';
     echo '<label class="ms-option ms-select-all"><input type="checkbox" data-select-all><span>Select All</span></label><div class="ms-options">';
     foreach ($options as $value => $text) {
         $key = (string) $value;
         echo '<label class="ms-option ms-value"><input type="checkbox" name="' . acal_h($name) . '[]" value="' . acal_h($key) . '"' . (isset($sel[$key]) ? ' checked' : '') . '><span>' . acal_h($text) . '</span></label>';
     }
     echo '</div></div></div></div>';
+}
+
+/* One filter bar for every Audit Calendar page (V2.875). $cfg: controls[] (t = search|select|ms|date), hidden[name=>value|array],
+   summary, summary_id, reset (url), chips[[label, href, on]], hint, js (true = Dashboard: no form, JS reads the control ids). */
+function acal_filter_bar(array $cfg)
+{
+    $js = !empty($cfg['js']);
+    $h = 'acal_h';
+    echo $js ? '<div class="acal-fbar" id="acalRepF" data-acal-fbar-js>' : '<form method="get" class="acal-fbar" action="audit_calendar.php">';
+    foreach ($cfg['hidden'] ?? [] as $k => $v) {
+        foreach ((array) $v as $one) echo '<input type="hidden" name="' . $h($k) . (is_array($v) ? '[]' : '') . '" value="' . $h($one) . '">';
+    }
+    echo '<div class="acal-fbar-head"><b>Filters</b><small' . (isset($cfg['summary_id']) ? ' id="' . $h($cfg['summary_id']) . '"' : '') . '>' . $h($cfg['summary'] ?? '') . '</small>';
+    if (!empty($cfg['reset'])) echo '<a class="acal-fbar-reset" href="' . $h($cfg['reset']) . '">Reset</a>';
+    echo '</div><div class="acal-fgrid">';
+    foreach ($cfg['controls'] as $c) {
+        if ($c['t'] === 'ms') { acal_multiselect($c['name'], $c['label'], $c['options'], $c['sel'], 'All', $c['plural']); continue; }
+        $id = $h($c['id']);
+        $nameAttr = isset($c['name']) ? ' name="' . $h($c['name']) . '"' : '';
+        echo '<div class="form-group"><label for="' . $id . '">' . $h($c['label']) . '</label>';
+        if ($c['t'] === 'select') {
+            echo '<select id="' . $id . '"' . $nameAttr . '>';
+            foreach ($c['options'] ?? [] as $v => $text) echo '<option value="' . $h($v) . '"' . ((string) $v === (string) ($c['sel'] ?? '') ? ' selected' : '') . '>' . $h($text) . '</option>';
+            echo '</select>';
+        } elseif ($c['t'] === 'date') {
+            echo '<input type="date" id="' . $id . '">';
+        } else {
+            echo '<input type="search" id="' . $id . '"' . $nameAttr . ' value="' . $h($c['value'] ?? '') . '" placeholder="' . $h($c['ph'] ?? '') . '">';
+        }
+        echo '</div>';
+    }
+    if (!$js) echo '<div class="filter-apply"><button class="btn primary" type="submit">Apply</button></div>';
+    echo '</div>';
+    if (!empty($cfg['chips'])) {
+        echo '<nav class="fchips" aria-label="Quick area filter">';
+        foreach ($cfg['chips'] as [$label, $href, $on]) echo '<a class="fchip' . ($on ? ' on' : '') . '" href="' . $h($href) . '">' . $h($label) . '</a>';
+        echo '</nav>';
+    }
+    if (!empty($cfg['hint'])) echo '<p class="meta acal-fhint">' . $h($cfg['hint']) . '</p>';
+    echo $js ? '</div>' : '</form>';
 }
 
 function acal_kpi($label, $value, $note, $tone, $icon)
@@ -375,11 +532,11 @@ if ($view === 'entry') {
 <!doctype html><!-- patch-v2.687 --><html><head><meta charset="utf-8"><!-- patch-v2.689 --><meta name="viewport" content="width=device-width,initial-scale=1"><title>Audit Calendar | ORDESK</title><link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=20260608">
 <!-- patch-v2.703 --><!-- patch-v2.704 --><!-- patch-v2.705 --><!-- patch-v2.725 --><!-- patch-v2.737 --><!-- patch-v2.738 --><!-- patch-v2.782 --><!-- patch-v2.783-head-office-requests -->
 <!-- patch-v2.804-general-audit-calendar -->
-<link rel="stylesheet" href="assets/audit_calendar.css?v=2.862">
-<link rel="stylesheet" href="assets/audit_calendar_kpi_ui.css?v=2.804">
+<link rel="stylesheet" href="assets/audit_calendar.css?v=2.880">
+<link rel="stylesheet" href="assets/audit_calendar_kpi_ui.css?v=2.805">
 <link rel="stylesheet" href="assets/audit_field_operations.css?v=2.841">
 <link rel="stylesheet" href="assets/dashboard_kpi.css?v=2.588">
-<link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.687">
+<link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.882">
 </head><body<?php if ($view === 'mine') echo ' class="af-field-page"'; ?>>
 <!-- patch-v2.777-daily-activities -->
 <!-- patch-v2.778-calendar-privacy -->
@@ -393,18 +550,26 @@ if ($view === 'entry') {
 </div>
 <?php if($personnelEmpty && af_coordinator()):?><div class="alert">No audit personnel yet. Add or import employees in Audit Directory.</div><?php endif;?>
 <?php if ($success !== ''): ?><div class="alert success"><?php echo acal_h($success); ?></div><?php endif; ?>
-<?php if ($error !== ''): ?><div class="alert error"><?php echo acal_h($error); ?></div><?php endif; ?>
+<?php if ($error !== '' && $view !== 'import'): ?><div class="alert error"><?php echo acal_h($error); ?></div><?php endif; ?>
 
 <?php if ($view === 'mine'): require __DIR__ . '/helpers/audit_field_view.php'; ?>
 <?php elseif ($view === 'import'): ?>
-<div class="hero"><div><h1>Audit Calendar · Import Excel</h1><p>Import branch inventories or daily staff activities separately. Daily activities keep existing inventory records and counts unchanged.</p>
-    <div class="tabs"><a class="tab" href="audit_calendar.php?view=dashboard">Schedule</a><a class="tab active" href="audit_calendar.php?view=import">Import Excel</a></div></div><span class="pill blue">AUDIT</span></div>
+<?php /* V2.867: one segment at a time. daily_batch forces Daily, batch forces Inventory. */
+$seg = (string) ($_GET['seg'] ?? 'daily'); if (!in_array($seg, ['daily', 'inventory', 'settings'], true)) $seg = 'daily';
+if (!empty($_GET['daily_batch'])) $seg = 'daily'; elseif (!empty($_GET['batch'])) $seg = 'inventory';
+if (!$canManage) $seg = 'daily';
+$segTabs = ['daily' => 'Daily activities', 'inventory' => 'Branch inventories'] + ($canManage ? ['settings' => 'Settings'] : []); // same access as the old page: due days + aliases for managers; delete/clear-all inside stay TC/Admin
+if (!isset($segTabs[$seg])) $seg = 'daily'; ?>
+<div class="hero"><div><a class="meta" href="audit_calendar.php?view=dashboard">&larr; Back to Schedule</a><h1>Import Excel</h1><p>Bring daily staff activities or branch inventories into the Audit Calendar. Each import is previewed before anything is saved.</p>
+    <nav class="acal-seg" aria-label="Import type"><?php foreach ($segTabs as $k => $label): ?><a href="audit_calendar.php?view=import&amp;seg=<?php echo $k; ?>"<?php if ($k === $seg) echo ' aria-current="page"'; ?>><?php echo acal_h($label); ?></a><?php endforeach; ?></nav></div><span class="pill blue">AUDIT</span></div>
+    <?php if ($error !== ''): ?><div class="alert error" role="alert"><?php echo acal_h($error); ?></div><?php endif; ?>
 
-    <?php if ($canManage) { require_once __DIR__ . '/helpers/audit_calendar_daily_view.php'; acd_render_import($conn); } ?>
+    <?php if ($canManage && $seg === 'daily') { require_once __DIR__ . '/helpers/audit_calendar_daily_view.php'; acd_render_import($conn); } ?>
 
-    <?php if ($canManage && acal_can_reset_import()): $wipe = acal_imported_data_counts($conn); ?>
-    <div class="panel" style="border-color:#efc8c8;background:#fffafa">
-        <div class="section-title"><div><h2>Audit Data Management</h2><div class="meta">Use this to clear the imported Audit Calendar data before importing a new workbook.</div></div><span class="pill red">TC / ADMIN ONLY</span></div>
+    <?php if ($canManage && $seg === 'settings' && acal_can_reset_import()): require_once __DIR__ . '/helpers/audit_calendar_data_delete_view.php'; acx_render_delete_data($conn); $wipe = acal_imported_data_counts($conn); ?>
+    <details class="panel acal-danger"><summary><b>Clear all imported data</b> <span class="pill red">TC / ADMIN ONLY</span></summary>
+    <div style="margin-top:12px">
+        <div class="meta">Use this to clear the imported Audit Calendar data before importing a new workbook.</div>
         <div class="recon" style="grid-template-columns:repeat(3,minmax(0,1fr))">
             <div><label>Imported schedule rows</label><strong><?php echo number_format($wipe['imported']); ?></strong></div>
             <div><label>Staff assignment / activity / report rows</label><strong><?php echo number_format($wipe['history']); ?></strong></div>
@@ -417,12 +582,12 @@ if ($view === 'entry') {
             <div class="form-group"><label>Type DELETE IMPORTED DATA to confirm</label><input name="delete_confirmation" autocomplete="off" required placeholder="DELETE IMPORTED DATA"></div>
             <button class="btn btn-danger" type="submit"<?php echo ($wipe['imported'] + $wipe['manual'] + $wipe['history']) < 1 ? ' disabled' : ''; ?>>Delete Imported Audit Data</button>
         </form>
-    </div>
+    </div></details>
     <?php endif; ?>
 
-    <?php if ($canManage): ?>
+    <?php if ($canManage && $seg === 'inventory'): ?>
     <div class="panel">
-        <div class="section-title"><div><h2>Import branch inventories</h2><div class="meta">Committing replaces the rows that came from an earlier import of the same year. Rows you added or edited here are never replaced. Undo brings the earlier rows back. This inventory import does not read DAILY SCHEDULE; use Import daily activities above. Transpo and Liquidation are not read.</div></div></div>
+        <div class="section-title"><div><h2>Import branch inventories</h2><div class="meta">Committing replaces the rows from an earlier import of the same year; rows you added or edited here are kept. Undo brings the earlier rows back. Daily activities, Transpo and Liquidation are not read here.</div></div></div>
         <form method="post" enctype="multipart/form-data" class="upload import-form" data-busy-submit>
             <?php echo csrf_field(); ?>
             <input type="hidden" name="action" value="upload_import">
@@ -433,7 +598,7 @@ if ($view === 'entry') {
     </div>
     <?php endif; ?>
 
-    <?php if ($batch && $batchSummary !== null): ?>
+    <?php if ($seg === 'inventory' && $batch && $batchSummary !== null): ?>
     <div class="panel">
         <div class="section-title"><div><h2>Preview · <?php echo acal_h($batch['original_name']); ?> · <?php echo intval($batch['schedule_year']); ?></h2><div class="meta">Status: <?php echo acal_h($batch['status']); ?> · Committing replaces the <?php echo intval($batchSummary['replace'] ?? 0); ?> imported row(s) of <?php echo intval($batch['schedule_year']); ?>; <?php echo intval($batchSummary['manual_kept'] ?? 0); ?> row(s) added by hand are kept.</div></div></div>
         <div class="recon">
@@ -461,12 +626,12 @@ if ($view === 'entry') {
     </div>
     <?php endif; ?>
 
-    <?php if ($canManage): ?>
+    <?php if ($canManage && $seg === 'settings'): ?>
     <div class="panel">
         <div class="section-title"><div><h2>Report due days</h2><div class="meta">A report is <b>Late</b> when its Closed Report Date is empty and more than this many <b>working days</b> (Saturday and Sunday do not count) have passed since the last inventory day. Audit confirmed 2 working days. Currently <b><?php echo intval($dueDays); ?></b> working day(s).</div></div></div>
-        <form method="post" class="records-filter" style="grid-template-columns:160px auto">
+        <form method="post" class="acal-due-form">
             <?php echo csrf_field(); ?><input type="hidden" name="action" value="save_setting">
-            <div class="form-group"><label>Working days after inventory</label><input type="number" name="report_due_days" min="0" max="60" value="<?php echo intval($dueDays); ?>" required></div>
+            <div class="form-group"><label for="acalDueDays">Working days after inventory</label><input id="acalDueDays" type="number" inputmode="numeric" name="report_due_days" min="0" max="60" value="<?php echo intval($dueDays); ?>" required></div>
             <button class="btn btn-primary" type="submit">Save</button>
         </form>
     </div>
@@ -481,7 +646,7 @@ if ($view === 'entry') {
     <?php endif; ?>
 
     <?php /* V2.857: master lists. Everyone on this page can read them; only TC or System Admin can change them. */
-    if (ash_ready($conn)): $canEditLists = $canManage && acal_can_reset_import();
+    if ($seg === 'settings' && ash_ready($conn)): $canEditLists = $canManage && acal_can_reset_import();
     $acmiFields = function (array $item, $ho) { $v = function ($k) use ($item) { return acal_h((string) ($item[$k] ?? '')); };
         return '<div class="acmi-grid"><label>' . ($ho ? 'Section' : 'Reason') . '<input name="label" maxlength="120" required value="' . $v('label') . '"></label>'
             . ($ho ? '<label>Department<input name="department" maxlength="120" required value="' . $v('department') . '"></label><label>Company<input name="company" maxlength="190" value="' . $v('company') . '"></label><label>Location <span class="meta">(optional, e.g. PMMD warehouse)</span><input name="location" maxlength="190" value="' . $v('location') . '"></label>' : '')
@@ -509,7 +674,9 @@ if ($view === 'entry') {
         <?php endif; ?>
     </div>
     <?php endforeach; endif; ?>
+    <?php if ($seg === 'settings') require __DIR__ . '/helpers/audit_transpo_rates_view.php'; /* V2.863 */ ?>
 
+    <?php if ($seg === 'inventory'): ?>
     <div class="panel">
         <div class="section-title"><div><h2>Import history</h2><div class="meta">Latest 15 imports. Undo restores the year's imported rows to how they were before that import (newest import of a year first).</div></div></div>
         <?php if (!$batches): ?><div class="empty">No imports yet.</div><?php else: ?>
@@ -517,7 +684,7 @@ if ($view === 'entry') {
         <?php foreach ($batches as $b): $tone = $b['status'] === 'COMMITTED' ? 'green' : ($b['status'] === 'PREVIEW' ? 'orange' : 'gray'); ?>
             <tr><td><?php echo intval($b['id']); ?></td><td><?php echo intval($b['schedule_year']); ?></td><td><?php echo acal_h($b['original_name']); ?></td><td><span class="pill <?php echo $tone; ?>"><?php echo acal_h($b['status']); ?></span></td><td><?php echo acal_h($b['created_by_name']); ?></td><td><?php echo acal_h($b['created_at']); ?></td>
             <td>
-                <?php if ($b['status'] === 'PREVIEW'): ?><a class="btn btn-light btn-sm" href="audit_calendar.php?view=import&batch=<?php echo intval($b['id']); ?>">Open preview</a><?php endif; ?>
+                <?php if ($b['status'] === 'PREVIEW'): ?><a class="btn btn-light btn-sm" href="audit_calendar.php?view=import&amp;seg=inventory&amp;batch=<?php echo intval($b['id']); ?>">Open preview</a><?php endif; ?>
                 <?php if ($b['status'] === 'COMMITTED' && $canManage && ($latestCommitted[$b['schedule_year']] ?? 0) === (int) $b['id']): ?>
                 <form method="post" style="display:inline" onsubmit="return confirm('Undo this import? The imported rows of the year go back to how they were before.');"><?php echo csrf_field(); ?><input type="hidden" name="action" value="undo_import"><input type="hidden" name="batch_id" value="<?php echo intval($b['id']); ?>"><button class="btn btn-danger btn-sm" type="submit">Undo</button></form>
                 <?php endif; ?>
@@ -526,6 +693,7 @@ if ($view === 'entry') {
         </tbody></table></div>
         <?php endif; ?>
     </div>
+    <?php endif; ?>
 
 <?php elseif ($view === 'entry'): ?>
 <?php
@@ -621,6 +789,9 @@ if ($view === 'entry') {
     $workspaceItems = ['calendar' => 'Calendar', 'schedule' => 'Schedule Monitoring', 'branches' => 'Branch Overview', 'records' => 'Records', 'report' => 'Dashboard'];
     $workspace = (string) ($_GET['workspace'] ?? 'calendar');
     if ($workspace === 'coverage') $workspace = 'report';
+    // V2.863: Transpo Liquidation = raw TC or System Admin only (not the MANAGER alias); others get 403, no silent redirect.
+    if ($canManage && acal_can_reset_import()) $workspaceItems['transpo'] = 'Transpo Liquidation';
+    elseif ($workspace === 'transpo') ordesk_forbidden('Only the Audit Team Coordinator or System Admin can open Transpo Liquidation.');
     // V2.830 Schedule Creation: Calendar data and JS, with the assignment form shown inline.
     $createPage = $workspace === 'create' && $canManage;
     if (!isset($workspaceItems[$workspace])) $workspace = 'calendar';
@@ -657,6 +828,7 @@ if ($view === 'entry') {
     ?>
 <!-- patch-v2.739 --><!-- patch-v2.741 --><!-- patch-v2.742 --><!-- patch-v2.743 --><!-- patch-v2.744 --><!-- patch-v2.745 --><!-- patch-v2.746 --><!-- patch-v2.747 --><!-- patch-v2.748 --><!-- patch-v2.749 --><!-- patch-v2.750 --><!-- patch-v2.752 -->
 <div class="mk" id="acalMk">
+<?php if ($workspace === 'transpo'): require __DIR__ . '/helpers/audit_transpo_view.php'; /* V2.863: own page, skips hero, year filter, KPI, coverage and content */ else: ?>
 <?php if ($createPage): ?>
 <header class="acal-create-head">
     <a class="btn" href="audit_calendar.php?view=dashboard&amp;workspace=calendar&amp;year=<?php echo intval($f['year']); ?>">&larr; Back to Calendar</a>
@@ -668,11 +840,6 @@ if ($view === 'entry') {
         <div><h1><?php echo $workspace === 'calendar' ? 'Audit Schedule' : 'Audit Calendar'; ?></h1><p>Who counts which branch, and which reports are still open.</p></div>
         <div class="row">
             <?php if ($canManage): ?><a class="btn primary" href="audit_calendar.php?<?php echo acal_h(http_build_query(array_merge($queryBase, ['workspace' => 'calendar', 'add' => 1]))); ?>" data-acal-add>+ Add schedule</a><a class="btn" href="audit_calendar.php?view=import">Import Excel</a><?php endif; ?>
-            <form method="get" role="search" style="margin:0">
-                <?php foreach ($queryBase as $qk => $qv): if ($qk === 'q') continue; if (is_array($qv)): foreach ($qv as $one): ?><input type="hidden" name="<?php echo acal_h($qk); ?>[]" value="<?php echo acal_h($one); ?>"><?php endforeach; else: ?><input type="hidden" name="<?php echo acal_h($qk); ?>" value="<?php echo acal_h($qv); ?>"><?php endif; endforeach; ?>
-                <input type="hidden" name="workspace" value="<?php echo acal_h($workspace); ?>">
-                <label class="kbar"><span aria-hidden="true">⌕</span><input id="acalSearch" type="search" name="q" value="<?php echo acal_h($f['q']); ?>" placeholder="Search branch or company" aria-label="Search branch or company"><kbd>/</kbd></label>
-            </form>
         </div>
     </div>
     <div class="qprog"><b><?php echo acal_h(strtoupper($scopeLabel)); ?> PROGRESS</b>
@@ -693,156 +860,60 @@ if ($focusStaff): $focusBack = 'audit_calendar.php?' . http_build_query(array_me
 <?php endif; ?>
 <?php endif; /* createPage header */ ?>
 
-<?php if (!$hasData && $workspace !== 'calendar'): ?>
+<?php if (!$hasData && $workspace !== 'calendar'):
+    // V2.869 daily rows without the branch inventory import: say so instead of "No schedule yet." (counts for coordinators only)
+    $emptyDaily = null; $emptyCoord = false;
+    try {
+        $emptyCoord = $canManage && (ordesk_is_admin() || ordesk_can_manage_audit_personnel());
+        if ($emptyCoord) {
+            if (acd_ready($conn) && acx_ready($conn)) { $t = ask_daily_totals(acx_rows($conn, '2000-01-01', '2101-01-01')); $emptyDaily = $t['n'] > 0 ? $t : null; }
+        } elseif (acd_has_rows($conn)) { $emptyDaily = true; }
+    } catch (Throwable $e) { $emptyDaily = null; }
+?>
+<?php if ($emptyCoord && is_array($emptyDaily)): ?>
+<div class="panel"><div class="empty">Daily activities loaded (<?php echo intval($emptyDaily['n']); ?> activities, <?php echo intval($emptyDaily['m']); ?> staff). Branch inventory schedule not imported yet.<div class="row" style="margin-top:12px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><a class="btn primary" href="audit_calendar.php?view=import&amp;seg=inventory">Import branch inventory</a><a class="btn" href="audit_calendar.php?view=dashboard&amp;workspace=calendar">View Audit Schedule</a></div></div></div>
+<?php elseif (!$emptyCoord && $emptyDaily === true): ?>
+<div class="panel"><div class="empty">Schedule not imported yet. Please contact the Audit team.</div></div>
+<?php else: ?>
 <div class="panel"><div class="empty">No schedule yet.<?php if ($canManage): ?> <a href="audit_calendar.php?view=import">Import your calendar Excel</a> or <a href="audit_calendar.php?view=entry">add a schedule</a> to start.<?php endif; ?></div></div>
+<?php endif; ?>
 <?php else: ?>
 
 
-<?php if ($workspace !== 'report' && $workspace !== 'branches' && !$createPage): ?>
-<?php if ($workspace === 'calendar'): ?><details class="panel acal-calendar-filters"><summary>Filters &middot; <?=acal_h($scopeLabel)?> &middot; <?=count($f['auditors'])?> selected staff<?= $f['q'] !== '' ? ' &middot; '.acal_h($f['q']) : '' ?></summary><?php endif; ?>
-<div class="panel filters">
-    <div><b>Filters</b><small><?php echo $recordsAllYears ? 'All years' : intval($f['year']); ?> · <?php echo acal_h($f['quarters'] ? implode(' + ', array_map(function ($q) { return 'Q' . $q; }, $f['quarters'])) : $filterLabel($monthLabels, 'All months')); ?> · <?php echo acal_h($filterLabel($f['areas'], 'All areas')); ?> · <?php echo acal_h($filterLabel($f['auditors'], 'All auditors')); ?> · <?php echo count($rows); ?> slots</small></div>
-    <div class="fchips" aria-label="Quick area filter">
-        <?php $allQ = $queryBase; unset($allQ['areas']); ?>
-        <a class="fchip<?php echo $f['areas'] ? '' : ' on'; ?>" href="audit_calendar.php?<?php echo acal_h(http_build_query(array_merge($allQ, ['workspace' => $workspace]))); ?>">All</a>
-        <?php foreach ($options['areas'] as $areaName): $isOn = in_array($areaName, $f['areas'], true); ?><a class="fchip<?php echo $isOn ? ' on' : ''; ?>" href="audit_calendar.php?<?php echo acal_h(http_build_query(array_merge($allQ, ['workspace' => $workspace, 'areas' => [$areaName]]))); ?>"><?php echo acal_h($areaName); ?></a><?php endforeach; ?>
-        <button type="button" class="fchip more" id="acalMoreBtn" aria-expanded="false" aria-controls="acalMore">More filters</button>
-    </div>
-    <div class="filters-more" id="acalMore" hidden>
-        <form method="get" class="dashboard-filter-grid" style="padding:0">
-            <input type="hidden" name="view" value="dashboard"><input type="hidden" name="workspace" value="<?php echo acal_h($workspace); ?>">
-            <?php if ($workspace === 'schedule'): foreach (['staff', 'sort', 'undated'] as $key): if (isset($queryBase[$key])): ?><input type="hidden" name="<?php echo acal_h($key); ?>" value="<?php echo acal_h($queryBase[$key]); ?>"><?php endif; endforeach; endif; ?>
-            <div class="form-group"><label>Year</label><select name="year"><?php if ($workspace === 'records'): ?><option value="all"<?php echo $recordsAllYears ? ' selected' : ''; ?>>All years</option><?php endif; ?><?php foreach ($f['years'] ?: [$f['year']] as $y): ?><option value="<?php echo $y; ?>"<?php echo !$recordsAllYears && $y === (int) $f['year'] ? ' selected' : ''; ?>><?php echo $y; ?></option><?php endforeach; ?></select></div>
-            <?php
-            acal_multiselect('quarters', 'Quarter', [1 => 'Q1', 2 => 'Q2', 3 => 'Q3', 4 => 'Q4'], $f['quarters'], 'All', 'Quarters');
-            $monthOptions = [];
-            for ($m = 1; $m <= 12; $m++) $monthOptions[$m] = ucfirst(strtolower(acal_month_names()[$m]));
-            acal_multiselect('months', 'Month', $monthOptions, $f['months'], 'All', 'Months');
-            acal_multiselect('areas', 'Area', $options['areas'], $f['areas'], 'All', 'Areas');
-            acal_multiselect('companies', 'Company', $options['companies'], $f['companies'], 'All', 'Companies');
-            acal_multiselect('types', 'Type', ['REGULAR' => 'Regular', 'SPECIAL' => 'T.O / Special', 'CLOSED' => 'Closed branch', 'OTHER' => 'Other'], $f['types'], 'All', 'Types');
-            acal_multiselect('statuses', 'Status', $labels, $f['statuses'], 'All', 'Statuses');
-            acal_multiselect('auditors', 'Auditor', $options['auditors'], $f['auditors'], 'All', 'Auditors');
-            ?>
-            <div class="form-group"><label>Search</label><input name="q" value="<?php echo acal_h($f['q']); ?>" placeholder="Branch, company, remarks"></div>
-            <div class="filter-apply"><button class="btn primary" type="submit">Apply Filters</button></div>
-        </form>
-        <p class="meta" style="margin:8px 0 0">Late = report not closed <?php echo intval($dueDays); ?> working days (Monday to Friday) after the last inventory day. Auditor matches Physical Inventory or Reporting.</p>
-        <p class="meta" style="margin:4px 0 0">Available years: <?php echo acal_h(implode(', ', $f['years'])); ?> · <a href="audit_calendar.php?view=dashboard&year=<?php echo $workspace === 'records' ? 'all' : intval($f['year']); ?>&workspace=<?php echo acal_h($workspace); ?>">Reset filters</a></p>
-    </div>
-</div>
-
-<?php if ($workspace === 'calendar'): ?></details><p class="acal-summary-link"><a href="audit_calendar.php?workspace=branches">Branch Overview &rarr;</a></p><?php endif; ?>
+<?php if ($workspace !== 'report' && $workspace !== 'branches' && !$createPage):
+    $fbMonths = [];
+    for ($m = 1; $m <= 12; $m++) $fbMonths[$m] = ucfirst(strtolower(acal_month_names()[$m]));
+    $fbStaff = array_map(function ($id) use ($options) { return $options['auditors'][$id] ?? $id; }, $f['auditors']);
+    $allQ = $queryBase; unset($allQ['areas']);
+    $fbChips = [['All', 'audit_calendar.php?' . http_build_query(array_merge($allQ, ['workspace' => $workspace])), !$f['areas']]];
+    foreach ($options['areas'] as $areaName) $fbChips[] = [$areaName, 'audit_calendar.php?' . http_build_query(array_merge($allQ, ['workspace' => $workspace, 'areas' => [$areaName]])), in_array($areaName, $f['areas'], true)];
+    $fbYears = [];
+    if ($workspace === 'records') $fbYears['all'] = 'All years';
+    foreach ($f['years'] ?: [$f['year']] as $y) $fbYears[(int) $y] = (int) $y;
+    $fbHidden = ['view' => 'dashboard', 'workspace' => $workspace];
+    if ($workspace === 'schedule') foreach (['staff', 'sort', 'undated'] as $key) if (isset($queryBase[$key])) $fbHidden[$key] = $queryBase[$key];
+    acal_filter_bar([
+        'hidden' => $fbHidden,
+        'summary' => ($recordsAllYears ? 'All years' : (string) intval($f['year'])) . ' · ' . ($f['quarters'] ? implode(' + ', array_map(function ($q) { return 'Q' . $q; }, $f['quarters'])) : $filterLabel($monthLabels, 'All months')) . ' · ' . $filterLabel($f['areas'], 'All areas') . ' · ' . $filterLabel($fbStaff, 'All staff') . ' · ' . count($rows) . ' inventory slots',
+        'reset' => 'audit_calendar.php?view=dashboard&year=' . ($workspace === 'records' ? 'all' : intval($f['year'])) . '&workspace=' . $workspace,
+        'chips' => $fbChips,
+        'hint' => ($workspace === 'calendar' ? 'Area, company, type and status apply to inventories only. ' : '') . 'Late = report not closed ' . intval($dueDays) . ' working days (Monday to Friday) after the last inventory day. Staff matches Physical Inventory or Reporting.',
+        'controls' => [
+            ['t' => 'search', 'id' => 'acalSearch', 'name' => 'q', 'label' => 'Search', 'value' => $f['q'], 'ph' => 'Branch, company, remarks'],
+            ['t' => 'select', 'id' => 'acalYear', 'name' => 'year', 'label' => 'Year', 'options' => $fbYears, 'sel' => $recordsAllYears ? 'all' : (int) $f['year']],
+            ['t' => 'ms', 'name' => 'quarters', 'label' => 'Quarter', 'options' => [1 => 'Q1', 2 => 'Q2', 3 => 'Q3', 4 => 'Q4'], 'sel' => $f['quarters'], 'plural' => 'Quarters'],
+            ['t' => 'ms', 'name' => 'months', 'label' => 'Month', 'options' => $fbMonths, 'sel' => $f['months'], 'plural' => 'Months'],
+            $options['auditors'] ? ['t' => 'ms', 'name' => 'auditors', 'label' => 'Staff', 'options' => $options['auditors'], 'sel' => $f['auditors'], 'plural' => 'Staff']
+                : ['t' => 'select', 'id' => 'acalNoStaff', 'label' => 'Staff', 'options' => ['' => 'No staff in the Audit Directory yet']],
+            ['t' => 'ms', 'name' => 'statuses', 'label' => 'Status', 'options' => $labels, 'sel' => $f['statuses'], 'plural' => 'Statuses'],
+            ['t' => 'ms', 'name' => 'areas', 'label' => 'Area', 'options' => $options['areas'], 'sel' => $f['areas'], 'plural' => 'Areas'],
+            ['t' => 'ms', 'name' => 'companies', 'label' => 'Company', 'options' => $options['companies'], 'sel' => $f['companies'], 'plural' => 'Companies'],
+            ['t' => 'ms', 'name' => 'types', 'label' => 'Type', 'options' => ['REGULAR' => 'Regular', 'SPECIAL' => 'T.O / Special', 'CLOSED' => 'Closed branch', 'OTHER' => 'Other'], 'sel' => $f['types'], 'plural' => 'Types'],
+        ],
+    ]);
+?>
+<?php if ($workspace === 'calendar'): ?><p class="acal-summary-link"><a href="audit_calendar.php?workspace=branches">Branch Overview &rarr;</a></p><?php endif; ?>
 <?php endif; /* filters */ ?>
-<?php if ($workspace === 'schedule' || $workspace === 'records'): /* Calendar has no summary or stale kpi details. */ ?>
-<!-- patch-v2.787-kpi-cadence -->
-<!-- patch-v2.790-kpi-details -->
-<?php
-$tcLabels = ['visited' => 'Visited Branch', 'remaining' => 'Remaining Branch for visit', 'submitted' => 'Submitted Report (initial)', 'closed' => 'Final / Close Report'];
-$tcNotes = ['visited' => 'Inventory day passed', 'remaining' => number_format($kpis['tc_planned']) . ' planned - ' . number_format($kpis['tc_noschedule']) . ' not yet scheduled', 'submitted' => 'Includes later closed reports', 'closed' => number_format($kpis['tc_closed_late']) . ' closed late'];
-$tcKey = is_string($_GET['kpi'] ?? null) ? $_GET['kpi'] : '';
-$tcPage = acal_tc_detail_page($tcSummary, $tcKey, $_GET['kpi_page'] ?? 1);
-$tcQuery = $queryBase;
-$tcQuery['workspace'] = $workspace;
-foreach (['page', 'staff'] as $key) {
-    $value = is_scalar($_GET[$key] ?? null) ? filter_var($_GET[$key], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : false;
-    if ($value) $tcQuery[$key] = $value; else unset($tcQuery[$key]);
-}
-$tcQuery['sort'] = ($_GET['sort'] ?? '') === 'oldest' ? 'oldest' : 'latest';
-if (isset($tcQuery['undated'])) $tcQuery['undated'] = $tcQuery['undated'] === '1' ? '1' : '0';
-$tcUrl = function ($category, $page = 1) use ($tcQuery) {
-    $q = $tcQuery;
-    if ($category !== '') { $q['kpi'] = $category; $q['kpi_page'] = $page; }
-    return 'audit_calendar.php?' . http_build_query($q);
-};
-?>
-<!-- patch-v2.794-kpi-coverage -->
-<?php if ($workspace !== 'records'): /* V2.795: team coverage moved to Branch Overview; Records keeps the personal-visit cards below. */ ?>
-<section id="acalCoverage" class="panel tc-coverage" aria-labelledby="acalCoverageHeading">
-<div><p class="tc-eyebrow">Inventory coverage</p><h2 id="acalCoverageHeading"><?php echo acal_h($scopeLabel); ?></h2><p class="tc-cov-cycle">Ocampos branches count monthly, SW branches quarterly.</p></div>
-<?php if ($kpis['tc_target'] === null): ?>
-<p class="tc-cov-unavail"><strong>Coverage unavailable</strong><span><?php echo acal_h($kpis['tc_coverage_reason']); ?></span></p>
-<?php elseif ($kpis['tc_target'] === 0): ?>
-<p class="tc-cov-unavail"><strong>No target branches</strong><span>No branch is due for inventory in this selection.</span></p>
-<?php else: $covPct = (float) $kpis['tc_coverage']; ?>
-<div class="tc-cov-main"><p class="tc-cov-pct"><strong><?php echo acal_h(rtrim(rtrim(number_format($covPct, 2), '0'), '.')); ?>%</strong> <span><?php echo number_format($kpis['tc_visited']); ?> of <?php echo number_format($kpis['tc_target']); ?> target branch-periods visited</span></p>
-<div class="tc-cov-bar" role="progressbar" aria-label="Inventory coverage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="<?php echo acal_h((string) round($covPct)); ?>"><span style="width:<?php echo acal_h((string) min(100, max(0, $covPct))); ?>%"></span></div></div>
-<ul class="tc-cov-chips"><li>Remaining <strong><?php echo number_format($kpis['tc_remaining']); ?></strong></li><li>Team visits <strong><?php echo number_format($kpis['tc_team_visits']); ?></strong></li><li>Repeat visits <strong><?php echo number_format($kpis['tc_repeat_visits']); ?></strong></li></ul>
-<?php endif; ?>
-<p class="tc-cov-note">Target includes branches with no schedule row. Status and search filters do not change coverage. Visits are distinct inventory start dates that have passed, not attendance.<?php if ($kpis['tc_out_of_target'] + $kpis['tc_period_conflicts'] > 0): ?> Not counted: <?php echo number_format($kpis['tc_out_of_target']); ?> branch-periods outside the target and <?php echo number_format($kpis['tc_period_conflicts']); ?> records whose date is outside their scheduled period.<?php endif; ?></p>
-</section>
-<?php endif; ?>
-<section class="kpis tc-branch-kpis" aria-label="Summary">
-<?php foreach ($tcLabels as $key => $label): ?>
-<a id="acalKpi-<?php echo $key; ?>" class="kpi <?php echo $key === 'remaining' ? 'amber' : ($key === 'submitted' ? 'violet' : 'green'); ?>" href="<?php echo acal_h($tcUrl($key)); ?>#acalKpiDetails" aria-controls="acalKpiDetails" aria-expanded="<?php echo $tcPage && $tcKey === $key ? 'true' : 'false'; ?>"><span class="tc-kpi-label"><?php echo acal_h($label); ?></span><strong><?php echo number_format($kpis['tc_' . $key]); ?></strong><span><?php echo acal_h($tcNotes[$key]); ?></span></a>
-<?php endforeach; ?>
-</section>
-<p class="meta">Branch counts follow each group's inventory cycle: an Ocampos branch counts once per month, an SW branch once per quarter. Picking a month includes the SW visits of its whole quarter.</p>
-<?php if ($kpis['tc_blank_rows'] + $kpis['tc_unresolved_rows'] > 0): ?><p class="meta">Not counted: <?php echo number_format($kpis['tc_blank_rows']); ?> inventory rows without a Branch Code and <?php echo number_format($kpis['tc_unresolved_rows']); ?> rows with an unknown branch group or missing month/quarter.</p><?php endif; ?>
-<?php if ($tcPage):
-    $tcRowsShown = [];
-    foreach ($tcPage['groups'] as $g) foreach ($g['rows'] as $r) $tcRowsShown[] = $r;
-    $tcNames = [];
-    if ($tcRowsShown) foreach (acal_calendar_payload($conn, $tcRowsShown, [], $f['year'], $canManage, $dueDays, date('Y-m-d'))['rows'] as $r) $tcNames[$r['id']] = $r;
-    $tcPersonal = $workspace === 'records';
-    $tcVisitRows = null;
-    $tcVisitEmployee = 0;
-    $tcVisitToday = date('Y-m-d');
-    $tcVisitReason = 'Personal account link required';
-    if ($tcPersonal && $tcPage['groups']) {
-        try {
-            $tcVisitIdentity = af_identity($conn);
-            if ($tcVisitIdentity) {
-                $tcVisitEmployee = (int) $tcVisitIdentity['id'];
-                $tcVisitRows = acal_recorded_visit_source($conn, $tcPage['groups'], $tcVisitEmployee);
-            }
-        } catch (Throwable $e) {
-            $tcVisitReason = 'Visit data unavailable';
-            error_log('ORDESK personal recorded visits unavailable.');
-        }
-    }
-?>
-<!-- patch-v2.791-kpi-ui -->
-<!-- patch-v2.792-branch-visits -->
-<!-- patch-v2.793-visit-size -->
-<section id="acalKpiDetails" class="panel tc-details" aria-labelledby="acalKpiHeading" x-data>
-<div class="tc-details-head"><div><p class="tc-eyebrow">Branch overview</p><h2 id="acalKpiHeading" tabindex="-1"><?php echo acal_h($tcLabels[$tcKey]); ?></h2><p><?php echo number_format($tcPage['total']); ?> branch-periods · <?php echo acal_h($scopeLabel); ?> · Current card filters</p></div><a class="tw:kpi-btn" href="<?php echo acal_h($tcUrl('')); ?>#acalKpi-<?php echo $tcKey; ?>">Close details</a></div>
-<?php if (!$tcPage['total']): ?><p class="tc-empty">No branch-periods match this card and the current filters.</p><?php else: ?>
-<div class="tc-toolbar tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3"><p>Showing <?php echo ($tcPage['page'] - 1) * 20 + 1; ?>–<?php echo min($tcPage['page'] * 20, $tcPage['total']); ?> of <?php echo number_format($tcPage['total']); ?></p><div class="tw:flex tw:flex-wrap tw:gap-2" x-cloak><button class="tw:kpi-btn" type="button" x-on:click="$root.querySelectorAll('details.tc-inventory, details.tc-visits').forEach(item => item.open = true)">Expand page</button><button class="tw:kpi-btn" type="button" x-on:click="$root.querySelectorAll('details.tc-inventory, details.tc-visits').forEach(item => item.open = false)">Collapse page</button></div></div>
-<?php endif; ?>
-<?php if ($tcPersonal && $tcPage['total']): ?><p class="tc-visit-scope">Your physical inventory dates for each labelled period, across companies and card filters. Based on past inventory schedules; not attendance confirmation.</p><?php endif; ?>
-<div class="tc-detail-list">
-<?php foreach ($tcPage['groups'] as $g): $v = $tcPersonal ? acal_recorded_visits($tcVisitRows, $g, $tcVisitEmployee, $tcVisitToday, $tcVisitReason) : null; ?>
-<article class="tc-detail-item tw:kpi-card">
-<div class="tc-branch-overview"><div><div class="tw:flex tw:flex-wrap tw:items-center tw:gap-2"><h3><?php echo acal_h($g['code']); ?></h3><span class="tw:kpi-badge tc-neutral"><?php echo acal_h($g['group']); ?></span><span class="tw:kpi-badge tc-neutral"><?php echo acal_h($g['year'] . ' ' . $g['period']); ?></span></div>
-<p class="tc-company"><?php echo acal_h($g['rows'] ? implode(' · ', array_unique(array_column($g['rows'], 'company'))) : ($g['company'] ?? '')); ?></p><p class="tc-area">Area · <?php echo acal_h($g['rows'] ? implode(', ', array_unique(array_column($g['rows'], 'area'))) : ($g['area'] ?? '')); ?></p>
-<?php if (isset($g['visit_count'])): ?><p class="tc-team-visits"><span class="tw:kpi-badge <?php echo $g['visit_count'] > 1 ? 'tc-pending' : 'tc-neutral'; ?>">Team visits x<?php echo (int) $g['visit_count']; ?></span><?php if ($g['visit_count'] > 1): ?> <?php echo (int) $g['visit_count']; ?> total · <?php echo (int) $g['visit_count'] - 1; ?> repeat<?php endif; ?></p>
-<?php if ($g['visit_dates']): ?><details class="tc-visits"><summary>Team visit dates</summary><ol class="tc-visit-dates"><?php foreach ($g['visit_dates'] as $d => $ids): ?><li><time datetime="<?php echo acal_h($d); ?>"><?php echo acal_h((new DateTimeImmutable($d))->format('M j, Y')); ?></time><span class="tc-visit-records">Inventory records: #<?php echo acal_h(implode(', #', array_unique($ids))); ?></span></li><?php endforeach; ?></ol></details><?php endif; endif; ?>
-<?php if ($v): ?><div class="tc-visit-summary">
-<p class="tc-visit-label">Recorded visits</p><p class="tc-visit-total"><strong><?php echo $v['total'] === null ? 'Unavailable' : number_format($v['total']); ?></strong> <span>in <?php echo acal_h($v['label']); ?></span></p>
-<?php if ($v['secondary']): ?><dl class="tc-visit-periods tw:flex tw:flex-wrap tw:gap-2"><?php foreach ($v['secondary'] as $period): ?><div><dt><?php echo acal_h($period['label']); ?></dt><dd><?php echo $period['total'] === null ? 'Unavailable' : number_format($period['total']) . ($period['total'] === 1 ? ' visit' : ' visits'); ?></dd></div><?php endforeach; ?></dl><?php endif; ?>
-<?php if ($v['total'] !== null): ?><p class="tc-visit-last"><?php if ($v['last']): ?>Last recorded visit: <time datetime="<?php echo acal_h($v['last']); ?>"><?php echo acal_h((new DateTimeImmutable($v['last']))->format('M j, Y')); ?></time><?php else: ?>No recorded visit<?php endif; ?></p><?php endif; ?>
-<?php if ($v['reason']): ?><p class="tc-visit-reason"><?php echo acal_h($v['reason']); ?></p><?php endif; ?>
-</div><?php endif; ?></div>
-<dl class="tc-statuses"><div><dt>Visit</dt><dd><span class="tw:kpi-badge <?php echo $g['visited'] ? 'tc-success' : 'tc-neutral'; ?>"><?php echo $g['visited'] ? 'Visited' : ($g['planned'] ? 'Planned visit' : 'Not scheduled'); ?></span></dd></div>
-<div><dt>Initial report</dt><dd><span class="tw:kpi-badge <?php echo $g['submitted'] ? 'tc-success' : 'tc-pending'; ?>"><?php echo $g['submitted'] ? 'Submitted' : 'Not submitted'; ?></span></dd></div>
-<div><dt>Final report</dt><dd><span class="tw:kpi-badge <?php echo $g['closed'] ? 'tc-success' : 'tc-neutral'; ?>"><?php echo $g['closed'] ? 'Closed' : 'Open'; ?></span><?php if ($g['closed_late']): ?><span class="tc-late">Closed late</span><?php endif; ?></dd></div></dl></div>
-<?php if ($v && $v['visits']): ?><details class="tc-visits"><summary aria-label="<?php echo acal_h('View visit dates for ' . $g['code'] . ' · ' . $v['label']); ?>">View visit dates (<?php echo number_format($v['total']); ?>)</summary><ol class="tc-visit-dates"><?php foreach ($v['visits'] as $visit): ?><li><time datetime="<?php echo acal_h($visit['date']); ?>"><?php echo acal_h((new DateTimeImmutable($visit['date']))->format('M j, Y')); ?></time><?php if ($visit['end'] !== $visit['date']): ?> – <?php echo acal_h((new DateTimeImmutable($visit['end']))->format('M j, Y')); ?> <span class="tw:kpi-badge tc-neutral">1 visit</span><?php endif; ?><span class="tc-visit-records">Inventory records: #<?php echo acal_h(implode(', #', $visit['ids'])); ?></span></li><?php endforeach; ?></ol></details><?php endif; ?>
-<?php if (!$g['rows']): ?><p class="tc-empty">No schedule record for this branch and period.</p><?php else: ?><details class="tc-inventory"><summary>View <?php echo count($g['rows']); ?> inventory record(s) · Dates, staff &amp; reports</summary><div class="tc-source-list">
-<?php foreach ($g['rows'] as $r): $names = $tcNames[$r['id']] ?? []; ?>
-<dl class="tc-source"><dt>Record / Company / Area</dt><dd><?php echo acal_h($r['id'] . ' · ' . $r['company'] . ' · ' . $r['area']); ?></dd>
-<dt>Inventory</dt><dd><?php echo acal_h($r['inventory_date'] ? $r['inventory_date'] . (!empty($r['inventory_end_date']) && $r['inventory_end_date'] !== $r['inventory_date'] ? ' to ' . $r['inventory_end_date'] : '') : ($r['inventory_text'] ?: 'Not yet scheduled')); ?></dd>
-<dt>Physical staff</dt><dd><?php echo acal_h(implode(', ', $names['pn'] ?? []) ?: '—'); ?></dd><dt>Reporting staff</dt><dd><?php echo acal_h(implode(', ', $names['rn'] ?? []) ?: '—'); ?></dd>
-<dt>Initial submitted</dt><dd><?php echo acal_h($r['report_submitted_at'] ?: 'Not submitted'); ?></dd><dt>Final closed</dt><dd><?php echo acal_h(($r['closed_report_date'] ?: 'Not closed') . (!empty($r['closed_late']) ? ' · Closed late' : '')); ?></dd></dl>
-<?php endforeach; ?></div></details><?php endif; ?></article>
-<?php endforeach; ?>
-</div>
-<nav class="tc-details-head tc-pagination" aria-label="KPI detail pages"><span>Page <?php echo $tcPage['page']; ?> of <?php echo $tcPage['pages']; ?> · 20 branch-periods per page</span><div class="tw:flex tw:flex-wrap tw:gap-2">
-<?php if ($tcPage['page'] > 1): ?><a class="tw:kpi-btn" href="<?php echo acal_h($tcUrl($tcKey, $tcPage['page'] - 1)); ?>#acalKpiDetails">Previous</a><?php endif; ?>
-<?php if ($tcPage['page'] < $tcPage['pages']): ?><a class="tw:kpi-btn" href="<?php echo acal_h($tcUrl($tcKey, $tcPage['page'] + 1)); ?>#acalKpiDetails">Next</a><?php endif; ?></div></nav>
-</section>
-<?php endif; ?>
-<?php endif; ?>
 
 <div id="acalDashboardContent" data-workspace="<?php echo acal_h($workspace); ?>">
 <?php if ($workspace === 'calendar'): ?>
@@ -866,6 +937,7 @@ $tcUrl = function ($category, $page = 1) use ($tcQuery) {
         $calPayload['dailyNotice'] = 'Daily activities could not be loaded. Retry or contact your Audit Coordinator.';
     }
     $calPayload['canReportManage'] = $canManage && af_report_coordinator();
+    $calPayload['canDataDelete'] = $canManage && acal_can_reset_import();
     $calPayload['csrf'] = csrf_field();
     $calPayload['canHeadOffice'] = $canManage && af_coordinator();
     $calPayload['hoError'] = !empty($_GET['ho']) ? $error : '';
@@ -980,7 +1052,6 @@ $tcUrl = function ($category, $page = 1) use ($tcQuery) {
 <section class="panel kpi-panel acal-table-panel<?php echo !$isRecords && $staffId === '' ? ' acal-staff-panel' : ''; ?>">
     <div class="panel-head"><div><h2><?php echo $isRecords ? 'Records' : 'Schedule Monitoring'; ?></h2><div class="sub"><?php if (!$isRecords && $staffId === ''): ?><?php echo count($staffRoster); ?> active staff<?php else: ?><?php echo $listRows ? ($pageOffset + 1) . '–' . ($pageOffset + count($shown)) : 0; ?> of <?php echo count($listRows); ?> row(s) · <?php echo $recordsAllYears ? 'All years' : intval($f['year']); ?> · <?php echo $monSort === 'oldest' ? 'oldest first' : 'latest first'; ?><?php echo $showUndated ? '' : ' · rows with an inventory date only'; ?><?php endif; ?></div><div class="sub">Live system records · Refresh the page to see the latest activity and report updates.</div></div>
         <div class="acal-tools">
-            <?php if ($isRecords): ?><form method="get" class="row"><input type="hidden" name="workspace" value="records"><?php foreach ($queryBase as $key => $value): if ($key === 'year' || $key === 'view') continue; foreach ((array)$value as $one): ?><input type="hidden" name="<?php echo acal_h($key . (is_array($value) ? '[]' : '')); ?>" value="<?php echo acal_h($one); ?>"><?php endforeach; endforeach; ?><label for="recordsYear">Year</label><select id="recordsYear" name="year"><option value="all"<?php echo $recordsAllYears ? ' selected' : ''; ?>>All years</option><?php foreach ($f['years'] as $year): ?><option value="<?php echo (int)$year; ?>"<?php echo !$recordsAllYears && (int)$year === (int)$f['year'] ? ' selected' : ''; ?>><?php echo (int)$year; ?></option><?php endforeach; ?></select><button class="btn btn-light btn-sm" type="submit">Apply</button></form><?php endif; ?>
             <div class="seg" role="group" aria-label="Sort order"><a class="<?php echo $monSort === 'latest' ? 'on' : ''; ?>" href="<?php echo acal_h($sortUrl('latest')); ?>" aria-pressed="<?php echo $monSort === 'latest' ? 'true' : 'false'; ?>">Latest first</a><a class="<?php echo $monSort === 'oldest' ? 'on' : ''; ?>" href="<?php echo acal_h($sortUrl('oldest')); ?>" aria-pressed="<?php echo $monSort === 'oldest' ? 'true' : 'false'; ?>">Oldest first</a></div>
             <?php if (!$isRecords && ($undatedCount > 0 || $showUndated)): ?><a class="btn btn-light btn-sm" href="<?php echo acal_h($toggleUrl); ?>" aria-pressed="<?php echo $showUndated ? 'true' : 'false'; ?>"><?php echo $showUndated ? 'Hide rows without a date (' . $undatedCount . ')' : 'Show rows without a date (' . $undatedCount . ')'; ?></a><?php endif; ?>
             <?php if (af_coordinator()): ?><?php if ($staffRoster || $isRecords): ?><a class="btn btn-light btn-sm" href="<?php echo acal_h($exportUrl); ?>" download>Export Excel (XLSX)</a><?php else: ?><span class="btn btn-light btn-sm" role="link" aria-disabled="true" tabindex="-1">Export Excel (XLSX)</span><?php endif; ?><?php endif; ?>
@@ -1043,44 +1114,56 @@ $boFmt = function ($d) { return (new DateTimeImmutable($d))->format('M j, Y'); }
 $boPct = function ($n, $d) { return $d > 0 ? (string) min(100, max(0, round(100 * $n / $d, 1))) : '0'; };
 $boPeriod = function ($g) { return $g['year'] . ' · ' . ($g['period'][0] === 'M' ? ucfirst(strtolower(acal_month_names()[(int) substr($g['period'], 1)])) : $g['period']); };
 $boGroupLabel = ['SW' => 'SW', 'OCAMPOS' => 'Ocampos'];
+$boAllData = $boGroup !== '' ? acal_branch_overview($boSummary, '', '', '', 1) : $bo;
 $boScope = ($boGroup !== '' ? $boGroupLabel[$boGroup] : 'All groups') . ' · ' . ($recordsAllYears ? 'All years' : (string) $f['year']) . ' · ' . ($f['quarters'] ? implode(' + ', array_map(function ($q) { return 'Q' . $q; }, $f['quarters'])) : ($f['months'] ? implode(' + ', array_map(function ($m) { return ucfirst(strtolower(acal_month_names()[$m])); }, $f['months'])) : 'All periods'));
 ?>
 <div class="bo">
 <section class="panel bo-top" aria-labelledby="boHeading">
-    <div class="bo-top-head"><div><p class="tc-eyebrow">Audit Calendar</p><h2 id="boHeading">Branch Overview</h2></div><p class="bo-scope"><strong><?php echo acal_h($boScope); ?></strong><?php echo $bo['available'] ? ' · ' . number_format($bo['total']) . ' unique branches' : ''; ?><?php echo $f['q'] !== '' ? ' · Search “' . acal_h($f['q']) . '”' : ''; ?></p></div>
-    <details class="bo-filters">
-    <summary>Filters<span class="bo-filters-hint">Group, year, period and search</span><span class="bo-chev" aria-hidden="true">⌄</span></summary>
-    <form method="get" class="dashboard-filter-grid" action="audit_calendar.php">
-        <input type="hidden" name="workspace" value="branches">
-        <div class="form-group"><label for="boGroup">Group</label><select id="boGroup" name="group"><option value="">All groups</option><option value="sw"<?php echo $boGroup === 'SW' ? ' selected' : ''; ?>>SW</option><option value="ocampos"<?php echo $boGroup === 'OCAMPOS' ? ' selected' : ''; ?>>Ocampos</option></select></div>
-        <div class="form-group"><label for="boYear">Year</label><select id="boYear" name="year"><option value="all"<?php echo $recordsAllYears ? ' selected' : ''; ?>>All years</option><?php foreach ($f['years'] ?: [$f['year']] as $y): ?><option value="<?php echo (int) $y; ?>"<?php echo !$recordsAllYears && (int) $y === (int) $f['year'] ? ' selected' : ''; ?>><?php echo (int) $y; ?></option><?php endforeach; ?></select></div>
-        <?php
-        acal_multiselect('quarters', 'Quarter', [1 => 'Q1', 2 => 'Q2', 3 => 'Q3', 4 => 'Q4'], $f['quarters'], 'All', 'Quarters');
-        $boMonths = [];
-        for ($m = 1; $m <= 12; $m++) $boMonths[$m] = ucfirst(strtolower(acal_month_names()[$m]));
-        acal_multiselect('months', 'Month', $boMonths, $f['months'], 'All', 'Months');
-        ?>
-        <div class="form-group"><label for="boSearch">Search</label><input id="boSearch" name="q" value="<?php echo acal_h($f['q']); ?>" placeholder="Branch code, name or area"></div>
-        <div class="filter-apply tw:flex tw:gap-2"><button class="btn primary" type="submit">Apply Filters</button><a class="btn" href="audit_calendar.php?workspace=branches">Reset</a></div>
-    </form>
-    </details>
+    <div class="bo-top-head"><div><p class="tc-eyebrow">Audit Calendar</p><h2 id="boHeading">Branch Overview</h2></div><p class="bo-scope"><strong><?php echo acal_h($boScope); ?></strong><?php echo $boAllData['available'] ? ' · ' . number_format($boAllData['total']) . ' unique branches' : ''; ?><?php echo $f['q'] !== '' ? ' · Search “' . acal_h($f['q']) . '”' : ''; ?></p></div>
+    <?php
+    $boMonths = [];
+    for ($m = 1; $m <= 12; $m++) $boMonths[$m] = ucfirst(strtolower(acal_month_names()[$m]));
+    $boYears = ['all' => 'All years'];
+    foreach ($f['years'] ?: [$f['year']] as $y) $boYears[(int) $y] = (int) $y;
+    acal_filter_bar([
+        'hidden' => ['workspace' => 'branches'],
+        'summary' => $boScope . ($boAllData['available'] ? ' · ' . number_format($boAllData['total']) . ' unique branches' : ''),
+        'reset' => 'audit_calendar.php?workspace=branches',
+        'controls' => [
+            ['t' => 'search', 'id' => 'acalSearch', 'name' => 'q', 'label' => 'Search', 'value' => $f['q'], 'ph' => 'Branch code, name or area'],
+            ['t' => 'select', 'id' => 'boYear', 'name' => 'year', 'label' => 'Year', 'options' => $boYears, 'sel' => $recordsAllYears ? 'all' : (int) $f['year']],
+            ['t' => 'ms', 'name' => 'quarters', 'label' => 'Quarter', 'options' => [1 => 'Q1', 2 => 'Q2', 3 => 'Q3', 4 => 'Q4'], 'sel' => $f['quarters'], 'plural' => 'Quarters'],
+            ['t' => 'ms', 'name' => 'months', 'label' => 'Month', 'options' => $boMonths, 'sel' => $f['months'], 'plural' => 'Months'],
+            ['t' => 'select', 'id' => 'boGroup', 'name' => 'group', 'label' => 'Group', 'options' => ['' => 'All groups', 'sw' => 'SW', 'ocampos' => 'Ocampos'], 'sel' => strtolower($boGroup)],
+        ],
+    ]);
+    ?>
 </section>
-<?php if (!$bo['available']): ?>
-<section class="panel tc-coverage" role="status"><p class="tc-cov-unavail"><strong>Branch coverage unavailable</strong><span><?php echo acal_h($bo['reason'] ?: 'The target roster could not be built for this selection.'); ?></span></p></section>
+<?php
+// Overall stays on top; with a Group filter, that group's own block sits below it.
+$boBlocks = $boGroup !== '' ? [[$boAllData, 'Branch coverage', false], [$bo, ($boGroupLabel[$boGroup] ?? $boGroup) . ' coverage', true]] : [[$bo, 'Branch coverage', true]];
+foreach ($boBlocks as $boBi => [$boD, $boTitle, $boActive]):
+    $boHid = 'boCoverage' . $boBi;
+?>
+<?php if (!$boD['available']): ?>
+<section class="panel tc-coverage" role="status"><p class="tc-cov-unavail"><strong><?php echo acal_h($boTitle); ?> unavailable</strong><span><?php echo acal_h($boD['reason'] ?: 'The target roster could not be built for this selection.'); ?></span></p></section>
 <?php else: ?>
-<section class="panel tc-coverage" aria-labelledby="boCoverage">
-    <h2 id="boCoverage">Branch coverage</h2>
-    <?php if ($bo['total'] === 0): ?>
+<section class="panel tc-coverage" aria-labelledby="<?php echo $boHid; ?>">
+    <h2 id="<?php echo $boHid; ?>"><?php echo acal_h($boTitle); ?></h2>
+    <?php if ($boD['total'] === 0): ?>
     <p class="tc-cov-unavail"><strong>No target branches</strong><span>No branch is due for inventory in this selection.</span></p>
     <?php else: ?>
-    <p class="tc-cov-pct"><strong><?php echo acal_h(rtrim(rtrim(number_format($bo['pct'], 2), '0'), '.')); ?>%</strong> <span><?php echo number_format($bo['visited']); ?> of <?php echo number_format($bo['total']); ?> branches visited at least once · <?php echo number_format($bo['team_visits']); ?> team visits</span></p>
+    <p class="tc-cov-pct"><strong><?php echo acal_h(rtrim(rtrim(number_format($boD['pct'], 2), '0'), '.')); ?>%</strong> <span><?php echo number_format($boD['visited']); ?> of <?php echo number_format($boD['total']); ?> branches visited at least once · <?php echo number_format($boD['team_visits']); ?> team visits</span></p>
     <?php endif; ?>
 </section>
-<section class="kpis tc-branch-kpis" aria-label="Branch summary">
-<?php foreach ([['', 'Total branches', $bo['total'], 'Unique target branches', 'green'], ['visited', 'Visited', $bo['visited'], 'At least one visit', 'green'], ['remaining', 'Remaining', $bo['remaining'], 'No visit yet', 'amber'], ['repeat', 'Repeat-visited', $bo['repeat'], 'Two or more visit dates', 'violet']] as [$boK, $boLabel, $boVal, $boNote, $boTone]): ?>
-<a class="kpi <?php echo $boTone; ?>" href="<?php echo acal_h($boUrl($boK)); ?>#boList"<?php echo $boKpi === $boK ? ' aria-current="true"' : ''; ?>><span class="tc-kpi-label"><?php echo acal_h($boLabel); ?></span><strong><?php echo number_format($boVal); ?></strong><span><?php echo acal_h($boNote); ?></span></a>
+<section class="kpis tc-branch-kpis" aria-label="<?php echo acal_h($boTitle); ?> summary">
+<?php foreach ([['', 'Total branches', $boD['total'], 'Unique target branches', 'green'], ['visited', 'Visited', $boD['visited'], 'At least one visit', 'green'], ['remaining', 'Remaining', $boD['remaining'], 'No visit yet', 'amber'], ['repeat', 'Repeat-visited', $boD['repeat'], 'Two or more visit dates', 'violet']] as [$boK, $boLabel, $boVal, $boNote, $boTone]): ?>
+<a class="kpi <?php echo $boTone; ?>" href="<?php echo acal_h($boUrl($boK)); ?>#boList"<?php echo $boActive && $boKpi === $boK ? ' aria-current="true"' : ''; ?>><span class="tc-kpi-label"><?php echo acal_h($boLabel); ?></span><strong><?php echo number_format($boVal); ?></strong><span><?php echo acal_h($boNote); ?></span></a>
 <?php endforeach; ?>
 </section>
+<?php endif; ?>
+<?php endforeach; ?>
+<?php if ($bo['available']): ?>
 <?php if ($bo['conflicts'] > 0): ?><p class="meta"><?php echo number_format($bo['conflicts']); ?> branch code(s) appear under two groups and are marked "Group conflict"; they are not merged.</p><?php endif; ?>
 <section id="acalKpiDetails" class="panel tc-details" aria-labelledby="boListHeading">
     <div class="tc-details-head tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3" id="boList"><div><p class="tc-eyebrow">Unique branches</p><h2 id="boListHeading" tabindex="-1"><?php echo acal_h(['' => 'All branches', 'visited' => 'Visited branches', 'remaining' => 'Remaining branches', 'repeat' => 'Repeat-visited branches'][$boKpi]); ?></h2><p><?php echo $bo['count'] ? 'Showing ' . (($bo['page'] - 1) * 20 + 1) . '–' . min($bo['page'] * 20, $bo['count']) . ' of ' . number_format($bo['count']) . ' branches' : 'No branches to show'; ?><?php echo $f['q'] !== '' ? ' · Search “' . acal_h($f['q']) . '”' : ''; ?></p></div><?php if ($boKpi !== ''): ?><a class="tw:kpi-btn" href="<?php echo acal_h($boUrl('')); ?>#boList">Show all branches</a><?php endif; ?></div>
@@ -1142,6 +1225,7 @@ $boScope = ($boGroup !== '' ? $boGroupLabel[$boGroup] : 'All groups') . ' · ' .
         'ho' => ['Head Office Visits', 'H.O visits by reason of visit'],
         'chg' => ['Cancelled / Changed', 'Schedule changes by reason of change'],
         'per' => ['Personnel', 'Days per staff'],
+        'act' => ['Daily Activities', 'Staff-days by activity type'],
     ];
     // V2.862 Schedule KPI: coordinators only (same rule as the daily Calendar rows).
     $repKpi = $canManage && (ordesk_is_admin() || ordesk_can_manage_audit_personnel()) ? ask_kpi_data($conn, $repYears) : null;
@@ -1162,30 +1246,40 @@ $boScope = ($boGroup !== '' ? $boGroupLabel[$boGroup] : 'All groups') . ' · ' .
                     <button type="button" role="menuitem" data-open-report data-fmt="xlsx">Excel Data<small>The numbers behind the charts</small></button>
                 </div></div></div>
     </div>
-    <details class="fshell" id="acalRepF"><summary><span><b>Filters</b><small id="acalRepFs"></small></span><span class="filter-summary-action">Show / Hide</span></summary>
-        <div class="fgrid">
-            <div class="ffield"><label for="acalFYear">Year</label><select id="acalFYear"><?php foreach ($repYears as $y): ?><option value="<?php echo intval($y); ?>"<?php echo (int) $y === (int) $f['year'] ? ' selected' : ''; ?>><?php echo intval($y); ?></option><?php endforeach; ?></select></div>
-            <div class="ffield"><label for="acalFArea">Area</label><select id="acalFArea"></select></div>
-            <div class="ffield"><label for="acalFCo">Company</label><select id="acalFCo"></select></div>
-            <div class="ffield"><label for="acalFAud">Auditor</label><select id="acalFAud"></select></div>
-            <div class="ffield"><label for="acalFFrom">Period date from</label><input type="date" id="acalFFrom"></div>
-            <div class="ffield"><label for="acalFTo">Period date to</label><input type="date" id="acalFTo"></div>
-        </div>
-        <p class="per-note" style="padding:0 16px 14px;margin:0">Period date works together with each panel's Monthly / Quarterly / Yearly picker: a row counts only when it is inside both. Use Yearly to span more than one year. Rows without a date are left out while a Period date is set.</p>
-    </details>
-    <section class="panel adjustment-kpi-panel ordesk-kpi-panel" aria-label="Dashboard summary"><div class="kpi-head"><div class="kpi-cap"><strong>Summary</strong><span id="acalPerCap"></span></div><details class="gopt cov-options" id="acalPerBar"><summary aria-label="Summary period">Change period</summary><div class="gbody cov-options-body" id="acalPerBody"></div></details></div><div class="adjustment-kpi-grid ordesk-kpi-grid" id="acalRepK" data-label-plain></div></section>
-    <?php foreach (['trend'] as $w): ?>
-    <section class="panel" data-w="<?php echo $w; ?>"><?php acal_rep_head($w, $repPanels[$w]); ?><div data-qk></div><div data-box></div></section>
+    <?php
+    // V2.879: Dashboard tabs. Coverage = same numbers as Branch Overview (whole year, no group/period/search narrowing).
+    $dbF = $f; foreach (['areas', 'companies', 'types', 'statuses', 'auditors', 'quarters', 'months'] as $dbK) $dbF[$dbK] = []; $dbF['q'] = '';
+    $dbBo = acal_branch_overview(acal_tc_summary(acal_kpi_rows($allRows, $dbF), null, acal_tc_roster($allRows, $dbF)), '', '', '', 1);
+    $dbLink = function ($kpi) use ($f) { return 'audit_calendar.php?' . http_build_query(array_filter(['view' => 'dashboard', 'workspace' => 'branches', 'year' => $f['year'], 'kpi' => $kpi])) . '#boList'; };
+    $dbTabs = ['overview' => ['Overview', ['trend']], 'areas' => ['Areas & QTR', ['area', 'qtr']], 'reports' => ['Reports', array_merge(['tim'], $repKpi !== null ? ['chg'] : [])], 'team' => ['Team', array_merge(['aud'], $repKpi !== null ? ['per', 'act'] : [])]];
+    if ($repKpi !== null) $dbTabs['visits'] = ['Visits', ['ons', 'ho']];
+    $dbTab = isset($dbTabs[$_GET['tab'] ?? '']) ? $_GET['tab'] : 'overview';
+    ?>
+    <nav class="acal-tabs" role="tablist" aria-label="Dashboard sections">
+        <?php foreach ($dbTabs as $dbKey => $dbT): ?><button type="button" role="tab" id="acalTab-<?php echo $dbKey; ?>" aria-controls="acalTP-<?php echo $dbKey; ?>" aria-selected="<?php echo $dbKey === $dbTab ? 'true' : 'false'; ?>" tabindex="<?php echo $dbKey === $dbTab ? '0' : '-1'; ?>" data-tab="<?php echo $dbKey; ?>"><?php echo acal_h($dbT[0]); ?></button><?php endforeach; ?>
+    </nav>
+    <?php foreach ($dbTabs as $dbKey => $dbT): ?>
+    <div class="acal-tabpanel" role="tabpanel" id="acalTP-<?php echo $dbKey; ?>" aria-labelledby="acalTab-<?php echo $dbKey; ?>" data-tabpanel="<?php echo $dbKey; ?>"<?php echo $dbKey === $dbTab ? '' : ' hidden'; ?>>
+        <?php if ($dbKey === 'overview'): ?>
+        <?php if (!$dbBo['available'] || $dbBo['total'] === 0): ?>
+        <div class="panel tc-coverage" role="status"><p class="tc-cov-unavail"><strong><?php echo $dbBo['available'] ? 'No target branches' : 'Branch coverage unavailable'; ?></strong><span><?php echo acal_h($dbBo['available'] ? 'No branch is due for inventory this year.' : ($dbBo['reason'] ?: 'The target roster could not be built for this year.')); ?></span></p></div>
+        <?php else: ?>
+        <?php $dbIc = ['pct' => '<path d="M19 5 5 19M7 7h.01M17 17h.01"/><circle cx="7" cy="7" r="2"/><circle cx="17" cy="17" r="2"/>', 'list' => '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>', 'check' => '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>', 'blank' => '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>', 'repeat' => '<path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3"/>']; ?>
+        <section class="panel adjustment-kpi-panel ordesk-kpi-panel acal-cov" aria-label="Branch coverage"><div class="kpi-head"><div class="kpi-cap"><strong>Branch coverage</strong><span><?php echo number_format($dbBo['visited']); ?> of <?php echo number_format($dbBo['total']); ?> branches visited at least once · <?php echo number_format($dbBo['team_visits']); ?> team visits · <?php echo (int) $f['year']; ?></span></div></div>
+            <div class="adjustment-kpi-grid ordesk-kpi-grid" data-label-plain>
+            <?php foreach ([[null, 'Branch coverage', rtrim(rtrim(number_format($dbBo['pct'], 2), '0'), '.') . '%', number_format($dbBo['visited']) . ' of ' . number_format($dbBo['total']) . ' branches visited', 'blue', 'pct'], ['', 'Total branches', number_format($dbBo['total']), 'Unique target branches', 'green', 'list'], ['visited', 'Visited', number_format($dbBo['visited']), 'At least one visit', 'green', 'check'], ['remaining', 'Remaining', number_format($dbBo['remaining']), 'No visit yet', 'amber', 'blank'], ['repeat', 'Repeat-visited', number_format($dbBo['repeat']), 'Two or more visit dates', 'violet', 'repeat']] as [$dbK, $dbL, $dbV, $dbN, $dbTone, $dbI]):
+                $dbTag = $dbK === null ? 'article' : 'a'; ?>
+            <<?php echo $dbTag; ?> class="adjustment-kpi ordesk-kpi-card <?php echo $dbTone; ?>"<?php echo $dbK === null ? '' : ' href="' . acal_h($dbLink($dbK)) . '"'; ?>><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><?php echo $dbIc[$dbI]; ?></svg></span><div><span><?php echo acal_h($dbL); ?></span><strong><?php echo acal_h($dbV); ?></strong><small><?php echo acal_h($dbN); ?></small></div></<?php echo $dbTag; ?>>
+            <?php endforeach; ?>
+            </div>
+        </section>
+        <?php endif; ?>
+        <?php endif; ?>
+        <?php foreach ($dbT[1] as $w): ?>
+        <section class="panel" data-w="<?php echo $w; ?>"><?php acal_rep_head($w, $repPanels[$w]); ?><div data-qk></div><div data-box<?php echo $w === 'trend' ? '' : ' style="margin-top:12px"'; ?>></div></section>
+        <?php endforeach; ?>
+    </div>
     <?php endforeach; ?>
-    <?php foreach (['area', 'aud', 'tim', 'qtr'] as $w): ?>
-    <section class="panel" data-w="<?php echo $w; ?>"><?php acal_rep_head($w, $repPanels[$w]); ?><div data-qk></div><div data-box style="margin-top:12px"></div></section>
-    <?php endforeach; ?>
-    <?php if ($repKpi !== null): ?>
-    <div class="panel"><div class="rep-head"><div><h2>Schedule KPI</h2><div class="sub">Onsite, Head Office, schedule changes and personnel days. Personnel counts days up to today.<?php echo $repKpi['notice'] !== '' ? ' ' . acal_h($repKpi['notice']) : ''; ?></div></div></div></div>
-    <?php foreach (['ons', 'ho', 'chg', 'per'] as $w): ?>
-    <section class="panel" data-w="<?php echo $w; ?>"><?php acal_rep_head($w, $repPanels[$w]); ?><div data-qk></div><div data-box style="margin-top:12px"></div></section>
-    <?php endforeach; ?>
-    <?php endif; ?>
 </div>
 </div>
 <?php
@@ -1203,13 +1297,13 @@ $boScope = ($boGroup !== '' ? $boGroupLabel[$boGroup] : 'All groups') . ' · ' .
 <?php endif; ?>
 </div>
 <?php endif; /* hasData */ ?>
+<?php endif; /* transpo */ ?>
 </div><!-- .mk -->
 <?php endif; /* view */ ?>
 </div>
 <script src="assets/dashboard_prefs.js?v=2.675" defer></script>
-<script src="assets/audit_calendar.js?v=2.862" defer></script>
-<?php if (!empty($tcPage)): ?><script src="assets/calendar_kpi_alpine.min.js?v=3.17.5" defer></script><?php endif; ?>
+<script src="assets/audit_calendar.js?v=2.882" defer></script>
 <script type="application/json" id="afConfig"><?php echo json_encode(['csrf'=>csrf_token(),'coordinator'=>af_coordinator(),'labels'=>af_labels()], JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT); ?></script>
 <script src="assets/audit_field_operations.js?v=2.841" defer></script>
-<?php if ($view === 'dashboard' && $workspace === 'report'): ?><script src="assets/dashboard_report_export.js?v=2.689" defer></script><?php endif; ?>
+<?php if ($view === 'dashboard' && $workspace === 'report'): ?><script src="assets/dashboard_report_export.js?v=2.882" defer></script><?php endif; ?>
 </body></html>

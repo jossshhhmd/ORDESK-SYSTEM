@@ -3,9 +3,9 @@
 require_once __DIR__.'/personnel_access.php';
 require_once __DIR__.'/audit_personnel_schema.php';
 function aper_query($conn,$sql,$values=[]) {
-    $s=mysqli_prepare($conn,$sql);if(!$s)throw new RuntimeException('Personnel database query could not be prepared.');
+    $s=mysqli_prepare($conn,$sql);if(!$s){error_log('aper_query errno '.mysqli_errno($conn));throw new RuntimeException('Personnel database query could not be prepared.');}
     if($values)mysqli_stmt_bind_param($s,str_repeat('s',count($values)),...$values);
-    if(!mysqli_stmt_execute($s)) { $duplicate=mysqli_stmt_errno($s)===1062;mysqli_stmt_close($s);throw new RuntimeException($duplicate?'Duplicate Employee Code, email or account link.':'Personnel database operation failed.'); }
+    if(!mysqli_stmt_execute($s)) { error_log('aper_query errno '.mysqli_stmt_errno($s));$duplicate=mysqli_stmt_errno($s)===1062;mysqli_stmt_close($s);throw new RuntimeException($duplicate?'Duplicate Employee Code, email or account link.':'Personnel database operation failed.'); }
     $r=mysqli_stmt_get_result($s);$rows=$r?mysqli_fetch_all($r,MYSQLI_ASSOC):[];mysqli_stmt_close($s);return $rows;
 }
 function aper_ready($conn) {

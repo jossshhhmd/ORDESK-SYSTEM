@@ -45,6 +45,14 @@ function acd_ready($conn) {
         return true;
     } catch(Throwable $e) { return false; }
 }
+function acd_has_rows($conn): bool {
+    try {
+        if(!acd_ready($conn))return false;
+        if(aper_query($conn,'SELECT 1 FROM audit_cal_daily_activities LIMIT 1'))return true;
+        $t=aper_query($conn,"SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='audit_cal_native_daily'");
+        return $t&&aper_query($conn,'SELECT 1 FROM audit_cal_native_daily LIMIT 1')?true:false;
+    } catch(Throwable $e) { return false; }
+}
 function acd_require_ready($conn) { if(!acd_ready($conn))throw new RuntimeException(acd_notice(),503); }
 function acd_staff_key($name) { return hash('sha256',mb_strtoupper(trim(preg_replace('/[\s\x{00A0}]+/u',' ',(string)$name)),'UTF-8')); }
 function acd_valid_date($date) {
@@ -121,10 +129,17 @@ function acd_audit(array $actor,$action) {
     if((int)($actor['id']??0)<1||(int)($actor['effective_id']??0)<1)throw new RuntimeException('A valid actor and effective user are required.');
     return ['action'=>$action,'at'=>gmdate('c'),'actor_id'=>(int)$actor['id'],'actor_name'=>mb_substr((string)($actor['name']??''),0,160),'effective_id'=>(int)$actor['effective_id'],'effective_name'=>mb_substr((string)($actor['effective_name']??''),0,160)];
 }
+/* MySQL rejects a statement larger than max_allowed_packet with a raw error; stop early with a fix the TC can act on. $packet is for the check script. */
+function acd_require_packet_room($conn,$payload,$packet=null) {
+    $packet=$packet??(int)(aper_query($conn,'SELECT @@max_allowed_packet p')[0]['p']??0);
+    if(strlen($payload)>$packet-65536)throw new RuntimeException('This workbook is too large for this server. Split it into two halves and import each.',422);
+}
 function acd_create_batch($conn,$original,$stored,$local,array $actor) {
     acd_require_manage();acd_require_ready($conn);$audit=acd_audit($actor,'PREVIEW');$parsed=acd_parse_workbook($local);
     $summary=$parsed;unset($summary['rows']);$summary['count']=count($parsed['rows']);
-    aper_query($conn,'INSERT INTO audit_cal_daily_batches(original_name,stored_path,workbook_sha256,payload_json,summary_json,audit_json) VALUES(?,?,?,?,?,?)',[mb_substr(basename((string)$original),0,255),mb_substr((string)$stored,0,255),$parsed['sha256'],json_encode($parsed['rows'],JSON_THROW_ON_ERROR),json_encode($summary,JSON_THROW_ON_ERROR),json_encode([$audit],JSON_THROW_ON_ERROR)]);
+    $payload=json_encode($parsed['rows'],JSON_THROW_ON_ERROR);
+    acd_require_packet_room($conn,$payload);
+    aper_query($conn,'INSERT INTO audit_cal_daily_batches(original_name,stored_path,workbook_sha256,payload_json,summary_json,audit_json) VALUES(?,?,?,?,?,?)',[mb_substr(basename((string)$original),0,255),mb_substr((string)$stored,0,255),$parsed['sha256'],$payload,json_encode($summary,JSON_THROW_ON_ERROR),json_encode([$audit],JSON_THROW_ON_ERROR)]);
     return (int)mysqli_insert_id($conn);
 }
 function acd_get_batch($conn,$id,$payload=false) {

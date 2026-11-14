@@ -1,25 +1,26 @@
 <?php
 /* V2.745: two-sheet monitoring export; all cell values are inline strings. */
 require_once __DIR__ . '/adjustment_export.php';
-function acal_monitor_xlsx(array $headers, array $staffSheets, array $activity) {
+/* V2.863: optional last sheet name/headers (Transpo export); a staff sheet with 'id' => null gets no "(id)" suffix and no column H highlight. */
+function acal_monitor_xlsx(array $headers, array $staffSheets, array $activity, $activityName = 'Staff Activity', array $activityHeaders = ['Branch','Staff','Status','Timestamp']) {
     if (!class_exists('ZipArchive')) throw new RuntimeException('ZIP extension missing');
     $path = tempnam(sys_get_temp_dir(), 'acal_xlsx_');
     if ($path === false) throw new RuntimeException('Temporary storage unavailable');
     $zip = new ZipArchive();
     try {
         if ($zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) throw new RuntimeException('Cannot create workbook');
-        $sheets = []; $sheetNames = []; $used = ['staff activity' => true];
+        $sheets = []; $sheetNames = []; $used = [mb_strtolower($activityName) => true];
         foreach ($staffSheets as $staff) {
             $base = trim(str_replace(['\\', '/', '?', '*', '[', ']', ':'], ' ', $staff['name']), " '");
             if ($base === '') $base = 'Staff';
-            $suffix = ' ('.$staff['id'].')';
+            $suffix = isset($staff['id']) ? ' ('.$staff['id'].')' : '';
             $name = mb_substr($base, 0, max(1, 31 - mb_strlen($suffix))) . $suffix;
             $candidate = $name; $n = 2;
             while (isset($used[mb_strtolower($candidate)])) { $extra = ' '.$n++; $candidate = mb_substr($name, 0, 31 - mb_strlen($extra)).$extra; }
             $used[mb_strtolower($candidate)] = true; $sheetNames[] = $candidate;
-            $sheets[] = [$headers, $staff['rows'], false];
+            $sheets[] = [$headers, $staff['rows'], isset($staff['id']) ? false : null];
         }
-        $sheetNames[] = 'Staff Activity'; $sheets[] = [['Branch','Staff','Status','Timestamp'], $activity, true];
+        $sheetNames[] = $activityName; $sheets[] = [$activityHeaders, $activity, true];
         foreach ($sheets as $i => [$columns,$values,$isActivity]) {
             if (count($values) >= 1048576) throw new RuntimeException('Too many rows for Excel');
             $widths = !$isActivity ? [7,14,18,20,36,18,25,18,24,36,36,22,48] : [25,36,26,23];
@@ -32,7 +33,7 @@ function acal_monitor_xlsx(array $headers, array $staffSheets, array $activity) 
                 $statusStyles = ['On the Way'=>5, 'Arrived at Branch'=>6, 'Ongoing Activity'=>7, 'Activity Completed'=>8];
                 $xml .= preg_replace_callback('/<c r="([A-Z]+)[0-9]+"/', function ($match) use ($isActivity, $n, $row, $statusStyles) {
                     $style = $n % 2 === 0 ? 2 : 3;
-                    if (!$isActivity && $match[1] === 'H' && !empty($row[7])) $style = 4;
+                    if ($isActivity === false && $match[1] === 'H' && !empty($row[7])) $style = 4;
                     if ($isActivity && $match[1] === 'A') $style = 9;
                     if ($isActivity && $match[1] === 'C') $style = $statusStyles[$row[2] ?? ''] ?? $style;
                     return str_replace('<c ', '<c s="'.$style.'" ', $match[0]);

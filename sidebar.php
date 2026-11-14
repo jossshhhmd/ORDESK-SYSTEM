@@ -2525,49 +2525,30 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
 
         <?php if (!function_exists("ordesk_can_access_module") || ordesk_can_access_module("AUDIT_CALENDAR")): ?>
         <?php if ($sb_is_audit_tc): ?>
-        <details class="side-dropdown" <?php echo sb_is_page("audit_calendar.php") ? "open" : ""; ?>>
+        <details class="side-dropdown" <?php echo (sb_is_page("audit_calendar.php") && ($_GET['workspace'] ?? '') !== 'transpo') ? "open" : ""; ?>>
             <summary><span class="nav-left"><?php echo sb_icon("calendar"); ?><span class="nav-text">Audit Calendar</span></span><span class="chev">&#8964;</span></summary>
             <div class="side-submenu">
                 <a href="audit_calendar.php?workspace=report" class="<?php echo sb_is_page("audit_calendar.php") && ($_GET['workspace'] ?? '') === 'report' ? 'active' : ''; ?>">Dashboard</a>
-                <a href="audit_calendar.php?workspace=schedule" data-live-badge="AUDIT_CALENDAR_REVIEW" class="<?php echo sb_is_page("audit_calendar.php") && (($_GET['workspace'] ?? '') === 'schedule' || (($_GET['workspace'] ?? 'calendar') === 'calendar' && !empty($_GET['auditors']))) ? 'active' : ''; ?>">Schedule Monitoring</a>
-                <a href="audit_calendar.php?workspace=branches" class="<?php echo sb_is_page("audit_calendar.php") && ($_GET['workspace'] ?? '') === 'branches' ? 'active' : ''; ?>">Branch Overview</a>
-                <a href="audit_calendar.php?workspace=records" class="<?php echo sb_is_page("audit_calendar.php") && ($_GET['workspace'] ?? '') === 'records' ? 'active' : ''; ?>">Records</a>
                 <a href="audit_calendar.php?workspace=calendar" data-live-badge="AUDIT_CALENDAR" class="<?php echo sb_is_page("audit_calendar.php") && ($_GET['workspace'] ?? 'calendar') === 'calendar' && empty($_GET['auditors']) ? 'active' : ''; ?>">Audit Schedule</a>
                 <?php if (!function_exists("ordesk_can_manage_module") || ordesk_can_manage_module("AUDIT_CALENDAR")): ?>
                 <a href="audit_calendar.php?view=dashboard&amp;workspace=create" class="<?php echo sb_is_page("audit_calendar.php") && ($_GET['workspace'] ?? '') === 'create' ? 'active' : ''; ?>">Schedule Creation</a>
                 <?php endif; ?>
+                <a href="audit_calendar.php?workspace=schedule" data-live-badge="AUDIT_CALENDAR_REVIEW" class="<?php echo sb_is_page("audit_calendar.php") && (($_GET['workspace'] ?? '') === 'schedule' || (($_GET['workspace'] ?? 'calendar') === 'calendar' && !empty($_GET['auditors']))) ? 'active' : ''; ?>">Schedule Monitoring</a>
+                <a href="audit_calendar.php?workspace=branches" class="<?php echo sb_is_page("audit_calendar.php") && ($_GET['workspace'] ?? '') === 'branches' ? 'active' : ''; ?>">Branch Overview</a>
+                <a href="audit_calendar.php?workspace=records" class="<?php echo sb_is_page("audit_calendar.php") && ($_GET['workspace'] ?? '') === 'records' ? 'active' : ''; ?>">Records</a>
             </div>
         </details>
+        <?php /* V2.863: raw TC or System Admin only. */ if (ordesk_is_admin() || (ordesk_current_department() === 'AUDIT' && ordesk_raw_role() === 'TC')): ?>
+        <a href="audit_calendar.php?view=dashboard&amp;workspace=transpo" class="<?php echo sb_is_page("audit_calendar.php") && ($_GET['workspace'] ?? '') === 'transpo' ? 'active' : ''; ?>">
+            <span class="nav-left"><?php echo sb_icon("requests"); ?><span class="nav-text">Transpo Liquidation</span></span>
+        </a>
+        <?php endif; ?>
         <?php else: ?>
         <a href="audit_calendar.php" class="<?php echo sb_is_page("audit_calendar.php") ? "active" : ""; ?>">
             <span class="nav-left"><?php echo sb_icon("calendar"); ?><span class="nav-text">Audit Calendar</span></span>
         </a>
         <?php endif; ?>
         <?php endif; ?>
-
-        <details class="side-dropdown" <?php echo (sb_is_page("audit.php") && ($_GET["mode"] ?? "") === "branch_responses") ? "open" : ""; ?>>
-            <summary>
-                <span class="nav-left"><?php echo sb_icon("requests"); ?><span class="nav-text">Branch Compliance</span></span>
-                <span class="chev">&#8964;</span>
-            </summary>
-            <div class="side-submenu">
-                <a href="audit.php?mode=branch_responses" class="<?php echo (sb_is_page("audit.php") && ($_GET["mode"] ?? "") === "branch_responses") ? "active" : ""; ?>">Branch Responses</a>
-                <a href="audit.php?mode=branch_responses" class="">For Correction</a>
-                <a href="audit.php?mode=approved" class="">Resolved</a>
-            </div>
-        </details>
-
-        <a href="audit.php?mode=reports" class="<?php echo (sb_is_page("audit.php") && ($_GET["mode"] ?? "") === "reports") ? "active" : ""; ?>">
-            <span class="nav-left"><?php echo sb_icon("reports"); ?><span class="nav-text">Reports</span></span>
-        </a>
-
-        <a href="audit.php?mode=masterlist" class="<?php echo (sb_is_page("audit.php") && ($_GET["mode"] ?? "") === "masterlist") ? "active" : ""; ?>">
-            <span class="nav-left"><?php echo sb_icon("masterlist"); ?><span class="nav-text">Masterlist</span></span>
-        </a>
-
-        <a href="audit.php?mode=history" class="<?php echo (sb_is_page("audit.php") && ($_GET["mode"] ?? "") === "history") ? "active" : ""; ?>">
-            <span class="nav-left"><?php echo sb_icon("history"); ?><span class="nav-text">History Logs</span></span>
-        </a>
 
         <!-- patch-v2.686 audit-tc=<?php echo $sb_is_audit_tc ? "1" : "0"; ?> -->
         <?php if ($sb_is_audit_tc): ?>
@@ -2581,6 +2562,18 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
           </div>
         </details>
         <?php endif; ?>
+
+        <a href="audit.php?mode=reports" class="<?php echo (sb_is_page("audit.php") && ($_GET["mode"] ?? "") === "reports") ? "active" : ""; ?>">
+            <span class="nav-left"><?php echo sb_icon("reports"); ?><span class="nav-text">Reports</span></span>
+        </a>
+
+        <a href="audit.php?mode=masterlist" class="<?php echo (sb_is_page("audit.php") && ($_GET["mode"] ?? "") === "masterlist") ? "active" : ""; ?>">
+            <span class="nav-left"><?php echo sb_icon("masterlist"); ?><span class="nav-text">Masterlist</span></span>
+        </a>
+
+        <a href="audit.php?mode=history" class="<?php echo (sb_is_page("audit.php") && ($_GET["mode"] ?? "") === "history") ? "active" : ""; ?>">
+            <span class="nav-left"><?php echo sb_icon("history"); ?><span class="nav-text">History Logs</span></span>
+        </a>
 
     <?php elseif ($sb_is_pmmd): ?>
         <a href="dashboard.php" class="<?php echo sb_active("dashboard.php"); ?>">

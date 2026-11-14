@@ -586,7 +586,7 @@ if (!function_exists('acal_parse_workbook')) {
                 $skipped += $skip;
                 foreach ($rows as $row) $all[] = $row;
             }
-            if (!$all) throw new RuntimeException('No branch schedule rows were found. The workbook needs the BRANCH INVENTORY SCHEDULE sheet (or the older MONTHLY / QUARTERLY BRANCH SCHEDULE sheets).');
+            if (!$all) throw new RuntimeException('No branch schedule rows were found. The workbook needs the BRANCH INVENTORY SCHEDULE sheet (or the older MONTHLY / QUARTERLY BRANCH SCHEDULE sheets). Sheets found in this file: ' . ($map ? implode(', ', array_keys($map)) : 'none') . '.');
             foreach ($all as &$row) $row['row_hash'] = acal_row_hash($row);
             unset($row);
             // Dates outside the chosen year are almost always a typo; say so instead of hiding them.
@@ -833,6 +833,7 @@ if (!function_exists('acal_delete_imported_data')) {
         foreach (['audit_cal_staff_updates', 'audit_cal_personnel_assignments'] as $t) {
             if (acal_table_exists($conn, $t)) $steps[] = "DELETE FROM `{$t}` WHERE inventory_id IN ({$ids})";
         }
+        if (acal_table_exists($conn, 'audit_cal_assignment_instructions')) $steps[] = "DELETE FROM audit_cal_assignment_instructions WHERE source_kind='INVENTORY'"; // every inventory row goes below
         $steps[] = "DELETE FROM audit_cal_inventories";
         $steps[] = "DELETE FROM audit_cal_import_batches";
         /* Imported "Daily activity" rows (Import daily activities workbook) and the corrections made on them. Staff-entered native daily rows are not touched. */
@@ -841,13 +842,14 @@ if (!function_exists('acal_delete_imported_data')) {
             $steps[] = "DELETE FROM audit_cal_daily_activities";
         }
         if (acal_table_exists($conn, 'audit_cal_daily_batches')) $steps[] = "DELETE FROM audit_cal_daily_batches";
+        if (acal_table_exists($conn, 'audit_transpo_lines') && acal_rows($conn, 'SELECT 1 FROM audit_transpo_lines WHERE inventory_id IS NOT NULL LIMIT 1')) throw new RuntimeException('Transpo Liquidation lines still point to these schedules. Clear-all was stopped; nothing was deleted.', 409);
         mysqli_begin_transaction($conn);
         try {
             foreach ($steps as $sql) {
                 if (!mysqli_query($conn, $sql)) throw new RuntimeException('Unable to clear the imported Audit Calendar data.');
             }
             acal_log($conn, 'IMPORT_RESET', $counts['imported'] . ' imported + ' . $counts['manual'] . ' manual row(s), ' . $counts['history'] . ' staff history row(s)', null, $userId, $userName);
-            ash_record($conn, ['source_kind' => 'BATCH', 'source_id' => 0, 'event' => 'DELETE_IMPORT', 'snapshot' => $counts], acn_actor($conn));
+            ash_record($conn, ['source_kind' => 'BATCH', 'source_id' => 0, 'event' => 'RESET_IMPORT', 'snapshot' => $counts], acn_actor($conn));
             mysqli_commit($conn);
         } catch (Throwable $e) {
             mysqli_rollback($conn);
@@ -1365,19 +1367,6 @@ if (!function_exists('acal_tc_roster')) {
     }
 }
 
-if (!function_exists('acal_tc_detail_page')) {
-    function acal_tc_detail_page(array $summary, $category, $page)
-    {
-        if (!is_string($category) || !in_array($category, ['visited', 'remaining', 'submitted', 'closed'], true)) return null;
-        $groups = array_values(array_filter($summary['groups'], function ($g) use ($category) { return $category === 'remaining' ? !$g['visited'] : $g[$category]; }));
-        usort($groups, function ($a, $b) { return ($b['year'] <=> $a['year']) ?: ($b['month'] <=> $a['month']) ?: strcmp($a['code'], $b['code']) ?: strcmp($a['group'], $b['group']); });
-        $pages = max(1, (int) ceil(count($groups) / 20));
-        $page = is_scalar($page) ? filter_var($page, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : false;
-        $page = min($pages, $page ?: 1);
-        return ['total' => count($groups), 'pages' => $pages, 'page' => $page, 'groups' => array_slice($groups, ($page - 1) * 20, 20)];
-    }
-}
-
 if (!function_exists('acal_branch_overview')) {
     /* V2.795: one row per branch code, folded from the branch-period summary. Visits = distinct completed start dates (same date = one visit);
        repeat visits never add to Visited. Unavailable (available=false) when the summary had no usable target roster. */
@@ -1427,98 +1416,6 @@ if (!function_exists('acal_branch_overview')) {
         $page = min($pages, $page ?: 1);
         return $out + ['available' => true, 'reason' => $reason, 'pct' => $out['total'] > 0 ? round(100 * $out['visited'] / $out['total'], 2) : null,
             'count' => count($rows), 'pages' => $pages, 'page' => $page, 'rows' => array_slice($rows, ($page - 1) * 20, 20)];
-    }
-}
-
-/* V2.792: personal recorded inventory visits, independent of team coverage and card filters. */
-if (!function_exists('acal_visit_window')) {
-    function acal_visit_window(array $group)
-    {
-        require_once __DIR__ . '/audit_branch_catalog.php';
-        $year = (int) ($group['year'] ?? 0);
-        $monthly = ($group['group'] ?? '') === 'OCAMPOS';
-        $period = (string) ($group['period'] ?? '');
-        if (!in_array($group['group'] ?? '', ['OCAMPOS', 'SW'], true) || $year < 2000 || $year > 2100 || !preg_match($monthly ? '/^M([1-9]|1[0-2])$/' : '/^Q([1-4])$/', $period, $m)) return null;
-        $month = $monthly ? (int) $m[1] : ((int) $m[1] - 1) * 3 + 1;
-        $quarter = (int) ceil($month / 3);
-        $from = new DateTimeImmutable(sprintf('%04d-%02d-01', $year, ($quarter - 1) * 3 + 1));
-        return ['code' => abc_normalize_branch_code($group['code']), 'year' => $year, 'month' => $monthly ? $month : 0,
-            'quarter' => $quarter, 'from' => $from->format('Y-m-d'), 'until' => $from->modify('+3 months')->format('Y-m-d'),
-            'label' => $monthly ? (new DateTimeImmutable(sprintf('%04d-%02d-01', $year, $month)))->format('F Y') : 'Q' . $quarter . ' ' . $year];
-    }
-}
-
-if (!function_exists('acal_recorded_visit_source')) {
-    function acal_recorded_visit_source($conn, array $groups, $employeeId)
-    {
-        if ((int) $employeeId <= 0 || !$groups) return [];
-        $where = [];
-        $values = [(int) $employeeId];
-        foreach ($groups as $group) {
-            $w = acal_visit_window($group);
-            if (!$w || $w['code'] === '') continue;
-            $codes = [$w['code']];
-            foreach ($group['rows'] as $row) if (abc_normalize_branch_code($row['branch_code']) === $w['code']) $codes[] = strtoupper(trim($row['branch_code']));
-            if ($w['code'] === 'SWASIA') $codes = array_merge($codes, ['SW ASIA', 'SW-ASIA', 'SW ASIAN']);
-            $codes = array_values(array_unique($codes));
-            $where[] = '(UPPER(TRIM(i.branch_code)) IN (' . implode(',', array_fill(0, count($codes), '?')) . ') AND i.inventory_date>=? AND i.inventory_date<?)';
-            array_push($values, ...array_merge($codes, [$w['from'], $w['until']]));
-        }
-        if (!$where) return [];
-        return aper_query($conn, "SELECT v.* FROM (SELECT i.id,i.branch_code,i.inventory_date,i.inventory_end_date,i.branch_status,
-            EXISTS(SELECT 1 FROM audit_cal_personnel_assignments a WHERE a.inventory_id=i.id AND a.kind='physical' AND a.employee_id=?) own_physical,
-            (TRIM(COALESCE(i.physical_by,''))<>'' AND NOT EXISTS(SELECT 1 FROM audit_cal_personnel_assignments a WHERE a.inventory_id=i.id AND a.kind='physical')) unlinked_physical
-            FROM audit_cal_inventories i WHERE " . implode(' OR ', $where) . ') v WHERE v.own_physical=1 OR v.unlinked_physical=1', $values);
-    }
-}
-
-if (!function_exists('acal_recorded_visits')) {
-    function acal_recorded_visits($rows, array $group, $employeeId, $today = null, $reason = 'Visit data unavailable')
-    {
-        $w = acal_visit_window($group);
-        $out = ['total' => null, 'label' => $w['label'] ?? 'Period unavailable', 'secondary' => [], 'last' => null, 'visits' => [], 'reason' => $reason];
-        if (!$w || !is_array($rows) || (int) $employeeId <= 0) return $out;
-        $today = acal_clean_date($today ?? date('Y-m-d'));
-        $months = array_fill_keys(range(($w['quarter'] - 1) * 3 + 1, $w['quarter'] * 3), 0);
-        $dates = [];
-        foreach ($rows as $r) {
-            if (abc_normalize_branch_code($r['branch_code']) !== $w['code'] || acal_branch_inactive($r['branch_status'] ?? 'ACTIVE')) continue;
-            try {
-                $start = acal_clean_date($r['inventory_date'] ?? null);
-                $end = acal_clean_date(($r['inventory_end_date'] ?? null) ?: $start);
-            } catch (InvalidArgumentException $e) { continue; }
-            if (!$start || !$end || $end < $start || $end >= $today || $start < $w['from'] || $start >= $w['until']) continue;
-            $month = (int) substr($start, 5, 2);
-            if (!empty($r['unlinked_physical'])) $months[$month] = null;
-            if (empty($r['own_physical'])) continue;
-            if (!isset($dates[$start])) $dates[$start] = ['date' => $start, 'end' => $end, 'ids' => []];
-            $dates[$start]['end'] = max($dates[$start]['end'], $end);
-            $dates[$start]['ids'][(int) $r['id']] = (int) $r['id'];
-        }
-        foreach ($dates as $visit) {
-            $month = (int) substr($visit['date'], 5, 2);
-            if ($months[$month] !== null) $months[$month]++;
-        }
-        $quarterTotal = in_array(null, $months, true) ? null : array_sum($months);
-        $out['total'] = $w['month'] ? $months[$w['month']] : $quarterTotal;
-        $out['reason'] = $quarterTotal === null ? 'Historical physical assignments need linking' : '';
-        if ($w['month']) {
-            $out['secondary'][] = ['label' => 'Q' . $w['quarter'] . ' ' . $w['year'], 'total' => $quarterTotal];
-        } else {
-            $currentMonth = (int) substr($today, 5, 2);
-            $selected = (int) substr($today, 0, 4) === $w['year'] && array_key_exists($currentMonth, $months) ? [$currentMonth] : array_keys($months);
-            foreach ($selected as $month) $out['secondary'][] = ['label' => (new DateTimeImmutable(sprintf('%04d-%02d-01', $w['year'], $month)))->format('F Y'), 'total' => $months[$month]];
-        }
-        if ($out['total'] !== null) {
-            krsort($dates);
-            foreach ($dates as $visit) {
-                if ($w['month'] && (int) substr($visit['date'], 5, 2) !== $w['month']) continue;
-                sort($visit['ids'], SORT_NUMERIC);
-                $out['visits'][] = $visit;
-            }
-            $out['last'] = $out['visits'][0]['date'] ?? null;
-        }
-        return $out;
     }
 }
 

@@ -511,14 +511,21 @@ window.ORDESKReportStage = (() => {
         if (!grids.length) return;
         styles(panel, {display:'grid', 'min-height':'0', 'align-content':'stretch', gap:'12px', flex:'1 1 0',
             'grid-template-rows':[...panel.children].map(child => grids.includes(child) && !child.classList.contains('adjustment-records-grid') ? 'minmax(0,1fr)' : 'auto').join(' ')});
+        // Audit Calendar KPI-only slide: tiles keep a sensible height and the row sits in the middle, instead of five full-height columns.
+        const acalKpi = panel.matches('.adjustment-kpi-panel') && card.closest('[data-report-module="audit_calendar"]');
         grids.forEach(grid => {
             const count = grid.children.length;
             // V2.707: Audit Directory KPI cards are the Charges cards, so they use the Charges 3 x 2 grid.
-            const columns = Math.max(1, Math.min(count, grid.matches('.adjustment-records-grid') ? 1 : panel.matches('.adjustment-kpi-panel') ? 5 : 3));
+            // Balanced columns for the 5-wide KPI grid: 6 cards = 3 x 2, never 5 + 1.
+            const wanted = grid.matches('.adjustment-records-grid') ? 1
+                : panel.matches('.adjustment-kpi-panel') ? Math.ceil(count / Math.max(1, Math.ceil(count / 5)))
+                : 3;
+            const columns = Math.max(1, Math.min(count, wanted));
             styles(grid, {display:'grid', 'box-sizing':'border-box', 'min-height':'0', 'align-self':'stretch',
                 'grid-template-columns':'repeat(' + columns + ',minmax(0,1fr))',
                 'grid-template-rows':'repeat(' + Math.max(1, Math.ceil(count / columns)) + ',minmax(0,1fr))',
                 'grid-auto-rows':'minmax(0,1fr)', gap:'16px', overflow:'visible'});
+            if (acalKpi) styles(grid, {'align-self':'center', 'grid-template-rows':'none', 'grid-auto-rows':'minmax(260px,auto)'});
         });
         panel.querySelectorAll('.ordesk-kpi-card,.ar-kpi-card').forEach(tile => {
             tile.style.setProperty('box-sizing', 'border-box', 'important');
@@ -707,6 +714,15 @@ window.ORDESKReportStage = (() => {
                 if (box.height>room && box.height>0) {
                     styles(image,{width:Math.floor(box.width*room/box.height)+'px',height:'auto','margin-left':'auto','margin-right':'auto'});
                 }
+            }
+            // Audit Calendar charts are inline SVG: shrink them together by the card's total overflow (position independent, so a 2nd plot is never squeezed to 0).
+            const svgs = images.filter(node=>node.matches('.cov-plot-section > svg'));
+            for (let pass = 0; svgs.length && pass < 2; pass++) {
+                const over = Math.max(card.scrollHeight - card.clientHeight, content.scrollHeight - content.clientHeight, page.scrollHeight - page.clientHeight), total = svgs.reduce((sum, svg) => sum + rect(svg).height, 0);
+                if (over <= 1 || total <= over + 120) break;
+                const k = Math.max(.5, (total - over - 48) / total); // below 50% the chart is unreadable: the card stays dense and the measurer splits it
+                // The narrower box goes on the parent: html2canvas ignores a resized inline SVG but follows the SVG's own 100% of its parent.
+                svgs.forEach(svg => styles(svg.parentElement, {width:Math.floor(rect(svg.parentElement).width * k) + 'px', flex:'0 0 auto', 'align-self':'center', 'margin-left':'auto', 'margin-right':'auto'}));
             }
         }
         alignAovRows(card);
@@ -3582,6 +3598,8 @@ window.ORDESKReportStage = (() => {
             preserveDrawing(panel, clone);
             // Calculation tables that only feed Excel / PDF (Audit Calendar chart cards) are never drawn on a card.
             clone.querySelectorAll('[data-export-only]').forEach(element => element.remove());
+            // The dashboard's grey year chip is a header, not a series: in the report it read as a legend entry ("2026").
+            if (context.module === 'audit_calendar') clone.querySelectorAll('.cov-legend > .cov-year-chip').forEach(chip => { if (/^\d{4}$/.test(chip.textContent.trim())) chip.remove(); });
             if (context.module === 'audit_directory') {
                 // V2.713: the search row, quick filters and notes are screen controls; the Filters strip and Graph Options (details) are stripped below.
                 clone.querySelectorAll('.adir-tenure-quick, .adir-tenure-controls, .adir-tenure-tools, .adir-tenure-note, .adir-tenure-insights, .adir-period-toolbar, .adir-status-toolbar').forEach(element => element.remove());
@@ -3660,10 +3678,13 @@ window.ORDESKReportStage = (() => {
             if (period) settings.textContent = 'Period: ' + text(period) + ' · ' + settings.textContent;
             const sortControl = panel.querySelector('[data-dashboard-sort]');
             if (sortControl) settings.textContent += ' · Sort: ' + sortControl.selectedOptions[0].textContent;
-            (clone.querySelector('.panel-head') || clone).append(settings);
-            const rows = [...clone.querySelectorAll('.cov-company-list .cov-row, .full-breakdown-list .hbar-row, .company-summary-row, [data-location-row], table tbody tr')];
+            // A KPI block has no display option, so its "Display: Total" line is noise.
+            if (block.chart || !clone.matches('.adjustment-kpi-panel,.approved-kpi-panel,.ar-section-kpi') && !clone.querySelector('.adjustment-kpi-panel,.approved-kpi-panel,.ar-section-kpi')) (clone.querySelector('.panel-head') || clone).append(settings);
+            // Audit Calendar sections have no Display option either: the caption would only ever say "Display: Total".
+            if (context.module === 'audit_calendar') settings.remove();
+            const rows =[...clone.querySelectorAll('.cov-company-list .cov-row, .full-breakdown-list .hbar-row, .company-summary-row, [data-location-row], table tbody tr')];
             // Long rankings keep their original row design and continue on another card.
-            if (context.module !== 'audit_directory' && rows.length > 12 && !clone.querySelector('[data-summary-graph-period]') && !clone.querySelector('[data-charges-kind="trend"]')) {
+            if (!['audit_directory', 'audit_calendar'].includes(context.module) && rows.length > 12 && !clone.querySelector('[data-summary-graph-period]') && !clone.querySelector('[data-charges-kind="trend"]')) {
                 const cards = [];
                 for (let start = 0; start < rows.length; start += 12) {
                     const part = clone.cloneNode(true);
@@ -3735,6 +3756,38 @@ window.ORDESKReportStage = (() => {
         throw new Error('A single Directory period and group cannot fit at the report text size. Review the selected detail view before downloading.');
     }
 
+    // Audit Calendar: the chart and its values table go on separate slides ("<Section> · values"); each ranked plot keeps its caption inside its own
+    // .cov-rank-section so it can be split alone; Cancelled / Changed shows the newest 20 rows (Excel keeps the full list).
+    function splitAcalCard(html) {
+        const holder = document.createElement('div'); holder.innerHTML = html;
+        const root = holder.firstElementChild;
+        if (!root) return [html];
+        root.querySelectorAll('.cov-rank-section').forEach(section => {
+            const caption = section.previousElementSibling;
+            if (caption?.matches('.cov-rank-caption')) section.prepend(caption);
+        });
+        // Several ranked plots (QTR "Areas 1-5 / 6-10") would be squeezed unreadable on one slide: one plot per slide.
+        const chart = () => {
+            const ranks = [...root.querySelectorAll('.cov-rank-section')];
+            if (ranks.length < 2) return [root.outerHTML];
+            return ranks.map((_, keep) => { const copy = root.cloneNode(true); copy.querySelectorAll('.cov-rank-section').forEach((section, index) => { if (index !== keep) section.remove(); }); return copy.outerHTML; });
+        };
+        const values = root.querySelector('.cov-export-values'), head = root.querySelector('.panel-head') || root.querySelector('h2');
+        if (!values || !head) return chart();
+        const changes = [...values.querySelectorAll('table.acal-chg tbody tr')];
+        if (changes.length > 20) {
+            const note = values.querySelector('.cov-note'), total = Number(/of (\d+)/.exec(note?.textContent || '')?.[1]) || changes.length;
+            changes.slice(20).forEach(row => row.remove());
+            note?.remove();
+            values.insertAdjacentHTML('afterbegin', '<p class="cov-note">Showing the newest 20 of ' + total + '. Full list in Excel.</p>');
+        }
+        const second = root.cloneNode(false), secondHead = head.cloneNode(true);
+        const title = secondHead.matches('h1,h2') ? secondHead : secondHead.querySelector('h1,h2');
+        if (title) title.textContent += ' · values';
+        second.append(secondHead, values);
+        return [...chart(), second.outerHTML];
+    }
+
     async function* renderReportPages(snapshot) {
         await loadDependency('canvas');
         if (snapshot.context.reportLayout === 'audit') { yield* window.ORDESKChargesAuditReports.render(snapshot); return; }
@@ -3765,16 +3818,29 @@ window.ORDESKReportStage = (() => {
                     try { window.ORDESKReportStage.fit(page, content, card, 0, true); return true; }
                     catch (error) { if (error.dense) return false; throw error; }
                 };
+                const acal = snapshot.context.module === 'audit_calendar';
+                // A piece that cannot fit even at one rank section / one row stays whole (fitSoft keeps it and lists it in the note).
+                // shortcut: 30 measurements per card, then the piece stays whole (fitSoft lists it); raise if long cards get crowded.
+                let budget = 0;
+                const budgeted = async piece => { if (++budget > 30) throw new Error('Measuring budget used.'); return fitsDirectory(piece); };
+                const measured = async (html, selector) => { try { return await window.ORDESKReportStage.partitionMeasuredRows(html, budgeted, selector); } catch (error) { return [html]; } };
+                let cardNumber = 0;
                 for (const original of snapshot.visualCards) {
+                    cardNumber += 1; budget = 0;
+                    if (acal) { setMessage('Measuring section ' + cardNumber + ' of ' + snapshot.visualCards.length + '…'); await new Promise(resolve => setTimeout(resolve, 0)); }
                     if (snapshot.context.module === 'audit_directory') {
                         // Comparison cards own their coordinated period/group slicing, including gauges.
                         const comparison = await partitionDirectoryComparison(original, fitsDirectory);
                         if (comparison) { visualPages.push(...comparison); continue; }
                     }
-                    for (const html of window.ORDESKReportStage.partitionVisual(original)) {
+                    for (const card of acal ? splitAcalCard(original) : [original]) for (const html of window.ORDESKReportStage.partitionVisual(card)) {
+                        if (acal) {
+                            // Rank sections first, then table rows.
+                            for (const part of await measured(html, '.cov-rank-section')) visualPages.push(...await measured(part));
+                            continue;
+                        }
                         if (snapshot.context.module !== 'audit_directory') { visualPages.push(html); continue; }
-                        const pieces = await window.ORDESKReportStage.partitionMeasuredRows(html, fitsDirectory);
-                        visualPages.push(...pieces);
+                        visualPages.push(...await window.ORDESKReportStage.partitionMeasuredRows(html, fitsDirectory));
                     }
                 }
                 for (const html of visualPages) {
@@ -3785,10 +3851,21 @@ window.ORDESKReportStage = (() => {
                     card.innerHTML = html;
                     content.append(card); page.append(content); staging.replaceChildren(page);
                     await window.ORDESKReportStage.ready(page);
+                    // Audit Calendar pieces were measured above; fitSoft keeps a stubborn one instead of stopping the report.
                     const outcome = snapshot.context.module === 'audit_directory'
                         ? {metrics:window.ORDESKReportStage.fit(page, content, card, slideNumber), warning:null}
                         : window.ORDESKReportStage.fitSoft(page, content, card, slideNumber);
                     if (outcome.warning) failures.push({slide:slideNumber, message:outcome.warning, title:(card.querySelector('h1,h2,.ar-slide-title')?.textContent || '').replace(/\s+/g, ' ').trim(), offenders:outcome.offenders || []});
+                    // html2canvas clips an inline 3D semi-donut (Audit Calendar Report Timeliness); as a plain image of itself it is drawn whole, as on Charges slides.
+                    await Promise.all([...card.querySelectorAll('.cov-gauge-group svg')].map(async svg => {
+                        const box = svg.getBoundingClientRect();
+                        if (!(box.width > 0 && box.height > 0)) return;
+                        const copy = svg.cloneNode(true), image = new Image();
+                        copy.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); copy.setAttribute('width', String(box.width)); copy.setAttribute('height', String(box.height));
+                        image.alt = svg.getAttribute('aria-label') || ''; image.style.cssText = 'display:block;margin:0 auto;width:' + box.width + 'px;height:' + box.height + 'px;';
+                        image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(copy));
+                        try { await image.decode(); svg.replaceWith(image); } catch (_) { /* the inline drawing stays */ }
+                    }));
                     yield await window.html2canvas(page, {scale: 1.5, width: 1920, height: 1080, backgroundColor: '#ffffff', logging: false, windowWidth: 2000, windowHeight: 1200, scrollX: 0, scrollY: 0, useCORS: false, allowTaint: false, removeContainer: true});
                     await new Promise(resolve => setTimeout(resolve, 0));
                 }
@@ -4152,12 +4229,11 @@ window.ORDESKReportStage = (() => {
     }
     // V2.673: small note for slides the layout check could not fully clear (the slide itself is kept as rendered).
     function layoutNote(snapshot) {
-        const first=new Map();(snapshot.layoutWarnings||[]).forEach(item=>{if(!first.has(item.slide))first.set(item.slide,item);});
-        const slides=[...first.keys()];
+        const slides=[...new Set((snapshot.layoutWarnings||[]).map(item=>item.slide))];
         const missing=snapshot.adjustmentMissingTabs||[];
-        // V2.675: every warned slide is named, with the elements that still touch (the first two pairs; all of them are in the browser console).
-        const named=[...first.values()].map(item=>'slide '+item.slide+(item.title?' ('+item.title+')':'')+((item.offenders||[]).length?': '+item.offenders.slice(0,2).join('; '):'')).join(' | ');
-        return (slides.length?' · Note: slide'+(slides.length>1?'s ':' ')+slides.join(', ')+' may have tight spacing — '+named+'.':'')
+        // Plain text only; the technical detail stays in console.warn.
+        const shown=slides.slice(0,3).join(', ')+(slides.length>3?' and '+(slides.length-3)+' more':'');
+        return (slides.length?' · Note: slide'+(slides.length>1?'s ':' ')+shown+' may look crowded. Use fewer periods, or use Excel for the full list.':'')
             +(missing.length?' · Note: no slides from the '+missing.join(' and ')+' tab'+(missing.length>1?'s':'')+' (still being prepared, or all its widgets are hidden).':'');
     }
     async function download() {

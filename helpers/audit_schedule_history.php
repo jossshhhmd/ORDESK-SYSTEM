@@ -62,7 +62,8 @@ function ash_needs_reason(array $e) {
 /* Must run inside the caller's transaction so the change and its history commit or roll back together. */
 function ash_record($conn, array $e, array $actor) {
     if (!in_array($e['source_kind'] ?? '', ['INVENTORY', 'NATIVE', 'IMPORTED', 'BATCH'], true)) throw new InvalidArgumentException('Unknown history source.');
-    if (!in_array($e['event'] ?? '', ['CREATE', 'EDIT', 'CANCEL', 'IMPORT', 'UNDO_IMPORT', 'DELETE_IMPORT'], true)) throw new InvalidArgumentException('Unknown history event.');
+    if (!in_array($e['event'] ?? '', ['CREATE', 'EDIT', 'CANCEL', 'IMPORT', 'UNDO_IMPORT', 'RESET_IMPORT', 'DATA_DELETE'], true)) throw new InvalidArgumentException('Unknown history event.');
+    if (strlen($e['event']) > 12 || strlen($e['source_kind']) > 9) throw new LogicException('History event or source is longer than its column.'); // event VARCHAR(12)
     if (!(int) aper_query($conn, 'SELECT @@in_transaction t')[0]['t']) throw new LogicException('Schedule history must be written inside a transaction.');
     $text = function ($v) { return is_string($v) ? trim($v) : ''; }; // POST values may be arrays
     $reason = strtoupper($text($e['reason_code'] ?? ''));

@@ -398,7 +398,12 @@
 .report-page-controls>[data-reset-report-page],.report-page-controls>[data-reset-report-cards] {width:100%;margin-top:12px;font-size:11px;}
 .report-more {margin:12px 0 0;padding-top:10px;border-top:1px dashed #dce6f5;}
 .report-more>summary {cursor:pointer;color:#1764d9;font-size:12px;font-weight:650;}
-.report-options>[data-update-preview] {position:sticky;bottom:0;width:100%;margin-top:8px;z-index:2;box-shadow:0 -8px 12px -8px rgba(18,61,120,.18);}
+.report-options>[data-update-preview] {position:sticky;bottom:0;width:100%;margin-top:8px;z-index:2;box-shadow:0 -12px 0 0 #fff,0 -14px 12px -8px rgba(18,61,120,.18);}
+/* Solid white band above the sticky button hides rows scrolling beneath; reserve space so the last item stays reachable. */
+@media(min-width:701px){.report-options{padding-bottom:12px;scroll-padding-bottom:64px}}
+@media(max-width:700px){.report-options>[data-update-preview]{position:static;box-shadow:none}}
+/* Audit Calendar export only: stack "Summary" above the period in the KPI caption. */
+[data-report-module="audit_calendar"] .kpi-cap{display:flex;flex-direction:column;gap:2px}
 .ordesk-report-dialog[data-stale="true"] [data-update-preview] {background:#1764d9;border-color:#1764d9;color:#fff;}
 .ordesk-report-dialog[data-stale="true"] [data-update-preview]::after {content:" · changes pending";font-weight:500;}
 
@@ -491,3 +496,10 @@
 .ar-stage-reflow .ar-slide-card .cov-plot-section > :is(.cov-plot-title,h3) {margin:0 0 6px;}
 /* V2.672: Amount and Records side by side share one baseline, even when one of them needed extra room for its value labels. */
 .ar-stage-reflow .ar-slide-card .ar-plot-pair > .cov-plot-section > img {margin-top:auto;}
+
+/* Audit Calendar slides: legend chips get spacing (the dashboard gap is not loaded on the stage). */
+[data-report-module="audit_calendar"] .cov-legend{display:flex;flex-wrap:wrap;gap:6px 24px;}
+
+/* Audit Calendar change records: long staff / place names wrap inside their column instead of running under the next one. */
+.report-visual-card .acal-chg,.ar-slide .acal-chg{table-layout:fixed!important;width:100%!important}
+.report-visual-card .acal-chg th,.report-visual-card .acal-chg td,.ar-slide .acal-chg th,.ar-slide .acal-chg td{white-space:normal!important;overflow-wrap:anywhere!important}

@@ -2,7 +2,7 @@
 name: ordesk-ui
 description: Builds or polishes ORDESK UI (PHP views, CSS, JS) with frontend-ui-engineering + impeccable.
 tools: Read, Grep, Glob, Edit, Write, PowerShell, Bash, Skill
-model: opus
+model: sonnet
 effort: medium
 ---
 Skills first: `frontend-ui-engineering`, then `impeccable`.

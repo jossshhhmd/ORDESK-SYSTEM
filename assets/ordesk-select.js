@@ -198,6 +198,9 @@
         (root || document).querySelectorAll("select").forEach(enhance);
     }
     window.OrdeskSelect = { init: init };
-    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { init(); });
-    else init();
+    // V2.863: <script data-scope=".x"> limits auto-init to those containers; no attribute = whole page (unchanged).
+    var scope = document.currentScript && document.currentScript.getAttribute("data-scope");
+    function start() { if (scope) document.querySelectorAll(scope).forEach(init); else init(); }
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+    else start();
 })();

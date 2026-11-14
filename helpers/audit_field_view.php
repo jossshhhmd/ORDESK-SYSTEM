@@ -33,6 +33,25 @@ catch(Throwable $e){error_log('ORDESK initial field schedule: '.$e->getMessage()
         </section>
     <?php endif; ?>
     </div>
+    <?php /* V2.863: My Transpo, read-only, own releases only (af_identity). */ $afPerson = af_identity($conn); if ($afPerson): ?>
+    <section class="af-transpo" aria-labelledby="af-transpo-title"><h2 id="af-transpo-title">My Transpo</h2>
+    <?php if (!atr_ready($conn)): ?><p class="af-empty">Not available yet.</p>
+    <?php else: try { $afWeeks = atr_staff_weeks($conn, (int) $afPerson['id']); $afWeeksError = ''; } catch (Throwable $e) { error_log('ORDESK my transpo: ' . $e->getMessage()); $afWeeks = []; $afWeeksError = 'Your transpo could not be loaded. Please retry.'; } ?>
+        <?php if ($afWeeksError !== ''): ?><p class="af-error" role="alert"><?=acal_h($afWeeksError)?></p>
+        <?php elseif (!$afWeeks): ?><p class="af-empty">No transpo releases yet.</p>
+        <?php else: ?><div class="atr-table-wrap"><table class="atr-table"><thead><tr><th scope="col">Week</th><th scope="col">Status</th><th scope="col" class="num">Advance</th><th scope="col" class="num">Liquidated</th><th scope="col" class="num">To return / Additional</th><th scope="col">Files</th></tr></thead><tbody>
+        <?php foreach ($afWeeks as $w): $t = $w['totals']; $done = in_array($w['status'], ['LIQUIDATED', 'SETTLED'], true); ?>
+            <tr><td data-label="Week"><?=acal_h(date('M j', strtotime($w['week_start'])).' - '.date('M j, Y', strtotime($w['week_end'])))?></td>
+                <td data-label="Status"><span class="atr-status atr-<?=acal_h(strtolower($w['status']))?>"><?=acal_h(atr_statuses()[$w['status']] ?? $w['status'])?></span></td>
+                <td data-label="Advance" class="num"><?=acal_h(atr_money($t['advance']))?></td>
+                <td data-label="Liquidated" class="num"><?=$done ? acal_h(atr_money($t['actual'])) : '-'?></td>
+                <td data-label="To return / Additional" class="num"><?=$done ? acal_h($t['kind'] === 'EVEN' ? 'Even' : ($t['kind'] === 'RETURN' ? 'To return ' : 'Additional ').atr_money(abs((int) $t['balance']))) : '-'?></td>
+                <td data-label="Files"><?php if (empty($w['files'])): ?>-<?php else: foreach ($w['files'] as $file): ?><a href="audit_calendar.php?action=transpo_file&amp;id=<?=(int) $file['id']?>"><?=acal_h($file['original_name'])?></a><br><?php endforeach; endif; ?></td></tr>
+        <?php endforeach; ?>
+        </tbody></table></div><?php endif; ?>
+    <?php endif; ?>
+    </section>
+    <?php endif; ?>
     <noscript><p class="af-notice">Enable JavaScript to open assignment details and update field activity.</p></noscript>
     <section data-af-detail hidden tabindex="-1" aria-label="Assignment details"></section>
     <?php if (af_coordinator()): ?>

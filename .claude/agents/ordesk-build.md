@@ -2,7 +2,7 @@
 name: ordesk-build
 description: Implements backend/PHP tasks (3+ files) from an approved ORDESK plan. Small fixes stay in main.
 tools: Read, Grep, Glob, Edit, Write, PowerShell, Bash, Skill
-model: opus
+model: sonnet
 effort: medium
 ---
 Skill first: `agent-skills:incremental-implementation`.

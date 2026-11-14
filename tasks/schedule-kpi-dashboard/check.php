@@ -73,7 +73,7 @@ try {
     $page = file_get_contents("$root/audit_calendar.php");
     $helper = file_get_contents("$root/helpers/audit_calendar.php");
     $js = file_get_contents("$root/assets/audit_calendar.js");
-    $checks['Save/delete/import blocked until history is ready'] = strpos($page, "['save_entry', 'delete_entry', 'commit_import', 'undo_import', 'delete_imported_calendar_data'], true)) ash_require_ready(\$conn)") !== false;
+    $checks['Save/delete/import blocked until history is ready'] = strpos($page, "['save_entry', 'delete_entry', 'commit_import', 'undo_import', 'delete_imported_calendar_data', 'delete_activity_permanent', 'delete_data'], true)) ash_require_ready(\$conn)") !== false;
     $save = substr($page, strpos($page, "} elseif (\$action === 'save_entry') {"), 5000);
     $checks['Save writes CREATE/EDIT inside its aper_tx'] = (bool) preg_match('/aper_tx\(.*acal_save_entry\(.*ash_record\(.*return \$id;/s', $save);
     $del = substr($page, strpos($page, "} elseif (\$action === 'delete_entry') {"), 1500);
@@ -102,7 +102,7 @@ try {
     $checks['History panel on branch and daily edit forms'] = strpos($js, "historyHtml('INVENTORY', AD.id)") !== false && strpos($js, "historyHtml(match[1] ? 'NATIVE' : 'IMPORTED', match[2])") !== false;
     $page = file_get_contents("$root/audit_calendar.php");
     $checks['Entry page shows History for coordinators'] = strpos($page, "if (\$entry && af_coordinator()): \$hist = ash_view(\$conn, 'INVENTORY'") !== false;
-    $checks['CSS/JS cache bumped'] = strpos($page, 'assets/audit_calendar.css?v=2.862') !== false && strpos($page, 'assets/audit_calendar.js?v=2.862') !== false;
+    $checks['CSS/JS cache bumped'] = strpos($page, 'assets/audit_calendar.css?v=2.868') !== false && strpos($page, 'assets/audit_calendar.js?v=2.869') !== false;
 
     // V2.857 Task 5: Settings master lists.
     $save = function (array $p) use ($conn) { return ash_save_item($conn, $p, 'TC Tester'); };

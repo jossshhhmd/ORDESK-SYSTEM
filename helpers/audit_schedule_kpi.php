@@ -66,3 +66,12 @@ function ask_kpi_data($conn, array $years) {
     } else $out['notice'] = trim($out['notice'] . ' Schedule history is not set up yet (apply the V2.856 SQL), so Cancelled / Changed and Absent stay empty.');
     return $out;
 }
+/** Daily-activity totals from acx_rows() rows: n = activities, m = distinct staff. */
+function ask_daily_totals(array $rows): array {
+    $staff = [];
+    foreach ($rows as $r) {
+        $id = $r['employee_id'] ?? null;
+        $staff[($id !== null && $id !== '') ? (string) $id : 'n:' . strtoupper(trim((string) ($r['source_staff_name'] ?? '')))] = 1;
+    }
+    return ['n' => count($rows), 'm' => count($staff)];
+}

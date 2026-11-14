@@ -1155,9 +1155,9 @@ if (in_array($workspace, ['overview', 'branch_company'], true) && ($workspace ==
 @media(max-width:480px){.approved-kpi-grid,.style-executive .approved-kpi-grid,.style-analytics .approved-kpi-grid,.style-visual .approved-kpi-grid,.style-compact .approved-kpi-grid,.style-branch_focus .approved-kpi-grid,.style-audit_matrix .approved-kpi-grid{grid-template-columns:1fr}.workspace-tab{padding:0 13px}.workspace-tab span:last-child{font-size:11px}.hero-actions{width:100%}.hero-actions .btn{flex:1}.rank-row{grid-template-columns:34px minmax(70px,1fr) 84px}.rank-row>span:nth-child(3){display:none}.category-row{grid-template-columns:minmax(100px,1fr) 92px}.category-row>span:nth-child(2){display:none}.approved-bars{min-width:0}}
 
 </style>
-<link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.687">
+<link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.878">
 <script src="assets/dashboard_prefs.js?v=2.675" defer></script>
-<script src="assets/dashboard_report_export.js?v=2.689" defer></script>
+<script src="assets/dashboard_report_export.js?v=2.878" defer></script>
 <link rel="stylesheet" href="assets/charges_dashboard.css?v=2.521">
 <script src="assets/dashboard_table_totals.js?v=2.687" defer></script><script src="assets/charges_overview.js?v=2.689" defer></script>
 <script src="assets/charges_dashboard.js?v=2.675" defer></script>
