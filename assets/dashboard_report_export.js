@@ -525,7 +525,7 @@ window.ORDESKReportStage = (() => {
                 'grid-template-columns':'repeat(' + columns + ',minmax(0,1fr))',
                 'grid-template-rows':'repeat(' + Math.max(1, Math.ceil(count / columns)) + ',minmax(0,1fr))',
                 'grid-auto-rows':'minmax(0,1fr)', gap:'16px', overflow:'visible'});
-            if (acalKpi) styles(grid, {'align-self':'center', 'grid-template-rows':'none', 'grid-auto-rows':'minmax(260px,auto)'});
+            if (acalKpi) styles(grid, {'align-self':'center', 'grid-template-rows':'none', 'grid-auto-rows':'minmax(340px,auto)'});
         });
         panel.querySelectorAll('.ordesk-kpi-card,.ar-kpi-card').forEach(tile => {
             tile.style.setProperty('box-sizing', 'border-box', 'important');
@@ -3762,6 +3762,14 @@ window.ORDESKReportStage = (() => {
         const holder = document.createElement('div'); holder.innerHTML = html;
         const root = holder.firstElementChild;
         if (!root) return [html];
+        // "Include values tables" (dialog checkbox, default off): the dashboard keeps these tables collapsed, so the report drops them too.
+        // A card whose only content is its values table (Cancelled / Changed) keeps it.
+        if (!document.querySelector('dialog [data-acal-values]')?.checked) {
+            const probe = root.cloneNode(true);
+            probe.querySelectorAll('.cov-export-values').forEach(node => node.remove());
+            if (probe.querySelector('svg:not(.dot),table,[class*="cov-row"],[data-cov-rows],.cov-gauges')) root.querySelectorAll('.cov-export-values').forEach(node => node.remove());
+        }
+        root.querySelectorAll('.cov-plot-section > svg').forEach(acalValueGrid);
         root.querySelectorAll('.cov-rank-section').forEach(section => {
             const caption = section.previousElementSibling;
             if (caption?.matches('.cov-rank-caption')) section.prepend(caption);
@@ -3786,6 +3794,31 @@ window.ORDESKReportStage = (() => {
         if (title) title.textContent += ' · values';
         second.append(secondHead, values);
         return [...chart(), second.outerHTML];
+    }
+
+    // V2.886 Audit Calendar report: a grouped bar chart (3+ series) drops the numbers on its bars and lists every value, zeros in grey,
+    // in a grid under the chart, one column per bar group. Built from the bars' data attributes, so no layout measuring is needed.
+    function acalValueGrid(svg) {
+        const bars = [...svg.querySelectorAll('rect[data-cov-row]')];
+        const series = [...new Set(bars.map(bar => bar.dataset.covSeries))];
+        const box = (svg.getAttribute('viewBox') || '').trim().split(/\s+/).map(Number);
+        if (series.length < 3 || box.length !== 4 || box.some(Number.isNaN)) return;
+        const [x0, y0, width, height] = box;
+        svg.querySelectorAll('text[paint-order]').forEach(node => node.remove());
+        const centres = new Map();
+        bars.forEach(bar => { const key = bar.dataset.covRow; if (!centres.has(key)) centres.set(key, []); centres.get(key).push(Number(bar.getAttribute('x')) + Number(bar.getAttribute('width')) / 2); });
+        const centre = key => centres.get(key).reduce((sum, x) => sum + x, 0) / centres.get(key).length;
+        // Fixed font: html2canvas draws the SVG as an image, where the page web font is not available.
+        const font = 'Arial, Helvetica, sans-serif', rowH = 18, labelW = Math.ceil(Math.max(...series.map(name => name.length)) * 6.6) + 24, top = y0 + height + 6;
+        const add = (tag, attrs, text) => { const node = document.createElementNS('http://www.w3.org/2000/svg', tag); Object.entries(attrs).forEach(([key, value]) => node.setAttribute(key, String(value))); if (text != null) node.textContent = text; svg.append(node); };
+        series.forEach((name, index) => {
+            const y = top + index * rowH, own = bars.filter(bar => bar.dataset.covSeries === name);
+            if (index % 2 === 0) add('rect', {x:x0 - labelW, y, width:width + labelW, height:rowH, fill:'#f3f6fb'});
+            add('circle', {cx:x0 - labelW + 9, cy:y + rowH / 2, r:4.5, fill:own[0].getAttribute('fill') || '#5d7493'});
+            add('text', {x:x0 - labelW + 19, y:y + rowH - 5, 'font-size':11, 'font-family':font, 'font-weight':600, fill:'#244a95'}, name);
+            own.forEach(bar => { const value = bar.dataset.covValue || ''; add('text', {x:centre(bar.dataset.covRow), y:y + rowH - 5, 'text-anchor':'middle', 'font-size':11, 'font-family':font, 'font-weight':700, fill:/^0(\.0+)?%?$/.test(value) ? '#a3b0c2' : '#17356f'}, value); });
+        });
+        svg.setAttribute('viewBox', [x0 - labelW, y0, width + labelW, height + 10 + series.length * rowH].join(' '));
     }
 
     async function* renderReportPages(snapshot) {
@@ -4267,6 +4300,7 @@ window.ORDESKReportStage = (() => {
                 <h3 data-content-title>Report content</h3><details class="report-filter-details"><summary>View active filters</summary><dl data-report-filters></dl></details>
                 <div data-custom-content><div class="report-selection-actions"><button type="button" data-selection-action="all">Select all</button><button type="button" data-selection-action="none">Clear</button></div>
                 <div class="report-section-list" data-section-list></div></div>
+                <label class="report-include-values" data-acal-values-row hidden><input type="checkbox" data-acal-values><span>Include values tables<small>Adds the "Period values" table slides. Off = only what the dashboard shows.</small></span></label>
                 <span data-audit-included hidden></span>
                 ${reportEditorMarkup()}
                 <fieldset class="report-formats"><legend>File format</legend><label data-ppt-format hidden><input type="radio" name="report-format" value="pptx"> PowerPoint <small>One panel per full slide</small></label><label><input type="radio" name="report-format" value="pdf" checked> PDF <small>Page preview</small></label><label data-jpg-format hidden><input type="radio" name="report-format" value="jpg"> JPEG <small>Slides as images / ZIP</small></label><label data-png-format><input type="radio" name="report-format" value="png"> PNG <small>Pages as images / ZIP</small></label><label><input type="radio" name="report-format" value="xlsx"> Excel <small>Selected sheets</small></label></fieldset>
@@ -4330,6 +4364,7 @@ window.ORDESKReportStage = (() => {
         const list=dialog.querySelector('[data-section-list]');list.replaceChildren();
         const chosen=currentSelection(currentRoot);
         visiblePanels(currentRoot).forEach(panel=>{const label=element('label');const input=element('input');input.type='checkbox';input.dataset.reportSectionId=panel.dataset.reportSectionId;input.checked=chosen.has(panel.dataset.reportSectionId);const item=context.sections.find(section=>section.id===panel.dataset.reportSectionId);label.append(input,element('span','',item?.name||text(panel.querySelector('h2'))||'KPI Summary'));list.append(label);});
+        dialog.querySelector('[data-acal-values-row]').hidden=context.module!=='audit_calendar';
         const auditEnabled=Boolean(window.ORDESKChargesAuditReports?.eligible(currentRoot));
         dialog.dataset.auditEnabled=String(auditEnabled);
         dialog.querySelector('[data-report-layouts]').hidden=!auditEnabled;

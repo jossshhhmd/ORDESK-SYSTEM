@@ -438,7 +438,8 @@
             } else replaceLinkBadge(calLink, calTotal);
         }
         // Each destination item (sidebar submenu + page tab) carries only its own count.
-        document.querySelectorAll("[data-live-badge^='AUDIT_CALENDAR']").forEach(function (el) { replaceLinkBadge(el, Number(counts[el.getAttribute("data-live-badge")] || 0)); });
+        // V2.887: AUDIT_CALENDAR_ALL = Audit Schedule sidebar link, which now holds the Schedule Monitoring tab too.
+        document.querySelectorAll("[data-live-badge^='AUDIT_CALENDAR']").forEach(function (el) { var k = el.getAttribute("data-live-badge"); replaceLinkBadge(el, k === "AUDIT_CALENDAR_ALL" ? Number(counts.AUDIT_CALENDAR || 0) + Number(counts.AUDIT_CALENDAR_REVIEW || 0) : Number(counts[k] || 0)); });
         var stockRequestLink = document.querySelector(".sidebar a[href^='stock_requests.php']");
         if (stockRequestLink) {
             var stockDetails = stockRequestLink.closest("details.side-dropdown");

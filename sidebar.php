@@ -2529,11 +2529,11 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             <summary><span class="nav-left"><?php echo sb_icon("calendar"); ?><span class="nav-text">Audit Calendar</span></span><span class="chev">&#8964;</span></summary>
             <div class="side-submenu">
                 <a href="audit_calendar.php?workspace=report" class="<?php echo sb_is_page("audit_calendar.php") && ($_GET['workspace'] ?? '') === 'report' ? 'active' : ''; ?>">Dashboard</a>
-                <a href="audit_calendar.php?workspace=calendar" data-live-badge="AUDIT_CALENDAR" class="<?php echo sb_is_page("audit_calendar.php") && ($_GET['workspace'] ?? 'calendar') === 'calendar' && empty($_GET['auditors']) ? 'active' : ''; ?>">Audit Schedule</a>
+                <?php /* V2.887: Schedule Monitoring is now a tab of Audit Schedule; this link carries both counts. */ ?>
+                <a href="audit_calendar.php?workspace=calendar" data-live-badge="AUDIT_CALENDAR_ALL" class="<?php echo sb_is_page("audit_calendar.php") && in_array($_GET['workspace'] ?? 'calendar', ['calendar', 'schedule'], true) ? 'active' : ''; ?>">Audit Schedule</a>
                 <?php if (!function_exists("ordesk_can_manage_module") || ordesk_can_manage_module("AUDIT_CALENDAR")): ?>
                 <a href="audit_calendar.php?view=dashboard&amp;workspace=create" class="<?php echo sb_is_page("audit_calendar.php") && ($_GET['workspace'] ?? '') === 'create' ? 'active' : ''; ?>">Schedule Creation</a>
                 <?php endif; ?>
-                <a href="audit_calendar.php?workspace=schedule" data-live-badge="AUDIT_CALENDAR_REVIEW" class="<?php echo sb_is_page("audit_calendar.php") && (($_GET['workspace'] ?? '') === 'schedule' || (($_GET['workspace'] ?? 'calendar') === 'calendar' && !empty($_GET['auditors']))) ? 'active' : ''; ?>">Schedule Monitoring</a>
                 <a href="audit_calendar.php?workspace=branches" class="<?php echo sb_is_page("audit_calendar.php") && ($_GET['workspace'] ?? '') === 'branches' ? 'active' : ''; ?>">Branch Overview</a>
                 <a href="audit_calendar.php?workspace=records" class="<?php echo sb_is_page("audit_calendar.php") && ($_GET['workspace'] ?? '') === 'records' ? 'active' : ''; ?>">Records</a>
             </div>
@@ -2837,7 +2837,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     </section>
 </div>
 <div id="ordeskLiveToasts" class="ordesk-live-toasts" aria-live="polite" aria-atomic="false"></div>
-<script src="assets/ordesk-live-notifications.js?v=2.855" defer></script>
+<script src="assets/ordesk-live-notifications.js?v=2.887" defer></script>
 <script src="assets/ordesk-file-preview.js?v=20260807-230" defer></script>
 
 <script>

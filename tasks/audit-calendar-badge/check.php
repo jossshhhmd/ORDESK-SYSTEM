@@ -10,16 +10,20 @@ function check($name, $ok) { global $fail; echo ($ok ? 'PASS ' : 'FAIL ') . $nam
 // (a) TC report notice -> Schedule Monitoring, counted on its own key and shown on that child only
 check('TC daily report opens Schedule Monitoring', strpos($live, '"Daily report submitted"') !== false && preg_match('/"DAILY_REPORT", "SUBMITTED".*"audit_calendar\.php\?workspace=schedule"/', $live) === 1);
 check('Review notices counted as AUDIT_CALENDAR_REVIEW', strpos($live, '"AUDIT_CALENDAR_REVIEW" : "AUDIT_CALENDAR"') !== false);
-check('Schedule Monitoring link carries the review badge', strpos($side, 'href="audit_calendar.php?workspace=schedule" data-live-badge="AUDIT_CALENDAR_REVIEW"') !== false);
+// V2.887: Schedule Monitoring is a tab of Audit Schedule; the tab carries the review badge, the sidebar link carries both counts.
+$page = file_get_contents(__DIR__ . '/../../audit_calendar.php');
+check('Schedule Monitoring tab carries the review badge', preg_match('/workspace\' => \'schedule\'\]\)\)\); \?>" data-live-badge="AUDIT_CALENDAR_REVIEW"/', $page) === 1);
+check('Schedule Monitoring removed from the sidebar', strpos($side, '>Schedule Monitoring</a>') === false);
+check('Audit Schedule link sums both counts', strpos($side, 'data-live-badge="AUDIT_CALENDAR_ALL"') !== false && strpos($js, 'k === "AUDIT_CALENDAR_ALL" ? Number(counts.AUDIT_CALENDAR || 0) + Number(counts.AUDIT_CALENDAR_REVIEW || 0)') !== false);
 check('My Audit Schedule keeps own badge', strpos($side, 'href="audit_calendar.php?view=mine" data-live-badge="AUDIT_CALENDAR"') !== false);
 // (b) own notices clear when the destination page opens; parent shows total only while collapsed
 check('Auto-clear runs after each snapshot', strpos($js, 'autoClearCalendar(snapshot.items);') !== false);
 check('Auto-clear limited to the opened destination', strpos($js, '"audit_calendar.php?" + dest') !== false);
 check('Parent badge hidden while expanded', strpos($js, 'calDetails.open ? 0 : calTotal') !== false);
-check('Children read their own count', strpos($js, 'counts[el.getAttribute("data-live-badge")]') !== false);
+check('Children read their own count', strpos($js, 'var k = el.getAttribute("data-live-badge")') !== false && strpos($js, 'Number(counts[k] || 0)') !== false);
 // (c) no unread -> no badge: zero counts remove badges (replaceLinkBadge with 0)
-check('Zero count path uses || 0', substr_count($js, 'counts.AUDIT_CALENDAR_REVIEW || 0') === 1);
-check('Script cache bumped', strpos($side, 'ordesk-live-notifications.js?v=2.854') !== false);
+check('Zero count path uses || 0', substr_count($js, 'counts.AUDIT_CALENDAR_REVIEW || 0') === 2);
+check('Script cache bumped', strpos($side, 'ordesk-live-notifications.js?v=2.887') !== false);
 
 echo $fail ? "$fail FAILED\n" : "ALL PASS\n";
 exit($fail ? 1 : 0);

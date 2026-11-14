@@ -153,20 +153,33 @@
     // V2.703: full assigned names lead every path; compact cards keep the primary name and team count.
     const eventLabel = r => r.names.join(' / ') || 'Unassigned Auditor';
     const compactLabel = r => r.names.length ? r.names[0] + (r.names.length > 1 ? ' +' + (r.names.length - 1) + ' more' : '') : 'Unassigned Auditor';
+    // V2.887: same buckets as ask_kind() in helpers/audit_schedule_kpi.php; branch work shows "On-site", the place is in the details.
+    const dayKind = r => {
+        const text = r.text || '';
+        if (/\bleave\b/i.test(text)) return 'LEAVE';
+        if (/\b(?:rd|rest\s*day)\b/i.test(text)) return 'RD';
+        if (/\b(?:absent|awol)\b/i.test(text)) return 'ABSENT';
+        return /^\s*H\.?\s?O\b|^\s*head\s+office\b/i.test(text) ? 'HO' : 'ONSITE';
+    };
     const safeActivity = r => {
         if (r.kind !== 'daily') return '';
-        const text = r.text || '';
-        if (/\bleave\b/i.test(text)) return /without pay/i.test(text) ? 'Leave without pay' : /with pay/i.test(text) ? 'Leave with pay' : 'Leave (type not set)';
-        if (/\b(?:rd|rest\s*day)\b/i.test(text)) return 'Rest Day';
-        return /^\s*H\.?O\.?\s*(?:\d{1,2}\s*[-–]\s*\d{1,2})?\s*$/i.test(text) ? text : '';
+        const text = r.text || '', k = dayKind(r);
+        if (k === 'LEAVE') return /without pay/i.test(text) ? 'Leave without pay' : /with pay/i.test(text) ? 'Leave with pay' : 'Leave (type not set)';
+        if (k === 'HO') return /^\s*H\.?O\.?\s*(?:\d{1,2}\s*[-–]\s*\d{1,2})?\s*$/i.test(text) ? text : 'H.O';
+        return {RD: 'Rest Day', ABSENT: 'Absent', ONSITE: 'On-site'}[k];
     };
+    const LC = data.labelColors || {};
+    const labelColor = r => /^#[0-9a-f]{6}$/i.test(LC[dayKind(r)] || '') ? LC[dayKind(r)] : STC.DAILY;
+    // dark text on light TC colors, white on dark ones
+    const inkOn = hex => { const n = parseInt(hex.slice(1), 16); return ((n >> 16) * 299 + ((n >> 8 & 255) * 587) + (n & 255) * 114) / 1000 > 150 ? '#14213d' : '#fff'; };
+    const labelPill = r => '<span class="daily-text acal-lbl" style="--c:' + labelColor(r) + ';--ink:' + inkOn(labelColor(r)) + '">' + esc(safeActivity(r)) + '</span>';
     const chipTitle = r => eventLabel(r) + (safeActivity(r) ? ' · ' + safeActivity(r) : '');
     function chip(r, d) {
         const part = r.days.length > 1 ? ' ' + (r.days.indexOf(d) + 1) + '/' + r.days.length : '';
-        return '<button type="button" class="ev t-' + r.ty + (r.st === 'TODAY' ? ' sT' : '') + '" style="--c:' + STC[r.grp] + '" data-d="' + esc(d) + '" title="' + esc(chipTitle(r)) + '"><span class="b">' + esc(compactLabel(r)) + part + (r.kind === 'daily' ? '<small class="daily-source">Daily activity</small><span class="daily-text">' + esc(safeActivity(r)) + '</span>' : '') + '</span>' + (r.st === 'LATE' ? '<i class="tag" aria-label="Late">!</i>' : '') + '</button>';
+        return '<button type="button" class="ev t-' + r.ty + (r.st === 'TODAY' ? ' sT' : '') + '" style="--c:' + (r.kind === 'daily' ? labelColor(r) : STC[r.grp]) + '" data-d="' + esc(d) + '" title="' + esc(chipTitle(r)) + '"><span class="b">' + esc(compactLabel(r)) + part + (r.kind === 'daily' ? '<small class="daily-source">Daily activity</small>' + labelPill(r) : '') + '</span>' + (r.st === 'LATE' ? '<i class="tag" aria-label="Late">!</i>' : '') + '</button>';
     }
     function listEvent(r, details, date) {
-        return '<button type="button" class="chip s-' + r.grp + ' t-' + r.ty + '" ' + (details ? 'data-i="' + esc(r.id) + '"' : 'data-d="' + esc(date) + '"') + ' title="' + esc(chipTitle(r)) + '">' + esc(eventLabel(r)) + ' — ' + esc(LABEL[r.st] || r.st) + (r.kind === 'daily' ? '<span class="daily-text">' + esc(details ? r.text : safeActivity(r)) + '</span>' : details ? '<span>' + esc(r.bn || r.b) + '</span>' : '') + '</button>';
+        return '<button type="button" class="chip s-' + r.grp + ' t-' + r.ty + '" ' + (details ? 'data-i="' + esc(r.id) + '"' : 'data-d="' + esc(date) + '"') + ' title="' + esc(chipTitle(r)) + '">' + esc(eventLabel(r)) + ' — ' + esc(LABEL[r.st] || r.st) + (r.kind === 'daily' ? (details ? '<span class="daily-text">' + esc(r.text) + '</span>' : labelPill(r)) : details ? '<span>' + esc(r.bn || r.b) + '</span>' : '') + '</button>';
     }
     function toast(text) {
         const el = document.createElement('div');
@@ -200,7 +213,7 @@
         for (let k = 0; k < 7; k++) {
             const date = addDays(start, k), inYear = date.slice(0, 4) === String(Y), items = inYear ? onDay(list, date) : [];
             h += '<div class="wcol' + (date === TODAY ? ' tod' : '') + '"><h4>' + DOW[k] + '<b>' + (inYear ? parse(date).d : '') + '</b></h4>'
-                + items.map(r => '<button type="button" class="wcard" style="--c:' + STC[r.grp] + '" data-d="' + esc(date) + '" title="' + esc(chipTitle(r)) + '"><div class="row2"><b>' + esc(compactLabel(r)) + '</b>' + '</div>' + (r.kind === 'daily' ? '<span class="daily-text">' + esc(safeActivity(r)) + '</span>' : '') + '<div class="row2"><span class="sp" style="--bg:' + STB[r.grp] + ';--c:' + (r.st === 'TODAY' ? '#fff' : STC[r.grp]) + (r.st === 'TODAY' ? ';background:#1767d5' : '') + '">' + (LABEL[r.st] || r.st) + '</span>' + (r.ty === 'S' ? '<small>T.O</small>' : r.ty === 'C' ? '<small>Closed branch</small>' : '') + '</div></button>').join('')
+                + items.map(r => '<button type="button" class="wcard" style="--c:' + (r.kind === 'daily' ? labelColor(r) : STC[r.grp]) + '" data-d="' + esc(date) + '" title="' + esc(chipTitle(r)) + '"><div class="row2"><b>' + esc(compactLabel(r)) + '</b>' + '</div>' + (r.kind === 'daily' ? labelPill(r) : '') + '<div class="row2"><span class="sp" style="--bg:' + STB[r.grp] + ';--c:' + (r.st === 'TODAY' ? '#fff' : STC[r.grp]) + (r.st === 'TODAY' ? ';background:#1767d5' : '') + '">' + (LABEL[r.st] || r.st) + '</span>' + (r.ty === 'S' ? '<small>T.O</small>' : r.ty === 'C' ? '<small>Closed branch</small>' : '') + '</div></button>').join('')
                 + (inYear && !items.length ? '<small style="color:#9aa8bf;font-weight:700;padding:4px">No inventory or daily activity</small>' : '') + '</div>';
         }
         return h + '</div></div>';
@@ -1122,17 +1135,17 @@ function ctx(w,rows,series){const o=OPT[w],tot={};series.forEach(s=>tot[s]=rows.
  return{o,tot,share,val,axisPct,text,lines,covM,title:(r,s)=>`${r.label} · ${slab(w,s)}: ${text(r,s)}`};}
 function legend(w,series){const o=OPT[w];const yr=['area','aud','tim','qtr'].includes(w)&&use(w)===undefined&&PER.mode!=='y'&&o.type!=='gauge'?`<span class="cov-year-chip"><svg class="dot" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="#5d7493"/></svg>${DATA.year}</span>`:'';return `<div class="cov-legend">${yr}${series.map((s,i)=>{const c=colorOf(w,s);const m=o.type==='line'?`<svg width="36" height="16" viewBox="0 0 36 16" aria-hidden="true"><line x1="2" x2="34" y1="8" y2="8" stroke="${c}" stroke-width="2.5" stroke-dasharray="${i%3===1?'7 5':i%3===2?'2 4':'none'}"/><circle cx="18" cy="8" r="4" fill="${c}"/></svg>`:o.type==='gauge'?`<svg width="36" height="16" viewBox="0 0 36 16" aria-hidden="true"><path d="M 9 13 A 9 9 0 0 1 27 13" fill="none" stroke="${c}" stroke-width="3"/></svg>`:`<svg class="dot" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="${c}"/></svg>`;return `<span class="cov-year-chip">${m}${slab(w,s)}</span>`;}).join('')}</div>`;}
 /* ---- Bar / Line plot: identical geometry to charges_overview.js drawPlot ---- */
-function drawPlot(w,box,rows,series,c,opt={}){const o=c.o,line=o.type==='line',pw=box.getBoundingClientRect?Math.round(box.getBoundingClientRect().width):0,fit=pw>=320,W_=fit?pw:640,left0=fit?Math.min(80,Math.max(68,W_/8)):80,right=fit?W_-12:625,slot00=(right-left0)/Math.max(1,rows.length),rot=rows.some(r=>Math.min(28,r.label.length)*(rows.length>6?11:14)*1.2>slot00-6),nameW=rot?Math.max(...rows.map(r=>Math.min(28,r.label.length)))*10.5:0,left=rot?Math.min(W_*.35,Math.max(left0,nameW*.79-slot00/2+12)):left0,xs=(right-left)/545,slot0=(right-left)/Math.max(1,rows.length),H=rot?Math.ceil(304+nameW*.62+14):350,top=52,bottom=285;
+function drawPlot(w,box,rows,series,c,opt={}){const o=c.o,line=o.type==='line',pw=box.getBoundingClientRect?Math.round(box.getBoundingClientRect().width):0,fit=pw>=320,W_=fit?pw:640,left0=fit?Math.min(80,Math.max(68,W_/8)):80,right=fit?W_-12:625,slot00=(right-left0)/Math.max(1,rows.length),nfs=rows.length>6?11:14,cpl=Math.max(6,Math.floor((slot00-10)/(nfs*.75))),cut=t=>t.length>cpl?t.slice(0,Math.max(1,cpl-1))+'…':t,wrap=l=>{const m=/^(.+?)\s*(\(\d+\))$/.exec(String(l)),max=m?2:3,out=[''];(m?m[1]:String(l)).split(/\s+/).forEach(x=>{const k=out.length-1;if(!out[k]||(out[k]+' '+x).length<=cpl)out[k]=(out[k]?out[k]+' ':'')+x;else out.push(x);});if(out.length>max)out.splice(max-1,out.length,out.slice(max-1).join(' '));if(m)out.push(m[2]);return out.map(cut);},lines=rows.map(r=>wrap(r.label)),left=left0,xs=(right-left)/545,slot0=(right-left)/Math.max(1,rows.length),H=350+(Math.max(1,...lines.map(a=>a.length))-1)*(nfs+3),top=52,bottom=285; /* names wrap onto up to 3 horizontal lines, numbers stay horizontal: no rotated text (V2.883) */
  const values=rows.flatMap(r=>series.map(s=>c.axisPct?c.share(r,s):c.val(r,s))),low=opt.range?opt.range.low:Math.min(0,...values),high=opt.range?opt.range.high:Math.max(1,...values);
  const mag=Math.pow(10,Math.floor(Math.log10(Math.max(1,high-low)))),step=Math.max(c.axisPct||c.covM?.01:1,Math.ceil((high-low)/4/mag*10)/10*mag),min=Math.floor(low/step)*step,max=Math.ceil(high/step)*step;
  const y=v=>bottom-(v-min)/Math.max(.01,max-min)*(bottom-top),slot=(right-left)/Math.max(1,rows.length),x=i=>left+(i+.5)*slot;
  const svg=svn('svg',{viewBox:`0 0 ${W_} ${H}`,role:'img','aria-label':`${W[opt.w||'trend'].t} chart`});
  for(let v=min;v<=max+step/100;v+=step){svg.append(svn('line',{x1:left,x2:right,y1:y(v),y2:y(v),stroke:Math.abs(v)<.001?'#ccd9eb':'#edf1f7'}));const t=svn('text',{x:left-8,y:y(v)+4,'text-anchor':'end',fill:'#627795','font-size':12});t.textContent=c.axisPct||c.covM?v.toFixed(step<1?2:0)+'%':String(Math.round(v));svg.append(t);}
- rows.forEach((r,i)=>{const t=rot?svn('text',{x:x(i),y:304,'text-anchor':'end',transform:'rotate(-38 '+x(i)+' 304)',fill:'#244a95','font-size':12,'font-weight':650}):svn('text',{x:x(i),y:310,'text-anchor':'middle',fill:'#244a95','font-size':rows.length>6?11:14,'font-weight':650});const lbl=opt.allNames||rows.length<=6||i%Math.ceil(rows.length/6)===0?(r.label.length>28?r.label.slice(0,27)+'…':r.label):'';t.textContent=lbl;const tt=svn('title',{});tt.textContent=r.label;t.append(tt);svg.append(t);});
+ rows.forEach((r,i)=>{const t=svn('text',{x:x(i),y:310,'text-anchor':'middle',fill:'#244a95','font-size':nfs,'font-weight':650});const show=opt.allNames||rows.length<=6||i%Math.ceil(rows.length/6)===0;(show?lines[i]:[]).forEach((u,k)=>{const sp=svn('tspan',{x:x(i),dy:k?nfs+3:0});sp.textContent=u;t.append(sp);});const tt=svn('title',{});tt.textContent=r.label;t.append(tt);svg.append(t);});
  series.forEach((s,si)=>{const pts=[],col=colorOf(w,s);rows.forEach((r,i)=>{const v=c.axisPct?c.share(r,s):c.val(r,s),bw=Math.min(28*xs,slot/(series.length+1)*.8),cx=x(i)+(line?0:(si-(series.length-1)/2)*(bw+2)),tip=svn('title',{});tip.textContent=c.title(r,s);
    if(line){pts.push(`${cx},${y(v)}`);const d=svn('circle',{cx,cy:y(v),r:4,fill:col});d.append(tip);svg.append(d);const lt=c.lines(r,s);if(lt.length&&o.labels!=='off'||c.lines(r,s).length){const l=svn('text',{x:cx,y:y(v)-12,'text-anchor':'middle',fill:col,'font-size':11,'font-weight':650});l.textContent=c.text(r,s);l.style.pointerEvents='none';svg.append(l);}}
-   else{const rect=svn('rect',{x:cx-bw/2,y:Math.min(y(v),y(0)),width:bw,height:Math.abs(y(v)-y(0)),rx:3,fill:col});rect.dataset.covBar='true';rect.append(tip);svg.append(rect);
-    const ln=c.lines(r,s),pitch=bw+2;if(ln.length&&pitch<ln[0].length*8.5){if(pitch<12||!+v)return;const l=svn('text',{x:cx+4,y:y(v)-6,'text-anchor':'start',transform:'rotate(-90 '+(cx+4)+' '+(y(v)-6)+')',fill:col,'font-size':11,'font-weight':650,stroke:'#fff','stroke-width':3,'stroke-linejoin':'round','paint-order':'stroke'});l.textContent=ln[0];svg.append(l);}else if(ln.length){const l=svn('text',{x:cx,y:y(v)-8,'text-anchor':'middle',fill:col,'font-size':11,'font-weight':650,stroke:'#fff','stroke-width':3,'stroke-linejoin':'round','paint-order':'stroke'});ln.forEach((t,k)=>{const sp=svn('tspan',{x:cx,dy:k?14:0,'font-size':k?10:11});sp.textContent=t;l.append(sp);});svg.append(l);}}});
+   else{const rect=svn('rect',{x:cx-bw/2,y:Math.min(y(v),y(0)),width:bw,height:Math.abs(y(v)-y(0)),rx:3,fill:col});rect.dataset.covBar='true';Object.assign(rect.dataset,{covRow:i,covSeries:slab(w,s),covValue:c.text(r,s)});rect.append(tip);svg.append(rect);
+    const ln=c.lines(r,s),pitch=bw+2;if(ln.length&&pitch<ln[0].length*8.5){const l=svn('text',{x:cx,y:y(v)-6,'text-anchor':'middle',fill:col,'font-size':pitch<ln[0].length*7?9:10,'font-weight':650,stroke:'#fff','stroke-width':3,'stroke-linejoin':'round','paint-order':'stroke'});l.textContent=ln[0];svg.append(l);}else if(ln.length){const l=svn('text',{x:cx,y:y(v)-8,'text-anchor':'middle',fill:col,'font-size':11,'font-weight':650,stroke:'#fff','stroke-width':3,'stroke-linejoin':'round','paint-order':'stroke'});ln.forEach((t,k)=>{const sp=svn('tspan',{x:cx,dy:k?14:0,'font-size':k?10:11});sp.textContent=t;l.append(sp);});svg.append(l);}}});
   if(line)svg.insertBefore(svn('polyline',{points:pts.join(' '),fill:'none',stroke:col,'stroke-width':3,'stroke-dasharray':si%3===1?'7 5':si%3===2?'2 4':'none'}),svg.firstChild);});
  const sec=document.createElement('div');sec.className='cov-plot-section'+(opt.cls?' '+opt.cls:'');sec.append(svg);box.append(sec);if(!line)bars3d(svg,o.barStyle);}
 function bars3d(svg,style){const depth=BAR_DEPTHS[style]||0;if(!depth)return;const rects=[...svg.querySelectorAll('rect[data-cov-bar]')].filter(r=>+r.getAttribute('height')>.5);if(!rects.length)return;
@@ -1169,7 +1182,7 @@ function drawW(w,rs){use(w);const o=OPT[w],box=boxEl(w),series=seriesOf(w),rows=
  box.insertAdjacentHTML('beforeend',legend(w,series));
  if(type==='table')return drawTable(w,box,rows,series,c);
  if(type==='horizontal')return drawRows(w,box,rows,series,c,w==='area'||w==='aud'||w==='qtr');
- const ranked=w!=='trend'&&w!=='act'&&!splitOn(w),perRow=series.length<=1?14:series.length<=2?12:series.length<=4?8:series.length<=8?6:3;
+ const ranked=w!=='trend'&&w!=='act'&&!splitOn(w),perRow=series.length<=1?14:series.length<=2?12:series.length<=4?8:series.length<=8?4:3;
  if(!ranked||rows.length<=perRow)return drawPlot(w,box,rows,series,c,{w,allNames:true,dense:series.length>6});
  const vals=rows.flatMap(r=>series.map(s=>c.axisPct?c.share(r,s):c.val(r,s))),range={low:Math.min(0,...vals),high:Math.max(1,...vals)};
  const nm={aud:'Auditors',per:'Staff',chg:'Reasons',ho:'Groups'}[w]||(w==='ons'&&OPT.ons.gby==='co'?'Companies':'Areas'),per=Math.ceil(rows.length/Math.ceil(rows.length/perRow)); /* equal pages: 9 rows = 5+4, never 8+1 */

@@ -118,6 +118,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $gone = acal_delete_imported_data($conn, $userId, $userName);
             acal_flash('success', number_format($gone['imported']) . ' imported and ' . number_format($gone['manual']) . ' manual schedule row(s) and ' . number_format($gone['history']) . ' staff assignment/activity/report row(s) were deleted. You can now import the new workbook.');
             acal_redirect(['view' => 'import', 'seg' => 'settings']);
+        } elseif ($action === 'save_label_colors') {
+            // V2.887: Audit TC (or System Admin) only; CSRF via require_csrf_for_post() above.
+            if (!$canManage || !acal_can_reset_import()) throw new RuntimeException('Only the Audit Team Coordinator can change label colors.', 403);
+            $colors = [];
+            foreach (acal_label_names() as $key => $name) {
+                $color = is_string($_POST['color'][$key] ?? null) ? $_POST['color'][$key] : '';
+                if (!preg_match('/^#[0-9a-f]{6}$/i', $color)) throw new RuntimeException('Pick a valid color for ' . $name . '.', 422);
+                $colors[$key] = strtolower($color);
+            }
+            acal_set_setting($conn, 'daily_label_colors', json_encode($colors), $userName);
+            acal_flash('success', 'Label colors saved.');
+            acal_redirect(['view' => 'dashboard', 'workspace' => 'calendar', 'year' => $backYear ?: (int) date('Y')]);
         } elseif ($action === 'delete_activity_permanent' || $action === 'delete_data') {
             // V2.867: raw TC or System Admin; acx_delete_permanent() checks again. CSRF via require_csrf_for_post() above.
             if (!$canManage || !acal_can_reset_import()) throw new RuntimeException('Only the Audit Team Coordinator or System Admin can delete data.', 403);
@@ -532,11 +544,11 @@ if ($view === 'entry') {
 <!doctype html><!-- patch-v2.687 --><html><head><meta charset="utf-8"><!-- patch-v2.689 --><meta name="viewport" content="width=device-width,initial-scale=1"><title>Audit Calendar | ORDESK</title><link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=20260608">
 <!-- patch-v2.703 --><!-- patch-v2.704 --><!-- patch-v2.705 --><!-- patch-v2.725 --><!-- patch-v2.737 --><!-- patch-v2.738 --><!-- patch-v2.782 --><!-- patch-v2.783-head-office-requests -->
 <!-- patch-v2.804-general-audit-calendar -->
-<link rel="stylesheet" href="assets/audit_calendar.css?v=2.880">
+<link rel="stylesheet" href="assets/audit_calendar.css?v=2.889">
 <link rel="stylesheet" href="assets/audit_calendar_kpi_ui.css?v=2.805">
 <link rel="stylesheet" href="assets/audit_field_operations.css?v=2.841">
 <link rel="stylesheet" href="assets/dashboard_kpi.css?v=2.588">
-<link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.882">
+<link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.886">
 </head><body<?php if ($view === 'mine') echo ' class="af-field-page"'; ?>>
 <!-- patch-v2.777-daily-activities -->
 <!-- patch-v2.778-calendar-privacy -->
@@ -837,7 +849,7 @@ if (!isset($segTabs[$seg])) $seg = 'daily'; ?>
 <?php else: ?>
 <header class="hero big" data-year-switch="<?php echo acal_h(json_encode(['kind' => 'single', 'single' => true, 'years' => array_values(array_map('intval', $f['years'] ?: [$f['year']])), 'selected' => [intval($f['year'])]])); ?>">
     <div style="display:flex;flex-direction:column;justify-content:space-between;gap:14px">
-        <div><h1><?php echo $workspace === 'calendar' ? 'Audit Schedule' : 'Audit Calendar'; ?></h1><p>Who counts which branch, and which reports are still open.</p></div>
+        <div><h1><?php echo $workspace === 'calendar' || $workspace === 'schedule' ? 'Audit Schedule' : 'Audit Calendar'; ?></h1><p>Who counts which branch, and which reports are still open.</p></div>
         <div class="row">
             <?php if ($canManage): ?><a class="btn primary" href="audit_calendar.php?<?php echo acal_h(http_build_query(array_merge($queryBase, ['workspace' => 'calendar', 'add' => 1]))); ?>" data-acal-add>+ Add schedule</a><a class="btn" href="audit_calendar.php?view=import">Import Excel</a><?php endif; ?>
         </div>
@@ -912,8 +924,13 @@ if ($focusStaff): $focusBack = 'audit_calendar.php?' . http_build_query(array_me
         ],
     ]);
 ?>
-<?php if ($workspace === 'calendar'): ?><p class="acal-summary-link"><a href="audit_calendar.php?workspace=branches">Branch Overview &rarr;</a></p><?php endif; ?>
 <?php endif; /* filters */ ?>
+<?php if (($workspace === 'calendar' || $workspace === 'schedule') && !$createPage): /* V2.887: Schedule Monitoring is a tab of Audit Schedule */ $wsTabBase = array_diff_key($queryBase, ['staff' => 1, 'sort' => 1, 'undated' => 1, 'auditors' => 1]); ?>
+<nav class="acal-ws-tabs" aria-label="Audit Schedule sections">
+    <a href="<?php echo acal_h('audit_calendar.php?' . http_build_query(array_merge($wsTabBase, ['workspace' => 'calendar']))); ?>"<?php echo $workspace === 'calendar' ? ' aria-current="page"' : ''; ?>>Calendar</a>
+    <a href="<?php echo acal_h('audit_calendar.php?' . http_build_query(array_merge($wsTabBase, ['workspace' => 'schedule']))); ?>" data-live-badge="AUDIT_CALENDAR_REVIEW"<?php echo $workspace === 'schedule' ? ' aria-current="page"' : ''; ?>>Schedule Monitoring</a>
+</nav>
+<?php endif; ?>
 
 <div id="acalDashboardContent" data-workspace="<?php echo acal_h($workspace); ?>">
 <?php if ($workspace === 'calendar'): ?>
@@ -956,6 +973,8 @@ if ($focusStaff): $focusBack = 'audit_calendar.php?' . http_build_query(array_me
     $calPayload['hoReasons'] = aci_reasons();
     $calPayload['changeReasons'] = ash_ready($conn) ? array_column(ash_items($conn, 'CHANGE_REASON'), 'label', 'code') : [];
     $calPayload['createPage'] = $createPage;
+    $labelColors = acal_label_colors($conn);
+    $calPayload['labelColors'] = $labelColors;
     $calPayload['focus'] = (string) ($focusStaff['full_name'] ?? ''); // V2.855: one-staff view hides teammates
     $calJson = json_encode($calPayload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_HEX_TAG | JSON_HEX_AMP);
 ?>
@@ -966,11 +985,21 @@ if ($focusStaff): $focusBack = 'audit_calendar.php?' . http_build_query(array_me
                 <div class="row"><button class="btn sm" type="button" id="prevBtn" aria-label="Previous">‹</button><h2 id="calTitle"></h2><button class="btn sm" type="button" id="nextBtn" aria-label="Next">›</button><button class="btn sm" type="button" id="todayBtn">Today</button></div>
                 <div class="seg" id="viewSeg" role="group" aria-label="Calendar view"><button type="button" class="on" data-view="month" aria-pressed="true">Month</button><button type="button" data-view="week" aria-pressed="false">Week</button><button type="button" data-view="agenda" aria-pressed="false">Agenda</button><button type="button" data-view="year" aria-pressed="false">Year</button></div>
             </div>
-            <div id="calBody"></div>
             <div class="legend">
                 <span class="pill blue">Planned</span><span class="pill" style="background:#1767d5;color:#fff">Today</span><span class="pill purple-p">Reporting</span><span class="pill red-p">Late</span><span class="pill green-p">Closed</span>
                 <span class="pill gray-p">Plain = Regular</span><span class="pill gray-p" style="background-image:repeating-linear-gradient(135deg,transparent 0 4px,#fff 4px 7px)">Striped = T.O / Special</span><span class="pill gray-p" style="box-shadow:inset 0 0 0 1.5px #7a8aa3">Outline = Closed branch</span>
             </div>
+            <div class="legend acal-label-legend"><b>Daily activity:</b><?php foreach (acal_label_names() as $key => $name): ?><span class="acal-label-dot" style="--c:<?php echo acal_h($labelColors[$key]); ?>"><?php echo acal_h($name); ?></span><?php endforeach; ?>
+            <?php if ($canManage && acal_can_reset_import()): ?>
+            <details class="acal-label-colors"><summary class="btn sm">Label colors <span aria-hidden="true">▾</span></summary>
+                <form method="post"><?php echo csrf_field(); ?><input type="hidden" name="action" value="save_label_colors"><input type="hidden" name="year" value="<?php echo intval($f['year']); ?>">
+                    <?php foreach (acal_label_names() as $key => $name): ?><label><input type="color" name="color[<?php echo acal_h($key); ?>]" value="<?php echo acal_h($labelColors[$key]); ?>"> <?php echo acal_h($name); ?></label><?php endforeach; ?>
+                    <button class="btn primary sm" type="submit">Save colors</button>
+                </form>
+            </details>
+            <?php endif; ?>
+            </div>
+            <div id="calBody"></div>
         </div>
         <aside class="rail">
             <div class="panel"><div class="mini" id="mini"></div></div>
@@ -1265,7 +1294,7 @@ foreach ($boBlocks as $boBi => [$boD, $boTitle, $boActive]):
         <div class="panel tc-coverage" role="status"><p class="tc-cov-unavail"><strong><?php echo $dbBo['available'] ? 'No target branches' : 'Branch coverage unavailable'; ?></strong><span><?php echo acal_h($dbBo['available'] ? 'No branch is due for inventory this year.' : ($dbBo['reason'] ?: 'The target roster could not be built for this year.')); ?></span></p></div>
         <?php else: ?>
         <?php $dbIc = ['pct' => '<path d="M19 5 5 19M7 7h.01M17 17h.01"/><circle cx="7" cy="7" r="2"/><circle cx="17" cy="17" r="2"/>', 'list' => '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>', 'check' => '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>', 'blank' => '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>', 'repeat' => '<path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3"/>']; ?>
-        <section class="panel adjustment-kpi-panel ordesk-kpi-panel acal-cov" aria-label="Branch coverage"><div class="kpi-head"><div class="kpi-cap"><strong>Branch coverage</strong><span><?php echo number_format($dbBo['visited']); ?> of <?php echo number_format($dbBo['total']); ?> branches visited at least once · <?php echo number_format($dbBo['team_visits']); ?> team visits · <?php echo (int) $f['year']; ?></span></div></div>
+        <section class="panel adjustment-kpi-panel ordesk-kpi-panel acal-cov" aria-label="Branch coverage" data-report-name="Branch coverage"><div class="kpi-head"><div class="kpi-cap"><strong>Branch coverage</strong><span><?php echo number_format($dbBo['visited']); ?> of <?php echo number_format($dbBo['total']); ?> branches visited at least once · <?php echo number_format($dbBo['team_visits']); ?> team visits · <?php echo (int) $f['year']; ?></span></div></div>
             <div class="adjustment-kpi-grid ordesk-kpi-grid" data-label-plain>
             <?php foreach ([[null, 'Branch coverage', rtrim(rtrim(number_format($dbBo['pct'], 2), '0'), '.') . '%', number_format($dbBo['visited']) . ' of ' . number_format($dbBo['total']) . ' branches visited', 'blue', 'pct'], ['', 'Total branches', number_format($dbBo['total']), 'Unique target branches', 'green', 'list'], ['visited', 'Visited', number_format($dbBo['visited']), 'At least one visit', 'green', 'check'], ['remaining', 'Remaining', number_format($dbBo['remaining']), 'No visit yet', 'amber', 'blank'], ['repeat', 'Repeat-visited', number_format($dbBo['repeat']), 'Two or more visit dates', 'violet', 'repeat']] as [$dbK, $dbL, $dbV, $dbN, $dbTone, $dbI]):
                 $dbTag = $dbK === null ? 'article' : 'a'; ?>
@@ -1302,8 +1331,8 @@ foreach ($boBlocks as $boBi => [$boD, $boTitle, $boActive]):
 <?php endif; /* view */ ?>
 </div>
 <script src="assets/dashboard_prefs.js?v=2.675" defer></script>
-<script src="assets/audit_calendar.js?v=2.882" defer></script>
+<script src="assets/audit_calendar.js?v=2.887" defer></script>
 <script type="application/json" id="afConfig"><?php echo json_encode(['csrf'=>csrf_token(),'coordinator'=>af_coordinator(),'labels'=>af_labels()], JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT); ?></script>
 <script src="assets/audit_field_operations.js?v=2.841" defer></script>
-<?php if ($view === 'dashboard' && $workspace === 'report'): ?><script src="assets/dashboard_report_export.js?v=2.882" defer></script><?php endif; ?>
+<?php if ($view === 'dashboard' && $workspace === 'report'): ?><script src="assets/dashboard_report_export.js?v=2.886" defer></script><?php endif; ?>
 </body></html>

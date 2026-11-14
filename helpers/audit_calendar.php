@@ -236,6 +236,16 @@ if (!function_exists('acal_set_setting')) {
     }
 }
 
+/* V2.887: daily activity label colors on the calendar; the Audit TC picks them (setting daily_label_colors, JSON). */
+function acal_label_names() { return ['ONSITE' => 'On-site', 'HO' => 'H.O', 'RD' => 'Rest Day', 'LEAVE' => 'Leave', 'ABSENT' => 'Absent']; }
+function acal_label_colors($conn)
+{
+    $colors = ['ONSITE' => '#1765db', 'HO' => '#0f9aa8', 'RD' => '#7a8aa3', 'LEAVE' => '#e0a100', 'ABSENT' => '#e5484d'];
+    $saved = json_decode(acal_setting($conn, 'daily_label_colors', '{}'), true);
+    foreach ($colors as $key => $color) if (is_array($saved) && is_string($saved[$key] ?? null) && preg_match('/^#[0-9a-f]{6}$/i', $saved[$key])) $colors[$key] = strtolower($saved[$key]);
+    return $colors;
+}
+
 if (!function_exists('acal_report_due_days')) {
     /* Days after the last inventory day by which the report should be closed. Default 2 until Audit confirms the rule. */
     function acal_report_due_days($conn)

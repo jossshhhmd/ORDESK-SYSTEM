@@ -30,7 +30,7 @@ ok('S3 audit_calendar in measured-split branch', str_contains($js, "const acal =
 ok('S3 audit_directory branch still exists', str_contains($js, "if (snapshot.context.module === 'audit_directory') {"));
 foreach (['audit_calendar', 'adjustment_report', 'audit_dashboard', 'audit_directory', 'dorm'] as $f) {
     $s = file_get_contents("$root/$f.php");
-    $v = $f === 'audit_calendar' ? '2.882' : '2.878'; // V2.882 bumps only the page that carries the fix; the other pages keep their cache version.
+    $v = $f === 'audit_calendar' ? '2.886' : '2.878'; // V2.886 bumps only the page that carries the fix; the other pages keep their cache version.
     ok("S3 $f.php ?v=$v js+css", str_contains($s, "dashboard_report_export.js?v=$v") && str_contains($s, "dashboard_report_export.css?v=$v"));
 }
 exit($fail ? 1 : 0);

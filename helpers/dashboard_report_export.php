@@ -53,7 +53,8 @@ function odr_register_html(string $html, array $context): string {
     $html = preg_replace_callback('~<section\b([^>]*)>(.*?)</section>~is', static function($m) use (&$sections) {
         if (!preg_match('~\bclass="([^"]*)"~i',$m[1],$classes) || !in_array('panel',preg_split('/\s+/', $classes[1]),true) || preg_match('/customizer|dash-widget-hidden/',$classes[1])) return $m[0];
         preg_match('~<h2\b[^>]*>(.*?)</h2>~is',$m[2],$heading);
-        $name = trim(html_entity_decode(strip_tags($heading[1] ?? 'KPI Summary'),ENT_QUOTES,'UTF-8'));
+        // A panel without an <h2> may name itself with data-report-name (Audit Calendar "Branch coverage"); otherwise KPI Summary as before.
+        $name = trim(html_entity_decode(strip_tags($heading[1] ?? (preg_match('~\bdata-report-name="([^"]*)"~',$m[1],$nm) ? $nm[1] : 'KPI Summary')),ENT_QUOTES,'UTF-8'));
         $id = 'section-' . substr(hash('sha256', $classes[1].'|'.preg_replace('/\b\d{4}\b/', 'YEAR', $name)),0,12);
         if (in_array($id,array_column($sections,'id'),true)) $id .= '-' . count($sections);
         $sections[] = ['id'=>$id,'name'=>$name];

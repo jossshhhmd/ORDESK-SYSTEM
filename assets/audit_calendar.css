@@ -828,7 +828,28 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 @media(max-width:600px){.mk .tc-source{grid-template-columns:minmax(0,1fr);gap:4px}.mk .tc-source dd{margin-bottom:10px}.mk .tc-details{padding:14px}}
 
 /* V2.804: true overlay, independent scrolling and employee-paired fields. */
-.mk .acal-summary-link { margin: 8px 0 16px; text-align: right; }
+/* V2.887: Audit Schedule tabs (Calendar / Schedule Monitoring) + daily label colors picked by the TC */
+.mk .acal-ws-tabs{display:flex;gap:6px;padding:6px;margin:4px 0 14px;background:#fff;border:1px solid var(--line);border-radius:14px}
+.mk .acal-ws-tabs a{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;color:#3d5379;font-size:13px;font-weight:800;padding:9px 16px;border-radius:10px;text-decoration:none;white-space:nowrap;transition:background .18s,color .18s}
+.mk .acal-ws-tabs a:hover{background:#eef4ff;color:#0f3a7d}
+.mk .acal-ws-tabs a[aria-current=page]{background:#1764d2;color:#fff;box-shadow:0 4px 12px rgba(23,100,210,.28)}
+.mk .acal-ws-tabs a:focus-visible{outline:2px solid #1764d2;outline-offset:2px}
+@media (max-width:640px){.mk .acal-ws-tabs a{flex:1 1 0;justify-content:center;padding:9px 8px}}
+@media (prefers-reduced-motion:reduce){.mk .acal-ws-tabs a{transition:none}}
+.mk .acal-lbl:not(:empty){display:inline-block;margin-top:2px;padding:1px 7px;border-radius:999px;background:var(--c);color:var(--ink);font-size:10px;font-weight:800;line-height:1.5}
+.mk .acal-label-legend{align-items:center}
+#acalCal .legend{margin:0 0 10px}
+.mk .acal-label-dot{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;color:#3d5379}
+.mk .acal-label-dot:before{content:"";width:10px;height:10px;border-radius:50%;background:var(--c)}
+.mk .acal-label-colors{margin-left:auto;font-size:13px}
+.mk .acal-label-colors[open]{flex-basis:100%;margin-left:0}
+.mk .acal-label-colors>summary{list-style:none;width:max-content}
+.mk .acal-label-colors>summary::-webkit-details-marker{display:none}
+.mk .acal-label-colors>summary span{transition:transform .15s}
+.mk .acal-label-colors[open]>summary span{transform:rotate(180deg)}
+.mk .acal-label-colors form{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-top:10px}
+.mk .acal-label-colors label{display:inline-flex;align-items:center;gap:6px;font-weight:700;color:#3d5379}
+.mk .acal-label-colors input[type=color]{width:34px;height:28px;padding:0;border:1px solid var(--line);border-radius:8px;background:#fff;cursor:pointer}
 .mk #scrim { z-index: 100120; }
 .mk #drawer { z-index: 100121; }
 .mk #drawer.acal-scheduling { width: min(720px, 100vw); padding: 0; gap: 0; overflow: hidden; box-sizing: border-box; }
