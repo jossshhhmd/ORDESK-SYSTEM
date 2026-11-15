@@ -315,6 +315,244 @@ function statusClassDisplay($status) {
     return "gray";
 }
 
+function daStatusLabel($status) {
+    $labels = ["IN_STORAGE" => "In storage", "FOR_RECEIVE" => "For receive", "IN_USE" => "In use", "FOR_RETURN" => "For return", "DELETED" => "Deleted"];
+    return $labels[$status] ?? ucfirst(strtolower(str_replace("_", " ", (string)$status)));
+}
+
+function daShortCode($asset) {
+    $base = trim((string)($asset["base_code"] ?? ""));
+    if ($base !== "") return $base;
+    $parts = explode("-", (string)($asset["display_code"] ?? ""));
+    return end($parts);
+}
+
+// Label shows the type without a trailing "FOR SET" (John 2026-11-15).
+function daLabelType($assetType) {
+    return trim(preg_replace('/\s+FOR\s+SET\s*$/i', "", (string)$assetType));
+}
+
+function daCode128Patterns() {
+    return explode(" ", "212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 211214 211232 2331112");
+}
+
+// Code128 set B (ASCII 32-126) as an inline SVG; display codes are uppercase letters, digits and "-".
+function daCode128Svg($text, $heightMm = 11) {
+    $patterns = daCode128Patterns();
+    $values = [104];
+    foreach (str_split((string)$text) as $char) {
+        $ord = ord($char);
+        $values[] = ($ord >= 32 && $ord <= 126) ? $ord - 32 : 0;
+    }
+    $sum = 104;
+    for ($i = 1; $i < count($values); $i++) $sum += $values[$i] * $i;
+    $values[] = $sum % 103;
+    $values[] = 106;
+
+    $x = 10; // quiet zone
+    $bars = "";
+    foreach ($values as $value) {
+        foreach (str_split($patterns[$value]) as $index => $width) {
+            if ($index % 2 === 0) $bars .= '<rect x="' . $x . '" y="0" width="' . $width . '" height="40"/>';
+            $x += intval($width);
+        }
+    }
+    $total = $x + 10;
+    return '<svg class="da-barcode" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' . $total . ' 40" preserveAspectRatio="none" style="height:' . intval($heightMm) . 'mm" shape-rendering="crispEdges" role="img" aria-label="Barcode ' . h($text) . '">' . $bars . '</svg>';
+}
+
+function daMovement($asset) {
+    $status = $asset["status"] ?? "";
+    if ($status === "FOR_RECEIVE") return [$asset["assigned_at"] ?: $asset["updated_at"], "Assigned"];
+    if ($status === "IN_USE") return [$asset["branch_received_at"] ?: $asset["assigned_at"] ?: $asset["updated_at"], "Received by branch"];
+    if ($status === "FOR_RETURN") return [$asset["return_requested_at"] ?: $asset["updated_at"], "Pull out requested"];
+    if ($status === "IN_STORAGE" && !empty($asset["received_at"])) return [$asset["received_at"], "Returned to SM"];
+    return [$asset["updated_at"] ?: $asset["created_at"], ""];
+}
+
+function daAssetBranch($asset, $branches) {
+    $assetBranch = ($asset["assigned_branch"] ?? "") ?: ($asset["current_location"] ?? "");
+    return in_array($assetBranch, $branches, true) ? $assetBranch : "OTHERS";
+}
+
+/* SM-only table: grouped tbody per group, rows carry data-* for the client-side search/branch filter. */
+function renderSmAssetTable($groups, $mode, $role, $bulkFormId, $branches, $emptyMessage) {
+    $showBulk = $bulkFormId !== "";
+    $grouped = count($groups) > 1 || array_keys($groups) !== [""];
+    $cols = 4 + ($showBulk ? 1 : 0) + ($grouped ? 0 : 1) + ($mode === "branchAssets" ? 0 : 1);
+    $hasRows = false;
+    foreach ($groups as $groupRows) { if (count($groupRows) > 0) { $hasRows = true; break; } }
+    ?>
+    <div class="table-wrap da-table-wrap">
+        <table class="da-table">
+            <thead>
+                <tr>
+                    <?php if ($showBulk): ?>
+                        <th class="da-check-col"><input type="checkbox" class="da-all-check" data-bulk-form="<?php echo h($bulkFormId); ?>" aria-label="Select all shown assets"></th>
+                    <?php endif; ?>
+                    <th>Code</th>
+                    <?php if (!$grouped): ?><th>Asset</th><?php endif; ?>
+                    <th>Status</th>
+                    <th>Location</th>
+                    <th>Date</th>
+                    <?php if ($mode !== "branchAssets"): ?><th class="da-actions-col"><span class="sr-only">Actions</span></th><?php endif; ?>
+                </tr>
+            </thead>
+            <?php if (!$hasRows): ?>
+                <tbody><tr><td colspan="<?php echo $cols; ?>" class="empty"><?php echo h($emptyMessage); ?></td></tr></tbody>
+            <?php endif; ?>
+            <?php foreach ($groups as $groupName => $groupRows): ?>
+                <?php if (count($groupRows) === 0) continue; ?>
+                <tbody data-da-group="<?php echo h($groupName); ?>">
+                    <?php if ($grouped): ?>
+                        <tr class="da-group-row">
+                            <td colspan="<?php echo $cols; ?>">
+                                <div class="da-group-head">
+                                    <?php if ($showBulk): ?>
+                                        <input type="checkbox" class="da-group-check" data-bulk-form="<?php echo h($bulkFormId); ?>" aria-label="Select all in <?php echo h($groupName); ?>">
+                                    <?php endif; ?>
+                                    <b><?php echo h($groupName); ?></b>
+                                    <span class="pill gray" data-da-group-count><?php echo count($groupRows); ?></span>
+                                    <button type="button" class="btn btn-light da-collapse" aria-expanded="true">Hide</button>
+                                </div>
+                            </td>
+                        </tr>
+                    <?php endif; ?>
+                    <?php foreach ($groupRows as $asset): ?>
+                        <?php
+                            $assetId = intval($asset["id"]);
+                            $code = (string)$asset["display_code"];
+                            $short = daShortCode($asset);
+                            $prefix = substr($code, -strlen($short)) === $short ? substr($code, 0, strlen($code) - strlen($short)) : $code . " ";
+                            [$moveDate, $moveCaption] = daMovement($asset);
+                            $rowBranch = daAssetBranch($asset, $branches);
+                            $canSelect = $mode === "storage" ? canAssignAsset($asset, $role) : ($mode === "return" ? canReceiveReturnAsset($asset, $role) : false);
+                            $search = strtolower($code . " " . $asset["asset_type"] . " " . $asset["sc_tag"] . " " . daStatusLabel($asset["status"]) . " " . $asset["current_location"] . " " . $asset["assigned_branch"]);
+                        ?>
+                        <tr data-asset-id="<?php echo $assetId; ?>" data-search="<?php echo h($search); ?>" data-sc="<?php echo h($asset["sc_tag"]); ?>" data-branch="<?php echo h($rowBranch); ?>">
+                            <?php if ($showBulk): ?>
+                                <td class="da-check-col">
+                                    <?php if ($canSelect): ?>
+                                        <input type="checkbox" name="asset_ids[]" value="<?php echo $assetId; ?>" class="asset-check" data-bulk-form="<?php echo h($bulkFormId); ?>" form="<?php echo h($bulkFormId); ?>" aria-label="Select <?php echo h($code); ?>">
+                                    <?php endif; ?>
+                                </td>
+                            <?php endif; ?>
+                            <td>
+                                <span class="da-code"><span><?php echo h($prefix); ?></span><b><?php echo h($short); ?></b></span>
+                                <button type="button" class="da-icon-btn" data-da-copy="<?php echo h($code); ?>" aria-label="Copy <?php echo h($code); ?>" title="Copy code">
+                                    <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M9 9h10v10H9zM5 15V5h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+                                </button>
+                            </td>
+                            <?php if (!$grouped): ?>
+                                <td><span class="da-asset"><?php echo h($asset["asset_type"]); ?></span> <span class="da-muted">· <?php echo h($asset["sc_tag"]); ?></span></td>
+                            <?php endif; ?>
+                            <td><span class="pill <?php echo statusClassDisplay($asset["status"]); ?>"><?php echo h(daStatusLabel($asset["status"])); ?></span></td>
+                            <td><?php echo h(displayLocationLabel($asset)); ?></td>
+                            <td>
+                                <span title="<?php echo h(formatDisplayDate($moveDate)); ?>"><?php echo h($moveDate ? date("M d, Y", strtotime($moveDate)) : "-"); ?></span>
+                                <?php if ($moveCaption !== ""): ?><small class="da-muted da-caption"><?php echo h($moveCaption); ?></small><?php endif; ?>
+                            </td>
+                            <?php if ($mode !== "branchAssets"): ?>
+                                <td class="da-actions-col">
+                                    <?php if ($mode === "return" && canReceiveReturnAsset($asset, $role)): ?>
+                                        <form method="POST" class="inline-form" onsubmit="return confirm('Receive <?php echo h($code); ?> back to SM storage?');">
+                                            <?php echo csrf_field(); ?>
+                                            <input type="hidden" name="action" value="receive_return_asset">
+                                            <input type="hidden" name="asset_id" value="<?php echo $assetId; ?>">
+                                            <button type="submit" class="btn btn-success btn-sm">Receive to SM</button>
+                                        </form>
+                                    <?php endif; ?>
+                                    <?php if (canDeleteAsset($asset, $role)): ?>
+                                        <form method="POST" class="inline-form" onsubmit="return confirm('Delete <?php echo h($code); ?>? Use this only for a wrong record. This cannot be undone.');">
+                                            <?php echo csrf_field(); ?>
+                                            <input type="hidden" name="action" value="delete_asset">
+                                            <input type="hidden" name="asset_id" value="<?php echo $assetId; ?>">
+                                            <button type="submit" class="da-icon-btn da-delete" aria-label="Delete <?php echo h($code); ?>" title="Delete">
+                                                <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                                            </button>
+                                        </form>
+                                    <?php endif; ?>
+                                </td>
+                            <?php endif; ?>
+                        </tr>
+                        <?php if (!empty($asset["return_reason"]) && $asset["status"] === "FOR_RETURN"): ?>
+                            <tr class="sub-row" data-note-for="<?php echo $assetId; ?>">
+                                <td colspan="<?php echo $cols; ?>"><b>Return note:</b> <?php echo h($asset["return_reason"]); ?></td>
+                            </tr>
+                        <?php endif; ?>
+                    <?php endforeach; ?>
+                    <tr class="da-more-row" hidden>
+                        <td colspan="<?php echo $cols; ?>"><button type="button" class="btn btn-light da-more">Show more</button></td>
+                    </tr>
+                </tbody>
+            <?php endforeach; ?>
+        </table>
+    </div>
+    <p class="da-nomatch" hidden>No assets match your search.</p>
+    <?php
+}
+
+/* Printable A4 sheet: cut on the dashed lines and stick on the physical stuchi. */
+function renderDisplayAssetLabels($assets, $justCreated) {
+    ?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Display Asset Labels | ORDESK</title>
+    <link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=20260608">
+    <style>
+        * { box-sizing: border-box; font-family: Arial, sans-serif; }
+        body { margin: 0; background: #f4f7fb; color: #0b2453; }
+        .bar { max-width: 210mm; margin: 0 auto; padding: 18px 12px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+        .bar h1 { font-size: 20px; margin: 0 auto 0 0; color: #244a95; }
+        .bar p { flex-basis: 100%; margin: 0; color: #475569; font-size: 13px; font-weight: 700; }
+        .btn { border: none; padding: 10px 16px; border-radius: 10px; font-weight: bold; font-size: 13px; cursor: pointer; text-decoration: none; background: #eef2f7; color: #244a95; }
+        .btn-primary { background: #244a95; color: #fff; }
+        .sheet { width: 210mm; margin: 0 auto 24px; padding: 8mm; background: #fff; display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 33mm; gap: 2mm; }
+        .label { border: 1px dashed #94a3b8; padding: 2.5mm 3mm; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; overflow: hidden; break-inside: avoid; }
+        .da-barcode { width: 100%; display: block; }
+        .short { font-size: 20pt; font-weight: 900; letter-spacing: .06em; line-height: 1.1; margin-top: 1.5mm; color: #000; }
+        .type { font-size: 8.5pt; font-weight: 700; color: #000; line-height: 1.15; max-height: 2.4em; overflow: hidden; }
+        .empty { padding: 40px; text-align: center; font-weight: bold; color: #64748b; }
+        @page { size: A4; margin: 0; }
+        @media print {
+            body { background: #fff; }
+            .bar { display: none; }
+            .sheet { margin: 0; }
+        }
+        @media (max-width: 820px) { .sheet { width: 100%; grid-template-columns: repeat(2, 1fr); } }
+    </style>
+</head>
+<body>
+    <div class="bar">
+        <h1><?php echo $justCreated ? "New codes created" : "Print labels"; ?></h1>
+        <a class="btn" href="display_assets.php#storage">Back to Display Asset</a>
+        <button type="button" class="btn btn-primary" onclick="window.print()">Print <?php echo count($assets); ?> label<?php echo count($assets) === 1 ? "" : "s"; ?></button>
+        <p>A4, 24 labels per page. Print on sticker paper or plain paper, cut on the dashed lines, then stick one on each stuchi.</p>
+    </div>
+    <?php if (count($assets) === 0): ?>
+        <div class="sheet"><div class="empty" style="grid-column:1/-1">No labels to print. Select assets on the Display Asset page first.</div></div>
+    <?php else: ?>
+        <div class="sheet">
+            <?php foreach ($assets as $asset): ?>
+                <div class="label">
+                    <?php echo daCode128Svg($asset["display_code"]); ?>
+                    <div class="short"><?php echo h(daShortCode($asset)); ?></div>
+                    <div class="type"><?php echo h(daLabelType($asset["asset_type"])); ?></div>
+                </div>
+            <?php endforeach; ?>
+        </div>
+        <?php if ($justCreated): ?>
+            <script>window.addEventListener("load", function () { window.print(); });</script>
+        <?php endif; ?>
+    <?php endif; ?>
+</body>
+</html>
+    <?php
+}
+
 function filterDisplayAssets($rows, $search, $status, $branchFilter, $scTag) {
     $filtered = [];
     $searchUpper = strtoupper($search);
@@ -359,6 +597,32 @@ function filterDisplayAssets($rows, $search, $status, $branchFilter, $scTag) {
 
 ensureDisplayAssetTables($conn);
 
+if ($_SERVER["REQUEST_METHOD"] === "GET" && isset($_GET["labels"])) {
+    if (!isSmUser($role)) {
+        ordesk_forbidden("Only SM / Stock Control can print display asset labels.");
+    }
+
+    $labelIds = [];
+    foreach (explode(",", (string)$_GET["labels"]) as $rawId) {
+        $labelId = intval($rawId);
+        if ($labelId > 0) $labelIds[$labelId] = $labelId;
+    }
+    $labelIds = array_slice(array_values($labelIds), 0, 300);
+
+    $labelAssets = [];
+    if (count($labelIds) > 0) {
+        $labelAssets = fetchDisplayRows(
+            $conn,
+            "SELECT id, display_code, base_code, asset_type FROM display_assets WHERE id IN (" . implode(",", array_fill(0, count($labelIds), "?")) . ") ORDER BY asset_type, display_code",
+            str_repeat("i", count($labelIds)),
+            ...$labelIds
+        );
+    }
+
+    renderDisplayAssetLabels($labelAssets, isset($_GET["created"]));
+    exit;
+}
+
 $success = getFlashDisplay("success");
 $error = getFlashDisplay("error");
 
@@ -390,6 +654,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         }
 
         $createdCodes = [];
+        $createdIds = [];
 
         mysqli_begin_transaction($conn);
 
@@ -412,11 +677,15 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
                 $assetId = mysqli_insert_id($conn);
                 $createdCodes[] = $displayCode;
+                $createdIds[] = $assetId;
                 logDisplayAsset($conn, $assetId, $displayCode, "CREATE_ASSET", "Created display asset in SM storage.", "SM");
             }
 
             mysqli_commit($conn);
             flashDisplay("success", "Created " . count($createdCodes) . " display asset(s): " . implode(", ", $createdCodes));
+            // Straight to the label sheet so the new codes get printed, cut and stuck right away.
+            header("Location: display_assets.php?labels=" . implode(",", $createdIds) . "&created=1");
+            exit;
         } catch (Throwable $e) {
             mysqli_rollback($conn);
             flashDisplay("error", $e->getMessage());
@@ -918,6 +1187,12 @@ foreach ($branchAssets as $asset) {
         $branchGroups["OTHERS"][] = $asset;
     }
 }
+
+$storageGroups = [];
+foreach ($smStorage as $asset) {
+    $storageGroups[$asset["asset_type"] . " · " . $asset["sc_tag"]][] = $asset;
+}
+ksort($storageGroups);
 
 $returnGroups = [];
 foreach ($BRANCHES as $b) {
@@ -1576,6 +1851,65 @@ function renderDisplayAssetTable($rows, $emptyMessage, $mode, $role, $branch, $b
             margin-bottom: 14px;
         }
 
+        /* SM view (V2.890) */
+        .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+        .main [hidden] { display: none !important; }
+        .da-head { align-items: center; padding: 20px 24px; }
+        .da-head h1 { font-size: 28px; }
+        .da-create .panel-body { border-top: 0; }
+        .da-create-hint { margin: 10px 0 0; }
+        .btn:focus-visible, .da-chip:focus-visible, .da-icon-btn:focus-visible, .tab-btn:focus-visible { outline: 3px solid #93b4ff; outline-offset: 2px; }
+        .btn-sm { padding: 7px 12px; font-size: 12px; }
+        .da-toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: -6px 0 14px; }
+        .da-toolbar input[type="search"] { flex: 1 1 280px; max-width: 460px; }
+        .da-toolbar select { width: 140px; }
+        .da-card { overflow: visible; padding: 16px; }
+        .da-chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+        .da-chip { border: 1px solid #d9e3fb; background: #fff; color: #244a95; border-radius: 999px; padding: 7px 12px; font-size: 12px; font-weight: bold; cursor: pointer; }
+        .da-chip span { color: #64748b; margin-left: 2px; }
+        .da-chip.is-zero { opacity: .55; }
+        .da-chip.active { background: #244a95; border-color: #244a95; color: #fff; }
+        .da-chip.active span { color: #dbe6ff; }
+        .da-table { min-width: 720px; }
+        .da-table th { position: sticky; top: 0; z-index: 1; padding: 10px 12px; }
+        .da-table td { padding: 9px 12px; }
+        .da-check-col { width: 44px; }
+        .da-check-col input, .da-group-head input { width: 17px; height: 17px; cursor: pointer; }
+        .da-actions-col { text-align: right; white-space: nowrap; width: 1%; }
+        .da-code { font-family: Consolas, "Courier New", monospace; font-size: 14px; color: #64748b; letter-spacing: .02em; }
+        .da-code b { color: #0b2453; font-family: inherit; font-size: 15px; }
+        .da-muted { color: #64748b; }
+        .da-caption { display: block; font-size: 12px; }
+        .da-asset { font-weight: bold; color: #0b2453; }
+        .da-icon-btn { border: 0; background: transparent; color: #64748b; width: 32px; height: 32px; border-radius: 8px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; }
+        .da-icon-btn:hover { background: #eef3ff; color: #244a95; }
+        .da-delete:hover { background: #ffe9e9; color: #b42318; }
+        .da-group-row td { background: #f6f9ff; padding: 8px 12px; border-bottom: 1px solid #e1e8f7; }
+        .da-group-head { display: flex; align-items: center; gap: 10px; }
+        .da-group-head b { color: #244a95; }
+        .da-group-head .da-collapse { margin-left: auto; }
+        .da-more-row td { text-align: center; background: #fbfdff; }
+        .da-nomatch { margin: 14px 0 0; text-align: center; color: #64748b; font-weight: bold; }
+        .da-selbar { position: sticky; bottom: 12px; z-index: 5; margin-top: 12px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 10px 12px; border-radius: 14px; background: #0b2453; color: #fff; box-shadow: 0 12px 30px rgba(11,36,83,.28); }
+        .da-selbar select { width: 200px; padding: 9px 10px; }
+        .da-selcount { font-weight: bold; margin-right: auto; }
+        .da-selbar .btn-light { background: rgba(255,255,255,.14); color: #fff; }
+
+        @media (max-width: 760px) {
+            .da-head h1 { font-size: 22px; }
+            .da-table { min-width: 0; }
+            .da-table thead { display: none; }
+            .da-table, .da-table tbody { display: block; }
+            .da-table tr[data-asset-id] { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 6px; border-bottom: 1px solid #eef1f5; }
+            .da-table tr[data-asset-id] td { border: 0; padding: 0; width: auto; }
+            .da-table tr[data-asset-id] td.da-actions-col { margin-left: auto; }
+            .da-table tr.da-group-row, .da-table tr.da-more-row, .da-table tr.sub-row { display: block; }
+            .da-table tr.da-group-row td, .da-table tr.da-more-row td, .da-table tr.sub-row td { display: block; }
+            .da-table-wrap { border: 0; }
+            .da-selbar select { flex: 1 1 140px; width: auto; }
+            .da-selcount { flex-basis: 100%; }
+        }
+
         @media (max-width: 1100px) {
             .summary-grid, .flow-strip { grid-template-columns: repeat(2, 1fr); }
             .form-grid,
@@ -1612,6 +1946,43 @@ function renderDisplayAssetTable($rows, $emptyMessage, $mode, $role, $branch, $b
 <?php include "sidebar.php"; ?>
 
 <div class="main">
+    <?php if (isSmUser($role)): ?>
+    <div class="page-header da-head">
+        <div>
+            <h1>Display Asset / Stuchi</h1>
+            <p>Create and print codes, assign to branches, and receive returns.</p>
+        </div>
+        <button type="button" class="btn btn-primary" id="daCreateToggle" aria-expanded="false" aria-controls="daCreatePanel">+ Create Codes</button>
+    </div>
+
+    <div class="panel da-create" id="daCreatePanel" hidden>
+        <form method="POST" class="panel-body">
+            <?php echo csrf_field(); ?>
+            <input type="hidden" name="action" value="bulk_create_assets">
+            <div class="form-grid">
+                <div class="form-group">
+                    <label for="daAssetType">Asset type</label>
+                    <input type="text" id="daAssetType" name="asset_type" value="STUCHI" required>
+                </div>
+                <div class="form-group">
+                    <label for="daScTag">SC tag</label>
+                    <select id="daScTag" name="sc_tag" required>
+                        <option value="">Select SC</option>
+                        <?php foreach ($SC_TAGS as $tag): ?>
+                            <option value="<?php echo h($tag); ?>" <?php echo $sc_tag_session === $tag ? "selected" : ""; ?>><?php echo h($tag); ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="daCount">How many?</label>
+                    <input type="number" id="daCount" name="asset_count" value="1" min="1" max="100" required>
+                </div>
+                <button type="submit" class="btn btn-primary">Create &amp; print labels</button>
+            </div>
+            <p class="hint da-create-hint">The system generates the codes, then opens the label sheet: print, cut on the dashed lines, and stick one on each stuchi.</p>
+        </form>
+    </div>
+    <?php else: ?>
     <div class="page-header">
         <div>
             <h1>Display Asset / Stuchi</h1>
@@ -1624,6 +1995,7 @@ function renderDisplayAssetTable($rows, $emptyMessage, $mode, $role, $branch, $b
             </p>
         </div>
     </div>
+    <?php endif; ?>
 
     <?php if (!empty($success)): ?>
         <div class="message"><?php echo h($success); ?></div>
@@ -1633,6 +2005,7 @@ function renderDisplayAssetTable($rows, $emptyMessage, $mode, $role, $branch, $b
         <div class="error"><?php echo h($error); ?></div>
     <?php endif; ?>
 
+    <?php if (!isSmUser($role)): ?>
     <div class="summary-grid">
         <div class="summary-card">
             <h3>Total Visible Assets</h3>
@@ -1677,51 +2050,6 @@ function renderDisplayAssetTable($rows, $emptyMessage, $mode, $role, $branch, $b
             <span>SM receives it back to IN_STORAGE and can assign it again.</span>
         </div>
     </div>
-
-    <?php if (isSmUser($role)): ?>
-        <details class="panel">
-            <summary>
-                <div>
-                    <div class="panel-title">Bulk Create Display Asset / Stuchi</div>
-                    <div class="panel-sub">System auto-generates physical stuchi codes. Use these codes on the actual display assets.</div>
-                </div>
-                <span class="panel-caret">⌄</span>
-            </summary>
-
-            <div class="panel-body">
-                <form method="POST">
-                    <?php echo csrf_field(); ?>
-                    <input type="hidden" name="action" value="bulk_create_assets">
-
-                    <div class="form-grid">
-                        <div class="form-group">
-                            <label>Asset Type</label>
-                            <input type="text" name="asset_type" value="STUCHI" required>
-                        </div>
-
-                        <div class="form-group">
-                            <label>SC Tag</label>
-                            <select name="sc_tag" required>
-                                <option value="">Select SC</option>
-                                <?php foreach ($SC_TAGS as $tag): ?>
-                                    <option value="<?php echo h($tag); ?>" <?php echo $sc_tag_session === $tag ? "selected" : ""; ?>>
-                                        <?php echo h($tag); ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
-
-                        <div class="form-group">
-                            <label>How Many?</label>
-                            <input type="number" name="asset_count" value="1" min="1" max="100" required>
-                        </div>
-
-                        <button type="submit" class="btn btn-primary">Create Codes</button>
-                    </div>
-                </form>
-            </div>
-        </details>
-    <?php endif; ?>
 
     <details class="panel" <?php echo $hasFilters ? "open" : ""; ?>>
         <summary>
@@ -1789,13 +2117,15 @@ function renderDisplayAssetTable($rows, $emptyMessage, $mode, $role, $branch, $b
         </div>
     </details>
 
+    <?php endif; ?>
+
     <?php if (isSmUser($role)): ?>
-        <div class="tab-bar">
+        <div class="tab-bar da-tabs" role="tablist" aria-label="Display asset views">
             <button type="button" class="tab-btn active" data-tab-target="storage">
                 SM Storage <span class="pill green"><?php echo count($smStorage); ?></span>
             </button>
             <button type="button" class="tab-btn" data-tab-target="branchAssets">
-                Branch Assets <span class="pill blue"><?php echo count($branchAssets); ?></span>
+                At Branches <span class="pill blue"><?php echo count($branchAssets); ?></span>
             </button>
             <button type="button" class="tab-btn" data-tab-target="returnQueue">
                 Return Queue <span class="pill orange"><?php echo count($returnQueue); ?></span>
@@ -1805,107 +2135,63 @@ function renderDisplayAssetTable($rows, $emptyMessage, $mode, $role, $branch, $b
             </button>
         </div>
 
-        <div class="card tab-section active-tab" id="tab-storage" data-tab="storage">
-            <h2>SM Storage</h2>
-            <p class="hint">Reusable stuchi inside SM. Select multiple assets, choose a branch, then assign.</p>
+        <div class="da-toolbar" id="daToolbar">
+            <input type="search" id="daSearch" data-live-preserve placeholder="Search code, type, SC, branch..." aria-label="Search display assets" autocomplete="off">
+            <select id="daScFilter" data-live-preserve aria-label="Filter by SC tag">
+                <option value="">All SC</option>
+                <?php foreach ($SC_TAGS as $tag): ?>
+                    <option value="<?php echo h($tag); ?>"><?php echo h($tag); ?></option>
+                <?php endforeach; ?>
+            </select>
+            <?php if ($hasFilters): ?>
+                <span class="pill orange">Link filter: <?php echo h(trim($search . " " . $statusFilter . " " . $branchFilter . " " . $scTagFilter)); ?></span>
+                <a href="display_assets.php" class="btn btn-light btn-sm">Show all</a>
+            <?php endif; ?>
+        </div>
 
-            <form method="POST" id="bulkAssignAssetsForm" onsubmit="return validateBulkAssignForm(this);">
+        <div class="card tab-section active-tab da-card" id="tab-storage" data-tab="storage">
+            <?php renderSmAssetTable($storageGroups, "storage", $role, "bulkAssignAssetsForm", $BRANCHES, "No display assets in SM storage yet. Use + Create Codes to add some."); ?>
+
+            <form method="POST" id="bulkAssignAssetsForm" class="da-selbar" data-da-selbar hidden onsubmit="return validateBulkAssignForm(this);">
                 <?php echo csrf_field(); ?>
                 <input type="hidden" name="action" value="bulk_assign_assets">
-
-                <div class="assign-bar">
-                    <div class="form-group">
-                        <label>Assign selected to branch</label>
-                        <select name="target_branch" required>
-                            <option value="">Select Branch</option>
-                            <?php foreach ($BRANCHES as $b): ?>
-                                <option value="<?php echo h($b); ?>"><?php echo h($b); ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-
-                    <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-                        <button type="submit" class="btn btn-primary">Assign Selected</button>
-                        <span class="pill gray" id="selectedAssetCount">0 selected</span>
-                    </div>
-                </div>
+                <span class="da-selcount" data-selected-counter="bulkAssignAssetsForm">0 selected</span>
+                <select name="target_branch" aria-label="Assign to branch" required>
+                    <option value="">Assign to branch...</option>
+                    <?php foreach ($BRANCHES as $b): ?>
+                        <option value="<?php echo h($b); ?>"><?php echo h($b); ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <button type="submit" class="btn btn-primary">Assign</button>
+                <button type="button" class="btn btn-light" data-da-print="bulkAssignAssetsForm">Print labels</button>
+                <button type="button" class="btn btn-light" data-da-clear="bulkAssignAssetsForm">Clear</button>
             </form>
-
-            <?php renderDisplayAssetTable($smStorage, "No display assets in SM storage.", "storage", $role, $branch, "bulkAssignAssetsForm"); ?>
         </div>
 
-        <div class="card tab-section" id="tab-branchAssets" data-tab="branchAssets">
-            <h2>Branch Assets</h2>
-            <p class="hint">Grouped by branch. Use the branch buttons to quickly check OFAR, OGAL, OBIC, OMOA, ORMI, and OMEG.</p>
-
-            <div class="branch-filter-bar">
-                <button type="button" class="branch-btn active" data-branch-target="ALL_BRANCH_ASSETS">
-                    All Branches <span class="pill blue"><?php echo count($branchAssets); ?></span>
-                </button>
-
-                <?php foreach ($branchGroups as $groupName => $groupRows): ?>
-                    <?php if ($groupName === "OTHERS" && count($groupRows) === 0) continue; ?>
-                    <button type="button" class="branch-btn" data-branch-target="BRANCH_ASSET_<?php echo h($groupName); ?>">
-                        <?php echo h($groupName); ?> <span class="pill gray"><?php echo count($groupRows); ?></span>
-                    </button>
-                <?php endforeach; ?>
-            </div>
-
-            <div class="branch-section active-branch" data-branch-group="ALL_BRANCH_ASSETS">
-                <?php renderDisplayAssetTable($branchAssets, "No branch display assets.", "branchAssets", $role, $branch); ?>
-            </div>
-
-            <?php foreach ($branchGroups as $groupName => $groupRows): ?>
-                <?php if ($groupName === "OTHERS" && count($groupRows) === 0) continue; ?>
-                <div class="branch-section" data-branch-group="BRANCH_ASSET_<?php echo h($groupName); ?>">
-                    <?php renderDisplayAssetTable($groupRows, "No display assets for " . $groupName . ".", "branchAssets", $role, $branch); ?>
+        <?php foreach ([["branchAssets", $branchAssets, $branchGroups, "branchAssets", "", "No display assets at branches."], ["returnQueue", $returnQueue, $returnGroups, "return", "bulkReceiveReturnForm", "No display assets waiting for return. Branch pull outs show up here."]] as [$tabKey, $tabRows, $tabGroups, $tabMode, $tabForm, $tabEmpty]): ?>
+            <div class="card tab-section da-card" id="tab-<?php echo h($tabKey); ?>" data-tab="<?php echo h($tabKey); ?>">
+                <div class="da-chips" role="group" aria-label="Filter by branch">
+                    <button type="button" class="da-chip active" data-da-branch="" aria-pressed="true">All <span><?php echo count($tabRows); ?></span></button>
+                    <?php foreach ($tabGroups as $groupName => $groupRows): ?>
+                        <?php if ($groupName === "OTHERS" && count($groupRows) === 0) continue; ?>
+                        <button type="button" class="da-chip<?php echo count($groupRows) === 0 ? " is-zero" : ""; ?>" data-da-branch="<?php echo h($groupName); ?>" aria-pressed="false"><?php echo h($groupName); ?> <span><?php echo count($groupRows); ?></span></button>
+                    <?php endforeach; ?>
                 </div>
-            <?php endforeach; ?>
-        </div>
 
-        <div class="card tab-section" id="tab-returnQueue" data-tab="returnQueue">
-            <h2>Return Queue</h2>
-            <p class="hint">Assets marked by branches for pull out / return to SM. Receive them back to make them reusable.</p>
+                <?php renderSmAssetTable(["" => $tabRows], $tabMode, $role, $tabForm, $BRANCHES, $tabEmpty); ?>
 
-            <div class="branch-filter-bar">
-                <button type="button" class="branch-btn active" data-branch-target="ALL_RETURNS">
-                    All Returns <span class="pill orange"><?php echo count($returnQueue); ?></span>
-                </button>
-
-                <?php foreach ($returnGroups as $groupName => $groupRows): ?>
-                    <?php if ($groupName === "OTHERS" && count($groupRows) === 0) continue; ?>
-                    <button type="button" class="branch-btn" data-branch-target="RETURN_<?php echo h($groupName); ?>">
-                        <?php echo h($groupName); ?> <span class="pill gray"><?php echo count($groupRows); ?></span>
-                    </button>
-                <?php endforeach; ?>
+                <?php if ($tabForm !== ""): ?>
+                    <form method="POST" id="<?php echo h($tabForm); ?>" class="da-selbar" data-da-selbar hidden onsubmit="return validateBulkAction(this, 'receive returned asset(s) to SM', false);">
+                        <?php echo csrf_field(); ?>
+                        <input type="hidden" name="action" value="bulk_receive_return_assets">
+                        <span class="da-selcount" data-selected-counter="<?php echo h($tabForm); ?>">0 selected</span>
+                        <button type="submit" class="btn btn-success">Receive selected to SM</button>
+                        <button type="button" class="btn btn-light" data-da-print="<?php echo h($tabForm); ?>">Print labels</button>
+                        <button type="button" class="btn btn-light" data-da-clear="<?php echo h($tabForm); ?>">Clear</button>
+                    </form>
+                <?php endif; ?>
             </div>
-
-            <form method="POST" id="bulkReceiveReturnForm" onsubmit="return validateBulkAction(this, 'receive returned asset(s) to SM', false);">
-                <?php echo csrf_field(); ?>
-                <input type="hidden" name="action" value="bulk_receive_return_assets">
-                <div class="assign-bar">
-                    <div>
-                        <b>Bulk Receive to SM</b><br>
-                        <small>Select returned assets below, then receive them back to SM Storage.</small>
-                    </div>
-                    <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-                        <button type="submit" class="btn btn-success">Receive Selected to SM</button>
-                        <span class="pill gray" data-selected-counter="bulkReceiveReturnForm">0 selected</span>
-                    </div>
-                </div>
-            </form>
-
-            <div class="branch-section active-branch" data-branch-group="ALL_RETURNS">
-                <?php renderDisplayAssetTable($returnQueue, "No display assets for return.", "return", $role, $branch, "bulkReceiveReturnForm"); ?>
-            </div>
-
-            <?php foreach ($returnGroups as $groupName => $groupRows): ?>
-                <?php if ($groupName === "OTHERS" && count($groupRows) === 0) continue; ?>
-                <div class="branch-section" data-branch-group="RETURN_<?php echo h($groupName); ?>">
-                    <?php renderDisplayAssetTable($groupRows, "No returns from " . $groupName . ".", "return", $role, $branch, "bulkReceiveReturnForm"); ?>
-                </div>
-            <?php endforeach; ?>
-        </div>
+        <?php endforeach; ?>
     <?php else: ?>
         <div class="tab-bar">
             <button type="button" class="tab-btn active" data-tab-target="forReceive">
@@ -2129,10 +2415,202 @@ function validateBulkAssignForm(form) {
     return validateBulkAction(form, "assign selected display asset(s)", true);
 }
 
+/* SM view: client-side search, SC/branch filter, groups, paging, sticky selection bar, labels.
+   State lives here and is re-applied after a live page sync (morph resets classes/hidden). */
+const DA_PAGE = 50;
+const daState = { collapsed: {}, limit: {}, branch: {}, createOpen: false };
+
+function daSelected(formId) {
+    return Array.from(document.querySelectorAll('.asset-check[data-bulk-form="' + formId + '"]:checked'));
+}
+
+function daSyncSelection(formId) {
+    const bar = document.getElementById(formId);
+    if (!bar || !bar.hasAttribute("data-da-selbar")) return;
+    const count = daSelected(formId).length;
+    bar.hidden = count === 0;
+    // A dirty form pauses the live page sync so the ticked rows are not wiped.
+    if (count > 0) bar.setAttribute("data-ordesk-live-dirty", "1"); else bar.removeAttribute("data-ordesk-live-dirty");
+    const counter = bar.querySelector("[data-selected-counter]");
+    if (counter) counter.textContent = count + " selected";
+
+    document.querySelectorAll('.da-group-check[data-bulk-form="' + formId + '"], .da-all-check[data-bulk-form="' + formId + '"]').forEach(function(box) {
+        const scope = box.classList.contains("da-group-check") ? box.closest("tbody") : box.closest("table");
+        const checks = Array.from(scope.querySelectorAll('tr[data-match="1"] .asset-check'));
+        const on = checks.filter(function(check) { return check.checked; }).length;
+        box.checked = checks.length > 0 && on === checks.length;
+        box.indeterminate = on > 0 && on < checks.length;
+    });
+}
+
+function daApply(card) {
+    const searchBox = document.getElementById("daSearch");
+    const scBox = document.getElementById("daScFilter");
+    const q = searchBox ? searchBox.value.trim().toLowerCase() : "";
+    const sc = scBox ? scBox.value : "";
+    const branch = daState.branch[card.id] || "";
+    let total = 0;
+
+    card.querySelectorAll("tbody[data-da-group]").forEach(function(body) {
+        const key = card.id + "|" + body.dataset.daGroup;
+        const limit = daState.limit[key] || DA_PAGE;
+        const collapsed = !!daState.collapsed[key];
+        let matched = 0;
+
+        body.querySelectorAll("tr[data-asset-id]").forEach(function(row) {
+            const ok = (!q || row.dataset.search.indexOf(q) !== -1) && (!sc || row.dataset.sc === sc) && (!branch || row.dataset.branch === branch);
+            row.dataset.match = ok ? "1" : "0";
+            if (ok) matched++;
+            row.hidden = !ok || collapsed || matched > limit;
+            const note = body.querySelector('tr[data-note-for="' + row.dataset.assetId + '"]');
+            if (note) note.hidden = row.hidden;
+        });
+
+        body.hidden = matched === 0;
+        const count = body.querySelector("[data-da-group-count]");
+        if (count) count.textContent = matched;
+        const toggle = body.querySelector(".da-collapse");
+        if (toggle) {
+            toggle.textContent = collapsed ? "Show" : "Hide";
+            toggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
+        }
+        const more = body.querySelector(".da-more-row");
+        if (more) {
+            const left = matched - limit;
+            more.hidden = collapsed || left <= 0;
+            more.querySelector("button").textContent = "Show more (" + left + " left)";
+        }
+        total += matched;
+    });
+
+    const nomatch = card.querySelector(".da-nomatch");
+    if (nomatch) {
+        nomatch.hidden = !card.querySelector("tr[data-asset-id]") || total > 0;
+        nomatch.textContent = q ? 'No assets match "' + q + '".' : "No assets match this filter.";
+    }
+
+    card.querySelectorAll(".da-chip").forEach(function(chip) {
+        const on = (chip.dataset.daBranch || "") === branch;
+        chip.classList.toggle("active", on);
+        chip.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+}
+
+function daApplyAll() {
+    const toolbar = document.getElementById("daToolbar");
+    if (!toolbar) return;
+    const active = document.querySelector(".tab-section.active-tab");
+    toolbar.hidden = !!active && active.dataset.tab === "history";
+    const panel = document.getElementById("daCreatePanel");
+    if (panel) {
+        panel.hidden = !daState.createOpen;
+        document.getElementById("daCreateToggle").setAttribute("aria-expanded", daState.createOpen ? "true" : "false");
+    }
+    document.querySelectorAll(".da-card").forEach(daApply);
+    document.querySelectorAll("[data-da-selbar]").forEach(function(form) { daSyncSelection(form.id); });
+}
+
+document.addEventListener("input", function(event) {
+    if (event.target.id === "daSearch") {
+        daState.limit = {};
+        daApplyAll();
+    }
+});
+
+document.addEventListener("change", function(event) {
+    const target = event.target;
+    if (target.id === "daScFilter") {
+        daState.limit = {};
+        daApplyAll();
+        return;
+    }
+    if (target.classList.contains("da-group-check") || target.classList.contains("da-all-check")) {
+        const scope = target.classList.contains("da-group-check") ? target.closest("tbody") : target.closest("table");
+        scope.querySelectorAll('tr[data-match="1"] .asset-check').forEach(function(check) { check.checked = target.checked; });
+        daSyncSelection(target.dataset.bulkForm);
+        return;
+    }
+    if (target.classList.contains("asset-check")) daSyncSelection(target.dataset.bulkForm);
+});
+
+document.addEventListener("click", function(event) {
+    const card = event.target.closest(".da-card");
+
+    const chip = event.target.closest(".da-chip");
+    if (chip && card) {
+        daState.branch[card.id] = chip.dataset.daBranch || "";
+        daApply(card);
+        return;
+    }
+
+    const collapse = event.target.closest(".da-collapse");
+    if (collapse && card) {
+        const key = card.id + "|" + collapse.closest("tbody").dataset.daGroup;
+        daState.collapsed[key] = !daState.collapsed[key];
+        daApply(card);
+        return;
+    }
+
+    const more = event.target.closest(".da-more");
+    if (more && card) {
+        const key = card.id + "|" + more.closest("tbody").dataset.daGroup;
+        daState.limit[key] = (daState.limit[key] || DA_PAGE) + DA_PAGE;
+        daApply(card);
+        return;
+    }
+
+    const copy = event.target.closest("[data-da-copy]");
+    if (copy) {
+        const done = function() {
+            copy.title = "Copied";
+            copy.style.color = "#16a34a";
+            setTimeout(function() { copy.title = "Copy code"; copy.style.color = ""; }, 1200);
+        };
+        if (navigator.clipboard) navigator.clipboard.writeText(copy.dataset.daCopy).then(done, function() { window.prompt("Copy this code:", copy.dataset.daCopy); });
+        else window.prompt("Copy this code:", copy.dataset.daCopy);
+        return;
+    }
+
+    const print = event.target.closest("[data-da-print]");
+    if (print) {
+        const ids = daSelected(print.dataset.daPrint).map(function(check) { return check.value; });
+        if (ids.length === 0) return;
+        if (ids.length > 300) {
+            alert("You can print up to 300 labels at a time. You selected " + ids.length + ".");
+            return;
+        }
+        window.open("display_assets.php?labels=" + ids.join(","), "_blank");
+        return;
+    }
+
+    const clear = event.target.closest("[data-da-clear]");
+    if (clear) {
+        daSelected(clear.dataset.daClear).forEach(function(check) { check.checked = false; });
+        daSyncSelection(clear.dataset.daClear);
+        return;
+    }
+
+    if (event.target.closest("#daCreateToggle")) {
+        daState.createOpen = !daState.createOpen;
+        daApplyAll();
+        if (daState.createOpen) document.getElementById("daAssetType").focus();
+        return;
+    }
+
+    if (event.target.closest(".tab-btn")) daApplyAll();
+});
+
 function setupDisplayAssetLiveControls() {
     setupTabs();
     setupBranchGroups();
     setupSelectAll();
+
+    // Opened from a notification link (?display_search=...) with no tab: jump to the tab that has the asset.
+    if (!window.location.hash && document.getElementById("daToolbar")) {
+        const first = Array.from(document.querySelectorAll(".da-card")).find(function(card) { return card.querySelector("tr[data-asset-id]"); });
+        if (first && !first.classList.contains("active-tab")) activateTab(first.dataset.tab);
+    }
+    daApplyAll();
 }
 
 document.addEventListener("DOMContentLoaded", setupDisplayAssetLiveControls);
