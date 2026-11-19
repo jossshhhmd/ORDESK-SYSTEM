@@ -1002,6 +1002,23 @@ if ($sb_has_custom_access) {
         + intval($sb_creatives_pending_count)
         + intval($sb_support_pending_count);
 }
+// Intern V2.745: include unread Permit Files reminders in the initial bell count.
+if (ordesk_can_access_module("PERMIT_FILES")) {
+    try {
+        require_once __DIR__ . "/helpers/live_notifications.php";
+        $permitItems = [];
+        ordesk_add_permit_expiry_notifications($conn, $permitItems);
+        $readKeys = [];
+        if ($permitItems && ordesk_live_table_exists($conn, "ordesk_notification_reads")) {
+            $keys = array_keys($permitItems);
+            $marks = implode(",", array_fill(0, count($keys), "?"));
+            foreach (ordesk_live_rows($conn, "SELECT event_key FROM ordesk_notification_reads WHERE user_id=? AND event_key IN ($marks)", "i" . str_repeat("s", count($keys)), (int)($_SESSION["user_id"] ?? 0), ...$keys) as $read) $readKeys[$read["event_key"]] = true;
+        }
+        foreach ($permitItems as $key => $item) if (!isset($readKeys[$key])) $sb_notifications_pending_count++;
+    } catch (Throwable $e) {
+        error_log("PERMIT reminder count: " . $e->getMessage());
+    }
+}
 $sb_notifications_badge = !empty($sb_feedback_count_unknown) ? $sb_stock_request_badge : sb_badge($sb_notifications_pending_count);
 
 $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
@@ -2772,6 +2789,21 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     </details>
     <?php endif; ?>
 
+    <!-- Intern V2.710: Permit Files + Lease of Contract follow the same effective-role server gate. -->
+    <?php if (function_exists("ordesk_can_access_module") && ordesk_can_access_module("PERMIT_FILES")): ?>
+        <details class="side-dropdown" <?php echo sb_is_page("permit_files.php") ? "open" : ""; ?>>
+            <summary><span class="nav-left"><?php echo sb_icon("inventory"); ?><span class="nav-text">Permit Files</span></span><span class="chev">&#8964;</span></summary>
+            <div class="side-submenu">
+                <?php foreach (["overview" => "Dashboard", "add" => "New Entry", "bulk" => "Bulk Entry", "history" => "Records", "exchange" => "Import/Export Excel"] as $brMode => $brLabel): ?>
+                <a href="permit_files.php?mode=<?php echo $brMode; ?>" class="<?php echo (sb_is_page("permit_files.php") && ($_GET["mode"] ?? "overview") === $brMode) ? "active" : ""; ?>"><?php echo $brLabel; ?></a>
+                <?php endforeach; ?>
+            </div>
+        </details>
+        <a href="lease_of_contract.php" class="<?php echo sb_is_page("lease_of_contract.php") ? "active" : ""; ?>">
+            <span class="nav-left"><?php echo sb_icon("inventory"); ?><span class="nav-text">Lease of Contract</span></span>
+        </a>
+    <?php endif; ?>
+
     <!-- PATCH 355: Global System Support menu restored outside department-specific navigation. -->
     <details class="side-dropdown" <?php echo (sb_is_page("system_support.php") || sb_is_page("support_calendar.php")) ? "open" : ""; ?>>
         <summary>
@@ -2837,8 +2869,9 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     </section>
 </div>
 <div id="ordeskLiveToasts" class="ordesk-live-toasts" aria-live="polite" aria-atomic="false"></div>
-<script src="assets/ordesk-live-notifications.js?v=2.887" defer></script>
+<script src="assets/ordesk-live-notifications.js?v=2.892" defer></script>
 <script src="assets/ordesk-file-preview.js?v=20260807-230" defer></script>
+<script src="assets/ordesk-scroll-keep.js?v=2.900" defer></script>
 
 <script>
     (function () {

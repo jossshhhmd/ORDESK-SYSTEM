@@ -103,6 +103,8 @@ function aper_roster($conn) {
     if(!aper_ready($conn))return [];
     return aper_query($conn,"SELECT id,employee_code,full_name FROM audit_directory WHERE status='ACTIVE' ORDER BY full_name,employee_code");
 }
+/* every directory status: dashboard labels for staff who left still show their employee code */
+function aper_staff_labels($conn) { $out=[];if(aper_ready($conn))foreach(aper_query($conn,'SELECT id,employee_code,full_name FROM audit_directory')as $r)$out[(string)$r['id']]=$r['full_name'].' ('.$r['employee_code'].')';return $out; }
 function aper_roster_options($conn) { $out=[];foreach(aper_roster($conn)as $r)$out[(string)$r['id']]=$r['full_name'].' ('.$r['employee_code'].')';return $out; }
 function aper_calendar_links($conn) {
     if(!aper_ready($conn))return []; $map=[];

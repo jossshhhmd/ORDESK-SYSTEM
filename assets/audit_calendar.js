@@ -953,24 +953,40 @@ const shadeHex=(hex,f)=>{const m=/^#([0-9a-f]{6})$/i.exec(String(hex));if(!m)ret
 const SCOL={closed:'#1f9d63',open:'#7c4dff',ahead:'#8aa4c8',nos:'#e0a100',counted:'#1765db',planned:'#8aa4c8',phys:'#1765db',rep:'#7c4dff',on:'#1f9d63',late:'#e5484d',q1:'#1765db',q2:'#7c4dff',q3:'#e0a100',q4:'#1f9d63'};
 const SLAB={closed:'Report closed',open:'Counted, report open',ahead:'Planned (date ahead)',nos:'Not yet scheduled',counted:'Counted',planned:'Planned',phys:'Physical count',rep:'Reporting',on:'On time',late:'Late'};
 /* V2.862 Schedule KPI series (Onsite, H.O, Cancelled / Changed, Personnel) */
-Object.assign(SCOL,{vis:'#1f9d63',rem:'#e0a100',rvREGULAR:'#1765db',rvTURNOVER:'#7c4dff',rvSPECIAL:'#0f9aa8',rvOTHER:'#e0a100',rvNONE:'#8aa4c8',hNONE:'#8aa4c8',cons:'#1765db',cho:'#7c4dff',cday:'#e0a100',pho:'#7c4dff',pons:'#1765db',pabs:'#e5484d',plwp:'#0f9aa8',plwop:'#c25ab0',plv:'#8a6d3b',prd:'#8aa4c8',ppres:'#1f9d63',aHO:'#7c4dff',aACT:'#1765db',aRD:'#8aa4c8',aABS:'#e5484d',aLV:'#8a6d3b',aLWP:'#0f9aa8',aLWOP:'#c25ab0'});
-Object.assign(SLAB,{vis:'Visited',rem:'Remaining',rvREGULAR:'Regular inventory',rvTURNOVER:'Turnover inventory',rvSPECIAL:'Special inventory',rvOTHER:'Other',rvNONE:'Reason not recorded',hNONE:'Reason not recorded',cons:'Onsite',cho:'H.O',cday:'Other daily',pho:'H.O',pons:'Onsite',pabs:'Absent',plwp:'Leave with pay',plwop:'Leave without pay',plv:'Leave (type not set)',prd:'Rest Day',ppres:'Present',aHO:'Head Office',aACT:'Other activity',aRD:'Rest day',aABS:'Absent',aLV:'Leave',aLWP:'Leave with pay',aLWOP:'Leave without pay'});
+Object.assign(SCOL,{vis:'#1f9d63',rem:'#e0a100',rvREGULAR:'#1765db',rvTURNOVER:'#7c4dff',rvSPECIAL:'#0f9aa8',rvOTHER:'#e0a100',rvNONE:'#8aa4c8',hNONE:'#8aa4c8',cons:'#1765db',cho:'#7c4dff',cday:'#e0a100',pho:'#7c4dff',pons:'#1765db',pabs:'#e5484d',plwp:'#0f9aa8',plwop:'#c25ab0',plv:'#8a6d3b',prd:'#8aa4c8',ppres:'#1f9d63',aHO:'#7c4dff',aONS:'#1f9d63',aACT:'#1765db',aRD:'#8aa4c8',aABS:'#e5484d',aLV:'#8a6d3b',aLWP:'#0f9aa8',aLWOP:'#c25ab0'});
+Object.assign(SLAB,{vis:'Visited',rem:'Remaining',rvREGULAR:'Regular inventory',rvTURNOVER:'Turnover inventory',rvSPECIAL:'Special inventory',rvOTHER:'Other',rvNONE:'Reason not recorded',hNONE:'Reason not recorded',cons:'Onsite',cho:'H.O',cday:'Other daily',pho:'H.O',pons:'Onsite',pabs:'Absent',plwp:'Leave with pay',plwop:'Leave without pay',plv:'Leave (type not set)',prd:'Rest Day',ppres:'Present',aHO:'Head Office',aONS:'Branch work',aACT:'Other activity',aRD:'Rest day',aABS:'Absent',aLV:'Leave',aLWP:'Leave with pay',aLWOP:'Leave without pay'});
+/* V2.900 Summary per Audit Personnel attendance: one Leave column = with pay + without pay + type not set (distinct days) */
+Object.assign(SCOL,{pleave:'#8a6d3b'});Object.assign(SLAB,{pleave:'Leave'});
+const ATT={ABS:'pabs',RD:'prd',LWP:'pleave',LWOP:'pleave',LV:'pleave'};
+/* same rule as the Personnel panel: Present = H.O / Onsite / other work days minus Absent, leave and Rest Day; series -> Map(date -> rows) */
+function attOf(R){const M={ppres:new Map(),pabs:new Map(),pleave:new Map(),prd:new Map()},off=new Set(R.filter(r=>ATT[r.k]).map(r=>r.dt));
+ R.forEach(r=>{const s=ATT[r.k]||(['HO','ONS','ACT'].includes(r.k)&&!off.has(r.dt)?'ppres':'');if(!s)return;if(!M[s].has(r.dt))M[s].set(r.dt,[]);M[s].get(r.dt).push(r);});return M;}
 const HOS=Object.keys(DATA.hoReasons||{}).map(k=>'h'+k).concat('hNONE'),HOC=['#1765db','#7c4dff','#0f9aa8','#e0a100','#c25ab0'];
 Object.entries(DATA.hoReasons||{}).forEach(([k,l],i)=>{SLAB['h'+k]=l;SCOL['h'+k]=HOC[i%HOC.length];});
 const KD=(DATA.kpi&&DATA.kpi.days)||[],KC=(DATA.kpi&&DATA.kpi.chg)||[],up=s=>String(s||'').trim().toUpperCase(),RN={};
-Object.entries(DATA.roster||{}).forEach(([id,n])=>{RN[up(n)]=id;});
+const SN=Object.assign({},DATA.staffAll,DATA.roster); /* id -> 'NAME (code)', inactive staff included */
+Object.entries(SN).forEach(([id,n])=>{const plain=up(n.replace(/\s*\([^)]*\)$/,''));if(!(plain in RN)||id in (DATA.roster||{}))RN[plain]=id;RN[up(n)]=id;}); /* plain name too: inventory rows carry names without the code; active staff win a shared name */
+/* name -> staff id; a short legacy name ("Janelle", alias "Anne" = ANNIE) maps only when exactly one staff name starts with it (active staff first, then all); 2+ = stays unlinked */
+const lk=s=>up(s).replace(/[^A-Z ]/g,'').replace(/\s+/g,' ').trim();
+const rid=nm=>{const u=up(nm);if(!u)return '';if(!(u in RN)){
+ const c=new Set([lk(u)]);Object.entries(DATA.alias||{}).forEach(([raw,to])=>{if(up(to)===u||lk(raw)===lk(u))c.add(lk(raw));});c.delete('');
+ const hit=src=>{const ids=Object.keys(src||{}).filter(id=>{const p=lk(String(src[id]).replace(/\s*\([^)]*\)$/,''));return [...c].some(k=>p.startsWith(k+' '));});return ids.length===1?ids[0]:ids.length?'':null;};
+ const a=hit(DATA.roster);RN[u]=a!==null?a:(hit(SN)||'');}return RN[u];};
 /* change reasons that are days away from work */
 const OFFK={ABSENT:'ABS',LWP:'LWP',LWOP:'LWOP'};
 const spanDays=(a,b)=>{const out=[],e=Date.parse((b&&b>a?b:a)+'T00:00:00Z');for(let t=Date.parse(a+'T00:00:00Z');t<=e&&out.length<62;t+=864e5)out.push(new Date(t).toISOString().slice(0,10));return out;};
 let PDC=null;
 /* one row per staff-day: daily activities, onsite inventory days (physical counters) and Absent / leave from reasons of change; up to today only */
-function pdays(){if(PDC)return PDC;const a=[],add=(id,n,dt,k)=>{if(!dt||dt>DATA.today)return;id=id?String(id):'';a.push({id:id||'n:'+up(n),n:(id&&(DATA.roster||{})[id])||n||'Unassigned staff',dt,k,y:+dt.slice(0,4),m:+dt.slice(5,7)-1});};
- KD.forEach(r=>add(r.e,r.n,r.dt,r.k));
- ROWS.forEach(r=>{if(r.dt)spanDays(r.dt,r.de).forEach(d=>(r.pids||[]).forEach(id=>add(id,'',d,'ONS')));});
- KC.forEach(r=>{const k=OFFK[r.rc];if(k&&r.d0&&r.n0)add(RN[up(r.n0)],r.n0,r.d0,k);});
+function pdays(){if(PDC)return PDC;const a=[],add=(id,n,dt,k,x)=>{if(!dt||dt>DATA.today)return;id=id?String(id):'';a.push(Object.assign({id:id||'n:'+up(n),n:(id&&SN[id])||n||'Unassigned staff',dt,k,y:+dt.slice(0,4),m:+dt.slice(5,7)-1},x));};
+ KD.forEach(r=>add(r.e||rid(r.n),r.n,r.dt,r.k,{secs:r.secs,pl:r.pl,b:r.b,a:r.a,c:r.c,g:r.g}));
+ /* inventory staff: roster ids, else the name resolved through the roster, else n:NAME (same key as daily rows) */
+ ROWS.forEach(r=>{if(!r.dt)return;const ids=(r.pids||[]).length?r.pids.map(id=>[id,'']):(r.p||[]).map(nm=>[rid(nm),nm]);spanDays(r.dt,r.de).forEach(d=>ids.forEach(([id,nm])=>add(id,nm,d,'ONS',{a:r.a,c:r.c,g:r.g,b:r.b})));});
+ KC.forEach(r=>{const k=OFFK[r.rc];if(k&&r.d0&&r.n0)add(rid(r.n0),r.n0,r.d0,k);});
  return PDC=a;}
+/* H.O sections; rows without one fall back to the place from the import text */
+const hoSecs=r=>r.secs&&r.secs.length?r.secs:[[r.pl||'H.O (place not recorded)','','']];
 const base=(extra)=>Object.assign({type:'bar',barStyle:'extruded',donutStyle:'tilt',highlight:'on',axis:'count',display:'total',labels:'on',topn:'all',col:{}},extra);
-const DEF={trend:base({data:'status',order:'cal'}),area:base({order:'az',gby:'per',sm:'counted'}),aud:base({order:'work',topn:'10',gby:'per',sm:'phys'}),tim:base({type:'bar',group:'per',order:'az'}),qtr:base({type:'bar',metric:'counted',by:'q',order:'az'}),ons:base({data:'status',gby:'area',order:'size'}),ho:base({gby:'dep',order:'size'}),chg:base({order:'size'}),per:base({order:'az'}),act:base({})};
+const DEF={fun:base({gby:'per'}),fap:base({order:'size'}),hod:base({order:'size'}),brd:base({order:'size'}),acc:base({}),trend:base({data:'status',order:'cal'}),area:base({order:'az',gby:'per',sm:'counted'}),aud:base({order:'work',topn:'10',gby:'per',sm:'phys'}),tim:base({type:'bar',group:'per',order:'az'}),qtr:base({type:'bar',metric:'counted',by:'q',order:'az'}),ons:base({data:'status',gby:'area',order:'size'}),ho:base({gby:'dep',order:'size'}),chg:base({order:'size'}),per:base({order:'az'}),act:base({})};
 let OPT=JSON.parse(JSON.stringify(DEF));
 const store=()=>window.ORDESKPrefs||localStorage;
 let oldPer=null;
@@ -979,10 +995,12 @@ const save=()=>{try{store().setItem('acal_rep_opts2',JSON.stringify(OPT));}catch
 /*PERIOD-CORE: Monthly / Quarterly / Yearly selection kept PER PANEL (kpi, trend, area, aud, tim, qtr); null = All, [] = Clear. use(w) points PER at that panel's state. */
 const MFULL=['January','February','March','April','May','June','July','August','September','October','November','December'];
 const YEARS=(DATA.years&&DATA.years.length?DATA.years:[DATA.year]).map(Number).sort((a,b)=>a-b);
-const newPer=()=>({mode:'m',sel:{m:null,q:null,y:null}}),PKEYS=['kpi','trend','area','aud','tim','qtr'].concat(DATA.kpi?['ons','ho','chg','per','act']:[]),PERS={};
-PKEYS.forEach(k=>PERS[k]=newPer());
-let PER=PERS.kpi;
-const use=w=>{PER=PERS[w]||PERS.kpi;};
+const newPer=()=>({mode:'m',sel:{m:null,q:null,y:null}}),PKEYS=['kpi','trend','area','aud','tim','qtr'].concat(DATA.kpi?['ons','ho','chg','per','act','fun','hod']:[],['brd','acc']),PERS={};
+/* V2.893 filters are PER PANEL too (Area, Company, Group SW/OCAMPOS, Date From/To); fap shares fun's period + filters */
+const newF=()=>({a:'All',c:'All',g:'All',u:'All',f:'',t:''}),RFS={},FKEYS=['kpi','fun','hod','brd','acc'];
+PKEYS.forEach(k=>{PERS[k]=newPer();RFS[k]=newF();});
+let PER=PERS.kpi,rF=RFS.kpi;
+const use=w=>{const k=w==='fap'?'fun':w;PER=PERS[k]||PERS.kpi;rF=RFS[k]||RFS.kpi;};
 const pAll=()=>PER.mode==='m'?MFULL.map((_,i)=>i):PER.mode==='q'?[0,1,2,3]:YEARS;
 const pPick=()=>PER.sel[PER.mode]||pAll();
 const pOf=r=>PER.mode==='y'?r.y:PER.mode==='q'?Math.floor(r.m/3):r.m;
@@ -1013,7 +1031,6 @@ function qCols(){use('qtr');const by=PER.mode==='y'?'y':OPT.qtr.by,ps=pPick();
  if(by==='m')return ms.map(m=>({id:'m'+m,label:MS[m].toUpperCase(),t:r=>r.m===m}));
  const qs=PER.mode==='q'?ps:[...new Set(ms.map(m=>Math.floor(m/3)))];
  return qs.map(q=>({id:'q'+(q+1),label:'Q'+(q+1),t:r=>r.m>=0&&Math.floor(r.m/3)===q}));}
-let rF={a:'All',c:'All',u:'All',f:'',t:''};
 const TYPES={bar:'Bar',horizontal:'Horizontal Bar',line:'Line',table:'Table',gauge:'Semi-donut'};
 const T4=['bar','horizontal','line','table'],TG=['gauge','bar','horizontal','line','table'];
 const W={
@@ -1028,8 +1045,32 @@ if(DATA.kpi)Object.assign(W,{
  ho:{t:'Head Office Visits',s:'H.O visits by reason of visit; one visit = one section on one day',types:T4,q:[['gby','Group by',[['dep','Department'],['co','Company'],['sec','Section']]]],opts:['type','barStyle','highlight','axis',TOPN,'display','labels',['order','Order',[['size','Most visits'],['az','A-Z']]],'col']},
  chg:{t:'Cancelled / Changed',s:'Schedule changes by reason of change. Open Change records for the full list.',types:T4,opts:['type','barStyle','highlight','axis','display','labels',['order','Order',[['size','Most changes'],['az','A-Z']]],'col']},
  per:{t:'Personnel',s:'Days per staff up to today. Present = days with H.O, Onsite or other work, minus Absent, leave and Rest Day.',types:T4,opts:['type','barStyle','highlight','axis',TOPN,'display','labels',['order','Order',[['az','Name A-Z'],['size','Most present days']]],'col']},
- act:{t:'Daily Activities',s:'Staff-days by activity type from the Daily Schedule import and Calendar entries',types:T4,opts:['type','barStyle','highlight','axis','display','labels','col']}});
-const ROWHEAD={ons:()=>OPT.ons.gby==='co'?'Company':'Area',ho:()=>({co:'Company',sec:'Section'})[OPT.ho.gby]||'Department',chg:()=>'Reason of change',per:()=>'Staff',act:()=>'Period'};
+ act:{t:'Daily Activities',s:'Staff-days by activity type from the Daily Schedule import and Calendar entries',types:T4,opts:['type','barStyle','highlight','axis','display','labels','col']},
+ fun:{t:'Functional Assignments',s:'H.O + Onsite staff-days; one staff on one day counts once per type',types:T4,q:[['gby','Group by',[['per','Period'],['area','Area'],['co','Company'],['grp','SW / Ocampos']]]],opts:['type','barStyle','highlight','axis','display','labels','col']},
+ fap:{t:'Summary per Audit Personnel',s:'Staff-days per staff; follows the Functional Assignments period and filters',types:T4,opts:['type','barStyle','highlight','axis',TOPN,'display','labels',['order','Order',[['size','Most staff-days'],['az','Name A-Z']]],'col']},
+ hod:{t:'H.O Assignment',s:'H.O staff-days per department; pick a department below to see its sections',types:T4,opts:['type','barStyle','highlight','axis',TOPN,'display','labels',['order','Order',[['size','Most staff-days'],['az','A-Z']]],'col']}});
+/* V2.893 branch KPIs (every dashboard viewer): DATA.br = one row per roster branch-period, same source as Branch Overview */
+Object.assign(W,{
+ brd:{t:'Branches',s:'Visited vs for visit branches; pick a status, then an area below',types:T4,opts:['type','barStyle','highlight','axis',TOPN,'display','labels',['order','Order',[['size','Most branches'],['az','A-Z']]],'col']},
+ acc:{t:'Accomplishment',s:'Visited share of target branches: SW per quarter, Ocampos per month',types:T4,opts:['type','barStyle','highlight','display','labels','col']}});
+Object.assign(SCOL,{bvis:'#1f9d63',brem:'#e0a100',asw:'#1765db',aoc:'#7c4dff'});Object.assign(SLAB,{bvis:'Visited',brem:'For visit',asw:'SW %',aoc:'Ocampos %'});
+const BR=DATA.br||[],DR={brd:{st:'',area:''},hod:{dept:''}},isSW=r=>String(r.p||'')[0]==='Q',grpName=g=>g==='SW'?'SW':'Ocampos';
+/* D6: Monthly = OCAMPOS month picked, SW quarter containing any picked month; Quarterly = quarter picked; Yearly = year picked */
+function brIn(r,s){if(PER.mode==='y')return !s||s.includes(r.y);if(r.y!==DATA.year)return false;if(!s)return true;return PER.mode==='q'?s.includes(Math.floor(r.m/3)):(isSW(r)?[r.m,r.m+1,r.m+2]:[r.m]).some(m=>s.includes(m));}
+const inDates=d=>(!rF.f||d>=rF.f)&&(!rF.t||d<=rF.t);
+function brRows(){const s=PER.sel[PER.mode];return BR.filter(r=>brIn(r,s)&&(rF.a==='All'||r.a===rF.a)&&(rF.c==='All'||r.c===rF.c)&&(rF.g==='All'||r.g===rF.g)).map(r=>Object.assign({},r,{v:r.v&&(!rF.f&&!rF.t||(r.d||[]).some(inDates))?1:0}));}
+const brAgg=R=>{const m={};R.forEach(r=>{const x=m[r.b]=m[r.b]||{b:r.b,a:r.a||'Area not set',c:r.c,g:r.g,v:0,d:new Set(),p:new Set(),r:new Set()};if(r.v){x.v=1;(r.d||[]).filter(inDates).forEach(d=>{x.d.add(d);const s=(r.sd||{})[d]||[[],[]];s[0].forEach(n=>x.p.add(n));s[1].forEach(n=>x.r.add(n));});}});return Object.values(m);};
+/* V2.896: Staff cell = Physical and Reporting kept apart so no one is hidden */
+const brStaff=b=>[[b.p,'Physical'],[b.r,'Reporting']].filter(([s])=>s.size).map(([s,l])=>[...s].sort().join(', ')+' ('+l+')').join(' · ')||'—';
+/* the ONE formula for cards, fun, fap, hod and export: distinct (staff, date) per type; H.O has no area/group so only Company narrows it */
+function kpiCalc(w){use(w);const H=[],O=[],hs=new Set(),os=new Set();
+ pdays().forEach(r=>{if(!inPer(r)||!inRange(r))return;
+  if(r.k==='HO'&&(rF.c==='All'||(r.secs||[]).some(s=>s[2]===rF.c))){H.push(r);hs.add(r.id+'|'+r.dt);}
+  else if(r.k==='ONS'&&(rF.a==='All'||r.a===rF.a)&&(rF.c==='All'||r.c===rF.c)&&(rF.g==='All'||r.g===rF.g)){O.push(r);os.add(r.id+'|'+r.dt);}});
+ const R=brRows(),A=brAgg(R),vis=A.filter(b=>b.v).length,cm=DATA.year<+String(DATA.today).slice(0,4)?11:+String(DATA.today).slice(5,7)-1;
+ const last=t=>{const x=R.filter(r=>t(r)&&r.y===DATA.year&&r.m<=cm);if(!x.length)return null;const m=Math.max(...x.map(r=>r.m)),y=x.filter(r=>r.m===m);return{l:t===isSW?'Q'+(Math.floor(m/3)+1):MS[m],p:pc(y.filter(r=>r.v).length,y.length)};};
+ return{H,O,ho:hs.size,ons:os.size,fun:hs.size+os.size,nb:A.length,vis,rem:A.length-vis,sw:last(isSW),oc:last(r=>!isSW(r))};}
+const ROWHEAD={fun:()=>({area:'Area',co:'Company',grp:'Group'})[OPT.fun.gby]||'Period',fap:()=>'Staff',hod:()=>DR.hod.dept?'Section':'Department',brd:()=>DR.brd.area?(DR.brd.st==='vis'?'Branch':'Company'):DR.brd.st?'Area':'Group',acc:()=>'Period',ons:()=>OPT.ons.gby==='co'?'Company':'Area',ho:()=>({co:'Company',sec:'Section'})[OPT.ho.gby]||'Department',chg:()=>'Reason of change',per:()=>'Staff',act:()=>'Period'};
 const rowHead=w=>ROWHEAD[w]?ROWHEAD[w]():w==='trend'||splitOn(w)?'Period':w==='aud'?'Auditor':w==='tim'?'Group':'Area';
 const sel=(w,k,l,o)=>`<label class="cov-type-label" data-gk-host="${k}">${l}<select data-gw="${w}" data-gk="${k}" aria-label="${l} for ${W[w].t}">${o.map(([x,y])=>`<option value="${x}"${String(OPT[w][k])===x?' selected':''}>${y}</option>`).join('')}</select></label>`;
 const sw=(w,k,l,o,host)=>`<div class="cov-label-controls" data-gk-host="${k}"><span>${l}</span><div role="group" aria-label="${l}">${o.map(([x,y])=>`<button type="button" data-gw="${w}" data-gk="${k}" data-gv="${x}" aria-pressed="${String(OPT[w][k])===x}">${y}</button>`).join('')}</div></div>`;
@@ -1045,11 +1086,12 @@ function optHtml(w,o){const d=W[w];
  return sel(w,o[0],o[1],o[2]);}
 const slab=(w,sid)=>splitOn(w)?(ENT[w]||[])[+sid.slice(1)-1]||sid:splitOn(w)&&/^pd+$/.test(sid)?plabel(pPick()[+sid.slice(1)-1]):w==='qtr'?(qCols().find(c=>c.id===sid)||{label:sid}).label:SLAB[sid];
 const colorOf=(w,sid)=>OPT[w].col[sid]||SCOL[sid]||['#1765db','#7c4dff','#e0a100','#1f9d63','#e5484d','#5d7493','#d43e49','#0f9aa8','#c25ab0','#8a6d3b','#4a6fa5','#7a8b99'][(((+sid.slice(1)||0)-(sid[0]==='m'?0:1))%12+12)%12];
-function seriesOf(w){if(splitOn(w)){model(w,repRows(w));return (ENT[w]||[]).map((_,i)=>'e'+(i+1));}if(w==='trend')return OPT.trend.data==='status'?['closed','open','ahead','nos']:['counted','planned'];if(w==='area')return['counted','planned'];if(w==='aud')return['phys','rep'];if(w==='tim')return['on','late'];
+function seriesOf(w){if(w==='fun')return['pho','pons'];if(w==='fap')return['pho','pons','ppres','pabs','pleave','prd'];if(w==='hod')return['pho'];if(w==='brd')return DR.brd.st?['b'+DR.brd.st]:['bvis','brem'];if(w==='acc')return['asw','aoc'];
+ if(splitOn(w)){model(w,repRows(w));return (ENT[w]||[]).map((_,i)=>'e'+(i+1));}if(w==='trend')return OPT.trend.data==='status'?['closed','open','ahead','nos']:['counted','planned'];if(w==='area')return['counted','planned'];if(w==='aud')return['phys','rep'];if(w==='tim')return['on','late'];
  if(w==='ons')return OPT.ons.data==='reason'?['rvREGULAR','rvTURNOVER','rvSPECIAL','rvOTHER','rvNONE']:['vis','rem'];
  if(w==='ho')return HOS;if(w==='chg')return['cons','cho','cday'];
  if(w==='per')return['pho','pons','pabs','plwp','plwop'].concat(pdays().some(r=>r.k==='LV')?['plv']:[],['prd','ppres']);
- if(w==='act')return['HO','ACT','RD','ABS','LV','LWP','LWOP'].filter(k=>KD.some(r=>r.y===DATA.year&&r.k===k)).map(k=>'a'+k);
+ if(w==='act')return['HO','ONS','ACT','RD','ABS','LV','LWP','LWOP'].filter(k=>KD.some(r=>r.y===DATA.year&&r.k===k)).map(k=>'a'+k);
  return qCols().map(c=>c.id);}
 const wid=w=>document.querySelector(`[data-gopt="${w}"]`);
 
@@ -1060,19 +1102,54 @@ const isCounted=r=>r.s==='C'||r.s==='R',isClosed=r=>r.s==='C';
 const pc=(a,b)=>b?Math.round(100*a/b):0;
 function repRows(w){use(w);const U=rF.u==='All';
  if(w==='ho')return KD.filter(r=>r.k==='HO'&&inPer(r)&&inRange(r)&&(U||r.e===rF.u));
- if(w==='chg')return KC.filter(r=>inPer(r)&&inRange(r)&&(U||RN[up(r.n0)]===rF.u||RN[up(r.n1)]===rF.u));
+ if(w==='chg')return KC.filter(r=>inPer(r)&&inRange(r)&&(U||rid(r.n0)===rF.u||rid(r.n1)===rF.u));
  if(w==='per')return pdays().filter(r=>inPer(r)&&inRange(r)&&(U||r.id===rF.u));
  if(w==='act')return KD.filter(r=>inPer(r)&&inRange(r)&&(U||r.e===rF.u));
- return ROWS.filter(r=>inPer(r)&&inRange(r)&&(rF.a==='All'||r.a===rF.a)&&(rF.c==='All'||r.c===rF.c)&&(rF.u==='All'||(r.aids||[]).map(String).includes(rF.u)));}
+ return ROWS.filter(r=>inPer(r)&&inRange(r)&&(rF.a==='All'||r.a===rF.a)&&(rF.c==='All'||r.c===rF.c)&&(rF.g==='All'||r.g===rF.g)&&(rF.u==='All'||(r.aids||[]).map(String).includes(rF.u)));}
 function setOptions(id,all,list){const e=document.getElementById(id);if(!e)return;e.innerHTML='<option value="All">All '+all+'</option>'+list.map(x=>'<option>'+esc(x)+'</option>').join('');}
 function repFilters(){const u=k=>[...new Set(ROWS.map(r=>r[k]))].filter(Boolean).sort();const au=Object.keys(DATA.roster||{});setOptions('acalFArea','areas',u('a'));setOptions('acalFCo','companies',u('c'));const ae=document.getElementById('acalFAud');if(ae)ae.innerHTML='<option value="All">All staff</option>'+au.map(id=>'<option value="'+esc(id)+'">'+esc(DATA.roster[id])+'</option>').join('');}
 const rangeText=()=>rF.f||rF.t?(rF.f||'start')+' to '+(rF.t||'end'):'';
 function filterText(){return DATA.year+' • '+(rF.a==='All'?'All areas':rF.a)+' • '+(rF.c==='All'?'All companies':rF.c)+' • '+(rF.u==='All'?'All staff':(DATA.roster||{})[rF.u]||rF.u)+(rangeText()?' • '+rangeText():'');}
-function syncContext(){try{const c=JSON.parse(root.dataset.reportContext||'{}');c.filters=[{label:'Year',value:String(DATA.year)},{label:'Period date',value:rangeText()||'Not set'}].concat(PKEYS.filter(k=>k!=='kpi').map(k=>{use(k);return{label:'Period · '+W[k].t,value:perText()+(PER.sel[PER.mode]?' ('+perNames()+')':'')};}),[{label:'Area',value:rF.a},{label:'Company',value:rF.c},{label:'Auditor',value:rF.u}]);root.dataset.reportContext=JSON.stringify(c);}catch(e){}}
-function repKpis(rs){if(!document.getElementById('acalRepK')){const fs=document.getElementById('acalRepFs');if(fs)fs.textContent=filterText();return syncContext();}const t=rs.length,cnt=rs.filter(isCounted).length,cl=rs.filter(isClosed).length,m=rs.filter(r=>r.s==='C'&&r.d>=0),on=m.filter(r=>r.d<=DUE).length,avg=m.length?(m.reduce((a,r)=>a+r.d,0)/m.length).toFixed(1):'—',nos=rs.filter(r=>r.s==='N').length;
- document.getElementById('acalRepK').innerHTML=[['Planned slots',t,'Branch inventories','blue','list'],['Inventories counted',cnt,pc(cnt,t)+'% of planned slots','green','check'],['Reports closed',cl,pc(cl,cnt)+'% of counted','violet','file'],['On-time reports',m.length?pc(on,m.length)+'%':'—',on+' of '+m.length+' closed within '+DUE+' working days','green','pct'],['Avg days to close',avg,'Working days after the last count','gray','clock'],['Not yet scheduled',nos,'No inventory date yet','amber','blank']].map(kpiHtml).join('')
-  +(DATA.kpi?(()=>{use('kpi');const n=KC.filter(r=>inPer(r)&&inRange(r)).length;return '<button type="button" class="adjustment-kpi ordesk-kpi-card amber acal-kpi-link" data-viewall="chg"><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24">'+KICON.list+'</svg></span><div><span>Cancelled / Changed</span><strong>'+n+'</strong><small>With reason of change · open the list</small></div></button>';})():'');
+const fTxt=()=>[rF.a==='All'?'All areas':rF.a,rF.c==='All'?'All companies':rF.c,rF.g==='All'?'SW + Ocampos':grpName(rF.g)].concat(rangeText()?[rangeText()]:[]).join(' · ');
+const shown=k=>{if(k==='kpi')return true;const p=panelOf(k),s=p&&p.closest('[data-drill]');return !!p&&!(s&&s.hidden);};
+function syncContext(){try{const c=JSON.parse(root.dataset.reportContext||'{}');c.filters=[{label:'Year',value:String(DATA.year)}].concat(PKEYS.filter(shown).map(k=>{use(k);return{label:'Period · '+(k==='kpi'?'Audit KPIs':W[k].t),value:perText()+(PER.sel[PER.mode]?' ('+perNames()+')':'')+(FKEYS.includes(k)?' · '+fTxt():'')};}));root.dataset.reportContext=JSON.stringify(c);}catch(e){}}
+/* V2.893 Audit KPI cards: numbers from kpiCalc('kpi') (strip period + filters); PHP prints the branch numbers first */
+function repKpis(){const k=kpiCalc('kpi'),n=x=>Number(x).toLocaleString('en-US'),set=(c,v,s)=>{const e=root.querySelector('[data-kcard="'+c+'"]');if(!e)return;e.querySelector('strong').textContent=v;if(s)e.querySelector('small').textContent=s;};
+ if(DATA.kpi){set('fun',n(k.fun));set('ho',n(k.ho));set('ons',n(k.ons));}
+ if(BR.length){set('br',n(k.nb));set('vis',n(k.vis),pc(k.vis,k.nb)+'% of target branches');set('rem',n(k.rem));set('acc',(k.sw?k.sw.p+'%':'—')+' · '+(k.oc?k.oc.p+'%':'—'),'SW '+(k.sw?k.sw.l:'—')+' · Ocampos '+(k.oc?k.oc.l:'—'));}
  const fs=document.getElementById('acalRepFs');if(fs)fs.textContent=filterText();syncContext();}
+/* per-panel filters (D5): Date From/To, Area, Company, Group; H.O has no area or group */
+function fHtml(w){use(w);const u=k=>[...new Set(ROWS.map(r=>r[k]))].filter(Boolean).sort(),nm=w==='kpi'?'Audit KPIs':W[w].t,ho=w==='hod',
+  s=(k,l,all,list)=>'<label class="cov-type-label">'+l+'<select data-fw="'+w+'" data-fk="'+k+'" aria-label="'+l+' for '+esc(nm)+'"><option value="All">All '+all+'</option>'+list.map(x=>'<option'+(rF[k]===x?' selected':'')+'>'+esc(x)+'</option>').join('')+'</select></label>',
+  d=(k,l)=>'<label class="cov-type-label">'+l+'<input type="date" data-fw="'+w+'" data-fk="'+k+'" value="'+esc(rF[k])+'" aria-label="'+l+' for '+esc(nm)+'"></label>';
+ return '<div class="acal-fx" data-gk-host="filters">'+d('f','Date from')+d('t','Date to')+(ho?'':s('a','Area','areas',u('a')))+s('c','Company','companies',u('c'))
+  +(ho?'':'<div class="cov-label-controls"><span>Group</span><div role="group" aria-label="Group for '+esc(nm)+'">'+[['All','All'],['SW','SW'],['OCAMPOS','Ocampos']].map(([x,y])=>'<button type="button" data-fw="'+w+'" data-fk="g" data-fv="'+x+'" aria-pressed="'+(rF.g===x)+'">'+y+'</button>').join('')+'</div></div>')
+  +(w==='kpi'||w==='fun'||w==='fap'||ho?'<small class="cov-note">Area and Group do not narrow H.O staff-days; Company narrows H.O by the section company.'+(w==='fap'?' Present, Absent, Leave and Rest Day have no area or company: with a filter on, only the staff listed keep them.':'')+(w==='fun'||w==='fap'?' Shared by Functional Assignments and Summary per Audit Personnel.':'')+'</small>':'')+'</div>';}
+/* V2.893 drill controller: one inline section open at a time, ?kpi= kept in the URL */
+const DRILL={fun:'fun',ho:'hod',ons:'brd',br:'brd',vis:'brd',rem:'brd',acc:'acc'},KNAME={fun:'Functional Assignment',ho:'H.O Assignment',ons:'Onsite Assignment',br:'No. of Branch',vis:'Visited Branch',rem:'Branch for Visit',acc:'Accomplishment'};
+let OPEN='',VALL=false;
+const dsec=k=>root.querySelector('[data-drill="'+k+'"]');
+/* fun View All: H.O (hod) and Onsite (brd) sections open inline under fun, each at its top level */
+function setVall(on){VALL=on;const b=root.querySelector('[data-viewall="fun"]');if(b){b.textContent=(on?'Hide':'Show')+' H.O and Onsite '+(on?'\u25b4':'\u25be');b.setAttribute('aria-expanded',String(on));}
+ if(on){DR.brd={st:'',area:''};DR.hod.dept='';}['hod','brd'].forEach(k=>{const s=dsec(k);if(s)s.hidden=!on;});
+ /* on: H.O + Onsite sit right under the Functional chart (above Summary per Audit Personnel); off: back after the fun section so card drills still work */
+ const fs=dsec('fun'),h=dsec('hod'),o=dsec('brd'),fap=fs&&fs.querySelector('[data-w="fap"]');if(fs&&h&&o){if(on&&fap)fap.before(h,o);else if(!on&&h.parentNode!==fs.parentNode)fs.after(h,o);}}
+const cardOf=sk=>sk===DRILL[OPEN]?OPEN:sk==='hod'?'ho':'ons';
+function openDrill(card,quiet){if(card&&!(root.querySelector('[data-kcard="'+card+'"]')&&dsec(DRILL[card])))card='';setVall(false);OPEN=card;
+ if(card==='vis'||card==='rem')DR.brd={st:card,area:''};else if(card==='ons'||card==='br')DR.brd={st:'',area:''};else if(card==='ho')DR.hod.dept='';
+ root.querySelectorAll('[data-drill]').forEach(s=>{s.hidden=s.dataset.drill!==DRILL[card];});
+ root.querySelectorAll('[data-kcard]').forEach(c=>{const on=c.dataset.kcard===card;c.classList.toggle('on',on);if(c.tagName==='A'){if(on)c.setAttribute('aria-current','true');else c.removeAttribute('aria-current');}else c.setAttribute('aria-pressed',String(on));});
+ try{const u=new URL(location.href);if(card)u.searchParams.set('kpi',card);else u.searchParams.delete('kpi');history.replaceState(history.state,'',u.toString());}catch(e){}
+ if(!quiet)drawDrill(false);else syncContext();}
+/* only = one section key to redraw (the one clicked); its top stays put on screen */
+function drawDrill(focus,skip,only){syncContext();const ks=only?[only]:[DRILL[OPEN]].concat(VALL?['hod','brd']:[]),an=dsec(only||DRILL[OPEN]),y0=an?an.getBoundingClientRect().top:0;
+ ks.forEach(sk=>{const sec=sk&&dsec(sk),cd=cardOf(sk);if(!sec||sec.hidden)return;
+ if(!skip){sec.querySelectorAll('[data-w]').forEach(p=>{const w=p.dataset.w;buildOpts(w);renderW(w,repRows(w));});multiVis();}
+ const p=[KNAME[cd]];if(sk==='brd'){if(DR.brd.st&&!['vis','rem'].includes(cd))p.push(DR.brd.st==='vis'?'Visited':'For visit');if(DR.brd.area)p.push(DR.brd.area);}if(sk==='hod'&&DR.hod.dept)p.push(DR.hod.dept);
+ sec.querySelector('[data-crumbs]').innerHTML=p.map((x,i)=>'<span'+(i===p.length-1?' aria-current="location"':'')+'>'+esc(x)+'</span>').join('<span aria-hidden="true">›</span>');
+ const bl=sec.querySelector('[data-bo-link]');if(bl)bl.href=DR.brd.st==='rem'?bl.dataset.hrefRem:bl.dataset.hrefVis;
+ if(focus){const b=sec.querySelector('[data-drill-back]');if(b)b.focus({preventScroll:true});}});
+ if(an&&!an.hidden){const dy=an.getBoundingClientRect().top-y0;if(Math.abs(dy)>1)window.scrollBy(0,dy);}}
 /* ---- Graph Options bodies and quick controls ---- */
 function qHtml(w){const d=W[w];return d.q?'<div class="ctl">'+d.q.map(([k,l,o,m])=>'<div class="c"'+(m?' data-multi="'+m+'" data-mw="'+w+'"':'')+'>'+l+' <div class="csw" role="group" aria-label="'+l+'">'+o.map(([x,y])=>'<button type="button" data-gw="'+w+'" data-gk="'+k+'" data-gv="'+x+'" aria-pressed="'+(OPT[w][k]===x)+'">'+y+'</button>').join('')+'</div></div>').join('')+'</div>':''}
 function heads(){for(const w in W){const qk=panelOf(w).querySelector('[data-qk]');qk.innerHTML='';
@@ -1083,13 +1160,17 @@ function perHtml(w){use(w);const all=pAll(),on=pPick(),mo=[['m','Monthly'],['q',
  +'<div class="gchk" role="group" aria-label="'+esc(nm)+' '+pUnit()+'">'+all.map(id=>'<label><input type="checkbox" data-pw="'+w+'" data-pi="'+id+'"'+(on.includes(id)?' checked':'')+'>'+esc(plabel(id))+'</label>').join('')+'</div>'
  +'<div class="per-act"><button type="button" class="btn sm" data-pw="'+w+'" data-pall>All</button><button type="button" class="btn sm" data-pw="'+w+'" data-pnone>Clear</button><span>'+on.length+' of '+all.length+' '+pUnit()+'</span></div>'
  +'<small class="cov-note">'+(PER.mode==='y'?'Yearly compares every year; the Year filter is not used.':'Showing '+DATA.year+'. Change the Year filter to view another year.')+'</small>';}
-function buildOpts(w){goEl(w).innerHTML=qHtml(w)+perHtml(w)+W[w].opts.map(o=>optHtml(w,o)).join('');optVis(w);}
+/* fun and fap share one key per row: fap = staff, fun = its Group by */
+function funKey(w,o){if(w==='fap')return r=>r.n;
+ return {per:r=>plab(pOf(r)),area:r=>r.k==='HO'?'H.O (no area)':r.a||'Area not set',co:r=>r.k==='HO'?hoSecs(r)[0][2]||'Company not set':r.c||'Company not set',grp:r=>r.k==='HO'?'H.O (no group)':grpName(r.g)}[o.gby]||(r=>plab(pOf(r)));}
+function buildOpts(w){goEl(w).innerHTML=qHtml(w)+perHtml(w)+(FKEYS.includes(w)||w==='fap'?fHtml(w):'')+W[w].opts.map(o=>optHtml(w,o)).join('');optVis(w);}
 function optVis(w){const t=OPT[w].type,g=k=>goEl(w).querySelector('[data-gk-host="'+k+'"]'),hide=(k,h)=>{const e=g(k);if(e)e.hidden=h;};
  hide('barStyle',t!=='bar');hide('donutStyle',t!=='gauge');hide('highlight',t!=='table');hide('axis',!['bar','line'].includes(t));hide('labels',t==='table');hide('display',t==='table');hide('topn',false);
  if(w==='tim'){hide('axis',true);}}
 function sync(w){const p=panelOf(w);p.querySelectorAll('[data-gw="'+w+'"][data-gv]').forEach(b=>b.setAttribute('aria-pressed',String(String(OPT[w][b.dataset.gk])===b.dataset.gv)));p.querySelectorAll('select[data-gw="'+w+'"]').forEach(e=>e.value=OPT[w][e.dataset.gk]);optVis(w);}
 /* ---- models: rows [{label,v:{seriesId:n}}] ---- */
-function model(w,rs){use(w);const o=OPT[w];let rows=[];
+const UNL={};/* V2.903 per-staff charts: workbook names not linked to the Audit Directory (id 'n:NAME') */
+function model(w,rs){use(w);const o=OPT[w];let rows=[];const lnk=new Set(),unl=r=>String(r.id).startsWith('n:');
  if(w==='trend'){const idx=new Map();rows=pPick().map((id,k)=>{idx.set(id,k);return{i:id,label:PER.mode==='m'?MS[id].toUpperCase():plabel(id),v:{closed:0,open:0,ahead:0,nos:0,counted:0,planned:0}};});
   rs.forEach(r=>{if(r.m<0&&PER.mode!=='y')return;const b=rows[idx.get(pOf(r))];if(!b)return;const x=b.v;x.planned++;if(r.s==='C')x.closed++;else if(r.s==='R')x.open++;else if(r.s==='P')x.ahead++;else x.nos++;if(isCounted(r))x.counted++;});
   if(o.order==='size')rows.sort((a,b)=>b.v.planned-a.v.planned);}
@@ -1107,32 +1188,48 @@ function model(w,rs){use(w);const o=OPT[w];let rows=[];
   if(w==='ons'){const key=o.gby==='co'?r=>r.c||'Company not set':r=>r.a,mk=()=>({vis:0,rem:0,rvREGULAR:0,rvTURNOVER:0,rvSPECIAL:0,rvOTHER:0,rvNONE:0});
    rs.forEach(r=>{if(!isCounted(r))return add(key(r),'rem',mk);add(key(r),'vis',mk);g[key(r)]['rv'+(['REGULAR','TURNOVER','SPECIAL','OTHER'].includes(r.vr)?r.vr:'NONE')]++;});}
   else if(w==='ho'){const mk=()=>Object.fromEntries(HOS.map(k=>[k,0]));
-   rs.forEach(r=>(r.secs&&r.secs.length?r.secs:[['Section not recorded','Section not recorded','']]).forEach(s=>{const id=r.dt+'|'+(r.t||'')+'|'+s[0]+'|'+s[1];if(seen.has(id))return;seen.add(id);
-    add(o.gby==='co'?s[2]||'Company not set':o.gby==='sec'?s[0]+' · '+s[1]:s[0],HOS.includes('h'+r.rv)?'h'+r.rv:'hNONE',mk);}));}
+   rs.forEach(r=>hoSecs(r).forEach(s=>{const id=r.dt+'|'+(r.t||'')+'|'+s[0]+'|'+s[1];if(seen.has(id))return;seen.add(id);
+    add(o.gby==='co'?s[2]||'Company not set':o.gby==='sec'?s[0]+(s[1]?' · '+s[1]:''):s[0],HOS.includes('h'+r.rv)?'h'+r.rv:'hNONE',mk);}));}
   else if(w==='chg')rs.forEach(r=>add(r.rl||r.rc,'c'+r.src,()=>({cons:0,cho:0,cday:0})));
-  else{const p={};rs.forEach(r=>{const x=p[r.id]=p[r.id]||{n:r.n,s:{}};(x.s[r.k]=x.s[r.k]||new Set()).add(r.dt);});
+  else{const p={};rs.forEach(r=>{const x=p[r.id]=p[r.id]||{n:r.n,s:{}};if(!unl(r))lnk.add(x.n);(x.s[r.k]=x.s[r.k]||new Set()).add(r.dt);});
    Object.values(p).forEach(x=>{const S=k=>x.s[k]||new Set(),off=new Set(['ABS','RD','LWP','LWOP','LV'].flatMap(k=>[...S(k)])),work=new Set(['HO','ONS','ACT'].flatMap(k=>[...S(k)]));
     g[x.n]={pho:S('HO').size,pons:S('ONS').size,pabs:S('ABS').size,plwp:S('LWP').size,plwop:S('LWOP').size,plv:S('LV').size,prd:S('RD').size,ppres:[...work].filter(d=>!off.has(d)).length};});}
   rows=Object.entries(g).map(([label,v])=>({label,v}));const sum=r=>w==='per'?r.v.ppres:w==='ons'?r.v.vis+r.v.rem:Object.values(r.v).reduce((a,b)=>a+b,0);
   rows.sort(o.order==='az'?(a,b)=>a.label.localeCompare(b.label):(a,b)=>sum(b)-sum(a)||a.label.localeCompare(b.label));}
+ else if(w==='fun'||w==='fap'||w==='hod'){const k=kpiCalc(w),g={},D=DR.hod.dept,add=(lab,s,u,r)=>{const x=g[lab]=g[lab]||{v:{pho:0,pons:0},u:new Set(),b:new Set(),n:new Set()};if(w==='fap'&&!unl(r))lnk.add(lab);if(r.b)x.b.add(r.b);if(w==='hod'&&D)x.n.add(r.n);if(x.u.has(s+u))return;x.u.add(s+u);x.v[s]++;};
+  let fbD=false;/* fallback place (no sections): level 2 lists dates, newest first */
+  if(w==='hod')k.H.forEach(r=>{const fb=!(r.secs&&r.secs.length);hoSecs(r).forEach(s=>{if(rF.c!=='All'&&s[2]!==rF.c||D&&s[0]!==D)return;if(D&&fb)fbD=true;add(D?(fb?r.dt:s[1]):s[0],'pho',r.id+'|'+r.dt,r);});});
+  else{const key=funKey(w,o);
+   k.H.forEach(r=>add(key(r),'pho',r.id+'|'+r.dt,r));k.O.forEach(r=>add(key(r),'pons',r.id+'|'+r.dt,r));
+   /* V2.900 attendance has no area/company/group: with one of those filters on, only staff already listed get it */
+   if(w==='fap'){const on=rF.a!=='All'||rF.c!=='All'||rF.g!=='All',p={};pdays().forEach(r=>{if(!inPer(r)||!inRange(r))return;const l=key(r);if(on&&!g[l])return;if(!unl(r))lnk.add(l);(p[l]=p[l]||[]).push(r);});
+    Object.entries(p).forEach(([l,R])=>{const a=attOf(R),x=g[l]=g[l]||{v:{pho:0,pons:0},u:new Set(),b:new Set(),n:new Set()};for(const s in a)x.v[s]=a[s].size;});
+    Object.values(g).forEach(x=>{for(const s of ['ppres','pabs','pleave','prd'])x.v[s]=x.v[s]||0;});}}
+  if(w==='fun'&&o.gby==='per')rows=pPick().map(id=>({label:plab(id),v:(g[plab(id)]||{v:{pho:0,pons:0}}).v}));
+  else{rows=Object.entries(g).map(([label,x])=>({label,v:x.v,nb:x.b.size,staff:[...x.n].sort()}));const sum=r=>r.v.pho+r.v.pons;rows.sort(fbD?(a,b)=>b.label.localeCompare(a.label):o.order==='az'?(a,b)=>a.label.localeCompare(b.label):(a,b)=>sum(b)-sum(a)||a.label.localeCompare(b.label));}}
+ /* area level: Visited = one bar per branch (visit days), For visit = branches per Company */
+ else if(w==='brd'){const st=DR.brd.st,ar=DR.brd.area,g={};brAgg(brRows()).forEach(b=>{if(st&&(st==='vis')!==!!b.v||ar&&b.a!==ar)return;const l=ar?(st==='vis'?b.b:b.c||'Company not set'):st?b.a:grpName(b.g),x=g[l]=g[l]||{bvis:0,brem:0};if(ar&&st==='vis')x.bvis+=b.d.size;else x[b.v?'bvis':'brem']++;});
+  rows=Object.entries(g).map(([label,v])=>({label,v}));rows.sort(o.order==='az'?(a,b)=>a.label.localeCompare(b.label):(a,b)=>(b.v.bvis+b.v.brem)-(a.v.bvis+a.v.brem)||a.label.localeCompare(b.label));}
+ else if(w==='acc'){const R=brRows();rows=BR.length?pPick().map(id=>{const v={};[['asw',isSW],['aoc',r=>!isSW(r)]].forEach(([s,t])=>{const x=R.filter(r=>t(r)&&brIn(r,[id]));v[s]=pc(x.filter(r=>r.v).length,x.length);});return{label:plab(id),v};}):[];}
+ if(w==='per'||w==='fap'){UNL[w]=rows.filter(r=>!lnk.has(r.label)).map(r=>r.label);rows=rows.filter(r=>lnk.has(r.label));}
  if(o.topn&&o.topn!=='all')rows=rows.slice(0,+o.topn);
  if(splitOn(w)){ENT[w]=rows.map(r=>r.label);rows=pPick().map((id,k)=>({i:id,label:plab(id),v:Object.fromEntries(rows.map((r,j)=>['e'+(j+1),r.v['p'+(k+1)]||0]))}));}
  return rows;}
 /* ---- numbers behind the chart: read by Download Report (PNG / PDF / Excel), never shown ---- */
-function exportTable(w,box,rows,series,c){const o=c.o,pct=w==='qtr'&&o.metric==='cov',extra=w==='area'&&!splitOn(w)?['Coverage %']:w==='tim'?['Closed reports','On-time rate %']:pct?[]:['Total'];
+function exportTable(w,box,rows,series,c){const o=c.o,pct=w==='qtr'&&o.metric==='cov'||w==='acc',extra=w==='area'&&!splitOn(w)?['Coverage %']:w==='tim'?['Closed reports','On-time rate %']:pct?[]:[w==='fap'?'H.O + Onsite':'Total'];
  const head=[rowHead(w)].concat(series.map(s=>slab(w,s)),extra);
- const body=rows.map(r=>{const vals=series.map(s=>c.val(r,s)),tot=vals.reduce((a,b)=>a+b,0);const ex=w==='area'&&!splitOn(w)?[r.cov]:w==='tim'?[r.n,r.rate]:pct?[]:[w==='trend'&&o.data!=='status'?r.v.planned:tot];return [r.label].concat(vals,ex);});
+ const body=rows.map(r=>{const vals=series.map(s=>c.val(r,s)),tot=vals.reduce((a,b)=>a+b,0);const ex=w==='area'&&!splitOn(w)?[r.cov]:w==='tim'?[r.n,r.rate]:pct?[]:[w==='trend'&&o.data!=='status'?r.v.planned:w==='fap'?r.v.pho+r.v.pons:tot];return [r.label].concat(vals,ex);});
  const t=document.createElement('table');t.className='acal-export';t.hidden=true;t.setAttribute('data-export-only','');
  t.innerHTML='<thead><tr>'+head.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+body.map(r=>'<tr>'+r.map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>').join('')+'</tbody>';box.append(t);}
 
 /* ---- shared helpers (Charges: valueOf, share, formatted, barLabelLines) ---- */
 function ctx(w,rows,series){const o=OPT[w],tot={};series.forEach(s=>tot[s]=rows.reduce((a,r)=>a+Math.abs(r.v[s]||0),0));
- const covM=w==='qtr'&&o.metric==='cov';
+ const covM=w==='qtr'&&o.metric==='cov'||w==='acc';
  const share=(r,s)=>covM?(r.v[s]||0):(tot[s]?100*(r.v[s]||0)/tot[s]:0),val=(r,s)=>r.v[s]||0,axisPct=o.axis==='percent'&&!covM;
  const fmtN=n=>covM?n+'%':String(n),pcs=(r,s)=>share(r,s).toFixed(1)+'%';
  const text=(r,s)=>covM?fmtN(val(r,s)):o.display==='percent'?pcs(r,s):o.display==='both'?val(r,s)+' · '+pcs(r,s):String(val(r,s));
  const lines=(r,s)=>{const t=fmtN(val(r,s)),p=pcs(r,s);if(covM)return[t];return o.display==='percent'?[p]:o.display==='both'?(o.labels==='off'?[p]:[t,p]):(o.labels==='off'?[]:[t]);};
- return{o,tot,share,val,axisPct,text,lines,covM,title:(r,s)=>`${r.label} · ${slab(w,s)}: ${text(r,s)}`};}
+ return{o,tot,share,val,axisPct,text,lines,covM,title:(r,s)=>`${esc(r.label)} · ${slab(w,s)}: ${text(r,s)}`};}
 function legend(w,series){const o=OPT[w];const yr=['area','aud','tim','qtr'].includes(w)&&use(w)===undefined&&PER.mode!=='y'&&o.type!=='gauge'?`<span class="cov-year-chip"><svg class="dot" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="#5d7493"/></svg>${DATA.year}</span>`:'';return `<div class="cov-legend">${yr}${series.map((s,i)=>{const c=colorOf(w,s);const m=o.type==='line'?`<svg width="36" height="16" viewBox="0 0 36 16" aria-hidden="true"><line x1="2" x2="34" y1="8" y2="8" stroke="${c}" stroke-width="2.5" stroke-dasharray="${i%3===1?'7 5':i%3===2?'2 4':'none'}"/><circle cx="18" cy="8" r="4" fill="${c}"/></svg>`:o.type==='gauge'?`<svg width="36" height="16" viewBox="0 0 36 16" aria-hidden="true"><path d="M 9 13 A 9 9 0 0 1 27 13" fill="none" stroke="${c}" stroke-width="3"/></svg>`:`<svg class="dot" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="${c}"/></svg>`;return `<span class="cov-year-chip">${m}${slab(w,s)}</span>`;}).join('')}</div>`;}
 /* ---- Bar / Line plot: identical geometry to charges_overview.js drawPlot ---- */
 function drawPlot(w,box,rows,series,c,opt={}){const o=c.o,line=o.type==='line',pw=box.getBoundingClientRect?Math.round(box.getBoundingClientRect().width):0,fit=pw>=320,W_=fit?pw:640,left0=fit?Math.min(80,Math.max(68,W_/8)):80,right=fit?W_-12:625,slot00=(right-left0)/Math.max(1,rows.length),nfs=rows.length>6?11:14,cpl=Math.max(6,Math.floor((slot00-10)/(nfs*.75))),cut=t=>t.length>cpl?t.slice(0,Math.max(1,cpl-1))+'…':t,wrap=l=>{const m=/^(.+?)\s*(\(\d+\))$/.exec(String(l)),max=m?2:3,out=[''];(m?m[1]:String(l)).split(/\s+/).forEach(x=>{const k=out.length-1;if(!out[k]||(out[k]+' '+x).length<=cpl)out[k]=(out[k]?out[k]+' ':'')+x;else out.push(x);});if(out.length>max)out.splice(max-1,out.length,out.slice(max-1).join(' '));if(m)out.push(m[2]);return out.map(cut);},lines=rows.map(r=>wrap(r.label)),left=left0,xs=(right-left)/545,slot0=(right-left)/Math.max(1,rows.length),H=350+(Math.max(1,...lines.map(a=>a.length))-1)*(nfs+3),top=52,bottom=285; /* names wrap onto up to 3 horizontal lines, numbers stay horizontal: no rotated text (V2.883) */
@@ -1144,7 +1241,7 @@ function drawPlot(w,box,rows,series,c,opt={}){const o=c.o,line=o.type==='line',p
  rows.forEach((r,i)=>{const t=svn('text',{x:x(i),y:310,'text-anchor':'middle',fill:'#244a95','font-size':nfs,'font-weight':650});const show=opt.allNames||rows.length<=6||i%Math.ceil(rows.length/6)===0;(show?lines[i]:[]).forEach((u,k)=>{const sp=svn('tspan',{x:x(i),dy:k?nfs+3:0});sp.textContent=u;t.append(sp);});const tt=svn('title',{});tt.textContent=r.label;t.append(tt);svg.append(t);});
  series.forEach((s,si)=>{const pts=[],col=colorOf(w,s);rows.forEach((r,i)=>{const v=c.axisPct?c.share(r,s):c.val(r,s),bw=Math.min(28*xs,slot/(series.length+1)*.8),cx=x(i)+(line?0:(si-(series.length-1)/2)*(bw+2)),tip=svn('title',{});tip.textContent=c.title(r,s);
    if(line){pts.push(`${cx},${y(v)}`);const d=svn('circle',{cx,cy:y(v),r:4,fill:col});d.append(tip);svg.append(d);const lt=c.lines(r,s);if(lt.length&&o.labels!=='off'||c.lines(r,s).length){const l=svn('text',{x:cx,y:y(v)-12,'text-anchor':'middle',fill:col,'font-size':11,'font-weight':650});l.textContent=c.text(r,s);l.style.pointerEvents='none';svg.append(l);}}
-   else{const rect=svn('rect',{x:cx-bw/2,y:Math.min(y(v),y(0)),width:bw,height:Math.abs(y(v)-y(0)),rx:3,fill:col});rect.dataset.covBar='true';Object.assign(rect.dataset,{covRow:i,covSeries:slab(w,s),covValue:c.text(r,s)});rect.append(tip);svg.append(rect);
+   else{const rect=svn('rect',{x:cx-bw/2,y:Math.min(y(v),y(0)),width:bw,height:Math.abs(y(v)-y(0)),rx:3,fill:col});rect.dataset.covBar='true';Object.assign(rect.dataset,{covRow:i,covSeries:slab(w,s),covValue:c.text(r,s),covLabel:r.label,covSid:s});if(detOn(w))detAttrs(rect,r.label,slab(w,s),c.text(r,s));rect.append(tip);svg.append(rect);
     const ln=c.lines(r,s),pitch=bw+2;if(ln.length&&pitch<ln[0].length*8.5){const l=svn('text',{x:cx,y:y(v)-6,'text-anchor':'middle',fill:col,'font-size':pitch<ln[0].length*7?9:10,'font-weight':650,stroke:'#fff','stroke-width':3,'stroke-linejoin':'round','paint-order':'stroke'});l.textContent=ln[0];svg.append(l);}else if(ln.length){const l=svn('text',{x:cx,y:y(v)-8,'text-anchor':'middle',fill:col,'font-size':11,'font-weight':650,stroke:'#fff','stroke-width':3,'stroke-linejoin':'round','paint-order':'stroke'});ln.forEach((t,k)=>{const sp=svn('tspan',{x:cx,dy:k?14:0,'font-size':k?10:11});sp.textContent=t;l.append(sp);});svg.append(l);}}});
   if(line)svg.insertBefore(svn('polyline',{points:pts.join(' '),fill:'none',stroke:col,'stroke-width':3,'stroke-dasharray':si%3===1?'7 5':si%3===2?'2 4':'none'}),svg.firstChild);});
  const sec=document.createElement('div');sec.className='cov-plot-section'+(opt.cls?' '+opt.cls:'');sec.append(svg);box.append(sec);if(!line)bars3d(svg,o.barStyle);}
@@ -1156,11 +1253,11 @@ function bars3d(svg,style){const depth=BAR_DEPTHS[style]||0;if(!depth)return;con
   if(style==='deep'&&zero&&Math.abs(y+h-+zero.getAttribute('y1'))<2)svg.insertBefore(svn('ellipse',{cx:x+w/2+d/2,cy:y+h+d*.3,rx:w*.72+d/2,ry:Math.max(2,d*.45),fill:'#000',opacity:.12}),rect);});}
 /* ---- Horizontal Bar: Charges drawRows (.cov-row) ---- */
 function drawRows(w,box,rows,series,c,ranked){const mx=Math.max(1,...rows.flatMap(r=>series.map(s=>Math.abs(c.o.display==='percent'?c.share(r,s):c.val(r,s)))));
- rows.forEach((r,i)=>{const g=document.createElement('div');g.className='cov-row';g.innerHTML=`<div class="cov-row-heading"><h3 class="cov-name" title="${r.label}">${ranked?`<span class="cov-rank">${i+1}.</span> `:''}<span>${r.label}</span></h3></div>`+series.map(s=>{const v=c.o.display==='percent'?c.share(r,s):c.val(r,s);return `<div class="cov-series"><span class="cov-series-label">${slab(w,s)}</span><span class="cov-track" title="${c.title(r,s)}"><i class="cov-fill" style="width:${Math.abs(v)/mx*100}%;background:${colorOf(w,s)}"></i></span><span class="cov-value" title="${c.title(r,s)}">${c.text(r,s)}</span></div>`}).join('');box.append(g);});}
+ rows.forEach((r,i)=>{const g=document.createElement('div');g.className='cov-row';g.innerHTML=`<div class="cov-row-heading"><h3 class="cov-name" title="${esc(r.label)}">${ranked?`<span class="cov-rank">${i+1}.</span> `:''}<span>${esc(r.label)}</span></h3></div>`+series.map(s=>{const v=c.o.display==='percent'?c.share(r,s):c.val(r,s);return `<div class="cov-series"${detOn(w)?` data-det-l="${esc(r.label)}" data-det-s="${s}" role="button" tabindex="0" aria-label="${esc(r.label+', '+slab(w,s)+': '+c.text(r,s)+'. Show details')}"`:''}><span class="cov-series-label">${slab(w,s)}</span><span class="cov-track" title="${c.title(r,s)}"><i class="cov-fill" style="width:${Math.abs(v)/mx*100}%;background:${colorOf(w,s)}"></i></span><span class="cov-value" title="${c.title(r,s)}">${c.text(r,s)}</span></div>`}).join('');box.append(g);});}
 /* ---- Table: Charges .cov-values-table ---- */
 function drawTable(w,box,rows,series,c){const o=c.o,wrap=document.createElement('div');wrap.className='cov-values-scroll';wrap.tabIndex=0;wrap.setAttribute('role','region');wrap.setAttribute('aria-label',W[w].t+' values');
- const hdr=series.map(s=>`<th scope="col">${slab(w,s)}</th>`).join('');
- wrap.innerHTML=`<table class="cov-values-table cov-year-table"><thead><tr><th scope="col">${rowHead(w)}</th>${hdr}</tr></thead><tbody>${rows.map(r=>{const vs=series.map(s=>c.val(r,s)),top=Math.max(...vs),lowv=Math.min(...vs);return `<tr><th scope="row">${r.label}</th>${series.map((s,i)=>`<td title="${c.title(r,s)}"${o.highlight!=='off'&&series.length>1&&top>0&&top>lowv&&vs[i]===top?' class="cov-hi"':''}>${c.text(r,s)}</td>`).join('')}</tr>`}).join('')}</tbody></table>`;box.append(wrap);}
+ const fx=w==='fap',hdr=series.map(s=>`<th scope="col">${slab(w,s)}</th>`).join('')+(fx?'<th scope="col">H.O + Onsite</th><th scope="col">Branches visited</th>':'');
+ wrap.innerHTML=`<table class="cov-values-table cov-year-table"><thead><tr><th scope="col">${rowHead(w)}</th>${hdr}</tr></thead><tbody>${rows.map(r=>{const vs=series.map(s=>c.val(r,s)),top=Math.max(...vs),lowv=Math.min(...vs);return `<tr><th scope="row">${esc(r.label)}</th>${series.map((s,i)=>`<td title="${c.title(r,s)}"${o.highlight!=='off'&&series.length>1&&top>0&&top>lowv&&vs[i]===top?' class="cov-hi"':''}>${c.text(r,s)}</td>`).join('')}${fx?'<td>'+(r.v.pho+r.v.pons)+'</td><td>'+(r.nb||0)+'</td>':''}</tr>`}).join('')}</tbody>${fx&&o.topn==='all'?'<tfoot><tr><th scope="row">Total</th>'+series.map(s=>'<td>'+rows.reduce((a,r)=>a+r.v[s],0)+'</td>').join('')+'<td>'+rows.reduce((a,r)=>a+r.v.pho+r.v.pons,0)+'</td><td></td></tr></tfoot>':''}</table>`;box.append(wrap);}
 /* ---- Semi-donut: Charges gauge3d / drawGauge ---- */
 function gauge3d(svg,arc,pct,style){const st=DONUT_STYLES[style]||DONUT_STYLES.flat,len=Math.min(100,Math.abs(pct)),path=a=>svn('path',Object.assign({fill:'none','stroke-width':22},a)),d='M 20 95 A 80 '+st.ry+' 0 0 1 180 95',L=Math.PI*(3*(80+st.ry)-Math.sqrt((3*80+st.ry)*(80+3*st.ry)))/2,da=len/100*L+' '+L; /* real-unit dash: the Download Report rasteriser ignores pathLength and drew only a third of the arc */
  if(!st.depth){svg.append(path({d,stroke:'#e6edf5'}));svg.append(path({d,stroke:arc,'stroke-dasharray':da}));return;}
@@ -1169,49 +1266,91 @@ function gauge3d(svg,arc,pct,style){const st=DONUT_STYLES[style]||DONUT_STYLES.f
  for(let i=copies;i>=1;i--)svg.append(path({d,stroke:'#cdd8e6',transform:'translate(0 '+i*3+')'}));svg.append(path({d,stroke:'#e6edf5'}));const dash={'stroke-dasharray':da};
  for(let i=copies;i>=1;i--)svg.append(path(Object.assign({d,stroke:shadeHex(arc,-.3),transform:'translate(0 '+i*3+')'},dash)));svg.append(path(Object.assign({d,stroke:arc},dash)));svg.append(path(Object.assign({d,stroke:shadeHex(arc,.38),'stroke-width':3,transform:'translate(0 -9)',opacity:.9},dash)));const sh=svn('g',{transform:'translate(0 '+(-top)+')'});[...svg.childNodes].forEach(n=>sh.append(n));svg.append(sh);}
 function drawGauge(w,box,rows,c){const g=document.createElement('div');g.className='cov-gauges';rows.forEach(r=>{const grp=document.createElement('div');grp.className='cov-gauge-group';const tot=r.v.on+r.v.late,p=pc(r.v.on,tot);
-  grp.innerHTML=`<h3 class="cov-name">${r.label}</h3><span class="cov-gauge-period">On-time rate · Gauge</span>`;const svg=svn('svg',{viewBox:'0 0 200 110',role:'img','aria-label':`${r.label}: ${p}% on time`});gauge3d(svg,colorOf('tim','on'),p,OPT.tim.donutStyle);
+  grp.innerHTML=`<h3 class="cov-name">${esc(r.label)}</h3><span class="cov-gauge-period">On-time rate · Gauge</span>`;const svg=svn('svg',{viewBox:'0 0 200 110',role:'img','aria-label':`${r.label}: ${p}% on time`});gauge3d(svg,colorOf('tim','on'),p,OPT.tim.donutStyle);
   const t=svn('text',{x:100,y:84,'text-anchor':'middle',fill:'#244a95','font-size':23,'font-weight':700});t.textContent=p.toFixed(1)+'%';svg.append(t);grp.append(svg);
   const v=document.createElement('strong');v.className='cov-gauge-value';v.textContent=c.o.display==='percent'?p.toFixed(1)+'% on time':c.o.display==='both'?`${r.v.on} of ${tot} · ${p.toFixed(1)}%`:`${r.v.on} of ${tot} on time`;grp.append(v);
   const cap=document.createElement('small');cap.className='cov-gauge-caption';cap.textContent=r.v.late+' closed late';grp.append(cap);g.append(grp);});box.append(g);}
 /* ---- panel render ---- */
 function drawW(w,rs){use(w);const o=OPT[w],box=boxEl(w),series=seriesOf(w),rows=model(w,rs);use(w);box.innerHTML='';
  const sub=panelOf(w).querySelector('[data-sub]');if(sub)sub.textContent=W[w].s;const cap=(w==='trend'?(o.data==='status'?'Report status':'Counted vs planned'):W[w].t)+' · '+perText()+' · '+perTag()+(splitOn(w)?' · '+(o.sm==='planned'||o.sm==='phys'?(w==='aud'?'physical counts':'planned slots'):(w==='aud'?'reporting':'counted slots')):'');
- if(!rows.length){box.innerHTML='<p class="cov-empty">'+(PER.sel[PER.mode]&&!PER.sel[PER.mode].length?'Select at least one period in Graph Options.':'No data for these filters.')+'</p>';return;}
+ if(!rows.length){box.innerHTML='<p class="cov-empty">'+(PER.sel[PER.mode]&&!PER.sel[PER.mode].length?'Select at least one period in Graph Options.':(w==='brd'||w==='acc')&&DATA.brNote?esc(DATA.brNote):'No data for these filters.')+'</p>';return;}
  const c=ctx(w,rows,series),type=o.type;exportTable(w,box,rows,series,c);box.insertAdjacentHTML('beforeend','<p class="cov-data-scope">'+esc(cap)+'</p>');
  if(type==='gauge'){if(w!=='tim'){o.type='bar';}else{box.insertAdjacentHTML('beforeend',legend(w,['on']));drawGauge(w,box,rows,c);return;}}
  box.insertAdjacentHTML('beforeend',legend(w,series));
  if(type==='table')return drawTable(w,box,rows,series,c);
  if(type==='horizontal')return drawRows(w,box,rows,series,c,w==='area'||w==='aud'||w==='qtr');
- const ranked=w!=='trend'&&w!=='act'&&!splitOn(w),perRow=series.length<=1?14:series.length<=2?12:series.length<=4?8:series.length<=8?4:3;
+ const ranked=w!=='trend'&&w!=='act'&&w!=='acc'&&!(w==='fun'&&OPT.fun.gby==='per')&&!splitOn(w),perRow=series.length<=1?14:series.length<=2?12:series.length<=4?8:series.length<=8?4:3;
  if(!ranked||rows.length<=perRow)return drawPlot(w,box,rows,series,c,{w,allNames:true,dense:series.length>6});
  const vals=rows.flatMap(r=>series.map(s=>c.axisPct?c.share(r,s):c.val(r,s))),range={low:Math.min(0,...vals),high:Math.max(1,...vals)};
- const nm={aud:'Auditors',per:'Staff',chg:'Reasons',ho:'Groups'}[w]||(w==='ons'&&OPT.ons.gby==='co'?'Companies':'Areas'),per=Math.ceil(rows.length/Math.ceil(rows.length/perRow)); /* equal pages: 9 rows = 5+4, never 8+1 */
+ const nm={aud:'Auditors',per:'Staff',fap:'Staff',chg:'Reasons',ho:'Groups',hod:DR.hod.dept?'Sections':'Departments',fun:'Groups',brd:DR.brd.area?(DR.brd.st==='vis'?'Branches':'Companies'):DR.brd.st?'Areas':'Groups'}[w]||(w==='ons'&&OPT.ons.gby==='co'?'Companies':'Areas'),per=Math.ceil(rows.length/Math.ceil(rows.length/perRow)); /* equal pages: 9 rows = 5+4, never 8+1 */
  for(let st=0;st<rows.length;st+=per){const e=Math.min(rows.length,st+per),h=document.createElement('h4');h.className='cov-rank-caption';h.textContent=nm+' '+(st+1)+(e>st+1?'–'+e:'')+' of '+rows.length;box.append(h);drawPlot(w,box,rows.slice(st,e),series,c,{w,allNames:true,dense:series.length>6,range,cls:'cov-rank-section'});}}
 
 /* Charges panel frame: caption (drawW), Period values expander and footnote; View All opens the expander */
-const VOPEN={},VLAB={trend:'Period values',area:'Area values',aud:'Auditor values',tim:'Group values',qtr:'Area values',ons:'Values',ho:'Values',chg:'Change records',per:'Staff values',act:'Period values'},VUNIT={trend:'periods',area:'areas',aud:'auditors',tim:'groups',qtr:'areas',ons:'groups',ho:'groups',chg:'changes',per:'staff',act:'periods'};
+const VOPEN={},VLAB={trend:'Period values',area:'Area values',aud:'Auditor values',tim:'Group values',qtr:'Area values',ons:'Values',ho:'Values',chg:'Change records',per:'Staff values',act:'Period values',fun:'Values',fap:'Staff values',hod:'Values',brd:'Values',acc:'Period values'},VUNIT={trend:'periods',area:'areas',aud:'auditors',tim:'groups',qtr:'areas',ons:'groups',ho:'groups',chg:'changes',per:'staff',act:'periods',fun:'groups',fap:'staff',hod:'groups',brd:'groups',acc:'periods'};
 /* V2.862 Cancelled / Changed: every change with reason, old vs new, staff, who changed it and when (newest first) */
 function chgList(bd,rs){const fmt=(a,b)=>a&&b&&a!==b?a+' → '+b:a||b||'—',src={ons:'Onsite',ho:'H.O',day:'Other daily'},list=rs.slice().sort((a,b)=>(b.at||'').localeCompare(a.at||'')),top=list.slice(0,300);
  bd.innerHTML=(list.length>top.length?'<p class="cov-note">Showing the newest 300 of '+list.length+'. Narrow the period to see older changes.</p>':'')+'<div class="cov-values-scroll" tabindex="0" role="region" aria-label="Change records"><table class="acal-chg"><thead><tr><th>Schedule date</th><th>Type</th><th>Staff</th><th>Place</th><th>Reason of change</th><th>Changed by</th></tr></thead><tbody>'
   +top.map(r=>'<tr><td>'+esc(fmt(r.d0,r.d1))+'</td><td>'+esc(src[r.src]+' · '+(r.ev==='CANCEL'?'Cancelled':'Changed'))+'</td><td>'+esc(fmt(r.n0,r.n1))+'</td><td>'+esc(fmt(r.p0,r.p1))+'</td><td><strong>'+esc(r.rl||r.rc)+'</strong>'+(r.rm?'<br>'+esc(r.rm):'')+'</td><td>'+esc(r.by)+'<br><small>'+esc(r.at)+'</small></td></tr>').join('')+'</tbody></table></div>';}
-function renderW(w,rs){drawW(w,rs);const box=boxEl(w);if(!box.querySelector('.cov-legend'))return;use(w);
+function renderW(w,rs){drawW(w,rs);const box=boxEl(w);if(UNL[w]&&UNL[w].length&&(w==='per'||w==='fap'))box.insertAdjacentHTML('beforeend','<p class="cov-note" role="note">Not linked to the Audit Directory, so left out of this chart: '+esc(UNL[w].join(', '))+'. Their days still count in the totals. Link them in Records (Original staff).</p>');if(w==='brd'&&VALL)box.insertAdjacentHTML('afterbegin','<p class="cov-data-scope">Onsite staff-days: '+kpiCalc('fun').ons+'</p>');if(!box.querySelector('.cov-legend'))return;use(w);
  const rows=model(w,rs),series=seriesOf(w);
  if(OPT[w].type!=='table'||w==='chg'){const d=document.createElement('details');d.className='cov-period-values';d.open=!!VOPEN[w];d.addEventListener('toggle',()=>{VOPEN[w]=d.open;});
   d.innerHTML='<summary><span class="cov-values-chevron" aria-hidden="true">&rsaquo;</span><strong>'+VLAB[w]+'</strong><span class="cov-period-count">('+(w==='chg'?rs.length:rows.length)+' '+VUNIT[w]+')</span></summary>';
   const bd=document.createElement('div');bd.className='cov-values-body';d.append(bd);if(w==='chg')chgList(bd,rs);else drawTable(w,bd,rows,series,ctx(w,rows,series));box.append(d);}
- box.insertAdjacentHTML('beforeend','<p class="cov-foot">'+(w==='per'?'Counts follow the selected periods and filters; each staff-day counts once per column.':w==='act'?'Counts follow the selected periods, Period date and Auditor filter; each staff-day counts once per type.':w==='chg'||w==='ho'?'Counts follow the selected periods, Period date and Auditor filter.':'Counts follow the selected periods and filters. Closed or not-open branches are not counted.')+' Exact values are in '+VLAB[w]+'.</p>');}
+ box.insertAdjacentHTML('beforeend','<p class="cov-foot">'+(w==='per'?'Counts follow the selected periods and filters; each staff-day counts once per column.':w==='act'?'Counts follow the selected periods, Period date and Auditor filter; each staff-day counts once per type.':w==='chg'||w==='ho'?'Counts follow the selected periods, Period date and Auditor filter.':'Counts follow the selected periods and filters. Closed or not-open branches are not counted.')+' Exact values are in '+VLAB[w]+'.</p>');if(w==='brd'||w==='hod')box.insertAdjacentHTML('beforeend',lvHtml(w,rows)+(w==='brd'&&DR.brd.area?brTable():''));}
+/* V2.893 drill: level lists are real buttons under the chart; the last level is a plain list or table */
+const lvBtns=(w,a)=>'<ul class="acal-lv" aria-label="'+esc(W[w].t)+' levels">'+a.map(([v,l,n])=>'<li><button type="button" data-drill-to="'+esc(v)+'" data-dw="'+w+'"><span>'+esc(l)+'</span><strong>'+n+'</strong></button></li>').join('')+'</ul>';
+function lvHtml(w,rows){if(w==='brd'&&DR.brd.area)return '';if(w==='brd'&&!DR.brd.st){const k=kpiCalc('brd');return lvBtns(w,[['vis','Visited',k.vis],['rem','For visit',k.rem]]);}
+ if(w==='brd')return lvBtns(w,rows.map(r=>[r.label,r.label,r.v['b'+DR.brd.st]]));
+ if(!DR.hod.dept)return lvBtns(w,rows.map(r=>[r.label,r.label,r.v.pho]));
+ return '<ul class="acal-lv" aria-label="Sections">'+rows.map(r=>'<li><div><span>'+esc(r.label)+'</span><strong>'+r.v.pho+'</strong><small>'+esc(r.staff.join(', ')||'No staff recorded')+'</small></div></li>').join('')+'</ul>';}
+function brTable(){use('brd');const st=DR.brd.st,A=brAgg(brRows()).filter(b=>(st==='vis')===!!b.v&&b.a===DR.brd.area).sort((a,b)=>String(a.b).localeCompare(String(b.b)));
+ if(!A.length)return '<p class="cov-empty">No branches for these filters.</p>';
+ const sd=d=>{const x=new Date(d+'T00:00');return isNaN(x)?d:x.toLocaleDateString('en-US',{month:'short',day:'numeric'});};
+ return '<p class="cov-data-scope">'+esc((st==='vis'?'Visited':'For visit')+' · '+DR.brd.area+' · '+A.length+' branches · '+DATA.year)+'</p><div class="cov-values-scroll" tabindex="0" role="region" aria-label="Branches"><table class="cov-values-table acal-brt"><thead><tr><th scope="col">Branch</th><th scope="col">Company</th><th scope="col">Group</th><th scope="col">Visits</th><th scope="col">Dates visited</th><th scope="col">Staff</th></tr></thead><tbody>'
+  +A.map(b=>'<tr><th scope="row">'+esc(b.b)+'</th><td data-l="Company">'+esc(b.c||'—')+'</td><td data-l="Group">'+grpName(b.g)+'</td><td data-l="Visits">'+b.d.size+'</td><td data-l="Dates">'+(b.v?esc([...b.d].sort().map(sd).join(', ')||'—'):'Not yet visited')+'</td><td data-l="Staff">'+esc(brStaff(b))+'</td></tr>').join('')+'</tbody></table></div>';}
 /* ---- shared period bar ---- */
 /* small Period picker for the summary cards only (the cards have no Graph Options); every chart panel has its own in Graph Options */
 function buildPer(){const el=document.getElementById('acalPerBody');if(!el)return;use('kpi');const all=pAll(),on=pPick(),mo=[['m','Monthly'],['q','Quarterly'],['y','Yearly']];
- el.innerHTML='<div class="per-row"><div class="csw" role="group" aria-label="Summary period mode">'+mo.map(([k,l])=>'<button type="button" data-pw="kpi" data-pmode="'+k+'" aria-pressed="'+(PER.mode===k)+'">'+l+'</button>').join('')+'</div><div class="gchk" role="group" aria-label="Summary '+esc(pUnit())+'">'+all.map(id=>'<label><input type="checkbox" data-pw="kpi" data-pi="'+id+'"'+(on.includes(id)?' checked':'')+'>'+esc(plabel(id))+'</label>').join('')+'</div><div class="per-act"><button type="button" class="btn sm" data-pw="kpi" data-pall>All</button><button type="button" class="btn sm" data-pw="kpi" data-pnone>Clear</button><span>'+on.length+' of '+all.length+' '+pUnit()+'</span></div></div><small class="per-note">'+(PER.mode==='y'?'Yearly compares every year; the Year filter is not used.':'Showing '+DATA.year+'. Change the Year filter to view another year.')+'</small>';const cp=document.getElementById('acalPerCap');if(cp)cp.textContent=perText()+(PER.sel[PER.mode]?' ('+perNames()+')':'');const sm=document.querySelector('#acalPerBar>summary');if(sm)sm.textContent='Change period';}
+ el.innerHTML='<div class="per-row"><div class="csw" role="group" aria-label="Summary period mode">'+mo.map(([k,l])=>'<button type="button" data-pw="kpi" data-pmode="'+k+'" aria-pressed="'+(PER.mode===k)+'">'+l+'</button>').join('')+'</div><div class="gchk" role="group" aria-label="Summary '+esc(pUnit())+'">'+all.map(id=>'<label><input type="checkbox" data-pw="kpi" data-pi="'+id+'"'+(on.includes(id)?' checked':'')+'>'+esc(plabel(id))+'</label>').join('')+'</div><div class="per-act"><button type="button" class="btn sm" data-pw="kpi" data-pall>All</button><button type="button" class="btn sm" data-pw="kpi" data-pnone>Clear</button><span>'+on.length+' of '+all.length+' '+pUnit()+'</span></div></div><small class="per-note">'+(PER.mode==='y'?'Yearly compares every year; the Year filter is not used.':'Showing '+DATA.year+'. Change the Year filter to view another year.')+'</small>';const kf=document.getElementById('acalKF');if(kf)kf.innerHTML=fHtml('kpi');const cp=document.getElementById('acalPerCap');if(cp)cp.textContent=perText()+(PER.sel[PER.mode]?' ('+perNames()+')':'')+' · '+fTxt()+' · '+DATA.year;const sm=document.querySelector('#acalPerBar>summary');if(sm)sm.textContent='Change period';}
 function multiVis(){root.querySelectorAll('[data-multi]').forEach(e=>{const w=e.dataset.mw;use(w);e.hidden=e.dataset.multi==='2'&&!splitOn(w);});}
-root.addEventListener('click',e=>{const b=e.target.closest('[data-viewall]');if(!b)return;const d=panelOf(b.dataset.viewall).querySelector('.cov-period-values');if(d){d.open=true;d.scrollIntoView({block:'nearest',behavior:'smooth'});}});
+/* V2.900 click (or Enter on) a bar -> inline table of the records behind it; same period and filters as the chart. Split view (one bar per entity) has no details. */
+const DETW=['fun','fap','hod','brd','acc'],detOn=w=>DETW.includes(w)&&!splitOn(w),uniq=a=>[...new Set(a.filter(Boolean))];
+function detAttrs(n,l,s,v){n.setAttribute('tabindex','0');n.setAttribute('role','button');n.setAttribute('aria-label',l+', '+s+': '+v+'. Show details');n.classList.add('acal-det-bar');}
+const sdt=d=>{const x=new Date(d+'T00:00');return isNaN(x)?d:x.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});};
+const dType=r=>SLAB['a'+r.k]||r.k,dPlace=r=>r.k==='HO'?hoSecs(r).map(s=>s[0]+(s[1]?' · '+s[1]:'')).join('; '):r.k==='ONS'?r.b||'':'',dCo=r=>r.k==='HO'?uniq(hoSecs(r).map(s=>s[2])).join(', '):uniq([r.a,r.c]).join(' · ');
+const BRH=['Branch','Company','Area','Group','Visits','Dates visited','Staff'],brCells=b=>[b.b,b.c||'—',b.a,grpName(b.g),String(b.d.size),b.v?[...b.d].sort().map(sdt).join(', ')||'—':'Not yet visited',brStaff(b)];
+function detail(w,label,sid){use(w);
+ /* one row per staff-day and type, newest first: the bar counts the same distinct (staff, date) */
+ const days=(R,staff)=>{const seen=new Set();return R.filter(r=>{const id=r.id+'|'+r.dt+'|'+r.k;return !seen.has(id)&&seen.add(id);}).sort((a,b)=>b.dt.localeCompare(a.dt)||String(a.n).localeCompare(String(b.n))).map(r=>[sdt(r.dt)].concat(staff?[r.n]:[],[dType(r),dPlace(r)||'—',dCo(r)||'—']));},
+  DH=staff=>['Date'].concat(staff?['Staff']:[],['Type','Branch / Section','Area · Company']),brs=A=>({h:BRH,r:A.sort((a,b)=>String(a.b).localeCompare(String(b.b))).map(brCells),u:'branches'});
+ if(w==='fun'||w==='fap'){const k=kpiCalc(w),key=funKey(w,OPT[w]),st=w==='fun';
+  if(sid==='pho'||sid==='pons')return{h:DH(st),r:days((sid==='pho'?k.H:k.O).filter(r=>key(r)===label),st),u:'staff-days'};
+  const M=attOf(pdays().filter(r=>inPer(r)&&inRange(r)&&key(r)===label))[sid];if(!M)return null;
+  return{h:['Date','Type','Branch / Section','Area · Company'],r:[...M.entries()].sort((a,b)=>b[0].localeCompare(a[0])).map(([dt,R])=>[sdt(dt),uniq(R.map(dType)).join(' + '),uniq(R.map(dPlace)).join('; ')||'—',uniq(R.map(dCo)).join('; ')||'—']),u:'days'};}
+ if(w==='hod'){const D=DR.hod.dept;return{h:DH(true),r:days(kpiCalc('hod').H.filter(r=>{const fb=!(r.secs&&r.secs.length);return hoSecs(r).some(s=>(rF.c==='All'||s[2]===rF.c)&&(D?s[0]===D&&(fb?r.dt:s[1])===label:s[0]===label));}),true),u:'staff-days'};}
+ if(w==='brd'){const st=DR.brd.st,ar=DR.brd.area;return brs(brAgg(brRows()).filter(b=>{if(st&&(st==='vis')!==!!b.v||ar&&b.a!==ar)return false;const l=ar?(st==='vis'?b.b:b.c||'Company not set'):st?b.a:grpName(b.g);return l===label&&(ar&&st==='vis'||(sid==='bvis')===!!b.v);}));}
+ if(w==='acc'){const id=pPick().find(x=>plab(x)===label);if(id===undefined)return null;const t=sid==='asw'?isSW:r=>!isSW(r);return brs(brAgg(brRows().filter(r=>t(r)&&brIn(r,[id]))));}
+ return null;}
+function showDet(w,label,sid){const box=boxEl(w),old=box.querySelector('[data-det]');if(old)old.remove();const d=detail(w,label,sid);if(!d)return;
+ box.insertAdjacentHTML('beforeend','<section class="acal-det" data-det aria-label="'+esc(label+' details')+'"><div class="acal-det-head"><h3>'+esc(label)+' · '+esc(slab(w,sid))+'</h3><span class="meta">'+d.r.length+' '+d.u+'</span><button type="button" class="btn sm" data-det-close>Close</button></div>'
+  +(d.r.length?'<div class="cov-values-scroll" tabindex="0" role="region" aria-label="'+esc(label+' details table')+'"><table class="cov-values-table acal-det-t"><thead><tr>'+d.h.map(h=>'<th scope="col">'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+d.r.map(c=>'<tr>'+c.map((x,i)=>i?'<td data-l="'+esc(d.h[i])+'">'+esc(x)+'</td>':'<th scope="row">'+esc(x)+'</th>').join('')+'</tr>').join('')+'</tbody></table></div>':'<p class="cov-empty">No records behind this bar.</p>')+'</section>');
+ const s=box.querySelector('[data-det]');s.scrollIntoView({block:'nearest',behavior:'smooth'});s.querySelector('[data-det-close]').focus({preventScroll:true});}
+root.addEventListener('click',e=>{const x=e.target.closest('[data-det-close]');if(x){x.closest('[data-det]').remove();return;}
+ const b=e.target.closest('[data-cov-bar],[data-det-s]'),p=b&&b.closest('[data-w]');if(!p||!detOn(p.dataset.w))return;const l=b.dataset.covLabel!==undefined?b.dataset.covLabel:b.dataset.detL,s=b.dataset.covSid||b.dataset.detS;if(l!==undefined&&s)showDet(p.dataset.w,l,s);});
+root.addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;const b=e.target.closest&&e.target.closest('.acal-det-bar,[data-det-s]');if(!b)return;e.preventDefault();b.dispatchEvent(new MouseEvent('click',{bubbles:true}));});
+root.addEventListener('click',e=>{const b=e.target.closest('[data-viewall]');if(!b)return;if(b.dataset.viewall==='fun'){setVall(!VALL);if(VALL){['hod','brd'].forEach(k=>drawDrill(false,false,k));dsec('hod').scrollIntoView({behavior:'smooth',block:'start'});}return;}const d=panelOf(b.dataset.viewall).querySelector('.cov-period-values');if(d){d.open=true;d.scrollIntoView({block:'nearest',behavior:'smooth'});}});
 let LASTW=0;if(window.ResizeObserver)new ResizeObserver(()=>{const w0=Math.round(root.getBoundingClientRect().width);if(w0&&LASTW&&Math.abs(w0-LASTW)>8){LASTW=w0;report();}}).observe(root);
-function perChanged(w){savePer();if(w==='kpi'){buildPer();return repKpis(repRows('kpi'));}buildOpts(w);renderW(w,repRows(w));multiVis();syncContext();}
-function report(){LASTW=root.getBoundingClientRect?Math.round(root.getBoundingClientRect().width||0):0;repKpis(repRows('kpi'));for(const w in W)renderW(w,repRows(w));multiVis();}
+function perChanged(w){savePer();if(w==='kpi'){buildPer();return repKpis();}(w==='fun'||w==='fap'?['fun','fap']:[w]).forEach(x=>{buildOpts(x);renderW(x,repRows(x));});if(VALL&&(w==='fun'||w==='fap'))renderW('brd',repRows('brd'));multiVis();syncContext();}
+function report(){LASTW=root.getBoundingClientRect?Math.round(root.getBoundingClientRect().width||0):0;repKpis();for(const w in W){const p=panelOf(w),s=p.closest('[data-drill]');if(p.hidden||s&&s.hidden)continue;renderW(w,repRows(w));}multiVis();} /* hidden drill panels draw when opened (no 640px fallback) */
 window.ORDESKAcalRedraw=report; /* the report dialog redraws every chart once its tabs are shown: charts drawn in a hidden tab use a 640-wide fallback that leaves a narrow plot on the slide */
 function gChanged(w){save();sync(w);const wasType=OPT[w].type;renderW(w,repRows(w));if(wasType!==OPT[w].type)sync(w);}
 root.addEventListener('click',e=>{const t=e.target;
+  const fv=t.closest('[data-fv]');if(fv){use(fv.dataset.fw);rF.g=fv.dataset.fv;return perChanged(fv.dataset.fw);}
+  const kc=t.closest('[data-kcard]');if(kc){if(kc.tagName==='A'&&(e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey))return;e.preventDefault();return openDrill(OPEN===kc.dataset.kcard?'':kc.dataset.kcard);}
+  const dt=t.closest('[data-drill-to]');if(dt){const v=dt.dataset.drillTo;if(dt.dataset.dw==='hod')DR.hod.dept=v;else if(!DR.brd.st)DR.brd.st=v;else DR.brd.area=v;return drawDrill(true,false,dt.closest('[data-drill]').dataset.drill);}
+  const bk=t.closest('[data-drill-back]');if(bk){const sk=bk.closest('[data-drill]').dataset.drill,cd=cardOf(sk);if(sk==='brd'&&DR.brd.area)DR.brd.area='';else if(sk==='brd'&&DR.brd.st&&!['vis','rem'].includes(cd))DR.brd.st='';else if(sk==='hod'&&DR.hod.dept)DR.hod.dept='';
+   else if(sk!==DRILL[OPEN]){setVall(false);const v=root.querySelector('[data-viewall="fun"]');if(v)v.focus();return;}
+   else{const c=root.querySelector('[data-kcard="'+OPEN+'"]');openDrill('');if(c)c.focus();return;}return drawDrill(true,false,sk);}
   const pm=t.closest('[data-pmode]');if(pm){use(pm.dataset.pw);PER.mode=pm.dataset.pmode;return perChanged(pm.dataset.pw);}
   const pa=t.closest('[data-pall]');if(pa){use(pa.dataset.pw);PER.sel[PER.mode]=null;return perChanged(pa.dataset.pw);}
   const pn=t.closest('[data-pnone]');if(pn){use(pn.dataset.pw);PER.sel[PER.mode]=[];return perChanged(pn.dataset.pw);}
@@ -1224,6 +1363,7 @@ document.addEventListener('click',e=>{const t=e.target;
   if(!t.closest('.dlmenu')){const p=document.getElementById('acalDlPop'),b=document.getElementById('acalDlBtn');if(p&&!p.hidden){p.hidden=true;b.setAttribute('aria-expanded','false');}}});
 root.addEventListener('change',e=>{const t=e.target,w=t.dataset&&t.dataset.gw;
   if(t.dataset&&t.dataset.pi!==undefined){use(t.dataset.pw);const all=pAll(),id=+t.dataset.pi,nx=pPick().filter(x=>x!==id);if(t.checked)nx.push(id);nx.sort((a,b)=>a-b);PER.sel[PER.mode]=nx.length===all.length?null:nx;return perChanged(t.dataset.pw);}
+  if(t.dataset&&t.dataset.fw){const fw=t.dataset.fw,k=t.dataset.fk;use(fw);rF[k]=k==='f'||k==='t'?(/^\d{4}-\d{2}-\d{2}$/.test(t.value)?t.value:''):t.value;return perChanged(fw);}
   if(t.id==='acalFYear'){const u=new URL(location.href);u.searchParams.set('year',t.value);u.searchParams.set('workspace','report');location.href=u.toString();return;}
   if(t.id==='acalFArea'){rF.a=t.value;return report();}if(t.id==='acalFCo'){rF.c=t.value;return report();}if(t.id==='acalFAud'){rF.u=t.value;return report();}
   if(t.id==='acalFFrom'||t.id==='acalFTo'){rF[t.id==='acalFFrom'?'f':'t']=/^\d{4}-\d{2}-\d{2}$/.test(t.value)?t.value:'';return report();}
@@ -1238,7 +1378,7 @@ if(dlBtn&&dlPop){
   dlPop.addEventListener('click',e=>{const b=e.target.closest('[data-fmt]');if(!b)return;dlPop.hidden=true;dlBtn.setAttribute('aria-expanded','false');const fmt=b.dataset.fmt;
     setTimeout(()=>{const r=document.querySelector('dialog input[name="report-format"][value="'+fmt+'"]');if(r&&!(r.closest('label')&&r.closest('label').hidden)){r.checked=true;r.dispatchEvent(new Event('change',{bubbles:true}));}},0);});
 }
-repFilters();(function(){const i=DATA.init||{};[['a','acalFArea'],['c','acalFCo'],['u','acalFAud']].forEach(function(m){const e=document.getElementById(m[1]);if(e&&i[m[0]]&&i[m[0]]!=='All'&&[...e.options].some(function(o){return (o.value||o.text)===i[m[0]];})){e.value=i[m[0]];rF[m[0]]=i[m[0]];}});})();buildPer();heads();report();
+repFilters();(function(){const i=DATA.init||{};[['a','acalFArea'],['c','acalFCo'],['u','acalFAud']].forEach(function(m){const e=document.getElementById(m[1]);if(e&&i[m[0]]&&i[m[0]]!=='All'&&[...e.options].some(function(o){return (o.value||o.text)===i[m[0]];})){e.value=i[m[0]];rF[m[0]]=i[m[0]];}});})();buildPer();heads();const q0=new URL(location.href).searchParams.get('kpi');openDrill(Object.prototype.hasOwnProperty.call(DRILL,q0||'')?q0:(DATA.kpi?'fun':''),true);report();drawDrill(false,true);
 })();
 
 /* V2.804: alternate server form shares the same personnel contract. */
@@ -1312,12 +1452,13 @@ repFilters();(function(){const i=DATA.init||{};[['a','acalFArea'],['c','acalFCo'
     });
     const box = document.querySelector('[data-acd-import]'), rows = box ? [...box.querySelectorAll('[data-acd-row]')] : [];
     if (rows.length) {
-        const sel = r => r.querySelector('select'), count = box.querySelector('[data-acd-count]'), ack = box.querySelector('[data-acd-ack]'), none = box.querySelector('[data-acd-none]'), accept = box.querySelector('[data-acd-accept]');
+        const sel = r => r.querySelector('select'), count = box.querySelector('[data-acd-count]'), ack = box.querySelector('[data-acd-ack]'), none = box.querySelector('[data-acd-none]'), accept = box.querySelector('[data-acd-accept]'), unres = box.querySelector('[data-acd-unres]');
         const sync = () => {
             const n = rows.filter(r => sel(r).value).length;
             count.textContent = n + ' of ' + rows.length + ' matched';
             rows.forEach(r => r.classList.toggle('is-matched', !!sel(r).value));
             if (ack) { ack.hidden = n === rows.length; if (ack.hidden) ack.querySelector('input').checked = false; }
+            if (unres) { const left = rows.filter(r => !sel(r).value).map(r => r.querySelector('strong').textContent); unres.hidden = !left.length; unres.textContent = 'Not linked yet (' + left.length + '): ' + left.join(', ') + '. Pick their Directory employee in step 3. If you keep them unresolved, their days still count in totals but they are left out of the per-staff dashboard charts.'; }
             if (accept) accept.disabled = !rows.some(r => !sel(r).value && sel(r).dataset.suggest);
         };
         box.addEventListener('change', e => { if (e.target.closest('[data-acd-row]')) sync(); });

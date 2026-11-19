@@ -23,7 +23,7 @@ check('Parent badge hidden while expanded', strpos($js, 'calDetails.open ? 0 : c
 check('Children read their own count', strpos($js, 'var k = el.getAttribute("data-live-badge")') !== false && strpos($js, 'Number(counts[k] || 0)') !== false);
 // (c) no unread -> no badge: zero counts remove badges (replaceLinkBadge with 0)
 check('Zero count path uses || 0', substr_count($js, 'counts.AUDIT_CALENDAR_REVIEW || 0') === 2);
-check('Script cache bumped', strpos($side, 'ordesk-live-notifications.js?v=2.887') !== false);
+check('Script cache bumped', strpos($side, 'ordesk-live-notifications.js?v=2.892') !== false);
 
 echo $fail ? "$fail FAILED\n" : "ALL PASS\n";
 exit($fail ? 1 : 0);

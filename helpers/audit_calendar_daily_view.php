@@ -69,6 +69,7 @@ function acd_render_import($conn) {
             echo '</tbody></table></div><p class="meta" data-acd-none hidden role="status">No staff label matches this filter.</p>';
             if(!$suggested)echo '<p class="meta">No exact-name suggestions. Pick each employee by hand.</p>';
             echo '</div><div class="acd-step" id="acd-step-4"><h3>4. Confirm</h3>';
+            echo '<p class="alert warn" data-acd-unres role="status" hidden></p>';
             echo '<label class="acd-ack" data-acd-ack><input type="checkbox" name="ack_unresolved" value="1"> Keep unresolved staff as is. Their activities stay visible to coordinators only.</label>';
             echo '<p class="meta">Counts are checked again when you commit. No existing identity is changed.</p>';
             if($errors)echo '<p class="alert error" role="alert">Fix the errors in the workbook and read it again before committing.</p>';

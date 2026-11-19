@@ -963,6 +963,15 @@ if (!function_exists("ordesk_collect_live_notifications")) {
             }
         }
 
+        // Permit Files expiry reminders (intern V2.745) use the existing per-user read state and bell.
+        // A Permit Files failure (tables not imported yet, bad seed JSON) must not break the whole bell.
+        try {
+            require_once __DIR__ . "/document_expiry.php";
+            ordesk_add_permit_expiry_notifications($conn, $items);
+        } catch (Throwable $e) {
+            error_log("PERMIT reminders: " . $e->getMessage());
+        }
+
         /* Apply per-user read state. */
         $userId = intval($ctx["user_id"]);
         if ($userId > 0 && ordesk_live_ensure_read_table($conn) && count($items) > 0) {
@@ -980,11 +989,13 @@ if (!function_exists("ordesk_collect_live_notifications")) {
 
         $list = array_values($items);
         usort($list, function ($a, $b) {
+            if (($a["module"] ?? "") === "PERMIT_FILES" && ($b["module"] ?? "") === "PERMIT_FILES") return strcmp($a["expiry_date"] ?? "", $b["expiry_date"] ?? "");
             $p = intval($b["priority"] ?? 0) <=> intval($a["priority"] ?? 0);
             if ($p !== 0) return $p;
             return strtotime((string)($b["updated_at"] ?? "")) <=> strtotime((string)($a["updated_at"] ?? ""));
         });
-        if ($limit > 0 && count($list) > $limit) $list = array_slice($list, 0, $limit);
+        // Permit reminders are never cut by the list limit; other items keep the limit.
+        if ($limit > 0) { $otherCount = 0; $list = array_values(array_filter($list, function ($item) use (&$otherCount, $limit) { return ($item["module"] ?? "") === "PERMIT_FILES" || $otherCount++ < $limit; })); }
 
         $moduleCounts = [];
         $actionableCount = 0;

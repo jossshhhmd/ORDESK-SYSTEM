@@ -292,6 +292,7 @@ if (!function_exists("ordesk_module_catalog")) {
             "CHARGES_MONITORING" => ["label" => "Charges Report", "route" => "charges_monitoring.php", "icon" => "audit"],
             "ADJUSTMENT_REPORT" => ["label" => "Adjustment Report", "route" => "adjustment_report.php", "icon" => "reports"],
             "DORM" => ["label" => "Dorm", "route" => "dorm.php", "icon" => "reports"],
+            "PERMIT_FILES" => ["label" => "Permit Files", "route" => "permit_files.php", "icon" => "inventory", "always_on" => true],
             "AUDIT_CALENDAR" => ["label" => "Audit Calendar", "route" => "audit_calendar.php", "icon" => "audit"],
             "BILLING" => ["label" => "Billing Ticketing", "route" => "billing_ticketing.php", "icon" => "billing"],
             "CARD_TICKETING" => ["label" => "Sales Payment Approval", "route" => "card_ticketing.php", "icon" => "card"],
@@ -535,6 +536,11 @@ if (!function_exists("ordesk_module_access_level")) {
             return ($targetUser === $currentUser && ordesk_can_manage_audit_personnel()) ? "MANAGE" : "NONE";
         }
 
+        // V2.711 (intern, Admin Office): fixed document-management role boundary on the EFFECTIVE session, before admin actor/custom grants.
+        if ($module === "PERMIT_FILES") {
+            return ($targetUser === $currentUser && (ordesk_is_admin() || ordesk_is_admin_office_team())) ? "MANAGE" : "NONE";
+        }
+
         // System Admin is never restricted by custom permission rows.
         if ($targetUser === $currentUser && ordesk_is_admin()) return "MANAGE";
 
@@ -629,6 +635,7 @@ if (!function_exists("ordesk_notification_permission_module")) {
             "AUDIT" => "AUDIT",
             "AUDIT_ADJUSTMENTS" => "AUDIT",
             "SYSTEM_SUPPORT" => "SYSTEM_SUPPORT",
+            "PERMIT_FILES" => "PERMIT_FILES",
         ];
         $key = strtoupper(trim((string)$notificationModule));
         return $map[$key] ?? "";
@@ -680,7 +687,7 @@ if (!function_exists("ordesk_filter_notification_snapshot_for_access")) {
         $snapshot["hash"] = sha1(json_encode([
             "feedback_unavailable" => !empty($snapshot["feedback_unavailable"]),
             "items" => array_map(function ($item) {
-                return [$item["event_key"] ?? "", !empty($item["is_read"]), $item["updated_at"] ?? "", !empty($item["actionable"])];
+                return [$item["event_key"] ?? "", !empty($item["is_read"]), $item["updated_at"] ?? "", !empty($item["actionable"]), $item["days_remaining"] ?? null];
             }, $filtered),
             "module_revisions" => $moduleRevisions,
         ]));

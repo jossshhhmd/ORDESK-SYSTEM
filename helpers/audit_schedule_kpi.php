@@ -15,7 +15,7 @@ function ask_kind($text) {
 
 /* "H.O - Dept · A, B + Dept2 · C / Reason: remarks / 08:00-17:00" (acn_create_ho) -> sections + reason code. Imported "H.O" rows have neither. */
 function ask_ho_parse($text, array $sections, array $reasons) {
-    $out = ['secs' => [], 'rv' => ''];
+    $out = ['secs' => [], 'rv' => '', 'pl' => ask_ho_place($text)];
     if (!preg_match('/^\s*H\.O - (.+)$/u', (string) $text, $m)) return $out;
     $parts = explode(' / ', $m[1]);
     $reasonText = trim(explode(':', $parts[1] ?? '', 2)[0]);
@@ -30,11 +30,55 @@ function ask_ho_parse($text, array $sections, array $reasons) {
             if ($label !== '') $out['secs'][] = [$dept, $label, $sections[$dept . "\n" . $label] ?? ''];
         }
     }
+    if ($out['secs']) $out['pl'] = '';
     return $out;
 }
 
+/* V2.895 imported H.O text ("H.O 8-5", "H.O /Ermi Report 8-5", "H.O /Prod 8-5") -> [dept, section, company].
+   John 19 Nov: hours only, branch codes, items and anything unknown = Finance · Audit; Prod = Prod SW & Ocampos. */
+function ask_ho_guess($text, array $sections) {
+    $t = preg_replace('/^\s*(?:head\s+office|H\.?\s?O)\b\s*(?:-|:)?\s*/iu', '', (string) $text);
+    $t = explode(' / ', $t)[0];
+    $t = preg_replace('/\b\d{1,2}(?::\d{2})?\s*(?:am|pm)?\s*(?:-|–|to)\s*\d{1,2}(?::\d{2})?\s*(?:am|pm)?\b|\b\d{1,2}(?::\d{2})?\s*(?:am|pm)\b/iu', ' ', $t);
+    $t = trim(preg_replace('/\s+/u', ' ', $t), " /-–:,.\t");
+    $lab = $dep = [];
+    foreach ($sections as $k => $c) { [$d, $l] = array_pad(explode("\n", $k, 2), 2, ''); $lab[mb_strtolower($l)] = [$d, $l, $c]; $dep[mb_strtolower($d)] = $d; }
+    $low = mb_strtolower($t);
+    if ($t !== '' && isset($lab[$low])) return $lab[$low];
+    if (preg_match('/\bprod(?:uction)?\b/iu', $t)) return [$lab['prod sw'][0] ?? 'Stock Management', 'Prod SW & Ocampos', ''];
+    if ($t !== '' && isset($dep[$low])) return [$dep[$low], 'Section not recorded', ''];
+    $audit = $lab['audit'] ?? ['Finance', 'Audit', ''];
+    return $audit; // V2.897 John: branch reports, items and unknown text stay in Audit, never their own section
+}
+
+/* Place of an H.O row without sections: "H.O - Finance / memo" -> "Finance". Empty place -> placeholder. */
+function ask_ho_place($text) {
+    $t = preg_replace('/^\s*(?:head\s+office|H\.?\s?O)\b\s*(?:-|:)?\s*/iu', '', (string) $text);
+    $t = trim(preg_replace('/\s+/u', ' ', explode(' / ', $t)[0]));
+    return $t === '' ? 'H.O (place not recorded)' : mb_convert_case($t, MB_CASE_TITLE, 'UTF-8');
+}
+
+/* Branch codes -> one regex + code map. shortcut: one alternation regex, chunk it if the roster grows past ~2000 codes. */
+function ask_branch_matcher(array $branches) {
+    $map = [];
+    foreach ($branches as $b) {
+        $k = strtoupper(trim((string) ($b['b'] ?? '')));
+        if ($k !== '' && !isset($map[$k])) $map[$k] = ['b' => $k, 'a' => (string) ($b['a'] ?? ''), 'c' => (string) ($b['c'] ?? ''), 'g' => $b['g'] ?? ''];
+    }
+    $codes = array_keys($map);
+    usort($codes, function ($x, $y) { return strlen($y) <=> strlen($x); });
+    $re = $codes ? '/(?<![A-Z0-9])(' . implode('|', array_map(function ($c) { return preg_quote($c, '/'); }, $codes)) . ')(?![A-Z0-9])/i' : '';
+    return ['re' => $re, 'map' => $map];
+}
+
+/* Leftmost branch code in the text -> its row, or null. */
+function ask_match_branch($text, array $m) {
+    if ($m['re'] === '' || !preg_match($m['re'], (string) $text, $x)) return null;
+    return $m['map'][strtoupper($x[1])] ?? null;
+}
+
 /* Rows for the given years. Coordinators only (same rule as the daily Calendar rows). */
-function ask_kpi_data($conn, array $years) {
+function ask_kpi_data($conn, array $years, array $branches = []) {
     acd_require_manage();
     $out = ['days' => [], 'chg' => [], 'reasons' => [], 'notice' => ''];
     $years = array_values(array_filter(array_map('intval', $years), function ($y) { return $y >= 2000 && $y <= 2100; }));
@@ -43,11 +87,16 @@ function ask_kpi_data($conn, array $years) {
     $sections = [];
     foreach (aci_section_rows(false) ?? [] as $s) $sections[$s['department'] . "\n" . $s['label']] = (string) $s['company'];
     $reasons = aci_reasons();
+    $matcher = ask_branch_matcher($branches);
     if (acd_ready($conn) && acx_ready($conn)) {
         foreach (acx_rows($conn, $from, $to) as $r) {
             $kind = ask_kind($r['text']);
             $row = ['dt' => $r['date'], 'y' => (int) substr($r['date'], 0, 4), 'm' => (int) substr($r['date'], 5, 2) - 1, 'e' => $r['employee_id'] === null ? null : (string) $r['employee_id'], 'n' => (string) ($r['employee_name'] ?: $r['source_staff_name']), 'k' => $kind];
-            if ($kind === 'HO') $row += ask_ho_parse($r['text'], $sections, $reasons) + ['t' => (string) $r['text']];
+            if ($kind === 'HO') {
+                $row += ask_ho_parse($r['text'], $sections, $reasons) + ['t' => (string) $r['text']];
+                if (!$row['secs']) $row['secs'] = [ask_ho_guess($r['text'], $sections)];
+            }
+            elseif ($kind === 'ACT' && ($br = ask_match_branch($r['text'], $matcher))) $row = ['k' => 'ONS'] + $br + $row;
             $out['days'][] = $row;
         }
     } else $out['notice'] = 'Daily activities are not set up, so H.O and Personnel show inventories only.';

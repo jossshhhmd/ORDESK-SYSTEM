@@ -102,7 +102,7 @@ try {
     $checks['History panel on branch and daily edit forms'] = strpos($js, "historyHtml('INVENTORY', AD.id)") !== false && strpos($js, "historyHtml(match[1] ? 'NATIVE' : 'IMPORTED', match[2])") !== false;
     $page = file_get_contents("$root/audit_calendar.php");
     $checks['Entry page shows History for coordinators'] = strpos($page, "if (\$entry && af_coordinator()): \$hist = ash_view(\$conn, 'INVENTORY'") !== false;
-    $checks['CSS/JS cache bumped'] = strpos($page, 'assets/audit_calendar.css?v=2.868') !== false && strpos($page, 'assets/audit_calendar.js?v=2.869') !== false;
+    $checks['CSS/JS cache bumped'] = strpos($page, 'assets/audit_calendar.css?v=2.900') !== false && strpos($page, 'assets/audit_calendar.js?v=2.900') !== false;
 
     // V2.857 Task 5: Settings master lists.
     $save = function (array $p) use ($conn) { return ash_save_item($conn, $p, 'TC Tester'); };
@@ -149,8 +149,8 @@ $kinds = ['Leave with pay' => 'LWP', 'Leave without pay' => 'LWOP', 'Leave (type
     'H.O' => 'HO', 'HO 8-5' => 'HO', 'H.O - Finance · Payroll / Product Inventory: shelf / 08:00-17:00' => 'HO', 'BR-001 inventory' => 'ACT', 'Order processing' => 'ACT'];
 $checks['Daily text kinds'] = array_map('ask_kind', array_keys($kinds)) === array_values($kinds);
 $ho = ask_ho_parse('H.O - Finance · Payroll, Billing + HR · Records / Special Audit Request: memo / 08:00-17:00', ["Finance\nPayroll" => 'SW Corp'], ['SAR' => 'Special Audit Request', 'PI' => 'Product Inventory']);
-$checks['H.O text parsed (sections, company, reason)'] = $ho === ['secs' => [['Finance', 'Payroll', 'SW Corp'], ['Finance', 'Billing', ''], ['HR', 'Records', '']], 'rv' => 'SAR'];
-$checks['Imported H.O has no sections'] = ask_ho_parse('H.O', [], []) === ['secs' => [], 'rv' => ''];
+$checks['H.O text parsed (sections, company, reason)'] = $ho === ['secs' => [['Finance', 'Payroll', 'SW Corp'], ['Finance', 'Billing', ''], ['HR', 'Records', '']], 'rv' => 'SAR', 'pl' => ''];
+$checks['Imported H.O has no sections'] = ask_ho_parse('H.O', [], []) === ['secs' => [], 'rv' => '', 'pl' => 'H.O (place not recorded)'];
 
 $fail = 0;
 foreach ($checks as $name => $ok) { echo ($ok ? 'PASS ' : 'FAIL ') . $name . PHP_EOL; $fail += $ok ? 0 : 1; }

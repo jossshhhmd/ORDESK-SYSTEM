@@ -778,7 +778,9 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .mk .cov-viewall:focus-visible{outline:3px solid #8bb9ff;outline-offset:2px}
 .mk .cov-data-scope{margin:10px 0 6px;color:#63758e;font-size:12px;line-height:1.5}
 .mk .cov-period-values{margin-top:14px;padding-top:12px;border-top:1px solid #e5ecf6}
-.mk .cov-period-values>summary{list-style:none;display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;color:#244a95}
+.mk .cov-period-values>summary{list-style:none;display:inline-flex;align-items:center;gap:8px;box-sizing:border-box;min-height:36px;padding:7px 14px 7px 10px;border:1px solid #d9e6f6;border-radius:8px;background:#fff;cursor:pointer;font-size:13px;color:#244a95;user-select:none}
+.mk .cov-period-values>summary:hover,.mk .cov-period-values[open]>summary{background:#f0f5ff;border-color:#aac8f3}
+.mk .cov-period-values>summary:focus-visible{outline:3px solid #8bb9ff;outline-offset:2px}
 .mk .cov-period-values>summary::-webkit-details-marker{display:none}
 .mk .cov-values-chevron{display:inline-block;font-size:18px;line-height:1;transition:transform .15s}
 .mk .cov-period-values[open] .cov-values-chevron{transform:rotate(90deg)}
@@ -1212,10 +1214,50 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .mk .acal-tabpanel{display:flex;flex-direction:column;gap:18px;min-width:0}
 .mk .acal-tabpanel[hidden]{display:none}
 .mk .rep .acal-tabpanel>.adjustment-kpi-panel{padding:12px}
-.mk .acal-cov .adjustment-kpi-grid{grid-template-columns:repeat(5,minmax(0,1fr))}
-@media(max-width:1320px){.mk .acal-cov .adjustment-kpi-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-width:600px){.mk .acal-cov .adjustment-kpi-grid{grid-template-columns:1fr 1fr}}
-.mk .acal-cov a.adjustment-kpi{text-decoration:none;color:inherit;transition:transform .18s,box-shadow .18s,border-color .18s}
-.mk .acal-cov a.adjustment-kpi:hover{transform:translateY(-3px);box-shadow:0 10px 22px rgba(15,58,125,.14)}
-.mk .acal-cov a.adjustment-kpi:focus-visible{outline:2px solid #1764d2;outline-offset:2px}
-@media (prefers-reduced-motion:reduce){.mk .acal-cov a.adjustment-kpi{transition:none}.mk .acal-cov a.adjustment-kpi:hover{transform:none}}
+/* V2.893 Audit KPIs strip (row 1 assignments, row 2 branches) + inline drill sections */
+.mk .acal-kpis .adjustment-kpi-grid{display:grid;gap:12px;margin-top:10px}
+.mk .acal-kpis .acal-k1{grid-template-columns:repeat(3,minmax(0,1fr))}
+.mk .acal-kpis .acal-k2{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:1320px){.mk .acal-kpis .acal-k2{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.mk .acal-kpis .acal-k1{grid-template-columns:1fr 1fr}.mk .acal-kpis .acal-k1>:first-child{grid-column:1/-1}}
+.mk .acal-kpis .ordesk-kpi-card{width:100%;font:inherit;text-align:left;text-decoration:none;color:inherit;cursor:pointer;transition:transform .18s,box-shadow .18s,border-color .18s}
+.mk .acal-kpis .ordesk-kpi-card:hover{transform:translateY(-3px);box-shadow:0 10px 22px rgba(15,58,125,.14)}
+.mk .acal-kpis .ordesk-kpi-card.on{border-color:#1764d2;box-shadow:0 0 0 2px #1764d2,0 10px 22px rgba(15,58,125,.12)}
+.mk .acal-kpis .ordesk-kpi-card:focus-visible{outline:3px solid #8db4f2;outline-offset:2px}
+.mk .acal-kpis .tc-coverage{margin-top:10px}
+.mk .acal-kpi-note{margin:0 0 10px;padding:8px 12px;border-radius:10px;background:#fff7e0;color:#7a5600;font-size:12.5px;font-weight:600}
+.mk .acal-fx{display:grid;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid #e3eaf4}
+.mk .acal-fx input[type=date]{min-height:34px;padding:4px 8px;border:1px solid #cfdaea;border-radius:8px;font:inherit;color:#173c78;background:#fff}
+.mk .acal-dsec:not([hidden]){display:grid;gap:14px;margin-top:14px}
+.mk .acal-dsec>*{min-width:0}
+.mk .acal-brt td,.mk .acal-brt th{white-space:normal;overflow-wrap:break-word;text-align:left}
+.mk .acal-brt th:first-child{width:9%}
+.mk .acal-brt thead th:nth-child(2){width:24%}.mk .acal-brt thead th:nth-child(3){width:8%}.mk .acal-brt thead th:nth-child(4){width:7%}.mk .acal-brt thead th:nth-child(6){width:20%}
+.mk .acal-brt th:nth-child(3),.mk .acal-brt td:nth-child(3){white-space:nowrap}
+.mk .acal-brt th:nth-child(4),.mk .acal-brt td:nth-child(4){text-align:right;white-space:nowrap}
+@media(max-width:640px){.mk .acal-brt thead{display:none}.mk .acal-brt,.mk .acal-brt tbody,.mk .acal-brt tr{display:block;width:100%}
+ .mk .acal-brt tr{padding:10px 12px;border-bottom:1px solid #e8eef7}.mk .acal-brt tbody th,.mk .acal-brt tbody td{display:block;width:auto;padding:2px 0;border:0;text-align:left}
+ .mk .acal-brt tbody th{font-size:14px}.mk .acal-brt td:nth-child(4){text-align:left}.mk .acal-brt td[data-l]::before{content:attr(data-l) ": ";color:#5e6879;font-weight:650}}
+.mk .acal-dhead{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.mk .acal-crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex:1;min-width:0;font-size:13px;font-weight:650;color:#526783}
+.mk .acal-crumbs [aria-current]{color:#0f3a7d;font-weight:800}
+.mk .acal-dhead [data-bo-link]{text-decoration:none}
+.mk .acal-lv{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:6px}
+.mk .acal-lv button,.mk .acal-lv li>div{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 12px;width:100%;min-height:44px;padding:10px 14px;border:1px solid #d9e3f1;border-radius:10px;background:#fff;font:inherit;text-align:left;color:#173c78}
+.mk .acal-lv button{grid-template-columns:1fr auto auto;cursor:pointer}
+.mk .acal-lv button::after{content:"\203A";font-size:18px;line-height:1;color:#5d7493}
+.mk .acal-lv button:hover{border-color:#1764d2;background:#f3f7ff}
+.mk .acal-lv button:focus-visible{outline:3px solid #8db4f2;outline-offset:2px}
+.mk .acal-lv small{grid-column:1/-1;font-size:12px;color:var(--muted)}
+@media(max-width:600px){.mk .acal-dhead [data-bo-link]{width:100%;justify-content:center}}
+@media (prefers-reduced-motion:reduce){.mk .acal-kpis .ordesk-kpi-card{transition:none}.mk .acal-kpis .ordesk-kpi-card:hover{transform:none}}
+/* V2.900 click a bar -> inline details under the chart */
+.mk .acal-det-bar{cursor:pointer}.mk .acal-det-bar:hover{opacity:.86}.mk .acal-det-bar:focus-visible{outline:2px solid #1765db;outline-offset:2px}
+.mk [data-det-s]{cursor:pointer;border-radius:6px}.mk [data-det-s]:hover{background:#f3f7fd}.mk [data-det-s]:focus-visible{outline:2px solid #1765db;outline-offset:2px}
+.mk .acal-det{margin-top:14px;border:1px solid #dbe5f3;border-radius:12px;background:#fbfdff;padding:12px 14px}
+.mk .acal-det-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.mk .acal-det-head h3{margin:0;flex:1 1 auto;min-width:0;font-size:15px;color:#1f3f7a;overflow-wrap:anywhere}
+.mk .acal-det-t th,.mk .acal-det-t td{text-align:left;white-space:normal;overflow-wrap:anywhere}.mk .acal-det-t th:first-child{width:auto;white-space:nowrap}
+@media(max-width:640px){.mk .acal-det-t thead{display:none}.mk .acal-det-t,.mk .acal-det-t tbody,.mk .acal-det-t tr{display:block;width:100%}
+ .mk .acal-det-t tr{padding:10px 12px;border-bottom:1px solid #e8eef7}.mk .acal-det-t tbody th,.mk .acal-det-t tbody td{display:block;width:auto;padding:2px 0;border:0}
+ .mk .acal-det-t td[data-l]::before{content:attr(data-l) ": ";color:#5e6879;font-weight:650}}

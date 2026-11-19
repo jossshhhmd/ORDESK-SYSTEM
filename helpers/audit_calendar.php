@@ -1429,6 +1429,42 @@ if (!function_exists('acal_branch_overview')) {
     }
 }
 
+if (!function_exists('acal_dash_branch_rows')) {
+    /* Dashboard Branches panel: one row per roster branch-period from the same summary as acal_branch_overview (cards match). */
+    function acal_dash_branch_rows(array $summary, $conn = null)
+    {
+        if (($summary['counts']['tc_target'] ?? null) === null) return [];
+        // V2.896: staff per visit date = ID-linked assignments first, else the recorded Physical/Reporting text (same rule as Schedule Monitoring).
+        $asg = $ids = [];
+        foreach ($summary['groups'] as $g) foreach ($g['rows'] as $r) if ((int) ($r['id'] ?? 0) > 0) $ids[(int) $r['id']] = true;
+        if ($conn && $ids) foreach (aper_query($conn, 'SELECT a.inventory_id,a.kind,a.name_snapshot,d.full_name FROM audit_cal_personnel_assignments a LEFT JOIN audit_directory d ON d.id=a.employee_id WHERE a.inventory_id IN (' . implode(',', array_keys($ids)) . ') ORDER BY a.inventory_id,a.kind,a.employee_id') as $a) {
+            $n = trim((string) ($a['full_name'] ?? '')) ?: trim((string) $a['name_snapshot']);
+            $asg[(int) $a['inventory_id']][$a['kind']] ??= [];
+            if ($n !== '') $asg[(int) $a['inventory_id']][$a['kind']][] = $n;
+        }
+        $out = [];
+        foreach ($summary['groups'] as $g) {
+            $first = $g['rows'][0] ?? [];
+            $byId = [];
+            foreach ($g['rows'] as $r) $byId[(int) ($r['id'] ?? 0)] = $r;
+            $sd = [];
+            foreach (($g['visit_dates'] ?? []) as $d => $rowIds) {
+                $p = $rp = [];
+                foreach ($rowIds as $id) {
+                    $r = $byId[(int) $id] ?? [];
+                    $p = array_merge($p, $asg[(int) $id]['physical'] ?? acal_auditor_names($r['physical_by'] ?? ''));
+                    $rp = array_merge($rp, $asg[(int) $id]['reporting'] ?? acal_auditor_names($r['reporting_by'] ?? ''));
+                }
+                $sd[(string) $d] = [array_values(array_unique($p)), array_values(array_unique($rp))];
+            }
+            $out[] = ['b' => (string) $g['code'], 'g' => $g['group'], 'y' => (int) $g['year'], 'p' => $g['period'], 'm' => (int) $g['month'] - 1,
+                'a' => (string) ($first['area'] ?? $g['area'] ?? ''), 'c' => (string) ($first['company'] ?? $g['company'] ?? ''),
+                'v' => !empty($g['visited']) ? 1 : 0, 'd' => array_map('strval', array_keys($g['visit_dates'] ?? [])), 'sd' => $sd];
+        }
+        return $out;
+    }
+}
+
 if (!function_exists('acal_kpis')) {
     function acal_kpis(array $rows, $today = null, $tcRows = null, $tcSummary = null)
     {
@@ -1863,6 +1899,7 @@ if (!function_exists('acal_report_rows')) {
                 'dt' => $r['inventory_date'] ?: null,
                 'de' => $r['inventory_end_date'] ?: null,
                 'b' => (string) ($r['branch_code'] ?? ''),
+                'g' => acal_branch_group((string) ($r['branch_code'] ?? '')),
                 'vr' => (string) ($r['visit_reason'] ?? ''),
                 'pids' => array_values(array_map('strval', $r['personnel_links']['physical'] ?? [])),
             ];
