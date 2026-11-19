@@ -124,3 +124,28 @@ function ask_daily_totals(array $rows): array {
     }
     return ['n' => count($rows), 'm' => count($staff)];
 }
+/** Audit Overview attendance from acx_rows() rows. One bucket per staff+day (present > leave > absent), Mon-Sat only, RD skipped. */
+function ask_attendance(array $acxRows, string $from, string $to): array {
+    $days = 0;
+    for ($d = new DateTimeImmutable($from), $end = new DateTimeImmutable($to); $d <= $end; $d = $d->modify('+1 day')) if ($d->format('N') !== '7') $days++;
+    $rank = ['present' => 3, 'leave' => 2, 'absent' => 1];
+    $map = ['ACT' => 'present', 'HO' => 'present', 'LV' => 'leave', 'LWP' => 'leave', 'LWOP' => 'leave', 'ABS' => 'absent'];
+    $best = []; $unlinked = 0;
+    foreach ($acxRows as $r) {
+        $date = (string) ($r['date'] ?? '');
+        if ($date < $from || $date > $to || date('N', strtotime($date)) === '7') continue;
+        $id = $r['employee_id'] ?? null;
+        if ($id === null || $id === '') { $unlinked++; continue; }
+        $b = $map[ask_kind($r['text'] ?? '')] ?? null;
+        if ($b === null) continue;
+        $k = (string) $id . '|' . $date;
+        if (!isset($best[$k]) || $rank[$b] > $rank[$best[$k]]) $best[$k] = $b;
+    }
+    $by = [];
+    foreach ($best as $k => $b) {
+        $id = substr($k, 0, strpos($k, '|'));
+        $by[$id] = ($by[$id] ?? ['present' => 0, 'leave' => 0, 'absent' => 0]);
+        $by[$id][$b]++;
+    }
+    return ['days' => $days, 'by' => $by, 'unlinked' => $unlinked];
+}

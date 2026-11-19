@@ -36,7 +36,7 @@ try {
 }
 
 $view = (string) ($_GET['view'] ?? (af_coordinator() ? 'dashboard' : 'mine'));
-if (!af_coordinator() && $view !== 'mine') ordesk_forbidden('Open My Audit Schedule to view your own assignments.');
+if (!af_coordinator() && $view !== 'mine') ordesk_forbidden('Open My Summary Schedule to view your own assignments.');
 if (!in_array($view, ['dashboard', 'entry', 'import', 'mine'], true)) $view = 'dashboard';
 
 function acal_can_reset_import() { return ordesk_is_admin() || af_report_coordinator(); }
@@ -450,7 +450,7 @@ function acal_filter_bar(array $cfg)
             foreach ($c['options'] ?? [] as $v => $text) echo '<option value="' . $h($v) . '"' . ((string) $v === (string) ($c['sel'] ?? '') ? ' selected' : '') . '>' . $h($text) . '</option>';
             echo '</select>';
         } elseif ($c['t'] === 'date') {
-            echo '<input type="date" id="' . $id . '">';
+            echo '<input type="date" id="' . $id . '"' . $nameAttr . (isset($c['value']) ? ' value="' . $h($c['value']) . '"' : '') . (!empty($c['min']) ? ' min="' . $h($c['min']) . '"' : '') . (!empty($c['max']) ? ' max="' . $h($c['max']) . '"' : '') . '>';
         } else {
             echo '<input type="search" id="' . $id . '"' . $nameAttr . ' value="' . $h($c['value'] ?? '') . '" placeholder="' . $h($c['ph'] ?? '') . '">';
         }
@@ -544,7 +544,7 @@ if ($view === 'entry') {
 <!doctype html><!-- patch-v2.687 --><html><head><meta charset="utf-8"><!-- patch-v2.689 --><meta name="viewport" content="width=device-width,initial-scale=1"><title>Audit Calendar | ORDESK</title><link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=20260608">
 <!-- patch-v2.703 --><!-- patch-v2.704 --><!-- patch-v2.705 --><!-- patch-v2.725 --><!-- patch-v2.737 --><!-- patch-v2.738 --><!-- patch-v2.782 --><!-- patch-v2.783-head-office-requests -->
 <!-- patch-v2.804-general-audit-calendar -->
-<link rel="stylesheet" href="assets/audit_calendar.css?v=2.900">
+<link rel="stylesheet" href="assets/audit_calendar.css?v=2.904">
 <link rel="stylesheet" href="assets/audit_calendar_kpi_ui.css?v=2.805">
 <link rel="stylesheet" href="assets/audit_field_operations.css?v=2.841">
 <link rel="stylesheet" href="assets/dashboard_kpi.css?v=2.588">
@@ -557,7 +557,7 @@ if ($view === 'entry') {
 <div class="main">
 <?php $navHo = !empty($_GET['ho']); ?>
 <div class="af-navbar<?= $view === 'mine' ? ' af-navbar-narrow' : '' ?>">
-<?php if (af_coordinator()): ?><nav class="af-nav" aria-label="Audit workspaces"><a href="audit_calendar.php?view=dashboard"<?php if ($view === 'dashboard' && !$navHo) echo ' aria-current="page"'; ?> data-live-badge="AUDIT_CALENDAR">Audit Schedule</a><a href="audit_team.php#staff-account-linking">Staff Account Linking</a></nav><?php endif; ?>
+<?php if (af_coordinator()): ?><nav class="af-nav" aria-label="Audit workspaces"><a href="audit_calendar.php?view=dashboard"<?php if ($view === 'dashboard' && !$navHo) echo ' aria-current="page"'; ?> data-live-badge="AUDIT_CALENDAR">Summary Schedule</a><a href="audit_team.php#staff-account-linking">Staff Account Linking</a></nav><?php endif; ?>
 <nav class="af-nav" aria-label="Head Office and requests"><a href="audit_time_off.php?view=mine">My RD/Leave Requests</a><?php if (af_report_coordinator() && $canManage): ?><a href="audit_time_off.php?view=review">TC Review</a><?php endif; ?><?php if (af_coordinator() && $canManage): ?><a href="audit_calendar.php?view=dashboard&amp;workspace=calendar&amp;ho=1"<?php if ($navHo) echo ' aria-current="page"'; ?>>Head Office</a><?php endif; ?></nav>
 </div>
 <?php if($personnelEmpty && af_coordinator()):?><div class="alert">No audit personnel yet. Add or import employees in Audit Directory.</div><?php endif;?>
@@ -786,6 +786,8 @@ if (!isset($segTabs[$seg])) $seg = 'daily'; ?>
 <?php else: /* dashboard */
     $f = $filters;
     $workspace = (string) ($_GET['workspace'] ?? 'calendar');
+    // Calendar / Audit Overview / Create have no filter bar: ignore stale filter params (year + auditors stay).
+    if (in_array($workspace, ['calendar', 'schedule', 'create'], true)) { $f['q'] = ''; foreach (['quarters', 'months', 'areas', 'companies', 'types', 'statuses'] as $k) $f[$k] = []; }
     $recordsAllYears = in_array($workspace, ['records', 'branches'], true) && (string) ($_GET['year'] ?? 'all') === 'all';
     $allRows = [];
     foreach ($recordsAllYears ? $f['years'] : [$f['year']] as $year) $allRows = array_merge($allRows, acal_load_rows($conn, $year));
@@ -798,7 +800,7 @@ if (!isset($segTabs[$seg])) $seg = 'daily'; ?>
     else { $fCover['statuses'] = []; $fCover['q'] = ''; $coverRoster = acal_tc_roster($allRows, $f); }
     $tcSummary = acal_tc_summary(acal_kpi_rows($allRows, $fCover), null, $coverRoster);
     $kpis = acal_kpis($rows, null, null, $tcSummary);
-    $workspaceItems = ['calendar' => 'Calendar', 'schedule' => 'Schedule Monitoring', 'branches' => 'Branch Overview', 'records' => 'Records', 'report' => 'Dashboard'];
+    $workspaceItems = ['calendar' => 'Calendar', 'schedule' => 'Audit Overview', 'branches' => 'Branch Overview', 'records' => 'Records', 'report' => 'Dashboard'];
     $workspace = (string) ($_GET['workspace'] ?? 'calendar');
     if ($workspace === 'coverage') $workspace = 'report';
     // V2.863: Transpo Liquidation = raw TC or System Admin only (not the MANAGER alias); others get 403, no silent redirect.
@@ -813,11 +815,31 @@ if (!isset($segTabs[$seg])) $seg = 'daily'; ?>
         $boGroup = ['sw' => 'SW', 'ocampos' => 'OCAMPOS'][is_string($_GET['group'] ?? null) ? strtolower($_GET['group']) : ''] ?? '';
         $boKpi = in_array($_GET['kpi'] ?? null, ['visited', 'remaining', 'repeat'], true) ? $_GET['kpi'] : '';
         $fBo = $f;
-        foreach (['areas', 'companies', 'types', 'statuses', 'auditors'] as $boKey) $fBo[$boKey] = [];
+        foreach (['areas', 'types', 'statuses', 'auditors'] as $boKey) $fBo[$boKey] = [];
         $fBo['q'] = '';
-        $boSummary = acal_tc_summary(acal_kpi_rows($allRows, $fBo), null, acal_tc_roster($allRows, $fBo));
+        // Date From/To replaces Quarter/Month here: touched months feed the roster, dated rows are then trimmed to the exact range.
+        $boRange = ['from' => '', 'to' => '', 'min' => $recordsAllYears ? '' : $f['year'] . '-01-01', 'max' => $recordsAllYears ? '' : $f['year'] . '-12-31', 'note' => ''];
+        $fBo['quarters'] = []; $fBo['months'] = [];
+        $boDates = [];
+        if (!$recordsAllYears) {
+            foreach (['from', 'to'] as $k) {
+                $raw = is_string($_GET[$k] ?? null) ? $_GET[$k] : '';
+                if ($raw === '') { $boDates[$k] = $boRange['min'] === '' ? '' : ($k === 'from' ? $boRange['min'] : $boRange['max']); continue; }
+                $dt = DateTimeImmutable::createFromFormat('!Y-m-d', $raw);
+                $boDates[$k] = ($dt && $dt->format('Y-m-d') === $raw) ? $raw : null;
+            }
+            $bad = in_array(null, $boDates, true) || $boDates['from'] < $boRange['min'] || $boDates['to'] > $boRange['max'] || $boDates['from'] > $boDates['to'];
+            if ($bad) { $boRange['note'] = 'Date range ignored: use valid dates inside ' . $f['year'] . ', with From on or before To.'; $boDates = []; }
+            elseif (($_GET['from'] ?? '') !== '' || ($_GET['to'] ?? '') !== '') {
+                $boRange['from'] = is_string($_GET['from'] ?? null) ? $_GET['from'] : ''; $boRange['to'] = is_string($_GET['to'] ?? null) ? $_GET['to'] : '';
+                $fBo['months'] = range((int) substr($boDates['from'], 5, 2), (int) substr($boDates['to'], 5, 2));
+            } else $boDates = [];
+        }
+        $boRows = acal_kpi_rows($allRows, $fBo);
+        if ($boDates) $boRows = array_values(array_filter($boRows, function ($r) use ($boDates) { $d = $r['inventory_date'] ?? null; return $d === null || ($d >= $boDates['from'] && $d <= $boDates['to']); }));
+        $boSummary = acal_tc_summary($boRows, null, acal_tc_roster($allRows, $fBo));
         $bo = acal_branch_overview($boSummary, $boGroup, $boKpi, $f['q'], $_GET['page'] ?? 1);
-        $boQuery = array_filter(['workspace' => 'branches', 'year' => $recordsAllYears ? 'all' : $f['year'], 'group' => strtolower($boGroup), 'quarters' => $f['quarters'], 'months' => $f['months'], 'q' => $f['q']], function ($v) { return $v !== [] && $v !== ''; });
+        $boQuery = array_filter(['workspace' => 'branches', 'year' => $recordsAllYears ? 'all' : $f['year'], 'group' => strtolower($boGroup), 'companies' => $f['companies'], 'from' => $boRange['from'], 'to' => $boRange['to'], 'q' => $f['q']], function ($v) { return $v !== [] && $v !== ''; });
         $boUrl = function ($kpi = '', $page = 1) use ($boQuery) {
             $q = $boQuery;
             if ($kpi !== '') $q['kpi'] = $kpi;
@@ -832,6 +854,37 @@ if (!isset($segTabs[$seg])) $seg = 'daily'; ?>
     if ($recordsAllYears) $queryBase['year'] = 'all';
     if ($workspace === 'schedule') {
         foreach (['staff', 'sort', 'undated'] as $key) if (isset($_GET[$key]) && is_scalar($_GET[$key])) $queryBase[$key] = (string) $_GET[$key];
+    }
+    // Audit Overview: attendance per linked audit staff (Mon-Sat). Default range = 1st of this month..today, max 366 days.
+    $ao = null;
+    if ($workspace === 'schedule') {
+        $aoDate = function ($k) { $raw = is_string($_GET[$k] ?? null) ? $_GET[$k] : ''; $dt = DateTimeImmutable::createFromFormat('!Y-m-d', $raw); return ($dt && $dt->format('Y-m-d') === $raw) ? $dt : null; };
+        $aoFrom = $aoDate('from'); $aoTo = $aoDate('to');
+        $ao = ['from' => date('Y-m-01'), 'to' => date('Y-m-d'), 'days' => 0, 'rows' => [], 'unlinked' => 0, 'notice' => '', 'error' => ''];
+        if (isset($_GET['from']) || isset($_GET['to'])) {
+            if ($aoFrom && $aoTo && $aoFrom <= $aoTo && $aoFrom->diff($aoTo)->days < 366) { $ao['from'] = $aoFrom->format('Y-m-d'); $ao['to'] = $aoTo->format('Y-m-d'); }
+            else $ao['error'] = 'Date range ignored: use valid From and To dates, From on or before To, within 366 days.';
+        }
+        if (!(ordesk_is_admin() || ordesk_can_manage_audit_personnel())) $ao['notice'] = 'Audit Overview is available to the Audit Coordinator only.';
+        else try {
+            if (!(acd_ready($conn) && acx_ready($conn))) $ao['notice'] = acd_notice();
+            else {
+                $att = ask_attendance(acx_rows($conn, $ao['from'], date('Y-m-d', strtotime($ao['to'] . ' +1 day'))), $ao['from'], $ao['to']);
+                $aoPos = ['TC' => 'TC', 'STAFF' => 'Auditor', 'MANAGER' => 'Manager'];
+                $aoRole = [];
+                foreach (aper_query($conn, 'SELECT l.employee_id,u.role FROM audit_personnel_links l JOIN users u ON u.id=l.user_id') as $l) $aoRole[(string) $l['employee_id']] = strtoupper((string) $l['role']);
+                foreach (aper_roster($conn) as $p) {
+                    $id = (string) $p['id'];
+                    if (!isset($aoRole[$id])) continue; // no linked account: hidden
+                    $ao['rows'][] = ['name' => (string) $p['full_name'], 'position' => $aoPos[$aoRole[$id]] ?? ucwords(strtolower($aoRole[$id]))] + ($att['by'][$id] ?? ['present' => 0, 'leave' => 0, 'absent' => 0]);
+                }
+                $ao['days'] = $att['days']; $ao['unlinked'] = $att['unlinked'];
+            }
+        } catch (Throwable $e) {
+            error_log('audit overview: ' . $e->getMessage());
+            $ao['rows'] = [];
+            $ao['notice'] = 'Attendance could not be loaded. Retry or contact your Audit Coordinator.';
+        }
     }
     $monthLabels = array_map(function ($m) { return substr(acal_month_names()[$m], 0, 3); }, $f['months']);
     $filterLabel = function ($values, $empty = 'All') { return $values ? implode(' + ', $values) : $empty; };
@@ -849,7 +902,7 @@ if (!isset($segTabs[$seg])) $seg = 'daily'; ?>
 <?php else: ?>
 <header class="hero big" data-year-switch="<?php echo acal_h(json_encode(['kind' => 'single', 'single' => true, 'years' => array_values(array_map('intval', $f['years'] ?: [$f['year']])), 'selected' => [intval($f['year'])]])); ?>">
     <div style="display:flex;flex-direction:column;justify-content:space-between;gap:14px">
-        <div><h1><?php echo $workspace === 'calendar' || $workspace === 'schedule' ? 'Audit Schedule' : 'Audit Calendar'; ?></h1><p>Who counts which branch, and which reports are still open.</p></div>
+        <div><h1><?php echo $workspace === 'calendar' || $workspace === 'schedule' ? 'Summary Schedule' : 'Audit Calendar'; ?></h1><p>Who counts which branch, and which reports are still open.</p></div>
         <div class="row">
             <?php if ($canManage): ?><a class="btn primary" href="audit_calendar.php?<?php echo acal_h(http_build_query(array_merge($queryBase, ['workspace' => 'calendar', 'add' => 1]))); ?>" data-acal-add>+ Add schedule</a><a class="btn" href="audit_calendar.php?view=import">Import Excel</a><?php endif; ?>
         </div>
@@ -860,7 +913,7 @@ if (!isset($segTabs[$seg])) $seg = 'daily'; ?>
         <div class="qleg"><?php foreach ($segNames as $key => $name): ?><span style="--c:<?php echo $segDots[$key]; ?>"><?php echo acal_h($name); ?> <?php echo intval($progress[$key]); ?></span><?php endforeach; ?></div>
     </div>
 </header>
-<?php /* V2.765: context banner when the calendar is opened for one staff from Schedule Monitoring */
+<?php /* V2.765: context banner when the calendar is opened for one staff from Audit Overview */
 $focusStaff = null;
 if ($workspace === 'calendar' && count($f['auditors']) === 1) foreach (aper_roster($conn) as $person) if ((string) $person['id'] === (string) $f['auditors'][0]) $focusStaff = $person;
 if ($focusStaff): $focusBack = 'audit_calendar.php?' . http_build_query(array_merge(array_diff_key($queryBase, ['auditors' => 1]), ['workspace' => 'schedule'])); ?>
@@ -883,7 +936,7 @@ if ($focusStaff): $focusBack = 'audit_calendar.php?' . http_build_query(array_me
     } catch (Throwable $e) { $emptyDaily = null; }
 ?>
 <?php if ($emptyCoord && is_array($emptyDaily)): ?>
-<div class="panel"><div class="empty">Daily activities loaded (<?php echo intval($emptyDaily['n']); ?> activities, <?php echo intval($emptyDaily['m']); ?> staff). Branch inventory schedule not imported yet.<div class="row" style="margin-top:12px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><a class="btn primary" href="audit_calendar.php?view=import&amp;seg=inventory">Import branch inventory</a><a class="btn" href="audit_calendar.php?view=dashboard&amp;workspace=calendar">View Audit Schedule</a></div></div></div>
+<div class="panel"><div class="empty">Daily activities loaded (<?php echo intval($emptyDaily['n']); ?> activities, <?php echo intval($emptyDaily['m']); ?> staff). Branch inventory schedule not imported yet.<div class="row" style="margin-top:12px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><a class="btn primary" href="audit_calendar.php?view=import&amp;seg=inventory">Import branch inventory</a><a class="btn" href="audit_calendar.php?view=dashboard&amp;workspace=calendar">View Summary Schedule</a></div></div></div>
 <?php elseif (!$emptyCoord && $emptyDaily === true): ?>
 <div class="panel"><div class="empty">Schedule not imported yet. Please contact the Audit team.</div></div>
 <?php else: ?>
@@ -892,7 +945,7 @@ if ($focusStaff): $focusBack = 'audit_calendar.php?' . http_build_query(array_me
 <?php else: ?>
 
 
-<?php if ($workspace !== 'report' && $workspace !== 'branches' && !$createPage):
+<?php if ($workspace === 'records' && !$createPage): /* V2.904: Calendar and Audit Overview have no filter bar */
     $fbMonths = [];
     for ($m = 1; $m <= 12; $m++) $fbMonths[$m] = ucfirst(strtolower(acal_month_names()[$m]));
     $fbStaff = array_map(function ($id) use ($options) { return $options['auditors'][$id] ?? $id; }, $f['auditors']);
@@ -903,7 +956,6 @@ if ($focusStaff): $focusBack = 'audit_calendar.php?' . http_build_query(array_me
     if ($workspace === 'records') $fbYears['all'] = 'All years';
     foreach ($f['years'] ?: [$f['year']] as $y) $fbYears[(int) $y] = (int) $y;
     $fbHidden = ['view' => 'dashboard', 'workspace' => $workspace];
-    if ($workspace === 'schedule') foreach (['staff', 'sort', 'undated'] as $key) if (isset($queryBase[$key])) $fbHidden[$key] = $queryBase[$key];
     acal_filter_bar([
         'hidden' => $fbHidden,
         'summary' => ($recordsAllYears ? 'All years' : (string) intval($f['year'])) . ' · ' . ($f['quarters'] ? implode(' + ', array_map(function ($q) { return 'Q' . $q; }, $f['quarters'])) : $filterLabel($monthLabels, 'All months')) . ' · ' . $filterLabel($f['areas'], 'All areas') . ' · ' . $filterLabel($fbStaff, 'All staff') . ' · ' . count($rows) . ' inventory slots',
@@ -925,10 +977,10 @@ if ($focusStaff): $focusBack = 'audit_calendar.php?' . http_build_query(array_me
     ]);
 ?>
 <?php endif; /* filters */ ?>
-<?php if (($workspace === 'calendar' || $workspace === 'schedule') && !$createPage): /* V2.887: Schedule Monitoring is a tab of Audit Schedule */ $wsTabBase = array_diff_key($queryBase, ['staff' => 1, 'sort' => 1, 'undated' => 1, 'auditors' => 1]); ?>
-<nav class="acal-ws-tabs" aria-label="Audit Schedule sections">
+<?php if (($workspace === 'calendar' || $workspace === 'schedule') && !$createPage): /* V2.904: Audit Overview is a tab of Summary Schedule */ $wsTabBase = array_diff_key($queryBase, ['staff' => 1, 'sort' => 1, 'undated' => 1, 'auditors' => 1]); ?>
+<nav class="acal-ws-tabs" aria-label="Summary Schedule sections">
     <a href="<?php echo acal_h('audit_calendar.php?' . http_build_query(array_merge($wsTabBase, ['workspace' => 'calendar']))); ?>"<?php echo $workspace === 'calendar' ? ' aria-current="page"' : ''; ?>>Calendar</a>
-    <a href="<?php echo acal_h('audit_calendar.php?' . http_build_query(array_merge($wsTabBase, ['workspace' => 'schedule']))); ?>" data-live-badge="AUDIT_CALENDAR_REVIEW"<?php echo $workspace === 'schedule' ? ' aria-current="page"' : ''; ?>>Schedule Monitoring</a>
+    <a href="<?php echo acal_h('audit_calendar.php?' . http_build_query(array_merge($wsTabBase, ['workspace' => 'schedule']))); ?>" data-live-badge="AUDIT_CALENDAR_REVIEW"<?php echo $workspace === 'schedule' ? ' aria-current="page"' : ''; ?>>Audit Overview</a>
 </nav>
 <?php endif; ?>
 
@@ -1002,6 +1054,7 @@ if ($focusStaff): $focusBack = 'audit_calendar.php?' . http_build_query(array_me
             <div id="calBody"></div>
         </div>
         <aside class="rail">
+            <div class="panel" id="dayPanel" aria-live="polite"><h3 id="dayPanelTitle" tabindex="-1">Day details</h3><div id="dayPanelBody"><p class="note">Select a day to see its details.</p></div></div>
             <div class="panel"><div class="mini" id="mini"></div></div>
             <div class="panel"><h3 id="calTodayTitle">Today</h3><div class="sub">What needs attention today</div><div class="today-list" id="todayList"></div></div>
             <div class="panel"><h3>Not yet scheduled</h3><div class="sub" id="trayCount"></div><div class="tray" id="tray"></div></div>
@@ -1014,53 +1067,51 @@ if ($focusStaff): $focusBack = 'audit_calendar.php?' . http_build_query(array_me
 <?php else: ?><aside class="drawer" id="drawer" hidden role="dialog" aria-modal="true" aria-label="Details"></aside><?php endif; ?>
 <script type="application/json" id="acalCalData"><?php echo $calJson; ?></script>
 
-<?php elseif ($workspace === 'schedule' || $workspace === 'records'): ?>
+<?php elseif ($workspace === 'schedule'):
+    /* V2.904: Audit Overview = attendance per linked staff from daily activities ($ao built in the controller). */
+    $aoRows = $ao['rows'] ?? [];
+    $aoNotice = !isset($ao) ?'Attendance could not be loaded. Retry or contact your Audit Coordinator.' : (string) ($ao['notice'] ?? '');
+    $aoError = (string) ($ao['error'] ?? '');
+    $aoUnlinked = (int) ($ao['unlinked'] ?? 0);
+?>
+<section class="panel acal-ao" aria-labelledby="aoHeading">
+    <h2 id="aoHeading"><?php echo acal_h($workspaceItems['schedule'] ?? 'Audit Overview'); ?></h2>
+    <p class="note">Attendance from daily activities, Monday to Saturday.</p>
+    <form class="acal-ao-form" method="get" action="audit_calendar.php">
+        <input type="hidden" name="view" value="dashboard"><input type="hidden" name="workspace" value="schedule"><input type="hidden" name="year" value="<?php echo acal_h((string) $f['year']); ?>">
+        <div class="form-group"><label for="aoFrom">Date from</label><input type="date" id="aoFrom" name="from" value="<?php echo acal_h($ao['from'] ?? ''); ?>" required></div>
+        <div class="form-group"><label for="aoTo">Date to</label><input type="date" id="aoTo" name="to" value="<?php echo acal_h($ao['to'] ?? ''); ?>" required></div>
+        <div class="filter-apply"><button class="btn primary" type="submit">Apply</button></div>
+    </form>
+    <?php if ($aoError !== ''): ?><p class="note" role="alert"><?php echo acal_h($aoError); ?></p><?php endif; ?>
+    <?php if ($aoNotice !== ''): ?><p class="note" role="status"><?php echo acal_h($aoNotice); ?></p><?php endif; ?>
+    <?php if ($aoRows): ?>
+    <div class="table-wrap"><table class="acal-table acal-ao-table"><thead><tr><th scope="col">Audit Personnel</th><th scope="col">Total Working Days</th><th scope="col">Present</th><th scope="col">Leave</th><th scope="col">Absent</th></tr></thead><tbody>
+    <?php foreach ($aoRows as $aoRow): ?>
+        <tr><th scope="row"><?php echo acal_h(trim((string) ($aoRow['name'] ?? '') . ' - ' . (string) ($aoRow['position'] ?? ''), ' -')); ?></th><td data-label="Working days"><?php echo (int) ($ao['days'] ?? 0); ?></td><td data-label="Present"><?php echo (int) ($aoRow['present'] ?? 0); ?></td><td data-label="Leave"><?php echo (int) ($aoRow['leave'] ?? 0); ?></td><td data-label="Absent"><?php echo (int) ($aoRow['absent'] ?? 0); ?></td></tr>
+    <?php endforeach; ?>
+    </tbody></table></div>
+    <?php elseif ($aoNotice === ''): ?>
+    <div class="empty">No linked audit staff found.</div>
+    <?php endif; ?>
+    <?php if ($aoUnlinked > 0): ?><p class="note"><?php echo number_format($aoUnlinked); ?> daily <?php echo $aoUnlinked === 1 ? 'activity has' : 'activities have'; ?> no linked staff and <?php echo $aoUnlinked === 1 ? 'is' : 'are'; ?> not counted.</p><?php endif; ?>
+</section>
+
+<?php elseif ($workspace === 'records'): ?>
 <?php
-    /* V2.738: default = only rows with an inventory date; ?undated=1 also lists the rows without one. */
-    $isRecords = $workspace === 'records';
-    $showUndated = $isRecords || !empty($_GET['undated']);
-    $staffRoster = [];
-    foreach (aper_roster($conn) as $person) $staffRoster[(string)$person['id']] = $person;
-    $staffId = is_scalar($_GET['staff'] ?? null) ? (string) $_GET['staff'] : '';
-    if (!isset($staffRoster[$staffId])) $staffId = '';
-    $staffName = $staffId !== '' ? $staffRoster[$staffId]['full_name'] : '';
-    $legacyCount = count(array_filter($rows, function ($row) { foreach (['physical' => 'physical_by', 'reporting' => 'reporting_by'] as $kind => $field) if (empty($row['personnel_links'][$kind]) && trim((string)$row[$field]) !== '') return true; return false; }));
-    $dailyCounts = null;
-    if (!$isRecords && $staffId === '') {
-        try {
-            if (acd_ready($conn)) {
-                $dailyCounts = [];
-                $dailyMonths = acal_effective_months($f);
-                $dailyRows = ($f['months'] && $f['quarters'] && !$dailyMonths) ? [] : acd_calendar_rows($conn, $f['year'], $dailyMonths, [], $f['q']);
-                foreach ($dailyRows as $dailyRow) if ($dailyRow['employee_id'] !== null) {
-                    $id = (string) $dailyRow['employee_id'];
-                    $dailyCounts[$id] = ($dailyCounts[$id] ?? 0) + 1;
-                }
-            }
-        } catch (Throwable $e) { $dailyCounts = null; error_log('ORDESK daily schedule count unavailable.'); }
-    }
-    $staffRows = [];
-    foreach ($staffRoster as $id => $person) $staffRows[$id] = [];
-    foreach ($rows as $row) foreach (array_unique(array_map('strval', $row['auditor_ids'] ?? [])) as $id) if (isset($staffRows[$id])) $staffRows[$id][] = $row;
-    if (!$isRecords && $staffId !== '') $rows = $staffRows[$staffId];
-    $totalRows = count($rows);
-    $undatedCount = count(array_filter($rows, function ($r) { return $r['inventory_date'] === null; }));
-    $listRows = $showUndated ? $rows : array_values(array_filter($rows, function ($r) { return $r['inventory_date'] !== null; }));
-    /* V2.739: latest inventory date first by default, 20 rows per page. */
+    /* V2.739: latest inventory date first by default, 20 rows per page; undated rows are always listed. */
     $monSort = (string) ($_GET['sort'] ?? 'latest') === 'oldest' ? 'oldest' : 'latest';
-    $listRows = acal_sort_monitor($listRows, $monSort);
+    $listRows = acal_sort_monitor($rows, $monSort);
     $perPage = 20;
     $pageCount = max(1, (int) ceil(count($listRows) / $perPage));
     $page = min($pageCount, max(1, (int) ($_GET['page'] ?? 1)));
     $pageOffset = ($page - 1) * $perPage;
     $shown = array_slice($listRows, $pageOffset, $perPage);
     $monitorBase = $queryBase; unset($monitorBase['view'], $monitorBase['staff']);
-    $staffListBase = $queryBase; unset($staffListBase['staff']);
-    $monKeep = array_merge(['workspace' => $workspace, 'sort' => $monSort], $showUndated ? ['undated' => 1] : []);
+    $monKeep = ['workspace' => $workspace, 'sort' => $monSort, 'undated' => 1];
     $pageUrl = function ($p) use ($queryBase, $monKeep) { return 'audit_calendar.php?' . http_build_query(array_merge($queryBase, $monKeep, $p > 1 ? ['page' => $p] : [])); };
-    $sortUrl = function ($s) use ($queryBase, $showUndated, $workspace) { return 'audit_calendar.php?' . http_build_query(array_merge($queryBase, ['workspace' => $workspace, 'sort' => $s], $showUndated ? ['undated' => 1] : [])); };
-    $toggleUrl = 'audit_calendar.php?' . http_build_query(array_merge($queryBase, ['workspace' => 'schedule', 'sort' => $monSort], $showUndated ? ['undated' => null] : ['undated' => 1]));
-    $exportUrl = 'audit_calendar.php?' . http_build_query(array_merge($monitorBase, ['action' => 'export_xlsx', 'workspace' => $workspace, 'sort' => $monSort] + (!$isRecords && $staffId !== '' ? ['staff' => $staffId] : []), $showUndated ? [] : ['dated' => 1]));
+    $sortUrl = function ($s) use ($queryBase, $workspace) { return 'audit_calendar.php?' . http_build_query(array_merge($queryBase, ['workspace' => $workspace, 'sort' => $s, 'undated' => 1])); };
+    $exportUrl = 'audit_calendar.php?' . http_build_query(array_merge($monitorBase, ['action' => 'export_xlsx', 'workspace' => $workspace, 'sort' => $monSort]));
     $auditStatusLabels = ['PLANNED' => ['Planned', 'gray'], 'REPORTING' => ['Reporting', 'orange'], 'REPORT SUBMITTED' => ['Report submitted', 'blue'], 'CLOSED' => ['Closed', 'green'], 'LATE' => ['Late', 'red']];
     $monitorNames = [];
     $monitorEvents = [];
@@ -1078,29 +1129,19 @@ if ($focusStaff): $focusBack = 'audit_calendar.php?' . http_build_query(array_me
         } catch (Throwable $e) { $monitorAvailable = false; }
     }
 ?>
-<section class="panel kpi-panel acal-table-panel<?php echo !$isRecords && $staffId === '' ? ' acal-staff-panel' : ''; ?>">
-    <div class="panel-head"><div><h2><?php echo $isRecords ? 'Records' : 'Schedule Monitoring'; ?></h2><div class="sub"><?php if (!$isRecords && $staffId === ''): ?><?php echo count($staffRoster); ?> active staff<?php else: ?><?php echo $listRows ? ($pageOffset + 1) . '–' . ($pageOffset + count($shown)) : 0; ?> of <?php echo count($listRows); ?> row(s) · <?php echo $recordsAllYears ? 'All years' : intval($f['year']); ?> · <?php echo $monSort === 'oldest' ? 'oldest first' : 'latest first'; ?><?php echo $showUndated ? '' : ' · rows with an inventory date only'; ?><?php endif; ?></div><div class="sub">Live system records · Refresh the page to see the latest activity and report updates.</div></div>
+<section class="panel kpi-panel acal-table-panel">
+    <div class="panel-head"><div><h2>Records</h2><div class="sub"><?php echo $listRows ? ($pageOffset + 1) . '–' . ($pageOffset + count($shown)) : 0; ?> of <?php echo count($listRows); ?> row(s) · <?php echo $recordsAllYears ? 'All years' : intval($f['year']); ?> · <?php echo $monSort === 'oldest' ? 'oldest first' : 'latest first'; ?></div><div class="sub">Live system records · Refresh the page to see the latest activity and report updates.</div></div>
         <div class="acal-tools">
             <div class="seg" role="group" aria-label="Sort order"><a class="<?php echo $monSort === 'latest' ? 'on' : ''; ?>" href="<?php echo acal_h($sortUrl('latest')); ?>" aria-pressed="<?php echo $monSort === 'latest' ? 'true' : 'false'; ?>">Latest first</a><a class="<?php echo $monSort === 'oldest' ? 'on' : ''; ?>" href="<?php echo acal_h($sortUrl('oldest')); ?>" aria-pressed="<?php echo $monSort === 'oldest' ? 'true' : 'false'; ?>">Oldest first</a></div>
-            <?php if (!$isRecords && ($undatedCount > 0 || $showUndated)): ?><a class="btn btn-light btn-sm" href="<?php echo acal_h($toggleUrl); ?>" aria-pressed="<?php echo $showUndated ? 'true' : 'false'; ?>"><?php echo $showUndated ? 'Hide rows without a date (' . $undatedCount . ')' : 'Show rows without a date (' . $undatedCount . ')'; ?></a><?php endif; ?>
-            <?php if (af_coordinator()): ?><?php if ($staffRoster || $isRecords): ?><a class="btn btn-light btn-sm" href="<?php echo acal_h($exportUrl); ?>" download>Export Excel (XLSX)</a><?php else: ?><span class="btn btn-light btn-sm" role="link" aria-disabled="true" tabindex="-1">Export Excel (XLSX)</span><?php endif; ?><?php endif; ?>
+            <?php if (af_coordinator()): ?><a class="btn btn-light btn-sm" href="<?php echo acal_h($exportUrl); ?>" download>Export Excel (XLSX)</a><?php endif; ?>
         </div></div>
-    <?php if (!$isRecords && $staffId !== ''): ?><p><a class="btn btn-light btn-sm" href="<?php echo acal_h('audit_calendar.php?' . http_build_query(array_merge($staffListBase, ['workspace' => 'schedule']))); ?>">&larr; All staff</a> <strong><?php echo acal_h($staffName); ?></strong></p><?php endif; ?>
-    <?php if (!$isRecords && $staffId === ''): ?>
-    <?php if ($legacyCount): ?><div class="acal-staff-notice"><strong>Identity review needed</strong><span><?php echo $legacyCount; ?> row(s) contain unlinked assignment names; those names are not matched to staff.</span></div><?php endif; ?>
-    <?php if ($staffRoster): ?>
-    <div class="table-wrap acal-staff-wrap"><table class="acal-table acal-staff-table"><thead><tr><th scope="col">Staff</th><th scope="col">Inventory assignments</th><th scope="col">Daily activities</th><th scope="col"><span class="acal-staff-action-heading">Action</span></th></tr></thead><tbody>
-    <?php foreach ($staffRoster as $id => $person): $count = count(array_filter($staffRows[$id], function ($row) use ($showUndated) { return $showUndated || $row['inventory_date'] !== null; })); $staffUrl = 'audit_calendar.php?' . http_build_query(array_merge($staffListBase, ['workspace' => 'schedule', 'staff' => $id])); $calUrl = 'audit_calendar.php?' . http_build_query(array_merge(array_diff_key($staffListBase, ['auditors' => 1, 'sort' => 1, 'undated' => 1]), ['workspace' => 'calendar', 'auditors' => [(string) $id]])); ?><tr><th scope="row"><a class="acal-staff-name" href="<?php echo acal_h($staffUrl); ?>"><?php echo acal_h($person['full_name']); ?></a></th><td class="acal-staff-count"><?php echo $count; ?></td><td><?php echo $dailyCounts === null ? 'Unavailable' : number_format($dailyCounts[(string)$id] ?? 0); ?></td><td class="acal-staff-action"><a href="<?php echo acal_h($calUrl); ?>" aria-label="View assignments for <?php echo acal_h($person['full_name']); ?>">View assignments <span aria-hidden="true">&rarr;</span></a></td></tr><?php endforeach; ?>
-    </tbody></table></div>
-    <?php else: ?><div class="empty acal-staff-empty">No active staff found.</div><?php endif; ?>
-    <?php else: ?>
     <?php if (!$monitorAvailable): ?><p class="alert">Staff activity and report submission are unavailable. Contact your administrator.</p><?php endif; ?>
-    <?php if (!$listRows): ?><div class="empty"><?php echo $totalRows ? 'No rows with an inventory date match the current filters. Use “Show rows without a date” to see ' . $undatedCount . ' more row(s).' : 'No rows match the current filters.'; ?></div><?php else: ?>
+    <?php if (!$listRows): ?><div class="empty">No rows match the current filters.</div><?php else: ?>
     <div class="table-wrap"><table class="acal-table acal-monitor"><thead><tr><th>No</th><th>Assigned staff</th><th>Branch</th><th>Company</th><th>Inventory date</th><th>Audit status</th><th>Types of inventory</th><th>Physical inventory</th><th>Reporting</th><th>Closed report date</th><th>Audit TC remarks</th><th>Activity / report</th></tr></thead><tbody>
     <?php foreach ($shown as $index => $r): $names = $monitorNames[$r['id']] ?? []; ?>
         <tr>
             <td data-label="No"><?php echo $pageOffset + $index + 1; ?></td>
-            <td data-label="Assigned staff"><?php echo acal_h($isRecords ? implode(', ', array_unique(array_merge($names['pn'] ?? [], $names['rn'] ?? []))) : $staffName); ?></td>
+            <td data-label="Assigned staff"><?php echo acal_h(implode(', ', array_unique(array_merge($names['pn'] ?? [], $names['rn'] ?? [])))); ?></td>
             <td data-label="Branch"><strong><?php echo acal_h($r['branch_code']); ?></strong><small><?php echo acal_h(implode(' · ', array_filter([$r['area'] ?: '', $r['outlet_type'] ?? '', $r['branch_status'] ?: '']))); ?></small></td>
             <td data-label="Company"><?php echo acal_h($r['company'] ?: '—'); ?></td>
             <?php $fullDate = $r['inventory_date'] !== null ? date('n/j/Y', strtotime($r['inventory_date'])) . (!empty($r['inventory_end_date']) && $r['inventory_end_date'] !== $r['inventory_date'] ? ' – ' . date('n/j/Y', strtotime($r['inventory_end_date'])) : '') : ''; $au = $auditStatusLabels[$r['audit_status'] ?? ''] ?? null; ?>
@@ -1125,7 +1166,6 @@ if ($focusStaff): $focusBack = 'audit_calendar.php?' . http_build_query(array_me
         <?php if ($page < $pageCount): ?><a class="btn btn-light btn-sm" href="<?php echo acal_h($pageUrl($page + 1)); ?>" rel="next">Next ›</a><?php else: ?><span class="btn btn-light btn-sm" aria-disabled="true">Next ›</span><?php endif; ?>
     </nav><?php endif; ?>
     <?php endif; ?>
-    <?php endif; ?>
 </section>
 
 <?php elseif ($workspace === 'branches'): ?>
@@ -1144,14 +1184,16 @@ $boPct = function ($n, $d) { return $d > 0 ? (string) min(100, max(0, round(100 
 $boPeriod = function ($g) { return $g['year'] . ' · ' . ($g['period'][0] === 'M' ? ucfirst(strtolower(acal_month_names()[(int) substr($g['period'], 1)])) : $g['period']); };
 $boGroupLabel = ['SW' => 'SW', 'OCAMPOS' => 'Ocampos'];
 $boAllData = $boGroup !== '' ? acal_branch_overview($boSummary, '', '', '', 1) : $bo;
-$boScope = ($boGroup !== '' ? $boGroupLabel[$boGroup] : 'All groups') . ' · ' . ($recordsAllYears ? 'All years' : (string) $f['year']) . ' · ' . ($f['quarters'] ? implode(' + ', array_map(function ($q) { return 'Q' . $q; }, $f['quarters'])) : ($f['months'] ? implode(' + ', array_map(function ($m) { return ucfirst(strtolower(acal_month_names()[$m])); }, $f['months'])) : 'All periods'));
+$boRange = ($boRange ?? []) + ['from' => '', 'to' => '', 'min' => '', 'max' => '', 'note' => ''];
+$boDay = function ($d) { $t = strtotime($d); return $t ? date('M j, Y', $t) : $d; };
+$boPeriod = $boRange['from'] !== '' && $boRange['to'] !== '' ? $boDay($boRange['from']) . ' – ' . $boDay($boRange['to']) : ($boRange['from'] !== '' ? 'From ' . $boDay($boRange['from']) : ($boRange['to'] !== '' ? 'Until ' . $boDay($boRange['to']) : 'All dates'));
+$boCompanies = $f['companies'] ? count($f['companies']) . (count($f['companies']) === 1 ? ' company' : ' companies') : 'All companies';
+$boScope = ($boGroup !== '' ? $boGroupLabel[$boGroup] : 'All groups') . ' · ' . ($recordsAllYears ? 'All years' : (string) $f['year']) . ' · ' . $boPeriod . ' · ' . $boCompanies;
 ?>
 <div class="bo">
 <section class="panel bo-top" aria-labelledby="boHeading">
     <div class="bo-top-head"><div><p class="tc-eyebrow">Audit Calendar</p><h2 id="boHeading">Branch Overview</h2></div><p class="bo-scope"><strong><?php echo acal_h($boScope); ?></strong><?php echo $boAllData['available'] ? ' · ' . number_format($boAllData['total']) . ' unique branches' : ''; ?><?php echo $f['q'] !== '' ? ' · Search “' . acal_h($f['q']) . '”' : ''; ?></p></div>
     <?php
-    $boMonths = [];
-    for ($m = 1; $m <= 12; $m++) $boMonths[$m] = ucfirst(strtolower(acal_month_names()[$m]));
     $boYears = ['all' => 'All years'];
     foreach ($f['years'] ?: [$f['year']] as $y) $boYears[(int) $y] = (int) $y;
     acal_filter_bar([
@@ -1161,11 +1203,13 @@ $boScope = ($boGroup !== '' ? $boGroupLabel[$boGroup] : 'All groups') . ' · ' .
         'controls' => [
             ['t' => 'search', 'id' => 'acalSearch', 'name' => 'q', 'label' => 'Search', 'value' => $f['q'], 'ph' => 'Branch code, name or area'],
             ['t' => 'select', 'id' => 'boYear', 'name' => 'year', 'label' => 'Year', 'options' => $boYears, 'sel' => $recordsAllYears ? 'all' : (int) $f['year']],
-            ['t' => 'ms', 'name' => 'quarters', 'label' => 'Quarter', 'options' => [1 => 'Q1', 2 => 'Q2', 3 => 'Q3', 4 => 'Q4'], 'sel' => $f['quarters'], 'plural' => 'Quarters'],
-            ['t' => 'ms', 'name' => 'months', 'label' => 'Month', 'options' => $boMonths, 'sel' => $f['months'], 'plural' => 'Months'],
+            ['t' => 'ms', 'name' => 'companies', 'label' => 'Company', 'options' => $options['companies'], 'sel' => $f['companies'], 'plural' => 'Companies'],
+            ['t' => 'date', 'id' => 'boFrom', 'name' => 'from', 'label' => 'Date from', 'value' => $boRange['from'], 'min' => $boRange['min'], 'max' => $boRange['max']],
+            ['t' => 'date', 'id' => 'boTo', 'name' => 'to', 'label' => 'Date to', 'value' => $boRange['to'], 'min' => $boRange['min'], 'max' => $boRange['max']],
             ['t' => 'select', 'id' => 'boGroup', 'name' => 'group', 'label' => 'Group', 'options' => ['' => 'All groups', 'sw' => 'SW', 'ocampos' => 'Ocampos'], 'sel' => strtolower($boGroup)],
         ],
     ]);
+    if ($boRange['note'] !== '') echo '<p class="note" role="status">' . acal_h($boRange['note']) . '</p>';
     ?>
 </section>
 <?php
@@ -1219,8 +1263,8 @@ foreach ($boBlocks as $boBi => [$boD, $boTitle, $boActive]):
                 <?php foreach ($b['periods'] as $p): ?>
                     <li class="bo-period">
                         <div class="bo-period-head"><strong><?php echo acal_h($boPeriod($p)); ?></strong><span class="tw:kpi-badge <?php echo !empty($p['visited']) ? 'tc-success' : 'tc-neutral'; ?>"><?php echo !empty($p['visited']) ? 'Visited' : (!empty($p['planned']) ? 'Planned' : 'Not scheduled'); ?></span></div>
-                        <?php if (!empty($p['visit_dates'])): ?><p><?php foreach ($p['visit_dates'] as $d => $ids): ?><time datetime="<?php echo acal_h($d); ?>"><?php echo acal_h($boFmt($d)); ?></time> <span class="tc-visit-records">#<?php echo acal_h(implode(', #', array_unique($ids))); ?></span><br><?php endforeach; ?></p><?php elseif (empty($p['rows'])): ?><p>No schedule record for this period.</p><?php else: ?><p>No completed visit date.</p><?php endif; ?>
-                        <div class="bo-period-tags"><span class="tw:kpi-badge <?php echo !empty($p['submitted']) ? 'tc-success' : 'tc-pending'; ?>">Initial <?php echo !empty($p['submitted']) ? 'submitted' : 'not submitted'; ?></span><span class="tw:kpi-badge <?php echo !empty($p['closed']) ? 'tc-success' : 'tc-neutral'; ?>">Final <?php echo !empty($p['closed']) ? 'closed' : 'open'; ?></span><?php if (!empty($p['closed_late'])): ?><span class="tc-late">Closed late</span><?php endif; ?></div>
+                        <?php if (!empty($p['visit_dates'])): ?><p><?php foreach ($p['visit_dates'] as $d => $ids): ?><time datetime="<?php echo acal_h($d); ?>"><?php echo acal_h($boFmt($d)); ?></time><br><?php endforeach; ?></p><?php elseif (empty($p['rows'])): ?><p>No schedule record for this period.</p><?php else: ?><p>No completed visit date.</p><?php endif; ?>
+                        <?php if (!empty($p['closed_late'])): ?><div class="bo-period-tags"><span class="tc-late">Closed late</span></div><?php endif; ?>
                     </li>
                 <?php endforeach; ?>
                 </ol>
@@ -1363,7 +1407,7 @@ foreach ($boBlocks as $boBi => [$boD, $boTitle, $boActive]):
 <?php endif; /* view */ ?>
 </div>
 <script src="assets/dashboard_prefs.js?v=2.675" defer></script>
-<script src="assets/audit_calendar.js?v=2.903" defer></script>
+<script src="assets/audit_calendar.js?v=2.904" defer></script>
 <script type="application/json" id="afConfig"><?php echo json_encode(['csrf'=>csrf_token(),'coordinator'=>af_coordinator(),'labels'=>af_labels()], JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT); ?></script>
 <script src="assets/audit_field_operations.js?v=2.841" defer></script>
 <?php if ($view === 'dashboard' && $workspace === 'report'): ?><script src="assets/dashboard_report_export.js?v=2.886" defer></script><?php endif; ?>

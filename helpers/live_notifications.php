@@ -914,7 +914,7 @@ if (!function_exists("ordesk_collect_live_notifications")) {
                 $hasReopen = ordesk_live_column_exists($conn, "audit_cal_daily_reports", "reopened_at");
                 if (function_exists("ordesk_raw_role") && function_exists("ordesk_current_department") && ordesk_current_department() === "AUDIT" && ordesk_raw_role() === "TC") {
                     $rows = ordesk_live_rows($conn, "SELECT id,employee_name,activity_date,created_at FROM audit_cal_daily_reports WHERE " . ($hasReopen ? "reopened_at IS NULL AND " : "") . "created_at>=DATE_SUB(NOW(), INTERVAL 14 DAY) ORDER BY created_at DESC LIMIT 20");
-                    foreach ($rows as $r) ordesk_live_add($items, "AUDIT", $r["id"], date("M j, Y", strtotime($r["activity_date"])), "DAILY_REPORT", "SUBMITTED", "Daily report submitted", $r["employee_name"] . " submitted a report for " . date("D, M j", strtotime($r["activity_date"])) . ".", "audit_calendar.php?workspace=schedule", "Schedule Monitoring", 81, $r["created_at"], false);
+                    foreach ($rows as $r) ordesk_live_add($items, "AUDIT", $r["id"], date("M j, Y", strtotime($r["activity_date"])), "DAILY_REPORT", "SUBMITTED", "Daily report submitted", $r["employee_name"] . " submitted a report for " . date("D, M j", strtotime($r["activity_date"])) . ".", "audit_calendar.php?workspace=schedule", "Audit Overview", 81, $r["created_at"], false);
                 }
                 if ($hasReopen) {
                     $rows = ordesk_live_rows($conn, "SELECT r.id,r.activity_date,r.reopened_at FROM audit_cal_daily_reports r JOIN audit_personnel_links l ON l.employee_id=r.employee_id WHERE l.user_id=? AND r.reopened_at>=DATE_SUB(NOW(), INTERVAL 14 DAY) ORDER BY r.reopened_at DESC LIMIT 20", "i", $ctx["user_id"]);
@@ -1009,7 +1009,7 @@ if (!function_exists("ordesk_collect_live_notifications")) {
             if (empty($item["is_read"])) {
                 $unreadCount++;
                 // Sidebar badge for Audit Calendar until the notification is opened.
-                // V2.854: keyed by destination; TC report notices open Schedule Monitoring, own notices open My Audit Schedule.
+                // V2.854: keyed by destination; TC report notices open Audit Overview, own notices open My Audit Schedule.
                 $calUrl = (string)$item["url"];
                 if (strpos($calUrl, "audit_calendar.php") === 0) {
                     $calKey = strpos($calUrl, "workspace=schedule") !== false ? "AUDIT_CALENDAR_REVIEW" : "AUDIT_CALENDAR";

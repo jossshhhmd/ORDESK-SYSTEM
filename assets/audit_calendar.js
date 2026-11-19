@@ -201,9 +201,10 @@
             const date = iso(Y, st.m, day), items = onDay(list, date), wd = k % 7, cls = ['day2'];
             if (wd === 0 || wd === 6) cls.push('we');
             if (date === TODAY) cls.push('tod');
+            if (date === st.day) cls.push('pick');
             const dots = [...new Set(items.map(r => r.grp))].map(g => '<i style="--c:' + STC[g] + '"></i>').join('');
-            h += '<div class="' + cls.join(' ') + '" data-d="' + date + '" tabindex="0" role="button" aria-label="' + esc(MONTHS[st.m - 1] + ' ' + day + ', ' + eventCount(items)) + '"><div class="dh"><span class="dnum">' + day + '</span><span class="dots">' + dots + '</span></div>'
-                + (items.length ? '<span class="mobile-count" aria-hidden="true">' + items.length + ' ' + (items.length === 1 ? 'activity' : 'activities') + '</span>' : '') + items.slice(0, 3).map(r => chip(r, date)).join('') + (items.length > 3 ? '<span class="more">+' + (items.length - 3) + ' more</span>' : '') + '</div>';
+            h += '<div class="' + cls.join(' ') + '" data-d="' + date + '" tabindex="0" role="button"' + (date === st.day ? ' aria-pressed="true"' : '') + ' aria-label="' + esc(MONTHS[st.m - 1] + ' ' + day + ', ' + eventCount(items)) + '"><div class="dh"><span class="dnum">' + day + '</span><span class="dots">' + dots + '</span></div>'
+                + (items.length ? '<span class="mobile-count" aria-hidden="true">' + items.length + ' ' + (items.length === 1 ? 'activity' : 'activities') + '</span>' : '') + items.slice(0, 2).map(r => chip(r, date)).join('') + (items.length > 2 ? '<span class="more">+' + (items.length - 2) + ' more</span>' : '') + '</div>';
         }
         return h + '</div></div>';
     }
@@ -571,16 +572,23 @@
         if (input) input.focus();
     }
     function openDay(date) {
-        const items = onDay(vis(), date);
-        show('<div class="dhead"><div><span class="pill gray">' + esc(DOW[dow(date)] + ', ' + short(date)) + '</span><h2 style="margin-top:8px">' + eventCount(items) + '</h2></div><button type="button" class="btn sm" data-close aria-label="Close details">Close ✕</button></div>'
-            + '<div class="dbody"><div class="ag-items">' + (items.map(r => listEvent(r, true)).join('') || '<div class="note">No inventory or daily activity on this day.</div>') + '</div>'
-            + (canManage ? '<div class="acal-type-choice"><button type="button" class="btn primary" data-day-office="' + date + '">Head Office assignment</button><button type="button" class="btn" data-day-branch="' + date + '">On-site assignment</button></div>' : '') + '</div>', false);
+        // V2.904: Day details render in the rail panel (#dayPanel), not the drawer.
+        const items = onDay(vis(), date), panel = $('dayPanel'), body = $('dayPanelBody'), title = $('dayPanelTitle');
+        if (!body) return;
+        st.day = date;
+        document.querySelectorAll('.day2.pick').forEach(c => { c.classList.remove('pick'); c.removeAttribute('aria-pressed'); });
+        const cell = document.querySelector('.day2[data-d="' + CSS.escape(date) + '"]');
+        if (cell) { cell.classList.add('pick'); cell.setAttribute('aria-pressed', 'true'); }
+        title.textContent = 'Day details · ' + DOW[dow(date)] + ', ' + short(date);
+        body.innerHTML = '<div class="sub">' + esc(eventCount(items)) + '</div><div class="ag-items">' + (items.map(r => listEvent(r, true)).join('') || '<div class="note">No inventory or daily activity on this day.</div>') + '</div>'
+            + (canManage ? '<div class="acal-type-choice"><button type="button" class="btn primary" data-day-office="' + esc(date) + '">Head Office assignment</button><button type="button" class="btn" data-day-branch="' + esc(date) + '">On-site assignment</button></div>' : '');
+        if (matchMedia('(max-width:1250px)').matches) { panel.scrollIntoView({block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'}); title.focus({preventScroll: true}); }
         const daily = items.filter(r => r.kind === 'daily');
         if (canReportManage && daily.length) afFetch('action=daily_status&date=' + encodeURIComponent(date)).then(d => {
             if (d.unavailable) return;
             const done = new Set(d.submitted || []);
             daily.forEach(r => {
-                const chip = drawer.querySelector('[data-i="' + String(r.id).replace(/"/g, '') + '"]');
+                const chip = body.querySelector('[data-i="' + String(r.id).replace(/"/g, '') + '"]');
                 if (chip) chip.insertAdjacentHTML('beforeend', done.has(String(r.id)) ? ' <span class="pill green">Report submitted</span>' : ' <span class="pill orange">Not submitted</span>');
             });
         }).catch(() => {});
@@ -753,6 +761,8 @@
         if ((n = q('[data-aud]'))) { const name = n.dataset.aud; if (st.aud.has(name)) st.aud.delete(name); else st.aud.add(name); render(); return; }
         if ((n = q('[data-month]'))) { st.m = Number(n.dataset.month); st.sel = iso(Y, st.m, 1); st.view = 'month'; render(); return; }
         if ((n = q('[data-mini]'))) { st.sel = n.dataset.mini; st.m = parse(st.sel).m; st.view = 'week'; render(); return; }
+        if ((n = q('#dayPanel [data-day-office]'))) { openHeadOffice({activity_date:n.dataset.dayOffice}); return; }
+        if ((n = q('#dayPanel [data-day-branch]'))) { openForm({date:n.dataset.dayBranch}); return; }
         if (!drawer.hidden && drawer.contains(t)) {
             if ((n = q('[data-day-office]'))) { openHeadOffice({activity_date:n.dataset.dayOffice}); return; }
             if ((n = q('[data-day-branch]'))) { openForm({date:n.dataset.dayBranch}); return; }

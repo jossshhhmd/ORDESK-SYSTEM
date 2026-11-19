@@ -7,8 +7,8 @@ $js = file_get_contents("$root/assets/audit_calendar.js");
 $ln = file_get_contents("$root/assets/ordesk-live-notifications.js");
 $tc = substr($sb, strpos($sb, 'Audit Calendar</span></span><span class="chev"'), 3000);
 $checks = [
-    'TC sidebar has no My Audit Schedule' => strpos($tc, 'My Audit Schedule') === false && strpos($tc, 'view=mine') === false,
-    'TC sidebar has Audit Schedule with badge' => strpos($tc, 'workspace=calendar" data-live-badge="AUDIT_CALENDAR"') !== false && strpos($tc, "'active' : ''; ?>\">Audit Schedule</a>") !== false,
+    'TC sidebar has no My Audit Schedule or My Summary Schedule' => strpos($tc, 'My Audit Schedule') === false && strpos($tc, 'My Summary Schedule') === false && strpos($tc, 'view=mine') === false,
+    'TC sidebar has Summary Schedule with badge' => strpos($tc, 'workspace=calendar" data-live-badge="AUDIT_CALENDAR"') !== false && strpos($tc, "'active' : ''; ?>\">Summary Schedule</a>") !== false,
     'No General Audit Calendar text' => strpos($ac, 'General Audit Calendar') === false,
     'Page tab has no My Audit Schedule link' => strpos($ac, 'href="audit_calendar.php?view=mine" data-live-badge') === false,
     'Payload carries focus' => strpos($ac, "\$calPayload['focus']") !== false,

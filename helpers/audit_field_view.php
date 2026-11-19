@@ -5,7 +5,7 @@ catch(Throwable $e){error_log('ORDESK initial field schedule: '.$e->getMessage()
 ?>
 <!-- patch-v2.705 -->
 <section class="af-app" id="afApp" data-schedule="<?php echo max(0,(int)($_GET['assignment'] ?? 0)); ?>">
-    <header class="af-heading"><div><p class="af-eyebrow">AUDIT FIELD OPERATIONS</p><h1>My Audit Schedule</h1><p>Your assignments and individual field progress.</p></div>
+    <header class="af-heading"><div><p class="af-eyebrow">AUDIT FIELD OPERATIONS</p><h1>My Summary Schedule</h1><p>Your assignments and individual field progress.</p></div>
         <button class="btn af-refresh" type="button" data-af-refresh>Refresh</button></header>
     <p class="af-notice" title="Activity Completed does not close the report.">Field activity and report progress are tracked separately · Times in Asia/Manila</p>
     <div data-af-message role="status" aria-live="polite"></div>
