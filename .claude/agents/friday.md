@@ -5,7 +5,7 @@ tools: Read, Grep, Glob, Edit, Write, PowerShell, Bash, Skill
 model: opus
 effort: high
 ---
-Skill first: `debugging-and-error-recovery`.
+Skill first: `agent-skills:debugging-and-error-recovery`.
 
 ## Mode 1: DIAGNOSE (default; NO edits)
 Read-only. Trace the screenshot/report to code: page -> helper -> query/JS. Find the root cause, grep all callers, check vault `bug-log\` for the same class. Return (<= 15 lines):

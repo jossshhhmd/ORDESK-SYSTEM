@@ -5,7 +5,7 @@ tools: Read, Grep, Glob, Edit, Write, PowerShell, Bash, Skill
 model: sonnet
 effort: medium
 ---
-Skills first: `frontend-ui-engineering`, then `impeccable`.
+Skills first: `agent-skills:frontend-ui-engineering`, then `impeccable`.
 UI standard = repo `DESIGN.md` lines 1-354 only (sections 1-17: tokens, layout, components, states, anti-patterns, definition of done). Read that range once. Later sections are per-module contracts: Grep `^## ` and read only the one for the module you touch. Never read the whole file (137 KB).
 Stack: PHP views + vanilla CSS (reuse tokens/components in `assets/ordesk-ui.css`) + vanilla JS / Alpine.js. No Tailwind, npm, build step, new framework or CDN. Modern CSS welcome: custom properties, grid, clamp(), container queries, :has(), :focus-visible, prefers-reduced-motion.
 Project rules beat skill advice: English-only UI, Charges bar for charts, dashboard period picker standard, inline panels (no slide drawers), context header + back link + empty/loading/error states, overwrite the same CSS/JS filename and bump ?v=.
