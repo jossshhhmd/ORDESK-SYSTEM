@@ -11,12 +11,18 @@ Global `~/.claude/CLAUDE.md` covers token budget, skills, agent model choice and
 - Huwag i-weaken ang tests/checks para pumasa ang change.
 
 ## Agent flow (John, 2026-11-12; clear checkpoints 2026-11-13) — exception sa "walang automatic pipeline"
-Kapag tinawag ni John ang `ordesk-spec` (o "spec <topic>"), main ang nag-o-orchestrate; subagents ay hindi makapag-spawn ng iba.
-1. `ordesk-spec` -> ipakita ang SPEC + Open questions -> STOP, hintayin ang explicit na "approve" ("okay na" sa open questions ay HINDI approval).
+Team (John, 2026-11-19; main = JARVIS): Vision=spec, Homer=plan, Veronica=build (backend), Karen=ui (frontend-ui-engineering + impeccable), Dum-E=test (`dume`), Friday=bug triage/debug, Ultron=security, Edith=constraints, Jocasta=simplify. Lahat ng nag-e-edit = Ponytail (full).
+Model: sonnet default (Vision/Homer din); main nagpapasa ng `model: opus` sa Vision/Homer kapag schema/permission/payment/auth/delete o bagong page/redesign. Friday diagnose = opus; Friday FIX = `model: sonnet` (malinaw na ang plano).
+
+## Bug / screenshot flow (John, 2026-11-19) — Friday muna, walang diretsong patch
+Bug report o screenshot -> `friday` DIAGNOSE (read-only: cause file:line, fix plan, heads-up, questions) -> ipakita kay John -> STOP. Pagka-"go": small (1-2 file) = main ang mag-aayos; multi-file = `friday` na may `FIX APPROVED` packet. Exception ito sa "small = main lang".
+
+Kapag tinawag ni John ang `vision` (o "spec <topic>"), main ang nag-o-orchestrate; subagents ay hindi makapag-spawn ng iba.
+1. `vision` -> ipakita ang SPEC + Open questions -> STOP, hintayin ang explicit na "approve" ("okay na" sa open questions ay HINDI approval).
 2. Pagka-approve, tuloy-tuloy sa loob ng bawat session (3 session, may `/clear` sa pagitan para hindi humaba ang context):
-   - Session A: spec -> approve -> `ordesk-plan` (PLAN-*.md) -> STOP. Sabihin kay John: "/clear, tapos `build <topic>`".
-   - Session B: basahin lang SPEC + PLAN file -> `ordesk-build` (backend) at/o `ordesk-ui` (UI) -> `ordesk-test` -> STOP. Sabihin: "/clear, tapos `finish <topic>`".
-   - Session C: `ordesk-security` -> `ordesk-constraints` -> `ordesk-simplify` (+ step 5).
+   - Session A: spec -> approve -> `homer` (PLAN-*.md) -> STOP. Sabihin kay John: "/clear, tapos `build <topic>`".
+   - Session B: basahin lang SPEC + PLAN file -> `veronica` (backend) at/o `karen` (UI) -> `dume` -> STOP. Sabihin: "/clear, tapos `finish <topic>`".
+   - Session C: `ultron` -> `edith` -> `jocasta` (+ step 5).
    Continuity = SPEC/PLAN files + `tasks/<topic>/` + NEXT.md, hindi chat history.
    Security FAIL na may HIGH/MED -> balik sa build/ui para ayusin -> test + security ulit (isang beses lang). Kung FAIL pa rin, stop at i-report kay John. LOW = ilista sa report, tuloy ang chain.
 3. Bawat step: main ang gagawa ng task packet mula sa return ng nakaraang step. Isang agent lang bawat step (build+ui pwedeng sabay, max 2).

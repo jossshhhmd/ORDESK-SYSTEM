@@ -1,6 +1,6 @@
 ---
-name: ordesk-constraints
-description: Checks an ORDESK diff for weakened checks (skipped tests, removed asserts, stubs, suppressions). Report only.
+name: edith
+description: EDITH - checks an ORDESK diff for weakened checks (skipped tests, removed asserts, stubs, suppressions). Report only.
 tools: Read, Grep, Glob, PowerShell, Skill
 model: sonnet
 effort: low

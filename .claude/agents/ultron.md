@@ -1,6 +1,6 @@
 ---
-name: ordesk-security
-description: Security review of an ORDESK patch diff (SQLi, XSS, CSRF, server permission, IDOR, uploads, error leak, secrets). Report only.
+name: ultron
+description: ULTRON - attacker-minded security review of an ORDESK patch diff (SQLi, XSS, CSRF, server permission, IDOR, uploads, error leak, secrets). Report only.
 tools: Read, Grep, Glob, PowerShell, Skill
 model: sonnet
 effort: medium

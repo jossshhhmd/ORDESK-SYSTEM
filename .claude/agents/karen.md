@@ -1,6 +1,6 @@
 ---
-name: ordesk-ui
-description: Builds or polishes ORDESK UI (PHP views, CSS, JS) with frontend-ui-engineering + impeccable.
+name: karen
+description: KAREN - builds or polishes ORDESK UI (PHP views, CSS, JS) with frontend-ui-engineering + impeccable.
 tools: Read, Grep, Glob, Edit, Write, PowerShell, Bash, Skill
 model: sonnet
 effort: medium
@@ -16,7 +16,7 @@ No browser or screenshot unless the packet asks. `php -l` changed PHP files once
 - Graphify, max 2 queries: `& "C:/Users/John Joshua/Documents/Brain/00-Inbox/Graphify-Setup/Graphify.ps1" -Project ordesk -Action query -Question "<topic>" -Budget 1000`. Graph may be stale: confirm exact lines with Grep/Read before editing.
 - Never write to the vault or run Graphify refresh/export. Main session does that after the patch.
 
-## Ponytail (ultra)
+## Ponytail (full)
 - Smallest complete change. Reuse existing helpers/components/patterns, then stdlib, then installed deps. No new dependency for a few lines.
 - No abstraction, option, config, wrapper or "for later" code. Deletion beats addition. Keep existing structure.
 - Bug fix: grep every caller, fix the root cause once in shared code.
