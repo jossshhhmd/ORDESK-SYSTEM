@@ -44,3 +44,6 @@ Small details: habang nasa area/file na, ayusin na rin ang maliliit na kita (typ
 
 ## Style
 - Chat sa Taglish. Final report: Fixed (file:line) / Also fixed / Found but left alone (bakit) / Not verified.
+
+## Save everything (John, 2026-11-20)
+Bawat usapan/ayos (kahit walang patch): desisyon, mockup choice, trigger phrase, open question -> Obsidian vault (NEXT.md/patch-history/rules) bago ang final reply. Vault lang = main brain; Graphify refresh hindi kailangan (John, 2026-11-20). Huwag iasa sa chat; ina-/clear ni John.

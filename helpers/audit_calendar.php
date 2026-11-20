@@ -1748,6 +1748,24 @@ if (!function_exists('acal_calendar_payload')) {
     function acal_calendar_payload($conn, array $rows, array $allRows, $year, $canManage, $dueDays, $today, $withInstructions = false)
     {
         $out = [];
+        $convertedFrom = []; $convertedBy = []; $convertedSrc = [];
+        // V2.928: inventory made by replacing a daily activity -> "Changed from <old activity>" (read from the conversion log + the daily's history; no writes).
+        // V2.934: only while the daily is still replaced (last correction = REMOVE); cfs lets the TC change that person back.
+        try {
+            $ids = array_map('intval', array_column($rows, 'id'));
+            $byRow = array_column($rows, null, 'id');
+            if ($ids) foreach (aper_query($conn, "SELECT record_id,detail FROM audit_cal_logs WHERE action='ACTIVITY_CONVERT' AND record_id IN (" . implode(',', $ids) . ') ORDER BY id') as $l) {
+                if (!preg_match('/^Source (IMPORTED|NATIVE):(\d+);/', $l['detail'], $m)) continue;
+                $lc = aper_query($conn, 'SELECT c.id,c.action,c.activity_date,c.employee_id,COALESCE(d.full_name,c.employee_name) n FROM audit_cal_activity_corrections c LEFT JOIN audit_directory d ON d.id=c.employee_id WHERE c.source_kind=? AND c.source_id=? ORDER BY c.id DESC LIMIT 1', [$m[1], (int) $m[2]])[0] ?? null;
+                if (!$lc || $lc['action'] !== 'REMOVE') continue;
+                $pl = $byRow[(int) $l['record_id']]['personnel_links'] ?? [];
+                if (!in_array((string) $lc['employee_id'], array_map('strval', array_merge($pl['physical'] ?? [], $pl['reporting'] ?? [])), true)) continue; // the converted person already left this inventory (changed back, or re-converted elsewhere)
+                $convertedSrc[(int) $l['record_id']] =['k' => $m[1], 'i' => (int) $m[2], 'rev' => (int) $lc['id'], 'd' => $lc['activity_date'], 'e' => (int) $lc['employee_id'], 'n' => (string) $lc['n']];
+                $hr = aper_query($conn, "SELECT place_old,created_at,effective_name FROM audit_cal_schedule_history WHERE source_kind=? AND source_id=? AND place_new LIKE 'Replaced by branch inventory%' ORDER BY id DESC LIMIT 1", [$m[1], (int) $m[2]])[0] ?? [];
+                $h = (string) ($hr['place_old'] ?? '');
+                if ($h !== '') { $convertedFrom[(int) $l['record_id']] = preg_match('/^\s*(RD|Rest Day)\b/i', $h) ? 'Rest Day' : $h; $convertedBy[(int) $l['record_id']] = ['at' => $hr['created_at'], 'by' => $hr['effective_name']]; }
+            }
+        } catch (Throwable $e) { $convertedFrom = []; $convertedBy = []; $convertedSrc = []; }
         $instructions = $withInstructions && $canManage && af_coordinator() ? aci_load($conn, 'INVENTORY', array_column($rows, 'id')) : [];
         $pool = array_map('strval',array_column(aper_roster($conn),'id'));
         $roster=aper_roster($conn);
@@ -1780,7 +1798,7 @@ if (!function_exists('acal_calendar_payload')) {
                 'p' => $r['physical_by'], 'rp' => $r['reporting_by'], 'pn' => array_values(array_unique($physicalNames)), 'rn' => array_values(array_unique($reportingNames)),
                 'pids'=>$r['personnel_links']['physical']??[], 'rids'=>$r['personnel_links']['reporting']??[], 'aids'=>$r['auditor_ids']??[],
                 'instructions' => $instructions[$r['id']] ?? [],
-                'rm' => $r['remarks'], 'src' => $r['source'], 'freq' => $r['frequency'],
+                'rm' => $r['remarks'], 'src' => $r['source'], 'freq' => $r['frequency'], 'cf' => $convertedFrom[(int) $r['id']] ?? '', 'cfh' => $convertedBy[(int) $r['id']] ?? null, 'cfs' => $convertedSrc[(int) $r['id']] ?? null,
                 'vs' => substr((string) ($r['start_time'] ?? ''), 0, 5), 've' => substr((string) ($r['end_time'] ?? ''), 0, 5),
                 'vr' => (string) ($r['visit_reason'] ?? ''), 'vc' => (string) ($r['visit_checklist'] ?? ''),
             ];

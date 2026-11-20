@@ -86,6 +86,7 @@
     const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     const LABEL = {PLANNED: 'Planned', TODAY: 'Today', REPORTING: 'Reporting', LATE: 'Late', CLOSED: 'Closed', OPEN: 'Not yet scheduled', MISSED: 'No schedule', CHECK: 'Check date'};
     const GROUP = {PLANNED: 'PLANNED', TODAY: 'TODAY', REPORTING: 'REPORTING', LATE: 'LATE', CLOSED: 'CLOSED', OPEN: 'OPEN', MISSED: 'OPEN', CHECK: 'OPEN'};
+    const outGrp = g => g === 'LATE' ? 'PLANNED' : g; // calendar cells never show the Late colour
     const STC = {PLANNED: '#4c80df', TODAY: '#1767d5', REPORTING: '#8054cc', LATE: '#c65054', CLOSED: '#2f8f6b', OPEN: '#9aa8bf'};
     const STB = {PLANNED: '#e4efff', TODAY: '#1767d5', REPORTING: '#efe7ff', LATE: '#ffe2e2', CLOSED: '#dcf7e8', OPEN: '#edf0f5'};
     const STF = {PLANNED: '#1851a4', TODAY: '#ffffff', REPORTING: '#6a3fc0', LATE: '#a82121', CLOSED: '#13733c', OPEN: '#5e6879'};
@@ -143,7 +144,7 @@
     const vis = () => events.filter(r => !st.aud.size || (r.aids || []).some(n => st.aud.has(String(n))));
     const onDay = (list, d) => list.filter(r => r.days.includes(d));
     const eventCount = items => {
-        const daily = items.filter(r => r.kind === 'daily').length, inventory = items.length - daily;
+        const daily = items.filter(r => r.kind === 'daily' || r.cf).length, inventory = items.length - daily;
         return inventory + ' inventor' + (inventory === 1 ? 'y' : 'ies') + ', ' + daily + ' daily activit' + (daily === 1 ? 'y' : 'ies');
     };
 
@@ -162,7 +163,7 @@
         return /^\s*H\.?\s?O\b|^\s*head\s+office\b/i.test(text) ? 'HO' : 'ONSITE';
     };
     const safeActivity = r => {
-        if (r.kind !== 'daily') return '';
+        if (r.kind !== 'daily') return r.cf ? 'On-site' : ''; // V2.930: converted Rest Day looks like a daily On-site pill
         const text = r.text || '', k = dayKind(r);
         if (k === 'LEAVE') return /without pay/i.test(text) ? 'Leave without pay' : /with pay/i.test(text) ? 'Leave with pay' : 'Leave (type not set)';
         if (k === 'HO') return /^\s*H\.?O\.?\s*(?:\d{1,2}\s*[-–]\s*\d{1,2})?\s*$/i.test(text) ? text : 'H.O';
@@ -180,10 +181,11 @@
     const chipTitle = r => eventLabel(r) + (safeActivity(r) ? ' · ' + safeActivity(r) : '') + (placeView() && r.b && ((data.branches || {})[r.b] || {}).name ? ' · ' + data.branches[r.b].name : '');
     function chip(r, d) {
         const part = r.days.length > 1 ? ' ' + (r.days.indexOf(d) + 1) + '/' + r.days.length : '';
-        return '<button type="button" class="ev t-' + r.ty + (r.st === 'TODAY' ? ' sT' : '') + '" style="--c:' + (r.kind === 'daily' ? labelColor(r) : STC[r.grp]) + '" data-d="' + esc(d) + '" title="' + esc(chipTitle(r)) + '"><span class="b">' + esc(chipName(r)) + part + (r.kind === 'daily' ? '<small class="daily-source">Daily activity</small>' + labelPill(r) : '') + '</span>' + (r.st === 'LATE' ? '<i class="tag" aria-label="Late">!</i>' : '') + '</button>';
+        const dl = r.kind === 'daily' || !!r.cf;
+        return '<button type="button" class="ev' + (r.cf ? '' : ' t-' + r.ty) + (r.st === 'TODAY' ? ' sT' : '') + '" style="--c:' + (dl ? labelColor(r) : STC[outGrp(r.grp)]) + '" data-d="' + esc(d) + '" title="' + esc(chipTitle(r)) + '"><span class="b">' + esc(chipName(r)) + part + (dl ? '<small class="daily-source">Daily activity</small>' + labelPill(r) : '') + '</span>' + '</button>'; // Late is shown only inside the drawer (John 2026-11-20)
     }
     function listEvent(r, details, date) {
-        return '<button type="button" class="chip s-' + r.grp + ' t-' + r.ty + '" ' + (details ? 'data-i="' + esc(r.id) + '"' : 'data-d="' + esc(date) + '"') + ' title="' + esc(chipTitle(r)) + '">' + esc(eventLabel(r)) + ' — ' + esc(LABEL[r.st] || r.st) + (r.kind === 'daily' ? (details ? '<span class="daily-text">' + esc(r.text) + '</span>' : labelPill(r)) : details ? '<span>' + esc(r.bn || r.b) + '</span>' : '') + '</button>';
+        return '<button type="button" class="chip s-' + r.grp + ' t-' + r.ty + '" ' + (details ? 'data-i="' + esc(r.id) + '"' : 'data-d="' + esc(date) + '"') + ' title="' + esc(chipTitle(r)) + '">' + esc(eventLabel(r)) + ' — ' + esc(r.cf || r.kind === 'daily' ? safeActivity(r) : LABEL[r.st] || r.st) + (r.kind === 'daily' ? (details ? (['ONSITE', 'HO'].includes(dayKind(r)) ? '<span class="daily-text">' + esc(r.text) + '</span>' : '') : labelPill(r)) : details ? '<span>' + esc(r.bn || r.b) + '</span>' : '') + '</button>';
     }
     function toast(text) {
         const el = document.createElement('div');
@@ -206,7 +208,7 @@
             if (wd === 0 || wd === 6) cls.push('we');
             if (date === TODAY) cls.push('tod');
             if (date === st.day) cls.push('day-pick');
-            const dots = [...new Set(items.map(r => r.grp))].map(g => '<i style="--c:' + STC[g] + '"></i>').join('');
+            const dots = [...new Set(items.map(r => outGrp(r.grp)))].map(g => '<i style="--c:' + STC[g] + '"></i>').join('');
             h += '<div class="' + cls.join(' ') + '" data-d="' + date + '" tabindex="0" role="button"' + (date === st.day ? ' aria-pressed="true"' : '') + ' aria-label="' + esc(MONTHS[st.m - 1] + ' ' + day + ', ' + eventCount(items)) + '"><div class="dh"><span class="dnum">' + day + '</span><span class="dots">' + dots + '</span></div>'
                 + (items.length ? '<span class="mobile-count" aria-hidden="true">' + items.length + ' ' + (items.length === 1 ? 'activity' : 'activities') + '</span>' : '') + items.slice(0, 2).map(r => chip(r, date)).join('') + (items.length > 2 ? '<span class="more">+' + (items.length - 2) + ' more</span>' : '') + '</div>';
         }
@@ -218,7 +220,7 @@
         for (let k = 0; k < 7; k++) {
             const date = addDays(start, k), inYear = date.slice(0, 4) === String(Y), items = inYear ? onDay(list, date) : [];
             h += '<div class="wcol' + (date === TODAY ? ' tod' : '') + '"><h4>' + DOW[k] + '<b>' + (inYear ? parse(date).d : '') + '</b></h4>'
-                + items.map(r => '<button type="button" class="wcard" style="--c:' + (r.kind === 'daily' ? labelColor(r) : STC[r.grp]) + '" data-d="' + esc(date) + '" title="' + esc(chipTitle(r)) + '"><div class="row2"><b>' + esc(chipName(r)) + '</b>' + '</div>' + (r.kind === 'daily' ? labelPill(r) : '') + '<div class="row2"><span class="sp" style="--bg:' + STB[r.grp] + ';--c:' + (r.st === 'TODAY' ? '#fff' : STC[r.grp]) + (r.st === 'TODAY' ? ';background:#1767d5' : '') + '">' + (LABEL[r.st] || r.st) + '</span>' + (r.ty === 'S' ? '<small>T.O</small>' : r.ty === 'C' ? '<small>Closed branch</small>' : '') + '</div></button>').join('')
+                + items.map(r => '<button type="button" class="wcard" style="--c:' + (r.kind === 'daily' || r.cf ? labelColor(r) : STC[outGrp(r.grp)]) + '" data-d="' + esc(date) + '" title="' + esc(chipTitle(r)) + '"><div class="row2"><b>' + esc(chipName(r)) + '</b>' + '</div>' + (r.kind === 'daily' || r.cf ? labelPill(r) : '') + '<div class="row2"><span class="sp" style="--bg:' + STB[r.grp] + ';--c:' + (r.st === 'TODAY' ? '#fff' : STC[r.grp]) + (r.st === 'TODAY' ? ';background:#1767d5' : '') + '">' + (LABEL[r.st] || r.st) + '</span>' + (r.ty === 'S' ? '<small>T.O</small>' : r.ty === 'C' ? '<small>Closed branch</small>' : '') + '</div></button>').join('')
                 + (inYear && !items.length ? '<small style="color:#9aa8bf;font-weight:700;padding:4px">No inventory or daily activity</small>' : '') + '</div>';
         }
         return h + '</div></div>';
@@ -445,13 +447,17 @@
         return;
     }
     // Rest Day panel: the TC picks what replaces the Rest Day and may move it to another date. A clash only shows a note, it never blocks Save.
-    const RD_CHOICES = [['keep', 'Keep as Rest Day', 'No change to the schedule.', ''], ['onsite', 'Change to On-site', 'Replaces the Rest Day with an on-site activity.', 'ONSITE'], ['ho', 'Change to H.O', 'Replaces the Rest Day with Head Office work.', 'HO'], ['leave', 'Change to Leave', 'Replaces the Rest Day with approved leave.', 'LEAVE'], ['absent', 'Change to Absent', 'Replaces the Rest Day with an absence.', 'ABSENT']];
+    // V2.933: the same picker serves every daily row (Rest Day, On-site, H.O, Leave, Absent); the current kind is "Keep", the other four are the changes.
+    const KIND_LABEL = {RD: 'Rest Day', ONSITE: 'On-site', HO: 'H.O', LEAVE: 'Leave', ABSENT: 'Absent'};
+    const KIND_VAL = {RD: 'rd', ONSITE: 'onsite', HO: 'ho', LEAVE: 'leave', ABSENT: 'absent'};
+    const KIND_DESC = {RD: 'a Rest Day', ONSITE: 'an on-site activity', HO: 'Head Office work', LEAVE: 'approved leave', ABSENT: 'an absence'};
+    const rdChoices = cur => [['keep', 'Keep as ' + KIND_LABEL[cur], 'No change to the schedule.', '']].concat(['RD', 'ONSITE', 'HO', 'LEAVE', 'ABSENT'].filter(k => k !== cur).map(k => [KIND_VAL[k], 'Change to ' + KIND_LABEL[k], 'Replaces the ' + KIND_LABEL[cur] + ' with ' + KIND_DESC[k] + '.', k]));
     // On-site and H.O are saved from their own fields below the list (On-site = convert_activity, H.O = text built on the server); this text only matters for Leave/Absent.
-    const RD_TEXT = {onsite: 'On-site', ho: 'H.O', leave: 'Leave', absent: 'Absent'};
+    const RD_TEXT = {rd: 'Rest Day', onsite: 'On-site', ho: 'H.O', leave: 'Leave', absent: 'Absent'};
     // Boxes start hidden AND disabled: a disabled fieldset is skipped by validation and by the POST, so only the picked option is sent.
     const rdBox = (id, inner) => '<fieldset class="acal-rd-more acal-rd-box" id="' + id + '" hidden disabled>' + inner + '</fieldset>';
-    const rdChoiceHtml = r =>'<p class="acal-rd-cur">Current: <span class="acal-lbl" style="--c:' + labelColor(r) + ';--ink:' + inkOn(labelColor(r)) + '">Rest Day</span></p><fieldset class="acal-rd-choice"><legend>What is this person doing on this day?</legend>'
-        + RD_CHOICES.map((c, i) => '<label class="acal-rd-opt' + (i ? '' : ' sel') + '"><input type="radio" name="rd_change" value="' + c[0] + '" data-rd-opt' + (i ? '' : ' checked') + '><span><b>' + (c[3] ? '<i class="acal-rd-dot" style="background:' + (/^#[0-9a-f]{6}$/i.test(LC[c[3]] || '') ? LC[c[3]] : '#7a8aa3') + '"></i>' : '') + esc(c[1]) + '</b><small>' + esc(c[2]) + '</small></span></label>').join('') + '</fieldset>'
+    const rdChoiceHtml = r =>'<p class="acal-rd-cur">Current: <span class="acal-lbl" style="--c:' + labelColor(r) + ';--ink:' + inkOn(labelColor(r)) + '">' + KIND_LABEL[dayKind(r)] + '</span></p><fieldset class="acal-rd-choice"><legend>What is this person doing on this day?</legend>'
+        + rdChoices(dayKind(r)).map((c, i) => '<label class="acal-rd-opt' + (i ? '' : ' sel') + '"><input type="radio" name="rd_change" value="' + c[0] + '" data-rd-opt' + (i ? '' : ' checked') + '><span><b>' + (c[3] ? '<i class="acal-rd-dot" style="background:' + (/^#[0-9a-f]{6}$/i.test(LC[c[3]] || '') ? LC[c[3]] : '#7a8aa3') + '"></i>' : '') + esc(c[1]) + '</b><small>' + esc(c[2]) + '</small></span></label>').join('') + '</fieldset>'
         // On-site: same fields as Schedule Creation (When, Location, Reason, Checklist); the staff is the one picked above, so no Team section.
         + rdBox('rdOn', onsiteHtml(false) + adHidden() + '<span id="rdOnStaff"></span><input type="hidden" name="action" value="save_entry"><input type="hidden" name="entry_id" value="0"><input type="hidden" name="convert_activity" value="1"><input type="hidden" name="assignment_flow" value="1"><input type="hidden" name="onsite_v2" value="1"><input type="hidden" name="assignment_complete" value="1">' + staffFilter.map(id => '<input type="hidden" name="keep_auditors[]" value="' + esc(id) + '">').join(''))
         // H.O: same fields as Add schedule > Head Office; the date is the Rest Day being replaced (shown, not editable).
@@ -463,16 +469,21 @@
         const f = $('dailyCorrection');
         if (!f || !f.dataset.rdId) return;
         const v = f.elements.rd_change.value, keep = v === 'keep';
-        $('rdMore').hidden = keep;
+        $('rdMore').hidden = keep || f.dataset.rdKind !== 'RD'; // moving a Rest Day only applies when the Rest Day itself is replaced
+        // Activity text + work instructions are only editable while the row is kept; a change writes its own text.
+        f.querySelectorAll('[data-keep-only]').forEach(n => { n.hidden = !keep; n.querySelectorAll('textarea').forEach(t => { t.disabled = n.dataset.keepOnly === 'ins' && !keep; }); });
         [['rdOn', 'onsite'], ['rdHo', 'ho']].forEach(([id, pick]) => { $(id).hidden = $(id).disabled = v !== pick; });
         f.querySelectorAll('.acal-rd-opt').forEach(o => o.classList.toggle('sel', o.querySelector('input').checked));
-        f.elements.activity_text.value = keep ? f.dataset.rdText : RD_TEXT[v];
+        const at = f.elements.activity_text;
+        if (f.dataset.rdKind !== 'RD') { if (f.dataset.prev === 'keep' && !keep) f._keepText = at.value; if (!keep) at.value = RD_TEXT[v]; else if (f._keepText != null) at.value = f._keepText; } else at.value = keep ? f.dataset.rdText : RD_TEXT[v];
+        f.dataset.prev = v;
         // On-site follows the Staff field (no Team section).
         const sid = f.elements.employee_id.value, who = new Set(roster.has(sid) ? [sid] : []);
         AD.p = new Set(who); AD.rp = new Set(who); AD.selected = new Set(who);
         $('rdOnStaff').innerHTML = who.size ? '<input type="hidden" name="staff_ids[]" value="' + esc(sid) + '"><input type="hidden" name="duties[' + esc(sid) + ']" value="both"><input type="hidden" name="instructions[' + esc(sid) + ']" value="">' : '';
         if (v === 'onsite') updForm(); else $('adSave').disabled = false; // updForm disables Save until the On-site fields are complete
-        $('corDate').readOnly = !keep; if (!keep) $('corDate').value = f.dataset.rdDate; // the day being replaced; the new Rest Day date has its own field
+        if (f.dataset.rdConv) $('adSave').disabled = keep; // changing from On-site needs a pick; the date and staff are fixed by the server
+        $('corDate').readOnly = !keep || !!f.dataset.rdConv; if (!keep) $('corDate').value = f.dataset.rdDate; // the day being replaced; the new Rest Day date has its own field
         $('rdNew').disabled = $('rdNone').checked;
         const d = $('rdNew').value;
         const clash = !keep && d && !$('rdNone').checked && [...byId.values()].some(x => x.kind === 'daily' ? String(x.employee_id) === sid && x.date === d : (x.days || []).includes(d) && (x.pids || []).map(String).includes(sid));
@@ -484,13 +495,12 @@
         if (!r || r.kind !== 'daily' || !canReportManage) return;
         const match = /^daily:(?:(native):)?(\d+)$/.exec(String(r.id));
         if (!match) return;
-        const rd = dayKind(r) === 'RD';
-        if (!fieldsOnly && !rd) { openForm({activity: id, date: r.date}); return; }
+        const kind = dayKind(r);
         const savedFields = activityDrafts.get('fields:' + r.id);
         if (savedFields) r = Object.assign({}, r, savedFields);
         const retry = data.correctionRetry;
         if (retry && retry.source_id === match[2] && retry.source_kind === (match[1] ? 'NATIVE' : 'IMPORTED')) {
-            r = Object.assign({}, r, {date:retry.activity_date || r.date, employee_id:retry.employee_id || r.employee_id, text:rd ? r.text : retry.activity_text || r.text}); // a Rest Day keeps its own text: the retry text is the picked replacement, not the day
+            r = Object.assign({}, r, {date:retry.activity_date || r.date, employee_id:retry.employee_id || r.employee_id, text:r.text}); // the picker keeps the row's own text: the retry text is the picked replacement, not the day
             if (r.instruction && typeof retry.instruction_remarks === 'string') r.instruction = Object.assign({}, r.instruction, {remarks:retry.instruction_remarks});
             data.correctionRetry = null;
         }
@@ -499,24 +509,32 @@
         HO = null;
         if (AD && AD.activity) activityDrafts.set(AD.activity.id, AD);
         AD = null;
-        if (rd) { // Rest Day: its On-site / H.O boxes reuse the creation form state and handlers
+        { // every daily row: the On-site / H.O boxes reuse the creation form state and handlers
             const pid = String(r.employee_id), who = () => new Set(roster.has(pid) ? [pid] : []);
             AD = {activity: r, id: 0, bs: new Set(), b: '', a: '', co: '', t: '', vs: '', ve: '', vr: '', vc: new Set(), mode: 'date', d1: r.date, d2: '', multi: false, month: st.m, replacePhysical: true, replaceReporting: true, p: who(), rp: who(), selected: who(), instructions: {}, duties: {}, teamEdit: true, closed: '', remarks: ''};
             HO = {date: r.date, start: '', end: '', sections: new Set(), reason: '', remarks: '', selected: new Set(), instructions: {}, duties: {}, key: ''};
         }
-        show('<form method="post" action="audit_calendar.php" id="dailyCorrection" class="acal-form-drawer' + (rd ? ' acal-rd' : '') + '" style="display:flex;flex-direction:column;flex:1;min-height:0"' + (rd ? ' data-rd-id="' + esc(r.id) + '" data-rd-date="' + esc(r.date) + '" data-rd-text="' + esc(r.text) + '"' : '') + '>' + data.csrf
-            + '<input type="hidden" name="action" value="correct_activity"><input type="hidden" name="year" value="' + Y + '"><input type="hidden" name="source_kind" value="' + (match[1] ? 'NATIVE' : 'IMPORTED') + '"><input type="hidden" name="source_id" value="' + esc(match[2]) + '"><input type="hidden" name="revision" value="' + esc(r.revision || '0') + '">'
-            + '<div class="dhead"><div><h2>Edit schedule</h2><div class="sub">The original source and history are kept.</div></div><button type="button" class="btn sm" data-close aria-label="Close form">Close ✕</button></div>'
-            + '<div class="dbody">' + (rd ? '' : '<nav class="tabs" aria-label="Schedule type"><button type="button" class="tab" data-daily-branch="' + esc(r.id) + '">Branch inventory</button><span class="tab active">Daily / Head Office activity</span></nav>') + '<div class="fsec"><div class="fld"><label for="corDate">Date</label><input id="corDate" data-focus type="date" name="activity_date" required min="2000-01-01" max="2100-12-31" value="' + esc(r.date) + '"></div>'
+        show('<form method="post" action="audit_calendar.php" id="dailyCorrection" class="acal-form-drawer acal-rd" style="display:flex;flex-direction:column;flex:1;min-height:0"' + ' data-rd-id="' + esc(r.id) + '" data-rd-kind="' + kind + '" data-rd-date="' + esc(r.date) + '" data-rd-text="' + esc(r.text) + '"' + (r.conv ? ' data-rd-conv="1"' : '') + '>' + data.csrf
+            + '<input type="hidden" name="action" value="' + (r.conv ? 'revert_conversion' : 'correct_activity') + '">' + (r.conv ? '<input type="hidden" name="entry_id" value="' + esc(r.conv) + '">' : '') + '<input type="hidden" name="year" value="' + Y + '"><input type="hidden" name="source_kind" value="' + (match[1] ? 'NATIVE' : 'IMPORTED') + '"><input type="hidden" name="source_id" value="' + esc(match[2]) + '"><input type="hidden" name="revision" value="' + esc(r.revision || '0') + '">'
+            + '<div class="dhead"><div><h2>' + (r.conv ? 'Change from On-site' : 'Edit schedule') + '</h2><div class="sub">' + (r.conv ? 'Only ' + esc(r.staff_name) + ' changes. The On-site report and history are kept.' : 'The original source and history are kept.') + '</div></div><button type="button" class="btn sm" data-close aria-label="Close form">Close ✕</button></div>'
+            + '<div class="dbody"><div class="fsec"><div class="fld"><label for="corDate">Date</label><input id="corDate" data-focus type="date" name="activity_date" required min="2000-01-01" max="2100-12-31" value="' + esc(r.date) + '"></div>'
             + '<div class="fld"><label for="corStaff">Staff</label><select id="corStaff" name="employee_id" required><option value="">Select staff</option>' + options + '</select></div>'
-            + (rd ? '<input type="hidden" name="activity_text" value="' + esc(r.text) + '"></div>' + rdChoiceHtml(r) : '<div class="fld"><label for="corText">Activity</label><textarea id="corText" name="activity_text" maxlength="65535" rows="3" required>' + esc(r.text) + '</textarea></div></div>')
-            + (r.instruction ? '<div class="fsec"><p>Section: ' + esc(r.instruction.section) + '</p><label class="fld">Work instructions for selected staff<textarea name="instruction_remarks" maxlength="4000" rows="4">' + esc(r.instruction.remarks) + '</textarea></label><p>Changing staff requires instructions for the new person.</p></div>' : '')
+            + (kind === 'RD' ? '<input type="hidden" name="activity_text" value="' + esc(r.text) + '"></div>' : '<div class="fld" data-keep-only="txt"><label for="corText">Activity</label><textarea id="corText" name="activity_text" maxlength="65535" rows="3">' + esc(r.text) + '</textarea></div></div>') + rdChoiceHtml(r)
+            + (r.instruction ? '<div class="fsec" data-keep-only="ins"><p>Section: ' + esc(r.instruction.section) + '</p><label class="fld">Work instructions for selected staff<textarea name="instruction_remarks" maxlength="4000" rows="4">' + esc(r.instruction.remarks) + '</textarea></label><p>Changing staff requires instructions for the new person.</p></div>' : '')
             + (r.native && /request/i.test(r.source_label || '') ? '<p class="note">This correction changes the Calendar entry; the original request and decision remain in history.</p>' : '')
             + '<div class="fsec"><h4>Reason of change</h4><div class="two"><label class="fld" for="corChg">Reason <span class="fld-hint">(required when the date or staff changes, and to remove)</span><select id="corChg" name="change_reason" class="tw:sched-select">' + optionsHtml(CHANGE_REASONS, '', 'Choose reason') + '</select></label><label class="fld" for="corChgRm">Reason remarks <span class="fld-hint">(required for Other)</span><input id="corChgRm" name="change_remarks" class="tw:sched-input" maxlength="255"></label></div></div>' + historyHtml(match[1] ? 'NATIVE' : 'IMPORTED', match[2])
-            + (data.canDataDelete ? '<div class="acal-purge" id="acalPurge" hidden><h4>Delete permanently</h4><p>Deletes this activity, its staff reports with pictures, instructions and corrections. History is kept. Cannot be undone.</p><dl class="dl"><dt>Staff</dt><dd>' + esc(r.employee_id == null ? 'Unresolved' : eventLabel(r)) + '</dd><dt>Date</dt><dd>' + esc(r.date) + '</dd><dt>Activity</dt><dd class="daily-text">' + esc(r.text) + '</dd><dt>Report</dt><dd>' + (reportSeen.has(r.id) ? (reportSeen.get(r.id) ? 'Yes, it will be deleted' : 'No') : 'Unknown') + '</dd></dl><div class="fld"><label for="purgeConfirm">Type DELETE DATA to confirm</label><input id="purgeConfirm" autocomplete="off" spellcheck="false"></div><div class="acal-purge-actions"><button type="button" class="btn danger" data-purge-go>Delete for good</button><button type="button" class="btn" data-purge-keep>Keep</button></div></div>' : '')
+            + (data.canDataDelete && !r.conv ? '<div class="acal-purge" id="acalPurge" hidden><h4>Delete permanently</h4><p>Deletes this activity, its staff reports with pictures, instructions and corrections. History is kept. Cannot be undone.</p><dl class="dl"><dt>Staff</dt><dd>' + esc(r.employee_id == null ? 'Unresolved' : eventLabel(r)) + '</dd><dt>Date</dt><dd>' + esc(r.date) + '</dd><dt>Activity</dt><dd class="daily-text">' + esc(r.text) + '</dd><dt>Report</dt><dd>' + (reportSeen.has(r.id) ? (reportSeen.get(r.id) ? 'Yes, it will be deleted' : 'No') : 'Unknown') + '</dd></dl><div class="fld"><label for="purgeConfirm">Type DELETE DATA to confirm</label><input id="purgeConfirm" autocomplete="off" spellcheck="false"></div><div class="acal-purge-actions"><button type="button" class="btn danger" data-purge-go>Delete for good</button><button type="button" class="btn" data-purge-keep>Keep</button></div></div>' : '')
             + '</div>'
-            + '<div class="dfoot"><button type="submit" name="correction_action" value="REMOVE" class="btn danger sm" formnovalidate>Remove</button>' + (data.canDataDelete ? '<button type="button" class="btn danger sm" data-daily-purge aria-expanded="false" aria-controls="acalPurge">Delete permanently</button>' : '') + '<span class="grow"></span><button type="button" class="btn" data-close>Cancel</button><button type="submit" name="correction_action" value="EDIT" class="btn primary"' + (rd ? ' id="adSave"' : '') + '>Save</button></div></form>', true);
-        if (rd) { updForm(true); rdSync(); }
+            + '<div class="dfoot">' + (r.conv ? '' : '<button type="submit" name="correction_action" value="REMOVE" class="btn danger sm" formnovalidate>Remove</button>') + (data.canDataDelete && !r.conv ?'<button type="button" class="btn danger sm" data-daily-purge aria-expanded="false" aria-controls="acalPurge">Delete permanently</button>' : '') + '<span class="grow"></span><button type="button" class="btn" data-close>Cancel</button><button type="submit" name="correction_action" value="EDIT" class="btn primary" id="adSave">Save</button></div></form>', true);
+        updForm(true); rdSync();
+    }
+    // V2.934: a Rest Day (or any daily) changed to On-site is changed again from its inventory: same picker, posted to revert_conversion. The source day is rebuilt from the server's cfs (the daily row itself is hidden).
+    function editConv(id) {
+        const r = byId.get(String(id)), c = r && r.cfs;
+        if (!c) return;
+        const sid = 'daily:' + (c.k === 'NATIVE' ? 'native:' : '') + c.i;
+        byId.set(sid, {id: sid, kind: 'daily', date: c.d, text: 'On-site', staff_name: c.n, names: [c.n], employee_id: String(c.e), revision: String(c.rev), source_label: '', conv: r.id});
+        editDaily(sid, true);
     }
     // V2.867: permanent delete posts its own small form (server re-checks TC/Admin and the typed confirm).
     function purgeDaily(btn) {
@@ -558,9 +576,8 @@
         const who = h.actor_name === h.effective_name ? h.actor_name : h.actor_name + ' for ' + h.effective_name;
         return '<li><p class="acal-hist-head"><strong>' + esc(HIST_EVENTS[h.event] || h.event) + '</strong> <span>' + esc(h.created_at) + ' · ' + esc(who) + '</span></p>' + parts.map(p => '<p>' + p + '</p>').join('') + '</li>';
     }
-    document.addEventListener('toggle', e => {
-        const d = e.target;
-        if (!d.matches || !d.matches('details.acal-hist') || !d.open || d.dataset.loaded) return;
+    function loadHist(d) {
+        if (!d || !d.open || d.dataset.loaded) return;
         d.dataset.loaded = '1';
         const body = d.querySelector('.acal-hist-body');
         afFetch('action=schedule_history&kind=' + encodeURIComponent(d.dataset.histKind) + '&id=' + encodeURIComponent(d.dataset.histId))
@@ -569,7 +586,8 @@
                     + '<p class="note">Newest first. Changes made before history was turned on are not listed.</p>';
             })
             .catch(err => { d.dataset.loaded = ''; body.textContent = err.message; });
-    }, true);
+    }
+    document.addEventListener('toggle', e => { if (e.target.matches && e.target.matches('details.acal-hist')) loadHist(e.target); }, true);
     const reportPhtTime = t => esc(t) + ' PHT';
     function reportHtml(d) {
         const list = d.reports || [];
@@ -601,9 +619,12 @@
         if (!r) return;
         if (r.kind === 'daily') {
             const actions = canReportManage ? '<div class="dfoot"><span class="grow"></span><button type="button" class="btn primary" data-daily-edit="' + esc(r.id) + '">Edit / Remove</button></div>' : '';
-            show('<div class="dhead"><div><span class="pill gray">Daily activity</span><h2>' + esc(eventLabel(r)) + '</h2></div><button type="button" class="btn sm" data-close aria-label="Close details">Close ✕</button></div>'
-                + '<div class="dbody"><dl class="dl"><dt>Date</dt><dd>' + esc(r.date) + '</dd><dt>Activity</dt><dd class="daily-text">' + esc(r.text) + '</dd>' + (r.instruction ? '<dt>H.O. section</dt><dd>' + esc(r.instruction.section) + '</dd><dt>Work instructions</dt><dd class="daily-text">' + esc(r.instruction.remarks) + '</dd>' : '') + '<dt>Original staff label</dt><dd>' + esc(r.source_staff_name) + '</dd><dt>Assigned staff</dt><dd>' + esc(r.employee_id == null ? 'Unresolved (coordinator only)' : eventLabel(r)) + '</dd><dt>Source</dt><dd>' + esc(r.source_label || [r.source_sheet, r.source_cell].filter(Boolean).join(' · ')) + '</dd></dl>' + (canReportManage ? '<section class="acal-report-box" aria-label="Submitted report"><h3>Report</h3><div data-daily-report></div></section>' : '') + '</div>' + actions, false);
+            const changed = /\(corrected\)$/.test(r.source_label || ''), native = /^daily:native:/.test(r.id), rawId = String(r.id).replace(/^daily:(native:)?/, '');
+            show('<div class="dhead"><div><span class="pill gray">Daily activity</span>' + (changed ? ' <span class="pill orange">Changed</span>' : '') + '<h2>' + esc(eventLabel(r)) + '</h2></div><button type="button" class="btn sm" data-close aria-label="Close details">Close ✕</button></div>'
+                + '<div class="dbody"><dl class="dl"><dt>Date</dt><dd>' + esc(r.date) + '</dd><dt>Activity</dt><dd class="daily-text">' + esc(r.text) + '</dd>' + (r.instruction ? '<dt>H.O. section</dt><dd>' + esc(r.instruction.section) + '</dd><dt>Work instructions</dt><dd class="daily-text">' + esc(r.instruction.remarks) + '</dd>' : '') + '<dt>Original staff label</dt><dd>' + esc(r.source_staff_name) + '</dd><dt>Assigned staff</dt><dd>' + esc(r.employee_id == null ? 'Unresolved (coordinator only)' : eventLabel(r)) + '</dd><dt>Source</dt><dd>' + esc(r.source_label || [r.source_sheet, r.source_cell].filter(Boolean).join(' · ')) + '</dd></dl>' + (canReportManage ? historyHtml(native ? 'NATIVE' : 'IMPORTED', rawId) : '') + (canReportManage ? '<section class="acal-report-box" aria-label="Submitted report"><h3>Report</h3><div data-daily-report></div></section>' : '') + '</div>' + actions, false);
             loadDailyReport(r);
+            const hd = drawer.querySelector('details.acal-hist');
+            if (hd) { hd.open = true; loadHist(hd); } // History visible by default for the coordinator
             return;
         }
         const isOpen = r.grp === 'OPEN';
@@ -614,14 +635,13 @@
             else if (r.grp === 'PLANNED' || r.grp === 'TODAY') actions = '<button type="button" class="btn primary" data-edit="' + r.id + '">Reschedule</button><button type="button" class="btn" data-edit="' + r.id + '">Edit</button>';
             else actions = (canReportManage ? '<button type="button" class="btn green" data-closereport="' + r.id + '">Close report…</button>' : '') + '<button type="button" class="btn" data-edit="' + r.id + '">Edit</button>';
         }
-        const overdue = r.st === 'LATE' && r.due ? Math.max(1, Math.round((utc(TODAY) - utc(r.due)) / 86400000)) : 0;
+        if (r.cfs && canReportManage) actions += '<button type="button" class="btn" data-conv-edit="' + r.id + '">Change from On-site</button>';
         show('<div class="dhead"><div><span class="pill ' + PILL[r.grp] + '">' + esc(LABEL[r.st] || r.st) + (r.cl ? ' · closed late' : '') + '</span><h2 style="margin-top:8px">' + esc(r.b) + ' · ' + esc(r.co) + '</h2><div class="sub">' + esc([r.a, r.t, r.tyRaw || TYPE_LABEL[r.ty]].filter(Boolean).join(' · ')) + '</div></div><button type="button" class="btn sm" data-close aria-label="Close details">Close ✕</button></div>'
             + '<div class="dbody">' + timeline(r)
-            + '<dl class="dl"><dt>Location name</dt><dd>' + esc(r.bn || 'Not available') + '</dd><dt>Location code</dt><dd>' + esc(r.b) + '</dd>' + (visitSummary(r) ? '<dt>Visit</dt><dd>' + esc(visitSummary(r)) + '</dd>' : '') + '<dt>Assigned staff</dt><dd>' + esc(eventLabel(r)) + '</dd><dt>Company</dt><dd>' + esc(r.co || 'Not available') + '</dd><dt>Inventory date</dt><dd>' + esc(dateRange(r)) + '</dd><dt>Physical count</dt><dd>' + esc(r.pn.join(' / ') || 'Unassigned Auditor') + '</dd><dt>Reporting</dt><dd>' + esc(r.rn.join(' / ') || 'Unassigned Auditor') + '</dd><dt>Report due</dt><dd>' + esc(r.due ? long(r.due) : '—') + '</dd><dt>Report closed</dt><dd>' + esc(r.closed ? long(r.closed) : 'Not yet') + '</dd>' + (overdue ? '<dt>Days overdue</dt><dd style="color:#a82121">' + overdue + '</dd>' : '') + (r.rm ? '<dt>Remarks</dt><dd>' + esc(r.rm) + '</dd>' : '') + '<dt>From</dt><dd>' + esc(r.src === 'IMPORT' ? 'Excel import (' + r.freq + ')' : 'Added or edited here') + '</dd></dl>'
+            + '<dl class="dl"><dt>Location code</dt><dd>' + esc(r.b) + '</dd>' + (visitSummary(r) ? '<dt>Visit</dt><dd>' + esc(visitSummary(r)) + '</dd>' : '') + '<dt>Assigned staff</dt><dd>' + esc(eventLabel(r)) + '</dd><dt>Company</dt><dd>' + esc(r.co || 'Not available') + '</dd>' + (r.rm ? '<dt>Remarks</dt><dd>' + esc(r.rm) + '</dd>' : '') + '</dl>'
+            + (r.cf && r.cfh ? '<section class="acal-hist acal-hist-conv" aria-label="History"><h3>History</h3><ol class="acal-hist-list"><li><span class="pill blue">On-site</span> <span class="pill gray">Latest</span><p>' + esc([r.b, r.bn, r.vs && r.ve ? r.vs + '–' + r.ve : ''].filter(Boolean).join(' · ')) + '</p></li><li><span class="pill gray">' + esc(r.cf) + '</span> original<p>Changed to On-site by ' + esc(r.cfh.by) + ' · ' + esc(r.cfh.at) + '</p></li></ol></section>' : '')
             + (r.st === 'LATE' ? '<div class="note">Late because the report is not closed ' + DUE + ' working days after the last count day.</div>' : '')
             + (!canManage ? '<div class="note">You can view this schedule but not change it.</div>' : '')
-            + instructionList(r.instructions)
-            + '<section data-af-monitor="' + r.id + '" aria-label="Individual field activity"></section>'
             + '<div class="row" id="rowActions" data-row="' + r.id + '">' + actions + '</div></div>', false);
     }
     function instructionList(instructions) {
@@ -646,10 +666,11 @@
         const cell = document.querySelector('.day2[data-d="' + CSS.escape(date) + '"]');
         if (cell) { cell.classList.add('day-pick'); cell.setAttribute('aria-pressed', 'true'); }
         title.textContent = 'Day details · ' + DOW[dow(date)] + ', ' + short(date);
-        body.innerHTML = '<div class="sub">' + esc(eventCount(items)) + '</div><div class="ag-items">' + (items.map(r => listEvent(r, true)).join('') || '<div class="note">No inventory or daily activity on this day.</div>') + '</div>'
+        const shown = items; // John 2026-11-20: Day details lists every scheduled person, same as the grid
+        body.innerHTML = '<div class="sub">' + esc(eventCount(shown)) + '</div><div class="ag-items">' + (shown.map(r => listEvent(r, true)).join('') || '<div class="note">No inventory or work activity on this day.</div>') + '</div>'
             + (canManage ? '<div class="acal-type-choice"><button type="button" class="btn primary" data-day-office="' + esc(date) + '">Head Office assignment</button><button type="button" class="btn" data-day-branch="' + esc(date) + '">On-site assignment</button></div>' : '');
         if (matchMedia('(max-width:1250px)').matches) { panel.scrollIntoView({block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'}); title.focus({preventScroll: true}); }
-        const daily = items.filter(r => r.kind === 'daily');
+        const daily = shown.filter(r => r.kind === 'daily' && ['ONSITE', 'HO'].includes(dayKind(r))); // no report expected from RD/Leave/Absent
         if (canReportManage && daily.length) afFetch('action=daily_status&date=' + encodeURIComponent(date)).then(d => {
             if (d.unavailable) return;
             const done = new Set(d.submitted || []);
@@ -862,6 +883,7 @@
             if (q('[data-purge-keep]')) { $('acalPurge').hidden = true; const b = drawer.querySelector('[data-daily-purge]'); b.setAttribute('aria-expanded', 'false'); b.focus(); return; }
             if ((n = q('[data-purge-go]'))) { purgeDaily(n); return; }
             if ((n = q('[data-daily-edit]'))) { editDaily(n.dataset.dailyEdit, true); return; }
+            if ((n = q('[data-conv-edit]'))) { editConv(n.dataset.convEdit); return; }
             if ((n = q('[data-i]'))) { openRow(n.dataset.i); return; }
             if ((n = q('[data-edit]'))) { openForm({row: n.dataset.edit, focusDate: true}); return; }
             if ((n = q('[data-closereport]'))) { openClose(n.dataset.closereport); return; }
@@ -974,6 +996,7 @@
     document.addEventListener('change', e => { if (e.target.closest && e.target.closest('#dailyCorrection.acal-rd') && e.target.matches('[data-rd-opt],#rdNew,#rdNone,#corStaff')) rdSync(); });
     document.addEventListener('submit', e => {
         const f = e.target;
+        if (e.target.id === 'dailyCorrection' && e.target.dataset.rdConv && !$('corChg').value) { e.preventDefault(); toast('Choose a reason of change before saving.'); $('corChg').focus(); return; }
         if (e.target.id === 'dailyCorrection' && e.submitter && e.submitter.value === 'REMOVE' && !$('corChg').value) { e.preventDefault(); toast('Choose a reason of change before removing.'); $('corChg').focus(); return; }
         if (e.target.id === 'dailyCorrection' && e.submitter && e.submitter.value === 'REMOVE' && !window.confirm('Remove this activity from the Calendar? The original history will be kept.')) e.preventDefault();
         // Remove must never carry the On-site / H.O boxes (the On-site box posts a conversion).

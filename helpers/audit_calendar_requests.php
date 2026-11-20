@@ -228,8 +228,14 @@ function acn_inventory_guard($conn,$id) {
     $from=$inventory['inventory_date'];$to=$inventory['inventory_end_date']?:$from;
     $staff=array_map('intval',array_column(aper_query($conn,'SELECT employee_id FROM audit_cal_personnel_assignments WHERE inventory_id=?',[$id]),'employee_id'));
     $tc=af_report_coordinator()&&ordesk_can_manage_module('AUDIT_CALENDAR');
+    // V2.929: an imported RD not linked to a staff id (workbook spelling "ANNIE"/"ANNE") still belongs to the assigned staff; match alias -> first name, as the calendar does.
+    $aliases=acal_auditor_aliases();
+    $canon=fn($w)=>mb_strtoupper($aliases[$w=mb_strtoupper(trim((string)$w),'UTF-8')]??$w,'UTF-8');
+    $names=[];if($staff)foreach(aper_query($conn,'SELECT full_name FROM audit_directory WHERE id IN ('.implode(',',$staff).')') as $n)$names[]=$canon(explode(' ',trim($n['full_name']))[0]);
     foreach(acx_rows($conn,$from,(new DateTimeImmutable($to))->modify('+1 day')->format('Y-m-d')) as $row) {
-        if($row['employee_id']===null||!in_array((int)$row['employee_id'],$staff,true))continue;
+        if($row['employee_id']===null) {
+            if(!$tc||ask_kind($row['text'])!=='RD'||!in_array($canon($row['source_staff_name']),$names,true))continue;
+        } elseif(!in_array((int)$row['employee_id'],$staff,true))continue;
         // A Rest Day never blocks a branch schedule: the TC replaces it (imported or approved), so KPIs do not count RD plus branch.
         if($tc&&ask_kind($row['text'])==='RD') {
             acx_save($conn,['source_kind'=>$row['kind_code'],'source_id'=>$row['id'],'revision'=>(int)$row['correction_id'],'correction_action'=>'REMOVE','branch_codes'=>[$inventory['branch_code']],'change_remarks'=>'Replaced by branch inventory #'.$id],true);

@@ -1304,3 +1304,22 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .mk #drawer .acal-rd-none input { width: auto; }
 .mk #drawer .acal-rd-warn { margin-top: 8px; background: #fff6e0; color: #8a5a00; }
 @media (max-width: 640px) { .mk #drawer .acal-rd .dfoot .btn.danger { order: 3; flex: 1 1 100%; } .mk #drawer .acal-rd .dfoot .btn:not(.danger) { order: 1; flex: 1; } .mk #drawer .acal-rd .dfoot .grow { display: none; } }
+
+/* V2.929: visit drawer History for an inventory that replaced a Rest Day / daily activity (read-only, no fetch). */
+.acal-hist-conv { padding: 12px 14px; }
+.acal-hist-conv h3 { margin: 0 0 4px; font-size: 18px; }
+.acal-hist-conv .pill { margin-right: 6px; }
+
+/* V2.930: History = visible timeline (chevron, dots, rail); visit drawer trimmed; Late stays inside the drawer. */
+.acal-hist > summary { list-style: none; justify-content: space-between; }
+.acal-hist > summary::-webkit-details-marker { display: none; }
+.acal-hist > summary::after { content: ""; width: 8px; height: 8px; border: solid #52627a; border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .15s; }
+.acal-hist[open] > summary::after { transform: rotate(-135deg); }
+.acal-hist { background: #f7f9fc; }
+.acal-hist-list { position: relative; padding-left: 22px; }
+.acal-hist-list::before { content: ""; position: absolute; left: 5px; top: 18px; bottom: 18px; width: 2px; background: #d8e0ec; }
+.acal-hist-list li { position: relative; border-top: 0; padding: 8px 0; }
+.acal-hist-list li::before { content: ""; position: absolute; left: -22px; top: 15px; width: 12px; height: 12px; border-radius: 50%; background: #9aa8bf; box-shadow: 0 0 0 3px #f7f9fc; }
+.acal-hist-list li:first-child::before { background: #1767d5; }
+.acal-hist-conv { background: #f7f9fc; padding: 14px 16px; }
+@media (prefers-reduced-motion: reduce) { .acal-hist > summary::after { transition: none; } }
