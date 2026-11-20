@@ -515,9 +515,6 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .mk .opt{display:flex;gap:4px;padding:3px;border:1px solid #dbe5f2;border-radius:10px;background:#f5f8fc}
 .mk .opt button{flex:1;border:0;border-radius:8px;padding:8px 6px;background:transparent;color:#4a6485;font:800 12px var(--f);cursor:pointer}
 .mk .opt button.on{background:#1767d5;color:#fff}
-.mk .pick{display:flex;flex-wrap:wrap;gap:6px}
-.mk .pick button{display:inline-flex;align-items:center;gap:6px;border:1px solid #d5e1f1;background:#fff;border-radius:999px;padding:4px 10px 4px 4px;font:800 12px var(--f);color:#29466f;cursor:pointer}
-.mk .pick button.on{background:#eef4ff;border-color:#1767d5;color:#174793}
 .mk .chk{display:flex;gap:8px;align-items:center;font-size:12px;font-weight:700;color:#4a6485;cursor:pointer}
 .mk .chk input{width:16px;height:16px;min-height:0;accent-color:#245ac4}
 .mk .checks{display:flex;flex-direction:column;gap:6px}
@@ -549,7 +546,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .mk .wtab{font-size:11px;font-weight:850}
 .mk .pill{font-size:10.5px;font-weight:900}
 .mk .dl dd{font-weight:750}
-.mk .ev,.mk .wcard b,.mk .aud button,.mk .pick button{font-weight:800}
+.mk .ev,.mk .wcard b,.mk .aud button{font-weight:800}
 .mk .empty-m{border:1px dashed #b9cbe6;border-radius:12px;background:#fbfdff;padding:40px 18px;text-align:center;display:grid;gap:10px;justify-items:center}
 .mk .empty-m b{font-size:16px;color:var(--title)}
 .mk .empty-m p{margin:0;color:var(--muted);font-weight:600;max-width:420px}
@@ -822,7 +819,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .mk .acal-ws-tabs a:focus-visible{outline:2px solid #1764d2;outline-offset:2px}
 @media (max-width:640px){.mk .acal-ws-tabs a{flex:1 1 0;justify-content:center;padding:9px 8px}}
 @media (prefers-reduced-motion:reduce){.mk .acal-ws-tabs a{transition:none}}
-.mk .acal-lbl:not(:empty){display:inline-block;margin-top:2px;padding:1px 7px;border-radius:999px;background:var(--c);color:var(--ink);font-size:10px;font-weight:800;line-height:1.5}
+.mk .acal-lbl:not(:empty){display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:top;margin-top:2px;padding:1px 7px;border-radius:999px;background:var(--c);color:var(--ink);font-size:10px;font-weight:800;line-height:1.5}
 .mk .acal-label-legend{align-items:center}
 #acalCal .legend{margin:0 0 10px}
 .mk .acal-label-dot{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;color:#3d5379}
@@ -845,7 +842,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .mk #drawer .dbody { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 20px 24px; }
 .mk #drawer .dfoot { padding: 14px 24px max(14px, env(safe-area-inset-bottom)); flex-shrink: 0; border-top: 1px solid #dce5f1; background: #fff; flex-wrap: wrap; }
 .mk #drawer .btn, .mk #drawer .sched-btn { min-height: 44px; }
-.mk #drawer input:not([type=checkbox]):not([type=hidden]), .mk #drawer select, .mk #drawer textarea { width: 100%; min-height: 44px; box-sizing: border-box; font: inherit; }
+.mk #drawer input:not([type=checkbox]):not([type=radio]):not([type=hidden]), .mk #drawer select, .mk #drawer textarea { width: 100%; min-height: 44px; box-sizing: border-box; font: inherit; }
 .mk #drawer textarea { resize: vertical; min-height: 100px; }
 .mk #drawer .fld { display: flex; flex-direction: column; gap: 7px; margin-bottom: 14px; }
 .mk #drawer :is(input,select,textarea,button,a):focus-visible, .mk .acal-calendar-filters > summary:focus-visible { outline: 3px solid #185cc3; outline-offset: 3px; }
@@ -1246,11 +1243,64 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
  .mk .acal-det-t tr{padding:10px 12px;border-bottom:1px solid #e8eef7}.mk .acal-det-t tbody th,.mk .acal-det-t tbody td{display:block;width:auto;padding:2px 0;border:0}
  .mk .acal-det-t td[data-l]::before{content:attr(data-l) ": ";color:#5e6879;font-weight:650}}
 /* V2.904: Day details rail panel + Audit Overview */
-.mk .day2.pick{outline:2px solid #1767d5;outline-offset:1px;background:#fff}
+.mk .day2.day-pick{outline:2px solid #1767d5;outline-offset:1px;background:#fff}
+.mk .day2:focus-visible{outline:2px solid #1767d5;outline-offset:2px}
 .mk #dayPanelTitle:focus-visible{outline:3px solid #397ee5;outline-offset:2px;border-radius:2px}
 .mk #dayPanel .ag-items{display:grid;gap:6px;margin-bottom:10px}
 .mk #dayPanel .acal-type-choice{display:flex;flex-wrap:wrap;gap:8px}
 @media(max-width:1250px){.mk .cal-layout>aside.rail>#dayPanel{grid-column:1/-1}}
 .acal-ao-form{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;margin:12px 0}
-.acal-ao-table td{font-variant-numeric:tabular-nums}
-@media(max-width:600px){.acal-ao-table thead{display:none}.acal-ao-table,.acal-ao-table tbody,.acal-ao-table tr,.acal-ao-table th{display:block}.acal-ao-table tr{border:1px solid #e9eef6;border-radius:10px;padding:10px 12px;margin-bottom:8px}.acal-ao-table th,.acal-ao-table td{border:0;padding:2px 0;text-align:left}.acal-ao-table td{display:inline-block;margin-right:12px;font-size:13px}.acal-ao-table td::before{content:attr(data-label) " ";color:#6b7890;font-weight:700}}
+.acal-ao-table{table-layout:auto;width:100%;border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums}
+.acal-ao-table thead th{position:sticky;top:0;background:#f3f6fb;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:#4b5b78}
+.acal-ao-table th:not(:first-child),.acal-ao-table td{width:110px;text-align:center}
+.acal-ao-table th:first-child{width:auto;min-width:280px;white-space:nowrap;text-align:left}
+.acal-ao-table tbody tr{position:relative;transition:background .15s}
+.acal-ao-table tbody tr:hover{background:#f5f8ff}
+.acal-ao-table tbody th{vertical-align:middle;text-align:left;text-transform:none;letter-spacing:0;font-size:14px;background:transparent}
+/* V2.907: flex lives on an inner div; display:flex on the th broke the table cell and let the badge overlap Present */
+.acal-ao-who{display:flex;align-items:center;gap:10px;min-width:0}
+.acal-ao-av{flex:0 0 30px;width:30px;height:30px;border-radius:50%;background:#e4ecfb;color:#1d4ed8;font-size:11px;font-weight:800;display:grid;place-items:center}
+.acal-ao-name{color:#1d3f8f;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-decoration:none;min-width:0}
+.acal-ao-name::after{content:"";position:absolute;inset:0}
+.acal-ao-name:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
+.acal-ao-table td::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:#10b981}
+.acal-ao-l::before{background:#7c3aed!important}.acal-ao-a::before{background:#ef4444!important}
+.acal-ao-table td.zero{color:#9aa6bb}.acal-ao-table td.zero::before{opacity:.35}
+@media(max-width:600px){.acal-ao-table thead{display:none}.acal-ao-table,.acal-ao-table tbody,.acal-ao-table tr,.acal-ao-table tbody th{display:block}.acal-ao-table tr{border:1px solid #e9eef6;border-radius:10px;padding:10px 12px;margin-bottom:8px}.acal-ao-table tbody th{padding:0 0 6px;min-width:0;white-space:normal}.acal-ao-table td{display:inline-block;width:auto;border:0;padding:2px 0;margin-right:14px;font-size:13px;text-align:left}.acal-ao-table td::before{content:attr(data-label) " ";width:auto;height:auto;border-radius:0;background:none!important;color:#6b7890;font-weight:700;margin-right:4px}}
+
+/* V2.924 Schedule Creation: full-width month picker, then the two type cards side by side. */
+.mk #drawer .acal-pk { background: #fff; border: 1px solid #dce5f1; border-radius: 16px; padding: 16px; margin-bottom: 8px; }
+.mk #drawer .acal-pk-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.mk #drawer .acal-pk-head b { font-size: 16px; color: var(--title, #0f3f8f); }
+.mk #drawer .acal-pk-head .btn { width: 36px; height: 36px; padding: 0; justify-content: center; }
+.mk #drawer .acal-pk-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; text-align: center; }
+.mk #drawer .acal-pk-w { font-size: 11px; font-weight: 800; color: #8a9ab5; padding: 4px 0; }
+.mk #drawer .acal-pk-grid button { position: relative; border: 0; background: #e4efff; color: #1851a4; font: 800 14px inherit; padding: 16px 0; border-radius: 10px; cursor: pointer; }
+.mk #drawer .acal-pk-grid button:hover { background: #cfe1ff; }
+.mk #drawer .acal-pk-grid button.tdy { outline: 2px solid #1767d5; outline-offset: -2px; }
+.mk #drawer .acal-pk-grid button.sel { background: #1767d5; color: #fff; }
+.mk #drawer .acal-pk-grid button.has::after { content: ""; position: absolute; left: 50%; bottom: 4px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: #1f9d63; }
+.mk #drawer .acal-pk-grid button.sel.has::after { background: #fff; }
+.mk #drawer .acal-pk-grid button:focus-visible { outline: 3px solid #7aa7ec; }
+.mk #drawer.acal-inline .acal-type-choice { grid-template-columns: 1fr 1fr; }
+@media (max-width: 700px) { .mk #drawer.acal-inline .acal-type-choice { grid-template-columns: 1fr; } .mk #drawer .acal-pk-grid { gap: 4px; } .mk #drawer .acal-pk-grid button { padding: 12px 0; } }
+/* Rest Day change panel (Edit schedule on a Rest Day) */
+.mk #drawer .acal-rd-cur { margin: 0 0 12px; font-size: 13px; }
+.mk #drawer .acal-rd-choice { border: 1px solid var(--line); border-radius: 12px; padding: 6px; margin: 0 0 14px; min-width: 0; display: grid; gap: 4px; }
+.mk #drawer .acal-rd-choice legend { font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); padding: 0 4px; }
+.mk #drawer .acal-rd-opt { display: flex; gap: 10px; align-items: flex-start; padding: 10px; border: 1px solid var(--line); border-radius: 9px; cursor: pointer; text-align: left; }
+.mk #drawer .acal-rd-opt:hover { background: var(--soft); }
+.mk #drawer .acal-rd-opt.sel { background: #eaf0fb; border-color: #2456c9; }
+.mk #drawer .acal-rd-opt:has(input:focus-visible) { outline: 3px solid #185cc3; outline-offset: 1px; }
+.mk #drawer .acal-rd-opt input { width: 18px; height: 18px; min-height: 0; flex: none; margin: 2px 0 0; accent-color: #2456c9; }
+.mk #drawer .acal-rd-opt small { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); font-weight: 600; }
+.mk #drawer .acal-rd-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px; }
+.mk #drawer .acal-rd-more { border-left: 3px solid #2456c9; padding: 4px 0 4px 14px; margin-bottom: 14px; }
+/* On-site / H.O boxes under the Rest Day list: fieldsets styled like .acal-rd-more; the When row wraps to one column on a narrow drawer. */
+.mk #drawer fieldset.acal-rd-box { border-top: 0; border-right: 0; border-bottom: 0; min-width: 0; margin-inline: 0; }
+.mk #drawer .acal-rd-box .three { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.mk #drawer .acal-rd-box .fsec { margin-bottom: 12px; }
+.mk #drawer .acal-rd-none { display: flex; gap: 8px; align-items: center; margin-top: 8px; font-size: 13px; }
+.mk #drawer .acal-rd-none input { width: auto; }
+.mk #drawer .acal-rd-warn { margin-top: 8px; background: #fff6e0; color: #8a5a00; }
+@media (max-width: 640px) { .mk #drawer .acal-rd .dfoot .btn.danger { order: 3; flex: 1 1 100%; } .mk #drawer .acal-rd .dfoot .btn:not(.danger) { order: 1; flex: 1; } .mk #drawer .acal-rd .dfoot .grow { display: none; } }

@@ -49,7 +49,7 @@ $bo = between($ac, "'hidden' => ['workspace' => 'branches']", ']);');
 check('S3 Branch Overview controls: companies, from, to', strpos($bo, "'name' => 'companies'") !== false && strpos($bo, "'name' => 'from'") !== false && strpos($bo, "'name' => 'to'") !== false);
 check('S3 Branch Overview has no quarters control or tc-visit-records', $bo !== '' && strpos($bo, "'quarters'") === false && strpos($bo, 'tc-visit-records') === false);
 preg_match_all('/audit_calendar\.(?:css|js)\?v=([\d.]+)/', $ac . $to, $v);
-check('S3 asset ?v= bumped (all 2.904, none 2.900/2.903)', count($v[1]) >= 3 && array_unique($v[1]) === ['2.904']);
+check('S3 asset ?v= bumped (all 2.922, none 2.900/2.903/2.907/2.908/2.909)', count($v[1]) >= 3 && array_unique($v[1]) === ['2.922']);
 
 echo $fail ? "$fail FAILED\n" : "ALL PASS\n";
 exit($fail ? 1 : 0);

@@ -30,12 +30,12 @@ if(isset($_GET['data'])){try{lc_json(lc_data($conn));}catch(Throwable $e){error_
 ?>
 <!doctype html><html lang="en"><head>
 <!-- patch-v2.718 | Lease branch details displayed once -->
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lease of Contract | ORDESK</title>
-<link rel="icon" href="assets/favicon.ico?v=20260608"><link rel="stylesheet" href="assets/permit_files.css?v=2.715"><link rel="stylesheet" href="assets/branch_records.css?v=2.718"><link rel="stylesheet" href="assets/lease_contracts.css?v=2.717"><script src="assets/lease_contracts.js?v=2.719" defer></script>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lease of Contract | Administrative Documents | ORDESK</title>
+<link rel="icon" href="assets/favicon.ico?v=20260608"><link rel="stylesheet" href="assets/permit_files.css?v=2.715"><link rel="stylesheet" href="assets/branch_records.css?v=2.918"><link rel="stylesheet" href="assets/lease_contracts.css?v=2.717"><script src="assets/lease_contracts.js?v=2.719" defer></script>
 </head><body>
 <?php include __DIR__.'/sidebar.php'; ?>
 <main class="main pf-main br-main lc-main">
-<header class="br-page-header"><div><h1>Lease of Contract</h1><p>Branch information, lease contacts and supporting documents in one place.</p></div><button type="button" class="pf-btn" id="lcRefresh">Refresh</button></header>
+<header class="br-page-header"><div><p class="pf-overline">ADMINISTRATIVE DOCUMENTS · PROPERTIES</p><h1>Lease of Contract</h1><p>Branch information, lease contacts and supporting documents in one place.</p></div><button type="button" class="pf-btn" id="lcRefresh">Refresh</button></header>
 <p id="lcMessage" class="br-message" role="status" aria-live="polite">Loading lease information…</p>
 <div id="lcSetup" class="pf-error" hidden>Lease installation is incomplete. Contact the administrator; existing files remain protected.</div>
 <section class="br-card"><div class="br-form-grid"><label>Branch name<select id="lcBranch"><option value="">Choose a branch</option></select></label><label>Area<input id="lcArea" readonly placeholder="Select a branch"></label><label>Company name<input id="lcCompany" readonly placeholder="Select a branch"></label></div></section>

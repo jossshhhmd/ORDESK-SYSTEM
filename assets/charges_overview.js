@@ -118,7 +118,7 @@ console.info('ORDESK report build 2.680 · charges_overview.js');
         }
         return list;
     }
-    window.ORDESKChargesGraphChoices = {resolve:resolveGraphChoice,lines:groupPeriodLines,companies:companyVisibility,search:companySearch,periods:periodChoices,tableRows};
+    window.ORDESKChargesGraphChoices = {resolve:resolveGraphChoice,lines:groupPeriodLines,companies:companyVisibility,search:companySearch,periods:periodChoices,tableRows,layoutLabels:layoutBarLabels};
     const money = new Intl.NumberFormat('en-PH', {style: 'currency', currency: 'PHP', minimumFractionDigits: 2});
     // V2.619: same digits as `money`, without the currency sign (Peso sign OFF).
     const moneyPlain = new Intl.NumberFormat('en-PH', {minimumFractionDigits: 2, maximumFractionDigits: 2});

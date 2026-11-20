@@ -1,5 +1,6 @@
 <?php
 /* TC corrections preserve source rows, import receipts and request decisions. */
+require_once __DIR__ . '/audit_schedule_kpi.php'; // ask_kind(): the one Rest Day test shared with the KPIs
 function acx_ready($conn) {
     try {
         $table=aper_query($conn,"SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='audit_cal_activity_corrections'");
@@ -41,7 +42,7 @@ function acx_rows($conn,$from,$to) {
 }
 function acx_payload(array $row) {
     $native=$row['kind_code']==='NATIVE';
-    $source=$native?($row['origin']==='HO'?'Head Office':'Approved request #'.$row['request_id']):trim(($row['source_sheet']??'').' · '.($row['source_cell']??''),' ·');
+    $source=$native?($row['origin']==='HO'?'Head Office':($row['origin']==='MOVE'?'Moved Rest Day':'Approved request #'.$row['request_id'])):trim(($row['source_sheet']??'').' · '.($row['source_cell']??''),' ·');
     return ['id'=>'daily:'.($native?'native:':'').$row['id'],'kind'=>'daily','date'=>$row['date'],'text'=>$row['text'],
         'staff_name'=>$row['employee_name']?:$row['source_staff_name'],'source_staff_name'=>$row['source_staff_name'],
         'source_sheet'=>$source,'source_cell'=>'','source_label'=>$source.($row['correction_id']!==null?' (corrected)':''),
@@ -67,14 +68,26 @@ function acx_save($conn,array $post,$converted=false) {
         $name=$last['employee_name']??($original['employee_name']?:($original['source_staff_name']??''));
         $text=$last['activity_text']??$original['activity_text'];
         $before=['date'=>$date,'name'=>$name,'text'=>$text];
+        // Rest Day change: the Rest Day is replaced (not counted again); an optional new Rest Day is created. TC decides; nothing here blocks on other schedules.
+        $wasRd=ask_kind($text)==='RD';
+        // rd_change only applies to an EDIT: On-site is saved as a conversion (REMOVE + new inventory) and Remove just removes, so the radio value is ignored there.
+        $rdPick=$action==='EDIT'&&is_string($post['rd_change']??null)&&!in_array($post['rd_change'],['','keep'],true);
+        if($rdPick&&!$wasRd)throw new RuntimeException('Activity changed. Reload the Calendar.',409);
+        $rd=$wasRd&&($converted||$rdPick);
+        $newRd=$rd&&is_string($post['rd_new_date']??null)&&trim($post['rd_new_date'])!==''&&empty($post['rd_none'])?trim($post['rd_new_date']):'';
+        if($newRd!==''&&(!acd_valid_date($newRd)||$newRd===$before['date']))throw new RuntimeException('Select a different valid date for the new Rest Day.',422);
         if($action==='EDIT') {
             $date=$post['activity_date']??null;if(!acd_valid_date($date))throw new RuntimeException('Select a valid date.',422);
             $employee=filter_var($post['employee_id']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
             if(!$employee)throw new RuntimeException('Select an active staff member.',422);
             $person=aper_query($conn,"SELECT id,full_name,status FROM audit_directory WHERE id=? FOR UPDATE",[$employee])[0]??null;
             if(!$person||($person['status']!=='ACTIVE'&&(int)$employee!==(int)($last['employee_id']??$original['employee_id'])))throw new RuntimeException('Choose an active staff member.',409);
-            $name=$person['full_name'];$text=acn_text($post['activity_text']??null,65535);
+            $name=$person['full_name'];
+            // Rest Day -> H.O: the text is built server-side from the H.O fields, same function as Add schedule > Head Office.
+            if($rd&&($post['rd_change']??'')==='ho'){aci_require_ready($conn);$text=acn_ho_text($post)['text'];}
+            else $text=acn_text($post['activity_text']??null,65535);
             if(strlen($text)>65535)throw new RuntimeException('Activity text is too long.',422);
+            if($rd&&($date!==$before['date']||ask_kind($text)==='RD'))throw new RuntimeException('Choose what replaces the Rest Day. Use "Reschedule Rest Day to" to move it.',422);
             $previousDate=$last['activity_date']??$original['activity_date'];
             $previousEmployee=$last['employee_id']??$original['employee_id'];
             if($date!==$previousDate || (int)$employee!==(int)$previousEmployee) {
@@ -100,11 +113,24 @@ function acx_save($conn,array $post,$converted=false) {
         }
         aper_query($conn,'INSERT INTO audit_cal_activity_corrections(source_kind,source_id,action,activity_date,employee_id,employee_name,activity_text,actor_user_id,effective_user_id,actor_name,effective_name) VALUES(?,?,?,?,?,?,?,?,?,?,?)',[$kind,$id,$action,$date,$employee,$name,$text,$actor['actor'],$actor['effective'],$actor['actor_name'],$actor['effective_name']]);
         $removed=$action==='REMOVE';
+        // History note "RD moved <old> -> <new>" / "RD removed <old>": read back by the staff notice in live_notifications.php.
+        $note=!$rd?'':($newRd!==''?'RD moved '.$before['date'].' -> '.$newRd:'RD removed '.$before['date']);
+        $remarks=is_string($post['change_remarks']??null)?trim($post['change_remarks']):'';
+        $code=$converted&&is_array($post['branch_codes']??null)&&is_string(reset($post['branch_codes']))?strtoupper(mb_substr(trim(reset($post['branch_codes'])),0,30)):'';
         ash_record($conn,['source_kind'=>$kind,'source_id'=>$id,'event'=>$removed&&!$converted?'CANCEL':'EDIT',
             'date_old'=>$before['date'],'date_new'=>$removed?($converted?$before['date']:null):$date,
             'employee_old'=>$before['name'],'employee_new'=>$removed?($converted?$before['name']:''):$name,
-            'place_old'=>mb_substr($before['text'],0,190),'place_new'=>$converted?'Replaced by branch inventory':($removed?'':mb_substr($text,0,190)),
-            'reason_code'=>$post['change_reason']??'','reason_remarks'=>$post['change_remarks']??''],$actor);
+            'place_old'=>mb_substr($before['text'],0,190),'place_new'=>$converted?'Replaced by branch inventory'.($code!==''?': '.$code:''):($removed?'':mb_substr($text,0,190)),
+            'reason_code'=>$post['change_reason']??'','reason_remarks'=>$note!==''&&$remarks!==''?$note.'; '.$remarks:$note.$remarks],$actor);
+        if($newRd!=='') {
+            if($employee===null)throw new RuntimeException('Link this activity to a staff member before moving the Rest Day.',422);
+            // shortcut: uq_acnd_staff_date allows one Head Office/request row per staff and day, so a native row on the new date cannot be doubled; upgrade needs a schema change.
+            if(aper_query($conn,'SELECT 1 FROM audit_cal_native_daily WHERE employee_id=? AND activity_date=? LIMIT 1',[$employee,$newRd]))throw new RuntimeException('A Head Office or approved-request record is already tied to that date for this staff. Pick another date, or tick "No replacement Rest Day".',409);
+            acn_insert_daily($conn,['id'=>$employee,'full_name'=>$name],$newRd,'Rest Day · moved from '.date('M j',strtotime($before['date'])),'MOVE',bin2hex(random_bytes(32)),null,$actor,$note);
+        }
+        // Approved request: show it as rescheduled in My RD/Leave Requests and RD/Leave Review. status is VARCHAR(12).
+        if($wasRd&&$kind==='NATIVE'&&$original['origin']==='REQUEST'&&(int)$original['request_id']>0&&($removed||$date!==$before['date']||ask_kind($text)!=='RD'))
+            aper_query($conn,"UPDATE audit_cal_time_off_requests SET status='RESCHEDULED' WHERE id=? AND status='APPROVED'",[(int)$original['request_id']]);
         return $action;
     });
 }

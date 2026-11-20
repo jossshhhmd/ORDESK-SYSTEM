@@ -1313,7 +1313,7 @@
     // Pure data contract is exposed for scoped regression checks and the installed report adapter.
     // The status chart is a Charges .cov-plot-section, so the shared report stage fits it without a Directory step.
     // Download Report: the copied status card redraws its plot with the same kit at the stage's real size and minimum font.
-    window.ORDESKAuditDirectory={service,niceScale,reportDomain,reportSlice,fitReport(card) {
+    window.ORDESKAuditDirectory={service,niceScale,reportDomain,reportSlice,drawBar,BAR_STYLES,barStyleOf,mountPeriods,periodDefaults,normalizePeriods,chosenPeriods,periodCaption,fitReport(card) {
         if(card.matches?.('[data-directory-tenure]')||card.querySelector?.('[data-directory-tenure]')){fitTenure(card);return;}
         const position=card.matches?.('[data-directory-position]')?card:card.querySelector?.('[data-directory-position]');
         if(position){

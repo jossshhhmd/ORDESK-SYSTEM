@@ -100,18 +100,17 @@ function acn_assert_free($conn,array $person,array $days) {
     $reserved=aper_query($conn,'SELECT activity_date FROM audit_cal_native_daily WHERE employee_id=? AND activity_date BETWEEN ? AND ?',[(int)$person['id'],$from,$to]);
     foreach($reserved as $row)if(in_array($row['activity_date'],$days,true))throw new RuntimeException('The original Head Office or approved request still reserves '.$row['activity_date'].'. Its correction history is preserved; contact the administrator before reusing that date.',409);
 }
-function acn_insert_daily($conn,array $person,$day,$text,$origin,$key,$request,array $actor) {
+function acn_insert_daily($conn,array $person,$day,$text,$origin,$key,$request,array $actor,$note='') {
     aper_query($conn,'INSERT INTO audit_cal_native_daily(employee_id,employee_name,activity_date,activity_text,origin,operation_key,request_id,actor_user_id,effective_user_id,actor_name,effective_name) VALUES(?,?,?,?,?,?,?,?,?,?,?)',[$person['id'],$person['full_name'],$day,$text,$origin,$key,$request,$actor['actor'],$actor['effective'],$actor['actor_name'],$actor['effective_name']]);
     $id=mysqli_insert_id($conn); // read before ash_record inserts its own row
-    ash_record($conn,['source_kind'=>'NATIVE','source_id'=>$id,'event'=>'CREATE','date_new'=>$day,'employee_new'=>$person['full_name'],'place_new'=>mb_substr($text,0,190)],$actor);
+    ash_record($conn,['source_kind'=>'NATIVE','source_id'=>$id,'event'=>'CREATE','date_new'=>$day,'employee_new'=>$person['full_name'],'place_new'=>mb_substr($text,0,190),'reason_remarks'=>$note],$actor);
     return $id;
 }
 /* V2.857: leave has a pay type; requests made before V2.857 stay LEAVE. request_type is VARCHAR(8). */
 function acn_type_label($type) { return ['RD'=>'Rest Day','LWP'=>'Leave with pay','LWOP'=>'Leave without pay'][$type]??'Leave (type not set)'; }
-function acn_create_ho($conn,array $post) {
-    acd_require_manage();acd_require_ready($conn);acn_require_ready($conn);ash_require_ready($conn);
-    $key=acn_key($post['request_key']??null);$date=$post['activity_date']??null;$days=acn_dates($date,$date,false);
-    aci_require_ready($conn);
+/* The one place that validates the H.O fields (sections, reason, remarks, times) and builds the activity text.
+ * Used by acn_create_ho and by the Rest Day -> H.O correction (acx_save). Format is read back by dayKind / ask_ho_parse / live notifications. */
+function acn_ho_text(array $post) {
     // V2.834: one H.O. visit can cover several sections; instruction rows keep one code (MULTI when more than one).
     $codes=is_array($post['section_codes']??null)?$post['section_codes']:[];
     foreach($codes as $c)if(!is_string($c)||!isset(aci_active_sections()[$c]))throw new RuntimeException('Choose a department and section.',422);
@@ -130,6 +129,13 @@ function acn_create_ho($conn,array $post) {
     $text='H.O - '.implode(' + ',$places).' / '.aci_reasons()[$reason].($remarks!==''?': '.$remarks:'').' / '.$start.'-'.$end;
     // audit_cal_native_daily.activity_text is VARCHAR(190).
     if(mb_strlen($text)>190)throw new RuntimeException('Too many sections for one schedule. Remove some sections or shorten the remarks, or split it into two schedules.',422);
+    return ['text'=>$text,'section'=>$section];
+}
+function acn_create_ho($conn,array $post) {
+    acd_require_manage();acd_require_ready($conn);acn_require_ready($conn);ash_require_ready($conn);
+    $key=acn_key($post['request_key']??null);$date=$post['activity_date']??null;$days=acn_dates($date,$date,false);
+    aci_require_ready($conn);
+    ['text'=>$text,'section'=>$section]=acn_ho_text($post);
     $ids=aci_ids($post['staff_ids']??null);
     $instructions=aci_instructions($post['instructions']??null,$ids);
     if(($post['assignment_complete']??'')!=='1')throw new RuntimeException('Incomplete assignment input. Check PHP input limits and retry.',422);
@@ -217,11 +223,20 @@ function acn_import_guard($conn,array $rows) {
 }
 function acn_inventory_guard($conn,$id) {
     if(!acn_ready($conn))return;
-    $inventory=aper_query($conn,'SELECT inventory_date,inventory_end_date FROM audit_cal_inventories WHERE id=?',[$id])[0]??null;
+    $inventory=aper_query($conn,'SELECT inventory_date,inventory_end_date,branch_code FROM audit_cal_inventories WHERE id=?',[$id])[0]??null;
     if(!$inventory||!$inventory['inventory_date'])return;
     $from=$inventory['inventory_date'];$to=$inventory['inventory_end_date']?:$from;
     $staff=array_map('intval',array_column(aper_query($conn,'SELECT employee_id FROM audit_cal_personnel_assignments WHERE inventory_id=?',[$id]),'employee_id'));
-    foreach(acx_rows($conn,$from,(new DateTimeImmutable($to))->modify('+1 day')->format('Y-m-d')) as $row)if(($row['kind_code']==='NATIVE'||$row['correction_id']!==null)&&$row['employee_id']!==null&&in_array((int)$row['employee_id'],$staff,true))throw new RuntimeException('Inventory assignment conflicts with a daily activity on '.$row['date'].'. Existing schedules were kept.',409);
+    $tc=af_report_coordinator()&&ordesk_can_manage_module('AUDIT_CALENDAR');
+    foreach(acx_rows($conn,$from,(new DateTimeImmutable($to))->modify('+1 day')->format('Y-m-d')) as $row) {
+        if($row['employee_id']===null||!in_array((int)$row['employee_id'],$staff,true))continue;
+        // A Rest Day never blocks a branch schedule: the TC replaces it (imported or approved), so KPIs do not count RD plus branch.
+        if($tc&&ask_kind($row['text'])==='RD') {
+            acx_save($conn,['source_kind'=>$row['kind_code'],'source_id'=>$row['id'],'revision'=>(int)$row['correction_id'],'correction_action'=>'REMOVE','branch_codes'=>[$inventory['branch_code']],'change_remarks'=>'Replaced by branch inventory #'.$id],true);
+            continue;
+        }
+        if($row['kind_code']==='NATIVE'||$row['correction_id']!==null)throw new RuntimeException('Inventory assignment conflicts with a daily activity on '.$row['date'].'. Existing schedules were kept.',409);
+    }
 }
 function acn_daily_rows($conn,$from,$to,array $employees=[],$q='') {
     if(!acn_ready($conn)) {

@@ -208,6 +208,13 @@ function br_attachment(array $row, $legacy = false, $legacyRecord = null) {
     $year = $legacy ? null : (int)$row['document_year']; $name = $legacy ? $row['title'] : $row['document_name'];
     return ['storedName'=>$row['stored_name'],'id'=>($legacy?'legacy-':'file-').$row['id'],'documentName'=>$name,'year'=>$year,'title'=>$name.($year?' '.$year:''),'description'=>$row['description']??'','originalFilename'=>$row['original_filename'],'format'=>$ext,'size'=>(int)$row['file_size'],'createdAt'=>$row['created_at'],'viewable'=>in_array($ext,['PDF','PNG','JPG','JPEG','WEBP'],true),'url'=>$url,'downloadUrl'=>$url.'&download=1','legacy'=>$legacy];
 }
+// Static checklist of permits every branch is expected to hold (Administrative Documents reference).
+function br_permit_reference_list(): array {
+    return [
+        ['title'=>'Business Registration and Legal Documents','rows'=>[['DTI Business Name Registration','DTI'],['SEC Certificate of Registration','SEC'],['BIR Certificate of Registration (Form 2303)','BIR']]],
+        ['title'=>'Local Government Unit (LGU) Permits','rows'=>[['Barangay Business Clearance','Barangay'],["Mayor's / Business Permit",'BPLO'],['Fire Safety Inspection Certificate','BFP'],['Sanitary Permit','City Health Office'],['Building / Occupancy Permit','OBO']]],
+    ];
+}
 function br_data($db) {
     $catalog = br_catalog(); $branches = $catalog['branches']; $templates = $catalog['templates']; $records = []; $links = []; $history = [];
     $ready = br_ready($db);$periodReady=br_period_ready($db);$reference=br_checklist_reference();$extraReady=$reference!==null&&br_extra_ready($db);

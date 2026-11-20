@@ -33,8 +33,8 @@ ok('S3 report() skips p.hidden', (bool) preg_match('/function report\(\)\{[^\n]*
 ok('S3 pdays RN[up( fallback', str_contains($js, '(r.p||[]).map(nm=>[RN[up(nm)]||\'\',nm])'));
 ok('S3 KD passes b:r.b', str_contains($js, 'pl:r.pl,b:r.b'));
 ok("S3 dedupe key r.id+'|'+r.dt", str_contains($js, "hs.add(r.id+'|'+r.dt)") && str_contains($js, "os.add(r.id+'|'+r.dt)"));
-ok('S3 ?v=2.904 audit_calendar.php', str_contains($page, 'audit_calendar.css?v=2.904') && str_contains($page, 'audit_calendar.js?v=2.904'));
-ok('S3 ?v=2.904 audit_time_off.php', str_contains(file_get_contents("$root/audit_time_off.php"), 'audit_calendar.css?v=2.904'));
+ok('S3 ?v=2.922 audit_calendar.php', str_contains($page, 'audit_calendar.css?v=2.922') && str_contains($page, 'audit_calendar.js?v=2.922'));
+ok('S3 ?v=2.922 audit_time_off.php', str_contains(file_get_contents("$root/audit_time_off.php"), 'audit_calendar.css?v=2.922'));
 // S4 V2.895 imported H.O text -> [dept, section, company]
 $S = ["Finance
 Audit" => "SW", "Stock Management

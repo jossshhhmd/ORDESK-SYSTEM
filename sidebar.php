@@ -2547,11 +2547,10 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             <div class="side-submenu">
                 <a href="audit_calendar.php?workspace=report" class="<?php echo sb_is_page("audit_calendar.php") && ($_GET['workspace'] ?? '') === 'report' ? 'active' : ''; ?>">Dashboard</a>
                 <?php /* V2.904: Audit Overview is a tab of Summary Schedule; this link carries both counts. */ ?>
-                <a href="audit_calendar.php?workspace=calendar" data-live-badge="AUDIT_CALENDAR_ALL" class="<?php echo sb_is_page("audit_calendar.php") && in_array($_GET['workspace'] ?? 'calendar', ['calendar', 'schedule'], true) ? 'active' : ''; ?>">Summary Schedule</a>
+                <a href="audit_calendar.php?workspace=calendar" data-live-badge="AUDIT_CALENDAR_ALL" class="<?php echo sb_is_page("audit_calendar.php") && in_array($_GET['workspace'] ?? 'calendar', ['calendar', 'schedule', 'branches'], true) ? 'active' : ''; ?>">Summary Schedule</a>
                 <?php if (!function_exists("ordesk_can_manage_module") || ordesk_can_manage_module("AUDIT_CALENDAR")): ?>
                 <a href="audit_calendar.php?view=dashboard&amp;workspace=create" class="<?php echo sb_is_page("audit_calendar.php") && ($_GET['workspace'] ?? '') === 'create' ? 'active' : ''; ?>">Schedule Creation</a>
                 <?php endif; ?>
-                <a href="audit_calendar.php?workspace=branches" class="<?php echo sb_is_page("audit_calendar.php") && ($_GET['workspace'] ?? '') === 'branches' ? 'active' : ''; ?>">Branch Overview</a>
                 <a href="audit_calendar.php?workspace=records" class="<?php echo sb_is_page("audit_calendar.php") && ($_GET['workspace'] ?? '') === 'records' ? 'active' : ''; ?>">Records</a>
             </div>
         </details>
@@ -2791,17 +2790,17 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
 
     <!-- Intern V2.710: Permit Files + Lease of Contract follow the same effective-role server gate. -->
     <?php if (function_exists("ordesk_can_access_module") && ordesk_can_access_module("PERMIT_FILES")): ?>
-        <details class="side-dropdown" <?php echo sb_is_page("permit_files.php") ? "open" : ""; ?>>
-            <summary><span class="nav-left"><?php echo sb_icon("inventory"); ?><span class="nav-text">Permit Files</span></span><span class="chev">&#8964;</span></summary>
+        <details class="side-dropdown" <?php echo (sb_is_page("permit_files.php") || sb_is_page("lease_of_contract.php")) ? "open" : ""; ?>>
+            <summary><span class="nav-left"><?php echo sb_icon("inventory"); ?><span class="nav-text">Administrative Documents</span></span><span class="chev">&#8964;</span></summary>
             <div class="side-submenu">
+                <div class="side-submenu-group">Retail</div>
                 <?php foreach (["overview" => "Dashboard", "add" => "New Entry", "bulk" => "Bulk Entry", "history" => "Records", "exchange" => "Import/Export Excel"] as $brMode => $brLabel): ?>
                 <a href="permit_files.php?mode=<?php echo $brMode; ?>" class="<?php echo (sb_is_page("permit_files.php") && ($_GET["mode"] ?? "overview") === $brMode) ? "active" : ""; ?>"><?php echo $brLabel; ?></a>
                 <?php endforeach; ?>
+                <div class="side-submenu-group side-submenu-group-bsr">Properties</div>
+                <a href="lease_of_contract.php" class="<?php echo sb_is_page("lease_of_contract.php") ? "active" : ""; ?>">Lease of Contract</a>
             </div>
         </details>
-        <a href="lease_of_contract.php" class="<?php echo sb_is_page("lease_of_contract.php") ? "active" : ""; ?>">
-            <span class="nav-left"><?php echo sb_icon("inventory"); ?><span class="nav-text">Lease of Contract</span></span>
-        </a>
     <?php endif; ?>
 
     <!-- PATCH 355: Global System Support menu restored outside department-specific navigation. -->
@@ -2869,7 +2868,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     </section>
 </div>
 <div id="ordeskLiveToasts" class="ordesk-live-toasts" aria-live="polite" aria-atomic="false"></div>
-<script src="assets/ordesk-live-notifications.js?v=2.892" defer></script>
+<script src="assets/ordesk-live-notifications.js?v=2.909" defer></script>
 <script src="assets/ordesk-file-preview.js?v=20260807-230" defer></script>
 <script src="assets/ordesk-scroll-keep.js?v=2.900" defer></script>
 

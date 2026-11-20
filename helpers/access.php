@@ -292,7 +292,7 @@ if (!function_exists("ordesk_module_catalog")) {
             "CHARGES_MONITORING" => ["label" => "Charges Report", "route" => "charges_monitoring.php", "icon" => "audit"],
             "ADJUSTMENT_REPORT" => ["label" => "Adjustment Report", "route" => "adjustment_report.php", "icon" => "reports"],
             "DORM" => ["label" => "Dorm", "route" => "dorm.php", "icon" => "reports"],
-            "PERMIT_FILES" => ["label" => "Permit Files", "route" => "permit_files.php", "icon" => "inventory", "always_on" => true],
+            "PERMIT_FILES" => ["label" => "Administrative Documents", "route" => "permit_files.php", "icon" => "inventory", "always_on" => true],
             "AUDIT_CALENDAR" => ["label" => "Audit Calendar", "route" => "audit_calendar.php", "icon" => "audit"],
             "BILLING" => ["label" => "Billing Ticketing", "route" => "billing_ticketing.php", "icon" => "billing"],
             "CARD_TICKETING" => ["label" => "Sales Payment Approval", "route" => "card_ticketing.php", "icon" => "card"],

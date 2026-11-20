@@ -461,7 +461,7 @@
             list.innerHTML = items.map(function (item) {
                 var classes = "ordesk-live-card" + (item.is_read ? "" : " is-unread") + (item.actionable ? " is-actionable" : "");
                 return '<a class="' + classes + '" href="' + escapeHtml(safeUrl(item.url)) + '" data-event-key="' + escapeHtml(item.event_key) + '">' +
-                    '<div class="ordesk-live-card-top"><span class="ordesk-live-module">' + escapeHtml(item.module === 'PERMIT_FILES' ? 'Permit Files' : item.module) + '</span><span class="ordesk-live-time">' + escapeHtml(relativeTime(item.updated_at)) + '</span></div>' +
+                    '<div class="ordesk-live-card-top"><span class="ordesk-live-module">' + escapeHtml(item.module === 'PERMIT_FILES' ? 'Administrative Documents' : item.module) + '</span><span class="ordesk-live-time">' + escapeHtml(relativeTime(item.updated_at)) + '</span></div>' +
                     '<div class="ordesk-live-card-title">' + escapeHtml(item.title) + '</div>' +
                     '<div class="ordesk-live-card-message">' + escapeHtml(item.message) + '</div>' +
                     '<span class="ordesk-live-card-action">' + escapeHtml(item.action_label || "Open") + ' →</span></a>';
@@ -471,7 +471,7 @@
     }
 
     function moduleLabel(module) {
-        var labels = {PERMIT_FILES:"Permit Files",JOBS:"Jobs",POUCH:"Pouch Delivery",STOCKREQ:"Stock Requests",STOCKTRANSFER:"Stock Transfer",SUPPLIES:"Office Supplies",DISPLAY:"Display Assets",BILLING:"Billing Ticketing",CARD:"Sales Payment Approval",HR:"HR Requests",HR_INVENTORY:"HR Inventory",CREATIVES:"Marketing Materials",CREATIVE_MATERIALS:"Creative Materials",AUDIT:"Audit Findings",AUDIT_ADJUSTMENTS:"Audit Adjustments"};
+        var labels = {PERMIT_FILES:"Administrative Documents",JOBS:"Jobs",POUCH:"Pouch Delivery",STOCKREQ:"Stock Requests",STOCKTRANSFER:"Stock Transfer",SUPPLIES:"Office Supplies",DISPLAY:"Display Assets",BILLING:"Billing Ticketing",CARD:"Sales Payment Approval",HR:"HR Requests",HR_INVENTORY:"HR Inventory",CREATIVES:"Marketing Materials",CREATIVE_MATERIALS:"Creative Materials",AUDIT:"Audit Findings",AUDIT_ADJUSTMENTS:"Audit Adjustments"};
         return labels[String(module || "").toUpperCase()] || String(module || "").replace(/_/g, " ");
     }
 

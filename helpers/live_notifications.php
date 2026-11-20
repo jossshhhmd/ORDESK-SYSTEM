@@ -909,6 +909,27 @@ if (!function_exists("ordesk_collect_live_notifications")) {
                 // Date in the key: a moved schedule notifies again.
                 foreach ($rows as $r) ordesk_live_add($items, "AUDIT", $r["id"], $r["branch_code"], "ONSITE_SCHEDULE", "ASSIGNED", "New On-site audit schedule", $r["branch_code"] . " on " . date("D, M j", strtotime($r["inventory_date"])) . ($r["inventory_end_date"] && $r["inventory_end_date"] !== $r["inventory_date"] ? " to " . date("M j", strtotime($r["inventory_end_date"])) : "") . ".", "audit_calendar.php?view=mine&assignment=" . intval($r["id"]), "Open Assignment", 83, $r["updated_at"], false, $r["inventory_date"] . "|" . $r["inventory_end_date"]);
             }
+            /* Schedule changes by the TC (edit, remove, replace, Rest Day move), any date, from the schedule history. Staff are matched by directory name. */
+            if (ordesk_live_table_exists($conn, "audit_cal_schedule_history") && ordesk_live_table_exists($conn, "audit_directory")) {
+                $rows = ordesk_live_rows($conn, "SELECT h.id,h.event,h.date_old,h.date_new,h.employee_old,h.employee_new,h.place_old,h.place_new,h.reason_remarks,h.created_at,d.full_name FROM audit_cal_schedule_history h JOIN audit_directory d ON (d.full_name=h.employee_old OR d.full_name=h.employee_new) JOIN audit_personnel_links l ON l.employee_id=d.id WHERE l.user_id=? AND h.source_kind IN ('NATIVE','IMPORTED') AND h.event IN ('EDIT','CANCEL') AND COALESCE(h.effective_user_id,0)<>? AND h.created_at>=DATE_SUB(NOW(), INTERVAL 14 DAY) ORDER BY h.id DESC LIMIT 20", "ii", $ctx["user_id"], $ctx["user_id"]);
+                $md = function ($d) { return $d ? date("M j", strtotime($d)) : ""; };
+                foreach ($rows as $r) {
+                    $old = $md($r["date_old"]); $new = $md($r["date_new"]);
+                    $place = trim(preg_replace('/^Replaced by branch inventory:?\s*/', '', (string)$r["place_new"]));
+                    if (preg_match('/^RD (moved|removed) (\d{4}-\d{2}-\d{2})(?: -> (\d{4}-\d{2}-\d{2}))?/', (string)$r["reason_remarks"], $m)) {
+                        $msg = "Your Rest Day on " . $md($m[2]) . (isset($m[3]) ? " was moved to " . $md($m[3]) . "." : " was cancelled.") . ($place !== "" ? " You're assigned to " . $place . " on " . $md($m[2]) . "." : "");
+                    } elseif ($r["event"] === "CANCEL") {
+                        $msg = "Your schedule on " . $old . " (" . $r["place_old"] . ") was removed.";
+                    } elseif ($r["employee_old"] !== $r["employee_new"]) {
+                        $msg = $r["full_name"] === $r["employee_new"] ? "You were assigned to " . $r["place_new"] . " on " . $new . "." : "Your schedule on " . $old . " was reassigned to " . $r["employee_new"] . ".";
+                    } elseif ($r["date_old"] !== $r["date_new"]) {
+                        $msg = "Your schedule (" . $r["place_new"] . ") moved from " . $old . " to " . $new . ".";
+                    } else {
+                        $msg = "Your schedule on " . $old . " changed from " . $r["place_old"] . " to " . ($place !== "" ? $place : $r["place_new"]) . ".";
+                    }
+                    ordesk_live_add($items, "AUDIT", $r["id"], $old, "SCHEDULE_CHANGE", "CHANGED", "Your schedule changed", $msg, "audit_calendar.php?view=mine", "View Schedule", 84, $r["created_at"], false);
+                }
+            }
             /* V2.840: daily report bell. TC sees new reports; staff see a reopened report. Reopen needs the V2.840 column. */
             if (ordesk_live_table_exists($conn, "audit_cal_daily_reports")) {
                 $hasReopen = ordesk_live_column_exists($conn, "audit_cal_daily_reports", "reopened_at");

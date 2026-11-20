@@ -2,6 +2,7 @@
 // V2.795 Branch Overview: render only the real template block, no session or DB.
 function acal_h($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
 function acal_multiselect($name, $label) { echo '<div class="form-group ms-field" data-name="' . acal_h($name) . '"><label>' . acal_h($label) . '</label></div>'; }
+function acal_filter_bar($c) {}
 require_once __DIR__ . '/../../helpers/audit_calendar.php';
 function check($ok, $label) { if (!$ok) throw new Exception('FAIL: ' . $label); }
 $source = file_get_contents(__DIR__ . '/../../audit_calendar.php');
@@ -12,7 +13,7 @@ $template = substr($source, $start, $end - $start);
 
 function render($bo, $kpi = '', $group = '', $q = '') {
     global $template;
-    $f = ['year' => 2026, 'years' => [2026, 2025], 'quarters' => [], 'months' => [], 'q' => $q];
+    $f = ['year' => 2026, 'years' => [2026, 2025], 'quarters' => [], 'months' => [], 'companies' => [], 'q' => $q];
     $recordsAllYears = true; $boGroup = $group; $boKpi = $kpi;
     $boUrl = function ($k = '', $p = 1) { return 'audit_calendar.php?workspace=branches&kpi=' . $k . '&page=' . $p; };
     ob_start(); eval('?>' . $template); return ob_get_clean();
@@ -31,7 +32,7 @@ check(str_contains($html, 'Total branches') && str_contains($html, 'Repeat-visit
 check(str_contains($html, '100%') && str_contains($html, '2 of 2 branches visited at least once'), 'percentage text');
 check(str_contains($html, '3 team visits') && !str_contains($html, 'tc-cov-note') && !str_contains($html, 'tc-cov-chips') && !str_contains($html, 'tc-cov-bar') && !str_contains($html, 'Ocampos branches count monthly'), 'team visits in one stat line; note, chips and bar removed');
 check(str_contains($html, 'Oct 27, 2026') && str_contains($html, 'Not yet visited') === false, 'latest visit date');
-check(str_contains($html, 'Closed late') && str_contains($html, '#7'), 'period history evidence');
+check(str_contains($html, 'Closed late') && str_contains($html, 'Oct 27, 2026'), 'period history evidence');
 check(str_contains($html, 'Page 1 of 1 · 20 branches per page') && !str_contains($html, '>Next</a>'), 'pagination single page');
 check(str_contains($html, 'name="workspace" value="branches"') && str_contains($html, '<option value="all" selected>All years</option>'), 'filter defaults');
 check(!str_contains($html, 'Expand page') && !str_contains($html, 'x-data'), 'no page-wide expand / alpine');

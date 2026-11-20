@@ -34,7 +34,7 @@ function notif_h($value) {
 function notif_module_label($module) {
     $labels = [
         "JOBS" => "Jobs",
-        "PERMIT_FILES" => "Permit Files",
+        "PERMIT_FILES" => "Administrative Documents",
         "POUCH" => "Pouch Delivery",
         "SUPPLIES" => "Office Supplies",
         "DISPLAY" => "Display Assets",

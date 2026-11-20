@@ -58,8 +58,8 @@ ok('S3 RFS per key + use() sets rF', str_contains($js, 'RFS={}') && (bool) preg_
 ok('S3 single kpiCalc feeds cards and fun', substr_count($js, 'function kpiCalc(') === 1 && str_contains($js, "kpiCalc('kpi')") && str_contains($js, 'fun:hs.size+os.size'));
 ok('S3 data-drill-back + replaceState + data-fw', str_contains($js, 'data-drill-back') && str_contains($js, 'replaceState') && str_contains($js, 'data-fw'));
 ok('S3 ?kpi whitelist', (bool) preg_match("/get\\('kpi'\\)/", $js) && str_contains($js, 'KNAME'));
-ok('S3 ?v=2.904 js+css (audit_calendar.php)', str_contains($page, 'audit_calendar.css?v=2.904') && str_contains($page, 'audit_calendar.js?v=2.904'));
-ok('S3 audit_time_off css ?v=2.904', str_contains(file_get_contents("$root/audit_time_off.php"), 'audit_calendar.css?v=2.904'));
+ok('S3 ?v=2.922 js+css (audit_calendar.php)', str_contains($page, 'audit_calendar.css?v=2.922') && str_contains($page, 'audit_calendar.js?v=2.922'));
+ok('S3 audit_time_off css ?v=2.922', str_contains(file_get_contents("$root/audit_time_off.php"), 'audit_calendar.css?v=2.922'));
 ok('S3 css .acal-kpis + aria-pressed + focus-visible', str_contains($css, '.acal-kpis') && str_contains($css, 'aria-pressed') && str_contains($css, 'focus-visible'));
 exec('"' . PHP_BINARY . '" ' . escapeshellarg("$root/tasks/audit-calendar-download-report/check.php"), $out, $rc);
 echo implode("\n", $out) . "\n";
