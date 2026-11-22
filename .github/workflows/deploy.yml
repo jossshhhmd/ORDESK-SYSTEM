@@ -1,0 +1,73 @@
+name: Deploy
+
+# Manual trigger only: clicking "Run workflow" is the approval (no Required reviewers on this plan).
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run (list changes only, copy nothing)'
+        type: boolean
+        default: true
+      sql_since:
+        description: 'List .sql files changed since this git ref (e.g. HEAD~3 or a commit SHA)'
+        type: string
+        default: 'HEAD~1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    needs: ci
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Remind me about SQL to import manually
+        env:
+          SINCE: ${{ inputs.sql_since }}
+        run: |
+          sql=$(git diff --name-only --diff-filter=AM "$SINCE" HEAD -- '*.sql' ':!.work' || true)
+          if [ -n "$sql" ]; then
+            echo "::warning title=Import SQL manually::$(echo "$sql" | tr '\n' ' ')"
+            { echo "### Import these SQL files manually (NOT auto-run)"; echo "$sql" | sed 's/^/- /'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Set up SSH
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "${{ secrets.SSH_KEY }}" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "${{ secrets.SSH_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+
+      - name: rsync code (overwrite same files, keep a backup of replaced ones)
+        env:
+          HOST: ${{ secrets.SSH_HOST }}
+          USER_: ${{ secrets.SSH_USER }}
+          DEST: ${{ secrets.SSH_PATH }}
+          PORT: ${{ secrets.SSH_PORT || '22' }}
+          DRY: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: |
+          TS=$(date +%Y%m%d-%H%M%S)
+          DEST="${DEST%/}"
+          FLAGS="-rltzi --itemize-changes --checksum --backup --backup-dir=${DEST}/../.deploy-backups/${TS}"
+          [ "$DRY" = "true" ] && FLAGS="$FLAGS --dry-run"
+          rsync $FLAGS \
+            -e "ssh -i ~/.ssh/id_deploy -p ${PORT} -o StrictHostKeyChecking=yes" \
+            --exclude='.git/' --exclude='.github/' --exclude='.work/' --exclude='.claude/' \
+            --exclude='.playwright-cli/' --exclude='_codex_backups/' \
+            --exclude='.env' --exclude='.env.*' --exclude='.user.ini' \
+            --exclude='uploads/' --exclude='storage/' --exclude='private_storage/' --exclude='deployment_exports/' \
+            --exclude='*.md' --exclude='*.sql' --exclude='*.txt' --exclude='PATCH_MANIFEST.json' \
+            ./ "${USER_}@${HOST}:${DEST}/"
+          echo "Backup of replaced files: ${DEST}/../.deploy-backups/${TS}" >> "$GITHUB_STEP_SUMMARY"
