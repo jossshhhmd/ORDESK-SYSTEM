@@ -588,6 +588,14 @@ $isAdminOffice = $department === "ADMIN OFFICE";
 $isCreatives = in_array($department, ["CREATIVES / MARKETING", "CREATIVE MARKETING / ONLINE"], true);
 $isAudit = function_exists("ordesk_is_audit_team") ? ordesk_is_audit_team() : ($department === "AUDIT");
 $isAdl = $department === "ADL";
+$isAccounting = function_exists("ordesk_is_accounting_team") && ordesk_is_accounting_team();
+$accSummary = ["SUBMITTED" => 0, "IN_REVIEW" => 0, "RETURNED" => 0, "APPROVED" => 0, "PAID" => 0, "PAID_MONTH" => 0];
+if ($isAccounting && !$hasCustomModuleAccess) {
+    require_once __DIR__ . "/helpers/accounting_payments.php";
+    if (ap_ready($conn)) {
+        try { $accSummary = array_merge($accSummary, ap_summary($conn, ap_actor())); } catch (Throwable $e) { error_log("Accounting Home summary failed: " . $e->getMessage()); }
+    }
+}
 
 // PATCH 357: Custom Access replaces the legacy role dashboard surface. Module pages still
 // keep their own workflow/ownership rules, but Home must not leak cards from unassigned modules.
@@ -601,6 +609,7 @@ if ($hasCustomModuleAccess) {
     $isCreatives = false;
     $isAudit = false;
     $isAdl = false;
+    $isAccounting = false;
 }
 
 if (($_GET["ajax"] ?? "") === "pmmd_live") {
@@ -1412,6 +1421,21 @@ if ($hasCustomModuleAccess) {
         $chartTitle = "ADL Approval Queue";
         $chartLabels = ["Supply Pending", "Payment Approval Pending", "Supply Approved", "Supply Declined"];
         $chartValues = [$adlPending, $adlCardPending, $adlApproved, $adlRejected];
+    } elseif ($isAccounting) {
+        $pageTitle = "Accounting Dashboard";
+        $pageSubtitle = "Workspace for payment requests: review, Manager approval, and payment.";
+        $cards = [
+            ["Submitted", $accSummary["SUBMITTED"], "New payment requests waiting for Accounting."],
+            ["In Review", $accSummary["IN_REVIEW"], "Requests being reviewed by Accounting."],
+            ["Approved", $accSummary["APPROVED"], "Manager-approved, ready to mark as paid."],
+            ["Paid This Month", $accSummary["PAID_MONTH"], "Requests paid in the current month."]
+        ];
+        $modules = [
+            ["Payment Requests", "Stock Management / Admin Office → Accounting review → Manager approval → Paid (NetSuite reference).", "accounting_payments.php", "P"]
+        ];
+        $chartTitle = "Payment Request Workflow";
+        $chartLabels = ["Submitted", "In Review", "Returned", "Approved", "Paid"];
+        $chartValues = [$accSummary["SUBMITTED"], $accSummary["IN_REVIEW"], $accSummary["RETURNED"], $accSummary["APPROVED"], $accSummary["PAID"]];
     }
 }
 
@@ -1481,6 +1505,9 @@ if ($hasCustomModuleAccess) {
     dashboardAddPendingTask($pendingTasks, "ADL Approved Requests", $hasSupplyRequests ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM office_supply_requests WHERE status IN ('ADL_APPROVED','ADL_PARTIALLY_APPROVED','PROCESSING')") : 0, "Approved requests ready for automatic stock reservation.", "admin_supplies.php?mode=requests", "blue");
     dashboardAddPendingTask($pendingTasks, "Ready for Release", $hasSupplyRequests ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM office_supply_requests WHERE status = 'READY_FOR_RELEASE'") : 0, "Reserved supplies waiting for release and automatic deduction.", "admin_supplies.php?mode=requests", "orange");
     dashboardAddPendingTask($pendingTasks, "Low Stock", $hasSupplyItems ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM office_supply_items WHERE is_active=1 AND (on_hand_qty-reserved_qty) <= threshold_qty") : 0, "Supplies at or below threshold.", "admin_supplies.php?mode=inventory", "red");
+} elseif ($isAccounting) {
+    dashboardAddPendingTask($pendingTasks, "Payment Requests to Review", $accSummary["SUBMITTED"] + $accSummary["IN_REVIEW"], "Submitted or in-review payment requests waiting for Accounting.", "accounting_payments.php", "orange");
+    dashboardAddPendingTask($pendingTasks, "Approved, Ready to Pay", $accSummary["APPROVED"], "Manager-approved requests waiting for payment and a NetSuite reference.", "accounting_payments.php", "blue");
 } elseif ($isAdl) {
     dashboardAddPendingTask($pendingTasks, "Supply Approvals", $hasSupplyRequests ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM office_supply_requests WHERE status = 'PENDING_ADL_APPROVAL'") : 0, "Branch supply requests waiting for mandatory ADL decision.", "admin_supplies.php?mode=approvals", "orange");
     dashboardAddPendingTask($pendingTasks, "Sales Payment Approvals", $hasCardPayments ? dashboardCount($conn, "SELECT COUNT(DISTINCT ticket_id) AS total FROM billing_card_ticket_payments WHERE approval_group='ADL_APPROVER' AND approval_status='PENDING'") : ($hasCardTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM billing_card_tickets WHERE status='PENDING_ADL_APPROVAL'") : 0), "Sales Payment Approval components waiting for the designated ADL approver.", "card_ticketing.php?mode=pending", "blue");
@@ -1606,6 +1633,9 @@ if ($hasCustomModuleAccess) {
     $homeReminder = "Use Charges Report and Adjustment Report for detailed analytics; Home stays as the Audit workspace summary.";
 } elseif ($isCreatives) {
     $homeBannerSubtitle = "Here is the Creatives / Marketing request and materials summary for today.";
+} elseif ($isAccounting) {
+    $homeBannerSubtitle = "Here is the Accounting payment request workload for today.";
+    $homeReminder = "Payment requests flow from the requesting department to Accounting review, Manager approval, and Paid.";
 }
 
 if ($homePrimaryHref === "" && count($homeQuickModules) > 0) {

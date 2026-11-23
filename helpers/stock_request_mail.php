@@ -5,16 +5,8 @@ if (!function_exists('stockreq_notify_manager_email')) {
         if ((string)ordesk_env('ORDESK_STOCK_MAIL_ENABLED', '0') !== '1') return false;
         try {
             $recipient = trim((string)ordesk_env('ORDESK_STOCK_MAIL_TO', ''));
-            $from = trim((string)ordesk_env('ORDESK_SMTP_FROM', ''));
-            $host = trim((string)ordesk_env('ORDESK_SMTP_HOST', 'smtp.gmail.com'));
-            $username = (string)ordesk_env('ORDESK_SMTP_USER', '');
-            $password = (string)ordesk_env('ORDESK_SMTP_PASS', '');
-            $secure = (string)ordesk_env('ORDESK_SMTP_SECURITY', 'tls');
-            $port = (int)ordesk_env('ORDESK_SMTP_PORT', '587');
             $base = rtrim(trim((string)ordesk_env('ORDESK_PUBLIC_BASE_URL', '')), '/');
-            if (!filter_var($recipient, FILTER_VALIDATE_EMAIL) || !filter_var($from, FILTER_VALIDATE_EMAIL)
-                || !preg_match('/^[a-zA-Z0-9.-]+$/D', $host) || $username === '' || $password === ''
-                || !in_array($secure, ['tls','ssl'], true) || $port < 1 || $port > 65535
+            if (!filter_var($recipient, FILTER_VALIDATE_EMAIL)
                 || !filter_var($base, FILTER_VALIDATE_URL) || strtolower((string)parse_url($base, PHP_URL_SCHEME)) !== 'https'
                 || parse_url($base, PHP_URL_USER) !== null || parse_url($base, PHP_URL_QUERY) !== null || parse_url($base, PHP_URL_FRAGMENT) !== null) {
                 throw new RuntimeException('Invalid mail configuration.');
@@ -50,28 +42,9 @@ if (!function_exists('stockreq_notify_manager_email')) {
             $lines[] = '';
             $lines[] = 'Open in ORDESK: '.$url;
             $lines[] = 'Log in to ORDESK to view and review the request.';
-            require_once __DIR__.'/phpmailer/Exception.php';
-            require_once __DIR__.'/phpmailer/SMTP.php';
-            require_once __DIR__.'/phpmailer/PHPMailer.php';
-            $mail = new \PHPMailer\PHPMailer\PHPMailer(true);
-            $mail->isSMTP();
-            $mail->Host = $host;
-            $mail->Port = $port;
-            $mail->SMTPAuth = true;
-            $mail->Username = $username;
-            $mail->Password = $password;
-            $mail->SMTPSecure = $secure;
-            $mail->SMTPDebug = 0;
-            $mail->Timeout = 10;
-            $mail->getSMTPInstance()->Timelimit = 15;
-            $mail->CharSet = 'UTF-8';
-            $mail->setFrom($from, 'ORDESK');
-            $mail->addAddress($recipient);
-            $mail->Subject = 'ORDESK '.$request['request_no'].' - '.($doc ? trim(preg_replace('/\s+/', ' ', (string)$request['purpose'])).' - ' : '').$statusLabel;
-            $mail->Body = implode("\n", $lines);
-            foreach ($files as $fl) $mail->addAttachment($fl[0], $fl[1]);
-            // shortcut: one attempt only; add a durable outbox if automatic retries are required.
-            if (!$mail->send()) throw new RuntimeException('Mail send failed.');
+            require_once __DIR__.'/mail.php';
+            $subject = 'ORDESK '.$request['request_no'].' - '.($doc ? trim(preg_replace('/\s+/', ' ', (string)$request['purpose'])).' - ' : '').$statusLabel;
+            ordesk_smtp_send($recipient, $subject, implode("\n", $lines), $files);
             return true;
         } catch (Throwable $e) {
             // SMTP replies and exception text can contain credentials or private request details.

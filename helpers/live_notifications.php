@@ -101,6 +101,7 @@ if (!function_exists("ordesk_live_context")) {
             "is_admin_office" => in_array($role, ["STAFF", "MANAGER"], true) && $department === "ADMIN OFFICE",
             "is_adl" => in_array($role, ["STAFF", "MANAGER"], true) && $department === "ADL",
             "is_card_special_approver" => function_exists("ordesk_is_card_special_approver") ? ordesk_is_card_special_approver() : false,
+            "is_accounting" => function_exists("ordesk_is_accounting_team") ? ordesk_is_accounting_team() : false,
             "is_manager" => function_exists("ordesk_is_manager_oversight")
                 ? ordesk_is_manager_oversight()
                 : ($role === "MANAGER" && (($managerApproverEmail !== "" && $currentEmail === $managerApproverEmail) || ($managerApproverEmail === "" && $department === "ADMIN"))),
@@ -170,7 +171,7 @@ if (!function_exists("ordesk_live_normalize_modules")) {
         $allowed = [
             "JOBS", "POUCH", "STOCKREQ", "STOCKTRANSFER", "SUPPLIES", "DISPLAY", "BILLING", "CARD",
             "HR", "HR_INVENTORY", "CREATIVES", "CREATIVE_MATERIALS",
-            "AUDIT", "AUDIT_ADJUSTMENTS", "SYSTEM_SUPPORT"
+            "AUDIT", "AUDIT_ADJUSTMENTS", "SYSTEM_SUPPORT", "ACCOUNTING", "ACCOUNTING_CA"
         ];
         if (is_string($modules)) $modules = preg_split('/[\s,]+/', $modules, -1, PREG_SPLIT_NO_EMPTY);
         $normalized = [];
@@ -250,6 +251,8 @@ if (!function_exists("ordesk_live_module_revisions")) {
             "CREATIVE_MATERIALS" => ["creative_material_dispatches" => ["id","status","updated_at","target_branch"]],
             "AUDIT" => ["audit_charges" => ["id","status","updated_at","assigned_branch"]],
             "AUDIT_ADJUSTMENTS" => ["audit_adjustments" => ["id","status","updated_at","transacting_branch"]],
+            "ACCOUNTING" => ["acc_payment_tickets" => ["id","status","updated_at","department","handler_id"]],
+            "ACCOUNTING_CA" => ["acc_cash_advances" => ["id","status","updated_at","department","created_by"]],
             "SYSTEM_SUPPORT" => [
                 "system_support_requests" => ["id","status","updated_at","requester_user_id","impact"],
                 "system_support_messages" => ["id","request_id","sender_user_id","created_at"],
@@ -831,6 +834,43 @@ if (!function_exists("ordesk_collect_live_notifications")) {
             foreach ($rows as $r) {
                 $statusLabel = ucwords(strtolower(str_replace("_", " ", (string)$r["status"])));
                 ordesk_live_add($items, "MIS", $r["id"], $r["ticket_no"], "MIS_UPDATE", $r["status"], "MIS ticket updated", $r["ticket_no"] . " — " . ($r["title"] ?: "MIS ticket") . " is now " . $statusLabel . ".", "mis_ticketing.php?mode=view&id=" . intval($r["id"]), "View Ticket", 46, $r["updated_at"], false);
+            }
+        }
+
+        /* ACCOUNTING PAYMENTS (V2.949): Accounting reviews, Accounting manager approves, requester dept hears outcomes */
+        if (ordesk_live_table_exists($conn, "acc_payment_tickets")) {
+            $accUrl = "accounting_payments.php?mode=view&id=";
+            if ($ctx["is_accounting"] || $isAdmin) {
+                $rows = ordesk_live_rows($conn, "SELECT id,ticket_no,department,status,updated_at FROM acc_payment_tickets WHERE status='SUBMITTED' AND updated_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY updated_at DESC LIMIT 30");
+                foreach ($rows as $r) ordesk_live_add($items, "ACCOUNTING", $r["id"], $r["ticket_no"], "ACC_REVIEW", $r["status"], "Payment request waiting", $r["ticket_no"] . " from " . ($r["department"] ?: "a department") . " is waiting for review.", $accUrl . intval($r["id"]), "Review Request", 84, $r["updated_at"], true);
+                if (ordesk_live_table_exists($conn, "acc_supplier_notices")) {
+                    $rows = ordesk_live_rows($conn, "SELECT t.id,t.ticket_no,n.created_at AS updated_at FROM acc_supplier_notices n JOIN acc_payment_tickets t ON t.id=n.ticket_id WHERE n.status='FAILED' AND n.created_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) AND n.id=(SELECT MAX(n2.id) FROM acc_supplier_notices n2 WHERE n2.ticket_id=n.ticket_id) ORDER BY n.created_at DESC LIMIT 30");
+                    foreach ($rows as $r) ordesk_live_add($items, "ACCOUNTING", $r["id"], $r["ticket_no"], "ACC_NOTICE_FAILED", "FAILED", "Supplier notice failed", "Supplier notice failed for " . $r["ticket_no"] . ".", $accUrl . intval($r["id"]), "Open Request", 80, $r["updated_at"], true);
+                }
+            }
+            if (($ctx["is_accounting"] && strtoupper((string)($_SESSION["role"] ?? "")) === "MANAGER") || $isAdmin) {
+                $rows = ordesk_live_rows($conn, "SELECT id,ticket_no,department,status,updated_at FROM acc_payment_tickets WHERE status='IN_REVIEW' AND updated_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY updated_at DESC LIMIT 30");
+                foreach ($rows as $r) ordesk_live_add($items, "ACCOUNTING", $r["id"], $r["ticket_no"], "ACC_APPROVE", $r["status"], "Approval needed", $r["ticket_no"] . " from " . ($r["department"] ?: "a department") . " is ready for approval.", $accUrl . intval($r["id"]), "Review Request", 88, $r["updated_at"], true);
+            }
+            if (!$isAdmin && $ctx["department"] !== "") {
+                $rows = ordesk_live_rows($conn, "SELECT id,ticket_no,status,updated_at FROM acc_payment_tickets WHERE department=? AND status IN ('RETURNED','APPROVED','PAID','CANCELLED') AND updated_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY updated_at DESC LIMIT 30", "s", $ctx["department"]);
+                foreach ($rows as $r) ordesk_live_add($items, "ACCOUNTING", $r["id"], $r["ticket_no"], "ACC_UPDATE", $r["status"], "Payment request updated", $r["ticket_no"] . " is now " . ucwords(strtolower(str_replace("_", " ", (string)$r["status"]))) . ".", $accUrl . intval($r["id"]), "View Request", 46, $r["updated_at"], false);
+            }
+        }
+
+        /* ACCOUNTING CASH ADVANCES (V2.955): staff -> new CA / liquidation; requester -> outcomes + overdue (computed now, no cron) */
+        if (ordesk_live_table_exists($conn, "acc_cash_advances")) {
+            $caUrl = "accounting_cash_advances.php?mode=view&id=";
+            $caLabel = function ($s) { return ucwords(strtolower(str_replace("_", " ", (string)$s))); };
+            if ($ctx["is_accounting"] || $isAdmin) {
+                $rows = ordesk_live_rows($conn, "SELECT id,ca_no,department,status,updated_at FROM acc_cash_advances WHERE status IN ('SUBMITTED','LIQ_SUBMITTED') AND updated_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY updated_at DESC LIMIT 30");
+                foreach ($rows as $r) ordesk_live_add($items, "ACCOUNTING_CA", $r["id"], $r["ca_no"], "CA_STAFF", $r["status"], $r["status"] === "SUBMITTED" ? "Cash advance waiting" : "Liquidation waiting", $r["ca_no"] . " from " . ($r["department"] ?: "a department") . ($r["status"] === "SUBMITTED" ? " is waiting for approval." : " is waiting for review."), $caUrl . intval($r["id"]), "Review Cash Advance", 84, $r["updated_at"], true);
+            }
+            if ($ctx["user_id"] > 0) {
+                $rows = ordesk_live_rows($conn, "SELECT id,ca_no,status,liquidation_due,updated_at FROM acc_cash_advances WHERE created_by=? AND status IN ('APPROVED','RELEASED','LIQ_RETURNED','CLOSED') AND updated_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY updated_at DESC LIMIT 30", "i", $ctx["user_id"]);
+                foreach ($rows as $r) ordesk_live_add($items, "ACCOUNTING_CA", $r["id"], $r["ca_no"], "CA_UPDATE", $r["status"], "Cash advance updated", $r["ca_no"] . " is now " . $caLabel($r["status"]) . ($r["status"] === "RELEASED" && $r["liquidation_due"] ? ". Liquidate by " . $r["liquidation_due"] . "." : "."), $caUrl . intval($r["id"]), "View Cash Advance", 46, $r["updated_at"], false);
+                $rows = ordesk_live_rows($conn, "SELECT id,ca_no,liquidation_due,DATEDIFF(CURDATE(),liquidation_due) AS days_over FROM acc_cash_advances WHERE created_by=? AND status IN ('RELEASED','LIQ_RETURNED') AND liquidation_due<CURDATE() ORDER BY liquidation_due LIMIT 30", "i", $ctx["user_id"]);
+                foreach ($rows as $r) ordesk_live_add($items, "ACCOUNTING_CA", $r["id"], $r["ca_no"], "CA_OVERDUE", "OVERDUE", "Liquidation overdue", $r["ca_no"] . " liquidation is overdue by " . intval($r["days_over"]) . " day(s).", $caUrl . intval($r["id"]), "Liquidate Now", 90, date("Y-m-d H:i:s"), true);
             }
         }
 

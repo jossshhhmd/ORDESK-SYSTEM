@@ -20,8 +20,10 @@ if($method==='POST'){
             case 'save_document_expiry':$key=br_save_document_expiry($conn,$_POST,$actor);break;
             case 'edit_details':$key=br_edit_details($conn,$_POST,$actor);break;
             case 'delete_document':$key=br_delete_document($conn,$_POST,$actor);break;
+            case 'set_branch_closed':$key=br_set_closed($conn,$_POST,$actor);break;
             case 'delete_record':$key=br_delete_record($conn,$_POST,$actor);break;
             case 'bulk_preview':br_json(br_bulk_preview($conn,$_POST));break;
+            case 'bulk_read':br_json(br_bulk_read($conn,$_FILES));break;
             case 'bulk_upload_file':br_json(br_bulk_upload_one($conn,$_POST,$_FILES,$actor));break;
             case 'upload_attachment':$key=br_upload($conn,$_POST,$_FILES,$actor);break;
             case 'preview_import':br_json(br_exchange_preview($conn,$_FILES));break;
@@ -55,10 +57,10 @@ $titles=['overview'=>'Dashboard','add'=>'New Entry','bulk'=>'Bulk Entry','files'
 <!doctype html><html lang="en"><head>
 <!-- patch-v2.912 | Retail Dashboard redesign: tabs, compliance ring, heatmap, expiry timeline -->
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Retail <?php echo $titles[$mode]; ?> | Administrative Documents | ORDESK</title>
-<link rel="icon" href="assets/favicon.ico?v=20260608"><link rel="stylesheet" href="assets/permit_files.css?v=2.715"><link rel="stylesheet" href="assets/branch_records.css?v=2.918">
+<link rel="icon" href="assets/favicon.ico?v=20260608"><link rel="stylesheet" href="assets/permit_files.css?v=2.715"><link rel="stylesheet" href="assets/branch_records.css?v=2.948">
 <?php if($mode==='overview'): ?><link rel="stylesheet" href="assets/charges_overview.css?v=2.689"><script src="assets/audit_directory_insights.js?v=2.909" defer></script><script src="assets/charges_overview.js?v=2.909" defer></script><?php endif; ?>
-<script src="assets/branch_records.js?v=2.918" defer></script>
-<link rel="stylesheet" href="assets/branch_bulk.css?v=2.746"><script src="assets/branch_bulk.js?v=2.749" defer></script>
+<script src="assets/branch_records.js?v=2.948" defer></script>
+<link rel="stylesheet" href="assets/branch_bulk.css?v=2.942"><script src="assets/branch_bulk.js?v=2.942" defer></script>
 </head><body data-br-mode="<?php echo $mode; ?>">
 <?php include __DIR__.'/sidebar.php'; ?>
 <main class="main pf-main br-main">

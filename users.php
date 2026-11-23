@@ -268,9 +268,6 @@ function accessReviewWarnings($user, $departments, $branches, $scTags) {
     if (!in_array($role, ["ADMIN", "CEO", "MANAGER", "TC", "STAFF", "STOCK_CONTROL", "STOCK_CONTROL_VIEWER", "RETAIL"], true)) {
         $warnings[] = "Invalid role";
     }
-    if ($role === "TC" && $department !== "AUDIT") {
-        $warnings[] = "Team Coordinator must be in the Audit department";
-    }
 
     if ($email !== "" && str_ends_with($email, "@monitoring.local")) {
         $warnings[] = "Local/demo email";
@@ -310,7 +307,7 @@ function accessReviewWarnings($user, $departments, $branches, $scTags) {
     return $warnings;
 }
 
-// V2.686: TC = Team Coordinator (Audit only, Manager-equivalent for team checks; see ordesk_effective_role()).
+// V2.686: TC = Team Coordinator (any department, Manager-equivalent for team checks; see ordesk_effective_role()).
 $roles = ["ADMIN", "CEO", "MANAGER", "TC", "STAFF", "STOCK_CONTROL", "STOCK_CONTROL_VIEWER", "RETAIL"];
 $assignableRoles = $is_system_admin ? $roles : array_values(array_filter($roles, function($roleOption) { return $roleOption !== "ADMIN"; }));
 $moduleCatalog = function_exists("ordesk_module_catalog") ? ordesk_module_catalog() : [];
@@ -626,12 +623,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             redirectSelf();
         }
 
-        // V2.686: Team Coordinator is an Audit-only role.
-        if ($role === "TC" && $department !== "AUDIT") {
-            flash("error", "Team Coordinator accounts must be in the AUDIT department.");
-            redirectSelf();
-        }
-
         if ($role === "STOCK_CONTROL" && $sc_tag === "") {
             flash("error", "Stock Control users must have an SC tag.");
             redirectSelf();
@@ -751,12 +742,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
         if ($role === "RETAIL" && $branch === "") {
             flash("error", "Retail users must have a branch.");
-            redirectSelf();
-        }
-
-        // V2.686: Team Coordinator is an Audit-only role.
-        if ($role === "TC" && $department !== "AUDIT") {
-            flash("error", "Team Coordinator accounts must be in the AUDIT department.");
             redirectSelf();
         }
 
@@ -1700,9 +1685,6 @@ function updateUserFormVisibility(form) {
         if (departmentSelect) departmentSelect.value = "RETAIL";
         if (branchField) branchField.style.display = "";
         if (scSelect) scSelect.value = "";
-    } else if (role === "TC") {
-        // V2.686: Team Coordinator is Audit only (the server checks it too).
-        if (departmentSelect) departmentSelect.value = "AUDIT";
     } else if (role === "CEO") {
         if (departmentSelect) departmentSelect.value = "EXECUTIVE";
         if (departmentField) departmentField.style.display = "none";

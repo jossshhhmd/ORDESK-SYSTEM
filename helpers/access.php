@@ -20,7 +20,7 @@ ORDESK access helpers.
 
 /* V2.686: Team Coordinator (TC). The database keeps role 'TC'; every existing team/department check treats it
    as MANAGER through ordesk_effective_role(). Manager-only powers (Manager Oversight, approvals) read
-   ordesk_raw_role() so a TC gets no approver power. TC is an AUDIT-only role (users.php validates it). */
+   ordesk_raw_role() so a TC gets no approver power. TC works in any department. */
 if (!function_exists("ordesk_role_aliases")) {
     function ordesk_role_aliases() {
         return ["TC" => "MANAGER"];
@@ -235,6 +235,13 @@ if (!function_exists("ordesk_is_adl_team")) {
     }
 }
 
+/* V2.949: Accounting team = STAFF/MANAGER in ACCOUNTING (no new role). */
+if (!function_exists("ordesk_is_accounting_team")) {
+    function ordesk_is_accounting_team() {
+        return ordesk_is_staff_department(["ACCOUNTING"]);
+    }
+}
+
 /* PATCH 361: MIS acts as System Support staff while System Admin keeps full authority. */
 if (!function_exists("ordesk_is_mis_team")) {
     function ordesk_is_mis_team() {
@@ -297,6 +304,8 @@ if (!function_exists("ordesk_module_catalog")) {
             "BILLING" => ["label" => "Billing Ticketing", "route" => "billing_ticketing.php", "icon" => "billing"],
             "CARD_TICKETING" => ["label" => "Sales Payment Approval", "route" => "card_ticketing.php", "icon" => "card"],
             "SECURE_STORAGE" => ["label" => "Secure Storage", "route" => "secure_storage.php", "icon" => "inventory"],
+            "ACCOUNTING_PAYMENTS" => ["label" => "Accounting Payments", "route" => "accounting_payments.php", "icon" => "billing"],
+            "ACCOUNTING_CASH_ADVANCE" => ["label" => "Cash Advances", "route" => "accounting_cash_advances.php", "icon" => "billing"],
             "REPORTS" => ["label" => "Reports", "route" => "reports.php", "icon" => "reports"],
             "USER_CONTROL" => ["label" => "User Control", "route" => "users.php", "icon" => "users"],
             // V2.686: Audit TC only. Not assignable through Custom Access and not opened by the System Admin role.
@@ -521,6 +530,10 @@ if (!function_exists("ordesk_legacy_can_access_module")) {
                 || ordesk_is_branch_user()
                 || ordesk_is_staff_department(["HR", "CREATIVES / MARKETING", "CREATIVE MARKETING / ONLINE", "BILLING", "BILLING AND COLLECTION", "AUDIT", "ADMIN OFFICE"]);
         }
+        if ($module === "ACCOUNTING_PAYMENTS" || $module === "ACCOUNTING_CASH_ADVANCE") {
+            // V2.949: Stock Management + any STAFF/MANAGER/TC may request; CEO handled in ordesk_module_access_level.
+            return ordesk_is_stock_team() || in_array($role, ["STAFF", "MANAGER"], true);
+        }
         return false;
     }
 }
@@ -539,6 +552,12 @@ if (!function_exists("ordesk_module_access_level")) {
         // V2.711 (intern, Admin Office): fixed document-management role boundary on the EFFECTIVE session, before admin actor/custom grants.
         if ($module === "PERMIT_FILES") {
             return ($targetUser === $currentUser && (ordesk_is_admin() || ordesk_is_admin_office_team())) ? "MANAGE" : "NONE";
+        }
+
+        // V2.949: CEO reads every payment ticket; Accounting keeps its queue even under Custom Access.
+        if (($module === "ACCOUNTING_PAYMENTS" || $module === "ACCOUNTING_CASH_ADVANCE") && $targetUser === $currentUser) {
+            if (ordesk_is_ceo()) return "VIEW";
+            if (ordesk_is_accounting_team()) return "MANAGE";
         }
 
         // System Admin is never restricted by custom permission rows.
@@ -636,6 +655,8 @@ if (!function_exists("ordesk_notification_permission_module")) {
             "AUDIT_ADJUSTMENTS" => "AUDIT",
             "SYSTEM_SUPPORT" => "SYSTEM_SUPPORT",
             "PERMIT_FILES" => "PERMIT_FILES",
+            "ACCOUNTING" => "ACCOUNTING_PAYMENTS",
+            "ACCOUNTING_CA" => "ACCOUNTING_CASH_ADVANCE",
         ];
         $key = strtoupper(trim((string)$notificationModule));
         return $map[$key] ?? "";

@@ -1,13 +1,12 @@
 <?php
 /* V2.749: match branch code and filename year against saved Date Issued. */
 const BR_BULK_NO_CURRENT = 'No existing recorded details found for this branch and category. Check Records before uploading.';
-function br_bulk_has_details(array $record){foreach($record['template']??[] as $field){if(!empty($field['shared'])||preg_match('/^(?:AREA|BRANCH NAME|BRANCH CODE|COMPANY NAME|LEGAL COMPANY|ADDRESS|DOCUMENT NAME|DOCUMENT TYPE|PERMIT TYPE|YEAR)$/i',trim((string)$field['label'])))continue;$value=trim((string)($record['fields'][$field['key']]??''));if($value!==''&&!preg_match('/^(?:[-—–]+|n\/?a|not applicable|null)$/iu',$value))return true;}return false;}
 function br_bulk_category_names(){return ['BARANGAY CLEARANCE','MAYORS/BUSINESS PERMIT','SANITARY PERMIT','FIRE SAFETY INSPECTION CERTIFICATE','CERTIFICATE OF REGISTRATION','ENVIRONMENTAL PERMIT','CEDULA','CERTIFICATE OF EXEMPTION','INTEGRATED LGU PERMIT','INSURANCE','CERTIFICATE OF ZONING COMPLIANCE FOR BUSINESS PERMIT','CERTIFICATE OF ANNUAL INSPECTION','CERTIFICATE OF COMPLIANCE','ASK FOR RECEIPT/BIR','CERTIFICATION DELINQUENT','AUTHORITY TO PRINT'];}
 function br_bulk_normalize($name){return preg_replace('/[^A-Z0-9]/','',strtoupper((string)$name));}
 function br_bulk_select_targets(array $data,$branchKey){
     $branch=null;foreach($data['branches'] as $b)if($b['key']===$branchKey){$branch=$b;break;}
     if(!$branch)throw new InvalidArgumentException('Choose an existing branch.');
-    if(!empty($branch['mappingIssue'])||trim((string)$branch['companyName'])===''||$branch['area']==='__UNASSIGNED_AREA__')throw new BranchRecordConflict(($branch['mappingIssue']??'')?:'Verify this branch mapping before uploading.');
+    if(!empty($branch['mappingIssue'])||(trim((string)$branch['companyName'])===''&&empty($branch['closed']))||$branch['area']==='__UNASSIGNED_AREA__')throw new BranchRecordConflict(($branch['mappingIssue']??'')?:'Verify this branch mapping before uploading.');
     $current=array_values(array_filter($data['records'],fn($r)=>$r['branchKey']===$branchKey&&($r['period']??'')==='current'&&preg_match('/^[a-f0-9]{64}$/D',$r['key'])&&!empty($r['year'])));
     $categories=[];
     foreach(br_bulk_category_names() as $name){
@@ -17,7 +16,7 @@ function br_bulk_select_targets(array $data,$branchKey){
         else{
             $rows=array_values(array_filter($current,fn($r)=>$r['typeKey']===$type['key']));
             usort($rows,fn($a,$b)=>((int)$b['year']<=>(int)$a['year'])?:strcmp((string)($b['createdAt']??''),(string)($a['createdAt']??'')));
-            if(!$rows){$rows=array_values(array_filter($data['records'],fn($r)=>$r['branchKey']===$branchKey&&$r['typeKey']===$type['key']&&($r['period']??'')==='reference'&&br_bulk_has_details($r)));usort($rows,fn($a,$b)=>((int)$b['year']<=>(int)$a['year'])?:strcmp((string)($b['updatedAt']??''),(string)($a['updatedAt']??'')));}
+            if(!$rows){$rows=array_values(array_filter($data['records'],fn($r)=>$r['branchKey']===$branchKey&&$r['typeKey']===$type['key']&&($r['period']??'')==='reference'));usort($rows,fn($a,$b)=>((int)$b['year']<=>(int)$a['year'])?:strcmp((string)($b['updatedAt']??''),(string)($a['updatedAt']??'')));}
             if(!$rows)$reason=BR_BULK_NO_CURRENT;
             elseif(count($rows)>1&&$rows[0]['year']===$rows[1]['year']&&($rows[0]['createdAt']??'')===($rows[1]['createdAt']??''))$reason='Multiple Current records match this category. Review Records before uploading.';
             else $target=$rows[0];
@@ -51,14 +50,21 @@ function br_bulk_filename_year($filename,$code){
     if(count($years)!==1)throw new BranchRecordConflict('Multiple years found in the filename. Keep only the Date Issued year.');
     return (int)$years[0];
 }
+function br_bulk_valid_until(array $record){
+    foreach($record['template']??[] as $field){if(!in_array(br_bulk_normalize($field['label']??''),['VALIDUNTIL','VALIDTHRU','EXPIRYDATE','EXPIRATIONDATE','DATEOFEXPIRY'],true))continue;$date=br_expiry_date(trim((string)($record['fields'][$field['key']]??'')));if($date)return $date;}
+    return null;
+}
+/* V2.750: branch + category pick the record. A filename year is only a hint; no Date Issued/expiry blocking. */
 function br_bulk_filename_target(array $data,$branchKey,$typeKey,$filename){
     $context=br_bulk_select_targets($data,$branchKey);$type=null;foreach($context['categories'] as $category)if($category['key']===$typeKey)$type=$category;
     if(!$type)throw new BranchRecordConflict('Unsupported bulk-upload category.');
-    $year=br_bulk_filename_year($filename,$context['branch']['code']);
-    $rows=array_values(array_filter($data['records'],fn($r)=>$r['branchKey']===$branchKey&&$r['typeKey']===$typeKey&&in_array($r['period']??'',['current','past','upcoming','reference'],true)&&br_bulk_issued_year($r)===$year));
-    if(!$rows)throw new BranchRecordConflict('No existing record has Date Issued in '.$year.' for this branch and category. Check the filename or saved details.');
-    if(count($rows)!==1)throw new BranchRecordConflict('Multiple existing records have Date Issued in '.$year.'. Review Records before uploading.');
-    $record=$rows[0];return array_replace($type,['available'=>true,'reason'=>'','recordKey'=>$record['key'],'year'=>$record['year'],'issuedYear'=>$year,'existingFiles'=>count($record['attachments']),'period'=>$record['period']]);
+    try{$year=br_bulk_filename_year($filename,$context['branch']['code']);}catch(BranchRecordConflict $e){$year=null;}
+    $rank=['current'=>0,'upcoming'=>1,'past'=>2,'reference'=>3];
+    $rows=array_values(array_filter($data['records'],fn($r)=>$r['branchKey']===$branchKey&&$r['typeKey']===$typeKey&&isset($rank[$r['period']??''])&&(preg_match('/^[a-f0-9]{64}$/D',$r['key'])||(($r['period']??'')==='reference'))));
+    if(!$rows)throw new BranchRecordConflict('No record exists yet for this branch and category. Create it in New Entry first, then upload the file.');
+    if($year&&($hit=array_values(array_filter($rows,fn($r)=>br_bulk_issued_year($r)===$year))))$rows=$hit;
+    usort($rows,fn($a,$b)=>($rank[$a['period']]<=>$rank[$b['period']])?:((int)$b['year']<=>(int)$a['year'])?:strcmp((string)($b['createdAt']??''),(string)($a['createdAt']??'')));
+    $record=$rows[0];return array_replace($type,['available'=>true,'reason'=>'','recordKey'=>$record['key'],'year'=>$record['year'],'issuedYear'=>$year?:br_bulk_issued_year($record)?:(int)$record['year'],'existingFiles'=>count($record['attachments']),'period'=>$record['period'],'validUntil'=>br_bulk_valid_until($record),'record'=>$record]);
 }
 
 function br_bulk_upload_one($db,array $input,array $files,$actor){
@@ -87,7 +93,7 @@ function br_bulk_upload_one($db,array $input,array $files,$actor){
         $owner=$native?null:br_reference_attachment_owner($expected);
         if(!$native){
             if(!permit_files_schema_ready($db))throw new RuntimeException('Document attachment storage is unavailable.');
-            if(($source['period']??'')!=='reference'||!br_bulk_has_details($source))throw new BranchRecordConflict(BR_BULK_NO_CURRENT);
+            if(($source['period']??'')!=='reference')throw new BranchRecordConflict(BR_BULK_NO_CURRENT);
             // Existing individual-upload architecture: this row owns files, not encoded details.
             $categoryName='';foreach($dataset['templates'] as $t)if($t['key']===$typeKey)$categoryName=$t['name'];
             br_query($db,'INSERT INTO permit_file_permits (id,permit_type,branch_code,period_label) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE id=VALUES(id)',[$owner,$categoryName,$branch['code'],(string)($source['year']??'')]);
@@ -146,11 +152,35 @@ function br_bulk_match_filename($filename,array $branches){
         return $code!==''&&preg_match('/^'.preg_quote($code,'/').'(?=$|[^\p{L}\p{N}])/u',$name)===1;
     }));
 }
+/* V2.751 Phase 2A: read the text layer of a PDF with Ghostscript (already on the live server). Scanned PDFs return '' (no OCR). */
+function br_bulk_pdf_text($path){
+    $fh=@fopen($path,'rb');$head=$fh?fread($fh,5):'';if($fh)fclose($fh);if($head!=='%PDF-')return '';
+    if(!function_exists('shell_exec')||in_array('shell_exec',array_map('trim',explode(',',(string)ini_get('disable_functions'))),true))return '';
+    $win=PHP_OS_FAMILY==='Windows';
+    $out=@shell_exec(($win?'gswin64c':'timeout 15 gs').' -q -dNOPAUSE -dBATCH -dSAFER -sDEVICE=txtwrite -dFirstPage=1 -dLastPage=2 -sOutputFile=- '.escapeshellarg($path).($win?' 2>NUL':' 2>/dev/null'));
+    return substr((string)$out,0,200000);
+}
+/* shortcut: name-word overlap, rare words weigh more (1/branches sharing the word). Needs >=75% of the name AND a distinctive word, and a clear winner; otherwise null so the user picks. Upgrade to address/company matching if misses are common. */
+function br_bulk_match_text($text,array $branches){
+    $split=fn($s)=>array_values(array_unique(preg_split('/[^A-Z0-9]+/',strtoupper((string)$s),-1,PREG_SPLIT_NO_EMPTY)));
+    $words=array_flip($split($text));$names=[];$df=[];
+    foreach($branches as $b){$t=array_values(array_filter($split($b['name']??''),fn($w)=>strlen($w)>=2));if(count($t)<2)continue;$names[]=[$b['key'],$t];foreach($t as $w)$df[$w]=($df[$w]??0)+1;}
+    $hits=[];
+    foreach($names as [$key,$t]){$total=$hit=0;foreach($t as $w){$wt=1/$df[$w];$total+=$wt;if(isset($words[$w]))$hit+=$wt;}if($hit>=1&&$hit/$total>=0.75)$hits[]=[$hit,$key];}
+    rsort($hits);
+    return $hits&&(!isset($hits[1])||$hits[0][0]>=1.5*$hits[1][0])?$hits[0][1]:null;
+}
+function br_bulk_read($db,array $files){
+    $f=$files['document']??null;
+    if(!is_array($f)||($f['error']??1)!==UPLOAD_ERR_OK||!is_uploaded_file($f['tmp_name']??'')||(int)($f['size']??0)>15*1024*1024)return ['ok'=>true,'branch_key'=>null];
+    $text=br_bulk_pdf_text($f['tmp_name']);if(trim($text)==='')return ['ok'=>true,'branch_key'=>null];
+    return ['ok'=>true,'branch_key'=>br_bulk_match_text($text,br_data($db)['branches'])];
+}
 function br_bulk_preview($db,array $input){
     $typeKey=br_text($input,'type_key',80,true);$rows=br_json_object($input['rows']??'[]');if(count($rows)>500)throw new InvalidArgumentException('Review up to 500 files in one batch.');$data=br_data($db);$supported=[];foreach(br_bulk_category_names() as $name)$supported[br_bulk_normalize($name)]=true;$type=null;foreach($data['templates'] as $t)if($t['key']===$typeKey&&isset($supported[br_bulk_normalize($t['name'])])){$type=$t;break;}if(!$type)throw new InvalidArgumentException('Select a supported document category.');$result=[];
-    foreach($rows as $row){if(!is_array($row))throw new InvalidArgumentException('Invalid preview row.');$id=br_text($row,'id',64,true);$filename=br_text($row,'filename',255,true);$manual=br_text($row,'branch_key',64);$matches=$manual?array_values(array_filter($data['branches'],fn($b)=>$b['key']===$manual)):br_bulk_match_filename($filename,$data['branches']);
+    foreach($rows as $row){if(!is_array($row))throw new InvalidArgumentException('Invalid preview row.');$id=br_text($row,'id',64,true);$filename=br_text($row,'filename',255,true);$size=(int)($row['size']??0);$manual=br_text($row,'branch_key',64);$matches=$manual?array_values(array_filter($data['branches'],fn($b)=>$b['key']===$manual)):br_bulk_match_filename($filename,$data['branches']);
         $item=['id'=>$id,'filename'=>$filename,'status'=>count($matches)>1?'Multiple Branch Matches':'Branch Not Found','branch'=>null,'recordKey'=>null,'year'=>null,'matchSource'=>$manual?'manual':'filename','renewalOptions'=>[]];
-        if(count($matches)===1){$b=$matches[0];$item['branch']=['key'=>$b['key'],'code'=>$b['code'],'name'=>$b['name'],'companyName'=>$b['companyName'],'area'=>$b['area']];try{$category=br_bulk_filename_target($data,$b['key'],$typeKey,$filename);if($category&&$category['available']){$item['status']='Ready';$item['recordKey']=$category['recordKey'];$item['year']=$category['year'];foreach($data['records'] as $r)if($r['branchKey']===$b['key']&&$r['typeKey']===$typeKey&&$r['period']!=='upcoming')foreach($r['attachments'] as $a)if(!$a['superseded'])$item['renewalOptions'][]=['id'=>$a['id'],'name'=>$a['originalFilename'],'expiry'=>$a['expiresOn'],'year'=>$r['year']];}else{$item['status']='No Existing Details';$item['reason']=$category['reason']??BR_BULK_NO_CURRENT;}}catch(BranchRecordConflict $e){$item['status']='Record Match Required';$item['reason']=$e->getMessage();}}
+        if(count($matches)===1){$b=$matches[0];$item['branch']=['key'=>$b['key'],'code'=>$b['code'],'name'=>$b['name'],'companyName'=>$b['companyName'],'area'=>$b['area']];try{$category=br_bulk_filename_target($data,$b['key'],$typeKey,$filename);if($category&&$category['available']){$item['status']='Ready';$item['recordKey']=$category['recordKey'];$item['year']=$category['year'];$item['expired']=$category['validUntil']&&$category['validUntil']<(new DateTimeImmutable('today',new DateTimeZone('Asia/Manila')))->format('Y-m-d');foreach($category['record']['attachments'] as $a)if($size>0&&$a['originalFilename']===$filename&&(int)$a['size']===$size){$item['status']='Duplicate File';$item['reason']='This exact file is already attached to the matching record.';}foreach($data['records'] as $r)if($r['branchKey']===$b['key']&&$r['typeKey']===$typeKey&&$r['period']!=='upcoming')foreach($r['attachments'] as $a)if(!$a['superseded'])$item['renewalOptions'][]=['id'=>$a['id'],'name'=>$a['originalFilename'],'expiry'=>$a['expiresOn'],'year'=>$r['year']];}else{$item['status']='No Existing Details';$item['reason']=$category['reason']??BR_BULK_NO_CURRENT;}}catch(BranchRecordConflict $e){$item['status']='Record Match Required';$item['reason']=$e->getMessage();}}
         $result[]=$item;
     }
     return ['ok'=>true,'rows'=>$result];

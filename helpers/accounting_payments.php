@@ -1,0 +1,479 @@
+<?php
+/* V2.949 Accounting Phase 1: payment tickets. All permission rules live here so the page, file endpoint and check.php share them.
+   Errors: InvalidArgumentException = safe message for the user; RuntimeException = generic (detail goes to error_log). */
+require_once __DIR__ . '/upload.php';
+
+function ap_statuses() {
+    return ['SUBMITTED' => 'Submitted', 'IN_REVIEW' => 'In Review', 'RETURNED' => 'Returned', 'APPROVED' => 'Approved', 'PAID' => 'Paid', 'CANCELLED' => 'Cancelled'];
+}
+
+function ap_is_final($status) {
+    return in_array((string)$status, ['PAID', 'CANCELLED'], true);
+}
+
+function ap_ready($conn) {
+    foreach (['acc_payment_tickets', 'acc_payment_ticket_files', 'acc_payment_ticket_logs', 'acc_payment_ticket_seq'] as $table) {
+        $r = mysqli_query($conn, "SHOW TABLES LIKE '$table'");
+        if (!$r || mysqli_num_rows($r) === 0) return false;
+    }
+    return true;
+}
+
+function ap_rows($conn, $sql, $types = '', ...$params) {
+    $stmt = mysqli_prepare($conn, $sql);
+    if (!$stmt) throw new RuntimeException('Accounting query failed.');
+    if ($types !== '') mysqli_stmt_bind_param($stmt, $types, ...$params);
+    if (!mysqli_stmt_execute($stmt)) throw new RuntimeException('Accounting query failed.');
+    $res = mysqli_stmt_get_result($stmt);
+    return $res ? mysqli_fetch_all($res, MYSQLI_ASSOC) : [];
+}
+
+function ap_exec($conn, $sql, $types, ...$params) {
+    $stmt = mysqli_prepare($conn, $sql);
+    if (!$stmt) throw new RuntimeException('Accounting save failed.');
+    mysqli_stmt_bind_param($stmt, $types, ...$params);
+    if (!mysqli_stmt_execute($stmt)) throw new RuntimeException('Accounting save failed.');
+    return mysqli_stmt_affected_rows($stmt);
+}
+
+/** Effective session (Admin Access acting mode included). Approve uses the RAW role so a TC never approves. */
+function ap_actor() {
+    $raw = ordesk_raw_role();
+    $dept = ordesk_current_department();
+    $isAcc = ordesk_is_accounting_team();
+    $isAdmin = ordesk_is_admin();
+    $isCeo = ordesk_is_ceo();
+    return [
+        'user_id' => intval($_SESSION['user_id'] ?? 0),
+        'email' => (string)($_SESSION['email'] ?? ''),
+        'name' => (string)($_SESSION['full_name'] ?? ''),
+        'role' => ordesk_current_role(),
+        'raw_role' => $raw,
+        'department' => $dept,
+        'is_acc' => $isAcc,
+        'is_acc_manager' => $isAcc && $raw === 'MANAGER',
+        'is_admin' => $isAdmin,
+        'is_ceo' => $isCeo,
+        'is_staff' => $isAcc || $isAdmin,
+        'can_request' => !$isCeo && ordesk_module_access_level('ACCOUNTING_PAYMENTS') === 'MANAGE',
+    ];
+}
+
+function ap_get($conn, $id) {
+    $rows = ap_rows($conn, 'SELECT * FROM acc_payment_tickets WHERE id=? LIMIT 1', 'i', (int)$id);
+    return $rows[0] ?? null;
+}
+
+function ap_can_view($ticket, array $a) {
+    if (!$ticket) return false;
+    if ($a['is_staff'] || $a['is_ceo']) return true;
+    return $a['department'] !== '' && (string)$ticket['department'] === $a['department'];
+}
+
+function ap_files($conn, $ticketId) {
+    return ap_rows($conn, 'SELECT * FROM acc_payment_ticket_files WHERE ticket_id=? ORDER BY id', 'i', (int)$ticketId);
+}
+
+function ap_file($conn, $fileId) {
+    $rows = ap_rows($conn, 'SELECT * FROM acc_payment_ticket_files WHERE id=? LIMIT 1', 'i', (int)$fileId);
+    return $rows[0] ?? null;
+}
+
+function ap_logs($conn, $ticketId) {
+    return ap_rows($conn, 'SELECT * FROM acc_payment_ticket_logs WHERE ticket_id=? ORDER BY id', 'i', (int)$ticketId);
+}
+
+/** Accounting users that can hold a ticket (Assign dropdown + Handler filter). */
+function ap_handlers($conn) {
+    return ap_rows($conn, "SELECT id,full_name,email FROM users WHERE UPPER(department)='ACCOUNTING' AND UPPER(role) IN ('STAFF','MANAGER','TC') AND UPPER(COALESCE(status,'ACTIVE'))='ACTIVE' ORDER BY full_name,email");
+}
+
+function ap_log($conn, array $t, array $a, $action, $details, $old, $new) {
+    ap_exec($conn,
+        'INSERT INTO acc_payment_ticket_logs (ticket_id,ticket_no,action,details,old_status,new_status,updated_by,updated_by_email,role,department) VALUES (?,?,?,?,?,?,?,?,?,?)',
+        'isssssisss', (int)$t['id'], $t['ticket_no'], $action, $details, $old, $new, $a['user_id'], $a['email'], $a['raw_role'], $a['department']);
+}
+
+/** Runs $fn in one transaction; on failure rolls back and removes files saved for it. */
+function ap_tx($conn, callable $fn, array $paths = []) {
+    mysqli_begin_transaction($conn);
+    try {
+        $out = $fn();
+        mysqli_commit($conn);
+        return $out;
+    } catch (Throwable $e) {
+        mysqli_rollback($conn);
+        ap_unlink($paths);
+        if ($e instanceof InvalidArgumentException) throw $e;
+        error_log('Accounting payments: ' . $e->getMessage());
+        throw new RuntimeException('The payment request could not be saved. Please try again.');
+    }
+}
+
+function ap_unlink(array $paths) {
+    foreach ($paths as $p) @unlink(__DIR__ . '/../' . $p);
+}
+
+/** Next ACC-YYYY-NNNN; the upsert row lock keeps two creates from sharing a number. Call inside ap_tx. */
+function ap_next_no($conn) {
+    $year = (int)date('Y');
+    ap_exec($conn, 'INSERT INTO acc_payment_ticket_seq (year,last_no) VALUES (?,1) ON DUPLICATE KEY UPDATE last_no=last_no+1', 'i', $year);
+    $row = ap_rows($conn, 'SELECT last_no FROM acc_payment_ticket_seq WHERE year=?', 'i', $year)[0] ?? null;
+    if (!$row) throw new RuntimeException('Ticket number sequence failed.');
+    return sprintf('ACC-%d-%04d', $year, (int)$row['last_no']);
+}
+
+/** Amount as a DECIMAL string (never float): > 0 and <= 999,999,999,999.99. */
+function ap_amount($raw) {
+    $s = str_replace(',', '', trim((string)$raw));
+    if (!preg_match('/^\d{1,12}(\.\d{1,2})?$/', $s) || !preg_match('/[1-9]/', $s)) throw new InvalidArgumentException('Enter an amount greater than 0 (up to 2 decimals).');
+    return $s;
+}
+
+/** Validates the request form fields shared by create and resubmit. */
+function ap_clean_input(array $in) {
+    $payee = trim((string)($in['payee'] ?? ''));
+    if (mb_strlen($payee) < 2 || mb_strlen($payee) > 180) throw new InvalidArgumentException('Enter the payee (2 to 180 characters).');
+    $purpose = trim((string)($in['purpose'] ?? ''));
+    if (mb_strlen($purpose) < 3 || mb_strlen($purpose) > 5000) throw new InvalidArgumentException('Enter the purpose (3 to 5000 characters).');
+    $due = trim((string)($in['due_date'] ?? ''));
+    if ($due !== '') {
+        $d = DateTime::createFromFormat('Y-m-d', $due);
+        if (!$d || $d->format('Y-m-d') !== $due) throw new InvalidArgumentException('Enter a valid due date.');
+    }
+    $costRef = trim((string)($in['cost_ref'] ?? ''));
+    if (mb_strlen($costRef) > 120) throw new InvalidArgumentException('Cost reference is too long (max 120 characters).');
+    $email = trim((string)($in['supplier_email'] ?? ''));
+    if ($email !== '' && (mb_strlen($email) > 190 || !filter_var($email, FILTER_VALIDATE_EMAIL))) throw new InvalidArgumentException('Enter a valid supplier email.');
+    return ['payee' => $payee, 'amount' => ap_amount($in['amount'] ?? ''), 'purpose' => $purpose, 'due_date' => $due === '' ? null : $due, 'cost_ref' => $costRef === '' ? null : $costRef,
+        'supplier_email' => $email === '' ? null : $email, 'needs_2307' => empty($in['needs_2307']) ? 0 : 1];
+}
+
+/** Saves up to 5 uploads from a multi-file input ($_FILES['files']) into private storage. First file gets $mainType.
+    Returns [['path','original_name','mime','size','doc_type'], ...]. Caller must ap_unlink() the paths if the DB write fails. */
+function ap_store_files($upload, $required, $mainType = 'SUPPORTING', $max = 5, $folder = 'accounting_payments') {
+    $list = [];
+    if (is_array($upload) && isset($upload['name'])) {
+        foreach ((array)$upload['name'] as $i => $name) {
+            $err = intval(((array)$upload['error'])[$i] ?? UPLOAD_ERR_NO_FILE);
+            if ($err === UPLOAD_ERR_NO_FILE || trim((string)$name) === '') continue;
+            $list[] = ['name' => $name, 'tmp_name' => ((array)$upload['tmp_name'])[$i] ?? '', 'size' => ((array)$upload['size'])[$i] ?? 0, 'error' => $err];
+        }
+    }
+    if (!$list && $required) throw new InvalidArgumentException('Attach the invoice or quotation (PDF, JPG or PNG).');
+    if (count($list) > $max) throw new InvalidArgumentException('Attach at most ' . $max . ' files.');
+    $saved = [];
+    try {
+        foreach ($list as $i => $f) {
+            $meta = ordesk_validate_uploaded_file($f['tmp_name'], $f['name'], $f['size'], $f['error'], 'File ' . ($i + 1));
+            if (!$meta) continue;
+            if (!in_array($meta['extension'], ['pdf', 'jpg', 'jpeg', 'png'], true)) throw new InvalidArgumentException('Files must be PDF, JPG or PNG.');
+            $relative = 'private_storage/' . $folder . '/' . date('Y') . '/' . date('m');
+            $dir = __DIR__ . '/../' . $relative;
+            ordesk_ensure_upload_dir($dir);
+            $stored = bin2hex(random_bytes(18)) . '.' . $meta['extension'];
+            if (!move_uploaded_file($f['tmp_name'], $dir . '/' . $stored)) throw new RuntimeException('Unable to save the uploaded file.');
+            $saved[] = ['path' => $relative . '/' . $stored, 'original_name' => mb_substr($meta['original_name'], 0, 255), 'mime' => $meta['mime'], 'size' => $meta['size'], 'doc_type' => $i === 0 ? $mainType : 'SUPPORTING'];
+        }
+    } catch (Throwable $e) {
+        ap_unlink(array_column($saved, 'path'));
+        if ($e instanceof InvalidArgumentException) throw $e;
+        // upload.php throws plain Exception with a user-safe message (type/size/content).
+        if (get_class($e) === 'Exception') throw new InvalidArgumentException($e->getMessage());
+        error_log('Accounting payments upload: ' . $e->getMessage());
+        throw new RuntimeException('Unable to save the uploaded file.');
+    }
+    if (!$saved && $required) throw new InvalidArgumentException('Attach the invoice or quotation (PDF, JPG or PNG).');
+    return $saved;
+}
+
+function ap_insert_files($conn, $ticketId, array $saved, array $a) {
+    foreach ($saved as $f) {
+        ap_exec($conn, 'INSERT INTO acc_payment_ticket_files (ticket_id,stored_path,original_name,mime,size,doc_type,uploaded_by) VALUES (?,?,?,?,?,?,?)',
+            'isssisi', (int)$ticketId, $f['path'], $f['original_name'], $f['mime'], (int)$f['size'], $f['doc_type'], $a['user_id']);
+    }
+}
+
+/** New request. $in: payee, amount, purpose, due_date, cost_ref, doc_type (INVOICE|QUOTATION); $upload = $_FILES['files']. Returns new id. */
+function ap_create($conn, array $a, array $in, $upload) {
+    if (!$a['can_request']) throw new InvalidArgumentException('Your account cannot submit payment requests.');
+    if ($a['department'] === '') throw new InvalidArgumentException('Your account has no department. Ask System Admin to set it first.');
+    $v = ap_clean_input($in);
+    $mainType = strtoupper((string)($in['doc_type'] ?? '')) === 'QUOTATION' ? 'QUOTATION' : 'INVOICE';
+    $saved = ap_store_files($upload, true, $mainType);
+    return ap_tx($conn, function () use ($conn, $a, $v, $saved) {
+        $no = ap_next_no($conn);
+        ap_exec($conn,
+            "INSERT INTO acc_payment_tickets (ticket_no,status,payee,amount,purpose,due_date,cost_ref,department,created_by,created_by_email,requested_by_name) VALUES (?,'SUBMITTED',?,?,?,?,?,?,?,?,?)",
+            'sssssssiss', $no, $v['payee'], $v['amount'], $v['purpose'], $v['due_date'], $v['cost_ref'], $a['department'], $a['user_id'], $a['email'], $a['name']);
+        $id = (int)mysqli_insert_id($conn);
+        ap_save_notice_fields($conn, $id, $v);
+        ap_insert_files($conn, $id, $saved, $a);
+        ap_log($conn, ['id' => $id, 'ticket_no' => $no], $a, 'CREATE', $v['payee'] . ' - PHP ' . $v['amount'] . ' (' . count($saved) . ' file(s))', null, 'SUBMITTED');
+        return $id;
+    }, array_column($saved, 'path'));
+}
+
+/** Status moves. Actions: START_REVIEW, RETURN (remarks required), APPROVE, MARK_PAID ($extra: netsuite_ref, paid_at Y-m-d), CANCEL.
+    Returns the new status. */
+function ap_transition($conn, array $a, $id, $action, $remarks = '', array $extra = []) {
+    $map = [
+        'START_REVIEW' => [['SUBMITTED'], 'IN_REVIEW'],
+        'RETURN' => [['SUBMITTED', 'IN_REVIEW'], 'RETURNED'],
+        'APPROVE' => [['IN_REVIEW'], 'APPROVED'],
+        'MARK_PAID' => [['APPROVED'], 'PAID'],
+        'CANCEL' => [['SUBMITTED', 'IN_REVIEW', 'RETURNED', 'APPROVED'], 'CANCELLED'],
+    ];
+    $action = strtoupper((string)$action);
+    if (!isset($map[$action])) throw new InvalidArgumentException('Unknown action.');
+    $t = ap_get($conn, $id);
+    if (!ap_can_view($t, $a)) throw new InvalidArgumentException('Payment request not found.');
+    [$from, $to] = $map[$action];
+    if ($action !== 'CANCEL' && (int)$t['created_by'] === $a['user_id']) throw new InvalidArgumentException('You cannot process a request you submitted.');
+    if (!$a['is_staff']) {
+        // Only the creator may cancel as requester, and only before Accounting picks it up again.
+        if ($action !== 'CANCEL' || !$a['can_request'] || (int)$t['created_by'] !== $a['user_id']) throw new InvalidArgumentException('Only Accounting can do this.');
+        $from = ['SUBMITTED', 'RETURNED'];
+    }
+    if ($action === 'APPROVE') {
+        if (!$a['is_acc_manager'] && !$a['is_admin']) throw new InvalidArgumentException('Only the Accounting manager can approve.');
+    }
+    $old = (string)$t['status'];
+    if (!in_array($old, $from, true)) throw new InvalidArgumentException('This request cannot be changed from its current status.');
+    $remarks = trim((string)$remarks);
+    if (mb_strlen($remarks) > 5000) throw new InvalidArgumentException('Remarks are too long (max 5000 characters).');
+    if ($action === 'RETURN' && $remarks === '') throw new InvalidArgumentException('Add a remark explaining what needs to be corrected.');
+
+    $set = 'status=?, last_remarks=?';
+    $types = 'ss';
+    $params = [$to, $remarks !== '' ? $remarks : $t['last_remarks']];
+    $details = $remarks;
+    if ($action === 'START_REVIEW') {
+        $set .= ', handler_id=COALESCE(handler_id,?), handler_email=COALESCE(handler_email,?)';
+        $types .= 'is'; array_push($params, $a['user_id'], $a['email']);
+    } elseif ($action === 'APPROVE') {
+        $set .= ', approved_by=?, approved_at=NOW()';
+        $types .= 'i'; $params[] = $a['user_id'];
+    } elseif ($action === 'MARK_PAID') {
+        $ref = trim((string)($extra['netsuite_ref'] ?? ''));
+        if ($ref === '' || mb_strlen($ref) > 80) throw new InvalidArgumentException('Enter the NetSuite reference number (max 80 characters).');
+        $paid = trim((string)($extra['paid_at'] ?? ''));
+        $d = DateTime::createFromFormat('Y-m-d', $paid);
+        if (!$d || $d->format('Y-m-d') !== $paid || $paid > date('Y-m-d')) throw new InvalidArgumentException('Enter a valid paid date (not in the future).');
+        $set .= ', netsuite_ref=?, paid_at=?, paid_by=?';
+        $types .= 'ssi'; array_push($params, $ref, $paid, $a['user_id']);
+        $disb = trim(preg_replace('/[\x00-\x1F\x7F]/', '', (string)($extra['disbursement_ref'] ?? '')));
+        if (mb_strlen($disb) > 80) throw new InvalidArgumentException('Disbursement reference is too long (max 80 characters).');
+        if ($disb !== '' && ap_notice_ready($conn)) { $set .= ', disbursement_ref=?'; $types .= 's'; $params[] = $disb; }
+        $details = trim('NetSuite ref ' . $ref . ', paid ' . $paid . '. ' . $remarks);
+    }
+    $types .= 'is'; array_push($params, (int)$id, $old);
+
+    ap_tx($conn, function () use ($conn, $a, $t, $set, $types, $params, $action, $details, $old, $to) {
+        // WHERE status=? stops two users from moving the same ticket twice.
+        if (ap_exec($conn, "UPDATE acc_payment_tickets SET $set WHERE id=? AND status=?", $types, ...$params) < 1) {
+            throw new InvalidArgumentException('This request was changed by someone else. Reload and try again.');
+        }
+        ap_log($conn, $t, $a, $action, $details, $old, $to);
+    });
+    return $to;
+}
+
+/** Requester fixes a RETURNED request (same fields as create) and may add files; goes back to SUBMITTED. Old files are kept. */
+function ap_resubmit($conn, array $a, $id, array $in, $upload) {
+    $t = ap_get($conn, $id);
+    if (!ap_can_view($t, $a)) throw new InvalidArgumentException('Payment request not found.');
+    if (!$a['can_request'] || (!$a['is_admin'] && (string)$t['department'] !== $a['department'])) throw new InvalidArgumentException('Only the requesting department can resubmit this request.');
+    if ((string)$t['status'] !== 'RETURNED') throw new InvalidArgumentException('Only returned requests can be resubmitted.');
+    $v = ap_clean_input($in);
+    $saved = ap_store_files($upload, false);
+    ap_tx($conn, function () use ($conn, $a, $t, $v, $saved) {
+        $n = ap_exec($conn, "UPDATE acc_payment_tickets SET status='SUBMITTED', payee=?, amount=?, purpose=?, due_date=?, cost_ref=? WHERE id=? AND status='RETURNED'",
+            'sssssi', $v['payee'], $v['amount'], $v['purpose'], $v['due_date'], $v['cost_ref'], (int)$t['id']);
+        if ($n < 1) throw new InvalidArgumentException('This request was changed by someone else. Reload and try again.');
+        ap_save_notice_fields($conn, $t['id'], $v);
+        ap_insert_files($conn, $t['id'], $saved, $a);
+        ap_log($conn, $t, $a, 'RESUBMIT', 'Resubmitted' . ($saved ? ' with ' . count($saved) . ' new file(s)' : ''), 'RETURNED', 'SUBMITTED');
+    }, array_column($saved, 'path'));
+}
+
+/** Accounting sets the handler: an active Accounting user, or the actor ("Assign to me", covers System Admin). */
+function ap_assign($conn, array $a, $id, $handlerId) {
+    if (!$a['is_staff']) throw new InvalidArgumentException('Only Accounting can assign requests.');
+    $t = ap_get($conn, $id);
+    if (!$t) throw new InvalidArgumentException('Payment request not found.');
+    if ((int)$t['created_by'] === $a['user_id']) throw new InvalidArgumentException('You cannot process a request you submitted.');
+    if (ap_is_final($t['status'])) throw new InvalidArgumentException('This request is closed and can no longer be changed.');
+    $handlerId = (int)$handlerId;
+    $email = null;
+    if ($handlerId === $a['user_id']) {
+        $email = $a['email'];
+    } else {
+        foreach (ap_handlers($conn) as $u) if ((int)$u['id'] === $handlerId) $email = (string)$u['email'];
+        if ($email === null) throw new InvalidArgumentException('Choose an Accounting user as handler.');
+    }
+    if ((int)$t['handler_id'] === $handlerId) throw new InvalidArgumentException('This request is already assigned to that user.');
+    ap_tx($conn, function () use ($conn, $a, $t, $handlerId, $email) {
+        $n = ap_exec($conn, 'UPDATE acc_payment_tickets SET handler_id=?, handler_email=? WHERE id=? AND status=?', 'isis', $handlerId, $email, (int)$t['id'], $t['status']);
+        if ($n < 1) throw new InvalidArgumentException('This request was changed by someone else. Reload and try again.');
+        ap_log($conn, $t, $a, 'ASSIGN', 'Handler: ' . $email, $t['status'], $t['status']);
+    });
+}
+
+/** Accounting note on any request; also shown as the latest remark. */
+function ap_remark($conn, array $a, $id, $remarks) {
+    if (!$a['is_staff']) throw new InvalidArgumentException('Only Accounting can add remarks.');
+    $t = ap_get($conn, $id);
+    if (!$t) throw new InvalidArgumentException('Payment request not found.');
+    if (ap_is_final($t['status'])) throw new InvalidArgumentException('This request is closed and can no longer be changed.');
+    $remarks = trim((string)$remarks);
+    if ($remarks === '' || mb_strlen($remarks) > 5000) throw new InvalidArgumentException('Enter a remark (max 5000 characters).');
+    ap_tx($conn, function () use ($conn, $a, $t, $remarks) {
+        ap_exec($conn, 'UPDATE acc_payment_tickets SET last_remarks=? WHERE id=?', 'si', $remarks, (int)$t['id']);
+        ap_log($conn, $t, $a, 'REMARK', $remarks, $t['status'], $t['status']);
+    });
+}
+
+/** Supplier notice schema (V2.954) present? Page and helpers work before the SQL is imported. */
+function ap_notice_ready($conn) {
+    $c = mysqli_query($conn, "SHOW COLUMNS FROM acc_payment_tickets LIKE 'supplier_email'");
+    $t = mysqli_query($conn, "SHOW TABLES LIKE 'acc_supplier_notices'");
+    return $c && mysqli_num_rows($c) > 0 && $t && mysqli_num_rows($t) > 0;
+}
+
+/** Call inside ap_tx after the ticket row exists. */
+function ap_save_notice_fields($conn, $id, array $v) {
+    if (ap_notice_ready($conn)) ap_exec($conn, 'UPDATE acc_payment_tickets SET supplier_email=?, needs_2307=? WHERE id=?', 'sii', $v['supplier_email'], $v['needs_2307'], (int)$id);
+}
+
+/** Staff attach the BIR 2307 ($upload = $_FILES['files']); if a held notice is waiting it is sent now. Returns ap_send_notice() result or ''. */
+function ap_add_2307($conn, array $a, $id, $upload) {
+    if (!$a['is_staff']) throw new InvalidArgumentException('Only Accounting can attach the BIR 2307.');
+    $t = ap_get($conn, $id);
+    if (!$t) throw new InvalidArgumentException('Payment request not found.');
+    if ((string)$t['status'] === 'CANCELLED') throw new InvalidArgumentException('This request is closed and can no longer be changed.');
+    $saved = ap_store_files($upload, true, 'BIR_2307');
+    ap_tx($conn, function () use ($conn, $a, $t, $saved) {
+        ap_insert_files($conn, $t['id'], $saved, $a);
+        ap_log($conn, $t, $a, 'FILE_ADD', 'BIR 2307: ' . $saved[0]['original_name'], $t['status'], $t['status']);
+    }, array_column($saved, 'path'));
+    $last = ap_notice_ready($conn) ? (ap_rows($conn, 'SELECT status FROM acc_supplier_notices WHERE ticket_id=? ORDER BY id DESC LIMIT 1', 'i', (int)$id)[0]['status'] ?? '') : '';
+    return $last === 'HELD' ? ap_send_notice($conn, $a, $id) : '';
+}
+
+/** Emails the supplier after PAID is committed (never call inside ap_tx). Returns NONE | OFF | HELD | SENT | FAILED.
+    Only the BIR_2307 file is attached. Failure never changes the ticket. */
+function ap_send_notice($conn, array $a, $id) {
+    $t = ap_get($conn, $id);
+    if (!$t || !ap_notice_ready($conn) || (string)$t['status'] !== 'PAID' || trim((string)$t['supplier_email']) === '') return 'NONE';
+    if ((string)ordesk_env('ORDESK_ACC_MAIL_ENABLED', '0') !== '1') return 'OFF';
+    $file = null;
+    if ((int)$t['needs_2307'] === 1) {
+        $file = ap_rows($conn, "SELECT * FROM acc_payment_ticket_files WHERE ticket_id=? AND doc_type='BIR_2307' ORDER BY id DESC LIMIT 1", 'i', (int)$id)[0] ?? null;
+    }
+    $status = 'SENT'; $reason = null;
+    if ((int)$t['needs_2307'] === 1 && !$file) {
+        $status = 'HELD'; $reason = '2307 missing';
+    } else {
+        try {
+            require_once __DIR__ . '/mail.php';
+            $path = $file ? __DIR__ . '/../' . $file['stored_path'] : '';
+            if ($file && !is_file($path)) throw new RuntimeException('Attachment missing.');
+            $body = "Hello,\n\nPayment for " . $t['ticket_no'] . " has been released.\nPayee: " . $t['payee'] . "\nAmount: PHP " . number_format((float)$t['amount'], 2)
+                . "\nPaid date: " . $t['paid_at'] . (trim((string)$t['disbursement_ref']) !== '' ? "\nDisbursement reference: " . $t['disbursement_ref'] : '')
+                . ($file ? "\n\nPlease find BIR Form 2307 attached." : '') . "\n\nThank you.\nORDESK Accounting";
+            ordesk_smtp_send($t['supplier_email'], 'Payment released - ' . $t['ticket_no'], $body, $file ? [[$path, (string)$file['original_name']]] : []);
+        } catch (Throwable $e) {
+            error_log('[ORDESK][acc_notice] send_failed ticket_id=' . (int)$id . ' type=' . get_class($e));
+            $status = 'FAILED'; $reason = 'Send error';
+        }
+    }
+    $fileId = $file && $status === 'SENT' ? (int)$file['id'] : null;
+    ap_exec($conn, 'INSERT INTO acc_supplier_notices (ticket_id,to_email,status,reason,attachment_file_id,sent_by) VALUES (?,?,?,?,?,?)',
+        'isssii', (int)$id, $t['supplier_email'], $status, $reason, $fileId, $a['user_id']);
+    return $status;
+}
+
+/** Staff resend; one attempt per 10 minutes. Returns ap_send_notice() result. */
+function ap_resend_notice($conn, array $a, $id) {
+    if (!$a['is_staff']) throw new InvalidArgumentException('Only Accounting can resend the notice.');
+    if (!ap_notice_ready($conn)) throw new InvalidArgumentException('Supplier notices are not available yet.');
+    if (ap_rows($conn, 'SELECT id FROM acc_supplier_notices WHERE ticket_id=? AND created_at>DATE_SUB(NOW(), INTERVAL 10 MINUTE) LIMIT 1', 'i', (int)$id)) {
+        throw new InvalidArgumentException('Please wait 10 minutes before resending.');
+    }
+    return ap_send_notice($conn, $a, $id);
+}
+
+/** One-line status for the detail page ('' when the ticket is not PAID or schema is missing). */
+function ap_notice_status($conn, $id) {
+    $t = ap_get($conn, $id);
+    if (!$t || !ap_notice_ready($conn) || (string)$t['status'] !== 'PAID') return '';
+    if (trim((string)$t['supplier_email']) === '') return 'Not sent (no email)';
+    $n = ap_rows($conn, 'SELECT status,reason,created_at FROM acc_supplier_notices WHERE ticket_id=? ORDER BY id DESC LIMIT 1', 'i', (int)$id)[0] ?? null;
+    if (!$n) return (string)ordesk_env('ORDESK_ACC_MAIL_ENABLED', '0') !== '1' ? 'Not sent - email is turned off' : 'Not sent yet';
+    $when = date('M j H:i', strtotime((string)$n['created_at']));
+    if ($n['status'] === 'SENT') return 'Sent ' . $when;
+    if ($n['status'] === 'HELD') return 'Held - 2307 missing';
+    return 'Failed ' . $when;
+}
+
+/** One-time form token (double-submit guard). Own session key, never the CSRF one. */
+function ap_form_token() {
+    $tok = bin2hex(random_bytes(16));
+    $_SESSION['acc_pay_form'][$tok] = 0;
+    $_SESSION['acc_pay_form'] = array_slice($_SESSION['acc_pay_form'], -20, null, true);
+    return $tok;
+}
+
+/** True once per issued token; reused or unknown tokens return false. */
+function ap_form_token_use($token) {
+    $token = (string)$token;
+    if (!isset($_SESSION['acc_pay_form'][$token]) || $_SESSION['acc_pay_form'][$token] !== 0) return false;
+    $_SESSION['acc_pay_form'][$token] = -1;
+    return true;
+}
+
+/** Remember the ticket a used token produced (call after ap_create / ap_resubmit). */
+function ap_form_token_done($token, $ticketId) {
+    if (isset($_SESSION['acc_pay_form'][(string)$token])) $_SESSION['acc_pay_form'][(string)$token] = (int)$ticketId;
+}
+
+/** Ticket id stored for a used token, 0 if none. */
+function ap_form_token_ticket($token) {
+    return max(0, (int)($_SESSION['acc_pay_form'][(string)$token] ?? 0));
+}
+/** WHERE for the actor's scope: Accounting/admin/CEO = all, everyone else = own department only. */
+function ap_scope(array $a, array &$where, &$types, array &$params) {
+    if ($a['is_staff'] || $a['is_ceo']) return;
+    $where[] = 'department=?'; $types .= 's'; $params[] = $a['department'];
+}
+
+/** Filters: status (key of ap_statuses), department, handler_id (int; -1 = unassigned), q (ticket no or payee). */
+function ap_list($conn, array $a, array $f = []) {
+    $where = ['1=1']; $types = ''; $params = [];
+    ap_scope($a, $where, $types, $params);
+    $status = strtoupper((string)($f['status'] ?? ''));
+    if (isset(ap_statuses()[$status])) { $where[] = 'status=?'; $types .= 's'; $params[] = $status; }
+    $dept = strtoupper(trim((string)($f['department'] ?? '')));
+    if ($dept !== '' && ($a['is_staff'] || $a['is_ceo'])) { $where[] = 'department=?'; $types .= 's'; $params[] = $dept; }
+    $handler = (int)($f['handler_id'] ?? 0);
+    if ($handler === -1) $where[] = 'handler_id IS NULL';
+    elseif ($handler > 0) { $where[] = 'handler_id=?'; $types .= 'i'; $params[] = $handler; }
+    $q = trim((string)($f['q'] ?? ''));
+    if ($q !== '') { $where[] = '(ticket_no LIKE ? OR payee LIKE ?)'; $like = '%' . addcslashes(mb_substr($q, 0, 100), '%_\\') . '%'; $types .= 'ss'; array_push($params, $like, $like); }
+    // shortcut: newest 300 only, add paging when a filter commonly returns more.
+    return ap_rows($conn, 'SELECT * FROM acc_payment_tickets WHERE ' . implode(' AND ', $where) . ' ORDER BY id DESC LIMIT 300', $types, ...$params);
+}
+
+/** Stat chips in the actor's scope: counts per status key + PAID_MONTH (paid this calendar month). */
+function ap_summary($conn, array $a) {
+    $where = ['1=1']; $types = ''; $params = [];
+    ap_scope($a, $where, $types, $params);
+    $out = array_fill_keys(array_keys(ap_statuses()), 0) + ['PAID_MONTH' => 0];
+    $sql = "SELECT status, COUNT(*) AS n, SUM(status='PAID' AND paid_at>=DATE_FORMAT(CURDATE(),'%Y-%m-01')) AS pm FROM acc_payment_tickets WHERE " . implode(' AND ', $where) . ' GROUP BY status';
+    foreach (ap_rows($conn, $sql, $types, ...$params) as $r) {
+        if (isset($out[$r['status']])) $out[$r['status']] = (int)$r['n'];
+        $out['PAID_MONTH'] += (int)$r['pm'];
+    }
+    return $out;
+}

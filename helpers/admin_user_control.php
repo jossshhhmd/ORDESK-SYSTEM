@@ -335,7 +335,6 @@ if (!function_exists('ordesk_admin_user_warnings')) {
         if ($role === 'STOCK_CONTROL' && $dep !== 'STOCK MANAGEMENT') $w[] = 'Wrong Stock Control department';
         if ($role === 'STOCK_CONTROL_VIEWER' && ($tag !== '' || $branch !== '')) $w[] = 'Reports-only access conflict';
         if (in_array($role, ['STAFF','MANAGER','TC'], true) && $dep === '') $w[] = 'Missing department';
-        if ($role === 'TC' && $dep !== 'AUDIT') $w[] = 'Team Coordinator must be in Audit'; // V2.686
         if (function_exists('ordesk_is_production') && ordesk_is_production() && str_ends_with(strtolower((string)($user['email'] ?? '')), '@monitoring.local')) $w[] = 'Local/demo email';
         return $w;
     }

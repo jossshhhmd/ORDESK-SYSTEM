@@ -236,11 +236,11 @@ $sb_is_mis = function_exists("ordesk_is_mis_team") ? ordesk_is_mis_team() : (($s
 $sb_is_stock_viewer = $sb_role === "STOCK_CONTROL_VIEWER";
 $sb_is_sm = $sb_is_admin || (function_exists("ordesk_is_stock_team") ? ordesk_is_stock_team() : ($sb_role === "STOCK_CONTROL"));
 $sb_is_branch = $sb_role === "RETAIL";
-$sb_is_hr = ($sb_role === "STAFF" || $sb_role === "MANAGER") && $sb_department === "HR";
+$sb_is_hr = in_array($sb_role, ["STAFF", "MANAGER", "TC"], true) && $sb_department === "HR";
 $sb_is_billing = function_exists("ordesk_is_billing_team") ? ordesk_is_billing_team() : (($sb_role === "STAFF" || $sb_role === "MANAGER") && in_array($sb_department, ["BILLING", "BILLING AND COLLECTION"], true));
 $sb_generic_billing_requests_enabled = function_exists("ordesk_generic_billing_requests_enabled") ? ordesk_generic_billing_requests_enabled() : true;
-$sb_is_admin_office = ($sb_role === "STAFF" || $sb_role === "MANAGER") && $sb_department === "ADMIN OFFICE";
-$sb_is_creatives = ($sb_role === "STAFF" || $sb_role === "MANAGER") && in_array($sb_department, ["CREATIVES / MARKETING", "CREATIVE MARKETING / ONLINE"], true);
+$sb_is_admin_office = in_array($sb_role, ["STAFF", "MANAGER", "TC"], true) && $sb_department === "ADMIN OFFICE";
+$sb_is_creatives = in_array($sb_role, ["STAFF", "MANAGER", "TC"], true) && in_array($sb_department, ["CREATIVES / MARKETING", "CREATIVE MARKETING / ONLINE"], true);
 $sb_is_audit = function_exists("ordesk_is_audit_team") ? ordesk_is_audit_team() : (($sb_role === "STAFF" || $sb_role === "MANAGER") && $sb_department === "AUDIT");
 // V2.686: Audit Directory and My Audit Team are for the Audit Team Coordinator only (effective session role, same rule as the pages).
 $sb_is_audit_tc = function_exists("ordesk_can_manage_audit_personnel") && ordesk_can_manage_audit_personnel();
@@ -249,7 +249,7 @@ $sb_is_audit_tc = function_exists("ordesk_can_manage_audit_personnel") && ordesk
 // V2.685: same trimmed role as $role in adjustment_report.php, plus a build marker that adjustment_report.php prints in its footer check.
 $sb_adjustment_entry_allowed = strtoupper(trim((string)($_SESSION["role"] ?? ""))) === "ADMIN";
 if (!defined("ORDESK_SIDEBAR_BUILD")) define("ORDESK_SIDEBAR_BUILD", "V2.685");
-$sb_is_adl = ($sb_role === "STAFF" || $sb_role === "MANAGER") && $sb_department === "ADL";
+$sb_is_adl = in_array($sb_role, ["STAFF", "MANAGER", "TC"], true) && $sb_department === "ADL";
 $sb_is_card_special_approver = function_exists("ordesk_is_card_special_approver") ? ordesk_is_card_special_approver() : false;
 $sb_is_pmmd = function_exists("ordesk_is_pmmd_team") ? ordesk_is_pmmd_team() : (($sb_role === "STAFF" || $sb_role === "MANAGER") && in_array($sb_department, ["PMMD", "PMDD"], true));
 $sb_can_view_shared_charges_dashboard = !$sb_is_admin && !$sb_is_audit && ($sb_is_adl || $sb_is_hr || $sb_is_mis || $sb_is_billing)
@@ -1006,6 +1006,7 @@ if ($sb_has_custom_access) {
 if (ordesk_can_access_module("PERMIT_FILES")) {
     try {
         require_once __DIR__ . "/helpers/live_notifications.php";
+        require_once __DIR__ . "/helpers/document_expiry.php";
         $permitItems = [];
         ordesk_add_permit_expiry_notifications($conn, $permitItems);
         $readKeys = [];
@@ -2688,6 +2689,12 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             <?php endif; ?>
         <?php endif; ?>
 
+    <?php elseif (function_exists("ordesk_is_accounting_team") && ordesk_is_accounting_team()): ?>
+        <?php /* V2.950 Accounting sees only Home; its Accounting dropdown, System Support and Profile render below. */ ?>
+        <a href="dashboard.php" class="<?php echo sb_active("dashboard.php"); ?>">
+            <span class="nav-left"><?php echo sb_icon("dashboard"); ?><span class="nav-text">Home</span></span>
+        </a>
+
     <?php else: ?>
         <a href="dashboard.php" class="<?php echo sb_active("dashboard.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("dashboard"); ?><span class="nav-text">Home</span></span>
@@ -2784,6 +2791,37 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             <a href="mis_ticketing.php?mode=new" class="<?php echo (sb_is_page("mis_ticketing.php") && $sb_mis_ticket_mode === "new") ? "active" : ""; ?>">New Ticket</a>
             <?php endif; ?>
             <a href="mis_ticketing.php?mode=<?php echo $sb_mis_ticket_list; ?>" class="<?php echo (sb_is_page("mis_ticketing.php") && $sb_mis_ticket_mode !== "new") ? "active" : ""; ?>"><?php echo $sb_mis_ticket_staff ? "All Tickets" : "My Tickets"; ?></a>
+        </div>
+    </details>
+    <?php endif; ?>
+
+    <?php /* V2.949 Accounting payment requests: custom-access users get the catalog link from the loop above (no duplicate). */
+    if (empty($sb_has_custom_access) && function_exists("ordesk_can_access_module") && ordesk_can_access_module("ACCOUNTING_PAYMENTS")):
+        $sb_ap_ceo = function_exists("ordesk_is_ceo") && ordesk_is_ceo();
+        $sb_ap_staff = !$sb_ap_ceo && ((function_exists("ordesk_is_admin") && ordesk_is_admin()) || (function_exists("ordesk_is_accounting_team") && ordesk_is_accounting_team()));
+        $sb_ap_queue = $sb_ap_ceo || $sb_ap_staff;
+        $sb_ap_badge = "";
+        if ($sb_ap_staff && sb_table_exists($conn, "acc_payment_tickets")) {
+            $sb_ap_badge = sb_badge(sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM acc_payment_tickets WHERE status='SUBMITTED'"));
+        }
+        $sb_ap_mode = strtolower((string)($_GET["mode"] ?? "")); ?>
+    <details class="side-dropdown" <?php echo (sb_is_page("accounting_payments.php") || sb_is_page("accounting_cash_advances.php")) ? "open" : ""; ?>>
+        <summary>
+            <span class="nav-left"><?php echo sb_icon("billing"); ?><span class="nav-text">Accounting</span></span><?php echo $sb_ap_badge; ?>
+            <span class="chev">&#8964;</span>
+        </summary>
+        <div class="side-submenu">
+            <?php if (!$sb_ap_ceo): ?>
+            <a href="accounting_payments.php?mode=new" class="<?php echo (sb_is_page("accounting_payments.php") && $sb_ap_mode === "new") ? "active" : ""; ?>">New Payment Request</a>
+            <a href="accounting_payments.php?mode=my" class="<?php echo (sb_is_page("accounting_payments.php") && $sb_ap_mode === "my") ? "active" : ""; ?>">My Payment Requests</a>
+            <?php endif; ?>
+            <?php if ($sb_ap_queue): ?>
+            <a href="accounting_payments.php?mode=queue" class="<?php echo (sb_is_page("accounting_payments.php") && ($sb_ap_mode === "queue" || $sb_ap_mode === "")) ? "active" : ""; ?>">Payment Queue</a>
+            <?php endif; ?>
+            <?php if (ordesk_can_access_module("ACCOUNTING_CASH_ADVANCE")): // V2.955
+                $sb_ca_badge = ($sb_ap_staff && sb_table_exists($conn, "acc_cash_advances")) ? sb_badge(sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM acc_cash_advances WHERE status IN ('SUBMITTED','LIQ_SUBMITTED')")) : ""; ?>
+            <a href="accounting_cash_advances.php" class="<?php echo sb_is_page("accounting_cash_advances.php") ? "active" : ""; ?>">Cash Advances<?php echo $sb_ca_badge; ?></a>
+            <?php endif; ?>
         </div>
     </details>
     <?php endif; ?>

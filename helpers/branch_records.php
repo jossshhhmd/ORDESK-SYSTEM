@@ -78,7 +78,7 @@ function br_branch_association(array $branch, array $profile = []) {
         $issue = 'The saved area differs from the branch directory.';
     } elseif ($verifiedCompany !== '' && $storedCompany !== '' && br_branch_token($verifiedCompany) !== br_branch_token($storedCompany)) {
         $issue = 'The saved legal company differs from the verified PDF.';
-    } elseif ($company === '' || $company === '__UNASSIGNED__') {
+    } elseif (($company === '' || $company === '__UNASSIGNED__') && empty($branch['closed'])) { // closed branches keep a blank company; they must still accept papers
         $issue = 'This branch has no verified legal company.';
     }
     return ['companyName'=>$company, 'mappingIssue'=>$issue];
@@ -115,6 +115,7 @@ function br_map_verified_branches(array $branches) {
         $b=&$branches[$key];
         $b['pdfOrder']=$pdfOrder;
         $b['verifiedCode']=$row['code'];$b['verifiedName']=$row['name'];$b['verifiedCompanyName']=$row['companyName'];
+        $b['closed']=!empty($row['closed']);
         // Only labels and company context are canonicalized. Do not alter the key,
         // saved profile row, existing attachments, or permit record associations.
         $b['code']=$row['code'];$b['name']=$row['name']!==''?$row['name']:$row['code'];
@@ -237,6 +238,8 @@ function br_data($db) {
         foreach (br_query($db,'SELECT * FROM branch_record_attachments ORDER BY created_at DESC,id DESC') as $a) if (!isset($deletedDocuments[$a['stored_name']])&&isset($records[$a['record_key']])) $records[$a['record_key']]['attachments'][]=br_attachment($a);
         foreach (br_query($db,'SELECT * FROM branch_record_legacy_links') as $link) $links[$link['legacy_permit_id']]=$link['record_key'];
         $history=br_query($db,'SELECT * FROM branch_record_history ORDER BY created_at DESC,id DESC LIMIT 1000');
+        // V2.945: user Close/Reopen overrides the directory default; the newest event per branch wins (no schema).
+        foreach(br_query($db,"SELECT branch_key,action FROM branch_record_history WHERE action IN ('Branch closed','Branch reopened') ORDER BY id") as $e)if(isset($branches[$e['branch_key']]))$branches[$e['branch_key']]['closed']=$e['action']==='Branch closed';
     }
     foreach ($branches as $key=>&$branch) {
         $branch = array_replace($branch, br_branch_association($branch, $profiles[$key] ?? []));
@@ -587,6 +590,14 @@ function br_edit_details($db,array $input,$actor){
 }
 function br_document_deleted($db,$stored){
     return br_ready($db)&&!empty(br_query($db,"SELECT id FROM branch_record_history WHERE action='Document deleted' AND detail=? LIMIT 1",['Deleted document: '.$stored]));
+}
+function br_set_closed($db,array $input,$actor){
+    if(!br_ready($db))throw new RuntimeException('Branch Records storage is unavailable.');
+    $key=br_text($input,'branch_key',64,true);$closed=($input['closed']??'')==='1';
+    $branch=br_catalog()['branches'][$key]??null;
+    if(!$branch)throw new InvalidArgumentException('The selected branch is no longer available.');
+    br_log($db,$key,null,$closed?'Branch closed':'Branch reopened',($branch['code']?:$branch['name']).($closed?' marked Closed':' reopened'),$actor);
+    return $key;
 }
 function br_delete_document($db,array $input,$actor){
     $key=br_text($input,'record_key',180,true);$id=br_text($input,'attachment_id',80,true);$record=null;$attachment=null;
