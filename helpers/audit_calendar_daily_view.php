@@ -36,7 +36,7 @@ function acd_render_import($conn) {
             $candidateNames=[];foreach($directory as $person)$candidateNames[acd_staff_key($person['full_name'])][]=$person;
             $proposed=[];foreach($rows as $row) { $row['employee_id']=null;$proposed[]=$row; }
             $classification=acd_classify($conn,$proposed);
-            $tiles+=['New'=>count($classification['insert']),'Already in calendar'=>$classification['skipped'],'Conflicts'=>count($classification['conflicts'])];
+            $tiles+=['New (added)'=>count($classification['insert']),'Changed (overwritten)'=>count($classification['update']),'Already the same'=>$classification['skipped'],'Corrected in system (kept)'=>$classification['protected'],'In system, not in file (kept)'=>count($classification['missing']),'Conflicts'=>count($classification['conflicts'])];
         }
         echo '<dl class="acal-tiles">';
         foreach($tiles as $label=>$value)echo '<div class="acal-tile'.(($label==='Errors'||$label==='Conflicts')&&$value?' bad':($label==='Warnings'&&$value?' warn':'')).'"><dt>'.acal_h($label).'</dt><dd>'.number_format((int)$value).'</dd></div>';
@@ -47,6 +47,8 @@ function acd_render_import($conn) {
             foreach(array_slice($summary[$key],0,30) as $message)echo '<li>'.acal_h($message).'</li>';
             echo '</ul>'.(count($summary[$key])>30?'<p class="meta">First 30 shown. Fix the workbook and read it again.</p>':'').'</details>';
         }
+        if($preview&&$classification['missing'])echo '<details class="acd-msgs"><summary>In the system but not in the file ('.count($classification['missing']).(count($classification['missing'])>=60?'+':'').') - not deleted</summary><p class="meta">'.acal_h(implode('; ',$classification['missing'])).'</p></details>';
+        if($preview)echo '<p class="meta">Merge import: new activities are added, changed ones are overwritten, nothing is deleted. Undo puts the old text back.</p>';
         if($preview&&$classification['conflicts']) { echo '<details class="acd-msgs warn"><summary>Conflicts ('.count($classification['conflicts']).')</summary><ul>';foreach(array_slice($classification['conflicts'],0,10) as $message)echo '<li>'.acal_h($message).'</li>';echo '</ul></details>'; }
         echo '<details class="acd-msgs"><summary>Source activities (first '.min(40,count($rows)).' of '.count($rows).')</summary><div class="table-wrap"><table class="table" style="table-layout:fixed;overflow-wrap:anywhere"><thead><tr><th scope="col">Date</th><th scope="col">Workbook staff</th><th scope="col">Activity</th><th scope="col">Cell</th></tr></thead><tbody>';
         foreach(array_slice($rows,0,40) as $row)echo '<tr><td>'.acal_h($row['activity_date']).'</td><td>'.acal_h($row['staff_name']).'</td><td style="white-space:pre-wrap">'.acal_h($row['activity_text']).'</td><td>'.acal_h($row['source_sheet'].'!'.$row['source_cell']).'</td></tr>';
@@ -76,7 +78,7 @@ function acd_render_import($conn) {
             echo '<div class="acd-actions"><button type="submit" class="btn btn-success"'.($errors?' disabled':'').'>Commit daily activities</button><button class="btn btn-light" type="submit" form="acd-discard" formnovalidate>Discard preview</button></div></div></form>';
             echo '<form method="post" id="acd-discard">'.csrf_field().'<input type="hidden" name="action" value="daily_discard"><input type="hidden" name="daily_batch_id" value="'.(int)$batch['id'].'"></form>';
         } else {
-            echo '<div class="acd-step acd-result" id="acd-step-4" role="status"><h3>'.($batch['status']==='COMMITTED'?'Imported':'Import '.acal_h(strtolower($batch['status']))).'</h3><dl class="acal-tiles"><div class="acal-tile ok"><dt>Inserted</dt><dd>'.number_format((int)($summary['inserted']??0)).'</dd></div><div class="acal-tile"><dt>Skipped identical</dt><dd>'.number_format((int)($summary['skipped']??0)).'</dd></div></dl>';
+            echo '<div class="acd-step acd-result" id="acd-step-4" role="status"><h3>'.($batch['status']==='COMMITTED'?'Imported':'Import '.acal_h(strtolower($batch['status']))).'</h3><dl class="acal-tiles"><div class="acal-tile ok"><dt>Inserted</dt><dd>'.number_format((int)($summary['inserted']??0)).'</dd></div><div class="acal-tile"><dt>Overwritten</dt><dd>'.number_format(count($summary['overwritten']??[])).'</dd></div><div class="acal-tile"><dt>Skipped identical</dt><dd>'.number_format((int)($summary['skipped']??0)).'</dd></div></dl>';
             if($batch['status']==='COMMITTED')echo acd_undo_form((int)$batch['id'],'card');
             echo '</div>';
         }

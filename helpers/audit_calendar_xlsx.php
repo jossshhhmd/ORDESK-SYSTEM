@@ -2,7 +2,7 @@
 /* V2.745: two-sheet monitoring export; all cell values are inline strings. */
 require_once __DIR__ . '/adjustment_export.php';
 /* V2.863: optional last sheet name/headers (Transpo export); a staff sheet with 'id' => null gets no "(id)" suffix and no column H highlight. */
-function acal_monitor_xlsx(array $headers, array $staffSheets, array $activity, $activityName = 'Staff Activity', array $activityHeaders = ['Branch','Staff','Status','Timestamp']) {
+function acal_monitor_xlsx(array $headers, array $staffSheets, ?array $activity, $activityName = 'Staff Activity', array $activityHeaders = ['Branch','Staff','Status','Timestamp']) {
     if (!class_exists('ZipArchive')) throw new RuntimeException('ZIP extension missing');
     $path = tempnam(sys_get_temp_dir(), 'acal_xlsx_');
     if ($path === false) throw new RuntimeException('Temporary storage unavailable');
@@ -20,10 +20,10 @@ function acal_monitor_xlsx(array $headers, array $staffSheets, array $activity, 
             $used[mb_strtolower($candidate)] = true; $sheetNames[] = $candidate;
             $sheets[] = [$headers, $staff['rows'], isset($staff['id']) ? false : null];
         }
-        $sheetNames[] = $activityName; $sheets[] = [$activityHeaders, $activity, true];
+        if ($activity !== null) { $sheetNames[] = $activityName; $sheets[] = [$activityHeaders, $activity, true]; } // null = schedule export has no activity sheet
         foreach ($sheets as $i => [$columns,$values,$isActivity]) {
             if (count($values) >= 1048576) throw new RuntimeException('Too many rows for Excel');
-            $widths = !$isActivity ? [7,14,18,20,36,18,25,18,24,36,36,22,48] : [25,36,26,23];
+            $widths = count($columns) === 17 ? [7,12,12,11,11,10,22,36,44,14,18,36,12,34,30,30,30] : (!$isActivity ? [7,14,18,20,36,18,25,18,24,36,36,22,48] : [25,36,26,23]);
             $xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>';
             foreach ($widths as $col => $width) $xml .= '<col min="'.($col+1).'" max="'.($col+1).'" width="'.$width.'" customWidth="1"/>';
             $xml .= '</cols><sheetData>';
@@ -33,7 +33,7 @@ function acal_monitor_xlsx(array $headers, array $staffSheets, array $activity, 
                 $statusStyles = ['On the Way'=>5, 'Arrived at Branch'=>6, 'Ongoing Activity'=>7, 'Activity Completed'=>8];
                 $xml .= preg_replace_callback('/<c r="([A-Z]+)[0-9]+"/', function ($match) use ($isActivity, $n, $row, $statusStyles) {
                     $style = $n % 2 === 0 ? 2 : 3;
-                    if ($isActivity === false && $match[1] === 'H' && !empty($row[7])) $style = 4;
+                    if ($isActivity === false && count($row) !== 17 && $match[1] === 'H' && !empty($row[7])) $style = 4; // old Status column highlight; the 17-column schedule has none
                     if ($isActivity && $match[1] === 'A') $style = 9;
                     if ($isActivity && $match[1] === 'C') $style = $statusStyles[$row[2] ?? ''] ?? $style;
                     return str_replace('<c ', '<c s="'.$style.'" ', $match[0]);

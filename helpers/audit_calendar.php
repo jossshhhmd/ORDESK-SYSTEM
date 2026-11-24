@@ -366,6 +366,7 @@ if (!function_exists('acal_parse_dates')) {
         $text = acal_text($value);
         if ($text === '') return [null, null, ''];
         $clean = str_replace('.', '/', $text);
+        $clean = preg_replace('#(?<![\d/])(\d{1,2})/(\d{1,2})/(\d{2})(?!\d)#', '$1/$2/20$3', $clean); // 11.4.26 -> 11/4/2026
         $valid = function ($y, $m, $d) { return checkdate((int) $m, (int) $d, (int) $y) ? sprintf('%04d-%02d-%02d', $y, $m, $d) : null; };
         // 02/21-22/2026 or 0325-26/2026
         if (preg_match('#^(\d{1,2})/?(\d{2})\s*[-&,]\s*(\d{1,2})/(\d{4})$#', $clean, $m)) {
@@ -628,6 +629,55 @@ if (!function_exists('acal_save_import_upload')) {
     }
 }
 
+if (!function_exists('acal_merge_plan')) {
+    /* Merge import: a file row matches a stored IMPORT row by sheet + month + branch + its order inside that group (so a branch visited twice a month keeps both rows,
+     * and a changed date overwrites instead of duplicating). shortcut: order-based match, so swapping two same-branch same-month rows in the file swaps their data. */
+    function acal_history_ids($conn)
+    {
+        $ids = [];
+        foreach (['audit_cal_personnel_assignments', 'audit_cal_field_events', 'audit_cal_staff_updates'] as $t) {
+            if (!acal_table_exists($conn, $t)) continue;
+            foreach (acal_rows($conn, "SELECT DISTINCT inventory_id FROM `{$t}`") as $h) $ids[(int) $h['inventory_id']] = true;
+        }
+        return $ids;
+    }
+    function acal_merge_cols() { return ['month_no', 'quarter_no', 'area', 'company', 'outlet_type', 'inventory_date', 'inventory_end_date', 'inventory_text', 'inventory_type', 'physical_by', 'reporting_by', 'closed_report_date', 'closed_text', 'remarks', 'branch_status']; }
+    function acal_merge_differs(array $d, array $r)
+    {
+        foreach (acal_merge_cols() as $c) {
+            $a = (string) ($d[$c] ?? '');
+            $b = (string) ($r[$c] ?? '');
+            if ($c === 'branch_status') { $a = strtoupper(trim($a)) ?: 'ACTIVE'; $b = strtoupper(trim($b)) ?: 'ACTIVE'; }
+            if ($a !== $b) return true;
+        }
+        return false;
+    }
+    function acal_merge_plan($conn, $year, array $rows)
+    {
+        $year = (int) $year;
+        $edited = acal_edited_import_keys($conn, $year);
+        $db = acal_rows($conn, "SELECT * FROM audit_cal_inventories WHERE schedule_year={$year} AND source='IMPORT' ORDER BY id");
+        $hist = acal_history_ids($conn);
+        $pool = [];
+        foreach ($db as $d) $pool[strtoupper((string) $d['source_sheet']) . '|' . (int) $d['month_no'] . '|' . strtoupper((string) $d['branch_code'])][] = $d;
+        $seen = [];
+        $plan = ['add' => [], 'update' => [], 'same' => 0, 'edited' => 0, 'protected' => 0, 'matched' => []];
+        foreach ($rows as $i => $r) {
+            if (isset($edited[acal_import_key($r)])) { $plan['edited']++; continue; }
+            $g = strtoupper((string) ($r['sheet'] ?? '')) . '|' . (int) $r['month_no'] . '|' . strtoupper((string) $r['branch_code']);
+            $n = $seen[$g] = ($seen[$g] ?? -1) + 1;
+            $d = $pool[$g][$n] ?? null;
+            if (!$d) { $plan['add'][] = $i; continue; }
+            $plan['matched'][(int) $d['id']] = true;
+            if (!acal_merge_differs($d, $r)) $plan['same']++;
+            elseif (isset($hist[(int) $d['id']])) $plan['protected']++;
+            else $plan['update'][$i] = $d;
+        }
+        $plan['missing'] = array_values(array_filter($db, fn($d) => !isset($plan['matched'][(int) $d['id']])));
+        return $plan;
+    }
+}
+
 if (!function_exists('acal_create_batch')) {
     function acal_create_batch($conn, $year, $original, $stored, $local, $userId, $userName)
     {
@@ -652,6 +702,7 @@ if (!function_exists('acal_create_batch')) {
         $editedKeys = acal_edited_import_keys($conn, $year);
         $editedSkip = 0;
         foreach ($parsed['rows'] as $row) { if (isset($editedKeys[acal_import_key($row)])) $editedSkip++; }
+        $plan = acal_merge_plan($conn, $year, $parsed['rows']);
         // Honest heads-up: an inventory with no Closed Report Date shows as Late once the allowed days pass, even if the report was
         // really done and only the Excel was never filled in.
         $due = acal_report_due_days($conn);
@@ -666,7 +717,9 @@ if (!function_exists('acal_create_batch')) {
         $summary = [
             'rows' => count($parsed['rows']), 'monthly' => $parsed['per_sheet']['MONTHLY'] ?? 0, 'quarterly' => $parsed['per_sheet']['QUARTERLY'] ?? 0,
             'with_date' => $dated, 'without_date' => $undated, 'branches' => count($branches), 'areas' => $areas, 'auditors' => $auditors,
-            'replace' => (int) ($existing[0]['c'] ?? 0), 'manual_kept' => (int) ($manual[0]['c'] ?? 0),
+            'replace' => (int) ($existing[0]['c'] ?? 0), 'manual_kept' => (int) ($manual[0]['c'] ?? 0), 'merge' => 1,
+            'add_n' => count($plan['add']), 'update_n' => count($plan['update']), 'same_n' => $plan['same'], 'protected_n' => $plan['protected'], 'missing_n' => count($plan['missing']),
+            'missing_list' => array_map(fn($d) => $d['branch_code'] . ' · month ' . (int) $d['month_no'] . ($d['inventory_date'] ? ' · ' . $d['inventory_date'] : ' · no date'), array_slice($plan['missing'], 0, 60)),
             'skipped' => $parsed['skipped'], 'warnings' => $parsed['warnings'], 'edited_skip' => $editedSkip, 'year' => $year, 'inactive' => (int) ($parsed['inactive'] ?? 0), 'format' => $parsed['format'] ?? '',
         ];
         $summaryJson = json_encode($summary, JSON_UNESCAPED_UNICODE);
@@ -738,23 +791,36 @@ if (!function_exists('acal_commit_batch')) {
         $year = (int) $batch['schedule_year'];
         mysqli_begin_transaction($conn);
         try {
-            acal_guard_import_history($conn,$year);
-            $old = acal_rows($conn, "SELECT * FROM audit_cal_inventories WHERE schedule_year={$year} AND source='IMPORT'");
-            $undo = json_encode($old, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
-            mysqli_query($conn, "DELETE FROM audit_cal_inventories WHERE schedule_year={$year} AND source='IMPORT'");
-            // A row that came from an import and was edited in the system is MANUAL now; the file's copy of it is not added a second time.
-            $edited = acal_edited_import_keys($conn, $year);
-            foreach ($rows as $row) {
-                if (isset($edited[acal_import_key($row)])) continue;
-                acal_insert_row($conn, $year, $row, 'IMPORT', (int) $id, $userId, $userName);
+            // Merge: nothing is deleted. Missing rows are added, changed rows are overwritten in place (ids, assigned staff and history stay), identical rows are left alone.
+            acn_lock($conn);
+            aper_query($conn, "SELECT id FROM audit_cal_inventories WHERE schedule_year=? AND source='IMPORT' FOR UPDATE", [$year]);
+            $plan = acal_merge_plan($conn, $year, $rows);
+            $set = implode(',', array_map(fn($c) => "`{$c}`=?", array_merge(acal_merge_cols(), ['source_sheet'])));
+            $inserted = [];
+            $updated = [];
+            foreach ($plan['update'] as $i => $d) {
+                $r = $rows[$i];
+                $stmt = mysqli_prepare($conn, "UPDATE audit_cal_inventories SET {$set} WHERE id=?");
+                $vals = [];
+                foreach (acal_merge_cols() as $c) $vals[] = $r[$c] ?? null;
+                $vals[] = (string) ($r['sheet'] ?? '');
+                $rid = (int) $d['id'];
+                $vals[] = $rid;
+                mysqli_stmt_bind_param($stmt, 'ii' . str_repeat('s', 14) . 'i', ...$vals);
+                if (!mysqli_stmt_execute($stmt)) { $e = mysqli_stmt_error($stmt); mysqli_stmt_close($stmt); throw new RuntimeException('Schedule update failed: ' . $e); }
+                mysqli_stmt_close($stmt);
+                $updated[] = $d;
             }
-            $upd = mysqli_prepare($conn, "UPDATE audit_cal_import_batches SET status='COMMITTED', undo_json=?, committed_at=NOW(), payload_json=NULL WHERE id=?");
+            foreach ($plan['add'] as $i) $inserted[] = acal_insert_row($conn, $year, $rows[$i], 'IMPORT', (int) $id, $userId, $userName);
+            $old = $updated;
+            $undo = json_encode(['merge' => 1, 'inserted' => $inserted, 'updated' => $updated], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+            $upd =mysqli_prepare($conn, "UPDATE audit_cal_import_batches SET status='COMMITTED', undo_json=?, committed_at=NOW(), payload_json=NULL WHERE id=?");
             $batchId = (int) $id;
             mysqli_stmt_bind_param($upd, 'si', $undo, $batchId);
             mysqli_stmt_execute($upd);
             mysqli_stmt_close($upd);
             acal_log($conn, 'IMPORT_COMMIT', 'Batch #' . $id . ' · ' . $year . ' · ' . count($rows) . ' rows', null, $userId, $userName);
-            ash_record($conn, ['source_kind' => 'BATCH', 'source_id' => $batchId, 'event' => 'IMPORT', 'place_new' => (string) $batch['original_name'], 'snapshot' => ['year' => $year, 'rows' => count($rows), 'replaced' => count($old)]], acn_actor($conn));
+            ash_record($conn, ['source_kind' => 'BATCH', 'source_id' => $batchId, 'event' => 'IMPORT', 'place_new' => (string) $batch['original_name'], 'snapshot' => ['year' => $year, 'rows' => count($rows), 'added' => count($inserted), 'updated' => count($updated), 'unchanged' => $plan['same'], 'kept_not_in_file' => count($plan['missing'])]], acn_actor($conn));
             mysqli_commit($conn);
         } catch (Throwable $e) {
             mysqli_rollback($conn);
@@ -776,10 +842,23 @@ if (!function_exists('acal_undo_batch')) {
         if ($later) throw new RuntimeException('A newer import exists for this year. Undo that one first.');
         $snap = json_decode((string) $batch['undo_json'], true);
         if (!is_array($snap)) throw new RuntimeException('No undo information was saved for this import.');
+        $merged = !empty($snap['merge']);
         mysqli_begin_transaction($conn);
         try {
-            acal_guard_import_history($conn,$year);
-            mysqli_query($conn, "DELETE FROM audit_cal_inventories WHERE schedule_year={$year} AND source='IMPORT'");
+            if ($merged) {
+                // Merge undo: remove only the rows this import added, put back the old values of the rows it overwrote.
+                acn_lock($conn);
+                $hist = acal_history_ids($conn);
+                foreach ((array) $snap['inserted'] as $rid) if (isset($hist[(int) $rid])) throw new RuntimeException('Import cannot be undone: a row it added now has assigned staff or activity history.');
+                foreach ((array) $snap['inserted'] as $rid) mysqli_query($conn, 'DELETE FROM audit_cal_inventories WHERE id=' . (int) $rid . " AND source='IMPORT'");
+                foreach ((array) $snap['updated'] as $row) {
+                    $sets = [];
+                    foreach (array_merge(acal_merge_cols(), ['source_sheet']) as $col) $sets[] = "`{$col}`=" . (($row[$col] ?? null) === null ? 'NULL' : acal_q($conn, $row[$col]));
+                    if (!mysqli_query($conn, 'UPDATE audit_cal_inventories SET ' . implode(',', $sets) . ' WHERE id=' . (int) $row['id'])) throw new RuntimeException('Undo failed: ' . mysqli_error($conn));
+                }
+                $snap = [];
+            } else acal_guard_import_history($conn,$year);
+            if (empty($merged)) mysqli_query($conn, "DELETE FROM audit_cal_inventories WHERE schedule_year={$year} AND source='IMPORT'");
             foreach ($snap as $row) {
                 unset($row['id'], $row['created_at'], $row['updated_at']);
                 $cols = [];
@@ -1669,32 +1748,59 @@ if (!function_exists('acal_mdy')) {
 }
 
 if (!function_exists('acal_export_header')) {
-    /* The 13 columns of the BRANCH INVENTORY MONITORING sheet, in order. */
+    /* Same fields as the Schedule Creation form: When, Type, Reason/Remarks, then the H.O fields or the On-site fields, then the team. */
     function acal_export_header()
     {
-        return ['No', 'Month', 'Area', 'Branch', 'Company', 'Store/Kiosk', 'Inventory Date', 'Status', 'Types of Inventory', 'Physical Inventory', 'Reporting', 'Closed Report Date', 'Audit TC Remarks'];
+        return ['No', 'Date', 'End Date', 'Start Time', 'End Time', 'Type', 'Reason of Visit', 'Remarks', 'H.O Department / Sections', 'Location Code', 'Area', 'Company', 'Store/Kiosk', 'Checklist', 'H.O Personnel', 'Physical Team', 'Reporting Team'];
+    }
+}
+
+if (!function_exists('acal_ho_export_groups')) {
+    /* Created H.O schedules only (text built by acn_ho_text: "H.O - Dept . Sections / Reason[: remarks] / HH:MM-HH:MM"), one group per date+text with all its staff.
+     * shortcut: reads the text back, so keep this regex in step with acn_ho_text; legacy imported "H.O" cells have no times and are skipped. */
+    function acal_ho_export_groups(array $daily)
+    {
+        $groups = [];
+        foreach ($daily as $d) {
+            if (!preg_match('/^H\.O - (.+) \/ (\d\d:\d\d)-(\d\d:\d\d)$/u', (string) $d['text'], $m)) continue;
+            $parts = explode(' / ', $m[1], 2);
+            if (count($parts) < 2) continue;
+            [$reason, $remarks] = array_pad(explode(': ', $parts[1], 2), 2, '');
+            $k = $d['date'] . '|' . $d['text'];
+            $groups[$k] = $groups[$k] ?? ['date' => $d['date'], 'start' => $m[2], 'end' => $m[3], 'places' => $parts[0], 'reason' => $reason, 'remarks' => $remarks, 'staff' => [], 'ids' => []];
+            $groups[$k]['staff'][] = (string) $d['staff_name'];
+            $groups[$k]['ids'][] = (string) ($d['employee_id'] ?? '');
+        }
+        return array_values($groups);
     }
 }
 
 if (!function_exists('acal_export_rows')) {
-    /* Rows (already loaded and filtered, so closed branches stay hidden) as the 13-column sheet. $names = acal_calendar_payload()['rows'] keyed by id. */
-    function acal_export_rows(array $rows, array $names)
+    /* On-site rows (already loaded and filtered; $names = acal_calendar_payload()['rows'] keyed by id) plus H.O groups, merged by date, as 17-column rows. */
+    function acal_export_rows(array $rows, array $names, array $hoGroups = [], $desc = true)
     {
-        $months = acal_month_names();
-        $out = [];
-        foreach (array_values($rows) as $i => $r) {
+        $reasons = ['REGULAR' => 'Regular Inventory', 'TURNOVER' => 'Turnover Inventory', 'SPECIAL' => 'Special Inventory', 'OTHER' => 'Others'];
+        $checks = ['PRODUCT' => 'Product', 'ACCOUNTABILITY' => 'Accountability', 'PERMITS' => 'Permits', 'DOCUMENTS' => 'Documents & Monitoring', 'SALES' => 'Sales Report', 'PETTY' => 'Petty Cash', 'OTHER' => 'Others'];
+        $items = [];
+        foreach ($rows as $r) {
             $n = $names[(int) $r['id']] ?? [];
-            if ($r['inventory_date'] !== null) {
-                $end = !empty($r['inventory_end_date']) ? $r['inventory_end_date'] : $r['inventory_date'];
-                $date = acal_mdy($r['inventory_date']) . ($end !== $r['inventory_date'] ? ' - ' . acal_mdy($end) : '');
-            } else {
-                $date = (string) $r['inventory_text'];
-            }
-            $month = (int) $r['month_no'] > 0 ? ucfirst(strtolower($months[(int) $r['month_no']] ?? '')) : ((int) $r['quarter_no'] > 0 ? 'Q' . (int) $r['quarter_no'] : '');
-            $closed = !empty($r['closed_report_date']) ? acal_mdy($r['closed_report_date']) : (string) $r['closed_text'];
-            $out[] = [$i + 1, $month, $r['area'], $r['branch_code'], $r['company'], $r['outlet_type'], $date, $r['branch_status'], $r['inventory_type'],
-                implode(', ', $n['pn'] ?? []), implode(', ', $n['rn'] ?? []), $closed, $r['remarks']];
+            $dated = $r['inventory_date'] !== null;
+            $multi = $dated && !empty($r['inventory_end_date']) && $r['inventory_end_date'] !== $r['inventory_date'];
+            $vc = [];
+            foreach (array_filter(explode(',', (string) ($n['vc'] ?? ''))) as $c) $vc[] = $checks[$c] ?? $c;
+            $items[] = [$dated ? $r['inventory_date'] : '', [$dated ? acal_mdy($r['inventory_date']) : (string) $r['inventory_text'], $multi ? acal_mdy($r['inventory_end_date']) : '',
+                (string) ($n['vs'] ?? ''), (string) ($n['ve'] ?? ''), 'On-site', $reasons[$n['vr'] ?? ''] ?? (string) $r['inventory_type'], (string) $r['remarks'], '',
+                $r['branch_code'], $r['area'], $r['company'], $r['outlet_type'], implode(', ', $vc), '', implode(', ', $n['pn'] ?? []), implode(', ', $n['rn'] ?? [])]];
         }
+        foreach ($hoGroups as $g) {
+            $items[] = [$g['date'], [acal_mdy($g['date']), '', $g['start'], $g['end'], 'H.O', $g['reason'], $g['remarks'], $g['places'], '', '', '', '', '', implode(', ', array_unique($g['staff'])), '', '']];
+        }
+        usort($items, function ($a, $b) use ($desc) {
+            if ($a[0] === '' || $b[0] === '') return ($a[0] === '') <=> ($b[0] === ''); // undated rows last
+            return $desc ? strcmp($b[0], $a[0]) : strcmp($a[0], $b[0]);
+        });
+        $out = [];
+        foreach ($items as $i => $item) $out[] = array_merge([$i + 1], $item[1]);
         return $out;
     }
 }

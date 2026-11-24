@@ -69,7 +69,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($action === 'daily_commit') {
                     if (!is_array($_POST['mappings'] ?? [])) throw new RuntimeException('Invalid staff mappings.');
                     $result = acd_commit_batch($conn, $dailyId, $_POST['mappings'] ?? [], ($_POST['ack_unresolved'] ?? '') === '1', $dailyActor);
-                    acal_flash('success', number_format($result['inserted']) . ' daily activities added; ' . number_format($result['skipped']) . ' identical activities skipped. Inventory rows were not changed.');
+                    acal_flash('success', number_format($result['inserted']) . ' daily activities added; ' . number_format($result['overwritten']) . ' overwritten; ' . number_format($result['skipped']) . ' identical activities skipped. Inventory rows were not changed.');
                 } elseif ($action === 'daily_discard') {
                     acd_discard_batch($conn, $dailyId, $dailyActor);
                     acal_flash('success', 'Daily preview discarded.');
@@ -102,7 +102,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($action === 'commit_import') {
             $batch = acal_get_batch($conn, (int) ($_POST['batch_id'] ?? 0));
             acal_commit_batch($conn, (int) ($_POST['batch_id'] ?? 0), $userId, $userName);
-            acal_flash('success', 'Import committed. The schedule now shows the new data.');
+            acal_flash('success', 'Import merged. New rows were added and existing rows were overwritten; nothing was deleted.');
             acal_redirect(['view' => 'dashboard', 'workspace' => 'calendar', 'year' => (int) ($batch['schedule_year'] ?? 0)]);
         } elseif ($action === 'discard_import') {
             acal_discard_batch($conn, (int) ($_POST['batch_id'] ?? 0));
@@ -392,33 +392,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && (string) ($_GET['action'] ?? '') ===
     $xNames = [];
     if ($xRows) foreach (acal_calendar_payload($conn, $xRows, $xAll, $xf['year'], $canManage, $dueDays ?? acal_report_due_days($conn), date('Y-m-d'))['rows'] as $item) $xNames[$item['id']] = $item;
     require_once __DIR__ . '/helpers/audit_calendar_xlsx.php';
-    $activity = [];
-    if ($xRows) {
-        $ids = implode(',', array_map('intval', array_column($xRows, 'id')));
-        $byInventory = [];
-        foreach (aper_query($conn, "SELECT inventory_id,branch_code,employee_name,to_status,created_at,id FROM audit_cal_field_events WHERE inventory_id IN ($ids) ORDER BY created_at,id") as $event) $byInventory[(int)$event['inventory_id']][] = $event;
-        foreach ($xRows as $row) foreach ($byInventory[(int)$row['id']] ?? [] as $event) $activity[] = [$event['branch_code'], $event['employee_name'], af_labels()[$event['to_status']] ?? $event['to_status'], $event['created_at']];
-    }
     $staffSheets = [];
     $xCalendar = (string) ($_GET['workspace'] ?? '') === 'calendar';
-    $xActName = 'Staff Activity'; $xActHeaders = ['Branch', 'Staff', 'Status', 'Timestamp'];
-    if ($xCalendar) {
-        /* Calendar export: the year's branch inventories plus the daily activities (H.O, On-site, Rest Day, Leave...) shown on the Calendar, same filters. */
-        $xActName = 'Daily Activities'; $xActHeaders = ['Date', 'Staff', 'Activity', 'Source']; $activity = [];
-        try {
-            if (acd_ready($conn)) {
-                $dailyMonths = acal_effective_months($xf);
-                if (!($xf['months'] && $xf['quarters'] && !$dailyMonths)) foreach (acd_calendar_rows($conn, $xf['year'], $dailyMonths, $xf['auditors'], $xf['q']) as $d) $activity[] = [acal_mdy($d['date']), $d['staff_name'], $d['text'], $d['source_label'] ?? ''];
-            }
-        } catch (Throwable $e) { error_log('Audit Calendar XLSX daily: '.$e->getMessage()); http_response_code(503); exit('Daily activities could not be loaded. Retry or contact your Audit Coordinator.'); }
-    }
-    if ($xRecords || $xCalendar) $staffSheets[] = ['name' => 'BRANCH INVENTORY SCHEDULE', 'id' => 0, 'rows' => acal_export_rows($xRows, $xNames)];
+    $xDesc = (string) ($_GET['sort'] ?? 'latest') !== 'oldest';
+    /* Created H.O schedules (daily activities) join the On-site inventories, same filters. Rest Day / Leave / Absent are not creation-form data. */
+    $hoGroups = [];
+    try {
+        if (acd_ready($conn)) {
+            $dailyMonths = acal_effective_months($xf);
+            if (!($xf['months'] && $xf['quarters'] && !$dailyMonths)) foreach ($xAllYears ? $xf['years'] : [$xf['year']] as $year) $hoGroups = array_merge($hoGroups, acal_ho_export_groups(acd_calendar_rows($conn, $year, $dailyMonths, $xf['auditors'], $xf['q'])));
+        }
+    } catch (Throwable $e) { error_log('Audit Calendar XLSX H.O: '.$e->getMessage()); http_response_code(503); exit('Head Office schedules could not be loaded. Retry or contact your Audit Coordinator.'); }
+    if ($xRecords || $xCalendar) $staffSheets[] = ['name' => 'SCHEDULE', 'id' => 0, 'rows' => acal_export_rows($xRows, $xNames, $hoGroups, $xDesc)];
     else foreach (aper_roster($conn) as $person) {
         if (isset($staff) && (string)$person['id'] !== $staff) continue;
         $staffRows = array_values(array_filter($xRows, function ($row) use ($person) { return in_array((string)$person['id'], array_map('strval', $row['auditor_ids'] ?? []), true); }));
-        $staffSheets[] = ['name' => $person['full_name'], 'id' => (int)$person['id'], 'rows' => acal_export_rows($staffRows, $xNames)];
+        $staffHo = array_values(array_filter($hoGroups, function ($g) use ($person) { return in_array((string)$person['id'], $g['ids'], true); }));
+        $staffSheets[] = ['name' => $person['full_name'], 'id' => (int)$person['id'], 'rows' => acal_export_rows($staffRows, $xNames, $staffHo, $xDesc)];
     }
-    try { $file = acal_monitor_xlsx(acal_export_header(), $staffSheets, $activity, $xActName, $xActHeaders); }
+    try { $file = acal_monitor_xlsx(acal_export_header(), $staffSheets, null); }
     catch (Throwable $e) { error_log('Audit Calendar XLSX: '.$e->getMessage()); http_response_code(503); exit('Excel export is unavailable. Please contact the administrator.'); }
     while (ob_get_level() > 0) ob_end_clean();
     header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -648,7 +640,7 @@ if (!isset($segTabs[$seg])) $seg = 'daily'; ?>
 
     <?php if ($canManage && $seg === 'inventory'): ?>
     <div class="panel">
-        <div class="section-title"><div><h2>Import branch inventories</h2><div class="meta">Committing replaces the rows from an earlier import of the same year; rows you added or edited here are kept. Undo brings the earlier rows back. Daily activities, Transpo and Liquidation are not read here.</div></div></div>
+        <div class="section-title"><div><h2>Import branch inventories</h2><div class="meta">Committing merges the file into the year: rows that are missing are added and rows that already exist are overwritten. Nothing is deleted, and rows you added or edited here are kept. Undo removes what the import added and restores what it overwrote. Daily activities, Transpo and Liquidation are not read here.</div></div></div>
         <form method="post" enctype="multipart/form-data" class="upload import-form" data-busy-submit>
             <?php echo csrf_field(); ?>
             <input type="hidden" name="action" value="upload_import">
@@ -661,7 +653,19 @@ if (!isset($segTabs[$seg])) $seg = 'daily'; ?>
 
     <?php if ($seg === 'inventory' && $batch && $batchSummary !== null): ?>
     <div class="panel">
-        <div class="section-title"><div><h2>Preview · <?php echo acal_h($batch['original_name']); ?> · <?php echo intval($batch['schedule_year']); ?></h2><div class="meta">Status: <?php echo acal_h($batch['status']); ?> · Committing replaces the <?php echo intval($batchSummary['replace'] ?? 0); ?> imported row(s) of <?php echo intval($batch['schedule_year']); ?>; <?php echo intval($batchSummary['manual_kept'] ?? 0); ?> row(s) added by hand are kept.</div></div></div>
+        <div class="section-title"><div><h2>Preview · <?php echo acal_h($batch['original_name']); ?> · <?php echo intval($batch['schedule_year']); ?></h2><div class="meta">Status: <?php echo acal_h($batch['status']); ?> · Merge: nothing is deleted; <?php echo intval($batchSummary['manual_kept'] ?? 0); ?> row(s) added by hand are kept.</div></div></div>
+        <?php if (!empty($batchSummary['merge'])): ?>
+        <div class="recon">
+            <div><label>Will be added (new)</label><strong><?php echo number_format($batchSummary['add_n'] ?? 0); ?></strong></div>
+            <div><label>Will be overwritten (changed)</label><strong><?php echo number_format($batchSummary['update_n'] ?? 0); ?></strong></div>
+            <div><label>Already the same (untouched)</label><strong><?php echo number_format($batchSummary['same_n'] ?? 0); ?></strong></div>
+            <div><label>Edited in the system (not overwritten)</label><strong><?php echo number_format($batchSummary['edited_skip'] ?? 0); ?></strong></div>
+            <div><label>Has assigned staff or activity (kept as is)</label><strong><?php echo number_format($batchSummary['protected_n'] ?? 0); ?></strong></div>
+            <div><label>In the system but not in the file (kept)</label><strong><?php echo number_format($batchSummary['missing_n'] ?? 0); ?></strong></div>
+        </div>
+        <?php if (!empty($batchSummary['missing_list'])): ?>
+        <details class="meta" style="margin:8px 0"><summary><b>Show the <?php echo number_format($batchSummary['missing_n'] ?? 0); ?> row(s) that are in the system but not in the file</b> (they are not deleted)</summary><p><?php echo acal_h(implode('; ', $batchSummary['missing_list'])); ?><?php if (($batchSummary['missing_n'] ?? 0) > count($batchSummary['missing_list'])): ?>; and <?php echo number_format(($batchSummary['missing_n'] ?? 0) - count($batchSummary['missing_list'])); ?> more.<?php endif; ?></p></details>
+        <?php endif; endif; ?>
         <div class="recon">
             <div><label>Rows in file</label><strong><?php echo number_format($batchSummary['rows'] ?? 0); ?></strong></div>
             <div><label>Sheet read</label><strong style="font-size:13px"><?php echo acal_h($batchSummary['format'] ?? '—'); ?></strong></div>
@@ -924,7 +928,7 @@ if (!isset($segTabs[$seg])) $seg = 'daily'; ?>
                 foreach (aper_roster($conn) as $p) {
                     $id = (string) $p['id'];
                     if (!isset($aoRole[$id])) continue; // no linked account: hidden
-                    $ao['rows'][] = ['id' => $id, 'name' => (string) $p['full_name']] + ($att['by'][$id] ?? ['present' => 0, 'leave' => 0, 'absent' => 0]);
+                    $ao['rows'][] = ['id' => $id, 'name' => (string) $p['full_name'], 'code' => (string) ($p['employee_code'] ?? '')] + ($att['by'][$id] ?? ['present' => 0, 'leave' => 0, 'absent' => 0]);
                 }
                 $ao['days'] = $att['days']; $ao['unlinked'] = $att['unlinked'];
             }
@@ -1139,13 +1143,14 @@ if ($focusStaff): $focusBack = 'audit_calendar.php?' . http_build_query(array_me
     <div class="table-wrap"><table class="acal-table acal-ao-table"><thead><tr><th scope="col">Audit Personnel</th><th scope="col">Present</th><th scope="col">Leave</th><th scope="col">Absent</th></tr></thead><tbody>
     <?php foreach ($aoRows as $aoRow):
         $aoName = (string) ($aoRow['name'] ?? '');
+        $aoLabel = trim((string) ($aoRow['code'] ?? '')) !== '' ? $aoRow['code'] . ' - ' . $aoName : $aoName; // Audit TC: code first
         $aoWords = preg_split('/\s+/', trim($aoName)) ?: [];
         $aoInit = strtoupper(substr((string) ($aoWords[0] ?? ''), 0, 1) . (count($aoWords) > 1 ? substr((string) end($aoWords), 0, 1) : ''));
         $aoFromTs = strtotime((string) ($ao['from'] ?? '')) ?: time();
         $aoToTs = strtotime((string) ($ao['to'] ?? '')) ?: $aoFromTs;
         $aoLink = 'audit_calendar.php?' . http_build_query(['view' => 'dashboard', 'workspace' => 'calendar', 'year' => date('Y', $aoFromTs), 'months' => date('Y', $aoFromTs) === date('Y', $aoToTs) ? range((int) date('n', $aoFromTs), (int) date('n', $aoToTs)) : [], 'auditors' => [(string) ($aoRow['id'] ?? '')]]);
     ?>
-        <tr><th scope="row"><div class="acal-ao-who"><span class="acal-ao-av" aria-hidden="true"><?php echo acal_h($aoInit); ?></span><a class="acal-ao-name" href="<?php echo acal_h($aoLink); ?>" title="<?php echo acal_h($aoName); ?>: open schedule"><?php echo acal_h($aoName); ?></a></div></th><td class="acal-ao-p<?php echo empty($aoRow['present']) ? ' zero' : ''; ?>" data-label="Present"><?php echo (int) ($aoRow['present'] ?? 0); ?></td><td class="acal-ao-l<?php echo empty($aoRow['leave']) ? ' zero' : ''; ?>" data-label="Leave"><?php echo (int) ($aoRow['leave'] ?? 0); ?></td><td class="acal-ao-a<?php echo empty($aoRow['absent']) ? ' zero' : ''; ?>" data-label="Absent"><?php echo (int) ($aoRow['absent'] ?? 0); ?></td></tr>
+        <tr><th scope="row"><div class="acal-ao-who"><span class="acal-ao-av" aria-hidden="true"><?php echo acal_h($aoInit); ?></span><a class="acal-ao-name" href="<?php echo acal_h($aoLink); ?>" title="<?php echo acal_h($aoLabel); ?>: open schedule"><?php echo acal_h($aoLabel); ?></a></div></th><td class="acal-ao-p<?php echo empty($aoRow['present']) ? ' zero' : ''; ?>" data-label="Present"><?php echo (int) ($aoRow['present'] ?? 0); ?></td><td class="acal-ao-l<?php echo empty($aoRow['leave']) ? ' zero' : ''; ?>" data-label="Leave"><?php echo (int) ($aoRow['leave'] ?? 0); ?></td><td class="acal-ao-a<?php echo empty($aoRow['absent']) ? ' zero' : ''; ?>" data-label="Absent"><?php echo (int) ($aoRow['absent'] ?? 0); ?></td></tr>
     <?php endforeach; ?>
     </tbody></table></div>
     <?php elseif ($aoNotice === ''): ?>
@@ -1464,7 +1469,7 @@ foreach ($boBlocks as $boBi => [$boD, $boTitle, $boActive]):
 <?php endif; /* view */ ?>
 </div>
 <script src="assets/dashboard_prefs.js?v=2.675" defer></script>
-<script src="assets/audit_calendar.js?v=2.934" defer></script>
+<script src="assets/audit_calendar.js?v=2.958" defer></script>
 <script type="application/json" id="afConfig"><?php echo json_encode(['csrf'=>csrf_token(),'coordinator'=>af_coordinator(),'labels'=>af_labels()], JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT); ?></script>
 <script src="assets/audit_field_operations.js?v=2.841" defer></script>
 <?php if ($view === 'dashboard' && $workspace === 'report'): ?><script src="assets/dashboard_report_export.js?v=2.886" defer></script><?php endif; ?>

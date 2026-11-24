@@ -321,7 +321,8 @@
 
     /* ---------- drawer ---------- */
     const drawer = $('drawer'), scrim = $('scrim');
-    let lastFocus = null, AD = null, HO = null, branchDraft = null, dirty = false;
+    let lastFocus = null, AD = null, HO = null, branchDraft = null, dirty = false, dateLock = false; // dateLock: new schedule from a clicked date keeps that date (Audit TC)
+    const LOCK_ATTR = ' readonly title="Date is set from the calendar and cannot be changed here"';
     const inertNodes = new Map();
     let bodyOverflow = null;
     const activityDrafts = new Map();
@@ -354,7 +355,7 @@
         if (inline) { dirty = false; location.href = 'audit_calendar.php?view=dashboard&workspace=calendar&year=' + Y; return; }
         for (const [node, wasInert] of inertNodes) node.inert = wasInert;
         inertNodes.clear(); document.body.style.overflow = bodyOverflow || '';
-        dirty = false; HO = null; branchDraft = null; savedOffice = null;
+        dirty = false; HO = null; branchDraft = null; savedOffice = null; dateLock = false;
         drawer.hidden = true;
         scrim.hidden = true;
         drawer.innerHTML = '';
@@ -747,7 +748,7 @@
             + '<input type="hidden" name="action" value="create_ho_drawer"><input type="hidden" name="year" value="' + Y + '"><input type="hidden" name="request_key" value="' + esc(HO.key) + '">' + (inline ? '<input type="hidden" name="return_to" value="create">' : '')
             + shellHead('Add schedule', SHELL_SUB) + '<div class="dbody">' + shellTabs(false)
             + (data.hoError && retry ? '<p role="alert" class="note">' + esc(data.hoError) + '</p>' : '')
-            + hoBody('<label class="fld">Date<input class="tw:sched-input" data-ho-field="date" name="activity_date" type="date" min="2000-01-01" max="2100-12-31" value="' + esc(HO.date) + '" required></label>')
+            + hoBody('<label class="fld">Date<input class="tw:sched-input" data-ho-field="date" name="activity_date" type="date" min="2000-01-01" max="2100-12-31" value="' + esc(HO.date) + '" required' + (dateLock ? LOCK_ATTR : '') + '></label>')
             + teamHtml(HO, true) + '<p class="note">The selected sections set the work scope for everyone on this schedule. Select personnel separately. Existing schedule conflicts must be resolved before saving.</p><div data-assignment-review hidden></div></div>'
             + '<div class="dfoot"><span class="grow"></span><button class="btn" type="button" data-close>Cancel</button><button class="tw:sched-btn tw:sched-btn-primary" type="submit">Save assignment</button></div><input type="hidden" name="assignment_complete" value="1"></form>', true);
     }
@@ -817,7 +818,7 @@
         const w = $('adWhen'), key = AD.multi ? '1' : '0';
         if (force || w.dataset.m !== key) {
             w.dataset.m = key;
-            w.innerHTML = '<div class="three"><div class="fld"><label for="adD1">' + (AD.multi ? 'Start date' : 'Visited date') + '</label><input id="adD1" class="tw:sched-input" type="date" name="inventory_date" min="' + Y + '-01-01" max="' + Y + '-12-31" value="' + esc(AD.d1) + '" required></div>'
+            w.innerHTML = '<div class="three"><div class="fld"><label for="adD1">' + (AD.multi ? 'Start date' : 'Visited date') + '</label><input id="adD1" class="tw:sched-input" type="date" name="inventory_date" min="' + Y + '-01-01" max="' + Y + '-12-31" value="' + esc(AD.d1) + '" required' + (dateLock && !AD.id ? LOCK_ATTR : '') + '></div>'
                 + '<div class="fld"><label for="adVs">Start time</label><input id="adVs" class="tw:sched-input" type="time" name="start_time" value="' + esc(AD.vs) + '" required></div><div class="fld"><label for="adVe">End time</label><input id="adVe" class="tw:sched-input" type="time" name="end_time" value="' + esc(AD.ve) + '" required></div></div>'
                 + (AD.multi ? '<div class="fld" style="margin-top:8px"><label for="adD2">End date</label><input id="adD2" type="date" name="inventory_end_date" min="' + Y + '-01-01" max="' + Y + '-12-31" value="' + esc(AD.d2) + '"></div>' : '') + '<label class="chk"><input type="checkbox" id="adMulti"' + (AD.multi ? ' checked' : '') + '>Takes more than one day</label>';
         }
@@ -857,16 +858,17 @@
         if ((n = q('[data-aud]'))) { const name = n.dataset.aud; if (st.aud.has(name)) st.aud.delete(name); else st.aud.add(name); render(); return; }
         if ((n = q('[data-month]'))) { st.m = Number(n.dataset.month); st.sel = iso(Y, st.m, 1); st.view = 'month'; render(); return; }
         if ((n = q('[data-mini]'))) { st.sel = n.dataset.mini; st.m = parse(st.sel).m; st.view = 'week'; render(); return; }
-        if ((n = q('#dayPanel [data-day-office]'))) { openHeadOffice({activity_date:n.dataset.dayOffice}); return; }
-        if ((n = q('#dayPanel [data-day-branch]'))) { openForm({date:n.dataset.dayBranch}); return; }
+        if ((n = q('#dayPanel [data-day-office]'))) { dateLock = true; openHeadOffice({activity_date:n.dataset.dayOffice}); return; }
+        if ((n = q('#dayPanel [data-day-branch]'))) { dateLock = true; openForm({date:n.dataset.dayBranch}); return; }
         if (!drawer.hidden && drawer.contains(t)) {
-            if ((n = q('[data-day-office]'))) { openHeadOffice({activity_date:n.dataset.dayOffice}); return; }
-            if ((n = q('[data-day-branch]'))) { openForm({date:n.dataset.dayBranch}); return; }
+            if ((n = q('[data-day-office]'))) { dateLock = true; openHeadOffice({activity_date:n.dataset.dayOffice}); return; }
+            if ((n = q('[data-day-branch]'))) { dateLock = true; openForm({date:n.dataset.dayBranch}); return; }
             if ((n = q('[data-pk-nav]'))) { pickM = Math.min(11, Math.max(0, pickM + Number(n.dataset.pkNav))); drawPick(); return; }
             if ((n = q('[data-pk-day]'))) { $('assignmentDate').value = n.dataset.pkDay; drawPick(); return; }
             if ((n = q('[data-choice]'))) {
                 const input = $('assignmentDate'); if (!input.reportValidity()) return;
                 const date = input.value;
+                dateLock = true;
                 if (n.dataset.choice === 'office') openHeadOffice({activity_date: date}); else openForm({date});
                 return;
             }
@@ -1173,6 +1175,8 @@ const BR=DATA.br||[],DR={brd:{st:'',area:''},hod:{dept:''}},isSW=r=>String(r.p||
 function brIn(r,s){if(PER.mode==='y')return !s||s.includes(r.y);if(r.y!==DATA.year)return false;if(!s)return true;return PER.mode==='q'?s.includes(Math.floor(r.m/3)):(isSW(r)?[r.m,r.m+1,r.m+2]:[r.m]).some(m=>s.includes(m));}
 const inDates=d=>(!rF.f||d>=rF.f)&&(!rF.t||d<=rF.t);
 function brRows(){const s=PER.sel[PER.mode];return BR.filter(r=>brIn(r,s)&&(rF.a==='All'||r.a===rF.a)&&(rF.c==='All'||r.c===rF.c)&&(rF.g==='All'||r.g===rF.g)).map(r=>Object.assign({},r,{v:r.v&&(!rF.f&&!rF.t||(r.d||[]).some(inDates))?1:0}));}
+/* Group SW/Ocampos: Ocampos = these 4 companies only, SW = every other company; with a group picked the Branches chart shows one series per branch code across the periods */
+const OCO=c=>/ALMANDITE|CRYSSOBERYL|OCAMPO|ARTCHIC/i.test(c||''),coOK=(c,g)=>g==='All'||(g==='OCAMPOS')===OCO(c),bm=()=>rF.g!=='All'&&!DR.brd.st&&!DR.brd.area,BCOL=['#1765db','#7c4dff','#e0a100','#1f9d63','#e5484d','#0f9aa8','#c25ab0','#8a6d3b','#4a6fa5','#7a8b99'],bCodes=()=>[...new Set(BR.filter(r=>r.g===rF.g&&(rF.a==='All'||r.a===rF.a)&&(rF.c==='All'||r.c===rF.c)).map(r=>r.b))].sort();
 const brAgg=R=>{const m={};R.forEach(r=>{const x=m[r.b]=m[r.b]||{b:r.b,a:r.a||'Area not set',c:r.c,g:r.g,v:0,d:new Set(),p:new Set(),r:new Set()};if(r.v){x.v=1;(r.d||[]).filter(inDates).forEach(d=>{x.d.add(d);const s=(r.sd||{})[d]||[[],[]];s[0].forEach(n=>x.p.add(n));s[1].forEach(n=>x.r.add(n));});}});return Object.values(m);};
 /* V2.896: Staff cell = Physical and Reporting kept apart so no one is hidden */
 const brStaff=b=>[[b.p,'Physical'],[b.r,'Reporting']].filter(([s])=>s.size).map(([s,l])=>[...s].sort().join(', ')+' ('+l+')').join(' · ')||'—';
@@ -1184,7 +1188,7 @@ function kpiCalc(w){use(w);const H=[],O=[],hs=new Set(),os=new Set();
  const R=brRows(),A=brAgg(R),vis=A.filter(b=>b.v).length,cm=DATA.year<+String(DATA.today).slice(0,4)?11:+String(DATA.today).slice(5,7)-1;
  const last=t=>{const x=R.filter(r=>t(r)&&r.y===DATA.year&&r.m<=cm);if(!x.length)return null;const m=Math.max(...x.map(r=>r.m)),y=x.filter(r=>r.m===m);return{l:t===isSW?'Q'+(Math.floor(m/3)+1):MS[m],p:pc(y.filter(r=>r.v).length,y.length)};};
  return{H,O,ho:hs.size,ons:os.size,fun:hs.size+os.size,nb:A.length,vis,rem:A.length-vis,sw:last(isSW),oc:last(r=>!isSW(r))};}
-const ROWHEAD={fun:()=>({area:'Area',co:'Company',grp:'Group'})[OPT.fun.gby]||'Period',fap:()=>'Staff',hod:()=>DR.hod.dept?'Section':'Department',brd:()=>DR.brd.area?(DR.brd.st==='vis'?'Branch':'Company'):DR.brd.st?'Area':'Group',acc:()=>'Period',ons:()=>OPT.ons.gby==='co'?'Company':'Area',ho:()=>({co:'Company',sec:'Section'})[OPT.ho.gby]||'Department',chg:()=>'Reason of change',per:()=>'Staff',act:()=>'Period'};
+const ROWHEAD={fun:()=>({area:'Area',co:'Company',grp:'Group'})[OPT.fun.gby]||'Period',fap:()=>'Staff',hod:()=>DR.hod.dept?'Section':'Department',brd:()=>bm()?'Period':DR.brd.area?(DR.brd.st==='vis'?'Branch':'Company'):DR.brd.st?'Area':'Group',acc:()=>'Period',ons:()=>OPT.ons.gby==='co'?'Company':'Area',ho:()=>({co:'Company',sec:'Section'})[OPT.ho.gby]||'Department',chg:()=>'Reason of change',per:()=>'Staff',act:()=>'Period'};
 const rowHead=w=>ROWHEAD[w]?ROWHEAD[w]():w==='trend'||splitOn(w)?'Period':w==='aud'?'Auditor':w==='tim'?'Group':'Area';
 const sel=(w,k,l,o)=>`<label class="cov-type-label" data-gk-host="${k}">${l}<select data-gw="${w}" data-gk="${k}" aria-label="${l} for ${W[w].t}">${o.map(([x,y])=>`<option value="${x}"${String(OPT[w][k])===x?' selected':''}>${y}</option>`).join('')}</select></label>`;
 const sw=(w,k,l,o,host)=>`<div class="cov-label-controls" data-gk-host="${k}"><span>${l}</span><div role="group" aria-label="${l}">${o.map(([x,y])=>`<button type="button" data-gw="${w}" data-gk="${k}" data-gv="${x}" aria-pressed="${String(OPT[w][k])===x}">${y}</button>`).join('')}</div></div>`;
@@ -1200,7 +1204,7 @@ function optHtml(w,o){const d=W[w];
  return sel(w,o[0],o[1],o[2]);}
 const slab=(w,sid)=>splitOn(w)?(ENT[w]||[])[+sid.slice(1)-1]||sid:splitOn(w)&&/^pd+$/.test(sid)?plabel(pPick()[+sid.slice(1)-1]):w==='qtr'?(qCols().find(c=>c.id===sid)||{label:sid}).label:SLAB[sid];
 const colorOf=(w,sid)=>OPT[w].col[sid]||SCOL[sid]||['#1765db','#7c4dff','#e0a100','#1f9d63','#e5484d','#5d7493','#d43e49','#0f9aa8','#c25ab0','#8a6d3b','#4a6fa5','#7a8b99'][(((+sid.slice(1)||0)-(sid[0]==='m'?0:1))%12+12)%12];
-function seriesOf(w){if(w==='fun')return['pho','pons'];if(w==='fap')return['pho','pons','ppres','pabs','pleave','prd'];if(w==='hod')return['pho'];if(w==='brd')return DR.brd.st?['b'+DR.brd.st]:['bvis','brem'];if(w==='acc')return['asw','aoc'];
+function seriesOf(w){if(w==='fun')return['pho','pons'];if(w==='fap')return['pho','pons','ppres','pabs','pleave','prd'];if(w==='hod')return['pho'];if(w==='brd'){use('brd');return bm()?bCodes().map((c,i)=>{SCOL['x'+c]=BCOL[i%BCOL.length];SLAB['x'+c]=c;return 'x'+c;}):DR.brd.st?['b'+DR.brd.st]:['bvis','brem'];}if(w==='acc')return['asw','aoc'];
  if(splitOn(w)){model(w,repRows(w));return (ENT[w]||[]).map((_,i)=>'e'+(i+1));}if(w==='trend')return OPT.trend.data==='status'?['closed','open','ahead','nos']:['counted','planned'];if(w==='area')return['counted','planned'];if(w==='aud')return['phys','rep'];if(w==='tim')return['on','late'];
  if(w==='ons')return OPT.ons.data==='reason'?['rvREGULAR','rvTURNOVER','rvSPECIAL','rvOTHER','rvNONE']:['vis','rem'];
  if(w==='ho')return HOS;if(w==='chg')return['cons','cho','cday'];
@@ -1236,7 +1240,7 @@ function repKpis(){const k=kpiCalc('kpi'),n=x=>Number(x).toLocaleString('en-US')
 function fHtml(w){use(w);const u=k=>[...new Set(ROWS.map(r=>r[k]))].filter(Boolean).sort(),nm=w==='kpi'?'Audit KPIs':W[w].t,ho=w==='hod',
   s=(k,l,all,list)=>'<label class="cov-type-label">'+l+'<select data-fw="'+w+'" data-fk="'+k+'" aria-label="'+l+' for '+esc(nm)+'"><option value="All">All '+all+'</option>'+list.map(x=>'<option'+(rF[k]===x?' selected':'')+'>'+esc(x)+'</option>').join('')+'</select></label>',
   d=(k,l)=>'<label class="cov-type-label">'+l+'<input type="date" data-fw="'+w+'" data-fk="'+k+'" value="'+esc(rF[k])+'" aria-label="'+l+' for '+esc(nm)+'"></label>';
- return '<div class="acal-fx" data-gk-host="filters">'+d('f','Date from')+d('t','Date to')+(ho?'':s('a','Area','areas',u('a')))+s('c','Company','companies',u('c'))
+ return '<div class="acal-fx" data-gk-host="filters">'+d('f','Date from')+d('t','Date to')+(ho?'':s('a','Area','areas',u('a')))+s('c','Company','companies',u('c').filter(x=>coOK(x,rF.g)))
   +(ho?'':'<div class="cov-label-controls"><span>Group</span><div role="group" aria-label="Group for '+esc(nm)+'">'+[['All','All'],['SW','SW'],['OCAMPOS','Ocampos']].map(([x,y])=>'<button type="button" data-fw="'+w+'" data-fk="g" data-fv="'+x+'" aria-pressed="'+(rF.g===x)+'">'+y+'</button>').join('')+'</div></div>')
   +(w==='kpi'||w==='fun'||w==='fap'||ho?'<small class="cov-note">Area and Group do not narrow H.O staff-days; Company narrows H.O by the section company.'+(w==='fap'?' Present, Absent, Leave and Rest Day have no area or company: with a filter on, only the staff listed keep them.':'')+(w==='fun'||w==='fap'?' Shared by Functional Assignments and Summary per Audit Personnel.':'')+'</small>':'')+'</div>';}
 /* V2.893 drill controller: one inline section open at a time, ?kpi= kept in the URL */
@@ -1322,6 +1326,7 @@ function model(w,rs){use(w);const o=OPT[w];let rows=[];const lnk=new Set(),unl=r
   if(w==='fun'&&o.gby==='per')rows=pPick().map(id=>({label:plab(id),v:(g[plab(id)]||{v:{pho:0,pons:0}}).v}));
   else{rows=Object.entries(g).map(([label,x])=>({label,v:x.v,nb:x.b.size,staff:[...x.n].sort()}));const sum=r=>r.v.pho+r.v.pons;rows.sort(fbD?(a,b)=>b.label.localeCompare(a.label):o.order==='az'?(a,b)=>a.label.localeCompare(b.label):(a,b)=>sum(b)-sum(a)||a.label.localeCompare(b.label));}}
  /* area level: Visited = one bar per branch (visit days), For visit = branches per Company */
+ else if(w==='brd'&&bm()){const R=brRows();rows=pPick().map(id=>{const v={};brAgg(R.filter(r=>brIn(r,[id]))).forEach(b=>{v['x'+b.b]=b.d.size;});return{label:plab(id),v};});}
  else if(w==='brd'){const st=DR.brd.st,ar=DR.brd.area,g={};brAgg(brRows()).forEach(b=>{if(st&&(st==='vis')!==!!b.v||ar&&b.a!==ar)return;const l=ar?(st==='vis'?b.b:b.c||'Company not set'):st?b.a:grpName(b.g),x=g[l]=g[l]||{bvis:0,brem:0};if(ar&&st==='vis')x.bvis+=b.d.size;else x[b.v?'bvis':'brem']++;});
   rows=Object.entries(g).map(([label,v])=>({label,v}));rows.sort(o.order==='az'?(a,b)=>a.label.localeCompare(b.label):(a,b)=>(b.v.bvis+b.v.brem)-(a.v.bvis+a.v.brem)||a.label.localeCompare(b.label));}
  else if(w==='acc'){const R=brRows();rows=BR.length?pPick().map(id=>{const v={};[['asw',isSW],['aoc',r=>!isSW(r)]].forEach(([s,t])=>{const x=R.filter(r=>t(r)&&brIn(r,[id]));v[s]=pc(x.filter(r=>r.v).length,x.length);});return{label:plab(id),v};}):[];}
@@ -1396,7 +1401,7 @@ function drawW(w,rs){use(w);const o=OPT[w],box=boxEl(w),series=seriesOf(w),rows=
  const ranked=w!=='trend'&&w!=='act'&&w!=='acc'&&!(w==='fun'&&OPT.fun.gby==='per')&&!splitOn(w),perRow=series.length<=1?14:series.length<=2?12:series.length<=4?8:series.length<=8?4:3;
  if(!ranked||rows.length<=perRow)return drawPlot(w,box,rows,series,c,{w,allNames:true,dense:series.length>6});
  const vals=rows.flatMap(r=>series.map(s=>c.axisPct?c.share(r,s):c.val(r,s))),range={low:Math.min(0,...vals),high:Math.max(1,...vals)};
- const nm={aud:'Auditors',per:'Staff',fap:'Staff',chg:'Reasons',ho:'Groups',hod:DR.hod.dept?'Sections':'Departments',fun:'Groups',brd:DR.brd.area?(DR.brd.st==='vis'?'Branches':'Companies'):DR.brd.st?'Areas':'Groups'}[w]||(w==='ons'&&OPT.ons.gby==='co'?'Companies':'Areas'),per=Math.ceil(rows.length/Math.ceil(rows.length/perRow)); /* equal pages: 9 rows = 5+4, never 8+1 */
+ const nm={aud:'Auditors',per:'Staff',fap:'Staff',chg:'Reasons',ho:'Groups',hod:DR.hod.dept?'Sections':'Departments',fun:'Groups',brd:bm()?'Periods':DR.brd.area?(DR.brd.st==='vis'?'Branches':'Companies'):DR.brd.st?'Areas':'Groups'}[w]||(w==='ons'&&OPT.ons.gby==='co'?'Companies':'Areas'),per=Math.ceil(rows.length/Math.ceil(rows.length/perRow)); /* equal pages: 9 rows = 5+4, never 8+1 */
  for(let st=0;st<rows.length;st+=per){const e=Math.min(rows.length,st+per),h=document.createElement('h4');h.className='cov-rank-caption';h.textContent=nm+' '+(st+1)+(e>st+1?'–'+e:'')+' of '+rows.length;box.append(h);drawPlot(w,box,rows.slice(st,e),series,c,{w,allNames:true,dense:series.length>6,range,cls:'cov-rank-section'});}}
 
 /* Charges panel frame: caption (drawW), Period values expander and footnote; View All opens the expander */
@@ -1442,6 +1447,7 @@ function detail(w,label,sid){use(w);
   const M=attOf(pdays().filter(r=>inPer(r)&&inRange(r)&&key(r)===label))[sid];if(!M)return null;
   return{h:['Date','Type','Branch / Section','Area · Company'],r:[...M.entries()].sort((a,b)=>b[0].localeCompare(a[0])).map(([dt,R])=>[sdt(dt),uniq(R.map(dType)).join(' + '),uniq(R.map(dPlace)).join('; ')||'—',uniq(R.map(dCo)).join('; ')||'—']),u:'days'};}
  if(w==='hod'){const D=DR.hod.dept;return{h:DH(true),r:days(kpiCalc('hod').H.filter(r=>{const fb=!(r.secs&&r.secs.length);return hoSecs(r).some(s=>(rF.c==='All'||s[2]===rF.c)&&(D?s[0]===D&&(fb?r.dt:s[1])===label:s[0]===label));}),true),u:'staff-days'};}
+ if(w==='brd'&&bm()){const id=pPick().find(i=>plab(i)===label);return brs(brAgg(brRows().filter(r=>r.b===sid.slice(1)&&brIn(r,[id]))).filter(b=>b.d.size));}
  if(w==='brd'){const st=DR.brd.st,ar=DR.brd.area;return brs(brAgg(brRows()).filter(b=>{if(st&&(st==='vis')!==!!b.v||ar&&b.a!==ar)return false;const l=ar?(st==='vis'?b.b:b.c||'Company not set'):st?b.a:grpName(b.g);return l===label&&(ar&&st==='vis'||(sid==='bvis')===!!b.v);}));}
  if(w==='acc'){const id=pPick().find(x=>plab(x)===label);if(id===undefined)return null;const t=sid==='asw'?isSW:r=>!isSW(r);return brs(brAgg(brRows().filter(r=>t(r)&&brIn(r,[id]))));}
  return null;}
@@ -1459,7 +1465,7 @@ function report(){LASTW=root.getBoundingClientRect?Math.round(root.getBoundingCl
 window.ORDESKAcalRedraw=report; /* the report dialog redraws every chart once its tabs are shown: charts drawn in a hidden tab use a 640-wide fallback that leaves a narrow plot on the slide */
 function gChanged(w){save();sync(w);const wasType=OPT[w].type;renderW(w,repRows(w));if(wasType!==OPT[w].type)sync(w);}
 root.addEventListener('click',e=>{const t=e.target;
-  const fv=t.closest('[data-fv]');if(fv){use(fv.dataset.fw);rF.g=fv.dataset.fv;return perChanged(fv.dataset.fw);}
+  const fv=t.closest('[data-fv]');if(fv){use(fv.dataset.fw);rF.g=fv.dataset.fv;if(!coOK(rF.c,rF.g)&&rF.c!=='All')rF.c='All';return perChanged(fv.dataset.fw);}
   const kc=t.closest('[data-kcard]');if(kc){if(kc.tagName==='A'&&(e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey))return;e.preventDefault();return openDrill(OPEN===kc.dataset.kcard?'':kc.dataset.kcard);}
   const dt=t.closest('[data-drill-to]');if(dt){const v=dt.dataset.drillTo;if(dt.dataset.dw==='hod')DR.hod.dept=v;else if(!DR.brd.st)DR.brd.st=v;else DR.brd.area=v;return drawDrill(true,false,dt.closest('[data-drill]').dataset.drill);}
   const bk=t.closest('[data-drill-back]');if(bk){const sk=bk.closest('[data-drill]').dataset.drill,cd=cardOf(sk);if(sk==='brd'&&DR.brd.area)DR.brd.area='';else if(sk==='brd'&&DR.brd.st&&!['vis','rem'].includes(cd))DR.brd.st='';else if(sk==='hod'&&DR.hod.dept)DR.hod.dept='';

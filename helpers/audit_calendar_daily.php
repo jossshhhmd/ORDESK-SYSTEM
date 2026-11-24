@@ -174,20 +174,27 @@ function acd_same_activity(array $stored,array $row) {
     return $stored['activity_date']===$row['activity_date']&&$stored['source_staff_key']===$row['staff_key']&&$stored['source_staff_name']===$row['staff_name']&&$stored['activity_text']===$row['activity_text']&&($stored['employee_id']===null?null:(int)$stored['employee_id'])===$row['employee_id'];
 }
 function acd_classify($conn,array $rows,$lock=false) {
-    $out=['insert'=>[],'skipped'=>0,'conflicts'=>[]];
+    $out=['insert'=>[],'skipped'=>0,'conflicts'=>[],'update'=>[],'protected'=>0,'missing'=>[]];$matched=[];
     if(!$rows)return $out;
     $dates=array_column($rows,'activity_date');$keys=array_values(array_unique(array_column($rows,'staff_key')));$employees=array_values(array_unique(array_filter(array_column($rows,'employee_id'))));
     $where='source_staff_key IN ('.implode(',',array_fill(0,count($keys),'?')).')';$values=[min($dates),max($dates),...$keys];
     if($employees) { $where.=' OR employee_id IN ('.implode(',',array_fill(0,count($employees),'?')).')';array_push($values,...$employees); }
     $existing=aper_query($conn,'SELECT * FROM audit_cal_daily_activities WHERE activity_date>=? AND activity_date<=? AND ('.$where.')'.($lock?' FOR UPDATE':''),$values);
-    $bySource=[];$byEmployee=[];
+    $bySource=[];$byEmployee=[];$corrected=[];
+    if($existing) { try { foreach(aper_query($conn,"SELECT DISTINCT source_id FROM audit_cal_activity_corrections WHERE source_kind='IMPORTED' AND source_id IN (".implode(',',array_map('intval',array_column($existing,'id'))).')') as $c)$corrected[(int)$c['source_id']]=true; } catch(Throwable $e) { /* no corrections table yet = nothing corrected */ } }
     foreach($existing as $stored) { $bySource[$stored['activity_date'].':'.$stored['source_staff_key']]=$stored;if($stored['employee_id']!==null)$byEmployee[$stored['activity_date'].':'.$stored['employee_id']]=$stored; }
     foreach($rows as $row) {
         $source=$bySource[$row['activity_date'].':'.$row['staff_key']]??null;$employee=$row['employee_id']===null?null:($byEmployee[$row['activity_date'].':'.$row['employee_id']]??null);
         if(!$source&&!$employee)$out['insert'][]=$row;
-        elseif($source&&(!$employee||$employee['id']===$source['id'])&&acd_same_activity($source,$row))$out['skipped']++;
-        else $out['conflicts'][]=$row['source_cell'].' '.$row['activity_date'].' '.$row['staff_name'].': existing text or identity differs.';
-    }return $out;
+        elseif($source&&(!$employee||$employee['id']===$source['id'])&&($matched[$source['id']]=true)&&acd_same_activity($source,$row))$out['skipped']++;
+        elseif($source&&(!$employee||$employee['id']===$source['id'])) {
+            /* Merge: same date + staff, different text/identity -> overwrite the stored row, unless a correction already points at it. */
+            if(isset($corrected[(int)$source['id']]))$out['protected']++;else $out['update'][]=[$row,$source];
+        }
+        else $out['conflicts'][]=$row['source_cell'].' '.$row['activity_date'].' '.$row['staff_name'].': two different people share this date/identity.';
+    }
+    foreach($existing as $stored)if(empty($matched[$stored['id']])&&count($out['missing'])<60)$out['missing'][]=$stored['activity_date'].' · '.$stored['source_staff_name'];
+    return $out;
 }
 function acd_commit_batch($conn,$id,array $mappings,bool $ackUnresolved,array $actor) {
     acd_require_manage();acd_require_ready($conn);$audit=acd_audit($actor,'COMMITTED');
@@ -201,14 +208,19 @@ function acd_commit_batch($conn,$id,array $mappings,bool $ackUnresolved,array $a
         acn_import_guard($conn,$rows);
         $classified=acd_classify($conn,$rows,true);
         if($classified['conflicts'])throw new RuntimeException('Daily import conflict: '.implode(' ',array_slice($classified['conflicts'],0,5)).' Nothing was imported.');
+        $overwritten=[];
+        foreach($classified['update'] as [$row,$stored]) {
+            aper_query($conn,'UPDATE audit_cal_daily_activities SET source_staff_name=?,employee_id=?,employee_name=?,activity_text=?,source_cell=? WHERE id=?',[$row['staff_name'],$row['employee_id'],$row['employee_name'],$row['activity_text'],$row['source_cell'],(int)$stored['id']]);
+            $overwritten[]=['id'=>(int)$stored['id'],'new'=>[$row['staff_name'],$row['employee_id'],$row['employee_name'],$row['activity_text'],$row['source_cell']],'old'=>[$stored['source_staff_name'],$stored['employee_id'],$stored['employee_name'],$stored['activity_text'],$stored['source_cell']]];
+        }
         foreach($classified['insert'] as $row) {
             aper_query($conn,'INSERT INTO audit_cal_daily_activities(activity_date,source_staff_key,source_staff_name,employee_id,employee_name,activity_text,source_sheet,source_cell,workbook_sha256,batch_id) VALUES(?,?,?,?,?,?,?,?,?,?)',[$row['activity_date'],$row['staff_key'],$row['staff_name'],$row['employee_id'],$row['employee_name'],$row['activity_text'],$row['source_sheet'],$row['source_cell'],$batch['workbook_sha256'],(int)$id]);
         }
         $receipt=aper_query($conn,'SELECT * FROM audit_cal_daily_activities WHERE batch_id=? ORDER BY id',[(int)$id]);
-        $summary['mappings']=$mappings;$summary['ack_unresolved']=$ackUnresolved;$summary['inserted']=count($receipt);$summary['skipped']=$classified['skipped'];
+        $summary['mappings']=$mappings;$summary['ack_unresolved']=$ackUnresolved;$summary['inserted']=count($receipt);$summary['skipped']=$classified['skipped'];$summary['overwritten']=$overwritten;$summary['protected']=$classified['protected'];$summary['not_in_file']=count($classified['missing']);
         $history=json_decode($batch['audit_json'],true,512,JSON_THROW_ON_ERROR);$history[]=$audit;
         aper_query($conn,"UPDATE audit_cal_daily_batches SET status='COMMITTED',summary_json=?,receipt_json=?,audit_json=?,committed_at=NOW() WHERE id=?",[json_encode($summary,JSON_THROW_ON_ERROR),json_encode($receipt,JSON_THROW_ON_ERROR),json_encode($history,JSON_THROW_ON_ERROR),(int)$id]);
-        return ['inserted'=>count($receipt),'skipped'=>$classified['skipped']];
+        return ['inserted'=>count($receipt),'skipped'=>$classified['skipped'],'overwritten'=>count($overwritten)];
     }); } catch(mysqli_sql_exception $e) {
         if(in_array((int)$e->getCode(),[1062,1205,1213],true))throw new RuntimeException('A concurrent daily import changed this date or identity. Nothing was imported; read a fresh preview.');
         throw new RuntimeException('The daily import could not be saved. Nothing was imported; ask the administrator to verify the daily schema.');
@@ -231,6 +243,8 @@ function acd_undo_batch($conn,$id,array $actor,string $confirmation='') {
         $dependencies=aper_query($conn,"SELECT TABLE_NAME FROM information_schema.KEY_COLUMN_USAGE WHERE REFERENCED_TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_NAME='audit_cal_daily_activities'");
         if($dependencies)throw new RuntimeException('Daily activities have schema dependencies. Undo requires administrator review.');
         foreach($receipt as $row)aper_query($conn,'DELETE FROM audit_cal_daily_activities WHERE id=? AND batch_id=?',[$row['id'],(int)$id]);
+        /* rows this import overwrote: put the old text back only if nobody changed them since */
+        foreach((json_decode($batch['summary_json'],true)['overwritten']??[]) as $o)aper_query($conn,'UPDATE audit_cal_daily_activities SET source_staff_name=?,employee_id=?,employee_name=?,activity_text=?,source_cell=? WHERE id=? AND source_staff_name<=>? AND employee_id<=>? AND employee_name<=>? AND activity_text<=>? AND source_cell<=>?',array_merge($o['old'],[$o['id']],$o['new']));
         $history=json_decode($batch['audit_json'],true,512,JSON_THROW_ON_ERROR);$history[]=$audit;
         aper_query($conn,"UPDATE audit_cal_daily_batches SET status='UNDONE',audit_json=?,undone_at=NOW() WHERE id=?",[json_encode($history,JSON_THROW_ON_ERROR),(int)$id]);
         return count($receipt);
