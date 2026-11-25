@@ -622,13 +622,13 @@ if (isset($conn)) {
             );
             $sb_branch_jobs_payment_fix_count = sb_count_prepared(
                 $conn,
-                "SELECT COUNT(*) AS total FROM job_tickets WHERE request_branch = ? AND COALESCE(ticket_type,'JOB') NOT IN ('BACKJOB','QUOTATION') AND UPPER(COALESCE(payment_status,'')) IN ('FULLY PAID','PAID','NO CHARGE / WARRANTY','NO CHARGE','WARRANTY') AND UPPER(COALESCE(billing_status,'')) = 'PAYMENT NEEDS FIX' AND billing_date IS NULL",
+                "SELECT COUNT(*) AS total FROM job_tickets WHERE request_branch = ? AND COALESCE(ticket_type,'JOB') NOT IN ('BACKJOB','QUOTATION') AND UPPER(COALESCE(payment_status,'')) IN ('FULLY PAID','PAID','NO CHARGE / WARRANTY','NO CHARGE','WARRANTY') AND UPPER(COALESCE(billing_status,'')) = 'PAYMENT NEEDS FIX' AND UPPER(COALESCE(status,'')) <> 'CANCELLED' AND billing_date IS NULL",
                 "s",
                 $sb_branch
             );
             $sb_branch_backjobs_payment_fix_count = sb_count_prepared(
                 $conn,
-                "SELECT COUNT(*) AS total FROM job_tickets WHERE request_branch = ? AND COALESCE(ticket_type,'JOB') = 'BACKJOB' AND UPPER(COALESCE(payment_status,'')) IN ('FULLY PAID','PAID') AND UPPER(COALESCE(billing_status,'')) = 'PAYMENT NEEDS FIX' AND billing_date IS NULL",
+                "SELECT COUNT(*) AS total FROM job_tickets WHERE request_branch = ? AND COALESCE(ticket_type,'JOB') = 'BACKJOB' AND UPPER(COALESCE(payment_status,'')) IN ('FULLY PAID','PAID') AND UPPER(COALESCE(billing_status,'')) = 'PAYMENT NEEDS FIX' AND UPPER(COALESCE(status,'')) <> 'CANCELLED' AND billing_date IS NULL",
                 "s",
                 $sb_branch
             );
@@ -2158,8 +2158,12 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         </a>
 
 
-        <a href="jobs_ticketing.php?mode=billing" class="<?php echo sb_is_page("jobs_ticketing.php") ? "active" : ""; ?>">
+        <a href="jobs_ticketing.php?mode=billing" class="<?php echo (sb_is_page("jobs_ticketing.php") && ($_GET["mode"] ?? "") !== "findings") ? "active" : ""; ?>">
             <span class="nav-left"><?php echo sb_icon("jobs"); ?><span class="nav-text">Jobs Billing</span></span><?php echo $sb_jobs_badge; ?>
+        </a>
+
+        <a href="jobs_ticketing.php?mode=findings" class="<?php echo (sb_is_page("jobs_ticketing.php") && ($_GET["mode"] ?? "") === "findings") ? "active" : ""; ?>">
+            <span class="nav-left"><?php echo sb_icon("jobs"); ?><span class="nav-text">Branch Findings</span></span>
         </a>
 
         <a href="card_ticketing.php?mode=all" class="<?php echo (sb_is_page("card_ticketing.php") || sb_is_page("card_ticket_view.php")) ? "active" : ""; ?>">
@@ -2555,11 +2559,10 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
                 <a href="audit_calendar.php?workspace=records" class="<?php echo sb_is_page("audit_calendar.php") && ($_GET['workspace'] ?? '') === 'records' ? 'active' : ''; ?>">Records</a>
             </div>
         </details>
-        <?php /* V2.863: raw TC or System Admin only. */ if (ordesk_is_admin() || (ordesk_current_department() === 'AUDIT' && ordesk_raw_role() === 'TC')): ?>
+        <?php /* V2.964: every Audit manager sees it; only raw TC / System Admin get Releases + Download report, others see P2P rates read-only. */ ?>
         <a href="audit_calendar.php?view=dashboard&amp;workspace=transpo" class="<?php echo sb_is_page("audit_calendar.php") && ($_GET['workspace'] ?? '') === 'transpo' ? 'active' : ''; ?>">
             <span class="nav-left"><?php echo sb_icon("requests"); ?><span class="nav-text">Transpo Liquidation</span></span>
         </a>
-        <?php endif; ?>
         <?php else: ?>
         <a href="audit_calendar.php" class="<?php echo sb_is_page("audit_calendar.php") ? "active" : ""; ?>">
             <span class="nav-left"><?php echo sb_icon("calendar"); ?><span class="nav-text">Audit Calendar</span></span>

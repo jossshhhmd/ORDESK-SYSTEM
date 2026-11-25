@@ -1,5 +1,8 @@
-<?php /* V2.863: Transpo Liquidation workspace (TC / System Admin only). Required inside .mk by audit_calendar.php when workspace=transpo. */
-if (!$canManage || !acal_can_reset_import()) ordesk_forbidden('Only the Audit Team Coordinator or System Admin can open Transpo Liquidation.');
+<?php /* V2.863/V2.964: Transpo Liquidation workspace. Required inside .mk by audit_calendar.php when workspace=transpo. Tabs: Releases, P2P rates, Download report. Raw TC / System Admin get all three; other Audit managers get P2P rates read-only. */
+if (!$canManage) ordesk_forbidden('Only Audit managers can open Transpo Liquidation.');
+$atrTc = acal_can_reset_import();
+$atrTab = $atrTc ? (string) ($_GET['tab'] ?? 'releases') : 'rates';
+if (!in_array($atrTab, ['releases', 'rates', 'report'], true)) $atrTab = 'releases';
 $atrError = '';
 $atrReady = atr_ready($conn);
 $atrRows = $atrWeeks = [];
@@ -40,11 +43,16 @@ $atrPeriods = ['monthly' => ['Monthly', date('Y-m-01', strtotime($atrWeek)), dat
 <section class="atr" aria-labelledby="atr-title">
     <header class="atr-head">
         <div><a class="atr-back" href="audit_calendar.php?view=dashboard&amp;workspace=report">&larr; Audit Calendar</a><h1 id="atr-title">Transpo Liquidation</h1><p class="meta">Weekly P2P transpo advance and liquidation per employee · Week is Monday to Sunday</p></div>
-        <?php if ($atrReady): ?><a class="btn btn-primary" href="#atr-export">Download Excel</a><?php endif; ?>
     </header>
     <?php if (!$atrReady): ?>
-        <p class="atr-note" role="status"><?php echo acal_h(atr_notice()); ?></p>
+        <p class="atr-note" role="status"><?php echo $atrTc ? acal_h(atr_notice()) : 'Not available yet.'; ?></p>
     <?php else: ?>
+    <?php if ($atrTc): ?>
+    <nav class="atr-tabs" aria-label="Transpo Liquidation sections"><?php foreach (['releases' => 'Releases', 'rates' => 'P2P rates', 'report' => 'Download report'] as $k => $lbl): ?><a href="<?php echo $atrUrl(['view' => 'dashboard', 'workspace' => 'transpo', 'week' => $atrWeek] + ($k === 'releases' ? [] : ['tab' => $k])); ?>"<?php if ($k === $atrTab) echo ' class="is-active" aria-current="page"'; ?>><?php echo $lbl; ?></a><?php endforeach; ?></nav>
+    <?php endif; ?>
+    <?php if ($atrError !== ''): ?><p class="atr-error" role="alert"><?php echo acal_h($atrError); ?></p><?php endif; ?>
+    <?php if ($atrTab === 'rates') require __DIR__ . '/audit_transpo_rates_view.php'; ?>
+    <?php if ($atrTab === 'releases'): ?>
     <div class="panel atr-card">
     <div class="atr-bar">
         <form method="get" class="atr-week"><input type="hidden" name="view" value="dashboard"><input type="hidden" name="workspace" value="transpo">
@@ -52,6 +60,7 @@ $atrPeriods = ['monthly' => ['Monthly', date('Y-m-01', strtotime($atrWeek)), dat
             <label>Week of <input type="date" name="week" value="<?php echo acal_h($atrWeek); ?>" required></label>
             <button class="btn btn-light" type="submit">Show</button>
             <a class="btn btn-light" href="<?php echo $atrUrl(['view' => 'dashboard', 'workspace' => 'transpo', 'week' => date('Y-m-d', strtotime($atrWeek . ' +7 days'))]); ?>" aria-label="Next week">&rarr;</a>
+            <a class="btn btn-light" href="<?php echo $atrUrl(['view' => 'dashboard', 'workspace' => 'transpo', 'week' => atr_week_start(date('Y-m-d'))]); ?>">This week</a>
             <span class="atr-range"><?php echo acal_h($atrRange($atrWeek, $atrWeekEnd)); ?></span>
         </form>
         <a class="btn btn-light" href="<?php echo $atrUrl(['action' => 'transpo_print', 'week' => $atrWeek]); ?>" target="_blank" rel="noopener">Print release sheets</a>
@@ -60,17 +69,18 @@ $atrPeriods = ['monthly' => ['Monthly', date('Y-m-01', strtotime($atrWeek)), dat
     <nav class="atr-weeks" aria-label="Weeks with releases"><?php foreach ($atrWeeks as $w): ?><a class="btn btn-light<?php if ($w['week_start'] === $atrWeek) echo ' is-active'; ?>"<?php if ($w['week_start'] === $atrWeek) echo ' aria-current="page"'; ?> href="<?php echo $atrUrl(['view' => 'dashboard', 'workspace' => 'transpo', 'week' => $w['week_start']]); ?>"><?php echo acal_h($atrRange($w['week_start'], $w['week_end'])); ?> <span class="meta"><?php echo (int) $w['open_releases'] ? (int) $w['open_releases'] . ' open' : 'all settled'; ?></span></a><?php endforeach; ?></nav>
     <?php endif; ?>
     </div>
-    <?php if ($atrError !== ''): ?><p class="atr-error" role="alert"><?php echo acal_h($atrError); ?></p><?php endif; ?>
 
-    <form method="post" class="panel atr-card atr-prepare atr-sel" data-busy-submit><?php echo csrf_field(); ?><input type="hidden" name="action" value="transpo_prepare"><input type="hidden" name="week_start" value="<?php echo acal_h($atrWeek); ?>">
-        <label>Employee<select name="employee_id" required><option value="">Choose an employee</option><?php foreach (aper_roster_options($conn) as $id => $name): ?><option value="<?php echo (int) $id; ?>"><?php echo acal_h($name); ?></option><?php endforeach; ?></select></label>
-        <button class="btn btn-primary" type="submit">Prepare release</button>
-        <p class="meta">Fills the week's Onsite visits of the employee with the active P2P rates. You can edit lines while it is a Draft.</p>
-    </form>
-
-    <div class="panel atr-card atr-table-wrap">
+    <div class="panel atr-card atr-table-wrap atr-sel">
+    <div class="atr-card-head">
+        <div><h2>Releases this week</h2><p class="meta">Prepare fills the employee's Onsite visits with the active P2P rates. Edit lines while it is a Draft.</p></div>
+        <?php $atrRoster = aper_roster_options($conn); ?>
+        <form method="post" class="atr-prepare" data-busy-submit><?php echo csrf_field(); ?><input type="hidden" name="action" value="transpo_prepare"><input type="hidden" name="week_start" value="<?php echo acal_h($atrWeek); ?>">
+            <label><span class="atr-sr">Employee</span><select name="employee_id" required<?php echo $atrRoster ? '' : ' disabled'; ?>><option value=""><?php echo $atrRoster ? 'Choose an employee' : 'No active employees in Audit Directory'; ?></option><?php foreach ($atrRoster as $id => $name): ?><option value="<?php echo (int) $id; ?>"><?php echo acal_h($name); ?></option><?php endforeach; ?></select></label>
+            <button class="btn btn-primary" type="submit"<?php echo $atrRoster ? '' : ' disabled'; ?>>Prepare release</button>
+        </form>
+    </div>
     <?php if (!$atrRows): ?>
-        <p class="atr-empty" role="status">No releases for this week. Choose an employee and select Prepare release.</p>
+        <p class="atr-empty" role="status">No releases for this week yet. Choose an employee and select Prepare release.</p>
     <?php else: ?>
         <table class="atr-table"><caption class="atr-sr">Releases for the week</caption>
             <thead><tr><th scope="col">Employee</th><th scope="col">Status</th><th scope="col" class="num">Advance</th><th scope="col" class="num">Actual</th><th scope="col" class="num">Return / Additional</th><th scope="col"><span class="atr-sr">Open</span></th></tr></thead>
@@ -182,10 +192,12 @@ $atrPeriods = ['monthly' => ['Monthly', date('Y-m-01', strtotime($atrWeek)), dat
     <?php elseif ($atrOpenId > 0 && $atrError === ''): ?>
         <p class="atr-error" role="alert">That release was not found.</p>
     <?php endif; ?>
+    <?php endif; /* releases tab */ ?>
 
+    <?php if ($atrTab === 'report'): ?>
     <form method="get" class="panel atr-export" id="atr-export" data-atr-period>
         <input type="hidden" name="action" value="transpo_export">
-        <div class="section-title"><div><h2>Download Report</h2><div class="meta">Excel: one block per week, employees by company, plus a line detail sheet. Periods are around the week shown.</div></div></div>
+        <div class="section-title"><div><h2>Download Report</h2><div class="meta">Excel: one block per week, employees by company, plus a line detail sheet. Periods are around <?php echo acal_h($atrRange($atrWeek, $atrWeekEnd)); ?>; change the week on the Releases tab.</div></div></div>
         <fieldset class="atr-period"><legend>Period</legend>
             <?php foreach ($atrPeriods as $k => [$lbl, $from, $to]): ?><label><input type="checkbox" value="<?php echo $k; ?>" data-from="<?php echo acal_h($from); ?>" data-to="<?php echo acal_h($to); ?>"<?php if ($k === 'monthly') echo ' checked'; ?>> <?php echo $lbl; ?></label><?php endforeach; ?>
             <button class="btn btn-light" type="button" data-atr-all>All</button><button class="btn btn-light" type="button" data-atr-clear>Clear</button>
@@ -195,6 +207,7 @@ $atrPeriods = ['monthly' => ['Monthly', date('Y-m-01', strtotime($atrWeek)), dat
         <button class="btn btn-primary" type="submit" data-atr-download>Download Excel</button>
         <p class="meta" data-atr-period-msg role="status" aria-live="polite"></p>
     </form>
-    <?php endif; ?>
+    <?php endif; /* report tab */ ?>
+    <?php endif; /* ready */ ?>
 </section>
-<link rel="stylesheet" href="assets/ordesk-select.css?v=20261112"><script src="assets/ordesk-select.js?v=2.863" data-scope=".atr-sel" defer></script>
+<?php if ($atrTab === 'releases'): ?><link rel="stylesheet" href="assets/ordesk-select.css?v=20261112"><script src="assets/ordesk-select.js?v=2.863" data-scope=".atr-sel" defer></script><?php endif; ?>

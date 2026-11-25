@@ -142,11 +142,10 @@
     })();
 
     const vis = () => events.filter(r => !st.aud.size || (r.aids || []).some(n => st.aud.has(String(n))));
+    // John 2026-11-25: inventory moves to another module; the calendar grids + Day details show daily activities only (converted On-site rows look daily too).
+    const calVis = () => vis().filter(r => r.kind === 'daily' || r.cf);
     const onDay = (list, d) => list.filter(r => r.days.includes(d));
-    const eventCount = items => {
-        const daily = items.filter(r => r.kind === 'daily' || r.cf).length, inventory = items.length - daily;
-        return inventory + ' inventor' + (inventory === 1 ? 'y' : 'ies') + ', ' + daily + ' daily activit' + (daily === 1 ? 'y' : 'ies');
-    };
+    const eventCount = items => items.length + ' daily activit' + (items.length === 1 ? 'y' : 'ies');
 
     /* ---------- small builders ---------- */
     const av = name => '<span class="av" style="background:' + (AUC[name.toUpperCase()] || '#7a8aa3') + '" title="' + esc(name) + '">' + esc(name.charAt(0)) + '</span>';
@@ -199,7 +198,7 @@
     /* ---------- views ---------- */
     function monthView() {
         const first = iso(Y, st.m, 1), lead = dow(first), len = daysIn(Y, st.m), cells = Math.ceil((lead + len) / 7) * 7;
-        const list = vis();
+        const list = calVis();
         let h = '<div class="grid-scroll"><div class="month2">' + DOW.map(d => '<div class="dow2">' + d + '</div>').join('');
         for (let k = 0; k < cells; k++) {
             const day = k - lead + 1;
@@ -215,7 +214,7 @@
         return h + '</div></div>';
     }
     function weekView() {
-        const start = addDays(st.sel, -dow(st.sel)), list = vis();
+        const start = addDays(st.sel, -dow(st.sel)), list = calVis();
         let h = '<div class="grid-scroll"><div class="week">';
         for (let k = 0; k < 7; k++) {
             const date = addDays(start, k), inYear = date.slice(0, 4) === String(Y), items = inYear ? onDay(list, date) : [];
@@ -226,7 +225,7 @@
         return h + '</div></div>';
     }
     function agendaView() {
-        const list = vis(), len = daysIn(Y, st.m);
+        const list = calVis(), len = daysIn(Y, st.m);
         let h = '<div class="agenda">', any = false;
         for (let day = 1; day <= len; day++) {
             const date = iso(Y, st.m, day), items = onDay(list, date);
@@ -239,7 +238,7 @@
         return h + '</div>';
     }
     function yearView() {
-        const list = vis();
+        const list = calVis();
         let h = '<div class="note" style="margin-bottom:10px">Year view: one mini-month per month, each day shaded by how many inventories and daily activities fall on it. Use it to spot crowded weeks and empty months when planning a quarter. Click a month name to open it, or a day to see it.</div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px">';
         for (let m = 1; m <= 12; m++) {
             const lead = dow(iso(Y, m, 1)), len = daysIn(Y, m);
@@ -254,7 +253,7 @@
         }
         return h + '</div>';
     }
-    function monthRowsCount(m) { return vis().filter(r => (r.days.length ? parse(r.days[0]).m === m : (r.m === m || (!r.m && r.q === Math.ceil(m / 3))))).length; }
+    function monthRowsCount(m) { return calVis().filter(r => (r.days.length ? parse(r.days[0]).m === m : (r.m === m || (!r.m && r.q === Math.ceil(m / 3))))).length; }
     function emptyView() {
         return '<div class="empty-m"><b>No schedule for ' + MONTHS[st.m - 1] + ' ' + Y + '</b><p>Nothing is imported or added for this month yet' + (st.aud.size ? ' (an auditor filter is on).' : '.') + '</p><div class="row">'
             + (canManage ? '<a class="btn primary" href="' + esc(data.links.import) + '">Import Excel</a><button type="button" class="btn" data-addany>+ Add schedule</button>' : '')
@@ -660,7 +659,7 @@
     }
     function openDay(date) {
         // V2.904: Day details render in the rail panel (#dayPanel), not the drawer.
-        const items = onDay(vis(), date), panel = $('dayPanel'), body = $('dayPanelBody'), title = $('dayPanelTitle');
+        const items = onDay(calVis(), date), panel = $('dayPanel'), body = $('dayPanelBody'), title = $('dayPanelTitle');
         if (!body) return;
         st.day = date;
         document.querySelectorAll('.day2.day-pick').forEach(c => { c.classList.remove('day-pick'); c.removeAttribute('aria-pressed'); });
@@ -671,15 +670,7 @@
         body.innerHTML = '<div class="sub">' + esc(eventCount(shown)) + '</div><div class="ag-items">' + (shown.map(r => listEvent(r, true)).join('') || '<div class="note">No inventory or work activity on this day.</div>') + '</div>'
             + (canManage ? '<div class="acal-type-choice"><button type="button" class="btn primary" data-day-office="' + esc(date) + '">Head Office assignment</button><button type="button" class="btn" data-day-branch="' + esc(date) + '">On-site assignment</button></div>' : '');
         if (matchMedia('(max-width:1250px)').matches) { panel.scrollIntoView({block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'}); title.focus({preventScroll: true}); }
-        const daily = shown.filter(r => r.kind === 'daily' && ['ONSITE', 'HO'].includes(dayKind(r))); // no report expected from RD/Leave/Absent
-        if (canReportManage && daily.length) afFetch('action=daily_status&date=' + encodeURIComponent(date)).then(d => {
-            if (d.unavailable) return;
-            const done = new Set(d.submitted || []);
-            daily.forEach(r => {
-                const chip = body.querySelector('[data-i="' + String(r.id).replace(/"/g, '') + '"]');
-                if (chip) chip.insertAdjacentHTML('beforeend', done.has(String(r.id)) ? ' <span class="pill green">Report submitted</span>' : ' <span class="pill orange">Not submitted</span>');
-            });
-        }).catch(() => {});
+        // John 2026-11-25: report-status tint (rep-ok/rep-miss) removed; Day details rows use the normal chip color.
     }
 
     /* ---------- add / edit drawer ---------- */
@@ -1551,6 +1542,26 @@ repFilters();(function(){const i=DATA.init||{};[['a','acalFArea'],['c','acalFCo'
         syncPeriod(form);
     });
     document.addEventListener('change', e => { if (e.target.matches('[data-atr-period] input[data-from]')) syncPeriod(e.target.closest('[data-atr-period]')); });
+    /* V2.963: Cancel closes the open rate row. */
+    document.addEventListener('click', e => {
+        const c = e.target.closest('[data-atr-cancel]');
+        const d = c && c.closest('details');
+        if (!d) return;
+        d.open = false;
+        const s = d.querySelector('summary');
+        if (s) s.focus();
+    });
+    /* V2.962: "Show route" toggle (rate list + import preview). */
+    document.addEventListener('click', e => {
+        const b = e.target.closest('[data-atr-route-toggle]');
+        if (!b) return;
+        const panel = document.getElementById(b.getAttribute('aria-controls'));
+        if (!panel) return;
+        const open = panel.hidden;
+        panel.hidden = !open;
+        b.setAttribute('aria-expanded', open ? 'true' : 'false');
+        b.textContent = open ? 'Hide route' : 'Show route';
+    });
 })();
 
 /* V2.867: Import page - drag-and-drop file zone, daily staff matching, Delete data live count. */

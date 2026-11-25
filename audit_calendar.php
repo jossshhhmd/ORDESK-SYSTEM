@@ -44,6 +44,7 @@ function acal_flash($type, $message) { $_SESSION['acal_flash_' . $type] = (strin
 function acal_take_flash($type) { $k = 'acal_flash_' . $type; $m = (string) ($_SESSION[$k] ?? ''); unset($_SESSION[$k]); return $m; }
 function acal_redirect(array $params = []) { header('Location: audit_calendar.php' . ($params ? '?' . http_build_query($params) : '')); exit; }
 
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && ($_GET['view'] ?? '') === 'import' && ($_GET['seg'] ?? '') === 'p2p') acal_redirect(['view' => 'dashboard', 'workspace' => 'transpo', 'tab' => 'rates']); // V2.964: P2P rates + import moved to Transpo Liquidation
 /* ---------------------------------------------------------------- POST actions */
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string) ($_POST['action'] ?? '');
@@ -176,7 +177,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($action === 'transpo_save_rate') {
                 $label = atr_save_rate($conn, $_POST, $tActor);
                 acal_flash('success', 'P2P rate "' . $label . '" saved.');
-                acal_redirect(['view' => 'import', 'seg' => 'settings']);
+                acal_redirect(['view' => 'dashboard', 'workspace' => 'transpo', 'tab' => 'rates']);
+            } elseif (in_array($action, ['transpo_import_preview', 'transpo_import_confirm', 'transpo_import_cancel'], true)) {
+                if ($action === 'transpo_import_cancel') unset($_SESSION['atr_import']);
+                else {
+                    if (!atr_has_route_back($conn)) throw new RuntimeException('Import needs migrations/V2_962_audit_transpo_route_back.sql. Ask the system administrator to import it first.', 503);
+                    if ($action === 'transpo_import_preview') {
+                        $d = atr_import_diff(atr_import_parse(atr_import_read($_FILES['import_file'] ?? []), acal_branch_suggestions($conn)['branches']), atr_import_existing($conn));
+                        $_SESSION['atr_import'] = ['token' => bin2hex(random_bytes(16)), 'uid' => $userId, 'expires' => time() + 1800, 'filename' => mb_substr(basename((string) $_FILES['import_file']['name']), 0, 120), 'counts' => $d['counts'], 'rows' => $d['rows']];
+                    } else {
+                        $s = atr_import_session_valid();
+                        if (!$s || !hash_equals($s['token'], (string) ($_POST['token'] ?? ''))) throw new RuntimeException('The preview expired. Upload the file again.', 410);
+                        $c = atr_import_commit($conn, $s['rows'], $s['filename'], $tActor);
+                        unset($_SESSION['atr_import']); // a replay finds no token; a concurrent one re-diffs under lock and writes nothing
+                        acal_flash('success', 'P2P import done: ' . $c['NEW'] . ' new, ' . $c['UPDATED'] . ' updated, ' . $c['UNCHANGED'] . ' unchanged, ' . $c['SKIPPED'] . ' skipped. Draft releases keep their saved amounts.');
+                    }
+                }
+                acal_redirect(['view' => 'dashboard', 'workspace' => 'transpo', 'tab' => 'rates']);
             } elseif ($action === 'transpo_prepare') {
                 $tRelease = atr_prepare($conn, (string) ($_POST['week_start'] ?? ''), (int) ($_POST['employee_id'] ?? 0), $tActor);
                 acal_flash('success', 'Draft release prepared. Review the lines before marking it released.');
@@ -329,7 +346,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } catch (Throwable $e) {
         error_log('ORDESK Audit Calendar: ' . $e->getMessage());
-        $coded = in_array($e->getCode(), [403, 404, 409, 422, 503], true);
+        $coded = in_array($e->getCode(), [403, 404, 409, 410, 422, 503], true);
         $safeError = (in_array($action, ['correct_activity', 'revert_conversion', 'create_ho_drawer', 'delete_activity_permanent', 'delete_data'], true) || strncmp($action, 'transpo_', 8) === 0) && !$coded ? 'Could not save. Please retry or contact your Audit Coordinator.' : (!$coded && $e->getMessage() === 'Personnel database operation failed.' ? 'The database rejected the change. Nothing was saved. Please retry or contact the System Admin.' : $e->getMessage());
         acal_flash('error', $safeError);
         if ($action === 'correct_activity') {
@@ -361,7 +378,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             acal_redirect(['view' => 'dashboard', 'workspace' => 'calendar', 'year' => (int) ($failRow['schedule_year'] ?? 0), 'edit' => (int) ($_POST['entry_id'] ?? 0)]);
         }
         if (str_starts_with($action, 'daily_')) acal_redirect(['view' => 'import', 'daily_batch' => max(0, (int) ($_POST['daily_batch_id'] ?? 0))]);
-        if ($action === 'transpo_save_rate') acal_redirect(['view' => 'import', 'seg' => 'settings']);
+        if (in_array($action, ['transpo_save_rate', 'transpo_import_preview', 'transpo_import_confirm', 'transpo_import_cancel'], true)) acal_redirect(['view' => 'dashboard', 'workspace' => 'transpo', 'tab' => 'rates']);
         if ($action === 'delete_data') acal_redirect(['view' => 'import', 'seg' => 'settings'] + $delFilter);
         if ($action === 'delete_activity_permanent') acal_redirect(['view' => 'dashboard', 'workspace' => 'calendar', 'year' => max(2000, min(2100, $backYear))]);
         if (str_starts_with($action, 'transpo_')) {
@@ -585,7 +602,7 @@ if ($view === 'entry') {
 <!doctype html><!-- patch-v2.687 --><html><head><meta charset="utf-8"><!-- patch-v2.689 --><meta name="viewport" content="width=device-width,initial-scale=1"><title>Audit Calendar | ORDESK</title><link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=20260608">
 <!-- patch-v2.703 --><!-- patch-v2.704 --><!-- patch-v2.705 --><!-- patch-v2.725 --><!-- patch-v2.737 --><!-- patch-v2.738 --><!-- patch-v2.782 --><!-- patch-v2.783-head-office-requests -->
 <!-- patch-v2.804-general-audit-calendar -->
-<link rel="stylesheet" href="assets/audit_calendar.css?v=2.934">
+<link rel="stylesheet" href="assets/audit_calendar.css?v=2.965">
 <link rel="stylesheet" href="assets/audit_calendar_kpi_ui.css?v=2.805">
 <link rel="stylesheet" href="assets/audit_field_operations.css?v=2.841">
 <link rel="stylesheet" href="assets/dashboard_kpi.css?v=2.588">
@@ -608,10 +625,11 @@ if ($view === 'entry') {
 <?php if ($view === 'mine'): require __DIR__ . '/helpers/audit_field_view.php'; ?>
 <?php elseif ($view === 'import'): ?>
 <?php /* V2.867: one segment at a time. daily_batch forces Daily, batch forces Inventory. */
-$seg = (string) ($_GET['seg'] ?? 'daily'); if (!in_array($seg, ['daily', 'inventory', 'settings'], true)) $seg = 'daily';
+$seg = (string) ($_GET['seg'] ?? 'daily');
+if (!in_array($seg, ['daily', 'inventory', 'settings'], true)) $seg = 'daily';
 if (!empty($_GET['daily_batch'])) $seg = 'daily'; elseif (!empty($_GET['batch'])) $seg = 'inventory';
 if (!$canManage) $seg = 'daily';
-$segTabs = ['daily' => 'Daily activities', 'inventory' => 'Branch inventories'] + ($canManage ? ['settings' => 'Settings'] : []); // same access as the old page: due days + aliases for managers; delete/clear-all inside stay TC/Admin
+$segTabs = ['daily' => 'Daily activities', 'inventory' => 'Branch inventories'] + ($canManage ? ['settings' => 'Settings'] : []); // V2.964: P2P moved to Transpo Liquidation
 if (!isset($segTabs[$seg])) $seg = 'daily'; ?>
 <div class="hero"><div><a class="meta" href="audit_calendar.php?view=dashboard">&larr; Back to Schedule</a><h1>Import Excel</h1><p>Bring daily staff activities or branch inventories into the Audit Calendar. Each import is previewed before anything is saved.</p>
     <nav class="acal-seg" aria-label="Import type"><?php foreach ($segTabs as $k => $label): ?><a href="audit_calendar.php?view=import&amp;seg=<?php echo $k; ?>"<?php if ($k === $seg) echo ' aria-current="page"'; ?>><?php echo acal_h($label); ?></a><?php endforeach; ?></nav></div><span class="pill blue">AUDIT</span></div>
@@ -739,7 +757,6 @@ if (!isset($segTabs[$seg])) $seg = 'daily'; ?>
         <?php endif; ?>
     </div>
     <?php endforeach; endif; ?>
-    <?php if ($seg === 'settings') require __DIR__ . '/helpers/audit_transpo_rates_view.php'; /* V2.863 */ ?>
 
     <?php if ($seg === 'inventory'): ?>
     <div class="panel">
@@ -857,8 +874,9 @@ if (!isset($segTabs[$seg])) $seg = 'daily'; ?>
     $workspace = (string) ($_GET['workspace'] ?? 'calendar');
     if ($workspace === 'coverage') $workspace = 'report';
     // V2.863: Transpo Liquidation = raw TC or System Admin only (not the MANAGER alias); others get 403, no silent redirect.
-    if ($canManage && acal_can_reset_import()) $workspaceItems['transpo'] = 'Transpo Liquidation';
-    elseif ($workspace === 'transpo') ordesk_forbidden('Only the Audit Team Coordinator or System Admin can open Transpo Liquidation.');
+    // V2.964: managers open it too (P2P rates read-only); Releases + Download report stay raw TC / System Admin inside audit_transpo_view.php.
+    if ($canManage) $workspaceItems['transpo'] = 'Transpo Liquidation';
+    elseif ($workspace === 'transpo') ordesk_forbidden('Only Audit managers can open Transpo Liquidation.');
     // V2.830 Schedule Creation: Calendar data and JS, with the assignment form shown inline.
     $createPage = $workspace === 'create' && $canManage;
     if (!isset($workspaceItems[$workspace])) $workspace = 'calendar';
@@ -1469,7 +1487,7 @@ foreach ($boBlocks as $boBi => [$boD, $boTitle, $boActive]):
 <?php endif; /* view */ ?>
 </div>
 <script src="assets/dashboard_prefs.js?v=2.675" defer></script>
-<script src="assets/audit_calendar.js?v=2.958" defer></script>
+<script src="assets/audit_calendar.js?v=2.964" defer></script>
 <script type="application/json" id="afConfig"><?php echo json_encode(['csrf'=>csrf_token(),'coordinator'=>af_coordinator(),'labels'=>af_labels()], JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT); ?></script>
 <script src="assets/audit_field_operations.js?v=2.841" defer></script>
 <?php if ($view === 'dashboard' && $workspace === 'report'): ?><script src="assets/dashboard_report_export.js?v=2.886" defer></script><?php endif; ?>

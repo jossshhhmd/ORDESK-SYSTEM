@@ -18,6 +18,14 @@ function atr_ready($conn) {
 function atr_notice() { return 'Transpo is not set up yet. Ask the system administrator to import migrations/V2_863_audit_transpo_liquidation.sql.'; }
 function atr_require_ready($conn) { if (!atr_ready($conn)) throw new RuntimeException(atr_notice(), 503); }
 
+/* V2.962: route_back column (V2_962 migration). Guarded separately so the Transpo workspace still opens if the SQL is late. */
+function atr_has_route_back($conn) {
+    static $has = null;
+    if ($has !== null) return $has;
+    try { return $has = (int) (aper_query($conn, "SELECT COUNT(*) n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='audit_transpo_rates' AND COLUMN_NAME='route_back'")[0]['n'] ?? 0) > 0; }
+    catch (Throwable $e) { return $has = false; }
+}
+
 function atr_line_statuses() { return ['VISITED' => 'Visited', 'ABSENT' => 'Absent', 'CANCELLED_BEFORE' => 'Cancelled before trip', 'CANCELLED_AT_BRANCH' => 'Cancelled at branch']; }
 function atr_file_kinds() { return ['RECEIPT' => 'Receipt', 'DTR' => 'DTR', 'SIGNED_RELEASE' => 'Signed release sheet']; }
 function atr_statuses() { return ['DRAFT' => 'Draft', 'RELEASED' => 'Released', 'LIQUIDATED' => 'Liquidated', 'SETTLED' => 'Settled']; }
@@ -70,23 +78,185 @@ function atr_save_rate($conn, array $post, array $actor) {
     $id = (int) ($post['rate_id'] ?? 0);
     $branch = strtoupper(atr_text($post, 'branch_code', 30));
     $info = acal_branch_suggestions($conn)['branches'][$branch] ?? null;
-    if ($branch === '' || $info === null) throw new InvalidArgumentException('Choose an existing branch code from the branch list.', 422);
+    // An imported closed branch is not in the list: allowed only when editing the rate that already has that code (re-checked under lock below).
+    if ($branch === '' || ($info === null && $id <= 0)) throw new InvalidArgumentException('Choose an existing branch code from the branch list.', 422);
     $label = atr_text($post, 'route_label', 120);
     if ($label === '') throw new InvalidArgumentException('Enter the route label (for example "H.O - ' . $branch . '").', 422);
     $fare = atr_cents($post['fare_amount'] ?? ''); $meal = atr_cents($post['meal_amount'] ?? '');
     $active = ($post['active'] ?? '1') === '0' ? 0 : 1;
-    $values = [$branch, $info['company'], $info['area'], $label, atr_text($post, 'vehicle_notes', 255), atr_dec($fare), atr_dec($meal), $active, max(0, min(99999, (int) ($post['sort'] ?? 0))), mb_substr((string) $actor['name'], 0, 160)];
-    return aper_tx($conn, function () use ($conn, $id, $branch, $values, $label, $fare, $meal, $active, $actor) {
+    $values = [$branch, $info['company'] ?? '', $info['area'] ?? '', $label, atr_text($post, 'vehicle_notes', 255), atr_dec($fare), atr_dec($meal), $active, max(0, min(99999, (int) ($post['sort'] ?? 0))), mb_substr((string) $actor['name'], 0, 160)];
+    $rb = atr_has_route_back($conn);
+    if ($rb) $values[] = atr_text($post, 'route_back', 4000); // last, so the UPDATE only appends the id
+    return aper_tx($conn, function () use ($conn, $id, $branch, $values, $label, $fare, $meal, $active, $actor, $info, $rb) {
         if (aper_query($conn, "SELECT id FROM audit_transpo_rates WHERE route_type='HO_BRANCH' AND branch_code=? AND id<>? FOR UPDATE", [$branch, $id])) throw new RuntimeException('A P2P rate for ' . $branch . ' already exists. Edit that rate instead.', 409);
         if ($id > 0) {
-            if (!aper_query($conn, 'SELECT id FROM audit_transpo_rates WHERE id=? FOR UPDATE', [$id])) throw new RuntimeException('Rate not found.', 404);
-            aper_query($conn, 'UPDATE audit_transpo_rates SET branch_code=?,company=?,area=?,route_label=?,vehicle_notes=?,fare_amount=?,meal_amount=?,active=?,sort=?,updated_by=? WHERE id=?', array_merge($values, [$id]));
+            $old = aper_query($conn, 'SELECT branch_code,company,area FROM audit_transpo_rates WHERE id=? FOR UPDATE', [$id]);
+            if (!$old) throw new RuntimeException('Rate not found.', 404);
+            if ($info === null) {
+                if ($old[0]['branch_code'] !== $branch) throw new InvalidArgumentException('Choose an existing branch code from the branch list.', 422);
+                $values[1] = $old[0]['company']; $values[2] = $old[0]['area'];
+            }
+            aper_query($conn, 'UPDATE audit_transpo_rates SET branch_code=?,company=?,area=?,route_label=?,vehicle_notes=?,fare_amount=?,meal_amount=?,active=?,sort=?,updated_by=?' . ($rb ? ',route_back=?' : '') . ' WHERE id=?', array_merge($values, [$id]));
         } else {
-            aper_query($conn, "INSERT INTO audit_transpo_rates (route_type,branch_code,company,area,route_label,vehicle_notes,fare_amount,meal_amount,active,sort,updated_by) VALUES ('HO_BRANCH',?,?,?,?,?,?,?,?,?,?)", $values);
+            aper_query($conn, "INSERT INTO audit_transpo_rates (route_type,branch_code,company,area,route_label,vehicle_notes,fare_amount,meal_amount,active,sort,updated_by" . ($rb ? ',route_back' : '') . ") VALUES ('HO_BRANCH',?,?,?,?,?,?,?,?,?,?" . ($rb ? ',?' : '') . ')', $values);
         }
         atr_log($conn, 'P2P rate ' . $branch . ' "' . $label . '" fare ' . atr_dec($fare) . ' meal ' . atr_dec($meal) . ($active ? '' : ' (inactive)'), null, $actor);
         return $label;
     });
+}
+
+/* ---------------------------------------------------------------- P2P workbook import (V2.962) */
+const ATR_IMPORT_SHEET = '092926 P2P (H.O - BRANCH)';
+
+function atr_import_col($letters) { $n = 0; foreach (str_split(strtoupper((string) $letters)) as $ch) $n = $n * 26 + ord($ch) - 64; return $n; }
+/* Every number in a cell, as cents (multi-line leg cells). Blank / "N/A" give []. Out of range throws 422. */
+function atr_import_nums($v) {
+    if ($v === null) return [];
+    preg_match_all('/\d+(?:\.\d+)?/', str_replace(',', '', acal_text($v)), $m);
+    return array_map(function ($x) { return atr_cents(number_format((float) $x, 2, '.', '')); }, $m[0]);
+}
+
+/* Pure: sheet rows ([row => [COL => value]]) -> import rows, status NEW (diff sets the final one) or SKIPPED. Branch not in $branches = closed, kept with the workbook company/area. */
+function atr_import_parse(array $sheet, array $branches) {
+    $hdr = null;
+    foreach ($sheet as $n => $cells) {
+        $u = array_map(function ($v) { return strtoupper(acal_text($v)); }, $cells);
+        if (in_array('BRANCH', $u, true) && in_array('AREA', $u, true) && in_array('COMPANY', $u, true)) { $hdr = $n; break; }
+    }
+    if ($hdr === null) throw new RuntimeException('The header row (AREA, BRANCH, COMPANY) was not found in the sheet.', 422);
+    $col = []; $veh = []; $amt = []; $first = $hdr + 1;
+    foreach ([$hdr, $hdr + 1] as $r) foreach ($sheet[$r] ?? [] as $L => $v) {
+        $t = strtoupper(acal_text($v));
+        if ($r === $hdr && in_array($t, ['BRANCH', 'AREA', 'COMPANY'], true)) $col[$t] ??= $L;
+        elseif (preg_match('/^H\.? ?O\.? ?TO BRANCH/', $t)) $col['OUT'] ??= $L;
+        elseif (preg_match('/^BRANCH TO H\.? ?O/', $t)) $col['BACK'] ??= $L;
+        elseif ($r === $hdr && strncmp($t, 'MEAL', 4) === 0) $col['MEAL'] ??= $L;
+        elseif ($r === $hdr && strncmp($t, 'TOTAL', 5) === 0) $col['TOTAL'] ??= $L;
+        elseif (strncmp($t, 'VEHICLE', 7) === 0) $veh[atr_import_col($L)] = $L;
+        elseif (strncmp($t, 'AMOUNT', 6) === 0) $amt[atr_import_col($L)] = $L;
+        else continue;
+        if ($r > $hdr) $first = $hdr + 2; // two-row header
+    }
+    if (!isset($col['BRANCH'], $col['TOTAL'])) throw new RuntimeException('The BRANCH and TOTAL columns were not found in the sheet.', 422);
+    $split = isset($col['BACK']) ? atr_import_col($col['BACK']) : PHP_INT_MAX; // left of "BRANCH TO H.O" = outbound, right = return
+    ksort($veh); ksort($amt);
+    $outV = null; $backV = null;
+    foreach ($veh as $i => $L) { if ($i < $split) $outV ??= $L; elseif ($i > $split) $backV ??= $L; }
+    $flat = function ($v) { return acal_text(preg_replace('/\s*[\r\n]+\s*/', ' / ', trim((string) ($v ?? '')))); };
+    $rows = []; $seen = [];
+    foreach ($sheet as $n => $cells) {
+        if ($n < $first) continue;
+        $g = function ($k) use ($cells, $col) { return isset($col[$k]) ? ($cells[$col[$k]] ?? null) : null; };
+        $b = strtoupper(acal_text($g('BRANCH')));
+        $info = $branches[$b] ?? null;
+        $row = ['status' => 'NEW', 'warn' => '', 'reason' => '', 'closed' => $b !== '' && $info === null, 'excel_row' => (int) $n, 'branch' => $b,
+            'company' => mb_substr((string) (($info['company'] ?? '') ?: $flat($g('COMPANY'))), 0, 190), 'area' => mb_substr((string) (($info['area'] ?? '') ?: $flat($g('AREA'))), 0, 120),
+            'route_label' => '', 'vehicle_notes' => '', 'route_back' => '', 'fare' => '0.00', 'meal' => '0.00', 'total' => '0.00', 'old' => null];
+        $skip = function ($why) use (&$row) { $row['status'] = 'SKIPPED'; $row['reason'] = $why; return $row; };
+        if ($b === '') { $rows[] = $skip('No branch code'); continue; }
+        if (isset($seen[$b])) { $rows[] = $skip('Duplicate branch in file'); continue; }
+        $seen[$b] = true;
+        try {
+            $legs = 0; foreach ($amt as $L) $legs += array_sum(atr_import_nums($cells[$L] ?? null));
+            $meal = array_sum(atr_import_nums($g('MEAL'))); $total = array_sum(atr_import_nums($g('TOTAL')));
+        } catch (InvalidArgumentException $e) { $rows[] = $skip('Amount not readable'); continue; }
+        if ($total === 0) {
+            if ($meal === 0 && $legs === 0) { $rows[] = $skip('No amount (blank, N/A or 0)'); continue; }
+            $fare = $legs; $total = $fare + $meal; // TOTAL blank: use the leg amounts
+        } elseif ($total < $meal) { $rows[] = $skip('Total is lower than the meal allowance'); continue; }
+        else {
+            $fare = $total - $meal;
+            if ($legs > 0 && $legs + $meal !== $total) $row['warn'] = 'Legs do not add up to TOTAL';
+        }
+        if ($total > 9999999) { $rows[] = $skip('Amount not readable'); continue; }
+        $out = $flat($g('OUT')); $vo = $outV ? $flat($cells[$outV] ?? null) : ''; $vb = $backV ? $flat($cells[$backV] ?? null) : '';
+        $row['route_label'] = mb_substr($out !== '' ? $out : 'H.O - ' . $b, 0, 120);
+        $row['vehicle_notes'] = mb_substr($vb !== '' && $vb !== $vo ? ($vo !== '' ? $vo . ' | ' : '') . 'Return: ' . $vb : $vo, 0, 255);
+        $row['route_back'] = mb_substr($flat($g('BACK')), 0, 4000);
+        $row['fare'] = atr_dec($fare); $row['meal'] = atr_dec($meal); $row['total'] = atr_dec($total);
+        $rows[] = $row;
+    }
+    return $rows;
+}
+
+/* Pure: sets each non-skipped row to NEW / UPDATED / UNCHANGED against $existing (branch => rate row). `active`, `sort`, company and area are not compared. */
+function atr_import_diff(array $parsed, array $existing) {
+    $counts = ['NEW' => 0, 'UPDATED' => 0, 'UNCHANGED' => 0, 'SKIPPED' => 0, 'WARN' => 0];
+    foreach ($parsed as &$r) {
+        $r['old'] = null;
+        if ($r['status'] !== 'SKIPPED') {
+            $e = $existing[$r['branch']] ?? null;
+            if (!$e) $r['status'] = 'NEW';
+            else {
+                $o = ['fare' => atr_dec(atr_cents((string) $e['fare_amount'])), 'meal' => atr_dec(atr_cents((string) $e['meal_amount'])), 'route_label' => (string) $e['route_label'], 'vehicle_notes' => (string) $e['vehicle_notes'], 'route_back' => (string) ($e['route_back'] ?? '')];
+                $same = $o['fare'] === $r['fare'] && $o['meal'] === $r['meal'] && $o['route_label'] === $r['route_label'] && $o['vehicle_notes'] === $r['vehicle_notes'] && $o['route_back'] === $r['route_back'];
+                $r['status'] = $same ? 'UNCHANGED' : 'UPDATED';
+                if (!$same) $r['old'] = $o;
+            }
+        }
+        $counts[$r['status']]++;
+        if ($r['warn'] !== '') $counts['WARN']++;
+    }
+    unset($r);
+    return ['rows' => $parsed, 'counts' => $counts];
+}
+
+function atr_import_existing($conn, $lock = false) {
+    $by = [];
+    foreach (aper_query($conn, "SELECT * FROM audit_transpo_rates WHERE route_type='HO_BRANCH'" . ($lock ? ' FOR UPDATE' : '')) as $r) $by[strtoupper($r['branch_code'])] = $r;
+    return $by;
+}
+
+/* Reads the official sheet straight from the upload temp file (no copy is kept). Every failure is a coded 422/503 so the message shows. */
+function atr_import_read(array $f) {
+    if (!class_exists('ZipArchive') || !function_exists('simplexml_load_string')) throw new RuntimeException('Excel import needs PHP ZipArchive and SimpleXML.', 503);
+    try { $info = ordesk_validate_uploaded_file($f['tmp_name'] ?? '', $f['name'] ?? '', $f['size'] ?? 0, $f['error'] ?? UPLOAD_ERR_NO_FILE, 'P2P workbook', 5 * 1048576); }
+    catch (Throwable $e) { throw new InvalidArgumentException($e->getMessage(), 422); }
+    if (!$info || strtolower($info['extension']) !== 'xlsx') throw new InvalidArgumentException('Choose the P2P workbook (.xlsx file, up to 5 MB).', 422);
+    $zip = new ZipArchive();
+    if ($zip->open($f['tmp_name']) !== true) throw new InvalidArgumentException('The file is not a valid .xlsx workbook.', 422);
+    try {
+        $raw = 0; // zip-bomb guard: total uncompressed size
+        for ($i = 0; $i < $zip->numFiles; $i++) $raw += (int)($zip->statIndex($i)['size'] ?? 0);
+        if ($raw > 60 * 1048576) throw new InvalidArgumentException('The workbook is too large to read.', 422);
+        $map = acal_xlsx_sheet_map($zip);
+        $key = strtoupper(ATR_IMPORT_SHEET);
+        if (!isset($map[$key])) throw new InvalidArgumentException('Sheet "' . ATR_IMPORT_SHEET . '" was not found. Sheets in this file: ' . ($map ? implode(', ', array_keys($map)) : 'none') . '.', 422);
+        $rows = acal_xlsx_read_sheet($zip, $map[$key], acal_xlsx_shared_strings($zip));
+    } catch (InvalidArgumentException $e) { throw $e;
+    } catch (Throwable $e) { error_log('ATR_IMPORT read: ' . $e->getMessage()); throw new InvalidArgumentException('Could not read the workbook.', 422);
+    } finally { $zip->close(); }
+    if (!$rows) throw new InvalidArgumentException('The sheet is empty.', 422);
+    if (count($rows) > 2000) throw new InvalidArgumentException('The sheet has more than 2,000 rows.', 422);
+    return $rows;
+}
+
+/* Re-diffs under lock, writes NEW + UPDATED only (never active/sort of existing rates, never DELETE), logs one summary + one line per change. Returns the counts. */
+function atr_import_commit($conn, array $parsed, $filename, array $actor) {
+    return aper_tx($conn, function () use ($conn, $parsed, $filename, $actor) {
+        $d = atr_import_diff($parsed, atr_import_existing($conn, true));
+        $c = $d['counts']; $by = mb_substr((string) $actor['name'], 0, 160);
+        foreach ($d['rows'] as $i => $r) {
+            if ($r['status'] === 'NEW') {
+                aper_query($conn, "INSERT INTO audit_transpo_rates (route_type,branch_code,company,area,route_label,vehicle_notes,route_back,fare_amount,meal_amount,active,sort,updated_by) VALUES ('HO_BRANCH',?,?,?,?,?,?,?,?,1,?,?)",
+                    [$r['branch'], $r['company'], $r['area'], $r['route_label'], $r['vehicle_notes'], $r['route_back'], $r['fare'], $r['meal'], min(99999, ($i + 1) * 10), $by]);
+                atr_log($conn, 'P2P import NEW ' . $r['branch'] . ' fare ' . $r['fare'] . ' meal ' . $r['meal'], null, $actor);
+            } elseif ($r['status'] === 'UPDATED') {
+                aper_query($conn, "UPDATE audit_transpo_rates SET company=?,area=?,route_label=?,vehicle_notes=?,route_back=?,fare_amount=?,meal_amount=?,updated_by=? WHERE route_type='HO_BRANCH' AND branch_code=?",
+                    [$r['company'], $r['area'], $r['route_label'], $r['vehicle_notes'], $r['route_back'], $r['fare'], $r['meal'], $by, $r['branch']]);
+                atr_log($conn, 'P2P import UPDATED ' . $r['branch'] . ' fare ' . $r['old']['fare'] . ' -> ' . $r['fare'] . ', meal ' . $r['old']['meal'] . ' -> ' . $r['meal'], null, $actor);
+            }
+        }
+        atr_log($conn, 'P2P rate import from ' . mb_substr((string) $filename, 0, 120) . ': ' . $c['NEW'] . ' new, ' . $c['UPDATED'] . ' updated, ' . $c['UNCHANGED'] . ' unchanged, ' . $c['SKIPPED'] . ' skipped', null, $actor);
+        return $c;
+    });
+}
+
+/* The stored preview, only for the user who made it and before it expires; otherwise null. */
+function atr_import_session_valid() {
+    $s = $_SESSION['atr_import'] ?? null;
+    $uid = (int) ($_SESSION['user_id'] ?? 0);
+    return is_array($s) && $uid > 0 && (int) ($s['uid'] ?? 0) === $uid && (int) ($s['expires'] ?? 0) >= time() && is_string($s['token'] ?? null) && $s['token'] !== '' && is_array($s['rows'] ?? null) ? $s : null;
 }
 
 /* ---------------------------------------------------------------- Prefill (pure) */

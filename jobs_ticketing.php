@@ -620,8 +620,151 @@ function jobsIsFullyPaidVerificationPending($job) {
     return in_array($billingStatus, ["FOR VERIFICATION", "FOR BILLING", "FOR CHECKING", "NEEDS BILLING CHECK"], true);
 }
 
+function jobsFindingFieldLabels() {
+    return ["customer_name" => "Customer Name", "contact_no" => "Contact", "lwf_no" => "LWF #", "alliance_no" => "Alliance #", "invoice_no" => "Invoice #", "price" => "Final Amount"];
+}
+
+// V2.958 Branch Findings: rows grouped by month (YYYY-MM) so each panel's period picker can sum Monthly/Quarterly/Yearly.
+function jobsFindingsData($conn) {
+    $labels = jobsFindingFieldLabels();
+    $addLabel = function ($rows) use ($labels) {
+        foreach ($rows as &$row) $row["label"] = $labels[$row["field"]] ?? $row["field"];
+        return $rows;
+    };
+    $byField = $addLabel(jobsRowsPrepared($conn, "SELECT field, DATE_FORMAT(corrected_at, '%Y-%m') AS month, COUNT(*) AS total FROM job_branch_findings GROUP BY field, month ORDER BY month, field"));
+    $recent = $addLabel(jobsRowsPrepared($conn, "SELECT id, job_id, job_no, ticket_type, branch, field, old_value, new_value, billing_reason, corrected_by_email, corrected_at FROM job_branch_findings ORDER BY corrected_at DESC, id DESC LIMIT ?", "i", 200));
+    return [
+        "by_branch" => jobsRowsPrepared($conn, "SELECT branch, DATE_FORMAT(corrected_at, '%Y-%m') AS month, COUNT(*) AS total FROM job_branch_findings GROUP BY branch, month ORDER BY month, branch"),
+        "by_field" => $byField,
+        "by_month" => jobsRowsPrepared($conn, "SELECT DATE_FORMAT(corrected_at, '%Y-%m') AS month, COUNT(*) AS total FROM job_branch_findings GROUP BY month ORDER BY month"),
+        "recent" => $recent,
+        "labels" => $labels,
+    ];
+}
+
+// V2.958 Branch Findings page.
+// shortcut: server-rendered bars + GET period picker; charges_overview.js needs an amount/peso payload with per-period series, so counts would need a new adapter. Upgrade to cov_panel when that adapter exists.
+function jobsFindingsPeriod($month, $view) {
+    $ts = strtotime($month . "-01");
+    if (!$ts) return ["-", "-"];
+    if ($view === "yearly") return [date("Y", $ts), date("Y", $ts)];
+    if ($view === "quarterly") { $q = "Q" . intval(ceil(date("n", $ts) / 3)); return [date("Y", $ts) . "-" . $q, $q . " " . date("Y", $ts)]; }
+    return [date("Y-m", $ts), date("F Y", $ts)];
+}
+
+function renderJobsFindingsPanel($p, $title, $sub, $rows, $groupKey) {
+    $view = in_array($_GET[$p . "_v"] ?? "", ["monthly", "quarterly", "yearly"], true) ? $_GET[$p . "_v"] : "monthly";
+    $scope = in_array($_GET[$p . "_s"] ?? "", ["none", "pick"], true) ? $_GET[$p . "_s"] : "all";
+    $picked = array_filter((array)($_GET[$p . "_p"] ?? []), "is_string");
+    $periods = [];
+    foreach ($rows as &$row) { [$row["pkey"], $row["plabel"]] = jobsFindingsPeriod($row["month"], $view); $periods[$row["pkey"]] = $row["plabel"]; }
+    unset($row);
+    ksort($periods);
+    $totals = [];
+    foreach ($rows as $row) {
+        [$key, $label] = [$row["pkey"], $row["plabel"]];
+        if ($scope === "none" || ($scope === "pick" && !in_array($key, $picked, true))) continue;
+        $name = $groupKey === "period" ? $label : ($groupKey === "branch" ? jobsBranchLabel($row["branch"]) : $row["label"]);
+        $sort = $groupKey === "period" ? $key : $name;
+        $totals[$sort] = ["label" => $name, "total" => ($totals[$sort]["total"] ?? 0) + intval($row["total"])];
+    }
+    if ($groupKey === "period") ksort($totals); else uasort($totals, fn($a, $b) => $b["total"] <=> $a["total"]);
+    $max = max(array_merge([1], array_column($totals, "total")));
+    $base = array_merge($_GET, ["mode" => "findings"]);
+    $url = fn($over) => "jobs_ticketing.php?" . http_build_query(array_merge($base, $over));
+    $own = [$p . "_v" => null, $p . "_s" => null, $p . "_p" => null];
+    ?>
+    <section class="jf-panel<?php echo $groupKey === "period" ? " jf-wide" : ""; ?>" aria-labelledby="<?php echo h($p); ?>-title">
+        <div class="jf-panel-head"><div><h2 id="<?php echo h($p); ?>-title"><?php echo h($title); ?></h2><p><?php echo h($sub); ?></p></div>
+            <div class="jf-views" role="group" aria-label="Period view for <?php echo h($title); ?>">
+                <?php foreach (["monthly" => "Monthly", "quarterly" => "Quarterly", "yearly" => "Yearly"] as $v => $vl): ?>
+                    <a href="<?php echo h($url(array_merge($own, [$p . "_v" => $v]))); ?>" class="<?php echo $v === $view ? "active" : ""; ?>" aria-current="<?php echo $v === $view ? "true" : "false"; ?>"><?php echo h($vl); ?></a>
+                <?php endforeach; ?>
+            </div>
+        </div>
+        <form method="GET" class="jf-picker">
+            <?php foreach ($base as $k => $val) { if (array_key_exists($k, $own)) continue; foreach ((array)$val as $one) if (is_string($one)) echo '<input type="hidden" name="' . h($k) . (is_array($val) ? "[]" : "") . '" value="' . h($one) . '">'; } ?>
+            <input type="hidden" name="<?php echo h($p); ?>_v" value="<?php echo h($view); ?>"><input type="hidden" name="<?php echo h($p); ?>_s" value="pick">
+            <span class="jf-picker-label">Period</span>
+            <a href="<?php echo h($url(array_merge($own, [$p . "_v" => $view]))); ?>" class="<?php echo $scope === "all" ? "active" : ""; ?>">All</a>
+            <?php foreach ($periods as $key => $label): ?>
+                <label><input type="checkbox" name="<?php echo h($p); ?>_p[]" value="<?php echo h($key); ?>" <?php echo $scope === "all" || ($scope === "pick" && in_array($key, $picked, true)) ? "checked" : ""; ?>> <?php echo h($label); ?></label>
+            <?php endforeach; ?>
+            <a href="<?php echo h($url(array_merge($own, [$p . "_v" => $view, $p . "_s" => "none"]))); ?>">Clear</a>
+            <button type="submit" class="btn btn-primary">Apply</button>
+        </form>
+        <?php if (!$totals): ?>
+            <p class="jf-empty" role="status">No findings yet for this period.</p>
+        <?php else: ?>
+            <div class="jf-bars" role="list">
+                <?php foreach ($totals as $t): ?>
+                    <div class="jf-col" role="listitem" aria-label="<?php echo h($t["label"] . ": " . $t["total"]); ?>">
+                        <span class="jf-val"><?php echo intval($t["total"]); ?></span>
+                        <span class="jf-bar" style="height:<?php echo max(4, round($t["total"] / $max * 100)); ?>%"></span>
+                        <span class="jf-name" title="<?php echo h($t["label"]); ?>"><?php echo h($t["label"]); ?></span>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
+    </section>
+    <?php
+}
+
+function renderJobsFindings($data) {
+    ?>
+    <style>
+    .jf-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin:0 0 14px}.jf-head h2{margin:4px 0 0;font-size:22px;color:#154692}.jf-back{font-size:12px;font-weight:800;color:#1e64c5;text-decoration:none}
+    .jf-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-bottom:14px}.jf-wide{grid-column:1/-1}
+    .jf-panel{background:#fff;border:1px solid #dce6f5;border-radius:16px;padding:16px;min-width:0}.jf-panel-head{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:flex-start}.jf-panel h2{margin:0;font-size:17px;color:#14478f}.jf-panel-head p{margin:4px 0 0;font-size:11px;color:#6d7a90}
+    .jf-views{display:inline-flex;gap:3px;padding:2px;border:1px solid #dbe5f2;border-radius:9px;background:#f5f8fc}.jf-views a{padding:6px 10px;border-radius:7px;font-size:11px;font-weight:850;color:#4a6485;text-decoration:none}.jf-views a.active{background:#1767d5;color:#fff}
+    .jf-picker{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:12px 0;font-size:11px;color:#355579}.jf-picker-label{font-weight:900;text-transform:uppercase;font-size:10px}.jf-picker a{font-weight:850;color:#1e64c5}.jf-picker a.active{text-decoration:none;color:#14478f}.jf-picker label{display:inline-flex;gap:4px;align-items:center}.jf-picker .btn{padding:6px 10px;font-size:11px}
+    .jf-picker a:focus-visible,.jf-views a:focus-visible,.jf-back:focus-visible{outline:2px solid #6e9de0;outline-offset:2px}
+    .jf-bars{height:220px;display:flex;align-items:flex-end;gap:10px;padding:22px 4px 0;overflow-x:auto}.jf-col{flex:1 0 54px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;min-width:54px}
+    .jf-val{font-size:12px;font-weight:900;color:#173e7b;margin-bottom:8px;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff}
+    .jf-bar{position:relative;width:58%;min-height:4px;background:linear-gradient(90deg,#3b78dc,#5b8fe4 55%,#2a5fbf);border-radius:2px 2px 0 0}.jf-bar:before{content:"";position:absolute;left:0;right:-8px;top:-6px;height:6px;background:#8bb2ef;transform:skewX(-50deg);transform-origin:bottom left}.jf-bar:after{content:"";position:absolute;top:-6px;right:-8px;width:8px;bottom:0;background:#1f4f9f;transform:skewY(-37deg);transform-origin:top left}
+    .jf-name{margin-top:7px;font-size:10px;font-weight:850;color:#4f6283;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .jf-empty{text-align:center;color:#78869b;font-weight:800;padding:28px 8px;margin:0}
+    .jf-table{width:100%;border-collapse:collapse;table-layout:fixed}.jf-table th,.jf-table td{padding:9px 8px;border-bottom:1px solid #edf1f7;font-size:11px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.jf-table th{background:#f3f7fd;color:#31558d;text-transform:uppercase;font-size:10px}.jf-old{color:#a52834;text-decoration:line-through}.jf-new{color:#146e3f;font-weight:800}
+    @media(max-width:900px){.jf-grid{grid-template-columns:1fr}.jf-table thead{display:none}.jf-table,.jf-table tbody,.jf-table tr,.jf-table td{display:block;width:100%}.jf-table tr{border:1px solid #e2e9f4;border-radius:12px;padding:8px;margin-bottom:9px}.jf-table td{border:0;padding:4px 6px}.jf-table td:before{content:attr(data-label);display:block;font-size:9px;text-transform:uppercase;color:#8190a4;font-weight:900}}
+    @media(prefers-reduced-motion:reduce){.jf-panel *{transition:none}}
+    </style>
+    <div class="jf-head">
+        <div><a class="jf-back" href="jobs_ticketing.php?mode=billing">&larr; Back to Jobs Billing</a><h2>Branch Findings</h2></div>
+    </div>
+    <div class="jf-grid">
+        <?php renderJobsFindingsPanel("fb", "Findings by Branch", "Corrections sent back by Billing, per branch.", $data["by_branch"], "branch"); ?>
+        <?php renderJobsFindingsPanel("ff", "Most Mistyped Fields", "Which details branches got wrong most often.", $data["by_field"], "field"); ?>
+        <?php renderJobsFindingsPanel("ft", "Trend", "Findings over time.", $data["by_month"], "period"); ?>
+    </div>
+    <section class="jf-panel" aria-labelledby="jf-recent-title">
+        <div class="jf-panel-head"><div><h2 id="jf-recent-title">Recent Findings</h2><p>Latest 200 corrections.</p></div></div>
+        <?php if (!$data["recent"]): ?>
+            <p class="jf-empty" role="status">No findings yet for this period.</p>
+        <?php else: ?>
+            <table class="jf-table">
+                <thead><tr><th>Job #</th><th>Branch</th><th>Field</th><th>Old &rarr; New</th><th>Billing reason</th><th>By</th><th>Date</th></tr></thead>
+                <tbody>
+                <?php foreach ($data["recent"] as $r): ?>
+                    <tr>
+                        <td data-label="Job #"><a href="jobs_ticketing.php?mode=billing&amp;job_id=<?php echo intval($r["job_id"]); ?>"><?php echo h($r["job_no"] ?: "-"); ?></a></td>
+                        <td data-label="Branch"><?php echo h(jobsBranchLabel($r["branch"] ?? "") ?: "-"); ?></td>
+                        <td data-label="Field"><?php echo h($r["label"]); ?></td>
+                        <td data-label="Old &rarr; New"><span class="jf-old"><?php echo h(($r["old_value"] ?? "") !== "" ? $r["old_value"] : "(blank)"); ?></span> &rarr; <span class="jf-new"><?php echo h(($r["new_value"] ?? "") !== "" ? $r["new_value"] : "(blank)"); ?></span></td>
+                        <td data-label="Billing reason"><?php echo h(trim((string)($r["billing_reason"] ?? "")) ?: "-"); ?></td>
+                        <td data-label="By"><?php echo h($r["corrected_by_email"] ?? "-"); ?></td>
+                        <td data-label="Date"><?php echo h(!empty($r["corrected_at"]) ? date("M j, Y g:i A", strtotime($r["corrected_at"])) : "-"); ?></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        <?php endif; ?>
+    </section>
+    <?php
+}
+
 function jobsIsFullPaymentFixRequired($job) {
     if (!jobsIsFullyPaidPayment($job) || !empty($job["billing_date"] ?? null)) return false;
+    if (strtoupper(trim((string)($job["status"] ?? ""))) === "CANCELLED") return false;
     return jobsNormalizePaymentStatus($job["billing_status"] ?? "") === "PAYMENT NEEDS FIX";
 }
 
@@ -676,6 +819,7 @@ function jobsIsNoChargeVerificationPending($job) {
 
 function jobsIsNoChargeFixRequired($job) {
     if (!jobsIsNoChargePayment($job) || !empty($job["billing_date"] ?? null)) return false;
+    if (strtoupper(trim((string)($job["status"] ?? ""))) === "CANCELLED") return false;
     return jobsNormalizePaymentStatus($job["billing_status"] ?? "") === "PAYMENT NEEDS FIX";
 }
 
@@ -827,6 +971,7 @@ function jobsBranchFullPaymentFixCount($conn, $branch, $isBackJob = false) {
           AND $typeWhere
           AND UPPER(COALESCE(j.payment_status,'')) IN ('FULLY PAID','PAID')
           AND UPPER(COALESCE(j.billing_status,'')) = 'PAYMENT NEEDS FIX'
+          AND UPPER(COALESCE(j.status,'')) <> 'CANCELLED'
           AND j.billing_date IS NULL", "s", $branch);
 }
 
@@ -843,6 +988,7 @@ function jobsBranchFirstFullPaymentFix($conn, $branch, $isBackJob = false) {
           AND $typeWhere
           AND UPPER(COALESCE(j.payment_status,'')) IN ('FULLY PAID','PAID')
           AND UPPER(COALESCE(j.billing_status,'')) = 'PAYMENT NEEDS FIX'
+          AND UPPER(COALESCE(j.status,'')) <> 'CANCELLED'
           AND j.billing_date IS NULL
         ORDER BY j.updated_at DESC, j.id DESC
         LIMIT 1", "s", $branch);
@@ -864,6 +1010,7 @@ function jobsBranchNoChargeFixCount($conn, $branch, $isBackJob = false) {
           AND $typeWhere
           AND UPPER(COALESCE(j.payment_status,'')) IN ('NO CHARGE / WARRANTY','NO CHARGE','WARRANTY')
           AND UPPER(COALESCE(j.billing_status,'')) = 'PAYMENT NEEDS FIX'
+          AND UPPER(COALESCE(j.status,'')) <> 'CANCELLED'
           AND j.billing_date IS NULL", "s", $branch);
 }
 
@@ -1212,6 +1359,26 @@ function createJobsTables($conn) {
             INDEX idx_job_id (job_id),
             INDEX idx_job_no (job_no),
             INDEX idx_action (action)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    ");
+
+    mysqli_query($conn, "
+        CREATE TABLE IF NOT EXISTS job_branch_findings (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            job_id INT NOT NULL,
+            job_no VARCHAR(80) NULL,
+            ticket_type VARCHAR(30) NULL,
+            branch VARCHAR(80) NULL,
+            field VARCHAR(40) NULL,
+            old_value VARCHAR(255) NULL,
+            new_value VARCHAR(255) NULL,
+            billing_reason TEXT NULL,
+            corrected_by INT NULL,
+            corrected_by_email VARCHAR(160) NULL,
+            corrected_at DATETIME NOT NULL,
+            KEY idx_branch_date (branch, corrected_at),
+            KEY idx_field (field),
+            KEY idx_job (job_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     ");
 
@@ -3319,8 +3486,19 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             exit;
         }
 
-        $finalAmount = max(0, floatval($_POST["final_amount"] ?? ($job["price"] ?? 0)));
-        $invoiceNo = trim((string)($_POST["invoice_no"] ?? ""));
+        $finalAmount = round(max(0, floatval($_POST["final_amount"] ?? ($job["price"] ?? 0))), 2);
+        // V2.958 server whitelist: only these job fields can be corrected; other POST keys are ignored.
+        $squash = function ($value) { return trim((string)preg_replace('/\s+/u', ' ', (string)$value)); };
+        $fixValues = [];
+        foreach (["customer_name" => 160, "contact_no" => 80, "lwf_from_no" => 100, "lwf_to_no" => 100, "alliance_no" => 100, "invoice_no" => 100] as $fixKey => $fixMax) {
+            $fixValues[$fixKey] = mb_substr($squash($_POST[$fixKey] ?? ($job[$fixKey] ?? "")), 0, $fixMax);
+        }
+        $invoiceNo = $fixValues["invoice_no"];
+        if ($fixValues["customer_name"] === "") {
+            jobsFlash("error", "Customer Name is required.");
+            header("Location: " . jobsModeUrl("my_jobs", $isBackJobCorrection, "job_id=" . $job_id));
+            exit;
+        }
         if ($finalAmount <= 0) {
             jobsFlash("error", "Please enter a valid Final Amount.");
             header("Location: " . jobsModeUrl("my_jobs", $isBackJobCorrection, "job_id=" . $job_id));
@@ -3338,26 +3516,80 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             header("Location: " . jobsModeUrl("my_jobs", $isBackJobCorrection, "job_id=" . $job_id));
             exit;
         }
-        if ($proofPath === "") {
-            jobsFlash("error", "Please attach the corrected receipt / payment proof.");
-            header("Location: " . jobsModeUrl("my_jobs", $isBackJobCorrection, "job_id=" . $job_id));
-            exit;
+        // Receipt is optional: the current proof stays unless a new file is attached.
+        $hasNewProof = $proofPath !== "";
+        $oldProofName = trim((string)($job["attachment_name"] ?? ""));
+        if (!$hasNewProof) {
+            $proofPath = (string)($job["attachment_path"] ?? "");
+            $proofName = (string)($job["attachment_name"] ?? "");
         }
 
-        $oldProofName = trim((string)($job["attachment_name"] ?? ""));
-        $resubmitNote = "Branch corrected Fully Paid details and resubmitted to Billing. Previous proof: " . ($oldProofName !== "" ? $oldProofName : "-") . ". New proof: " . $proofName . ".";
+        // Diff old vs new (spaces collapsed); LWF from/to is one "lwf_no" finding; amount compared at 2 decimals.
+        $normOld = function ($key) use ($job, $squash) { return $squash($job[$key] ?? ""); };
+        $changes = [];
+        foreach (["customer_name", "contact_no", "alliance_no", "invoice_no"] as $fixKey) {
+            if ($normOld($fixKey) !== $fixValues[$fixKey]) $changes[$fixKey] = [$normOld($fixKey), $fixValues[$fixKey]];
+        }
+        $oldLwf = $normOld("lwf_from_no") . "-" . $normOld("lwf_to_no");
+        $newLwf = $fixValues["lwf_from_no"] . "-" . $fixValues["lwf_to_no"];
+        if ($oldLwf !== $newLwf) $changes["lwf_no"] = [$oldLwf, $newLwf];
+        $oldPrice = round(floatval($job["price"] ?? 0), 2);
+        if (abs($oldPrice - $finalAmount) >= 0.005) $changes["price"] = [number_format($oldPrice, 2, ".", ""), number_format($finalAmount, 2, ".", "")];
+        if (!$changes && !$hasNewProof) {
+            jobsFlash("error", "Nothing was changed. Update the wrong detail or attach a new receipt.");
+            header("Location: " . jobsModeUrl("my_jobs", $isBackJobCorrection, "job_id=" . $job_id . "&focus=payment_correction"));
+            exit;
+        }
+        $findingLabels = jobsFindingFieldLabels();
+        $changeParts = [];
+        foreach ($changes as $fixKey => $pair) $changeParts[] = $findingLabels[$fixKey] . ": " . ($pair[0] !== "" ? $pair[0] : "-") . " -> " . ($pair[1] !== "" ? $pair[1] : "-");
+        $changeSummary = implode("; ", $changeParts);
+
+        $resubmitNote = "Branch corrected Fully Paid details and resubmitted to Billing."
+            . ($changeSummary !== "" ? " Changes: " . $changeSummary . "." : "")
+            . ($hasNewProof ? " Previous proof: " . ($oldProofName !== "" ? $oldProofName : "-") . ". New proof: " . $proofName . "." : " Receipt unchanged.");
         $stmt = mysqli_prepare($conn, "UPDATE job_tickets
             SET price = ?, initial_payment = ?, balance = 0, payment_status = 'FULLY PAID', invoice_no = ?,
-                attachment_path = ?, attachment_name = ?, billing_status = 'FOR VERIFICATION', billing_date = NULL,
+                attachment_path = ?, attachment_name = ?,
+                customer_name = ?, contact_no = ?, lwf_from_no = ?, lwf_to_no = ?, alliance_no = ?,
+                billing_status = 'FOR VERIFICATION', billing_date = NULL,
                 billing_checked_by = NULL, billing_remarks = CONCAT(COALESCE(billing_remarks,''), '\n', ?),
                 updated_by = ?, updated_by_email = ?
             WHERE id = ?
               AND UPPER(COALESCE(payment_status,'')) IN ('FULLY PAID','PAID')
               AND UPPER(COALESCE(billing_status,'')) = 'PAYMENT NEEDS FIX'
+              AND UPPER(COALESCE(status,'')) <> 'CANCELLED'
               AND billing_date IS NULL");
-        mysqli_stmt_bind_param($stmt, "ddssssisi", $finalAmount, $finalAmount, $invoiceNo, $proofPath, $proofName, $resubmitNote, $user_id, $email, $job_id);
+        mysqli_stmt_bind_param($stmt, "ddsssssssssisi", $finalAmount, $finalAmount, $invoiceNo, $proofPath, $proofName,
+            $fixValues["customer_name"], $fixValues["contact_no"], $fixValues["lwf_from_no"], $fixValues["lwf_to_no"], $fixValues["alliance_no"],
+            $resubmitNote, $user_id, $email, $job_id);
         if (mysqli_stmt_execute($stmt) && mysqli_stmt_affected_rows($stmt) > 0) {
             jobsLog($conn, $job_id, (string)$job["job_no"], "RESUBMIT_FULL_PAYMENT", (string)($job["billing_status"] ?? ""), "FOR VERIFICATION", $resubmitNote, $user_id, $email);
+            // shortcut: no transaction around UPDATE + finding INSERTs (matches this handler), add one if findings ever go missing.
+            if ($changes) {
+                $billingReason = "";
+                foreach (array_reverse(explode("\n", (string)($job["billing_remarks"] ?? ""))) as $remarkLine) {
+                    $remarkLine = trim($remarkLine);
+                    if (strpos($remarkLine, "Fully Paid payment declined by Billing.") === 0) {
+                        $billingReason = trim((string)preg_replace('/^Fully Paid payment declined by Billing\.\s*(Reason:\s*)?/', "", $remarkLine));
+                        break;
+                    }
+                }
+                $findJobNo = (string)($job["job_no"] ?? "");
+                $findType = strtoupper(trim((string)($job["ticket_type"] ?? "JOB")));
+                $findBranch = strtoupper(trim((string)($job["request_branch"] ?? "")));
+                $findAt = date("Y-m-d H:i:s");
+                $findStmt = mysqli_prepare($conn, "INSERT INTO job_branch_findings (job_id, job_no, ticket_type, branch, field, old_value, new_value, billing_reason, corrected_by, corrected_by_email, corrected_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                foreach ($changes as $fixKey => $pair) {
+                    $findOld = mb_substr($pair[0], 0, 255);
+                    $findNew = mb_substr($pair[1], 0, 255);
+                    if ($findStmt) mysqli_stmt_bind_param($findStmt, "isssssssiss", $job_id, $findJobNo, $findType, $findBranch, $fixKey, $findOld, $findNew, $billingReason, $user_id, $email, $findAt);
+                    if (!$findStmt || !mysqli_stmt_execute($findStmt)) {
+                        error_log("job_branch_findings insert failed for job " . $job_id . " field " . $fixKey);
+                    }
+                }
+                jobsLog($conn, $job_id, $findJobNo, "BRANCH_FINDING", (string)($job["billing_status"] ?? ""), "FOR VERIFICATION", "Branch finding (" . $findBranch . "): " . $changeSummary, $user_id, $email);
+            }
             jobsFlash("success", "Correction submitted. Payment is back in For Billing Verification.");
         } elseif (!mysqli_stmt_errno($stmt)) {
             jobsFlash("error", "This payment correction was already submitted or its Billing status changed. Refresh the record to see the latest status.");
@@ -3460,7 +3692,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         $job = getJobTicket($conn, $job_id);
         $isBackJobReview = $job ? jobsIsBackJobType($job["ticket_type"] ?? "JOB") : false;
 
-        if (!$job || jobsIsQuotationType($job["ticket_type"] ?? "") || !jobsIsFullyPaidPayment($job) || !empty($job["billing_date"] ?? null)) {
+        if (!$job || jobsIsQuotationType($job["ticket_type"] ?? "") || !jobsIsFullyPaidPayment($job) || !empty($job["billing_date"] ?? null) || strtoupper(trim((string)($job["status"] ?? ""))) === "CANCELLED") {
             jobsFlash("error", "This Fully Paid record is no longer waiting for Billing verification.");
             header("Location: " . jobsModeUrl("billing", $isBackJobReview));
             exit;
@@ -3923,7 +4155,10 @@ if ($is_manager_oversight) {
     // Visibility/monitoring flow stays the same; only submit access is added here.
     $allowed = ["submit", "dashboard", "pending", "in_progress", "for_branch_receive", "billing_flow", "payment_updates", "completed", "cancelled", "reports", "history"];
 }
+// V2.958: Branch Findings dashboard is Billing + Admin only ($is_billing includes Admin).
+if ($is_billing && !$is_branch) $allowed[] = "findings";
 if (!in_array($mode, $allowed, true)) $mode = $allowed[0];
+$findingsData = $mode === "findings" ? jobsFindingsData($conn) : null;
 
 $backjobStatusOptions = jobsBackJobStatusFilterOptions();
 $backjob_status_filter = strtoupper(trim((string)($_GET["backjob_status"] ?? "")));
@@ -5985,7 +6220,7 @@ function renderJobDetails($conn, $job, $is_sm, $is_admin, $is_billing, $is_audit
                         <div class="smart-action-copy">
                             <span class="smart-step">Payment Needs Fix</span>
                             <h3>Correct and resend</h3>
-                            <p>Billing returned the Fully Paid details. Update only the amount, invoice, and receipt—other Job details stay unchanged.</p>
+                            <p>Fix the wrong detail. The current receipt stays unless you attach a new one.</p>
                             <div class="payment-return-note"><b>Billing return reason</b><span><?php echo h(trim(jobsFormatBillingRemarksForDisplay($job["billing_remarks"] ?? "")) ?: "Please correct the payment proof."); ?></span></div>
                             <div class="payment-correction-summary" aria-label="Current payment information">
                                 <div><span>Current Final Amount</span><b>₱<?php echo number_format(floatval($job["price"] ?? 0), 2); ?></b></div>
@@ -5997,9 +6232,14 @@ function renderJobDetails($conn, $job, $is_sm, $is_admin, $is_billing, $is_audit
                             <?php echo csrf_field(); ?>
                             <input type="hidden" name="action" value="branch_full_payment_correction">
                             <input type="hidden" name="job_id" value="<?php echo intval($job["id"]); ?>">
-                            <div><label>Final Amount</label><input type="number" step="0.01" min="0.01" name="final_amount" value="<?php echo h($job["price"] ?? 0); ?>" required></div>
-                            <div><label>Invoice #</label><input type="text" name="invoice_no" value="<?php echo h($job["invoice_no"] ?? ""); ?>" required></div>
-                            <div class="smart-form-wide"><label>New Receipt / Payment Proof</label><input type="file" name="full_payment_proof" accept="image/*,.pdf" capture="environment" required></div>
+                            <div><label for="fixCustomer">Customer Name</label><input id="fixCustomer" type="text" name="customer_name" value="<?php echo h($job["customer_name"] ?? ""); ?>" required></div>
+                            <div><label for="fixContact">Contact</label><input id="fixContact" type="text" name="contact_no" value="<?php echo h($job["contact_no"] ?? ""); ?>"></div>
+                            <div><label for="fixLwfFrom">LWF From</label><input id="fixLwfFrom" type="text" name="lwf_from_no" value="<?php echo h($job["lwf_from_no"] ?? ""); ?>"></div>
+                            <div><label for="fixLwfTo">LWF To</label><input id="fixLwfTo" type="text" name="lwf_to_no" value="<?php echo h($job["lwf_to_no"] ?? ""); ?>"></div>
+                            <div><label for="fixAlliance">Alliance #</label><input id="fixAlliance" type="text" name="alliance_no" value="<?php echo h($job["alliance_no"] ?? ""); ?>"></div>
+                            <div><label for="fixInvoice">Invoice #</label><input id="fixInvoice" type="text" name="invoice_no" value="<?php echo h($job["invoice_no"] ?? ""); ?>" required></div>
+                            <div><label for="fixAmount">Final Amount</label><input id="fixAmount" type="number" step="0.01" min="0.01" name="final_amount" value="<?php echo h($job["price"] ?? 0); ?>" required></div>
+                            <div class="smart-form-wide"><label for="fixProof">Replace receipt (optional)</label><input id="fixProof" type="file" name="full_payment_proof" accept="image/*,.pdf" capture="environment"></div>
                             <button class="btn btn-primary smart-submit" type="submit">Resend to Billing</button>
                         </form>
                     </div>
@@ -8429,6 +8669,7 @@ body.qtn-cancel-open{overflow:hidden}
         </div>
         <div class="topbar-actions">
             <?php if ($is_manager_oversight): ?><span class="manager-readonly-badge">MANAGER • READ ONLY</span><?php endif; ?>
+            <?php if ($is_admin && $mode !== "findings"): ?><a class="btn btn-primary" href="jobs_ticketing.php?mode=findings">Branch Findings</a><?php endif; ?>
             <span class="pill blue"><?php echo $is_manager_oversight ? "MANAGER" : ($is_branch ? "BRANCH" : ($is_billing ? "BILLING" : "STOCK MANAGEMENT")); ?></span>
             <span class="pill <?php echo ($is_backjob_view || $is_quotation_view) ? "orange" : "gray"; ?>"><?php echo h($is_quotation_view ? "QUOTATIONS" : ($is_backjob_view ? "BACKJOBS" : "JOB TICKETS")); ?></span>
             <span class="pill gray"><?php echo h($is_branch ? jobsBranchLabel($branch) : ($full_name ?: $email)); ?></span>
@@ -8546,7 +8787,9 @@ body.qtn-cancel-open{overflow:hidden}
         </div>
     <?php endif; ?>
 
-    <?php if ($mode === "submit"): ?>
+    <?php if ($mode === "findings" && $findingsData): ?>
+        <?php renderJobsFindings($findingsData); ?>
+    <?php elseif ($mode === "submit"): ?>
         <?php renderJobForm($is_branch, $branch, $BRANCHES, $JOB_CATEGORIES, $JOB_SOURCES, $OCAMPOS_ITEM_CATEGORIES, $GOLDSMITH_OPTIONS, $PAYMENT_STATUS_OPTIONS, $JOB_SERVICE_OPTIONS, $is_backjob_view, $is_quotation_view); ?>
     <?php elseif ($mode === "reports"): ?>
         <?php renderJobsReports($conn, $is_backjob_view); ?>

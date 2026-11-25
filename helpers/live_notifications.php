@@ -283,7 +283,7 @@ if (!function_exists("ordesk_collect_live_notifications")) {
             $jobFields = "id, job_no, ticket_type, request_branch, status, process_goldsmith, jobs_status_goldsmith, due_date, payment_status, balance, billing_status, billing_date, partial_payment_stage, source_quotation_id, source_quotation_no, converted_job_id, converted_job_no, updated_at";
 
             if ($ctx["is_branch"]) {
-                $rows = ordesk_live_rows($conn, "SELECT $jobFields FROM job_tickets WHERE request_branch = ? AND UPPER(COALESCE(billing_status,'')) = 'PAYMENT NEEDS FIX' AND billing_date IS NULL ORDER BY updated_at DESC LIMIT 40", "s", $branch);
+                $rows = ordesk_live_rows($conn, "SELECT $jobFields FROM job_tickets WHERE request_branch = ? AND UPPER(COALESCE(billing_status,'')) = 'PAYMENT NEEDS FIX' AND UPPER(COALESCE(status,'')) <> 'CANCELLED' AND billing_date IS NULL ORDER BY updated_at DESC LIMIT 40", "s", $branch);
                 foreach ($rows as $r) {
                     $isNoChargeFix = in_array(strtoupper(trim((string)($r["payment_status"] ?? ""))), ["NO CHARGE / WARRANTY", "NO CHARGE", "WARRANTY"], true);
                     $correctionUrl = ordesk_live_job_url($r, "my_jobs");

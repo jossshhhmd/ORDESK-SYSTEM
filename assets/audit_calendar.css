@@ -397,6 +397,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .mk .daily-text{display:block;white-space:pre-wrap;overflow-wrap:anywhere}
 .mk .daily-source{display:block;color:#63758b;font-size:10px;font-weight:650}
 .mk .chip.t-daily{display:block;background:#edf0f5;color:#203b68;border-left-color:#63758b}
+.ag-items .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .mk .ev.t-S{background-image:repeating-linear-gradient(135deg,transparent 0 5px,rgba(36,90,196,.06) 5px 9px)}
 .mk .ev.t-C{box-shadow:inset 0 0 0 1.5px #7a8aa3}
 .mk .ev.sT{background:var(--c);color:#fff}
@@ -972,7 +973,38 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .acmi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 10px 0; }
 .acmi-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 15px; }
 .acmi-grid input:not([type=checkbox]) { font-size: 16px; min-height: 44px; }
-.acmi-grid .acmi-check { flex-direction: row; align-items: center; min-height: 44px; }
+.acmi-grid .acmi-check { flex-direction: row; align-items: center; gap: 10px; min-height: 44px; }
+.acmi-grid .acmi-check input { width: 20px; height: 20px; min-height: 0; padding: 0; flex: none; accent-color: var(--ordesk-blue, #244a95); }
+/* V2.963: Transpo rates row + edit form (mockup approved). */
+.atr-rates .acmi-item { padding: 0; border-top: 1px solid #e6e9f0; }
+.atr-rates .acmi-item > summary.atr-sum { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; gap: 2px 16px; align-items: center; padding: 14px 12px; list-style: none; }
+.atr-rates .acmi-item > summary.atr-sum::-webkit-details-marker { display: none; }
+.atr-rates .acmi-item > summary.atr-sum:hover { background: #f7faff; }
+.atr-rates .acmi-item[open] { border-left: 4px solid var(--ordesk-blue, #244a95); background: #fbfcff; }
+.atr-code { font-size: 16px; letter-spacing: .02em; }
+.atr-rates .acmi-item[open] .atr-code { color: var(--ordesk-blue, #244a95); }
+.atr-route-line { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.atr-rates .atr-money { grid-row: 1; grid-column: 3; font-size: 16px; font-weight: 600; text-align: right; white-space: nowrap; }
+.atr-sub { grid-column: 2 / -1; font-size: 13px; color: #52627a; }
+.atr-rates .acmi-item > form, .atr-rates .acmi-item > p.meta, .atr-rates .acmi-item > .atr-route-btn, .atr-rates .acmi-item > .atr-route { margin-left: 12px; margin-right: 12px; }
+.atr-rates .acmi-item > form { padding-bottom: 16px; }
+.atr-rates .atr-edit { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.atr-edit .atr-s2 { grid-column: span 2; } .atr-edit .atr-s3 { grid-column: span 3; } .atr-edit .atr-s4 { grid-column: span 4; } .atr-edit .atr-s6 { grid-column: 1 / -1; }
+.atr-edit label { font-weight: 600; }
+.atr-edit label .meta { font-weight: 400; }
+.atr-edit .atr-total { grid-column: span 1; flex-direction: column; align-items: stretch; justify-content: flex-end; gap: 4px; padding: 0; background: none; font-size: 15px; }
+.atr-edit .atr-total output { display: flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: 9px; background: #f3f5fa; color: var(--ordesk-blue, #244a95); }
+.atr-edit textarea { font-size: 16px; min-height: 76px; resize: vertical; }
+.atr-edit select { font-size: 16px; min-height: 44px; }
+.atr-actions { display: flex; gap: 10px; padding-top: 14px; margin-top: 4px; border-top: 1px solid #e6e9f0; }
+@media (max-width: 760px) {
+  .atr-rates .atr-edit { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .atr-edit .atr-s2, .atr-edit .atr-s3, .atr-edit .atr-s4, .atr-edit .atr-s6, .atr-edit .atr-total { grid-column: 1 / -1; }
+  .atr-rates .acmi-item > summary.atr-sum { grid-template-columns: minmax(0, 1fr) auto; }
+  .atr-rates .atr-sum .atr-line, .atr-rates .atr-sum .atr-sub { grid-column: 1 / -1; }
+  .atr-rates .atr-money { grid-column: 2; }
+  .atr-actions .btn { flex: 1; justify-content: center; }
+}
 .acal-sec-info { font-size: 15px; color: #52627a; margin: 6px 0 0; }
 /* V2.862 Schedule KPI: Period date inputs, clickable Cancelled / Changed card, change records (16px for phone reading) */
 .mk .ffield input[type=date]{width:100%;min-height:44px;border:1px solid #cfdcf0;border-radius:8px;padding:0 10px;font:650 15px var(--f);background:#fff;color:#1d2f4b}
@@ -1072,6 +1104,26 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .atr-files li{display:flex;align-items:center;gap:10px;line-height:1.3;min-height:44px;padding:0 12px;border:1px solid var(--ordesk-line,#dfe7f3);border-radius:8px}
 .atr-panel .atr-empty{border-style:dashed;text-align:center}
 @media(max-width:760px){.atr-line{padding:12px}.atr-panel .section-title{flex-direction:column;align-items:stretch}.atr-panel .section-title .btn{width:100%;justify-content:center}}
+/* V2.962: P2P import preview, closed badge, route panel */
+.atr-import{display:flex;flex-direction:column;gap:12px;padding:14px;border:1px solid var(--ordesk-line,#dfe7f3);border-radius:12px;background:var(--ordesk-soft,#f7faff);margin-top:12px}
+.atr-import h3{margin:0}
+.atr-import-form{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 12px}
+.atr-import-form label{display:flex;flex-direction:column;gap:4px;font-size:15px;flex:1 1 280px}
+.atr-chips{display:flex;flex-wrap:wrap;gap:8px;margin:0}
+.atr-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;font-size:14px;font-weight:600;background:#eef1f6;color:#52627a}
+.atr-chip.is-new{background:var(--ordesk-success-bg,#dcfce7);color:var(--ordesk-success,#027a48)}
+.atr-chip.is-updated{background:#e6efff;color:var(--ordesk-blue,#244a95)}
+.atr-chip.is-warn{background:var(--ordesk-warning-bg,#fff4dd);color:var(--ordesk-warning,#9a4a00)}
+.atr-import .atr-table-wrap{overflow-x:auto;background:#fff;border:1px solid var(--ordesk-line,#dfe7f3);border-radius:12px;padding:0 12px}
+.atr-import caption{text-align:left;font-weight:600;padding:10px 0;color:var(--ordesk-navy,#0b2453)}
+.atr-import td .meta{display:block;overflow-wrap:anywhere}
+.atr-closed{display:inline-block;padding:2px 8px;border-radius:999px;font-size:13px;background:var(--ordesk-warning-bg,#fff4dd);color:var(--ordesk-warning,#9a4a00)}
+.atr-route{margin:8px 0 4px;padding:10px 12px;border-left:3px solid var(--ordesk-blue,#244a95);background:#fff;border-radius:0 8px 8px 0;overflow-wrap:anywhere}
+.atr-route p{margin:0 0 4px}
+.atr-route-btn{min-height:44px}
+.atr-import .actions{display:flex;flex-wrap:wrap;gap:8px}
+.atr-import .actions form{margin:0}
+@media(max-width:760px){.atr-import{padding:12px}.atr-import-form .btn,.atr-import .actions,.atr-import .actions form,.atr-import .actions .btn{width:100%;justify-content:center}.atr-import .atr-table-wrap{padding:0;border:0;background:transparent}.atr-import td[colspan]{display:block}}
 /* V2.864 Summary cards: wrap + stretch (no orphan card), readable text sizes */
 .mk #acalRepK{display:flex;flex-wrap:wrap;gap:12px}
 .mk #acalRepK>.ordesk-kpi-card{flex:1 1 250px;min-height:104px;padding:14px 16px;gap:14px;text-align:left}
@@ -1323,3 +1375,20 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .acal-hist-list li:first-child::before { background: #1767d5; }
 .acal-hist-conv { background: #f7f9fc; padding: 14px 16px; }
 @media (prefers-reduced-motion: reduce) { .acal-hist > summary::after { transition: none; } }
+/* V2.964 Transpo Liquidation: tabs, one-card week bar, Prepare release inside the releases card */
+.atr-tabs{display:flex;gap:28px;border-bottom:1px solid var(--ordesk-line,#dfe7f3);overflow-x:auto;scrollbar-width:none}
+.atr-tabs a{display:flex;align-items:center;min-height:48px;padding:0 2px;margin-bottom:-1px;font-weight:600;color:#52627a;text-decoration:none;white-space:nowrap;border-bottom:3px solid transparent}
+.atr-tabs a:hover{color:var(--ordesk-blue,#244a95)}
+.atr-tabs a.is-active{color:var(--ordesk-blue,#244a95);border-bottom-color:var(--ordesk-blue,#244a95)}
+.mk .atr-card.atr-table-wrap{padding:0;overflow:visible}
+.atr-card-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 24px;padding:20px 24px}
+.atr-card-head h2{margin:0;font-size:18px;color:var(--ordesk-navy,#0b2453)}
+.atr-card-head .meta{margin:2px 0 0}
+.atr-prepare{display:flex;flex-wrap:nowrap;align-items:center;gap:10px}
+.atr-prepare label{flex:0 1 260px;min-width:200px}
+.atr-prepare .btn{flex:none;white-space:nowrap}
+.mk .atr-card.atr-table-wrap .atr-table{width:calc(100% - 48px);margin:0 24px 12px}
+.atr-table-wrap .atr-empty{margin:0 24px 24px}
+.atr-rates .atr-import{border-style:dashed;background:#fbfcff;margin:0 0 16px}
+.atr-rates > .acmi-add{margin-bottom:16px}
+@media(max-width:760px){.atr-card-head{padding:16px}.atr-prepare{flex-direction:column;align-items:stretch;width:100%}.atr-prepare label{flex-basis:auto}.mk .atr-card.atr-table-wrap .atr-table{width:calc(100% - 32px);margin:0 16px 8px}.atr-table-wrap .atr-empty{margin:0 16px 16px}.atr-tabs{gap:20px}}
