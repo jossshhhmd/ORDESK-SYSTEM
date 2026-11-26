@@ -40,6 +40,11 @@ if (!function_exists("ordesk_upload_mime_map")) {
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 "application/zip",
                 "application/octet-stream"
+            ],
+            "pptx" => [
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                "application/zip",
+                "application/octet-stream"
             ]
         ];
     }
@@ -202,6 +207,10 @@ if (!function_exists("ordesk_validate_uploaded_file")) {
 
         if ($extension === "xlsx" && !ordesk_zip_contains_prefix($tmpName, "xl/")) {
             throw new Exception($label . " is not a valid Excel workbook.");
+        }
+
+        if ($extension === "pptx" && !ordesk_zip_contains_prefix($tmpName, "ppt/")) {
+            throw new Exception($label . " is not a valid PowerPoint file.");
         }
 
         return [

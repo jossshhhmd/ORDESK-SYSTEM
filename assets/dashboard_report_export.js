@@ -2,6 +2,8 @@
 /* V2.668: measured inner-space budgets and readable gauge continuations. */
 // V2.680: build id so the live server can be checked from the browser console (F12).
 console.info('ORDESK report build 2.681 · dashboard_report_export.js');
+// Audit Directory and Admin Office Directory share one report layout.
+function isDirectoryModule(m) { return m === 'audit_directory' || m === 'admin_office_directory' || m === 'mis_directory'; }
 window.ORDESKReportStage = (() => {
     'use strict';
     const WIDTH = 1840, HEIGHT = 1000, MARGIN = 40;
@@ -2896,14 +2898,14 @@ window.ORDESKReportStage = (() => {
             chart: null,
             display: panel.dataset.recordDisplay || root.dataset.recordDisplay || 'total'
         };
-        if (context.module === 'audit_directory' && panel.matches('.directory-kpis')) {
+        if (isDirectoryModule(context.module) && panel.matches('.directory-kpis')) {
             const snapshot = JSON.parse(panel.querySelector('table[data-ordesk-table-snapshot]').dataset.ordeskTableSnapshot);
             block.columns = snapshot.columns; block.rows = snapshot.rows; block.display = snapshot.display;
             block.subtitle = 'Current employees by status. Total Employees = Active + Resigned + AWOL + Terminated + Transferred.';
             return block;
         }
         // V2.706: employee report units, period scope and availability travel with the live table.
-        if (context.module === 'audit_directory' && panel.matches('[data-directory-status], [data-directory-tenure]')) {
+        if (isDirectoryModule(context.module) && panel.matches('[data-directory-status], [data-directory-tenure]')) {
             const table = panel.querySelector('table[data-ordesk-table-snapshot]');
             if (table) {
                 const snapshot = JSON.parse(table.dataset.ordeskTableSnapshot);
@@ -2914,7 +2916,7 @@ window.ORDESKReportStage = (() => {
             if (!block.rows.length) block.empty = text(panel.querySelector('.empty')) || 'No employees match these filters.';
             return block;
         }
-        if (context.module === 'audit_directory' && panel.dataset.personnelSnapshot) {
+        if (isDirectoryModule(context.module) && panel.dataset.personnelSnapshot) {
             const snap = JSON.parse(panel.dataset.personnelSnapshot);
             if (panel.matches('[data-directory-position]') && snap.table) {
                 block.columns = snap.table.columns; block.rows = snap.table.rows; block.display = snap.table.display;
@@ -3126,7 +3128,7 @@ window.ORDESKReportStage = (() => {
     function collectSnapshot(root) {
         if (!root || root.getAttribute('aria-busy') === 'true') throw new Error('Wait for the dashboard to finish loading.');
         const context = JSON.parse(root.dataset.reportContext || '{}');
-        if (context.version !== 1 || !context.sections || !['adjustment','charges','dorm','audit_calendar','audit_directory'].includes(context.module) || context.workspace !== root.dataset.workspace) {
+        if (context.version !== 1 || !context.sections || !(['adjustment','charges','dorm','audit_calendar'].includes(context.module) || isDirectoryModule(context.module)) || context.workspace !== root.dataset.workspace) {
             throw new Error('Reload the dashboard before downloading this report.');
         }
         const generated = new Date();
@@ -3600,7 +3602,7 @@ window.ORDESKReportStage = (() => {
             clone.querySelectorAll('[data-export-only]').forEach(element => element.remove());
             // The dashboard's grey year chip is a header, not a series: in the report it read as a legend entry ("2026").
             if (context.module === 'audit_calendar') clone.querySelectorAll('.cov-legend > .cov-year-chip').forEach(chip => { if (/^\d{4}$/.test(chip.textContent.trim())) chip.remove(); });
-            if (context.module === 'audit_directory') {
+            if (isDirectoryModule(context.module)) {
                 // V2.713: the search row, quick filters and notes are screen controls; the Filters strip and Graph Options (details) are stripped below.
                 clone.querySelectorAll('.adir-tenure-quick, .adir-tenure-controls, .adir-tenure-tools, .adir-tenure-note, .adir-tenure-insights, .adir-period-toolbar, .adir-status-toolbar').forEach(element => element.remove());
                 // V2.712: tenure bars are buttons on screen; the generic button strip below would delete them from the report.
@@ -3642,7 +3644,7 @@ window.ORDESKReportStage = (() => {
             const block = blocks[index];
             const displayName = { total: 'Total', percent: '%', both: 'Total + %' };
             settings.textContent = block.chart ? 'Graph Data: ' + ({qty:'Qty',sku:'SKU',amount:'Amount',records:'Records',both:'Both'}[block.chart.metric]) + ' · Display: ' + displayName[block.chart.display] : 'Display: ' + (displayName[block.display] || 'Total');
-            if (context.module === 'audit_directory' && panel.dataset.statusSettings) {
+            if (isDirectoryModule(context.module) && panel.dataset.statusSettings) {
                 const state = JSON.parse(panel.dataset.statusSettings);
                 // V2.707: Headcount | Movement view and the Charges chart types only.
                 settings.textContent = 'View: ' + (state.view === 'headcount' ? 'Headcount' : 'Movement') + ' · Chart: ' + ({bar:'Bar',line:'Line',horizontal:'Horizontal Bar',table:'Table'}[state.type] || 'Bar')
@@ -3653,7 +3655,7 @@ window.ORDESKReportStage = (() => {
                     + (state.type === 'bar' ? ' · Bar style: ' + ({extruded:'Extruded 3D', deep:'Deep block 3D', floor:'Floor grid 3D', flat:'Flat'}[state.barStyle] || 'Extruded 3D') : '')
                     + ' · Display: ' + displayName[state.display] + (['bar','line'].includes(state.type) ? ' · Side axis: ' + (state.axis === 'percent' ? '%' : 'Count') : '');
             }
-            if (context.module === 'audit_directory' && panel.dataset.tenureSettings) {
+            if (isDirectoryModule(context.module) && panel.dataset.tenureSettings) {
                 // V2.713: Employment Duration prints its Graph Options like the other cards; the bars are copied from the screen as drawn.
                 const state = JSON.parse(panel.dataset.tenureSettings);
                 // V2.714: Chart Type + Charges bar styles (an old slim / round value prints as Extruded 3D, what the screen migrates it to).
@@ -3664,7 +3666,7 @@ window.ORDESKReportStage = (() => {
                     + (['bar','line'].includes(type) ? ' · Side axis: ' + (state.axis === 'percent' ? '%' : 'Count') + ' · Value labels: ' + (state.labels === 'off' ? 'OFF' : 'ON') : '')
                     + ' · Highlight longest bar: ' + (state.highlight === 'off' ? 'OFF' : 'ON');
             }
-            if (context.module === 'audit_directory') {
+            if (isDirectoryModule(context.module)) {
                 const position = panel.dataset.personnelSnapshot ? JSON.parse(panel.dataset.personnelSnapshot).settings : null;
                 const state = panel.dataset.statusSettings ? JSON.parse(panel.dataset.statusSettings) : panel.dataset.tenureSettings ? JSON.parse(panel.dataset.tenureSettings) : position;
                 if (position) settings.textContent = 'Chart: ' + ({bar:'Bar',horizontal:'Horizontal Bar',line:'Line',gauge:'Semi-donut',table:'Table'}[position.type] || 'Horizontal Bar') + (position.type === 'bar' ? ' · Bar style: ' + ({extruded:'Extruded 3D', deep:'Deep block 3D', floor:'Floor grid 3D', flat:'Flat'}[position.barStyle] || 'Extruded 3D') : '') + ' · Display: ' + (displayName[position.display] || 'Total') + ' · Sort: ' + position.sort;
@@ -3684,7 +3686,7 @@ window.ORDESKReportStage = (() => {
             if (context.module === 'audit_calendar') settings.remove();
             const rows =[...clone.querySelectorAll('.cov-company-list .cov-row, .full-breakdown-list .hbar-row, .company-summary-row, [data-location-row], table tbody tr')];
             // Long rankings keep their original row design and continue on another card.
-            if (!['audit_directory', 'audit_calendar'].includes(context.module) && rows.length > 12 && !clone.querySelector('[data-summary-graph-period]') && !clone.querySelector('[data-charges-kind="trend"]')) {
+            if (!(isDirectoryModule(context.module) || context.module === 'audit_calendar') && rows.length > 12 && !clone.querySelector('[data-summary-graph-period]') && !clone.querySelector('[data-charges-kind="trend"]')) {
                 const cards = [];
                 for (let start = 0; start < rows.length; start += 12) {
                     const part = clone.cloneNode(true);
@@ -3861,7 +3863,7 @@ window.ORDESKReportStage = (() => {
                 for (const original of snapshot.visualCards) {
                     cardNumber += 1; budget = 0;
                     if (acal) { setMessage('Measuring section ' + cardNumber + ' of ' + snapshot.visualCards.length + '…'); await new Promise(resolve => setTimeout(resolve, 0)); }
-                    if (snapshot.context.module === 'audit_directory') {
+                    if (isDirectoryModule(snapshot.context.module)) {
                         // Comparison cards own their coordinated period/group slicing, including gauges.
                         const comparison = await partitionDirectoryComparison(original, fitsDirectory);
                         if (comparison) { visualPages.push(...comparison); continue; }
@@ -3872,7 +3874,7 @@ window.ORDESKReportStage = (() => {
                             for (const part of await measured(html, '.cov-rank-section')) visualPages.push(...await measured(part));
                             continue;
                         }
-                        if (snapshot.context.module !== 'audit_directory') { visualPages.push(html); continue; }
+                        if (!isDirectoryModule(snapshot.context.module)) { visualPages.push(html); continue; }
                         visualPages.push(...await window.ORDESKReportStage.partitionMeasuredRows(html, fitsDirectory));
                     }
                 }
@@ -3885,7 +3887,7 @@ window.ORDESKReportStage = (() => {
                     content.append(card); page.append(content); staging.replaceChildren(page);
                     await window.ORDESKReportStage.ready(page);
                     // Audit Calendar pieces were measured above; fitSoft keeps a stubborn one instead of stopping the report.
-                    const outcome = snapshot.context.module === 'audit_directory'
+                    const outcome = isDirectoryModule(snapshot.context.module)
                         ? {metrics:window.ORDESKReportStage.fit(page, content, card, slideNumber), warning:null}
                         : window.ORDESKReportStage.fitSoft(page, content, card, slideNumber);
                     if (outcome.warning) failures.push({slide:slideNumber, message:outcome.warning, title:(card.querySelector('h1,h2,.ar-slide-title')?.textContent || '').replace(/\s+/g, ' ').trim(), offenders:outcome.offenders || []});

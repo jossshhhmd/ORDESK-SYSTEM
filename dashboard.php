@@ -826,27 +826,29 @@ if ($hasCustomModuleAccess) {
     }
 } elseif ($isCeo) {
     $pageTitle = "CEO Dashboard";
-    $pageSubtitle = "Executive workspace ready for future approval workflows.";
+    $pageSubtitle = "Review requests waiting for your approval.";
     $workspaceBadge = "CEO";
     $contextBadge = "EXECUTIVE";
+    $ceoPending = dashboardTableExists($conn, "ceo_approvals") ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM ceo_approvals WHERE status='PENDING'") : 0;
     $cards = [
         ["Workspace", "Executive", "CEO account is active and separated from System Admin controls."],
-        ["Approvals", 0, "CEO approval queues will appear here when the approval workflow is added."],
-        ["Notifications", "Available", "System notifications and future approval alerts will appear here."]
+        ["Pending Approvals", $ceoPending, "Requests from departments waiting for your decision."],
+        ["Notifications", "Available", "New approval requests also appear in your notifications."]
     ];
     $modules = [
+        ["CEO Approvals", "Approve, return or decline department requests.", "ceo_approvals.php?mode=queue", "A"],
         ["Notifications", "Open the CEO notification center.", "notifications.php", "N"],
         ["Profile Settings", "Update account profile and password settings.", "profile.php", "P"]
     ];
     $chartTitle = "CEO Workspace";
-    $chartSubtitle = "Approval modules are not enabled yet.";
-    $chartLabels = ["Approvals"];
-    $chartValues = [0];
+    $chartSubtitle = "Requests waiting for your decision.";
+    $chartLabels = ["Pending Approvals"];
+    $chartValues = [$ceoPending];
     $tableTitle = "Executive Activity";
     $tableColumns = ["Item", "Status", "Date"];
     $tableRows = [];
     $tableEmptyText = "No CEO approval activity yet.";
-    $noticeText = "This CEO workspace is intentionally limited until approval modules are added.";
+    $noticeText = "Open CEO Approvals to review pending requests. System Admin controls remain separate.";
 } elseif ($isAdmin) {
     $pageTitle = "System Control Overview";
     $pageSubtitle = "Admin-only dashboard for issue tracing, ticket monitoring, user activity, file access, and deployment checks.";
@@ -1566,8 +1568,8 @@ if ($hasCustomModuleAccess) {
 } elseif ($isCeo) {
     // PATCH 416: Executive Home follows the same Asia/Manila time-aware greeting used by department workspaces.
     $homeBannerTitle = $homeGreeting . ", " . $homeFirstName . "!";
-    $homeBannerSubtitle = "Your CEO account is ready. Approval queues will appear here when they are enabled.";
-    $homeReminder = "For now, use Notifications and Profile Settings. System Admin controls remain separate.";
+    $homeBannerSubtitle = "Review requests waiting for your approval.";
+    $homeReminder = "Open CEO Approvals for pending requests. System Admin controls remain separate.";
     $homeQuickModules = $modules;
 } elseif ($isAdmin) {
     $homeBannerTitle = "System Overview";

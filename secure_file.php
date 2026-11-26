@@ -48,7 +48,7 @@ function secureFileUserScopes($role, $department) {
         return ["BILLING"];
     }
 
-    if (in_array(ordesk_effective_role($role), ["STAFF", "MANAGER"], true) && $department === "AUDIT") { // V2.686: TC = MANAGER
+    if (in_array(ordesk_effective_role($role), ["STAFF", "MANAGER"], true) && ($department === "AUDIT" || ordesk_parent_manager_covers(['AUDIT']))) { // V2.686: TC = MANAGER
         return ["AUDIT"];
     }
 

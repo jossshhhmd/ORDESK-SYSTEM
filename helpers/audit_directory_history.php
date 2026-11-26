@@ -7,7 +7,7 @@
 if (!function_exists('adir_ledger_sql')) {
     function adir_ledger_sql(): string
     {
-        return "CREATE TABLE IF NOT EXISTS audit_directory_status_ledger (
+        return "CREATE TABLE IF NOT EXISTS ".adir_t('ledger')." (
             id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
             directory_id INT NOT NULL,
             employee_code VARCHAR(40) NOT NULL,
@@ -30,18 +30,18 @@ if (!function_exists('adir_ledger_ready')) {
      * Without CREATE rights the Directory keeps working and history uses the saved dates only. */
     function adir_ledger_ready($conn, bool $allowCreate = true): bool
     {
-        static $ready = null;
-        if ($ready !== null) return $ready;
-        $found = @mysqli_query($conn, "SHOW TABLES LIKE 'audit_directory_status_ledger'");
-        if ($found && mysqli_num_rows($found) > 0) return $ready = true;
+        static $ready = []; $t = adir_t('ledger');
+        if (isset($ready[$t])) return $ready[$t];
+        $found = @mysqli_query($conn, "SHOW TABLES LIKE '".adir_t('ledger')."'");
+        if ($found && mysqli_num_rows($found) > 0) return $ready[$t] = true;
         if (!$allowCreate) return false;
         $inTx = @mysqli_query($conn, 'SELECT @@in_transaction t');
         if ($inTx && (int)(mysqli_fetch_assoc($inTx)['t'] ?? 0)) return false;
         if (!@mysqli_query($conn, adir_ledger_sql())) {
-            error_log('ORDESK Audit Directory: status ledger unavailable (' . mysqli_error($conn) . '). Import migrations/V2_707_audit_directory_status_ledger.sql.');
-            return $ready = false;
+            error_log('ORDESK '.adir_profile()['label'].' Directory'.': status ledger unavailable (' . mysqli_error($conn) . '). Import migrations/V2_707_audit_directory_status_ledger.sql.');
+            return $ready[$t] = false;
         }
-        return $ready = true;
+        return $ready[$t] = true;
     }
 }
 
@@ -75,7 +75,7 @@ if (!function_exists('adir_ledger_record')) {
             $field = adir_end_field($status);
             $dateChanged = !$changed && $field && (string)($before[$field] ?? '') !== (string)($after[$field] ?? '');
             if (!$changed && !$dateChanged) return;
-            if (!aper_query($conn, 'SELECT id FROM audit_directory_status_ledger WHERE directory_id=? LIMIT 1', [$id])) {
+            if (!aper_query($conn, 'SELECT id FROM '.adir_t('ledger').' WHERE directory_id=? LIMIT 1', [$id])) {
                 $rows[] = ['CHANGE', (string)$before['status'], adir_status_date($before, (string)$before['status']), 'BASELINE', 'State before the first recorded change'];
             }
             // A return to Active has no date column; its date stays unknown until backfilled.
@@ -83,7 +83,7 @@ if (!function_exists('adir_ledger_record')) {
         }
         $actor = adir_actor();
         foreach ($rows as [$kind, $rowStatus, $date, $rowSource, $rowNote]) {
-            aper_query($conn, 'INSERT INTO audit_directory_status_ledger (directory_id,employee_code,status,entry_kind,effective_date,source,note,recorded_by,recorded_by_name,recorded_via) VALUES (?,?,?,?,?,?,?,?,?,?)',
+            aper_query($conn, 'INSERT INTO '.adir_t('ledger').' (directory_id,employee_code,status,entry_kind,effective_date,source,note,recorded_by,recorded_by_name,recorded_via) VALUES (?,?,?,?,?,?,?,?,?,?)',
                 [$id, (string)$after['employee_code'], $rowStatus, $kind, $date, substr($rowSource, 0, 12), mb_substr($rowNote, 0, 255), $actor['id'] ?: null, $actor['name'], $actor['via']]);
         }
     }
@@ -97,7 +97,7 @@ if (!function_exists('adir_ledger_rows')) {
         $out = [];
         foreach (array_chunk($ids, 500) as $chunk) {
             $marks = implode(',', array_fill(0, count($chunk), '?'));
-            foreach (aper_query($conn, "SELECT directory_id,status,entry_kind,effective_date FROM audit_directory_status_ledger WHERE directory_id IN ($marks) ORDER BY id", $chunk) as $row) $out[(int)$row['directory_id']][] = $row;
+            foreach (aper_query($conn, "SELECT directory_id,status,entry_kind,effective_date FROM ".adir_t('ledger')." WHERE directory_id IN ($marks) ORDER BY id", $chunk) as $row) $out[(int)$row['directory_id']][] = $row;
         }
         return $out;
     }
@@ -284,7 +284,7 @@ if (!function_exists('adir_backfill_rows')) {
      * or a return to Active without a date. */
     function adir_backfill_rows($conn): array
     {
-        $people = aper_query($conn, 'SELECT * FROM audit_directory ORDER BY ' . adir_order_sql('code_asc'));
+        $people = aper_query($conn, 'SELECT * FROM '.adir_t('directory').' ORDER BY ' . adir_order_sql('code_asc'));
         $ledger = adir_ledger_rows($conn, array_column($people, 'id'));
         $out = [];
         foreach ($people as $p) {
@@ -327,7 +327,7 @@ if (!function_exists('adir_save_backfill')) {
                     if ($set) adir_update($conn, $id, $set, adir_actor(), 'BACKFILL', $note);
                     if ($item['return'] && $return !== '' && adir_ledger_ready($conn, false)) {
                         $actor = adir_actor();
-                        aper_query($conn, "INSERT INTO audit_directory_status_ledger (directory_id,employee_code,status,entry_kind,effective_date,source,note,recorded_by,recorded_by_name,recorded_via) VALUES (?,?,'ACTIVE','DATE',?,'BACKFILL',?,?,?,?)",
+                        aper_query($conn, "INSERT INTO ".adir_t('ledger')." (directory_id,employee_code,status,entry_kind,effective_date,source,note,recorded_by,recorded_by_name,recorded_via) VALUES (?,?,'ACTIVE','DATE',?,'BACKFILL',?,?,?,?)",
                             [$id, (string)$row['employee_code'], $return, $note, $actor['id'] ?: null, $actor['name'], $actor['via']]);
                     }
                 });

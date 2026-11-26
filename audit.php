@@ -28,7 +28,7 @@ $department = strtoupper($_SESSION["department"] ?? "");
 $branch = strtoupper($_SESSION["branch"] ?? "");
 
 $is_admin = $role === "ADMIN";
-$is_audit = (in_array(ordesk_effective_role(), ["STAFF", "MANAGER"], true) || $role === "ADMIN") && ($department === "AUDIT" || $is_admin); // V2.686: TC = MANAGER
+$is_audit = (in_array(ordesk_effective_role(), ["STAFF", "MANAGER"], true) || $role === "ADMIN") && (($department === "AUDIT" || ordesk_parent_manager_covers(['AUDIT'])) || $is_admin); // V2.686: TC = MANAGER
 $is_branch = $role === "RETAIL" && $branch !== "";
 
 if (!$is_audit && !$is_branch) {

@@ -58,7 +58,7 @@ $titles=['overview'=>'Dashboard','add'=>'New Entry','bulk'=>'Bulk Entry','files'
 <!-- patch-v2.912 | Retail Dashboard redesign: tabs, compliance ring, heatmap, expiry timeline -->
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Retail <?php echo $titles[$mode]; ?> | Administrative Documents | ORDESK</title>
 <link rel="icon" href="assets/favicon.ico?v=20260608"><link rel="stylesheet" href="assets/permit_files.css?v=2.715"><link rel="stylesheet" href="assets/branch_records.css?v=2.948">
-<?php if($mode==='overview'): ?><link rel="stylesheet" href="assets/charges_overview.css?v=2.689"><script src="assets/audit_directory_insights.js?v=2.909" defer></script><script src="assets/charges_overview.js?v=2.909" defer></script><?php endif; ?>
+<?php if($mode==='overview'): ?><link rel="stylesheet" href="assets/charges_overview.css?v=2.689"><script src="assets/audit_directory_insights.js?v=2.965" defer></script><script src="assets/charges_overview.js?v=2.909" defer></script><?php endif; ?>
 <script src="assets/branch_records.js?v=2.948" defer></script>
 <link rel="stylesheet" href="assets/branch_bulk.css?v=2.942"><script src="assets/branch_bulk.js?v=2.942" defer></script>
 </head><body data-br-mode="<?php echo $mode; ?>">

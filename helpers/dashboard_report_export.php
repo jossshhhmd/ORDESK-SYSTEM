@@ -2,7 +2,7 @@
 /** V2.518: Authorize a small, signed dashboard manifest; never read analytical rows. */
 function odr_escape($value): string { return htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
 function odr_workspaces(string $module): array {
-    if ($module === 'audit_directory') return ['overview'];
+    if ($module === 'audit_directory' || $module === 'admin_office_directory' || $module === 'mis_directory') return ['overview'];
     if ($module === 'dorm') return ['overview','occupancy','collections','report'];
     if ($module === 'audit_calendar') return ['report'];
     return $module === 'adjustment' ? ['overview','trends','location_company','analysis','management'] : ($module === 'charges' ? ['overview','trends','branch_company','matrix','management'] : []);
@@ -65,7 +65,7 @@ function odr_register_html(string $html, array $context): string {
     $context['sections'] = $sections;
     $manifest = odr_sign($context);
     $html = preg_replace('~\sdata-report-context="[^"]*"~', '',$html,1);
-    $attributes = ' data-ordesk-report-root data-report-context="'.odr_escape(json_encode($context,JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR)).'" data-report-manifest="'.odr_escape($manifest).'" data-report-csrf="'.odr_escape(csrf_token()).'"';
+    $attributes = ' data-ordesk-report-root data-report-context="'.odr_escape(json_encode($context,JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR)).'" data-report-manifest="'.odr_escape($manifest).'" data-report-csrf="'.odr_escape(csrf_token()).'"'.(in_array($context['module']??'',['admin_office_directory','mis_directory'],true)?' data-pref-key="'.odr_escape(adir_profile()['prefs_key']).'" data-route="'.odr_escape(adir_profile()['route']).'"':'');
     // V2.660: the user's saved chart colours / Graph Options come with the page, so the charts draw with them on the first render (assets/dashboard_prefs.js).
     $prefs = odr_dashboard_prefs_json();
     if ($prefs !== '') $attributes .= ' data-dash-prefs="'.odr_escape($prefs).'"';

@@ -13,6 +13,7 @@ require_once "config/database.php";
 require_once __DIR__ . "/helpers/security.php";
 require_once __DIR__ . "/helpers/password_policy.php";
 require_once __DIR__."/helpers/audit_personnel.php";require_once __DIR__."/helpers/audit_profile_photos.php";
+require_once __DIR__."/helpers/access.php"; adir_profile(adir_profile_for_department(ordesk_current_department())); // V2.965: Audit or Admin Office directory by session department
 
 if (!isset($_SESSION["user_id"])) {
     header("Location: login.php");

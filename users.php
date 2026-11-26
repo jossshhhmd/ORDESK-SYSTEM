@@ -16,12 +16,16 @@ require_once __DIR__ . "/helpers/password_policy.php";
 require_once __DIR__ . "/helpers/audit_personnel_admin.php";
 
 ordesk_require_login();
+// V2.965: System Admin links Audit or Admin Office accounts. Whitelist: only 'admin_office' switches; the target department must match the profile.
+if (($_POST['directory'] ?? '') === 'admin_office' || isset($_GET['ao_link_user'])) adir_profile('admin_office');
+elseif (($_POST['directory'] ?? '') === 'mis' || isset($_GET['mis_link_user'])) adir_profile('mis'); // V2.967
+$adirLinkParam = ['admin_office' => 'ao_link_user', 'mis' => 'mis_link_user'][adir_profile()['key']] ?? 'audit_link_user';
 $auditLinkActions = ['preview_audit_link', 'confirm_audit_link'];
-$auditLinkRequest = isset($_GET['audit_link_user']) || in_array($_POST['action'] ?? '', $auditLinkActions, true);
+$auditLinkRequest = isset($_GET[$adirLinkParam]) || in_array($_POST['action'] ?? '', $auditLinkActions, true);
 if ($auditLinkRequest) {
     try { aper_admin_require_workspace($conn); }
     catch (Throwable $e) {
-        $message = 'Return to the System Admin workspace to link an Audit account.';
+        $message = 'Return to the System Admin workspace to link an '.adir_profile()['label'].' account.';
         if (strtolower($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'xmlhttprequest' || strpos($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json') !== false) {
             http_response_code(403); header('Content-Type: application/json; charset=utf-8');
             echo json_encode(['ok' => false, 'message' => $message]); exit;
@@ -239,6 +243,10 @@ function accessReviewModules($user) {
         return ["Home", "Billing Storage", "Billing Ticketing", "Sales Payment Approval", "Jobs Billing"];
     }
 
+    if ($department === "MANPOWER PLANNING") {
+        return ["Home", "Audit Charges", "Jobs Audit", "Reports", "Audit Directory", "Admin Office Directory", "MIS Directory"];
+    }
+
     if ($department === "AUDIT") {
         return $role === "TC"
             ? ["Home", "Audit Charges", "Jobs Audit", "Reports", "Audit Directory", "My Audit Team"]
@@ -296,6 +304,7 @@ function accessReviewWarnings($user, $departments, $branches, $scTags) {
         if ($department === "" || !in_array($department, $departments, true)) {
             $warnings[] = "Department required";
         }
+        if ($department === "MANPOWER PLANNING" && $role !== "MANAGER") $warnings[] = "Parent department needs role Manager";
         if ($branch !== "") {
             $warnings[] = "Office user has branch";
         }
@@ -312,23 +321,20 @@ $roles = ["ADMIN", "CEO", "MANAGER", "TC", "STAFF", "STOCK_CONTROL", "STOCK_CONT
 $assignableRoles = $is_system_admin ? $roles : array_values(array_filter($roles, function($roleOption) { return $roleOption !== "ADMIN"; }));
 $moduleCatalog = function_exists("ordesk_module_catalog") ? ordesk_module_catalog() : [];
 $configurableModules = array_filter($moduleCatalog, function($meta) { return empty($meta["always_on"]) && empty($meta["tc_only"]); });
-$departments = [
-    "ADMIN",
-    "EXECUTIVE",
-    "ADMIN OFFICE",
-    "HR",
-    "MIS",
-    "PMMD",
-    "AUDIT",
-    "ACCOUNTING",
-    "BILLING",
-    "BILLING AND COLLECTION",
-    "STOCK MANAGEMENT",
-    "CREATIVES / MARKETING",
-    "CREATIVE MARKETING / ONLINE",
-    "ADL",
-    "RETAIL"
-];
+/* Grouped like the Audit Calendar section picker; option values are unchanged department names. */
+$departmentGroups = ordesk_department_groups();
+$departments = array_merge(...array_values($departmentGroups));
+function departmentOptionsHtml($groups, $selected = "") {
+    $out = "";
+    foreach ($groups as $label => $items) {
+        $out .= '<optgroup label="' . h($label) . '">';
+        foreach ($items as $d) {
+            $out .= '<option value="' . h($d) . '"' . ($selected === $d ? " selected" : "") . '>' . h($d) . '</option>';
+        }
+        $out .= '</optgroup>';
+    }
+    return $out;
+}
 $branches = ["OFAR", "OGAL", "OMEG", "ORMI", "OMOA", "OBIC", "SWASIA"];
 $scTags = userFetchScTags($conn);
 $nextScTag = userNextScTag($conn);
@@ -510,7 +516,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 $review = aper_admin_prepare_link($conn, $accountId, $_POST['employee_code'] ?? '');
                 aper_admin_link_log($conn, 'ADMIN_LINK_REVIEW', $accountId, $review['employee']['id'], $review['employee']['employee_code']);
                 $_SESSION['audit_admin_link_review'] = $review;
-                header('Location: users.php?audit_link_user=' . $accountId . '&review=1#audit-directory-link'); exit;
+                header('Location: users.php?' . $adirLinkParam . '=' . $accountId . '&review=1#audit-directory-link'); exit;
             }
             $review = $_SESSION['audit_admin_link_review'] ?? [];
             if ($accountId !== (int)($review['account']['id'] ?? 0)) throw new RuntimeException('Review the account and employee again.');
@@ -524,7 +530,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             aper_admin_link_log($conn, 'ADMIN_LINK_BLOCKED', $accountId, (int)($review['employee']['id'] ?? 0), $code);
             unset($_SESSION['audit_admin_link_review']);
             flash('error', $e instanceof mysqli_sql_exception ? 'The link could not be saved. Review Employee Code and existing account links, then try again.' : $e->getMessage());
-            header('Location: users.php?audit_link_user=' . $accountId . '#audit-directory-link'); exit;
+            header('Location: users.php?' . $adirLinkParam . '=' . $accountId . '#audit-directory-link'); exit;
         }
     }
 
@@ -594,6 +600,8 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         }
 
         [$role, $department, $branch, $sc_tag] = normalizeUserFields($role, $department, $branch, $sc_tag);
+        if ($department === 'MANPOWER PLANNING' && $role !== 'MANAGER') { flash('error', 'Manpower Planning (whole department) is for role Manager only.'); redirectSelf(); } // V2.967
+        if ($department !== "" && !in_array($department, $departments, true)) { flash("error", "Choose a department from the list."); redirectSelf(); }
         if ($role === "STOCK_CONTROL") {
             $sc_tag = userResolveScTag($conn, $role, $sc_tag, 0);
             if ($sc_tag === "__DUPLICATE__") {
@@ -720,6 +728,8 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         }
 
         [$role, $department, $branch, $sc_tag] = normalizeUserFields($role, $department, $branch, $sc_tag);
+        if ($department === 'MANPOWER PLANNING' && $role !== 'MANAGER') { flash('error', 'Manpower Planning (whole department) is for role Manager only.'); redirectSelf(); } // V2.967
+        if ($department !== "" && !in_array($department, $departments, true) && $department !== strtoupper(trim((string)($existing["department"] ?? "")))) { flash("error", "Choose a department from the list."); redirectSelf(); } // legacy value kept only if unchanged
         if ($existingRole === "STOCK_CONTROL" && $existingScTag !== "" && $role === "STOCK_CONTROL") {
             $sc_tag = $existingScTag;
         } elseif ($role === "STOCK_CONTROL") {
@@ -881,13 +891,13 @@ $error = getFlash("error");
 
 $auditLinkAccount = null;
 $auditLinkReview = null;
-if (isset($_GET['audit_link_user'])) {
+if (isset($_GET[$adirLinkParam])) {
     try {
-        $auditLinkAccount = aper_admin_target($conn, (int)$_GET['audit_link_user']);
+        $auditLinkAccount = aper_admin_target($conn, (int)$_GET[$adirLinkParam]);
         $review = $_SESSION['audit_admin_link_review'] ?? null;
         if (($_GET['review'] ?? '') === '1' && is_array($review)
             && (int)($review['admin_id'] ?? 0) === $current_user_id
-            && (int)($review['account']['id'] ?? 0) === (int)$auditLinkAccount['id']
+            && ($review['directory'] ?? 'audit') === adir_profile()['key'] && (int)($review['account']['id'] ?? 0) === (int)$auditLinkAccount['id']
             && time() - (int)($review['created'] ?? 0) <= 600) {
             $auditLinkReview = $review;
         } else {
@@ -1326,9 +1336,7 @@ if ($accessResult) {
                     <label>Department</label>
                     <select name="department" class="department-select">
                         <option value="">Select Department</option>
-                        <?php foreach ($departments as $d): ?>
-                            <option value="<?php echo h($d); ?>"><?php echo h($d); ?></option>
-                        <?php endforeach; ?>
+                        <?php echo departmentOptionsHtml($departmentGroups); ?>
                     </select>
                 </div>
 
@@ -1547,11 +1555,7 @@ if ($accessResult) {
                                                 <label>Department</label>
                                                 <select name="department" class="department-select" <?php echo !$is_system_admin ? "disabled" : ""; ?>>
                                                     <option value="">Select Department</option>
-                                                    <?php foreach ($departments as $d): ?>
-                                                        <option value="<?php echo h($d); ?>" <?php echo $u["department"] === $d ? "selected" : ""; ?>>
-                                                            <?php echo h($d); ?>
-                                                        </option>
-                                                    <?php endforeach; ?>
+                                                    <?php echo departmentOptionsHtml($departmentGroups, (string)$u["department"]); ?>
                                                 </select>
                                             </div>
 
@@ -1624,8 +1628,14 @@ if ($accessResult) {
                                         <?php endif; ?>
                                         <div class="actions-row">
                                             <button type="submit" class="btn btn-primary">Save Changes</button>
-                                            <?php if ($canPrivilegedAuditLink && aper_admin_target_allowed($u)): ?>
+                                            <?php if ($canPrivilegedAuditLink && aper_admin_target_allowed($u, 'AUDIT')): ?>
                                                 <a class="btn btn-light" href="users.php?audit_link_user=<?php echo (int)$u['id']; ?>#audit-directory-link">Link Audit Directory</a>
+                                            <?php endif; ?>
+                                            <?php if ($canPrivilegedAuditLink && aper_admin_target_allowed($u, ['MIS', 'MANAGEMENT INFORMATION SYSTEM', 'MANAGEMENT INFORMATION SYSTEMS'])): ?>
+                                                <a class="btn btn-light" href="users.php?mis_link_user=<?php echo (int)$u['id']; ?>#audit-directory-link">Link MIS Directory</a>
+                                            <?php endif; ?>
+                                            <?php if ($canPrivilegedAuditLink && aper_admin_target_allowed($u, 'ADMIN OFFICE')): ?>
+                                                <a class="btn btn-light" href="users.php?ao_link_user=<?php echo (int)$u['id']; ?>#audit-directory-link">Link Admin Office Directory</a>
                                             <?php endif; ?>
                                         </div>
                                     </form>
@@ -1664,10 +1674,66 @@ if ($accessResult) {
 </div>
 
 <script>
+const DEPT_GROUPS = <?php echo json_encode($departmentGroups); ?>;
+const FORCED_DEPT = {RETAIL: "RETAIL", CEO: "EXECUTIVE", STOCK_CONTROL: "STOCK MANAGEMENT", STOCK_CONTROL_VIEWER: "STOCK MANAGEMENT"};
+
+function deptGroupOf(value) {
+    return Object.keys(DEPT_GROUPS).find(function(g) { return DEPT_GROUPS[g].indexOf(value) !== -1; }) || "";
+}
+
+/* Department (group) -> Section (real department value). Manager of Manpower Planning = whole department only; TC/Staff pick a section under it. */
+function setupDeptPicker(form) {
+    if (form._dp) return form._dp;
+    const field = form.querySelector(".department-field");
+    const sel = form.querySelector(".department-select");
+    if (!field || !sel) return null;
+    const groupSel = document.createElement("select");
+    groupSel.disabled = sel.disabled;
+    const blank = document.createElement("option");
+    blank.value = ""; blank.textContent = "Select Department";
+    groupSel.appendChild(blank);
+    Object.keys(DEPT_GROUPS).forEach(function(g) {
+        const o = document.createElement("option");
+        o.value = g; o.textContent = g;
+        groupSel.appendChild(o);
+    });
+    const groupField = document.createElement("div");
+    groupField.className = "form-group";
+    const label = document.createElement("label");
+    label.textContent = "Department";
+    groupField.appendChild(label);
+    groupField.appendChild(groupSel);
+    field.parentNode.insertBefore(groupField, field);
+    const secLabel = field.querySelector("label");
+    if (secLabel) secLabel.textContent = "Section";
+    groupSel.value = deptGroupOf(sel.value);
+    groupSel.addEventListener("change", function() { updateUserFormVisibility(form); });
+    form._dp = {field: field, sel: sel, groupSel: groupSel, groupField: groupField};
+    return form._dp;
+}
+
+function renderSection(dp, role, all) {
+    const group = dp.groupSel.value;
+    let items = DEPT_GROUPS[group] || [];
+    if (!all && group === "MANPOWER PLANNING" && role) items = role === "MANAGER" ? items.slice(0, 1) : items.slice(1);
+    const cur = dp.sel.value;
+    dp.sel.innerHTML = "";
+    const blank = document.createElement("option");
+    blank.value = ""; blank.textContent = "Select Section";
+    dp.sel.appendChild(blank);
+    items.forEach(function(d) {
+        const o = document.createElement("option");
+        o.value = d; o.textContent = d === "STOCK MANAGEMENT" ? "STOCK CONTROL" : d; // display only; stored value stays STOCK MANAGEMENT
+        dp.sel.appendChild(o);
+    });
+    dp.sel.value = items.indexOf(cur) !== -1 ? cur : (items.length === 1 ? items[0] : "");
+    dp.field.style.display = items.length > 1 ? "" : "none";
+}
+
 function updateUserFormVisibility(form) {
     const roleSelect = form.querySelector(".role-select");
-    const departmentField = form.querySelector(".department-field");
-    const departmentSelect = form.querySelector(".department-select");
+    const dp = setupDeptPicker(form);
+    const departmentSelect = dp ? dp.sel : null;
     const branchField = form.querySelector(".branch-field");
     const branchSelect = branchField ? branchField.querySelector("select") : null;
     const scField = form.querySelector(".sc-field");
@@ -1677,27 +1743,36 @@ function updateUserFormVisibility(form) {
 
     const role = roleSelect.value;
 
-    if (departmentField) departmentField.style.display = "";
+    const forced = FORCED_DEPT[role];
     if (branchField) branchField.style.display = "none";
     if (scField) scField.style.display = "none";
 
+    if (dp) {
+        if (forced) {
+            dp.groupSel.value = deptGroupOf(forced);
+            renderSection(dp, role, true);
+            departmentSelect.value = forced;
+            const stock = forced === "STOCK MANAGEMENT"; // show Department + Section (read-only) for Stock roles
+            dp.groupField.style.display = stock ? "" : "none";
+            dp.field.style.display = stock ? "" : "none";
+            dp.groupSel.style.pointerEvents = dp.sel.style.pointerEvents = stock ? "none" : "";
+        } else {
+            dp.groupSel.style.pointerEvents = dp.sel.style.pointerEvents = "";
+            dp.groupField.style.display = "";
+            renderSection(dp, role, false);
+        }
+    }
+
     if (role === "RETAIL") {
-        if (departmentSelect) departmentSelect.value = "RETAIL";
         if (branchField) branchField.style.display = "";
         if (scSelect) scSelect.value = "";
     } else if (role === "CEO") {
-        if (departmentSelect) departmentSelect.value = "EXECUTIVE";
-        if (departmentField) departmentField.style.display = "none";
         if (branchSelect) branchSelect.value = "";
         if (scSelect) scSelect.value = "";
     } else if (role === "STOCK_CONTROL") {
-        if (departmentSelect) departmentSelect.value = "STOCK MANAGEMENT";
-        if (departmentField) departmentField.style.display = "none";
         if (scField) scField.style.display = "";
         if (branchSelect) branchSelect.value = "";
     } else if (role === "STOCK_CONTROL_VIEWER") {
-        if (departmentSelect) departmentSelect.value = "STOCK MANAGEMENT";
-        if (departmentField) departmentField.style.display = "none";
         if (branchSelect) branchSelect.value = "";
         if (scSelect) scSelect.value = "";
     } else {

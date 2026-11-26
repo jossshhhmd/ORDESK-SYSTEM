@@ -11,46 +11,46 @@ function aper_query($conn,$sql,$values=[]) {
 function aper_ready($conn) {
     return aper_schema_ready($conn);
 }
-function aper_require_schema($conn) { if(!aper_ready($conn))throw new RuntimeException('Audit personnel setup is incomplete. Ask the system administrator to back up the selected database and import migrations/V2_688_audit_personnel_update.sql in phpMyAdmin.'); }
+function aper_require_schema($conn) { if(!aper_ready($conn))throw new RuntimeException(adir_profile()['label'].' personnel setup is incomplete. Ask the system administrator to back up the selected database and import '.adir_profile()['migration'].' in phpMyAdmin.'); }
 /* V2.690: this workbook mapping is the sole source for Position options and profile duties. */
-function aper_jobs() { static $jobs;return $jobs??($jobs=json_decode(file_get_contents(__DIR__.'/../config/audit_job_descriptions.json'),true,512,JSON_THROW_ON_ERROR)['positions']); }
+function aper_jobs() { static $jobs=[];$file=adir_profile()['jobs_file'];if($file===null)return [];return $jobs[$file]??($jobs[$file]=json_decode(file_get_contents(__DIR__.'/../'.$file),true,512,JSON_THROW_ON_ERROR)['positions']); }
 function aper_positions() {return array_keys(aper_jobs());}
 function aper_position($text) {
     $text=trim((string)$text);
     foreach(aper_positions() as $position)if(strcasecmp($text,$position)===0)return $position;
     return $text;
 }
-function aper_position_error($position,$existing='') {
+function aper_position_error($position,$existing='') { if(!aper_jobs())return mb_strlen((string)$position)>80?'Position must be 80 characters or less.':''; // free-text Position when the profile has no job list
     if($position!==''&&!isset(aper_jobs()[$position])&&$position!==$existing)return 'Choose a valid Position. Legacy Positions may only be kept on their existing employee; Audit Staff requires an authorized Internal / External Clerk decision.';
     return '';
 }
-function aper_position_review($position) {return $position!==''&&!isset(aper_jobs()[$position]);}
+function aper_position_review($position) {return $position!==''&&aper_jobs()&&!isset(aper_jobs()[$position]);}
 function aper_tx($conn,callable $fn) {
     $nested=(int)aper_query($conn,'SELECT @@in_transaction t')[0]['t'];if(!$nested)mysqli_begin_transaction($conn);
     try{$v=$fn();if(!$nested)mysqli_commit($conn);return $v;}catch(Throwable $e){if(!$nested)mysqli_rollback($conn);throw $e;}
 }
 function aper_disable($conn,$employeeId,$status) {
     if($status==='ACTIVE')return;
-    $links=aper_query($conn,'SELECT l.user_id,u.status FROM audit_personnel_links l JOIN users u ON u.id=l.user_id WHERE l.employee_id=? FOR UPDATE',[$employeeId]);
+    $links=aper_query($conn,'SELECT l.user_id,u.status FROM '.adir_t('links').' l JOIN users u ON u.id=l.user_id WHERE l.employee_id=? FOR UPDATE',[$employeeId]);
     foreach($links as $l){
         aper_query($conn,"UPDATE users SET status='INACTIVE' WHERE id=?",[$l['user_id']]);
-        aper_query($conn,'UPDATE audit_personnel_links SET access_epoch=access_epoch+1 WHERE employee_id=?',[$employeeId]);
+        aper_query($conn,'UPDATE '.adir_t('links').' SET access_epoch=access_epoch+1 WHERE employee_id=?',[$employeeId]);
         adir_log($conn,'ACCOUNT_DISABLED',(string)$employeeId,'user_id='.$l['user_id'].'; employment='.$status.'; existing sessions revoked.');
     }
 }
 function aper_employee_by_code($conn,$code,$lock=false) {
-    $rows=aper_query($conn,'SELECT * FROM audit_directory WHERE employee_code=?'.($lock?' FOR UPDATE':''),[adir_code($code)]);return $rows[0]??null;
+    $rows=aper_query($conn,'SELECT * FROM '.adir_t('directory').' WHERE employee_code=?'.($lock?' FOR UPDATE':''),[adir_code($code)]);return $rows[0]??null;
 }
 function aper_link($conn,$employee,$userId) {
     // Caller owns a transaction and has locked the employee row. Account selection is explicit, matched by Employee Code.
     $u=aper_query($conn,'SELECT * FROM users WHERE id=? FOR UPDATE',[$userId])[0]??null;
-    [$ok,$reason]=ordesk_audit_tc_can_manage_account($u);if(!$ok)throw new RuntimeException($reason);
+    [$ok,$reason]=(adir_profile()['can_manage_account'])($u);if(!$ok)throw new RuntimeException($reason);
     return aper_store_link($conn,$employee,$u);
 }
 /* V2.693: shared constraints only. Callers authorize separately and lock employee, then account in a transaction. */
 function aper_link_exists($conn,array $employee,array $u,$lock=false) {
     if((string)($u['employee_code']??'')!==''&&$u['employee_code']!==$employee['employee_code'])throw new RuntimeException('Account Employee Code does not match.');
-    $links=aper_query($conn,'SELECT employee_id,user_id FROM audit_personnel_links WHERE employee_id=? OR user_id=?'.($lock?' FOR UPDATE':''),[$employee['id'],$u['id']]);
+    $links=aper_query($conn,'SELECT employee_id,user_id FROM '.adir_t('links').' WHERE employee_id=? OR user_id=?'.($lock?' FOR UPDATE':''),[$employee['id'],$u['id']]);
     foreach($links as $link) {
         if((int)$link['employee_id']!==(int)$employee['id']||(int)$link['user_id']!==(int)$u['id'])throw new RuntimeException('Employee or account is already linked to a different record.');
     }
@@ -64,47 +64,47 @@ function aper_store_link($conn,array $employee,array $u) {
         return false;
     }
     aper_query($conn,'UPDATE users SET employee_code=? WHERE id=?',[$employee['employee_code'],$userId]);
-    aper_query($conn,'INSERT INTO audit_personnel_links(employee_id,user_id,linked_by) VALUES(?,?,?)',[$employee['id'],$userId,$_SESSION['user_id']]);
+    aper_query($conn,'INSERT INTO '.adir_t('links').'(employee_id,user_id,linked_by) VALUES(?,?,?)',[$employee['id'],$userId,$_SESSION['user_id']]);
     aper_disable($conn,$employee['id'],$employee['status']);
     adir_log($conn,'ACCOUNT_LINK',$employee['employee_code'],'Linked employee_id='.$employee['id'].' to user_id='.$userId.' by Employee Code; system role unchanged.');
     return true;
 }
 function aper_account_action($conn,array $post) {
-    if(!ordesk_can_manage_audit_personnel())throw new RuntimeException('Audit TC / Audit Manager access required.');
+    if(!adir_can_manage())throw new RuntimeException(adir_profile()['label'].' TC / '.adir_profile()['label'].' Manager access required.');
     aper_require_schema($conn);
     return aper_tx($conn,function()use($conn,$post){
         $action=$post['action']??'';
         if($action==='set_status'){
             $id=(int)($post['user_id']??0);$u=aper_query($conn,'SELECT * FROM users WHERE id=? FOR UPDATE',[$id])[0]??null;
-            [$ok,$reason]=ordesk_audit_tc_can_manage_account($u);if(!$ok)throw new RuntimeException($reason);
+            [$ok,$reason]=(adir_profile()['can_manage_account'])($u);if(!$ok)throw new RuntimeException($reason);
             $status=$post['status']??'';if(!in_array($status,['ACTIVE','INACTIVE'],true))throw new RuntimeException('Invalid account status.');
-            $l=aper_query($conn,'SELECT l.*,d.status employment FROM audit_personnel_links l JOIN audit_directory d ON d.id=l.employee_id WHERE l.user_id=? FOR UPDATE',[$id])[0]??null;
+            $l=aper_query($conn,'SELECT l.*,d.status employment FROM '.adir_t('links').' l JOIN '.adir_t('directory').' d ON d.id=l.employee_id WHERE l.user_id=? FOR UPDATE',[$id])[0]??null;
             if($status==='ACTIVE'&&(!$l || $l['employment']!=='ACTIVE'))throw new RuntimeException('Reactivate requires a linked ACTIVE Directory employee.');
-            if($status==='INACTIVE'&&$l)aper_query($conn,'UPDATE audit_personnel_links SET access_epoch=access_epoch+1 WHERE user_id=?',[$id]);
+            if($status==='INACTIVE'&&$l)aper_query($conn,'UPDATE '.adir_t('links').' SET access_epoch=access_epoch+1 WHERE user_id=?',[$id]);
             aper_query($conn,'UPDATE users SET status=? WHERE id=?',[$status,$id]);
             adir_log($conn,'ACCOUNT_STATUS',(string)$id,$u['status'].' -> '.$status.'; explicit action.');return 'Account status saved.';
         }
-        $e=aper_employee_by_code($conn,$post['employee_code']??'',true);if(!$e)throw new RuntimeException('Employee Code not found in Audit Directory.');
+        $e=aper_employee_by_code($conn,$post['employee_code']??'',true);if(!$e)throw new RuntimeException('Employee Code not found in '.adir_profile()['label'].' Directory.');
         if($action==='link_account'){aper_link($conn,$e,(int)($post['user_id']??0));return 'Account linked by Employee Code.';}
         if($action!=='add_staff')throw new RuntimeException('Unknown action.');
-        if(($post['role']??'STAFF')!=='STAFF'||($post['department']??'AUDIT')!=='AUDIT')throw new RuntimeException('Only Staff / AUDIT accounts may be created here.');
+        $dept=adir_profile()['department'];if(($post['role']??'STAFF')!=='STAFF'||!in_array($post['department']??$dept,adir_departments(),true))throw new RuntimeException('Only Staff / '.$dept.' accounts may be created here.');
         if($e['status']!=='ACTIVE')throw new RuntimeException('Create an account only for an ACTIVE employee.');
-        if(aper_query($conn,'SELECT user_id FROM audit_personnel_links WHERE employee_id=?',[$e['id']]))throw new RuntimeException('Employee already has an account.');
+        if(aper_query($conn,'SELECT user_id FROM '.adir_t('links').' WHERE employee_id=?',[$e['id']]))throw new RuntimeException('Employee already has an account.');
         $email=strtolower(trim($post['email']??''));$password=(string)($post['password']??'');
         if(!filter_var($email,FILTER_VALIDATE_EMAIL)||strlen($email)>160)throw new RuntimeException('Enter a valid email.');
         if(!hash_equals($password,(string)($post['password_confirm']??'')))throw new RuntimeException('Passwords do not match.');
         [$ok,$reason]=ordesk_validate_password_policy($password,$email,$e['full_name']);if(!$ok)throw new RuntimeException($reason);
         if(aper_query($conn,'SELECT id FROM users WHERE email=? OR employee_code=?',[$email,$e['employee_code']]))throw new RuntimeException('Email or Employee Code already has an account. Link the existing account.');
-        aper_query($conn,"INSERT INTO users(full_name,email,password_hash,role,department,branch,sc_tag,status) VALUES(?,?,?,'STAFF','AUDIT','','','ACTIVE')",[$e['full_name'],$email,password_hash($password,PASSWORD_DEFAULT)]);
-        $id=mysqli_insert_id($conn);aper_link($conn,$e,$id);adir_log($conn,'CREATE_ACCOUNT',$e['employee_code'],'Created Staff / AUDIT user_id='.$id.'.');return 'Staff account created and linked.';
+        aper_query($conn,"INSERT INTO users(full_name,email,password_hash,role,department,branch,sc_tag,status) VALUES(?,?,?,'STAFF',?,'','','ACTIVE')",[$e['full_name'],$email,password_hash($password,PASSWORD_DEFAULT),$dept]);
+        $id=mysqli_insert_id($conn);aper_link($conn,$e,$id);adir_log($conn,'CREATE_ACCOUNT',$e['employee_code'],'Created Staff / '.$dept.' user_id='.$id.'.');return 'Staff account created and linked.';
     });
 }
 function aper_roster($conn) {
     if(!aper_ready($conn))return [];
-    return aper_query($conn,"SELECT id,employee_code,full_name FROM audit_directory WHERE status='ACTIVE' ORDER BY full_name,employee_code");
+    return aper_query($conn,"SELECT id,employee_code,full_name FROM ".adir_t('directory')." WHERE status='ACTIVE' ORDER BY full_name,employee_code");
 }
 /* every directory status: dashboard labels for staff who left still show their employee code */
-function aper_staff_labels($conn) { $out=[];if(aper_ready($conn))foreach(aper_query($conn,'SELECT id,employee_code,full_name FROM audit_directory')as $r)$out[(string)$r['id']]=$r['full_name'].' ('.$r['employee_code'].')';return $out; }
+function aper_staff_labels($conn) { $out=[];if(aper_ready($conn))foreach(aper_query($conn,'SELECT id,employee_code,full_name FROM '.adir_t('directory').'')as $r)$out[(string)$r['id']]=$r['full_name'].' ('.$r['employee_code'].')';return $out; }
 function aper_roster_options($conn) { $out=[];foreach(aper_roster($conn)as $r)$out[(string)$r['id']]=$r['full_name'].' ('.$r['employee_code'].')';return $out; }
 function aper_calendar_links($conn) {
     if(!aper_ready($conn))return []; $map=[];
@@ -148,11 +148,11 @@ function aper_calendar_save($conn,$id,array $assignment) {
 }
 function aper_profile_html($conn,$userId) {
     if(!aper_ready($conn))return '';
-    $e=aper_query($conn,'SELECT d.* FROM audit_directory d JOIN audit_personnel_links l ON l.employee_id=d.id WHERE l.user_id=?',[$userId])[0]??null;
+    $e=aper_query($conn,'SELECT d.* FROM '.adir_t('directory').' d JOIN '.adir_t('links').' l ON l.employee_id=d.id WHERE l.user_id=?',[$userId])[0]??null;
     if(!$e){
-        $privileged=strtoupper(trim((string)($_SESSION['department']??'')))==='AUDIT'&&in_array(strtoupper(trim((string)($_SESSION['role']??''))),['TC','MANAGER'],true);
-        $help=$privileged?'Ask a System Admin to link your Employee Code in User Control.':'Ask your Audit Team Coordinator or Audit Manager to link your Employee Code in My Audit Team.';
-        return '<section class="card jd-card"><h2>Job Description</h2><p class="jd-note">No linked Audit Directory employee. '.$help.'</p></section>';
+        $privileged=in_array(strtoupper(trim((string)($_SESSION['department']??''))),adir_departments(),true)&&in_array(strtoupper(trim((string)($_SESSION['role']??''))),['TC','MANAGER'],true);
+        $help=$privileged?'Ask a System Admin to link your Employee Code in User Control.':'Ask your '.adir_profile()['label'].' Team Coordinator or '.adir_profile()['label'].' Manager to link your Employee Code in '.adir_profile()['team_title'].'.';
+        return '<section class="card jd-card"><h2>Job Description</h2><p class="jd-note">No linked '.adir_profile()['label'].' Directory employee. '.$help.'</p></section>';
     }
     return aper_employee_profile_html($e);
 }

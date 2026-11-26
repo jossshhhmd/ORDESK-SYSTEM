@@ -151,7 +151,7 @@ function ap_clean_input(array $in) {
 
 /** Saves up to 5 uploads from a multi-file input ($_FILES['files']) into private storage. First file gets $mainType.
     Returns [['path','original_name','mime','size','doc_type'], ...]. Caller must ap_unlink() the paths if the DB write fails. */
-function ap_store_files($upload, $required, $mainType = 'SUPPORTING', $max = 5, $folder = 'accounting_payments') {
+function ap_store_files($upload, $required, $mainType = 'SUPPORTING', $max = 5, $folder = 'accounting_payments', $allowed = ['pdf', 'jpg', 'jpeg', 'png']) {
     $list = [];
     if (is_array($upload) && isset($upload['name'])) {
         foreach ((array)$upload['name'] as $i => $name) {
@@ -167,7 +167,11 @@ function ap_store_files($upload, $required, $mainType = 'SUPPORTING', $max = 5, 
         foreach ($list as $i => $f) {
             $meta = ordesk_validate_uploaded_file($f['tmp_name'], $f['name'], $f['size'], $f['error'], 'File ' . ($i + 1));
             if (!$meta) continue;
-            if (!in_array($meta['extension'], ['pdf', 'jpg', 'jpeg', 'png'], true)) throw new InvalidArgumentException('Files must be PDF, JPG or PNG.');
+            if (!in_array($meta['extension'], $allowed, true)) {
+                $up = array_map('strtoupper', array_values(array_diff($allowed, ['jpeg'])));
+                $last = array_pop($up);
+                throw new InvalidArgumentException('Files must be ' . ($up ? implode(', ', $up) . ' or ' : '') . $last . '.');
+            }
             $relative = 'private_storage/' . $folder . '/' . date('Y') . '/' . date('m');
             $dir = __DIR__ . '/../' . $relative;
             ordesk_ensure_upload_dir($dir);

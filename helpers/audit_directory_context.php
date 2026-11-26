@@ -56,7 +56,7 @@ function adir_filters(array $raw): array {
     return [$f,$errors];
 }
 function adir_filter_state($conn,int $userId,array $get,bool $persist=true): array {
-    $key='ordesk.audit_directory.filters.v1';
+    $key='ordesk.'.adir_t('directory').'.filters.v1';
     $saved=json_decode(dpref_load($conn,$userId)[$key]??'{}',true);
     [$saved,$bad]=adir_filters(is_array($saved)?$saved:[]);if($bad)$saved=adir_filter_defaults();
     $explicit=(string)($get['filters']??'')==='1';
@@ -64,11 +64,11 @@ function adir_filter_state($conn,int $userId,array $get,bool $persist=true): arr
     // Partial dashboard links override only supplied keys. Forms supply the complete context.
     [$f,$errors]=adir_filters(($get['reset_filters']??'')==='1'?adir_filter_defaults():($explicit?array_replace($saved,array_intersect_key($get,adir_filter_defaults())):$saved));
     $ok=true;
-    if($persist&&!$errors&&($explicit||($get['reset_filters']??'')==='1'))$ok=dpref_save($conn,$userId,'audit_directory',$key,json_encode($f,JSON_THROW_ON_ERROR));
+    if($persist&&!$errors&&($explicit||($get['reset_filters']??'')==='1'))$ok=dpref_save($conn,$userId,adir_profile()['prefs_key'],$key,json_encode($f,JSON_THROW_ON_ERROR));
     return [$f,$errors,$ok];
 }
 function adir_list_params(array $filters,int $page=1): array {return ['view'=>'list','filters'=>'1']+$filters+['page'=>max(1,$page)];}
-function adir_url(array $params): string {return 'audit_directory.php?'.http_build_query($params);}
+function adir_url(array $params): string {return adir_profile()['route'].'?'.http_build_query($params);}
 function adir_return_context($raw,array $fallback): array {
     // A query only, never a URL/path. Whitelist all destination and filter keys.
     if(!is_string($raw)||strlen($raw)>2000||preg_match('/[\r\n#]/',$raw))return $fallback;
@@ -93,7 +93,7 @@ function adir_where(array $f): array {
 }
 function adir_filtered_rows($conn,array $f,?int $limit=null,int $offset=0): array {
     [$where,$values]=adir_where($f);
-    return aper_query($conn,'SELECT * FROM audit_directory'.$where.' ORDER BY '.adir_order_sql($f['sort']??'code_asc').($limit===null?'':' LIMIT '.max(1,$limit).' OFFSET '.max(0,$offset)),$values);
+    return aper_query($conn,'SELECT * FROM '.adir_t('directory').''.$where.' ORDER BY '.adir_order_sql($f['sort']??'code_asc').($limit===null?'':' LIMIT '.max(1,$limit).' OFFSET '.max(0,$offset)),$values);
 }
 function adir_order_sql(string $sort): string {
     // Only literal allowlisted SQL. Digit length/value avoids casts, overflow and loss of leading zeros.
@@ -104,7 +104,7 @@ function adir_order_sql(string $sort): string {
     return "CASE WHEN $numeric THEN 0 ELSE 1 END ASC,CASE WHEN $numeric THEN CHAR_LENGTH($digits) END $direction,CAST(CASE WHEN $numeric THEN $digits END AS BINARY) $direction,CAST(employee_code AS BINARY) $direction,id ASC";
 }
 function adir_filtered_page($conn,array $f,int $requested,int $size=50): array {
-    [$where,$values]=adir_where($f);$total=(int)aper_query($conn,'SELECT COUNT(*) n FROM audit_directory'.$where,$values)[0]['n'];
+    [$where,$values]=adir_where($f);$total=(int)aper_query($conn,'SELECT COUNT(*) n FROM '.adir_t('directory').''.$where,$values)[0]['n'];
     $pages=max(1,(int)ceil($total/$size));$page=min(max(1,$requested),$pages);
     return ['rows'=>adir_filtered_rows($conn,$f,$size,($page-1)*$size),'total'=>$total,'pages'=>$pages,'page'=>$page,'size'=>$size];
 }
@@ -119,7 +119,7 @@ function adir_metric_options(): array {return ['tenure'=>['Current Tenure','ACTI
 function adir_duration_sorts(): array {return ['longest'=>'Longest First','shortest'=>'Shortest First','code'=>'Employee Code','name'=>'Name'];}
 function adir_dashboard_defaults(): array {return ['position'=>'','hired_from'=>'','hired_to'=>'','duration_metric'=>'tenure','duration_sort'=>'longest','detail_view'=>'summary'];}
 function adir_dashboard_state($conn,int $userId,array $get,bool $persist=true): array {
-    $defaults=adir_dashboard_defaults();$key='ordesk.audit_directory.dashboard.v1';
+    $defaults=adir_dashboard_defaults();$key='ordesk.'.adir_t('directory').'.dashboard.v1';
     $saved=json_decode(dpref_load($conn,$userId)[$key]??'{}',true);
     $state=array_replace($defaults,is_array($saved)?array_intersect_key($saved,$defaults):[]);
     $explicit=(($get['dashboard_filters']??'')==='1')||count(array_intersect_key($get,$defaults))>0;
@@ -132,7 +132,7 @@ function adir_dashboard_state($conn,int $userId,array $get,bool $persist=true): 
     foreach(['duration_metric'=>adir_metric_options(),'duration_sort'=>adir_duration_sorts(),'detail_view'=>array_fill_keys(['summary','all','included','excluded'],true)]as $k=>$options)
         if(!isset($options[$state[$k]])){$errors[]='Choose a valid dashboard control.';$state[$k]=$defaults[$k];}
     $ok=true;
-    if($persist&&!$errors&&($explicit||($get['reset_dashboard']??'')==='1'))$ok=dpref_save($conn,$userId,'audit_directory',$key,json_encode($state,JSON_THROW_ON_ERROR));
+    if($persist&&!$errors&&($explicit||($get['reset_dashboard']??'')==='1'))$ok=dpref_save($conn,$userId,adir_profile()['prefs_key'],$key,json_encode($state,JSON_THROW_ON_ERROR));
     return [$state,$errors,$ok,$scope];
 }
 function adir_dashboard_url(array $state,array $changes=[]): string {return adir_url(['view'=>'dashboard','dashboard_filters'=>'1']+array_replace($state,$changes));}

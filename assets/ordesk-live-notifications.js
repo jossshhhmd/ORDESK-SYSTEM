@@ -83,7 +83,8 @@
             "secure_storage.php": ["CREATIVE_MATERIALS"],
             "audit.php": ["AUDIT"],
             "charges_monitoring.php": ["AUDIT"],
-            "audit_adjustments.php": ["AUDIT_ADJUSTMENTS"]
+            "audit_adjustments.php": ["AUDIT_ADJUSTMENTS"],
+            "ceo_approvals.php": ["CEO_APPROVALS"]
         };
         return map[file] || [];
     }
@@ -448,7 +449,8 @@
         }
         var jobCount = Number(counts.JOBS || 0);
         var jobsSummary = document.querySelector(".sidebar [data-jobs-default-href]");
-        if (jobsSummary) replaceLinkBadge(jobsSummary, jobCount);
+        // V2.968: Stock Control's Jobs group badge follows the Work Queue badge (server count), not the notification count.
+        if (jobsSummary && !jobsSummary.hasAttribute("data-static-badge")) replaceLinkBadge(jobsSummary, jobCount);
         var notificationLink = document.querySelector(".sidebar a[href^='notifications.php']");
         if (notificationLink) replaceLinkBadge(notificationLink, currentItems.filter(function (item) { return item.actionable; }).length, feedbackUnavailable);
     }
@@ -471,7 +473,7 @@
     }
 
     function moduleLabel(module) {
-        var labels = {PERMIT_FILES:"Administrative Documents",JOBS:"Jobs",POUCH:"Pouch Delivery",STOCKREQ:"Stock Requests",STOCKTRANSFER:"Stock Transfer",SUPPLIES:"Office Supplies",DISPLAY:"Display Assets",BILLING:"Billing Ticketing",CARD:"Sales Payment Approval",HR:"HR Requests",HR_INVENTORY:"HR Inventory",CREATIVES:"Marketing Materials",CREATIVE_MATERIALS:"Creative Materials",AUDIT:"Audit Findings",AUDIT_ADJUSTMENTS:"Audit Adjustments"};
+        var labels = {PERMIT_FILES:"Administrative Documents",JOBS:"Jobs",POUCH:"Pouch Delivery",STOCKREQ:"Stock Requests",STOCKTRANSFER:"Stock Transfer",SUPPLIES:"Office Supplies",DISPLAY:"Display Assets",BILLING:"Billing Ticketing",CARD:"Sales Payment Approval",HR:"HR Requests",HR_INVENTORY:"HR Inventory",CREATIVES:"Marketing Materials",CREATIVE_MATERIALS:"Creative Materials",AUDIT:"Audit Findings",AUDIT_ADJUSTMENTS:"Audit Adjustments",CEO_APPROVALS:"CEO Approvals"};
         return labels[String(module || "").toUpperCase()] || String(module || "").replace(/_/g, " ");
     }
 

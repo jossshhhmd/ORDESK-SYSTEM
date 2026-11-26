@@ -300,23 +300,26 @@ if (!function_exists('ordesk_admin_access_modules_for_user')) {
         $dep = strtoupper(trim((string)($user['department'] ?? '')));
         $branch = strtoupper(trim((string)($user['branch'] ?? '')));
         if ($role === 'ADMIN') return ['Home','Issue Center','User Control','Reports','System Tools','All Operational Modules'];
-        if ($role === 'CEO') return ['Home','Notifications','System Support','Profile'];
-        if ($role === 'STOCK_CONTROL_VIEWER') return ['Jobs Reports','CSV Export','Excel by Service','Print'];
-        if ($role === 'STOCK_CONTROL') return ['Home','Pouch Delivery','Display Asset','Stock Requests','Jobs Ticketing','Goldsmith Processing','Reports'];
+        // V2.970: every non-admin role also gets the "CEO Approvals" link.
+        if ($role === 'CEO') return ['Home','CEO Approvals','Notifications','System Support','Profile'];
+        if ($role === 'STOCK_CONTROL_VIEWER') return ['Jobs Reports','CSV Export','Excel by Service','Print','CEO Approvals'];
+        if ($role === 'STOCK_CONTROL') return ['Home','Pouch Delivery','Display Asset','Stock Requests','Jobs Ticketing','Goldsmith Processing','Reports','CEO Approvals'];
         if ($role === 'RETAIL') {
-            if ($branch === 'SWASIA') return ['Jobs Ticketing','Goldsmith Processing','Jobs Reports'];
+            if ($branch === 'SWASIA') return ['Jobs Ticketing','Goldsmith Processing','Jobs Reports','CEO Approvals'];
             $m = ['Home','Pouch Delivery','Display Asset','Stock Requests','Supply Requests','Billing Ticketing','Sales Payment Approval','Jobs Ticketing','Marketing Requests','Audit Notices'];
             if (in_array($branch, ['OFAR','OGAL','OMOA','OBIC'], true)) $m[] = 'Goldsmith Processing';
+            $m[] = 'CEO Approvals';
             return $m;
         }
-        if (in_array($dep, ['BILLING','BILLING AND COLLECTION'], true)) return ['Home','Jobs Billing','Sales Payment Approval','Branch Requests','Reports','History'];
-        if ($dep === 'ADMIN OFFICE') { $m=['Home','Stock Requests','Supply Processing','Inventory','Stock Movements','Reports','History']; if ($role==='MANAGER') { $m[]='Manager Approvals'; $m[]='Manager Telegram Link'; } return $m; }
-        if ($dep === 'ADL') return ['Home','Supply Approval','Branch Overview','Reports'];
-        if (in_array($dep, ['PMMD','PMDD'], true)) return ['Home','Pouch Courier Queue','Pouch Tracking'];
-        if ($dep === 'HR') return ['Home','HR Inventory','HR Ticketing','Secure Storage'];
-        if ($dep === 'AUDIT') return $role === 'TC' ? ['Home','Audit Notices','Charges Report','Reports','Audit Directory','My Audit Team'] : ['Home','Audit Notices','Charges Report','Reports']; // V2.686
-        if (in_array($dep, ['CREATIVES / MARKETING','CREATIVE MARKETING / ONLINE'], true)) return ['Home','Materials','Requests','Secure Storage','Reports'];
-        return ['Home','Profile'];
+        if (in_array($dep, ['BILLING','BILLING AND COLLECTION'], true)) return ['Home','Jobs Billing','Sales Payment Approval','Branch Requests','Reports','History','CEO Approvals'];
+        if ($dep === 'ADMIN OFFICE') { $m=['Home','Stock Requests','Supply Processing','Inventory','Stock Movements','Reports','History']; if ($role==='MANAGER') { $m[]='Manager Approvals'; $m[]='Manager Telegram Link'; } $m[] = 'CEO Approvals'; return $m; }
+        if ($dep === 'ADL') return ['Home','Supply Approval','Branch Overview','Reports','CEO Approvals'];
+        if (in_array($dep, ['PMMD','PMDD'], true)) return ['Home','Pouch Courier Queue','Pouch Tracking','CEO Approvals'];
+        if ($dep === 'HR') return ['Home','HR Inventory','HR Ticketing','Secure Storage','CEO Approvals'];
+        if ($dep === 'MANPOWER PLANNING') return ['Home','Audit Charges','Jobs Audit','Reports','Audit Directory','Admin Office Directory','MIS Directory','CEO Approvals']; // V2.967
+        if ($dep === 'AUDIT') return $role === 'TC' ? ['Home','Audit Notices','Charges Report','Reports','Audit Directory','My Audit Team','CEO Approvals'] : ['Home','Audit Notices','Charges Report','Reports','CEO Approvals']; // V2.686
+        if (in_array($dep, ['CREATIVES / MARKETING','CREATIVE MARKETING / ONLINE'], true)) return ['Home','Materials','Requests','Secure Storage','Reports','CEO Approvals'];
+        return ['Home','Profile','CEO Approvals'];
     }
 }
 

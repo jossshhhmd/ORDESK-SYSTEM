@@ -1,0 +1,64 @@
+/* V2.970 CEO Approvals. Layout, sidebar offset, cards, tables and chips come from accounting_payments.css (.ap-*); only CEO-specific bits here. */
+.cea-page .ap-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.cea-page .ap-head .btn, .cea-page .ap-actions .btn { min-height: 44px; }
+.cea-page input[type=text], .cea-page input[type=date], .cea-page select { min-height: 44px; }
+.cea-count { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; margin-left: 6px; border-radius: 999px; background: #244a95; color: #fff; font-size: 12px; font-variant-numeric: tabular-nums; }
+.cea-req { color: #5f6f86; font-weight: 600; }
+.cea-label { display: block; font-size: 13px; font-weight: 700; color: #3c4f70; margin-bottom: 6px; }
+.cea-who { margin-bottom: 20px; }
+.cea-span { grid-column: 1 / -1; }
+.cea-inv { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.cea-desc { max-width: 360px; overflow-wrap: anywhere; }
+.cea-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Priority pills: real radio inputs, styled */
+.cea-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.cea-page label.cea-pill { margin: 0; }
+.cea-pill input { position: absolute; opacity: 0; pointer-events: none; }
+.cea-pill span { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border: 1px solid #cfdced; border-radius: 999px; background: #fff; color: #244a95; font-weight: 700; cursor: pointer; transition: border-color .15s, background-color .15s; }
+.cea-pill span:hover { border-color: #9fc0f5; background: #fbfdff; }
+.cea-pill input:checked + span { background: #244a95; border-color: #244a95; color: #fff; }
+.cea-pill-high input:checked + span { background: #9a4a00; border-color: #9a4a00; }
+.cea-pill-urgent input:checked + span { background: #b42318; border-color: #b42318; }
+.cea-pill input:focus-visible + span { outline: 3px solid #9cc3ff; outline-offset: 2px; }
+
+/* Date Needed + reason only when High/Urgent is picked (server enforces too) */
+.cea-urgent { display: none; padding: 14px; border: 1px solid #f0cf9e; border-radius: 8px; background: #fff4dd; }
+.cea-form:has(input[name=priority][value=HIGH]:checked, input[name=priority][value=URGENT]:checked) .cea-urgent { display: block; }
+.cea-urgent-note { margin: 0 0 12px; color: #9a4a00; font-weight: 700; font-size: 14px; }
+
+.cea-readonly { background: #f7faff; color: #244a95; border: 1px solid #cfdced; }
+.cea-warn { background: #fff4dd; color: #9a4a00; border: 1px solid #f0cf9e; font-weight: 600; }
+.cea-btn-warn { background: #fff4dd; color: #9a4a00; border: 1px solid #f0cf9e; }
+.cea-btn-warn:hover { background: #ffeac2; }
+.cea-decide { margin-top: 12px; }
+.cea-cancel { margin: 0 0 18px; }
+.cea-empty-cta { margin-top: 14px; }
+.cea-grouprow th { background: #f7faff; color: #244a95; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; padding: 8px 10px; text-align: left; }
+.cea-done { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 0; }
+.cea-done input { flex: 1 1 140px; min-width: 0; }
+
+@media (max-width: 1120px) { .cea-page .ap-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) {
+    .cea-desc { max-width: none; }
+    .cea-grouprow, .cea-grouprow th { display: block; width: 100%; box-sizing: border-box; }
+    .cea-grouprow th { border-radius: 8px; margin-bottom: 8px; }
+    .cea-pill { flex: 1 1 40%; } .cea-pill span { width: 100%; justify-content: center; box-sizing: border-box; }
+    .cea-decide .btn, .cea-done .btn { flex: 1 1 100%; }
+}
+@media (prefers-reduced-motion: reduce) { .cea-pill span { transition: none; } }
+
+/* V2.977 desktop rows: fixed column widths so the table always fits its card (no scrollbar). Description takes the leftover width and is cut with an ellipsis; chips wrap only if a request involves many departments. Mobile keeps stacked cards. */
+@media (min-width: 761px) {
+    .cea-page .ap-table { table-layout: fixed; }
+    .cea-page .ap-table th { white-space: nowrap; } /* header words never break mid-word */
+    .cea-page .ap-table th, .cea-page .ap-table td { box-sizing: border-box; vertical-align: middle; padding-left: 8px; padding-right: 8px; overflow: hidden; text-overflow: ellipsis; }
+    .cea-page .ap-table th:nth-child(1) { width: 9%; } .cea-page .ap-table th:nth-child(2) { width: 9%; } .cea-page .ap-table th:nth-child(3) { width: 8%; }
+    .cea-page .ap-table th:nth-child(4) { width: 12%; } .cea-page .ap-table th:nth-child(6) { width: 20%; } .cea-page .ap-table th:nth-child(7) { width: 22%; }
+    .cea-page .ap-table td:nth-child(n+6) { overflow: visible; }
+    .cea-page .ap-table td.cea-desc { max-width: none; white-space: nowrap; }
+    .cea-page .cea-done { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+    .cea-page .cea-done input { flex: 1 1 0; min-width: 0; }
+    .cea-page .cea-done .btn { flex: 0 0 auto; }
+    .cea-page .ap-tablecard { overflow-x: auto; } /* last resort only; fixed layout should never need it */
+}

@@ -73,6 +73,7 @@ if (!function_exists('adir_header_map')) {
 if (!function_exists('adir_ensure_base_schema')) {
     function adir_ensure_base_schema($conn)
     {
+        if (adir_t('directory') !== 'audit_directory') return aper_schema_ready($conn); // other profiles: no DDL on requests, the migration owns the table
         static $ready = false;
         if ($ready) return true;
         $sql = "CREATE TABLE IF NOT EXISTS audit_directory (
@@ -136,7 +137,7 @@ if (!function_exists('adir_log')) {
         $email = (string) ($_SESSION['email'] ?? '');
         $role = (string) ($_SESSION['role'] ?? '');
         $branch = (string) ($_SESSION['branch'] ?? '');
-        $module = 'AUDIT_DIRECTORY';
+        $module = adir_profile()['module'];
         $action = substr((string) $action, 0, 100);
         $reference = substr((string) $reference, 0, 100);
         $stmt = @mysqli_prepare($conn, "INSERT INTO activity_logs (user_id,user_email,role,branch,module,action,reference_code,details) VALUES (?,?,?,?,?,?,?,?)");
@@ -377,11 +378,11 @@ if (!function_exists('adir_read_upload')) {
     /* Validates the uploaded file (xlsx only, max 5MB) and parses it straight from the temp file; it is never stored. */
     function adir_read_upload($field = 'import_file')
     {
-        if (empty($_FILES[$field]) || empty($_FILES[$field]['name'])) throw new Exception('Select the Audit Directory Excel (.xlsx) file.');
+        if (empty($_FILES[$field]) || empty($_FILES[$field]['name'])) throw new Exception('Select the '.adir_profile()['label'].' Directory'.' Excel (.xlsx) file.');
         $f = $_FILES[$field];
         if (strtolower(pathinfo((string) $f['name'], PATHINFO_EXTENSION)) !== 'xlsx') throw new Exception('Only .xlsx files are supported.');
-        $info = ordesk_validate_uploaded_file($f['tmp_name'], $f['name'], $f['size'], $f['error'], 'Audit Directory Excel file', ADIR_MAX_UPLOAD_BYTES);
-        if (!$info) throw new Exception('Select the Audit Directory Excel (.xlsx) file.');
+        $info = ordesk_validate_uploaded_file($f['tmp_name'], $f['name'], $f['size'], $f['error'], ''.adir_profile()['label'].' Directory'.' Excel file', ADIR_MAX_UPLOAD_BYTES);
+        if (!$info) throw new Exception('Select the '.adir_profile()['label'].' Directory'.' Excel (.xlsx) file.');
         return [basename((string) $f['name']), adir_parse_workbook($f['tmp_name'])];
     }
 }
@@ -393,7 +394,7 @@ if (!function_exists('adir_existing_by_codes')) {
         $out = [];
         foreach (array_chunk($codes, 200) as $chunk) {
             $in = implode(',', array_fill(0, count($chunk), '?'));
-            $stmt = mysqli_prepare($conn, "SELECT * FROM audit_directory WHERE employee_code IN ($in)");
+            $stmt = mysqli_prepare($conn, "SELECT * FROM ".adir_t('directory')." WHERE employee_code IN ($in)");
             if (!$stmt) continue;
             mysqli_stmt_bind_param($stmt, str_repeat('s', count($chunk)), ...$chunk);
             mysqli_stmt_execute($stmt);
@@ -460,7 +461,7 @@ if (!function_exists('adir_commit_rows')) {
         $actor = adir_actor();
         mysqli_begin_transaction($conn);
         try {
-            aper_query($conn,'SELECT id FROM audit_directory ORDER BY id FOR UPDATE');
+            aper_query($conn,'SELECT id FROM '.adir_t('directory').' ORDER BY id FOR UPDATE');
             [$rows, $summary, $existing] = adir_classify($conn, $rows);
             foreach ($rows as $r) {
                 if ($r['action'] === 'NEW') {
@@ -492,7 +493,7 @@ if (!function_exists('adir_insert')) {
         $d['position']=aper_position($d['position']??'');
         $positionError=aper_position_error($d['position']);
         if($positionError!=='')throw new RuntimeException($positionError);
-        $stmt = mysqli_prepare($conn, "INSERT INTO audit_directory (employee_code,full_name,birth_date,mobile_number,mobile_original,permanent_address,present_address,date_hired,personal_email,company_email,status,status_remarks,resignation_date,transfer_date,source,created_by,created_by_name,updated_by,updated_by_name) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+        $stmt = mysqli_prepare($conn, "INSERT INTO ".adir_t('directory')." (employee_code,full_name,birth_date,mobile_number,mobile_original,permanent_address,present_address,date_hired,personal_email,company_email,status,status_remarks,resignation_date,transfer_date,source,created_by,created_by_name,updated_by,updated_by_name) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
         if (!$stmt) throw new RuntimeException('Unable to save the directory row.');
         $vals = [$d['employee_code'], $d['full_name'], $d['birth_date'], $d['mobile_number'], $d['mobile_original'], $d['permanent_address'], $d['present_address'], $d['date_hired'], $d['personal_email'], $d['company_email'], $d['status'], $d['status_remarks'], $d['resignation_date'], $d['transfer_date']??null, $source];
         $uid = $actor['id'];
@@ -505,7 +506,7 @@ if (!function_exists('adir_insert')) {
         }
         $id = (int) mysqli_insert_id($conn);
         mysqli_stmt_close($stmt);
-        aper_query($conn,'UPDATE audit_directory SET position=?,awol_date=?,termination_date=? WHERE id=?',[$d['position'],$d['awol_date']??null,$d['termination_date']??null,$id]);
+        aper_query($conn,'UPDATE '.adir_t('directory').' SET position=?,awol_date=?,termination_date=? WHERE id=?',[$d['position'],$d['awol_date']??null,$d['termination_date']??null,$id]);
         adir_ledger_record($conn,null,['id'=>$id]+$d,$source==='IMPORT'?'IMPORT':'ADD');
         adir_log($conn,'PERSONNEL_ADD',$d['employee_code'],'employee_id='.$id.'; source='.$source.'; status='.$d['status'].'.');
         return $id;
@@ -517,7 +518,7 @@ if (!function_exists('adir_update')) {
     function adir_update($conn, $id, array $set, array $actor, string $source = 'EDIT', string $note = '')
     {
         return aper_tx($conn,function()use($conn,$id,$set,$actor,$source,$note){
-        $before=aper_query($conn,'SELECT * FROM audit_directory WHERE id=? FOR UPDATE',[$id])[0]??null;
+        $before=aper_query($conn,'SELECT * FROM '.adir_t('directory').' WHERE id=? FOR UPDATE',[$id])[0]??null;
         if(!$before)throw new RuntimeException('Employee not found.');
         $dateErrors=adir_employment_errors(array_replace($before,$set));if($dateErrors)throw new RuntimeException(implode(' ',$dateErrors));
         if(array_key_exists('position',$set)) {
@@ -534,7 +535,7 @@ if (!function_exists('adir_update')) {
             $vals[] = $value;
         }
         if (!$parts) return false;
-        $sql = 'UPDATE audit_directory SET ' . implode(',', $parts) . ',updated_by=?,updated_by_name=? WHERE id=?';
+        $sql = 'UPDATE '.adir_t('directory').' SET ' . implode(',', $parts) . ',updated_by=?,updated_by_name=? WHERE id=?';
         $stmt = mysqli_prepare($conn, $sql);
         if (!$stmt) throw new RuntimeException('Unable to update the directory row.');
         $types = str_repeat('s', count($vals)) . 'isi';
@@ -547,7 +548,7 @@ if (!function_exists('adir_update')) {
         if (!$ok) throw new RuntimeException('Unable to update the directory row.');
         if(isset($set['status']))aper_disable($conn,$id,$set['status']);
         // V2.707: every status change and dated correction joins the status ledger in this transaction.
-        $after=aper_query($conn,'SELECT * FROM audit_directory WHERE id=?',[$id])[0]??null;
+        $after=aper_query($conn,'SELECT * FROM '.adir_t('directory').' WHERE id=?',[$id])[0]??null;
         if($after)adir_ledger_record($conn,$before,$after,$source,$note);
         adir_log($conn,'PERSONNEL_EDIT',$before['employee_code'],'employee_id='.$id.'; fields='.implode(',',array_keys($set)).'; status '.$before['status'].' -> '.($set['status']??$before['status']).'.');
         return true;
@@ -558,7 +559,7 @@ if (!function_exists('adir_update')) {
 if (!function_exists('adir_get')) {
     function adir_get($conn, $id)
     {
-        $stmt = mysqli_prepare($conn, 'SELECT * FROM audit_directory WHERE id=? LIMIT 1');
+        $stmt = mysqli_prepare($conn, 'SELECT * FROM '.adir_t('directory').' WHERE id=? LIMIT 1');
         if (!$stmt) return null;
         $id = (int) $id;
         mysqli_stmt_bind_param($stmt, 'i', $id);
@@ -628,7 +629,7 @@ if (!function_exists('adir_counts')) {
     function adir_counts($conn)
     {
         $out = ['ACTIVE' => 0, 'RESIGN' => 0, 'AWOL' => 0, 'TRANSFER' => 0];
-        $res = @mysqli_query($conn, 'SELECT status, COUNT(*) total FROM audit_directory GROUP BY status');
+        $res = @mysqli_query($conn, 'SELECT status, COUNT(*) total FROM '.adir_t('directory').' GROUP BY status');
         while ($res && ($row = mysqli_fetch_assoc($res))) $out[$row['status']] = (int) $row['total'];
         return $out;
     }
@@ -645,9 +646,9 @@ if (!function_exists('adir_date_text')) {
 
 function adir_ensure_schema($conn) {
     aper_require_schema($conn);
-    if(!aper_query($conn,"SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='audit_directory' AND COLUMN_NAME='transfer_date' AND DATA_TYPE='date' AND IS_NULLABLE='YES'"))throw new RuntimeException('Audit Directory setup is incomplete. Import migrations/V2_694_audit_directory_transfer_date.sql after a database backup.');
-    $dates=aper_query($conn,"SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='audit_directory' AND COLUMN_NAME IN ('awol_date','termination_date') AND DATA_TYPE='date' AND IS_NULLABLE='YES'");
-    if(count($dates)!==2)throw new RuntimeException('Audit Directory setup is incomplete. Import migrations/V2_706_audit_directory_end_dates.sql after a database backup.');
+    if(!aper_query($conn,"SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='".adir_t('directory')."' AND COLUMN_NAME='transfer_date' AND DATA_TYPE='date' AND IS_NULLABLE='YES'"))throw new RuntimeException(''.adir_profile()['label'].' Directory'.' setup is incomplete. Import migrations/V2_694_audit_directory_transfer_date.sql after a database backup.');
+    $dates=aper_query($conn,"SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='".adir_t('directory')."' AND COLUMN_NAME IN ('awol_date','termination_date') AND DATA_TYPE='date' AND IS_NULLABLE='YES'");
+    if(count($dates)!==2)throw new RuntimeException(''.adir_profile()['label'].' Directory'.' setup is incomplete. Import migrations/V2_706_audit_directory_end_dates.sql after a database backup.');
     adir_ledger_ready($conn);
     return true;
 }

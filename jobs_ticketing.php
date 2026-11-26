@@ -6728,7 +6728,23 @@ function jobsStockGoldsmithQueueWhere($queueView) {
     return $base . " AND UPPER(TRIM(COALESCE(j.process_goldsmith,''))) IN ('OFAR','OMOA','OBIC','OFJI','SWASIA')";
 }
 
-function jobsStockQueueData($conn, $queueView) {
+/* PATCH V2 968: Work Queue card/search filters apply to the listed rows only; the card counts stay unfiltered. */
+function jobsStockQueueRowsWhere($conn, $where, $goldsmithWhere, $type, $urgency, $q, $p, $progressSql) {
+    if ($urgency === 'overdue') $where = "($goldsmithWhere) AND {$p}due_date IS NOT NULL AND {$p}due_date < CURDATE()";
+    elseif ($urgency === 'today') $where = "($goldsmithWhere) AND {$p}due_date = CURDATE()";
+    elseif ($urgency === 'progress') $where = "($goldsmithWhere) AND $progressSql";
+    $typeCol = "COALESCE({$p}ticket_type,'JOB')";
+    if ($type === 'job') $where = "($where) AND $typeCol NOT IN ('BACKJOB','QUOTATION')";
+    elseif ($type === 'quotation') $where = "($where) AND $typeCol = 'QUOTATION'";
+    elseif ($type === 'backjob') $where = "($where) AND $typeCol = 'BACKJOB'";
+    if ($q !== '') {
+        $like = mysqli_real_escape_string($conn, addcslashes($q, '%_\\'));
+        $where = "($where) AND ({$p}job_no LIKE '%$like%' OR {$p}customer_name LIKE '%$like%' OR {$p}rr_no LIKE '%$like%')";
+    }
+    return $where;
+}
+
+function jobsStockQueueData($conn, $queueView, $type = '', $urgency = '', $q = '') {
     $queueView = in_array($queueView, ['my','all','forwarded'], true) ? $queueView : 'my';
     $forwardedCounts = ['total'=>0,'billing'=>0,'branch'=>0,'receive'=>0];
     $quotationCount = 0;
@@ -6738,7 +6754,8 @@ function jobsStockQueueData($conn, $queueView) {
     if ($queueView === 'forwarded') {
         $where = "COALESCE(ticket_type,'JOB') <> 'QUOTATION'
             AND status IN ('FOR_BILLING','WAITING_FINAL_PAYMENT','FOR_BRANCH_RELEASE','FOR_BRANCH_RECEIVE')";
-        $rows = jobsRows($conn, "SELECT * FROM job_tickets WHERE $where
+        $rowsWhere = jobsStockQueueRowsWhere($conn, $where, $where, '', '', $q, '', '1=1');
+        $rows = jobsRows($conn, "SELECT * FROM job_tickets WHERE $rowsWhere
             ORDER BY CASE status
                 WHEN 'FOR_BILLING' THEN 1
                 WHEN 'WAITING_FINAL_PAYMENT' THEN 2
@@ -6760,6 +6777,7 @@ function jobsStockQueueData($conn, $queueView) {
         $quotationWhere = "COALESCE(j.ticket_type,'JOB')='QUOTATION'
             AND COALESCE(j.status,'') IN ('QTN_SENT_TO_SM','QTN_CATEGORY_CORRECTION','QTN_APPROVED','QTN_CLIENT_APPROVED')";
         $where = $queueView === 'my' ? "(($goldsmithWhere) OR ($quotationWhere))" : $goldsmithWhere;
+        $rowsWhere = jobsStockQueueRowsWhere($conn, $where, $goldsmithWhere, $type, $urgency, $q, 'j.', "COALESCE(ga.ticket_status,'PENDING')='IN_PROGRESS'");
         $select = "SELECT j.*, ga.ticket_status AS goldsmith_ticket_status,
                 ga.service_count AS goldsmith_service_count,
                 ga.pending_count AS goldsmith_pending_count,
@@ -6767,7 +6785,7 @@ function jobsStockQueueData($conn, $queueView) {
                 ga.accomplishment_updated_at
             FROM job_tickets j
             LEFT JOIN ($aggregateSql) ga ON ga.job_id = j.id
-            WHERE $where";
+            WHERE $rowsWhere";
         $rows = jobsRows($conn, $select . " ORDER BY j.created_at DESC, j.id DESC LIMIT 50");
         $countBase = "FROM job_tickets j LEFT JOIN ($aggregateSql) ga ON ga.job_id=j.id WHERE $where";
         $queueTotal = jobsCount($conn, "SELECT COUNT(*) AS total $countBase");
@@ -6793,7 +6811,8 @@ function jobsStockQueueData($conn, $queueView) {
                 AND COALESCE(status,'') IN ('QTN_SENT_TO_SM','QTN_CATEGORY_CORRECTION','QTN_APPROVED','QTN_CLIENT_APPROVED')";
             $where = "(($goldsmithWhere) OR ($quotationWhere))";
         }
-        $rows = jobsRows($conn, "SELECT * FROM job_tickets WHERE $where ORDER BY created_at DESC, id DESC LIMIT 50");
+        $rowsWhere = jobsStockQueueRowsWhere($conn, $where, $goldsmithWhere, $type, $urgency, $q, '', "status IN ('IN_GOLDSMITH_PROCESS','IN_PROGRESS')");
+        $rows = jobsRows($conn, "SELECT * FROM job_tickets WHERE $rowsWhere ORDER BY created_at DESC, id DESC LIMIT 50");
         $queueTotal = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets WHERE $where");
         $overdue = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets WHERE ($goldsmithWhere) AND due_date IS NOT NULL AND due_date < CURDATE()");
         $today = jobsCount($conn, "SELECT COUNT(*) AS total FROM job_tickets WHERE ($goldsmithWhere) AND due_date=CURDATE()");
@@ -6899,12 +6918,12 @@ function jobsStockRenderPageHeader($title, $subtitle) {
     echo '<div class="jobs-v390-page-head"><div><h1>' . h($title) . '</h1><p>' . h($subtitle) . '</p></div></div>';
 }
 
-function jobsStockRenderKpi($icon, $label, $value, $support, $tone = "blue", $href = "") {
+function jobsStockRenderKpi($icon, $label, $value, $support, $tone = "blue", $href = "", $active = false, $arrow = true) {
     $tag = $href !== "" ? 'a' : 'div';
-    echo '<' . $tag . ($href !== "" ? ' href="' . h($href) . '"' : '') . ' class="jobs-v390-kpi">';
+    echo '<' . $tag . ($href !== "" ? ' href="' . h($href) . '"' : '') . ' class="jobs-v390-kpi' . ($active ? ' is-active' : '') . '"' . ($active ? ' aria-current="true"' : '') . '>';
     echo '<span class="jobs-v390-icon tone-' . h($tone) . '">' . jobsStockUiIcon($icon) . '</span>';
-    echo '<span class="jobs-v390-kpi-copy"><small>' . h($label) . '</small><strong>' . intval($value) . '</strong><em>' . h($support) . '</em></span>';
-    if ($href !== "") echo '<span class="jobs-v390-kpi-arrow">›</span>';
+    echo '<span class="jobs-v390-kpi-copy"><small>' . h($label) . '</small><strong>' . intval($value) . '</strong>' . ($support !== '' ? '<em>' . h($support) . '</em>' : '') . '</span>';
+    if ($href !== "" && $arrow) echo '<span class="jobs-v390-kpi-arrow">›</span>';
     echo '</' . $tag . '>';
 }
 
@@ -7153,28 +7172,48 @@ function jobsStockWorkQueueRowUrl($row, $queueView) {
     return jobsStockQueueDetailUrl($jobId, $queueView);
 }
 
+/* PATCH V2 968: "With" = whose queue the row sits in (All Active: Goldsmith workspace, Forwarded: Billing / Branch). */
+function jobsStockWithCell($row, $queueView) {
+    if ($queueView === 'forwarded') {
+        $status = strtoupper(trim((string)($row['status'] ?? '')));
+        if (in_array($status, ['FOR_BILLING','WAITING_FINAL_PAYMENT'], true)) return '<span class="jobs-v390-with bi"><i></i>Billing</span>';
+        return '<span class="jobs-v390-with br"><i></i>Branch</span>';
+    }
+    $ws = jobsNormalizeGoldsmith($row['process_goldsmith'] ?? '');
+    if ($ws === 'OFJI') return '<span class="jobs-v390-with me">Stock Control<small>Your queue</small></span>';
+    return '<span class="jobs-v390-with">' . h(jobsGoldsmithProcessorLabel($ws)) . '<small>Goldsmith workspace</small></span>';
+}
+
+function jobsStockDueCell($row, $queueView, $typeKey) {
+    if (empty($row['due_date'])) return '<b class="jobs-v390-primary">-</b>';
+    $dueTs = strtotime($row['due_date']);
+    $label = date('M d', $dueTs);
+    if ($queueView !== 'forwarded' && $typeKey !== 'quotation') {
+        $days = intval(floor((strtotime(date('Y-m-d')) - $dueTs) / 86400));
+        if ($days === 0) return '<span class="jobs-v390-due-chip today">Today</span>';
+        if ($days > 0) return '<span class="jobs-v390-due-chip late">Overdue ' . $days . 'd</span><small>' . h($label) . '</small>';
+    }
+    return '<b class="jobs-v390-primary">' . h($label) . '</b>';
+}
+
 function jobsStockRenderQueueTable($rows, $queueView) {
-    echo '<div class="jobs-v390-table-wrap"><table class="jobs-v390-table"><thead><tr><th>Request / Ref</th><th>Customer / Branch</th><th>Item</th><th>Services</th><th>Status</th><th>Due Date</th><th>Action</th></tr></thead><tbody>';
-    if (empty($rows)) echo '<tr><td colspan="7" class="jobs-v390-empty">No active requests found in this queue.</td></tr>';
-    $rowIndex = 0;
+    $withCol = $queueView !== 'my';
+    echo '<div class="jobs-v390-table-wrap"><table class="jobs-v390-table' . ($withCol ? ' with-col' : '') . '"><thead><tr><th>Request / Ref</th><th>Customer / Branch</th><th>Item</th><th>Services</th><th>Status</th>' . ($withCol ? '<th>With</th>' : '') . '<th>Due</th><th>Action</th></tr></thead><tbody>';
+    if (empty($rows)) echo '<tr><td colspan="' . ($withCol ? 8 : 7) . '" class="jobs-v390-empty">No requests found here.</td></tr>';
     foreach ($rows as $row) {
         [$statusLabel,$tone] = jobsStockUiStatus($row, $queueView);
         [$typeLabel,$typeKey] = jobsStockRequestType($row);
-        $due = !empty($row['due_date']) ? date('M d', strtotime($row['due_date'])) : '-';
-        $updated = !empty($row['updated_at']) ? date('M d', strtotime($row['updated_at'])) : '-';
         $submitted = !empty($row['created_at']) ? date('M d, h:i A', strtotime($row['created_at'])) : '-';
         $href = jobsStockWorkQueueRowUrl($row, $queueView);
-        $latestClass = ($queueView === 'my' && $rowIndex < 3) ? ' jobs-v390-latest-row' : '';
-        $latestTag = ($queueView === 'my' && $rowIndex < 3) ? '<span class="jobs-v390-latest-tag">LATEST</span>' : '';
         $typeBadge = '<span class="jobs-v394-type jobs-v394-type-' . h($typeKey) . '">' . h($typeLabel) . '</span>';
-        echo '<tr class="' . trim($latestClass) . '"><td data-label="Request / Ref"><div class="jobs-v390-job-line"><b class="jobs-v390-primary">' . h($row['job_no'] ?? '-') . '</b>' . $typeBadge . $latestTag . '</div><small>LWF #: ' . h(($row['rr_no'] ?? '') ?: '-') . '</small><small class="jobs-v390-submitted">Submitted ' . h($submitted) . '</small></td>';
-        echo '<td data-label="Customer / Branch"><b class="jobs-v390-primary">' . h(($row['customer_name'] ?? '') ?: '-') . '</b><small>' . h(jobsBranchLabel(($row['request_branch'] ?? '') ?: '-')) . '</small>' . (($queueView === 'my' && $typeKey !== 'quotation') ? '<small class="jobs-v390-route">Goldsmith: ' . h(jobsGoldsmithProcessorLabel($row['process_goldsmith'] ?? 'OFJI')) . '</small>' : '') . '</td>';
+        echo '<tr><td data-label="Request / Ref"><div class="jobs-v390-job-line"><b class="jobs-v390-primary">' . h($row['job_no'] ?? '-') . '</b>' . $typeBadge . '</div><small>LWF #: ' . h(($row['rr_no'] ?? '') ?: '-') . '</small><small class="jobs-v390-submitted">Submitted ' . h($submitted) . '</small></td>';
+        echo '<td data-label="Customer / Branch"><b class="jobs-v390-primary">' . h(($row['customer_name'] ?? '') ?: '-') . '</b><small>' . h(jobsBranchLabel(($row['request_branch'] ?? '') ?: '-')) . '</small></td>';
         echo '<td data-label="Item"><b class="jobs-v390-primary">' . h(jobsStockItemLabel($row)) . '</b></td>';
         echo '<td data-label="Services"><div class="jobs-v390-services">' . jobsStockCompactServices($row) . '</div></td>';
         echo '<td data-label="Status"><span class="jobs-v390-badge ' . h($tone) . '">' . h($statusLabel) . '</span></td>';
-        echo '<td data-label="Due Date"><b class="jobs-v390-primary">' . h($due) . '</b><small>Updated ' . h($updated) . '</small></td>';
+        if ($withCol) echo '<td data-label="With">' . jobsStockWithCell($row, $queueView) . '</td>';
+        echo '<td data-label="Due">' . jobsStockDueCell($row, $queueView, $typeKey) . '</td>';
         echo '<td data-label="Action"><a class="jobs-v390-view" href="' . h($href) . '">' . ($typeKey === 'quotation' ? 'Review' : 'View') . '</a></td></tr>';
-        $rowIndex++;
     }
     echo '</tbody></table></div>';
 }
@@ -7185,40 +7224,54 @@ function jobsStockRenderWorkQueue($conn, $queueView, $selectedJob = null) {
         return;
     }
 
-    $data = jobsStockQueueData($conn, $queueView);
+    /* PATCH V2 968: cards are filters (type / urgency), search by job no., customer or LWF #; counts stay unfiltered. */
+    $fType = strtolower(trim((string)($_GET['type'] ?? '')));
+    if ($queueView !== 'my' || !in_array($fType, ['job','quotation','backjob'], true)) $fType = '';
+    $fUrg = strtolower(trim((string)($_GET['urgency'] ?? '')));
+    if ($queueView === 'forwarded' || !in_array($fUrg, ['overdue','today','progress'], true)) $fUrg = '';
+    $fQ = trim((string)($_GET['q'] ?? ''));
+    if (function_exists('mb_substr')) $fQ = mb_substr($fQ, 0, 80);
+    $data = jobsStockQueueData($conn, $queueView, $fType, $fUrg, $fQ);
+    $qUrl = function ($t, $u) use ($queueView, $fQ) {
+        return 'jobs_ticketing.php?workspace=work_queue&queue=' . $queueView . ($t !== '' ? '&type=' . $t : '') . ($u !== '' ? '&urgency=' . $u : '') . ($fQ !== '' ? '&q=' . rawurlencode($fQ) : '');
+    };
+    $urgUrl = function ($u) use ($qUrl, $fType, $fUrg) { return $qUrl($fType, $fUrg === $u ? '' : $u); };
     jobsStockRenderPageHeader("Work Queue", "Your overall Stock Control inbox for Jobs, Quotations, and BackJobs.");
-    echo '<nav class="jobs-v390-tabs">';
-    foreach (["my"=>"My Queue","all"=>"All Goldsmith","forwarded"=>"Forwarded"] as $key=>$label) echo '<a class="' . ($queueView===$key?'active':'') . '" href="jobs_ticketing.php?workspace=work_queue&queue=' . h($key) . '">' . h($label) . '</a>';
-    echo '</nav>';
-    if ($queueView === 'my') {
-        echo '<div class="jobs-v390-queue-guide"><div><b>Overall Requests</b><span>Latest Branch Jobs, Quotations, and BackJobs are combined here. Newest submissions are shown first.</span></div><span class="jobs-v390-sort-chip">Newest First</span></div>';
-    } elseif ($queueView === 'all') {
-        echo '<div class="jobs-v390-queue-guide"><div><b>All Goldsmith</b><span>Monitoring view for active Jobs across all Goldsmith workspaces.</span></div></div>';
-    }
-    echo '<div class="jobs-v390-kpis">';
+    echo '<div class="jobs-v390-wq-top"><nav class="jobs-v390-tabs">';
+    foreach (["my"=>"My Queue","all"=>"All Active","forwarded"=>"Forwarded"] as $key=>$label) echo '<a class="' . ($queueView===$key?'active':'') . '" href="jobs_ticketing.php?workspace=work_queue&queue=' . h($key) . '">' . h($label) . '</a>';
+    echo '</nav><form method="GET" action="jobs_ticketing.php" class="jobs-v390-wq-search"><input type="hidden" name="workspace" value="work_queue"><input type="hidden" name="queue" value="' . h($queueView) . '">';
+    if ($fType !== '') echo '<input type="hidden" name="type" value="' . h($fType) . '">';
+    if ($fUrg !== '') echo '<input type="hidden" name="urgency" value="' . h($fUrg) . '">';
+    echo '<input type="search" name="q" value="' . h($fQ) . '" maxlength="80" placeholder="Search job no., customer, LWF #..." aria-label="Search Work Queue"></form></div>';
 
     if ($queueView === 'forwarded') {
+        echo '<div class="jobs-v390-kpis">';
         jobsStockRenderKpi('document','Forwarded',$data['forwarded']['total'],'Moved beyond Goldsmith','blue');
         jobsStockRenderKpi('document','For Billing',$data['forwarded']['billing'],'Billing / payment action','blue');
         jobsStockRenderKpi('check','For Branch Release',$data['forwarded']['branch'],'Ready for Branch release','green');
         jobsStockRenderKpi('queue','For Branch Receive',$data['forwarded']['receive'],'Awaiting Branch receive','blue');
+        echo '</div>';
+    } elseif ($queueView === 'all') {
+        echo '<div class="jobs-v390-kpis">';
+        jobsStockRenderKpi('queue','All active',$data['total'],'','blue',$qUrl('',''),$fUrg==='',false);
+        jobsStockRenderKpi('warning','Overdue',$data['overdue'],'','red',$urgUrl('overdue'),$fUrg==='overdue',false);
+        jobsStockRenderKpi('calendar','Due today',$data['today'],'','amber',$urgUrl('today'),$fUrg==='today',false);
+        jobsStockRenderKpi('gear','In progress',$data['progress'],'','green',$urgUrl('progress'),$fUrg==='progress',false);
+        echo '</div>';
     } else {
-        if ($queueView === 'all') {
-            jobsStockRenderKpi('queue','All Goldsmith',$data['total'],'Active Goldsmith tickets','blue');
-            jobsStockRenderKpi('warning','Overdue',$data['overdue'],'Active work past due date','red');
-            jobsStockRenderKpi('calendar','Due Today',$data['today'],'Need action today','blue');
-            jobsStockRenderKpi('gear','In Progress',$data['progress'],'Currently working','blue');
-        } else {
-            jobsStockRenderKpi('queue','All Requests',$data['my'],'Jobs + Quotations + BackJobs','blue');
-            jobsStockRenderKpi('document','Quotations',$data['quotations'],'Active quotation requests','amber');
-            jobsStockRenderKpi('document','BackJobs',$data['backjobs'],'Active BackJob requests','blue');
-            jobsStockRenderKpi('warning','Overdue',$data['overdue'],'Goldsmith work past due date','red');
-            jobsStockRenderKpi('calendar','Due Today',$data['today'],'Goldsmith work due today','blue');
-            jobsStockRenderKpi('gear','In Progress',$data['progress'],'Goldsmith work in progress','green');
-        }
+        echo '<div class="jobs-v390-kgroups"><div><div class="jobs-v390-kgroup-label">Request type</div><div class="jobs-v390-kpis">';
+        jobsStockRenderKpi('queue','All requests',$data['my'],'','blue',$qUrl('',$fUrg),$fType==='',false);
+        jobsStockRenderKpi('document','Jobs',$data['jobs'],'','blue',$qUrl('job',$fUrg),$fType==='job',false);
+        jobsStockRenderKpi('document','Quotations',$data['quotations'],'','amber',$qUrl('quotation',$fUrg),$fType==='quotation',false);
+        jobsStockRenderKpi('document','BackJobs',$data['backjobs'],'','blue',$qUrl('backjob',$fUrg),$fType==='backjob',false);
+        echo '</div></div><div><div class="jobs-v390-kgroup-label">Urgency</div><div class="jobs-v390-kpis">';
+        jobsStockRenderKpi('warning','Overdue',$data['overdue'],'','red',$urgUrl('overdue'),$fUrg==='overdue',false);
+        jobsStockRenderKpi('calendar','Due today',$data['today'],'','amber',$urgUrl('today'),$fUrg==='today',false);
+        jobsStockRenderKpi('gear','In progress',$data['progress'],'','green',$urgUrl('progress'),$fUrg==='progress',false);
+        echo '</div></div></div>';
     }
 
-    echo '</div><section class="jobs-v390-panel jobs-v390-queue-panel">';
+    echo '<section class="jobs-v390-panel jobs-v390-queue-panel">';
     jobsStockRenderQueueTable($data['rows'],$queueView);
     echo '</section>';
 }
@@ -8568,6 +8621,14 @@ body.qtn-cancel-open{overflow:hidden}
 .jobs-v390-table-wrap{overflow:hidden;border:1px solid #e3ebf6;border-radius:10px}.jobs-v390-table{width:100%;min-width:0!important;table-layout:fixed;border-collapse:collapse}.jobs-v390-table th{padding:8px 9px;background:#edf4ff;color:#19468d;font-size:9px;font-weight:900;white-space:nowrap}.jobs-v390-table td{padding:8px 9px;border-bottom:1px solid #edf2f7;font-size:10px;color:#334155;vertical-align:middle;overflow:hidden}.jobs-v390-table tr:last-child td{border-bottom:0}.jobs-v390-table th:nth-child(1){width:17%}.jobs-v390-table th:nth-child(2){width:17%}.jobs-v390-table th:nth-child(3){width:12%}.jobs-v390-table th:nth-child(4){width:20%}.jobs-v390-table th:nth-child(5){width:11%}.jobs-v390-table th:nth-child(6){width:12%}.jobs-v390-table th:nth-child(7){width:8%}.jobs-v390-table td>small{display:block;margin-top:2px;color:#7a879d;font-size:8.8px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.jobs-v390-primary{display:block;color:#173f86;font-size:10px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.jobs-v390-services{display:flex;gap:4px;align-items:center;min-width:0;overflow:hidden}.jobs-v390-service{display:inline-block;max-width:110px;padding:4px 7px;border:1px solid #dbe8fa;border-radius:999px;background:#f4f8ff;color:#245aa7;font-size:8.6px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.jobs-v390-service.muted{color:#7b8798}.jobs-v390-service-more{flex:0 0 auto;display:grid;place-items:center;min-width:22px;height:22px;border-radius:999px;background:#eef4ff;color:#2a61b4;font-size:8.5px;font-weight:900}.jobs-v390-view{display:inline-flex;align-items:center;justify-content:center;padding:6px 9px;border-radius:8px;background:#edf4ff;color:#2156a4;text-decoration:none;font-size:9px;font-weight:800}
 .jobs-v390-filter{grid-template-columns:minmax(260px,1.7fr) minmax(135px,.7fr) minmax(135px,.7fr) minmax(135px,.7fr) minmax(135px,.7fr)!important;padding:0!important;border:0!important;background:transparent!important;margin:0 0 10px!important;box-shadow:none!important}.jobs-v390-filter input,.jobs-v390-filter select{height:38px!important;padding:8px 10px!important;border-radius:9px!important;font-size:10px!important;font-weight:650!important}.jobs-v390-filter .jobs-smart-search input{padding-left:34px!important}.jobs-v390-monitor-tabs{margin-bottom:10px}.jobs-v390-monitor-panel .jobs-list-meta{margin:8px 0}.jobs-v390-monitor-panel .jobs-list-wrap{overflow:hidden!important}.jobs-v390-monitor-panel .jobs-adaptive-compact-table{min-width:0!important;width:100%!important;table-layout:fixed!important}.jobs-v390-monitor-panel .jobs-adaptive-compact-table th,.jobs-v390-monitor-panel .jobs-adaptive-compact-table td{font-size:9.4px!important;padding:8px 8px!important}.jobs-v390-monitor-panel .jobs-adaptive-compact-table tbody tr{height:58px!important}.jobs-v390-monitor-panel .jobs-compact-primary{font-size:9.7px!important}.jobs-v390-monitor-panel .jobs-compact-secondary{font-size:8.5px!important}.jobs-v390-monitor-panel .jobs-adaptive-compact-table .service-tag{font-size:8.4px!important;padding:4px 6px!important;max-width:100px!important}.jobs-v390-monitor-panel .jobs-adaptive-compact-table .pill{font-size:8.3px!important;padding:4px 6px!important}.jobs-v390-monitor-panel .jobs-adaptive-compact-table .action-cell .btn{font-size:9px!important;padding:6px 8px!important;border-radius:8px!important}.jobs-v390-monitor-panel .jobs-pagination{margin:12px 0 0}
 .jobs-v390-create-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.jobs-v390-create-card{min-height:250px;padding:28px 20px 22px;border:1px solid #dce7f7;border-radius:12px;background:#fff;box-shadow:0 4px 14px rgba(30,64,175,.035);display:flex;flex-direction:column;align-items:center;text-align:center;text-decoration:none;color:inherit}.jobs-v390-create-card:hover{border-color:#b8cdf0;box-shadow:0 8px 22px rgba(30,64,175,.08)}.jobs-v390-create-icon{width:50px;height:50px;border-radius:50%;display:grid;place-items:center;background:#edf4ff;color:#075bcf}.jobs-v390-create-icon svg{width:24px;height:24px}.jobs-v390-create-card h2{margin:18px 0 6px;color:#173f86;font-size:16px}.jobs-v390-create-card p{max-width:230px;margin:0;color:#718096;font-size:11px;line-height:1.45;font-weight:600}.jobs-v390-create-arrow{margin-top:auto;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:#075bcf;color:#fff;font-size:17px;font-weight:900}.jobs-v390-info{display:flex;align-items:center;gap:9px;margin-top:14px;padding:12px 14px;border:1px solid #d7e6fb;border-radius:10px;background:#edf5ff;color:#345477}.jobs-v390-info>span{width:22px;height:22px;border:1px solid #bcd3f4;border-radius:50%;display:grid;place-items:center;color:#075bcf;font-size:11px;font-weight:900}.jobs-v390-info p{margin:0;font-size:10px;font-weight:650}.jobs-v390-form-back{margin:-5px 0 12px}.jobs-v390-form-back a{font-size:11px;color:#2563c7;font-weight:800;text-decoration:none}.jobs-v390-stock .jobs-form-panel{border-radius:12px;box-shadow:0 4px 14px rgba(30,64,175,.04)}.jobs-v390-empty{padding:24px;text-align:center;color:#7b879d;font-size:11px;font-weight:650}
+/* PATCH V2 968: Work Queue filter cards, search, With column, due chips */
+.jobs-v390-wq-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 14px}.jobs-v390-wq-top .jobs-v390-tabs{margin:0}.jobs-v390-wq-search input{height:38px;width:300px;max-width:100%;padding:8px 12px;border:1px solid #d5dfef;border-radius:9px;font-size:10px;font-weight:650;box-sizing:border-box;background:#fff}
+.jobs-v390-kgroups{display:grid;grid-template-columns:4fr 3fr;gap:16px;margin-bottom:14px}.jobs-v390-kgroups .jobs-v390-kpis{grid-template-columns:repeat(auto-fit,minmax(105px,1fr));margin-bottom:0}.jobs-v390-kgroups .jobs-v390-icon{display:none}.jobs-v390-kgroups .jobs-v390-kpi{padding:12px;min-height:72px}.jobs-v390-kgroup-label{margin:0 0 6px;font-size:9px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#60708f}
+.jobs-v390-kpi.is-active{border-color:#075bcf;box-shadow:0 0 0 2px #dbe8ff}
+.jobs-v390-table.with-col th:nth-child(1){width:16%}.jobs-v390-table.with-col th:nth-child(2){width:14%}.jobs-v390-table.with-col th:nth-child(3){width:9%}.jobs-v390-table.with-col th:nth-child(4){width:15%}.jobs-v390-table.with-col th:nth-child(5){width:11%}.jobs-v390-table.with-col th:nth-child(6){width:13%}.jobs-v390-table.with-col th:nth-child(7){width:10%}.jobs-v390-table.with-col th:nth-child(8){width:7%}
+.jobs-v390-with{display:flex;flex-direction:column;font-size:10px;font-weight:800;color:#334155}.jobs-v390-with small{margin-top:2px;font-size:8.8px;font-weight:600;color:#7a879d}.jobs-v390-with.me{color:#1d4fa8}.jobs-v390-with.bi,.jobs-v390-with.br{flex-direction:row;align-items:center;gap:6px}.jobs-v390-with i{width:8px;height:8px;border-radius:50%;display:block}.jobs-v390-with.bi{color:#4b2a8a}.jobs-v390-with.bi i{background:#7a52c7}.jobs-v390-with.br{color:#0d5c56}.jobs-v390-with.br i{background:#1f8a82}
+.jobs-v390-due-chip{display:inline-block;padding:3px 8px;border-radius:999px;font-size:9px;font-weight:800}.jobs-v390-due-chip.today{background:#fff3d7;color:#8a5a00}.jobs-v390-due-chip.late{background:#ffe8e8;color:#b42318}
+@media(max-width:900px){.jobs-v390-kgroups{grid-template-columns:1fr}.jobs-v390-wq-search,.jobs-v390-wq-search input{width:100%}}
 @media(max-width:1150px){.jobs-v390-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.jobs-v390-overview-grid{grid-template-columns:1fr}.jobs-v390-filter{grid-template-columns:1fr 1fr!important}.jobs-v390-create-grid{grid-template-columns:1fr 1fr}.jobs-v390-table-wrap{overflow-x:auto}.jobs-v390-table{min-width:900px!important}}
 @media(max-width:760px){.jobs-v390-stock .main{margin-left:0;padding:18px 14px 26px}.jobs-v390-page-head h1{font-size:22px}.jobs-v390-kpis,.jobs-v390-create-grid{grid-template-columns:1fr}.jobs-v390-filter{grid-template-columns:1fr!important}.jobs-v390-overview-grid{grid-template-columns:1fr}.jobs-v390-attention-row{grid-template-columns:minmax(0,1fr) auto}.jobs-v390-due{grid-column:1/3;text-align:left;padding-left:0}.jobs-v390-table-wrap{overflow:visible;border:0}.jobs-v390-table,.jobs-v390-table tbody,.jobs-v390-table tr,.jobs-v390-table td{display:block;width:100%!important}.jobs-v390-table thead{display:none}.jobs-v390-table tr{margin-bottom:10px;padding:10px 12px;background:#fff;border:1px solid #dfe8f5;border-radius:10px}.jobs-v390-table td{display:grid;grid-template-columns:105px minmax(0,1fr);gap:8px;padding:5px 0;border:0;overflow:visible}.jobs-v390-table td::before{content:attr(data-label);font-size:8px;font-weight:900;color:#6b7890;text-transform:uppercase}.jobs-v390-create-card{min-height:210px}.jobs-v390-monitor-panel .jobs-adaptive-compact-table{display:block!important}.jobs-v390-monitor-panel .jobs-list-wrap{overflow:visible!important}}
 

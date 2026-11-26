@@ -3,7 +3,7 @@
 require_once __DIR__ . '/upload.php';
 
 function af_report_coordinator() {
-    return ordesk_current_department() === 'AUDIT' && ordesk_raw_role() === 'TC';
+    return (ordesk_current_department() === 'AUDIT' && ordesk_raw_role() === 'TC') || ordesk_parent_manager_covers(['AUDIT']); // V2.967: + Manpower Planning Manager
 }
 
 function af_reports_ready($conn) {

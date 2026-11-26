@@ -25,11 +25,11 @@ $userId = intval($_SESSION['user_id'] ?? 0);
 $userEmail = trim((string)($_SESSION['email'] ?? ''));
 $role = strtoupper(trim((string)($_SESSION['role'] ?? '')));
 $department = strtoupper(trim((string)($_SESSION['department'] ?? '')));
-$isAudit = ($role === 'ADMIN') || (in_array(ordesk_effective_role(), ['STAFF', 'MANAGER'], true) && $department === 'AUDIT'); // V2.686: TC = MANAGER
+$isAudit = ($role === 'ADMIN') || (in_array(ordesk_effective_role(), ['STAFF', 'MANAGER'], true) && ($department === 'AUDIT' || ordesk_parent_manager_covers(['AUDIT']))); // V2.686: TC = MANAGER
 if (!$isAudit) ordesk_forbidden('Only Audit and System Admin accounts can open Charges Report.');
 
 $isSystemAdminActor = ($role === 'ADMIN') || (function_exists('ordesk_admin_mode_active') && ordesk_admin_mode_active() && function_exists('ordesk_workspace_actor_is_system_admin') && ordesk_workspace_actor_is_system_admin());
-$canResetAuditImport = $isSystemAdminActor || (ordesk_current_department() === 'AUDIT' && ordesk_raw_role() === 'TC'); // V2.753: Audit TC may also delete imported Audit data
+$canResetAuditImport = $isSystemAdminActor || (ordesk_current_department() === 'AUDIT' && ordesk_raw_role() === 'TC') || ordesk_parent_manager_covers(['AUDIT']); // V2.967: + Manpower Planning Manager // V2.753: Audit TC may also delete imported Audit data
 $systemAdminActionUserId = ($isSystemAdminActor && function_exists('ordesk_admin_mode_active') && ordesk_admin_mode_active()) ? intval(ordesk_admin_actor_id()) : $userId;
 $systemAdminActionEmail = ($isSystemAdminActor && function_exists('ordesk_admin_mode_active') && ordesk_admin_mode_active()) ? trim((string)ordesk_admin_actor_email()) : $userEmail;
 

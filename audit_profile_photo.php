@@ -9,6 +9,10 @@ require_once __DIR__.'/helpers/admin_user_control.php';
 require_once __DIR__.'/helpers/audit_directory.php';
 require_once __DIR__.'/helpers/audit_profile_photos.php';
 ordesk_require_login();
+// V2.967: a whitelisted directory key is honored only for a manager of that directory; otherwise the session department picks it.
+$adirKey = (string)((($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') ? ($_POST['directory'] ?? '') : ($_GET['directory'] ?? ''));
+$adirAll = adir_profiles();
+adir_profile(isset($adirAll[$adirKey]) && function_exists($adirAll[$adirKey]['can_manage']) && $adirAll[$adirKey]['can_manage']() ? $adirKey : adir_profile_for_department(ordesk_current_department()));
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
 if ($method === 'GET' || $method === 'HEAD') {
@@ -35,7 +39,7 @@ function aph_back($action, $employeeId, $message, $ok) {
     if ($action === 'save_employee') {
         $_SESSION['adir_flash_'.$uid.'_'.($ok ? 'success' : 'error')] = $message;
         $ctx = adir_return_context($_POST['return_context'] ?? null, ['view' => 'list']);
-        header('Location: audit_directory.php?'.http_build_query(['view' => 'details', 'id' => $employeeId, 'return_context' => http_build_query($ctx)]));
+        header('Location: '.adir_profile()['route'].'?'.http_build_query(['view' => 'details', 'id' => $employeeId, 'return_context' => http_build_query($ctx)]));
     } else {
         $_SESSION['profile_'.($ok ? 'success' : 'error')] = $message;
         header('Location: profile.php');

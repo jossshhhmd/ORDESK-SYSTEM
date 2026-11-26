@@ -14,7 +14,7 @@ $detailRows=array_values(array_filter($duration['rows'],fn($r)=>$detailView==='a
 $scopeText=adir_scope_text($dashboardScope);
 $metricLabel=$duration['label'];$sortLabel=adir_duration_sorts()[$dashboardState['duration_sort']];
 $viewLabel=['summary'=>'Summary','all'=>'All Employees','included'=>'Included Employees','excluded'=>'Excluded Employees'][$detailView];
-$ctx=['version'=>1,'module'=>'audit_directory','reportTitle'=>'Audit Directory · Manpower','workspace'=>'overview','workspaceName'=>'Dashboard','generatedBy'=>$_SESSION['full_name']??'Audit User','filters'=>[
+$ctx=['version'=>1,'module'=>adir_profile()['prefs_key'],'reportTitle'=>adir_profile()['label'].' Directory · Manpower','workspace'=>'overview','workspaceName'=>'Dashboard','generatedBy'=>$_SESSION['full_name']??'Audit User','filters'=>[
  ['label'=>'Position','value'=>$dashboardScope['position']==='__unassigned__'?'Not Assigned':($dashboardScope['position']?:'All Positions')],['label'=>'Date Hired From','value'=>$dashboardScope['hired_from']?:'Any date'],['label'=>'Date Hired To','value'=>$dashboardScope['hired_to']?:'Any date'],['label'=>'As of','value'=>$today],['label'=>'Duration Metric','value'=>$metricLabel],['label'=>'Employee Details','value'=>$viewLabel],['label'=>'Duration Sort','value'=>$sortLabel]],'dataScope'=>$scopeText.'; cross-status Directory headcounts; ACTIVE Position breakdown; '.$metricLabel.' ('.$duration['population'].'); '.$viewLabel.'; '.$sortLabel];
 $statusLabels=['ALL'=>'Total Employees','ACTIVE'=>'Active','RESIGN'=>'Resigned','AWOL'=>'AWOL','TERMINATED'=>'Terminated','TRANSFER'=>'Transferred'];
 // V2.707: KPI, chart, table and report read one history model.
@@ -37,7 +37,7 @@ ob_start(); ?>
    <div class="form-group"><label for="dashboardPosition">Position</label><select name="position" id="dashboardPosition"><option value="">All Positions</option><option value="__unassigned__" <?=$dashboardState['position']==='__unassigned__'?'selected':''?>>Not Assigned</option><?php foreach(array_diff($positionOptions,['__unassigned__'])as $p):?><option value="<?=adir_h($p)?>" <?=$dashboardState['position']===$p?'selected':''?>><?=adir_h($p)?></option><?php endforeach;?></select></div>
    <div class="form-group"><label for="dashboardHiredFrom">Date Hired From</label><input id="dashboardHiredFrom" type="date" name="hired_from" value="<?=adir_h($dashboardState['hired_from'])?>"></div>
    <div class="form-group"><label for="dashboardHiredTo">Date Hired To</label><input id="dashboardHiredTo" type="date" name="hired_to" value="<?=adir_h($dashboardState['hired_to'])?>"></div>
-  </div><div class="dashboard-filter-actions"><button class="btn btn-primary" type="submit">Apply</button><a class="btn btn-light" href="audit_directory.php?view=dashboard&amp;reset_dashboard=1">Reset</a></div>
+  </div><div class="dashboard-filter-actions"><button class="btn btn-primary" type="submit">Apply</button><a class="btn btn-light" href="<?=adir_h(adir_profile()['route'])?>?view=dashboard&amp;reset_dashboard=1">Reset</a></div>
  </form>
 </details>
 <section class="panel kpi-panel approved-kpi-panel ordesk-kpi-panel directory-kpis">

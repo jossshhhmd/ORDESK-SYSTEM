@@ -140,6 +140,7 @@ if (!function_exists("sb_svg_path")) {
             "pouch" => '<path d="M7 8V6a5 5 0 0 1 10 0v2"></path><path d="M5 8h14l-1 12H6L5 8Z"></path><path d="M9 12h6"></path>',
             "display" => '<path d="M4 5h16v11H4V5Z"></path><path d="M9 20h6"></path><path d="M12 16v4"></path>',
             "billing" => '<path d="M7 3h10v18H7V3Z"></path><path d="M9 7h6"></path><path d="M9 11h6"></path><path d="M9 15h3"></path>',
+            "approval" => '<path d="M9 3h6v3H9z"></path><path d="M16 4h2a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h2"></path><path d="m9 14 2 2 4-4"></path>',
             "card" => '<rect x="3" y="5" width="18" height="14" rx="3"></rect><path d="M3 10h18"></path><path d="M7 15h3"></path><path d="M14 15h3"></path>',
             "jobs" => '<path d="M8 4h8l2 2v14H6V6l2-2Z"></path><path d="M9 10h6"></path><path d="M9 14h6"></path><path d="M9 18h4"></path>',
             "creative" => '<path d="M12 3l2.4 4.9 5.4.8-3.9 3.8.9 5.4L12 15.4 7.2 18l.9-5.4-3.9-3.8 5.4-.8L12 3Z"></path><path d="M4 21h16"></path>',
@@ -243,11 +244,38 @@ $sb_is_admin_office = in_array($sb_role, ["STAFF", "MANAGER", "TC"], true) && $s
 $sb_is_creatives = in_array($sb_role, ["STAFF", "MANAGER", "TC"], true) && in_array($sb_department, ["CREATIVES / MARKETING", "CREATIVE MARKETING / ONLINE"], true);
 $sb_is_audit = function_exists("ordesk_is_audit_team") ? ordesk_is_audit_team() : (($sb_role === "STAFF" || $sb_role === "MANAGER") && $sb_department === "AUDIT");
 // V2.686: Audit Directory and My Audit Team are for the Audit Team Coordinator only (effective session role, same rule as the pages).
-$sb_is_audit_tc = function_exists("ordesk_can_manage_audit_personnel") && ordesk_can_manage_audit_personnel();
+// Manpower Planning Manager (parent) keeps today's Audit TC sidebar, so she also lands in the Audit branch.
+$sb_is_mp_mgr = function_exists("ordesk_parent_manager_covers") && ordesk_parent_manager_covers(["AUDIT", "ADMIN OFFICE", "MIS"]);
+$sb_is_audit_tc = (function_exists("ordesk_can_manage_audit_personnel") && ordesk_can_manage_audit_personnel())
+    || (function_exists("ordesk_parent_manager_covers") && ordesk_parent_manager_covers(["AUDIT"]));
+// Admin Office Directory and My Admin Office Team: Admin Office TC/Manager only (helpers/access.php).
+$sb_is_admin_office_mgr = function_exists("ordesk_can_manage_admin_office_personnel") && ordesk_can_manage_admin_office_personnel() && !$sb_is_mp_mgr;
+// MIS Directory and My MIS Team: MIS TC/Manager only; the parent manager gets the combined group instead.
+$sb_is_mis_mgr = function_exists("ordesk_can_manage_mis_personnel") && ordesk_can_manage_mis_personnel() && !$sb_is_mp_mgr;
 // V2.682: Adjustment New Entry / Bulk Entry are for System Admin only; the same rule as $armEntryAllowed in adjustment_report.php, which also closes them on the server.
 // V2.684: effective session role only, so "System Admin acting as Audit 1" sees the Audit menu (no New Entry / Bulk Entry).
 // V2.685: same trimmed role as $role in adjustment_report.php, plus a build marker that adjustment_report.php prints in its footer check.
 $sb_adjustment_entry_allowed = strtoupper(trim((string)($_SESSION["role"] ?? ""))) === "ADMIN";
+// Manpower Planning Manager: ONE dropdown for the three directories (Audit / Admin Office / MIS).
+if (!function_exists("sb_mp_directory_group")) {
+    function sb_mp_directory_group(): void {
+        // Three entries only; each page carries its own Dashboard / Directory / My Team tabs.
+        $sections = [
+            ["Audit Directory", "audit_directory.php", "audit_team.php"],
+            ["MIS Directory", "mis_directory.php", "mis_team.php"],
+            ["Admin Office Directory", "admin_office_directory.php", "admin_office_team.php"],
+        ];
+        $open = false;
+        foreach ($sections as $s) { if (sb_is_page($s[1]) || sb_is_page($s[2])) { $open = true; } }
+        echo '<details class="side-dropdown"' . ($open ? ' open' : '') . '><summary><span class="nav-left">' . sb_icon("users")
+            . '<span class="nav-text">MP Directory</span></span><span class="chev">&#8964;</span></summary><div class="side-submenu">';
+        foreach ($sections as $s) {
+            $on = sb_is_page($s[1]) || sb_is_page($s[2]);
+            echo '<a href="' . $s[1] . '?view=dashboard" class="' . ($on ? "active" : "") . '">' . sb_h($s[0]) . '</a>';
+        }
+        echo '</div></details>';
+    }
+}
 if (!defined("ORDESK_SIDEBAR_BUILD")) define("ORDESK_SIDEBAR_BUILD", "V2.685");
 $sb_is_adl = in_array($sb_role, ["STAFF", "MANAGER", "TC"], true) && $sb_department === "ADL";
 $sb_is_card_special_approver = function_exists("ordesk_is_card_special_approver") ? ordesk_is_card_special_approver() : false;
@@ -702,19 +730,12 @@ if (isset($conn)) {
                         OR (due_date IS NOT NULL AND due_date < CURDATE())
                    )"
             );
-            // PATCH V2 399: dedicated warning count for the OFJI-only Jobs Monitoring sidebar entry.
-            $sb_ofji_jobs_attention_count = sb_count_prepared(
+            // PATCH V2 968: Stock Control Work Queue badge = the My Queue total on the page (OFJI jobs + open quotations).
+            $sb_stock_wq_count = $sb_sm_process_jobs_count + sb_count_prepared(
                 $conn,
-                "SELECT COUNT(*) AS total
-                 FROM job_tickets
-                 WHERE COALESCE(ticket_type,'JOB') NOT IN ('BACKJOB','QUOTATION')
-                   AND UPPER(TRIM(COALESCE(process_goldsmith,''))) = 'OFJI'
-                   AND status IN ('FOR_GOLDSMITH','IN_GOLDSMITH_PROCESS','IN_PROGRESS')
-                   AND UPPER(COALESCE(job_no,'')) NOT LIKE 'QTN-%'
-                   AND (
-                        UPPER(REPLACE(TRIM(COALESCE(jobs_status_goldsmith,'')), ' ', '_')) IN ('UNABLE_TO_COMPLETE')
-                        OR (due_date IS NOT NULL AND due_date < CURDATE())
-                   )"
+                "SELECT COUNT(*) AS total FROM job_tickets
+                 WHERE COALESCE(ticket_type,'JOB')='QUOTATION'
+                   AND COALESCE(status,'') IN ('QTN_SENT_TO_SM','QTN_CATEGORY_CORRECTION','QTN_APPROVED','QTN_CLIENT_APPROVED')"
             );
             $sb_sm_final_jobs_count = 0;
             $sb_jobtickets_pending_count = $sb_sm_process_jobs_count;
@@ -1973,7 +1994,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     <div class="profile-card">
         <?php
         $sb_photo = "";
-        if ((function_exists("ordesk_current_department") ? ordesk_current_department() : $sb_department) === "AUDIT") {
+        if ((function_exists("ordesk_current_department") ? ordesk_current_department() : $sb_department) === "AUDIT" || (function_exists("ordesk_parent_manager_covers") && ordesk_parent_manager_covers(["AUDIT"]))) {
             try { require_once __DIR__ . "/helpers/audit_profile_photos.php"; $sb_photo = aph_sidebar_photo_url($conn ?? null); } catch (Throwable $sb_photo_error) { $sb_photo = ""; }
         }
         ?>
@@ -2049,7 +2070,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         </a>
         <?php foreach ($sb_custom_modules as $moduleKey => $moduleMeta):
             $moduleKey = strtoupper((string)$moduleKey);
-            if($moduleKey === "AUDIT_DIRECTORY") continue;
+            if($moduleKey === "AUDIT_DIRECTORY" || $moduleKey === "ADMIN_OFFICE_DIRECTORY" || $moduleKey === "MIS_DIRECTORY") continue;
             $moduleRoute = (string)($moduleMeta["route"] ?? "dashboard.php");
             $moduleIcon = (string)($moduleMeta["icon"] ?? "default");
             $moduleLabel = (string)($moduleMeta["label"] ?? $moduleKey);
@@ -2073,7 +2094,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             <span class="nav-left"><?php echo sb_icon($moduleIcon); ?><span class="nav-text"><?php echo sb_h($moduleLabel); ?></span></span>
         </a>
         <?php endforeach; ?>
-        <?php if ($sb_is_audit_tc): ?>
+        <?php if ($sb_is_mp_mgr): sb_mp_directory_group(); elseif ($sb_is_audit_tc): ?>
         <!-- patch-v2.688 -->
         <details class="side-dropdown" <?php echo (sb_is_page('audit_directory.php')||sb_is_page('audit_team.php'))?'open':''; ?>>
           <summary><span class="nav-left"><?php echo sb_icon('users'); ?><span class="nav-text">Audit Directory</span></span><span class="chev">&#8964;</span></summary>
@@ -2081,6 +2102,16 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             <a href="audit_directory.php" class="<?php echo sb_is_page('audit_directory.php') && ($_GET['view']??'dashboard')==='dashboard'?'active':''; ?>">Dashboard</a>
             <a href="audit_directory.php?view=list" class="<?php echo sb_is_page('audit_directory.php') && ($_GET['view']??'dashboard')!=='dashboard'?'active':''; ?>">Directory</a>
             <a href="audit_team.php" class="<?php echo sb_active('audit_team.php'); ?>">My Audit Team</a>
+          </div>
+        </details>
+        <?php endif; ?>
+        <?php if ($sb_is_admin_office_mgr): ?>
+        <details class="side-dropdown" <?php echo (sb_is_page('admin_office_directory.php')||sb_is_page('admin_office_team.php'))?'open':''; ?>>
+          <summary><span class="nav-left"><?php echo sb_icon('users'); ?><span class="nav-text">Admin Office Directory</span></span><span class="chev">&#8964;</span></summary>
+          <div class="side-submenu">
+            <a href="admin_office_directory.php?view=dashboard" class="<?php echo sb_is_page('admin_office_directory.php') && ($_GET['view']??'dashboard')==='dashboard'?'active':''; ?>">Dashboard</a>
+            <a href="admin_office_directory.php?view=list" class="<?php echo sb_is_page('admin_office_directory.php') && ($_GET['view']??'dashboard')!=='dashboard'?'active':''; ?>">Directory</a>
+            <a href="admin_office_team.php" class="<?php echo sb_active('admin_office_team.php'); ?>">My Admin Office Team</a>
           </div>
         </details>
         <?php endif; ?>
@@ -2151,6 +2182,17 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         <a href="telegram_manager_link.php" class="<?php echo sb_active("telegram_manager_link.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("telegram"); ?><span class="nav-text">Manager Telegram Link</span></span>
         </a>
+
+        <?php if ($sb_is_admin_office_mgr): ?>
+        <details class="side-dropdown" <?php echo (sb_is_page('admin_office_directory.php')||sb_is_page('admin_office_team.php'))?'open':''; ?>>
+          <summary><span class="nav-left"><?php echo sb_icon('users'); ?><span class="nav-text">Admin Office Directory</span></span><span class="chev">&#8964;</span></summary>
+          <div class="side-submenu">
+            <a href="admin_office_directory.php?view=dashboard" class="<?php echo sb_is_page('admin_office_directory.php') && ($_GET['view']??'dashboard')==='dashboard'?'active':''; ?>">Dashboard</a>
+            <a href="admin_office_directory.php?view=list" class="<?php echo sb_is_page('admin_office_directory.php') && ($_GET['view']??'dashboard')!=='dashboard'?'active':''; ?>">Directory</a>
+            <a href="admin_office_team.php" class="<?php echo sb_active('admin_office_team.php'); ?>">My Admin Office Team</a>
+          </div>
+        </details>
+        <?php endif; ?>
 
     <?php elseif ($sb_is_billing): ?>
         <a href="dashboard.php" class="<?php echo sb_active("dashboard.php"); ?>">
@@ -2437,14 +2479,14 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             }
         ?>
         <details class="side-dropdown" <?php echo (sb_is_page("jobs_ticketing.php") || sb_is_page("goldsmith_accomplishments.php")) ? "open" : ""; ?>>
-            <summary data-jobs-default-href="jobs_ticketing.php?workspace=overview">
+            <summary data-jobs-default-href="jobs_ticketing.php?workspace=overview" data-static-badge="1">
                 <span class="nav-left"><?php echo sb_icon("jobs"); ?><span class="nav-text">Jobs Ticketing</span></span>
-                <?php echo $sb_jobs_badge; ?><span class="chev">&#8964;</span>
+                <?php $sb_stock_wq_badge = sb_badge(intval($sb_stock_wq_count ?? 0)); echo $sb_stock_wq_badge; ?><span class="chev">&#8964;</span>
             </summary>
             <div class="side-submenu">
                 <a href="jobs_ticketing.php?workspace=overview" class="<?php echo $sb_stock_jobs_workspace === "overview" ? "active" : ""; ?>">Overview</a>
-                <a href="jobs_ticketing.php?workspace=work_queue&queue=my" class="<?php echo $sb_stock_jobs_workspace === "work_queue" ? "active" : ""; ?>">Work Queue<?php echo $sb_sm_process_jobs_badge; ?></a>
-                <a href="jobs_ticketing.php?workspace=monitoring&view=all" class="<?php echo ($sb_stock_jobs_workspace === "monitoring" && in_array($sb_stock_jobs_monitor_view, ["all","completed","cancelled"], true)) ? "active" : ""; ?>">OFJI Jobs<?php echo $sb_ofji_jobs_attention_badge; ?></a>
+                <a href="jobs_ticketing.php?workspace=work_queue&queue=my" class="<?php echo $sb_stock_jobs_workspace === "work_queue" ? "active" : ""; ?>">Work Queue<?php echo $sb_stock_wq_badge; ?></a>
+                <a href="jobs_ticketing.php?workspace=monitoring&view=all" class="<?php echo ($sb_stock_jobs_workspace === "monitoring" && in_array($sb_stock_jobs_monitor_view, ["all","completed","cancelled"], true)) ? "active" : ""; ?>">OFJI Jobs</a>
                 <a href="jobs_ticketing.php?workspace=monitoring&view=quotations" class="<?php echo ($sb_stock_jobs_workspace === "monitoring" && $sb_stock_jobs_monitor_view === "quotations") ? "active" : ""; ?>">Quotations<?php echo $sb_quotation_badge; ?></a>
                 <a href="jobs_ticketing.php?workspace=monitoring&view=backjobs" class="<?php echo ($sb_stock_jobs_workspace === "monitoring" && $sb_stock_jobs_monitor_view === "backjobs") ? "active" : ""; ?>">BackJobs<?php echo $sb_backjobs_badge; ?></a>
                 <a href="jobs_ticketing.php?workspace=create_submit" class="<?php echo $sb_stock_jobs_workspace === "create_submit" ? "active" : ""; ?>">Create / Submit</a>
@@ -2571,7 +2613,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         <?php endif; ?>
 
         <!-- patch-v2.686 audit-tc=<?php echo $sb_is_audit_tc ? "1" : "0"; ?> -->
-        <?php if ($sb_is_audit_tc): ?>
+                <?php if ($sb_is_mp_mgr): sb_mp_directory_group(); elseif ($sb_is_audit_tc): ?>
         <!-- patch-v2.688 -->
         <details class="side-dropdown" <?php echo (sb_is_page('audit_directory.php')||sb_is_page('audit_team.php'))?'open':''; ?>>
           <summary><span class="nav-left"><?php echo sb_icon('users'); ?><span class="nav-text">Audit Directory</span></span><span class="chev">&#8964;</span></summary>
@@ -2691,6 +2733,16 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             </a>
             <?php endif; ?>
         <?php endif; ?>
+        <?php if ($sb_is_admin_office_mgr): ?>
+        <details class="side-dropdown" <?php echo (sb_is_page('admin_office_directory.php')||sb_is_page('admin_office_team.php'))?'open':''; ?>>
+          <summary><span class="nav-left"><?php echo sb_icon('users'); ?><span class="nav-text">Admin Office Directory</span></span><span class="chev">&#8964;</span></summary>
+          <div class="side-submenu">
+            <a href="admin_office_directory.php?view=dashboard" class="<?php echo sb_is_page('admin_office_directory.php') && ($_GET['view']??'dashboard')==='dashboard'?'active':''; ?>">Dashboard</a>
+            <a href="admin_office_directory.php?view=list" class="<?php echo sb_is_page('admin_office_directory.php') && ($_GET['view']??'dashboard')!=='dashboard'?'active':''; ?>">Directory</a>
+            <a href="admin_office_team.php" class="<?php echo sb_active('admin_office_team.php'); ?>">My Admin Office Team</a>
+          </div>
+        </details>
+        <?php endif; ?>
 
     <?php elseif (function_exists("ordesk_is_accounting_team") && ordesk_is_accounting_team()): ?>
         <?php /* V2.950 Accounting sees only Home; its Accounting dropdown, System Support and Profile render below. */ ?>
@@ -2775,6 +2827,18 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         </a>
     <?php endif; ?>
 
+    <?php /* MIS TC/Manager (also System Admin acting as one): MIS Directory group; the parent manager gets the combined group instead. */
+    if ($sb_is_mis_mgr): ?>
+    <details class="side-dropdown" <?php echo (sb_is_page('mis_directory.php')||sb_is_page('mis_team.php'))?'open':''; ?>>
+      <summary><span class="nav-left"><?php echo sb_icon('users'); ?><span class="nav-text">MIS Directory</span></span><span class="chev">&#8964;</span></summary>
+      <div class="side-submenu">
+        <a href="mis_directory.php?view=dashboard" class="<?php echo sb_is_page('mis_directory.php') && ($_GET['view']??'dashboard')==='dashboard'?'active':''; ?>">Dashboard</a>
+        <a href="mis_directory.php?view=list" class="<?php echo sb_is_page('mis_directory.php') && ($_GET['view']??'dashboard')!=='dashboard'?'active':''; ?>">Directory</a>
+        <a href="mis_team.php" class="<?php echo sb_active('mis_team.php'); ?>">My MIS Team</a>
+      </div>
+    </details>
+    <?php endif; ?>
+
     <?php /* V2.858 MIS Ticketing: branch files, MIS/Admin work the queue (badge = pending). */
     $sb_mis_ticket_staff = $sb_is_admin || $sb_is_mis;
     if ($sb_mis_ticket_staff || ($sb_is_branch && $sb_branch !== "")):
@@ -2827,6 +2891,22 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             <?php endif; ?>
         </div>
     </details>
+    <?php endif; ?>
+
+    <?php /* V2.970 CEO Approvals: one link for every role (no catalog entry, so no custom-access duplicate). Badge = what needs me now. */
+    if (function_exists("ordesk_can_access_module") && ordesk_can_access_module("CEO_APPROVALS")):
+        $sb_cea_admin_mode = function_exists("ordesk_admin_mode_active") && ordesk_admin_mode_active();
+        $sb_cea_ceo = function_exists("ordesk_raw_role") && ordesk_raw_role() === "CEO";
+        $sb_cea_dept = function_exists("ordesk_current_department") ? (string)ordesk_current_department() : "";
+        $sb_cea_count = 0;
+        if (!$sb_cea_admin_mode && sb_table_exists($conn, "ceo_approvals") && sb_table_exists($conn, "ceo_approval_involved")) {
+            if ($sb_cea_ceo) $sb_cea_count = sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM ceo_approvals WHERE status='PENDING'");
+            elseif ($sb_cea_dept !== "" && !(function_exists("ordesk_is_admin") && ordesk_is_admin())) $sb_cea_count = sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM ceo_approvals a JOIN ceo_approval_involved i ON i.approval_id=a.id WHERE a.status='APPROVED' AND i.status='OPEN' AND i.department=?", "s", $sb_cea_dept);
+        }
+        $sb_cea_mode = ($sb_cea_ceo || (function_exists("ordesk_is_admin") && ordesk_is_admin())) ? "queue" : ($sb_cea_count > 0 ? "involved" : "new"); ?>
+    <a href="ceo_approvals.php?mode=<?php echo $sb_cea_mode; ?>" class="<?php echo sb_is_page("ceo_approvals.php") ? "active" : ""; ?>">
+        <span class="nav-left"><?php echo sb_icon("approval"); ?><span class="nav-text"><?php echo $sb_cea_ceo ? "Approval" : "LGT Ticketing"; ?></span></span><?php echo sb_badge($sb_cea_count); ?>
+    </a>
     <?php endif; ?>
 
     <!-- Intern V2.710: Permit Files + Lease of Contract follow the same effective-role server gate. -->
@@ -2909,7 +2989,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     </section>
 </div>
 <div id="ordeskLiveToasts" class="ordesk-live-toasts" aria-live="polite" aria-atomic="false"></div>
-<script src="assets/ordesk-live-notifications.js?v=2.909" defer></script>
+<script src="assets/ordesk-live-notifications.js?v=2.970" defer></script>
 <script src="assets/ordesk-file-preview.js?v=20260807-230" defer></script>
 <script src="assets/ordesk-scroll-keep.js?v=2.900" defer></script>
 

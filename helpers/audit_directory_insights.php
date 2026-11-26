@@ -16,7 +16,7 @@ $hireYears = array_keys($hireYears); sort($hireYears);
 $positionGroups = [];
 foreach ((array)($historyModel['positions'] ?? []) as $row) if (!empty($row['group'])) $positionGroups[$row['name']] = array_values($row['members']);
 ?>
-<section class="panel overview-card directory-status-card" data-directory-status data-status-model="<?=adir_h(json_encode($historyModel))?>" data-backfill-url="audit_directory.php?view=backfill">
+<section class="panel overview-card directory-status-card" data-directory-status data-status-model="<?=adir_h(json_encode($historyModel))?>" data-backfill-url="<?=adir_h(adir_profile()['route'])?>?view=backfill">
  <div class="panel-head"><div><h2>Employee Status Report</h2><div class="sub" data-status-summary aria-live="polite"></div></div>
   <div class="cov-head-actions"><button class="btn btn-light" type="button" data-status-download>Download Filtered CSV</button><details class="cov-options adir-status-options" data-cov-options-ui="shared"><summary aria-label="Graph Options for Employee Status Report">Graph Options</summary><div class="cov-options-body"><div data-go></div><div class="adir-gfoot"><button class="btn btn-light" type="button" data-status-reset>Reset graph</button><button class="btn btn-primary" type="button" data-status-done>Done</button></div></div></details></div>
  </div>

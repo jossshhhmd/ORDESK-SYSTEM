@@ -13,7 +13,7 @@ require_once __DIR__ . '/helpers/admin_user_control.php';
 require_once __DIR__ . '/helpers/audit_directory.php';
 require_once __DIR__ . '/helpers/audit_profile_photos.php';
 
-ordesk_require_audit_personnel();
+(adir_profile()['require'])();
 require_csrf_for_post();
 
 try {
@@ -29,7 +29,7 @@ if (!in_array($view, ['dashboard', 'list', 'details', 'form', 'import', 'export'
 
 function adir_flash($type, $message) { $_SESSION['adir_flash_' . (int)$_SESSION['user_id'].'_'.$type] = (string) $message; }
 function adir_take_flash($type) { $k = 'adir_flash_' . (int)$_SESSION['user_id'].'_'.$type; $m = (string) ($_SESSION[$k] ?? ''); unset($_SESSION[$k]); return $m; }
-function adir_redirect(array $params = []) { header('Location: audit_directory.php' . ($params ? '?' . http_build_query($params) : '')); exit; }
+function adir_redirect(array $params = []) { header('Location: '.adir_profile()['route'].'' . ($params ? '?' . http_build_query($params) : '')); exit; }
 function adir_preview_session()
 {
     $p = $_SESSION['adir_preview'] ?? null;
@@ -94,12 +94,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 adir_log($conn, 'EDIT', $code, $changed ? 'Edited ' . $code . ': ' . implode(', ', $labels) . '.' : 'Opened Edit for ' . $code . ' and saved with no change.');
                 adir_flash('success', $changed ? 'Saved changes for ' . $code . '.' : 'No changes to save for ' . $code . '.');
             } else {
-                adir_log($conn, 'ADD', $code, 'Added ' . $code . ' to the Audit Directory.');
+                adir_log($conn, 'ADD', $code, 'Added ' . $code . ' to the '.adir_profile()['label'].' Directory'.'.');
                 adir_flash('success', 'Added ' . $code . '.' . ($notes ? ' Note: ' . implode('; ', $notes) . '.' : ''));
             }
             unset($_SESSION[$draftKey]);
             [$returnFilters]=adir_filters($returnContext);[$where,$values]=adir_where($returnFilters);
-            $matches=aper_query($conn,'SELECT id FROM audit_directory'.$where.($where?' AND':' WHERE').' id=?',array_merge($values,[$savedId]));
+            $matches=aper_query($conn,'SELECT id FROM '.adir_t('directory').''.$where.($where?' AND':' WHERE').' id=?',array_merge($values,[$savedId]));
             if(!$matches)adir_flash('success','Saved ' . $code . '. This employee no longer matches the current filters.');
             adir_redirect($returnContext);
         } elseif ($action === 'save_backfill') {
@@ -152,7 +152,7 @@ if($view==='dashboard'){$filterErrors=$dashboardErrors;$preferenceSaved=$dashboa
 if($filterErrors)$error=trim($error.' '.implode(' ',$filterErrors));
 if(!$preferenceSaved)$error=trim($error.' Filters could not be remembered. Apply again or contact the system administrator.');
 $counts = adir_counts($conn);
-$legacyPositions = array_values(array_filter(aper_query($conn,"SELECT position,COUNT(*) total FROM audit_directory WHERE position<>'' GROUP BY position"),fn($r)=>aper_position_review($r['position'])));
+$legacyPositions = array_values(array_filter(aper_query($conn,"SELECT position,COUNT(*) total FROM ".adir_t('directory')." WHERE position<>'' GROUP BY position"),fn($r)=>aper_position_review($r['position'])));
 $editRow = null;
 if (in_array($view,['form','details'],true) && intval($_GET['id'] ?? 0) > 0) {
     $editRow = adir_get($conn, intval($_GET['id']));
@@ -163,7 +163,7 @@ if($view==='list'&&!$filterErrors)$pageData=adir_filtered_page($conn,$filters,mi
 if($view==='list'&&!$filterErrors&&(int)($_GET['page']??1)>$pageData['pages'])adir_redirect(adir_list_params($filters,$pageData['page']));
 $rows=$pageData['rows'];$listContext=adir_list_params($filters,$pageData['page']);
 $listQuery=http_build_query($listContext);$exportContext=$listContext;$exportContext['view']='export';unset($exportContext['page']);
-$positionOptions=array_values(array_unique(array_merge(aper_positions(),array_column(aper_query($conn,"SELECT DISTINCT position FROM audit_directory WHERE position<>'' ORDER BY position"),'position'),$filters['position']!==''?[$filters['position']]:[])));
+$positionOptions=array_values(array_unique(array_merge(aper_positions(),array_column(aper_query($conn,"SELECT DISTINCT position FROM ".adir_t('directory')." WHERE position<>'' ORDER BY position"),'position'),$filters['position']!==''?[$filters['position']]:[])));
 $draft=$_SESSION[$draftKey]??null;
 if($view==='details'&&!$editRow){adir_flash('error','Directory row not found.');adir_redirect($returnContext);}
 if($view==='form')unset($_SESSION[$draftKey]);
@@ -183,7 +183,7 @@ $fieldValue = function ($field) use ($editRow,$draft) {
 };
 $actionTone = ['NEW' => 'green', 'UPDATE' => 'blue', 'SAME' => 'gray', 'ERROR' => 'red'];
 ?>
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Audit Directory | ORDESK</title><link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=20260608">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title><?=adir_h(adir_profile()['label'])?> Directory | ORDESK</title><link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=20260608">
 <!-- patch-v2.706 -->
 <!-- patch-v2.707 -->
 <!-- patch-v2.710 -->
@@ -219,12 +219,12 @@ $actionTone = ['NEW' => 'green', 'UPDATE' => 'blue', 'SAME' => 'gray', 'ERROR' =
 <?php if ($error !== ''): ?><div class="alert error"><?php echo adir_h($error); ?></div><?php endif; ?>
 
 <header class="hero directory-header">
-    <div class="directory-heading"><span class="directory-team-icon" aria-hidden="true"><?=sb_icon('users')?></span><div><h1>Audit Directory</h1><p>Your audit team at a glance.</p></div></div>
-    <div class="hero-actions"><a class="btn btn-primary" href="<?=adir_h(adir_url(['view'=>'form','return_context'=>$view==='list'?$listQuery:$returnQuery]))?>">+ Add Employee</a><a class="btn btn-light" href="audit_directory.php?view=import">Import Excel</a><a class="btn btn-light" href="audit_directory.php?view=backfill">Backfill Dates</a></div>
+    <div class="directory-heading"><span class="directory-team-icon" aria-hidden="true"><?=sb_icon('users')?></span><div><h1><?=adir_h(adir_profile()['label'])?> Directory</h1><p>Your <?=adir_h(strtolower(adir_profile()['label']))?> team at a glance.</p></div></div>
+    <div class="hero-actions"><a class="btn btn-primary" href="<?=adir_h(adir_url(['view'=>'form','return_context'=>$view==='list'?$listQuery:$returnQuery]))?>">+ Add Employee</a><a class="btn btn-light" href="<?=adir_h(adir_profile()['route'])?>?view=import">Import Excel</a><a class="btn btn-light" href="<?=adir_h(adir_profile()['route'])?>?view=backfill">Backfill Dates</a></div>
 </header>
-<nav class="workspace-tabs" aria-label="Audit Directory">
-    <a class="workspace-tab <?=$view==='dashboard'?'active':''?>" <?=$view==='dashboard'?'aria-current="page"':''?> href="audit_directory.php">Dashboard</a>
-    <a class="workspace-tab <?=in_array($view,['list','details','form'],true)?'active':''?>" <?=in_array($view,['list','details','form'],true)?'aria-current="page"':''?> href="audit_directory.php?view=list">Directory</a>
+<nav class="workspace-tabs" aria-label="<?=adir_h(adir_profile()['label'])?> Directory">
+    <a class="workspace-tab <?=$view==='dashboard'?'active':''?>" <?=$view==='dashboard'?'aria-current="page"':''?> href="<?=adir_h(adir_profile()['route'])?>">Dashboard</a>
+    <a class="workspace-tab <?=in_array($view,['list','details','form'],true)?'active':''?>" <?=in_array($view,['list','details','form'],true)?'aria-current="page"':''?> href="<?=adir_h(adir_profile()['route'])?>?view=list">Directory</a>
     <a class="workspace-tab" href="audit_team.php">My Audit Team</a>
 </nav>
 
@@ -241,7 +241,7 @@ $actionTone = ['NEW' => 'green', 'UPDATE' => 'blue', 'SAME' => 'gray', 'ERROR' =
         <div class="form-group"><label for="directorySort">Sort By</label><select id="directorySort" name="sort"><?php foreach(adir_sort_options()as $value=>$label):?><option value="<?=$value?>" <?=$filters['sort']===$value?'selected':''?>><?=adir_h($label)?></option><?php endforeach;?></select></div>
         <div class="form-group"><label for="directoryHiredFrom">Date Hired From</label><input id="directoryHiredFrom" type="date" name="hired_from" value="<?=adir_h($filters['hired_from'])?>"></div>
         <div class="form-group"><label for="directoryHiredTo">Date Hired To</label><input id="directoryHiredTo" type="date" name="hired_to" value="<?=adir_h($filters['hired_to'])?>"></div>
-        <div class="actions"><button class="btn btn-primary" type="submit">Apply Filters</button><a class="btn btn-light" href="audit_directory.php?view=list&amp;reset_filters=1">Reset Filters</a></div>
+        <div class="actions"><button class="btn btn-primary" type="submit">Apply Filters</button><a class="btn btn-light" href="<?=adir_h(adir_profile()['route'])?>?view=list&amp;reset_filters=1">Reset Filters</a></div>
     </form></details>
     <?php if (!$rows): ?><div class="empty"><?php echo array_sum($counts) === 0 ? 'No directory rows yet. Use Import Excel or Add New.' : 'No employees match these filters.'; ?></div><?php else: ?>
     <?php include __DIR__.'/helpers/audit_directory_cards.php'; ?>
@@ -309,7 +309,7 @@ $actionTone = ['NEW' => 'green', 'UPDATE' => 'blue', 'SAME' => 'gray', 'ERROR' =
 
 <?php elseif ($view === 'backfill'): ?>
 <div class="panel directory-backfill">
-    <div class="section-title"><div><h2>Backfill Dates</h2><div class="meta">Employees whose history cannot be placed on the Employee Status Report. Enter the dates you know, then Save. Saved dates are not changed here; use Edit to correct them.</div></div><a class="btn btn-light" href="audit_directory.php">Back to Dashboard</a></div>
+    <div class="section-title"><div><h2>Backfill Dates</h2><div class="meta">Employees whose history cannot be placed on the Employee Status Report. Enter the dates you know, then Save. Saved dates are not changed here; use Edit to correct them.</div></div><a class="btn btn-light" href="<?=adir_h(adir_profile()['route'])?>">Back to Dashboard</a></div>
     <?php if (!$backfillRows): ?><div class="empty">All employment dates are recorded.</div><?php else: ?>
     <form method="post" data-busy-submit>
         <?php echo csrf_field(); ?><input type="hidden" name="action" value="save_backfill">
@@ -382,8 +382,8 @@ $actionTone = ['NEW' => 'green', 'UPDATE' => 'blue', 'SAME' => 'gray', 'ERROR' =
 </div>
 <script src="assets/dorm.js?v=2.623" defer></script>
 <script src="assets/dashboard_prefs.js?v=2.675" defer></script>
-<?php if($view==='dashboard'):?><script src="assets/dashboard_table_totals.js?v=2.689" defer></script><script src="assets/charges_overview.js?v=2.909" defer></script><script src="assets/dashboard_report_export.js?v=2.878" defer></script><?php endif;?>
+<?php if($view==='dashboard'):?><script src="assets/dashboard_table_totals.js?v=2.689" defer></script><script src="assets/charges_overview.js?v=2.909" defer></script><script src="assets/dashboard_report_export.js?v=2.965" defer></script><?php endif;?>
 <dialog class="adir-profile-drawer" data-profile-drawer aria-labelledby="adirProfileTitle"><div class="adir-drawer-header"><h2 id="adirProfileTitle">Employee Profile</h2><button type="button" class="btn btn-light" data-profile-close aria-label="Close employee profile">Close</button></div><div data-profile-content></div></dialog>
-<script src="assets/audit_directory_insights.js?v=2.909" defer></script>
+<script src="assets/audit_directory_insights.js?v=2.965" defer></script>
 </body></html>
 

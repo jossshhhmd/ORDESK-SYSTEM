@@ -43,7 +43,7 @@
         document.body.append(dialog);dialog.addEventListener('click',e=>{if(e.target.closest('[data-close-detail]'))dialog.close();});dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
     }
     const account = () => {try {return JSON.parse($('[data-ordesk-report-root]')?.dataset.reportContext || '{}').accountId || 0;} catch (_) {return 0;}};
-    const prefKey = name => `ordesk.audit_directory:${account()}:${name}.v2`;
+    const prefKey = name => `ordesk.${$('[data-ordesk-report-root]')?.dataset.prefKey || 'audit_directory'}:${account()}:${name}.v2`;
     const readPref=name=>{try{return JSON.parse(window.ORDESKPrefs?.getItem(prefKey(name))||'{}')||{};}catch(_){return {};}};
     const load = (name, defaults) => {try {return {...copy(defaults), ...JSON.parse(window.ORDESKPrefs?.getItem(prefKey(name)) || '{}')};} catch (_) {return copy(defaults);}};
     const save = (name, state) => window.ORDESKPrefs?.setItem(prefKey(name), JSON.stringify(state));
@@ -1080,7 +1080,7 @@
         document.addEventListener('click',event=>{if(event.target.closest('[data-directory-clear]')){const form=event.target.closest('form');form.elements.q.value='';clearTimeout(timer);refresh(form);}});
         async function refresh(form) {
             if(!form || form.querySelector('input:invalid'))return;
-            const url=new URL('audit_directory.php',location.href);url.search=new URLSearchParams(new FormData(form));url.searchParams.set('page','1');
+            const url=new URL($('[data-ordesk-report-root]')?.dataset.route||'audit_directory.php',location.href);url.search=new URLSearchParams(new FormData(form));url.searchParams.set('page','1');
             request?.abort();request=new AbortController();const seq=++generation,input=document.activeElement,focused=input?.name,caret=input?.selectionStart;
             const list=$('.directory-list');list.setAttribute('aria-busy','true');
             let note=$('[data-directory-state]',list);if(!note){note=document.createElement('p');note.dataset.directoryState='';note.setAttribute('role','status');list.prepend(note);}note.textContent='Loading employees…';

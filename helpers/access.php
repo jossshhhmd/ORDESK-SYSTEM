@@ -57,12 +57,30 @@ if (!function_exists("ordesk_is_team_coordinator")) {
    the TC's own account. Returns [allowed, reason]. Used by audit_team.php on every POST. */
 if (!function_exists("ordesk_audit_tc_can_manage_account")) {
     function ordesk_audit_tc_can_manage_account($user) {
-        if (!ordesk_can_manage_audit_personnel()) return [false, "Only Audit TC / Audit Manager can manage Audit staff accounts."];
+        return ordesk_dept_staff_can_manage_account($user, "AUDIT", ordesk_can_manage_audit_personnel(), "Audit");
+    }
+}
+/* V2.965: same rules for the Admin Office TC / Manager (STAFF only, department ADMIN OFFICE, never own account). */
+if (!function_exists("ordesk_admin_office_tc_can_manage_account")) {
+    function ordesk_admin_office_tc_can_manage_account($user) {
+        return ordesk_dept_staff_can_manage_account($user, "ADMIN OFFICE", ordesk_can_manage_admin_office_personnel(), "Admin Office");
+    }
+}
+/* V2.967: same rules for the MIS TC / Manager; MIS has 3 stored department aliases. */
+if (!function_exists("ordesk_mis_tc_can_manage_account")) {
+    function ordesk_mis_tc_can_manage_account($user) {
+        return ordesk_dept_staff_can_manage_account($user, ["MIS", "MANAGEMENT INFORMATION SYSTEM", "MANAGEMENT INFORMATION SYSTEMS"], ordesk_can_manage_mis_personnel(), "MIS");
+    }
+}
+if (!function_exists("ordesk_dept_staff_can_manage_account")) {
+    function ordesk_dept_staff_can_manage_account($user, $department, $canManage, $label) {
+        if (!$canManage) return [false, "Only $label TC / $label Manager can manage $label staff accounts."];
         if (!is_array($user) || intval($user["id"] ?? 0) <= 0) return [false, "User not found."];
         if (intval($user["id"]) === intval($_SESSION["user_id"] ?? 0)) return [false, "You cannot change your own account."];
         $role = strtoupper(trim((string)($user["role"] ?? "")));
-        $department = strtoupper(trim((string)($user["department"] ?? "")));
-        if ($role !== "STAFF" || $department !== "AUDIT") return [false, "You can only manage Staff accounts in the AUDIT department."];
+        $userDepartment = strtoupper(trim((string)($user["department"] ?? "")));
+        $departments = (array)$department;
+        if ($role !== "STAFF" || !in_array($userDepartment, $departments, true)) return [false, "You can only manage Staff accounts in the {$departments[0]} department."];
         return [true, ""];
     }
 }
@@ -71,13 +89,51 @@ if (!function_exists("ordesk_audit_tc_can_manage_account")) {
    session, so "System Admin acting as <TC>" passes and a direct System Admin login does not. */
 if (!function_exists("ordesk_is_audit_tc")) {
     function ordesk_is_audit_tc() {
-        return ordesk_is_logged_in() && ordesk_is_team_coordinator() && ordesk_current_department() === "AUDIT";
+        return ordesk_is_logged_in() && ((ordesk_is_team_coordinator() && ordesk_current_department() === "AUDIT") || ordesk_parent_manager_covers(["AUDIT"])); // V2.967: + Manpower Planning Manager
     }
 }
 
 if (!function_exists("ordesk_current_department")) {
     function ordesk_current_department() {
         return strtoupper(trim((string)($_SESSION["department"] ?? "")));
+    }
+}
+
+/* V2.967: parent department => sections (stored users.department values, incl. legacy aliases). users.php $departmentGroups mirrors it. */
+if (!function_exists("ordesk_department_sections")) {
+    function ordesk_department_sections() {
+        return [
+            "MANPOWER PLANNING" => ["MIS", "MANAGEMENT INFORMATION SYSTEM", "MANAGEMENT INFORMATION SYSTEMS", "AUDIT", "ADMIN OFFICE", "PMMD", "PMDD"],
+            "FINANCE" => ["ACCOUNTING", "CASH MANAGEMENT", "BILLING", "BILLING AND COLLECTION"],
+            "STOCK MANAGEMENT" => ["STOCK MANAGEMENT"],
+            "ONLINE AND MARKETING" => ["CREATIVES / MARKETING", "CREATIVE MARKETING / ONLINE"],
+            "RETAIL" => ["RETAIL", "ADL"],
+        ];
+    }
+}
+/* V2.970: department dropdown groups (users.php + CEO Approvals involved picker); values = stored users.department. */
+if (!function_exists("ordesk_department_groups")) {
+    function ordesk_department_groups() {
+        return [
+            "ADMIN" => ["ADMIN"],
+            "EXECUTIVE" => ["EXECUTIVE"],
+            "HR" => ["HR"],
+            "FINANCE" => ["ACCOUNTING", "CASH MANAGEMENT", "BILLING", "BILLING AND COLLECTION"],
+            "MANPOWER PLANNING" => ["MANPOWER PLANNING", "MIS", "AUDIT", "ADMIN OFFICE", "PMMD"], // keep in step with ordesk_department_sections()
+            "STOCK MANAGEMENT" => ["STOCK MANAGEMENT"],
+            "ONLINE AND MARKETING" => ["CREATIVES / MARKETING", "CREATIVE MARKETING / ONLINE"],
+            "RETAIL" => ["RETAIL", "ADL"]
+        ];
+    }
+}
+/* V2.967: raw MANAGER whose stored department is a PURE parent (a key that is not itself a section) covers those sections. Zero DB. */
+if (!function_exists("ordesk_parent_manager_covers")) {
+    function ordesk_parent_manager_covers(array $sections) {
+        if (ordesk_raw_role() !== "MANAGER") return false;
+        $map = ordesk_department_sections();
+        $department = ordesk_current_department();
+        if (!isset($map[$department]) || in_array($department, array_merge(...array_values($map)), true)) return false;
+        return (bool)array_intersect(array_map("strtoupper", $sections), $map[$department]);
     }
 }
 
@@ -219,7 +275,7 @@ if (!function_exists("ordesk_is_billing_team")) {
 
 if (!function_exists("ordesk_is_audit_team")) {
     function ordesk_is_audit_team() {
-        return ordesk_is_staff_department(["AUDIT"]);
+        return ordesk_is_staff_department(["AUDIT"]) || ordesk_parent_manager_covers(["AUDIT"]); // V2.967: Manpower Planning Manager keeps Audit modules
     }
 }
 
@@ -310,6 +366,9 @@ if (!function_exists("ordesk_module_catalog")) {
             "USER_CONTROL" => ["label" => "User Control", "route" => "users.php", "icon" => "users"],
             // V2.686: Audit TC only. Not assignable through Custom Access and not opened by the System Admin role.
             "AUDIT_DIRECTORY" => ["label" => "Audit Directory", "route" => "audit_directory.php?view=dashboard", "icon" => "users", "tc_only" => true],
+            // V2.965: Admin Office TC / Manager only, same rules as Audit Directory.
+            "ADMIN_OFFICE_DIRECTORY" => ["label" => "Admin Office Directory", "route" => "admin_office_directory.php?view=dashboard", "icon" => "users", "tc_only" => true],
+            "MIS_DIRECTORY" => ["label" => "MIS Directory", "route" => "mis_directory.php?view=dashboard", "icon" => "users", "tc_only" => true],
             // Support intentionally stays global from PATCH 355. It cannot be switched off accidentally.
             "SYSTEM_SUPPORT" => ["label" => "System Support", "route" => "system_support.php", "icon" => "ticket", "always_on" => true],
         ];
@@ -514,7 +573,7 @@ if (!function_exists("ordesk_legacy_can_access_module")) {
             return ordesk_is_audit_team();
         }
         if ($module === "AUDIT") {
-            return ordesk_is_branch_user() || ordesk_is_staff_department(["AUDIT"]);
+            return ordesk_is_branch_user() || ordesk_is_audit_team();
         }
         if ($module === "BILLING") {
             return ordesk_is_branch_user() || ordesk_is_staff_department(["BILLING", "BILLING AND COLLECTION"]);
@@ -528,6 +587,7 @@ if (!function_exists("ordesk_legacy_can_access_module")) {
         if ($module === "SECURE_STORAGE") {
             return ordesk_is_stock_team()
                 || ordesk_is_branch_user()
+                || ordesk_is_audit_team()
                 || ordesk_is_staff_department(["HR", "CREATIVES / MARKETING", "CREATIVE MARKETING / ONLINE", "BILLING", "BILLING AND COLLECTION", "AUDIT", "ADMIN OFFICE"]);
         }
         if ($module === "ACCOUNTING_PAYMENTS" || $module === "ACCOUNTING_CASH_ADVANCE") {
@@ -545,6 +605,12 @@ if (!function_exists("ordesk_module_access_level")) {
         $targetUser = $userId === null ? $currentUser : intval($userId);
 
         // V2.686: Audit Directory belongs to the Audit TC only, before the System Admin rule and custom rows.
+        if ($module === "MIS_DIRECTORY") {
+            return ($targetUser === $currentUser && ordesk_can_manage_mis_personnel()) ? "MANAGE" : "NONE";
+        }
+        if ($module === "ADMIN_OFFICE_DIRECTORY") {
+            return ($targetUser === $currentUser && ordesk_can_manage_admin_office_personnel()) ? "MANAGE" : "NONE";
+        }
         if ($module === "AUDIT_DIRECTORY") {
             return ($targetUser === $currentUser && ordesk_can_manage_audit_personnel()) ? "MANAGE" : "NONE";
         }
@@ -558,6 +624,12 @@ if (!function_exists("ordesk_module_access_level")) {
         if (($module === "ACCOUNTING_PAYMENTS" || $module === "ACCOUNTING_CASH_ADVANCE") && $targetUser === $currentUser) {
             if (ordesk_is_ceo()) return "VIEW";
             if (ordesk_is_accounting_team()) return "MANAGE";
+        }
+
+        // V2.970: CEO Approvals is always on for every logged-in user; CEO/Admin read (decide = ca_can_decide), others submit.
+        if ($module === "CEO_APPROVALS" && $targetUser === $currentUser) {
+            if (!ordesk_is_logged_in()) return "NONE";
+            return (ordesk_is_ceo() || ordesk_is_admin()) ? "VIEW" : "MANAGE";
         }
 
         // System Admin is never restricted by custom permission rows.
@@ -771,7 +843,7 @@ if (!function_exists("ordesk_generic_billing_requests_enabled")) {
 
 // V2.688: effective workspace role only; no permission inheritance from the admin actor.
 function ordesk_can_manage_audit_personnel() {
-    return ordesk_is_logged_in() && ordesk_current_department() === 'AUDIT' && in_array(ordesk_raw_role(), ['TC','MANAGER'], true);
+    return ordesk_is_logged_in() && ((ordesk_current_department() === 'AUDIT' && in_array(ordesk_raw_role(), ['TC','MANAGER'], true)) || ordesk_parent_manager_covers(['AUDIT']));
 }
 function ordesk_require_audit_personnel() {
     ordesk_require_login();
@@ -781,4 +853,30 @@ function ordesk_require_audit_personnel() {
         header('Content-Type: application/json; charset=utf-8'); echo json_encode(['ok'=>false,'message'=>'Audit TC / Audit Manager access required.']); exit;
     }
     ordesk_forbidden('Audit TC / Audit Manager access required.');
+}
+// V2.965: Admin Office Directory owners, effective workspace role only (mirror of the Audit rule).
+function ordesk_can_manage_admin_office_personnel() {
+    return ordesk_is_logged_in() && ((ordesk_current_department() === 'ADMIN OFFICE' && in_array(ordesk_raw_role(), ['TC','MANAGER'], true)) || ordesk_parent_manager_covers(['ADMIN OFFICE']));
+}
+function ordesk_require_admin_office_personnel() {
+    ordesk_require_login();
+    if (ordesk_can_manage_admin_office_personnel()) return;
+    http_response_code(403);
+    if (strtolower($_SERVER['HTTP_X_REQUESTED_WITH']??'')==='xmlhttprequest' || strpos($_SERVER['HTTP_ACCEPT']??'','application/json')!==false) {
+        header('Content-Type: application/json; charset=utf-8'); echo json_encode(['ok'=>false,'message'=>'Admin Office TC / Admin Office Manager access required.']); exit;
+    }
+    ordesk_forbidden('Admin Office TC / Admin Office Manager access required.');
+}
+// V2.967: MIS Directory owners (3 MIS department aliases), or the Manpower Planning Manager.
+function ordesk_can_manage_mis_personnel() {
+    return ordesk_is_logged_in() && ((in_array(ordesk_current_department(), ['MIS','MANAGEMENT INFORMATION SYSTEM','MANAGEMENT INFORMATION SYSTEMS'], true) && in_array(ordesk_raw_role(), ['TC','MANAGER'], true)) || ordesk_parent_manager_covers(['MIS']));
+}
+function ordesk_require_mis_personnel() {
+    ordesk_require_login();
+    if (ordesk_can_manage_mis_personnel()) return;
+    http_response_code(403);
+    if (strtolower($_SERVER['HTTP_X_REQUESTED_WITH']??'')==='xmlhttprequest' || strpos($_SERVER['HTTP_ACCEPT']??'','application/json')!==false) {
+        header('Content-Type: application/json; charset=utf-8'); echo json_encode(['ok'=>false,'message'=>'MIS TC / MIS Manager access required.']); exit;
+    }
+    ordesk_forbidden('MIS TC / MIS Manager access required.');
 }

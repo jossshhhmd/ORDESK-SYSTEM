@@ -33,7 +33,7 @@ $userId = intval($_SESSION['user_id'] ?? 0);
 $userEmail = trim((string)($_SESSION['email'] ?? ''));
 $role = strtoupper(trim((string)($_SESSION['role'] ?? '')));
 $department = strtoupper(trim((string)($_SESSION['department'] ?? '')));
-$isAuditUser = ($role === 'ADMIN') || (in_array((function_exists('ordesk_effective_role') ? ordesk_effective_role() : $role), ['STAFF', 'MANAGER'], true) && $department === 'AUDIT'); // V2.686: TC = MANAGER
+$isAuditUser = ($role === 'ADMIN') || (in_array((function_exists('ordesk_effective_role') ? ordesk_effective_role() : $role), ['STAFF', 'MANAGER'], true) && ($department === 'AUDIT' || ordesk_parent_manager_covers(['AUDIT']))); // V2.686: TC = MANAGER
 $canManageChargesDashboard = function_exists('ordesk_can_manage_module') && ordesk_can_manage_module('CHARGES_DASHBOARD');
 $isSharedChargesViewer = !$canManageChargesDashboard;
 
@@ -1157,7 +1157,7 @@ if (in_array($workspace, ['overview', 'branch_company'], true) && ($workspace ==
 </style>
 <link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.878">
 <script src="assets/dashboard_prefs.js?v=2.675" defer></script>
-<script src="assets/dashboard_report_export.js?v=2.878" defer></script>
+<script src="assets/dashboard_report_export.js?v=2.965" defer></script>
 <link rel="stylesheet" href="assets/charges_dashboard.css?v=2.521">
 <script src="assets/dashboard_table_totals.js?v=2.687" defer></script><script src="assets/charges_overview.js?v=2.909" defer></script>
 <script src="assets/charges_dashboard.js?v=2.675" defer></script>

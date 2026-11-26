@@ -14,7 +14,7 @@ function aph_h($v) { return htmlspecialchars((string)$v, ENT_QUOTES | ENT_SUBSTI
 function aph_store($override = null) {
     $app = realpath(dirname(__DIR__));
     $web = realpath((string)($_SERVER['DOCUMENT_ROOT'] ?? '')) ?: $app;
-    $path = $override ?? dirname($web).'/ordesk-private/'.substr(hash('sha256', $app), 0, 16).'/audit_profile_photos';
+    $path = $override ?? dirname($web).'/ordesk-private/'.substr(hash('sha256', $app), 0, 16).'/'.adir_profile()['photo_dir'];
     $path = str_replace('\\', '/', (string)$path);
     $fail = 'Picture storage is unavailable. Contact your administrator.';
     if (!preg_match('~^(?:[A-Za-z]:/|/)~', $path) || preg_match('~(?:^|/)\.\.?(/|$)~', $path)) throw new RuntimeException($fail);
@@ -48,14 +48,14 @@ function aph_unavailable() {
     return '';
 }
 
-function aph_is_audit() { return ordesk_is_logged_in() && ordesk_current_department() === 'AUDIT'; }
+function aph_is_audit() { return ordesk_is_logged_in() && (in_array(ordesk_current_department(), adir_departments(), true) || ordesk_parent_manager_covers(adir_departments())); } // V2.965: department of the current directory profile
 /* Writing another person's picture: effective Audit TC only (Manager and Admin excluded). */
 function aph_can_write_other() { return aph_is_audit() && ordesk_raw_role() === 'TC'; }
 
 /* The Directory employee explicitly linked to this user, or null. Throws when the link/code is inconsistent. */
 function aph_self_employee($conn, $userId) {
     if (!aper_ready($conn)) return null;
-    $e = aper_query($conn, 'SELECT d.* FROM audit_directory d JOIN audit_personnel_links l ON l.employee_id=d.id WHERE l.user_id=?', [$userId])[0] ?? null;
+    $e = aper_query($conn, 'SELECT d.* FROM '.adir_t('directory').' d JOIN '.adir_t('links').' l ON l.employee_id=d.id WHERE l.user_id=?', [$userId])[0] ?? null;
     if (!$e) return null;
     $u = aper_query($conn, 'SELECT id,employee_code FROM users WHERE id=?', [$userId])[0] ?? null;
     if (!$u || !aper_link_exists($conn, $e, $u)) return null;
@@ -64,7 +64,7 @@ function aph_self_employee($conn, $userId) {
 
 function aph_can_read($conn, $employeeId) {
     if (!aph_is_audit() || $employeeId < 1) return false;
-    if (ordesk_can_manage_audit_personnel()) return true;
+    if (adir_can_manage()) return true;
     try { $e = aph_self_employee($conn, (int)($_SESSION['user_id'] ?? 0)); } catch (Throwable $x) { return false; }
     return $e && (int)$e['id'] === $employeeId;
 }
@@ -76,12 +76,12 @@ function aph_authorize_save($conn, $action, $postedId) {
     if ($action === 'save_self') {
         try { $e = aph_self_employee($conn, (int)($_SESSION['user_id'] ?? 0)); }
         catch (Throwable $x) { $e = null; }
-        if (!$e) throw new RuntimeException('Your account is not linked to a Directory employee. Ask your Audit Team Coordinator or Audit Manager to link your Employee Code.');
+        if (!$e) throw new RuntimeException('Your account is not linked to a Directory employee. Ask your '.adir_profile()['label'].' Team Coordinator'.' or '.adir_profile()['label'].' Manager'.' to link your Employee Code.');
         return $e;
     }
     if ($action === 'save_employee') {
-        if (!aph_can_write_other()) throw new RuntimeException('Only an Audit Team Coordinator can change another person\'s picture.');
-        $e = aper_query($conn, 'SELECT * FROM audit_directory WHERE id=?', [max(0, (int)$postedId)])[0] ?? null;
+        if (!aph_can_write_other()) throw new RuntimeException('Only an '.adir_profile()['label'].' Team Coordinator'.' can change another person\'s picture.');
+        $e = aper_query($conn, 'SELECT * FROM '.adir_t('directory').' WHERE id=?', [max(0, (int)$postedId)])[0] ?? null;
         if (!$e) throw new RuntimeException('Directory employee not found.');
         return $e;
     }
@@ -93,7 +93,7 @@ function aph_path($employeeId, $override = null) { return aph_store($override).'
 /* Versioned URL for the saved picture, or '' when there is none or the store cannot be read. */
 function aph_url($employeeId) {
     try { $p = aph_path($employeeId); } catch (Throwable $e) { return ''; }
-    return is_file($p) ? 'audit_profile_photo.php?employee_id='.(int)$employeeId.'&v='.filemtime($p) : '';
+    return is_file($p) ? 'audit_profile_photo.php?employee_id='.(int)$employeeId.'&v='.filemtime($p).(adir_profile()['key'] !== 'audit' ? '&directory='.adir_profile()['key'] : '') : ''; // V2.967: non-Audit directory key
 }
 
 /* Validate and normalize an upload into 512x512 JPEG bytes. $checkUpload=false is for tests only. */
@@ -135,7 +135,7 @@ function aph_process($tmp, $name, $size, $error, $checkUpload = true) {
 }
 
 function aph_log($conn, $action, array $employee, array $details) {
-    aper_query($conn, "INSERT INTO activity_logs(user_id,user_email,role,branch,module,action,reference_code,details) VALUES(?,?,?,?,'AUDIT_DIRECTORY',?,?,?)",
+    aper_query($conn, "INSERT INTO activity_logs(user_id,user_email,role,branch,module,action,reference_code,details) VALUES(?,?,?,?,'".adir_profile()['module']."',?,?,?)",
         [(int)($_SESSION['user_id'] ?? 0), (string)($_SESSION['email'] ?? ''), (string)($_SESSION['role'] ?? ''), (string)($_SESSION['branch'] ?? ''), $action, substr((string)$employee['employee_code'], 0, 100),
          json_encode($details + ['employee_id' => (int)$employee['id'], 'actor_user_id' => function_exists('ordesk_admin_actor_id') && ordesk_admin_actor_id() ? ordesk_admin_actor_id() : (int)($_SESSION['user_id'] ?? 0), 'effective_user_id' => (int)($_SESSION['user_id'] ?? 0)], JSON_UNESCAPED_UNICODE)]);
 }
@@ -162,14 +162,16 @@ function aph_avatar_inner($employeeId, $name, $initials) {
 /* Sidebar avatar URL for the signed-in (effective) Audit user, or ''. One light link lookup, no schema scan;
  * audit_profile_photo.php still runs the full read authorization, and a refused image falls back to the icon. Never throws. */
 function aph_sidebar_photo_url($conn) {
+    // V2.965: every page renders the sidebar; read the photo of the session department's directory, then restore the page profile.
+    $prev = adir_profile()['key']; adir_profile(adir_profile_for_department(function_exists('ordesk_current_department') ? ordesk_current_department() : ''));
     try {
         $uid = (int)($_SESSION['user_id'] ?? 0);
         if (!$conn || $uid < 1 || !aph_is_audit()) return '';
-        $s = mysqli_prepare($conn, 'SELECT employee_id FROM audit_personnel_links WHERE user_id=?');
+        $s = mysqli_prepare($conn, 'SELECT employee_id FROM '.adir_t('links').' WHERE user_id=?');
         mysqli_stmt_bind_param($s, 'i', $uid); mysqli_stmt_execute($s); mysqli_stmt_bind_result($s, $eid);
         $found = mysqli_stmt_fetch($s); mysqli_stmt_close($s);
         return $found ? aph_url((int)$eid) : '';
-    } catch (Throwable $e) { return ''; }
+    } catch (Throwable $e) { return ''; } finally { adir_profile($prev); }
 }
 
 function aph_assets() {
@@ -183,6 +185,7 @@ function aph_form_html($action, $employeeId, $returnQuery = '') {
     $id = 'aph-file-'.$action.'-'.(int)$employeeId;
     return '<form class="aph-form" method="post" action="audit_profile_photo.php" enctype="multipart/form-data" data-aph-form>'.csrf_field()
         .'<input type="hidden" name="action" value="'.aph_h($action).'">'
+        .(adir_profile()['key'] !== 'audit' ? '<input type="hidden" name="directory" value="'.aph_h(adir_profile()['key']).'">' : '')
         .($action === 'save_employee' ? '<input type="hidden" name="employee_id" value="'.(int)$employeeId.'"><input type="hidden" name="return_context" value="'.aph_h($returnQuery).'">' : '')
         .'<div class="aph-pick"><input class="aph-file" id="'.$id.'" type="file" name="photo" accept="image/jpeg,image/png,image/webp" data-ordesk-file-preview="off" aria-describedby="'.$id.'-name" required>'
         .'<label class="btn btn-light aph-choose" for="'.$id.'">Choose photo</label>'

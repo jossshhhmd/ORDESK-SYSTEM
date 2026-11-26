@@ -171,7 +171,7 @@ if (!function_exists("ordesk_live_normalize_modules")) {
         $allowed = [
             "JOBS", "POUCH", "STOCKREQ", "STOCKTRANSFER", "SUPPLIES", "DISPLAY", "BILLING", "CARD",
             "HR", "HR_INVENTORY", "CREATIVES", "CREATIVE_MATERIALS",
-            "AUDIT", "AUDIT_ADJUSTMENTS", "SYSTEM_SUPPORT", "ACCOUNTING", "ACCOUNTING_CA"
+            "AUDIT", "AUDIT_ADJUSTMENTS", "SYSTEM_SUPPORT", "ACCOUNTING", "ACCOUNTING_CA", "CEO_APPROVALS"
         ];
         if (is_string($modules)) $modules = preg_split('/[\s,]+/', $modules, -1, PREG_SPLIT_NO_EMPTY);
         $normalized = [];
@@ -253,6 +253,7 @@ if (!function_exists("ordesk_live_module_revisions")) {
             "AUDIT_ADJUSTMENTS" => ["audit_adjustments" => ["id","status","updated_at","transacting_branch"]],
             "ACCOUNTING" => ["acc_payment_tickets" => ["id","status","updated_at","department","handler_id"]],
             "ACCOUNTING_CA" => ["acc_cash_advances" => ["id","status","updated_at","department","created_by"]],
+            "CEO_APPROVALS" => ["ceo_approvals" => ["id","status","updated_at","requester_department"], "ceo_approval_involved" => ["id","status","done_at"]],
             "SYSTEM_SUPPORT" => [
                 "system_support_requests" => ["id","status","updated_at","requester_user_id","impact"],
                 "system_support_messages" => ["id","request_id","sender_user_id","created_at"],
@@ -858,6 +859,24 @@ if (!function_exists("ordesk_collect_live_notifications")) {
             }
         }
 
+        /* CEO APPROVALS (V2.970): raw CEO (not Admin acting) decides; requester section hears outcomes; involved sections act after approval */
+        if (ordesk_live_table_exists($conn, "ceo_approvals")) {
+            $ceoUrl = "ceo_approvals.php?mode=view&id=";
+            $ceoAdminMode = function_exists("ordesk_admin_mode_active") && ordesk_admin_mode_active();
+            if (strtoupper((string)($_SESSION["role"] ?? "")) === "CEO" && !$ceoAdminMode) {
+                $rows = ordesk_live_rows($conn, "SELECT id,approval_no,requester_department,status,updated_at FROM ceo_approvals WHERE status='PENDING' ORDER BY updated_at DESC LIMIT 30");
+                foreach ($rows as $r) ordesk_live_add($items, "CEO_APPROVALS", $r["id"], $r["approval_no"], "CEO_PENDING", $r["status"], "Approval request waiting", $r["approval_no"] . " from " . ($r["requester_department"] ?: "a department") . " is waiting for your approval.", $ceoUrl . intval($r["id"]), "Review Request", 88, $r["updated_at"], true);
+            }
+            if (!$isAdmin && $ctx["department"] !== "") {
+                $rows = ordesk_live_rows($conn, "SELECT id,approval_no,status,updated_at FROM ceo_approvals WHERE requester_department=? AND status IN ('APPROVED','DECLINED','RETURNED') AND updated_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY updated_at DESC LIMIT 30", "s", $ctx["department"]);
+                foreach ($rows as $r) ordesk_live_add($items, "CEO_APPROVALS", $r["id"], $r["approval_no"], "CEO_UPDATE", $r["status"], "CEO decision", $r["approval_no"] . " is now " . ucwords(strtolower((string)$r["status"])) . ".", $ceoUrl . intval($r["id"]), "View Request", 46, $r["updated_at"], $r["status"] === "RETURNED");
+                if (ordesk_live_table_exists($conn, "ceo_approval_involved")) {
+                    $rows = ordesk_live_rows($conn, "SELECT a.id,a.approval_no,a.updated_at FROM ceo_approvals a JOIN ceo_approval_involved i ON i.approval_id=a.id WHERE a.status='APPROVED' AND i.department=? AND i.status='OPEN' ORDER BY a.updated_at DESC LIMIT 30", "s", $ctx["department"]);
+                    foreach ($rows as $r) ordesk_live_add($items, "CEO_APPROVALS", $r["id"], $r["approval_no"], "CEO_ACT", "OPEN", "Action needed", $r["approval_no"] . " was approved by the CEO. Your section is involved; mark it done when finished.", $ceoUrl . intval($r["id"]), "Open Request", 80, $r["updated_at"], true);
+                }
+            }
+        }
+
         /* ACCOUNTING CASH ADVANCES (V2.955): staff -> new CA / liquidation; requester -> outcomes + overdue (computed now, no cron) */
         if (ordesk_live_table_exists($conn, "acc_cash_advances")) {
             $caUrl = "accounting_cash_advances.php?mode=view&id=";
@@ -973,7 +992,7 @@ if (!function_exists("ordesk_collect_live_notifications")) {
             /* V2.840: daily report bell. TC sees new reports; staff see a reopened report. Reopen needs the V2.840 column. */
             if (ordesk_live_table_exists($conn, "audit_cal_daily_reports")) {
                 $hasReopen = ordesk_live_column_exists($conn, "audit_cal_daily_reports", "reopened_at");
-                if (function_exists("ordesk_raw_role") && function_exists("ordesk_current_department") && ordesk_current_department() === "AUDIT" && ordesk_raw_role() === "TC") {
+                if (function_exists("ordesk_raw_role") && function_exists("ordesk_current_department") && ((ordesk_current_department() === "AUDIT" && ordesk_raw_role() === "TC") || (function_exists("ordesk_parent_manager_covers") && ordesk_parent_manager_covers(["AUDIT"])))) {
                     $rows = ordesk_live_rows($conn, "SELECT id,employee_name,activity_date,created_at FROM audit_cal_daily_reports WHERE " . ($hasReopen ? "reopened_at IS NULL AND " : "") . "created_at>=DATE_SUB(NOW(), INTERVAL 14 DAY) ORDER BY created_at DESC LIMIT 20");
                     foreach ($rows as $r) ordesk_live_add($items, "AUDIT", $r["id"], date("M j, Y", strtotime($r["activity_date"])), "DAILY_REPORT", "SUBMITTED", "Daily report submitted", $r["employee_name"] . " submitted a report for " . date("D, M j", strtotime($r["activity_date"])) . ".", "audit_calendar.php?workspace=schedule", "Audit Overview", 81, $r["created_at"], false);
                 }
