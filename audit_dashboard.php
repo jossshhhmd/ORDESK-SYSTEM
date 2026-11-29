@@ -551,6 +551,10 @@ $companyOptions = acm_company_options($conn);
 $employeeStatusOptions = array_values(array_unique(array_merge(acm_master_options($conn, 'EMPLOYEE_STATUS'), array_column(acm_rows($conn, "SELECT DISTINCT employee_status FROM audit_charge_monitoring WHERE COALESCE(employee_status,'')<>'' ORDER BY employee_status"), 'employee_status'))));
 $businessGroupOptions = array_values(array_unique(array_filter(array_map('abc_normalize_business_group', $businessGroupOptions))));
 $areaOptions = array_values(array_unique(array_filter(array_map('acm_normalize_area_ho', $areaOptions))));
+// ADL: dashboard rows and the Branch filter are limited to the ADL scope branches (Billing/HR/MIS unchanged).
+$adDashActor = acm_actor();
+$adDashAdlScope = $adDashActor['kind'] === 'ADL' ? ' AND ' . acm_scope_where($conn, $adDashActor) : '';
+if ($adDashAdlScope !== '') $branchOptions = array_values(array_intersect($branchOptions, acm_adl_scope_branches()));
 $employeeStatusOptions = array_values(array_unique(array_filter(array_map('ad_upper', $employeeStatusOptions))));
 sort($businessGroupOptions); sort($areaOptions); sort($employeeStatusOptions); sort($companyOptions);
 
@@ -682,7 +686,8 @@ $scopeFilters = ['year' => $effectiveYears];
 [$scopeWhereSql, $scopeWhereTypes, $scopeWhereParams] = ad_build_where($scopeFilters, false);
 $scopeRows = ad_prepared_rows(
     $conn,
-    "SELECT c.* FROM audit_charge_monitoring c WHERE {$scopeWhereSql} ORDER BY c.transaction_date DESC,c.id DESC",
+    // Billing flow: only legacy (NULL) or APPROVED charges count; ADL sees only its scope branches.
+    "SELECT c.* FROM audit_charge_monitoring c WHERE {$scopeWhereSql} AND (c.billing_status IS NULL OR c.billing_status='APPROVED')" . $adDashAdlScope . " ORDER BY c.transaction_date DESC,c.id DESC",
     $scopeWhereTypes,
     $scopeWhereParams
 );

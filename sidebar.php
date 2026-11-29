@@ -1041,6 +1041,15 @@ if (ordesk_can_access_module("PERMIT_FILES")) {
         error_log("PERMIT reminder count: " . $e->getMessage());
     }
 }
+// Charges billing flow badge: Billing/Admin = SUBMITTED, submitter scope = RETURNED. Audit/ADL bells are info only, so no double count.
+try {
+    if (!function_exists('acm_actor')) require_once __DIR__ . '/helpers/charges_monitoring.php';
+    $sbAcm = acm_actor();
+    $sbAcmWhere = in_array($sbAcm['kind'], ['ADMIN', 'BILLING'], true) ? "c.billing_status='SUBMITTED'"
+        : ($sbAcm['kind'] === 'AUDIT' ? "c.billing_status='RETURNED' AND c.created_by=" . intval($sbAcm['uid'])
+        : (in_array($sbAcm['kind'], ['', 'ADL'], true) ? '' : "c.billing_status='RETURNED' AND " . acm_scope_where($conn, $sbAcm)));
+    if ($sbAcmWhere !== '' && ($sbAcmRes = @mysqli_query($conn, "SELECT COUNT(*) FROM audit_charge_monitoring c WHERE {$sbAcmWhere}"))) $sb_notifications_pending_count += intval(mysqli_fetch_row($sbAcmRes)[0] ?? 0);
+} catch (Throwable $e) { /* billing_status not migrated yet: no badge */ }
 $sb_notifications_badge = !empty($sb_feedback_count_unknown) ? $sb_stock_request_badge : sb_badge($sb_notifications_pending_count);
 
 $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
@@ -1091,7 +1100,8 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
 <style>
     .sidebar {
         width: 260px !important;
-        height: 100vh !important;
+        height: auto !important; /* V2.981: top+bottom fill the screen incl. the content-box padding (100vh + padding pushed Profile/Logout 38-48px below the screen) */
+        bottom: 0 !important;
         position: fixed !important;
         left: 0 !important;
         top: 0 !important;
@@ -2798,7 +2808,23 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         </a>
     <?php endif; ?>
 
-    <?php if ($sb_can_view_shared_charges_dashboard): ?>
+    <?php $sbAcmKind = isset($sbAcm['kind']) ? $sbAcm['kind'] : ''; ?>
+    <?php if (!$sb_is_audit && !in_array($sbAcmKind, ['', 'ADMIN', 'AUDIT'], true)): ?>
+        <?php $sbAcmView = sb_is_page("charges_monitoring.php") ? strtolower((string)($_GET["view"] ?? "")) : ""; ?>
+        <details class="side-dropdown" <?php echo (sb_is_page("charges_monitoring.php") || sb_is_page("audit_dashboard.php")) ? "open" : ""; ?>>
+            <summary>
+                <span class="nav-left"><?php echo sb_icon("reports"); ?><span class="nav-text">Charges</span></span>
+                <span class="chev">&#8964;</span>
+            </summary>
+            <div class="side-submenu">
+                <?php if (acm_actor_can($sbAcm, 'dashboard') || $sb_can_view_shared_charges_dashboard): ?><a href="audit_dashboard.php" class="<?php echo sb_is_page("audit_dashboard.php") ? "active" : ""; ?>">Dashboard</a><?php endif; ?>
+                <?php if (acm_actor_can($sbAcm, 'billing')): ?><a href="charges_monitoring.php?view=billing" class="<?php echo $sbAcmView === "billing" ? "active" : ""; ?>">Billing Review</a><?php endif; ?>
+                <?php if (acm_actor_can($sbAcm, 'entry')): ?><a href="charges_monitoring.php?view=entry&type=EMPLOYEE" class="<?php echo $sbAcmView === "entry" ? "active" : ""; ?>">New Entry</a><?php endif; ?>
+                <?php if (acm_actor_can($sbAcm, 'records')): ?><a href="charges_monitoring.php?view=records" class="<?php echo $sbAcmView === "records" ? "active" : ""; ?>">Records</a>
+                <?php elseif (acm_actor_can($sbAcm, 'my')): ?><a href="charges_monitoring.php?view=my" class="<?php echo $sbAcmView === "my" ? "active" : ""; ?>">My Entries</a><?php endif; ?>
+            </div>
+        </details>
+    <?php elseif ($sb_can_view_shared_charges_dashboard): ?>
         <a href="audit_dashboard.php" class="<?php echo sb_is_page("audit_dashboard.php") ? "active" : ""; ?>" title="Read-only Charges Report analytics">
             <span class="nav-left"><?php echo sb_icon("reports"); ?><span class="nav-text">Charges Dashboard</span></span>
         </a>
@@ -2841,7 +2867,8 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
 
     <?php /* V2.858 MIS Ticketing: branch files, MIS/Admin work the queue (badge = pending). */
     $sb_mis_ticket_staff = $sb_is_admin || $sb_is_mis;
-    if ($sb_mis_ticket_staff || ($sb_is_branch && $sb_branch !== "")):
+    $sb_mis_filer = ($sb_is_branch && $sb_branch !== "") || $sb_role === "STOCK_CONTROL";
+    if ($sb_mis_ticket_staff || $sb_mis_filer):
         $sb_mis_ticket_badge = "";
         if ($sb_mis_ticket_staff && sb_table_exists($conn, "mis_tickets")) {
             $sb_mis_ticket_badge = sb_badge(sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM mis_tickets WHERE status='PENDING'"));
@@ -2854,7 +2881,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             <span class="chev">&#8964;</span>
         </summary>
         <div class="side-submenu">
-            <?php if ($sb_is_branch && $sb_branch !== ""): /* only branches file tickets; MIS works the queue */ ?>
+            <?php if ($sb_mis_filer): /* branches + Stock Control file tickets; MIS works the queue */ ?>
             <a href="mis_ticketing.php?mode=new" class="<?php echo (sb_is_page("mis_ticketing.php") && $sb_mis_ticket_mode === "new") ? "active" : ""; ?>">New Ticket</a>
             <?php endif; ?>
             <a href="mis_ticketing.php?mode=<?php echo $sb_mis_ticket_list; ?>" class="<?php echo (sb_is_page("mis_ticketing.php") && $sb_mis_ticket_mode !== "new") ? "active" : ""; ?>"><?php echo $sb_mis_ticket_staff ? "All Tickets" : "My Tickets"; ?></a>

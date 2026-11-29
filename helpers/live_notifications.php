@@ -735,6 +735,32 @@ if (!function_exists("ordesk_collect_live_notifications")) {
             }
         }
 
+        /* CHARGES BILLING FLOW: Billing (actionable) + Audit (info) see SUBMITTED and recent withdrawals; the submitter scope sees RETURNED + recent APPROVED. */
+        if (ordesk_live_column_exists($conn, "audit_charge_monitoring", "billing_status")) {
+            if (!function_exists("acm_actor")) require_once __DIR__ . "/charges_monitoring.php";
+            $acmLive = acm_actor();
+            $acmFields = "c.id,c.record_no,c.branch_section,c.billing_status,c.billing_reason,c.ar_no,COALESCE(c.billing_at,c.created_at) updated_at";
+            $acmView = acm_actor_can($acmLive, "records") ? "records&type=ALL" : "my";
+            if ($ctx["is_billing"] || $isAdmin || $acmLive["kind"] === "AUDIT") {
+                $acmActs = $ctx["is_billing"] || $isAdmin;
+                foreach (ordesk_live_rows($conn, "SELECT $acmFields FROM audit_charge_monitoring c WHERE c.billing_status='SUBMITTED' ORDER BY c.id DESC LIMIT 60") as $r) {
+                    ordesk_live_add($items, "AUDIT", $r["id"], $r["record_no"], "CHARGE_SUBMITTED", "SUBMITTED", "Charge submitted for Billing review", $r["record_no"] . " from " . $r["branch_section"] . " is waiting for Billing review.", "charges_monitoring.php?view=" . ($acmActs ? "billing" : $acmView) . "&record=" . intval($r["id"]), $acmActs ? "Review Charge" : "View Charge", $acmActs ? 90 : 40, $r["updated_at"], $acmActs);
+                }
+                foreach (ordesk_live_rows($conn, "SELECT $acmFields FROM audit_charge_monitoring c WHERE c.billing_status='CANCELLED' AND c.billing_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY c.id DESC LIMIT 30") as $r) {
+                    ordesk_live_add($items, "AUDIT", $r["id"], $r["record_no"], "CHARGE_WITHDRAWN", "CANCELLED", "Charge withdrawn", $r["record_no"] . " was withdrawn: " . $r["billing_reason"], "charges_monitoring.php?view=" . $acmView . "&record=" . intval($r["id"]), "View Charge", 40, $r["updated_at"], false);
+                }
+            }
+            if (!in_array($acmLive["kind"], ["", "ADL", "ADMIN", "BILLING"], true)) {
+                $acmScope = $acmLive["kind"] === "AUDIT" ? "c.created_by=" . intval($acmLive["uid"]) : acm_scope_where($conn, $acmLive);
+                foreach (ordesk_live_rows($conn, "SELECT $acmFields FROM audit_charge_monitoring c WHERE c.billing_status='RETURNED' AND $acmScope ORDER BY c.id DESC LIMIT 40") as $r) {
+                    ordesk_live_add($items, "AUDIT", $r["id"], $r["record_no"], "CHARGE_RETURNED", "RETURNED", "Charge returned by Billing", $r["record_no"] . " was returned: " . $r["billing_reason"], "charges_monitoring.php?view=entry&edit=1&record=" . intval($r["id"]), "Fix Charge", 94, $r["updated_at"], true);
+                }
+                foreach (ordesk_live_rows($conn, "SELECT $acmFields FROM audit_charge_monitoring c WHERE c.billing_status='APPROVED' AND c.billing_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) AND $acmScope ORDER BY c.id DESC LIMIT 30") as $r) {
+                    ordesk_live_add($items, "AUDIT", $r["id"], $r["record_no"], "CHARGE_APPROVED", "APPROVED", "Charge approved by Billing", $r["record_no"] . ($r["ar_no"] ? " was approved. AR " . $r["ar_no"] . " is ready." : " was approved and posted."), "charges_monitoring.php?view=" . $acmView . "&record=" . intval($r["id"]), "View Charge", 45, $r["updated_at"], false);
+                }
+            }
+        }
+
         /* CARD APPROVAL - PATCH V2 405: per-payment routing + dedicated details page. */
         if (ordesk_live_table_exists($conn, "billing_card_tickets")) {
             $cardGroups = [];

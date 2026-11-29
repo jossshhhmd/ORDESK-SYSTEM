@@ -3471,6 +3471,69 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         exit;
     }
 
+    // System Admin (also while acting as a branch user) corrects branch-entered LWF # / Invoice in place; logged to Recent Movements + Branch Findings.
+    if ($action === "admin_branch_detail_edit" && ordesk_workspace_actor_is_system_admin()) {
+        $job_id = intval($_POST["job_id"] ?? 0);
+        $job = getJobTicket($conn, $job_id);
+        $isBjEdit = $job ? jobsIsBackJobType($job["ticket_type"] ?? "JOB") : false;
+        $backUrl = jobsModeUrl("my_jobs", $isBjEdit, "job_id=" . $job_id);
+        if (!$job) {
+            jobsFlash("error", "Job record not found.");
+            header("Location: " . jobsModeUrl("my_jobs", false));
+            exit;
+        }
+        $squashEdit = function ($v) { return trim((string)preg_replace('/\s+/u', ' ', (string)$v)); };
+        $newRr = mb_substr(preg_replace('/\D+/', '', (string)($_POST["rr_no"] ?? "")), 0, 100);
+        $oldRr = $squashEdit($job["rr_no"] ?? "");
+        $invoiceEditable = !jobsIsQuotationType($job["ticket_type"] ?? "")
+            && jobsNormalizePaymentStatus($job["payment_status"] ?? "") !== "NO CHARGE / WARRANTY"
+            && !($isBjEdit && jobsIsNoChargeBackJob($job));
+        $oldInv = $squashEdit($job["invoice_no"] ?? "");
+        $newInv = $invoiceEditable ? mb_substr($squashEdit($_POST["invoice_no"] ?? $oldInv), 0, 100) : $oldInv;
+        $editReason = mb_substr($squashEdit($_POST["edit_reason"] ?? ""), 0, 255);
+        if ($newRr === "") {
+            jobsFlash("error", "LWF # is required (numbers only).");
+        } elseif ($invoiceEditable && $newInv === "") {
+            jobsFlash("error", "Invoice # is required.");
+        } elseif ($editReason === "") {
+            jobsFlash("error", "Please enter the reason for this correction.");
+        } elseif ($newRr === $oldRr && $newInv === $oldInv) {
+            jobsFlash("error", "Nothing was changed.");
+        } else {
+            $actorId = ordesk_admin_actor_id() ?: intval($user_id);
+            $actorEmail = ordesk_admin_actor_email() ?: (string)$email;
+            $stmt = mysqli_prepare($conn, "UPDATE job_tickets SET rr_no = ?, invoice_no = ? WHERE id = ?");
+            mysqli_stmt_bind_param($stmt, "ssi", $newRr, $newInv, $job_id);
+            if (mysqli_stmt_execute($stmt)) {
+                $parts = [];
+                $edits = [];
+                if ($newRr !== $oldRr) { $parts[] = "LWF #: " . ($oldRr !== "" ? $oldRr : "-") . " -> " . $newRr; $edits["lwf_no"] = [$oldRr, $newRr]; }
+                if ($newInv !== $oldInv) { $parts[] = "Invoice #: " . ($oldInv !== "" ? $oldInv : "-") . " -> " . $newInv; $edits["invoice_no"] = [$oldInv, $newInv]; }
+                $note = "Edited by System Admin (" . $actorEmail . ") because branch staff entered it wrongly. Reason: " . $editReason . ". " . implode("; ", $parts) . "."
+                    . (!empty($job["billing_date"]) ? " Billing had already verified this job." : "");
+                $st = (string)($job["status"] ?? "");
+                jobsLog($conn, $job_id, (string)$job["job_no"], "ADMIN_EDIT_DETAILS", $st, $st, $note, $actorId, $actorEmail);
+                $findType = strtoupper(trim((string)($job["ticket_type"] ?? "JOB")));
+                $findBranch = strtoupper(trim((string)($job["request_branch"] ?? "")));
+                $findJobNo = (string)$job["job_no"];
+                $findAt = date("Y-m-d H:i:s");
+                $findReason = mb_substr("System Admin correction: " . $editReason, 0, 255);
+                $findStmt = mysqli_prepare($conn, "INSERT INTO job_branch_findings (job_id, job_no, ticket_type, branch, field, old_value, new_value, billing_reason, corrected_by, corrected_by_email, corrected_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                foreach ($edits as $fKey => $pair) {
+                    $fOld = mb_substr($pair[0], 0, 255);
+                    $fNew = mb_substr($pair[1], 0, 255);
+                    if ($findStmt) mysqli_stmt_bind_param($findStmt, "isssssssiss", $job_id, $findJobNo, $findType, $findBranch, $fKey, $fOld, $fNew, $findReason, $actorId, $actorEmail, $findAt);
+                    if (!$findStmt || !mysqli_stmt_execute($findStmt)) error_log("job_branch_findings admin edit insert failed for job " . $job_id . " field " . $fKey);
+                }
+                jobsFlash("success", "Details corrected and logged. No re-ticket needed.");
+            } else {
+                jobsFlash("error", "Failed to save the correction: " . mysqli_stmt_error($stmt));
+            }
+        }
+        header("Location: " . $backUrl);
+        exit;
+    }
+
     if ($action === "branch_full_payment_correction" && ($is_branch || $is_admin)) {
         $job_id = intval($_POST["job_id"] ?? 0);
         $job = getJobTicket($conn, $job_id);
@@ -5620,6 +5683,23 @@ function renderJobDetails($conn, $job, $is_sm, $is_admin, $is_billing, $is_audit
                 <div class="detail-box"><label>Invoice</label><b><?php echo h($job["invoice_no"] ?: "-"); ?></b></div>
             <?php endif; ?>
         </div>
+
+        <?php if (ordesk_workspace_actor_is_system_admin()):
+            $adminEditInv = !$isJobQuotation && jobsNormalizePaymentStatus($job["payment_status"] ?? "") !== "NO CHARGE / WARRANTY" && !($isJobBackJob && jobsIsNoChargeBackJob($job)); ?>
+            <details class="note-box">
+                <summary><b>Edit Details (System Admin)</b></summary>
+                <form method="POST" class="smart-action-form smart-grid-form">
+                    <?php echo csrf_field(); ?>
+                    <input type="hidden" name="action" value="admin_branch_detail_edit">
+                    <input type="hidden" name="job_id" value="<?php echo intval($job["id"]); ?>">
+                    <?php if (!empty($job["billing_date"])): ?><div class="smart-form-wide"><b>Billing already verified this job.</b> The correction will be logged for Billing and the Sales Captain.</div><?php endif; ?>
+                    <div><label>LWF # (numbers only) <span class="required-mark">*</span></label><input type="text" name="rr_no" inputmode="numeric" pattern="[0-9]*" maxlength="100" value="<?php echo h($job["rr_no"] ?? ""); ?>" required></div>
+                    <?php if ($adminEditInv): ?><div><label>Invoice # <span class="required-mark">*</span></label><input type="text" name="invoice_no" maxlength="100" value="<?php echo h($job["invoice_no"] ?? ""); ?>" required></div><?php endif; ?>
+                    <div class="smart-form-wide"><label>Reason for edit <span class="required-mark">*</span></label><textarea name="edit_reason" maxlength="255" rows="2" required placeholder="Example: Branch staff entered the invoice number in the LWF # field."></textarea></div>
+                    <div class="smart-form-wide"><button type="submit" class="btn btn-primary">Save correction</button></div>
+                </form>
+            </details>
+        <?php endif; ?>
 
         <div class="note-box"><b>Job Services Summary</b><p><?php echo nl2br(h($job["items_description"] ?: "-")); ?></p></div>
         <?php if (!empty($job["job_services_breakdown"] ?? "")): ?>

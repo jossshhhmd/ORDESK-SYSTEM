@@ -53,8 +53,8 @@ Use strong weight for navigation, actions, table headings, and KPIs. Avoid all-c
 
 The persistent sidebar is the main navigation model. System Admin control CSS currently assumes approximately:
 
-- expanded sidebar/content offset: `260px`
-- collapsed sidebar/content offset: `84px`
+- expanded sidebar/content offset: `293px` (260px + 2x18px padding, content-box)
+- collapsed sidebar/content offset: `105px`
 
 New pages must support the existing sidebar collapsed state and must never hide content underneath it.
 

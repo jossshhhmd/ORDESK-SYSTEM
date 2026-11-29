@@ -105,7 +105,9 @@ try {
     $conn = mysqli_connect($H, $U, $P, $db, $PORT);
     mysqli_multi_query($conn, file_get_contents($root . '/migrations/V2_970_ceo_approvals.sql'));
     while (mysqli_more_results($conn) && mysqli_next_result($conn)) { }
-    mysqli_query($conn, "CREATE TABLE users (id INT PRIMARY KEY, full_name VARCHAR(100), email VARCHAR(150), department VARCHAR(80), role VARCHAR(40), status VARCHAR(20) DEFAULT 'ACTIVE')");
+    mysqli_multi_query($conn, file_get_contents($root . '/migrations/V2_979_ceo_budget_amount.sql')); // V2.979 budget column
+    while (mysqli_more_results($conn) && mysqli_next_result($conn)) { }
+    mysqli_query($conn, "CREATE TABLE users (id INT PRIMARY KEY, full_name VARCHAR(100), email VARCHAR(150), department VARCHAR(80), role VARCHAR(40), status VARCHAR(20) DEFAULT 'ACTIVE', sc_tag VARCHAR(40) NULL)");
     $mk = function ($id, $role, $dept) { return ['id' => $id, 'email' => "u$id@chk.test", 'name' => "User $id", 'role' => $role, 'dept' => $dept, 'branch' => '']; };
     $mis = $mk(1, 'STAFF', 'MIS'); $billing = $mk(2, 'STAFF', 'BILLING'); $adminOff = $mk(3, 'STAFF', 'ADMIN OFFICE');
     $audit = $mk(4, 'STAFF', 'AUDIT'); $ceo = $mk(5, 'CEO', ''); $sysAdmin = $mk(6, 'ADMIN', 'MIS');
@@ -139,6 +141,16 @@ try {
     t('1 two OPEN involved rows ADMIN OFFICE, BILLING; PDF under private_storage/ceo_approvals', $row && array_column($row['involved'], 'department') === ['ADMIN OFFICE', 'BILLING'] && strpos((string)$row['file_path'], 'private_storage/ceo_approvals/') === 0 && is_file("$root/{$row['file_path']}"));
     $id2 = ca_create($conn, $a, $form, null);
     t('1 second submit numbered CEO-0002', ca_get($conn, $id2)['approval_no'] === 'CEO-0002');
+    // V2.979 budget + section key
+    t('1 no budget ticked = NULL budget stored', ca_get($conn, $id2)['budget_amount'] === null);
+    $idB = ca_create($conn, $a, $form + ['has_budget' => '1', 'budget_amount' => '₱ 25,000.5'], null);
+    t('1 budget "₱ 25,000.5" stored as 25000.50', ca_get($conn, $idB)['budget_amount'] === '25000.50');
+    foreach (['', '0', '-5', 'abc', '12.345', '1234567890'] as $bad) {
+        $m = rejected(fn() => ca_create($conn, $a, $form + ['has_budget' => '1', 'budget_amount' => $bad], null));
+        t('1 bad budget "' . $bad . '" rejected', $m === 'Enter the budget in pesos, for example 25000 or 25000.50.', (string)$m);
+    }
+    t('1 budget typed but box not ticked is ignored', ca_get($conn, ca_create($conn, $a, $form + ['budget_amount' => '500'], null))['budget_amount'] === null);
+    t('1 section key: Stock = Ocampos SM, Retail branch, plain dept', ca_section_key(['requester_department' => 'STOCK MANAGEMENT', 'requester_sc_tag' => 'SC1']) === 'OCAMPOS SM' && ca_section_key(['requester_department' => 'RETAIL', 'requester_branch' => 'omoa']) === 'OMOA' && ca_section_key(['requester_department' => 'MIS']) === 'MIS');
     t('1 Billing ca_can_view false while PENDING', ca_can_view(ca_get($conn, $id1), actor($billing)) === false);
     $n = (int)ap_rows($conn, 'SELECT COUNT(*) c FROM ceo_approvals')[0]['c'];
     $after = count(files_under($store));

@@ -70,7 +70,7 @@ function acd_sync($conn, $financialId, $userId, $userEmail, $action, $create = f
         'employee_status','charge_status','code','code_negative','qty_negative',
         'code_positive','qty_positive','particular','charge_amount','status','remarks',
         'attachment_path','attachment_name','duplicate_override','posted_by','posted_by_email',
-        'posted_at','closed_at'
+        'posted_at','closed_at','submitter_department','submitter_section','submitter_branch'
     ];
     if ($pair) {
         $employeeId = intval($pair['employee_charge_id']);
@@ -93,6 +93,11 @@ function acd_sync($conn, $financialId, $userId, $userEmail, $action, $create = f
         acd_query($conn, "INSERT INTO audit_charge_details_links (financial_charge_id,employee_charge_id) VALUES ({$financialId},{$employeeId})");
         $oldStatus = '';
     }
+    // Billing flow: the linked Employee Charge follows the financial charge. While Billing has not approved, it carries a
+    // marker that no queue, bell or dashboard counts (NULL = legacy and APPROVED are the only counted states).
+    $bs = (string)($financial['billing_status'] ?? '');
+    $mirrorBs = $bs === '' ? 'NULL' : ($bs === 'APPROVED' || $bs === 'CANCELLED' ? "'{$bs}'" : "'PENDING_LINK'");
+    acd_query($conn, "UPDATE audit_charge_monitoring SET billing_status={$mirrorBs} WHERE id={$employeeId} AND category='EMPLOYEE'");
     acd_log($conn, $employeeId, $recordNo, $action, $oldStatus, $financial['status'],
         'Linked Charges Details: ' . $financial['record_no'], $userId, $userEmail);
 }

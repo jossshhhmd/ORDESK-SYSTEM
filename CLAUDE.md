@@ -37,6 +37,11 @@ Maliit na task (1-2 file) = main lang, kahit tinawag ang spec; sabihin kay John 
 - Pagsamahin ang magkakaugnay na shell command sa isang call.
 - Isang topic kada session: spec+plan -> /clear -> build+test -> /clear -> security+constraints+simplify.
 
+## UI patch gate (John, 2026-11-27: "wala na tayong slop UI/UX")
+- Bago mag-CSS: basahin vault `rules/ui-global-overrides.md` (ordesk-ui.css `!important` na rules sa GET-form buttons, th/td, input/label, `.ap-page .card`) at i-prefix ang page class.
+- Walang slide/horizontal-scroll tabs, drawers o scrollbar sa loob ng card; tabs = wrap. Status card click ay hindi "filter". Label = totoong pangalan, hindi account code.
+- Bago mag-report/ZIP ng UI patch: i-render ang totoong page (desktop + mobile, max 2 shots) gamit ang vault `tools/ui-render/`, TITIGNAN, ayusin, saka ZIP; burahin ang shots + scratch DB. Exception ito sa "walang screenshot maliban kung hinihingi ko" (approved ni John 2026-11-27). Backend/maliit na non-UI fix = walang render.
+
 ## Impact heads-up (John, 2026-11-12)
 Bawat spec/plan/patch: bago mag-edit, Grep ang gumagamit ng babaguhin (callers, CSS/JS, layout, role menus, tabs, DB column) at ilista sa simula + report: `Heads up: area -> bakit pwedeng masira -> checked/fixed/not checked` (max ~5, targeted Grep lang). Hal. sidebar fix = check din collapsed/mobile, banner/margins, role-hidden items + tabs, lahat ng page na pareho ang layout. Maliit na sira = ayusin sa parehong patch; risky = itanong. Mag-suggest ng bug-preventing improvements (suggestion lang). Vault: rules/impact-heads-up.md.
 UI patch/spec: ASCII preview (max ~15 lines, desktop + mobile kung nagbago layout) + max 3 one-line "Better idea" (may recommended). Default = idea ni John. Maliit na fix = walang preview/idea maliban kung nagbago ang layout.

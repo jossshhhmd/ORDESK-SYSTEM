@@ -353,6 +353,7 @@ if (!function_exists("ordesk_module_catalog")) {
             "AUDIT" => ["label" => "Audit Monitoring", "route" => "audit.php", "icon" => "audit"],
             "CHARGES_DASHBOARD" => ["label" => "Charges Dashboard", "route" => "audit_dashboard.php", "icon" => "reports", "always_on" => true],
             "CHARGES_MONITORING" => ["label" => "Charges Report", "route" => "charges_monitoring.php", "icon" => "audit"],
+            "CHARGES_SUBMIT" => ["label" => "Charges Entry", "route" => "charges_monitoring.php?view=entry", "icon" => "audit", "always_on" => true],
             "ADJUSTMENT_REPORT" => ["label" => "Adjustment Report", "route" => "adjustment_report.php", "icon" => "reports"],
             "DORM" => ["label" => "Dorm", "route" => "dorm.php", "icon" => "reports"],
             "PERMIT_FILES" => ["label" => "Administrative Documents", "route" => "permit_files.php", "icon" => "inventory", "always_on" => true],
@@ -563,6 +564,9 @@ if (!function_exists("ordesk_legacy_can_access_module")) {
         if ($module === "CHARGES_MONITORING") {
             return ordesk_is_audit_team();
         }
+        if ($module === "CHARGES_SUBMIT") {
+            return ordesk_is_logged_in();
+        }
         if ($module === "ADJUSTMENT_REPORT") {
             return ordesk_is_audit_team();
         }
@@ -630,6 +634,11 @@ if (!function_exists("ordesk_module_access_level")) {
         if ($module === "CEO_APPROVALS" && $targetUser === $currentUser) {
             if (!ordesk_is_logged_in()) return "NONE";
             return (ordesk_is_ceo() || ordesk_is_admin()) ? "VIEW" : "MANAGE";
+        }
+
+        // Charges billing flow: every logged-in user may submit charges; per-row scope is enforced in charges_monitoring.php.
+        if ($module === "CHARGES_SUBMIT" && $targetUser === $currentUser) {
+            return ordesk_is_logged_in() ? "MANAGE" : "NONE";
         }
 
         // System Admin is never restricted by custom permission rows.

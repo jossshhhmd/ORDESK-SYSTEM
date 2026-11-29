@@ -40,6 +40,23 @@ function ca_ready($conn) {
     return $ready = true;
 }
 
+/** V2.979: budget_amount column is optional until the migration is imported; without it the budget is simply ignored. */
+function ca_has_budget($conn) {
+    static $has = null;
+    if ($has !== null) return $has;
+    $r = mysqli_query($conn, "SHOW COLUMNS FROM ceo_approvals LIKE 'budget_amount'");
+    return $has = ($r && mysqli_num_rows($r) > 0);
+}
+
+/** V2.979: tab key under a department group: Stock Control = Ocampos SM (every Stock account is Ocampos for now; users.sc_tag is only an account code SC1-SC4), Retail = branch, else the department. shortcut: add a real location field when SW SM requests start. */
+function ca_section_key(array $row) {
+    $dept = (string)($row['requester_department'] ?? '');
+    if ($dept === 'STOCK MANAGEMENT') return 'OCAMPOS SM';
+    $branch = strtoupper(trim((string)($row['requester_branch'] ?? '')));
+    if ($dept === 'RETAIL' && $branch !== '') return $branch;
+    return $dept;
+}
+
 function ca_statuses() {
     return ['PENDING' => 'Pending', 'APPROVED' => 'Approved', 'RETURNED' => 'Returned', 'DECLINED' => 'Declined', 'CANCELLED' => 'Cancelled'];
 }
@@ -178,7 +195,13 @@ function ca_clean_input(array $in) {
     if (!in_array($inv1, $valid, true)) throw new InvalidArgumentException('Choose the first involved department.');
     if ($inv2 !== '' && !in_array($inv2, $valid, true)) throw new InvalidArgumentException('Choose a valid second involved department.');
     if ($inv2 === $inv1) throw new InvalidArgumentException('The second involved department must be different from the first.');
-    return ['description' => $desc, 'priority' => $priority, 'priority_reason' => $urgent ? $reason : null, 'date_needed' => $date === '' ? null : $date,
+    $budget = null;
+    if (!empty($in['has_budget'])) {
+        $raw = str_replace([',', ' ', '₱'], '', trim((string)($in['budget_amount'] ?? '')));
+        if (!preg_match('/^\d{1,9}(\.\d{1,2})?$/', $raw) || (float)$raw <= 0) throw new InvalidArgumentException('Enter the budget in pesos, for example 25000 or 25000.50.');
+        $budget = number_format((float)$raw, 2, '.', '');
+    }
+    return ['description' => $desc, 'priority' => $priority, 'priority_reason' => $urgent ? $reason : null, 'date_needed' => $date === '' ? null : $date, 'budget_amount' => $budget,
         'involved' => $inv2 === '' ? [$inv1] : [$inv1, $inv2]];
 }
 
@@ -200,14 +223,15 @@ function ca_create($conn, array $a, array $in, $upload) {
     $paths = $file ? [$file['path']] : [];
     return ca_tx($conn, function () use ($conn, $a, $c, $file) {
         $no = ca_next_no($conn);
+        $withBudget = ca_has_budget($conn);
         ap_exec($conn,
-            'INSERT INTO ceo_approvals (approval_no,requester_id,requester_name,requester_email,requester_department,requester_group,requester_branch,description,priority,priority_reason,date_needed,file_path,file_name,file_mime,file_size) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-            'sissssssssssssi', $no, $a['user_id'], $a['name'], $a['email'], $a['department'], $a['group'], $a['branch'] === '' ? null : $a['branch'],
+            'INSERT INTO ceo_approvals (approval_no,requester_id,requester_name,requester_email,requester_department,requester_group,requester_branch,description,priority,priority_reason,date_needed,file_path,file_name,file_mime,file_size' . ($withBudget ? ',budget_amount' : '') . ') VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?' . ($withBudget ? ',?' : '') . ')',
+            'sissssssssssssi' . ($withBudget ? 's' : ''), ...array_merge([$no, $a['user_id'], $a['name'], $a['email'], $a['department'], $a['group'], $a['branch'] === '' ? null : $a['branch'],
             $c['description'], $c['priority'], $c['priority_reason'], $c['date_needed'],
-            $file['path'] ?? null, $file['original_name'] ?? null, $file['mime'] ?? null, $file ? (int)$file['size'] : null);
+            $file['path'] ?? null, $file['original_name'] ?? null, $file['mime'] ?? null, $file ? (int)$file['size'] : null], $withBudget ? [$c['budget_amount']] : []));
         $id = (int)mysqli_insert_id($conn);
         ca_insert_involved($conn, $id, $c['involved']);
-        ca_log($conn, ['id' => $id, 'approval_no' => $no], $a, 'CREATE', 'Request submitted (' . ca_priorities()[$c['priority']] . ').', null, 'PENDING');
+        ca_log($conn, ['id' => $id, 'approval_no' => $no], $a, 'CREATE', 'Request submitted (' . ca_priorities()[$c['priority']] . ')' . ($withBudget && $c['budget_amount'] !== null ? ', budget ' . number_format((float)$c['budget_amount'], 2) : '') . '.', null, 'PENDING');
         return $id;
     }, $paths);
 }
@@ -239,11 +263,12 @@ function ca_resubmit($conn, array $a, $id, array $in, $upload) {
     $file = ca_store_file($upload);
     $paths = $file ? [$file['path']] : [];
     ca_tx($conn, function () use ($conn, $a, $row, $c, $file) {
-        $ok = $file
-            ? ap_exec($conn, 'UPDATE ceo_approvals SET description=?, priority=?, priority_reason=?, date_needed=?, file_path=?, file_name=?, file_mime=?, file_size=?, status=? WHERE id=? AND status=?',
-                'sssssssisis', $c['description'], $c['priority'], $c['priority_reason'], $c['date_needed'], $file['path'], $file['original_name'], $file['mime'], (int)$file['size'], 'PENDING', (int)$row['id'], 'RETURNED')
-            : ap_exec($conn, 'UPDATE ceo_approvals SET description=?, priority=?, priority_reason=?, date_needed=?, status=? WHERE id=? AND status=?',
-                'sssssis', $c['description'], $c['priority'], $c['priority_reason'], $c['date_needed'], 'PENDING', (int)$row['id'], 'RETURNED');
+        $set = 'description=?, priority=?, priority_reason=?, date_needed=?';
+        $types = 'ssss';
+        $vals = [$c['description'], $c['priority'], $c['priority_reason'], $c['date_needed']];
+        if (ca_has_budget($conn)) { $set .= ', budget_amount=?'; $types .= 's'; $vals[] = $c['budget_amount']; }
+        if ($file) { $set .= ', file_path=?, file_name=?, file_mime=?, file_size=?'; $types .= 'sssi'; array_push($vals, $file['path'], $file['original_name'], $file['mime'], (int)$file['size']); }
+        $ok = ap_exec($conn, 'UPDATE ceo_approvals SET ' . $set . ', status=? WHERE id=? AND status=?', $types . 'sis', ...array_merge($vals, ['PENDING', (int)$row['id'], 'RETURNED']));
         if ($ok !== 1) throw new InvalidArgumentException(CA_STALE);
         ap_exec($conn, "DELETE FROM ceo_approval_involved WHERE approval_id=? AND status='OPEN'", 'i', (int)$row['id']);
         ca_insert_involved($conn, (int)$row['id'], $c['involved']);

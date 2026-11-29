@@ -724,6 +724,14 @@ if (!function_exists('acm_ensure_schema')) {
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         ";
 
+        $queries[] = "
+            CREATE TABLE IF NOT EXISTS audit_charge_ar_sequences (
+                company_key VARCHAR(120) NOT NULL PRIMARY KEY,
+                last_no INT UNSIGNED NOT NULL DEFAULT 0,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ";
+
         foreach ($queries as $sql) {
             if (!mysqli_query($conn, $sql)) {
                 throw new Exception('Unable to initialize Charges Report database tables: ' . mysqli_error($conn));
@@ -735,7 +743,22 @@ if (!function_exists('acm_ensure_schema')) {
                 'detail_category' => "VARCHAR(160) NULL AFTER category",
                 'negative_category' => "VARCHAR(160) NULL AFTER detail_category",
                 'positive_category' => "VARCHAR(160) NULL AFTER negative_category",
-                'import_identity' => "CHAR(64) NULL AFTER import_hash"
+                'import_identity' => "CHAR(64) NULL AFTER import_hash",
+                // Charges billing flow: NULL billing_status = legacy row outside the flow.
+                'billing_status' => "VARCHAR(20) NULL",
+                'submitter_department' => "VARCHAR(60) NULL",
+                'submitter_section' => "VARCHAR(100) NULL",
+                'submitter_branch' => "VARCHAR(40) NULL",
+                'billing_reason' => "TEXT NULL",
+                'billing_by' => "INT NULL",
+                'billing_at' => "DATETIME NULL",
+                'resubmit_count' => "TINYINT NOT NULL DEFAULT 0",
+                'ar_path' => "VARCHAR(255) NULL",
+                'ar_name' => "VARCHAR(255) NULL",
+                'ar_no' => "VARCHAR(20) NULL",
+                'ar_company' => "VARCHAR(120) NULL",
+                'ar_payment_mode' => "VARCHAR(60) NULL",
+                'ar_reference_no' => "VARCHAR(80) NULL"
             ],
             'audit_charge_monitoring_import_batches' => [
                 'new_rows' => "INT NOT NULL DEFAULT 0 AFTER imported_rows",
@@ -769,6 +792,15 @@ if (!function_exists('acm_ensure_schema')) {
         }
         if (!acm_index_exists($conn, 'audit_charge_monitoring', 'idx_acm_import_identity')) {
             @mysqli_query($conn, "ALTER TABLE audit_charge_monitoring ADD INDEX idx_acm_import_identity (import_identity)");
+        }
+        if (!acm_index_exists($conn, 'audit_charge_monitoring', 'idx_acm_billing_status')) {
+            @mysqli_query($conn, "ALTER TABLE audit_charge_monitoring ADD INDEX idx_acm_billing_status (billing_status)");
+        }
+        if (!acm_index_exists($conn, 'audit_charge_monitoring', 'idx_acm_submitter_department')) {
+            @mysqli_query($conn, "ALTER TABLE audit_charge_monitoring ADD INDEX idx_acm_submitter_department (submitter_department)");
+        }
+        if (!acm_index_exists($conn, 'audit_charge_monitoring', 'uniq_acm_ar_company_no')) {
+            @mysqli_query($conn, "ALTER TABLE audit_charge_monitoring ADD UNIQUE INDEX uniq_acm_ar_company_no (ar_company, ar_no)");
         }
         if (!acm_index_exists($conn, 'audit_charge_monitoring_import_rows', 'idx_acm_import_identity')) {
             @mysqli_query($conn, "ALTER TABLE audit_charge_monitoring_import_rows ADD INDEX idx_acm_import_identity (import_identity)");
@@ -890,6 +922,272 @@ if (!function_exists('acm_ensure_schema')) {
          * flow. This is essential after an Admin reset; otherwise old snapshot
          * rows would silently repopulate the database before the clean re-import.
          */
+    }
+}
+
+/* Charges billing flow: actor, row scope, whitelist and Billing transitions. Scope comes from the session only. */
+if (!function_exists('acm_adl_scope_branches')) {
+    // shortcut: all ADL accounts = Ocampos 6; upgrade to an admin-editable table when a second ADL area exists
+    function acm_adl_scope_branches() {
+        return ['OMEG', 'OMOA', 'OGAL', 'OBIC', 'ORMI', 'OFAR'];
+    }
+}
+
+if (!function_exists('acm_actor')) {
+    /** section = stored users.department; dept = its parent group from ordesk_department_sections() (or itself when it is a parent/standalone). */
+    function acm_actor() {
+        $uid = intval($_SESSION['user_id'] ?? 0);
+        $role = ordesk_effective_role();
+        $section = ordesk_current_department();
+        $parent = $section;
+        foreach (ordesk_department_sections() as $group => $sections) {
+            if ($group !== $section && in_array($section, $sections, true)) { $parent = $group; break; }
+        }
+        $manager = $role === 'MANAGER' && $section !== ''; // V2.686: TC = MANAGER for team checks
+        $a = ['kind' => '', 'uid' => $uid, 'email' => trim((string)($_SESSION['email'] ?? '')), 'dept' => $parent, 'section' => $section,
+            'branch' => ordesk_current_branch(), 'manager' => $manager, 'dept_manager' => $manager && $parent === $section];
+        if ($uid <= 0) return $a;
+        if (ordesk_raw_role() === 'ADMIN') $a['kind'] = 'ADMIN';
+        elseif (in_array($role, ['STAFF', 'MANAGER'], true) && ($section === 'AUDIT' || ordesk_parent_manager_covers(['AUDIT'])) && ordesk_can_access_module('CHARGES_MONITORING')) $a['kind'] = 'AUDIT';
+        elseif (ordesk_is_billing_team()) $a['kind'] = 'BILLING';
+        elseif (ordesk_is_adl_team()) $a['kind'] = 'ADL';
+        elseif (ordesk_is_branch_user()) $a['kind'] = 'RETAIL';
+        elseif ($manager) $a['kind'] = $a['dept_manager'] ? 'DEPT_MANAGER' : 'SECTION_MANAGER';
+        else $a['kind'] = 'STAFF';
+        return $a;
+    }
+}
+
+if (!function_exists('acm_scope_where')) {
+    function acm_scope_where($conn, array $a, $alias = 'c') {
+        $c = $alias === '' ? '' : $alias . '.';
+        $q = function ($v) use ($conn) { return "'" . mysqli_real_escape_string($conn, (string)$v) . "'"; };
+        switch ($a['kind'] ?? '') {
+            case 'ADMIN': case 'AUDIT': case 'BILLING': return '1=1';
+            case 'ADL': return "{$c}branch_section IN ('" . implode("','", acm_adl_scope_branches()) . "')";
+            case 'DEPT_MANAGER': return "{$c}submitter_department=" . $q($a['dept']);
+            case 'SECTION_MANAGER': return "({$c}submitter_department=" . $q($a['dept']) . " AND {$c}submitter_section=" . $q($a['section']) . ')';
+            case 'RETAIL': return "({$c}submitter_branch=" . $q($a['branch']) . " OR ({$c}branch_section=" . $q($a['branch']) . " AND ({$c}billing_status IS NULL OR {$c}billing_status='APPROVED')))";
+            case 'STAFF': return "{$c}created_by=" . intval($a['uid']);
+        }
+        return '1=0';
+    }
+}
+
+if (!function_exists('acm_actor_can')) {
+    /** Views + POST actions per kind. Audit/Admin keep every existing action; anything not listed is denied for everyone else. */
+    function acm_actor_can(array $a, $what) {
+        $k = (string)($a['kind'] ?? '');
+        if ($k === '') return false;
+        if (in_array($what, ['billing', 'billing_return', 'billing_approve'], true)) return in_array($k, ['ADMIN', 'BILLING'], true);
+        if ($k === 'ADMIN' || $k === 'AUDIT') return true;
+        $submit = ['entry', 'save_record', 'billing_resubmit', 'billing_withdraw', 'ar_download'];
+        $map = [
+            'BILLING' => ['dashboard', 'records', 'ar_download'],
+            'ADL' => ['dashboard', 'records', 'ar_download'],
+            'DEPT_MANAGER' => array_merge($submit, ['records']),
+            'SECTION_MANAGER' => array_merge($submit, ['records']),
+            'RETAIL' => array_merge($submit, ['records']),
+            'STAFF' => array_merge($submit, ['my']),
+        ];
+        return in_array($what, $map[$k] ?? [], true);
+    }
+}
+
+if (!function_exists('acm_is_submitter')) {
+    /** Creator, same retail branch, or a MANAGER/TC of the same department (+ section unless a department manager). */
+    function acm_is_submitter(array $a, array $row) {
+        if (($a['kind'] ?? '') === 'ADMIN') return true;
+        if (intval($row['created_by'] ?? 0) === intval($a['uid'])) return true;
+        if (($a['kind'] ?? '') === 'RETAIL') return $a['branch'] !== '' && strtoupper((string)($row['submitter_branch'] ?? '')) === $a['branch'];
+        return !empty($a['manager']) && (string)($row['submitter_department'] ?? '') === $a['dept']
+            && (!empty($a['dept_manager']) || (string)($row['submitter_section'] ?? '') === $a['section']);
+    }
+}
+
+if (!function_exists('acm_get_record')) {
+    /** One charge row; $scope = acm_scope_where() so a guessed id outside the actor's scope returns null. */
+    function acm_get_record($conn, $id, $scope = '1=1') {
+        $id = intval($id);
+        $rows = acm_rows($conn, "SELECT c.*, COALESCE(s.settled_amount,0) settled_amount,
+            GREATEST(CASE WHEN c.charge_amount > 0 AND c.status NOT IN ('CANCELLED','REVERSED') THEN c.charge_amount-COALESCE(s.settled_amount,0) ELSE 0 END,0) outstanding_amount
+            FROM audit_charge_monitoring c
+            LEFT JOIN (SELECT charge_id, SUM(amount) settled_amount FROM audit_charge_monitoring_settlements GROUP BY charge_id) s ON s.charge_id=c.id
+            WHERE c.id={$id} AND ({$scope}) LIMIT 1");
+        if (!$rows) return null;
+        $rows = acm_apply_company_mapping($conn, $rows);
+        return $rows[0] ?? null;
+    }
+}
+
+if (!function_exists('acm_billing_transition')) {
+    /**
+     * Billing flow state change in one locked transaction. Throws on deny (code 403), bad state, bad reason or bad AR fields. Returns the old row.
+     * $arFields (approve only): pay_mode, ref_no, id_no, uom (array by item index). Approve generates the AR docx.
+     */
+    function acm_billing_transition($conn, array $a, $action, $recordId, $reason = '', array $arFields = []) {
+        $flow = [
+            'billing_return' => [['SUBMITTED'], 'RETURNED'],
+            'billing_approve' => [['SUBMITTED'], 'APPROVED'],
+            'billing_resubmit' => [['RETURNED'], 'SUBMITTED'],
+            'billing_withdraw' => [['SUBMITTED', 'RETURNED'], 'CANCELLED'],
+        ];
+        if (!isset($flow[$action]) || !acm_actor_can($a, $action)) throw new RuntimeException('You are not allowed to do this.', 403);
+        [$from, $to] = $flow[$action];
+        $reason = trim((string)$reason);
+        $needsReason = in_array($action, ['billing_return', 'billing_withdraw'], true);
+        if ($needsReason && (mb_strlen($reason) < 5 || mb_strlen($reason) > 500)) throw new InvalidArgumentException('Enter a reason of 5 to 500 characters.');
+        $q = function ($v) use ($conn) { return "'" . mysqli_real_escape_string($conn, (string)$v) . "'"; };
+        $ar = [];
+        mysqli_begin_transaction($conn);
+        try {
+            $id = acd_lock($conn, intval($recordId));
+            $row = acm_get_record($conn, $id, acm_scope_where($conn, $a));
+            if (!$row) throw new InvalidArgumentException('Charge record not found.');
+            $old = (string)($row['billing_status'] ?? '');
+            if (!in_array($old, $from, true)) throw new InvalidArgumentException('This charge is no longer ' . strtolower(implode(' or ', $from)) . '. Reload the record.');
+            if (in_array($action, ['billing_resubmit', 'billing_withdraw'], true) && !acm_is_submitter($a, $row)) throw new RuntimeException('Only the submitter can do this.', 403);
+            if ($action === 'billing_approve' && (string)$row['status'] !== 'DRAFT') throw new InvalidArgumentException('Only Draft charges can be approved.');
+            $arNo = '';
+            if ($action === 'billing_approve') {
+                $s = function ($v) { return is_scalar($v) ? trim((string)$v) : ''; };
+                $f = ['pay_mode' => $s($arFields['pay_mode'] ?? ''), 'ref_no' => $s($arFields['ref_no'] ?? ''), 'id_no' => $s($arFields['id_no'] ?? ''), 'uom' => []];
+                if ($f['pay_mode'] === '' || mb_strlen($f['pay_mode']) > 60) throw new InvalidArgumentException('Enter the Mode of payment (up to 60 characters).');
+                if (mb_strlen($f['ref_no']) > 80) throw new InvalidArgumentException('Reference No must be 80 characters or fewer.');
+                if (mb_strlen($f['id_no']) > 30) throw new InvalidArgumentException('ID No. must be 30 characters or fewer.');
+                foreach ((array)($arFields['uom'] ?? []) as $i => $u) {
+                    $u = $s($u);
+                    if (mb_strlen($u) > 10) throw new InvalidArgumentException('UOM must be 10 characters or fewer.');
+                    $f['uom'][intval($i)] = $u === '' ? 'PC' : $u;
+                }
+                $f['received_from'] = trim((string)($row['employee_name'] ?? '')) !== '' ? trim((string)$row['employee_name']) : trim((string)($row['branch_section'] ?? ''));
+                if ($f['received_from'] === '') throw new InvalidArgumentException('Enter the employee name or branch/section before approving.');
+                if (!function_exists('aci_load')) require_once __DIR__ . '/charges_items.php';
+                $items = aci_load($conn, $id);
+                if ($items && array_sum(array_map(function ($it) { return (int)round((float)$it['amount'] * 100); }, $items)) !== (int)round((float)$row['charge_amount'] * 100)) {
+                    throw new InvalidArgumentException('Item totals do not match the charge amount. Return the charge for correction.');
+                }
+                $co = acm_ar_company();
+                $arNo = (string)($row['ar_no'] ?? '') !== '' ? (string)$row['ar_no'] : str_pad((string)acm_ar_next_no($conn, $co['key']), 4, '0', STR_PAD_LEFT);
+                $u = acm_rows($conn, 'SELECT full_name FROM users WHERE id=' . intval($a['uid']) . ' LIMIT 1');
+                $f['signed_by'] = trim((string)($u[0]['full_name'] ?? '')) !== '' ? trim((string)$u[0]['full_name']) : (string)$a['email'];
+                $ar = [acm_ar_generate($row, $items, $arNo, $f)];
+            }
+            $set = "billing_status='{$to}', billing_by=" . intval($a['uid']) . ', billing_at=NOW()';
+            if ($needsReason) $set .= ', billing_reason=' . $q($reason);
+            if ($action === 'billing_resubmit') $set .= ', resubmit_count=resubmit_count+1';
+            if ($action === 'billing_withdraw') $set .= ", status='CANCELLED'";
+            if ($action === 'billing_approve') $set .= ", status='POSTED', posted_by=" . intval($a['uid']) . ', posted_by_email=' . $q($a['email']) . ', posted_at=NOW()';
+            if ($ar) $set .= ', ar_path=' . $q($ar[0]['path']) . ', ar_name=' . $q($ar[0]['original_name']) . ', ar_no=' . $q($arNo)
+                . ', ar_company=' . $q($co['name']) . ', ar_payment_mode=' . $q($f['pay_mode']) . ', ar_reference_no=' . ($f['ref_no'] === '' ? 'NULL' : $q($f['ref_no']));
+            if (!mysqli_query($conn, "UPDATE audit_charge_monitoring SET {$set} WHERE id={$id} AND billing_status=" . $q($old)) || mysqli_affected_rows($conn) !== 1) {
+                throw new RuntimeException('This charge was changed by someone else. Reload and try again.');
+            }
+            $logAction = strtoupper($action);
+            $note = $needsReason ? $reason : ($ar ? 'AR ' . $arNo . ' generated' . ($f['id_no'] !== '' ? ' ID No. ' . $f['id_no'] : '') : '');
+            acd_log($conn, $id, $row['record_no'], $logAction, $old, $to, $note, intval($a['uid']), $a['email']);
+            if ($action === 'billing_approve' || $action === 'billing_withdraw') acd_sync($conn, $id, intval($a['uid']), $a['email'], $logAction);
+            if (!mysqli_commit($conn)) throw new RuntimeException('Unable to save the Billing update.');
+        } catch (Throwable $e) {
+            @mysqli_rollback($conn);
+            foreach ($ar as $file) @unlink(__DIR__ . '/../' . $file['path']);
+            throw $e;
+        }
+        return $row;
+    }
+}
+
+if (!function_exists('acm_ar_company')) {
+    /** The one AR issuer (John 2026-11-28): Billing's company, whatever the charge's company field says. */
+    function acm_ar_company() {
+        return ['key' => '2LOG', 'name' => '2 L.O.G., INC.', 'addr1' => '1406 Robinson Equitable Tower', 'addr2' => 'ADB Ave. cor Poveda Road',
+            'addr3' => 'Ortigas Pasig City', 'tel' => 'Tel No: 86340097', 'tin' => 'TIN: 204-958-529-000'];
+    }
+
+    /** 12% VAT-inclusive split of gross cents: [net, vat], half-up net. */
+    function acm_ar_vat_split(int $g) {
+        $net = intdiv($g * 100 + 56, 112);
+        return [$net, $g - $net];
+    }
+
+    /** Template path; $set overrides it (test seam for check.php). */
+    function acm_ar_template_path($set = null) {
+        static $path = null;
+        if ($set !== null) $path = $set === '' ? null : $set;
+        return $path ?? __DIR__ . '/../templates/ar_template.docx';
+    }
+
+    /** Next AR number for $key; runs inside the caller's transaction, so a rollback restores the counter. */
+    function acm_ar_next_no($conn, $key) {
+        $k = mysqli_real_escape_string($conn, (string)$key);
+        if (!mysqli_query($conn, "INSERT INTO audit_charge_ar_sequences (company_key,last_no) VALUES ('{$k}', LAST_INSERT_ID(1)) ON DUPLICATE KEY UPDATE last_no=LAST_INSERT_ID(last_no+1)")) {
+            throw new RuntimeException('Unable to reserve the AR number. Please try again.');
+        }
+        $r = acm_rows($conn, 'SELECT LAST_INSERT_ID() n');
+        return intval($r[0]['n'] ?? 0);
+    }
+
+    /** Writes the AR docx under private_storage/charge_billing; any failure throws only the safe message. */
+    function acm_ar_generate(array $row, array $lines, string $arNo, array $f) {
+        $tmp = '';
+        $dest = '';
+        try {
+            if (!class_exists('ZipArchive')) throw new RuntimeException('ZipArchive extension missing');
+            $tpl = acm_ar_template_path();
+            if (!is_file($tpl)) throw new RuntimeException('template missing: ' . $tpl);
+            $money = function ($c) { return number_format($c / 100, 2); };
+            $cents = function ($v) { return (int)round((float)$v * 100); };
+            $qty = function ($v) { $v = (float)$v; return $v == floor($v) ? number_format($v, 0) : number_format($v, 2); };
+            if (!$lines) {
+                $amt = $cents($row['charge_amount'] ?? 0);
+                $qn = (float)($row['quantity'] ?? 0);
+                $lines = [['quantity' => $qn, 'code' => $row['code'] ?? '', 'particular' => $row['particular'] ?? '', 'unit_price' => $qn > 0 ? $amt / 100 / $qn : $amt / 100, 'amount' => $amt / 100]];
+            }
+            $rows = [];
+            $gross = 0;
+            foreach (array_values($lines) as $i => $it) {
+                $sr = !array_key_exists('unit_price', $it) || $it['unit_price'] === null;
+                $desc = $sr && trim((string)($it['code_negative'] ?? '')) !== '' ? trim($it['code_negative'] . ' / ' . ($it['code_positive'] ?? '')) : trim(($it['code'] ?? '') . ' ' . ($it['particular'] ?? ''));
+                $total = $cents($it['amount'] ?? 0);
+                $gross += $total;
+                $rows[] = ['{{I_NO}}' => ($i + 1) . '.', '{{I_QTY}}' => $qty($it['quantity'] ?? 0), '{{I_UOM}}' => $f['uom'][$i] ?? 'PC', '{{I_DESC}}' => $desc,
+                    '{{I_PRICE}}' => $sr ? '' : $money($cents($it['unit_price'])), '{{I_TOTAL}}' => $money($total)];
+            }
+            [$net, $vat] = acm_ar_vat_split($gross);
+            $co = acm_ar_company();
+            $tokens = ['{{CO_NAME}}' => $co['name'], '{{CO_ADDR1}}' => $co['addr1'], '{{CO_ADDR2}}' => $co['addr2'], '{{CO_ADDR3}}' => $co['addr3'],
+                '{{CO_TEL}}' => $co['tel'], '{{CO_TIN}}' => $co['tin'], '{{AR_NO}}' => $arNo, '{{AR_DATE}}' => date('F j, Y'),
+                '{{RECEIVED_FROM}}' => $f['received_from'], '{{AMOUNT}}' => '(Php ' . $money($gross) . ')', '{{PAY_MODE}}' => $f['pay_mode'],
+                '{{REF_NO}}' => $f['ref_no'], '{{TOTAL}}' => $money($gross), '{{NET_OF_VAT}}' => $money($net), '{{VAT}}' => $money($vat),
+                '{{AMOUNT_DUE}}' => $money($gross), '{{SIGNED_BY}}' => $f['signed_by'], '{{SIGNER_ID}}' => $f['id_no'] !== '' ? ' - ID No. ' . $f['id_no'] : ''];
+            $esc = function (array $t) { return array_map('acm_xml_escape', $t); };
+            $tmp = tempnam(sys_get_temp_dir(), 'ar');
+            if ($tmp === false || !copy($tpl, $tmp)) throw new RuntimeException('temp copy failed');
+            $zip = new ZipArchive();
+            if ($zip->open($tmp) !== true) throw new RuntimeException('zip open failed');
+            $xml = $zip->getFromName('word/document.xml');
+            if ($xml === false) throw new RuntimeException('document.xml missing');
+            $xml = preg_replace_callback('#<w:tr\b(?:(?!</w:tr>).)*?\{\{I_NO\}\}.*?</w:tr>#s', function ($m) use ($rows, $esc) {
+                $out = '';
+                foreach ($rows as $r) $out .= strtr($m[0], $esc($r));
+                return $out;
+            }, $xml, 1, $n);
+            if ($n !== 1) throw new RuntimeException('item row not found in template');
+            $xml = strtr($xml, $esc($tokens));
+            if (!$zip->addFromString('word/document.xml', $xml) || !$zip->close()) throw new RuntimeException('zip write failed');
+            if (!function_exists('ordesk_ensure_upload_dir')) require_once __DIR__ . '/upload.php';
+            $rel = 'private_storage/charge_billing/' . date('Y/m') . '/' . bin2hex(random_bytes(18)) . '.docx';
+            ordesk_ensure_upload_dir(dirname(__DIR__ . '/../' . $rel));
+            $dest = __DIR__ . '/../' . $rel;
+            if (!@rename($tmp, $dest) && !copy($tmp, $dest)) throw new RuntimeException('store failed');
+            if (is_file($tmp)) @unlink($tmp);
+            return ['path' => $rel, 'original_name' => 'AR-' . $arNo . ' ' . (string)($row['record_no'] ?? '') . '.docx'];
+        } catch (Throwable $e) {
+            error_log('charges_ar: ' . $e->getMessage());
+            if ($tmp !== '' && $tmp !== false && is_file($tmp)) @unlink($tmp);
+            if ($dest !== '' && is_file($dest)) @unlink($dest);
+            throw new RuntimeException('Unable to create the Acknowledgement Receipt. The charge was not approved. Please try again.');
+        }
     }
 }
 
@@ -2340,9 +2638,10 @@ if (!function_exists('acm_delete_imported_audit_data')) {
          * records, master options, branch/company catalogs, users, permissions,
          * dashboard preferences, and other ORDESK modules.
          */
-        $importedWhere = "(COALESCE(TRIM(c.import_hash),'')<>'' OR COALESCE(TRIM(c.source_file),'')<>'' OR c.record_no LIKE '%-IMP-%' OR EXISTS (
+        // Billing-flow rows (billing_status set) are never part of an import reset.
+        $importedWhere = "(c.billing_status IS NULL AND (COALESCE(TRIM(c.import_hash),'')<>'' OR COALESCE(TRIM(c.source_file),'')<>'' OR c.record_no LIKE '%-IMP-%' OR EXISTS (
             SELECT 1 FROM audit_charge_monitoring_import_rows ir WHERE ir.imported_record_id=c.id
-        ))";
+        )))";
 
         $importedCount = acm_count($conn, "SELECT COUNT(*) total FROM audit_charge_monitoring c WHERE {$importedWhere}");
         $manualCount = acm_count($conn, "SELECT COUNT(*) total FROM audit_charge_monitoring c WHERE NOT {$importedWhere}");
@@ -2659,7 +2958,10 @@ if (!function_exists('acm_undo_import_batch')) {
 
 if (!function_exists('acm_xml_escape')) {
     function acm_xml_escape($value) {
-        return htmlspecialchars((string)$value, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+        // Strip XML-illegal control chars and "{{"/"}}" so user text cannot break the docx or inject template tokens.
+        $value = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', '', (string)$value);
+        $value = str_replace(['{{', '}}'], ['{ {', '} }'], $value);
+        return htmlspecialchars($value, ENT_XML1 | ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }
 }
 

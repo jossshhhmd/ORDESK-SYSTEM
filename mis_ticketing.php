@@ -13,6 +13,8 @@ ordesk_require_login();
 
 $role = strtoupper($_SESSION["role"] ?? "");
 $branch = strtoupper(trim($_SESSION["branch"] ?? ""));
+// Stock Control files under its SC tag (SC1...), like a branch does under its branch code.
+if ($role === "STOCK_CONTROL" && $branch === "") $branch = strtoupper(trim($_SESSION["sc_tag"] ?? "")) ?: "STOCK CONTROL";
 $actor = [
     "id" => intval($_SESSION["user_id"]),
     "email" => (string)($_SESSION["email"] ?? ""),
@@ -20,9 +22,9 @@ $actor = [
     "role" => $role,
     "branch" => $branch,
     "is_mis" => $role === "ADMIN" || ordesk_is_mis_team(),
-    "is_branch" => $role === "RETAIL" && $branch !== "",
+    "is_branch" => in_array($role, ["RETAIL", "STOCK_CONTROL"], true) && $branch !== "",
 ];
-if (!$actor["is_mis"] && !$actor["is_branch"]) ordesk_forbidden("Only branch accounts and MIS can open MIS Ticketing.");
+if (!$actor["is_mis"] && !$actor["is_branch"]) ordesk_forbidden("Only branch accounts, Stock Control and MIS can open MIS Ticketing.");
 
 require_csrf_for_post();
 
