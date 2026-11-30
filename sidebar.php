@@ -2813,7 +2813,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         <?php $sbAcmView = sb_is_page("charges_monitoring.php") ? strtolower((string)($_GET["view"] ?? "")) : ""; ?>
         <details class="side-dropdown" <?php echo (sb_is_page("charges_monitoring.php") || sb_is_page("audit_dashboard.php")) ? "open" : ""; ?>>
             <summary>
-                <span class="nav-left"><?php echo sb_icon("reports"); ?><span class="nav-text">Charges</span></span>
+                <span class="nav-left"><?php echo sb_icon("reports"); ?><span class="nav-text">Charges Report</span></span>
                 <span class="chev">&#8964;</span>
             </summary>
             <div class="side-submenu">
@@ -3016,7 +3016,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     </section>
 </div>
 <div id="ordeskLiveToasts" class="ordesk-live-toasts" aria-live="polite" aria-atomic="false"></div>
-<script src="assets/ordesk-live-notifications.js?v=2.970" defer></script>
+<script src="assets/ordesk-live-notifications.js?v=2.985" defer></script>
 <script src="assets/ordesk-file-preview.js?v=20260807-230" defer></script>
 <script src="assets/ordesk-scroll-keep.js?v=2.900" defer></script>
 

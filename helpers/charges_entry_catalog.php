@@ -35,7 +35,7 @@ function acd_entry_catalog() {
         },
         "AUDIT": {
             "group": "SW",
-            "area": "FINANCE",
+            "area": "MP",
             "company": "2LOG INC"
         },
         "AYLA": {

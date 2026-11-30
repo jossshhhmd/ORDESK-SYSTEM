@@ -171,7 +171,7 @@ if (!function_exists("ordesk_live_normalize_modules")) {
         $allowed = [
             "JOBS", "POUCH", "STOCKREQ", "STOCKTRANSFER", "SUPPLIES", "DISPLAY", "BILLING", "CARD",
             "HR", "HR_INVENTORY", "CREATIVES", "CREATIVE_MATERIALS",
-            "AUDIT", "AUDIT_ADJUSTMENTS", "SYSTEM_SUPPORT", "ACCOUNTING", "ACCOUNTING_CA", "CEO_APPROVALS"
+            "AUDIT", "AUDIT_ADJUSTMENTS", "SYSTEM_SUPPORT", "ACCOUNTING", "ACCOUNTING_CA", "CEO_APPROVALS", "CHARGES"
         ];
         if (is_string($modules)) $modules = preg_split('/[\s,]+/', $modules, -1, PREG_SPLIT_NO_EMPTY);
         $normalized = [];
@@ -250,6 +250,7 @@ if (!function_exists("ordesk_live_module_revisions")) {
             "CREATIVES" => ["creative_requests" => ["id","status","updated_at","request_branch"]],
             "CREATIVE_MATERIALS" => ["creative_material_dispatches" => ["id","status","updated_at","target_branch"]],
             "AUDIT" => ["audit_charges" => ["id","status","updated_at","assigned_branch"]],
+            "CHARGES" => ["audit_charge_monitoring" => ["id","billing_status","billing_at","updated_at"]],
             "AUDIT_ADJUSTMENTS" => ["audit_adjustments" => ["id","status","updated_at","transacting_branch"]],
             "ACCOUNTING" => ["acc_payment_tickets" => ["id","status","updated_at","department","handler_id"]],
             "ACCOUNTING_CA" => ["acc_cash_advances" => ["id","status","updated_at","department","created_by"]],
@@ -739,24 +740,30 @@ if (!function_exists("ordesk_collect_live_notifications")) {
         if (ordesk_live_column_exists($conn, "audit_charge_monitoring", "billing_status")) {
             if (!function_exists("acm_actor")) require_once __DIR__ . "/charges_monitoring.php";
             $acmLive = acm_actor();
-            $acmFields = "c.id,c.record_no,c.branch_section,c.billing_status,c.billing_reason,c.ar_no,COALESCE(c.billing_at,c.created_at) updated_at";
+            // Select only columns this database has: a missing V2.982 column (ar_no) must not silently blank every charge bell.
+            $acmHas = function ($col) use ($conn) { return ordesk_live_column_exists($conn, "audit_charge_monitoring", $col); };
+            $acmReady = $acmHas("billing_status");
+            $acmFields = "c.id,c.record_no,c.branch_section,c.billing_status,"
+                . ($acmHas("billing_reason") ? "c.billing_reason" : "'' billing_reason") . ","
+                . ($acmHas("ar_no") ? "c.ar_no" : "'' ar_no") . ","
+                . ($acmHas("billing_at") ? "COALESCE(c.billing_at,c.created_at)" : "c.created_at") . " updated_at";
             $acmView = acm_actor_can($acmLive, "records") ? "records&type=ALL" : "my";
-            if ($ctx["is_billing"] || $isAdmin || $acmLive["kind"] === "AUDIT") {
+            if ($acmReady && ($ctx["is_billing"] || $isAdmin || $acmLive["kind"] === "AUDIT")) {
                 $acmActs = $ctx["is_billing"] || $isAdmin;
                 foreach (ordesk_live_rows($conn, "SELECT $acmFields FROM audit_charge_monitoring c WHERE c.billing_status='SUBMITTED' ORDER BY c.id DESC LIMIT 60") as $r) {
-                    ordesk_live_add($items, "AUDIT", $r["id"], $r["record_no"], "CHARGE_SUBMITTED", "SUBMITTED", "Charge submitted for Billing review", $r["record_no"] . " from " . $r["branch_section"] . " is waiting for Billing review.", "charges_monitoring.php?view=" . ($acmActs ? "billing" : $acmView) . "&record=" . intval($r["id"]), $acmActs ? "Review Charge" : "View Charge", $acmActs ? 90 : 40, $r["updated_at"], $acmActs);
+                    ordesk_live_add($items, "CHARGES", $r["id"], $r["record_no"], "CHARGE_SUBMITTED", "SUBMITTED", "Charge submitted for Billing review", $r["record_no"] . " from " . $r["branch_section"] . " is waiting for Billing review.", "charges_monitoring.php?view=" . ($acmActs ? "billing" : $acmView) . "&record=" . intval($r["id"]), $acmActs ? "Review Charge" : "View Charge", $acmActs ? 90 : 40, $r["updated_at"], $acmActs);
                 }
                 foreach (ordesk_live_rows($conn, "SELECT $acmFields FROM audit_charge_monitoring c WHERE c.billing_status='CANCELLED' AND c.billing_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY c.id DESC LIMIT 30") as $r) {
-                    ordesk_live_add($items, "AUDIT", $r["id"], $r["record_no"], "CHARGE_WITHDRAWN", "CANCELLED", "Charge withdrawn", $r["record_no"] . " was withdrawn: " . $r["billing_reason"], "charges_monitoring.php?view=" . $acmView . "&record=" . intval($r["id"]), "View Charge", 40, $r["updated_at"], false);
+                    ordesk_live_add($items, "CHARGES", $r["id"], $r["record_no"], "CHARGE_WITHDRAWN", "CANCELLED", "Charge withdrawn", $r["record_no"] . " was withdrawn: " . $r["billing_reason"], "charges_monitoring.php?view=" . $acmView . "&record=" . intval($r["id"]), "View Charge", 40, $r["updated_at"], false);
                 }
             }
-            if (!in_array($acmLive["kind"], ["", "ADL", "ADMIN", "BILLING"], true)) {
+            if ($acmReady && !in_array($acmLive["kind"], ["", "ADL", "ADMIN", "BILLING"], true)) {
                 $acmScope = $acmLive["kind"] === "AUDIT" ? "c.created_by=" . intval($acmLive["uid"]) : acm_scope_where($conn, $acmLive);
                 foreach (ordesk_live_rows($conn, "SELECT $acmFields FROM audit_charge_monitoring c WHERE c.billing_status='RETURNED' AND $acmScope ORDER BY c.id DESC LIMIT 40") as $r) {
-                    ordesk_live_add($items, "AUDIT", $r["id"], $r["record_no"], "CHARGE_RETURNED", "RETURNED", "Charge returned by Billing", $r["record_no"] . " was returned: " . $r["billing_reason"], "charges_monitoring.php?view=entry&edit=1&record=" . intval($r["id"]), "Fix Charge", 94, $r["updated_at"], true);
+                    ordesk_live_add($items, "CHARGES", $r["id"], $r["record_no"], "CHARGE_RETURNED", "RETURNED", "Charge returned by Billing", $r["record_no"] . " was returned: " . $r["billing_reason"], "charges_monitoring.php?view=entry&edit=1&record=" . intval($r["id"]), "Fix Charge", 94, $r["updated_at"], true);
                 }
                 foreach (ordesk_live_rows($conn, "SELECT $acmFields FROM audit_charge_monitoring c WHERE c.billing_status='APPROVED' AND c.billing_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) AND $acmScope ORDER BY c.id DESC LIMIT 30") as $r) {
-                    ordesk_live_add($items, "AUDIT", $r["id"], $r["record_no"], "CHARGE_APPROVED", "APPROVED", "Charge approved by Billing", $r["record_no"] . ($r["ar_no"] ? " was approved. AR " . $r["ar_no"] . " is ready." : " was approved and posted."), "charges_monitoring.php?view=" . $acmView . "&record=" . intval($r["id"]), "View Charge", 45, $r["updated_at"], false);
+                    ordesk_live_add($items, "CHARGES", $r["id"], $r["record_no"], "CHARGE_APPROVED", "APPROVED", "Charge approved by Billing", $r["record_no"] . ($r["ar_no"] ? " was approved. AR " . $r["ar_no"] . " is ready." : " was approved and posted."), "charges_monitoring.php?view=" . $acmView . "&record=" . intval($r["id"]), "View Charge", 45, $r["updated_at"], false);
                 }
             }
         }
@@ -1100,8 +1107,8 @@ if (!function_exists("ordesk_collect_live_notifications")) {
             if ($p !== 0) return $p;
             return strtotime((string)($b["updated_at"] ?? "")) <=> strtotime((string)($a["updated_at"] ?? ""));
         });
-        // Permit reminders are never cut by the list limit; other items keep the limit.
-        if ($limit > 0) { $otherCount = 0; $list = array_values(array_filter($list, function ($item) use (&$otherCount, $limit) { return ($item["module"] ?? "") === "PERMIT_FILES" || $otherCount++ < $limit; })); }
+        // Permit reminders and Charges (Billing flow) items are never cut by the list limit; other items keep the limit.
+        if ($limit > 0) { $otherCount = 0; $list = array_values(array_filter($list, function ($item) use (&$otherCount, $limit) { return in_array(($item["module"] ?? ""), ["PERMIT_FILES", "CHARGES"], true) || $otherCount++ < $limit; })); }
 
         $moduleCounts = [];
         $actionableCount = 0;

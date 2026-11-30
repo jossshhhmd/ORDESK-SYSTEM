@@ -933,6 +933,62 @@ if (!function_exists('acm_adl_scope_branches')) {
     }
 }
 
+/* V2.984: Charges New Entry location (H.O | Retail). One rule set for single and bulk save. */
+if (!function_exists('acm_ho_departments')) {
+    /** Head Office departments => sections (self entry dropped when a group has others; [] = no Section select). */
+    function acm_ho_departments() {
+        if (!function_exists('ordesk_department_groups')) require_once __DIR__ . '/access.php';
+        $out = [];
+        foreach (ordesk_department_groups() as $dept => $sections) {
+            if (in_array($dept, ['RETAIL', 'ADMIN', 'EXECUTIVE'], true)) continue; // ADMIN = system admin, EXECUTIVE = CEO account only
+            $out[$dept] = array_values(array_filter($sections, function ($s) use ($dept) { return $s !== $dept; }));
+        }
+        return $out;
+    }
+}
+
+if (!function_exists('acm_retail_areas')) {
+    function acm_retail_areas() {
+        if (!function_exists('acd_entry_catalog')) require_once __DIR__ . '/charges_entry_catalog.php';
+        $areas = [];
+        foreach (acd_entry_catalog()['branches'] as $b) $areas[$b['area']] = true;
+        $areas = array_diff(array_keys($areas), ['MP', 'FINANCE', 'MARKETING', 'IM', 'ONLINE']);
+        natcasesort($areas);
+        return array_values($areas);
+    }
+}
+
+if (!function_exists('acm_resolve_location')) {
+    /** Returns ['area','branch','group','company'] (company null = keep posted) or throws Exception with an English message. */
+    function acm_resolve_location(array $actor, $location, $dept, $section, $area, $branch, $group, ?array $existing) {
+        $location = strtoupper(trim((string)$location));
+        $dept = strtoupper(trim((string)$dept));
+        $section = strtoupper(trim((string)$section));
+        $area = acm_normalize_area_ho($area);
+        $branch = strtoupper(trim((string)$branch));
+        $group = strtoupper(trim((string)$group));
+        if ($location !== 'HO' && $location !== 'RETAIL') throw new Exception('Select a Location.');
+        // Old rows keep their stored branch/area unchanged.
+        if ($existing && $branch !== '' && $branch === strtoupper(trim((string)$existing['branch_section']))
+            && $area === acm_normalize_area_ho($existing['area_ho'])) {
+            return ['area' => $area, 'branch' => $branch, 'group' => $group, 'company' => null];
+        }
+        if ($location === 'HO') {
+            if ($actor['kind'] === 'RETAIL') throw new Exception('Branch accounts can only submit charges for their own branch.');
+            $depts = acm_ho_departments();
+            if (!isset($depts[$dept])) throw new Exception('Select a Department.');
+            if ($section !== '' && !in_array($section, $depts[$dept], true)) throw new Exception('Select a valid Section.');
+            return ['area' => 'H.O', 'branch' => $section !== '' ? $section : $dept, 'group' => $group, 'company' => null];
+        }
+        if ($actor['kind'] === 'RETAIL' && $branch !== $actor['branch']) throw new Exception('Branch accounts can only submit charges for their own branch.');
+        if (!in_array($area, acm_retail_areas(), true)) throw new Exception('Select an Area.');
+        $m = acd_entry_catalog()['branches'][$branch] ?? null;
+        if (!$m || $m['area'] !== $area) throw new Exception('Select a Branch from this Area.');
+        if ($group !== '' && $group !== $m['group']) throw new Exception('The selected Branch does not belong to this SW / Ocampos group.');
+        return ['area' => $m['area'], 'branch' => $branch, 'group' => $m['group'], 'company' => acm_normalize_company($m['company'])];
+    }
+}
+
 if (!function_exists('acm_actor')) {
     /** section = stored users.department; dept = its parent group from ordesk_department_sections() (or itself when it is a parent/standalone). */
     function acm_actor() {

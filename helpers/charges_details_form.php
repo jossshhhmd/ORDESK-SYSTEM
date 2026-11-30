@@ -5,13 +5,10 @@ if ($editRecord) {
 }
 $form = $editRecord ?: [];
 $entryCatalog = acd_entry_catalog();
-$branchOptions = array_keys($entryCatalog['branches']);
 $businessGroupOptions = ['SW','OCAMPOS'];
-foreach ($entryCatalog['branches'] as $branchInfo) {
-    $areaOptions[] = $branchInfo['area'];
-}
-$areaOptions = array_values(array_unique($areaOptions));
-sort($areaOptions, SORT_NATURAL | SORT_FLAG_CASE);
+$hoDepartments = acm_ho_departments();
+$retailAreas = acm_retail_areas();
+$isRetailActor = (($acmActor['kind'] ?? '') === 'RETAIL');
 $entryType = $editRecord ? $editRecord['category'] : (in_array($type, ['LOST_PRODUCT','SR','ACCOUNTABILITY','OTHER_CHARGES','NOT_APPLICABLE'], true) ? $type : '');
 $retry = $_SESSION['acd_entry_retry'] ?? null;
 unset($_SESSION['acd_entry_retry']);
@@ -19,6 +16,33 @@ if (is_array($retry) && intval($retry['record_id'] ?? 0) === intval($_GET['recor
     $form = array_replace($form, $retry);
     $entryType = in_array($retry['category'] ?? '', ['LOST_PRODUCT','SR','ACCOUNTABILITY','OTHER_CHARGES','NOT_APPLICABLE'], true) ? $retry['category'] : '';
 }
+// Location state: blank for a new entry (no auto-fill); derived from the saved row when editing.
+$curBranch = strtoupper(trim((string)($form['branch_section'] ?? '')));
+$curArea = acm_normalize_area_ho($form['area_ho'] ?? '');
+if ($isRetailActor) {
+    $curBranch = strtoupper((string)($acmActor['branch'] ?? ''));
+    $curArea = $entryCatalog['branches'][$curBranch]['area'] ?? $curArea;
+}
+$formDept = $formSection = '';
+if (isset($hoDepartments[$curBranch])) $formDept = $curBranch;
+else foreach ($hoDepartments as $deptName => $deptSections) {
+    if (in_array($curBranch, $deptSections, true)) { $formDept = $deptName; $formSection = $curBranch; break; }
+}
+if (isset($hoDepartments[$form['ho_department'] ?? ''])) { $formDept = $form['ho_department']; $formSection = (string)($form['ho_section'] ?? ''); }
+$formLoc = $isRetailActor ? 'RETAIL' : strtoupper((string)($form['location'] ?? ''));
+if (!in_array($formLoc, ['HO','RETAIL'], true)) $formLoc = ($curArea === 'H.O' || $formDept !== '') ? 'HO' : ($curBranch !== '' ? 'RETAIL' : '');
+$formArea = $formLoc === 'RETAIL' ? ($entryCatalog['branches'][$curBranch]['area'] ?? $curArea) : '';
+$formBranch = $formLoc === 'RETAIL' ? $curBranch : '';
+$areaList = $retailAreas;
+if ($formArea !== '' && !in_array($formArea, $areaList, true)) $areaList[] = $formArea;
+$branchList = [];
+foreach ($entryCatalog['branches'] as $code => $info) if ($formArea !== '' && $info['area'] === $formArea) $branchList[] = $code;
+if ($formBranch !== '' && !in_array($formBranch, $branchList, true)) $branchList[] = $formBranch;
+$acdSel = static function (array $values, $selected) {
+    $html = '';
+    foreach ($values as $v) $html .= '<option value="' . acm_h($v) . '"' . ((string)$v === (string)$selected ? ' selected' : '') . '>' . acm_h($v) . '</option>';
+    return $html;
+};
 $initialItems = $form['items'] ?? ($editRecord ? aci_load($conn, intval($editRecord['id'])) : []);
 $legacyPriceNotice = false;
 if (!$initialItems && $editRecord) {
@@ -61,8 +85,20 @@ $detailCategoryOptions = $typeCategories['detail'] ?? [];
         <h3 class="acd-heading">Charge information</h3>
 <div class="form-grid"><div class="form-group"><label for="acd_transaction_date">Transaction Date</label><input type="date" id="acd_transaction_date" name="transaction_date" value="<?php echo acm_h($form['transaction_date']??date('Y-m-d')); ?>"></div>
             <div class="form-group"><label for="businessGroup">SW / Ocampos</label><select id="businessGroup" name="business_group"><option value="">Select</option><?php foreach($businessGroupOptions as $v):?><option value="<?php echo acm_h($v); ?>" <?php echo strtoupper($form['business_group']??'')===$v?'selected':''; ?>><?php echo acm_h($v); ?></option><?php endforeach;?></select></div>
-            <div class="form-group"><label for="branchSection">Branch / Section *</label><select id="branchSection" name="branch_section" required><option value="">Select Branch / Section</option><?php $currentBranch=strtoupper((string)($form['branch_section']??''));if($currentBranch!==''&&!in_array($currentBranch,$branchOptions,true))$branchOptions[]=$currentBranch;foreach($branchOptions as $v):?><option value="<?php echo acm_h($v); ?>" <?php echo $currentBranch===$v?'selected':''; ?>><?php echo acm_h($v); ?></option><?php endforeach;?></select></div>
-            <div class="form-group"><label for="areaHo">Area / H.O</label><select id="areaHo" name="area_ho"><option value="">Select Area / H.O</option><?php $currentArea=acm_normalize_area_ho($form['area_ho']??'');if($currentArea!==''&&!in_array($currentArea,$areaOptions,true))$areaOptions[]=$currentArea;foreach($areaOptions as $v):?><option value="<?php echo acm_h($v); ?>" <?php echo $currentArea===$v?'selected':''; ?>><?php echo acm_h($v); ?></option><?php endforeach;?></select></div>
+            <div class="form-group acd-wide"><span class="acd-loc-label" id="acdLocLabel">Location *</span>
+                <div class="acd-loc-group" role="group" aria-labelledby="acdLocLabel">
+                    <button type="button" class="acd-loc" data-loc="HO" aria-pressed="<?php echo $formLoc==='HO'?'true':'false'; ?>" <?php echo $isRetailActor?'disabled':''; ?>>H.O</button>
+                    <button type="button" class="acd-loc" data-loc="RETAIL" aria-pressed="<?php echo $formLoc==='RETAIL'?'true':'false'; ?>">Retail</button>
+                </div>
+                <input type="hidden" name="location" id="acdLocation" value="<?php echo acm_h($formLoc); ?>">
+                <div class="meta acd-loc-error" id="acdLocError" role="alert" hidden>Select a Location.</div>
+            </div>
+            <input type="hidden" name="area_ho" id="acdAreaValue" value="<?php echo acm_h($formLoc==='HO'?'H.O':$formArea); ?>">
+            <input type="hidden" name="branch_section" id="acdBranchValue" value="<?php echo acm_h($formLoc==='HO'?($formSection?:($formDept?:$curBranch)):$formBranch); ?>">
+            <div class="form-group" data-loc-field="HO" <?php echo $formLoc==='HO'?'':'hidden'; ?>><label for="acdDepartment">Department *</label><select id="acdDepartment" name="ho_department" <?php echo $formLoc==='HO'?'required':'disabled'; ?>><option value="">Select Department</option><?php echo $acdSel(array_keys($hoDepartments), $formDept); ?></select></div>
+            <div class="form-group" id="acdSectionGroup" <?php echo ($formLoc==='HO'&&!empty($hoDepartments[$formDept]))?'':'hidden'; ?>><label for="acdSection">Section</label><select id="acdSection" name="ho_section"><option value="">Select Section</option><?php echo $acdSel($hoDepartments[$formDept] ?? [], $formSection); ?></select></div>
+            <div class="form-group" data-loc-field="RETAIL" <?php echo $formLoc==='RETAIL'?'':'hidden'; ?>><label for="acdArea">Area *</label><select id="acdArea" data-locked="<?php echo $isRetailActor?'1':'0'; ?>" <?php echo $formLoc==='RETAIL'&&!$isRetailActor?'required':'disabled'; ?>><option value="">Select Area</option><?php echo $acdSel($areaList, $formArea); ?></select></div>
+            <div class="form-group" data-loc-field="RETAIL" <?php echo $formLoc==='RETAIL'?'':'hidden'; ?>><label for="acdBranch">Branch *</label><select id="acdBranch" data-locked="<?php echo $isRetailActor?'1':'0'; ?>" <?php echo $formLoc==='RETAIL'&&!$isRetailActor?'required':'disabled'; ?>><option value="">Select Branch</option><?php echo $acdSel($branchList, $formBranch); ?></select></div>
             <div class="form-group"><label for="company">Company</label><select id="company" name="company"><option value="">Select Company</option><?php $currentCompany=acm_normalize_company($form['company']??'');if(!isset($companyOptionMap[$currentCompany]))$currentCompany='';foreach($companyOptions as $v):?><option value="<?php echo acm_h($v); ?>" <?php echo $currentCompany===$v?'selected':''; ?>><?php echo acm_h($v); ?></option><?php endforeach;?></select></div>
             <div class="form-group"><label for="acd_control_no">Control No.</label><input id="acd_control_no" name="control_no" value="<?php echo acm_h($form['control_no']??''); ?>"></div>
 
@@ -102,5 +138,6 @@ $detailCategoryOptions = $typeCategories['detail'] ?? [];
     </form>
 </div>
 <script type="application/json" id="chargesEntryCatalog"><?php echo json_encode($entryCatalog, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?></script>
+<script type="application/json" id="chargesHoDepartments"><?php echo json_encode($hoDepartments, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?></script>
 <script type="application/json" id="chargesInitialItems"><?php echo json_encode($initialItems, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE); ?></script>
-<script src="assets/charges_details.js?v=831" defer></script>
+<script src="assets/charges_details.js?v=833" defer></script>

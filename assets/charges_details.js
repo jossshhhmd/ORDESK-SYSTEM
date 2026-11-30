@@ -138,41 +138,107 @@
         if (!total.value || !form.reportValidity()) { event.preventDefault(); status.textContent = 'Complete the required fields and amount for every item.'; }
     });
     const group = form.querySelector('[name="business_group"]');
-    const branch = form.querySelector('[name="branch_section"]');
-    const area = form.querySelector('[name="area_ho"]');
     const company = form.querySelector('[name="company"]');
-    const originalAreas = [...area.options].map(option => option.value).filter(Boolean);
     const originalCompanies = [...company.options].map(option => option.value).filter(Boolean);
+    const hoDepartments = JSON.parse(document.getElementById('chargesHoDepartments')?.textContent || '{}');
+    const loc = document.getElementById('acdLocation');
+    const locError = document.getElementById('acdLocError');
+    const hidArea = document.getElementById('acdAreaValue');
+    const hidBranch = document.getElementById('acdBranchValue');
+    const dept = document.getElementById('acdDepartment');
+    const sec = document.getElementById('acdSection');
+    const secGroup = document.getElementById('acdSectionGroup');
+    const areaSel = document.getElementById('acdArea');
+    const branchSel = document.getElementById('acdBranch');
+    const locButtons = [...form.querySelectorAll('.acd-loc')];
     const codes = Object.keys(catalog.branches).sort((a, b) => a.localeCompare(b));
+    let companyLocked = false;
 
-    function applyBranch(initial = false) {
-        const mapped = catalog.branches[branch.value];
+    function sync() {
+        if (!hidArea || !hidBranch) return;
+        if (loc.value === 'HO') { hidArea.value = dept.value ? 'H.O' : ''; hidBranch.value = sec.value || dept.value; }
+        else { hidArea.value = areaSel.value; hidBranch.value = branchSel.value; }
+    }
+
+    function deptSections() {
+        const list = hoDepartments[dept.value] || [];
+        options(sec, list, '', 'Select Section');
+        secGroup.hidden = loc.value !== 'HO' || !list.length;
+    }
+
+    function branchOptions(initial = false) {
+        const selected = branchSel.value;
+        const available = codes.filter(code => areaSel.value && catalog.branches[code].area === areaSel.value && (!group.value || catalog.branches[code].group === group.value));
+        options(branchSel, available, selected, 'Select Branch', initial && !catalog.branches[selected]);
+    }
+
+    function applyBranch() {
+        const mapped = loc.value === 'RETAIL' ? catalog.branches[branchSel.value] : null;
         if (mapped) {
             group.value = mapped.group;
-            options(area, [mapped.area], mapped.area, 'Select Area / H.O');
             options(company, [mapped.company], mapped.company, 'Select Company');
-        } else {
-            options(area, originalAreas, initial ? area.value : '', 'Select Area / H.O', initial);
-            options(company, originalCompanies, initial ? company.value : '', 'Select Company', initial);
+            companyLocked = true;
+        } else if (companyLocked) {
+            options(company, originalCompanies, '', 'Select Company');
+            companyLocked = false;
         }
         group.title = group.selectedOptions[0]?.textContent.trim() || '';
     }
 
-    function branchOptions(initial = false) {
-        const selected = branch.value;
-        const available = codes.filter(code => !group.value || catalog.branches[code].group === group.value);
-        options(branch, available, selected, 'Select Branch / Section', initial && !catalog.branches[selected]);
+    function setLocation(value, reset) {
+        loc.value = value;
+        locButtons.forEach(button => button.setAttribute('aria-pressed', button.dataset.loc === value ? 'true' : 'false'));
+        form.querySelectorAll('[data-loc-field]').forEach(block => {
+            const show = block.dataset.locField === value;
+            block.hidden = !show;
+            block.querySelectorAll('select').forEach(select => {
+                select.disabled = !show || select.dataset.locked === '1';
+                select.required = show && select.dataset.locked !== '1';
+            });
+        });
+        if (reset) {
+            dept.value = ''; areaSel.value = '';
+            options(branchSel, [], '', 'Select Branch');
+        }
+        deptSections();
+        applyBranch();
+        sync();
+        if (locError) locError.hidden = true;
     }
 
-    group.addEventListener('change', () => {
-        branchOptions();
-        applyBranch();
-    });
-    branch.addEventListener('change', () => {
-        applyBranch();
-        branchOptions();
-    });
-    applyBranch(true);
-    branchOptions(true);
+    if (loc && dept && sec && secGroup && areaSel && branchSel) {
+        const startSection = sec.value;
+        locButtons.forEach(button => button.addEventListener('click', () => {
+            if (!button.disabled && button.dataset.loc !== loc.value) setLocation(button.dataset.loc, true);
+        }));
+        dept.addEventListener('change', () => { deptSections(); sync(); });
+        sec.addEventListener('change', sync);
+        areaSel.addEventListener('change', () => { branchOptions(); applyBranch(); sync(); });
+        branchSel.addEventListener('change', () => { applyBranch(); sync(); });
+        group.addEventListener('change', () => { branchOptions(); sync(); });
+        form.addEventListener('submit', event => {
+            sync();
+            if (!loc.value) {
+                event.preventDefault();
+                if (locError) locError.hidden = false;
+                locButtons.find(button => !button.disabled)?.focus();
+            }
+        });
+        // Native validation blocks 'submit' while other fields are empty, so check Location on the button click too.
+        form.querySelectorAll('button:not([type="button"]),input[type="submit"]').forEach(button => button.addEventListener('click', event => {
+            sync();
+            if (!loc.value) {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                if (locError) locError.hidden = false;
+                locButtons.find(b => !b.disabled)?.focus();
+            }
+        }, true));
+        deptSections();
+        sec.value = startSection;
+        // initial pass keeps a saved company; Retail branch only maps group/company when the user changes it
+        group.title = group.selectedOptions[0]?.textContent.trim() || '';
+        sync();
+    }
     refresh(initial, true);
 })();

@@ -45,6 +45,15 @@
 .charges-details .acd-type[hidden] { display: none; }
 .charges-details .acd-type legend { padding: 0 8px; }
 .charges-details .acd-wide { grid-column: 1 / -1; }
+.charges-details .acd-loc-label { display: block; margin-bottom: 6px; font-size: 12px; font-weight: 850; color: #234f89; }
+.charges-details .acd-loc-group, .acm-page .acm-loc-group { display: flex; flex-wrap: wrap; gap: 8px; }
+.charges-details .acd-loc, .acm-page .acd-loc { flex: 0 1 140px; justify-content: center; background: #fff; color: #234f89; border: 1px solid #c9d8ee; border-radius: 10px; box-shadow: none; }
+.charges-details .acd-loc[aria-pressed="true"], .acm-page .acd-loc[aria-pressed="true"] { background: #234f89; color: #fff; border-color: #234f89; }
+.charges-details .acd-loc:disabled, .acm-page .acd-loc:disabled { opacity: .45; cursor: not-allowed; }
+.charges-details .acd-loc:focus-visible, .acm-page .acd-loc:focus-visible { outline: 3px solid #9cc2ff; outline-offset: 2px; }
+.charges-details .acd-loc-error { color: #b42318; margin-top: 6px; }
+.charges-details .form-group[hidden], .charges-details .acd-loc-error[hidden] { display: none; }
+@media (max-width: 640px) { .charges-details .acd-loc, .acm-page .acd-loc { flex: 1 1 120px; } }
 .charges-details .acd-actions {
     display: flex;
     flex-wrap: wrap;
@@ -73,3 +82,5 @@
 .charges-details input[readonly] { background: #edf3fc; color: #234f89; font-weight: 700; }
 .charges-details #chargeItemStatus { margin-top: 10px; }
 .charges-details .acd-item .btn:disabled { opacity: .5; }
+.charges-details .acd-loc, .acm-page .acd-loc { min-height: 42px; }
+.acm-page .bulk-table .bulk-dept { min-width: 210px; }

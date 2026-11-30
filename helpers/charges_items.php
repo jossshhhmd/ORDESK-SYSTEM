@@ -97,7 +97,7 @@ function aci_save($conn, $id, $items, $userId, $userEmail, $status) {
     acd_query($conn, "INSERT INTO audit_charge_item_details (charge_id,items_json) VALUES ({$id}," . acm_q($conn, $json) . ")
         ON DUPLICATE KEY UPDATE items_json=VALUES(items_json)");
     $record = acm_get_record($conn, $id);
-    acd_log($conn, $id, $record['record_no'], 'SAVE_ITEM_DETAILS', $status, $status, $json, $userId, $userEmail);
+    acd_log($conn, $id, $record['record_no'], 'SAVE_ITEM_DETAILS', $status, $status, aci_activity_text($items), $userId, $userEmail);
 }
 
 function aci_render($conn, $record) {
@@ -118,4 +118,20 @@ function aci_render($conn, $record) {
         echo '<div class="drawer-info"><label>Item Amount</label><strong>' . acm_money($item['amount']) . '</strong></div></div>';
     }
     echo '</section>';
+}
+
+/** Readable Activity History text: "<n> items" header line, then one line per item. Also reads old rows that stored the raw items JSON. */
+function aci_activity_text($items) {
+    if (is_string($items)) { $items = json_decode($items, true); }
+    if (!is_array($items) || !$items) return '';
+    $lines = [];
+    foreach ($items as $it) {
+        if (!is_array($it)) continue;
+        $name = isset($it['unit_price']) && $it['unit_price'] !== null
+            ? trim(($it['detail_category'] ?? '') . ' - ' . (($it['particular'] ?? '') !== '' ? $it['particular'] : ($it['code'] ?? '')), ' -')
+            : trim(($it['negative_category'] ?? '') . ' / ' . ($it['positive_category'] ?? ''), ' /');
+        $price = $it['unit_price'] ?? null;
+        $lines[] = ($name !== '' ? $name : 'Item') . ' | ' . ($price !== null ? (float)($it['quantity'] ?? 0) . ' x P' . number_format((float)$price, 2) : 'P' . number_format((float)($it['amount'] ?? 0), 2));
+    }
+    return implode("\n", $lines);
 }

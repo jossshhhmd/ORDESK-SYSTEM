@@ -738,6 +738,8 @@ if (!function_exists("ordesk_notification_permission_module")) {
             "PERMIT_FILES" => "PERMIT_FILES",
             "ACCOUNTING" => "ACCOUNTING_PAYMENTS",
             "ACCOUNTING_CA" => "ACCOUNTING_CASH_ADVANCE",
+            "CHARGES" => "CHARGES_SUBMIT",
+            "CEO_APPROVALS" => "CEO_APPROVALS",
         ];
         $key = strtoupper(trim((string)$notificationModule));
         return $map[$key] ?? "";
