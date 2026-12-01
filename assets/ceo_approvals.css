@@ -198,3 +198,9 @@
 .cea-page a.btn { box-sizing: border-box; } /* <a> is content-box by default, <button> is border-box: without this every a.btn is 22px taller than its min-height */
 @media (max-width: 760px) { .cea-kpis .cea-kpi:last-child { grid-column: 1 / -1; } }
 .cea-table td:nth-child(2), .cea-table td:nth-child(3) { overflow: visible; text-overflow: clip; }
+
+/* Option A: tab badges = pending only (amber), grey when none, in every status view */
+.cea-tab.on .cea-bd.w, .cea-st .cea-bd.w, .cea-st.on .cea-bd.w { background: #fdf0d5; color: #7a4f00; box-shadow: inset 0 0 0 1px #f0cf8a; }
+.cea-tab.on .cea-bd.z, .cea-st .cea-bd.z, .cea-st.on .cea-bd.z { background: #e6e9f0; color: #5b6577; }
+.cea-cap { margin: 0; padding: 10px 16px; background: #f4f8ff; border-bottom: 1px solid #e6e9f0; font-size: 13px; font-weight: 700; color: #244a95; }
+.cea-cap span { color: #5b6577; font-weight: 600; }

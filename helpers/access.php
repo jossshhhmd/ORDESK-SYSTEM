@@ -510,7 +510,7 @@ if (!function_exists("ordesk_legacy_can_access_module")) {
         if ($module === "ADMIN") return ordesk_is_admin();
         if (ordesk_is_admin()) return true;
         if ($module === "SYSTEM_SUPPORT") return ordesk_is_logged_in();
-        if ($role === "CEO") return false;
+        if ($role === "CEO") return $module === "REPORTS"; // V2.990 CEO: Jobs Reports only
         if ($module === "USER_CONTROL") return false;
         if ($module === "REPORTS") return ordesk_is_logged_in();
         if ($module === "INVENTORY") return in_array($role, ["STOCK_CONTROL", "MANAGER", "STAFF"], true);

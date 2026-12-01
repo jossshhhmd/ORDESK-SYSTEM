@@ -946,7 +946,10 @@ $isManagerOversight = function_exists("ordesk_is_manager_oversight") && ordesk_i
 $reportBranchOptions = $isAdlReportUser ? $adlReportBranches : $branches;
 $isBillingDepartmentUser = (function_exists("ordesk_is_billing_team") && ordesk_is_billing_team())
     || (($role === "STAFF" || $role === "MANAGER") && in_array($department, ["BILLING", "BILLING AND COLLECTION"], true));
-$isStockReportViewer = $role === "STOCK_CONTROL_VIEWER";
+$isStockReportViewer = $role === "STOCK_CONTROL_VIEWER" || $role === "CEO"; // V2.990 CEO = read-only Jobs Reports
+$isCeoJobsDash = $role === "CEO"; // V2.991 CEO gets the executive Jobs Dashboard (helpers/ceo_jobs_dashboard.php); other roles unchanged
+if ($isCeoJobsDash) require_once __DIR__ . "/helpers/ceo_jobs_dashboard.php";
+$ceoPeriod = null;
 $isStockReportUser = $isStockReportViewer
     || (function_exists("ordesk_is_stock_team") && ordesk_is_stock_team())
     || $role === "STOCK_CONTROL"
@@ -2207,6 +2210,13 @@ if ($isJobsReport && reportTableExists($conn, "job_tickets")) {
         $jobTypes .= "s";
     }
 
+    // V2.991 CEO: period picker (Monthly/Quarterly/Yearly) becomes a created_at condition; filters above stay as the base for the chart.
+    $ceoBaseWhere = $jobWhere; $ceoBaseParams = $jobParams; $ceoBaseTypes = $jobTypes;
+    if ($isCeoJobsDash) {
+        $ceoPeriod = ceojd_period_state($conn);
+        $jobWhere[] = $ceoPeriod["sql"];
+    }
+
     if ($isJobsBranch) {
         $jobWhere[] = "j.request_branch = ?";
         $jobParams[] = $branch;
@@ -2231,7 +2241,7 @@ if ($isJobsReport && reportTableExists($conn, "job_tickets")) {
         $jobSql .= " WHERE " . implode(" AND ", $jobWhere);
     }
     $jobSql .= " ORDER BY j.updated_at DESC";
-    if (!$isAdlReportUser) $jobSql .= " LIMIT 500";
+    if (!$isAdlReportUser && !$isCeoJobsDash) $jobSql .= " LIMIT 500"; // CEO dashboard must count every job (497+ already)
 
     $jobStmt = mysqli_prepare($conn, $jobSql);
     if ($jobStmt) {
@@ -2515,6 +2525,12 @@ $jobXlsxQueryString = http_build_query([
     "date_to" => $date_to,
     "export" => "xlsx"
 ]);
+if ($isCeoJobsDash) { // V2.991 exports mirror the dashboard period selection
+    $ceoPeriodParams = ["cp_mode" => $_GET["cp_mode"] ?? "M"];
+    if (isset($_GET["cp_set"])) { $ceoPeriodParams["cp_set"] = 1; $ceoPeriodParams["cp"] = is_array($_GET["cp"] ?? null) ? $_GET["cp"] : []; }
+    $jobQueryString .= "&" . http_build_query($ceoPeriodParams);
+    $jobXlsxQueryString .= "&" . http_build_query($ceoPeriodParams);
+}
 
 if ($isBillingReport && isset($_GET["export"]) && $_GET["export"] === "csv") {
     $filename = "billing_report_" . date("Ymd_His") . ".csv";
@@ -2929,7 +2945,8 @@ $adminQueryString = http_build_query([
     <meta name="theme-color" content="#075BCF">
 
     <meta charset="UTF-8">
-    <title><?php echo $isAdminReport ? "Admin Weekly Activity Report" : ($isBillingReport ? "Billing Reports" : ($isStockRequestReport ? "Stock Reports" : ($isJobsReport ? "Jobs Reports" : "Reports"))); ?> | ORDESK</title>
+    <title><?php echo $isAdminReport ? "Admin Weekly Activity Report" : ($isBillingReport ? "Billing Reports" : ($isStockRequestReport ? "Stock Reports" : ($isJobsReport ? ($isCeoJobsDash ? "Jobs Dashboard" : "Jobs Reports") : "Reports"))); ?> | ORDESK</title>
+    <?php if ($isCeoJobsDash && $isJobsReport): ?><link rel="stylesheet" href="assets/ceo_jobs_dashboard.css?v=2.991"><?php endif; ?>
     <style>
         * { box-sizing: border-box; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
         body { margin: 0; background: #f4f7fb; color: #0b2453; }
@@ -3653,12 +3670,12 @@ $adminQueryString = http_build_query([
 
 <div class="main">
     <?php /* PATCH 235: Never expose another department's report tabs. Billing owns Billing Reports only. */ ?>
-    <?php if (!$isBillingDepartmentUser): ?>
+    <?php if (!$isBillingDepartmentUser && !$isCeoJobsDash): ?>
     <div class="report-switch no-print">
         <?php if ($role === "ADMIN"): ?>
             <a class="<?php echo $isAdminReport ? "active" : ""; ?>" href="reports.php?type=admin">Admin Weekly</a>
         <?php endif; ?>
-        <?php if (!$isSwAsiaReportUser): ?><a class="<?php echo $isPouchReport ? "active" : ""; ?>" href="reports.php?type=pouch">Pouch Reports</a><?php endif; ?>
+        <?php if (!$isSwAsiaReportUser && in_array("pouch", $allowedReportTypes, true)): ?><a class="<?php echo $isPouchReport ? "active" : ""; ?>" href="reports.php?type=pouch">Pouch Reports</a><?php endif; ?>
         <?php if ($canViewJobsReport): ?>
             <a class="<?php echo $isJobsReport ? "active" : ""; ?>" href="reports.php?type=jobs">Jobs Reports</a>
         <?php endif; ?>
@@ -4446,7 +4463,29 @@ $adminQueryString = http_build_query([
     </div>
 
     <?php elseif ($isJobsReport): ?>
-    <?php if ($isJobsSM && !$isJobsAdmin): ?>
+    <?php if ($isCeoJobsDash): ?>
+    <?php
+        // V2.991 CEO Jobs Dashboard (read-only). Everything below is report-only: no writes, no links to jobs_ticketing.php.
+        if (!is_array($ceoPeriod)) $ceoPeriod = ceojd_period_state($conn);
+        $ceoD = ceojd_build($conn, $jobRows, $ceoPeriod, $ceoBaseWhere ?? [], $ceoBaseParams ?? [], $ceoBaseTypes ?? "");
+        $ceoCtx = [
+            "rows" => $jobRows,
+            "export_csv" => "reports.php?" . $jobQueryString,
+            "export_xlsx" => "reports.php?" . $jobXlsxQueryString,
+            "branch_options" => $reportBranchOptions,
+            "goldsmith_options" => $jobActualGoldsmithOptions,
+            "status_groups" => $jobStockStatusGroups,
+            "service_options" => $jobServiceOptions,
+            "f_branch" => $job_branch_filters, "f_goldsmith" => $job_actual_goldsmith_filters, "f_status" => $job_stock_status_groups, "f_service" => $job_service_filters,
+        ];
+        $ceoView = strtolower(trim((string)($_GET["ceo_view"] ?? "")));
+        if ($ceoView === "attention") ceojd_render_attention($ceoD, $ceoCtx);
+        elseif ($ceoView === "job") ceojd_render_job($conn, $ceoCtx);
+        elseif ($ceoView === "goldsmith") ceojd_render_goldsmith($ceoD, $ceoPeriod, $ceoCtx);
+        elseif ($ceoView === "branch") ceojd_render_branch($ceoD, $ceoPeriod, $ceoCtx);
+        else ceojd_render_dashboard($ceoD, $ceoPeriod, $ceoCtx);
+    ?>
+    <?php elseif ($isJobsSM && !$isJobsAdmin): ?>
     <div class="sm-jobs-dashboard">
         <div class="sm-jobs-header">
             <div>

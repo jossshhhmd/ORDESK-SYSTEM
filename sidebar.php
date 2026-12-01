@@ -2130,6 +2130,10 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         <a href="dashboard.php" class="<?php echo sb_active("dashboard.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("dashboard"); ?><span class="nav-text">Home</span></span>
         </a>
+        <?php /* V2.990 CEO sees Jobs Reports; V2.991 it is the CEO "Jobs Dashboard" (read-only). */ ?>
+        <a href="reports.php?type=jobs" class="<?php echo sb_active("reports.php"); ?>">
+            <span class="nav-left"><?php echo sb_icon("reports"); ?><span class="nav-text">Jobs Dashboard</span></span>
+        </a>
 
     <?php elseif ($sb_is_stock_viewer): ?>
         <a href="reports.php?type=jobs" class="<?php echo sb_active("reports.php"); ?>">
@@ -2809,7 +2813,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     <?php endif; ?>
 
     <?php $sbAcmKind = isset($sbAcm['kind']) ? $sbAcm['kind'] : ''; ?>
-    <?php if (!$sb_is_audit && !in_array($sbAcmKind, ['', 'ADMIN', 'AUDIT'], true)): ?>
+    <?php if (!$sb_is_audit && !$sb_is_ceo && !in_array($sbAcmKind, ['', 'ADMIN', 'AUDIT'], true)): ?>
         <?php $sbAcmView = sb_is_page("charges_monitoring.php") ? strtolower((string)($_GET["view"] ?? "")) : ""; ?>
         <details class="side-dropdown" <?php echo (sb_is_page("charges_monitoring.php") || sb_is_page("audit_dashboard.php")) ? "open" : ""; ?>>
             <summary>
@@ -2890,7 +2894,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     <?php endif; ?>
 
     <?php /* V2.949 Accounting payment requests: custom-access users get the catalog link from the loop above (no duplicate). */
-    if (empty($sb_has_custom_access) && function_exists("ordesk_can_access_module") && ordesk_can_access_module("ACCOUNTING_PAYMENTS")):
+    if (!$sb_is_ceo && empty($sb_has_custom_access) && function_exists("ordesk_can_access_module") && ordesk_can_access_module("ACCOUNTING_PAYMENTS")): // V2.990 CEO: no Accounting menu
         $sb_ap_ceo = function_exists("ordesk_is_ceo") && ordesk_is_ceo();
         $sb_ap_staff = !$sb_ap_ceo && ((function_exists("ordesk_is_admin") && ordesk_is_admin()) || (function_exists("ordesk_is_accounting_team") && ordesk_is_accounting_team()));
         $sb_ap_queue = $sb_ap_ceo || $sb_ap_staff;

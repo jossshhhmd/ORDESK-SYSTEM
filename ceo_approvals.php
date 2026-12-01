@@ -61,6 +61,8 @@ function cax_url(array $over = []) {
 }
 /** Where a request sits: Section, or Department > Section when the department is not already known from the tab. */
 function cax_where($r, $withGroup) { $g = cax_title($r["_g"]); $sec = cax_section_label($r["_k"], (string)$r["requester_department"]); return (!$withGroup || $g === $sec) ? $sec : $g . " \u{203A} " . $sec; }
+/** Display only: the DB keeps CEO-0001, screens show 0001. */
+function cax_no($n) { return preg_replace('/^CEO-/i', '', (string)$n); }
 function cax_rank($p) { return ["URGENT" => 0, "HIGH" => 1, "NORMAL" => 2, "LOW" => 3][strtoupper((string)$p)] ?? 2; }
 /** Section tabs under a department tab: fixed list for multi-section groups (zero shown muted) + any section that has requests. */
 function cax_sub_keys($group, array $groups, array $counts) {
@@ -137,7 +139,7 @@ $filters = [
     "q" => trim((string)($_GET["q"] ?? "")),
 ];
 if ($filters["status"] !== "" && !isset(ca_statuses()[$filters["status"]])) $filters["status"] = "PENDING";
-$row = null; $logs = []; $rows = [];
+$row = null; $logs = []; $rows = []; $pendRows = [];
 if ($ready) {
     try {
         if ($mode === "view") {
@@ -147,6 +149,8 @@ if ($ready) {
         } elseif ($mode === "queue") {
             // Department / section are tabs now: fetch with the other filters, then cut by tab below (tab badges need the full counts).
             $rows = ca_list($conn, $actor, array_diff_key($filters, ["group" => 1, "section" => 1]));
+            // Option A (John 2026-12-01): tab badges always = PENDING (needs the CEO), whatever status is open.
+            $pendRows = $filters["status"] === "PENDING" ? $rows : ca_list($conn, $actor, array_merge(array_diff_key($filters, ["group" => 1, "section" => 1]), ["status" => "PENDING"]));
         } elseif ($mode === "my") {
             $rows = ca_list($conn, $actor, ["status" => ""]);
         } elseif ($mode === "involved") {
@@ -176,6 +180,9 @@ if ($mode === "queue") {
         $sCount[$g][$r["_k"]] = ($sCount[$g][$r["_k"]] ?? 0) + 1;
     }
     unset($r);
+    $gP = []; $sP = [];
+    foreach ($pendRows as $r) { $g = (string)($r["requester_group"] ?: "OTHER"); $k = ca_section_key($r); $gP[$g] = ($gP[$g] ?? 0) + 1; $sP[$g][$k] = ($sP[$g][$k] ?? 0) + 1; }
+    $pTotal = count($pendRows);
     if (isset($gCount["OTHER"])) $groupOrder[] = "OTHER";
     $tabGroup = in_array($filters["group"], $groupOrder, true) ? $filters["group"] : "";
     if ($tabGroup !== "") {
@@ -261,7 +268,7 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub) {
     <link rel="stylesheet" href="assets/ordesk-ui.css?v=20260813-254">
     <link rel="stylesheet" href="assets/ordesk-select.css?v=20261112">
     <link rel="stylesheet" href="assets/accounting_payments.css?v=20261124b">
-    <link rel="stylesheet" href="assets/ceo_approvals.css?v=2.980">
+    <link rel="stylesheet" href="assets/ceo_approvals.css?v=2.989">
 </head>
 <body>
 <?php include "sidebar.php"; ?>
@@ -321,7 +328,7 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub) {
     <div class="card ap-ctx">
         <a class="ap-back" href="?mode=<?php echo h($canAct ? "involved" : $backMode); ?>">&larr; <?php echo h($canAct ? "Back to Involved" : $backLabel); ?></a>
         <div class="ap-ctx-row">
-            <h2><?php echo h($row["approval_no"]); ?></h2><?php echo cax_chip($st); ?><?php echo cax_prio($row["priority"]); ?>
+            <h2><?php echo h(cax_no($row["approval_no"])); ?></h2><?php echo cax_chip($st); ?><?php echo cax_prio($row["priority"]); ?>
             <span class="ap-muted">Submitted <?php echo h(cax_date($row["created_at"], "M j, Y g:i A")); ?></span>
         </div>
         <?php if ($st === "PENDING"): ?><p class="ap-next">Next step: the CEO approves, returns or declines this request.</p>
@@ -467,9 +474,9 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub) {
     <?php if ($loadError === ""): ?>
     <div class="card cea-qcard">
         <nav class="cea-tabs" aria-label="Departments">
-            <a class="cea-tab <?php echo $tabGroup === "" ? "on" : ""; ?>" href="<?php echo cax_url(["group" => null, "section" => null]); ?>" <?php echo $tabGroup === "" ? 'aria-current="page"' : ""; ?>><?php echo $filters["status"] === "PENDING" ? "Overview" : "All"; ?> <span class="cea-bd <?php echo ($rows && $filters["status"] === "PENDING") ? "w" : ($rows ? "" : "z"); ?>"><?php echo count($rows); ?></span></a>
-            <?php foreach ($groupOrder as $g): $n = $gCount[$g] ?? 0; ?>
-            <a class="cea-tab <?php echo $tabGroup === $g ? "on" : ""; ?> <?php echo $n === 0 ? "zero" : ""; ?>" href="<?php echo cax_url(["group" => $g, "section" => null]); ?>" <?php echo $tabGroup === $g ? 'aria-current="page"' : ""; ?>><?php echo h(cax_title($g)); ?> <span class="cea-bd <?php echo $n === 0 ? "z" : ""; ?>"><?php echo $n; ?></span></a>
+            <a class="cea-tab <?php echo $tabGroup === "" ? "on" : ""; ?>" href="<?php echo cax_url(["group" => null, "section" => null]); ?>" <?php echo $tabGroup === "" ? 'aria-current="page"' : ""; ?>><?php echo $filters["status"] === "PENDING" ? "Overview" : "All"; ?> <span class="cea-bd <?php echo $pTotal > 0 ? "w" : "z"; ?>"><?php echo $pTotal; ?></span></a>
+            <?php foreach ($groupOrder as $g): $n = $gP[$g] ?? 0; ?>
+            <a class="cea-tab <?php echo $tabGroup === $g ? "on" : ""; ?> <?php echo $n === 0 ? "zero" : ""; ?>" href="<?php echo cax_url(["group" => $g, "section" => null]); ?>" <?php echo $tabGroup === $g ? 'aria-current="page"' : ""; ?>><?php echo h(cax_title($g)); ?> <span class="cea-bd <?php echo $n === 0 ? "z" : "w"; ?>"><?php echo $n; ?></span></a>
             <?php endforeach; ?>
         </nav>
         <?php
@@ -477,11 +484,14 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub) {
         $shownSubs = $subKeys;
         if ($tabGroup !== ""): ?>
         <nav class="cea-sub" aria-label="Sections of <?php echo h(cax_title($tabGroup)); ?>">
-            <a class="cea-st <?php echo $tabSection === "" ? "on" : ""; ?>" href="<?php echo cax_url(["section" => null]); ?>" <?php echo $tabSection === "" ? 'aria-current="page"' : ""; ?>><?php echo $filters["status"] === "PENDING" ? "Overview" : "All"; ?> <span class="cea-bd"><?php echo intval($gCount[$tabGroup] ?? 0); ?></span></a>
-            <?php foreach ($shownSubs as $k): $n = $sCount[$tabGroup][$k] ?? 0; ?>
-            <a class="cea-st <?php echo $tabSection === $k ? "on" : ""; ?> <?php echo $n === 0 ? "zero" : ""; ?>" href="<?php echo cax_url(["section" => $k]); ?>" <?php echo $tabSection === $k ? 'aria-current="page"' : ""; ?>><?php echo h(cax_section_label($k, $k)); ?> <span class="cea-bd <?php echo $n === 0 ? "z" : ""; ?>"><?php echo $n; ?></span></a>
+            <a class="cea-st <?php echo $tabSection === "" ? "on" : ""; ?>" href="<?php echo cax_url(["section" => null]); ?>" <?php echo $tabSection === "" ? 'aria-current="page"' : ""; ?>><?php echo $filters["status"] === "PENDING" ? "Overview" : "All"; ?> <?php $np = intval($gP[$tabGroup] ?? 0); ?><span class="cea-bd <?php echo $np ? "w" : "z"; ?>"><?php echo $np; ?></span></a>
+            <?php foreach ($shownSubs as $k): $n = $sP[$tabGroup][$k] ?? 0; ?>
+            <a class="cea-st <?php echo $tabSection === $k ? "on" : ""; ?> <?php echo $n === 0 ? "zero" : ""; ?>" href="<?php echo cax_url(["section" => $k]); ?>" <?php echo $tabSection === $k ? 'aria-current="page"' : ""; ?>><?php echo h(cax_section_label($k, $k)); ?> <span class="cea-bd <?php echo $n === 0 ? "z" : "w"; ?>"><?php echo $n; ?></span></a>
             <?php endforeach; ?>
         </nav>
+        <?php endif; ?>
+        <?php if ($filters["status"] !== "PENDING"): ?>
+        <p class="cea-cap">Showing <?php echo count($scoped); ?> <?php echo $filters["status"] !== "" ? h(strtolower(ca_statuses()[$filters["status"]] ?? "")) . " " : ""; ?>request<?php echo count($scoped) === 1 ? "" : "s"; ?> <span>- <?php echo $pTotal; ?> waiting for your decision</span></p>
         <?php endif; ?>
 
         <?php if (!$scoped): ?>
@@ -521,7 +531,7 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub) {
                             $p = strtoupper((string)$r["priority"]); $bar = ["URGENT" => "#b42318", "HIGH" => "#9a4a00"][$p] ?? "#9fb3d6"; ?>
                         <div class="cea-need" style="--bar: <?php echo $bar; ?>">
                             <div class="cea-need-main">
-                                <div class="cea-need-top"><a class="ap-tno" href="?mode=view&amp;id=<?php echo intval($r["id"]); ?>"><?php echo h($r["approval_no"]); ?></a><?php echo cax_prio($r["priority"]); ?><span class="cea-sectag"><?php echo h(cax_where($r, $tabGroup === "")); ?></span></div>
+                                <div class="cea-need-top"><a class="ap-tno" href="?mode=view&amp;id=<?php echo intval($r["id"]); ?>"><?php echo h(cax_no($r["approval_no"])); ?></a><?php echo cax_prio($r["priority"]); ?><span class="cea-sectag"><?php echo h(cax_where($r, $tabGroup === "")); ?></span></div>
                                 <div class="cea-need-desc"><?php echo h(mb_strimwidth((string)$r["description"], 0, 140, "...")); ?></div>
                                 <div class="cea-need-meta"><span><?php echo h($r["requester_name"] ?: $r["requester_email"]); ?></span><span>Submitted <?php echo h(cax_date($r["created_at"])); ?></span><span>Needed <?php echo h(cax_date($r["date_needed"])); ?></span></div>
                             </div>
@@ -560,7 +570,7 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub) {
                 <?php endif; ?>
             <?php endif; ?>
                 <tr>
-                    <td data-label="Request"><a class="ap-tno" href="?mode=view&amp;id=<?php echo intval($r["id"]); ?>"><?php echo h($r["approval_no"]); ?></a></td>
+                    <td data-label="Request"><a class="ap-tno" href="?mode=view&amp;id=<?php echo intval($r["id"]); ?>"><?php echo h(cax_no($r["approval_no"])); ?></a></td>
                     <td data-label="Status"><?php echo cax_chip($r["status"]); ?></td>
                     <td data-label="Priority"><?php echo cax_prio($r["priority"]); ?></td>
                     <td data-label="Requested by"><?php echo h($r["requester_name"] ?: $r["requester_email"]); ?></td>
@@ -590,7 +600,7 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub) {
             <tbody>
             <?php foreach ($rows as $r): $rid = intval($r["id"]); $doneMine = false; foreach ($r["involved"] ?? [] as $iv) if ($iv["department"] === $actor["department"] && $iv["status"] === "DONE") $doneMine = true; ?>
                 <tr>
-                    <td data-label="Request"><a class="ap-tno" href="?mode=view&amp;id=<?php echo $rid; ?>"><?php echo h($r["approval_no"]); ?></a></td>
+                    <td data-label="Request"><a class="ap-tno" href="?mode=view&amp;id=<?php echo $rid; ?>"><?php echo h(cax_no($r["approval_no"])); ?></a></td>
                     <td data-label="Status"><?php echo cax_chip($r["status"]); ?></td>
                     <td data-label="Priority"><?php echo cax_prio($r["priority"]); ?></td>
                     <td data-label="<?php echo $isInv ? "From" : "Requested by"; ?>"><?php echo h($isInv ? $r["requester_department"] : ($r["requester_name"] ?: $r["requester_email"])); ?></td>
@@ -601,7 +611,7 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub) {
                         <?php if (ca_can_act($r, $actor)): ?>
                         <form method="post" class="cea-done">
                             <?php echo csrf_field(); ?><input type="hidden" name="action" value="done"><input type="hidden" name="back" value="involved"><input type="hidden" name="approval_id" value="<?php echo $rid; ?>">
-                            <label class="cea-sr" for="note-<?php echo $rid; ?>">Note for <?php echo h($r["approval_no"]); ?></label>
+                            <label class="cea-sr" for="note-<?php echo $rid; ?>">Note for <?php echo h(cax_no($r["approval_no"])); ?></label>
                             <input id="note-<?php echo $rid; ?>" type="text" name="note" maxlength="500" placeholder="Note (optional)">
                             <button type="submit" class="btn btn-primary" data-once>Mark done</button>
                         </form>
