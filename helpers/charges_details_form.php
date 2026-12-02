@@ -43,6 +43,7 @@ $acdSel = static function (array $values, $selected) {
     foreach ($values as $v) $html .= '<option value="' . acm_h($v) . '"' . ((string)$v === (string)$selected ? ' selected' : '') . '>' . acm_h($v) . '</option>';
     return $html;
 };
+if (isset($form['charge_amount'])) $form['charge_amount'] = ltrim((string)$form['charge_amount'], '-'); // a Reversal is stored negative; the form always shows the typed positive amount
 $initialItems = $form['items'] ?? ($editRecord ? aci_load($conn, intval($editRecord['id'])) : []);
 $legacyPriceNotice = false;
 if (!$initialItems && $editRecord) {
@@ -79,7 +80,7 @@ $detailCategoryOptions = $typeCategories['detail'] ?? [];
 <div class="form-group"><label for="employeeCode">Employee Code</label><input list="employeeCodeList" id="employeeCode" name="employee_code" value="<?php echo acm_h($form['employee_code']??''); ?>"></div>
             <div class="form-group"><label for="employeeName">Employee Name *</label><input id="employeeName" name="employee_name" required value="<?php echo acm_h($form['employee_name']??''); ?>"></div>
             <div class="form-group"><label for="employeeStatus">Employee Status</label><select id="employeeStatus" name="employee_status"><option value="">Select Employee Status</option><?php $currentEmployeeStatus=strtoupper((string)($form['employee_status']??''));if($currentEmployeeStatus!==''&&!in_array($currentEmployeeStatus,$employeeStatusOptions,true))$employeeStatusOptions[]=$currentEmployeeStatus;foreach($employeeStatusOptions as $v):?><option value="<?php echo acm_h($v); ?>" <?php echo $currentEmployeeStatus===$v?'selected':''; ?>><?php echo acm_h($v); ?></option><?php endforeach;?></select></div>
-            <div class="form-group"><label for="acd_charge_status">Charges Status</label><input id="acd_charge_status" name="charge_status" placeholder="Active, deducted, etc." value="<?php echo acm_h($form['charge_status']??''); ?>"></div>
+            <div class="form-group"><label for="acd_charge_status">Charges Status</label><?php echo acm_charge_status_select($form['charge_status']??'', 'acd_charge_status'); ?></div>
 
         </div>
         <h3 class="acd-heading">Charge information</h3>
@@ -130,9 +131,9 @@ $detailCategoryOptions = $typeCategories['detail'] ?? [];
             <div class="form-group acd-wide"><label for="acd_remarks">Remarks</label><textarea id="acd_remarks" name="remarks"><?php echo acm_h($form['remarks']??''); ?></textarea></div>
         </div>
         <div class="actions acd-actions">
-            <label class="checkline"><input type="checkbox" name="allow_duplicate" value="1" <?php echo !empty($form['allow_duplicate'])?'checked':''; ?>> Allow duplicate after review</label>
-            <button class="btn btn-light" name="save_mode" value="DRAFT">Save Draft</button>
-            <button class="btn btn-primary" name="save_mode" value="POSTED" onclick="return confirm('Post these Charges Details? Posted financial fields cannot be directly edited.');">Save &amp; Post</button>
+            <?php if($isAudit): ?><label class="checkline"><input type="checkbox" name="allow_duplicate" value="1" <?php echo !empty($form['allow_duplicate'])?'checked':''; ?>> Allow duplicate after review</label><?php endif; ?>
+            <button class="btn btn-light" name="save_mode" value="DRAFT">Draft</button>
+            <button class="btn btn-primary" name="save_mode" value="SUBMITTED">Submit</button>
             <?php if($editRecord): ?><a class="btn btn-light" href="charges_monitoring.php?view=records&amp;type=<?php echo acm_h($type); ?>&amp;record=<?php echo intval($editRecord['id']); ?>">Cancel Edit</a><?php endif; ?>
         </div>
     </form>

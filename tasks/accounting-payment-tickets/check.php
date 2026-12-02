@@ -171,8 +171,11 @@ try {
     t('3 acc STAFF approve rejected', $m === 'Only the Accounting manager can approve.', (string)$m);
     t('3 ticket not approved after STAFF attempt', ap_get($conn, $id2)['status'] === 'IN_REVIEW');
     $r = cgi_call($cgi, $db, $accMgr, 'create', $form, [['invoice.pdf', $PDF]]);
+    t('3 acc MANAGER cannot file a request (Accounting handles, not files)', empty($r['ok']) && strpos(json_encode($r), 'cannot submit') !== false, json_encode($r));
+    $r = cgi_call($cgi, $db, $sc, 'create', $form, [['invoice.pdf', $PDF]]);
     $id3 = (int)($r['id'] ?? 0);
-    t('3 acc MANAGER creates own ticket', $id3 > 0, json_encode($r));
+    ap_exec($conn, 'UPDATE acc_payment_tickets SET created_by=? WHERE id=?', 'ii', (int)actor($accMgr)['user_id'], $id3); // legacy ticket filed by the manager: own-ticket guard must still hold
+    t('3 legacy manager-owned ticket exists', $id3 > 0, json_encode($r));
     ap_transition($conn, actor($accStaff), $id3, 'START_REVIEW'); // a different Accounting user reviews the manager's own ticket
     $a = actor($accMgr);
     $m = rejected(fn() => ap_transition($conn, $a, $id3, 'APPROVE'));
@@ -195,9 +198,10 @@ try {
     t('3 CSRF: POST with valid token passes', strpos($resp, 'CSRF_PASSED') !== false, $resp);
 
     echo "== A3-1: own ticket block ==\n";
-    $r = cgi_call($cgi, $db, $accStaff, 'create', $form, [['invoice.pdf', $PDF]]);
+    $r = cgi_call($cgi, $db, $sc, 'create', $form, [['invoice.pdf', $PDF]]);
     $id4 = (int)($r['id'] ?? 0);
-    t('A3-1 Accounting STAFF creates own ticket', $id4 > 0, json_encode($r));
+    ap_exec($conn, 'UPDATE acc_payment_tickets SET created_by=? WHERE id=?', 'ii', (int)actor($accStaff)['user_id'], $id4); // legacy staff-owned ticket
+    t('A3-1 legacy staff-owned ticket exists', $id4 > 0, json_encode($r));
     $m = rejected(fn() => ap_transition($conn, actor($accStaff), $id4, 'START_REVIEW'));
     t('A3-1 creator START_REVIEW === own-ticket message', $m === 'You cannot process a request you submitted.' && ap_get($conn, $id4)['status'] === 'SUBMITTED', (string)$m);
 

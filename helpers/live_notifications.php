@@ -76,6 +76,28 @@ if (!function_exists("ordesk_live_ensure_read_table")) {
     }
 }
 
+/* System Admin corrections (LWF # / Invoice # / Price) -> Billing bell + Branch Findings badge. One group per save. */
+if (!function_exists("ordesk_live_admin_edit_findings")) {
+    function ordesk_live_admin_edit_findings($conn, $limit = 40) {
+        if (!ordesk_live_table_exists($conn, "job_branch_findings")) return [];
+        return ordesk_live_rows($conn, "SELECT job_id, MAX(job_no) AS job_no, MAX(branch) AS branch, corrected_at, GROUP_CONCAT(field ORDER BY field SEPARATOR ',') AS fields
+            FROM job_branch_findings WHERE billing_reason LIKE 'System Admin correction:%' AND corrected_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)
+            GROUP BY job_id, corrected_at ORDER BY corrected_at DESC LIMIT ?", "i", intval($limit));
+    }
+    function ordesk_live_admin_edit_key($row) {
+        return ordesk_live_event_key("JOBS", $row["job_id"], "ADMIN_EDIT", "", $row["corrected_at"]);
+    }
+    function ordesk_live_unread_admin_edit_keys($conn, $userId) {
+        $userId = intval($userId);
+        $keys = [];
+        foreach (ordesk_live_admin_edit_findings($conn, 200) as $r) $keys[] = ordesk_live_admin_edit_key($r);
+        if ($userId <= 0 || !$keys || !ordesk_live_ensure_read_table($conn)) return $keys;
+        $marks = implode(",", array_fill(0, count($keys), "?"));
+        $read = array_column(ordesk_live_rows($conn, "SELECT event_key FROM ordesk_notification_reads WHERE user_id=? AND event_key IN ($marks)", "i" . str_repeat("s", count($keys)), $userId, ...$keys), "event_key");
+        return array_values(array_diff($keys, $read));
+    }
+}
+
 if (!function_exists("ordesk_live_context")) {
     function ordesk_live_context() {
         $role = strtoupper(trim((string)($_SESSION["role"] ?? "")));
@@ -171,7 +193,7 @@ if (!function_exists("ordesk_live_normalize_modules")) {
         $allowed = [
             "JOBS", "POUCH", "STOCKREQ", "STOCKTRANSFER", "SUPPLIES", "DISPLAY", "BILLING", "CARD",
             "HR", "HR_INVENTORY", "CREATIVES", "CREATIVE_MATERIALS",
-            "AUDIT", "AUDIT_ADJUSTMENTS", "SYSTEM_SUPPORT", "ACCOUNTING", "ACCOUNTING_CA", "CEO_APPROVALS", "CHARGES"
+            "AUDIT", "AUDIT_ADJUSTMENTS", "SYSTEM_SUPPORT", "ACCOUNTING", "ACCOUNTING_CA", "ACCOUNTING_CAL", "ACCOUNTING_CON", "CEO_APPROVALS", "CHARGES"
         ];
         if (is_string($modules)) $modules = preg_split('/[\s,]+/', $modules, -1, PREG_SPLIT_NO_EMPTY);
         $normalized = [];
@@ -254,6 +276,8 @@ if (!function_exists("ordesk_live_module_revisions")) {
             "AUDIT_ADJUSTMENTS" => ["audit_adjustments" => ["id","status","updated_at","transacting_branch"]],
             "ACCOUNTING" => ["acc_payment_tickets" => ["id","status","updated_at","department","handler_id"]],
             "ACCOUNTING_CA" => ["acc_cash_advances" => ["id","status","updated_at","department","created_by"]],
+            "ACCOUNTING_CAL" => ["acc_task_runs" => ["id","status","due_date","done_at"]],
+            "ACCOUNTING_CON" => ["acc_contracts" => ["id","end_date","updated_at"]],
             "CEO_APPROVALS" => ["ceo_approvals" => ["id","status","updated_at","requester_department"], "ceo_approval_involved" => ["id","status","done_at"]],
             "SYSTEM_SUPPORT" => [
                 "system_support_requests" => ["id","status","updated_at","requester_user_id","impact"],
@@ -449,6 +473,14 @@ if (!function_exists("ordesk_collect_live_notifications")) {
                 foreach ($rows as $r) {
                     $isNoChargeCheck = in_array(strtoupper(trim((string)($r["payment_status"] ?? ""))), ["NO CHARGE / WARRANTY", "NO CHARGE", "WARRANTY"], true);
                     ordesk_live_add($items, "JOBS", $r["id"], $r["job_no"], $isNoChargeCheck ? "NO_CHARGE_CHECK" : "PAYMENT_CHECK", $r["billing_status"] ?: $r["status"], $isNoChargeCheck ? "No Charge check needed" : "Payment check needed", $r["job_no"] . ($isNoChargeCheck ? " is waiting for Billing No Charge confirmation." : " is waiting for Billing verification."), ordesk_live_job_url($r, "billing"), $isNoChargeCheck ? "Confirm No Charge" : "Check Payment", 97, $r["updated_at"], true);
+                }
+
+                if ($ctx["is_billing"]) {
+                    $findLabels = ["lwf_no" => "LWF #", "invoice_no" => "Invoice #", "price" => "Price"];
+                    foreach (ordesk_live_admin_edit_findings($conn) as $fr) {
+                        $what = implode(", ", array_map(function ($f) use ($findLabels) { return $findLabels[$f] ?? $f; }, explode(",", (string)$fr["fields"])));
+                        ordesk_live_add($items, "JOBS", $fr["job_id"], $fr["job_no"], "ADMIN_EDIT", "", "System Admin corrected a job", $fr["job_no"] . " (" . $fr["branch"] . "): " . $what . " changed by System Admin because branch staff entered it wrongly. Please re-check.", "jobs_ticketing.php?mode=findings", "Open Findings", 96, $fr["corrected_at"], true, (string)$fr["corrected_at"]);
+                    }
                 }
 
                 if (ordesk_live_table_exists($conn, "job_payment_updates")) {
@@ -747,13 +779,14 @@ if (!function_exists("ordesk_collect_live_notifications")) {
                 . ($acmHas("billing_reason") ? "c.billing_reason" : "'' billing_reason") . ","
                 . ($acmHas("ar_no") ? "c.ar_no" : "'' ar_no") . ","
                 . ($acmHas("billing_at") ? "COALESCE(c.billing_at,c.created_at)" : "c.created_at") . " updated_at";
+            $acmAt = $acmHas("billing_at") ? "c.billing_at" : "c.created_at"; // same fallback as the select list
             $acmView = acm_actor_can($acmLive, "records") ? "records&type=ALL" : "my";
             if ($acmReady && ($ctx["is_billing"] || $isAdmin || $acmLive["kind"] === "AUDIT")) {
                 $acmActs = $ctx["is_billing"] || $isAdmin;
                 foreach (ordesk_live_rows($conn, "SELECT $acmFields FROM audit_charge_monitoring c WHERE c.billing_status='SUBMITTED' ORDER BY c.id DESC LIMIT 60") as $r) {
                     ordesk_live_add($items, "CHARGES", $r["id"], $r["record_no"], "CHARGE_SUBMITTED", "SUBMITTED", "Charge submitted for Billing review", $r["record_no"] . " from " . $r["branch_section"] . " is waiting for Billing review.", "charges_monitoring.php?view=" . ($acmActs ? "billing" : $acmView) . "&record=" . intval($r["id"]), $acmActs ? "Review Charge" : "View Charge", $acmActs ? 90 : 40, $r["updated_at"], $acmActs);
                 }
-                foreach (ordesk_live_rows($conn, "SELECT $acmFields FROM audit_charge_monitoring c WHERE c.billing_status='CANCELLED' AND c.billing_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY c.id DESC LIMIT 30") as $r) {
+                foreach (ordesk_live_rows($conn, "SELECT $acmFields FROM audit_charge_monitoring c WHERE c.billing_status='CANCELLED' AND $acmAt>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY c.id DESC LIMIT 30") as $r) {
                     ordesk_live_add($items, "CHARGES", $r["id"], $r["record_no"], "CHARGE_WITHDRAWN", "CANCELLED", "Charge withdrawn", $r["record_no"] . " was withdrawn: " . $r["billing_reason"], "charges_monitoring.php?view=" . $acmView . "&record=" . intval($r["id"]), "View Charge", 40, $r["updated_at"], false);
                 }
             }
@@ -762,7 +795,7 @@ if (!function_exists("ordesk_collect_live_notifications")) {
                 foreach (ordesk_live_rows($conn, "SELECT $acmFields FROM audit_charge_monitoring c WHERE c.billing_status='RETURNED' AND $acmScope ORDER BY c.id DESC LIMIT 40") as $r) {
                     ordesk_live_add($items, "CHARGES", $r["id"], $r["record_no"], "CHARGE_RETURNED", "RETURNED", "Charge returned by Billing", $r["record_no"] . " was returned: " . $r["billing_reason"], "charges_monitoring.php?view=entry&edit=1&record=" . intval($r["id"]), "Fix Charge", 94, $r["updated_at"], true);
                 }
-                foreach (ordesk_live_rows($conn, "SELECT $acmFields FROM audit_charge_monitoring c WHERE c.billing_status='APPROVED' AND c.billing_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) AND $acmScope ORDER BY c.id DESC LIMIT 30") as $r) {
+                foreach (ordesk_live_rows($conn, "SELECT $acmFields FROM audit_charge_monitoring c WHERE c.billing_status='APPROVED' AND $acmAt>=DATE_SUB(NOW(), INTERVAL 7 DAY) AND $acmScope ORDER BY c.id DESC LIMIT 30") as $r) {
                     ordesk_live_add($items, "CHARGES", $r["id"], $r["record_no"], "CHARGE_APPROVED", "APPROVED", "Charge approved by Billing", $r["record_no"] . ($r["ar_no"] ? " was approved. AR " . $r["ar_no"] . " is ready." : " was approved and posted."), "charges_monitoring.php?view=" . $acmView . "&record=" . intval($r["id"]), "View Charge", 45, $r["updated_at"], false);
                 }
             }
@@ -924,6 +957,32 @@ if (!function_exists("ordesk_collect_live_notifications")) {
                 $rows = ordesk_live_rows($conn, "SELECT id,ca_no,liquidation_due,DATEDIFF(CURDATE(),liquidation_due) AS days_over FROM acc_cash_advances WHERE created_by=? AND status IN ('RELEASED','LIQ_RETURNED') AND liquidation_due<CURDATE() ORDER BY liquidation_due LIMIT 30", "i", $ctx["user_id"]);
                 foreach ($rows as $r) ordesk_live_add($items, "ACCOUNTING_CA", $r["id"], $r["ca_no"], "CA_OVERDUE", "OVERDUE", "Liquidation overdue", $r["ca_no"] . " liquidation is overdue by " . intval($r["days_over"]) . " day(s).", $caUrl . intval($r["id"]), "Liquidate Now", 90, date("Y-m-d H:i:s"), true);
             }
+        }
+
+        /* ACCOUNTING CALENDAR (V2.956): OPEN runs due today / overdue (7-day window) for the assignee, Accounting manager and admin. Read only; runs are generated when the page opens. */
+        if (ordesk_live_table_exists($conn, "acc_task_runs") && ordesk_live_table_exists($conn, "acc_tasks")) {
+            $calMgr = $ctx["is_accounting"] && strtoupper((string)($_SESSION["role"] ?? "")) === "MANAGER";
+            $calAll = $calMgr || $isAdmin;
+            if ($calAll || $ctx["user_id"] > 0) {
+                $calSql = "SELECT r.id,r.due_date,t.title FROM acc_task_runs r JOIN acc_tasks t ON t.id=r.task_id WHERE r.status='OPEN' AND t.active=1 AND r.due_date<=CURDATE() AND r.due_date>=DATE_SUB(CURDATE(), INTERVAL 7 DAY)";
+                $rows = $calAll
+                    ? ordesk_live_rows($conn, $calSql . " ORDER BY r.due_date LIMIT 30")
+                    : ordesk_live_rows($conn, $calSql . " AND t.assignee_id=? ORDER BY r.due_date LIMIT 30", "i", $ctx["user_id"]);
+                $today = date("Y-m-d");
+                $dueToday = 0;
+                foreach ($rows as $r) {
+                    if ($r["due_date"] === $today) { $dueToday++; continue; }
+                    ordesk_live_add($items, "ACCOUNTING_CAL", $r["id"], $r["title"], "CAL_OVERDUE", "OVERDUE", "Task overdue", $r["title"] . " overdue", "accounting_calendar.php", "Open Calendar", 88, $r["due_date"] . " 00:00:00", true);
+                }
+                if ($dueToday > 0) ordesk_live_add($items, "ACCOUNTING_CAL", intval(str_replace("-", "", $today)), "TODAY", "CAL_TODAY", $today . ":" . $dueToday, "Accounting tasks due today", $dueToday . " Accounting task(s) due today", "accounting_calendar.php", "Open Calendar", 82, $today . " 00:00:00", true);
+            }
+        }
+
+        /* ACCOUNTING CONTRACTS (V2.957): Accounting only; contracts ending within their reminder days. Read time, no cron. */
+        if ($ctx["is_accounting"] && ordesk_live_table_exists($conn, "acc_contracts")) {
+            $today = date("Y-m-d");
+            $rows = ordesk_live_rows($conn, "SELECT id,title,end_date,DATEDIFF(end_date,?) AS days_left FROM acc_contracts WHERE archived=0 AND end_date>=? AND DATEDIFF(end_date,?)<=reminder_days ORDER BY end_date LIMIT 30", "sss", $today, $today, $today);
+            foreach ($rows as $r) ordesk_live_add($items, "ACCOUNTING_CON", $r["id"], $r["title"], "CON_EXPIRING", "EXPIRING:" . $r["end_date"], "Contract expiring", $r["title"] . " ends on " . $r["end_date"] . " (" . intval($r["days_left"]) . " day(s) left).", "accounting_contracts.php?id=" . intval($r["id"]), "Open Contract", 80, $today . " 00:00:00", true);
         }
 
         /* HR INVENTORY REQUESTS (legacy information handoff) */

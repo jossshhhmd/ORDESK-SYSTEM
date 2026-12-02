@@ -28,7 +28,7 @@ function ca_exec($conn, $sql, $types, ...$params) { return ap_exec($conn, $sql, 
 /** ap_actor() with can_request taken from the Cash Advances module key. */
 function ca_actor() {
     $a = ap_actor();
-    $a['can_request'] = !$a['is_ceo'] && ordesk_module_access_level('ACCOUNTING_CASH_ADVANCE') === 'MANAGE';
+    $a['can_request'] = !$a['is_ceo'] && !$a['is_acc'] && ordesk_module_access_level('ACCOUNTING_CASH_ADVANCE') === 'MANAGE';
     return $a;
 }
 

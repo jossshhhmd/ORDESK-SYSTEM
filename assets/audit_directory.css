@@ -307,18 +307,101 @@ button.adir-tenure-bar:disabled{cursor:default;color:#627795}
 /* V2.713 Employment Duration: Charges-card anatomy (head actions, search row, Filters strip, Period values). */
 .audit-directory-page :is(.directory-status-card,.directory-tenure-card,.directory-position-card) .cov-head-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .adir-tenure-quick{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 14px;margin:2px 0 12px}
-.adir-tenure-search{display:grid;gap:6px;flex:1 1 260px;max-width:420px;min-width:0;font-size:13px;font-weight:600;color:#36557f}
-.adir-tenure-quick .adir-tenure-tools{margin:0}
-.adir-tenure-filters{border:1px solid #dce6f5;border-radius:8px;background:#f7faff;margin:0 0 12px}
-.adir-tenure-filters>summary{min-height:40px;box-sizing:border-box;border-radius:8px}
-.adir-tenure-filters>summary:hover{background:#eef4fc}
-.adir-tenure-filters>summary:focus-visible{outline:2px solid #1767d5;outline-offset:2px}
-.adir-tenure-filters>summary small{font-size:12px;overflow-wrap:anywhere}
-.adir-tenure-filters>summary b{font-size:13px}
-.adir-tenure-filters .filter-summary-action{font-size:12px;font-weight:650;color:#31598c;white-space:nowrap}
 .adir-tenure-controls .adir-position-tool{grid-column:1/-1}
 .adir-tenure-details{margin-top:16px}
 .adir-tenure-details h3{margin:0 0 4px;font-size:14px;color:#244a95}
+/* V2.733 Employment Duration rebuild: one control bar, filter chips, caption, 3 KPI tiles, paged 5-column employee list.
+ * Screen-only pieces are hidden in report mode; the full table + scope text stay for Download Report / CSV. */
+.directory-tenure-card :is(.adir-tenure-periods-panel,.adir-tenure-filters,.adir-tenure-how,.adir-tenure-tools,.adir-tc-badge)[hidden]{display:none!important}
+.audit-directory-page .directory-tenure-card .cov-head-actions :is(.btn,.cov-options>summary){min-height:38px!important;padding:0 14px!important;border:1px solid #cfdcef!important;border-radius:8px!important;background:#fff!important;color:#244a95!important;font-size:13px!important;font-weight:700!important;box-shadow:none!important;display:inline-flex;align-items:center}
+.directory-tenure-card .adir-period-toolbar.adir-tenure-controlbox{display:block;margin:12px 0 10px}
+.directory-tenure-card .adir-tenure-strip{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;min-width:0;padding:8px 10px;border:1px solid #dce6f5;border-radius:10px;background:#f7faff}
+.directory-tenure-card .adir-tenure-strip [data-period-year-host]{display:inline-flex;align-items:center;gap:6px}
+.directory-tenure-card .adir-tenure-strip [data-period-year-host][hidden]{display:none}
+.directory-tenure-card .adir-tenure-bar-end{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-left:auto;min-width:0}
+.audit-directory-page .directory-tenure-card .adir-tenure-bar-end input[type=search]{width:240px;max-width:100%;min-height:38px;padding:8px 10px;border:1px solid #dce6f5;border-radius:8px;background:#fff;color:#284b82;font-size:13px!important;font-weight:500!important;box-sizing:border-box}
+.audit-directory-page .directory-tenure-card .adir-tc-btn{min-height:38px!important;padding:0 12px!important;gap:6px;border:1px solid #cfdcef;border-radius:8px;background:#fff;color:#244a95;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.audit-directory-page .directory-tenure-card .adir-tc-btn-sm{min-height:32px!important;padding:0 10px!important;font-size:12px}
+.audit-directory-page .directory-tenure-card .adir-tc-btn[aria-expanded="true"]{background:#e8f0fc;border-color:#1767d5}
+.audit-directory-page .directory-tenure-card .adir-tc-btn:disabled{opacity:.5;cursor:default;transform:none}
+.directory-tenure-card .adir-tc-btn:focus-visible,.directory-tenure-card .adir-tenure-list:focus-visible,.directory-tenure-card .adir-tn-who a:focus-visible{outline:2px solid #1767d5;outline-offset:2px}
+.directory-tenure-card .adir-tenure-strip .cov-period-picker-status{font-weight:600;color:#4b6385}
+.directory-tenure-card .adir-tc-badge{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#1767d5;color:#fff;font-size:11px;font-weight:800;box-sizing:border-box}
+.directory-tenure-card .adir-tenure-periods-panel{margin:8px 0 0;padding:12px;border:1px solid #dce6f5;border-radius:10px;background:#fff}
+.directory-tenure-card .adir-tenure-filters{margin:0 0 10px;padding:12px;border:1px solid #dce6f5;border-radius:10px;background:#fff}
+.directory-tenure-card .adir-tenure-filters .adir-tenure-controls{padding:0 0 10px}
+.directory-tenure-card .adir-tenure-tools{margin:0 0 10px}
+.directory-tenure-card .adir-tenure-caption{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin:0 0 10px}
+.directory-tenure-card .adir-tenure-caption p{margin:0;min-width:0;font-size:13px;font-weight:600;color:#4b6385;overflow-wrap:anywhere}
+.directory-tenure-card .adir-tenure-how{display:block;margin:0 0 10px;border:1px solid #e3ebf6;border-radius:8px;background:#f8fbff}
+.directory-tenure-card .adir-tenure-how .adir-ti-note{margin:10px 12px}
+.directory-tenure-card:not(.report-export-mode .directory-tenure-card) :is(.adir-tenure-scope,.adir-tenure-table){display:none}
+.directory-tenure-card .adir-ti-strip{grid-template-columns:repeat(3,minmax(0,1fr))}
+.directory-tenure-card .adir-ti-approx{font-size:12px;font-weight:700;color:#36557f}
+.directory-tenure-card .adir-ti-cols{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.directory-tenure-card .adir-ti-cols li{grid-template-columns:none;align-items:start;gap:2px}
+.directory-tenure-card .adir-ti-cols :is(strong,em){text-align:left}
+.audit-directory-page .directory-tenure-card .cov-period-values>summary{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 12px;border:1px solid #cfdcef;border-radius:8px;background:#fff;color:#244a95;font-size:13px;cursor:pointer;list-style:none}
+.directory-tenure-card .cov-period-values>summary::-webkit-details-marker{display:none}
+.directory-tenure-card .cov-period-values>summary:hover{background:#eef4fc}
+.directory-tenure-card .cov-period-values .cov-period-count{font-weight:600;color:#627795}
+.directory-tenure-card .adir-tn-values-state{margin-left:auto;font-weight:700}
+.directory-tenure-card .adir-tn-values-state::before{content:"Show"}
+.directory-tenure-card .cov-period-values[open] .adir-tn-values-state::before{content:"Hide"}
+.directory-tenure-card:not(.report-export-mode .directory-tenure-card) .adir-tenure-details{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 12px}
+.directory-tenure-card .adir-tenure-details>h3{margin:0}
+.directory-tenure-card :is(.adir-tenure-list,.adir-tenure-table){grid-column:1/-1;min-width:0}
+.directory-tenure-card .adir-tenure-dtools{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px 12px;min-width:0}
+.directory-tenure-card .adir-tenure-dtools p{margin:0;font-size:13px;font-weight:600;color:#4b6385}
+.audit-directory-page .directory-tenure-card .adir-tenure-dtools label{display:inline-flex;align-items:center;gap:6px;font-size:12px!important;font-weight:700!important;color:#4b6385!important}
+.audit-directory-page .directory-tenure-card .adir-tenure-dtools select{min-height:36px;max-width:230px;padding:6px 8px;border:1px solid #dce6f5;border-radius:8px;background:#fff;font-size:13px!important;font-weight:600!important}
+.audit-directory-page .directory-tenure-card .adir-tn-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:13px}
+.audit-directory-page .directory-tenure-card .adir-tn-table :is(th,td){padding:10px 12px!important;border-bottom:1px solid #e4ebf5;text-align:left;vertical-align:middle;overflow-wrap:anywhere}
+.audit-directory-page .directory-tenure-card .adir-tn-table th{background:#f3f7fd!important;color:#4b6385!important;font-size:12px!important;font-weight:700!important}
+.directory-tenure-card .adir-tn-table th:nth-child(1){width:30%}.directory-tenure-card .adir-tn-table th:nth-child(2){width:22%}.directory-tenure-card .adir-tn-table th:nth-child(3){width:14%}.directory-tenure-card .adir-tn-table th:nth-child(4){width:20%}.directory-tenure-card .adir-tn-table th:nth-child(5){width:14%}
+.directory-tenure-card .adir-tn-table tbody tr{cursor:pointer}
+.directory-tenure-card .adir-tn-who{display:flex;align-items:center;gap:10px;min-width:0}
+.directory-tenure-card .adir-tn-who>span:last-child{display:grid;min-width:0}
+.directory-tenure-card .adir-tn-who b{font-weight:700;color:#173e7b;overflow-wrap:anywhere}
+.directory-tenure-card .adir-tn-who a{color:inherit;text-decoration:none}
+.directory-tenure-card .adir-tn-who a:hover{text-decoration:underline}
+.directory-tenure-card :is(.adir-tn-who,[data-label="Status"]) small{display:block;margin-top:2px;font-size:12px;color:#627795}
+.directory-tenure-card .adir-tn-avatar{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#e8f0fc;color:#1b4fa0;font-size:12px;font-weight:800}
+.directory-tenure-card .adir-tn-pos{display:inline-block;max-width:100%;padding:3px 8px;border:1px solid #e0e8f3;border-radius:999px;background:#f1f5fb;color:#36557f;font-size:12px;font-weight:600;overflow-wrap:anywhere;box-sizing:border-box}
+.directory-tenure-card .adir-tn-meter{display:block;height:4px;margin-top:6px;border-radius:2px;background:#e6eef9;overflow:hidden}
+.directory-tenure-card .adir-tn-meter>i{display:block;height:100%;border-radius:2px;background:#1765db}
+.directory-tenure-card .adir-tn-pill{display:inline-block;padding:3px 9px;border-radius:999px;background:#eef2f7;color:#4b6385;font-size:12px;font-weight:700}
+.directory-tenure-card .adir-tn-pill.is-active{background:#e5f6ec;color:#17693a}
+.directory-tenure-card .adir-tn-pill.is-left{background:#fdecec;color:#a52a2a}
+.directory-tenure-card .adir-tn-chip{display:inline-block;margin-left:4px;padding:2px 8px;border-radius:999px;background:#e8f0fc;color:#1b4fa0;font-size:12px;font-weight:700}
+.directory-tenure-card .adir-tn-pager{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;padding:10px 0 0;font-size:13px;color:#4b6385}
+.directory-tenure-card .adir-tn-pager span{margin-right:auto}
+.directory-tenure-card .adir-tn-empty{display:grid;justify-items:center;gap:10px;padding:22px;border:1px dashed #d7e2f1;border-radius:10px;background:#fff;color:#627795;font-size:13px;text-align:center}
+.directory-tenure-card .adir-tn-empty p{margin:0}
+.report-export-mode[data-report-module="audit_directory"] .directory-tenure-card :is(.adir-tenure-list,.adir-tenure-dtools,.adir-tenure-caption,.adir-tenure-how,.adir-tenure-tools,.adir-tenure-strip,.adir-tenure-periods-panel){display:none!important}
+@media(max-width:600px){
+ .directory-tenure-card .adir-tenure-strip,.directory-tenure-card .adir-tenure-bar-end{flex-direction:column;align-items:stretch;margin-left:0}
+ .directory-tenure-card .adir-tenure-strip>*,.directory-tenure-card .adir-tenure-bar-end>*{width:100%;box-sizing:border-box}
+ .directory-tenure-card .adir-tenure-strip .adir-period-modes{display:flex}.directory-tenure-card .adir-tenure-strip .adir-period-modes>button{flex:1}
+ .directory-tenure-card .adir-tenure-strip [data-period-year-host] select{flex:1}
+ .audit-directory-page .directory-tenure-card :is(.adir-tc-btn,.adir-tenure-chip,.adir-tenure-bar-end input[type=search],.adir-tenure-dtools select,.cov-period-values>summary,.cov-head-actions .btn,.cov-head-actions .cov-options>summary,.adir-period-modes>button){min-height:44px!important}
+ .audit-directory-page .directory-tenure-card :is(.adir-tenure-filters select,.adir-tenure-filters button,.adir-tenure-filters summary,.adir-tenure-filters .adir-tool,.adir-tenure-filters .adir-tool select,.adir-position-picker>summary,.adir-tenure-periods-panel button,.cov-period-picker-actions button,.dashboard-filter-actions .btn){min-height:44px!important;min-width:44px}
+ .audit-directory-page .directory-tenure-card .adir-tn-table td a{display:inline-flex;align-items:center;min-height:44px}
+ .directory-tenure-card .adir-tc-btn{justify-content:center}
+ .directory-tenure-card .adir-ti-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .directory-tenure-card .adir-ti-strip>.adir-ti-tile:last-child{grid-column:1/-1}
+ .directory-tenure-card:not(.report-export-mode .directory-tenure-card) .adir-tenure-details{grid-template-columns:minmax(0,1fr)}
+ .directory-tenure-card .adir-tenure-dtools{justify-content:flex-start}
+ .directory-tenure-card .adir-tenure-dtools p{flex-basis:100%}
+ .directory-tenure-card .adir-tenure-dtools label{flex:1 1 140px}.audit-directory-page .directory-tenure-card .adir-tenure-dtools select{flex:1;max-width:none}
+ .directory-tenure-card .adir-tn-table thead{display:none}
+ .directory-tenure-card .adir-tn-table,.directory-tenure-card .adir-tn-table :is(tbody,tr,td){display:block;width:auto!important}
+ .directory-tenure-card .adir-tn-table tr{margin:0 0 10px;padding:12px;border:1px solid #e0e8f3;border-radius:10px;background:#fff}
+ .audit-directory-page .directory-tenure-card .adir-tn-table td{padding:4px 0!important;border:0}
+ .directory-tenure-card .adir-tn-table td:not(:first-child){display:grid;grid-template-columns:120px minmax(0,1fr);gap:8px;align-items:start}
+ .directory-tenure-card .adir-tn-table td:not(:first-child)>*{grid-column:2}
+ .directory-tenure-card .adir-tn-table td:not(:first-child)::before{content:attr(data-label);grid-column:1;grid-row:1 / span 3;color:#63758e;font-size:12px;font-weight:600}
+}
 /* V2.714: the same table styling serves Period values, the Table chart type and the By position table. */
 :is(.directory-tenure-card,.directory-position-card) :is(.cov-period-values,.adir-tenure-bars,.adir-tenure-bypos,[data-position-chart]) .cov-values-table{width:100%;border-collapse:collapse;font-size:13px}
 :is(.directory-tenure-card,.directory-position-card) :is(.cov-period-values,.adir-tenure-bars,.adir-tenure-bypos,[data-position-chart]) .cov-values-table :is(th,td){padding:9px 10px;border-bottom:1px solid #e4ebf5;text-align:right;font-variant-numeric:tabular-nums}
@@ -533,3 +616,5 @@ button.adir-tenure-bar:disabled{cursor:default;color:#627795}
 .audit-directory-page .directory-tenure-card .adir-tenure-table table{min-width:0;width:100%;table-layout:fixed}
 .audit-directory-page .directory-tenure-card .adir-tenure-table :is(th,td),.audit-directory-page .directory-tenure-card .adir-tenure-table td:is(:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(5)){width:auto;min-width:0;padding:10px 6px;white-space:normal;overflow-wrap:anywhere;word-break:normal}
 @media(max-width:800px){.audit-directory-page .directory-tenure-card .adir-tenure-table td{padding:6px}}
+.audit-directory-page .directory-tenure-card .cov-head-actions :is(.btn,.cov-options>summary){min-width:124px;justify-content:center;box-sizing:border-box}
+@media(max-width:600px){.audit-directory-page .directory-tenure-card .adir-tenure-bar-end :is(label,input[type=search]){width:100%!important;max-width:none!important;box-sizing:border-box}}

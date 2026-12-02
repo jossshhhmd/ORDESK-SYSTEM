@@ -55,7 +55,7 @@ function ap_actor() {
         'is_admin' => $isAdmin,
         'is_ceo' => $isCeo,
         'is_staff' => $isAcc || $isAdmin,
-        'can_request' => !$isCeo && ordesk_module_access_level('ACCOUNTING_PAYMENTS') === 'MANAGE',
+        'can_request' => !$isCeo && !$isAcc && ordesk_module_access_level('ACCOUNTING_PAYMENTS') === 'MANAGE',
     ];
 }
 

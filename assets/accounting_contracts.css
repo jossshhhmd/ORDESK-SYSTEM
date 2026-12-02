@@ -1,0 +1,71 @@
+/* V2.957 Accounting contracts: page-prefixed (.acon-page); layout/chips/forms come from accounting_payments.css + ordesk-ui.css. Breakpoint 760px. */
+.acon-page a.btn { box-sizing: border-box; }
+.acon-page .acon-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.acon-page .acon-count { display: inline-block; min-width: 22px; padding: 1px 7px; margin-left: 4px; border-radius: 999px; background: #e6f0ff; color: #1d4fa8; font-size: 12px; font-weight: 800; text-align: center; }
+.acon-page .ap-on .acon-count { background: rgba(255, 255, 255, .25); color: inherit; }
+.acon-page h2 { overflow-wrap: anywhere; }
+
+/* filter bar: GET form buttons are full width globally */
+.acon-page .card.acon-filter { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: center; justify-content: space-between; padding: 16px 22px; }
+.acon-page .acon-search { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; flex: 1 1 320px; margin: 0; }
+.acon-page .acon-search input[type=search] { flex: 1 1 220px; min-width: 0; max-width: 420px; font-size: 14px !important; font-weight: 500 !important; }
+.acon-page .acon-search button, .acon-page .acon-search .btn { width: auto !important; min-width: 0 !important; }
+
+/* list table: fixed layout, no scroll box */
+.acon-page .card.acon-tablecard { padding: 6px 22px 14px; overflow-x: hidden; }
+.acon-page .acon-tbl { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.acon-page .acon-tbl th:nth-child(1) { width: 40%; }
+.acon-page .acon-tbl th:nth-child(5) { width: 70px; }
+.acon-page .acon-tbl th, .acon-page .acon-tbl td { padding: 12px 10px !important; vertical-align: top; }
+.acon-page .acon-tlink { display: block; font-weight: 800; color: #172033; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acon-page .acon-tlink:hover, .acon-page .acon-tlink:focus-visible { color: #1d4fa8; text-decoration: underline; }
+.acon-page .acon-cap { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* detail */
+.acon-page .card.acon-detail, .acon-page .card.acon-box { padding: 18px 22px; }
+.acon-page .acon-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px 18px; margin: 14px 0; }
+.acon-page .acon-meta dt { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: #5f6f86; }
+.acon-page .acon-meta dd { margin: 2px 0 0; color: #172033; overflow-wrap: anywhere; }
+.acon-page .acon-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 0 18px; }
+.acon-page .acon-box h2 { margin-top: 0; }
+.acon-page .acon-list { list-style: none; margin: 0; padding: 0; }
+.acon-page .acon-file, .acon-page .acon-log { display: grid; gap: 4px 12px; padding: 10px 0; border-top: 1px solid #eef2fa; min-width: 0; }
+.acon-page .acon-list > li:first-child { border-top: 0; }
+.acon-page .acon-file { grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; }
+.acon-page .acon-fname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.acon-page .acon-file .btn { width: auto !important; min-width: 0 !important; }
+.acon-page .acon-log { grid-template-columns: 1fr; }
+.acon-page .acon-ldet { overflow-wrap: anywhere; color: #334155; }
+.acon-page .acon-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.acon-page .acon-chips .ap-chip { max-width: 100%; overflow-wrap: anywhere; }
+.acon-page .acon-warn { margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; background: #fff6e8; color: #8a4b00; font-size: 13px; }
+.acon-page .acon-panel { margin-top: 14px; padding-top: 14px; border-top: 1px solid #eef2fa; }
+.acon-page .acon-panel input[type=file] { max-width: 100%; }
+.acon-page fieldset { min-width: 0; }
+
+/* department checkboxes wrap; global label rule is small + bold */
+.acon-page .acon-depts { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px 14px; margin: 8px 0 12px; }
+.acon-page .acon-dept { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px !important; font-weight: 600 !important; cursor: pointer; }
+.acon-page .acon-dept input[type=checkbox] { width: 18px; height: 18px; flex: 0 0 auto; margin: 0; }
+.acon-page .acon-dept > span:first-of-type { overflow-wrap: anywhere; }
+.acon-page .acon-dept input:focus-visible { outline: 3px solid #9cc3ff; outline-offset: 2px; }
+
+@media (max-width: 760px) {
+    .acon-page .acon-cols { grid-template-columns: 1fr; }
+    .acon-page .card.acon-filter, .acon-page .card.acon-detail, .acon-page .card.acon-box { padding: 16px; }
+    .acon-page .acon-search input[type=search] { max-width: none; flex-basis: 100%; }
+    .acon-page .ap-grid { grid-template-columns: 1fr; }
+    /* table -> stacked cards */
+    .acon-page .card.acon-tablecard { padding: 6px 16px; }
+    .acon-page .acon-tbl thead { display: none; }
+    .acon-page .acon-tbl, .acon-page .acon-tbl tbody, .acon-page .acon-tbl tr, .acon-page .acon-tbl td { display: block; width: 100%; }
+    .acon-page .acon-tbl tr { padding: 10px 0; border-top: 1px solid #eef2fa; }
+    .acon-page .acon-tbl tr:first-child { border-top: 0; }
+    .acon-page .acon-tbl td { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 8px; padding: 4px 0 !important; border: 0 !important; }
+    .acon-page .acon-tbl td::before { content: attr(data-label); font-size: 11px; font-weight: 800; text-transform: uppercase; color: #5f6f86; }
+    .acon-page .acon-tbl td[data-label="Contract"] { display: block; }
+    .acon-page .acon-tbl td[data-label="Contract"]::before { content: none; }
+    .acon-page .acon-tlink { white-space: normal; overflow-wrap: anywhere; }
+    .acon-page .acon-file { grid-template-columns: minmax(0, 1fr) auto; }
+    .acon-page .acon-file .ap-muted { grid-row: 2; }
+}

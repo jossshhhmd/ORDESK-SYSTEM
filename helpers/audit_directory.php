@@ -40,6 +40,7 @@ if (!function_exists('adir_fields')) {
             'termination_date' => 'Termination Date',
             'status_remarks' => 'Remarks',
             'position' => 'Position',
+            'educational_attainment' => 'Educational Attainment',
         ];
     }
 }
@@ -66,6 +67,7 @@ if (!function_exists('adir_header_map')) {
             'REMARKS' => 'status_remarks',
             'STATUS NOTE RESIGN ONLY' => 'status_remarks',
             'POSITION' => 'position',
+            'EDUCATIONAL ATTAINMENT' => 'educational_attainment',
         ];
     }
 }
@@ -286,6 +288,8 @@ if (!function_exists('adir_clean_record')) {
         if ($statusErr !== null) $errors[] = $statusErr;
         if (isset($raw['status_remarks']) && trim((string)$raw['status_remarks'])!=='') $data['status_remarks']=mb_substr(trim((string)$raw['status_remarks']),0,1000);
         $data['position']=aper_position($raw['position']??'');
+        $edu = mb_substr(dorm_text($raw['educational_attainment'] ?? ''), 0, 160); // optional free text; blank keeps the saved value on import
+        $data['educational_attainment'] = adir_is_blank_marker($edu) ? '' : $edu;
         // Validate against the existing record after merge; never infer a Clerk type.
         if(array_key_exists('job_assignment',$raw))$notes[]='Legacy Job Assignment is no longer used and was ignored.';
 
@@ -313,10 +317,13 @@ if (!function_exists('adir_parse_workbook')) {
         if ($zip->open($path) !== true) throw new RuntimeException('Unable to open the workbook. Save it as .xlsx and try again.');
         try {
             $map = dorm_xlsx_sheet_map($zip);
-            if (!isset($map[ADIR_IMPORT_SHEET])) {
-                throw new RuntimeException('Sheet "' . ADIR_IMPORT_SHEET . '" was not found. Sheets in this file: ' . implode(', ', array_keys($map)) . '.');
+            // V2.999: a combined directory workbook (tabs ADMIN / MIS / AUDIT) imports the tab of the open directory.
+            $tab = ['audit' => 'AUDIT', 'mis' => 'MIS', 'admin_office' => 'ADMIN'][adir_profile()['key']] ?? '';
+            $use = isset($map[ADIR_IMPORT_SHEET]) ? ADIR_IMPORT_SHEET : (isset($map[$tab]) ? $tab : '');
+            if ($use === '') {
+                throw new RuntimeException('Sheet "' . ADIR_IMPORT_SHEET . '"' . ($tab !== '' ? ' or "' . $tab . '"' : '') . ' was not found. Sheets in this file: ' . implode(', ', array_keys($map)) . '.');
             }
-            $sheet = dorm_xlsx_read_sheet($zip, $map[ADIR_IMPORT_SHEET], dorm_xlsx_shared_strings($zip));
+            $sheet = dorm_xlsx_read_sheet($zip, $map[$use], dorm_xlsx_shared_strings($zip));
         } finally {
             $zip->close();
         }
@@ -355,7 +362,16 @@ if (!function_exists('adir_parse_workbook')) {
                 $raw['resignation_date'] = null;
             }
             if (count($rows) >= ADIR_MAX_ROWS) throw new RuntimeException('The sheet has more than ' . ADIR_MAX_ROWS . ' rows. Split the file and import again.');
+            // V2.999: combined workbook uses short Audit titles; map the unambiguous ones, never guess the Clerk type (STAFF stays blank for authorized review).
+            $posNote = '';
+            if (isset($raw['position']) && aper_jobs()) {
+                $p = strtoupper(trim((string) $raw['position']));
+                $alias = ['TC' => 'Audit Team Coordinator', 'SPECIALIST' => 'Audit Specialist'];
+                if (isset($alias[$p])) $raw['position'] = $alias[$p];
+                elseif ($p === 'STAFF') { $raw['position'] = ''; $posNote = 'Position STAFF left blank: choose Internal or External Clerk after import.'; }
+            }
             $clean = adir_clean_record($raw);
+            if ($posNote !== '') $clean['notes'][] = $posNote;
             $rows[] = ['row' => (int) $rowNumber, 'data' => $clean['data'], 'errors' => $clean['errors'], 'notes' => $clean['notes']];
         }
 
@@ -411,7 +427,7 @@ if (!function_exists('adir_changes')) {
     function adir_changes(array $data, array $existing)
     {
         $changed = [];
-        foreach (['full_name', 'birth_date', 'mobile_number', 'permanent_address', 'present_address', 'date_hired', 'personal_email', 'company_email', 'status', 'status_remarks', 'resignation_date', 'transfer_date', 'awol_date', 'termination_date', 'position'] as $field) {
+        foreach (['full_name', 'birth_date', 'mobile_number', 'permanent_address', 'present_address', 'date_hired', 'personal_email', 'company_email', 'status', 'status_remarks', 'resignation_date', 'transfer_date', 'awol_date', 'termination_date', 'position', 'educational_attainment'] as $field) {
             $new = $data[$field] ?? null;
             if ($new === null || $new === '') continue;
             if ((string) $new !== (string) ($existing[$field] ?? '')) $changed[] = $field;
@@ -506,7 +522,7 @@ if (!function_exists('adir_insert')) {
         }
         $id = (int) mysqli_insert_id($conn);
         mysqli_stmt_close($stmt);
-        aper_query($conn,'UPDATE '.adir_t('directory').' SET position=?,awol_date=?,termination_date=? WHERE id=?',[$d['position'],$d['awol_date']??null,$d['termination_date']??null,$id]);
+        aper_query($conn,'UPDATE '.adir_t('directory').' SET position=?,educational_attainment=?,awol_date=?,termination_date=? WHERE id=?',[$d['position'],$d['educational_attainment']??'',$d['awol_date']??null,$d['termination_date']??null,$id]);
         adir_ledger_record($conn,null,['id'=>$id]+$d,$source==='IMPORT'?'IMPORT':'ADD');
         adir_log($conn,'PERSONNEL_ADD',$d['employee_code'],'employee_id='.$id.'; source='.$source.'; status='.$d['status'].'.');
         return $id;
@@ -526,7 +542,7 @@ if (!function_exists('adir_update')) {
             $positionError=aper_position_error($set['position'],$before['position']);
             if($positionError!=='')throw new RuntimeException($positionError);
         }
-        $allowed = ['full_name', 'birth_date', 'mobile_number', 'mobile_original', 'permanent_address', 'present_address', 'date_hired', 'personal_email', 'company_email', 'status', 'status_remarks', 'resignation_date', 'transfer_date', 'awol_date', 'termination_date', 'position'];
+        $allowed = ['full_name', 'birth_date', 'mobile_number', 'mobile_original', 'permanent_address', 'present_address', 'date_hired', 'personal_email', 'company_email', 'status', 'status_remarks', 'resignation_date', 'transfer_date', 'awol_date', 'termination_date', 'position', 'educational_attainment'];
         $parts = [];
         $vals = [];
         foreach ($set as $field => $value) {

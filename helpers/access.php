@@ -363,6 +363,8 @@ if (!function_exists("ordesk_module_catalog")) {
             "SECURE_STORAGE" => ["label" => "Secure Storage", "route" => "secure_storage.php", "icon" => "inventory"],
             "ACCOUNTING_PAYMENTS" => ["label" => "Accounting Payments", "route" => "accounting_payments.php", "icon" => "billing"],
             "ACCOUNTING_CASH_ADVANCE" => ["label" => "Cash Advances", "route" => "accounting_cash_advances.php", "icon" => "billing"],
+            "ACCOUNTING_CALENDAR" => ["label" => "Calendar", "route" => "accounting_calendar.php", "icon" => "billing"],
+            "ACCOUNTING_CONTRACTS" => ["label" => "Contracts", "route" => "accounting_contracts.php", "icon" => "billing"],
             "REPORTS" => ["label" => "Reports", "route" => "reports.php", "icon" => "reports"],
             "USER_CONTROL" => ["label" => "User Control", "route" => "users.php", "icon" => "users"],
             // V2.686: Audit TC only. Not assignable through Custom Access and not opened by the System Admin role.
@@ -598,6 +600,15 @@ if (!function_exists("ordesk_legacy_can_access_module")) {
             // V2.949: Stock Management + any STAFF/MANAGER/TC may request; CEO handled in ordesk_module_access_level.
             return ordesk_is_stock_team() || in_array($role, ["STAFF", "MANAGER"], true);
         }
+        if ($module === "ACCOUNTING_CALENDAR") {
+            return ordesk_is_admin() || ordesk_is_accounting_team() || ordesk_is_ceo();
+        }
+        if ($module === "ACCOUNTING_CONTRACTS") {
+            // V2.957: page entry only; rows are filtered per department by acon_can_view().
+            // John 2026-12-01: Accounting only for now; flip ORDESK_CONTRACTS_SHARE to true to let STAFF/MANAGER see contracts shared with their dept.
+            if (!defined("ORDESK_CONTRACTS_SHARE")) define("ORDESK_CONTRACTS_SHARE", false);
+            return ordesk_is_admin() || ordesk_is_accounting_team() || ordesk_is_ceo() || (ORDESK_CONTRACTS_SHARE && in_array($role, ["STAFF", "MANAGER"], true));
+        }
         return false;
     }
 }
@@ -622,6 +633,21 @@ if (!function_exists("ordesk_module_access_level")) {
         // V2.711 (intern, Admin Office): fixed document-management role boundary on the EFFECTIVE session, before admin actor/custom grants.
         if ($module === "PERMIT_FILES") {
             return ($targetUser === $currentUser && (ordesk_is_admin() || ordesk_is_admin_office_team())) ? "MANAGE" : "NONE";
+        }
+
+        // V2.956: Accounting Calendar fixed boundary (before admin/custom rows): CEO view, Admin + Accounting manage, nobody else.
+        if ($module === "ACCOUNTING_CALENDAR") {
+            if ($targetUser !== $currentUser) return "NONE";
+            if (ordesk_is_ceo()) return "VIEW";
+            return (ordesk_is_admin() || ordesk_is_accounting_team()) ? "MANAGE" : "NONE";
+        }
+
+        // V2.957: Accounting Contracts fixed boundary: CEO view, Accounting manage, everyone else VIEW max (never upload/edit).
+        if ($module === "ACCOUNTING_CONTRACTS") {
+            if ($targetUser !== $currentUser) return "NONE";
+            if (ordesk_is_ceo()) return "VIEW";
+            if (ordesk_is_accounting_team()) return "MANAGE";
+            return ordesk_legacy_can_access_module("ACCOUNTING_CONTRACTS") ? "VIEW" : "NONE";
         }
 
         // V2.949: CEO reads every payment ticket; Accounting keeps its queue even under Custom Access.
@@ -738,6 +764,8 @@ if (!function_exists("ordesk_notification_permission_module")) {
             "PERMIT_FILES" => "PERMIT_FILES",
             "ACCOUNTING" => "ACCOUNTING_PAYMENTS",
             "ACCOUNTING_CA" => "ACCOUNTING_CASH_ADVANCE",
+            "ACCOUNTING_CAL" => "ACCOUNTING_CALENDAR",
+            "ACCOUNTING_CON" => "ACCOUNTING_CONTRACTS",
             "CHARGES" => "CHARGES_SUBMIT",
             "CEO_APPROVALS" => "CEO_APPROVALS",
         ];

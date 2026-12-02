@@ -131,3 +131,7 @@
  .cjd .cjd-pop{display:none!important}
  .cjd .cjd-card{break-inside:avoid}
 }
+.cjd .cjd-grp{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#5b6780;margin:2px 0 0}
+.cjd .cjd-sep{display:flex;align-items:center;gap:8px;margin:10px 0 0;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#6d3fd6}
+.cjd .cjd-sep:before{content:"";flex:0 0 10px;border-top:1px dashed #cfd5e3}.cjd .cjd-sep:after{content:"";flex:1;border-top:1px dashed #cfd5e3}
+.cjd .cjd-li.sw .cjd-hb i{background:#7c4ddb}.cjd .cjd-li.zero{opacity:.6}.cjd .cjd-li .pc.muted{color:#5b6780}

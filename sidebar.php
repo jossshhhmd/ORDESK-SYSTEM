@@ -953,6 +953,13 @@ $sb_hr_badge = sb_badge($sb_hr_pending_count);
 $sb_audit_badge = sb_badge($sb_audit_pending_count);
 $sb_creatives_badge = sb_badge($sb_creatives_pending_count);
 $sb_jobs_badge = sb_badge($sb_jobs_pending_count);
+$sb_findings_badge = "";
+if ($sb_is_billing && !empty($conn)) {
+    try {
+        require_once __DIR__ . "/helpers/live_notifications.php";
+        $sb_findings_badge = sb_badge(count(ordesk_live_unread_admin_edit_keys($conn, intval($_SESSION["user_id"] ?? 0))));
+    } catch (Throwable $e) { $sb_findings_badge = ""; }
+}
 $sb_jobtickets_badge = sb_badge($sb_jobtickets_pending_count);
 $sb_second_payment_badge = sb_badge($sb_second_payment_pending_count);
 $sb_backjob_second_payment_badge = sb_badge($sb_backjob_second_payment_pending_count);
@@ -1779,6 +1786,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     }
     .sidebar.ordesk-admin-sidebar .profile-actions { display: none !important; }
     .sidebar.ordesk-admin-sidebar .side-section-title { display: none !important; }
+    /* V2.995 ACCOUNTING section label (hidden in the collapsed rail) */
 
     .sidebar.ordesk-admin-sidebar > a,
     .sidebar.ordesk-admin-sidebar > .side-dropdown > summary,
@@ -2219,7 +2227,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         </a>
 
         <a href="jobs_ticketing.php?mode=findings" class="<?php echo (sb_is_page("jobs_ticketing.php") && ($_GET["mode"] ?? "") === "findings") ? "active" : ""; ?>">
-            <span class="nav-left"><?php echo sb_icon("jobs"); ?><span class="nav-text">Branch Findings</span></span>
+            <span class="nav-left"><?php echo sb_icon("jobs"); ?><span class="nav-text">Branch Findings</span></span><?php echo $sb_findings_badge; ?>
         </a>
 
         <a href="card_ticketing.php?mode=all" class="<?php echo (sb_is_page("card_ticketing.php") || sb_is_page("card_ticket_view.php")) ? "active" : ""; ?>">
@@ -2568,6 +2576,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         <a href="dashboard.php" class="<?php echo sb_is_page("dashboard.php") ? "active" : ""; ?>">
             <span class="nav-left"><?php echo sb_icon("dashboard"); ?><span class="nav-text">Home</span></span>
         </a>
+        <?php if ($sb_is_mp_mgr) { sb_mp_directory_group(); } ?>
 
         <details class="side-dropdown" <?php echo (sb_is_page("charges_monitoring.php") || sb_is_page("audit_dashboard.php")) ? "open" : ""; ?>>
             <summary>
@@ -2627,7 +2636,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         <?php endif; ?>
 
         <!-- patch-v2.686 audit-tc=<?php echo $sb_is_audit_tc ? "1" : "0"; ?> -->
-                <?php if ($sb_is_mp_mgr): sb_mp_directory_group(); elseif ($sb_is_audit_tc): ?>
+                <?php if (!$sb_is_mp_mgr && $sb_is_audit_tc): // MP Directory sits under Home for the Manpower Planning Manager ?>
         <!-- patch-v2.688 -->
         <details class="side-dropdown" <?php echo (sb_is_page('audit_directory.php')||sb_is_page('audit_team.php'))?'open':''; ?>>
           <summary><span class="nav-left"><?php echo sb_icon('users'); ?><span class="nav-text">Audit Directory</span></span><span class="chev">&#8964;</span></summary>
@@ -2812,7 +2821,9 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         </a>
     <?php endif; ?>
 
-    <?php $sbAcmKind = isset($sbAcm['kind']) ? $sbAcm['kind'] : ''; ?>
+    <?php $sbAcmKind = isset($sbAcm['kind']) ? $sbAcm['kind'] : '';
+    $sb_charges_last = !$sb_is_ceo && function_exists("ordesk_is_accounting_team") && ordesk_is_accounting_team();
+    if ($sb_charges_last) ob_start(); ?>
     <?php if (!$sb_is_audit && !$sb_is_ceo && !in_array($sbAcmKind, ['', 'ADMIN', 'AUDIT'], true)): ?>
         <?php $sbAcmView = sb_is_page("charges_monitoring.php") ? strtolower((string)($_GET["view"] ?? "")) : ""; ?>
         <details class="side-dropdown" <?php echo (sb_is_page("charges_monitoring.php") || sb_is_page("audit_dashboard.php")) ? "open" : ""; ?>>
@@ -2833,6 +2844,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             <span class="nav-left"><?php echo sb_icon("reports"); ?><span class="nav-text">Charges Dashboard</span></span>
         </a>
     <?php endif; ?>
+    <?php $sb_charges_html = $sb_charges_last ? ob_get_clean() : ""; ?>
 
     <?php if (!$sb_has_custom_access && $sb_is_manager_approver && !$sb_is_manager_oversight && !$sb_is_admin && !$sb_is_admin_office && !$sb_is_adl): ?>
         <a href="stock_requests.php?mode=manager" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "manager") === "manager")) ? "active" : ""; ?>">
@@ -2903,7 +2915,8 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             $sb_ap_badge = sb_badge(sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM acc_payment_tickets WHERE status='SUBMITTED'"));
         }
         $sb_ap_mode = strtolower((string)($_GET["mode"] ?? "")); ?>
-    <details class="side-dropdown" <?php echo (sb_is_page("accounting_payments.php") || sb_is_page("accounting_cash_advances.php")) ? "open" : ""; ?>>
+    <?php if (!ordesk_is_accounting_team()): /* V2.996 every other user keeps the original Accounting dropdown */ ?>
+    <details class="side-dropdown" <?php echo (sb_is_page("accounting_payments.php") || sb_is_page("accounting_cash_advances.php") || sb_is_page("accounting_calendar.php") || sb_is_page("accounting_contracts.php")) ? "open" : ""; ?>>
         <summary>
             <span class="nav-left"><?php echo sb_icon("billing"); ?><span class="nav-text">Accounting</span></span><?php echo $sb_ap_badge; ?>
             <span class="chev">&#8964;</span>
@@ -2917,12 +2930,60 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             <a href="accounting_payments.php?mode=queue" class="<?php echo (sb_is_page("accounting_payments.php") && ($sb_ap_mode === "queue" || $sb_ap_mode === "")) ? "active" : ""; ?>">Payment Queue</a>
             <?php endif; ?>
             <?php if (ordesk_can_access_module("ACCOUNTING_CASH_ADVANCE")): // V2.955
-                $sb_ca_badge = ($sb_ap_staff && sb_table_exists($conn, "acc_cash_advances")) ? sb_badge(sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM acc_cash_advances WHERE status IN ('SUBMITTED','LIQ_SUBMITTED')")) : ""; ?>
-            <a href="accounting_cash_advances.php" class="<?php echo sb_is_page("accounting_cash_advances.php") ? "active" : ""; ?>">Cash Advances<?php echo $sb_ca_badge; ?></a>
+                $sb_ca_badge2 = ($sb_ap_staff && sb_table_exists($conn, "acc_cash_advances")) ? sb_badge(sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM acc_cash_advances WHERE status IN ('SUBMITTED','LIQ_SUBMITTED')")) : ""; ?>
+            <a href="accounting_cash_advances.php" class="<?php echo sb_is_page("accounting_cash_advances.php") ? "active" : ""; ?>">Cash Advances<?php echo $sb_ca_badge2; ?></a>
+            <?php endif; ?>
+            <?php if (ordesk_can_access_module("ACCOUNTING_CALENDAR")): // V2.956 ?>
+            <a href="accounting_calendar.php" class="<?php echo sb_is_page("accounting_calendar.php") ? "active" : ""; ?>">Calendar</a>
+            <?php endif; ?>
+            <?php /* V2.957: Admin always; others only when a contract is shared with their department (one EXISTS) */
+            $sb_con_dept = ordesk_current_department();
+            if (ordesk_can_access_module("ACCOUNTING_CONTRACTS") && (ordesk_is_admin() || (defined("ORDESK_CONTRACTS_SHARE") && ORDESK_CONTRACTS_SHARE && $sb_con_dept !== "" && sb_table_exists($conn, "acc_contract_access")
+                && sb_count_prepared($conn, "SELECT EXISTS(SELECT 1 FROM acc_contract_access WHERE department=?) AS total", "s", $sb_con_dept) > 0))): ?>
+            <a href="accounting_contracts.php" class="<?php echo sb_is_page("accounting_contracts.php") ? "active" : ""; ?>">Contracts</a>
             <?php endif; ?>
         </div>
     </details>
+    <?php else: /* V2.995 Accounting team only: always-open ACCOUNTING section, flat icon links (work in the collapsed rail) */ ?>
+    <?php if (!$sb_ap_ceo): ?>
+        <?php if (!ordesk_is_accounting_team()): // Accounting handles requests, it does not file them ?>
+        <a href="accounting_payments.php?mode=new" class="<?php echo (sb_is_page("accounting_payments.php") && $sb_ap_mode === "new") ? "active" : ""; ?>">
+            <span class="nav-left"><?php echo sb_icon("requests"); ?><span class="nav-text">New Payment Request</span></span>
+        </a>
+        <?php endif; ?>
+        <a href="accounting_payments.php?mode=my" class="<?php echo (sb_is_page("accounting_payments.php") && $sb_ap_mode === "my") ? "active" : ""; ?>">
+            <span class="nav-left"><?php echo sb_icon("requests"); ?><span class="nav-text">My Payment Requests</span></span>
+        </a>
     <?php endif; ?>
+    <?php if ($sb_ap_queue): ?>
+        <a href="accounting_payments.php?mode=queue" class="<?php echo (sb_is_page("accounting_payments.php") && ($sb_ap_mode === "queue" || $sb_ap_mode === "")) ? "active" : ""; ?>">
+            <span class="nav-left"><?php echo sb_icon("billing"); ?><span class="nav-text">Payment Queue</span></span><?php echo $sb_ap_badge; ?>
+        </a>
+    <?php endif; ?>
+    <?php if (ordesk_can_access_module("ACCOUNTING_CASH_ADVANCE")): // V2.955
+        $sb_ca_badge = ($sb_ap_staff && sb_table_exists($conn, "acc_cash_advances")) ? sb_badge(sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM acc_cash_advances WHERE status IN ('SUBMITTED','LIQ_SUBMITTED')")) : ""; ?>
+        <a href="accounting_cash_advances.php" class="<?php echo sb_is_page("accounting_cash_advances.php") ? "active" : ""; ?>">
+            <span class="nav-left"><?php echo sb_icon("card"); ?><span class="nav-text">Cash Advances</span></span><?php echo $sb_ca_badge; ?>
+        </a>
+    <?php endif; ?>
+    <?php if (ordesk_can_access_module("ACCOUNTING_CALENDAR")): // V2.956 ?>
+        <a href="accounting_calendar.php" class="<?php echo sb_is_page("accounting_calendar.php") ? "active" : ""; ?>">
+            <span class="nav-left"><?php echo sb_icon("calendar"); ?><span class="nav-text">Calendar</span></span>
+        </a>
+    <?php endif; ?>
+    <?php if (ordesk_can_access_module("ACCOUNTING_CONTRACTS")): // V2.957 ?>
+        <a href="accounting_contracts.php" class="<?php echo sb_is_page("accounting_contracts.php") ? "active" : ""; ?>">
+            <span class="nav-left"><?php echo sb_icon("billing"); ?><span class="nav-text">Contracts</span></span>
+        </a>
+    <?php endif; ?>
+    <?php endif; /* accounting team vs others */ ?>
+    <?php endif; ?>
+    <?php if (!empty($sb_is_ceo) && empty($sb_has_custom_access) && ordesk_can_access_module("ACCOUNTING_CONTRACTS")): /* John 2026-12-01: CEO sees Contracts only (rest of Accounting stays hidden, V2.990) */ ?>
+    <a href="accounting_contracts.php" class="<?php echo sb_is_page("accounting_contracts.php") ? "active" : ""; ?>">
+        <span class="nav-left"><?php echo sb_icon("billing"); ?><span class="nav-text">Contracts</span></span>
+    </a>
+    <?php endif; ?>
+    <?php echo $sb_charges_html ?? ""; // Accounting team: Charges Report sits below the Accounting section ?>
 
     <?php /* V2.970 CEO Approvals: one link for every role (no catalog entry, so no custom-access duplicate). Badge = what needs me now. */
     if (function_exists("ordesk_can_access_module") && ordesk_can_access_module("CEO_APPROVALS")):
@@ -3087,6 +3148,22 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
                 window.location.href = href;
             }, true);
         });
+    })();
+
+    /* V2.997 keep the sidebar scroll position between pages (every menu click is a full page load, so it used to jump to the top). */
+    (function () {
+        const nav = document.getElementById("ordeskMobileSidebar");
+        if (!nav) return;
+        const key = "ordeskSidebarScroll";
+        const save = function () { try { sessionStorage.setItem(key, String(nav.scrollTop)); } catch (e) {} };
+        let saved = 0;
+        try { saved = parseInt(sessionStorage.getItem(key) || "0", 10) || 0; } catch (e) {}
+        if (saved > 0) {
+            nav.scrollTop = saved;
+            window.addEventListener("load", function () { nav.scrollTop = saved; });
+        }
+        nav.addEventListener("click", function (event) { if (event.target.closest("a")) save(); });
+        window.addEventListener("pagehide", save);
     })();
 </script>
 

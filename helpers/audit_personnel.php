@@ -161,7 +161,7 @@ function aper_employee_profile_html(array $e) {
     $clean=fn($v)=>trim((string)preg_replace('/\s+/u',' ',(string)$v));
     $tile=fn($k,$v,$cls='')=>'<div class="jd-tile'.$cls.'"><dt>'.$k.'</dt><dd>'.$h($clean($v)).'</dd></div>';
     $html='<!-- patch-v2.693 --><!-- patch-profile-photo-sidebar-jd --><section class="card personnel-jd jd-card"><h2>Job Description</h2><dl class="jd-tiles">'.$tile('Position',$e['position']?:'Not assigned',' jd-tile-main').$tile('Employee Code',$e['employee_code']);
-    if(!$j)return $html.'</dl><p class="jd-note">No Job Description is available for this Position. Ask your Audit Team Coordinator or Audit Manager to review your Directory Position.</p></section>';
+    if(!$j)return $html.'</dl><p class="jd-note">No Job Description is available for this Position. Ask your '.adir_profile()['label'].' Team Coordinator or '.adir_profile()['label'].' Manager to review your Directory Position.</p></section>';
     $html.=$tile('Reports To',$j['reports_to']).$tile('Section',$j['section']).'</dl><h3 class="jd-h">Primary Functions</h3><ol class="jd-functions">';
     foreach(array_values($j['primary_functions'])as $i=>$f)$html.='<li><span class="jd-num" aria-hidden="true">'.($i+1).'</span><p>'.$h(preg_replace('/^\d+\.\s*/','',$clean($f))).'</p></li>';
     $n=count($j['duties']);

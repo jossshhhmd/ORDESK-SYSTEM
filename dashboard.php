@@ -1339,7 +1339,8 @@ if ($hasCustomModuleAccess) {
     } elseif ($isAudit) {
         $pageTitle = "Audit Dashboard";
         $pageSubtitle = "Workspace for audit checks, monitoring, adjustments, and branch compliance.";
-        $auditChargesMonth = $hasAuditChargeMonitoring ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM audit_charge_monitoring WHERE report_year=YEAR(CURDATE()) AND report_month=MONTH(CURDATE()) AND status NOT IN ('CANCELLED','REVERSED')") : 0;
+        if ($hasAuditChargeMonitoring) require_once __DIR__ . "/helpers/charges_monitoring.php"; // shared counting rule
+        $auditChargesMonth = $hasAuditChargeMonitoring ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM audit_charge_monitoring WHERE report_year=YEAR(CURDATE()) AND report_month=MONTH(CURDATE()) AND status NOT IN ('CANCELLED','REVERSED') AND " . acm_counted_sql('')) : 0;
         $auditAdjustmentsMonth = $hasAdjustmentRecords ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM audit_adjustment_records WHERE report_year=YEAR(CURDATE()) AND report_month=MONTH(CURDATE()) AND record_status='POSTED'") : 0;
         $auditReviewQueue = $hasAuditCharges ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM audit_charges WHERE status IN ('FOR_REVIEW','BRANCH_RESPONDED','FOR_CORRECTION')") : 0;
         $auditBranchResponses = $hasAuditCharges ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM audit_charges WHERE status IN ('BRANCH_RESPONDED','FOR_CORRECTION')") : 0;

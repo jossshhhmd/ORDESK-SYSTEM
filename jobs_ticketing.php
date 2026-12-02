@@ -3490,25 +3490,36 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             && !($isBjEdit && jobsIsNoChargeBackJob($job));
         $oldInv = $squashEdit($job["invoice_no"] ?? "");
         $newInv = $invoiceEditable ? mb_substr($squashEdit($_POST["invoice_no"] ?? $oldInv), 0, 100) : $oldInv;
+        $oldPrice = round(floatval($job["price"] ?? 0), 2);
+        $rawPrice = $_POST["price"] ?? null;
+        $priceValid = !$invoiceEditable || (is_numeric($rawPrice) && floatval($rawPrice) >= 0 && floatval($rawPrice) <= 99999999.99);
+        $newPrice = $invoiceEditable && $priceValid ? round(floatval($rawPrice), 2) : $oldPrice;
         $editReason = mb_substr($squashEdit($_POST["edit_reason"] ?? ""), 0, 255);
         if ($newRr === "") {
             jobsFlash("error", "LWF # is required (numbers only).");
         } elseif ($invoiceEditable && $newInv === "") {
             jobsFlash("error", "Invoice # is required.");
+        } elseif (!$priceValid) {
+            jobsFlash("error", "Price must be a valid amount (0 or more).");
         } elseif ($editReason === "") {
             jobsFlash("error", "Please enter the reason for this correction.");
-        } elseif ($newRr === $oldRr && $newInv === $oldInv) {
+        } elseif ($newRr === $oldRr && $newInv === $oldInv && abs($newPrice - $oldPrice) < 0.005) {
             jobsFlash("error", "Nothing was changed.");
         } else {
             $actorId = ordesk_admin_actor_id() ?: intval($user_id);
             $actorEmail = ordesk_admin_actor_email() ?: (string)$email;
-            $stmt = mysqli_prepare($conn, "UPDATE job_tickets SET rr_no = ?, invoice_no = ? WHERE id = ?");
-            mysqli_stmt_bind_param($stmt, "ssi", $newRr, $newInv, $job_id);
+            // Price change keeps payment math consistent: Fully Paid -> paid = price; otherwise balance = price - paid.
+            $fullyPaid = in_array(jobsNormalizePaymentStatus($job["payment_status"] ?? ""), ["FULLY PAID", "PAID"], true);
+            $stmt = mysqli_prepare($conn, "UPDATE job_tickets SET rr_no = ?, invoice_no = ?, price = ?,
+                initial_payment = IF(?, ?, initial_payment), balance = IF(?, 0, GREATEST(0, ? - COALESCE(initial_payment, 0))) WHERE id = ?");
+            $fp = $fullyPaid ? 1 : 0;
+            mysqli_stmt_bind_param($stmt, "ssdididi", $newRr, $newInv, $newPrice, $fp, $newPrice, $fp, $newPrice, $job_id);
             if (mysqli_stmt_execute($stmt)) {
                 $parts = [];
                 $edits = [];
                 if ($newRr !== $oldRr) { $parts[] = "LWF #: " . ($oldRr !== "" ? $oldRr : "-") . " -> " . $newRr; $edits["lwf_no"] = [$oldRr, $newRr]; }
                 if ($newInv !== $oldInv) { $parts[] = "Invoice #: " . ($oldInv !== "" ? $oldInv : "-") . " -> " . $newInv; $edits["invoice_no"] = [$oldInv, $newInv]; }
+                if (abs($newPrice - $oldPrice) >= 0.005) { $parts[] = "Price: " . number_format($oldPrice, 2) . " -> " . number_format($newPrice, 2); $edits["price"] = [number_format($oldPrice, 2, ".", ""), number_format($newPrice, 2, ".", "")]; }
                 $note = "Edited by System Admin (" . $actorEmail . ") because branch staff entered it wrongly. Reason: " . $editReason . ". " . implode("; ", $parts) . "."
                     . (!empty($job["billing_date"]) ? " Billing had already verified this job." : "");
                 $st = (string)($job["status"] ?? "");
@@ -4222,6 +4233,10 @@ if ($is_manager_oversight) {
 if ($is_billing && !$is_branch) $allowed[] = "findings";
 if (!in_array($mode, $allowed, true)) $mode = $allowed[0];
 $findingsData = $mode === "findings" ? jobsFindingsData($conn) : null;
+if ($mode === "findings") { // opening Branch Findings clears the sidebar badge + bell items for this user
+    require_once __DIR__ . "/helpers/live_notifications.php";
+    ordesk_live_mark_read($conn, intval($_SESSION["user_id"] ?? 0), ordesk_live_unread_admin_edit_keys($conn, intval($_SESSION["user_id"] ?? 0)));
+}
 
 $backjobStatusOptions = jobsBackJobStatusFilterOptions();
 $backjob_status_filter = strtoupper(trim((string)($_GET["backjob_status"] ?? "")));
@@ -5694,7 +5709,8 @@ function renderJobDetails($conn, $job, $is_sm, $is_admin, $is_billing, $is_audit
                     <input type="hidden" name="job_id" value="<?php echo intval($job["id"]); ?>">
                     <?php if (!empty($job["billing_date"])): ?><div class="smart-form-wide"><b>Billing already verified this job.</b> The correction will be logged for Billing and the Sales Captain.</div><?php endif; ?>
                     <div><label>LWF # (numbers only) <span class="required-mark">*</span></label><input type="text" name="rr_no" inputmode="numeric" pattern="[0-9]*" maxlength="100" value="<?php echo h($job["rr_no"] ?? ""); ?>" required></div>
-                    <?php if ($adminEditInv): ?><div><label>Invoice # <span class="required-mark">*</span></label><input type="text" name="invoice_no" maxlength="100" value="<?php echo h($job["invoice_no"] ?? ""); ?>" required></div><?php endif; ?>
+                    <?php if ($adminEditInv): ?><div><label>Invoice # <span class="required-mark">*</span></label><input type="text" name="invoice_no" maxlength="100" value="<?php echo h($job["invoice_no"] ?? ""); ?>" required></div>
+                    <div><label>Price (₱) <span class="required-mark">*</span></label><input type="number" name="price" min="0" step="0.01" value="<?php echo h(number_format(floatval($job["price"] ?? 0), 2, ".", "")); ?>" required></div><?php endif; ?>
                     <div class="smart-form-wide"><label>Reason for edit <span class="required-mark">*</span></label><textarea name="edit_reason" maxlength="255" rows="2" required placeholder="Example: Branch staff entered the invoice number in the LWF # field."></textarea></div>
                     <div class="smart-form-wide"><button type="submit" class="btn btn-primary">Save correction</button></div>
                 </form>

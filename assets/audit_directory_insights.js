@@ -801,7 +801,8 @@
         const oldLook=!stored.cardV723;
         if(oldLook){stored.cardV723=true;if(stored.type==='horizontal')stored.type='bar';}
         const migrated='position' in stored||noStyle||oldPeriod||oldLook;
-        let state=normalizePeriods(periodModel,stored), snapshot, pendingFocus='', cellSelection=null;
+        // page / pageSize stay out of state so saved prefs and tenureSettings (Download Report) do not change.
+        let state=normalizePeriods(periodModel,stored), snapshot, pendingFocus='', cellSelection=null, page=0, pageSize=10, pageKey='';
         ['status','sort','asOf','year','search','bucket','type','axis','labels','display','highlight'].forEach(key=>{if(typeof state[key]!=='string')state[key]=defaults[key];});
         Object.entries(TENURE_VALID).forEach(([key,values])=>{if(!values.includes(state[key]))state[key]=defaults[key];});
         const positionOf=r=>r.position||'Not Assigned';
@@ -833,11 +834,12 @@
         // Internal / External comes from the position text only; anything else shows a dash.
         const typeOf=position=>{const m=/\((Internal|External)\)/i.exec(position||'');return m?m[1][0].toUpperCase()+m[1].slice(1).toLowerCase():'';};
         const backfillUrl=$('[data-directory-status]')?.dataset.backfillUrl||'';
-        const tools=document.createElement('div');tools.className='adir-tenure-tools';tools.setAttribute('role','group');tools.setAttribute('aria-label','Quick filters');
+        // Active-filter chips row (only while a filter is on), then the caption line, then the KPI strip.
+        const tools=document.createElement('div');tools.className='adir-tenure-tools';tools.setAttribute('role','group');tools.setAttribute('aria-label','Active filters');tools.hidden=true;
         const gapNote=document.createElement('p');gapNote.className='adir-tenure-note';gapNote.hidden=true;
-        // V2.714: the data-quality chip sits right above the chart; the TC insight strip sits under the summary line.
         const insights=document.createElement('div');insights.className='adir-tenure-insights';insights.hidden=true;
-        $('.adir-tenure-quick',panel).append(tools);$('[data-tenure-chart]',panel).before(gapNote);$('[data-tenure-summary]',panel).after(insights);
+        $('.adir-tenure-caption',panel).before(tools);$('[data-tenure-chart]',panel).before(gapNote);$('[data-tenure-how]',panel).after(insights);
+        const fmt=iso=>{const d=date(iso);return d?d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'}):'Not available';};
         $('[data-tenure-chart]',panel).setAttribute('role','group');
         const positionMount=$('[data-tenure-positions]',panel);
         positionMount.innerHTML=pickerHtml(items,'employees');
@@ -874,7 +876,7 @@
             state.asOf=periods.at(-1)?.asOf||today;
             if(!date(state.asOf)||state.asOf>today) {
                 $('[data-tenure-summary]',panel).textContent='Choose a valid as-of date on or before '+today+'.';
-                $('[data-tenure-chart]',panel).replaceChildren();$('[data-tenure-table]',panel).innerHTML='<p class="empty">Choose a valid as-of date.</p>';$('[data-tenure-values]',panel).replaceChildren();gapNote.hidden=true;insights.hidden=true;insights.replaceChildren();delete panel.dataset.tenurePlot;
+                $('[data-tenure-chart]',panel).replaceChildren();$('[data-tenure-table]',panel).innerHTML='<p class="empty">Choose a valid as-of date.</p>';$('[data-tenure-list]',panel).innerHTML='<div class="adir-tn-empty"><p>Choose a valid as-of date.</p></div>';$('[data-tenure-values]',panel).replaceChildren();gapNote.hidden=true;insights.hidden=true;insights.replaceChildren();delete panel.dataset.tenurePlot;
                 $('[data-tenure-download]',panel).disabled=true;return;
             }
             $('[data-tenure-download]',panel).disabled=!periods.length;
@@ -970,7 +972,7 @@
             if(!periods.length){chart.innerHTML='<p class="cov-empty">No periods selected.</p>';holder.replaceChildren();}
             if(state.type!=='table'&&periods.length){
                 const values=document.createElement('details');values.className='cov-period-values';
-                values.innerHTML=`<summary><span class="cov-values-chevron" aria-hidden="true">›</span><strong>Period values</strong><span class="cov-period-count">(${groups.length} duration groups)</span></summary>`;
+                values.innerHTML=`<summary><strong>Period values</strong><span class="cov-period-count">${groups.length} duration groups</span><span class="adir-tn-values-state" aria-hidden="true"></span></summary>`;
                 const valuesBox=document.createElement('div');valuesBox.className='cov-values-body';valuesBox.innerHTML=valuesTable;
                 values.append(valuesBox);values.open=!!wasOpen;holder.replaceChildren(values);
             }
@@ -978,21 +980,31 @@
             if(usable.length||missing||everyone.length){
                 const rate=(left,total)=>total?(100*left/total).toFixed(1)+'%':'—';
                 const sumDays=usable.reduce((total,row)=>total+row.days,0),count=usable.length+' '+(usable.length===1?'employee':'employees');
-                const tile=(title,value,sub)=>`<div class="adir-ti-tile"><span class="adir-ti-label">${title}</span><strong>${value}</strong><span class="adir-ti-sub">${sub}</span></div>`;
+                // Rough years / months under the exact day count (display only; the day counts are unchanged).
+                const approx=d=>{const y=Math.floor(d/365.25),m=Math.floor((d-y*365.25)/30.44);return '≈ '+([y?y+(y===1?' yr':' yrs'):'',m?m+(m===1?' mo':' mos'):''].filter(Boolean).join(' ')||'under 1 mo');};
+                const tile=(title,days,sub)=>`<div class="adir-ti-tile"><span class="adir-ti-label">${title}</span><strong>${dayText(days)}</strong>${days===null?'':`<span class="adir-ti-approx">${approx(days)}</span>`}<span class="adir-ti-sub">${sub}</span></div>`;
                 const leftRows=retention(allUsable).map(item=>`<li><span>${item.months} months</span><strong>${item.left} of ${item.total}</strong><em>${rate(item.left,item.total)}</em></li>`).join('');
                 // Average / median follow the Status filter; the Left counts use every status (see the note).
-                insights.innerHTML=`<div class="adir-ti-strip">${tile('Average tenure',usable.length?dayText(average(usable)):'—',usable.length?escape(sumDays.toLocaleString('en-US')+' days ÷ '+count):'No usable dates')}${tile('Median tenure',usable.length?dayText(median(usable)):'—',usable.length?escape('Middle of '+count):'No usable dates')}`
-                    +`<div class="adir-ti-tile"><span class="adir-ti-label">Left within</span><ul class="adir-ti-list">${leftRows}</ul></div></div>`
-                    +`<p class="adir-ti-note">Tenure = as-of date − date hired (or end date if the employee left). One row per employee, using the latest checked period. “4 of 6” = 4 left within that time, among 6 employees hired at least that long before the as-of date or who already left. Left = Resigned, AWOL or Terminated; the Left counts include every status.${missing?` ${missing} ${missing===1?'employee is':'employees are'} excluded for missing dates.`:''}</p>`;
+                insights.innerHTML=`<div class="adir-ti-strip">${tile('Average tenure',usable.length?average(usable):null,usable.length?escape(sumDays.toLocaleString('en-US')+' days ÷ '+count):'No usable dates')}${tile('Median tenure',usable.length?median(usable):null,usable.length?escape('Middle of '+count):'No usable dates')}`
+                    +`<div class="adir-ti-tile"><span class="adir-ti-label">Left within</span><ul class="adir-ti-list adir-ti-cols">${leftRows}</ul></div></div>`;
+                $('[data-tenure-how]',panel).innerHTML=`<p class="adir-ti-note">Tenure = as-of date − date hired (or end date if the employee left). One row per employee, using the latest checked period. “4 of 6” = 4 left within that time, among 6 employees hired at least that long before the as-of date or who already left. Left = Resigned, AWOL or Terminated; the Left counts include every status.${missing?` ${missing} ${missing===1?'employee is':'employees are'} excluded for missing dates.`:''}</p>`;
                 insights.hidden=false;
             }else{insights.hidden=true;insights.replaceChildren();}
-            const active=[];
-            if(state.status!=='ALL')active.push(statusName(state.status));
-            if(state.selectedPeriods[state.period]!==null)active.push('Selected periods: '+chosenPeriods(periodModel,state).length);
-            if(positionText())active.push(positionText());
-            if(state.year)active.push('Hired '+state.year);
-            $('[data-tenure-filter-text]',panel).textContent=active.length?active.join(' · '):'No filters applied';
-            tools.innerHTML=cellSelection?`<button type="button" class="adir-tenure-chip" data-tenure-clear-cell>Showing: ${escape(cellSelection.label)} <span aria-hidden="true">×</span></button>`:picked>=0?`<button type="button" class="adir-tenure-chip" data-tenure-clear aria-label="Clear bucket filter: ${groups[picked]}">Bucket: ${groups[picked]} <span aria-hidden="true">×</span></button>`:'';
+            // Chips row: one removable chip per active filter + Clear all; hidden when nothing is on. Badge = filters inside the Filters panel.
+            const chips=[];
+            if(state.status!=='ALL')chips.push(['status','Status: '+statusName(state.status)]);
+            if(positionText())chips.push(['positions',positionText()]);
+            if(state.year)chips.push(['year','Hired '+state.year]);
+            if(state.search)chips.push(['search','Search: '+state.search]);
+            const badge=$('[data-tenure-filter-count]',panel),inPanel=chips.filter(chip=>chip[0]!=='search').length;
+            badge.textContent=String(inPanel);badge.hidden=!inPanel;
+            const pick=cellSelection?`<button type="button" class="adir-tenure-chip" data-tenure-clear-cell>Showing: ${escape(cellSelection.label)} <span aria-hidden="true">×</span></button>`:picked>=0?`<button type="button" class="adir-tenure-chip" data-tenure-clear aria-label="Clear bucket filter: ${groups[picked]}">Bucket: ${groups[picked]} <span aria-hidden="true">×</span></button>`:'';
+            tools.innerHTML=chips.map(([key,label])=>`<button type="button" class="adir-tenure-chip" data-tenure-chip="${key}" aria-label="Remove filter: ${escape(label)}">${escape(label)} <span aria-hidden="true">×</span></button>`).join('')+pick+(chips.length||pick?'<button type="button" class="adir-tc-btn adir-tc-btn-sm" data-tenure-reset-filters>Clear all</button>':'');
+            tools.hidden=!tools.innerHTML;
+            const mode=state.period[0].toUpperCase()+state.period.slice(1)+(state.period==='yearly'?'':' '+state.periodYear);
+            $('[data-tenure-caption]',panel).textContent=periods.length?`${people.length} ${people.length===1?'employee':'employees'} · ${mode} · ${periods.some(p=>p.state==='current')?'current through '+fmt(today):'as of '+fmt(state.asOf)}`:'No periods selected';
+            const available=periodChoices(periodModel,state).filter(row=>row.state!=='future').length,periodStatus=$('[data-tenure-periods-toggle] .cov-period-picker-status',panel);
+            if(periodStatus)periodStatus.textContent=' · '+periods.length+' of '+available;
             gapNote.hidden=!missing;
             gapNote.innerHTML=missing?`<strong>${missing} ${missing===1?'employee has':'employees have'} no usable dates</strong><span>${missing===1?'It is':'They are'} left out of the chart, the averages and the retention counts.</span>`+(backfillUrl?` <a href="${escape(backfillUrl)}">Backfill Dates</a>`:''):'';
             const tableRows=collapse(rows),columns=buildColumns(tableRows);
@@ -1000,6 +1012,19 @@
             snapshot={columns,rows:tableRows.length?[...tableRows,total]:tableRows,display:'total'};
             const cell=(row,c)=>escape(row[c.key]??(c.key==='end_date'&&row.status==='Active'?'—':'Not available'));
             $('[data-tenure-table]',panel).innerHTML=tableRows.length?`<table data-ordesk-table-snapshot="${escape(JSON.stringify(snapshot))}"><thead><tr>${columns.map(c=>`<th scope="col">${c.label}</th>`).join('')}</tr></thead><tbody>${tableRows.map(row=>`<tr>${columns.map(c=>`<td data-label="${c.label}">${cell(row,c)}</td>`).join('')}</tr>`).join('')}</tbody><tfoot><tr><th scope="row" colspan="2">Total</th><td colspan="${columns.length-2}">${escape(total.name)}</td></tr></tfoot></table>`:'<p class="empty">No employees match these filters.</p>';
+            // Screen list: 5 columns, client-side pages. The full table above stays for Download Report; CSV reads snapshot.
+            const listKey=tableRows.map(row=>row.id).join()+'|'+state.sort;if(listKey!==pageKey){pageKey=listKey;page=0;}
+            const pages=Math.max(1,Math.ceil(tableRows.length/pageSize));page=Math.min(Math.max(page,0),pages-1);
+            const shown=tableRows.slice(page*pageSize,(page+1)*pageSize),longest=Math.max(1,...tableRows.map(row=>row.days||0));
+            const unit=state.period==='monthly'?'months':state.period==='quarterly'?'quarters':'years';
+            $('[data-tenure-dcaption]',panel).innerHTML=`${tableRows.length} ${tableRows.length===1?'employee':'employees'} · as of ${escape(fmt(state.asOf))}`+(periods.length<available?` <span class="adir-tn-chip">${periods.length} of ${available} ${unit}</span>`:'');
+            const initials=name=>escape(String(name||'?').split(/\s+/).filter(Boolean).slice(0,2).map(word=>word[0]).join('').toUpperCase());
+            const profileUrl=panel.dataset.profileUrl||'';
+            const who=row=>profileUrl?`<a data-profile-open href="${escape(profileUrl+(profileUrl.includes('?')?'&':'?')+'id='+encodeURIComponent(row.id))}" aria-label="View profile: ${escape(row.name)}">${escape(row.name)}</a>`:escape(row.name);
+            const pill=row=>{const left=LEFT.includes(row.code);return `<span class="adir-tn-pill ${row.code==='ACTIVE'?'is-active':left?'is-left':'is-other'}">${escape(row.status)}</span>${left&&row.end_date?`<small>Ended ${escape(fmt(row.end_date))}</small>`:''}`;};
+            $('[data-tenure-list]',panel).innerHTML=tableRows.length?`<table class="adir-tn-table"><thead><tr><th scope="col">Employee</th><th scope="col">Position</th><th scope="col">Date hired</th><th scope="col">Employment duration</th><th scope="col">Status</th></tr></thead><tbody>${shown.map(row=>`<tr data-tenure-person><td data-label="Employee"><div class="adir-tn-who"><span class="adir-tn-avatar" aria-hidden="true">${initials(row.name)}</span><span><b>${who(row)}</b><small>${escape(row.employee_code||'—')}</small></span></div></td><td data-label="Position"><span class="adir-tn-pos">${escape(row.position)}</span></td><td data-label="Date hired">${row.date_hired?escape(fmt(row.date_hired)):'Not available'}</td><td data-label="Employment duration"><span>${escape(row.duration)}</span>${row.days!==null?`<i class="adir-tn-meter" aria-hidden="true"><i style="width:${Math.max(0,row.days/longest*100).toFixed(1)}%"></i></i>`:''}</td><td data-label="Status">${pill(row)}</td></tr>`).join('')}</tbody></table>`
+                +(pages>1?`<div class="adir-tn-pager"><span>${page*pageSize+1}–${Math.min(tableRows.length,(page+1)*pageSize)} of ${tableRows.length}</span><button type="button" class="adir-tc-btn" data-tenure-page="-1"${page?'':' disabled'}>Previous</button><button type="button" class="adir-tc-btn" data-tenure-page="1"${page<pages-1?'':' disabled'}>Next</button></div>`:'')
+                :'<div class="adir-tn-empty"><p>No employees match these filters.</p><button type="button" class="btn btn-light" data-tenure-reset-filters>Reset filters</button></div>';
             panel.dataset.tenureSettings=JSON.stringify(periodSettings(periodModel,state));
             if(pendingFocus){const target=panel.querySelector(pendingFocus);pendingFocus='';target?.focus();}
         };
@@ -1011,10 +1036,20 @@
         const commit=focus=>{pendingFocus=focus||'';render();if(date(state.asOf)&&state.asOf<=today)save('tenure',state);};
         panel.addEventListener('click',event=>{
             const plot=event.target.closest('[data-plot-period]');
-            if(plot){const spec=JSON.parse(panel.dataset.tenurePlot),period=spec.keys.find(k=>String(k.period)===plot.dataset.plotPeriod),bucket=+plot.dataset.plotSeries;if(period){state.bucket='';cellSelection={bucket,key:{period:period.period},twoTone:false,label:spec.rows.find(r=>r.i===bucket).full+' · '+period.periodLabel};render();$('[data-tenure-table]',panel).focus();}return;}
+            if(plot){const spec=JSON.parse(panel.dataset.tenurePlot),period=spec.keys.find(k=>String(k.period)===plot.dataset.plotPeriod),bucket=+plot.dataset.plotSeries;if(period){state.bucket='';cellSelection={bucket,key:{period:period.period},twoTone:false,label:spec.rows.find(r=>r.i===bucket).full+' · '+period.periodLabel};render();$('[data-tenure-list]',panel).focus();}return;}
             const cell=event.target.closest('[data-tenure-cell]');
-            if(cell){const spec=JSON.parse(panel.dataset.tenurePlot),bucket=cell.dataset.tenureCell,key=cell.dataset.tenureKey;state.bucket='';cellSelection={bucket:bucket==='all'?'all':+bucket,key:key==='all'?null:spec.keys[+key],twoTone:spec.keys.some(k=>k.type==='Internal'||k.type==='External'),label:(bucket==='all'?'All durations':spec.rows[+bucket].full)+' · '+(key==='all'?'All periods':spec.keys[+key].label)};render();$('[data-tenure-table]',panel).focus();return;}
+            if(cell){const spec=JSON.parse(panel.dataset.tenurePlot),bucket=cell.dataset.tenureCell,key=cell.dataset.tenureKey;state.bucket='';cellSelection={bucket:bucket==='all'?'all':+bucket,key:key==='all'?null:spec.keys[+key],twoTone:spec.keys.some(k=>k.type==='Internal'||k.type==='External'),label:(bucket==='all'?'All durations':spec.rows[+bucket].full)+' · '+(key==='all'?'All periods':spec.keys[+key].label)};render();$('[data-tenure-list]',panel).focus();return;}
             if(event.target.closest('[data-tenure-clear-cell]')){cellSelection=null;render();return;}
+            // Periods / Filters / How-calculated: real buttons that open inline panels (no overlays).
+            const toggle=event.target.closest('[data-tenure-periods-toggle],[data-tenure-filters-toggle],[data-tenure-how-toggle]');
+            if(toggle){const box=document.getElementById(toggle.getAttribute('aria-controls'));if(box){box.hidden=!box.hidden;toggle.setAttribute('aria-expanded',String(!box.hidden));}return;}
+            const chip=event.target.closest('[data-tenure-chip]');
+            if(chip){cellSelection=null;const key=chip.dataset.tenureChip;if(key==='positions'){state.positions=[];syncPositions();}else state[key]=defaults[key];syncInputs();return commit();}
+            const pager=event.target.closest('[data-tenure-page]');
+            if(pager){page+=Number(pager.dataset.tenurePage);render();$('[data-tenure-list]',panel).focus();return;}
+            // Row click opens the Employee Profile drawer through the name link (Ctrl/Cmd-click on the link still opens a tab).
+            const person=event.target.closest('tr[data-tenure-person]');
+            if(person&&!event.target.closest('a,button')){$('a[data-profile-open]',person)?.click();return;}
             const pickerAction=event.target.closest('[data-pos-action]');
             if(pickerAction){cellSelection=null;state.positions=pickerNext(pickerAction,state.positions,singles,mixes);syncPositions();return commit();}
             const graph=event.target.closest('[data-tg]');
@@ -1044,6 +1079,7 @@
         panel.addEventListener('change',event=>{
             const input=event.target;
             if(input.matches('[data-pos-box],[data-pos-mix]')){state.positions=pickerNext(input,state.positions,singles,mixes);syncPositions();commit();return;}
+            if(input.matches('[data-tenure-pagesize]')){pageSize=[10,25,50].includes(Number(input.value))?Number(input.value):10;page=0;render();return;}
             if(input.matches('[data-tcol]'))save('tenure',state);
             // Chart Type / Bar style: allowlist only; options() re-applies which controls apply to the chosen type.
             if(input.matches('select[data-tsel]')){
@@ -1057,9 +1093,16 @@
             if((event.key==='Enter'||event.key===' ')&&label.matches?.('[role="button"][data-tenure-bucket],[role="button"][data-plot-period],[role="button"][data-tenure-cell]')){event.preventDefault();label.dispatchEvent(new MouseEvent('click',{bubbles:true}));}
         });
         $('[data-tenure-download]',panel).addEventListener('click',()=>{if(!chosenPeriods(periodModel,state).length)return;csv('Employment_Duration'+pickerFileSuffix(state.positions,singles.length)+'.csv',[...snapshot.columns,{key:'scope',label:'Filters'}],snapshot.rows.map(row=>({...row,scope:$('[data-tenure-summary]',panel).textContent})));});
-        // Filters strip: open when a filter is on, closed (with its summary line) when everything is default.
-        $('[data-tenure-filters]',panel).open=state.status!=='ALL'||state.asOf!==today||state.positions.length>0||state.year!=='';
-        mountPeriods($('[data-tenure-periods]',panel),periodModel,()=>state,()=>{cellSelection=null;commit();});options();syncPositions();render();
+        const periodMount=$('[data-tenure-periods]',panel);
+        mountPeriods(periodMount,periodModel,()=>state,()=>{cellSelection=null;commit();});
+        // One control bar: the shared picker's All/Clear + checklist move into an inline panel under the bar (still inside the mount, so its listeners keep working).
+        const picker=$('[data-directory-period-picker]',periodMount),strip=document.createElement('div'),periodPanel=document.createElement('div'),periodButton=document.createElement('button');
+        strip.className='adir-tenure-strip';periodPanel.className='adir-period-picker adir-tenure-periods-panel';periodPanel.id='adirTenurePeriods';periodPanel.hidden=true;
+        periodPanel.append(...[...picker.children].filter(node=>node.tagName!=='SUMMARY'));
+        periodButton.type='button';periodButton.className='adir-tc-btn';periodButton.dataset.tenurePeriodsToggle='';periodButton.setAttribute('aria-expanded','false');periodButton.setAttribute('aria-controls',periodPanel.id);
+        periodButton.innerHTML='<span class="cov-period-picker-title">Periods</span><span class="cov-period-picker-status"></span>';
+        picker.replaceWith(periodButton);strip.append(...periodMount.children,$('[data-tenure-bar-end]',panel));periodMount.append(strip,periodPanel);
+        options();syncPositions();render();
         if(migrated)save('tenure',state);
     }
     function initDirectory() {

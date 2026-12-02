@@ -1,0 +1,57 @@
+/* V2.956 Accounting calendar: page-prefixed (.acal-page); layout/chips/forms come from accounting_payments.css + ordesk-ui.css. Breakpoint 760px. */
+.acal-page .card.acal-group, .acal-page .card.acal-monthcard { padding: 18px 22px; }
+.acal-page .acal-group-over { border-left: 4px solid #c43d3d !important; }
+.acal-page h2 .acal-count { display: inline-block; min-width: 24px; padding: 2px 8px; margin-left: 6px; border-radius: 999px; background: #e6f0ff; color: #1d4fa8; font-size: 12px; text-align: center; vertical-align: middle; }
+.acal-page .acal-group-over h2 .acal-count { background: #fdecec; color: #a12020; }
+.acal-page a.btn { box-sizing: border-box; }
+.acal-page .acal-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* checklist rows */
+.acal-page .acal-list { list-style: none; margin: 0; padding: 0; }
+.acal-page .acal-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; align-items: start; padding: 12px 0; border-top: 1px solid #eef2fa; }
+.acal-page .acal-row:first-child { border-top: 0; }
+.acal-page .acal-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.acal-page .acal-title { overflow-wrap: anywhere; color: #172033; }
+.acal-page .acal-main p { margin: 2px 0 0; overflow-wrap: anywhere; }
+.acal-page .acal-side { justify-self: end; }
+.acal-page .acal-act { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
+.acal-page .acal-act form { margin: 0; display: contents; }
+.acal-page .acal-row > .acal-act:last-child { grid-column: 1 / -1; }
+.acal-page .acal-act input[type=text] { flex: 1 1 220px; width: auto; max-width: 360px; font-size: 14px !important; font-weight: 500 !important; }
+.acal-page .acal-act button, .acal-page .acal-act .btn { width: auto !important; min-width: 0 !important; }
+
+/* month */
+.acal-page .acal-monthbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.acal-page .acal-monthbar h2 { margin: 0; }
+.acal-page .acal-open { margin-bottom: 16px; padding: 14px 16px; border: 1px solid #cfe0fb; border-radius: 12px; background: #f7faff; }
+.acal-page .acal-open .acal-act { justify-content: flex-start; margin-top: 10px; }
+.acal-page .acal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.acal-page .acal-dow { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: #5f6f86; padding: 4px 6px; }
+.acal-page .acal-day { min-height: 96px; padding: 6px; border: 1px solid #e6edf8; border-radius: 10px; background: #fff; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.acal-page .acal-pad { background: #f8fafd; border-style: dashed; }
+.acal-page .acal-today { border-color: #2f62c7; box-shadow: inset 0 0 0 1px #2f62c7; }
+.acal-page .acal-dn { font-size: 12px; font-weight: 800; color: #3c4f70; }
+.acal-page .acal-dwd { display: none; }
+.acal-page .acal-item, .acal-page .acal-key { display: block; padding: 3px 7px; border-radius: 6px; font-size: 12px; font-weight: 700; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acal-page .acal-item:focus-visible { outline: 3px solid #9cc3ff; outline-offset: 1px; }
+.acal-page .acal-s-open { background: #e6f0ff; color: #1d4fa8; }
+.acal-page .acal-s-over { background: #fdecec; color: #a12020; }
+.acal-page .acal-s-done { background: #e3f6ea; color: #146c3a; }
+.acal-page .acal-s-skip { background: #eef1f5; color: #4a5568; text-decoration: line-through; }
+.acal-page .acal-legend { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 0; }
+.acal-page .acal-key { display: inline-block; text-decoration: none; }
+.acal-page .acal-none { margin: 0 0 12px; }
+
+@media (max-width: 760px) {
+    .acal-page .acal-grid { display: flex; flex-direction: column; gap: 8px; }
+    .acal-page .acal-dow, .acal-page .acal-pad { display: none; }
+    .acal-page .acal-day:not(.acal-has) { display: none; }
+    .acal-page .acal-day { min-height: 0; }
+    .acal-page .acal-dwd { display: inline; }
+    .acal-page .acal-row { grid-template-columns: 1fr; }
+    .acal-page .acal-side { justify-self: start; }
+    .acal-page .acal-act { justify-content: flex-start; }
+    .acal-page .acal-act input[type=text] { max-width: none; flex-basis: 100%; }
+    .acal-page .card.acal-group, .acal-page .card.acal-monthcard { padding: 16px; }
+    .acal-page .ap-grid { grid-template-columns: 1fr; }
+}

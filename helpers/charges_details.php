@@ -94,9 +94,10 @@ function acd_sync($conn, $financialId, $userId, $userEmail, $action, $create = f
         $oldStatus = '';
     }
     // Billing flow: the linked Employee Charge follows the financial charge. While Billing has not approved, it carries a
-    // marker that no queue, bell or dashboard counts (NULL = legacy and APPROVED are the only counted states).
+    // marker (PENDING_LINK, shown "For Receiving") that no Billing queue or bell lists, so the bell is not doubled; dashboards DO count it from submit (see acm_counted_sql). DRAFT stays DRAFT so the copy is private too.
     $bs = (string)($financial['billing_status'] ?? '');
-    $mirrorBs = $bs === '' ? 'NULL' : ($bs === 'APPROVED' || $bs === 'CANCELLED' ? "'{$bs}'" : "'PENDING_LINK'");
+    // RETURNED copy = RETURNED_LINK: not counted (like its main charge) and not 'RETURNED', so the submitter's Returned bell/badge is not doubled.
+    $mirrorBs = $bs === '' ? 'NULL' : (in_array($bs, ['APPROVED', 'CANCELLED', 'RECEIVED', 'DRAFT'], true) ? "'{$bs}'" : ($bs === 'RETURNED' ? "'RETURNED_LINK'" : "'PENDING_LINK'"));
     acd_query($conn, "UPDATE audit_charge_monitoring SET billing_status={$mirrorBs} WHERE id={$employeeId} AND category='EMPLOYEE'");
     acd_log($conn, $employeeId, $recordNo, $action, $oldStatus, $financial['status'],
         'Linked Charges Details: ' . $financial['record_no'], $userId, $userEmail);

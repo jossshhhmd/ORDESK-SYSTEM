@@ -1018,15 +1018,71 @@ if (!function_exists('acm_scope_where')) {
     function acm_scope_where($conn, array $a, $alias = 'c') {
         $c = $alias === '' ? '' : $alias . '.';
         $q = function ($v) use ($conn) { return "'" . mysqli_real_escape_string($conn, (string)$v) . "'"; };
-        switch ($a['kind'] ?? '') {
-            case 'ADMIN': case 'AUDIT': case 'BILLING': return '1=1';
-            case 'ADL': return "{$c}branch_section IN ('" . implode("','", acm_adl_scope_branches()) . "')";
-            case 'DEPT_MANAGER': return "{$c}submitter_department=" . $q($a['dept']);
-            case 'SECTION_MANAGER': return "({$c}submitter_department=" . $q($a['dept']) . " AND {$c}submitter_section=" . $q($a['section']) . ')';
-            case 'RETAIL': return "({$c}submitter_branch=" . $q($a['branch']) . " OR ({$c}branch_section=" . $q($a['branch']) . " AND ({$c}billing_status IS NULL OR {$c}billing_status='APPROVED')))";
+        $kind = $a['kind'] ?? '';
+        if ($kind === 'ADMIN') return '1=1';
+        // A Draft is private: only its author (and System Admin, above) sees it.
+        $noDraft = "(COALESCE({$c}billing_status,'')<>'DRAFT' OR {$c}created_by=" . intval($a['uid'] ?? 0) . ')';
+        switch ($kind) {
+            case 'AUDIT': case 'BILLING': return $noDraft;
+            case 'ADL': return "({$c}branch_section IN ('" . implode("','", acm_adl_scope_branches()) . "') AND {$noDraft})";
+            case 'DEPT_MANAGER': return "({$c}submitter_department=" . $q($a['dept']) . " AND {$noDraft})";
+            case 'SECTION_MANAGER': return "({$c}submitter_department=" . $q($a['dept']) . " AND {$c}submitter_section=" . $q($a['section']) . " AND {$noDraft})";
+            case 'RETAIL': return "(({$c}submitter_branch=" . $q($a['branch']) . " OR ({$c}branch_section=" . $q($a['branch']) . ' AND ' . acm_counted_sql($c === '' ? '' : rtrim($c, '.'), false) . ")) AND {$noDraft})";
             case 'STAFF': return "{$c}created_by=" . intval($a['uid']);
         }
         return '1=0';
+    }
+}
+
+if (!function_exists('acm_counted_sql')) {
+    /**
+     * THE dashboard counting rule (John 2026-12-02, V2.1003): a charge counts the moment it is SUBMITTED to Billing (not after Receive).
+     * Counted: NULL (legacy), SUBMITTED, PENDING_LINK ("For Receiving" Employee copy), RECEIVED, APPROVED.
+     * Not counted: DRAFT (private), RETURNED (back with the submitter), CANCELLED (withdrawn), and a charge whose Charges Status is CANCEL.
+     * $totals=false drops only the CANCEL test: the RETAIL visibility gate must still list a cancelled charge, just not total it.
+     */
+    function acm_counted_sql($alias = 'c', $totals = true) {
+        $c = $alias === '' ? '' : $alias . '.';
+        return "({$c}billing_status IS NULL OR {$c}billing_status IN ('SUBMITTED','PENDING_LINK','RECEIVED','APPROVED'))" . ($totals ? " AND COALESCE({$c}charge_status,'')<>'CANCEL'" : '');
+    }
+}
+
+if (!function_exists('acm_charge_status_options')) {
+    /**
+     * Charges Status choices. REVERSAL: the user types a positive amount and save_record/bulk store it as NEGATIVE, so every
+     * SUM(charge_amount) (dashboards, Download Report, exports, KPIs) subtracts it, on the linked Employee copy too (acd_sync copies the amount).
+     * CANCEL: amount stays positive but acm_counted_sql leaves it out of totals; the record is still listed in Records.
+     */
+    function acm_charge_status_options() { return ['COMPLETED' => 'Completed', 'CANCEL' => 'Cancel', 'REVERSAL' => 'Reversal']; }
+}
+
+if (!function_exists('acm_charge_status_clean')) {
+    /** Server whitelist: blank -> COMPLETED; a legacy value is accepted only when it is the record's own saved value. null = invalid. */
+    function acm_charge_status_clean($value, $legacy = '') {
+        $v = strtoupper(trim((string)$value));
+        if ($v === '') return 'COMPLETED';
+        return (isset(acm_charge_status_options()[$v]) || $v === strtoupper(trim((string)$legacy))) ? $v : null;
+    }
+}
+
+if (!function_exists('acm_charge_status_select')) {
+    /** The Charges Status dropdown (New Entry, Edit); a legacy saved value stays selectable. */
+    function acm_charge_status_select($current, $id = '') {
+        $cur = strtoupper(trim((string)$current));
+        if ($cur === '') $cur = 'COMPLETED';
+        $opts = acm_charge_status_options();
+        if (!isset($opts[$cur])) $opts[$cur] = $cur;
+        $html = '<select' . ($id !== '' ? ' id="' . acm_h($id) . '"' : '') . ' name="charge_status">';
+        foreach ($opts as $v => $label) $html .= '<option value="' . acm_h($v) . '"' . ($v === $cur ? ' selected' : '') . '>' . acm_h($label) . '</option>';
+        return $html . '</select>';
+    }
+}
+
+if (!function_exists('acm_is_own_draft')) {
+    /** A billing-DRAFT charge its author (or System Admin) may still edit and submit. */
+    function acm_is_own_draft(array $a, array $row) {
+        return strtoupper((string)($row['billing_status'] ?? '')) === 'DRAFT'
+            && (($a['kind'] ?? '') === 'ADMIN' || intval($row['created_by'] ?? 0) === intval($a['uid'] ?? 0));
     }
 }
 
@@ -1035,7 +1091,7 @@ if (!function_exists('acm_actor_can')) {
     function acm_actor_can(array $a, $what) {
         $k = (string)($a['kind'] ?? '');
         if ($k === '') return false;
-        if (in_array($what, ['billing', 'billing_return', 'billing_approve'], true)) return in_array($k, ['ADMIN', 'BILLING'], true);
+        if (in_array($what, ['billing', 'billing_receive', 'billing_return', 'billing_approve', 'billing_approve_noar'], true)) return in_array($k, ['ADMIN', 'BILLING'], true);
         if ($k === 'ADMIN' || $k === 'AUDIT') return true;
         $submit = ['entry', 'save_record', 'billing_resubmit', 'billing_withdraw', 'ar_download'];
         $map = [
@@ -1083,8 +1139,10 @@ if (!function_exists('acm_billing_transition')) {
      */
     function acm_billing_transition($conn, array $a, $action, $recordId, $reason = '', array $arFields = []) {
         $flow = [
-            'billing_return' => [['SUBMITTED'], 'RETURNED'],
-            'billing_approve' => [['SUBMITTED'], 'APPROVED'],
+            'billing_receive' => [['SUBMITTED'], 'RECEIVED'],
+            'billing_return' => [['SUBMITTED', 'RECEIVED'], 'RETURNED'],
+            'billing_approve' => [['RECEIVED'], 'APPROVED'],
+            'billing_approve_noar' => [['RECEIVED'], 'APPROVED'], // AR is optional: approve and post without generating one
             'billing_resubmit' => [['RETURNED'], 'SUBMITTED'],
             'billing_withdraw' => [['SUBMITTED', 'RETURNED'], 'CANCELLED'],
         ];
@@ -1103,7 +1161,8 @@ if (!function_exists('acm_billing_transition')) {
             $old = (string)($row['billing_status'] ?? '');
             if (!in_array($old, $from, true)) throw new InvalidArgumentException('This charge is no longer ' . strtolower(implode(' or ', $from)) . '. Reload the record.');
             if (in_array($action, ['billing_resubmit', 'billing_withdraw'], true) && !acm_is_submitter($a, $row)) throw new RuntimeException('Only the submitter can do this.', 403);
-            if ($action === 'billing_approve' && (string)$row['status'] !== 'DRAFT') throw new InvalidArgumentException('Only Draft charges can be approved.');
+            $isApprove = $action === 'billing_approve' || $action === 'billing_approve_noar';
+            if ($isApprove && (string)$row['status'] !== 'DRAFT') throw new InvalidArgumentException('Only Draft charges can be approved.');
             $arNo = '';
             if ($action === 'billing_approve') {
                 $s = function ($v) { return is_scalar($v) ? trim((string)$v) : ''; };
@@ -1133,7 +1192,7 @@ if (!function_exists('acm_billing_transition')) {
             if ($needsReason) $set .= ', billing_reason=' . $q($reason);
             if ($action === 'billing_resubmit') $set .= ', resubmit_count=resubmit_count+1';
             if ($action === 'billing_withdraw') $set .= ", status='CANCELLED'";
-            if ($action === 'billing_approve') $set .= ", status='POSTED', posted_by=" . intval($a['uid']) . ', posted_by_email=' . $q($a['email']) . ', posted_at=NOW()';
+            if ($isApprove) $set .= ", status='POSTED', posted_by=" . intval($a['uid']) . ', posted_by_email=' . $q($a['email']) . ', posted_at=NOW()';
             if ($ar) $set .= ', ar_path=' . $q($ar[0]['path']) . ', ar_name=' . $q($ar[0]['original_name']) . ', ar_no=' . $q($arNo)
                 . ', ar_company=' . $q($co['name']) . ', ar_payment_mode=' . $q($f['pay_mode']) . ', ar_reference_no=' . ($f['ref_no'] === '' ? 'NULL' : $q($f['ref_no']));
             if (!mysqli_query($conn, "UPDATE audit_charge_monitoring SET {$set} WHERE id={$id} AND billing_status=" . $q($old)) || mysqli_affected_rows($conn) !== 1) {
@@ -1142,7 +1201,7 @@ if (!function_exists('acm_billing_transition')) {
             $logAction = strtoupper($action);
             $note = $needsReason ? $reason : ($ar ? 'AR ' . $arNo . ' generated' . ($f['id_no'] !== '' ? ' ID No. ' . $f['id_no'] : '') : '');
             acd_log($conn, $id, $row['record_no'], $logAction, $old, $to, $note, intval($a['uid']), $a['email']);
-            if ($action === 'billing_approve' || $action === 'billing_withdraw') acd_sync($conn, $id, intval($a['uid']), $a['email'], $logAction);
+            acd_sync($conn, $id, intval($a['uid']), $a['email'], $logAction); // linked Employee copy follows every step (received = counted, return = uncounted)
             if (!mysqli_commit($conn)) throw new RuntimeException('Unable to save the Billing update.');
         } catch (Throwable $e) {
             @mysqli_rollback($conn);

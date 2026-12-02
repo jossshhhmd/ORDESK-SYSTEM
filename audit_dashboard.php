@@ -686,8 +686,8 @@ $scopeFilters = ['year' => $effectiveYears];
 [$scopeWhereSql, $scopeWhereTypes, $scopeWhereParams] = ad_build_where($scopeFilters, false);
 $scopeRows = ad_prepared_rows(
     $conn,
-    // Billing flow: only legacy (NULL) or APPROVED charges count; ADL sees only its scope branches.
-    "SELECT c.* FROM audit_charge_monitoring c WHERE {$scopeWhereSql} AND (c.billing_status IS NULL OR c.billing_status='APPROVED')" . $adDashAdlScope . " ORDER BY c.transaction_date DESC,c.id DESC",
+    // Billing flow: a charge counts from submit (acm_counted_sql: not Draft/Returned/Cancelled/Charges Status Cancel); ADL sees only its scope branches.
+    "SELECT c.* FROM audit_charge_monitoring c WHERE {$scopeWhereSql} AND " . acm_counted_sql('c') . $adDashAdlScope . " ORDER BY c.transaction_date DESC,c.id DESC",
     $scopeWhereTypes,
     $scopeWhereParams
 );

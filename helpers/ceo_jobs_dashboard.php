@@ -330,9 +330,20 @@ function ceojd_render_dashboard(array $D, array $per, array $ctx) {
    </div></section>
   <section class="cjd-card"><h2>Jobs by Branch</h2><p class="cjd-sub">Click a branch for details</p>
    <div class="cjd-list">
-    <?php $brMax = 1; foreach ($D["branch"] as $b) $brMax = max($brMax, $b["n"]); $rank = 0; foreach ($D["branch"] as $bc => $b): $rank++; if ($rank > 5) break; $bp = ceojd_pct($b["done"], $b["n"]); ?>
-     <a class="cjd-li" href="<?php echo h(ceojd_url(["ceo_view"=>"branch","ceo_br"=>$bc])); ?>"><span class="nm sm"><?php echo h(ceojd_branch_label($bc)); ?></span><span class="cjd-hb"><i style="width:<?php echo max(3, round($b["n"] / $brMax * 100)); ?>%"></i></span><b><?php echo intval($b["n"]); ?></b><span class="pc <?php echo ceojd_pct_class($bp); ?>"><?php echo h(round($bp)); ?>%</span></a>
-    <?php endforeach; if ($rank === 0): ?><div class="cjd-empty">No branch activity for this period.</div><?php endif; ?>
+    <?php // All 6 Ocampo branches always show (sorted by jobs, 0 greyed); SW Asia is a separate group at the bottom.
+    $brZero = ["n"=>0,"done"=>0];
+    $brOcampo = []; foreach (["OMOA","OGAL","OFAR","ORMI","OMEG","OBIC"] as $oc) $brOcampo[$oc] = $D["branch"][$oc] ?? $brZero;
+    uasort($brOcampo, function($a, $b) { return $b["n"] <=> $a["n"]; });
+    $brMax = 1; foreach ($brOcampo as $b) $brMax = max($brMax, $b["n"]); $brMax = max($brMax, $D["branch"]["SWASIA"]["n"] ?? 0);
+    $brRow = function($bc, $b, $cls = "") use ($brMax) {
+        $zero = $b["n"] < 1; $bp = ceojd_pct($b["done"], $b["n"]);
+        $in = '<span class="nm sm">' . h(ceojd_branch_label($bc)) . '</span><span class="cjd-hb"><i style="width:' . ($zero ? 0 : max(3, round($b["n"] / $brMax * 100))) . '%"></i></span><b>' . intval($b["n"]) . '</b><span class="pc ' . ($zero ? "muted" : ceojd_pct_class($bp)) . '">' . ($zero ? "-" : h(round($bp)) . "%") . '</span>';
+        return $zero ? '<div class="cjd-li zero ' . $cls . '">' . $in . '</div>' : '<a class="cjd-li ' . $cls . '" href="' . h(ceojd_url(["ceo_view"=>"branch","ceo_br"=>$bc])) . '">' . $in . '</a>';
+    }; ?>
+    <div class="cjd-grp">Ocampo branches</div>
+    <?php foreach ($brOcampo as $bc => $b) echo $brRow($bc, $b); ?>
+    <div class="cjd-sep"><span>SW Asia (separate)</span></div>
+    <?php echo $brRow("SWASIA", $D["branch"]["SWASIA"] ?? $brZero, "sw"); ?>
    </div></section>
   <section class="cjd-card"><h2>Top Services</h2><p class="cjd-sub">Most requested</p>
    <div class="cjd-list">

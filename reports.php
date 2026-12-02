@@ -2946,7 +2946,7 @@ $adminQueryString = http_build_query([
 
     <meta charset="UTF-8">
     <title><?php echo $isAdminReport ? "Admin Weekly Activity Report" : ($isBillingReport ? "Billing Reports" : ($isStockRequestReport ? "Stock Reports" : ($isJobsReport ? ($isCeoJobsDash ? "Jobs Dashboard" : "Jobs Reports") : "Reports"))); ?> | ORDESK</title>
-    <?php if ($isCeoJobsDash && $isJobsReport): ?><link rel="stylesheet" href="assets/ceo_jobs_dashboard.css?v=2.991"><?php endif; ?>
+    <?php if ($isCeoJobsDash && $isJobsReport): ?><link rel="stylesheet" href="assets/ceo_jobs_dashboard.css?v=2.992"><?php endif; ?>
     <style>
         * { box-sizing: border-box; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
         body { margin: 0; background: #f4f7fb; color: #0b2453; }
