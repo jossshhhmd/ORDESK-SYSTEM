@@ -107,6 +107,8 @@ try {
     while (mysqli_more_results($conn) && mysqli_next_result($conn)) { }
     mysqli_multi_query($conn, file_get_contents($root . '/migrations/V2_979_ceo_budget_amount.sql')); // V2.979 budget column
     while (mysqli_more_results($conn) && mysqli_next_result($conn)) { }
+    mysqli_multi_query($conn, file_get_contents($root . '/migrations/V2_1005_ceo_request_type.sql')); // V2.1005 request type columns
+    while (mysqli_more_results($conn) && mysqli_next_result($conn)) { }
     mysqli_query($conn, "CREATE TABLE users (id INT PRIMARY KEY, full_name VARCHAR(100), email VARCHAR(150), department VARCHAR(80), role VARCHAR(40), status VARCHAR(20) DEFAULT 'ACTIVE', sc_tag VARCHAR(40) NULL)");
     $mk = function ($id, $role, $dept) { return ['id' => $id, 'email' => "u$id@chk.test", 'name' => "User $id", 'role' => $role, 'dept' => $dept, 'branch' => '']; };
     $mis = $mk(1, 'STAFF', 'MIS'); $billing = $mk(2, 'STAFF', 'BILLING'); $adminOff = $mk(3, 'STAFF', 'ADMIN OFFICE');
@@ -123,14 +125,14 @@ try {
     $cli = PHP_BINARY;
     if (!is_file($cgi)) { t('php-cgi available for multipart uploads', false, $cgi); throw new RuntimeException('no php-cgi'); }
     t('fixture has all 4 CEO tables (ca_ready)', ca_ready($conn));
-    $form = ['description' => 'Approve the new server purchase.', 'priority' => 'URGENT', 'priority_reason' => 'Old server is failing',
+    $form = ['description' => 'Approve the new server purchase.', 'request_type' => 'PO_APPROVAL', 'priority' => 'URGENT', 'priority_reason' => 'Old server is failing',
         'date_needed' => date('Y-m-d', strtotime('+7 days')), 'involved_1' => 'ADMIN OFFICE', 'involved_2' => 'BILLING'];
 
     echo "== Scenario 1: submit ==\n";
     $a = actor($mis);
     t('1 MIS STAFF can_request true', $a['can_request'] === true);
     $m = rejected(fn() => ca_create($conn, $a, ['date_needed' => ''] + $form, null));
-    t('1 Urgent without date rejected', $m === 'High and Urgent requests need a Date Needed.', (string)$m);
+    t('1 Urgent without date rejected', $m === 'Urgent requests need a Date Needed.', (string)$m);
     t('1 nothing saved by rejected Urgent', (int)ap_rows($conn, 'SELECT COUNT(*) c FROM ceo_approvals')[0]['c'] === 0);
     $r = cgi_call($cgi, $db, $mis, 'create', $form + ['requester_name' => 'Evil Name', 'requester_department' => 'ACCOUNTING', 'name' => 'Evil Name', 'department' => 'ACCOUNTING'], ['plan.pdf', $PDF]);
     t('1 Urgent with date+reason+PDF, involved ADMIN OFFICE + BILLING accepted', !empty($r['ok']), json_encode($r));
@@ -160,6 +162,36 @@ try {
     t('1 11 MB file rejected with user-safe message about the file', empty($r['ok']) && ($r['kind'] ?? '') === 'user' && stripos((string)$r['msg'], 'description') === false, json_encode($r));
     t('1 rejected uploads saved no row and no file', (int)ap_rows($conn, 'SELECT COUNT(*) c FROM ceo_approvals')[0]['c'] === $n && count(files_under($store)) === $after);
 
+    // V2.1005 request type, receiving dept, Normal/Urgent, display number, search
+    $msg = fn(array $over) => rejected(fn() => ca_create($conn, $a, $over + $form, null));
+    $nRows = fn() => (int)ap_rows($conn, 'SELECT COUNT(*) c FROM ceo_approvals')[0]['c'];
+    $before = $nRows();
+    t('1 missing request type rejected', $msg(['request_type' => '']) === 'Choose the request type.');
+    t('1 OTHER without text rejected', $msg(['request_type' => 'OTHER']) === 'Specify the request type (3 to 60 characters).');
+    t('1 missing receiving department rejected', $msg(['involved_2' => '']) === 'Choose the receiving department / section.');
+    t('1 same requesting and receiving rejected', $msg(['involved_2' => 'ADMIN OFFICE']) === 'The receiving department must be different from the requesting department.');
+    foreach (['HIGH', 'LOW'] as $p) t("1 new $p priority rejected", $msg(['priority' => $p]) === 'Choose a valid priority.');
+    t('1 rejected inputs saved nothing', $nRows() === $before);
+    $idO = ca_create($conn, $a, ['request_type' => 'OTHER', 'request_type_other' => 'Venue rental', 'priority' => 'NORMAL'] + $form, null);
+    $rowO = ca_get($conn, $idO);
+    t('1 OTHER + text stored, label "Other: Venue rental"', $rowO['request_type'] === 'OTHER' && ca_type_label($rowO) === 'Other: Venue rental');
+    t('1 non-OTHER type drops the other text', ca_get($conn, ca_create($conn, $a, ['request_type_other' => 'ignored'] + $form, null))['request_type_other'] === null && ca_type_label(ca_get($conn, $id2)) === 'P.O Approval');
+    t('1 old row without type: label empty', ca_type_label(['request_type' => null, 'request_type_other' => null]) === '' && ca_type_label([]) === '');
+    // legacy HIGH row, RETURNED: resubmit keeps HIGH, LOW is rejected
+    $idH = ca_create($conn, $a, $form, null);
+    ap_exec($conn, "UPDATE ceo_approvals SET priority='HIGH', status='RETURNED' WHERE id=?", 'i', $idH);
+    t('1 resubmit needs request type too', rejected(fn() => ca_resubmit($conn, $a, $idH, ['request_type' => '', 'priority' => 'HIGH'] + $form, null)) === 'Choose the request type.');
+    t('1 resubmit of stored HIGH with LOW rejected', rejected(fn() => ca_resubmit($conn, $a, $idH, ['priority' => 'LOW'] + $form, null)) === 'Choose a valid priority.');
+    t('1 resubmit of stored HIGH with HIGH accepted, stays HIGH', rejected(fn() => ca_resubmit($conn, $a, $idH, ['priority' => 'HIGH'] + $form, null)) === null && ca_get($conn, $idH)['priority'] === 'HIGH' && ca_get($conn, $idH)['status'] === 'PENDING');
+    t('1 ca_display_no CEO-0001 -> LGT-001, CEO-1234 -> LGT-1234, CEO-0012 -> LGT-012', ca_display_no('CEO-0001') === 'LGT-001' && ca_display_no('CEO-1234') === 'LGT-1234' && ca_display_no('CEO-0012') === 'LGT-012');
+    foreach (['001', '0001', 'LGT-001', 'CEO-0001', 'lgt-1'] as $q) {
+        t("1 search \"$q\" finds CEO-0001", in_array($id1, array_column(ca_list($conn, actor($mis), ['status' => '', 'q' => $q]), 'id')));
+    }
+    t('1 search finds the Other text', in_array($idO, array_column(ca_list($conn, actor($mis), ['status' => '', 'q' => 'Venue']), 'id')));
+    $liveSrc = file_get_contents($root . '/helpers/live_notifications.php');
+    preg_match('/\$typeMap = \[(.*?)\];/', $liveSrc, $tm); preg_match_all('/"(\w+)" => "([^"]+)"/', $tm[1] ?? '', $pairs);
+    t('1 bell type map equals ca_request_types()', array_combine($pairs[1], $pairs[2]) === ca_request_types());
+
     echo "== Scenario 2: CEO decision ==\n";
     $a = actor($ceo);
     t('2 raw CEO ca_can_decide true', ca_can_decide($a) === true);
@@ -173,12 +205,14 @@ try {
     actor($mis); $feed = ordesk_collect_live_notifications($conn, 120);
     t('2 requester section (MIS) sees CEO_UPDATE APPROVED event', $has('CEO_UPDATE', 'APPROVED') === 1);
     actor($billing); $feed = ordesk_collect_live_notifications($conn, 120);
-    t('2 Billing gets CEO_ACT (To Act) event', $has('CEO_ACT') === 1 && ca_can_act(ca_get($conn, $id1), ca_actor()) === true);
+    t('2 Billing (Receiving) gets CEO_ACT (To Act) event', $has('CEO_ACT') === 1 && ca_can_act(ca_get($conn, $id1), ca_actor()) === true);
     actor($adminOff); $feed = ordesk_collect_live_notifications($conn, 120);
-    t('2 Admin Office gets CEO_ACT (To Act) event', $has('CEO_ACT') === 1 && ca_can_act(ca_get($conn, $id1), ca_actor()) === true);
+    t('2 Admin Office (Requesting) gets NO CEO_ACT and cannot act', $has('CEO_ACT') === 0 && ca_can_act(ca_get($conn, $id1), ca_actor()) === false);
+    $e = rejected(fn() => ca_mark_done($conn, actor($adminOff), $id1, 'Budget booked'));
+    t('2 Admin Office (Requesting) Mark Done rejected', $e === CA_STALE, (string)$e);
     $e = rejected(fn() => ca_mark_done($conn, actor($billing), $id1, 'Budget booked'));
     $st = array_column(ca_get($conn, $id1)['involved'], 'status', 'department');
-    t('2 Billing marks Done; Admin Office stays OPEN', $e === null && $st === ['ADMIN OFFICE' => 'OPEN', 'BILLING' => 'DONE'], (string)$e . json_encode($st));
+    t('2 Billing (Receiving) marks Done; ticket shows Completed', $e === null && $st === ['ADMIN OFFICE' => 'OPEN', 'BILLING' => 'DONE'] && ca_completed(ca_get($conn, $id1)) === true, (string)$e . json_encode($st));
     $m = rejected(fn() => ca_decide($conn, actor($ceo), $id1, 'APPROVE', 'again'));
     t('2 second approve on same id fails safely', $m === CA_STALE && ca_get($conn, $id1)['status'] === 'APPROVED', (string)$m);
     $rows = ap_exec($conn, 'UPDATE ceo_approvals SET status=? WHERE id=? AND status=?', 'sis', 'APPROVED', $id1, 'PENDING');
@@ -194,14 +228,15 @@ try {
     // ceo_approval_file.php gate (line 16) is ca_can_view + stored-path prefix; the endpoint itself needs the real DB config, so it is not included here.
     t('3 AUDIT blocked from file (ca_can_view false); stored path valid for the real owner', ca_can_view($row1, $a) === false && ca_can_view($row1, actor($mis)) === true && strpos($rel, 'private_storage/ceo_approvals/') === 0);
     $a = actor($ceo, ['ordesk_admin_mode' => 1, 'ordesk_admin_actor' => ['user_id' => 6, 'email' => $sysAdmin['email']]]);
-    t('3 Admin mode acting as CEO: ca_can_decide false', ca_can_decide($a) === false && $a['is_admin_mode'] === true);
+    t('3 Admin mode acting as CEO: ca_can_decide true', ca_can_decide($a) === true && $a['is_admin_mode'] === true);
     $m = rejected(fn() => ca_decide($conn, $a, $id2, 'APPROVE', 'x'));
-    t('3 Admin-mode decide throws, request stays PENDING', $m === 'Only the CEO can decide on requests.' && ca_get($conn, $id2)['status'] === 'PENDING', (string)$m);
+    $lg = ca_logs($conn, $id2); $lastLog = end($lg);
+    t('3 Admin-mode decide works, log names the System Admin', $m === null && ca_get($conn, $id2)['status'] === 'APPROVED' && strpos((string)$lastLog['details'], '(by System Admin') !== false, (string)$m);
     $a = actor($mis, ['ordesk_admin_mode' => 1, 'ordesk_admin_actor' => ['user_id' => 6, 'email' => $sysAdmin['email']]]);
-    t('3 Admin-mode session: ca_actor can_request false', $a['can_request'] === false && $a['is_admin_mode'] === true);
+    t('3 Admin-mode session acting as MIS: can_request true', $a['can_request'] === true && $a['is_admin_mode'] === true);
     $n = (int)ap_rows($conn, 'SELECT COUNT(*) c FROM ceo_approvals')[0]['c'];
     $m = rejected(fn() => ca_create($conn, $a, $form, null));
-    t('3 Admin-mode ca_create throws, no row added', $m === 'Your account cannot submit CEO approval requests.' && (int)ap_rows($conn, 'SELECT COUNT(*) c FROM ceo_approvals')[0]['c'] === $n, (string)$m);
+    t('3 Admin-mode ca_create adds one row', $m === null && (int)ap_rows($conn, 'SELECT COUNT(*) c FROM ceo_approvals')[0]['c'] === $n + 1, (string)$m);
     $resp = run_child($cli, ['call' => 'csrf', 'session' => ['csrf_token' => 'tok'], 'post' => []]);
     t('3 CSRF: POST without csrf_token rejected', strpos($resp, 'Invalid security token') !== false && strpos($resp, 'CSRF_PASSED') === false, $resp);
     $resp = run_child($cli, ['call' => 'csrf', 'session' => ['csrf_token' => 'tok'], 'post' => ['csrf_token' => 'tok']]);
@@ -210,6 +245,17 @@ try {
         $r = cgi_call($cgi, $db, $mis, 'apstore', [], $f);
         t("3 Accounting ap_store_files default rejects .$ext", empty($r['ok']) && ($r['kind'] ?? '') === 'user' && $r['msg'] === 'Files must be PDF, JPG or PNG.', json_encode($r));
     }
+    // V2.1009 Dashboard model (counting runs in assets/lgt_dashboard.js): same period shape as the Directory picker, cancelled left out.
+    $mk = fn($st, $d, $type = 'PO_APPROVAL', $recv = 'ACCOUNTING') => ['id' => 1, 'status' => $st, 'created_at' => $d, 'request_type' => $type, 'request_type_other' => '', 'involved' => [['department' => 'RETAIL', 'status' => 'OPEN'], ['department' => $recv, 'status' => 'OPEN']]];
+    $dr = [$mk('PENDING', '2026-12-03 09:00:00'), $mk('APPROVED', '2026-11-10 09:00:00', 'FLIGHT_TICKET', 'ADMIN OFFICE'), $mk('DECLINED', '2026-12-01 09:00:00', 'OTHER'), $mk('CANCELLED', '2026-12-02 09:00:00'), $mk('RETURNED', '2025-12-02 09:00:00')];
+    $md = ca_dash_model($dr, '2026-12-03', 'strtolower');
+    t('4 Dashboard model years 2025-2026, 4 live rows (cancelled dropped)', $md['years'] === [2025, 2026] && count($md['rows']) === 4 && $md['year'] === 2026, json_encode($md['years']));
+    t('4 Dashboard monthly has 12 periods per year with id/label/full/start/end/state', count($md['periods']['monthly'][2026]) === 12 && $md['periods']['monthly'][2026][11] === ['id' => '12', 'label' => 'Dec', 'full' => 'December 2026', 'start' => '2026-12-01', 'end' => '2026-12-31', 'state' => 'current']);
+    t('4 Dashboard past/future states', $md['periods']['monthly'][2026][10]['state'] === 'past' && $md['periods']['quarterly'][2026][3]['state'] === 'current' && $md['periods']['monthly'][2025][0]['state'] === 'past');
+    t('4 Dashboard future month is future when today is earlier', ca_dash_model($dr, '2026-06-15')['periods']['monthly'][2026][8]['state'] === 'future');
+    t('4 Dashboard yearly lists both years', array_column($md['periods']['yearly'], 'id') === ['2025', '2026']);
+    t('4 Dashboard rows carry date/status/type/receiving label', $md['rows'][1] === ['d' => '2026-11-10', 's' => 'APPROVED', 't' => 'Flight Ticket', 'r' => 'admin office'] && $md['rows'][2]['t'] === 'Other', json_encode($md['rows'][1]));
+    t('4 Dashboard no rows still gives current year', ca_dash_model([], '2026-12-03')['years'] === [2026]);
 } catch (Throwable $e) {
     t('check script ran without exception', false, get_class($e) . ': ' . $e->getMessage() . ' @' . basename($e->getFile()) . ':' . $e->getLine());
 } finally {

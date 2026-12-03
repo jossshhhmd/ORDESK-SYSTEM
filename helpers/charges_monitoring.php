@@ -1049,11 +1049,11 @@ if (!function_exists('acm_counted_sql')) {
 
 if (!function_exists('acm_charge_status_options')) {
     /**
-     * Charges Status choices. REVERSAL: the user types a positive amount and save_record/bulk store it as NEGATIVE, so every
-     * SUM(charge_amount) (dashboards, Download Report, exports, KPIs) subtracts it, on the linked Employee copy too (acd_sync copies the amount).
+     * Charges Status choices (V2.1004: no Reversal here; a reversal is the Audit-only "Reverse" action, status REVERSED, amount stays positive).
      * CANCEL: amount stays positive but acm_counted_sql leaves it out of totals; the record is still listed in Records.
+     * A legacy stored REVERSAL value stays readable via acm_charge_status_clean/select but is no longer offered.
      */
-    function acm_charge_status_options() { return ['COMPLETED' => 'Completed', 'CANCEL' => 'Cancel', 'REVERSAL' => 'Reversal']; }
+    function acm_charge_status_options() { return ['COMPLETED' => 'Completed', 'CANCEL' => 'Cancel']; }
 }
 
 if (!function_exists('acm_charge_status_clean')) {
@@ -1114,6 +1114,16 @@ if (!function_exists('acm_is_submitter')) {
         if (($a['kind'] ?? '') === 'RETAIL') return $a['branch'] !== '' && strtoupper((string)($row['submitter_branch'] ?? '')) === $a['branch'];
         return !empty($a['manager']) && (string)($row['submitter_department'] ?? '') === $a['dept']
             && (!empty($a['dept_manager']) || (string)($row['submitter_section'] ?? '') === $a['section']);
+    }
+}
+
+if (!function_exists('acm_can_reverse')) {
+    /** Audit "Reverse" applies to any SUBMITTED charge (Submitted/Received/Approved, or a legacy Posted/Closed row): not Draft, Returned, Cancelled or already Reversed. */
+    function acm_can_reverse(array $row) {
+        $st = strtoupper((string)($row['status'] ?? ''));
+        $bs = strtoupper((string)($row['billing_status'] ?? ''));
+        if (in_array($bs, ['SUBMITTED', 'RECEIVED', 'APPROVED'], true)) return in_array($st, ['DRAFT', 'POSTED', 'CLOSED'], true);
+        return $bs === '' && in_array($st, ['POSTED', 'CLOSED'], true);
     }
 }
 

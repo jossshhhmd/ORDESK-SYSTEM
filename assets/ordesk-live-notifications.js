@@ -473,7 +473,7 @@
     }
 
     function moduleLabel(module) {
-        var labels = {PERMIT_FILES:"Administrative Documents",JOBS:"Jobs",POUCH:"Pouch Delivery",STOCKREQ:"Stock Requests",STOCKTRANSFER:"Stock Transfer",SUPPLIES:"Office Supplies",DISPLAY:"Display Assets",BILLING:"Billing Ticketing",CARD:"Sales Payment Approval",HR:"HR Requests",HR_INVENTORY:"HR Inventory",CREATIVES:"Marketing Materials",CREATIVE_MATERIALS:"Creative Materials",AUDIT:"Audit Findings",CHARGES:"Charges",AUDIT_ADJUSTMENTS:"Audit Adjustments",CEO_APPROVALS:"CEO Approvals"};
+        var labels = {PERMIT_FILES:"Administrative Documents",JOBS:"Jobs",POUCH:"Pouch Delivery",STOCKREQ:"Stock Requests",STOCKTRANSFER:"Stock Transfer",SUPPLIES:"Office Supplies",DISPLAY:"Display Assets",BILLING:"Billing Ticketing",CARD:"Sales Payment Approval",HR:"HR Requests",HR_INVENTORY:"HR Inventory",CREATIVES:"Marketing Materials",CREATIVE_MATERIALS:"Creative Materials",AUDIT:"Audit Findings",CHARGES:"Charges",AUDIT_ADJUSTMENTS:"Audit Adjustments",CEO_APPROVALS:"LGT Approvals"};
         return labels[String(module || "").toUpperCase()] || String(module || "").replace(/_/g, " ");
     }
 

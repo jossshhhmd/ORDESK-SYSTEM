@@ -295,7 +295,7 @@ $sb_workspace_label = "Workspace";
 if ($sb_is_admin) {
     $sb_workspace_label = "System Admin";
 } elseif ($sb_is_ceo) {
-    $sb_workspace_label = "CEO • Executive";
+    $sb_workspace_label = "LGT • Executive";
 } elseif ($sb_is_stock_viewer) {
     $sb_workspace_label = "Stock Control • Reports Only";
 } elseif ($sb_is_sm) {
@@ -381,6 +381,15 @@ if (isset($conn)) {
             $sb_stock_request_pending_count += sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM barcode_requests WHERE status IN ('NEW','PREPARING','READY')");
         } elseif ($sb_is_branch && $sb_branch !== '') {
             $sb_stock_request_pending_count += sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM barcode_requests WHERE branch=? AND status='NEEDS_CORRECTION'", "s", $sb_branch);
+        }
+    }
+
+    /* V2.1010: Certificate Requests share the Stock Requests badge (Stock/Admin = to prepare; Branch = own corrections + missing feedback). */
+    if (sb_table_exists($conn, "certificate_requests")) {
+        if ($sb_is_admin || $sb_is_sm) {
+            $sb_stock_request_pending_count += sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM certificate_requests WHERE status IN ('NEW','PREPARING','READY')");
+        } elseif ($sb_is_branch && $sb_branch !== '') {
+            $sb_stock_request_pending_count += sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM certificate_requests WHERE branch=? AND (status='NEEDS_CORRECTION' OR (status='RECEIVED' AND feedback_at IS NULL))", "s", $sb_branch);
         }
     }
 
@@ -2029,10 +2038,28 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
 
     <div class="side-section-title">Navigation</div>
 
+    <?php ob_start(); ?>
+    <?php /* John 2026-12-03: rendered under Home for every role, one label. V2.970 CEO Approvals: one link for every role (no catalog entry, so no custom-access duplicate). Badge = what needs me now. */
+    if (function_exists("ordesk_can_access_module") && ordesk_can_access_module("CEO_APPROVALS")):
+        $sb_cea_admin_mode = function_exists("ordesk_admin_mode_active") && ordesk_admin_mode_active();
+        $sb_cea_ceo = function_exists("ordesk_raw_role") && ordesk_raw_role() === "CEO";
+        $sb_cea_dept = function_exists("ordesk_current_department") ? (string)ordesk_current_department() : "";
+        $sb_cea_count = 0;
+        if (!$sb_cea_admin_mode && sb_table_exists($conn, "ceo_approvals") && sb_table_exists($conn, "ceo_approval_involved")) {
+            if ($sb_cea_ceo) $sb_cea_count = sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM ceo_approvals WHERE status='PENDING'");
+            elseif ($sb_cea_dept !== "" && !(function_exists("ordesk_is_admin") && ordesk_is_admin())) $sb_cea_count = sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM ceo_approvals a JOIN ceo_approval_involved i ON i.approval_id=a.id WHERE a.status='APPROVED' AND i.status='OPEN' AND i.sort_no=(SELECT MAX(x.sort_no) FROM ceo_approval_involved x WHERE x.approval_id=a.id) AND i.department=?", "s", $sb_cea_dept);
+        }
+        $sb_cea_mode = ($sb_cea_ceo || (function_exists("ordesk_is_admin") && ordesk_is_admin())) ? "queue" : ($sb_cea_count > 0 ? "involved" : "new"); ?>
+    <a href="ceo_approvals.php?mode=<?php echo $sb_cea_mode; ?>" class="<?php echo sb_is_page("ceo_approvals.php") ? "active" : ""; ?>">
+        <span class="nav-left"><?php echo sb_icon("approval"); ?><span class="nav-text"><?php echo "LGT Approval"; ?></span></span><?php echo sb_badge($sb_cea_count); ?>
+    </a>
+    <?php endif; ?>
+    <?php $sb_cea_html = ob_get_clean(); ?>
+
     <?php if ($sb_is_admin): ?>
         <a href="dashboard.php" class="<?php echo sb_active("dashboard.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("dashboard"); ?><span class="nav-text">Home</span></span>
-        </a>
+        </a><?php echo $sb_cea_html ?? ""; ?>
 
         <a href="admin_issue_center.php" class="<?php echo sb_active("admin_issue_center.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("ticket"); ?><span class="nav-text">Issue Center</span></span>
@@ -2085,7 +2112,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     <?php elseif ($sb_has_custom_access): ?>
         <a href="dashboard.php" class="<?php echo sb_active("dashboard.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("dashboard"); ?><span class="nav-text">Home</span></span>
-        </a>
+        </a><?php echo $sb_cea_html ?? ""; ?>
         <?php foreach ($sb_custom_modules as $moduleKey => $moduleMeta):
             $moduleKey = strtoupper((string)$moduleKey);
             if($moduleKey === "AUDIT_DIRECTORY" || $moduleKey === "ADMIN_OFFICE_DIRECTORY" || $moduleKey === "MIS_DIRECTORY") continue;
@@ -2137,7 +2164,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     <?php elseif ($sb_is_ceo): ?>
         <a href="dashboard.php" class="<?php echo sb_active("dashboard.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("dashboard"); ?><span class="nav-text">Home</span></span>
-        </a>
+        </a><?php echo $sb_cea_html ?? ""; ?>
         <?php /* V2.990 CEO sees Jobs Reports; V2.991 it is the CEO "Jobs Dashboard" (read-only). */ ?>
         <a href="reports.php?type=jobs" class="<?php echo sb_active("reports.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("reports"); ?><span class="nav-text">Jobs Dashboard</span></span>
@@ -2151,7 +2178,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     <?php elseif ($sb_is_manager_oversight): ?>
         <a href="dashboard.php" class="<?php echo sb_active("dashboard.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("dashboard"); ?><span class="nav-text">Home</span></span>
-        </a>
+        </a><?php echo $sb_cea_html ?? ""; ?>
 
         <a href="pouch_delivery.php" class="<?php echo sb_active("pouch_delivery.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("pouch"); ?><span class="nav-text">Pouch Delivery</span></span><?php echo $sb_pouch_badge; ?>
@@ -2219,7 +2246,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     <?php elseif ($sb_is_billing): ?>
         <a href="dashboard.php" class="<?php echo sb_active("dashboard.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("dashboard"); ?><span class="nav-text">Home</span></span>
-        </a>
+        </a><?php echo $sb_cea_html ?? ""; ?>
 
 
         <a href="jobs_ticketing.php?mode=billing" class="<?php echo (sb_is_page("jobs_ticketing.php") && ($_GET["mode"] ?? "") !== "findings") ? "active" : ""; ?>">
@@ -2262,7 +2289,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     <?php elseif ($sb_is_hr): ?>
         <a href="dashboard.php" class="<?php echo sb_active("dashboard.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("dashboard"); ?><span class="nav-text">Home</span></span>
-        </a>
+        </a><?php echo $sb_cea_html ?? ""; ?>
 
         <a href="hr_inventory_request.php" class="<?php echo sb_active("hr_inventory_request.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("inventory"); ?><span class="nav-text">Inventory</span></span>
@@ -2304,7 +2331,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     <?php elseif ($sb_is_branch): ?>
         <a href="dashboard.php" class="<?php echo sb_active("dashboard.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("dashboard"); ?><span class="nav-text">Home</span></span>
-        </a>
+        </a><?php echo $sb_cea_html ?? ""; ?>
 
         <details class="side-dropdown" <?php echo sb_is_page("pouch_delivery.php") ? "open" : ""; ?>>
             <summary>
@@ -2330,6 +2357,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
                 <a href="stock_requests.php?mode=new" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "new") === "new")) ? "active" : ""; ?>">New Request</a>
                 <a href="stock_requests.php?mode=my" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "") === "my")) ? "active" : ""; ?>">My Requests</a>
                 <a href="stock_requests.php?mode=barcode" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "") === "barcode")) ? "active" : ""; ?>">Barcode Requests</a>
+                <a href="stock_requests.php?mode=certificate" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "") === "certificate")) ? "active" : ""; ?>">Certificate Requests</a>
             </div>
         </details>
 
@@ -2436,7 +2464,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     <?php elseif ($sb_is_sm): ?>
         <a href="dashboard.php" class="<?php echo sb_active("dashboard.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("dashboard"); ?><span class="nav-text">Home</span></span>
-        </a>
+        </a><?php echo $sb_cea_html ?? ""; ?>
 
         <details class="side-dropdown" <?php echo sb_is_page("pouch_delivery.php") ? "open" : ""; ?>>
             <summary>
@@ -2458,6 +2486,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             <div class="side-submenu">
                 <a href="stock_requests.php?mode=branch" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "branch") === "branch")) ? "active" : ""; ?>">Branch Requests</a>
                 <a href="stock_requests.php?mode=barcode" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "") === "barcode")) ? "active" : ""; ?>">Barcode Requests</a>
+                <a href="stock_requests.php?mode=certificate" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "") === "certificate")) ? "active" : ""; ?>">Certificate Requests</a>
                 <a href="stock_requests.php?mode=replenishment" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "") === "replenishment")) ? "active" : ""; ?>">My Replenishment</a>
                 <a href="stock_requests.php?mode=docs" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "") === "docs")) ? "active" : ""; ?>">Manager Approval</a>
                 <a href="stock_requests.php?mode=receive" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "") === "receive")) ? "active" : ""; ?>">For Receive</a>
@@ -2535,7 +2564,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     <?php elseif ($sb_is_creatives): ?>
         <a href="creatives.php?mode=dashboard" class="<?php echo sb_active("creatives.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("dashboard"); ?><span class="nav-text">Home</span></span>
-        </a>
+        </a><?php echo $sb_cea_html ?? ""; ?>
 
         <details class="side-dropdown" <?php echo sb_is_page("creatives.php") && in_array(($_GET["mode"] ?? ""), ["dashboard", "branch_requests", "approved"]) ? "open" : ""; ?>>
             <summary>
@@ -2575,7 +2604,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     <?php elseif ($sb_is_audit): ?>
         <a href="dashboard.php" class="<?php echo sb_is_page("dashboard.php") ? "active" : ""; ?>">
             <span class="nav-left"><?php echo sb_icon("dashboard"); ?><span class="nav-text">Home</span></span>
-        </a>
+        </a><?php echo $sb_cea_html ?? ""; ?>
         <?php if ($sb_is_mp_mgr) { sb_mp_directory_group(); } ?>
 
         <details class="side-dropdown" <?php echo (sb_is_page("charges_monitoring.php") || sb_is_page("audit_dashboard.php")) ? "open" : ""; ?>>
@@ -2663,7 +2692,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     <?php elseif ($sb_is_pmmd): ?>
         <a href="dashboard.php" class="<?php echo sb_active("dashboard.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("dashboard"); ?><span class="nav-text">Home</span></span>
-        </a>
+        </a><?php echo $sb_cea_html ?? ""; ?>
 
         <a href="pouch_delivery.php" class="<?php echo sb_active("pouch_delivery.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("pouch"); ?><span class="nav-text">Pouch Courier</span></span><?php echo $sb_pouch_badge; ?>
@@ -2680,7 +2709,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     <?php elseif ($sb_is_admin_office || $sb_is_adl): ?>
         <a href="dashboard.php" class="<?php echo sb_active("dashboard.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("dashboard"); ?><span class="nav-text">Home</span></span>
-        </a>
+        </a><?php echo $sb_cea_html ?? ""; ?>
 
 
         <?php if ($sb_is_adl): ?>
@@ -2771,12 +2800,12 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         <?php /* V2.950 Accounting sees only Home; its Accounting dropdown, System Support and Profile render below. */ ?>
         <a href="dashboard.php" class="<?php echo sb_active("dashboard.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("dashboard"); ?><span class="nav-text">Home</span></span>
-        </a>
+        </a><?php echo $sb_cea_html ?? ""; ?>
 
     <?php else: ?>
         <a href="dashboard.php" class="<?php echo sb_active("dashboard.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("dashboard"); ?><span class="nav-text">Home</span></span>
-        </a>
+        </a><?php echo $sb_cea_html ?? ""; ?>
 
         <a href="inventory.php" class="<?php echo sb_active("inventory.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("inventory"); ?><span class="nav-text">Inventory</span></span>
@@ -2985,21 +3014,6 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     <?php endif; ?>
     <?php echo $sb_charges_html ?? ""; // Accounting team: Charges Report sits below the Accounting section ?>
 
-    <?php /* V2.970 CEO Approvals: one link for every role (no catalog entry, so no custom-access duplicate). Badge = what needs me now. */
-    if (function_exists("ordesk_can_access_module") && ordesk_can_access_module("CEO_APPROVALS")):
-        $sb_cea_admin_mode = function_exists("ordesk_admin_mode_active") && ordesk_admin_mode_active();
-        $sb_cea_ceo = function_exists("ordesk_raw_role") && ordesk_raw_role() === "CEO";
-        $sb_cea_dept = function_exists("ordesk_current_department") ? (string)ordesk_current_department() : "";
-        $sb_cea_count = 0;
-        if (!$sb_cea_admin_mode && sb_table_exists($conn, "ceo_approvals") && sb_table_exists($conn, "ceo_approval_involved")) {
-            if ($sb_cea_ceo) $sb_cea_count = sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM ceo_approvals WHERE status='PENDING'");
-            elseif ($sb_cea_dept !== "" && !(function_exists("ordesk_is_admin") && ordesk_is_admin())) $sb_cea_count = sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM ceo_approvals a JOIN ceo_approval_involved i ON i.approval_id=a.id WHERE a.status='APPROVED' AND i.status='OPEN' AND i.department=?", "s", $sb_cea_dept);
-        }
-        $sb_cea_mode = ($sb_cea_ceo || (function_exists("ordesk_is_admin") && ordesk_is_admin())) ? "queue" : ($sb_cea_count > 0 ? "involved" : "new"); ?>
-    <a href="ceo_approvals.php?mode=<?php echo $sb_cea_mode; ?>" class="<?php echo sb_is_page("ceo_approvals.php") ? "active" : ""; ?>">
-        <span class="nav-left"><?php echo sb_icon("approval"); ?><span class="nav-text"><?php echo $sb_cea_ceo ? "Approval" : "LGT Ticketing"; ?></span></span><?php echo sb_badge($sb_cea_count); ?>
-    </a>
-    <?php endif; ?>
 
     <!-- Intern V2.710: Permit Files + Lease of Contract follow the same effective-role server gate. -->
     <?php if (function_exists("ordesk_can_access_module") && ordesk_can_access_module("PERMIT_FILES")): ?>
@@ -3081,7 +3095,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     </section>
 </div>
 <div id="ordeskLiveToasts" class="ordesk-live-toasts" aria-live="polite" aria-atomic="false"></div>
-<script src="assets/ordesk-live-notifications.js?v=2.985" defer></script>
+<script src="assets/ordesk-live-notifications.js?v=2.1005" defer></script>
 <script src="assets/ordesk-file-preview.js?v=20260807-230" defer></script>
 <script src="assets/ordesk-scroll-keep.js?v=2.900" defer></script>
 

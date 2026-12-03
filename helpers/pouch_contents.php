@@ -76,14 +76,17 @@ if (!function_exists('pouch_contents_ensure_schema')) {
         if (!pouch_contents_column_exists($conn, 'pouch_items', 'barcode_request_id')) {
             @mysqli_query($conn, "ALTER TABLE pouch_items ADD barcode_request_id INT NULL AFTER stock_request_item_id");
         }
+        /* V2.1010: certificate rows keep CERTIFICATE_REQUEST; column missing = SQL unchanged. */
+        $hasCert = pouch_contents_column_exists($conn, 'pouch_items', 'certificate_request_id');
         @mysqli_query($conn, "UPDATE pouch_items
             SET source_type=CASE
+                " . ($hasCert ? "WHEN COALESCE(certificate_request_id,0)>0 THEN 'CERTIFICATE_REQUEST'" : "") . "
                 WHEN COALESCE(barcode_request_id,0)>0 THEN 'BARCODE_REQUEST'
                 WHEN COALESCE(is_pasabay,0)=1 THEN 'ADDITIONAL_ITEM'
                 WHEN COALESCE(stock_request_id,0)>0 OR COALESCE(stock_request_item_id,0)>0 THEN 'STOCK_REQUEST'
                 ELSE 'ADDITIONAL_ITEM'
             END
-            WHERE source_type IS NULL OR source_type='' OR source_type NOT IN ('STOCK_REQUEST','BARCODE_REQUEST','ADDITIONAL_ITEM')");
+            WHERE source_type IS NULL OR source_type='' OR source_type NOT IN ('STOCK_REQUEST','BARCODE_REQUEST'," . ($hasCert ? "'CERTIFICATE_REQUEST'," : "") . "'ADDITIONAL_ITEM')");
 
         /* Keep the legacy UI flag synchronized for backward compatibility only. */
         if (pouch_contents_column_exists($conn, 'pouch_items', 'is_pasabay')) {
@@ -92,6 +95,7 @@ if (!function_exists('pouch_contents_ensure_schema')) {
                 WHERE stock_request_id IS NULL
                   AND stock_request_item_id IS NULL
                   AND barcode_request_id IS NULL
+                  " . ($hasCert ? "AND certificate_request_id IS NULL" : "") . "
                   AND COALESCE(is_pasabay,0)<>1");
         }
     }
@@ -266,8 +270,9 @@ if (!function_exists('pouch_contents_live')) {
     function pouch_contents_live($conn, $pouchId, $reconcile = true, $strict = false) {
         $pouchId = (int)$pouchId;
         if ($reconcile) pouch_contents_reconcile_request_items($conn, $pouchId);
+        $certJoin = pouch_contents_certificate_join($conn);
         $sql = "SELECT pi.*,
-                       COALESCE(sr.request_no,br.request_no) AS linked_request_no,
+                       COALESCE(sr.request_no,br.request_no" . ($certJoin !== '' ? ",cr.request_no" : "") . ") AS linked_request_no,
                        br.barcode_for_label AS barcode_label,
                        br.barcode_for_type AS barcode_type,
                        br.requested_qty AS barcode_requested_qty,
@@ -282,6 +287,7 @@ if (!function_exists('pouch_contents_live')) {
                 LEFT JOIN stock_requests sr ON sr.id=pi.stock_request_id
                 LEFT JOIN stock_request_items sri ON sri.id=pi.stock_request_item_id
                 LEFT JOIN barcode_requests br ON br.id=pi.barcode_request_id
+                {$certJoin}
                 LEFT JOIN users u ON u.id=pi.added_by
                 WHERE pi.pouch_id=?
                 ORDER BY CASE WHEN COALESCE(pi.stock_request_item_id,0)>0 OR COALESCE(pi.stock_request_id,0)>0 THEN 0 ELSE 1 END, pi.id ASC";
@@ -297,15 +303,16 @@ if (!function_exists('pouch_contents_live')) {
             $hasBarcodeLink = (int)($row['barcode_request_id'] ?? 0) > 0;
             $storedSource = strtoupper(trim((string)($row['source_type'] ?? '')));
             $source = ($storedSource === 'BARCODE_REQUEST' || $hasBarcodeLink) ? 'BARCODE_REQUEST' : (($storedSource === 'STOCK_REQUEST' || $hasStockLink) ? 'STOCK_REQUEST' : 'ADDITIONAL_ITEM');
+            if ($storedSource === 'CERTIFICATE_REQUEST' || (int)($row['certificate_request_id'] ?? 0) > 0) $source = 'CERTIFICATE_REQUEST';
             $unit = trim((string)($row['unit_label'] ?? ''));
             if ($unit === '') $unit = 'PCS';
             $row['pouch_item_id'] = (int)($row['id'] ?? 0);
             $row['source_type'] = $source;
-            $row['content_source'] = $source === 'STOCK_REQUEST' ? 'STOCK_REQUEST' : ($source === 'BARCODE_REQUEST' ? 'BARCODE_REQUEST' : 'ADDITIONAL');
-            $row['display_item_name'] = $source === 'BARCODE_REQUEST' ? trim((string)($row['barcode_label'] ?: $row['item_code'] ?: 'Barcode Request')) : trim((string)($row['item_code'] ?: ($row['linked_item_name'] ?? 'Item')));
+            $row['content_source'] = $source === 'ADDITIONAL_ITEM' ? 'ADDITIONAL' : $source;
+            $row['display_item_name'] = $source === 'BARCODE_REQUEST' ? trim((string)($row['barcode_label'] ?: $row['item_code'] ?: 'Barcode Request')) : ($source === 'CERTIFICATE_REQUEST' ? 'Certificate Request ' . ($row['linked_request_no'] ?: $row['item_code']) : trim((string)($row['item_code'] ?: ($row['linked_item_name'] ?? 'Item'))));
             $row['display_description'] = $source === 'STOCK_REQUEST' ? '' : trim((string)($row['category'] ?? ''));
             $row['display_unit'] = $unit;
-            $row['display_requested'] = $source === 'STOCK_REQUEST' ? pouch_contents_requested_text($row) : ($source === 'BARCODE_REQUEST' ? pouch_contents_qty_text((float)($row['barcode_requested_qty'] ?? 0), 'PCS') : '');
+            $row['display_requested'] = $source === 'STOCK_REQUEST' ? pouch_contents_requested_text($row) : ($source === 'BARCODE_REQUEST' ? pouch_contents_qty_text((float)($row['barcode_requested_qty'] ?? 0), 'PCS') : ($source === 'CERTIFICATE_REQUEST' ? pouch_contents_qty_text((float)($row['quantity'] ?? 0), 'PCS') : ''));
             $row['display_release'] = $source === 'STOCK_REQUEST' ? pouch_contents_release_text($row, (float)($row['quantity'] ?? 0)) : (((float)($row['quantity'] ?? 0) > 0) ? pouch_contents_qty_text((float)$row['quantity'], $unit) : '—');
             $rows[(int)$row['pouch_item_id']] = $row;
         }
@@ -335,7 +342,7 @@ if (!function_exists('pouch_contents_snapshot')) {
                 'linked_request_no'=>(string)($row['linked_request_no'] ?? ''),
                 'attachment_path'=>(string)($row['attachment_path'] ?? ''),'attachment_name'=>(string)($row['attachment_name'] ?? ''),
                 'added_by'=>$row['added_by'],'added_by_name'=>(string)($row['added_by_name'] ?? ''),'created_at'=>$row['added_at'],
-                'source_type'=>(string)($row['item_source'] ?? 'ADDITIONAL_ITEM'),'content_source'=>((string)($row['item_source'] ?? '') === 'STOCK_REQUEST' ? 'STOCK_REQUEST' : (((string)($row['item_source'] ?? '') === 'BARCODE_REQUEST') ? 'BARCODE_REQUEST' : 'ADDITIONAL')),
+                'source_type'=>(string)($row['item_source'] ?? 'ADDITIONAL_ITEM'),'content_source'=>(in_array((string)($row['item_source'] ?? ''), ['STOCK_REQUEST','BARCODE_REQUEST','CERTIFICATE_REQUEST'], true) ? (string)$row['item_source'] : 'ADDITIONAL'),
                 'display_item_name'=>(string)($row['item_code'] ?? 'Item'),'display_description'=>(string)($row['description'] ?? ''),
                 'display_unit'=>(string)($row['unit_label'] ?? ''),'display_requested'=>(string)($row['requested_text'] ?? ''),
                 'display_release'=>(string)($row['release_text'] ?? ''),
@@ -344,6 +351,13 @@ if (!function_exists('pouch_contents_snapshot')) {
         mysqli_stmt_close($stmt);
         return $rows;
     }
+}
+
+/* V2.1010: LEFT JOIN for Certificate Requests, or '' when the table/column is not installed yet. */
+function pouch_contents_certificate_join($conn) {
+    $table = mysqli_query($conn, "SHOW TABLES LIKE 'certificate_requests'");
+    return $table && mysqli_num_rows($table) > 0 && pouch_contents_column_exists($conn, 'pouch_items', 'certificate_request_id')
+        ? 'LEFT JOIN certificate_requests cr ON cr.id=pi.certificate_request_id' : '';
 }
 
 /* PATCH V2.696: read-only reference index. Caller supplies ONLY authorized, filtered pouches.
@@ -372,13 +386,15 @@ function pouch_contents_search_references($conn, $pouches) {
             $seen[$pid][$itemId] = [(string)$row['item_code'], (string)$row['linked_request_no']];
         }
         mysqli_free_result($snapshot);
+        $certJoin = pouch_contents_certificate_join($conn);
         $live = mysqli_query($conn, "SELECT pi.id,pi.pouch_id,pi.source_type,pi.barcode_request_id,pi.item_code,
                 br.barcode_for_label AS barcode_label,sri.item_name AS linked_item_name,
-                COALESCE(sr.request_no,br.request_no) AS linked_request_no
+                COALESCE(sr.request_no,br.request_no" . ($certJoin !== '' ? ",cr.request_no" : "") . ") AS linked_request_no
             FROM pouch_items pi
             LEFT JOIN stock_requests sr ON sr.id=pi.stock_request_id
             LEFT JOIN stock_request_items sri ON sri.id=pi.stock_request_item_id
             LEFT JOIN barcode_requests br ON br.id=pi.barcode_request_id
+            {$certJoin}
             WHERE pi.pouch_id IN ($in) ORDER BY pi.id ASC");
         if (!$live) throw new RuntimeException('Unable to read pouch references.');
         while ($row = mysqli_fetch_assoc($live)) {
@@ -390,7 +406,9 @@ function pouch_contents_search_references($conn, $pouches) {
             // Same display-name fallback as pouch_contents_live(); no numeric ID search.
             $name = $barcode
                 ? ($row['barcode_label'] ?: $row['item_code'] ?: 'Barcode Request')
-                : ($row['item_code'] ?: ($row['linked_item_name'] ?? 'Item'));
+                : (strtoupper(trim((string)$row['source_type'])) === 'CERTIFICATE_REQUEST'
+                    ? 'Certificate Request ' . ($row['linked_request_no'] ?: $row['item_code'])
+                    : ($row['item_code'] ?: ($row['linked_item_name'] ?? 'Item')));
             $seen[$pid][$itemId] = [trim((string)$name), (string)$row['linked_request_no']];
         }
         mysqli_free_result($live);
@@ -426,7 +444,7 @@ if (!function_exists('getPouchContents')) {
             if ($id > 0 && !isset($byId[$id])) $byId[$id] = $row;
         }
         uasort($byId, function($a,$b){
-            $rank=function($row){$s=(string)($row['content_source']??'');return $s==='STOCK_REQUEST'?0:($s==='BARCODE_REQUEST'?1:2);};
+            $rank=function($row){$s=(string)($row['content_source']??'');return $s==='STOCK_REQUEST'?0:($s==='BARCODE_REQUEST'?1:($s==='CERTIFICATE_REQUEST'?2:3));};
             $sa = $rank($a);
             $sb = $rank($b);
             if ($sa !== $sb) return $sa <=> $sb;

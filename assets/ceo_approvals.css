@@ -50,9 +50,9 @@
 
 /* V2.979 queue: Department tabs > Section tabs > Overview, collapsed filters, hover effects. Same palette as the approved mockups (CQ boards). */
 .cea-page .ap-stat { transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; }
-.cea-page .ap-stat:hover { transform: translateY(-3px); border-color: #9fc0f5; box-shadow: 0 10px 24px -10px rgba(36, 74, 149, .35); }
-.cea-page .ap-stat:hover .ap-stat-value { color: #1f5fd0; }
-.cea-page .ap-stat.on:hover { border-color: #2f62c7; }
+.cea-page a.ap-stat:hover { transform: translateY(-3px); border-color: #9fc0f5; box-shadow: 0 10px 24px -10px rgba(36, 74, 149, .35); }
+.cea-page a.ap-stat:hover .ap-stat-value { color: #1f5fd0; }
+.cea-page a.ap-stat.on:hover { border-color: #2f62c7; }
 .cea-page .ap-head .btn, .cea-page .cea-need .btn, .cea-page .ap-actions .btn { transition: transform .16s ease, box-shadow .16s ease, background-color .16s ease, border-color .16s ease; }
 .cea-page .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 8px 16px -8px rgba(36, 74, 149, .6); }
 
@@ -140,7 +140,7 @@
 
 @media (min-width: 761px) {
     .cea-table { table-layout: fixed; width: 100%; }
-    .cea-table th { white-space: nowrap; } /* header words never break mid-word */
+    .cea-table th, .cea-page .ap-table th { white-space: nowrap; } /* header words never break mid-word (My Requests/Involved too) */
     .cea-table th, .cea-table td { box-sizing: border-box; vertical-align: middle; padding-left: 8px; padding-right: 8px; overflow: hidden; text-overflow: ellipsis; }
     .cea-table th:nth-child(1) { width: 10%; } .cea-table th:nth-child(2) { width: 12%; } .cea-table th:nth-child(3) { width: 9%; }
     .cea-table th:nth-child(4) { width: 14%; } .cea-table th:nth-child(6) { width: 12%; } .cea-table th:nth-child(7) { width: 11%; } .cea-table th:nth-child(8) { width: 11%; }
@@ -174,10 +174,22 @@
 }
 
 /* Budget toggle in the request form: amount shows only when "involves a budget" is ticked (server enforces too) */
-.cea-check { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; font-weight: 700; color: #244a95; }
-.cea-check input { width: 20px; height: 20px; margin: 0; accent-color: #244a95; }
+.cea-page .cea-check { display: flex; align-items: center; gap: 10px; box-sizing: border-box; width: 100%; min-height: 48px; padding: 12px 14px; border: 1px solid #cfdced; border-radius: 8px; background: #fff; cursor: pointer; font-weight: 700; color: #244a95; }
+.cea-check input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: #244a95; }
+.cea-page .cea-check:has(input:checked) { border-color: #9fc0f5; background: #f7faff; }
+.cea-page .cea-check:has(input:focus-visible) { outline: 3px solid #9cc3ff; outline-offset: 2px; }
 .cea-budget { display: none; margin-top: 8px; max-width: 260px; }
 .cea-form:has(input[name=has_budget]:checked) .cea-budget { display: block; }
+
+/* V2.1005 LGT request form: "Specify type" only for Other (server enforces), description box, counter, type tag */
+.cea-other { display: none; }
+.cea-form:has(#cea-type option[value=OTHER]:checked) .cea-other { display: block; }
+.cea-page .cea-form textarea#cea-desc { box-sizing: border-box; width: 100%; min-height: 160px !important; resize: vertical; }
+.cea-page .cea-form input[type=file], .cea-page .cea-form input#cea-type-other { box-sizing: border-box; width: 100% !important; max-width: 100% !important; }
+.cea-page .ap-tno { white-space: nowrap; } /* LGT-001 never splits at the hyphen */
+.cea-hintrow { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.cea-hintrow #cea-desc-count { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cea-typetag { display: inline-block; max-width: 100%; margin: 0 6px 4px 0; padding: 2px 8px; border: 1px solid #cfdced; border-radius: 999px; background: #f7faff; color: #244a95; font-size: 12px; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; vertical-align: middle; }
 
 /* V2.980 beat ordesk-ui.css: GET-form buttons {width:100% !important}, th/td padding !important, tr:hover td background !important, input/label 12px bold !important. */
 .cea-page .cea-fcard button, .cea-page .cea-fcard .btn { width: auto !important; min-width: 0 !important; min-height: 44px !important; }
@@ -185,6 +197,7 @@
 .cea-page .cea-search input { font-size: 14px !important; font-weight: 600 !important; min-height: 44px !important; width: 100% !important; }
 .cea-page .cea-fpanel .ap-actions .btn { min-width: 136px !important; }
 .cea-page .cea-check { font-size: 14px !important; font-weight: 700 !important; }
+.cea-page .cea-form .cea-hintrow, .cea-page .cea-form .cea-hintrow span { font-size: 12px; font-weight: 600; }
 .cea-table th, .cea-table td { padding: 12px 8px !important; }
 .cea-table .cea-grouprow th { padding: 10px 12px !important; }
 .cea-table tbody tr:not(.cea-grouprow):hover td { background: #f4f8ff !important; }
@@ -204,3 +217,118 @@
 .cea-tab.on .cea-bd.z, .cea-st .cea-bd.z, .cea-st.on .cea-bd.z { background: #e6e9f0; color: #5b6577; }
 .cea-cap { margin: 0; padding: 10px 16px; background: #f4f8ff; border-bottom: 1px solid #e6e9f0; font-size: 13px; font-weight: 700; color: #244a95; }
 .cea-cap span { color: #5b6577; font-weight: 600; }
+
+/* V2.1009 Dashboard tab (mockups LD-1/3) + inline attachment preview (LD-2). Charts/period picker/Graph Options reuse the shared cov-/adir- CSS. */
+.cea-page .cea-dkpi { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.cea-page .cea-dcard { display: flex; flex-direction: column; gap: 16px; }
+.cea-page .cea-dhead { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.cea-page .cea-dhead > div:first-child { flex: 1 1 320px; min-width: 0; }
+.cea-page .cea-dhead h2 { margin: 0; color: #244a95; }
+.cea-page .cea-dhead p { margin: 4px 0 0; }
+.cea-page .cea-dhead .cov-head-actions { display: flex; gap: 10px; align-items: center; flex: none; }
+.cea-page .cov-period-picker-status { display: none; }
+.cea-page .cov-period-picker { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border: 0; padding: 0; background: transparent; box-shadow: none; }
+.cea-page .cov-period-picker > summary { width: 100%; }
+.cea-page .cov-period-picker-actions { display: flex; gap: 8px; position: static; padding: 0; margin: 0; }
+.cea-page .cov-period-picker-actions button { width: auto !important; min-height: 44px !important; padding: 0 16px !important; border: 1px solid #cfdced !important; border-radius: 8px !important; background: #fff !important; color: #244a95 !important; font-weight: 700; box-sizing: border-box; }
+.cea-page .cov-period-picker-grid { display: flex; flex-wrap: wrap; gap: 8px; border: 0; margin: 0; padding: 0; min-width: 0; max-height: none; overflow: visible; }
+.cea-page .cov-period-picker-grid legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.cea-page label.cov-period-chip { margin: 0; position: relative; display: inline-flex; }
+.cea-page .cov-period-chip input { position: absolute; opacity: 0; pointer-events: none; }
+.cea-page .cov-period-chip span { display: inline-flex; align-items: center; justify-content: center; min-width: 58px; min-height: 44px; padding: 0 16px; border: 1px solid #cfdced; border-radius: 999px; background: #fff; color: #244a95; font-size: 13px; font-weight: 700; cursor: pointer; box-sizing: border-box; }
+.cea-page .cov-period-chip[data-selected="true"] span { background: #244a95; border-color: #244a95; color: #fff; }
+.cea-page .cov-period-chip[data-unavailable="true"] span { opacity: .45; cursor: not-allowed; }
+.cea-page .cov-period-chip input:focus-visible + span { outline: 3px solid #9cc3ff; outline-offset: 2px; }
+.cea-page .ld-table tfoot th { background: transparent !important; }
+.cea-page .cov-period-picker > summary { list-style: none; cursor: default; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: #5b6577; padding: 0 0 8px; }
+.cea-page .cov-period-picker > summary::-webkit-details-marker { display: none; }
+.cea-page .cea-dcard .btn, .cea-page .cea-dcard button, .cea-page .cea-dcard summary { min-height: 44px; box-sizing: border-box; }
+.cea-page .cea-dcard .cov-options > summary { display: inline-flex; align-items: center; }
+.cea-page .cea-lg { display: flex; flex-wrap: wrap; gap: 16px; list-style: none; margin: 0; padding: 0; font-size: 13px; color: #3a4458; }
+.cea-page .cea-lg i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 6px; }
+.cea-page .cea-chart { min-width: 0; }
+.cea-page .cea-chart svg { max-width: 100%; height: auto; }
+.cea-page .ld-row { padding: 12px 0; border-top: 1px solid #eef2fa; }
+.cea-page .ld-row:first-child { border-top: 0; }
+.cea-page .ld-rh { display: flex; justify-content: space-between; margin-bottom: 6px; color: #244a95; }
+.cea-page .ld-line { display: flex; align-items: center; gap: 10px; margin: 4px 0; font-size: 13px; }
+.cea-page .ld-line > span:first-child { width: 72px; flex: none; color: #3a4458; }
+.cea-page .ld-line .cea-hbar { flex: 1; }
+.cea-page .ld-line strong { width: 24px; text-align: right; }
+.cea-page .ld-table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.cea-page .ld-table caption { text-align: left; font-weight: 700; color: #5b6577; padding-bottom: 8px; }
+.cea-page .ld-table th, .cea-page .ld-table td { padding: 8px 6px !important; text-align: right; font-size: 13px !important; }
+.cea-page .ld-table th:first-child { text-align: left; width: 26%; }
+.cea-page .ld-table tbody th { background: transparent !important; text-transform: none !important; letter-spacing: 0 !important; color: #1c2333 !important; font-weight: 600 !important; }
+.cea-page .ld-table .ld-s { display: none; }
+.cea-page .ld-table tfoot th, .cea-page .ld-table tfoot td { border-top: 2px solid #cfdced; }
+.cea-page .cea-dgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 18px; }
+.cea-page .cea-dgrid .card { margin-bottom: 0; }
+.cea-page .cea-hb { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.cea-page .cea-hb span { width: 130px; flex: none; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.cea-page .cea-hbar { flex: 1; height: 12px; border-radius: 6px; background: #e8effc; overflow: hidden; display: block; }
+.cea-page .cea-hbar b { display: block; height: 100%; background: #244a95; }
+.cea-page .cea-hb strong { width: 28px; text-align: right; }
+.cea-page .cea-lrows { list-style: none; margin: 0; padding: 0; }
+.cea-page .cea-lrows li { display: grid; grid-template-columns: 110px 1fr auto 110px; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid #eef2fa; font-size: 14px; }
+.cea-page .cea-all { display: inline-block; margin-top: 10px; font-weight: 700; }
+
+.cea-page .cea-fname { margin: 0 0 10px; font-weight: 600; overflow-wrap: anywhere; }
+.cea-page .cea-prev { border: 1px solid #cfdced; border-radius: 10px; background: #eef0f5; overflow: hidden; }
+.cea-page .cea-prev iframe { display: block; width: 100%; height: 520px; border: 0; background: #fff; }
+.cea-page .cea-prev-img { padding: 12px; text-align: center; }
+.cea-page .cea-prev-img img { max-width: 100%; max-height: 520px; height: auto; }
+.cea-page .cea-fact { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.cea-page .cea-fact a.btn { min-height: 44px !important; box-sizing: border-box; }
+
+@media (max-width: 1120px) { .cea-page .cea-dkpi { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) {
+    .cea-page .cea-dgrid { grid-template-columns: 1fr; }
+    .cea-page .cea-hb span { width: 104px; }
+    .cea-page .cea-lrows li { grid-template-columns: 1fr auto; }
+    .cea-page .cea-prev iframe { height: 380px; }
+    .cea-page .cea-dkpi .ap-stat:first-child { grid-column: 1 / -1; }
+    .cea-page .ld-table .ld-f { display: none; }
+    .cea-page .ld-table .ld-s { display: inline; }
+    .cea-page .ld-table th, .cea-page .ld-table td { padding: 8px 3px !important; font-size: 12px !important; letter-spacing: 0 !important; }
+    .cea-page .ld-table thead th { font-size: 11px !important; text-transform: none !important; white-space: nowrap; }
+    .cea-page .ld-table th:first-child { width: 31%; }
+    .cea-page .ld-rh span { font-size: 13px; color: #5b6577; }
+}
+
+/* System Admin bulk delete (V2.1010) */
+.cea-page .cea-bulk { margin: 0 0 14px; }
+.cea-page .cea-bbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: #0b2a5e; color: #fff; border-radius: 10px; padding: 8px 14px; font-size: 14px; }
+.cea-page .cea-bbar[hidden], .cea-page .cea-bpan[hidden], .cea-page .cea-brow[hidden] { display: none !important; }
+.cea-page .cea-bsp { flex: 1 1 auto; }
+.cea-page .cea-bcnt { color: #fff; font-weight: 700; }
+.cea-page .cea-bbar .btn, .cea-page .cea-bpan .btn { width: auto !important; min-width: 0 !important; min-height: 44px !important; padding: 10px 16px !important; font-weight: 700; }
+.cea-page .cea-bdel { background: #d92d20 !important; color: #fff !important; border: 0 !important; }
+.cea-page .cea-bdel:disabled { background: #e8a29c !important; cursor: not-allowed; }
+.cea-page .cea-bghost { background: transparent !important; color: #fff !important; border: 1px solid rgba(255,255,255,.6) !important; }
+.cea-page .cea-bpan { border: 2px solid #d92d20; background: #fff5f4; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.cea-page .cea-bpan h2 { margin: 0; font-size: 17px; color: #a01818; }
+.cea-page .cea-bpan ul { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.6; max-height: 9.6em; overflow-wrap: anywhere; columns: 2; }
+.cea-page .cea-bnote { margin: 0; font-size: 13px; color: #51607d; }
+.cea-page .cea-brow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; }
+.cea-page .cea-brow label { font-size: 13px !important; font-weight: 600 !important; }
+.cea-page #cea-bconf { width: 200px; max-width: 100%; min-height: 44px; font-size: 14px !important; }
+.cea-page input[type="checkbox"][name="ids[]"], .cea-page input[type="checkbox"][data-all], .cea-page .cea-brow input[type="checkbox"] { width: 18px !important; height: 18px; min-height: 0; margin: 0; padding: 0; accent-color: #0b57d0; vertical-align: middle; }
+.cea-page th.cea-cbx, .cea-page td.cea-cbx { width: 40px; text-align: center; padding-left: 8px !important; padding-right: 4px !important; }
+.cea-page tr.cea-rowsel td { background: #eaf2ff !important; }
+@media (min-width: 761px) {
+    .cea-table.cea-hasbox th:nth-child(1) { width: 40px; }
+    .cea-table.cea-hasbox th:nth-child(2) { width: 10%; } .cea-table.cea-hasbox th:nth-child(3) { width: 12%; } .cea-table.cea-hasbox th:nth-child(4) { width: 9%; }
+    .cea-table.cea-hasbox th:nth-child(5) { width: 13%; } .cea-table.cea-hasbox th:nth-child(7) { width: 11%; } .cea-table.cea-hasbox th:nth-child(8) { width: 10%; } .cea-table.cea-hasbox th:nth-child(9) { width: 10%; }
+}
+@media (max-width: 760px) {
+    .cea-page td.cea-cbx { display: block; text-align: left; width: auto; padding-top: 10px !important; }
+    .cea-page th.cea-cbx { display: block; text-align: left; width: auto; }
+    .cea-page .cea-bpan ul { columns: 1; }
+}
+.cea-page td.cea-cbx input, .cea-page th.cea-cbx input { display: block; margin: 0 auto !important; }
+@media (max-width: 760px) { .cea-page td.cea-cbx input, .cea-page th.cea-cbx input { margin: 0 !important; } }
+.cea-page td.cea-cbx, .cea-page th.cea-cbx { vertical-align: middle !important; line-height: 0 !important; }
+.cea-page .cea-bpan h2 { color: #a01818 !important; }
+@media (min-width: 761px) { .cea-page td.cea-cbx { vertical-align: top !important; padding-top: 13px !important; } }
+.cea-page input[type="checkbox"][name="ids[]"], .cea-page input[type="checkbox"][data-all], .cea-page .cea-brow input[type="checkbox"] { height: 18px !important; min-height: 0 !important; max-height: 18px !important; width: 18px !important; min-width: 0 !important; padding: 0 !important; }

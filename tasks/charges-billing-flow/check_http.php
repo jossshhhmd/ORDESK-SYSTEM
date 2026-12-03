@@ -288,31 +288,47 @@ try {
     ok($delta($e0['total'], $e2['total'], -90, -1), 'F8 Bulk Return -> the returned row (90) leaves the total, the other (410) stays ' . json_encode([$e0['total'], $e2['total']]));
     $act('billing_approve_noar', $g9); $e3 = $dash(); ok($same($e2['total'], $e3['total']), 'F9 Bulk Approve -> unchanged');
 
-    /* H (V2.1003): Charges Status dropdown + Reversal is MINUS + Cancel is not counted but listed */
+    /* H (V2.1004): Charges Status dropdown = Completed / Cancel only; Reversal = Audit-only "Reverse" action (status REVERSED, amount stays positive); Cancel is not counted but listed */
     $copyAmt = function ($id) use ($conn) { return (float)mysqli_fetch_row(mysqli_query($conn, "SELECT c.charge_amount FROM audit_charge_monitoring c JOIN audit_charge_details_links l ON l.employee_charge_id=c.id WHERE l.financial_charge_id=" . intval($id)))[0]; };
     $pageH = $req('acct', $entryUrl)[1];
-    ok(strpos($pageH, '<option value="COMPLETED" selected>Completed</option>') !== false && strpos($pageH, '<option value="CANCEL">Cancel</option>') !== false && strpos($pageH, '<option value="REVERSAL">Reversal</option>') !== false && strpos($pageH, 'Active, deducted') === false, 'H1 New Entry: Charges Status is a Completed (default) / Cancel / Reversal dropdown');
+    ok(strpos($pageH, '<option value="COMPLETED" selected>Completed</option>') !== false && strpos($pageH, '<option value="CANCEL">Cancel</option>') !== false && strpos($pageH, 'value="REVERSAL"') === false && strpos($pageH, '>Reversal<') === false && strpos($pageH, 'Active, deducted') === false, 'H1 New Entry: Charges Status is a Completed (default) / Cancel dropdown, no Reversal option');
     $req('acct', $entryUrl, $entry('OMOA', 'Bad Status', 111) + ['charge_status' => 'BOGUS']);
     ok($row("employee_name='Bad Status'") === null, 'H2 server whitelist: an unknown Charges Status is rejected, nothing saved');
+    $req('acct', $entryUrl, $entry('OMOA', 'Bad Reversal', 111) + ['charge_status' => 'REVERSAL']);
+    ok($row("employee_name='Bad Reversal'") === null, 'H3 Reversal is no longer a Charges Status: posting it is rejected, nothing saved');
     $h0 = $dash();
-    $req('acct', $entryUrl, $entry('OMOA', 'Rex Reversal', 111) + ['charge_status' => 'REVERSAL']); $hr = $row("employee_name='Rex Reversal'");
-    $h1 = $dash(); $hx = $dashX();
-    ok($hr && $hr['charge_status'] === 'REVERSAL' && abs((float)$hr['charge_amount'] + 111) < 0.01 && abs($copyAmt($hr['id']) + 111) < 0.01, 'H3 Reversal typed as 111 is stored as -111 on the charge AND its Employee copy');
-    ok($delta($h0['total'], $h1['total'], -111, 1) && $delta($h0['emp'], $h1['emp'], -111, 1) && strpos($hx, $hr['record_no']) !== false, 'H4 Reversal MINUS in Total Charges and Employee Charges (-111 / +1 record each) and in the dashboard xlsx ' . json_encode([$h0['total'], $h1['total'], $h0['emp'], $h1['emp']]));
+    $req('acct', $entryUrl, $entry('OMOA', 'Rex Reversal', 111)); $hr = $row("employee_name='Rex Reversal'");
+    $h1 = $dash();
+    ok($hr && $hr['charge_status'] === 'COMPLETED' && abs((float)$hr['charge_amount'] - 111) < 0.01 && $delta($h0['total'], $h1['total'], 111, 1) && $delta($h0['emp'], $h1['emp'], 111, 1), 'H4 submitted 111 counts +111 on Total Charges and Employee Charges at once (before any Reverse)');
+    $rev = function ($who, $r, $reason = 'Wrong entry H5') use ($req) { $req($who, 'charges_monitoring.php', ['action' => 'reverse_record', 'record_id' => $r['id'], 'reason' => $reason]); };
+    $rev('acct', $hr); $rev('billing', $hr); $rev('audit', $hr, ''); $hrN = $row('id=' . (int)$hr['id']); $h1b = $dash();
+    ok($hrN['status'] !== 'REVERSED' && $same($h1['total'], $h1b['total']) && $same($h1['emp'], $h1b['emp']), 'H5 Reverse is Audit-only: the Accounting submitter and Billing are rejected, and Audit without a reason is rejected; nothing changes');
+    $rev('audit', $hr); $hrR = $row('id=' . (int)$hr['id']); $h2 = $dash(); $hx = $dashX();
+    $cpR = mysqli_fetch_assoc(mysqli_query($conn, "SELECT c.status,c.charge_amount FROM audit_charge_monitoring c JOIN audit_charge_details_links l ON l.employee_charge_id=c.id WHERE l.financial_charge_id=" . (int)$hr['id']));
+    ok($hrR['status'] === 'REVERSED' && abs((float)$hrR['charge_amount'] - 111) < 0.01 && $cpR && $cpR['status'] === 'REVERSED' && abs((float)$cpR['charge_amount'] - 111) < 0.01 && $same($h0['total'], $h2['total']) && $same($h0['emp'], $h2['emp']) && strpos($hx, $hr['record_no']) === false, 'H6 Audit Reverse on a SUBMITTED charge: original row kept (amount 111, status REVERSED) on the charge AND its Employee copy; Total Charges and Employee Charges drop 111 / 1 record at once; absent from the dashboard xlsx ' . json_encode([$h1['total'], $h2['total'], $h1['emp'], $h2['emp']]));
+    $pgA = $req('audit', 'charges_monitoring.php?view=records&type=ALL&record=' . (int)$hr['id'])[1]; $pgB = $req('billing', 'charges_monitoring.php?view=records&type=ALL&record=' . (int)$hr['id'])[1];
+    $pA = strpos($pgA, '<b>Reverse</b>'); $pC = strpos($pgA, '<b>Create Submitted</b>');
+    ok($pA !== false && $pC !== false && $pA < $pC && strpos($pgA, 'Wrong entry H5') !== false, 'H7 record History lists the Reverse (with its reason) above the original Create entry');
+    ok(strpos($pgB, '>Reversal</span>') !== false && strpos($pgB, 'Reversal reason:') !== false && strpos($pgB, 'Wrong entry H5') !== false && strpos($pgB, 'Receive Charge') === false, 'H7b Billing record view shows the "Reversal" chip + the reason and offers no Receive / Return / Approve');
+    $bellItems = function ($who) use ($req) { $j = json_decode($req($who, 'live_notifications.php?modules=CHARGES')[1], true); return array_values(array_filter((array)($j['snapshot']['items'] ?? []), function ($i) { return ($i['kind'] ?? '') === 'CHARGE_REVERSED'; })); };
+    $bRev = array_filter($bellItems('billing'), function ($i) use ($hr) { return strpos(json_encode($i), $hr['record_no']) !== false; });
+    ok(count($bRev) === 1 && strpos(json_encode(array_values($bRev)), 'Wrong entry H5') !== false, 'H7c Billing bell: one "Charge reversed by Audit" row (main charge only, not its Employee copy) carrying the reason');
+    $req('audit', $entryUrl, $entry('OMOA', 'Jh RevDraft', 33) + ['save_mode' => 'DRAFT']); $rv1 = $row("employee_name='Jh RevDraft'"); $rev('audit', $rv1); $rv1b = $row('id=' . (int)$rv1['id']);
+    ok($rv1 && $rv1b['status'] === 'DRAFT', 'H7d a Draft (not submitted) cannot be reversed');
     $req('acct', $entryUrl, $entry('OMOA', 'Cora Cancel', 73) + ['charge_status' => 'CANCEL']); $hc = $row("employee_name='Cora Cancel'");
-    $h2 = $dash();
-    ok($hc && $hc['charge_status'] === 'CANCEL' && abs((float)$hc['charge_amount'] - 73) < 0.01 && $same($h1['total'], $h2['total']) && $same($h1['emp'], $h2['emp']), 'H5 Cancel: amount NOT counted in Total or Employee Charges');
-    ok($hc && strpos($req('audit', 'charges_monitoring.php?view=records&type=ALL&search=Cora')[1], $hc['record_no']) !== false, 'H6 Cancel: the record is still listed in Records');
+    $h2c = $dash();
+    ok($hc && $hc['charge_status'] === 'CANCEL' && abs((float)$hc['charge_amount'] - 73) < 0.01 && $same($h2['total'], $h2c['total']) && $same($h2['emp'], $h2c['emp']), 'H8 Cancel: amount NOT counted in Total or Employee Charges');
+    ok($hc && strpos($req('audit', 'charges_monitoring.php?view=records&type=ALL&search=Cora')[1], $hc['record_no']) !== false, 'H8b Cancel: the record is still listed in Records');
     $req('acct', $entryUrl, $entry('OMOA', 'Ed Edit', 61) + ['save_mode' => 'DRAFT']); $he = $row("employee_name='Ed Edit'");
+    $editPg = $req('acct', $entryUrl . '&record=' . (int)$he['id'] . '&edit=1')[1]; // fetched before the forged Reversal post: a rejected post re-renders its typed value
     $req('acct', $entryUrl, $entry('OMOA', 'Ed Edit', 61) + ['save_mode' => 'DRAFT', 'record_id' => $he['id'], 'charge_status' => 'REVERSAL']); $he2 = $row('id=' . (int)$he['id']);
-    $editPg = $req('acct', $entryUrl . '&record=' . (int)$he['id'] . '&edit=1')[1];
-    ok($he && $he['charge_status'] === 'COMPLETED' && abs((float)$he['charge_amount'] - 61) < 0.01 && abs((float)$he2['charge_amount'] + 61) < 0.01 && abs($copyAmt($he['id']) + 61) < 0.01, 'H7 existing Draft changed to Reversal -> -61 on charge and copy');
-    ok(strpos($editPg, '<option value="REVERSAL" selected>Reversal</option>') !== false && strpos($editPg, 'value="-61') === false, 'H8 Edit shows Reversal selected and the typed positive amount (no double negation on re-save)');
-    $req('acct', $entryUrl, $entry('OMOA', 'Ed Edit', 61) + ['save_mode' => 'DRAFT', 'record_id' => $he['id'], 'charge_status' => 'REVERSAL']);
-    ok(abs((float)$row('id=' . (int)$he['id'])['charge_amount'] + 61) < 0.01, 'H9 saving the Reversal again keeps -61 (never +61 or 61 negated twice)');
+    ok($he && $he['charge_status'] === 'COMPLETED' && abs((float)$he['charge_amount'] - 61) < 0.01 && $he2['charge_status'] === 'COMPLETED' && abs((float)$he2['charge_amount'] - 61) < 0.01 && abs($copyAmt($he['id']) - 61) < 0.01, 'H9 existing Draft switched to Reversal is rejected: charge and copy stay Completed +61');
+    ok(strpos($editPg, 'value="REVERSAL"') === false && strpos($editPg, 'value="-61') === false, 'H10 Edit form has no Reversal option and never shows a negative amount');
+    $req('acct', $entryUrl, $entry('OMOA', 'Ed Edit', 61) + ['save_mode' => 'DRAFT', 'record_id' => $he['id'], 'charge_status' => 'CANCEL']);
+    ok($row('id=' . (int)$he['id'])['charge_status'] === 'CANCEL' && abs((float)$row('id=' . (int)$he['id'])['charge_amount'] - 61) < 0.01 && abs($copyAmt($he['id']) - 61) < 0.01, 'H10b Draft changed to Cancel keeps +61 on charge and copy');
     $req('acct', $entryUrl, $entry('OMOA', 'Ed Edit', 61) + ['save_mode' => 'DRAFT', 'record_id' => $he['id'], 'charge_status' => 'COMPLETED']);
-    ok(abs((float)$row('id=' . (int)$he['id'])['charge_amount'] - 61) < 0.01 && abs($copyAmt($he['id']) - 61) < 0.01, 'H10 changed back to Completed -> +61 again on charge and copy');
-    ok(strpos($req('audit', 'charges_monitoring.php?view=bulk&type=EMPLOYEE')[1], 'chargeStatuses:{"COMPLETED":"Completed","CANCEL":"Cancel","REVERSAL":"Reversal"}') !== false, 'H11 Bulk Entry (Employee) Charges Status is the same three-option dropdown');
+    ok(abs((float)$row('id=' . (int)$he['id'])['charge_amount'] - 61) < 0.01 && abs($copyAmt($he['id']) - 61) < 0.01, 'H10c changed back to Completed -> +61 on charge and copy');
+    ok(strpos($req('audit', 'charges_monitoring.php?view=bulk&type=EMPLOYEE')[1], 'chargeStatuses:{"COMPLETED":"Completed","CANCEL":"Cancel"}') !== false, 'H11 Bulk Entry (Employee) Charges Status is the same two-option dropdown');
 
     /* Export from Records: other users' Draft absent; author/System Admin policy */
     $req('acct', $entryUrl, $entry('OMOA', 'Eve Export', 260) + ['save_mode' => 'DRAFT']);
@@ -381,8 +397,8 @@ try {
     ok($same($j1['total'], $j2['total']) && $same($j1['emp'], $j2['emp']) && $same($j1['total'], $j2b['total']) && $same($j1['emp'], $j2b['emp']), 'J2 Billing Receive then Approve -> Total and Employee cards unchanged (no double count)');
 
     /* J3 (c): Reversal 500 -> Total, Employee, category card -500; xlsx shows the negative; Monthly/Quarterly pages agree */
-    $jr = $js('audit', 'Jx Rev', 500, 'REVERSAL'); $j3 = $dn(); $jx = $dashX();
-    ok($jr && abs((float)$jr['charge_amount'] + 500) < 0.01 && abs($copyAmt($jr['id']) + 500) < 0.01 && $delta($j2b['total'], $j3['total'], -500, 1) && $delta($j2b['emp'], $j3['emp'], -500, 1) && $delta($j2b['lost'], $j3['lost'], -500, 1) && $xhas($jx, $jr['record_no'], -500), 'J3 Reversal 500 -> -500 on charge + copy, Total/Employee/Lost Product cards -500/+1, dashboard xlsx lists it as -500 ' . json_encode([$j2b['total'], $j3['total'], $jr['charge_amount'] ?? null]));
+    $jr = $js('audit', 'Jx Rev', 500); $j3a = $dn(); $req('audit', 'charges_monitoring.php', ['action' => 'reverse_record', 'record_id' => $jr['id'], 'reason' => 'Deep test J3']); $j3 = $dn(); $jx = $dashX(); $jrR = $row('id=' . (int)$jr['id']);
+    ok($jr && $delta($j2b['total'], $j3a['total'], 500, 1) && $jrR['status'] === 'REVERSED' && abs((float)$jrR['charge_amount'] - 500) < 0.01 && abs($copyAmt($jr['id']) - 500) < 0.01 && $same($j2b['total'], $j3['total']) && $same($j2b['emp'], $j3['emp']) && $same($j2b['lost'], $j3['lost']) && strpos($jx, $jr['record_no']) === false, 'J3 Audit Reverse of a 500 charge -> the amount leaves Total/Employee/Lost Product cards (-500/-1, back to the pre-submit figures), original row + copy keep +500 / REVERSED, absent from the dashboard xlsx ' . json_encode([$j3a['total'], $j3['total'], $jr['charge_amount'] ?? null]));
     ok($recon($j3), 'J3b Total Charges card = sum of the four category cards (amount and records) after a Reversal');
     $jmn = $dn('?trend_period=monthly'); $jqt = $dn('?trend_period=quarterly'); $jyr = $dn('?trend_period=yearly');
     ok($jmn['code'] === 200 && $jqt['code'] === 200 && $jyr['code'] === 200 && !$jmn['bad'] && !$jqt['bad'] && !$jyr['bad'] && $same($jmn['total'], $j3['total']) && $same($jqt['total'], $j3['total']), 'J3c Monthly / Quarterly (and unknown "yearly") dashboard pages 200, no PHP warnings, same Total as the default view');
@@ -399,18 +415,20 @@ try {
     ok($je1['billing_status'] === 'RETURNED' && $jem['billing_status'] === 'RETURNED_LINK' && $delta($j5a['total'], $j5b['total'], -60, -1) && $delta($j5a['emp'], $j5b['emp'], -60, -1), 'J5 Return -> main RETURNED + copy RETURNED_LINK, both leave Total and Employee cards (-60/-1)');
     $req('audit', 'charges_monitoring.php', ['action' => 'billing_resubmit', 'record_id' => $je['id']]); $j5c = $dn(); $jem = $mirror($je['id']);
     ok($row('id=' . (int)$je['id'])['billing_status'] === 'SUBMITTED' && $jem['billing_status'] === 'PENDING_LINK' && $same($j5a['total'], $j5c['total']) && $same($j5a['emp'], $j5c['emp']), 'J5b Resubmit -> main SUBMITTED + copy For Receiving, counted again (back to the pre-return figures)');
-    $jv = $js('audit', 'Jx RetRev', 40, 'REVERSAL'); $act('billing_return', $jv, ['reason' => 'Check']); $jv1 = $row('id=' . (int)$jv['id']);
-    $req('audit', $entryUrl, $entry('OMOA', 'Jx RetRev', 40) + ['record_id' => $jv['id'], 'save_mode' => 'SUBMITTED', 'charge_status' => 'REVERSAL', 'control_no' => $jc('Jx RetRev')]);
+    $jv = $js('audit', 'Jx RetRev', 40); $act('billing_return', $jv, ['reason' => 'Check']); $jv1 = $row('id=' . (int)$jv['id']);
+    $req('audit', 'charges_monitoring.php', ['action' => 'reverse_record', 'record_id' => $jv['id'], 'reason' => 'Returned charge']); $jvR = $row('id=' . (int)$jv['id']);
+    $req('audit', $entryUrl, $entry('OMOA', 'Jx RetRev', 40) + ['record_id' => $jv['id'], 'save_mode' => 'SUBMITTED', 'charge_status' => 'COMPLETED', 'control_no' => $jc('Jx RetRev')]);
     $jv2 = $row('id=' . (int)$jv['id']);
-    ok($jv1['billing_status'] === 'RETURNED' && $jv2['billing_status'] === 'SUBMITTED' && abs((float)$jv2['charge_amount'] + 40) < 0.01 && abs($copyAmt($jv['id']) + 40) < 0.01, 'J5c a returned Reversal edited + resubmitted stays -40 on charge and copy (not +40, not double negated)');
+    ok($jv1['billing_status'] === 'RETURNED' && $jvR['status'] !== 'REVERSED' && $jv2['billing_status'] === 'SUBMITTED' && abs((float)$jv2['charge_amount'] - 40) < 0.01 && abs($copyAmt($jv['id']) - 40) < 0.01, 'J5c a RETURNED charge cannot be reversed; edited + resubmitted it stays +40 on charge and copy');
 
     /* J6 (f): Bulk Entry EMPLOYEE with each Charges Status */
     $b0 = $dn(); $bkE = function ($n, $amt, $st) use ($bb0, $jc) { return array_replace($bb0, ['control_no' => $jc($n), 'employee_name' => $n, 'employee_code' => 'E' . substr($jc($n), 2, 4), 'charge_amount' => $amt, 'charge_status' => $st]); };
-    $req('audit', 'charges_monitoring.php?view=bulk&type=EMPLOYEE', ['action' => 'save_bulk_records', 'category' => 'EMPLOYEE', 'location' => 'HO', 'rows' => [$bkE('Jx BulkC', 120, 'COMPLETED'), $bkE('Jx BulkX', 80, 'CANCEL'), $bkE('Jx BulkR', 50, 'REVERSAL')]]);
+    $req('audit', 'charges_monitoring.php?view=bulk&type=EMPLOYEE', ['action' => 'save_bulk_records', 'category' => 'EMPLOYEE', 'location' => 'HO', 'rows' => [$bkE('Jx BulkC', 120, 'COMPLETED'), $bkE('Jx BulkX', 80, 'CANCEL'), $bkE('Jx BulkR', 50, 'COMPLETED')]]);
+    $req('audit', 'charges_monitoring.php?view=bulk&type=EMPLOYEE', ['action' => 'save_bulk_records', 'category' => 'EMPLOYEE', 'location' => 'HO', 'rows' => [$bkE('Jx BulkZ', 30, 'REVERSAL')]]);
     $b1 = $dn(); $bq = function ($n) use ($conn) { return mysqli_fetch_assoc(mysqli_query($conn, "SELECT * FROM audit_charge_monitoring WHERE category='EMPLOYEE' AND employee_name='$n' ORDER BY id DESC LIMIT 1")); };
     $bc = $bq('Jx BulkC'); $bx = $bq('Jx BulkX'); $br = $bq('Jx BulkR');
-    ok($bc && $bx && $br && $bc['charge_status'] === 'COMPLETED' && abs($bc['charge_amount'] - 120) < 0.01 && $bx['charge_status'] === 'CANCEL' && abs($bx['charge_amount'] - 80) < 0.01 && $br['charge_status'] === 'REVERSAL' && abs($br['charge_amount'] + 50) < 0.01, 'J6 Bulk EMPLOYEE saves Completed +120, Cancel +80 (kept positive), Reversal -50 ' . json_encode([$bc['charge_amount'] ?? null, $bx['charge_amount'] ?? null, $br['charge_amount'] ?? null]));
-    ok($delta($b0['emp'], $b1['emp'], 70, 2) && $same($b0['total'], $b1['total']), 'J6b Bulk EMPLOYEE: Employee card +70 (120 - 50) / +2 records (Cancel not counted), Total Charges untouched ' . json_encode([$b0['emp'], $b1['emp']]));
+    ok($bc && $bx && $br && $bc['charge_status'] === 'COMPLETED' && abs($bc['charge_amount'] - 120) < 0.01 && $bx['charge_status'] === 'CANCEL' && abs($bx['charge_amount'] - 80) < 0.01 && $br['charge_status'] === 'COMPLETED' && abs($br['charge_amount'] - 50) < 0.01 && $bq('Jx BulkZ') === null, 'J6 Bulk EMPLOYEE saves Completed +120, Cancel +80 (kept positive), Completed +50; a Reversal row is rejected (nothing saved) ' . json_encode([$bc['charge_amount'] ?? null, $bx['charge_amount'] ?? null, $br['charge_amount'] ?? null]));
+    ok($delta($b0['emp'], $b1['emp'], 170, 2) && $same($b0['total'], $b1['total']), 'J6b Bulk EMPLOYEE: Employee card +170 (120 + 50) / +2 records (Cancel not counted), Total Charges untouched ' . json_encode([$b0['emp'], $b1['emp']]));
     $bhtml = $req('audit', 'charges_monitoring.php?view=records&type=ALL&search=' . urlencode('Jx BulkX'))[1];
     ok($bx && strpos($bhtml, $bx['record_no']) !== false, 'J6c Bulk Cancel row still listed in Records');
 
@@ -468,10 +486,12 @@ try {
     echo '  (J11c INFO Audit cancel_record on an APPROVED/POSTED charge: status ' . $lp['status'] . ', billing_status ' . $lp['billing_status'] . ', charge_status ' . $lp['charge_status'] . ', copy ' . json_encode($lpm) . ', Total card ' . json_encode($l0['total']) . ' -> ' . json_encode($l1['total']) . ', Employee ' . json_encode($l0['emp']) . ' -> ' . json_encode($l1['emp']) . ")\n";
     $jw = $js('audit', 'Jx Post2', 71); $act('billing_receive', $jw); $act('billing_approve_noar', $jw); $l2 = $dn();
     $req('audit', 'charges_monitoring.php', ['action' => 'reverse_record', 'record_id' => $jw['id'], 'reason' => 'Deep test']); $lw = $row('id=' . (int)$jw['id']); $l3 = $dn();
-    echo '  (J11d INFO Audit reverse_record on an APPROVED/POSTED charge: status ' . $lw['status'] . ', charge_status ' . $lw['charge_status'] . ', amount ' . $lw['charge_amount'] . ', Total card ' . json_encode($l2['total']) . ' -> ' . json_encode($l3['total']) . ")\n";
+    ok($lw['status'] === 'REVERSED' && $lw['billing_status'] === 'APPROVED' && abs((float)$lw['charge_amount'] - 71) < 0.01 && $delta($l2['total'], $l3['total'], -71, -1), 'J11d Audit Reverse on an APPROVED/POSTED charge: status REVERSED, amount kept +71, Total card -71/-1 at once ' . json_encode([$l2['total'], $l3['total']]));
+    $lwAgain = $lw; $req('audit', 'charges_monitoring.php', ['action' => 'reverse_record', 'record_id' => $jw['id'], 'reason' => 'Twice']); $lw2 = $row('id=' . (int)$jw['id']); $l3b = $dn();
+    ok($lw2['remarks'] === $lwAgain['remarks'] && $same($l3['total'], $l3b['total']), 'J11e an already Reversed charge cannot be reversed again (no second log line, no second drop)');
 
     /* J12 (k): Total card can go NEGATIVE (Reversal larger than everything): pages render, no warnings, Monthly / Quarterly agree, Home card page OK */
-    $js('audit', 'Jx BigRev', 1000000, 'REVERSAL'); $n0 = $dn(); $nm = $dn('?trend_period=monthly'); $nq = $dn('?trend_period=quarterly');
+    $big = $js('audit', 'Jx BigRev', 1000000); mysqli_query($conn, "UPDATE audit_charge_monitoring SET charge_amount=-1000000 WHERE employee_name='Jx BigRev'"); /* an imported negative adjustment row, like J8's -25 */ $n0 = $dn(); $nm = $dn('?trend_period=monthly'); $nq = $dn('?trend_period=quarterly');
     ok($n0['code'] === 200 && !$n0['bad'] && $n0['total'] && $n0['total'][0] < 0 && $same($n0['total'], $nm['total']) && $same($n0['total'], $nq['total']) && !$nm['bad'] && !$nq['bad'] && $recon($n0), 'J12 negative Total Charges (' . json_encode($n0['total']) . '): audit_dashboard Monthly + Quarterly render 200, no PHP warnings, figures agree and reconcile');
     [$hc, $hb] = $req('audit', 'dashboard.php'); ok($hc === 200 && !$badF($hb), "J12b Home dashboard.php renders 200 with no PHP warnings while Total Charges is negative (fixture Audit user gets the generic Home, no 'Charges This Month' card there; its count is the DB-checked E11/E12/E13) (HTTP $hc, heading " . (preg_match('#<h1[^>]*>(.{0,80}?)</h1>#s', $hb, $hm) ? trim(strip_tags($hm[1])) : 'none') . ', len ' . strlen($hb) . ')');
     mysqli_query($conn, "UPDATE audit_charge_monitoring SET billing_status='CANCELLED' WHERE employee_name LIKE 'Jx %'"); // keep the D7/D9 bell checks on their original data set

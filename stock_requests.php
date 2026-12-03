@@ -15,12 +15,13 @@ require_once __DIR__.'/helpers/security.php';
 require_once __DIR__.'/helpers/stock_requests.php';
 require_once __DIR__.'/helpers/barcode_requests.php';
 require_once __DIR__.'/helpers/barcode_feedback.php';
+require_once __DIR__.'/helpers/certificate_requests.php';
 
 ordesk_require_login();
 ordesk_require_module_access('STOCK_REQUESTS', 'You are not allowed to access Stock Requests.');
 ordesk_require_module_manage_on_post("STOCK_REQUESTS");
 // PHP discards both POST fields and files above post_max_size; reject without a save/CSRF bypass.
-if (($_SERVER['REQUEST_METHOD']??'GET')==='POST' && !$_POST && (in_array($_GET['mode']??'',['barcode','replenishment','docs'],true) || ($_SERVER['HTTP_X_ORDESK_FEEDBACK']??'')==='1') && (int)($_SERVER['CONTENT_LENGTH']??0)>bfi_ini_bytes(ini_get('post_max_size'))) {
+if (($_SERVER['REQUEST_METHOD']??'GET')==='POST' && !$_POST && (in_array($_GET['mode']??'',['barcode','certificate','replenishment','docs'],true) || ($_SERVER['HTTP_X_ORDESK_FEEDBACK']??'')==='1') && (int)($_SERVER['CONTENT_LENGTH']??0)>bfi_ini_bytes(ini_get('post_max_size'))) {
     $message='The upload exceeds the server request limit. Resize photos or select fewer files, then submit again.';
     http_response_code(413);
     if(($_SERVER['HTTP_X_ORDESK_FEEDBACK']??'')==='1') {
@@ -250,6 +251,53 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             srp_flash('success',$created['request_no'].' submitted to Stock Control.');
             header('Location: stock_requests.php?mode=barcode&barcode_id='.(int)$created['id']);exit;
         }
+        if (strpos($action,'certificate_') === 0) {
+            $certIn=array_intersect_key($_POST,array_flip(['si_no','client_name','client_address','client_mobile','purchase_date','item_codes','branch_note']));
+            $certId=(int)($_POST['certificate_id'] ?? 0); $cert=null;
+            if (!certificate_ready($conn)) throw new Exception(CERTIFICATE_SETUP_MESSAGE);
+            if ($action==='certificate_create') {
+                if(!$isBranch&&!$isAdmin) throw new Exception('Only Branch users can create Certificate Requests.');
+                $_SESSION['certificate_draft'][0]=$certIn;
+                $created=certificate_create($conn,$currentBranch,$certIn);
+                unset($_SESSION['certificate_draft'][0]);
+                srp_flash('success',$created['request_no'].' submitted to Stock Control.');
+                header('Location: stock_requests.php?mode=certificate&certificate_id='.(int)$created['id']);exit;
+            }
+            $cert=$certId>0?certificate_get($conn,$certId):null;
+            if(!$cert) throw new Exception('Certificate Request not found.');
+            $ownBranch=$isBranch&&strtoupper((string)$cert['branch'])===strtoupper($currentBranch);
+            $stockOk=$isStock||$isAdmin;
+            if($action==='certificate_resubmit'){
+                if(!$ownBranch&&!$isAdmin) throw new Exception('You cannot resubmit this Certificate Request.');
+                $_SESSION['certificate_draft'][$certId]=$certIn;
+                certificate_resubmit($conn,$certId,$isAdmin?null:$currentBranch,$certIn);
+                unset($_SESSION['certificate_draft'][$certId]);
+                srp_flash('success',$cert['request_no'].' corrected and resubmitted to Stock Control.');
+            } elseif($action==='certificate_cancel'){
+                if(!$ownBranch&&!$isAdmin) throw new Exception('You cannot cancel this Certificate Request.');
+                certificate_cancel($conn,$certId,$isAdmin?null:$currentBranch);
+                srp_flash('success',$cert['request_no'].' cancelled.');
+            } elseif($action==='certificate_feedback'){
+                if(!$ownBranch) throw new Exception('Only the receiving Branch can submit certificate feedback.');
+                certificate_submit_feedback($conn,$certId,$currentBranch,$_FILES['photo']??null,$_POST['remark']??'');
+                srp_flash('success','Feedback saved for '.$cert['request_no'].'.');
+            } elseif(!$stockOk) {
+                throw new Exception('Only Stock Control can process Certificate Requests.');
+            } elseif($action==='certificate_start'){
+                certificate_start_preparing($conn,$certId,$_POST['stock_note']??'');
+                srp_flash('success',$cert['request_no'].' is now being prepared.');
+            } elseif($action==='certificate_return'){
+                certificate_return_for_correction($conn,$certId,$_POST['stock_note']??'');
+                srp_flash('success',$cert['request_no'].' returned to the Branch for correction.');
+            } elseif($action==='certificate_ready'){
+                certificate_mark_ready($conn,$certId,$_POST['stock_note']??'');
+                srp_flash('success',$cert['request_no'].' is Done Printing and can be added to a Draft Pouch.');
+            } elseif($action==='certificate_add_to_pouch'){
+                $pouch=certificate_prepare_draft_pouch($conn,$certId);
+                srp_flash('success',$cert['request_no'].' added to Draft Pouch '.$pouch['pouch_code'].'.');
+            } else throw new Exception('Unsupported Certificate Request action.');
+            header('Location: stock_requests.php?mode=certificate&certificate_id='.$certId);exit;
+        }
         if (strpos($action,'barcode_') === 0) {
             $barcodeId=(int)($_POST['barcode_id'] ?? 0);
             if($barcodeId<=0) throw new Exception('Barcode Request ID is missing.');
@@ -396,6 +444,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         throw new Exception('Invalid Stock Request action.');
     } catch (Throwable $e) {
         srp_flash('error',$e->getMessage());
+        if(strpos($action,'certificate_')===0) { $cid=(int)($_POST['certificate_id']??0); header('Location: stock_requests.php?mode=certificate&'.($cid>0?'certificate_id='.$cid:'certificate_new=1')); exit; }
         if(strpos($action,'barcode_')===0) { header('Location: stock_requests.php?mode=barcode&barcode_id='.(int)($_POST['barcode_id']??0).bfi_context_suffix()); exit; }
         $allowedReturn=['new','my','branch','replenishment','docs','receive','inventory','manager','admin','history'];
         if (!in_array($returnMode,$allowedReturn,true)) {
@@ -409,11 +458,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 $mode = strtolower(trim((string)($_GET['mode'] ?? '')));
 if ($mode==='') $mode = $isBranch ? 'new' : ($isStock ? 'branch' : ($isManager ? 'manager' : ($isAdminOffice ? 'admin' : 'history')));
 $allowed=[];
-if ($isBranch) $allowed=array_merge($allowed,['new','my','barcode']);
-if ($isStock) $allowed=array_merge($allowed,['branch','barcode','replenishment','docs','receive','inventory','history']);
+if ($isBranch) $allowed=array_merge($allowed,['new','my','barcode','certificate']);
+if ($isStock) $allowed=array_merge($allowed,['branch','barcode','certificate','replenishment','docs','receive','inventory','history']);
 if ($isManager) $allowed=array_merge($allowed,['manager','history']);
 if ($isAdminOffice) $allowed=array_merge($allowed,['admin','history']);
-if ($isAdmin) $allowed=['new','my','branch','barcode','replenishment','docs','receive','inventory','manager','admin','history'];
+if ($isAdmin) $allowed=['new','my','branch','barcode','certificate','replenishment','docs','receive','inventory','manager','admin','history'];
 $allowed=array_values(array_unique($allowed));
 if (!in_array($mode,$allowed,true)) $mode=$allowed[0]??'history';
 
@@ -454,6 +503,21 @@ if($mode==='barcode' && !$selectedBarcode) {
     $barcodeCounts=array_replace($barcodeCounts,$barcodeList['counts']);
 }
 
+// V2.1010: Certificate Requests (Branch own branch; Stock Control/Admin all branches).
+$certReady=$mode==='certificate'&&certificate_ready($conn);
+$certScope=($isStock||$isAdmin)?null:$currentBranch;
+$certSelected=null;$certLogs=[];$certRows=[];$certCounts=[];
+$certStatus=strtoupper(trim((string)($_GET['cert_status']??'')));
+$certQ=trim((string)($_GET['cert_q']??''));
+if($certReady){
+    $certSelected=($cid=(int)($_GET['certificate_id']??0))>0?certificate_get($conn,$cid):null;
+    if($certSelected&&!bfi_can_view($certSelected))$certSelected=null;
+    if($certSelected)$certLogs=certificate_logs($conn,$cid);
+    else{$certCounts=certificate_counts($conn,$certScope);$certRows=certificate_list($conn,$certScope,$certStatus,$certQ);}
+}
+$certDraft=$_SESSION['certificate_draft'][(int)($certSelected['id']??0)]??null;
+unset($_SESSION['certificate_draft']);
+
 // Lists by mode.
 $where='1=0';
 if ($mode==='my') {
@@ -482,7 +546,7 @@ if ($mode==='my') {
     else $where='1=0';
 }
 $rows=[];$decidedRows=[];$attCounts=[];
-if ($mode!=='new' && $mode!=='inventory' && $mode!=='barcode') {
+if ($mode!=='new' && $mode!=='inventory' && $mode!=='barcode' && $mode!=='certificate') {
     $order=$mode==='manager'?'created_at ASC,id ASC':'updated_at DESC,id DESC'; // Manager: oldest pending first
     $res=mysqli_query($conn,"SELECT * FROM stock_requests WHERE {$where} ORDER BY {$order} LIMIT 250");
     while($res&&($row=mysqli_fetch_assoc($res)))$rows[]=$row;
@@ -509,7 +573,7 @@ $replenishCatalog=stockreq_material_catalog()+stockreq_solution_catalog()+stockr
 $newKind=strtolower(trim((string)($_GET['kind']??'material')));if(!in_array($newKind,['material','solution'],true))$newKind='material';if($newKind==='solution'&&!stockreq_allowed_solution_branch($currentBranch))$newKind='material';
 
 $modeTitle=[
-    'new'=>'New Stock Request','my'=>'My Stock Requests','branch'=>'Branch Requests','barcode'=>'Barcode Requests','replenishment'=>'My Replenishment','docs'=>'My Documents for Approval','receive'=>'For Receive','inventory'=>'Stock Control Inventory','manager'=>'Manager Approval','admin'=>'Admin Office Release','history'=>'Stock Request History'
+    'new'=>'New Stock Request','my'=>'My Stock Requests','branch'=>'Branch Requests','barcode'=>'Barcode Requests','certificate'=>'Certificate Requests','replenishment'=>'My Replenishment','docs'=>'My Documents for Approval','receive'=>'For Receive','inventory'=>'Stock Control Inventory','manager'=>'Manager Approval','admin'=>'Admin Office Release','history'=>'Stock Request History'
 ][$mode]??'Stock Requests';
 ?>
 <!DOCTYPE html>
@@ -533,6 +597,12 @@ $modeTitle=[
 
 @media(max-width:1050px){.main{margin-left:0;max-width:100%;padding:84px 16px 50px}.summary,.catalog,.inventory-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.detail,.split{grid-template-columns:1fr}.item-line{grid-template-columns:1fr 1fr}.inventory-workspace-head{flex-direction:column}.inventory-toolbar{grid-template-columns:minmax(0,1fr) minmax(180px,.6fr)}.inventory-toolbar #clearInventoryFilters{grid-column:1/-1;justify-self:start}}
 @media(max-width:640px){.hero h1{font-size:24px}.summary,.catalog,.inventory-grid,.form-grid{grid-template-columns:1fr}.field.full{grid-column:auto}.row-controls{grid-template-columns:1fr}.item-line{grid-template-columns:1fr}.card,.hero{padding:16px}.btn{min-height:42px}.table{min-width:720px}.inventory-workspace{padding:0}.inventory-workspace-head,.inventory-toolbar,.inventory-summary-chips,.stock-inventory-table{padding-left:14px;padding-right:14px}.inventory-toolbar{grid-template-columns:1fr}.inventory-workspace-actions{width:100%}.inventory-workspace-actions .btn{flex:1}.inventory-result-line{padding-left:14px;padding-right:14px;align-items:flex-start;flex-direction:column}.inventory-drawer{width:100vw}.inventory-drawer-head,.inventory-drawer-body{padding-left:16px;padding-right:16px}}
+/* V2.1010: Certificate Requests (page-prefixed; see vault rules/ui-global-overrides.md) */
+.cert-page a.btn{box-sizing:border-box}.cert-page .cert-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}.cert-page .cert-head h2{margin:0}.cert-page .cert-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}.cert-page .cert-chip{display:inline-flex;align-items:center;gap:6px;padding:7px 11px;border:1px solid #dfe7f4;border-radius:999px;background:#f7faff;color:#31527d;font-size:11px;font-weight:850;text-decoration:none}.cert-page .cert-chip b{color:#17478f}.cert-page .cert-chip-warn{border-color:#f1c7c2;background:#fff7f6;color:#a53228}.cert-page .cert-chip[aria-current]{background:#1767d4;border-color:#1767d4;color:#fff}.cert-page .cert-chip[aria-current] b{color:#fff}.cert-page .cert-chip:focus-visible{outline:2px solid #1767d4;outline-offset:2px}
+.cert-page .cert-search{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-top:14px}.cert-page .cert-search .field{flex:1 1 260px}.cert-page .cert-search button,.cert-page .cert-search .btn{width:auto !important;min-width:0 !important}.cert-page .cert-search input[type=search]{font-size:13px !important;font-weight:600 !important}
+.cert-page .cert-list{margin-top:12px}.cert-page .cert-list .table{min-width:0;table-layout:fixed}.cert-page .cert-list td{overflow-wrap:anywhere}.cert-page .cert-list th.cert-w-sm{width:12%}.cert-page .cert-days.is-overdue{color:#a92424;font-weight:900}
+.cert-page .cert-codes{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0;padding:0;list-style:none}.cert-page .cert-codes li{max-width:100%;padding:4px 8px;border-radius:7px;background:#eef3fb;color:#244c86;font:700 11px/1.3 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}.cert-page .cert-photo-link{font-weight:850;color:#1767d4}
+@media(max-width:640px){.cert-page .cert-head .btn{width:100%}.cert-page .cert-search .field,.cert-page .cert-search .btn,.cert-page .cert-search button{flex:1 1 100%;width:100% !important}.cert-page .cert-list .table{display:block}.cert-page .cert-list thead{display:none}.cert-page .cert-list tbody,.cert-page .cert-list tr,.cert-page .cert-list td{display:block;width:100%}.cert-page .cert-list tr{border:1px solid #e1e8f3;border-radius:13px;margin-bottom:10px;padding:10px;background:#fff}.cert-page .cert-list td{border:0;padding:6px 5px !important}.cert-page .cert-list td:before{content:attr(data-label);display:block;font-size:9px;text-transform:uppercase;color:#8793a5;font-weight:900;margin-bottom:3px}}
 .sr-modal{position:fixed;inset:0;z-index:1500;background:rgba(15,30,60,.55);display:flex;align-items:flex-start;justify-content:center;padding:40px 16px;overflow-y:auto}.sr-modal-box{position:relative;width:min(1100px,100%);margin:0}.sr-modal-x{position:absolute;top:10px;right:16px;font-size:28px;line-height:1;color:#17478f;text-decoration:none}@media(max-width:800px){.detail{grid-template-columns:1fr}}
 </style>
 <link rel="stylesheet" href="assets/barcode_feedback.css?v=2.700">
@@ -546,12 +616,16 @@ $modeTitle=[
     <?php if($mode==='barcode'): ?>
     <p>Request printed barcodes, prepare them in Stock Control, and send them through the existing Pouch Delivery workflow.</p>
     <div class="flow">Branch Barcode Request → Stock Control Prepare → Same-Branch Draft Pouch → Existing Pouch Delivery → Branch Receive &nbsp; • &nbsp; Barcode quantity is non-inventory.</div>
+    <?php elseif($mode==='certificate'): ?>
+    <p>Request printed item certificates for a client purchase, track printing in Stock Control, and confirm receipt with one feedback photo.</p>
+    <div class="flow">Branch Certificate Request → Stock Control Printing → Same-Branch Draft Pouch → Pouch Delivery → Branch Receive → Branch Feedback Photo &nbsp; • &nbsp; Certificates are non-inventory.</div>
     <?php else: ?>
     <p>Branch requests, Stock Control replenishment, Manager approval, Admin Office release, receiving, and inventory are handled in one controlled workflow.</p>
     <div class="flow">Branch → Stock Control fulfillment → Draft Pouch → Dispatch &nbsp; | &nbsp; Stock Control Replenishment → Manager → Admin Office → Stock Control Receive</div>
     <?php endif; ?>
     <nav class="tabs">
         <?php if($isBranch||$isAdmin): ?><a class="tab <?php echo $mode==='new'?'active':''; ?>" href="stock_requests.php?mode=new">New Request</a><a class="tab <?php echo $mode==='my'?'active':''; ?>" href="stock_requests.php?mode=my">My Requests</a><a class="tab <?php echo $mode==='barcode'?'active':''; ?>" href="stock_requests.php?mode=barcode">Barcode Requests</a><?php endif; ?>
+        <?php if($isBranch||$isStock||$isAdmin): ?><a class="tab <?php echo $mode==='certificate'?'active':''; ?>" href="stock_requests.php?mode=certificate">Certificate Requests</a><?php endif; ?>
         <?php if($isStock||$isAdmin): ?><a class="tab <?php echo $mode==='docs'?'active':''; ?>" href="stock_requests.php?mode=docs">Documents for Approval</a><a class="tab <?php echo $mode==='branch'?'active':''; ?>" href="stock_requests.php?mode=branch">Branch Requests</a><a class="tab <?php echo $mode==='barcode'?'active':''; ?>" href="stock_requests.php?mode=barcode">Barcode Requests</a><a class="tab <?php echo $mode==='replenishment'?'active':''; ?>" href="stock_requests.php?mode=replenishment">My Replenishment</a><a class="tab <?php echo $mode==='receive'?'active':''; ?>" href="stock_requests.php?mode=receive">For Receive</a><a class="tab <?php echo $mode==='inventory'?'active':''; ?>" href="stock_requests.php?mode=inventory">Inventory</a><?php endif; ?>
         <?php if($isManager||$isAdmin): ?><a class="tab <?php echo $mode==='manager'?'active':''; ?>" href="stock_requests.php?mode=manager">Manager Approval</a><?php endif; ?>
         <?php if($isAdminOffice||$isAdmin): ?><a class="tab <?php echo $mode==='admin'?'active':''; ?>" href="stock_requests.php?mode=admin">Admin Office</a><?php endif; ?>
@@ -559,6 +633,113 @@ $modeTitle=[
     </nav>
 </section>
 <?php if($flash): ?><div class="notice <?php echo stockreq_h($flash['type']); ?>"><?php echo stockreq_h($flash['message']); ?></div><?php endif; ?>
+
+<?php if($mode==='certificate'): ?>
+<div class="cert-page">
+<?php
+$certFields=function(array $v) use($currentBranch){ $f=function($k) use($v){return stockreq_h($v[$k]??'');}; ?>
+  <div class="form-grid">
+    <div class="field"><label>Branch</label><input class="control readonly" value="<?php echo stockreq_h($v['branch']??$currentBranch); ?>" readonly></div>
+    <div class="field"><label for="certSi">SI Number</label><input class="control" id="certSi" name="si_no" maxlength="50" value="<?php echo $f('si_no'); ?>" required></div>
+    <div class="field"><label for="certClient">Client Name</label><input class="control" id="certClient" name="client_name" maxlength="190" value="<?php echo $f('client_name'); ?>" required></div>
+    <div class="field"><label for="certMobile">Client Mobile</label><input class="control" id="certMobile" name="client_mobile" maxlength="50" inputmode="tel" value="<?php echo $f('client_mobile'); ?>" required></div>
+    <div class="field"><label for="certAddress">Client Address (City / Area)</label><input class="control" id="certAddress" name="client_address" maxlength="190" value="<?php echo $f('client_address'); ?>" required></div>
+    <div class="field"><label for="certDate">Purchase Date</label><input class="control" id="certDate" type="date" name="purchase_date" max="<?php echo date('Y-m-d'); ?>" value="<?php echo $f('purchase_date'); ?>" required></div>
+    <div class="field full"><label for="certCodes">Item Codes</label><textarea class="control textarea" id="certCodes" name="item_codes" rows="5" placeholder="One item code per line" aria-describedby="certCodesHelp" required><?php echo $f('item_codes'); ?></textarea><span class="mini" id="certCodesHelp" style="display:block;margin-top:6px">One code per line, up to 1000 codes. Codes are saved in uppercase.</span></div>
+    <div class="field full"><label for="certNote">Note to Stock Control — Optional</label><textarea class="control textarea" id="certNote" name="branch_note" maxlength="500"><?php echo $f('branch_note'); ?></textarea></div>
+  </div>
+<?php };
+$certCodesList=function($text,$max=0){ $codes=certificate_codes($text); $show=$max>0?array_slice($codes,0,$max):$codes;
+  echo '<ul class="cert-codes">'; foreach($show as $code) echo '<li>'.stockreq_h($code).'</li>'; if(count($codes)>count($show)) echo '<li>+'.(count($codes)-count($show)).' more</li>'; echo '</ul>'; };
+?>
+<?php if(!$certReady): ?>
+<section class="card"><div class="warning" role="status"><?php echo stockreq_h(CERTIFICATE_SETUP_MESSAGE); ?></div></section>
+<?php elseif(!$certSelected): ?>
+<?php $certCanCreate=$isBranch||$isAdmin; ?>
+<?php if($certCanCreate&&isset($_GET['certificate_new'])): ?>
+<section class="card">
+  <div class="cert-head"><div><h2>New Certificate Request</h2><p class="muted">One request covers all item codes from one client purchase. Stock Control prints the certificates and sends them in your Draft Pouch.</p></div><a class="btn btn-light" href="stock_requests.php?mode=certificate">Cancel</a></div>
+  <form method="post"><?php echo csrf_field(); $certFields($certDraft?:[]); ?>
+    <div class="actions"><button class="btn btn-primary" name="action" value="certificate_create">Submit Certificate Request</button></div>
+  </form>
+</section>
+<?php endif; ?>
+<section class="card">
+  <div class="cert-head"><div><h2><?php echo $certScope===null?'Certificate Requests':'My Certificate Requests'; ?></h2><p class="muted"><?php echo $certScope===null?'Print requested certificates, then add them to the same-Branch Draft Pouch.':'Track your requests and send one feedback photo after you receive the certificates.'; ?></p></div><?php if($certCanCreate): ?><a class="btn btn-primary" href="stock_requests.php?mode=certificate&certificate_new=1">+ New Certificate Request</a><?php endif; ?></div>
+  <nav class="cert-chips" aria-label="Certificate Request status">
+    <?php foreach([''=>'All','NEW'=>'','PREPARING'=>'','READY'=>'','IN_POUCH'=>'','IN_TRANSIT'=>'','RECEIVED'=>'','NEEDS_CORRECTION'=>'','NO_FEEDBACK'=>'No feedback'] as $st=>$lab): ?>
+    <a class="cert-chip<?php echo $st==='NO_FEEDBACK'&&$certCounts['OVERDUE']>0?' cert-chip-warn':''; ?>" href="stock_requests.php?<?php echo stockreq_h(http_build_query(array_filter(['mode'=>'certificate','cert_status'=>$st,'cert_q'=>$certQ]))); ?>"<?php echo $certStatus===$st?' aria-current="page"':''; ?>><?php echo stockreq_h($lab!==''?$lab:certificate_status_label($st)); ?> <b><?php echo (int)$certCounts[$st===''?'ALL':$st]; ?></b></a>
+    <?php endforeach; ?>
+  </nav>
+  <?php if($certCounts['OVERDUE']>0): ?><p class="mini" style="color:#a92424;font-weight:850"><?php echo (int)$certCounts['OVERDUE']; ?> received request<?php echo $certCounts['OVERDUE']===1?' has':'s have'; ?> had no feedback for <?php echo CERTIFICATE_FEEDBACK_OVERDUE_DAYS; ?> days or more.</p><?php endif; ?>
+  <form method="get" class="cert-search" role="search">
+    <input type="hidden" name="mode" value="certificate"><?php if($certStatus!==''): ?><input type="hidden" name="cert_status" value="<?php echo stockreq_h($certStatus); ?>"><?php endif; ?>
+    <div class="field"><label for="certSearch">Search</label><input class="control" id="certSearch" type="search" name="cert_q" value="<?php echo stockreq_h($certQ); ?>" placeholder="Request no., SI no., client or item code"></div>
+    <button class="btn btn-primary" type="submit">Search</button><?php if($certQ!==''||$certStatus!==''): ?><a class="btn btn-light" href="stock_requests.php?mode=certificate">Clear</a><?php endif; ?>
+  </form>
+  <p class="mini" role="status"><?php echo count($certRows); ?> matching request<?php echo count($certRows)===1?'':'s'; ?><?php echo $certStatus==='NO_FEEDBACK'?' • oldest received first':''; ?></p>
+  <div class="cert-list">
+  <?php if(!$certRows): ?><div class="empty"><?php echo $certQ!==''||$certStatus!==''?'No Certificate Requests match this search.':'No Certificate Requests yet.'; ?></div><?php else: ?>
+  <table class="table"><thead><tr><th>Request No.</th><?php if($certScope===null): ?><th class="cert-w-sm">Branch</th><?php endif; ?><th>Client / SI No.</th><th>Item Codes</th><th class="cert-w-sm">Status</th><th class="cert-w-sm">Days without feedback</th><th class="cert-w-sm">Action</th></tr></thead><tbody>
+  <?php foreach($certRows as $cr): $days=$cr['days_without_feedback']; ?>
+  <tr>
+    <td data-label="Request"><span class="req"><?php echo stockreq_h($cr['request_no']); ?></span><br><span class="mini"><?php echo stockreq_h(srp_date($cr['created_at'])); ?></span></td>
+    <?php if($certScope===null): ?><td data-label="Branch"><b><?php echo stockreq_h($cr['branch']); ?></b></td><?php endif; ?>
+    <td data-label="Client / SI No."><b><?php echo stockreq_h($cr['client_name']); ?></b><br><span class="mini">SI <?php echo stockreq_h($cr['si_no']); ?></span></td>
+    <td data-label="Item Codes"><?php $certCodesList($cr['item_codes'],3); ?></td>
+    <td data-label="Status"><span class="badge <?php echo barcode_status_class($cr['status']); ?>"><?php echo stockreq_h(certificate_status_label($cr['status'])); ?></span></td>
+    <td data-label="Days without feedback"><?php if($days===null): ?>—<?php else: ?><span class="cert-days<?php echo (int)$days>=CERTIFICATE_FEEDBACK_OVERDUE_DAYS?' is-overdue':''; ?>"><?php echo (int)$days; ?> day<?php echo (int)$days===1?'':'s'; ?><?php echo (int)$days>=CERTIFICATE_FEEDBACK_OVERDUE_DAYS?' • Overdue':''; ?></span><?php endif; ?></td>
+    <td data-label="Action"><a class="btn btn-light" href="stock_requests.php?mode=certificate&certificate_id=<?php echo (int)$cr['id']; ?>" aria-label="Open <?php echo stockreq_h($cr['request_no']); ?>"><?php echo in_array($cr['status'],['RECEIVED','CANCELLED'],true)&&$days===null?'View':'Open'; ?></a></td>
+  </tr><?php endforeach; ?></tbody></table>
+  <?php endif; ?>
+  </div>
+</section>
+<?php else: $c=$certSelected; $cSt=strtoupper((string)$c['status']); $cOwn=$isBranch&&strtoupper((string)$c['branch'])===strtoupper($currentBranch); $cStock=$isStock||$isAdmin; $cCodes=certificate_codes($c['item_codes']); ?>
+<section class="card">
+  <div class="cert-head"><div><a class="pouch-link" href="stock_requests.php?mode=certificate">← Back to Certificate Requests</a><h2 style="margin-top:9px"><?php echo stockreq_h($c['request_no']); ?> <span class="badge <?php echo barcode_status_class($cSt); ?>"><?php echo stockreq_h(certificate_status_label($cSt)); ?></span></h2><p class="muted"><?php echo stockreq_h($c['branch']); ?> Branch → Stock Control • Requested <?php echo stockreq_h(srp_date($c['created_at'])); ?><?php if(!empty($c['requested_by_name'])): ?> by <?php echo stockreq_h($c['requested_by_name']); ?><?php endif; ?></p></div><span class="barcode-noninventory">Non-inventory certificate</span></div>
+  <div class="barcode-detail-grid"><div class="barcode-detail-cell"><span>SI Number</span><b><?php echo stockreq_h($c['si_no']); ?></b></div><div class="barcode-detail-cell"><span>Purchase Date</span><b><?php echo stockreq_h(date('M d, Y',strtotime($c['purchase_date']))); ?></b></div><div class="barcode-detail-cell"><span>Client Name</span><b><?php echo stockreq_h($c['client_name']); ?></b></div><div class="barcode-detail-cell"><span>Client Mobile</span><b><?php echo stockreq_h($c['client_mobile']); ?></b></div></div>
+  <div class="barcode-purpose"><span class="label">Client Address</span><b><?php echo stockreq_h($c['client_address']); ?></b></div>
+  <div class="barcode-purpose"><span class="label">Item Codes (<?php echo count($cCodes); ?>)</span><?php $certCodesList($c['item_codes']); ?><?php if(trim((string)$c['branch_note'])!==''): ?><p class="muted" style="margin-bottom:0">Note to Stock Control: <?php echo nl2br(stockreq_h($c['branch_note'])); ?></p><?php endif; ?><?php if(trim((string)($c['stock_note']??''))!==''): ?><p class="muted" style="margin-bottom:0">Stock Control Note: <?php echo nl2br(stockreq_h($c['stock_note'])); ?></p><?php endif; ?></div>
+  <?php if($cSt==='NEEDS_CORRECTION'): ?><div class="barcode-correction-alert"><b>Correction Required</b><div><?php echo nl2br(stockreq_h($c['correction_reason']?:'Stock Control returned this request for correction.')); ?></div><?php if(!empty($c['correction_requested_at'])): ?><div class="mini" style="margin-top:7px">Returned <?php echo stockreq_h(srp_date($c['correction_requested_at'])); ?><?php if(!empty($c['correction_requested_name'])): ?> • <?php echo stockreq_h($c['correction_requested_name']); ?><?php endif; ?></div><?php endif; ?></div><?php endif; ?>
+  <?php if($cSt==='NEEDS_CORRECTION'&&($cOwn||$isAdmin)): ?>
+  <form method="post" class="barcode-correction-form"><?php echo csrf_field(); ?><input type="hidden" name="certificate_id" value="<?php echo (int)$c['id']; ?>">
+    <b>Correct &amp; Resubmit</b><p class="muted">Update the same Certificate Request. The request number and history are kept.</p>
+    <?php $certFields(($certDraft?:[])+$c); ?>
+    <div class="actions"><button class="btn btn-primary" name="action" value="certificate_resubmit">Resubmit to Stock Control</button></div>
+  </form>
+  <?php endif; ?>
+  <?php if(!empty($c['pouch_code'])): ?><div class="barcode-pouch-note"><b>Draft / Delivery Pouch:</b> <?php echo stockreq_h($c['pouch_code']); ?> &nbsp; <a class="pouch-link" href="pouch_delivery.php?view=tracking">Open Pouch Delivery</a><br><span class="mini">Certificates are a non-inventory pouch item (quantity = number of item codes).</span></div><?php endif; ?>
+  <?php if($cStock&&in_array($cSt,['NEW','PREPARING'],true)): ?>
+  <form method="post" class="barcode-process"><?php echo csrf_field(); ?><input type="hidden" name="certificate_id" value="<?php echo (int)$c['id']; ?>">
+    <b><?php echo $cSt==='NEW'?'Stock Control Action':'Printing in Progress'; ?></b><p class="muted"><?php echo $cSt==='NEW'?'Start printing these certificates, or return the request to the Branch if details are wrong.':'Mark Done Printing when all '.count($cCodes).' certificates are printed.'; ?></p>
+    <div class="field"><label for="certStockNote">Note — required when returning for correction</label><textarea class="control textarea" id="certStockNote" name="stock_note" maxlength="500" placeholder="Optional note, or what the Branch needs to correct"></textarea></div>
+    <div class="actions"><?php if($cSt==='NEW'): ?><button class="btn btn-primary" name="action" value="certificate_start">Start Preparing</button><?php else: ?><button class="btn btn-success" name="action" value="certificate_ready">Done Printing</button><?php endif; ?><button class="btn btn-light btn-correction" name="action" value="certificate_return">Return for Correction</button></div>
+  </form>
+  <?php endif; ?>
+  <?php if($cStock&&$cSt==='READY'): ?><form method="post" class="barcode-process"><?php echo csrf_field(); ?><input type="hidden" name="certificate_id" value="<?php echo (int)$c['id']; ?>"><b>Done Printing</b><p class="muted">Add these certificates to the <?php echo stockreq_h($c['branch']); ?> Draft Pouch. A new Draft Pouch is created if none is open.</p><div class="actions"><button class="btn btn-primary" name="action" value="certificate_add_to_pouch">Add to Draft Pouch</button></div></form><?php endif; ?>
+  <?php if($cSt==='IN_POUCH'): ?><div class="barcode-process"><b>Ready for Dispatch</b><p class="muted">The certificates are inside the Draft Pouch and move with it through Pouch Delivery.</p><?php if($cStock): ?><a class="btn btn-primary" href="pouch_delivery.php?view=tracking">Open Pouch Delivery</a><?php endif; ?></div><?php endif; ?>
+  <?php if($cSt==='IN_TRANSIT'): ?><div class="barcode-process"><b>Released through Pouch Delivery</b><p class="muted">The pouch has been dispatched. The Branch confirms receipt in Pouch Delivery For Receive.</p></div><?php endif; ?>
+  <?php if($cSt==='NEW'&&($cOwn||$isAdmin)): ?><form method="post" class="barcode-process danger-zone" onsubmit="return confirm('Cancel this Certificate Request?');"><?php echo csrf_field(); ?><input type="hidden" name="certificate_id" value="<?php echo (int)$c['id']; ?>"><b>Cancel Request</b><p class="muted">Available only before Stock Control starts preparing.</p><button class="btn btn-danger" name="action" value="certificate_cancel">Cancel Certificate Request</button></form><?php endif; ?>
+  <?php if($cSt==='RECEIVED'): $cDays=$c['received_at']?(int)floor((strtotime('today')-strtotime(substr((string)$c['received_at'],0,10)))/86400):null; ?>
+  <div class="barcode-process"><b>Received</b><p class="muted">The Branch confirmed receipt through Pouch Delivery<?php echo $c['received_at']?' on '.stockreq_h(srp_date($c['received_at'])):''; ?>.</p>
+    <?php if($c['feedback_at']!==null): ?>
+    <span class="label">Branch Feedback</span><p style="margin:4px 0"><a class="cert-photo-link" href="certificate_feedback_file.php?id=<?php echo (int)$c['id']; ?>" target="_blank" rel="noopener">Open feedback photo<?php echo !empty($c['feedback_file_name'])?' ('.stockreq_h($c['feedback_file_name']).')':''; ?></a></p><?php if(trim((string)$c['feedback_note'])!==''): ?><p class="muted" style="margin:4px 0">Remark: <?php echo nl2br(stockreq_h($c['feedback_note'])); ?></p><?php endif; ?><span class="mini">Submitted <?php echo stockreq_h(srp_date($c['feedback_at'])); ?><?php echo !empty($c['feedback_by_name'])?' by '.stockreq_h($c['feedback_by_name']):''; ?></span>
+    <?php elseif($cOwn): ?>
+    <form method="post" enctype="multipart/form-data"><?php echo csrf_field(); ?><input type="hidden" name="certificate_id" value="<?php echo (int)$c['id']; ?>">
+      <p class="muted"><b>Send feedback:</b> attach one photo of the received certificates. Feedback can be submitted once.</p>
+      <div class="form-grid"><div class="field"><label for="certPhoto">Feedback Photo</label><input class="control" id="certPhoto" type="file" name="photo" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" aria-describedby="certPhotoHelp" required><span class="mini" id="certPhotoHelp" style="display:block;margin-top:6px">One JPG, PNG or WEBP photo.</span></div><div class="field"><label for="certRemark">Remark — Optional</label><textarea class="control textarea" id="certRemark" name="remark" maxlength="500"></textarea></div></div>
+      <div class="actions"><button class="btn btn-primary" name="action" value="certificate_feedback">Submit Feedback</button></div>
+    </form>
+    <?php else: ?>
+    <p class="<?php echo $cDays!==null&&$cDays>=CERTIFICATE_FEEDBACK_OVERDUE_DAYS?'cert-days is-overdue':'muted'; ?>" style="margin:4px 0">Waiting for Branch feedback<?php echo $cDays!==null?' • '.$cDays.' day'.($cDays===1?'':'s').' since receipt'.($cDays>=CERTIFICATE_FEEDBACK_OVERDUE_DAYS?' • Overdue':''):''; ?></p>
+    <?php endif; ?>
+  </div>
+  <?php endif; ?>
+  <h3 class="section-title">Request History</h3><div class="barcode-log-list"><?php if(!$certLogs): ?><div class="empty">No history yet.</div><?php else: foreach($certLogs as $log): ?><div class="barcode-log"><b><?php echo stockreq_h(ucwords(strtolower(str_replace('_',' ',$log['action'])))); ?></b><small><?php echo stockreq_h(srp_date($log['created_at'])); ?> • <?php echo stockreq_h($log['actor_name']?:$log['actor_email']?:'System'); ?></small><?php if(trim((string)$log['details'])!==''): ?><div class="muted"><?php echo nl2br(stockreq_h($log['details'])); ?></div><?php endif; ?></div><?php endforeach; endif; ?></div>
+</section>
+<?php endif; ?>
+</div>
+<?php endif; ?>
 
 <?php if($mode==='barcode' && ($isBranch||$isStock||$isAdmin)): ?>
 <?php $showBarcodeCreate=($isBranch||$isAdmin)&&isset($_GET['barcode_new']); ?>
@@ -723,7 +904,7 @@ $modeTitle=[
 <div class="sticky-actions"><button class="btn btn-primary" name="action" value="create_document">Send to Manager</button></div></form></section>
 <?php endif; ?>
 
-<?php if($mode!=='new' && $mode!=='inventory' && $mode!=='barcode'): ?>
+<?php if($mode!=='new' && $mode!=='inventory' && $mode!=='barcode' && $mode!=='certificate'): ?>
 <?php $activeCount=0;$doneCount=0;$pendingCount=0;foreach($rows as$x){if(in_array($x['status'],['COMPLETED','CANCELLED','MANAGER_DECLINED'],true))$doneCount++;else$activeCount++;if(in_array($x['status'],['SUBMITTED','PENDING_MANAGER_APPROVAL','MANAGER_APPROVED','MANAGER_PARTIALLY_APPROVED','RELEASED'],true))$pendingCount++;} ?>
 <div class="summary"><div class="stat"><span>Records</span><b><?php echo count($rows); ?></b></div><div class="stat"><span>Needs Action</span><b><?php echo $pendingCount; ?></b></div><div class="stat"><span>Active</span><b><?php echo $activeCount; ?></b></div><div class="stat"><span>History / Done</span><b><?php echo $doneCount; ?></b></div></div>
 <?php if($mode==='manager'): ?><nav class="tabs" style="margin-bottom:12px"><?php foreach(['all'=>'All','replenishment'=>'Replenishment','documents'=>'Documents'] as $tk=>$tl): ?><a class="tab <?php echo $mgrTab===$tk?'active':''; ?>" href="stock_requests.php?mode=manager&tab=<?php echo $tk; ?>"><?php echo $tl; ?> <span class="badge orange"><?php echo (int)$mgrCnt[$tk]; ?></span></a><?php endforeach; ?></nav><?php endif; ?>

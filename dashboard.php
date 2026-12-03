@@ -589,7 +589,7 @@ $isCreatives = in_array($department, ["CREATIVES / MARKETING", "CREATIVE MARKETI
 $isAudit = function_exists("ordesk_is_audit_team") ? ordesk_is_audit_team() : ($department === "AUDIT");
 $isAdl = $department === "ADL";
 $isAccounting = function_exists("ordesk_is_accounting_team") && ordesk_is_accounting_team();
-$accSummary = ["SUBMITTED" => 0, "IN_REVIEW" => 0, "RETURNED" => 0, "APPROVED" => 0, "PAID" => 0, "PAID_MONTH" => 0];
+$accSummary = ["SUBMITTED" => 0, "IN_REVIEW" => 0, "FOR_LGT" => 0, "RETURNED" => 0, "APPROVED" => 0, "PAID" => 0, "PAID_MONTH" => 0];
 if ($isAccounting && !$hasCustomModuleAccess) {
     require_once __DIR__ . "/helpers/accounting_payments.php";
     if (ap_ready($conn)) {
@@ -836,7 +836,7 @@ if ($hasCustomModuleAccess) {
         ["Notifications", "Available", "New approval requests also appear in your notifications."]
     ];
     $modules = [
-        ["CEO Approvals", "Approve, return or decline department requests.", "ceo_approvals.php?mode=queue", "A"],
+        ["LGT Approvals", "Approve, return or decline department requests.", "ceo_approvals.php?mode=queue", "A"],
         ["Notifications", "Open the CEO notification center.", "notifications.php", "N"],
         ["Profile Settings", "Update account profile and password settings.", "profile.php", "P"]
     ];
@@ -847,8 +847,8 @@ if ($hasCustomModuleAccess) {
     $tableTitle = "Executive Activity";
     $tableColumns = ["Item", "Status", "Date"];
     $tableRows = [];
-    $tableEmptyText = "No CEO approval activity yet.";
-    $noticeText = "Open CEO Approvals to review pending requests. System Admin controls remain separate.";
+    $tableEmptyText = "No LGT approval activity yet.";
+    $noticeText = "Open LGT Approvals to review pending requests. System Admin controls remain separate.";
 } elseif ($isAdmin) {
     $pageTitle = "System Control Overview";
     $pageSubtitle = "Admin-only dashboard for issue tracing, ticket monitoring, user activity, file access, and deployment checks.";
@@ -1430,15 +1430,16 @@ if ($hasCustomModuleAccess) {
         $cards = [
             ["Submitted", $accSummary["SUBMITTED"], "New payment requests waiting for Accounting."],
             ["In Review", $accSummary["IN_REVIEW"], "Requests being reviewed by Accounting."],
-            ["Approved", $accSummary["APPROVED"], "Manager-approved, ready to mark as paid."],
+            ["For LGT Approval", $accSummary["FOR_LGT"], "Requests sent to LGT and waiting for a decision."],
+            ["Approved", $accSummary["APPROVED"], "Approved, ready to mark as paid."],
             ["Paid This Month", $accSummary["PAID_MONTH"], "Requests paid in the current month."]
         ];
         $modules = [
             ["Payment Requests", "Stock Management / Admin Office → Accounting review → Manager approval → Paid (NetSuite reference).", "accounting_payments.php", "P"]
         ];
         $chartTitle = "Payment Request Workflow";
-        $chartLabels = ["Submitted", "In Review", "Returned", "Approved", "Paid"];
-        $chartValues = [$accSummary["SUBMITTED"], $accSummary["IN_REVIEW"], $accSummary["RETURNED"], $accSummary["APPROVED"], $accSummary["PAID"]];
+        $chartLabels = ["Submitted", "In Review", "For LGT", "Returned", "Approved", "Paid"];
+        $chartValues = [$accSummary["SUBMITTED"], $accSummary["IN_REVIEW"], $accSummary["FOR_LGT"], $accSummary["RETURNED"], $accSummary["APPROVED"], $accSummary["PAID"]];
     }
 }
 
@@ -1570,7 +1571,7 @@ if ($hasCustomModuleAccess) {
     // PATCH 416: Executive Home follows the same Asia/Manila time-aware greeting used by department workspaces.
     $homeBannerTitle = $homeGreeting . ", " . $homeFirstName . "!";
     $homeBannerSubtitle = "Review requests waiting for your approval.";
-    $homeReminder = "Open CEO Approvals for pending requests. System Admin controls remain separate.";
+    $homeReminder = "Open LGT Approvals for pending requests. System Admin controls remain separate.";
     $homeQuickModules = $modules;
 } elseif ($isAdmin) {
     $homeBannerTitle = "System Overview";

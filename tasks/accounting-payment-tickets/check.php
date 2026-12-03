@@ -168,7 +168,7 @@ try {
     $a = actor($accStaff);
     ap_transition($conn, $a, $id2, 'START_REVIEW');
     $m = rejected(fn() => ap_transition($conn, $a, $id2, 'APPROVE'));
-    t('3 acc STAFF approve rejected', $m === 'Only the Accounting manager can approve.', (string)$m);
+    t('3 acc STAFF approve rejected', $m === 'Only the Accounting TC or manager can approve.', (string)$m);
     t('3 ticket not approved after STAFF attempt', ap_get($conn, $id2)['status'] === 'IN_REVIEW');
     $r = cgi_call($cgi, $db, $accMgr, 'create', $form, [['invoice.pdf', $PDF]]);
     t('3 acc MANAGER cannot file a request (Accounting handles, not files)', empty($r['ok']) && strpos(json_encode($r), 'cannot submit') !== false, json_encode($r));

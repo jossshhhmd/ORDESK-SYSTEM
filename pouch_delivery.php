@@ -25,6 +25,7 @@ require_once __DIR__ . "/helpers/pmmd_delivery.php";
 require_once __DIR__ . "/helpers/telegram_pmmd.php";
 require_once __DIR__ . "/helpers/stock_requests.php";
 require_once __DIR__ . "/helpers/barcode_requests.php";
+require_once __DIR__ . "/helpers/certificate_requests.php";
 require_once __DIR__ . "/helpers/pouch_contents.php";
 require_once __DIR__ . "/helpers/barcode_feedback.php";
 
@@ -1456,6 +1457,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 }
             }
 
+            if (function_exists('certificate_revert_draft_pouch')) certificate_revert_draft_pouch($conn, $pouch_id);
             $stmtItems = mysqli_prepare($conn, "DELETE FROM pouch_items WHERE pouch_id = ?");
             mysqli_stmt_bind_param($stmtItems, "i", $pouch_id);
             mysqli_stmt_execute($stmtItems);
@@ -1613,6 +1615,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             mysqli_stmt_close($stmt);
             stockreq_sync_pouch_status($conn,$pouch_id,"IN_TRANSIT","Request-linked pouch dispatched to ".$target_branch.". Inventory deducted only for linked Stock Request items.");
             if(function_exists('barcode_sync_pouch_status')) barcode_sync_pouch_status($conn,$pouch_id,"IN_TRANSIT","Barcode Request dispatched to ".$target_branch." through Pouch Delivery. No inventory deduction.");
+            if(function_exists('certificate_sync_pouch_status')) certificate_sync_pouch_status($conn,$pouch_id,"IN_TRANSIT","Certificate Request dispatched to ".$target_branch." through Pouch Delivery. No inventory deduction.");
             mysqli_commit($conn);
         } catch (Throwable $e) {
             mysqli_rollback($conn);flash("error",$e->getMessage());redirectSelf();
@@ -4474,7 +4477,7 @@ if (pouchIsStockTeam()) {
                                 <div class="receipt-item-row">
                                     <div>
                                         <strong><?php echo h($receiptItem["display_item_name"] ?? "Item"); ?></strong>
-                                        <small><?php $rSource=(string)($receiptItem["content_source"]??""); echo $rSource==="STOCK_REQUEST"?"Stock Request":($rSource==="BARCODE_REQUEST"?"Barcode Request":"Additional Item"); ?><?php if (!empty($receiptItem["linked_request_no"])): ?> • <?php echo h($receiptItem["linked_request_no"]); ?><?php endif; ?></small>
+                                        <small><?php $rSource=(string)($receiptItem["content_source"]??""); echo $rSource==="STOCK_REQUEST"?"Stock Request":($rSource==="BARCODE_REQUEST"?"Barcode Request":($rSource==="CERTIFICATE_REQUEST"?"Certificate Request":"Additional Item")); ?><?php if (!empty($receiptItem["linked_request_no"])): ?> • <?php echo h($receiptItem["linked_request_no"]); ?><?php endif; ?></small>
                                         <?php if (trim((string)($receiptItem["display_description"] ?? "")) !== ""): ?><small>Description: <?php echo h($receiptItem["display_description"]); ?></small><?php endif; ?>
                                         <?php if (($receiptItem["content_source"] ?? "") === "ADDITIONAL" && trim((string)($receiptItem["added_by_name"] ?? "")) !== ""): ?><small>Added by <?php echo h($receiptItem["added_by_name"]); ?></small><?php endif; ?>
                                         <?php if (!empty($receiptItem["attachment_path"])): ?><small><a class="attachment-link" href="<?php echo h($receiptItem["attachment_path"]); ?>" target="_blank"><?php echo h($receiptItem["attachment_name"] ?: "View Attachment"); ?></a></small><?php endif; ?>
@@ -4878,7 +4881,7 @@ if (pouchIsStockTeam()) {
                             <?php if (count($detailItems) > 0): ?>
                                 <div class="pouch-item-list">
                                     <?php foreach ($detailItems as $item): ?>
-                                        <?php $sourceKind=(string)($item["content_source"] ?? "ADDITIONAL");$isAdditional=$sourceKind==="ADDITIONAL";$isBarcode=$sourceKind==="BARCODE_REQUEST"; ?>
+                                        <?php $sourceKind=(string)($item["content_source"] ?? "ADDITIONAL");$isAdditional=$sourceKind==="ADDITIONAL";$isBarcode=$sourceKind==="BARCODE_REQUEST"||$sourceKind==="CERTIFICATE_REQUEST"; ?>
                                         <div class="pouch-item-row">
                                             <div class="pouch-item-main">
                                                 <strong><?php echo h($item["display_item_name"] ?? "Item"); ?></strong>
@@ -4891,7 +4894,7 @@ if (pouchIsStockTeam()) {
                                                     <?php if (trim((string)($item["added_by_name"] ?? "")) !== ""): ?><small>Added by <?php echo h($item["added_by_name"]); ?></small><?php endif; ?>
                                                     <?php if (!empty($item["created_at"])): ?><small><?php echo h(date("M j, Y • g:i A", strtotime((string)$item["created_at"]))); ?></small><?php endif; ?>
                                                 <?php elseif ($isBarcode): ?>
-                                                    <strong>Barcode Request</strong>
+                                                    <strong><?php echo $sourceKind==="CERTIFICATE_REQUEST" ? "Certificate Request" : "Barcode Request"; ?></strong>
                                                     <?php if (!empty($item["linked_request_no"])): ?><small><?php echo h($item["linked_request_no"]); ?> • Non-inventory</small><?php endif; ?>
                                                 <?php else: ?>
                                                     <strong>Stock Request</strong>
@@ -5120,7 +5123,7 @@ if (pouchIsStockTeam()) {
                                                 <div class="receive-content-row">
                                                     <div>
                                                         <strong><?php echo h($receiveItem["display_item_name"] ?? "Item"); ?></strong>
-                                                        <small><?php $rvSource=(string)($receiveItem["content_source"]??""); if($rvSource==="ADDITIONAL"): ?>Additional Item<?php elseif($rvSource==="BARCODE_REQUEST"): ?>Barcode Request<?php if (!empty($receiveItem["linked_request_no"])): ?> • <?php echo h($receiveItem["linked_request_no"]); ?><?php endif; ?><?php else: ?>Stock Request<?php if (!empty($receiveItem["linked_request_no"])): ?> • <?php echo h($receiveItem["linked_request_no"]); ?><?php endif; ?><?php endif; ?></small>
+                                                        <small><?php $rvSource=(string)($receiveItem["content_source"]??""); if($rvSource==="ADDITIONAL"): ?>Additional Item<?php elseif($rvSource==="BARCODE_REQUEST"||$rvSource==="CERTIFICATE_REQUEST"): ?><?php echo $rvSource==="CERTIFICATE_REQUEST"?"Certificate Request":"Barcode Request"; ?><?php if (!empty($receiveItem["linked_request_no"])): ?> • <?php echo h($receiveItem["linked_request_no"]); ?><?php endif; ?><?php else: ?>Stock Request<?php if (!empty($receiveItem["linked_request_no"])): ?> • <?php echo h($receiveItem["linked_request_no"]); ?><?php endif; ?><?php endif; ?></small>
                                                         <?php if (trim((string)($receiveItem["display_description"] ?? "")) !== ""): ?><small>Description: <?php echo h($receiveItem["display_description"]); ?></small><?php endif; ?>
                                                         <?php if (($receiveItem["content_source"] ?? "") === "ADDITIONAL" && trim((string)($receiveItem["added_by_name"] ?? "")) !== ""): ?><small>Added by <?php echo h($receiveItem["added_by_name"]); ?></small><?php endif; ?>
                                                         <?php if (!empty($receiveItem["attachment_path"])): ?><small><a class="attachment-link" href="<?php echo h($receiveItem["attachment_path"]); ?>" target="_blank"><?php echo h($receiveItem["attachment_name"] ?: "View Attachment"); ?></a></small><?php endif; ?>

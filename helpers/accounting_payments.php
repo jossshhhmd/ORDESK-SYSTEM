@@ -3,8 +3,11 @@
    Errors: InvalidArgumentException = safe message for the user; RuntimeException = generic (detail goes to error_log). */
 require_once __DIR__ . '/upload.php';
 
+// V2.1007: requests at or above this amount (pesos) must go to LGT; Accounting cannot approve them.
+if (!defined('ORDESK_PAYMENT_LGT_LIMIT')) define('ORDESK_PAYMENT_LGT_LIMIT', 50000);
+
 function ap_statuses() {
-    return ['SUBMITTED' => 'Submitted', 'IN_REVIEW' => 'In Review', 'RETURNED' => 'Returned', 'APPROVED' => 'Approved', 'PAID' => 'Paid', 'CANCELLED' => 'Cancelled'];
+    return ['SUBMITTED' => 'Submitted', 'IN_REVIEW' => 'In Review', 'FOR_LGT' => 'For LGT Approval', 'RETURNED' => 'Returned', 'APPROVED' => 'Approved', 'PAID' => 'Paid', 'CANCELLED' => 'Cancelled'];
 }
 
 function ap_is_final($status) {
@@ -52,6 +55,7 @@ function ap_actor() {
         'department' => $dept,
         'is_acc' => $isAcc,
         'is_acc_manager' => $isAcc && $raw === 'MANAGER',
+        'is_acc_approver' => $isAcc && in_array($raw, ['TC', 'MANAGER'], true),
         'is_admin' => $isAdmin,
         'is_ceo' => $isCeo,
         'is_staff' => $isAcc || $isAdmin,
@@ -240,7 +244,8 @@ function ap_transition($conn, array $a, $id, $action, $remarks = '', array $extr
         $from = ['SUBMITTED', 'RETURNED'];
     }
     if ($action === 'APPROVE') {
-        if (!$a['is_acc_manager'] && !$a['is_admin']) throw new InvalidArgumentException('Only the Accounting manager can approve.');
+        if (!$a['is_acc_approver'] && !$a['is_admin']) throw new InvalidArgumentException('Only the Accounting TC or manager can approve.');
+        if (ap_needs_lgt($t)) throw new InvalidArgumentException('This request needs LGT approval first.');
     }
     $old = (string)$t['status'];
     if (!in_array($old, $from, true)) throw new InvalidArgumentException('This request cannot be changed from its current status.');
@@ -343,6 +348,81 @@ function ap_notice_ready($conn) {
     $c = mysqli_query($conn, "SHOW COLUMNS FROM acc_payment_tickets LIKE 'supplier_email'");
     $t = mysqli_query($conn, "SHOW TABLES LIKE 'acc_supplier_notices'");
     return $c && mysqli_num_rows($c) > 0 && $t && mysqli_num_rows($t) > 0;
+}
+
+/** Amount (2-decimal DECIMAL string) >= limit, compared in integer centavos. */
+function ap_needs_lgt(array $t) {
+    return (int)round((float)$t['amount'] * 100) >= ORDESK_PAYMENT_LGT_LIMIT * 100;
+}
+
+/** V2.1007 ceo_approval_id column present? No static cache (same as ap_notice_ready). */
+function ap_lgt_ready($conn) {
+    $t = mysqli_query($conn, "SHOW TABLES LIKE 'acc_payment_tickets'");
+    if (!$t || mysqli_num_rows($t) === 0) return false;
+    $c = mysqli_query($conn, "SHOW COLUMNS FROM acc_payment_tickets LIKE 'ceo_approval_id'");
+    return $c && mysqli_num_rows($c) > 0;
+}
+
+/** Payment ticket linked to an LGT (ceo_approvals) row, or null. */
+function ap_lgt_link($conn, $caId) {
+    if (!ap_lgt_ready($conn)) return null;
+    $rows = ap_rows($conn, 'SELECT * FROM acc_payment_tickets WHERE ceo_approval_id=? LIMIT 1', 'i', (int)$caId);
+    return $rows[0] ?? null;
+}
+
+/** Accounting (any staff, not the submitter) sends an IN_REVIEW ticket to LGT: creates one PENDING ceo_approvals row and moves the ticket to FOR_LGT.
+    Returns the LGT display number (LGT-00N). */
+function ap_send_lgt($conn, array $a, $id) {
+    require_once __DIR__ . '/ceo_approvals.php'; // lazy: live_notifications.php cannot load ca_* at top level
+    if (!ca_ready($conn) || !ap_lgt_ready($conn)) throw new InvalidArgumentException('LGT link is not installed yet.');
+    $t = ap_get($conn, $id);
+    if (!ap_can_view($t, $a)) throw new InvalidArgumentException('Payment request not found.');
+    if (!$a['is_staff']) throw new InvalidArgumentException('Only Accounting can do this.');
+    if ((int)$t['created_by'] === $a['user_id']) throw new InvalidArgumentException('You cannot process a request you submitted.');
+    if ((string)$t['status'] !== 'IN_REVIEW') throw new InvalidArgumentException('This request cannot be changed from its current status.');
+    $dept = strtoupper(trim((string)$t['department']));
+    $valid = array_merge(...array_values(ca_picker_groups()));
+    $head = 'Payment request ' . $t['ticket_no'] . ' from Accounting: payee ' . $t['payee'] . ', PHP ' . number_format((float)$t['amount'], 2)
+        . ($t['due_date'] ? ', due ' . date('M j, Y', strtotime($t['due_date'])) : '') . ', requested by ' . ($dept !== '' ? $dept : 'a department') . '. Purpose: ';
+    $c = ca_clean_input([
+        'description' => $head . mb_substr((string)$t['purpose'], 0, max(0, 5000 - mb_strlen($head))),
+        'request_type' => 'OTHER', 'request_type_other' => 'Payment request', 'priority' => 'NORMAL', 'date_needed' => '',
+        'has_budget' => 1, 'budget_amount' => (string)$t['amount'],
+        'involved_1' => 'ACCOUNTING', 'involved_2' => in_array($dept, $valid, true) && $dept !== 'ACCOUNTING' ? $dept : 'CASH MANAGEMENT',
+    ]);
+    $ca = ca_actor();
+    $ca['department'] = 'ACCOUNTING';
+    $ca['group'] = 'FINANCE';
+    return ap_tx($conn, function () use ($conn, $a, $t, $c, $ca) {
+        $caId = ca_insert_request($conn, $ca, $c, null);
+        $lgt = ca_display_no(ap_rows($conn, 'SELECT approval_no FROM ceo_approvals WHERE id=?', 'i', $caId)[0]['approval_no'] ?? '');
+        if (ap_exec($conn, "UPDATE acc_payment_tickets SET status='FOR_LGT', ceo_approval_id=? WHERE id=? AND status='IN_REVIEW'", 'ii', $caId, (int)$t['id']) < 1) {
+            throw new InvalidArgumentException('This request was changed by someone else. Reload and try again.');
+        }
+        ap_log($conn, $t, $a, 'SEND_LGT', 'Sent to LGT as ' . $lgt, 'IN_REVIEW', 'FOR_LGT');
+        return $lgt;
+    });
+}
+
+/** Called by ca_decide INSIDE its transaction (no own tx). LGT APPROVED -> ticket APPROVED + involved rows DONE; DECLINED -> RETURNED. */
+function ap_lgt_sync($conn, array $caRow, $newStatus, $comment, array $caActor) {
+    $t = ap_lgt_link($conn, (int)$caRow['id']);
+    if (!$t || !in_array($newStatus, ['APPROVED', 'DECLINED'], true)) return;
+    $comment = trim((string)$comment);
+    $lgt = ca_display_no($caRow['approval_no']);
+    if ($newStatus === 'APPROVED') {
+        $n = ap_exec($conn, "UPDATE acc_payment_tickets SET status='APPROVED', approved_by=?, approved_at=NOW(), last_remarks=? WHERE id=? AND status='FOR_LGT'",
+            'isi', $caActor['user_id'], $comment !== '' ? 'LGT: ' . $comment : 'Approved by LGT.', (int)$t['id']);
+        if ($n < 1) throw new InvalidArgumentException(CA_STALE);
+        ap_exec($conn, "UPDATE ceo_approval_involved SET status='DONE', done_by=?, done_note=?, done_at=NOW() WHERE approval_id=? AND status='OPEN'",
+            'isi', $caActor['user_id'], 'Closed by the payment request ' . $t['ticket_no'] . '.', (int)$caRow['id']);
+        ap_log($conn, $t, $caActor, 'LGT_APPROVED', 'Approved by LGT (' . $lgt . ')' . ($comment !== '' ? ': ' . $comment : '.'), 'FOR_LGT', 'APPROVED');
+    } else {
+        if (ap_exec($conn, "UPDATE acc_payment_tickets SET status='RETURNED', last_remarks=? WHERE id=? AND status='FOR_LGT'", 'si', 'LGT: ' . $comment, (int)$t['id']) < 1) {
+            throw new InvalidArgumentException(CA_STALE);
+        }
+        ap_log($conn, $t, $caActor, 'LGT_DECLINED', 'Declined by LGT (' . $lgt . '): ' . $comment, 'FOR_LGT', 'RETURNED');
+    }
 }
 
 /** Call inside ap_tx after the ticket row exists. */

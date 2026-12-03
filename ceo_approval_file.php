@@ -8,7 +8,7 @@ require_once __DIR__ . '/helpers/ceo_approvals.php';
 
 ordesk_require_login();
 ordesk_require_module_access('CEO_APPROVALS');
-if (!ca_ready($conn)) { http_response_code(503); exit('CEO Approvals is not set up yet.'); }
+if (!ca_ready($conn)) { http_response_code(503); exit('LGT Approvals is not set up yet.'); }
 $id = intval($_GET['id'] ?? 0);
 $row = $id > 0 ? ca_get($conn, $id) : null;
 if (!$row || trim((string)$row['file_path']) === '') ordesk_not_found('File not found.');
@@ -24,12 +24,13 @@ if (strpos($relative, 'private_storage/ceo_approvals/') !== 0 || $storageRoot ==
 
 $name = basename((string)($row['file_name'] ?? 'attachment'));
 $mime = trim((string)($row['file_mime'] ?? '')) ?: 'application/octet-stream';
-$inline = in_array($mime, ['application/pdf', 'image/jpeg', 'image/png'], true);
+$inline = in_array($mime, ['application/pdf', 'image/jpeg', 'image/png'], true) && !isset($_GET['download']); // V2.1009: ?download=1 forces a save
 header('Content-Type: ' . ($inline ? $mime : 'application/octet-stream'));
 header('Content-Length: ' . filesize($absolute));
 header('Content-Disposition: ' . ($inline ? 'inline' : 'attachment') . '; filename="' . str_replace(['"', "\r", "\n", '\\'], '', $name) . '"');
 header('Cache-Control: private, no-store, max-age=0');
 header('X-Content-Type-Options: nosniff');
-header('Content-Security-Policy: sandbox');
+// V2.1009: Chrome's PDF viewer refuses a sandboxed PDF inside the preview iframe; content type is fixed + nosniff, so only PDFs skip it.
+if (!($inline && $mime === 'application/pdf')) header('Content-Security-Policy: sandbox');
 readfile($absolute);
 exit;

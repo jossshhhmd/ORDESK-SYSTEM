@@ -542,6 +542,8 @@ function bfi_sync_stock_received($conn,$pouchId,$branch,$receiptNo,$receivedAt) 
 /* Only delivery/audit writes belong here. Feedback has its own transaction after commit. */
 function bfi_receive_branch($conn,$pouchId,$receiverName,$receiverId) {
     $tables=['pouches','pouch_receipts','stock_requests','stock_request_logs','barcode_requests','barcode_request_logs','activity_logs'];
+    // V2.1010: only when installed, so a missing certificate table can never block Receive.
+    if (function_exists('certificate_ready') && certificate_ready($conn)) array_push($tables,'certificate_requests','certificate_request_logs');
     bfi_begin($conn,$tables);
     try {
         $pouch=bfi_rows($conn,'SELECT * FROM pouches WHERE id=? FOR UPDATE','i',(int)$pouchId)[0]??null;
@@ -556,6 +558,7 @@ function bfi_receive_branch($conn,$pouchId,$receiverName,$receiverId) {
             if (!$receipt || !$receipt['received_at'] || strtoupper(trim((string)$receipt['receiver_branch']))!==$branch) throw new RuntimeException('The existing receipt needs administrator review.');
             bfi_sync_stock_received($conn,$pouchId,$branch,$receipt['receipt_no'],$receipt['received_at']);
             barcode_sync_pouch_status($conn,$pouchId,'COMPLETED','Branch receipt synchronization.');
+            if (function_exists('certificate_sync_pouch_status')) certificate_sync_pouch_status($conn,$pouchId,'COMPLETED','Branch receipt synchronization.');
             if (!mysqli_commit($conn)) throw new RuntimeException('Unable to confirm the existing receipt.');
             return $receipt['receipt_no'];
         }
@@ -566,6 +569,7 @@ function bfi_receive_branch($conn,$pouchId,$receiverName,$receiverId) {
         if (bfi_write($conn,"UPDATE pouches SET status='COMPLETED',current_branch=?,target_branch=?,updated_by=? WHERE id=? AND status IN ('HANDED_OVER','FOR_RECEIVE')",'ssii',$branch,$branch,$uid,(int)$pouchId)!==1) throw new RuntimeException('Pouch status changed. Refresh and try again.');
         bfi_sync_stock_received($conn,$pouchId,$branch,$no,$at);
         barcode_sync_pouch_status($conn,$pouchId,'COMPLETED','Branch confirmed Barcode Request receipt through pouch: '.$no);
+        if (function_exists('certificate_sync_pouch_status')) certificate_sync_pouch_status($conn,$pouchId,'COMPLETED','Branch confirmed Certificate Request receipt through pouch: '.$no);
         $email=(string)($_SESSION['email']??'');
         if (bfi_dispatched($conn,$pouchId)) {
             // Independent of feedback schema/storage/activation. A late migration cannot exempt it.

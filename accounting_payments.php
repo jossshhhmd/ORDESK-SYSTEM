@@ -8,6 +8,7 @@ require_once __DIR__ . "/helpers/access.php";
 require_once __DIR__ . "/helpers/security.php";
 require_once __DIR__ . "/helpers/upload.php";
 require_once __DIR__ . "/helpers/accounting_payments.php";
+require_once __DIR__ . "/helpers/ceo_approvals.php"; // ca_display_no for the LGT number
 
 ordesk_require_login();
 ordesk_require_module_access("ACCOUNTING_PAYMENTS");
@@ -22,7 +23,7 @@ function apx_take($type) { $k = "acc_pay_" . $type; $m = $_SESSION[$k] ?? ""; un
 function apx_go($query) { header("Location: accounting_payments.php" . $query); exit; }
 function apx_chip($status) {
     $s = strtoupper((string)$status);
-    $cls = ["SUBMITTED" => "blue", "IN_REVIEW" => "orange", "RETURNED" => "red", "APPROVED" => "cyan", "PAID" => "green", "CANCELLED" => "gray"][$s] ?? "gray";
+    $cls = ["SUBMITTED" => "blue", "IN_REVIEW" => "orange", "FOR_LGT" => "orange", "RETURNED" => "red", "APPROVED" => "cyan", "PAID" => "green", "CANCELLED" => "gray"][$s] ?? "gray";
     return '<span class="ap-chip ap-chip-' . $cls . '">' . h(ap_statuses()[$s] ?? $s) . '</span>';
 }
 function apx_money($v) { return "PHP " . number_format((float)$v, 2); }
@@ -57,6 +58,9 @@ if ($ready && $_SERVER["REQUEST_METHOD"] === "POST") {
             ap_resubmit($conn, $actor, $id, $_POST, $_FILES["files"] ?? null);
             ap_form_token_done($tok, $id);
             apx_flash("success", "Request resubmitted to Accounting.");
+        } elseif ($action === "SEND_LGT") {
+            $lgtNo = ap_send_lgt($conn, $actor, $id);
+            apx_flash("success", "Sent to LGT" . ($lgtNo ? " as " . $lgtNo : "") . ".");
         } elseif ($action === "add_2307") {
             $m = ap_add_2307($conn, $actor, $id, $_FILES["files"] ?? null);
             apx_flash("success", $m !== "" ? $m : "BIR 2307 uploaded.");
@@ -216,8 +220,13 @@ $v = $mode === "resubmit" && $ticket ? $ticket : $old; // form defaults
         $myDept = $actor["is_admin"] || (string)$ticket["department"] === $actor["department"];
         $canResubmit = $st === "RETURNED" && $actor["can_request"] && $myDept;
         $canCancelReq = !$actor["is_staff"] && $own && $actor["can_request"] && $myDept &&in_array($st, ["SUBMITTED", "RETURNED"], true);
-        $canApproveRole = $actor["is_acc_manager"] || $actor["is_admin"];
+        $canApproveRole = !empty($actor["is_acc_approver"]) || $actor["is_admin"];
         $tid = intval($ticket["id"]);
+        $needsLgt = ap_needs_lgt($ticket);
+        $caId = (int)($ticket["ceo_approval_id"] ?? 0); // column missing before the LGT SQL import
+        $lgtNo = "";
+        if ($caId > 0) { $lr = ap_rows($conn, "SELECT approval_no FROM ceo_approvals WHERE id=? LIMIT 1", "i", $caId); $lgtNo = $lr ? ca_display_no($lr[0]["approval_no"]) : ""; }
+        $lgtReady = ap_lgt_ready($conn);
     ?>
     <div class="card ap-ctx">
         <a class="ap-back" href="?mode=<?php echo h($backMode); ?>">&larr; <?php echo h($backLabel); ?></a>
@@ -227,8 +236,9 @@ $v = $mode === "resubmit" && $ticket ? $ticket : $old; // form defaults
         </div>
         <?php if ($st === "RETURNED"): ?><p class="ap-next">Next step: the requesting department corrects this request and resubmits it.</p>
         <?php elseif ($st === "SUBMITTED"): ?><p class="ap-next">Next step: Accounting starts the review.</p>
-        <?php elseif ($st === "IN_REVIEW"): ?><p class="ap-next">Next step: the Accounting manager approves or returns this request.</p>
-        <?php elseif ($st === "APPROVED"): ?><p class="ap-next">Next step: Accounting pays and records the NetSuite reference.</p><?php endif; ?>
+        <?php elseif ($st === "IN_REVIEW"): ?><p class="ap-next"><?php echo $needsLgt ? "Next step: the amount is PHP 50,000.00 or more, so Accounting sends this request to LGT." : "Next step: the Accounting TC approves, or Accounting sends it to LGT or returns it."; ?></p>
+        <?php elseif ($st === "FOR_LGT"): ?><p class="ap-next">Next step: waiting for LGT approval<?php echo $lgtNo !== "" ? " (" . h($lgtNo) . ")" : ""; ?>.</p>
+        <?php elseif ($st === "APPROVED"): ?><p class="ap-next"><?php echo $lgtNo !== "" ? "Approved by LGT. " : ""; ?>Next step: Accounting pays and records the NetSuite reference.</p><?php endif; ?>
     </div>
 
     <div class="ap-detail">
@@ -242,6 +252,7 @@ $v = $mode === "resubmit" && $ticket ? $ticket : $old; // form defaults
                     <div><dt>Department</dt><dd><?php echo h($ticket["department"]); ?></dd></div>
                     <div><dt>Requested by</dt><dd><?php echo h($ticket["requested_by_name"] ?: $ticket["created_by_email"]); ?></dd></div>
                     <div><dt>Submitted</dt><dd><?php echo h(apx_date($ticket["created_at"], "M j, Y g:i A")); ?></dd></div>
+                    <?php if ($lgtNo !== ""): ?><div><dt>LGT request</dt><dd><a href="ceo_approvals.php?mode=view&amp;id=<?php echo $caId; ?>"><?php echo h($lgtNo); ?></a></dd></div><?php endif; ?>
                     <?php if ($ticket["cost_ref"]): ?><div><dt>Cost reference</dt><dd><?php echo h($ticket["cost_ref"]); ?></dd></div><?php endif; ?>
                     <?php if ($ticket["netsuite_ref"]): ?><div><dt>NetSuite ref</dt><dd><?php echo h($ticket["netsuite_ref"]); ?> (paid <?php echo h(apx_date($ticket["paid_at"])); ?>)</dd></div><?php endif; ?>
                 </dl>
@@ -298,9 +309,13 @@ $v = $mode === "resubmit" && $ticket ? $ticket : $old; // form defaults
                         <div class="ap-actions">
                             <?php if ($actor["is_staff"]): ?>
                                 <?php if ($st === "SUBMITTED"): ?><button type="submit" name="action" value="START_REVIEW" class="btn btn-light">Start review</button><?php endif; ?>
-                                <?php if ($st === "IN_REVIEW" && $canApproveRole): ?>
+                                <?php if ($st === "IN_REVIEW" && !$needsLgt && $canApproveRole): ?>
                                     <?php if ($own): ?><button type="button" class="btn btn-primary" disabled aria-describedby="ap-own-note">Approve</button><span id="ap-own-note" class="ap-muted">You cannot approve a request you submitted.</span>
                                     <?php else: ?><button type="submit" name="action" value="APPROVE" class="btn btn-primary">Approve</button><?php endif; ?>
+                                <?php endif; ?>
+                                <?php if ($st === "IN_REVIEW" && !$own): ?>
+                                    <?php if ($lgtReady): ?><button type="submit" name="action" value="SEND_LGT" class="btn <?php echo $needsLgt ? "btn-primary" : "btn-light"; ?>"<?php echo $needsLgt ? ' title="Amount is PHP 50,000 or more"' : ""; ?>>Send to LGT</button>
+                                    <?php else: ?><button type="button" class="btn btn-light" disabled aria-describedby="ap-lgt-note">Send to LGT</button><span id="ap-lgt-note" class="ap-muted">LGT link is not installed yet.</span><?php endif; ?>
                                 <?php endif; ?>
                                 <?php if (in_array($st, ["SUBMITTED", "IN_REVIEW"], true)): ?><button type="submit" name="action" value="RETURN" class="btn btn-danger">Return for correction</button><?php endif; ?>
                                 <button type="submit" name="action" value="remark" class="btn btn-light">Add remark</button>
@@ -320,7 +335,7 @@ $v = $mode === "resubmit" && $ticket ? $ticket : $old; // form defaults
                 <?php foreach ($logs as $l): ?>
                     <li>
                         <span class="ap-muted"><?php echo h(apx_date($l["created_at"], "M j, Y g:i A")); ?> &middot; <?php echo h($l["updated_by_email"]); ?></span>
-                        <div><strong><?php echo h(ucwords(strtolower(str_replace("_", " ", $l["action"])))); ?></strong>
+                        <div><strong><?php echo h(str_replace("Lgt", "LGT", ucwords(strtolower(str_replace("_", " ", $l["action"]))))); ?></strong>
                             <?php if ($l["old_status"] !== $l["new_status"] && $l["new_status"]): ?> <?php echo h(ap_statuses()[$l["old_status"]] ?? "New"); ?> &rarr; <?php echo h(ap_statuses()[$l["new_status"]] ?? $l["new_status"]); ?><?php endif; ?></div>
                         <?php if (trim((string)$l["details"]) !== ""): ?><div class="ap-text"><?php echo h($l["details"]); ?></div><?php endif; ?>
                     </li>
@@ -345,10 +360,10 @@ $v = $mode === "resubmit" && $ticket ? $ticket : $old; // form defaults
     <?php endif; ?>
 
 <?php else: /* my / queue lists */ ?>
-    <?php if ($summary): $chips = ["SUBMITTED", "IN_REVIEW", "RETURNED", "APPROVED"]; ?>
+    <?php if ($summary): $chips = ["SUBMITTED", "IN_REVIEW", "FOR_LGT", "RETURNED", "APPROVED"]; ?>
     <div class="ap-stats">
         <?php foreach ($chips as $c): ?>
-            <a class="ap-stat <?php echo $filters["status"] === $c ? "on" : ""; ?>" href="?mode=<?php echo h($mode); ?>&amp;status=<?php echo h($c); ?>"><span class="ap-stat-label"><?php echo h(ap_statuses()[$c]); ?></span><span class="ap-stat-value"><?php echo intval($summary[$c]); ?></span></a>
+            <a class="ap-stat <?php echo $filters["status"] === $c ? "on" : ""; ?>" href="?mode=<?php echo h($mode); ?>&amp;status=<?php echo h($c); ?>"><span class="ap-stat-label"><?php echo h(ap_statuses()[$c]); ?></span><span class="ap-stat-value"><?php echo intval($summary[$c] ?? 0); ?></span></a>
         <?php endforeach; ?>
         <a class="ap-stat <?php echo $filters["status"] === "PAID" ? "on" : ""; ?>" href="?mode=<?php echo h($mode); ?>&amp;status=PAID"><span class="ap-stat-label">Paid this month</span><span class="ap-stat-value"><?php echo intval($summary["PAID_MONTH"]); ?></span></a>
     </div>

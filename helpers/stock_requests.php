@@ -668,8 +668,21 @@ if (!function_exists('stockreq_inventory_dispatch_pouch')) {
             if((string)$row['status']!=='IN_POUCH')throw new Exception('A linked Barcode Request is no longer ready for dispatch.');
             /* Intentionally no stock inventory movement here. */
         }
-        if(!$rows&&!$barcodeRows)throw new Exception('This request-linked pouch has no linked Branch Stock Request or Barcode Request.');
-        return ['branch'=>$branch,'requests'=>count($rows),'stock_requests'=>count($rows),'barcode_requests'=>count($barcodeRows)];
+        /* V2.1010: Certificate Requests ride the same pouch; non-inventory like Barcode. */
+        $certRows=[];
+        if(stockreq_table_exists($conn,'certificate_requests')){
+            $cs=mysqli_prepare($conn,"SELECT id,branch,status FROM certificate_requests WHERE pouch_id=? ORDER BY id ASC FOR UPDATE");
+            if($cs){mysqli_stmt_bind_param($cs,'i',$pouchId);mysqli_stmt_execute($cs);$cr=mysqli_stmt_get_result($cs);while($cr&&($row=mysqli_fetch_assoc($cr)))$certRows[]=$row;mysqli_stmt_close($cs);}
+        }
+        foreach($certRows as$row){
+            $rowBranch=strtoupper(trim((string)$row['branch']));
+            if($branch==='')$branch=$rowBranch;
+            if($rowBranch!==$branch)throw new Exception('A request-linked pouch cannot mix different Branches.');
+            if($rowBranch!==$target)throw new Exception('Pouch destination does not match its linked Certificate Request.');
+            if((string)$row['status']!=='IN_POUCH')throw new Exception('A linked Certificate Request is no longer ready for dispatch.');
+        }
+        if(!$rows&&!$barcodeRows&&!$certRows)throw new Exception('This request-linked pouch has no linked Branch Stock Request, Barcode Request or Certificate Request.');
+        return ['branch'=>$branch,'requests'=>count($rows),'stock_requests'=>count($rows),'barcode_requests'=>count($barcodeRows),'certificate_requests'=>count($certRows)];
     }
 }
 if (!function_exists('stockreq_inventory_receive_replenishment')) {
@@ -956,7 +969,9 @@ if (!function_exists('stockreq_ensure_schema')) {
             if (!stockreq_column_exists($conn,'pouch_items','source_type')) mysqli_query($conn,"ALTER TABLE pouch_items ADD source_type VARCHAR(30) NULL AFTER is_pasabay");
             @mysqli_query($conn,"UPDATE pouch_items SET stock_request_id=NULL WHERE stock_request_id IS NOT NULL AND stock_request_id<=0");
             @mysqli_query($conn,"UPDATE pouch_items SET stock_request_item_id=NULL WHERE stock_request_item_id IS NOT NULL AND stock_request_item_id<=0");
-            if (stockreq_column_exists($conn,'pouch_items','barcode_request_id')) {
+            if (stockreq_column_exists($conn,'pouch_items','certificate_request_id') && stockreq_column_exists($conn,'pouch_items','barcode_request_id')) {
+                @mysqli_query($conn,"UPDATE pouch_items SET source_type=CASE WHEN COALESCE(certificate_request_id,0)>0 THEN 'CERTIFICATE_REQUEST' WHEN COALESCE(barcode_request_id,0)>0 THEN 'BARCODE_REQUEST' WHEN COALESCE(is_pasabay,0)=1 THEN 'ADDITIONAL_ITEM' WHEN COALESCE(stock_request_id,0)>0 OR COALESCE(stock_request_item_id,0)>0 THEN 'STOCK_REQUEST' ELSE 'ADDITIONAL_ITEM' END WHERE source_type IS NULL OR source_type='' OR source_type NOT IN ('STOCK_REQUEST','BARCODE_REQUEST','CERTIFICATE_REQUEST','ADDITIONAL_ITEM')");
+            } elseif (stockreq_column_exists($conn,'pouch_items','barcode_request_id')) {
                 @mysqli_query($conn,"UPDATE pouch_items SET source_type=CASE WHEN COALESCE(barcode_request_id,0)>0 THEN 'BARCODE_REQUEST' WHEN COALESCE(is_pasabay,0)=1 THEN 'ADDITIONAL_ITEM' WHEN COALESCE(stock_request_id,0)>0 OR COALESCE(stock_request_item_id,0)>0 THEN 'STOCK_REQUEST' ELSE 'ADDITIONAL_ITEM' END WHERE source_type IS NULL OR source_type='' OR source_type NOT IN ('STOCK_REQUEST','BARCODE_REQUEST','ADDITIONAL_ITEM')");
             } else {
                 @mysqli_query($conn,"UPDATE pouch_items SET source_type=CASE WHEN COALESCE(is_pasabay,0)=1 THEN 'ADDITIONAL_ITEM' WHEN COALESCE(stock_request_id,0)>0 OR COALESCE(stock_request_item_id,0)>0 THEN 'STOCK_REQUEST' ELSE 'ADDITIONAL_ITEM' END WHERE source_type IS NULL OR source_type='' OR source_type NOT IN ('STOCK_REQUEST','ADDITIONAL_ITEM')");

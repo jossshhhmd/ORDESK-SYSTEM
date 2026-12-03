@@ -43,7 +43,6 @@ $acdSel = static function (array $values, $selected) {
     foreach ($values as $v) $html .= '<option value="' . acm_h($v) . '"' . ((string)$v === (string)$selected ? ' selected' : '') . '>' . acm_h($v) . '</option>';
     return $html;
 };
-if (isset($form['charge_amount'])) $form['charge_amount'] = ltrim((string)$form['charge_amount'], '-'); // a Reversal is stored negative; the form always shows the typed positive amount
 $initialItems = $form['items'] ?? ($editRecord ? aci_load($conn, intval($editRecord['id'])) : []);
 $legacyPriceNotice = false;
 if (!$initialItems && $editRecord) {
