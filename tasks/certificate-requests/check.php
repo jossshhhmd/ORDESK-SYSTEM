@@ -135,6 +135,22 @@ try {
     $p4b = certificate_prepare_draft_pouch($conn, $id4);
     ok(cr($id4)['status'] === 'IN_POUCH' && $p4b['id'] !== $p4['id'], 'B: reverted certificate can be added to a new pouch');
 
+    /* ---------- D: one "needs action" rule for sidebar badge, bell and list chip ---------- */
+    q("DELETE FROM certificate_requests");
+    $n = 0;
+    $row = function ($st, $br = 'OGAL', $recv = 'NULL', $fb = 'NULL') use (&$n) { $n++; q("INSERT INTO certificate_requests (request_no,branch,si_no,client_name,client_address,client_mobile,purchase_date,item_codes,status,received_at,feedback_at) VALUES ('CR-D-$n','$br','S$n','C','A','1',CURDATE(),'X','$st',$recv,$fb)"); };
+    foreach (['NEW', 'PREPARING', 'READY', 'IN_POUCH', 'IN_TRANSIT', 'NEEDS_CORRECTION', 'CANCELLED'] as $st) $row($st);
+    $row('RECEIVED', 'OGAL', 'NOW()');                                  // fresh, no feedback
+    $row('RECEIVED', 'OGAL', 'DATE_SUB(NOW(),INTERVAL 10 DAY)');        // overdue, no feedback
+    $row('RECEIVED', 'OGAL', 'NOW()', 'NOW()');                         // feedback done
+    $row('NEW', 'MAIN');
+    // Staff: NEW,PREPARING,READY (OGAL) + overdue RECEIVED + MAIN NEW = 5. Branch OGAL: NEEDS_CORRECTION + 2 RECEIVED w/o feedback = 3.
+    $sidebarStaff = (int)one("SELECT COUNT(*) n FROM certificate_requests WHERE " . certificate_action_where(true))['n'];
+    $sidebarBranch = (int)one("SELECT COUNT(*) n FROM certificate_requests WHERE branch='OGAL' AND " . certificate_action_where(false))['n'];
+    ok($sidebarStaff === 5 && $sidebarBranch === 3, "D: sidebar rule counts staff=$sidebarStaff (5) branch=$sidebarBranch (3)");
+    ok(certificate_counts($conn, null)['ACTION'] === 5 && certificate_counts($conn, 'OGAL')['ACTION'] === 3, 'D: page chip count equals sidebar count (staff + branch)');
+    ok(count(certificate_list($conn, null, 'ACTION')) === 5 && count(certificate_list($conn, 'OGAL', 'ACTION')) === 3, 'D: Needs action list rows equal the badge');
+    ok(strpos(file_get_contents($root . '/helpers/live_notifications.php'), 'certificate_action_where(true)') !== false, 'D: bell query uses the same rule');
     /* ---------- C: certificate tables absent ---------- */
     q("INSERT INTO pouches (pouch_code,status,current_branch,source_branch,target_branch,request_linked) VALUES ('SM-PCH-CHKC','DRAFT','SM','SM','OGAL',1)");
     $pc = mysqli_insert_id($conn);

@@ -860,6 +860,7 @@ try {
     stockreq_ensure_schema($conn);
     barcode_ensure_schema($conn);
     pouch_contents_ensure_schema($conn);
+    certificate_ensure_schema($conn);
 } catch (Throwable $e) { error_log("Stock Request pouch schema: " . $e->getMessage()); }
 
 // PATCH 170: Once a pouch is received by the destination side, mark it COMPLETED.

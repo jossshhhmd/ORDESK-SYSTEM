@@ -10,8 +10,8 @@ function adir_profiles(): array {
             'schema_version' => 2688, 'migration' => 'migrations/V2_688_audit_personnel_update.sql', 'photo_dir' => 'audit_profile_photos',
             'jobs_file' => 'config/audit_job_descriptions.json', 'can_manage' => 'ordesk_can_manage_audit_personnel', 'require' => 'ordesk_require_audit_personnel',
             'can_manage_account' => 'ordesk_audit_tc_can_manage_account', 'calendar_links' => true],
-        'admin_office' => ['department' => 'ADMIN OFFICE', 'label' => 'Admin Office', 'module' => 'ADMIN_OFFICE_DIRECTORY', 'prefs_key' => 'admin_office_directory',
-            'route' => 'admin_office_directory.php', 'team_route' => 'admin_office_team.php', 'team_title' => 'My Admin Office Team',
+        'admin_office' => ['department' => 'ADMIN OFFICE', 'label' => 'Admin Section', 'module' => 'ADMIN_OFFICE_DIRECTORY', 'prefs_key' => 'admin_office_directory',
+            'route' => 'admin_office_directory.php', 'team_route' => 'admin_office_team.php', 'team_title' => 'My Admin Section Team',
             'tables' => ['directory' => 'admin_office_directory', 'links' => 'admin_office_personnel_links', 'ledger' => 'admin_office_directory_status_ledger', 'schema' => 'admin_office_personnel_schema', 'roster' => null],
             'schema_version' => 2965, 'migration' => 'migrations/V2_965_admin_office_directory.sql', 'photo_dir' => 'admin_office_profile_photos',
             // shortcut: free-text Position (no job-description file yet), add config/admin_office_job_descriptions.json when John sends the list.

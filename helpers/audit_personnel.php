@@ -2,6 +2,7 @@
 /* V2.688: Directory records own employment; accounts and schedule assignments use immutable IDs. */
 require_once __DIR__.'/personnel_access.php';
 require_once __DIR__.'/audit_personnel_schema.php';
+require_once __DIR__.'/credential_vault.php';
 function aper_query($conn,$sql,$values=[]) {
     $s=mysqli_prepare($conn,$sql);if(!$s){error_log('aper_query errno '.mysqli_errno($conn));throw new RuntimeException('Personnel database query could not be prepared.');}
     if($values)mysqli_stmt_bind_param($s,str_repeat('s',count($values)),...$values);
@@ -96,7 +97,7 @@ function aper_account_action($conn,array $post) {
         [$ok,$reason]=ordesk_validate_password_policy($password,$email,$e['full_name']);if(!$ok)throw new RuntimeException($reason);
         if(aper_query($conn,'SELECT id FROM users WHERE email=? OR employee_code=?',[$email,$e['employee_code']]))throw new RuntimeException('Email or Employee Code already has an account. Link the existing account.');
         aper_query($conn,"INSERT INTO users(full_name,email,password_hash,role,department,branch,sc_tag,status) VALUES(?,?,?,'STAFF',?,'','','ACTIVE')",[$e['full_name'],$email,password_hash($password,PASSWORD_DEFAULT),$dept]);
-        $id=mysqli_insert_id($conn);aper_link($conn,$e,$id);adir_log($conn,'CREATE_ACCOUNT',$e['employee_code'],'Created Staff / '.$dept.' user_id='.$id.'.');return 'Staff account created and linked.';
+        $id=mysqli_insert_id($conn);cvault_store($conn,$id,$password);aper_link($conn,$e,$id);adir_log($conn,'CREATE_ACCOUNT',$e['employee_code'],'Created Staff / '.$dept.' user_id='.$id.'.');return 'Staff account created and linked.';
     });
 }
 function aper_roster($conn) {

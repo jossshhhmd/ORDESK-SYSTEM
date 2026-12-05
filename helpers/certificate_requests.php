@@ -3,7 +3,7 @@
 require_once __DIR__.'/barcode_requests.php'; // barcode_table_exists/column_exists, barcode_uploaded_file_present, upload.php
 require_once __DIR__.'/barcode_feedback.php'; // bfi_rows/bfi_write/bfi_begin/bfi_storage/bfi_can_view
 
-if (!defined('CERTIFICATE_FEEDBACK_OVERDUE_DAYS')) define('CERTIFICATE_FEEDBACK_OVERDUE_DAYS',7);
+require_once __DIR__.'/certificate_actions.php'; // certificate_action_where + CERTIFICATE_FEEDBACK_OVERDUE_DAYS
 if (!defined('CERTIFICATE_SETUP_MESSAGE')) define('CERTIFICATE_SETUP_MESSAGE','Certificate Requests need administrator setup.');
 
 function certificate_ready($conn) {
@@ -13,12 +13,16 @@ function certificate_ready($conn) {
 }
 function certificate_ensure_schema($conn) {
     if (certificate_ready($conn)) return true;
-    // Same SQL as the shipped migration, so the two can never drift.
+    // Tables come from the shipped migration (CREATE IF NOT EXISTS only, so importing it is always safe).
     $sql=@file_get_contents(dirname(__DIR__).'/migrations/V2_1010_certificate_requests.sql');
     if ($sql===false) throw new RuntimeException(CERTIFICATE_SETUP_MESSAGE);
     foreach (array_filter(array_map('trim',explode(';',preg_replace('/^--.*$/m','',$sql)))) as $q) {
-        if (stripos($q,'ALTER TABLE pouch_items')===0 && (!barcode_table_exists($conn,'pouch_items') || barcode_column_exists($conn,'pouch_items','certificate_request_id'))) continue;
         if (!mysqli_query($conn,$q)) { error_log('Certificate schema setup failed: '.mysqli_error($conn)); throw new RuntimeException(CERTIFICATE_SETUP_MESSAGE); }
+    }
+    // The pouch link is added here (guarded) because MySQL has no ADD COLUMN IF NOT EXISTS: a plain ALTER in the .sql fails on re-import.
+    if (barcode_table_exists($conn,'pouch_items') && !barcode_column_exists($conn,'pouch_items','certificate_request_id')
+        && !mysqli_query($conn,"ALTER TABLE pouch_items ADD COLUMN certificate_request_id INT NULL AFTER barcode_request_id, ADD UNIQUE KEY uniq_pouch_certificate_request (certificate_request_id)")) {
+        error_log('Certificate pouch link setup failed: '.mysqli_error($conn)); throw new RuntimeException(CERTIFICATE_SETUP_MESSAGE);
     }
     return true;
 }
@@ -243,17 +247,19 @@ function certificate_list($conn,$branch=null,$status='',$search='',$limit=200) {
     $where=['1=1']; $types=''; $vals=[]; $status=strtoupper(trim((string)$status)); $search=trim((string)$search);
     if ($branch!==null) { $where[]='branch=?'; $types.='s'; $vals[]=strtoupper(trim((string)$branch)); }
     if ($status==='NO_FEEDBACK') $where[]="status='RECEIVED' AND feedback_at IS NULL";
+    elseif ($status==='ACTION') $where[]=certificate_action_where($branch===null);
     elseif ($status!=='') { $where[]='status=?'; $types.='s'; $vals[]=$status; }
     if ($search!=='') { $where[]='(request_no LIKE ? OR si_no LIKE ? OR client_name LIKE ? OR item_codes LIKE ?)'; $like='%'.addcslashes($search,'%_\\').'%'; $types.='ssss'; array_push($vals,$like,$like,$like,$like); }
     $order=$status==='NO_FEEDBACK'?'received_at ASC,id ASC':'created_at DESC,id DESC';
     return bfi_rows($conn,"SELECT *,CASE WHEN status='RECEIVED' AND feedback_at IS NULL AND received_at IS NOT NULL THEN DATEDIFF(CURDATE(),received_at) END AS days_without_feedback FROM certificate_requests WHERE ".implode(' AND ',$where)." ORDER BY {$order} LIMIT ".max(1,min(500,(int)$limit)),$types,...$vals);
 }
 function certificate_counts($conn,$branch=null) {
-    $keys=['ALL','NEW','PREPARING','READY','IN_POUCH','IN_TRANSIT','RECEIVED','NEEDS_CORRECTION','CANCELLED','NO_FEEDBACK','OVERDUE'];
+    $keys=['ALL','NEW','PREPARING','READY','IN_POUCH','IN_TRANSIT','RECEIVED','NEEDS_CORRECTION','CANCELLED','NO_FEEDBACK','OVERDUE','ACTION'];
     $out=array_fill_keys($keys,0);
     if (!certificate_ready($conn)) return $out;
     $sql="SELECT status,COUNT(*) AS n,SUM(status='RECEIVED' AND feedback_at IS NULL) AS nf,SUM(status='RECEIVED' AND feedback_at IS NULL AND received_at IS NOT NULL AND DATEDIFF(CURDATE(),received_at)>=?) AS od FROM certificate_requests".($branch!==null?' WHERE branch=?':'').' GROUP BY status';
     $rows=$branch!==null?bfi_rows($conn,$sql,'is',CERTIFICATE_FEEDBACK_OVERDUE_DAYS,strtoupper(trim((string)$branch))):bfi_rows($conn,$sql,'i',CERTIFICATE_FEEDBACK_OVERDUE_DAYS);
     foreach ($rows as $r) { $out[$r['status']]=(int)$r['n']; $out['ALL']+=(int)$r['n']; $out['NO_FEEDBACK']+=(int)$r['nf']; $out['OVERDUE']+=(int)$r['od']; }
+    $out['ACTION']=$branch!==null?$out['NEEDS_CORRECTION']+$out['NO_FEEDBACK']:$out['NEW']+$out['PREPARING']+$out['READY']+$out['OVERDUE'];
     return $out;
 }

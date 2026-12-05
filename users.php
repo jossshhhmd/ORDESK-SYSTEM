@@ -14,6 +14,7 @@ require_once __DIR__ . "/helpers/access.php";
 require_once __DIR__ . "/helpers/security.php";
 require_once __DIR__ . "/helpers/password_policy.php";
 require_once __DIR__ . "/helpers/audit_personnel_admin.php";
+require_once __DIR__ . "/helpers/credential_vault.php";
 
 ordesk_require_login();
 // V2.965: System Admin links Audit or Admin Office accounts. Whitelist: only 'admin_office' switches; the target department must match the profile.
@@ -44,6 +45,7 @@ $current_role = $_SESSION["role"] ?? "";
 $can_manage_users = $is_system_admin || ordesk_can_manage_module("USER_CONTROL");
 
 require_csrf_for_post();
+cvault_ensure($conn);
 if ($_SERVER["REQUEST_METHOD"] === "POST" && !$can_manage_users) {
     ordesk_forbidden("Your User Control access is view-only.");
 }
@@ -244,7 +246,7 @@ function accessReviewModules($user) {
     }
 
     if ($department === "MANPOWER PLANNING") {
-        return ["Home", "Audit Charges", "Jobs Audit", "Reports", "Audit Directory", "Admin Office Directory", "MIS Directory"];
+        return ["Home", "Audit Charges", "Jobs Audit", "Reports", "Audit Directory", "Admin Section Directory", "MIS Directory"];
     }
 
     if ($department === "AUDIT") {
@@ -488,6 +490,7 @@ function createDefaultDepartmentUser($conn, $account) {
     );
 
     if (mysqli_stmt_execute($stmt)) {
+        cvault_store($conn, mysqli_insert_id($conn), $password);
         return ["status" => "created", "email" => $email];
     }
 
@@ -668,6 +671,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
         if (mysqli_stmt_execute($stmt)) {
             $newUserId = intval(mysqli_insert_id($conn));
+            cvault_store($conn, $newUserId, $password);
             userManagementLog($conn, "CREATE_USER", $email, "Created " . userRoleLabel($role) . " account" . ($sc_tag !== "" ? " / " . $sc_tag : "") . " / user_id=" . $newUserId . ".");
             if ($is_system_admin && !empty($_POST["custom_module_access"])) {
                 $levels = postedModuleLevels($moduleCatalog);
@@ -817,6 +821,38 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         redirectSelf();
     }
 
+    if ($action === "reveal_password") {
+        // System Admin / MIS TC-Manager only; refused if the view cannot be logged (fail closed). The password is shown once on the next page load, never stored in a flash.
+        $id = intval($_POST["user_id"] ?? 0);
+        $existing = getUserById($conn, $id);
+        if (!cvault_can_view()) {
+            ordesk_forbidden("Only System Admin or MIS can view stored passwords.");
+        }
+        if (!$existing) {
+            flash("error", "User not found.");
+            redirectSelf();
+        }
+        if (!cvault_can_view_target($existing["role"] ?? "")) {
+            flash("error", "You can only view passwords of Staff accounts.");
+            redirectSelf();
+        }
+        if (!$is_system_admin && strtoupper(trim((string)($existing["role"] ?? ""))) === "ADMIN") {
+            flash("error", "System Admin accounts are protected.");
+            redirectSelf();
+        }
+        $plain = cvault_reveal($conn, $id);
+        if ($plain === null) {
+            flash("error", "No password is stored for this user yet. Use Reset Password to set one.");
+            redirectSelf();
+        }
+        if (!cvault_log_reveal($conn, $id, (string)($existing["email"] ?? ""))) {
+            flash("error", "The password view could not be logged, so it was not shown.");
+            redirectSelf();
+        }
+        $_SESSION["cvault_shown"] = [$id => $plain, "_t" => time()];
+        redirectSelf();
+    }
+
     if ($action === "reset_password") {
         $id = intval($_POST["user_id"] ?? 0);
         $new_password = trim($_POST["new_password"] ?? "");
@@ -843,6 +879,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         mysqli_stmt_bind_param($stmt, "si", $password_hash, $id);
 
         if (mysqli_stmt_execute($stmt)) {
+            cvault_store($conn, $id, $new_password);
             flash("success", "Password reset successfully.");
         } else {
             flash("error", "Failed to reset password.");
@@ -1001,6 +1038,16 @@ if ($accessResult) {
 }
 ?>
 
+<?php
+$cvaultShown = [];
+if (!empty($_SESSION["cvault_shown"]) && is_array($_SESSION["cvault_shown"])) {
+    $cvaultShown = (time() - (int)($_SESSION["cvault_shown"]["_t"] ?? 0) <= 120) ? $_SESSION["cvault_shown"] : [];
+    unset($_SESSION["cvault_shown"]);
+    header("Cache-Control: no-store, no-cache, must-revalidate, private");
+    header("Pragma: no-cache");
+}
+$cvaultCanView = cvault_can_view();
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -1635,7 +1682,7 @@ if ($accessResult) {
                                                 <a class="btn btn-light" href="users.php?mis_link_user=<?php echo (int)$u['id']; ?>#audit-directory-link">Link MIS Directory</a>
                                             <?php endif; ?>
                                             <?php if ($canPrivilegedAuditLink && aper_admin_target_allowed($u, 'ADMIN OFFICE')): ?>
-                                                <a class="btn btn-light" href="users.php?ao_link_user=<?php echo (int)$u['id']; ?>#audit-directory-link">Link Admin Office Directory</a>
+                                                <a class="btn btn-light" href="users.php?ao_link_user=<?php echo (int)$u['id']; ?>#audit-directory-link">Link Admin Section Directory</a>
                                             <?php endif; ?>
                                         </div>
                                     </form>
@@ -1658,6 +1705,20 @@ if ($accessResult) {
                                             <button type="submit" class="btn btn-warning">Reset Password</button>
                                         </div>
                                     </form>
+                                    <?php if ($cvaultCanView && $can_manage_users && cvault_can_view_target($u["role"] ?? "")): ?>
+                                    <form method="POST" autocomplete="off">
+                                        <?php echo csrf_field(); ?>
+                                        <input type="hidden" name="action" value="reveal_password">
+                                        <input type="hidden" name="user_id" value="<?php echo intval($u["id"]); ?>">
+                                        <div class="actions-row">
+                                            <?php if (isset($cvaultShown[intval($u["id"])])): ?>
+                                                <span>Current password: <code><?php echo h($cvaultShown[intval($u["id"])]); ?></code> (shown once, this view is logged)</span>
+                                            <?php else: ?>
+                                                <button type="submit" class="btn btn-light">Show current password</button>
+                                            <?php endif; ?>
+                                        </div>
+                                    </form>
+                                    <?php endif; ?>
                                 </div>
                             </td>
                         </tr>

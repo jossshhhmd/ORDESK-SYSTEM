@@ -625,10 +625,19 @@ if (!function_exists("ordesk_collect_live_notifications")) {
         if (ordesk_live_table_exists($conn, "certificate_requests")) {
             $overdueDays = defined('CERTIFICATE_FEEDBACK_OVERDUE_DAYS') ? (int)CERTIFICATE_FEEDBACK_OVERDUE_DAYS : 7;
             if ($ctx["is_stock"] || $isAdmin) {
-                $rows = ordesk_live_rows($conn, "SELECT id,request_no,branch,status,updated_at,DATEDIFF(CURDATE(),received_at) AS days FROM certificate_requests WHERE status='NEW' OR (status='RECEIVED' AND feedback_at IS NULL AND received_at IS NOT NULL AND DATEDIFF(CURDATE(),received_at)>=?) ORDER BY updated_at DESC LIMIT 70", "i", $overdueDays);
+                require_once __DIR__ . "/certificate_actions.php"; // same "needs action" rule as the sidebar badge
+                $rows = ordesk_live_rows($conn, "SELECT id,request_no,branch,status,updated_at,DATEDIFF(CURDATE(),received_at) AS days FROM certificate_requests WHERE " . certificate_action_where(true) . " ORDER BY updated_at DESC LIMIT 70");
                 foreach ($rows as $r) {
                     $new = $r["status"] === "NEW";
-                    ordesk_live_add($items, "STOCKREQ", $r["id"], $r["request_no"], $new ? "CERTIFICATE_NEW" : "CERTIFICATE_FEEDBACK_OVERDUE", $r["status"], $new ? "New Certificate Request" : "Certificate feedback overdue", $new ? $r["request_no"] . " from " . ($r["branch"] ?: "Branch") . "." : $r["request_no"] . " from " . ($r["branch"] ?: "Branch") . " has no feedback for " . (int)$r["days"] . " days.", "stock_requests.php?mode=certificate&certificate_id=" . intval($r["id"]), "Open Request", $new ? 94 : 80, $r["updated_at"], $new, "CERTIFICATE");
+                    $stage = ["PREPARING" => ["CERTIFICATE_PREPARING", "Certificate Request in preparation"], "READY" => ["CERTIFICATE_READY", "Certificate ready for pouch"]][$r["status"]] ?? null;
+                    ordesk_live_add($items, "STOCKREQ", $r["id"], $r["request_no"], $new ? "CERTIFICATE_NEW" : ($stage[0] ?? "CERTIFICATE_FEEDBACK_OVERDUE"), $r["status"], $new ? "New Certificate Request" : ($stage[1] ?? "Certificate feedback overdue"), $stage || $new ? $r["request_no"] . " from " . ($r["branch"] ?: "Branch") . "." : $r["request_no"] . " from " . ($r["branch"] ?: "Branch") . " has no feedback for " . (int)$r["days"] . " days.","stock_requests.php?mode=certificate&certificate_id=" . intval($r["id"]), "Open Request", $new ? 94 : 80, $r["updated_at"], true, "CERTIFICATE"); // every row here is actionable (same rule as the badge)
+                }
+            }
+            if ($ctx["is_stock"] || $isAdmin) {
+                // Branch sent its feedback photo: tell Stock Control (update only, not an action, so no badge count; 7 days like other updates).
+                $rows = ordesk_live_rows($conn, "SELECT id,request_no,branch,feedback_at,feedback_by_name FROM certificate_requests WHERE status='RECEIVED' AND feedback_at IS NOT NULL AND feedback_at>=DATE_SUB(NOW(),INTERVAL 7 DAY) ORDER BY feedback_at DESC LIMIT 40");
+                foreach ($rows as $r) {
+                    ordesk_live_add($items, "STOCKREQ", $r["id"], $r["request_no"], "CERTIFICATE_FEEDBACK_RECEIVED", "RECEIVED", "Certificate feedback received", $r["request_no"] . " from " . ($r["branch"] ?: "Branch") . " - feedback photo submitted.", "stock_requests.php?mode=certificate&certificate_id=" . intval($r["id"]), "View Feedback", 40, $r["feedback_at"], false, "CERTIFICATE_FB:" . $r["feedback_at"]);
                 }
             }
             if ($ctx["is_branch"] && $branch !== "") {
@@ -963,16 +972,37 @@ if (!function_exists("ordesk_collect_live_notifications")) {
             $typeMap = ["PO_APPROVAL" => "P.O Approval", "CASH_ADVANCE" => "Cash Advance", "FLIGHT_TICKET" => "Flight Ticket", "OTHER" => "Other"];
             $typeSel = $typeCols ? ",request_type" : "";
             $typeOf = function ($r) use ($typeMap) { return isset($r["request_type"], $typeMap[$r["request_type"]]) ? $typeMap[$r["request_type"]] . " " : ""; };
-            if (strtoupper((string)($_SESSION["role"] ?? "")) === "CEO" && !$ceoAdminMode) {
+            // John 2026-12-04: Admin Access acting as LGT/dept user sees that user's items (reading them marks read for that user).
+            $hasInv = ordesk_live_table_exists($conn, "ceo_approval_involved");
+            $typeSelA = $typeCols ? ",a.request_type" : "";
+            if (strtoupper((string)($_SESSION["role"] ?? "")) === "CEO") {
+                // updated_at is the extra key: a resubmitted request rings LGT again.
                 $rows = ordesk_live_rows($conn, "SELECT id,approval_no,requester_department,status,updated_at$typeSel FROM ceo_approvals WHERE status='PENDING' ORDER BY updated_at DESC LIMIT 30");
-                foreach ($rows as $r) ordesk_live_add($items, "CEO_APPROVALS", $r["id"], $r["approval_no"], "CEO_PENDING", $r["status"], "Approval request waiting", $typeOf($r) . $lgtNo($r["approval_no"]) . " from " . ($r["requester_department"] ?: "a department") . " is waiting for your approval.", $ceoUrl . intval($r["id"]), "Review Request", 88, $r["updated_at"], true);
+                foreach ($rows as $r) ordesk_live_add($items, "CEO_APPROVALS", $r["id"], $r["approval_no"], "CEO_PENDING", $r["status"], "Approval request waiting", $typeOf($r) . $lgtNo($r["approval_no"]) . " from " . ($r["requester_department"] ?: "a department") . " is waiting for your approval.", $ceoUrl . intval($r["id"]), "Review Request", 88, $r["updated_at"], true, $r["updated_at"]);
+                $rows = ordesk_live_rows($conn, "SELECT id,approval_no,requester_department,status,updated_at$typeSel FROM ceo_approvals WHERE status='CANCELLED' AND updated_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY updated_at DESC LIMIT 30");
+                foreach ($rows as $r) ordesk_live_add($items, "CEO_APPROVALS", $r["id"], $r["approval_no"], "CEO_CANCELLED", $r["status"], "Request cancelled", $typeOf($r) . $lgtNo($r["approval_no"]) . " from " . ($r["requester_department"] ?: "a department") . " was cancelled.", $ceoUrl . intval($r["id"]), "View Request", 46, $r["updated_at"], false);
+                if ($hasInv) {
+                    $rows = ordesk_live_rows($conn, "SELECT a.id,a.approval_no,i.department AS done_dept,i.done_at$typeSelA FROM ceo_approval_involved i JOIN ceo_approvals a ON a.id=i.approval_id WHERE i.status='DONE' AND i.done_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY i.done_at DESC LIMIT 30");
+                    foreach ($rows as $r) ordesk_live_add($items, "CEO_APPROVALS", $r["id"], $r["approval_no"], "CEO_DONE", "DONE", "Request done", $typeOf($r) . $lgtNo($r["approval_no"]) . " was marked done by " . ($r["done_dept"] ?: "a section") . ".", $ceoUrl . intval($r["id"]), "View Request", 46, $r["done_at"], false, $r["done_dept"]);
+                }
             }
             if (!$isAdmin && $ctx["department"] !== "") {
+                $dept = $ctx["department"];
+                // Everyone on the ticket (requesting section + every involved section) hears each change.
+                $rel = "(a.requester_department=? OR EXISTS (SELECT 1 FROM ceo_approval_involved v WHERE v.approval_id=a.id AND v.department=?))";
                 // V2.1007: rows linked to a payment request ring on the payment side (ACC_LGT_APPROVED / ACC_UPDATE), not here.
-                $lgtSkip = ordesk_live_column_exists($conn, "acc_payment_tickets", "ceo_approval_id") ? " AND id NOT IN (SELECT ceo_approval_id FROM acc_payment_tickets WHERE ceo_approval_id IS NOT NULL)" : "";
-                $rows = ordesk_live_rows($conn, "SELECT id,approval_no,status,updated_at$typeSel FROM ceo_approvals WHERE requester_department=? AND status IN ('APPROVED','DECLINED','RETURNED')$lgtSkip AND updated_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY updated_at DESC LIMIT 30", "s", $ctx["department"]);
-                foreach ($rows as $r) ordesk_live_add($items, "CEO_APPROVALS", $r["id"], $r["approval_no"], "CEO_UPDATE", $r["status"], "LGT decision", $typeOf($r) . $lgtNo($r["approval_no"]) . " is now " . ucwords(strtolower((string)$r["status"])) . ".", $ceoUrl . intval($r["id"]), "View Request", 46, $r["updated_at"], $r["status"] === "RETURNED");
-                if (ordesk_live_table_exists($conn, "ceo_approval_involved")) {
+                $lgtSkip = ordesk_live_column_exists($conn, "acc_payment_tickets", "ceo_approval_id") ? " AND a.id NOT IN (SELECT ceo_approval_id FROM acc_payment_tickets WHERE ceo_approval_id IS NOT NULL)" : "";
+                // The receiving section with an OPEN task gets CEO_ACT below instead, so no second bell for the same APPROVED row.
+                $notAct = $hasInv ? " AND NOT (a.status='APPROVED' AND EXISTS (SELECT 1 FROM ceo_approval_involved i WHERE i.approval_id=a.id AND i.department=? AND i.status='OPEN' AND i.sort_no=(SELECT MAX(x.sort_no) FROM ceo_approval_involved x WHERE x.approval_id=a.id)))" : "";
+                // John 2026-12-04: once another section marked it DONE, the CEO_DONE bell below is the only one for that request (no second "Approved" bell).
+                $notDone = $hasInv ? " AND NOT (a.status='APPROVED' AND EXISTS (SELECT 1 FROM ceo_approval_involved d WHERE d.approval_id=a.id AND d.status='DONE' AND d.department<>? AND d.done_at>=DATE_SUB(NOW(), INTERVAL 7 DAY)))" : "";
+                $rows = ordesk_live_rows($conn, "SELECT a.id,a.approval_no,a.status,a.updated_at,a.requester_department$typeSelA FROM ceo_approvals a WHERE $rel AND a.status IN ('APPROVED','DECLINED','RETURNED','CANCELLED')$lgtSkip$notAct$notDone AND a.updated_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY a.updated_at DESC LIMIT 30", $hasInv ? "ssss" : "ss", ...($hasInv ? [$dept, $dept, $dept, $dept] : [$dept, $dept]));
+                foreach ($rows as $r) ordesk_live_add($items, "CEO_APPROVALS", $r["id"], $r["approval_no"], "CEO_UPDATE", $r["status"], $r["status"] === "CANCELLED" ? "Request cancelled" : "LGT decision", $typeOf($r) . $lgtNo($r["approval_no"]) . " is now " . ucwords(strtolower((string)$r["status"])) . ($r["status"] === "RETURNED" ? ". Please fix and resubmit." : "."), $ceoUrl . intval($r["id"]), "View Request", 46, $r["updated_at"], $r["status"] === "RETURNED" && $r["requester_department"] === $dept);
+                if ($hasInv) {
+                    $rows = ordesk_live_rows($conn, "SELECT a.id,a.approval_no,i.department AS done_dept,i.done_at$typeSelA FROM ceo_approval_involved i JOIN ceo_approvals a ON a.id=i.approval_id WHERE i.status='DONE' AND i.department<>? AND i.done_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) AND $rel$lgtSkip ORDER BY i.done_at DESC LIMIT 30", "sss", $dept, $dept, $dept);
+                    foreach ($rows as $r) ordesk_live_add($items, "CEO_APPROVALS", $r["id"], $r["approval_no"], "CEO_DONE", "DONE", "Request done", $typeOf($r) . $lgtNo($r["approval_no"]) . " was marked done by " . ($r["done_dept"] ?: "a section") . ".", $ceoUrl . intval($r["id"]), "View Request", 46, $r["done_at"], false, $r["done_dept"]);
+                }
+                if ($hasInv) {
                     $rows = ordesk_live_rows($conn, "SELECT a.id,a.approval_no,a.updated_at" . ($typeCols ? ",a.request_type" : "") . " FROM ceo_approvals a JOIN ceo_approval_involved i ON i.approval_id=a.id WHERE a.status='APPROVED' AND i.department=? AND i.status='OPEN' AND i.sort_no=(SELECT MAX(x.sort_no) FROM ceo_approval_involved x WHERE x.approval_id=a.id) ORDER BY a.updated_at DESC LIMIT 30", "s", $ctx["department"]);
                     foreach ($rows as $r) ordesk_live_add($items, "CEO_APPROVALS", $r["id"], $r["approval_no"], "CEO_ACT", "OPEN", "Action needed", $typeOf($r) . $lgtNo($r["approval_no"]) . " was approved by LGT. Your section is the receiving section; mark it done when finished.", $ceoUrl . intval($r["id"]), "Open Request", 80, $r["updated_at"], true);
                 }
@@ -1208,14 +1238,17 @@ if (!function_exists("ordesk_collect_live_notifications")) {
         $moduleCounts = [];
         $actionableCount = 0;
         $unreadCount = 0;
+        $lgtSeen = [];
         foreach ($list as $item) {
             if (!empty($item["actionable"])) {
                 $actionableCount++;
                 $module = (string)$item["module"];
-                $moduleCounts[$module] = intval($moduleCounts[$module] ?? 0) + 1;
+                // LGT sidebar badge counts UNREAD items (cleared on open), below; other modules count actionable.
+                if ($module !== "CEO_APPROVALS") $moduleCounts[$module] = intval($moduleCounts[$module] ?? 0) + 1;
             }
             if (empty($item["is_read"])) {
                 $unreadCount++;
+                if (($item["module"] ?? "") === "CEO_APPROVALS" && empty($lgtSeen[$item["record_id"]])) { $lgtSeen[$item["record_id"]] = 1; $moduleCounts["CEO_APPROVALS"] = intval($moduleCounts["CEO_APPROVALS"] ?? 0) + 1; } // one badge count per request
                 // Sidebar badge for Audit Calendar until the notification is opened.
                 // V2.854: keyed by destination; TC report notices open Audit Overview, own notices open My Audit Schedule.
                 $calUrl = (string)$item["url"];

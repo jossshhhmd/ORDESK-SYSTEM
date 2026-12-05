@@ -129,6 +129,9 @@ if ($ready && $_SERVER["REQUEST_METHOD"] === "POST") {
             $decision = strtoupper((string)($_POST["decision"] ?? ""));
             ca_decide($conn, $actor, $id, $decision, $_POST["comment"] ?? "");
             cax_flash("success", ["APPROVE" => "Request approved.", "RETURN" => "Request returned to the department.", "DECLINE" => "Request declined."][$decision] ?? "Request updated.");
+        } elseif ($action === "revise") {
+            ca_revise($conn, $actor, $id, $_POST["reason"] ?? "");
+            cax_flash("success", "Revision started. Update the request and resubmit it to LGT.");
         } elseif ($action === "cancel") {
             ca_cancel($conn, $actor, $id);
             cax_flash("success", "Request cancelled.");
@@ -367,6 +370,7 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub) {
         $mine = ca_is_requester_section($row, $actor);
         $canAct = ca_can_act($row, $actor);
         $lastComment = trim((string)$row["ceo_comment"]);
+        $cLabel = ($logs && end($logs)["action"] === "REVISE") ? "Revision reason" : "LGT comment"; // a revision reason is the requester's, not LGT's
         $pay = ap_lgt_link($conn, $rid); // Accounting payment request behind this LGT row, or null
         $payFiles = $pay ? ap_files($conn, (int)$pay["id"]) : [];
     ?>
@@ -432,7 +436,7 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub) {
                     <?php if ($fMime === "application/pdf" || in_array($fMime, ["image/jpeg", "image/png"], true)): ?><a class="btn btn-light" href="<?php echo $fUrl; ?>" target="_blank" rel="noopener">Full screen</a><?php endif; ?>
                 </div>
                 <?php else: ?><p class="ap-muted">No file attached.</p><?php endif; ?>
-                <?php if ($lastComment !== ""): ?><h3>LGT comment</h3><p class="ap-text"><?php echo h($lastComment); ?></p><?php endif; ?>
+                <?php if ($lastComment !== ""): ?><h3><?php echo $cLabel; ?></h3><p class="ap-text"><?php echo h($lastComment); ?></p><?php endif; ?>
                 <?php foreach ($row["involved"] ?? [] as $i): if ((string)$i["status"] === "DONE"): ?>
                 <p class="ap-muted"><?php echo h($i["department"]); ?> marked done <?php echo h(cax_date($i["done_at"], "M j, Y g:i A")); ?><?php echo trim((string)$i["done_note"]) !== "" ? ": " . h($i["done_note"]) : "."; ?></p>
                 <?php endif; endforeach; ?>
@@ -469,12 +473,25 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub) {
             <?php if ($st === "RETURNED" && $mine): ?>
             <div class="card">
                 <h2>Update and resubmit</h2>
-                <?php if ($lastComment !== ""): ?><div class="ap-alert cea-warn"><strong>LGT comment:</strong> <?php echo h($lastComment); ?></div><?php endif; ?>
+                <?php if ($lastComment !== ""): ?><div class="ap-alert cea-warn"><strong><?php echo $cLabel; ?>:</strong> <?php echo h($lastComment); ?></div><?php endif; ?>
                 <form method="post" enctype="multipart/form-data" class="ap-form cea-form" autocomplete="off">
                     <?php echo csrf_field(); ?><input type="hidden" name="form_token" value="<?php echo h(ap_form_token()); ?>">
                     <input type="hidden" name="action" value="resubmit"><input type="hidden" name="approval_id" value="<?php echo $rid; ?>">
                     <?php echo cax_fields($old ?: $row + ["involved_list" => array_column($row["involved"] ?? [], "department")], $groups, $accept, $fileHint, true); ?>
                     <div class="ap-actions"><button type="submit" class="btn btn-primary" data-once>Resubmit to LGT</button></div>
+                </form>
+            </div>
+            <?php endif; ?>
+
+            <?php if ($mine && !$pay && ca_can_revise($row)): ?>
+            <div class="card">
+                <h2>Need to change something?</h2>
+                <p class="ap-muted">You can request a revision until a receiving section starts. LGT approves it again after you resubmit.</p>
+                <form method="post" class="ap-form" onsubmit="return confirm('Request a revision? The approval is withdrawn until LGT approves it again.');">
+                    <?php echo csrf_field(); ?><input type="hidden" name="action" value="revise"><input type="hidden" name="approval_id" value="<?php echo $rid; ?>">
+                    <label for="cea-reason">What needs to change? (required)</label>
+                    <input id="cea-reason" type="text" name="reason" maxlength="500" minlength="3" required>
+                    <div class="ap-actions cea-decide"><button type="submit" class="btn cea-btn-warn" data-once>Request Revision</button></div>
                 </form>
             </div>
             <?php endif; ?>

@@ -155,6 +155,8 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         mysqli_stmt_bind_param($stmt, "si", $new_hash, $user_id);
 
         if (mysqli_stmt_execute($stmt)) {
+            cvault_ensure($conn);
+            cvault_store($conn, $user_id, $new_password);
             profileFlash("success", "Password changed successfully.");
         } else {
             profileFlash("error", "Failed to change password: " . mysqli_error($conn));

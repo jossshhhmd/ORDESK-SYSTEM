@@ -1,0 +1,69 @@
+/* V2.1011 Org Chart. Every rule prefixed .orgc-page (ordesk-ui.css uses !important on .btn, .card, label, input). */
+.orgc-page .orgc-head{display:flex;flex-wrap:wrap;gap:14px;justify-content:space-between;align-items:center}
+.orgc-page .orgc-head h1{margin:0}
+.orgc-page .orgc-head p{margin:6px 0 0}
+.orgc-page .orgc-tabs,.orgc-page .orgc-dactions{display:flex;flex-wrap:wrap;gap:8px}
+.orgc-page a.btn{box-sizing:border-box}
+.orgc-page .orgc-chart{display:flex;flex-direction:column;align-items:center;padding:28px 24px 32px}
+.orgc-page .orgc-line{background:#9fb3d9;display:block}
+.orgc-page .orgc-line-v{width:2px;height:22px}
+.orgc-page .orgc-branches{position:relative;display:flex;gap:24px;align-items:flex-start;width:100%;max-width:1100px}
+.orgc-page .orgc-branches::before{content:"";position:absolute;top:0;left:calc((100% - 48px) / 6);right:calc((100% - 48px) / 6);height:2px;background:#9fb3d9}
+.orgc-page .orgc-branch{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center}
+.orgc-page .orgc-stub{height:26px}
+.orgc-page .orgc-sec{width:100%;box-sizing:border-box;text-align:center;background:#fff;border:1px solid #d6dff0;border-top:5px solid #2a5bd7;border-radius:12px;padding:10px 14px}
+.orgc-page .orgc-sec b{display:block;font-size:15px}
+.orgc-page .orgc-sec small{color:#51608a;font-size:12px}
+.orgc-page .orgc-card{display:flex;gap:10px;align-items:center;width:100%;box-sizing:border-box;text-decoration:none;color:#1b2a4e;background:#fff;border:1px solid #d6dff0;border-radius:12px;padding:8px 10px;margin-top:8px;transition:transform .15s ease,box-shadow .15s ease}
+.orgc-page .orgc-card:first-child{margin-top:0}
+.orgc-page .orgc-card:hover{transform:translateY(-2px);box-shadow:0 6px 14px rgba(31,63,143,.18)}
+.orgc-page .orgc-card:focus-visible{outline:3px solid #1f3f8f;outline-offset:2px}
+.orgc-page .orgc-card.is-on{box-shadow:0 0 0 3px #2a5bd7}
+.orgc-page .orgc-top{width:260px;max-width:100%;flex-direction:column;text-align:center;border:2px solid #1f3f8f;background:#f3f6ff;padding:14px 16px;margin:0}
+.orgc-page .orgc-tc{border:2px solid #2a5bd7;margin:0}
+.orgc-page .orgc-av{flex:0 0 34px;height:34px;border-radius:50%;background:#dfe7f7;color:#1f3f8f;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px}
+.orgc-page .orgc-top .orgc-av,.orgc-page .orgc-tc .orgc-av{background:#1f3f8f;color:#fff}
+.orgc-page .orgc-top .orgc-av{width:56px;height:56px;flex-basis:56px;font-size:18px}
+.orgc-page .orgc-av-lg{width:56px;height:56px;flex-basis:56px;font-size:18px;background:#1f3f8f;color:#fff}
+.orgc-page .orgc-who{min-width:0;display:flex;flex-direction:column}
+.orgc-page .orgc-who b{font-size:13px;overflow-wrap:anywhere}
+.orgc-page .orgc-who small{color:#51608a;font-size:12px}
+.orgc-page .orgc-staff{width:100%;box-sizing:border-box;display:flex;flex-direction:column;padding:12px;border-radius:12px;background:#f3f6fb;border:1px dashed #b9c6e2}
+.orgc-page .orgc-label{font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:#51608a;margin-bottom:8px}
+.orgc-page .orgc-empty{width:100%;box-sizing:border-box;text-align:center;font-size:13px;color:#51608a;padding:10px}
+.orgc-page .orgc-detail{border-top:5px solid #2a5bd7;scroll-margin-top:16px;animation:orgc-pop .28s ease-out}
+.orgc-page .orgc-dhead{display:flex;flex-wrap:wrap;gap:14px;align-items:center}
+.orgc-page .orgc-dhead h2{margin:0;font-size:22px}
+.orgc-page .orgc-dhead p{margin:4px 0 0}
+.orgc-page .orgc-dactions{margin-left:auto}
+.orgc-page .orgc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-top:16px}
+.orgc-page .orgc-box{background:#f3f6fb;border-radius:12px;padding:16px}
+.orgc-page .orgc-box h3{margin:0 0 6px;font-size:11px;letter-spacing:.5px;text-transform:uppercase;color:#51608a}
+.orgc-page .orgc-box p,.orgc-page .orgc-box li{font-size:14px;line-height:1.55;margin:0}
+.orgc-page .orgc-box ul{margin:0;padding-left:18px}
+.orgc-page .orgc-muted{color:#51608a}
+.orgc-page .orgc-form{display:flex;flex-direction:column;gap:8px;margin-top:16px}
+.orgc-page .orgc-form label{font-size:13px !important;font-weight:700 !important}
+.orgc-page .orgc-form textarea{width:100%;box-sizing:border-box;font-size:14px;border:1px solid #b9c6e2;border-radius:10px;padding:10px;font-family:inherit}
+@keyframes orgc-pop{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
+@media (max-width:900px){
+ .orgc-page .orgc-branches{flex-direction:column;align-items:stretch;gap:18px}
+ .orgc-page .orgc-branches::before,.orgc-page .orgc-stub{display:none}
+ .orgc-page .orgc-dactions{margin-left:0}
+}
+@media (prefers-reduced-motion:reduce){.orgc-page .orgc-detail{animation:none}.orgc-page .orgc-card{transition:none}.orgc-page .orgc-card:hover{transform:none}}
+/* Sidebar clearance: same offsets as accounting_payments (content-box 293px, 105px collapsed, admin banner). */
+.orgc-page .main{padding:30px;box-sizing:border-box;min-width:0}
+.orgc-page .main .card{margin-bottom:18px;padding:22px}
+@media (min-width:761px){
+ .orgc-page .main{margin-left:293px !important}
+ html.ordesk-sidebar-collapsed .orgc-page .main{margin-left:105px !important}
+ html.ordesk-admin-mode-active .orgc-page .main{padding-top:78px}
+}
+@media (max-width:760px){.orgc-page .main{margin-left:0 !important;padding:16px}}
+.orgc-page .orgc-pending{border-style:dashed;background:#f8faff}
+.orgc-page .orgc-pending .orgc-av{background:#fff;border:1px dashed #9fb3d9}
+.orgc-page .orgc-cred{margin:0 0 16px;display:flex;flex-direction:column;gap:4px}
+.orgc-page .orgc-cred code{font-size:15px;font-weight:700;user-select:all}
+.orgc-page .orgc-account{margin-top:16px;grid-column:1 / -1}
+.orgc-page .orgc-account p{margin:0 0 12px}

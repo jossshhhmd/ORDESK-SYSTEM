@@ -405,11 +405,20 @@
         }).map(function (item) { return item.event_key; }));
     }
 
+    // John 2026-12-04: opening an LGT request clears its sidebar badge (the item is marked read).
+    function autoClearLgt(items) {
+        if (!/(^|\/)ceo_approvals\.php$/.test(window.location.pathname)) return;
+        var params = new URLSearchParams(window.location.search);
+        if (params.get("mode") !== "view" || !params.get("id")) return;
+        var dest = "ceo_approvals.php?mode=view&id=" + params.get("id");
+        markRead(items.filter(function (item) { return !item.is_read && String(item.url || "") === dest; }).map(function (item) { return item.event_key; }));
+    }
+
     function updateModuleBadges(counts) {
         counts = counts || {};
         var routes = {
             POUCH: "a[href^='pouch_delivery.php']",
-            STOCKREQ: "a[href^='stock_requests.php']",
+            // STOCKREQ: handled below on the group summary only (the first stock_requests link is a sub-item and carries its own server count).
             STOCKTRANSFER: "a[href^='stock_transfers.php']",
             DISPLAY: "a[href^='display_assets.php']",
             BILLING: "a[href^='billing_ticketing.php']",
@@ -418,7 +427,8 @@
             HR_INVENTORY: "a[href^='hr_inventory_request.php']",
             SUPPLIES: "a[href^='admin_supplies.php']",
             CREATIVES: "a[href^='creatives.php']",
-            AUDIT: "a[href^='audit.php']"
+            AUDIT: "a[href^='audit.php']",
+            CEO_APPROVALS: "a[href^='ceo_approvals.php']"
         };
         Object.keys(routes).forEach(function (module) {
             var link = document.querySelector(".sidebar " + routes[module]);
@@ -572,6 +582,7 @@
         render(currentItems, snapshot);
         updateModuleBadges(snapshot.module_counts || {});
         autoClearCalendar(snapshot.items);
+        autoClearLgt(snapshot.items);
         renderCenter(snapshot);
         if (shouldSyncPage) queuePageSync();
     }

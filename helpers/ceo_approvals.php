@@ -382,6 +382,29 @@ function ca_cancel($conn, array $a, $id) {
     });
 }
 
+/** John 2026-12-04: requester pulls an APPROVED request back for changes while no section has started. It becomes RETURNED so the normal edit + resubmit flow brings it back to LGT. */
+function ca_revise($conn, array $a, $id, $reason) {
+    $row = ca_get($conn, $id);
+    if (!ca_is_requester_section($row, $a)) throw new InvalidArgumentException('Only the requesting section can request a revision.');
+    if (ap_lgt_link($conn, (int)$row['id'])) throw new InvalidArgumentException('This LGT request belongs to a payment request and cannot be revised here.');
+    if (!ca_can_revise($row)) throw new InvalidArgumentException(CA_STALE);
+    $reason = trim((string)$reason);
+    if (mb_strlen($reason) < 3) throw new InvalidArgumentException('Add a short reason so LGT knows what changes.');
+    if (mb_strlen($reason) > 500) throw new InvalidArgumentException('Reason is too long (max 500 characters).');
+    ca_tx($conn, function () use ($conn, $a, $row, $reason) {
+        if (ap_exec($conn, "UPDATE ceo_approvals SET status='RETURNED', ceo_comment=? WHERE id=? AND status='APPROVED' AND NOT EXISTS (SELECT 1 FROM ceo_approval_involved WHERE approval_id=? AND status='DONE')",
+            'sii', $reason, (int)$row['id'], (int)$row['id']) !== 1) throw new InvalidArgumentException(CA_STALE);
+        ca_log($conn, $row, $a, 'REVISE', 'Revision requested: ' . $reason, 'APPROVED', 'RETURNED');
+    });
+}
+
+/** Revision is allowed only while the request is APPROVED and every involved section is still OPEN. */
+function ca_can_revise($row) {
+    if (!$row || $row['status'] !== 'APPROVED') return false;
+    foreach ($row['involved'] ?? [] as $i) if ((string)$i['status'] !== 'OPEN') return false;
+    return true;
+}
+
 function ca_mark_done($conn, array $a, $id, $note) {
     $row = ca_get($conn, $id);
     if (!ca_can_act($row, $a)) throw new InvalidArgumentException(CA_STALE);

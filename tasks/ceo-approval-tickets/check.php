@@ -110,6 +110,8 @@ try {
     mysqli_multi_query($conn, file_get_contents($root . '/migrations/V2_1005_ceo_request_type.sql')); // V2.1005 request type columns
     while (mysqli_more_results($conn) && mysqli_next_result($conn)) { }
     mysqli_query($conn, "CREATE TABLE users (id INT PRIMARY KEY, full_name VARCHAR(100), email VARCHAR(150), department VARCHAR(80), role VARCHAR(40), status VARCHAR(20) DEFAULT 'ACTIVE', sc_tag VARCHAR(40) NULL)");
+    // Created before any live feed: ordesk_live_table_exists/column_exists cache per process. Empty until Scenario 5 links a row.
+    mysqli_query($conn, "CREATE TABLE acc_payment_tickets (id INT PRIMARY KEY, ticket_no VARCHAR(30), department VARCHAR(80), status VARCHAR(20), updated_at DATETIME, ceo_approval_id INT NULL)");
     $mk = function ($id, $role, $dept) { return ['id' => $id, 'email' => "u$id@chk.test", 'name' => "User $id", 'role' => $role, 'dept' => $dept, 'branch' => '']; };
     $mis = $mk(1, 'STAFF', 'MIS'); $billing = $mk(2, 'STAFF', 'BILLING'); $adminOff = $mk(3, 'STAFF', 'ADMIN OFFICE');
     $audit = $mk(4, 'STAFF', 'AUDIT'); $ceo = $mk(5, 'CEO', ''); $sysAdmin = $mk(6, 'ADMIN', 'MIS');
@@ -256,6 +258,117 @@ try {
     t('4 Dashboard yearly lists both years', array_column($md['periods']['yearly'], 'id') === ['2025', '2026']);
     t('4 Dashboard rows carry date/status/type/receiving label', $md['rows'][1] === ['d' => '2026-11-10', 's' => 'APPROVED', 't' => 'Flight Ticket', 'r' => 'admin office'] && $md['rows'][2]['t'] === 'Other', json_encode($md['rows'][1]));
     t('4 Dashboard no rows still gives current year', ca_dash_model([], '2026-12-03')['years'] === [2026]);
+
+    echo "== Scenario 5: V2.1011 LGT bell + sidebar badge ==\n";
+    $acting = fn(array $u) => ['ordesk_admin_mode' => 1, 'ordesk_admin_actor' => ['user_id' => 6, 'email' => $sysAdmin['email']]];
+    $feedFor = function (array $u, $id, array $extra = []) use ($conn) {
+        actor($u, $extra);
+        $f = ordesk_collect_live_notifications($conn, 500);
+        $mine = array_values(array_filter($f['items'], fn($i) => $i['module'] === 'CEO_APPROVALS' && $i['record_id'] === $id));
+        return ['f' => $f, 'items' => $mine];
+    };
+    $kinds = function (array $u, $id, array $extra = []) use ($feedFor) {
+        $k = array_map(fn($i) => $i['kind'] . ':' . $i['status'] . ($i['actionable'] ? '!' : ''), $feedFor($u, $id, $extra)['items']);
+        sort($k);
+        return implode(',', $k);
+    };
+    $cnt = fn(array $u, array $extra = []) => (int)($feedFor($u, 0, $extra)['f']['module_counts']['CEO_APPROVALS'] ?? 0);
+    $keyOf = fn(array $u, $id, $kind, array $extra = []) => (function ($its) use ($kind) { foreach ($its as $i) if ($i['kind'] === $kind) return $i['event_key']; return ''; })($feedFor($u, $id, $extra)['items']);
+    $read = fn(array $u, $key) => ordesk_live_mark_read($conn, $u['id'], [$key]);
+    $plain = [$mis, $billing, $adminOff, $audit];
+    $T = ca_create($conn, actor($mis), $form, null);
+    ap_exec($conn, 'UPDATE ceo_approvals SET updated_at=DATE_SUB(NOW(), INTERVAL 2 HOUR) WHERE id=?', 'i', $T); // so a resubmit changes updated_at (new event key)
+
+    // PENDING
+    t('5 PENDING: LGT gets CEO_PENDING actionable', $kinds($ceo, $T) === 'CEO_PENDING:PENDING!', $kinds($ceo, $T));
+    t('5 PENDING: LGT acting-as (Admin Access) gets the same', $kinds($ceo, $T, $acting($ceo)) === 'CEO_PENDING:PENDING!', $kinds($ceo, $T, $acting($ceo)));
+    t('5 PENDING: requester, receiving, other involved, non-involved hear nothing', implode('|', array_map(fn($u) => $kinds($u, $T), $plain)) === '|||');
+    t('5 PENDING: real ADMIN own session has no CEO items and no CEO badge', !count($feedFor($sysAdmin, $T)['items']) && $cnt($sysAdmin) === 0 && count(array_filter($feedFor($sysAdmin, 0)['f']['items'], fn($i) => $i['module'] === 'CEO_APPROVALS')) === 0);
+    t('5 PENDING: acting as MIS sees MIS items (none), not LGT items', $kinds($mis, $T, $acting($mis)) === '');
+    // badge counts unread; read -> drops; actionable-but-read does not count
+    $n0 = $cnt($ceo);
+    $kP = $keyOf($ceo, $T, 'CEO_PENDING');
+    t('5 BADGE: LGT count = number of unread CEO items (>=1, equals unread CEO items)', $n0 >= 1 && $n0 === count(array_filter($feedFor($ceo, 0)['f']['items'], fn($i) => $i['module'] === 'CEO_APPROVALS' && !$i['is_read'])), (string)$n0);
+    $read($ceo, $kP);
+    $it = $feedFor($ceo, $T)['items'];
+    t('5 BADGE: mark-read drops count by 1; item stays actionable but read', $cnt($ceo) === $n0 - 1 && count($it) === 1 && $it[0]['is_read'] === true && $it[0]['actionable'] === true, $cnt($ceo) . '/' . $n0);
+    t('5 BADGE: acting-as LGT shares the LGT user read state', $cnt($ceo, $acting($ceo)) === $n0 - 1);
+    t('5 BADGE: other modules keep no CEO key and unread_count not changed by CEO badge logic', array_diff(array_keys($feedFor($ceo, 0)['f']['module_counts']), ['CEO_APPROVALS']) === []);
+
+    // RETURNED then resubmit
+    ca_decide($conn, actor($ceo), $T, 'RETURN', 'Please add a quote');
+    t('5 RETURNED: LGT old PENDING item gone', $kinds($ceo, $T) === '', $kinds($ceo, $T));
+    t('5 RETURNED: requester actionable; involved sections informed only; non-involved nothing', $kinds($mis, $T) === 'CEO_UPDATE:RETURNED!' && $kinds($billing, $T) === 'CEO_UPDATE:RETURNED' && $kinds($adminOff, $T) === 'CEO_UPDATE:RETURNED' && $kinds($audit, $T) === '', $kinds($mis, $T) . '/' . $kinds($billing, $T) . '/' . $kinds($audit, $T));
+    $mkRet = $kinds($mis, $T, $acting($mis));
+    t('5 RETURNED: Admin Access acting as MIS sees the actionable RETURNED', $mkRet === 'CEO_UPDATE:RETURNED!', $mkRet);
+    ca_resubmit($conn, actor($mis), $T, $form, null);
+    $kP2 = $keyOf($ceo, $T, 'CEO_PENDING');
+    t('5 RESUBMIT: LGT gets a NEW CEO_PENDING key, unread again, count +1', $kP2 !== '' && $kP2 !== $kP && $cnt($ceo) === $n0, "$kP2 vs $kP / " . $cnt($ceo) . " vs $n0");
+    t('5 RESUBMIT: requester RETURNED item gone', $kinds($mis, $T) === '' && $kinds($billing, $T) === '');
+
+    // APPROVED: receiving gets only CEO_ACT
+    ca_decide($conn, actor($ceo), $T, 'APPROVE', 'ok');
+    t('5 APPROVED: LGT gets nothing new', $kinds($ceo, $T) === '', $kinds($ceo, $T));
+    t('5 APPROVED: requester + non-receiving involved hear it, not actionable', $kinds($mis, $T) === 'CEO_UPDATE:APPROVED' && $kinds($adminOff, $T) === 'CEO_UPDATE:APPROVED', $kinds($mis, $T) . '/' . $kinds($adminOff, $T));
+    t('5 APPROVED: receiving section with OPEN task gets ONLY CEO_ACT (no CEO_UPDATE)', $kinds($billing, $T) === 'CEO_ACT:OPEN!', $kinds($billing, $T));
+    t('5 APPROVED: non-involved dept hears nothing; Admin Access acting as Billing sees CEO_ACT', $kinds($audit, $T) === '' && $kinds($billing, $T, $acting($billing)) === 'CEO_ACT:OPEN!');
+    $b0 = $cnt($billing); $kA = $keyOf($billing, $T, 'CEO_ACT');
+    t('5 BADGE: Billing unread CEO count includes the ACT item', $b0 >= 1 && $kA !== '', (string)$b0);
+    $read($billing, $kA);
+    $ia = $feedFor($billing, $T)['items'];
+    t('5 BADGE: Billing mark-read drops count by 1; ACT stays actionable, read', $cnt($billing) === $b0 - 1 && $ia[0]['actionable'] === true && $ia[0]['is_read'] === true, $cnt($billing) . '/' . $b0);
+
+    // DONE by receiving section
+    ca_mark_done($conn, actor($billing), $T, 'done');
+    t('5 DONE: LGT gets CEO_DONE (not actionable)', $kinds($ceo, $T) === 'CEO_DONE:DONE', $kinds($ceo, $T));
+    t('5 DONE: requester + other involved get ONE bell (DONE, no extra Approved); non-involved nothing', $kinds($mis, $T) === 'CEO_DONE:DONE' && $kinds($adminOff, $T) === 'CEO_DONE:DONE' && $kinds($audit, $T) === '', $kinds($mis, $T) . '/' . $kinds($adminOff, $T));
+$rv = false; try { ca_revise($conn, actor($mis), $T, 'forgot a file'); } catch (InvalidArgumentException $e) { $rv = true; }    t('5 REVISE: refused once a section is DONE; open+approved rows allow it', $rv && ca_can_revise(['status' => 'APPROVED', 'involved' => [['status' => 'OPEN']]]) && !ca_can_revise(['status' => 'APPROVED', 'involved' => [['status' => 'DONE']]]) && !ca_can_revise(['status' => 'PENDING', 'involved' => []]));
+    t('5 DONE: doer Billing: ACT item gone (flips to informational APPROVED), no own DONE bell', $kinds($billing, $T) === 'CEO_UPDATE:APPROVED', $kinds($billing, $T));
+    t('5 DONE: LGT DONE message names the section', strpos((string)$feedFor($ceo, $T)['items'][0]['message'], 'BILLING') !== false);
+
+    // CANCELLED
+    $T2 = ca_create($conn, actor($mis), $form, null);
+    ca_cancel($conn, actor($mis), $T2);
+    t('5 CANCELLED: LGT gets CEO_CANCELLED, not actionable; PENDING gone', $kinds($ceo, $T2) === 'CEO_CANCELLED:CANCELLED', $kinds($ceo, $T2));
+    t('5 CANCELLED: requester + every involved dept hear it; non-involved nothing', $kinds($mis, $T2) === 'CEO_UPDATE:CANCELLED' && $kinds($billing, $T2) === 'CEO_UPDATE:CANCELLED' && $kinds($adminOff, $T2) === 'CEO_UPDATE:CANCELLED' && $kinds($audit, $T2) === '');
+    // DECLINED
+    $T3 = ca_create($conn, actor($mis), $form, null);
+    ca_decide($conn, actor($ceo), $T3, 'DECLINE', 'Not now');
+    t('5 DECLINED: requester + involved hear it, none actionable; LGT nothing; non-involved nothing', $kinds($mis, $T3) === 'CEO_UPDATE:DECLINED' && $kinds($billing, $T3) === 'CEO_UPDATE:DECLINED' && $kinds($adminOff, $T3) === 'CEO_UPDATE:DECLINED' && $kinds($ceo, $T3) === '' && $kinds($audit, $T3) === '');
+    // payment-linked row skipped on the department side
+    $T4 = ca_create($conn, actor($mis), $form, null);
+    ap_exec($conn, "UPDATE ceo_approvals SET status='DECLINED' WHERE id=?", 'i', $T4);
+    mysqli_query($conn, "INSERT INTO acc_payment_tickets VALUES (1,'PAY-1','MIS','FOR_LGT',NOW(),$T4)");
+    t('5 PAYMENT-LINKED: DECLINED row gives no CEO_UPDATE to requester/involved', $kinds($mis, $T4) === '' && $kinds($billing, $T4) === '' && $kinds($adminOff, $T4) === '', $kinds($mis, $T4));
+    t('5 PAYMENT-LINKED: unlinked DECLINED row (T3) still rings', $kinds($mis, $T3) === 'CEO_UPDATE:DECLINED');
+    // REVISE (Request Revision): approved + nothing started -> requester pulls it back, resubmits, LGT approves again
+    echo "== Scenario 6: Request Revision ==\n";
+    $R = ca_create($conn, actor($mis), $form, null);
+    $thr = function (callable $f) { try { $f(); return false; } catch (InvalidArgumentException $e) { return true; } };
+    t('6 REVISE: refused while PENDING', $thr(fn() => ca_revise($conn, actor($mis), $R, 'too early')));
+    ca_decide($conn, actor($ceo), $R, 'APPROVE', 'ok');
+    t('6 REVISE: other section (Billing) cannot revise', $thr(fn() => ca_revise($conn, actor($billing), $R, 'not mine')));
+    t('6 REVISE: LGT cannot use it', $thr(fn() => ca_revise($conn, actor($ceo), $R, 'not mine')));
+    t('6 REVISE: reason required (empty + 2 chars refused, 501 refused)', $thr(fn() => ca_revise($conn, actor($mis), $R, '  ')) && $thr(fn() => ca_revise($conn, actor($mis), $R, 'ab')) && $thr(fn() => ca_revise($conn, actor($mis), $R, str_repeat('x', 501))));
+    t('6 REVISE: still APPROVED after refusals', (ca_get($conn, $R)['status'] ?? '') === 'APPROVED');
+    ca_revise($conn, actor($mis), $R, 'Forgot to attach the quote');
+    $rr = ca_get($conn, $R);
+    $lg = ca_logs($conn, $R); $lastLog = end($lg);
+    t('6 REVISE: status RETURNED, reason kept, REVISE logged APPROVED->RETURNED', $rr['status'] === 'RETURNED' && $rr['ceo_comment'] === 'Forgot to attach the quote' && $lastLog['action'] === 'REVISE' && $lastLog['old_status'] === 'APPROVED' && $lastLog['new_status'] === 'RETURNED', json_encode($lastLog));
+    t('6 REVISE: second click is stale (refused)', $thr(fn() => ca_revise($conn, actor($mis), $R, 'again again')));
+    t('6 REVISE: receiving Billing has no action; requester gets actionable RETURNED', $kinds($billing, $R) === 'CEO_UPDATE:RETURNED' && $kinds($mis, $R) === 'CEO_UPDATE:RETURNED!', $kinds($billing, $R) . '/' . $kinds($mis, $R));
+    t('6 REVISE: Billing cannot mark done while RETURNED', $thr(fn() => ca_mark_done($conn, actor($billing), $R, 'x')));
+    ap_exec($conn, 'UPDATE ceo_approvals SET updated_at=DATE_SUB(NOW(), INTERVAL 2 HOUR) WHERE id=?', 'i', $R);
+    ca_resubmit($conn, actor($mis), $R, $form, null);
+    t('6 REVISE: resubmit -> PENDING and LGT rings again', (ca_get($conn, $R)['status'] ?? '') === 'PENDING' && $kinds($ceo, $R) === 'CEO_PENDING:PENDING!', $kinds($ceo, $R));
+    ca_decide($conn, actor($ceo), $R, 'APPROVE', 'ok again');
+    t('6 REVISE: re-approved -> Billing gets CEO_ACT again; can revise again', $kinds($billing, $R) === 'CEO_ACT:OPEN!' && ca_can_revise(ca_get($conn, $R)));
+    ca_mark_done($conn, actor($billing), $R, 'done');
+    t('6 REVISE: refused after a section is DONE', $thr(fn() => ca_revise($conn, actor($mis), $R, 'too late')));
+    // Badge: Completed request = ONE per request for the requester (the original bug: 2)
+    $mine = array_filter($feedFor($mis, 0)['f']['items'], fn($i) => $i['module'] === 'CEO_APPROVALS' && !$i['is_read']);
+    $perReq = []; foreach ($mine as $i) $perReq[$i['record_id']] = ($perReq[$i['record_id']] ?? 0) + 1;
+    t('6 BADGE: requester badge = distinct unread requests (no double count per request)', $cnt($mis) === count($perReq) && max($perReq ?: [0]) <= 1, $cnt($mis) . ' vs ' . json_encode($perReq));
 } catch (Throwable $e) {
     t('check script ran without exception', false, get_class($e) . ': ' . $e->getMessage() . ' @' . basename($e->getFile()) . ':' . $e->getLine());
 } finally {

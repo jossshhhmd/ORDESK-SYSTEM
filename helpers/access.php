@@ -63,7 +63,7 @@ if (!function_exists("ordesk_audit_tc_can_manage_account")) {
 /* V2.965: same rules for the Admin Office TC / Manager (STAFF only, department ADMIN OFFICE, never own account). */
 if (!function_exists("ordesk_admin_office_tc_can_manage_account")) {
     function ordesk_admin_office_tc_can_manage_account($user) {
-        return ordesk_dept_staff_can_manage_account($user, "ADMIN OFFICE", ordesk_can_manage_admin_office_personnel(), "Admin Office");
+        return ordesk_dept_staff_can_manage_account($user, "ADMIN OFFICE", ordesk_can_manage_admin_office_personnel(), "Admin Section");
     }
 }
 /* V2.967: same rules for the MIS TC / Manager; MIS has 3 stored department aliases. */
@@ -370,7 +370,7 @@ if (!function_exists("ordesk_module_catalog")) {
             // V2.686: Audit TC only. Not assignable through Custom Access and not opened by the System Admin role.
             "AUDIT_DIRECTORY" => ["label" => "Audit Directory", "route" => "audit_directory.php?view=dashboard", "icon" => "users", "tc_only" => true],
             // V2.965: Admin Office TC / Manager only, same rules as Audit Directory.
-            "ADMIN_OFFICE_DIRECTORY" => ["label" => "Admin Office Directory", "route" => "admin_office_directory.php?view=dashboard", "icon" => "users", "tc_only" => true],
+            "ADMIN_OFFICE_DIRECTORY" => ["label" => "Admin Section Directory", "route" => "admin_office_directory.php?view=dashboard", "icon" => "users", "tc_only" => true],
             "MIS_DIRECTORY" => ["label" => "MIS Directory", "route" => "mis_directory.php?view=dashboard", "icon" => "users", "tc_only" => true],
             // Support intentionally stays global from PATCH 355. It cannot be switched off accidentally.
             "SYSTEM_SUPPORT" => ["label" => "System Support", "route" => "system_support.php", "icon" => "ticket", "always_on" => true],
@@ -893,7 +893,7 @@ function ordesk_require_audit_personnel() {
     }
     ordesk_forbidden('Audit TC / Audit Manager access required.');
 }
-// V2.965: Admin Office Directory owners, effective workspace role only (mirror of the Audit rule).
+// V2.965: Admin Section Directory owners, effective workspace role only (mirror of the Audit rule).
 function ordesk_can_manage_admin_office_personnel() {
     return ordesk_is_logged_in() && ((ordesk_current_department() === 'ADMIN OFFICE' && in_array(ordesk_raw_role(), ['TC','MANAGER'], true)) || ordesk_parent_manager_covers(['ADMIN OFFICE']));
 }
@@ -902,9 +902,9 @@ function ordesk_require_admin_office_personnel() {
     if (ordesk_can_manage_admin_office_personnel()) return;
     http_response_code(403);
     if (strtolower($_SERVER['HTTP_X_REQUESTED_WITH']??'')==='xmlhttprequest' || strpos($_SERVER['HTTP_ACCEPT']??'','application/json')!==false) {
-        header('Content-Type: application/json; charset=utf-8'); echo json_encode(['ok'=>false,'message'=>'Admin Office TC / Admin Office Manager access required.']); exit;
+        header('Content-Type: application/json; charset=utf-8'); echo json_encode(['ok'=>false,'message'=>'Admin Section TC / Admin Section Manager access required.']); exit;
     }
-    ordesk_forbidden('Admin Office TC / Admin Office Manager access required.');
+    ordesk_forbidden('Admin Section TC / Admin Section Manager access required.');
 }
 // V2.967: MIS Directory owners (3 MIS department aliases), or the Manpower Planning Manager.
 function ordesk_can_manage_mis_personnel() {

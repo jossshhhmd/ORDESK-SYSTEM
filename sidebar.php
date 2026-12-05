@@ -248,7 +248,7 @@ $sb_is_audit = function_exists("ordesk_is_audit_team") ? ordesk_is_audit_team() 
 $sb_is_mp_mgr = function_exists("ordesk_parent_manager_covers") && ordesk_parent_manager_covers(["AUDIT", "ADMIN OFFICE", "MIS"]);
 $sb_is_audit_tc = (function_exists("ordesk_can_manage_audit_personnel") && ordesk_can_manage_audit_personnel())
     || (function_exists("ordesk_parent_manager_covers") && ordesk_parent_manager_covers(["AUDIT"]));
-// Admin Office Directory and My Admin Office Team: Admin Office TC/Manager only (helpers/access.php).
+// Admin Section Directory and My Admin Section Team: Admin Office TC/Manager only (helpers/access.php).
 $sb_is_admin_office_mgr = function_exists("ordesk_can_manage_admin_office_personnel") && ordesk_can_manage_admin_office_personnel() && !$sb_is_mp_mgr;
 // MIS Directory and My MIS Team: MIS TC/Manager only; the parent manager gets the combined group instead.
 $sb_is_mis_mgr = function_exists("ordesk_can_manage_mis_personnel") && ordesk_can_manage_mis_personnel() && !$sb_is_mp_mgr;
@@ -262,13 +262,14 @@ if (!function_exists("sb_mp_directory_group")) {
         // Three entries only; each page carries its own Dashboard / Directory / My Team tabs.
         $sections = [
             ["Audit Directory", "audit_directory.php", "audit_team.php"],
+            ["Admin Section", "admin_office_directory.php", "admin_office_team.php"],
             ["MIS Directory", "mis_directory.php", "mis_team.php"],
-            ["Admin Office Directory", "admin_office_directory.php", "admin_office_team.php"],
         ];
-        $open = false;
+        $open = sb_is_page("org_chart.php");
         foreach ($sections as $s) { if (sb_is_page($s[1]) || sb_is_page($s[2])) { $open = true; } }
         echo '<details class="side-dropdown"' . ($open ? ' open' : '') . '><summary><span class="nav-left">' . sb_icon("users")
             . '<span class="nav-text">MP Directory</span></span><span class="chev">&#8964;</span></summary><div class="side-submenu">';
+        echo '<a href="org_chart.php" class="' . (sb_is_page("org_chart.php") ? "active" : "") . '">Org Chart</a>';
         foreach ($sections as $s) {
             $on = sb_is_page($s[1]) || sb_is_page($s[2]);
             echo '<a href="' . $s[1] . '?view=dashboard" class="' . ($on ? "active" : "") . '">' . sb_h($s[0]) . '</a>';
@@ -339,6 +340,8 @@ $sb_omoa_sw_asia_support_count = 0;
 $sb_jobs_actionable_count = 0;
 $sb_supply_pending_count = 0;
 $sb_stock_request_pending_count = 0;
+$sb_barcode_pending_count = 0;
+$sb_certificate_pending_count = 0;
 $sb_stock_transfer_pending_count = 0;
 $sb_reimbursement_pending_count = 0;
 
@@ -376,21 +379,24 @@ if (isset($conn)) {
     /* PATCH V2 369: only Stock Control/Admin actionable Barcode Requests add to the Stock Requests badge. */
     if (sb_table_exists($conn, "barcode_requests")) {
         if ($sb_is_admin) {
-            $sb_stock_request_pending_count += sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM barcode_requests WHERE status IN ('NEW','PREPARING','READY')");
+            $sb_barcode_pending_count = sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM barcode_requests WHERE status IN ('NEW','PREPARING','READY')");
         } elseif ($sb_is_sm) {
-            $sb_stock_request_pending_count += sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM barcode_requests WHERE status IN ('NEW','PREPARING','READY')");
+            $sb_barcode_pending_count = sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM barcode_requests WHERE status IN ('NEW','PREPARING','READY')");
         } elseif ($sb_is_branch && $sb_branch !== '') {
-            $sb_stock_request_pending_count += sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM barcode_requests WHERE branch=? AND status='NEEDS_CORRECTION'", "s", $sb_branch);
+            $sb_barcode_pending_count = sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM barcode_requests WHERE branch=? AND status='NEEDS_CORRECTION'", "s", $sb_branch);
         }
+        $sb_stock_request_pending_count += $sb_barcode_pending_count;
     }
 
-    /* V2.1010: Certificate Requests share the Stock Requests badge (Stock/Admin = to prepare; Branch = own corrections + missing feedback). */
+    /* V2.1011: Certificate Requests share the Stock Requests badge; ONE "needs action" definition (helpers/certificate_actions.php) also drives the bell + list chip. */
     if (sb_table_exists($conn, "certificate_requests")) {
+        require_once __DIR__ . '/helpers/certificate_actions.php';
         if ($sb_is_admin || $sb_is_sm) {
-            $sb_stock_request_pending_count += sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM certificate_requests WHERE status IN ('NEW','PREPARING','READY')");
+            $sb_certificate_pending_count = sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM certificate_requests WHERE " . certificate_action_where(true));
         } elseif ($sb_is_branch && $sb_branch !== '') {
-            $sb_stock_request_pending_count += sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM certificate_requests WHERE branch=? AND (status='NEEDS_CORRECTION' OR (status='RECEIVED' AND feedback_at IS NULL))", "s", $sb_branch);
+            $sb_certificate_pending_count = sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM certificate_requests WHERE branch=? AND " . certificate_action_where(false), "s", $sb_branch);
         }
+        $sb_stock_request_pending_count += $sb_certificate_pending_count;
     }
 
     // V2.699: unknown feedback counts never imply zero; recovery obligations share list SQL.
@@ -398,7 +404,7 @@ if (isset($conn)) {
         require_once __DIR__.'/helpers/barcode_feedback.php';
         $feedbackAttention=bfi_attention($conn,$sb_is_admin || $sb_is_sm,$sb_branch,true);
         if($feedbackAttention===null) $sb_feedback_count_unknown=true;
-        else $sb_stock_request_pending_count+=$feedbackAttention;
+        else { $sb_stock_request_pending_count+=$feedbackAttention; $sb_barcode_pending_count+=$feedbackAttention; }
     }
 
     // Stock Transfer: same rules as sttr_action_where() in helpers/stock_transfers.php (inline so every page does not load the helper).
@@ -2041,17 +2047,17 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     <?php ob_start(); ?>
     <?php /* John 2026-12-03: rendered under Home for every role, one label. V2.970 CEO Approvals: one link for every role (no catalog entry, so no custom-access duplicate). Badge = what needs me now. */
     if (function_exists("ordesk_can_access_module") && ordesk_can_access_module("CEO_APPROVALS")):
-        $sb_cea_admin_mode = function_exists("ordesk_admin_mode_active") && ordesk_admin_mode_active();
         $sb_cea_ceo = function_exists("ordesk_raw_role") && ordesk_raw_role() === "CEO";
         $sb_cea_dept = function_exists("ordesk_current_department") ? (string)ordesk_current_department() : "";
         $sb_cea_count = 0;
-        if (!$sb_cea_admin_mode && sb_table_exists($conn, "ceo_approvals") && sb_table_exists($conn, "ceo_approval_involved")) {
+        // $sb_cea_count only picks the link target; the badge itself is the live UNREAD count (ordesk-live-notifications.js, module CEO_APPROVALS), so it clears when opened.
+        if (sb_table_exists($conn, "ceo_approvals") && sb_table_exists($conn, "ceo_approval_involved")) {
             if ($sb_cea_ceo) $sb_cea_count = sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM ceo_approvals WHERE status='PENDING'");
             elseif ($sb_cea_dept !== "" && !(function_exists("ordesk_is_admin") && ordesk_is_admin())) $sb_cea_count = sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM ceo_approvals a JOIN ceo_approval_involved i ON i.approval_id=a.id WHERE a.status='APPROVED' AND i.status='OPEN' AND i.sort_no=(SELECT MAX(x.sort_no) FROM ceo_approval_involved x WHERE x.approval_id=a.id) AND i.department=?", "s", $sb_cea_dept);
         }
         $sb_cea_mode = ($sb_cea_ceo || (function_exists("ordesk_is_admin") && ordesk_is_admin())) ? "queue" : ($sb_cea_count > 0 ? "involved" : "new"); ?>
     <a href="ceo_approvals.php?mode=<?php echo $sb_cea_mode; ?>" class="<?php echo sb_is_page("ceo_approvals.php") ? "active" : ""; ?>">
-        <span class="nav-left"><?php echo sb_icon("approval"); ?><span class="nav-text"><?php echo "LGT Approval"; ?></span></span><?php echo sb_badge($sb_cea_count); ?>
+        <span class="nav-left"><?php echo sb_icon("approval"); ?><span class="nav-text"><?php echo "LGT Approval"; ?></span></span>
     </a>
     <?php endif; ?>
     <?php $sb_cea_html = ob_get_clean(); ?>
@@ -2152,11 +2158,11 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         <?php endif; ?>
         <?php if ($sb_is_admin_office_mgr): ?>
         <details class="side-dropdown" <?php echo (sb_is_page('admin_office_directory.php')||sb_is_page('admin_office_team.php'))?'open':''; ?>>
-          <summary><span class="nav-left"><?php echo sb_icon('users'); ?><span class="nav-text">Admin Office Directory</span></span><span class="chev">&#8964;</span></summary>
+          <summary><span class="nav-left"><?php echo sb_icon('users'); ?><span class="nav-text">Admin Section Directory</span></span><span class="chev">&#8964;</span></summary>
           <div class="side-submenu">
             <a href="admin_office_directory.php?view=dashboard" class="<?php echo sb_is_page('admin_office_directory.php') && ($_GET['view']??'dashboard')==='dashboard'?'active':''; ?>">Dashboard</a>
             <a href="admin_office_directory.php?view=list" class="<?php echo sb_is_page('admin_office_directory.php') && ($_GET['view']??'dashboard')!=='dashboard'?'active':''; ?>">Directory</a>
-            <a href="admin_office_team.php" class="<?php echo sb_active('admin_office_team.php'); ?>">My Admin Office Team</a>
+            <a href="admin_office_team.php" class="<?php echo sb_active('admin_office_team.php'); ?>">My Admin Section Team</a>
           </div>
         </details>
         <?php endif; ?>
@@ -2234,11 +2240,11 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
 
         <?php if ($sb_is_admin_office_mgr): ?>
         <details class="side-dropdown" <?php echo (sb_is_page('admin_office_directory.php')||sb_is_page('admin_office_team.php'))?'open':''; ?>>
-          <summary><span class="nav-left"><?php echo sb_icon('users'); ?><span class="nav-text">Admin Office Directory</span></span><span class="chev">&#8964;</span></summary>
+          <summary><span class="nav-left"><?php echo sb_icon('users'); ?><span class="nav-text">Admin Section Directory</span></span><span class="chev">&#8964;</span></summary>
           <div class="side-submenu">
             <a href="admin_office_directory.php?view=dashboard" class="<?php echo sb_is_page('admin_office_directory.php') && ($_GET['view']??'dashboard')==='dashboard'?'active':''; ?>">Dashboard</a>
             <a href="admin_office_directory.php?view=list" class="<?php echo sb_is_page('admin_office_directory.php') && ($_GET['view']??'dashboard')!=='dashboard'?'active':''; ?>">Directory</a>
-            <a href="admin_office_team.php" class="<?php echo sb_active('admin_office_team.php'); ?>">My Admin Office Team</a>
+            <a href="admin_office_team.php" class="<?php echo sb_active('admin_office_team.php'); ?>">My Admin Section Team</a>
           </div>
         </details>
         <?php endif; ?>
@@ -2356,8 +2362,8 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             <div class="side-submenu">
                 <a href="stock_requests.php?mode=new" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "new") === "new")) ? "active" : ""; ?>">New Request</a>
                 <a href="stock_requests.php?mode=my" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "") === "my")) ? "active" : ""; ?>">My Requests</a>
-                <a href="stock_requests.php?mode=barcode" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "") === "barcode")) ? "active" : ""; ?>">Barcode Requests</a>
-                <a href="stock_requests.php?mode=certificate" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "") === "certificate")) ? "active" : ""; ?>">Certificate Requests</a>
+                <a href="stock_requests.php?mode=barcode" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "") === "barcode")) ? "active" : ""; ?>"><span class="submenu-label">Barcode Requests</span><?php echo sb_badge($sb_barcode_pending_count); ?></a>
+                <a href="stock_requests.php?mode=certificate" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "") === "certificate")) ? "active" : ""; ?>"><span class="submenu-label">Certificate Requests</span><?php echo sb_badge($sb_certificate_pending_count); ?></a>
             </div>
         </details>
 
@@ -2485,8 +2491,8 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             <summary><span class="nav-left"><?php echo sb_icon("requests"); ?><span class="nav-text">Stock Requests</span></span><?php echo $sb_stock_request_badge; ?><span class="chev">&#8964;</span></summary>
             <div class="side-submenu">
                 <a href="stock_requests.php?mode=branch" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "branch") === "branch")) ? "active" : ""; ?>">Branch Requests</a>
-                <a href="stock_requests.php?mode=barcode" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "") === "barcode")) ? "active" : ""; ?>">Barcode Requests</a>
-                <a href="stock_requests.php?mode=certificate" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "") === "certificate")) ? "active" : ""; ?>">Certificate Requests</a>
+                <a href="stock_requests.php?mode=barcode" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "") === "barcode")) ? "active" : ""; ?>"><span class="submenu-label">Barcode Requests</span><?php echo sb_badge($sb_barcode_pending_count); ?></a>
+                <a href="stock_requests.php?mode=certificate" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "") === "certificate")) ? "active" : ""; ?>"><span class="submenu-label">Certificate Requests</span><?php echo sb_badge($sb_certificate_pending_count); ?></a>
                 <a href="stock_requests.php?mode=replenishment" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "") === "replenishment")) ? "active" : ""; ?>">My Replenishment</a>
                 <a href="stock_requests.php?mode=docs" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "") === "docs")) ? "active" : ""; ?>">Manager Approval</a>
                 <a href="stock_requests.php?mode=receive" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "") === "receive")) ? "active" : ""; ?>">For Receive</a>
@@ -2787,11 +2793,11 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         <?php endif; ?>
         <?php if ($sb_is_admin_office_mgr): ?>
         <details class="side-dropdown" <?php echo (sb_is_page('admin_office_directory.php')||sb_is_page('admin_office_team.php'))?'open':''; ?>>
-          <summary><span class="nav-left"><?php echo sb_icon('users'); ?><span class="nav-text">Admin Office Directory</span></span><span class="chev">&#8964;</span></summary>
+          <summary><span class="nav-left"><?php echo sb_icon('users'); ?><span class="nav-text">Admin Section Directory</span></span><span class="chev">&#8964;</span></summary>
           <div class="side-submenu">
             <a href="admin_office_directory.php?view=dashboard" class="<?php echo sb_is_page('admin_office_directory.php') && ($_GET['view']??'dashboard')==='dashboard'?'active':''; ?>">Dashboard</a>
             <a href="admin_office_directory.php?view=list" class="<?php echo sb_is_page('admin_office_directory.php') && ($_GET['view']??'dashboard')!=='dashboard'?'active':''; ?>">Directory</a>
-            <a href="admin_office_team.php" class="<?php echo sb_active('admin_office_team.php'); ?>">My Admin Office Team</a>
+            <a href="admin_office_team.php" class="<?php echo sb_active('admin_office_team.php'); ?>">My Admin Section Team</a>
           </div>
         </details>
         <?php endif; ?>
@@ -3095,7 +3101,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     </section>
 </div>
 <div id="ordeskLiveToasts" class="ordesk-live-toasts" aria-live="polite" aria-atomic="false"></div>
-<script src="assets/ordesk-live-notifications.js?v=2.1005" defer></script>
+<script src="assets/ordesk-live-notifications.js?v=2.1012" defer></script>
 <script src="assets/ordesk-file-preview.js?v=20260807-230" defer></script>
 <script src="assets/ordesk-scroll-keep.js?v=2.900" defer></script>
 

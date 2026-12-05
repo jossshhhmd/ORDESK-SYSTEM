@@ -7,6 +7,7 @@ require_once __DIR__.'/helpers/security.php';
 require_once __DIR__.'/helpers/password_policy.php';
 require_once __DIR__.'/helpers/audit_directory.php';
 require_once __DIR__.'/helpers/audit_account_linking.php';
+require_once __DIR__.'/helpers/org_chart.php';
 ordesk_require_login();
 function atl_page_denied($message) {
     if(strtolower($_SERVER['HTTP_X_REQUESTED_WITH']??'')==='xmlhttprequest' || strpos($_SERVER['HTTP_ACCEPT']??'','application/json')!==false){
@@ -16,7 +17,7 @@ function atl_page_denied($message) {
 }
 if(!atl_allowed()) atl_page_denied('Staff Account Linking requires System Admin or '.adir_profile()['label'].' Coordinator access.');
 try{atl_require($conn);}catch(Throwable $e){atl_page_denied($e->getMessage());}
-require_csrf_for_post();
+require_csrf_for_post();cvault_ensure($conn);
 try{aper_require_schema($conn);}catch(Throwable $e){http_response_code(503);exit(adir_h($e->getMessage()));}
 if(($_SERVER['REQUEST_METHOD']??'GET')==='POST'){
     try{
@@ -24,6 +25,7 @@ if(($_SERVER['REQUEST_METHOD']??'GET')==='POST'){
         if($action==='review_link') $_SESSION['atl_review']=atl_prepare($conn,$_POST)+['directory'=>adir_profile()['key']];
         elseif($action==='save_link') {$_SESSION['ateam_success']=atl_confirm($conn,$_SESSION['atl_review']??[],$_POST);unset($_SESSION['atl_review']);}
         elseif($action==='cancel_link') unset($_SESSION['atl_review']);
+        elseif($action==='auto_create'){$res=orgc_auto_create_account($conn,$_POST['employee_code']??'');$_SESSION['orgc_cred']=$res+['title'=>'Account created','_t'=>time()];$_SESSION['ateam_success']=$res['message'];}
         elseif($action==='link_account') throw new RuntimeException('Use Staff Account Linking to review the identities before saving.');
         else $_SESSION['ateam_success']=aper_account_action($conn,$_POST);
     }
@@ -35,6 +37,7 @@ $roles=aper_admin_workspace_allowed()?"'STAFF','TC','MANAGER'":"'STAFF'";
 $staff=aper_query($conn,"SELECT u.id,u.full_name,u.email,u.role,u.status,u.employee_code,d.id employee_id,d.employee_code directory_code,d.full_name employee_name,d.status employment,d.position FROM users u LEFT JOIN ".adir_t('links')." l ON l.user_id=u.id LEFT JOIN ".adir_t('directory')." d ON d.id=l.employee_id WHERE UPPER(u.role) IN ($roles) AND UPPER(u.department) IN ('".implode("','",adir_departments())."') ORDER BY u.full_name");
 $review=$_SESSION['atl_review']??null;
 if($review && (($review['directory']??'')!==adir_profile()['key'] || time()-$review['created']>600 || $review['effective']!==(int)$_SESSION['user_id'] || $review['actor']!==(int)(ordesk_admin_actor_id()?:$_SESSION['user_id']))) {unset($_SESSION['atl_review']);$review=null;}
+$cred=$_SESSION['orgc_cred']??null;if($cred&&time()-(int)($cred['_t']??0)>120)$cred=null;unset($_SESSION['orgc_cred']);if($cred){header('Cache-Control: no-store, no-cache, must-revalidate, private');header('Pragma: no-cache');}
 $success=$_SESSION['ateam_success']??'';$error=$_SESSION['ateam_error']??'';unset($_SESSION['ateam_success'],$_SESSION['ateam_error']);
 ?>
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title><?=adir_h(adir_profile()['team_title'])?> | ORDESK</title><link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=20260608"><link rel="icon" type="image/png" sizes="48x48" href="assets/favicon-48x48.png?v=20260608"><link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32x32.png?v=20260608"><link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16x16.png?v=20260608"><link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=20260608">
@@ -43,6 +46,8 @@ $success=$_SESSION['ateam_success']??'';$error=$_SESSION['ateam_error']??'';unse
 <?php include __DIR__.'/sidebar.php';?><main class="main">
 <div class="hero"><div><h1><?=adir_h(adir_profile()['team_title'])?></h1><p>Staff Account Linking</p><div class="tabs"><?php if(adir_can_manage()):?><a class="tab" href="<?=adir_h(adir_profile()['route'])?>">Dashboard</a><a class="tab" href="<?=adir_h(adir_profile()['route'])?>?view=list">Directory</a><?php endif;?><a class="tab active" href="<?=adir_h(adir_profile()['team_route'])?>">Account links</a><?php if(adir_profile()['calendar_links']):?><a class="tab" href="audit_calendar.php">Audit Calendar</a><?php endif;?></div></div></div>
 <?php if($success):?><div class="alert success"><?=adir_h($success)?></div><?php endif;?><?php if($error):?><div class="alert error"><?=adir_h($error)?></div><?php endif;?>
+<?php if($cred):?><div class="alert success" role="status"><b><?=adir_h($cred['title'])?> for <?=adir_h($cred['name'])?></b><br>Login email: <code><?=adir_h($cred['email'])?></code><br>Password: <code><?=adir_h($cred['password'])?></code><br><small>Shown once on this screen. Hand it over now; the user can change it in Profile.</small></div><?php endif;?>
+<?php $noAccount=array_values(array_filter($employees,function($e){return !$e['user_id']&&$e['status']==='ACTIVE';}));if(adir_can_manage()&&$noAccount):?><section class="panel"><h2>Employees without an account</h2><p class="meta">One click creates the login (generated email and temporary password) and links it to the Directory.</p><div class="atl-cards"><?php foreach($noAccount as $e):?><article class="atl-account adir-profile-card"><span class="adir-avatar" aria-hidden="true"><?=adir_h(adir_initials($e['full_name']))?></span><div><strong><?=adir_h($e['full_name'])?></strong><span class="meta"><?=adir_h($e['employee_code'])?></span></div><form method="post"><?=csrf_field()?><input type="hidden" name="action" value="auto_create"><input type="hidden" name="employee_code" value="<?=adir_h($e['employee_code'])?>"><button class="btn btn-primary">Create account</button></form></article><?php endforeach;?></div></section><?php endif;?>
 <section class="panel atl-link" id="staff-account-linking"><h2>Staff Account Linking</h2>
 <?php if($review): $re=$review['snapshot']['employee'];$ru=$review['snapshot']['account']; ?>
 <h3>Review identity before saving</h3><dl><dt>Directory employee</dt><dd><?=adir_h($re['full_name'])?> · <?=adir_h($re['employee_code'])?> · Staff ID <?=(int)$re['id']?></dd><dt>Existing login account</dt><dd><?=adir_h($ru['full_name'])?> · <?=adir_h($ru['email'])?> · User ID <?=(int)$ru['id']?> · <?=adir_h($ru['role'].' / '.$ru['status'])?></dd><dt>Current account code</dt><dd><?=adir_h($ru['employee_code']?:'Unlinked')?></dd></dl>
