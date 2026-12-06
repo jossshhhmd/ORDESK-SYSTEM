@@ -1,4 +1,5 @@
 <?php
+global $conn; // no-op at top level; binds the DB handle when included from inside a function (helpers/admin_control.php)
 /* PATCH V2 408: Card Approval attention badges + Billing Notifications navigation. */
 /* PATCH V2 399: Stock Control sidebar separates OFJI Jobs, Quotations, and BackJobs. */
 /* PATCH V2 389: Shared Charges Dashboard sidebar access for ADL, HR, MIS, and Billing. */
