@@ -48,7 +48,7 @@ if (!function_exists('ordesk_goldsmith_actual_name_matrix')) {
             'OFAR' => ['Edgar'],
             'OMOA' => ['Sandy'],
             'OBIC' => ['Kuya Rod'],
-            'OFJI' => ['Edgar', 'Out Source'],
+            'OFJI' => ['Edgar', 'Out Source', 'SW PRODUCTION'],
             'SWASIA' => ['SW Asia'],
         ];
     }

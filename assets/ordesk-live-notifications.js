@@ -84,7 +84,8 @@
             "audit.php": ["AUDIT"],
             "charges_monitoring.php": ["CHARGES"],
             "audit_adjustments.php": ["AUDIT_ADJUSTMENTS"],
-            "ceo_approvals.php": ["CEO_APPROVALS"]
+            "ceo_approvals.php": ["CEO_APPROVALS"],
+            "admin_tickets.php": ["ADMIN_TICKETS"]
         };
         return map[file] || [];
     }
@@ -428,7 +429,8 @@
             SUPPLIES: "a[href^='admin_supplies.php']",
             CREATIVES: "a[href^='creatives.php']",
             AUDIT: "a[href^='audit.php']",
-            CEO_APPROVALS: "a[href^='ceo_approvals.php']"
+            CEO_APPROVALS: "a[href^='ceo_approvals.php']",
+            ADMIN_TICKETS: "a[href^='admin_tickets.php']"
         };
         Object.keys(routes).forEach(function (module) {
             var link = document.querySelector(".sidebar " + routes[module]);
@@ -483,7 +485,7 @@
     }
 
     function moduleLabel(module) {
-        var labels = {PERMIT_FILES:"Administrative Documents",JOBS:"Jobs",POUCH:"Pouch Delivery",STOCKREQ:"Stock Requests",STOCKTRANSFER:"Stock Transfer",SUPPLIES:"Office Supplies",DISPLAY:"Display Assets",BILLING:"Billing Ticketing",CARD:"Sales Payment Approval",HR:"HR Requests",HR_INVENTORY:"HR Inventory",CREATIVES:"Marketing Materials",CREATIVE_MATERIALS:"Creative Materials",AUDIT:"Audit Findings",CHARGES:"Charges",AUDIT_ADJUSTMENTS:"Audit Adjustments",CEO_APPROVALS:"LGT Approvals"};
+        var labels = {PERMIT_FILES:"Administrative Documents",JOBS:"Jobs",POUCH:"Pouch Delivery",STOCKREQ:"Stock Requests",STOCKTRANSFER:"Stock Transfer",SUPPLIES:"Office Supplies",DISPLAY:"Display Assets",BILLING:"Billing Ticketing",CARD:"Sales Payment Approval",HR:"HR Requests",HR_INVENTORY:"HR Inventory",CREATIVES:"Marketing Materials",CREATIVE_MATERIALS:"Creative Materials",AUDIT:"Audit Findings",CHARGES:"Charges",AUDIT_ADJUSTMENTS:"Audit Adjustments",CEO_APPROVALS:"LGT Approvals",ADMIN_TICKETS:"Admin Tickets"};
         return labels[String(module || "").toUpperCase()] || String(module || "").replace(/_/g, " ");
     }
 

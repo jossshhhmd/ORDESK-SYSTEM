@@ -1,0 +1,143 @@
+/* V2.1013 Admin Tickets (admin_tickets.php, admin_ticket_form.php, adl_branch_setup.php). Every rule is prefixed .adt-page; see vault rules/ui-global-overrides.md. */
+.adt-page a.btn { box-sizing: border-box; }
+.adt-page .adt-head { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space-between; align-items: flex-start; }
+.adt-page .adt-head h1 { margin: 0 0 4px; }
+.adt-page .adt-head p { margin: 0; color: var(--ordesk-muted); }
+.adt-page .adt-tabs, .adt-page .adt-seg, .adt-page .adt-row, .adt-page .adt-actions, .adt-page .adt-chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.adt-page .adt-count { display: inline-block; min-width: 20px; padding: 1px 6px; margin-left: 4px; border-radius: 999px; background: var(--ordesk-danger); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
+.adt-page .adt-muted { color: var(--ordesk-muted); }
+.adt-page .adt-back { display: inline-block; margin: 0 0 10px; font-weight: 700; color: var(--ordesk-blue); text-decoration: none; }
+.adt-page .adt-back:hover, .adt-page .adt-back:focus-visible { text-decoration: underline; }
+
+.adt-page .adt-alert { margin: 0 0 14px; padding: 12px 14px; border-radius: var(--ordesk-radius); border: 1px solid; font-weight: 700; }
+.adt-page .adt-alert-ok { background: var(--ordesk-success-bg); color: var(--ordesk-success); border-color: currentColor; }
+.adt-page .adt-alert-bad { background: var(--ordesk-danger-bg); color: var(--ordesk-danger); border-color: currentColor; }
+.adt-page .adt-alert-warn { background: var(--ordesk-warning-bg); color: var(--ordesk-warning); border-color: currentColor; }
+.adt-page .adt-note { margin: 12px 0; padding: 10px 12px; border-left: 3px solid var(--ordesk-warning); background: var(--ordesk-warning-bg); border-radius: 0 var(--ordesk-radius) var(--ordesk-radius) 0; overflow-wrap: anywhere; }
+
+.adt-page .adt-card { min-width: 0; }
+.adt-page .adt-card h2 { margin: 0; font-size: 18px; }
+.adt-page .adt-card h3 { margin: 18px 0 10px; font-size: 15px; }
+.adt-page .adt-card-head { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.adt-page .adt-card-head p { margin: 2px 0 0; }
+.adt-page .adt-empty { text-align: center; padding: 28px 16px; }
+.adt-page .adt-empty h2, .adt-page .adt-empty h3 { margin: 0 0 6px; }
+.adt-page .adt-empty p { margin: 0 auto 12px; max-width: 60ch; }
+
+/* status chips: text label always present, colour is a second cue */
+.adt-page .adt-chip { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 800; white-space: nowrap; background: var(--ordesk-soft); color: var(--ordesk-text); border: 1px solid var(--ordesk-line-strong); }
+.adt-page .adt-st-pending_adl, .adt-page .adt-st-pending_admin, .adt-page .adt-st-for_revision { background: var(--ordesk-warning-bg); color: var(--ordesk-warning); border-color: transparent; }
+.adt-page .adt-st-approved, .adt-page .adt-st-booked { background: var(--ordesk-success-bg); color: var(--ordesk-success); border-color: transparent; }
+.adt-page .adt-st-rejected { background: var(--ordesk-danger-bg); color: var(--ordesk-danger); border-color: transparent; }
+
+/* filter bar (GET form: global rule forces buttons to 100% width) */
+.adt-page .adt-filter { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; margin: 0 0 14px; }
+.adt-page .adt-filter button, .adt-page .adt-filter .btn { width: auto !important; min-width: 0 !important; }
+.adt-page .adt-chip-btn { min-height: 36px !important; padding: 6px 14px !important; border-radius: 999px !important; border: 1px solid var(--ordesk-line-strong) !important; background: #fff !important; color: var(--ordesk-text) !important; font-weight: 800; cursor: pointer; }
+.adt-page .adt-chip-btn[aria-pressed="true"] { background: var(--ordesk-blue) !important; border-color: var(--ordesk-blue) !important; color: #fff !important; }
+.adt-page .adt-chip-btn:focus-visible { outline: 2px solid var(--ordesk-blue-2); outline-offset: 2px; }
+.adt-page .adt-inline { flex: 0 1 220px; }
+.adt-page .adt-filter input[type="search"] { width: 100%; font-size: 14px !important; font-weight: 500 !important; }
+
+/* fields */
+.adt-page .adt-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.adt-page .adt-field input, .adt-page .adt-field select, .adt-page .adt-field textarea { width: 100%; box-sizing: border-box; font-size: 14px !important; font-weight: 500 !important; }
+.adt-page .adt-field input[type="file"] { padding: 6px 0; }
+.adt-page .adt-field small { color: var(--ordesk-muted); font-weight: 500; overflow-wrap: anywhere; }
+.adt-page .adt-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.adt-page .adt-wide { grid-column: 1 / -1; }
+.adt-page .adt-items { display: grid; gap: 12px; counter-reset: adt-item; margin-bottom: 12px; }
+.adt-page .adt-item { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 14px; border: 1px solid var(--ordesk-line); border-radius: var(--ordesk-radius); background: var(--ordesk-soft); counter-increment: adt-item; }
+.adt-page .adt-item legend { padding: 0 6px; font-weight: 800; }
+.adt-page .adt-item-no::before { content: counter(adt-item); }
+.adt-page .adt-item .adt-remove { justify-self: start; grid-column: 1 / -1; }
+.adt-page .adt-item .adt-remove[hidden] { display: none !important; }
+.adt-page .adt-actions { justify-content: flex-end; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--ordesk-line); }
+.adt-page .adt-end { justify-content: flex-end; margin-top: 14px; }
+.adt-page .adt-danger { color: var(--ordesk-danger) !important; border-color: var(--ordesk-danger) !important; }
+
+/* detail */
+.adt-page .adt-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px 16px; margin: 0; }
+.adt-page .adt-meta dt { font-size: 12px; color: var(--ordesk-muted); font-weight: 700; }
+.adt-page .adt-meta dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+.adt-page .adt-panel { margin-top: 18px; padding-top: 4px; border-top: 1px solid var(--ordesk-line); }
+.adt-page .adt-decide { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 16px; align-items: start; }
+.adt-page .adt-decide form { display: grid; gap: 10px; justify-items: start; }
+.adt-page .adt-decide .adt-field { width: 100%; }
+.adt-page .adt-thumb img { display: block; width: 72px; height: 72px; object-fit: cover; border-radius: 6px; border: 1px solid var(--ordesk-line); }
+.adt-page .adt-pdf { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 6px 10px; border: 1px solid var(--ordesk-line-strong); border-radius: 6px; text-decoration: none; color: var(--ordesk-text); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.adt-page .adt-pdf span { flex: none; padding: 2px 6px; border-radius: 4px; background: var(--ordesk-danger); color: #fff; font-size: 11px; font-weight: 800; }
+.adt-page .adt-log { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.adt-page .adt-log li { padding: 10px 12px; border-left: 3px solid var(--ordesk-line-strong); background: var(--ordesk-soft); border-radius: 0 6px 6px 0; }
+.adt-page .adt-log li span { display: block; font-size: 12px; overflow-wrap: anywhere; }
+.adt-page .adt-log p { margin: 4px 0 0; overflow-wrap: anywhere; }
+
+/* tables: fixed layout on desktop, stacked cards on mobile; never inside a scroll box */
+.adt-page .adt-tbl { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.adt-page .adt-tbl th, .adt-page .adt-tbl td { padding: 10px 12px !important; vertical-align: top; overflow-wrap: anywhere; }
+.adt-page .adt-tbl-list th:nth-child(1) { width: 17%; } .adt-page .adt-tbl-list th:nth-child(2) { width: 11%; }
+.adt-page .adt-tbl-list th:nth-child(4) { width: 13%; } .adt-page .adt-tbl-list th:nth-child(5) { width: 19%; } .adt-page .adt-tbl-list th:nth-child(6) { width: 17%; }
+.adt-page .adt-tbl-list.adt-no-amt th:nth-child(4) { width: 22%; } .adt-page .adt-tbl-list.adt-no-amt th:nth-child(5) { width: 17%; }
+.adt-page .adt-tbl-items th:nth-child(1) { width: 6%; } .adt-page .adt-tbl-items th:nth-child(3) { width: 16%; }
+.adt-page .adt-tbl-items th:nth-child(4), .adt-page .adt-tbl-items th:nth-child(5) { width: 20%; }
+.adt-page .adt-clip { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.adt-page .adt-tbl tfoot th, .adt-page .adt-tbl tfoot td { border-top: 2px solid var(--ordesk-line-strong); }
+
+/* ADL Branch Setup */
+.adt-page .adt-adl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 16px; }
+.adt-page .adt-branches { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.adt-page .adt-branch { display: inline-flex !important; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid var(--ordesk-line-strong); border-radius: 6px; background: #fff; font-size: 13px !important; font-weight: 700 !important; cursor: pointer; }
+.adt-page .adt-branch:has(input:checked) { border-color: var(--ordesk-blue); background: var(--ordesk-soft); }
+.adt-page .adt-branch input { width: auto; margin: 0; }
+.adt-page .adt-branch small { font-weight: 500; color: var(--ordesk-muted); }
+.adt-page .adt-branch .adt-pend { color: var(--ordesk-warning); font-weight: 800; }
+
+/* Approval form page */
+.adt-page .adt-form-card { max-width: 794px; margin: 0 auto; padding: 32px !important; background: #fff; color: var(--ordesk-text); }
+.adt-page .adt-form-card h2 { margin: 0 0 4px; font-size: 22px; }
+.adt-page .adt-sign { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-top: 28px; }
+.adt-page .adt-sign div { padding-top: 8px; border-top: 1px solid var(--ordesk-text); }
+
+@media (max-width: 760px) {
+    .adt-page .adt-grid, .adt-page .adt-item, .adt-page .adt-decide { grid-template-columns: minmax(0, 1fr); }
+    .adt-page .adt-inline { flex: 1 1 100%; }
+    .adt-page .adt-actions .btn, .adt-page .adt-decide .btn, .adt-page .adt-end .btn { width: 100% !important; justify-content: center; }
+    .adt-page .adt-decide form, .adt-page .adt-end form { justify-items: stretch; width: 100%; }
+    .adt-page .adt-tbl thead { display: none; }
+    .adt-page .adt-tbl, .adt-page .adt-tbl tbody, .adt-page .adt-tbl tfoot, .adt-page .adt-tbl tr, .adt-page .adt-tbl td, .adt-page .adt-tbl th { display: block; width: 100% !important; box-sizing: border-box; }
+    .adt-page .adt-tbl tbody tr { margin-bottom: 10px; border: 1px solid var(--ordesk-line); border-radius: var(--ordesk-radius); background: #fff; }
+    .adt-page .adt-tbl td { display: grid; grid-template-columns: 38% minmax(0, 1fr); gap: 8px; padding: 8px 12px !important; border: 0 !important; }
+    .adt-page .adt-tbl td::before { content: attr(data-label); font-size: 12px; font-weight: 700; color: var(--ordesk-muted); }
+    .adt-page .adt-tbl tfoot td:empty, .adt-page .adt-tbl tfoot th { display: none !important; }
+    .adt-page .adt-form-card { padding: 18px !important; }
+}
+
+@media print {
+    body * { visibility: hidden; }
+    .adt-page .adt-form-card, .adt-page .adt-form-card * { visibility: visible; }
+    .adt-page .adt-form-card { position: absolute; left: 0; top: 0; width: 100%; max-width: none; box-shadow: none !important; border: 0 !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .adt-page * { transition: none !important; }
+}
+
+/* tabs / type switch: inactive = soft pill, active = filled (the global .btn-light did not reach these links in render) */
+.adt-page .adt-tabs a.btn, .adt-page .adt-seg a.btn { display: inline-flex; align-items: center; padding: 8px 14px; border-radius: 8px; border: 1px solid #dbe7ff; background: #eef4ff; color: var(--ordesk-blue); font-weight: 700; text-decoration: none; }
+.adt-page .adt-tabs a.btn:hover, .adt-page .adt-seg a.btn:hover { background: #e3edff; }
+.adt-page .adt-tabs a.ap-on, .adt-page .adt-seg a.ap-on { background: var(--ordesk-blue); border-color: var(--ordesk-blue); color: #fff; }
+
+/* in-content links (ticket numbers, phone, map) use the house blue, not the browser default */
+.adt-page .adt-tbl a:not(.btn), .adt-page dd a, .adt-page .adt-muted a { color: var(--ordesk-blue); font-weight: 700; }
+
+/* New ticket form, same look as the LGT request form (V2.1014) */
+.adt-page .adt-newcard h2 { font-size: 20px; margin: 0 0 12px; color: var(--ordesk-blue); }
+.adt-page .adt-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 0 0 18px; }
+.adt-page .adt-tiles div { padding: 12px 14px; border-radius: var(--ordesk-radius); background: var(--ordesk-soft); min-width: 0; }
+.adt-page .adt-tiles span { display: block; font-size: 12px; font-weight: 700; color: var(--ordesk-muted); }
+.adt-page .adt-tiles strong { display: block; margin-top: 2px; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.adt-page .adt-sec { margin: 0 0 10px; font-size: 16px; color: var(--ordesk-blue); }
+.adt-page .adt-typeform { margin: 0 0 6px; }
+.adt-page .adt-typeform .adt-field > small { display: inline; }
+.adt-page .adt-hint { margin: 4px 0 14px; font-size: 13px; }
+@media (max-width: 760px) { .adt-page .adt-tiles { grid-template-columns: minmax(0, 1fr); } }

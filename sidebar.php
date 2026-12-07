@@ -2028,7 +2028,8 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     <div class="profile-card">
         <?php
         $sb_photo = "";
-        if ((function_exists("ordesk_current_department") ? ordesk_current_department() : $sb_department) === "AUDIT" || (function_exists("ordesk_parent_manager_covers") && ordesk_parent_manager_covers(["AUDIT"]))) {
+        // V2.1014: MIS and Admin Section directories have profile pictures too (aph_sidebar_photo_url picks the directory by department).
+        if (in_array((function_exists("ordesk_current_department") ? ordesk_current_department() : $sb_department), ["AUDIT", "ADMIN OFFICE", "MIS", "MANAGEMENT INFORMATION SYSTEM", "MANAGEMENT INFORMATION SYSTEMS"], true) || (function_exists("ordesk_parent_manager_covers") && ordesk_parent_manager_covers(["AUDIT"]))) {
             try { require_once __DIR__ . "/helpers/audit_profile_photos.php"; $sb_photo = aph_sidebar_photo_url($conn ?? null); } catch (Throwable $sb_photo_error) { $sb_photo = ""; }
         }
         ?>
@@ -2062,6 +2063,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     </a>
     <?php endif; ?>
     <?php $sb_cea_html = ob_get_clean(); ?>
+    <?php if (file_exists(__DIR__ . "/helpers/adt_sidebar.php")) require_once __DIR__ . "/helpers/adt_sidebar.php"; $sb_cea_html .= function_exists("adt_sidebar_links_html") ? adt_sidebar_links_html() : ""; ?>
 
     <?php if ($sb_is_admin): ?>
         <a href="dashboard.php" class="<?php echo sb_active("dashboard.php"); ?>">
@@ -3102,7 +3104,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     </section>
 </div>
 <div id="ordeskLiveToasts" class="ordesk-live-toasts" aria-live="polite" aria-atomic="false"></div>
-<script src="assets/ordesk-live-notifications.js?v=2.1012" defer></script>
+<script src="assets/ordesk-live-notifications.js?v=2.1013" defer></script>
 <script src="assets/ordesk-file-preview.js?v=20260807-230" defer></script>
 <script src="assets/ordesk-scroll-keep.js?v=2.900" defer></script>
 

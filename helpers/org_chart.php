@@ -4,6 +4,7 @@
  * People come from users (role TC / STAFF, ACTIVE) by department; details live in org_chart_profiles. */
 require_once __DIR__ . '/credential_vault.php';
 require_once __DIR__ . '/personnel_directory_profile.php';
+require_once __DIR__ . '/audit_profile_photos.php';
 function orgc_h($v) { return htmlspecialchars((string)$v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
 function orgc_allowed() { return ordesk_is_logged_in() && ordesk_parent_manager_covers(['AUDIT', 'ADMIN OFFICE', 'MIS']); }
 function orgc_require() {
@@ -37,10 +38,10 @@ function orgc_pending($conn, array $s) {
     $T = adir_profiles()[$s['profile']]['tables'];
     if (!orgc_table_exists($conn, $T['directory']) || !orgc_table_exists($conn, $T['links'])) return [];
     $out = [];
-    $res = mysqli_query($conn, "SELECT d.employee_code, d.full_name FROM `{$T['directory']}` d LEFT JOIN `{$T['links']}` l ON l.employee_id = d.id WHERE d.status = 'ACTIVE' AND l.employee_id IS NULL ORDER BY d.full_name");
+    $res = mysqli_query($conn, "SELECT d.id, d.employee_code, d.full_name FROM `{$T['directory']}` d LEFT JOIN `{$T['links']}` l ON l.employee_id = d.id WHERE d.status = 'ACTIVE' AND l.employee_id IS NULL ORDER BY d.full_name");
     while ($res && ($r = mysqli_fetch_assoc($res))) {
         $out[] = ['key' => $s['key'] . ':' . $r['employee_code'], 'sec' => $s['key'], 'code' => $r['employee_code'], 'name' => (string)$r['full_name'],
-            'ini' => orgc_initials($r['full_name']), 'role' => 'No account yet', 'team' => $s['name']];
+            'ini' => orgc_initials($r['full_name']), 'role' => 'No account yet', 'team' => $s['name'], 'photo' => aph_url((int)$r['id'])];
     }
     return $out;
 }
@@ -52,30 +53,37 @@ function orgc_load($conn) {
         FROM users u LEFT JOIN org_chart_profiles p ON p.user_id = u.id
         WHERE UPPER(u.status) = 'ACTIVE' AND (u.id = $uid OR UPPER(u.role) IN ('TC','STAFF')) ORDER BY u.full_name");
     while ($res && ($r = mysqli_fetch_assoc($res))) $rows[] = $r;
-    $mk = function ($r, $role, $team, $reports, $sec) {
+    $mk = function ($r, $role, $team, $reports, $sec, $photo = '') {
         return ['id' => (int)$r['id'], 'name' => (string)$r['full_name'], 'email' => (string)$r['email'], 'status' => (string)$r['status'], 'sec' => $sec,
-            'ini' => orgc_initials($r['full_name']), 'role' => $role, 'team' => $team, 'reports' => $reports,
+            'ini' => orgc_initials($r['full_name']), 'role' => $role, 'team' => $team, 'reports' => $reports, 'photo' => $photo,
             'jd' => trim((string)$r['job_description']), 'duties' => array_values(array_filter(array_map('trim', preg_split('/\R/', (string)$r['main_duties'])), 'strlen'))];
     };
     $manager = null;
-    foreach ($rows as $r) if ((int)$r['id'] === $uid) $manager = $mk($r, 'Manpower Planning Manager', 'Manpower Planning', '', '');
+    foreach ($rows as $r) if ((int)$r['id'] === $uid) $manager = $mk($r, 'Manpower Planning Manager', 'Manpower Planning', '', '', aph_sidebar_photo_url($conn));
     $people = $manager ? [$manager['id'] => $manager] : [];
     $sections = []; $pendingAll = [];
     foreach (orgc_sections() as $s) {
         $s['tcs'] = []; $s['staff'] = [];
+        adir_profile($s['profile']); // photo store + links of this section's directory
+        $T = adir_profile()['tables']; $emp = [];
+        if (orgc_table_exists($conn, $T['links'])) { $lr = mysqli_query($conn, "SELECT user_id, employee_id FROM `{$T['links']}`"); while ($lr && ($l = mysqli_fetch_assoc($lr))) $emp[(int)$l['user_id']] = (int)$l['employee_id']; }
         $tcNames = [];
         foreach ($rows as $r) if ($r['role'] === 'TC' && in_array($r['department'], $s['departments'], true)) $tcNames[] = $r['full_name'];
         $tcReports = ($manager ? $manager['name'] . ', ' : '') . 'Manpower Planning Manager';
         $staffReports = $tcNames ? implode(' / ', $tcNames) . ', Team Coordinator' : 'Team Coordinator';
         foreach ($rows as $r) {
             if ((int)$r['id'] === $uid || !in_array($r['department'], $s['departments'], true)) continue;
-            if ($r['role'] === 'TC') { $p = $mk($r, 'Team Coordinator', $s['name'], $tcReports, $s['key']); $s['tcs'][] = $p; $people[$p['id']] = $p; }
-            elseif ($r['role'] === 'STAFF') { $p = $mk($r, 'Staff', $s['name'], $staffReports, $s['key']); $s['staff'][] = $p; $people[$p['id']] = $p; }
+            $photo = isset($emp[(int)$r['id']]) ? aph_url($emp[(int)$r['id']]) : '';
+            // V2.1014: MIS / Admin Section teammates share one module access set; only fills accounts that have none.
+            if (!(function_exists('ordesk_admin_is_view_mode') && ordesk_admin_is_view_mode())) { try { aper_apply_access_template($conn, (int)$r['id'], $s['profile']); } catch (Throwable $e) { error_log('ORDESK org chart access template: ' . $e->getMessage()); } }
+            if ($r['role'] === 'TC') { $p = $mk($r, 'Team Coordinator', $s['name'], $tcReports, $s['key'], $photo); $s['tcs'][] = $p; $people[$p['id']] = $p; }
+            elseif ($r['role'] === 'STAFF') { $p = $mk($r, 'Staff', $s['name'], $staffReports, $s['key'], $photo); $s['staff'][] = $p; $people[$p['id']] = $p; }
         }
         $s['pending'] = orgc_pending($conn, $s);
         foreach ($s['pending'] as $e) $pendingAll[$e['key']] = $e;
         $sections[] = $s;
     }
+    adir_profile('audit');
     return ['manager' => $manager, 'sections' => $sections, 'people' => $people, 'pending' => $pendingAll];
 }
 function orgc_save($conn, array $people, array $in) {

@@ -68,15 +68,17 @@ $cur = $people[$sel] ?? null;
 $pend = (!$cur && isset($chart['pending'][(string)($_GET['e'] ?? '')])) ? $chart['pending'][(string)$_GET['e']] : null;
 $editing = $cur && ($_GET['edit'] ?? '') === '1';
 $canView = cvault_can_view();
+/** Directory picture when one exists, otherwise initials. */
+function orgc_av(array $p) { return !empty($p['photo']) ? '<img class="aph-img" src="' . orgc_h($p['photo']) . '" alt="" loading="lazy">' : orgc_h($p['ini']); }
 function orgc_card(array $p, int $sel, string $cls = '') {
     $on = $p['id'] === $sel;
     return '<a class="orgc-card ' . $cls . ($on ? ' is-on' : '') . '" href="org_chart.php?u=' . $p['id'] . '#orgc-detail"' . ($on ? ' aria-current="true"' : '') . '>'
-        . '<span class="orgc-av">' . orgc_h($p['ini']) . '</span><span class="orgc-who"><b>' . orgc_h($p['name']) . '</b><small>' . orgc_h($p['role']) . '</small></span></a>';
+        . '<span class="orgc-av">' . orgc_av($p) . '</span><span class="orgc-who"><b>' . orgc_h($p['name']) . '</b><small>' . orgc_h($p['role']) . '</small></span></a>';
 }
 function orgc_pending_card(array $e, string $selKey) {
     $on = $e['key'] === $selKey;
     return '<a class="orgc-card orgc-pending' . ($on ? ' is-on' : '') . '" href="org_chart.php?e=' . rawurlencode($e['key']) . '#orgc-detail"' . ($on ? ' aria-current="true"' : '') . '>'
-        . '<span class="orgc-av">' . orgc_h($e['ini']) . '</span><span class="orgc-who"><b>' . orgc_h($e['name']) . '</b><small>No account yet</small></span></a>';
+        . '<span class="orgc-av">' . orgc_av($e) . '</span><span class="orgc-who"><b>' . orgc_h($e['name']) . '</b><small>No account yet</small></span></a>';
 }
 ?>
 <!doctype html>
@@ -86,7 +88,8 @@ function orgc_pending_card(array $e, string $selKey) {
 <link rel="icon" href="assets/favicon.ico?v=20260608">
 <meta name="robots" content="noindex,nofollow">
 <link rel="stylesheet" href="assets/ordesk-ui.css?v=20260813-254">
-<link rel="stylesheet" href="assets/org_chart.css?v=2.1012">
+<link rel="stylesheet" href="assets/audit_profile_photos.css?v=20261110">
+<link rel="stylesheet" href="assets/org_chart.css?v=2.1014">
 </head>
 <body class="orgc-page">
 <?php include __DIR__ . '/sidebar.php'; ?>
@@ -139,7 +142,7 @@ function orgc_pending_card(array $e, string $selKey) {
 <?php endif; ?>
 <?php if ($pend): ?>
     <div class="orgc-dhead">
-        <span class="orgc-av orgc-av-lg"><?= orgc_h($pend['ini']) ?></span>
+        <span class="orgc-av orgc-av-lg"><?= orgc_av($pend) ?></span>
         <div><h2><?= orgc_h($pend['name']) ?></h2><p>Directory employee &middot; <?= orgc_h($pend['team']) ?> &middot; Code <?= orgc_h($pend['code']) ?></p></div>
         <div class="orgc-dactions"><a class="btn btn-light" href="org_chart.php">Close</a></div>
     </div>
@@ -155,7 +158,7 @@ function orgc_pending_card(array $e, string $selKey) {
     </div>
 <?php else: ?>
     <div class="orgc-dhead">
-        <span class="orgc-av orgc-av-lg"><?= orgc_h($cur['ini']) ?></span>
+        <span class="orgc-av orgc-av-lg"><?= orgc_av($cur) ?></span>
         <div><h2><?= orgc_h($cur['name']) ?></h2><p><?= orgc_h($cur['role']) ?> &middot; <?= orgc_h($cur['team']) ?></p></div>
         <div class="orgc-dactions">
             <?php if (!$editing): ?><a class="btn btn-light" href="org_chart.php?u=<?= $cur['id'] ?>&amp;edit=1#orgc-detail">Edit details</a><?php endif; ?>

@@ -662,6 +662,12 @@ if (!function_exists("ordesk_module_access_level")) {
             return (ordesk_is_ceo() || ordesk_is_admin()) ? "VIEW" : "MANAGE";
         }
 
+        // Admin Tickets: always on for every logged-in user (System Admin reads); per-ticket rules live in helpers/admin_tickets.php.
+        if ($module === "ADMIN_TICKETS" && $targetUser === $currentUser) {
+            if (!ordesk_is_logged_in()) return "NONE";
+            return ordesk_is_admin() ? "VIEW" : "MANAGE";
+        }
+
         // Charges billing flow: every logged-in user may submit charges; per-row scope is enforced in charges_monitoring.php.
         if ($module === "CHARGES_SUBMIT" && $targetUser === $currentUser) {
             return ordesk_is_logged_in() ? "MANAGE" : "NONE";
@@ -768,6 +774,7 @@ if (!function_exists("ordesk_notification_permission_module")) {
             "ACCOUNTING_CON" => "ACCOUNTING_CONTRACTS",
             "CHARGES" => "CHARGES_SUBMIT",
             "CEO_APPROVALS" => "CEO_APPROVALS",
+            "ADMIN_TICKETS" => "ADMIN_TICKETS",
         ];
         $key = strtoupper(trim((string)$notificationModule));
         return $map[$key] ?? "";

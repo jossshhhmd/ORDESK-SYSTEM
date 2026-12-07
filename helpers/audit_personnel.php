@@ -97,8 +97,21 @@ function aper_account_action($conn,array $post) {
         [$ok,$reason]=ordesk_validate_password_policy($password,$email,$e['full_name']);if(!$ok)throw new RuntimeException($reason);
         if(aper_query($conn,'SELECT id FROM users WHERE email=? OR employee_code=?',[$email,$e['employee_code']]))throw new RuntimeException('Email or Employee Code already has an account. Link the existing account.');
         aper_query($conn,"INSERT INTO users(full_name,email,password_hash,role,department,branch,sc_tag,status) VALUES(?,?,?,'STAFF',?,'','','ACTIVE')",[$e['full_name'],$email,password_hash($password,PASSWORD_DEFAULT),$dept]);
-        $id=mysqli_insert_id($conn);cvault_store($conn,$id,$password);aper_link($conn,$e,$id);adir_log($conn,'CREATE_ACCOUNT',$e['employee_code'],'Created Staff / '.$dept.' user_id='.$id.'.');return 'Staff account created and linked.';
+        $id=mysqli_insert_id($conn);cvault_store($conn,$id,$password);aper_link($conn,$e,$id);aper_apply_access_template($conn,$id,adir_profile()['key']);adir_log($conn,'CREATE_ACCOUNT',$e['employee_code'],'Created Staff / '.$dept.' user_id='.$id.'.');return 'Staff account created and linked.';
     });
+}
+/* V2.1014: new MIS / Admin Section accounts get the same module access as their teammates. MIS = User Control only (what Jermaine has),
+ * Admin Section = exact copy of the "Admin Office User" account rows. Never overwrites an account that already has rows. */
+function aper_apply_access_template($conn,$userId,$profileKey) {
+    $userId=(int)$userId;
+    if($userId<1||!in_array($profileKey,['mis','admin_office'],true))return false;
+    if(count(ordesk_user_module_access_rows($userId,$conn))>0)return false;
+    $by=(int)(function_exists('ordesk_admin_actor_id')&&ordesk_admin_actor_id()?ordesk_admin_actor_id():($_SESSION['user_id']??0));
+    if($profileKey==='mis')return ordesk_save_user_module_access($conn,$userId,['USER_CONTROL'=>'MANAGE'],$by);
+    $src=aper_query($conn,"SELECT u.id FROM users u WHERE u.full_name='Admin Office User' AND UPPER(u.department)='ADMIN OFFICE' AND u.id<>? AND EXISTS(SELECT 1 FROM ordesk_user_module_permissions p WHERE p.user_id=u.id) ORDER BY u.id LIMIT 1",[$userId]);
+    if(!$src)return false;
+    aper_query($conn,'INSERT IGNORE INTO ordesk_user_module_permissions(user_id,module_key,access_level,granted_by) SELECT ?,module_key,access_level,? FROM ordesk_user_module_permissions WHERE user_id=?',[$userId,$by,(int)$src[0]['id']]);
+    ordesk_access_invalidate_cache($userId);return true;
 }
 function aper_roster($conn) {
     if(!aper_ready($conn))return [];

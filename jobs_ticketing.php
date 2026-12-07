@@ -7174,7 +7174,7 @@ function jobsStockRenderWorkQueueDetail($conn, $job, $queueView) {
     echo '</div>';
 
     if ($canProcessHere) {
-        $actualOptions = function_exists('ordesk_goldsmith_actual_names') ? ordesk_goldsmith_actual_names('OFJI') : ['Edgar','Out Source'];
+        $actualOptions = function_exists('ordesk_goldsmith_actual_names') ? ordesk_goldsmith_actual_names('OFJI') : ['Edgar','Out Source','SW PRODUCTION'];
         $statusOptions = function_exists('ordesk_goldsmith_status_options') ? ordesk_goldsmith_status_options() : [
             'PENDING'=>'Pending','IN_PROGRESS'=>'In Progress','COMPLETED'=>'Completed','UNABLE_TO_COMPLETE'=>'Unable to Complete','CANCELLED'=>'Cancelled'
         ];

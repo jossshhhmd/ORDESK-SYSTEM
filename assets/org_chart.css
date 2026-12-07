@@ -21,7 +21,7 @@
 .orgc-page .orgc-card.is-on{box-shadow:0 0 0 3px #2a5bd7}
 .orgc-page .orgc-top{width:260px;max-width:100%;flex-direction:column;text-align:center;border:2px solid #1f3f8f;background:#f3f6ff;padding:14px 16px;margin:0}
 .orgc-page .orgc-tc{border:2px solid #2a5bd7;margin:0}
-.orgc-page .orgc-av{flex:0 0 34px;height:34px;border-radius:50%;background:#dfe7f7;color:#1f3f8f;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px}
+.orgc-page .orgc-av{overflow:hidden;flex:0 0 34px;height:34px;border-radius:50%;background:#dfe7f7;color:#1f3f8f;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px}
 .orgc-page .orgc-top .orgc-av,.orgc-page .orgc-tc .orgc-av{background:#1f3f8f;color:#fff}
 .orgc-page .orgc-top .orgc-av{width:56px;height:56px;flex-basis:56px;font-size:18px}
 .orgc-page .orgc-av-lg{width:56px;height:56px;flex-basis:56px;font-size:18px;background:#1f3f8f;color:#fff}

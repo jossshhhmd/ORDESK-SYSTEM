@@ -193,7 +193,7 @@ if (!function_exists("ordesk_live_normalize_modules")) {
         $allowed = [
             "JOBS", "POUCH", "STOCKREQ", "STOCKTRANSFER", "SUPPLIES", "DISPLAY", "BILLING", "CARD",
             "HR", "HR_INVENTORY", "CREATIVES", "CREATIVE_MATERIALS",
-            "AUDIT", "AUDIT_ADJUSTMENTS", "SYSTEM_SUPPORT", "ACCOUNTING", "ACCOUNTING_CA", "ACCOUNTING_CAL", "ACCOUNTING_CON", "CEO_APPROVALS", "CHARGES"
+            "AUDIT", "AUDIT_ADJUSTMENTS", "SYSTEM_SUPPORT", "ACCOUNTING", "ACCOUNTING_CA", "ACCOUNTING_CAL", "ACCOUNTING_CON", "CEO_APPROVALS", "CHARGES", "ADMIN_TICKETS"
         ];
         if (is_string($modules)) $modules = preg_split('/[\s,]+/', $modules, -1, PREG_SPLIT_NO_EMPTY);
         $normalized = [];
@@ -279,6 +279,7 @@ if (!function_exists("ordesk_live_module_revisions")) {
             "ACCOUNTING_CAL" => ["acc_task_runs" => ["id","status","due_date","done_at"]],
             "ACCOUNTING_CON" => ["acc_contracts" => ["id","end_date","updated_at"]],
             "CEO_APPROVALS" => ["ceo_approvals" => ["id","status","updated_at","requester_department"], "ceo_approval_involved" => ["id","status","done_at"]],
+            "ADMIN_TICKETS" => ["admin_tickets" => ["id","status","updated_at","adl_user_id"]],
             "SYSTEM_SUPPORT" => [
                 "system_support_requests" => ["id","status","updated_at","requester_user_id","impact"],
                 "system_support_messages" => ["id","request_id","sender_user_id","created_at"],
@@ -1200,6 +1201,8 @@ if (!function_exists("ordesk_collect_live_notifications")) {
                 );
             }
         }
+
+        try { require_once __DIR__ . "/adt_notifications.php"; $items += adt_live_notifications($conn, $ctx); } catch (Throwable $e) { error_log("ADMIN_TICKETS bell: " . $e->getMessage()); } // V2.1013, isolated and fail-safe
 
         // Permit Files expiry reminders (intern V2.745) use the existing per-user read state and bell.
         // A Permit Files failure (tables not imported yet, bad seed JSON) must not break the whole bell.
