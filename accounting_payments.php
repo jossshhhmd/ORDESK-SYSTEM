@@ -14,6 +14,8 @@ ordesk_require_login();
 ordesk_require_module_access("ACCOUNTING_PAYMENTS");
 $actor = ap_actor();
 $isQueueUser = $actor["is_staff"] || $actor["is_ceo"];
+$isCash = !empty($actor["is_cash"]); // Cash Management section: pays releases only
+$isTreasury = $isQueueUser || $isCash;
 
 require_csrf_for_post();
 
@@ -23,7 +25,7 @@ function apx_take($type) { $k = "acc_pay_" . $type; $m = $_SESSION[$k] ?? ""; un
 function apx_go($query) { header("Location: accounting_payments.php" . $query); exit; }
 function apx_chip($status) {
     $s = strtoupper((string)$status);
-    $cls = ["SUBMITTED" => "blue", "IN_REVIEW" => "orange", "FOR_LGT" => "orange", "RETURNED" => "red", "APPROVED" => "cyan", "PAID" => "green", "CANCELLED" => "gray"][$s] ?? "gray";
+    $cls = ["SUBMITTED" => "blue", "IN_REVIEW" => "orange", "FOR_LGT" => "orange", "RETURNED" => "red", "APPROVED" => "cyan", "FOR_TREASURY" => "orange", "PAID" => "green", "CANCELLED" => "gray"][$s] ?? "gray";
     return '<span class="ap-chip ap-chip-' . $cls . '">' . h(ap_statuses()[$s] ?? $s) . '</span>';
 }
 function apx_money($v) { return "PHP " . number_format((float)$v, 2); }
@@ -31,12 +33,14 @@ function apx_date($v, $fmt = "M j, Y") { return $v ? date($fmt, strtotime((strin
 
 $ready = ap_ready($conn);
 $noticeOn = $ready && ap_notice_ready($conn); // false until SQL V2_954 is imported
-$defaultMode = $isQueueUser ? "queue" : "my";
+$defaultMode = $isQueueUser ? "queue" : ($isCash ? "treasury" : "my");
 $mode = strtolower((string)($_GET["mode"] ?? $defaultMode));
-if (!in_array($mode, ["new", "my", "queue", "view", "resubmit"], true)) $mode = $defaultMode;
-if ($mode === "queue" && !$isQueueUser) $mode = "my";
+if (!in_array($mode, ["new", "my", "queue", "view", "resubmit", "treasury"], true)) $mode = $defaultMode;
+if ($mode === "queue" && !$isQueueUser) $mode = $defaultMode;
+if ($mode === "treasury" && !$isTreasury) $mode = $defaultMode;
 if (($mode === "new" || $mode === "my" || $mode === "resubmit") && $actor["is_ceo"]) $mode = "queue"; // CEO is read-only
 if (($mode === "new" || $mode === "resubmit") && !$actor["can_request"]) $mode = $defaultMode;
+if ($mode === "my" && $isCash && !$isQueueUser) $mode = $defaultMode; // V2.1017: Cash Management only pays releases, it files nothing
 
 if ($ready && $_SERVER["REQUEST_METHOD"] === "POST") {
     $action = (string)($_POST["action"] ?? "");
@@ -73,20 +77,31 @@ if ($ready && $_SERVER["REQUEST_METHOD"] === "POST") {
         } elseif ($action === "remark") {
             ap_remark($conn, $actor, $id, $_POST["remarks"] ?? "");
             apx_flash("success", "Remark added.");
-        } elseif (in_array($action, ["START_REVIEW", "RETURN", "APPROVE", "MARK_PAID", "CANCEL"], true)) {
-            $new = ap_transition($conn, $actor, $id, $action, $_POST["remarks"] ?? "", ["netsuite_ref" => $_POST["netsuite_ref"] ?? "", "paid_at" => $_POST["paid_at"] ?? "", "disbursement_ref" => $_POST["disbursement_ref"] ?? ""]);
+        } elseif ($action === "add_release") {
+            ap_add_release($conn, $actor, $id, (float)str_replace(",", "", (string)($_POST["amount"] ?? "")));
+            apx_flash("success", "Release sent to Cash Management.");
+        } elseif ($action === "release_paid") {
+            $res = ap_release_paid($conn, $actor, intval($_POST["release_id"] ?? 0), $_POST["release_ref"] ?? "");
             $note = "";
-            if ($new === "PAID" && ap_notice_ready($conn)) {
-                try { // mail failure must never undo PAID
+            if ($res === "PAID" && ap_notice_ready($conn)) {
+                try { // mail failure must never undo Complete
                     $note = ["SENT" => " Supplier notice sent.", "HELD" => " Supplier notice held: BIR 2307 missing.", "FAILED" => " Supplier notice failed; use Resend.", "OFF" => " Supplier email is turned off."][ap_send_notice($conn, $actor, $id)] ?? "";
                 } catch (Throwable $e) { $note = " Supplier notice failed; use Resend."; }
             }
-            apx_flash("success", "Request is now " . (ap_statuses()[$new] ?? $new) . "." . $note);
+            apx_flash("success", $res === "PAID" ? "Release marked as paid. The request is now Complete." . $note : "Release marked as paid.");
+        } elseif ($action === "ca_release_paid") { // V2.1018: LGT-form release paid from the Cash Management tab
+            $res = ca_release_paid($conn, $actor, intval($_POST["release_id"] ?? 0), $_POST["release_ref"] ?? "");
+            apx_flash("success", $res === "DONE" ? "Release marked as paid. The LGT request is now Complete." : "Release marked as paid.");
+            apx_go("?mode=treasury");
+        } elseif (in_array($action, ["START_REVIEW", "RETURN", "APPROVE", "CANCEL"], true)) {
+            $new = ap_transition($conn, $actor, $id, $action, $_POST["remarks"] ?? "");
+            apx_flash("success", "Request is now " . (ap_statuses()[$new] ?? $new) . ".");
         } else {
             throw new InvalidArgumentException("Unknown action.");
         }
     } catch (Throwable $e) {
         apx_flash("error", $e instanceof InvalidArgumentException ? $e->getMessage() : "Something went wrong. Please try again.");
+        if ($action === "ca_release_paid") apx_go("?mode=treasury");
         if ($action === "create") { $_SESSION["acc_pay_old"] = array_intersect_key($_POST, array_flip(["payee", "amount", "purpose", "due_date", "cost_ref", "doc_type", "supplier_email", "needs_2307"])); apx_go("?mode=new"); }
         if ($action === "resubmit") apx_go("?mode=resubmit&id=" . $id);
     }
@@ -99,6 +114,9 @@ $filters = [
     "handler_id" => intval($_GET["handler_id"] ?? 0),
     "q" => trim((string)($_GET["q"] ?? "")),
 ];
+$relReady = $ready && ap_releases_ready($conn);
+$caReady = $ready && ap_releases_ca_ready($conn); // V2.1018: LGT-form releases
+$releases = []; $lgtRows = [];
 $ticket = null; $files = []; $logs = []; $rows = []; $summary = null; $handlers = []; $departments = []; $loadError = "";
 if ($ready) {
     try {
@@ -110,6 +128,10 @@ if ($ready) {
             }
             if ($ticket) { $files = ap_files($conn, $ticket["id"]); $logs = ap_logs($conn, $ticket["id"]); }
             if ($ticket && $actor["is_staff"] && $mode === "view") $handlers = ap_handlers($conn);
+            if ($ticket && $mode === "view" && $relReady) $releases = ap_rows($conn, "SELECT * FROM acc_payment_releases WHERE ticket_id=? ORDER BY release_no", "i", (int)$ticket["id"]);
+        } elseif ($mode === "treasury") {
+            if ($relReady) $rows = ap_treasury_list($conn, $actor);
+            if ($caReady) $lgtRows = ca_treasury_list($conn, $actor);
         } elseif ($mode !== "new") {
             if ($mode === "queue") $handlers = ap_handlers($conn);
             else { $filters["department"] = ""; $filters["handler_id"] = 0; }
@@ -128,8 +150,8 @@ unset($_SESSION["acc_pay_old"]);
 $success = apx_take("success");
 $error = apx_take("error");
 $hasFilter = $filters["status"] !== "" || $filters["department"] !== "" || $filters["handler_id"] !== 0 || $filters["q"] !== "";
-$backMode = $isQueueUser ? "queue" : "my";
-$backLabel = $isQueueUser ? "Back to queue" : "Back to my requests";
+$backMode = $defaultMode;
+$backLabel = ["queue" => "Back to queue", "treasury" => "Back to Cash Management", "my" => "Back to my requests"][$defaultMode];
 $isForm = $mode === "new" || $mode === "resubmit";
 $v = $mode === "resubmit" && $ticket ? $ticket : $old; // form defaults
 ?>
@@ -145,7 +167,7 @@ $v = $mode === "resubmit" && $ticket ? $ticket : $old; // form defaults
     <title>Payment Requests | ORDESK</title>
     <link rel="stylesheet" href="assets/ordesk-ui.css?v=20260813-254">
     <link rel="stylesheet" href="assets/ordesk-select.css?v=20261112">
-    <link rel="stylesheet" href="assets/accounting_payments.css?v=20261124b">
+    <link rel="stylesheet" href="assets/accounting_payments.css?v=2.1018">
 </head>
 <body>
 <?php include "sidebar.php"; ?>
@@ -153,12 +175,13 @@ $v = $mode === "resubmit" && $ticket ? $ticket : $old; // form defaults
     <div class="card ap-head">
         <div>
             <h1>Payment Requests</h1>
-            <p><?php echo $isQueueUser ? "Review, approve and pay department payment requests." : "Send payment requests to Accounting and track their status."; ?></p>
+            <p><?php echo $isQueueUser ? "Review and approve payment requests, then send releases to Cash Management to pay." : ($isCash ? "Pay the releases Accounting sends to Cash Management." : "Send payment requests to Accounting and track their status."); ?></p>
         </div>
         <nav class="ap-tabs" aria-label="Payment Requests">
             <?php if (!$actor["is_ceo"] && $actor["can_request"]): ?><a class="btn btn-primary" href="?mode=new">New Request</a><?php endif; ?>
-            <?php if (!$actor["is_ceo"]): ?><a class="btn <?php echo $mode === "my" ? "ap-on" : "btn-light"; ?>" href="?mode=my">My Requests</a><?php endif; ?>
+            <?php if (!$actor["is_ceo"] && ($isQueueUser || !$isCash)): ?><a class="btn <?php echo $mode === "my" ? "ap-on" : "btn-light"; ?>" href="?mode=my">My Requests</a><?php endif; ?>
             <?php if ($isQueueUser): ?><a class="btn <?php echo $mode === "queue" ? "ap-on" : "btn-light"; ?>" href="?mode=queue">Payment Queue</a><?php endif; ?>
+            <?php if ($isTreasury): ?><a class="btn <?php echo $mode === "treasury" ? "ap-on" : "btn-light"; ?>" href="?mode=treasury">Cash Management</a><?php endif; ?>
         </nav>
     </div>
 
@@ -227,6 +250,11 @@ $v = $mode === "resubmit" && $ticket ? $ticket : $old; // form defaults
         $lgtNo = "";
         if ($caId > 0) { $lr = ap_rows($conn, "SELECT approval_no FROM ceo_approvals WHERE id=? LIMIT 1", "i", $caId); $lgtNo = $lr ? ca_display_no($lr[0]["approval_no"]) : ""; }
         $lgtReady = ap_lgt_ready($conn);
+        $relPlanned = round(array_sum(array_column($releases, "amount")), 2);
+        $remaining = round((float)$ticket["amount"] - $relPlanned, 2);
+        $canAddRelease = $relReady && $actor["is_staff"] && !$own && in_array($st, ["APPROVED", "FOR_TREASURY"], true) && $remaining > 0 && count($releases) < 5;
+        $canPayRelease = ($isCash || $actor["is_admin"]) && !$own && $st === "FOR_TREASURY";
+        $hasActions = ($actor["is_staff"] && !$final) || $canResubmit || $canCancelReq;
     ?>
     <div class="card ap-ctx">
         <a class="ap-back" href="?mode=<?php echo h($backMode); ?>">&larr; <?php echo h($backLabel); ?></a>
@@ -238,7 +266,8 @@ $v = $mode === "resubmit" && $ticket ? $ticket : $old; // form defaults
         <?php elseif ($st === "SUBMITTED"): ?><p class="ap-next">Next step: Accounting starts the review.</p>
         <?php elseif ($st === "IN_REVIEW"): ?><p class="ap-next"><?php echo $needsLgt ? "Next step: the amount is PHP 50,000.00 or more, so Accounting sends this request to LGT." : "Next step: the Accounting TC approves, or Accounting sends it to LGT or returns it."; ?></p>
         <?php elseif ($st === "FOR_LGT"): ?><p class="ap-next">Next step: waiting for LGT approval<?php echo $lgtNo !== "" ? " (" . h($lgtNo) . ")" : ""; ?>.</p>
-        <?php elseif ($st === "APPROVED"): ?><p class="ap-next"><?php echo $lgtNo !== "" ? "Approved by LGT. " : ""; ?>Next step: Accounting pays and records the NetSuite reference.</p><?php endif; ?>
+        <?php elseif ($st === "APPROVED"): ?><p class="ap-next"><?php echo $lgtNo !== "" ? "Approved by LGT. " : ""; ?>Next step: Accounting sends the payment to Cash Management.</p>
+        <?php elseif ($st === "FOR_TREASURY"): ?><p class="ap-next">Next step: Cash Management pays each release and enters the NetSuite control number.</p><?php endif; ?>
     </div>
 
     <div class="ap-detail">
@@ -278,7 +307,50 @@ $v = $mode === "resubmit" && $ticket ? $ticket : $old; // form defaults
                 <?php if (trim((string)$ticket["last_remarks"]) !== ""): ?><h3>Latest remark</h3><p class="ap-text"><?php echo h($ticket["last_remarks"]); ?></p><?php endif; ?>
             </div>
 
-            <?php if (!$final || $canResubmit || $canCancelReq): ?>
+            <?php if ($relReady && ($releases || $canAddRelease)): ?>
+            <div class="card ap-rel">
+                <h2>Payment releases</h2>
+                <?php if ($canAddRelease): ?>
+                <form method="post" class="ap-pay">
+                    <?php echo csrf_field(); ?><input type="hidden" name="ticket_id" value="<?php echo $tid; ?>"><input type="hidden" name="action" value="add_release">
+                    <div><label for="ap-relamt"><?php echo $releases ? "Add release (PHP)" : "Release amount (PHP)"; ?></label><input id="ap-relamt" type="text" name="amount" inputmode="decimal" required aria-describedby="ap-relhint" value="<?php echo h(number_format($remaining, 2, ".", "")); ?>"></div>
+                    <button type="submit" class="btn btn-primary" data-once><?php echo $releases ? "Add release" : "Send to Cash Management"; ?></button>
+                    <div class="hint" id="ap-relhint">Remaining to release: <?php echo h(apx_money($remaining)); ?>. Up to 5 releases, the total cannot exceed the request amount.</div>
+                </form>
+                <?php endif; ?>
+                <?php if ($releases): ?>
+                <table class="ap-table ap-reltable">
+                    <caption class="ap-sr">Releases for <?php echo h($ticket["ticket_no"]); ?></caption>
+                    <thead><tr><th scope="col">#</th><th scope="col" class="ap-num">Amount</th><th scope="col">Status</th><th scope="col">Sent</th><th scope="col">Paid</th><th scope="col">Control no.</th></tr></thead>
+                    <tbody>
+                    <?php foreach ($releases as $rl): $paid = (string)$rl["status"] === "RELEASED"; ?>
+                        <tr>
+                            <td data-label="Release">#<?php echo intval($rl["release_no"]); ?></td>
+                            <td data-label="Amount" class="ap-num"><?php echo h(apx_money($rl["amount"])); ?></td>
+                            <td data-label="Status"><span class="ap-chip ap-chip-<?php echo $paid ? "green" : "blue"; ?>"><?php echo $paid ? "Paid" : "Sent"; ?></span></td>
+                            <td data-label="Sent" title="<?php echo h(apx_date($rl["sent_at"])); ?>"><?php echo h(date("M j", strtotime((string)$rl["sent_at"]))); ?></td>
+                            <td data-label="Paid"<?php echo $paid ? ' title="' . h(apx_date($rl["released_at"])) . '"' : ""; ?>><?php echo $paid ? h(date("M j", strtotime((string)$rl["released_at"]))) : "-"; ?></td>
+                            <td data-label="Control no." class="ap-relref">
+                                <?php if ($paid): ?><?php echo h($rl["release_ref"]); ?>
+                                <?php elseif ($canPayRelease): $rid = intval($rl["id"]); ?>
+                                <form method="post" class="ap-relpay">
+                                    <?php echo csrf_field(); ?><input type="hidden" name="ticket_id" value="<?php echo $tid; ?>"><input type="hidden" name="action" value="release_paid"><input type="hidden" name="release_id" value="<?php echo $rid; ?>">
+                                    <label class="ap-sr" for="ap-ctl-<?php echo $rid; ?>">NetSuite control number for release #<?php echo intval($rl["release_no"]); ?></label>
+                                    <input id="ap-ctl-<?php echo $rid; ?>" type="text" name="release_ref" maxlength="80" required placeholder="Control no.">
+                                    <button type="submit" class="btn btn-primary" data-once>Mark paid</button>
+                                </form>
+                                <?php else: ?><span class="ap-muted">Waiting for Cash Management</span><?php endif; ?>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                    <tfoot><tr><td colspan="6" class="ap-muted">Released <?php echo h(apx_money($relPlanned)); ?> of <?php echo h(apx_money($ticket["amount"])); ?></td></tr></tfoot>
+                </table>
+                <?php endif; ?>
+            </div>
+            <?php endif; ?>
+
+            <?php if ($hasActions): ?>
             <div class="card">
                 <h2>Actions</h2>
                 <?php if ($actor["is_staff"] && !$final): ?>
@@ -291,15 +363,6 @@ $v = $mode === "resubmit" && $ticket ? $ticket : $old; // form defaults
                         </select>
                         <button type="submit" class="btn btn-light">Assign</button>
                     </form>
-                    <?php if ($st === "APPROVED"): ?>
-                    <form method="post" class="ap-pay">
-                        <?php echo csrf_field(); ?><input type="hidden" name="ticket_id" value="<?php echo $tid; ?>"><input type="hidden" name="action" value="MARK_PAID">
-                        <div><label for="ap-ref">NetSuite reference</label><input id="ap-ref" type="text" name="netsuite_ref" maxlength="80" required></div>
-                        <?php if ($noticeOn): ?><div><label for="ap-disb">Disbursement reference (optional)</label><input id="ap-disb" type="text" name="disbursement_ref" maxlength="80"></div><?php endif; ?>
-                        <div><label for="ap-paid">Paid date</label><input id="ap-paid" type="date" name="paid_at" max="<?php echo date("Y-m-d"); ?>" value="<?php echo date("Y-m-d"); ?>" required></div>
-                        <button type="submit" class="btn btn-primary">Mark as paid</button>
-                    </form>
-                    <?php endif; ?>
                 <?php endif; ?>
                 <?php if (($actor["is_staff"] && !$final) || $canCancelReq): ?>
                     <form method="post" class="ap-remarks">
@@ -359,13 +422,78 @@ $v = $mode === "resubmit" && $ticket ? $ticket : $old; // form defaults
     </div>
     <?php endif; ?>
 
+<?php elseif ($mode === "treasury"): ?>
+    <div class="card ap-tablecard">
+        <?php if (!$relReady && !$caReady): ?>
+            <div class="ap-empty"><strong>Cash Management is not set up yet.</strong>Ask System Admin to import the Cash Management migration, then reload this page.</div>
+        <?php elseif (!$rows && !$lgtRows): ?>
+            <div class="ap-empty"><strong>Nothing is waiting for Cash Management.</strong>Releases that Accounting sends will appear here.</div>
+        <?php else: ?>
+        <?php if ($rows): ?>
+        <h2 class="ap-tt">Payment requests</h2>
+        <table class="ap-table">
+            <caption class="ap-sr">Payments sent to Cash Management</caption>
+            <thead><tr><th scope="col">Ticket</th><th scope="col">Payee</th><th scope="col">Dept</th><th scope="col" class="ap-num">Amount</th><th scope="col">Releases</th><th scope="col">Status</th></tr></thead>
+            <tbody>
+            <?php foreach ($rows as $r): $rl = $r["releases"] ?? []; $np = count(array_filter($rl, fn($x) => (string)$x["status"] === "RELEASED")); $ns = count($rl) - $np; ?>
+                <tr>
+                    <td data-label="Ticket"><a class="ap-tno" href="?mode=view&amp;id=<?php echo intval($r["id"]); ?>"><?php echo h($r["ticket_no"]); ?></a></td>
+                    <td data-label="Payee" class="ap-wrap"><?php echo h($r["payee"]); ?></td>
+                    <td data-label="Dept"><?php echo h($r["department"]); ?></td>
+                    <td data-label="Amount" class="ap-num"><?php echo h(number_format((float)$r["amount"], 2)); ?></td>
+                    <td data-label="Releases"><?php echo $ns > 0 ? '<span class="ap-chip ap-chip-blue">' . $ns . " to pay</span> " : ""; ?><?php echo $np > 0 ? '<span class="ap-chip ap-chip-green">' . $np . " paid</span>" : ""; ?></td>
+                    <td data-label="Status"><?php echo apx_chip($r["status"]); ?></td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+        <?php endif; ?>
+        <?php if ($lgtRows): ?>
+        <h2 class="ap-tt">LGT requests</h2>
+        <table class="ap-table ap-lgttable">
+            <caption class="ap-sr">LGT requests with releases for Cash Management</caption>
+            <thead><tr><th scope="col">LGT no.</th><th scope="col">Payee</th><th scope="col">Dept</th><th scope="col" class="ap-num">Budget</th><th scope="col">Releases</th></tr></thead>
+            <tbody>
+            <?php foreach ($lgtRows as $r): $cno = ca_display_no($r["approval_no"]); ?>
+                <tr>
+                    <td data-label="LGT no."><?php if ($isQueueUser || $actor["is_admin"]): ?><a class="ap-tno" href="ceo_approvals.php?mode=view&amp;id=<?php echo intval($r["id"]); ?>"><?php echo h($cno); ?></a><?php else: ?><span class="ap-tno"><?php echo h($cno); ?></span><?php endif; ?></td>
+                    <td data-label="Payee" class="ap-wrap"><?php echo h(trim((string)$r["payee"]) !== "" ? $r["payee"] : "-"); ?></td>
+                    <td data-label="Dept" class="ap-wrap"><?php echo h($r["requester_department"]); ?></td>
+                    <td data-label="Budget" class="ap-num"><?php echo h(number_format((float)$r["budget_amount"], 2)); ?></td>
+                    <td data-label="Releases" class="ap-relref">
+                        <ul class="ap-lgtrel">
+                        <?php foreach ($r["releases"] as $rl): $paid = (string)$rl["status"] === "RELEASED"; $rid = intval($rl["id"]); ?>
+                            <li>
+                                <span class="ap-lgtrel-info"><b>#<?php echo intval($rl["release_no"]); ?></b> <?php echo h(apx_money($rl["amount"])); ?>
+                                    <span class="ap-chip ap-chip-<?php echo $paid ? "green" : "blue"; ?>"><?php echo $paid ? "Paid" : "Sent"; ?></span>
+                                    <?php if ($paid): ?><span class="ap-muted">Control no. <?php echo h($rl["release_ref"]); ?></span><?php endif; ?></span>
+                                <?php if (!$paid && ($isCash || $actor["is_admin"])): ?>
+                                <form method="post" class="ap-relpay">
+                                    <?php echo csrf_field(); ?><input type="hidden" name="action" value="ca_release_paid"><input type="hidden" name="release_id" value="<?php echo $rid; ?>">
+                                    <label class="ap-sr" for="ap-lctl-<?php echo $rid; ?>">NetSuite control number for <?php echo h($cno); ?> release #<?php echo intval($rl["release_no"]); ?></label>
+                                    <input id="ap-lctl-<?php echo $rid; ?>" type="text" name="release_ref" maxlength="80" required placeholder="Control no.">
+                                    <button type="submit" class="btn btn-primary" data-once>Mark paid</button>
+                                </form>
+                                <?php elseif (!$paid): ?><span class="ap-muted">Waiting for Cash Management</span><?php endif; ?>
+                            </li>
+                        <?php endforeach; ?>
+                        </ul>
+                    </td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+        <?php endif; ?>
+        <?php endif; ?>
+    </div>
+
 <?php else: /* my / queue lists */ ?>
-    <?php if ($summary): $chips = ["SUBMITTED", "IN_REVIEW", "FOR_LGT", "RETURNED", "APPROVED"]; ?>
-    <div class="ap-stats">
+    <?php if ($summary): $chips = ["SUBMITTED", "IN_REVIEW", "FOR_LGT", "RETURNED", "APPROVED", "FOR_TREASURY"]; ?>
+    <div class="ap-stats ap-stats7">
         <?php foreach ($chips as $c): ?>
             <a class="ap-stat <?php echo $filters["status"] === $c ? "on" : ""; ?>" href="?mode=<?php echo h($mode); ?>&amp;status=<?php echo h($c); ?>"><span class="ap-stat-label"><?php echo h(ap_statuses()[$c]); ?></span><span class="ap-stat-value"><?php echo intval($summary[$c] ?? 0); ?></span></a>
         <?php endforeach; ?>
-        <a class="ap-stat <?php echo $filters["status"] === "PAID" ? "on" : ""; ?>" href="?mode=<?php echo h($mode); ?>&amp;status=PAID"><span class="ap-stat-label">Paid this month</span><span class="ap-stat-value"><?php echo intval($summary["PAID_MONTH"]); ?></span></a>
+        <a class="ap-stat <?php echo $filters["status"] === "PAID" ? "on" : ""; ?>" href="?mode=<?php echo h($mode); ?>&amp;status=PAID"><span class="ap-stat-label">Complete this month</span><span class="ap-stat-value"><?php echo intval($summary["PAID_MONTH"]); ?></span></a>
     </div>
     <?php endif; ?>
 

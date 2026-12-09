@@ -7,7 +7,7 @@ require_once __DIR__ . '/upload.php';
 if (!defined('ORDESK_PAYMENT_LGT_LIMIT')) define('ORDESK_PAYMENT_LGT_LIMIT', 50000);
 
 function ap_statuses() {
-    return ['SUBMITTED' => 'Submitted', 'IN_REVIEW' => 'In Review', 'FOR_LGT' => 'For LGT Approval', 'RETURNED' => 'Returned', 'APPROVED' => 'Approved', 'PAID' => 'Paid', 'CANCELLED' => 'Cancelled'];
+    return ['SUBMITTED' => 'Submitted', 'IN_REVIEW' => 'In Review', 'FOR_LGT' => 'For LGT Approval', 'RETURNED' => 'Returned', 'APPROVED' => 'Approved', 'FOR_TREASURY' => 'For Cash Management', 'PAID' => 'Complete', 'CANCELLED' => 'Cancelled'];
 }
 
 function ap_is_final($status) {
@@ -59,18 +59,22 @@ function ap_actor() {
         'is_admin' => $isAdmin,
         'is_ceo' => $isCeo,
         'is_staff' => $isAcc || $isAdmin,
-        'can_request' => !$isCeo && !$isAcc && ordesk_module_access_level('ACCOUNTING_PAYMENTS') === 'MANAGE',
+        'is_cash' => ordesk_is_cash_management_team(), // V2.1017: pays releases only; never part of is_staff
+        'can_request' => !$isCeo && !$isAcc && !ordesk_is_cash_management_team() && ordesk_module_access_level('ACCOUNTING_PAYMENTS') === 'MANAGE',
     ];
 }
 
 function ap_get($conn, $id) {
-    $rows = ap_rows($conn, 'SELECT * FROM acc_payment_tickets WHERE id=? LIMIT 1', 'i', (int)$id);
+    $rel = ap_releases_ready($conn) ? ', (SELECT COUNT(*) FROM acc_payment_releases r WHERE r.ticket_id=t.id) AS rel_n' : '';
+    $rows = ap_rows($conn, 'SELECT t.*' . $rel . ' FROM acc_payment_tickets t WHERE t.id=? LIMIT 1', 'i', (int)$id);
     return $rows[0] ?? null;
 }
 
 function ap_can_view($ticket, array $a) {
     if (!$ticket) return false;
     if ($a['is_staff'] || $a['is_ceo']) return true;
+    // Cash Management sees tickets with releases only: FOR_TREASURY always has one; PAID needs rel_n (set by ap_get), so pre-V2.1017 PAID tickets stay closed.
+    if (!empty($a['is_cash']) && ((string)$ticket['status'] === 'FOR_TREASURY' || ((string)$ticket['status'] === 'PAID' && (int)($ticket['rel_n'] ?? 0) > 0))) return true;
     return $a['department'] !== '' && (string)$ticket['department'] === $a['department'];
 }
 
@@ -222,14 +226,14 @@ function ap_create($conn, array $a, array $in, $upload) {
     }, array_column($saved, 'path'));
 }
 
-/** Status moves. Actions: START_REVIEW, RETURN (remarks required), APPROVE, MARK_PAID ($extra: netsuite_ref, paid_at Y-m-d), CANCEL.
+/** Status moves. Actions: START_REVIEW, RETURN (remarks required), APPROVE, CANCEL.
+    V2.1017: paying is ap_add_release (Accounting) + ap_release_paid (Cash Management); the last paid release completes the ticket.
     Returns the new status. */
 function ap_transition($conn, array $a, $id, $action, $remarks = '', array $extra = []) {
     $map = [
         'START_REVIEW' => [['SUBMITTED'], 'IN_REVIEW'],
         'RETURN' => [['SUBMITTED', 'IN_REVIEW'], 'RETURNED'],
         'APPROVE' => [['IN_REVIEW'], 'APPROVED'],
-        'MARK_PAID' => [['APPROVED'], 'PAID'],
         'CANCEL' => [['SUBMITTED', 'IN_REVIEW', 'RETURNED', 'APPROVED'], 'CANCELLED'],
     ];
     $action = strtoupper((string)$action);
@@ -263,18 +267,6 @@ function ap_transition($conn, array $a, $id, $action, $remarks = '', array $extr
     } elseif ($action === 'APPROVE') {
         $set .= ', approved_by=?, approved_at=NOW()';
         $types .= 'i'; $params[] = $a['user_id'];
-    } elseif ($action === 'MARK_PAID') {
-        $ref = trim((string)($extra['netsuite_ref'] ?? ''));
-        if ($ref === '' || mb_strlen($ref) > 80) throw new InvalidArgumentException('Enter the NetSuite reference number (max 80 characters).');
-        $paid = trim((string)($extra['paid_at'] ?? ''));
-        $d = DateTime::createFromFormat('Y-m-d', $paid);
-        if (!$d || $d->format('Y-m-d') !== $paid || $paid > date('Y-m-d')) throw new InvalidArgumentException('Enter a valid paid date (not in the future).');
-        $set .= ', netsuite_ref=?, paid_at=?, paid_by=?';
-        $types .= 'ssi'; array_push($params, $ref, $paid, $a['user_id']);
-        $disb = trim(preg_replace('/[\x00-\x1F\x7F]/', '', (string)($extra['disbursement_ref'] ?? '')));
-        if (mb_strlen($disb) > 80) throw new InvalidArgumentException('Disbursement reference is too long (max 80 characters).');
-        if ($disb !== '' && ap_notice_ready($conn)) { $set .= ', disbursement_ref=?'; $types .= 's'; $params[] = $disb; }
-        $details = trim('NetSuite ref ' . $ref . ', paid ' . $paid . '. ' . $remarks);
     }
     $types .= 'is'; array_push($params, (int)$id, $old);
 
@@ -286,6 +278,87 @@ function ap_transition($conn, array $a, $id, $action, $remarks = '', array $extr
         ap_log($conn, $t, $a, $action, $details, $old, $to);
     });
     return $to;
+}
+
+/** V2.1017 release rows of one ticket, by release_no ([] before the migration). */
+function ap_releases($conn, $ticketId) {
+    return ap_releases_ready($conn) ? ap_rows($conn, 'SELECT * FROM acc_payment_releases WHERE ticket_id=? ORDER BY release_no', 'i', (int)$ticketId) : [];
+}
+
+/** Pesos DECIMAL string -> integer centavos, so money sums are compared exactly. */
+function ap_centavos($v) {
+    return (int)round((float)$v * 100);
+}
+
+/** Accounting (staff/admin, not the submitter) sends a release (max 5, total <= ticket amount) to Cash Management.
+    First release moves APPROVED -> FOR_TREASURY. Returns the release number. */
+function ap_add_release($conn, array $a, $id, $amount) {
+    if (!ap_releases_ready($conn)) throw new InvalidArgumentException('Cash Management releases are not installed yet.');
+    if (!$a['is_staff']) throw new InvalidArgumentException('Only Accounting can do this.');
+    $amt = ap_amount($amount);
+    $t = ap_get($conn, $id);
+    if (!ap_can_view($t, $a)) throw new InvalidArgumentException('Payment request not found.');
+    if ((int)$t['created_by'] === $a['user_id']) throw new InvalidArgumentException('You cannot process a request you submitted.');
+    return ap_tx($conn, function () use ($conn, $a, $id, $amt) {
+        // Ticket row lock first: two clicks cannot both pass the count/sum check.
+        $t = ap_rows($conn, 'SELECT * FROM acc_payment_tickets WHERE id=? FOR UPDATE', 'i', (int)$id)[0] ?? null;
+        $old = (string)($t['status'] ?? '');
+        if (!in_array($old, ['APPROVED', 'FOR_TREASURY'], true)) throw new InvalidArgumentException('This request cannot be changed from its current status.');
+        $s = ap_rows($conn, 'SELECT COUNT(*) n, COALESCE(SUM(amount),0) total FROM acc_payment_releases WHERE ticket_id=?', 'i', (int)$id)[0];
+        if ((int)$s['n'] >= 5) throw new InvalidArgumentException('A request can have at most 5 releases.');
+        if (ap_centavos($s['total']) + ap_centavos($amt) > ap_centavos($t['amount'])) throw new InvalidArgumentException('Releases cannot exceed the request amount.');
+        $no = (int)$s['n'] + 1;
+        ap_exec($conn, "INSERT INTO acc_payment_releases (ticket_id,release_no,amount,status,sent_by,sent_at) VALUES (?,?,?,'SENT',?,NOW())", 'iisi', (int)$id, $no, $amt, $a['user_id']);
+        if ($old === 'APPROVED' && ap_exec($conn, "UPDATE acc_payment_tickets SET status='FOR_TREASURY' WHERE id=? AND status='APPROVED'", 'i', (int)$id) < 1) {
+            throw new InvalidArgumentException('This request was changed by someone else. Reload and try again.');
+        }
+        ap_log($conn, $t, $a, $old === 'APPROVED' ? 'SEND_TREASURY' : 'ADD_RELEASE', 'Release #' . $no . ' (PHP ' . number_format((float)$amt, 2) . ') sent to Cash Management.', $old, 'FOR_TREASURY');
+        return $no;
+    });
+}
+
+/** Cash Management (or admin, not the submitter) marks a SENT release paid with the NetSuite control number.
+    When the paid releases add up to the ticket amount the ticket becomes PAID (Complete) in the same transaction.
+    Returns 'PAID' | 'FOR_TREASURY'. Caller sends ap_send_notice() after a PAID result (outside the transaction). */
+function ap_release_paid($conn, array $a, $releaseId, $ctrlNo) {
+    if (!ap_releases_ready($conn)) throw new InvalidArgumentException('Cash Management releases are not installed yet.');
+    if (empty($a['is_cash']) && !$a['is_admin']) throw new InvalidArgumentException('Only Cash Management can do this.');
+    $ctrl = trim(preg_replace('/[\x00-\x1F\x7F]/', '', (string)$ctrlNo));
+    if ($ctrl === '' || mb_strlen($ctrl) > 80) throw new InvalidArgumentException('Enter the NetSuite control number (max 80 characters).');
+    $r = ap_rows($conn, 'SELECT * FROM acc_payment_releases WHERE id=? LIMIT 1', 'i', (int)$releaseId)[0] ?? null;
+    $t = ($r && $r['ticket_id'] !== null) ? ap_get($conn, $r['ticket_id']) : null; // LGT releases (ticket_id NULL) are paid via ca_release_paid
+    if (!ap_can_view($t, $a)) throw new InvalidArgumentException('Payment request not found.');
+    if ((int)$t['created_by'] === $a['user_id']) throw new InvalidArgumentException('You cannot process a request you submitted.');
+    return ap_tx($conn, function () use ($conn, $a, $r, $ctrl) {
+        $t = ap_rows($conn, 'SELECT * FROM acc_payment_tickets WHERE id=? FOR UPDATE', 'i', (int)$r['ticket_id'])[0] ?? null;
+        if (!$t || (string)$t['status'] !== 'FOR_TREASURY') throw new InvalidArgumentException('This request cannot be changed from its current status.');
+        if (ap_exec($conn, "UPDATE acc_payment_releases SET status='RELEASED', released_by=?, released_at=CURDATE(), release_ref=? WHERE id=? AND status='SENT'", 'isi', $a['user_id'], $ctrl, (int)$r['id']) < 1) {
+            throw new InvalidArgumentException('This request was changed by someone else. Reload and try again.');
+        }
+        ap_log($conn, $t, $a, 'RELEASE_PAID', 'Release #' . (int)$r['release_no'] . ' (PHP ' . number_format((float)$r['amount'], 2) . ') paid, NetSuite control no. ' . $ctrl . '.', 'FOR_TREASURY', 'FOR_TREASURY');
+        $paid = ap_rows($conn, "SELECT COALESCE(SUM(amount),0) s FROM acc_payment_releases WHERE ticket_id=? AND status='RELEASED'", 'i', (int)$t['id'])[0]['s'];
+        if (ap_centavos($paid) !== ap_centavos($t['amount'])) return 'FOR_TREASURY';
+        if (ap_exec($conn, "UPDATE acc_payment_tickets SET status='PAID', paid_at=CURDATE(), paid_by=?, netsuite_ref=? WHERE id=? AND status='FOR_TREASURY'", 'isi', $a['user_id'], $ctrl, (int)$t['id']) < 1) {
+            throw new InvalidArgumentException('This request was changed by someone else. Reload and try again.');
+        }
+        ap_log($conn, $t, $a, 'COMPLETE', 'All releases paid. Request complete.', 'FOR_TREASURY', 'PAID');
+        return 'PAID';
+    });
+}
+
+/** Cash Management tab: FOR_TREASURY + PAID-with-releases tickets, newest first, each with 'releases'. Staff/admin/CEO/Cash Management only. */
+function ap_treasury_list($conn, array $a) {
+    if (!ap_releases_ready($conn) || (!$a['is_staff'] && !$a['is_ceo'] && empty($a['is_cash']))) return [];
+    // shortcut: newest 500 only, add paging if the Cash Management list grows past that
+    $rows = ap_rows($conn, "SELECT * FROM acc_payment_tickets t WHERE t.status='FOR_TREASURY' OR (t.status='PAID' AND EXISTS (SELECT 1 FROM acc_payment_releases r WHERE r.ticket_id=t.id)) ORDER BY t.id DESC LIMIT 500");
+    $map = [];
+    if ($rows) {
+        $ids = array_map('intval', array_column($rows, 'id'));
+        foreach (ap_rows($conn, 'SELECT * FROM acc_payment_releases WHERE ticket_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ') ORDER BY ticket_id, release_no', str_repeat('i', count($ids)), ...$ids) as $r) $map[(int)$r['ticket_id']][] = $r;
+    }
+    foreach ($rows as &$t) $t['releases'] = $map[(int)$t['id']] ?? [];
+    unset($t);
+    return $rows;
 }
 
 /** Requester fixes a RETURNED request (same fields as create) and may add files; goes back to SUBMITTED. Old files are kept. */
@@ -363,6 +436,19 @@ function ap_lgt_ready($conn) {
     return $c && mysqli_num_rows($c) > 0;
 }
 
+/** V2.1017 acc_payment_releases table present? No static cache (same as ap_lgt_ready). */
+function ap_releases_ready($conn) {
+    $t = mysqli_query($conn, "SHOW TABLES LIKE 'acc_payment_releases'");
+    return $t && mysqli_num_rows($t) > 0;
+}
+
+/** V2.1018 releases can belong to an LGT request (ceo_approval_id column present). No static cache. */
+function ap_releases_ca_ready($conn) {
+    if (!ap_releases_ready($conn)) return false;
+    $c = mysqli_query($conn, "SHOW COLUMNS FROM acc_payment_releases LIKE 'ceo_approval_id'");
+    return $c && mysqli_num_rows($c) > 0;
+}
+
 /** Payment ticket linked to an LGT (ceo_approvals) row, or null. */
 function ap_lgt_link($conn, $caId) {
     if (!ap_lgt_ready($conn)) return null;
@@ -386,9 +472,10 @@ function ap_send_lgt($conn, array $a, $id) {
         . ($t['due_date'] ? ', due ' . date('M j, Y', strtotime($t['due_date'])) : '') . ', requested by ' . ($dept !== '' ? $dept : 'a department') . '. Purpose: ';
     $c = ca_clean_input([
         'description' => $head . mb_substr((string)$t['purpose'], 0, max(0, 5000 - mb_strlen($head))),
-        'request_type' => 'OTHER', 'request_type_other' => 'Payment request', 'priority' => 'NORMAL', 'date_needed' => '',
+        'request_type' => 'OTHER', 'request_type_other' => 'Payment request', 'payee' => (string)$t['payee'], 'date_needed' => max((string)$t['due_date'], date('Y-m-d')),
         'has_budget' => 1, 'budget_amount' => (string)$t['amount'],
-        'involved_1' => 'ACCOUNTING', 'involved_2' => in_array($dept, $valid, true) && $dept !== 'ACCOUNTING' ? $dept : 'CASH MANAGEMENT',
+        // John 2026-12-09: ACCOUNTING is the LGT receiver; the ticket's department is the requesting section
+        'involved_1' => in_array($dept, $valid, true) && $dept !== 'ACCOUNTING' ? $dept : 'CASH MANAGEMENT', 'involved_2' => ['ACCOUNTING'],
     ]);
     $ca = ca_actor();
     $ca['department'] = 'ACCOUNTING';

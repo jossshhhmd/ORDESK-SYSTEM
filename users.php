@@ -325,6 +325,7 @@ $moduleCatalog = function_exists("ordesk_module_catalog") ? ordesk_module_catalo
 $configurableModules = array_filter($moduleCatalog, function($meta) { return empty($meta["always_on"]) && empty($meta["tc_only"]); });
 /* Grouped like the Audit Calendar section picker; option values are unchanged department names. */
 $departmentGroups = ordesk_department_groups();
+$departmentGroups["INVENTORY MANAGEMENT"] = ["INVENTORY MANAGEMENT"]; // V2.1019 (John): the I.M manager's own department; kept out of access.php so parent-manager coverage (V2.967) does not widen
 $departments = array_merge(...array_values($departmentGroups));
 function departmentOptionsHtml($groups, $selected = "") {
     $out = "";

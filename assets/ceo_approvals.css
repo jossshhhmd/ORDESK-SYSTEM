@@ -22,10 +22,22 @@
 .cea-pill-urgent input:checked + span { background: #b42318; border-color: #b42318; }
 .cea-pill input:focus-visible + span { outline: 3px solid #9cc3ff; outline-offset: 2px; }
 
-/* Date Needed + reason only when High/Urgent is picked (server enforces too) */
-.cea-urgent { display: none; padding: 14px; border: 1px solid #f0cf9e; border-radius: 8px; background: #fff4dd; }
-.cea-form:has(input[name=priority][value=HIGH]:checked, input[name=priority][value=URGENT]:checked) .cea-urgent { display: block; }
-.cea-urgent-note { margin: 0 0 12px; color: #9a4a00; font-weight: 700; font-size: 14px; }
+/* Priority is chosen by LGT when approving (fieldset in the decision card) */
+.cea-page fieldset.cea-prio { margin: 0 0 14px; padding: 0; border: 0; min-width: 0; }
+.cea-prio legend { padding: 0; margin-bottom: 8px; font-size: 13px; font-weight: 700; color: #3c4f70; }
+.cea-prio .hint { margin-top: 6px; }
+
+/* Receiver chip picker: select + Add, chips with Remove (real buttons), hidden involved_2[] per chip */
+.cea-rcv-add { display: flex; gap: 8px; align-items: center; }
+.cea-rcv-add select { flex: 1 1 auto; min-width: 0; }
+.cea-page .cea-rcv-add .btn { flex: 0 0 auto; min-width: 88px; }
+.cea-rcv-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.cea-rcv-list:empty { display: none; }
+.cea-rcv-chip { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-height: 36px; padding: 0 4px 0 12px; border-radius: 999px; background: #eaf1fd; color: #244a95; font-size: 13px; font-weight: 700; }
+.cea-rcv-chip span { overflow-wrap: anywhere; }
+.cea-page .cea-rcv-chip button { min-height: 28px !important; padding: 0 10px !important; border: 0; border-radius: 999px; background: #fff; color: #a12020; font-size: 12px; font-weight: 700; cursor: pointer; }
+.cea-page .cea-rcv-chip button:hover { background: #fdecec; }
+.cea-rcv-chip button:focus-visible { outline: 3px solid #9cc3ff; outline-offset: 2px; }
 
 .cea-readonly { background: #f7faff; color: #244a95; border: 1px solid #cfdced; }
 .cea-warn { background: #fff4dd; color: #9a4a00; border: 1px solid #f0cf9e; font-weight: 600; }
@@ -45,6 +57,7 @@
     .cea-grouprow th { border-radius: 8px; margin-bottom: 8px; }
     .cea-pill { flex: 1 1 40%; } .cea-pill span { width: 100%; justify-content: center; box-sizing: border-box; }
     .cea-decide .btn, .cea-done .btn { flex: 1 1 100%; }
+    .cea-rcv-add { flex-wrap: wrap; } .cea-rcv-add select, .cea-page .cea-rcv-add .btn { flex: 1 1 100%; }
 }
 @media (prefers-reduced-motion: reduce) { .cea-pill span { transition: none; } }
 
@@ -332,3 +345,29 @@
 .cea-page .cea-bpan h2 { color: #a01818 !important; }
 @media (min-width: 761px) { .cea-page td.cea-cbx { vertical-align: top !important; padding-top: 13px !important; } }
 .cea-page input[type="checkbox"][name="ids[]"], .cea-page input[type="checkbox"][data-all], .cea-page .cea-brow input[type="checkbox"] { height: 18px !important; min-height: 0 !important; max-height: 18px !important; width: 18px !important; min-width: 0 !important; padding: 0 !important; }
+/* V2.1017 Received list: Mark done form stacks inside the Action cell, department names stay whole */
+@media (min-width: 761px) {
+    .cea-page td .cea-done { flex-direction: column; align-items: stretch; min-width: 150px; }
+    .cea-page td[data-label="From"] { min-width: 130px; overflow-wrap: normal; word-break: normal; }
+}
+
+/* V2.1018 LGT treasury progress strip: wraps, never scrolls */
+.cea-page .cea-strip { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.cea-page .cea-strip li { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid #d9e2f1; border-radius: 10px; background: #f6f8fc; color: #5b6b86; min-width: 0; overflow-wrap: anywhere; }
+.cea-page .cea-strip b { font-size: 13px; color: #1e2f4d; }
+.cea-page .cea-strip span { font-size: 12px; }
+.cea-page .cea-strip .cea-st-done { background: #e8f6ee; border-color: #b7e0c8; }
+.cea-page .cea-strip .cea-st-now { background: #e6f0ff; border-color: #a9c6f5; }
+.cea-page .cea-strip .cea-st-warn { background: #fff4dd; border-color: #f0cf9e; }
+@media (max-width: 760px) { .cea-page .cea-strip { grid-template-columns: 1fr 1fr; } }
+.cea-page .cea-rel .ap-pay { margin-bottom: 14px; }
+.cea-page .cea-rel .cea-relsum { display: flex; flex-wrap: wrap; gap: 8px 10px; margin-bottom: 12px; }
+.cea-page .cea-rel .cea-relsum span { background: #eef3fb; border-radius: 999px; padding: 4px 12px; font-size: 13px; color: #35507a; }
+.cea-page .cea-rel .cea-relsum b { color: #12305f; }
+.cea-page .cea-accret { margin-top: 6px; }.cea-page .cea-accret input[type=text] { width: 100%; max-width: 100%; box-sizing: border-box; }
+/* V2.1018 mobile: release rows as a 2-column grid instead of six stacked fields */
+@media (max-width: 760px) {
+    .cea-page .cea-rel .ap-reltable tbody tr { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; align-items: start; }
+    .cea-page .cea-rel .ap-reltable tbody td { min-width: 0; overflow-wrap: anywhere; padding: 0; border: 0; }
+    .cea-page .cea-rel .ap-reltable tbody td[data-label="Control no."] { grid-column: 1 / -1; }
+}

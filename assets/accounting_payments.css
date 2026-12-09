@@ -108,3 +108,35 @@
 .ca-var-short { background: #e0f4f8; border-color: #a9dbe6; color: #0e6a80; }
 .ca-var-exact { background: #e8f7ee; border-color: #b9e6c9; color: #146c3a; }
 @media (max-width: 760px) { .ca-chip { flex: 1 1 auto; justify-content: center; } }
+
+/* V2.1017 Cash Management: release table + treasury list */
+.ap-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ap-wrap, .ap-relref { overflow-wrap: anywhere; }
+.ap-pay .hint { flex: 1 1 100%; margin: 0; color: #5f6f86; font-size: 13px; }
+.ap-reltable { table-layout: auto; }
+.ap-reltable tfoot td { border-bottom: 0; padding-top: 10px; }
+.ap-relpay { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 0; }
+.ap-relpay input { flex: 1 1 180px; min-width: 0; min-height: 44px; }
+.ap-relpay .btn { min-height: 44px; }
+@media (min-width: 1121px) { .ap-stats7 { grid-template-columns: repeat(7, minmax(0, 1fr)); } }
+@media (max-width: 760px) {
+    .ap-reltable tfoot { display: block; }
+    .ap-relpay .btn { flex: 1 1 100%; }
+}
+.ap-table th { white-space: nowrap; }
+.ap-table td.ap-num, .ap-table td:first-child { white-space: nowrap; }
+@media (max-width: 760px) { .ap-table td.ap-num, .ap-table td:first-child { white-space: normal; } }
+.ap-reltable td[data-label="Sent"], .ap-reltable td[data-label="Paid"] { white-space: nowrap; }
+.ap-relpay input { flex: 1 1 130px; }
+.ap-relpay input { flex: 1 1 100%; width: 100%; box-sizing: border-box; }
+@media (max-width: 760px) { .ap-table td { box-sizing: border-box; } }
+@media (min-width: 761px) { .ap-reltable th, .ap-reltable td { padding-left: 6px; padding-right: 6px; } }
+
+/* V2.1018 Cash Management tab: LGT requests with per-release payment form */
+.ap-page .ap-tt { margin: 18px 0 8px; font-size: 16px; }
+.ap-page .ap-tt:first-child { margin-top: 0; }
+.ap-lgtrel { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.ap-lgtrel li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; }
+.ap-lgtrel-info { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; overflow-wrap: anywhere; min-width: 0; }
+.ap-lgtrel .ap-relpay { flex: 1 1 260px; min-width: 0; }
+.ap-lgttable td { vertical-align: top; }

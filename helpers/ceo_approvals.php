@@ -11,16 +11,17 @@
    ca_group_of($dept): string                    group key from ordesk_department_groups(), unknown = 'OTHER'
    ca_get($conn,$id): ?array                     ceo_approvals row + 'involved' => [involved rows ordered by sort_no]
    ca_logs($conn,$id): array                     log rows, oldest first
-   ca_can_view($row,$a,$involvedDepts=null): bool  CEO/admin all; own section; involved section once APPROVED
+   ca_can_view($row,$a,$involvedDepts=null): bool  CEO/admin all; submitter (requester_id); own section; receiving section once APPROVED
    ca_can_decide($a): bool                       raw CEO and NOT Admin acting mode (F1)
-   ca_can_act($row,$a): bool                     APPROVED + my section is the Receiving (last) involved row and OPEN + not admin mode
+   ca_can_act($row,$a): bool                     APPROVED + my section has an OPEN receiver row (sort_no >= 2)
+   ca_receivers($row): array                     receiver rows (sort_no >= 2, up to 5); ca_completed($row) = all receivers DONE
    ca_next_no($conn): string                     'CEO-0007' (never resets); call inside a transaction
    ca_log($conn,$row,$a,$action,$details,$old,$new): void
    ca_request_types(): [CODE => Label]           PO_APPROVAL, CASH_ADVANCE, FLIGHT_TICKET, OTHER; ca_type_label($row), ca_has_type($conn)
    ca_display_no($dbNo): string                  'CEO-0001' -> 'LGT-001' (display only)
-   ca_clean_input(array $in, $legacyPriority=null): array  description, request_type(+_other), priority, priority_reason, date_needed, involved => [requesting, receiving]
+   ca_clean_input(array $in): array              description, request_type(+_other), payee, date_needed (required), involved => [requesting, receiver 1..5]; priority always NORMAL (LGT sets it)
    ca_create($conn,$a,array $in,$upload): int    new id; $upload = $_FILES['file'] (optional, 1 file, 10 MB)
-   ca_decide($conn,$a,$id,$action,$comment): void  $action APPROVE|DECLINE|RETURN; comment required for DECLINE/RETURN
+   ca_decide($conn,$a,$id,$action,$comment,$priority=''): void  $action APPROVE|DECLINE|RETURN; APPROVE needs a ca_priorities() key; comment required for DECLINE/RETURN
    ca_resubmit($conn,$a,$id,array $in,$upload): void  RETURNED -> PENDING, requester section only; new file replaces old
    ca_cancel($conn,$a,$id): void                 PENDING/RETURNED -> CANCELLED, requester section only
    ca_mark_done($conn,$a,$id,$note): void        my section's involved row OPEN -> DONE
@@ -58,6 +59,14 @@ function ca_has_type($conn) {
     return $has = ($r && mysqli_num_rows($r) > 0);
 }
 
+/** V2.1017: payee column is optional until the migration is imported; validation still runs, storing is skipped. */
+function ca_has_payee($conn) {
+    static $has = null;
+    if ($has !== null) return $has;
+    $r = mysqli_query($conn, "SHOW COLUMNS FROM ceo_approvals LIKE 'payee'");
+    return $has = ($r && mysqli_num_rows($r) > 0);
+}
+
 /** V2.979: tab key under a department group: Stock Control = Ocampos SM (every Stock account is Ocampos for now; users.sc_tag is only an account code SC1-SC4), Retail = branch, else the department. shortcut: add a real location field when SW SM requests start. */
 function ca_section_key(array $row) {
     $dept = (string)($row['requester_department'] ?? '');
@@ -76,7 +85,7 @@ function ca_priorities() {
 }
 
 function ca_request_types() {
-    return ['PO_APPROVAL' => 'P.O Approval', 'CASH_ADVANCE' => 'Cash Advance', 'FLIGHT_TICKET' => 'Flight Ticket', 'OTHER' => 'Other'];
+    return ['PO_APPROVAL' => 'P.O Approval', 'CASH_ADVANCE' => 'Cash Advance', 'FLIGHT_TICKET' => 'Flight Ticket', 'DEPARTMENT_BUDGET' => 'Department Budget', 'OTHER' => 'Other'];
 }
 
 /** Label for a row: type, "Other: text", or '' for old rows without a type. */
@@ -94,6 +103,7 @@ function ca_display_no($n) {
 
 function ca_group_of($dept) {
     $dept = strtoupper(trim((string)$dept));
+    if ($dept === 'INVENTORY MANAGEMENT') return 'STOCK MANAGEMENT'; // no IM queue tab: its rows sit in the Stock tab
     foreach (ordesk_department_groups() as $g => $list) if (in_array($dept, $list, true)) return $g;
     foreach (ordesk_department_sections() as $g => $list) if (in_array($dept, $list, true)) return $g;
     return 'OTHER';
@@ -137,7 +147,8 @@ function ca_attach_involved($conn, array $rows) {
 }
 
 function ca_get($conn, $id) {
-    $rows = ap_rows($conn, 'SELECT * FROM ceo_approvals WHERE id=? LIMIT 1', 'i', (int)$id);
+    $rel = ap_releases_ca_ready($conn) ? ', (SELECT COUNT(*) FROM acc_payment_releases r WHERE r.ceo_approval_id=a.id) AS rel_n' : '';
+    $rows = ap_rows($conn, 'SELECT a.*' . $rel . ' FROM ceo_approvals a WHERE a.id=? LIMIT 1', 'i', (int)$id);
     return $rows ? ca_attach_involved($conn, $rows)[0] : null;
 }
 
@@ -148,9 +159,10 @@ function ca_logs($conn, $id) {
 function ca_can_view($row, array $a, $involvedDepts = null) {
     if (!$row) return false;
     if ($a['is_ceo'] || $a['is_admin']) return true;
+    if ($a['user_id'] > 0 && (int)($row['requester_id'] ?? 0) === $a['user_id']) return true; // submitter keeps access after a department move
     if ($a['department'] === '') return false;
     if ((string)$row['requester_department'] === $a['department']) return true;
-    if ($involvedDepts === null) $involvedDepts = array_column($row['involved'] ?? [], 'department');
+    if ($involvedDepts === null) $involvedDepts = array_column(ca_receivers($row), 'department'); // Requesting picks are labels only
     return $row['status'] === 'APPROVED' && in_array($a['department'], $involvedDepts, true);
 }
 
@@ -161,23 +173,29 @@ function ca_can_decide(array $a) {
 
 function ca_can_act($row, array $a) {
     if (!$row || $row['status'] !== 'APPROVED' || $a['department'] === '') return false;
-    $i = ca_receiving($row);
-    return $i && $i['department'] === $a['department'] && $i['status'] === 'OPEN';
+    foreach (ca_receivers($row) as $i) if ($i['department'] === $a['department'] && $i['status'] === 'OPEN') return true;
+    return false;
 }
 
-/** John 2026-12-03: only the Receiving section (last involved row) acts; the Requesting section just owns the ticket. */
-function ca_receiving($row) {
-    $inv = $row['involved'] ?? [];
-    return $inv ? end($inv) : null;
+/** V2.1017: sort_no 1 = Requesting section (owns the ticket), sort_no 2..6 = Receiving sections; each receiver marks its own row Done. */
+function ca_requesters($row) {
+    return array_values(array_filter($row['involved'] ?? [], fn($i) => (int)$i['sort_no'] <= 1));
+}
+
+function ca_receivers($row) {
+    return array_values(array_filter($row['involved'] ?? [], fn($i) => (int)$i['sort_no'] >= 2));
 }
 
 function ca_completed($row) {
-    $i = ca_receiving($row);
-    return $i && $i['status'] === 'DONE';
+    $r = ca_receivers($row);
+    foreach ($r as $i) if ($i['status'] !== 'DONE') return false;
+    return (bool)$r;
 }
 
 function ca_is_requester_section($row, array $a) {
-    return $row && !$a['is_ceo'] && !$a['is_admin'] && $a['department'] !== '' && (string)$row['requester_department'] === $a['department'];
+    if (!$row || $a['is_ceo'] || $a['is_admin']) return false;
+    if ($a['user_id'] > 0 && (int)($row['requester_id'] ?? 0) === $a['user_id']) return true;
+    return $a['department'] !== '' && (string)$row['requester_department'] === $a['department'];
 }
 
 /** Next CEO-NNNN from the single seq row; the UPDATE row lock keeps two creates apart. Call inside ap_tx. */
@@ -198,11 +216,22 @@ function ca_log($conn, array $row, array $a, $action, $details, $old, $new) {
         'isssssisss', (int)$row['id'], $row['approval_no'], $action, $details, $old, $new, $a['user_id'], $a['email'], $a['raw_role'], $a['department']);
 }
 
-/** Departments a request can involve: no EXECUTIVE (the CEO), no ADMIN (System Admin cannot act), no MANPOWER PLANNING parent (its sections are listed). Picker + validation share this. */
+/** RECEIVING list: no EXECUTIVE (the CEO), no ADMIN (System Admin cannot act), no parent heads (receivers must be specific sections). */
 function ca_picker_groups() {
     $g = ordesk_department_groups();
     unset($g['EXECUTIVE'], $g['ADMIN']);
     $g['MANPOWER PLANNING'] = array_values(array_diff($g['MANPOWER PLANNING'] ?? [], ['MANPOWER PLANNING']));
+    return $g;
+}
+
+/** REQUESTING list (John 2026-12-09): same groups, each parent head selectable; Stock Management shows as Inventory Management. Labels only, no access. */
+function ca_requesting_groups() {
+    $g = [];
+    foreach (ca_picker_groups() as $k => $list) {
+        if ($k === 'STOCK MANAGEMENT') { $k = 'INVENTORY MANAGEMENT'; $list = array_merge(['INVENTORY MANAGEMENT'], $list); }
+        elseif (in_array($k, ['FINANCE', 'MANPOWER PLANNING', 'ONLINE AND MARKETING'], true)) $list = array_merge([$k], $list);
+        $g[$k] = array_values(array_unique($list));
+    }
     return $g;
 }
 
@@ -215,8 +244,8 @@ function ca_tx($conn, callable $fn, array $paths = []) {
     }
 }
 
-/** $legacyPriority = the stored LOW/HIGH of a row being resubmitted: only that value may stay; new requests are NORMAL or URGENT. */
-function ca_clean_input(array $in, $legacyPriority = null) {
+/** V2.1017: the requester sets Payee + Date Needed; priority is set by LGT on approve (ca_decide), so any posted priority is ignored. */
+function ca_clean_input(array $in) {
     $desc = trim((string)($in['description'] ?? ''));
     if ($desc === '' || mb_strlen($desc) > 5000) throw new InvalidArgumentException('Enter the description (up to 5000 characters).');
     $type = strtoupper(trim((string)($in['request_type'] ?? '')));
@@ -226,32 +255,36 @@ function ca_clean_input(array $in, $legacyPriority = null) {
         $typeOther = trim((string)($in['request_type_other'] ?? ''));
         if (mb_strlen($typeOther) < 3 || mb_strlen($typeOther) > 60) throw new InvalidArgumentException('Specify the request type (3 to 60 characters).');
     }
-    $priority = strtoupper(trim((string)($in['priority'] ?? 'NORMAL'))) ?: 'NORMAL';
-    if (!in_array($priority, ['NORMAL', 'URGENT'], true) && !($legacyPriority !== null && $priority === $legacyPriority && isset(ca_priorities()[$priority]))) throw new InvalidArgumentException('Choose a valid priority.');
+    $payee = trim((string)($in['payee'] ?? ''));
+    if (mb_strlen($payee) < 2 || mb_strlen($payee) > 180) throw new InvalidArgumentException('Enter the payee (2 to 180 characters).');
     $date = trim((string)($in['date_needed'] ?? ''));
-    $urgent = in_array($priority, ['HIGH', 'URGENT'], true);
-    if ($date !== '') {
-        $d = DateTime::createFromFormat('Y-m-d', $date);
-        if (!$d || $d->format('Y-m-d') !== $date) throw new InvalidArgumentException('Enter a valid Date Needed.');
-        if ($date < date('Y-m-d')) throw new InvalidArgumentException('Date Needed cannot be in the past.');
-    } elseif ($urgent) {
-        throw new InvalidArgumentException('Urgent requests need a Date Needed.');
-    }
+    if ($date === '') throw new InvalidArgumentException('Choose the date needed.');
+    $d = DateTime::createFromFormat('Y-m-d', $date);
+    if (!$d || $d->format('Y-m-d') !== $date) throw new InvalidArgumentException('Enter a valid Date Needed.');
+    if ($date < date('Y-m-d')) throw new InvalidArgumentException('Date Needed cannot be in the past.');
     $valid = array_merge(...array_values(ca_picker_groups()));
-    $inv1 = strtoupper(trim((string)($in['involved_1'] ?? '')));
-    $inv2 = strtoupper(trim((string)($in['involved_2'] ?? '')));
-    if (!in_array($inv1, $valid, true)) throw new InvalidArgumentException('Choose the requesting department / section.');
-    if ($inv2 === '') throw new InvalidArgumentException('Choose the receiving department / section.');
-    if (!in_array($inv2, $valid, true)) throw new InvalidArgumentException('Choose a valid receiving department / section.');
-    if ($inv2 === $inv1) throw new InvalidArgumentException('The receiving department must be different from the requesting department.');
+    $valid1 = array_merge(...array_values(ca_requesting_groups()));
+    // involved_1[] / involved_2[] come from the chip pickers; a single string is accepted too
+    $list = fn($k) => array_values(array_unique(array_filter(array_map(fn($x) => strtoupper(trim((string)$x)), (array)($in[$k] ?? [])), fn($x) => $x !== '')));
+    $inv1 = $list('involved_1');
+    $inv2 = $list('involved_2');
+    if (!$inv1) throw new InvalidArgumentException('Choose at least one requesting department / section.');
+    if (count($inv1) > 5) throw new InvalidArgumentException('Choose up to 5 requesting sections.');
+    foreach ($inv1 as $x) if (!in_array($x, $valid1, true)) throw new InvalidArgumentException('Choose a valid requesting department / section.');
+    if (!$inv2) throw new InvalidArgumentException('Choose at least one receiving department / section.');
+    if (count($inv2) > 5) throw new InvalidArgumentException('Choose up to 5 receiving sections.');
+    foreach ($inv2 as $x) {
+        if (!in_array($x, $valid, true)) throw new InvalidArgumentException('Choose a valid receiving department / section.');
+        if (in_array($x, $inv1, true)) throw new InvalidArgumentException('The receiving department must be different from the requesting department.');
+    }
     $budget = null;
     if (!empty($in['has_budget'])) {
         $raw = str_replace([',', ' ', '₱'], '', trim((string)($in['budget_amount'] ?? '')));
         if (!preg_match('/^\d{1,9}(\.\d{1,2})?$/', $raw) || (float)$raw <= 0) throw new InvalidArgumentException('Enter the budget in pesos, for example 25000 or 25000.50.');
         $budget = number_format((float)$raw, 2, '.', '');
     }
-    return ['description' => $desc, 'request_type' => $type, 'request_type_other' => $typeOther, 'priority' => $priority, 'priority_reason' => null, 'date_needed' => $date === '' ? null : $date, 'budget_amount' => $budget,
-        'involved' => [$inv1, $inv2]];
+    return ['description' => $desc, 'request_type' => $type, 'request_type_other' => $typeOther, 'payee' => $payee, 'priority' => 'NORMAL', 'priority_reason' => null, 'date_needed' => $date, 'budget_amount' => $budget,
+        'requesters' => $inv1, 'receivers' => $inv2];
 }
 
 function ca_store_file($upload) {
@@ -259,8 +292,12 @@ function ca_store_file($upload) {
     return $saved[0] ?? null;
 }
 
-function ca_insert_involved($conn, $id, array $depts) {
-    foreach ($depts as $i => $d) ap_exec($conn, 'INSERT INTO ceo_approval_involved (approval_id,department,sort_no) VALUES (?,?,?)', 'isi', (int)$id, $d, $i + 1);
+/** sort_no: first requester 1, extra requesters 0,-1,-2,-3 (receiver queries use sort_no>=2, untouched), receivers 2..6. $c = ca_clean_input result. */
+function ca_insert_involved($conn, $id, array $c) {
+    $rows = [];
+    foreach ($c['requesters'] as $i => $d) $rows[] = [$d, $i === 0 ? 1 : 1 - $i];
+    foreach ($c['receivers'] as $i => $d) $rows[] = [$d, $i + 2];
+    foreach ($rows as [$d, $n]) ap_exec($conn, 'INSERT INTO ceo_approval_involved (approval_id,department,sort_no) VALUES (?,?,?)', 'isi', (int)$id, $d, $n);
 }
 
 /** Name, department, group and branch come from the session only; posted values are ignored. */
@@ -280,22 +317,25 @@ function ca_insert_request($conn, array $a, array $c, $file) {
         $no = ca_next_no($conn);
         $withBudget = ca_has_budget($conn);
         $withType = ca_has_type($conn);
+        $withPayee = ca_has_payee($conn);
         ap_exec($conn,
-            'INSERT INTO ceo_approvals (approval_no,requester_id,requester_name,requester_email,requester_department,requester_group,requester_branch,description,priority,priority_reason,date_needed,file_path,file_name,file_mime,file_size' . ($withBudget ? ',budget_amount' : '') . ($withType ? ',request_type,request_type_other' : '') . ') VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?' . ($withBudget ? ',?' : '') . ($withType ? ',?,?' : '') . ')',
-            'sissssssssssssi' . ($withBudget ? 's' : '') . ($withType ? 'ss' : ''), ...array_merge([$no, $a['user_id'], $a['name'], $a['email'], $a['department'], $a['group'], $a['branch'] === '' ? null : $a['branch'],
+            'INSERT INTO ceo_approvals (approval_no,requester_id,requester_name,requester_email,requester_department,requester_group,requester_branch,description,priority,priority_reason,date_needed,file_path,file_name,file_mime,file_size' . ($withBudget ? ',budget_amount' : '') . ($withType ? ',request_type,request_type_other' : '') . ($withPayee ? ',payee' : '') . ') VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?' . ($withBudget ? ',?' : '') . ($withType ? ',?,?' : '') . ($withPayee ? ',?' : '') . ')',
+            'sissssssssssssi' . ($withBudget ? 's' : '') . ($withType ? 'ss' : '') . ($withPayee ? 's' : ''), ...array_merge([$no, $a['user_id'], $a['name'], $a['email'], $a['department'], $a['group'], $a['branch'] === '' ? null : $a['branch'],
             $c['description'], $c['priority'], $c['priority_reason'], $c['date_needed'],
-            $file['path'] ?? null, $file['original_name'] ?? null, $file['mime'] ?? null, $file ? (int)$file['size'] : null], $withBudget ? [$c['budget_amount']] : [], $withType ? [$c['request_type'], $c['request_type_other']] : []));
+            $file['path'] ?? null, $file['original_name'] ?? null, $file['mime'] ?? null, $file ? (int)$file['size'] : null], $withBudget ? [$c['budget_amount']] : [], $withType ? [$c['request_type'], $c['request_type_other']] : [], $withPayee ? [$c['payee']] : []));
         $id = (int)mysqli_insert_id($conn);
-        ca_insert_involved($conn, $id, $c['involved']);
-        ca_log($conn, ['id' => $id, 'approval_no' => $no], $a, 'CREATE', 'Request submitted (' . ca_request_types()[$c['request_type']] . ', ' . ca_priorities()[$c['priority']] . ')' . ($withBudget && $c['budget_amount'] !== null ? ', budget ' . number_format((float)$c['budget_amount'], 2) : '') . '.', null, 'PENDING');
+        ca_insert_involved($conn, $id, $c);
+        ca_log($conn, ['id' => $id, 'approval_no' => $no], $a, 'CREATE', 'Request submitted (' . ca_request_types()[$c['request_type']] . ')' . ($withBudget && $c['budget_amount'] !== null ? ', budget ' . number_format((float)$c['budget_amount'], 2) : '') . '.', null, 'PENDING');
         return $id;
 }
 
-function ca_decide($conn, array $a, $id, $action, $comment) {
+function ca_decide($conn, array $a, $id, $action, $comment, $priority = '') {
     if (!ca_can_decide($a)) throw new InvalidArgumentException('Only LGT can decide on requests.');
     $map = ['APPROVE' => 'APPROVED', 'DECLINE' => 'DECLINED', 'RETURN' => 'RETURNED'];
     $action = strtoupper((string)$action);
     if (!isset($map[$action])) throw new InvalidArgumentException('Choose Approve, Return or Decline.');
+    $priority = strtoupper(trim((string)$priority));
+    if ($action === 'APPROVE' && !isset(ca_priorities()[$priority])) throw new InvalidArgumentException('Choose the priority before approving.');
     $comment = trim((string)$comment);
     if ($action !== 'APPROVE' && mb_strlen($comment) < 3) throw new InvalidArgumentException('Add a comment so the requester knows why.');
     if (mb_strlen($comment) > 5000) throw new InvalidArgumentException('Comment is too long (max 5000 characters).');
@@ -304,10 +344,11 @@ function ca_decide($conn, array $a, $id, $action, $comment) {
     $link = ap_lgt_link($conn, (int)$row['id']);
     if ($link && $action === 'RETURN') throw new InvalidArgumentException('Use Approve or Decline for payment requests.');
     $new = $map[$action];
-    ca_tx($conn, function () use ($conn, $a, $row, $new, $comment, $link) {
-        if (ap_exec($conn, 'UPDATE ceo_approvals SET status=?, ceo_comment=?, decided_by=?, decided_at=NOW() WHERE id=? AND status=?',
-            'ssiis', $new, $comment === '' ? null : $comment, $a['user_id'], (int)$row['id'], 'PENDING') !== 1) throw new InvalidArgumentException(CA_STALE);
-        ca_log($conn, $row, $a, $new, $comment, 'PENDING', $new);
+    $prio = $action === 'APPROVE' ? $priority : (string)$row['priority']; // RETURN/DECLINE keep the stored value
+    ca_tx($conn, function () use ($conn, $a, $row, $new, $comment, $link, $prio, $action) {
+        if (ap_exec($conn, 'UPDATE ceo_approvals SET status=?, ceo_comment=?, decided_by=?, decided_at=NOW(), priority=? WHERE id=? AND status=?',
+            'ssisis', $new, $comment === '' ? null : $comment, $a['user_id'], $prio, (int)$row['id'], 'PENDING') !== 1) throw new InvalidArgumentException(CA_STALE);
+        ca_log($conn, $row, $a, $new, trim($comment . ($action === 'APPROVE' ? ' Priority set to ' . ca_priorities()[$prio] . '.' : '')), 'PENDING', $new);
         if ($link) ap_lgt_sync($conn, $row, $new, $comment, $a);
     });
 }
@@ -337,6 +378,7 @@ function ca_bulk_delete($conn, array $ids, $confirm, $reset) {
         if (ap_lgt_ready($conn)) { // payment tickets keep working: unlink, and send a ticket waiting on LGT back to Accounting review
             ap_exec($conn, "UPDATE acc_payment_tickets SET status=IF(status='FOR_LGT','IN_REVIEW',status), ceo_approval_id=NULL WHERE ceo_approval_id IN ($in)", $t, ...$ids);
         }
+        if (ap_releases_ca_ready($conn)) ap_exec($conn, "DELETE FROM acc_payment_releases WHERE ceo_approval_id IN ($in)", $t, ...$ids); // no orphan releases in Cash Management
         foreach (['ceo_approval_logs', 'ceo_approval_involved'] as $tbl) ap_exec($conn, "DELETE FROM $tbl WHERE approval_id IN ($in)", $t, ...$ids);
         ap_exec($conn, "DELETE FROM ceo_approvals WHERE id IN ($in)", $t, ...$ids);
         $left = (int)(ap_rows($conn, 'SELECT COUNT(*) n FROM ceo_approvals')[0]['n'] ?? 1);
@@ -351,22 +393,27 @@ function ca_bulk_delete($conn, array $ids, $confirm, $reset) {
 function ca_resubmit($conn, array $a, $id, array $in, $upload) {
     $row = ca_get($conn, $id);
     if (!ca_is_requester_section($row, $a)) throw new InvalidArgumentException('Only the requesting section can resubmit this request.');
-    if ($row['status'] !== 'RETURNED') throw new InvalidArgumentException(CA_STALE);
-    $c = ca_clean_input($in, (string)$row['priority']);
+    if (!in_array($row['status'], ['PENDING', 'RETURNED'], true)) throw new InvalidArgumentException(CA_STALE);
+    if ($row['status'] === 'PENDING' && ap_lgt_link($conn, (int)$row['id'])) throw new InvalidArgumentException('This LGT request belongs to a payment request and cannot be edited here.');
+    $was = $row['status']; // John 2026-12-09: PENDING can be edited in place by the requester; RETURNED resubmits as before
+    $c = ca_clean_input($in);
     $file = ca_store_file($upload);
     $paths = $file ? [$file['path']] : [];
-    ca_tx($conn, function () use ($conn, $a, $row, $c, $file) {
-        $set = 'description=?, priority=?, priority_reason=?, date_needed=?';
-        $types = 'ssss';
-        $vals = [$c['description'], $c['priority'], $c['priority_reason'], $c['date_needed']];
+    ca_tx($conn, function () use ($conn, $a, $row, $c, $file, $was) {
+        $set = 'description=?, date_needed=?';
+        $types = 'ss';
+        $vals = [$c['description'], $c['date_needed']];
+        if (ca_has_payee($conn)) { $set .= ', payee=?'; $types .= 's'; $vals[] = $c['payee']; }
         if (ca_has_budget($conn)) { $set .= ', budget_amount=?'; $types .= 's'; $vals[] = $c['budget_amount']; }
         if (ca_has_type($conn)) { $set .= ', request_type=?, request_type_other=?'; $types .= 'ss'; array_push($vals, $c['request_type'], $c['request_type_other']); }
         if ($file) { $set .= ', file_path=?, file_name=?, file_mime=?, file_size=?'; $types .= 'sssi'; array_push($vals, $file['path'], $file['original_name'], $file['mime'], (int)$file['size']); }
-        $ok = ap_exec($conn, 'UPDATE ceo_approvals SET ' . $set . ', status=? WHERE id=? AND status=?', $types . 'sis', ...array_merge($vals, ['PENDING', (int)$row['id'], 'RETURNED']));
-        if ($ok !== 1) throw new InvalidArgumentException(CA_STALE);
+        $ok = ap_exec($conn, 'UPDATE ceo_approvals SET ' . $set . ', status=? WHERE id=? AND status=?', $types . 'sis', ...array_merge($vals, ['PENDING', (int)$row['id'], $was]));
+        // MySQL reports 0 rows when a PENDING edit changed only the receiving sections; that is not stale unless the status moved.
+        if ($ok !== 1 && ($was !== 'PENDING' || (ap_rows($conn, 'SELECT status FROM ceo_approvals WHERE id=? FOR UPDATE', 'i', (int)$row['id'])[0]['status'] ?? '') !== 'PENDING')) throw new InvalidArgumentException(CA_STALE);
         ap_exec($conn, "DELETE FROM ceo_approval_involved WHERE approval_id=? AND status='OPEN'", 'i', (int)$row['id']);
-        ca_insert_involved($conn, (int)$row['id'], $c['involved']);
-        ca_log($conn, $row, $a, 'RESUBMIT', $file ? 'Resubmitted with a new file.' : 'Resubmitted.', 'RETURNED', 'PENDING');
+        ca_insert_involved($conn, (int)$row['id'], $c);
+        $verb = $was === 'PENDING' ? 'Edited' : 'Resubmitted';
+        ca_log($conn, $row, $a, $was === 'PENDING' ? 'EDIT' : 'RESUBMIT', $verb . ($file ? ' with a new file.' : '.'), $was, 'PENDING');
     }, $paths);
     if ($file && !empty($row['file_path'])) ap_unlink([$row['file_path']]);
 }
@@ -382,6 +429,18 @@ function ca_cancel($conn, array $a, $id) {
     });
 }
 
+/** John 2026-12-09: a cancelled request can be brought back to PENDING by its requesting section, then edited while pending. */
+function ca_reopen($conn, array $a, $id) {
+    $row = ca_get($conn, $id);
+    if (!ca_is_requester_section($row, $a)) throw new InvalidArgumentException('Only the requesting section can reopen this request.');
+    if (ap_lgt_link($conn, (int)$row['id'])) throw new InvalidArgumentException('This LGT request belongs to a payment request and cannot be reopened here.');
+    if ($row['status'] !== 'CANCELLED') throw new InvalidArgumentException(CA_STALE);
+    ca_tx($conn, function () use ($conn, $a, $row) {
+        if (ap_exec($conn, 'UPDATE ceo_approvals SET status=? WHERE id=? AND status=?', 'sis', 'PENDING', (int)$row['id'], 'CANCELLED') !== 1) throw new InvalidArgumentException(CA_STALE);
+        ca_log($conn, $row, $a, 'REOPEN', 'Request reopened.', 'CANCELLED', 'PENDING');
+    });
+}
+
 /** John 2026-12-04: requester pulls an APPROVED request back for changes while no section has started. It becomes RETURNED so the normal edit + resubmit flow brings it back to LGT. */
 function ca_revise($conn, array $a, $id, $reason) {
     $row = ca_get($conn, $id);
@@ -392,7 +451,8 @@ function ca_revise($conn, array $a, $id, $reason) {
     if (mb_strlen($reason) < 3) throw new InvalidArgumentException('Add a short reason so LGT knows what changes.');
     if (mb_strlen($reason) > 500) throw new InvalidArgumentException('Reason is too long (max 500 characters).');
     ca_tx($conn, function () use ($conn, $a, $row, $reason) {
-        if (ap_exec($conn, "UPDATE ceo_approvals SET status='RETURNED', ceo_comment=? WHERE id=? AND status='APPROVED' AND NOT EXISTS (SELECT 1 FROM ceo_approval_involved WHERE approval_id=? AND status='DONE')",
+        $noRel = ap_releases_ca_ready($conn) ? ' AND NOT EXISTS (SELECT 1 FROM acc_payment_releases WHERE ceo_approval_id=' . (int)$row['id'] . ')' : '';
+        if (ap_exec($conn, "UPDATE ceo_approvals SET status='RETURNED', ceo_comment=? WHERE id=? AND status='APPROVED' AND NOT EXISTS (SELECT 1 FROM ceo_approval_involved WHERE approval_id=? AND status='DONE')" . $noRel,
             'sii', $reason, (int)$row['id'], (int)$row['id']) !== 1) throw new InvalidArgumentException(CA_STALE);
         ca_log($conn, $row, $a, 'REVISE', 'Revision requested: ' . $reason, 'APPROVED', 'RETURNED');
     });
@@ -400,7 +460,7 @@ function ca_revise($conn, array $a, $id, $reason) {
 
 /** Revision is allowed only while the request is APPROVED and every involved section is still OPEN. */
 function ca_can_revise($row) {
-    if (!$row || $row['status'] !== 'APPROVED') return false;
+    if (!$row || $row['status'] !== 'APPROVED' || !empty($row['rel_n'])) return false;
     foreach ($row['involved'] ?? [] as $i) if ((string)$i['status'] !== 'OPEN') return false;
     return true;
 }
@@ -408,23 +468,155 @@ function ca_can_revise($row) {
 function ca_mark_done($conn, array $a, $id, $note) {
     $row = ca_get($conn, $id);
     if (!ca_can_act($row, $a)) throw new InvalidArgumentException(CA_STALE);
+    if (in_array($a['department'], ['ACCOUNTING', 'CASH MANAGEMENT'], true) && ca_treasury_mode($conn, $row)) throw new InvalidArgumentException('This request is paid through Cash Management.');
     $note = trim((string)$note);
     if (mb_strlen($note) > 500) throw new InvalidArgumentException('Note is too long (max 500 characters).');
     ca_tx($conn, function () use ($conn, $a, $row, $note) {
-        if (ap_exec($conn, "UPDATE ceo_approval_involved SET status='DONE', done_by=?, done_note=?, done_at=NOW() WHERE approval_id=? AND department=? AND status='OPEN'",
+        if (ap_exec($conn, "UPDATE ceo_approval_involved SET status='DONE', done_by=?, done_note=?, done_at=NOW() WHERE approval_id=? AND department=? AND sort_no>=2 AND status='OPEN'",
             'isis', $a['user_id'], $note === '' ? null : $note, (int)$row['id'], $a['department']) !== 1) throw new InvalidArgumentException(CA_STALE);
         ca_log($conn, $row, $a, 'DONE', $a['department'] . ' marked done.' . ($note === '' ? '' : ' ' . $note), 'APPROVED', 'APPROVED');
     });
 }
 
+/** V2.1018 treasury mode: budget > 0, an ACCOUNTING receiver row, no linked payment ticket. Such requests are paid via Cash Management releases. */
+function ca_treasury_mode($conn, $row) {
+    if (!$row || (float)($row['budget_amount'] ?? 0) <= 0 || !ap_releases_ca_ready($conn) || ap_lgt_link($conn, (int)$row['id'])) return false;
+    foreach (ca_receivers($row) as $i) if ((string)$i['department'] === 'ACCOUNTING') return true;
+    return false;
+}
+
+function ca_releases($conn, $id) {
+    return ap_releases_ca_ready($conn) ? ap_rows($conn, 'SELECT * FROM acc_payment_releases WHERE ceo_approval_id=? ORDER BY release_no', 'i', (int)$id) : [];
+}
+
+/** Accounting section (or acting admin) with an Accounting receiver row, never the requester. */
+function ca_acc_can($row, array $a) {
+    if (!$row || ((string)$a['department'] !== 'ACCOUNTING' && empty($a['is_admin']))) return false;
+    if ((int)$row['requester_id'] === (int)$a['user_id']) return false;
+    foreach (ca_receivers($row) as $i) if ((string)$i['department'] === 'ACCOUNTING') return true;
+    return false;
+}
+
+/** Accounting row of the request locked for update, with every treasury precondition checked. Call inside ca_tx. */
+function ca_lock_acc($conn, $id, $needStatus) {
+    $r = ap_rows($conn, 'SELECT * FROM ceo_approvals WHERE id=? FOR UPDATE', 'i', (int)$id)[0] ?? null;
+    if (!$r || (string)$r['status'] !== 'APPROVED') throw new InvalidArgumentException(CA_STALE);
+    $acc = ap_rows($conn, "SELECT status FROM ceo_approval_involved WHERE approval_id=? AND department='ACCOUNTING' AND sort_no>=2 LIMIT 1", 'i', (int)$id)[0] ?? null;
+    if (!$acc || (string)$acc['status'] !== $needStatus) throw new InvalidArgumentException(CA_STALE);
+    return $r;
+}
+
+/** Accounting sends one release (max 5, sum <= budget) to Cash Management. Returns the release number. */
+function ca_add_release($conn, array $a, $id, $amount) {
+    $amt = ap_amount($amount);
+    $row = ca_get($conn, $id);
+    if (!ca_acc_can($row, $a) || !ca_treasury_mode($conn, $row)) throw new InvalidArgumentException('Only Accounting can send this request to Cash Management.');
+    return ca_tx($conn, function () use ($conn, $a, $row, $amt) {
+        $r = ca_lock_acc($conn, $row['id'], 'OPEN');
+        $s = ap_rows($conn, 'SELECT COUNT(*) n, COALESCE(SUM(amount),0) total FROM acc_payment_releases WHERE ceo_approval_id=?', 'i', (int)$r['id'])[0];
+        if ((int)$s['n'] >= 5) throw new InvalidArgumentException('A request can have at most 5 releases.');
+        if (ap_centavos($s['total']) + ap_centavos($amt) > ap_centavos($r['budget_amount'])) throw new InvalidArgumentException('Releases cannot exceed the request budget.');
+        $no = (int)$s['n'] + 1;
+        if ($no === 5 && ap_centavos($s['total']) + ap_centavos($amt) !== ap_centavos($r['budget_amount'])) throw new InvalidArgumentException('The 5th release must be the full remaining amount so the request can complete.');
+        ap_exec($conn, "INSERT INTO acc_payment_releases (ticket_id,ceo_approval_id,release_no,amount,status,sent_by,sent_at) VALUES (NULL,?,?,?,'SENT',?,NOW())", 'iisi', (int)$r['id'], $no, $amt, $a['user_id']);
+        ca_log($conn, $r, $a, $no === 1 ? 'SEND_TREASURY' : 'ADD_RELEASE', 'Release #' . $no . ' (PHP ' . number_format((float)$amt, 2) . ') sent to Cash Management.', 'APPROVED', 'APPROVED');
+        return $no;
+    });
+}
+
+/** Accounting returns the request to the requester before any release exists. Request stays APPROVED; the Accounting row becomes RETURN. */
+function ca_acc_return($conn, array $a, $id, $remark) {
+    $row = ca_get($conn, $id);
+    if (!ca_acc_can($row, $a) || !ca_treasury_mode($conn, $row)) throw new InvalidArgumentException('Only Accounting can return this request.');
+    $remark = trim((string)$remark);
+    if (mb_strlen($remark) < 3 || mb_strlen($remark) > 500) throw new InvalidArgumentException('Add a remark for the requester (3 to 500 characters).');
+    ca_tx($conn, function () use ($conn, $a, $row, $remark) {
+        $r = ca_lock_acc($conn, $row['id'], 'OPEN');
+        if (ap_exec($conn, "UPDATE ceo_approval_involved SET status='RETURN', done_note=?, done_by=? WHERE approval_id=? AND department='ACCOUNTING' AND sort_no>=2 AND status='OPEN' AND NOT EXISTS (SELECT 1 FROM acc_payment_releases WHERE ceo_approval_id=?)",
+            'siii', $remark, $a['user_id'], (int)$r['id'], (int)$r['id']) !== 1) throw new InvalidArgumentException('Return is no longer possible: a release was already sent.');
+        ca_log($conn, $r, $a, 'ACC_RETURN', 'Accounting returned the request: ' . $remark, 'APPROVED', 'APPROVED');
+    });
+}
+
+/** Requester fixes a request Accounting returned; the Accounting row goes back to OPEN. Request stays APPROVED, receivers are not editable. */
+function ca_acc_resubmit($conn, array $a, $id, array $in, $upload) {
+    $row = ca_get($conn, $id);
+    if (!ca_is_requester_section($row, $a)) throw new InvalidArgumentException('Only the requesting section can resubmit this request.');
+    if ($row['status'] !== 'APPROVED') throw new InvalidArgumentException(CA_STALE);
+    $in['involved_1'] = array_column(ca_requesters($row), 'department');
+    $in['involved_2'] = array_column(ca_receivers($row), 'department');
+    $c = ca_clean_input($in);
+    if ($c['budget_amount'] === null) throw new InvalidArgumentException('Budget is required while Accounting is handling this request.');
+    $file = ca_store_file($upload);
+    $paths = $file ? [$file['path']] : [];
+    ca_tx($conn, function () use ($conn, $a, $row, $c, $file) {
+        $r = ca_lock_acc($conn, $row['id'], 'RETURN');
+        $set = 'description=?, date_needed=?, payee=?, budget_amount=?, request_type=?, request_type_other=?';
+        $types = 'ssssss';
+        $vals = [$c['description'], $c['date_needed'], $c['payee'], $c['budget_amount'], $c['request_type'], $c['request_type_other']];
+        if ($file) { $set .= ', file_path=?, file_name=?, file_mime=?, file_size=?'; $types .= 'sssi'; array_push($vals, $file['path'], $file['original_name'], $file['mime'], (int)$file['size']); }
+        if (ap_exec($conn, 'UPDATE ceo_approvals SET ' . $set . " WHERE id=? AND status='APPROVED'", $types . 'i', ...array_merge($vals, [(int)$r['id']])) < 0) throw new InvalidArgumentException(CA_STALE);
+        if (ap_exec($conn, "UPDATE ceo_approval_involved SET status='OPEN', done_note=NULL, done_by=NULL WHERE approval_id=? AND department='ACCOUNTING' AND sort_no>=2 AND status='RETURN'", 'i', (int)$r['id']) !== 1) throw new InvalidArgumentException(CA_STALE);
+        ca_log($conn, $r, $a, 'ACC_RESUBMIT', $file ? 'Resubmitted to Accounting with a new file.' : 'Resubmitted to Accounting.', 'APPROVED', 'APPROVED');
+    }, $paths);
+    if ($file && !empty($row['file_path'])) ap_unlink([$row['file_path']]);
+}
+
+/** Cash Management (or admin, not the requester) marks one LGT release paid with the NetSuite control number.
+    Returns 'DONE' when the paid releases add up to the budget (Accounting + Cash Management receiver rows close), else 'SENT'. */
+function ca_release_paid($conn, array $apActor, $releaseId, $ctrl) {
+    if (!ap_releases_ca_ready($conn)) throw new InvalidArgumentException('Cash Management releases are not installed yet.');
+    if (empty($apActor['is_cash']) && empty($apActor['is_admin'])) throw new InvalidArgumentException('Only Cash Management can do this.');
+    $ctrl = trim(preg_replace('/[\x00-\x1F\x7F]/', '', (string)$ctrl));
+    if ($ctrl === '' || mb_strlen($ctrl) > 80) throw new InvalidArgumentException('Enter the NetSuite control number (max 80 characters).');
+    $rel = ap_rows($conn, 'SELECT * FROM acc_payment_releases WHERE id=? AND ceo_approval_id IS NOT NULL LIMIT 1', 'i', (int)$releaseId)[0] ?? null;
+    $row = $rel ? ca_get($conn, $rel['ceo_approval_id']) : null;
+    if (!$row) throw new InvalidArgumentException('LGT request not found.');
+    if ((int)$row['requester_id'] === (int)$apActor['user_id']) throw new InvalidArgumentException('You cannot process a request you submitted.');
+    $a = ca_actor();
+    return ca_tx($conn, function () use ($conn, $a, $rel, $apActor, $ctrl) {
+        $r = ap_rows($conn, 'SELECT * FROM ceo_approvals WHERE id=? FOR UPDATE', 'i', (int)$rel['ceo_approval_id'])[0] ?? null;
+        if (!$r || (string)$r['status'] !== 'APPROVED') throw new InvalidArgumentException(CA_STALE);
+        if (ap_rows($conn, 'SELECT id FROM acc_payment_releases WHERE ceo_approval_id=? AND release_ref=? AND id<>? LIMIT 1', 'isi', (int)$r['id'], $ctrl, (int)$rel['id'])) throw new InvalidArgumentException('This control number is already used on another release of this request.');
+        if (ap_exec($conn, "UPDATE acc_payment_releases SET status='RELEASED', released_by=?, released_at=CURDATE(), release_ref=? WHERE id=? AND ceo_approval_id=? AND status='SENT'", 'isii', (int)$apActor['user_id'], $ctrl, (int)$rel['id'], (int)$r['id']) !== 1) {
+            throw new InvalidArgumentException('This request was changed by someone else. Reload and try again.');
+        }
+        ca_log($conn, $r, $a, 'RELEASE_PAID', 'Release #' . (int)$rel['release_no'] . ' (PHP ' . number_format((float)$rel['amount'], 2) . ') paid, NetSuite control no. ' . $ctrl . '.', 'APPROVED', 'APPROVED');
+        $paid = ap_rows($conn, "SELECT COALESCE(SUM(amount),0) s FROM acc_payment_releases WHERE ceo_approval_id=? AND status='RELEASED'", 'i', (int)$r['id'])[0]['s'];
+        if (ap_centavos($paid) !== ap_centavos($r['budget_amount'])) return 'SENT';
+        // Each department keeps the time of its own last action: Accounting = its last release sent, Cash Management = this payment.
+        $last = ap_rows($conn, 'SELECT sent_by, sent_at FROM acc_payment_releases WHERE ceo_approval_id=? ORDER BY release_no DESC LIMIT 1', 'i', (int)$r['id'])[0];
+        ap_exec($conn, "UPDATE ceo_approval_involved SET status='DONE', done_by=?, done_note='Paid via Cash Management', done_at=? WHERE approval_id=? AND sort_no>=2 AND department='ACCOUNTING' AND status='OPEN'", 'isi', (int)$last['sent_by'], $last['sent_at'], (int)$r['id']);
+        ap_exec($conn, "UPDATE ceo_approval_involved SET status='DONE', done_by=?, done_note='Paid via Cash Management', done_at=NOW() WHERE approval_id=? AND sort_no>=2 AND department='CASH MANAGEMENT' AND status='OPEN'", 'ii', (int)$apActor['user_id'], (int)$r['id']);
+        ca_log($conn, $r, $a, 'COMPLETE', 'All releases paid. Accounting part complete.', 'APPROVED', 'APPROVED');
+        return 'DONE';
+    });
+}
+
+/** Cash Management tab: treasury-mode LGT requests that have releases, newest first, each with 'releases'. Staff/CEO/Cash Management/admin only. */
+function ca_treasury_list($conn, array $apActor) {
+    if (!ap_releases_ca_ready($conn) || (!$apActor['is_staff'] && !$apActor['is_ceo'] && empty($apActor['is_cash']))) return [];
+    // shortcut: newest 500 only, add paging if the list grows past that
+    $rows = ap_rows($conn, 'SELECT a.* FROM ceo_approvals a WHERE EXISTS (SELECT 1 FROM acc_payment_releases r WHERE r.ceo_approval_id=a.id) ORDER BY a.id DESC LIMIT 500');
+    $map = [];
+    if ($rows) {
+        $ids = array_map('intval', array_column($rows, 'id'));
+        foreach (ap_rows($conn, 'SELECT * FROM acc_payment_releases WHERE ceo_approval_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ') ORDER BY ceo_approval_id, release_no', str_repeat('i', count($ids)), ...$ids) as $r) $map[(int)$r['ceo_approval_id']][] = $r;
+    }
+    foreach ($rows as &$r) { $r['releases'] = $map[(int)$r['id']] ?? []; $r['rel_n'] = count($r['releases']); }
+    unset($r);
+    return $rows;
+}
+
 function ca_list($conn, array $a, array $f = []) {
     $all = $a['is_ceo'] || $a['is_admin'];
-    if (!$all && $a['department'] === '') return [];
+    if (!$all && $a['department'] === '' && $a['user_id'] <= 0) return [];
     $where = [];
     $types = '';
     $params = [];
     $add = function ($sql, $t, $v) use (&$where, &$types, &$params) { $where[] = $sql; $types .= $t; $params[] = $v; };
-    if (!$all) $add('requester_department=?', 's', $a['department']);
+    if (!$all && $a['department'] === '') { $where[] = 'requester_id=?'; $types .= 'i'; $params[] = $a['user_id']; }
+    elseif (!$all) { $where[] = '(requester_department=? OR requester_id=?)'; $types .= 'si'; array_push($params, $a['department'], $a['user_id']); }
     $status = array_key_exists('status', $f) ? strtoupper((string)$f['status']) : ($a['is_ceo'] ? 'PENDING' : '');
     if (isset(ca_statuses()[$status])) $add('status=?', 's', $status);
     if (!empty($f['group'])) $add('requester_group=?', 's', strtoupper((string)$f['group']));
@@ -450,7 +642,7 @@ function ca_list($conn, array $a, array $f = []) {
 
 function ca_to_act($conn, array $a) {
     if ($a['department'] === '') return [];
-    $rows = ap_rows($conn, "SELECT a.* FROM ceo_approvals a JOIN ceo_approval_involved i ON i.approval_id=a.id WHERE a.status='APPROVED' AND i.department=? AND i.sort_no=(SELECT MAX(x.sort_no) FROM ceo_approval_involved x WHERE x.approval_id=a.id) ORDER BY (i.status='OPEN') DESC, a.decided_at DESC, a.id DESC LIMIT 500", // Done rows stay as this department's history
+    $rows = ap_rows($conn, "SELECT a.* FROM ceo_approvals a JOIN ceo_approval_involved i ON i.approval_id=a.id WHERE a.status='APPROVED' AND i.department=? AND i.sort_no>=2 ORDER BY (i.status='OPEN') DESC, a.decided_at DESC, a.id DESC LIMIT 500", // Done rows stay as this department's history
         's', $a['department']);
     return ca_attach_involved($conn, $rows);
 }
@@ -458,15 +650,17 @@ function ca_to_act($conn, array $a) {
 function ca_counts($conn, array $a) {
     $out = array_fill_keys(array_keys(ca_statuses()), 0);
     $all = $a['is_ceo'] || $a['is_admin'];
-    if ($all || $a['department'] !== '') {
+    if ($all || $a['department'] !== '' || $a['user_id'] > 0) {
         $rows = $all
             ? ap_rows($conn, 'SELECT status, COUNT(*) n FROM ceo_approvals GROUP BY status')
-            : ap_rows($conn, 'SELECT status, COUNT(*) n FROM ceo_approvals WHERE requester_department=? GROUP BY status', 's', $a['department']);
+            : ($a['department'] === ''
+                ? ap_rows($conn, 'SELECT status, COUNT(*) n FROM ceo_approvals WHERE requester_id=? GROUP BY status', 'i', $a['user_id'])
+                : ap_rows($conn, 'SELECT status, COUNT(*) n FROM ceo_approvals WHERE (requester_department=? OR requester_id=?) GROUP BY status', 'si', $a['department'], $a['user_id']));
         foreach ($rows as $r) if (isset($out[$r['status']])) $out[$r['status']] = (int)$r['n'];
     }
     $out['TO_ACT'] = 0;
     if ($a['department'] !== '') {
-        $out['TO_ACT'] = (int)(ap_rows($conn, "SELECT COUNT(*) n FROM ceo_approvals a JOIN ceo_approval_involved i ON i.approval_id=a.id WHERE a.status='APPROVED' AND i.department=? AND i.status='OPEN' AND i.sort_no=(SELECT MAX(x.sort_no) FROM ceo_approval_involved x WHERE x.approval_id=a.id)", 's', $a['department'])[0]['n'] ?? 0);
+        $out['TO_ACT'] = (int)(ap_rows($conn, "SELECT COUNT(*) n FROM ceo_approvals a JOIN ceo_approval_involved i ON i.approval_id=a.id WHERE a.status='APPROVED' AND i.department=? AND i.status='OPEN' AND i.sort_no>=2", 's', $a['department'])[0]['n'] ?? 0);
     }
     return $out;
 }
@@ -503,7 +697,7 @@ function ca_dash_model(array $rows, $today = null, $secLabel = null) {
         $first = min($first, (int)substr($d, 0, 4));
         $t = ca_type_label($r);
         $t = $t === '' ? 'Not set' : (strpos($t, 'Other') === 0 ? 'Other' : $t);
-        $rc = ca_receiving($r);
+        $rc = ca_receivers($r)[0] ?? null; // shortcut: dashboard groups by the first receiver only, split per receiver if John asks
         $dept = $rc ? (string)$rc['department'] : '';
         $out[] = ['d' => $d, 's' => $s, 't' => $t, 'r' => $dept === '' ? 'Not set' : ($secLabel ? $secLabel($dept) : $dept)];
     }

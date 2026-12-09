@@ -298,6 +298,13 @@ if (!function_exists("ordesk_is_accounting_team")) {
     }
 }
 
+/* V2.1017: Cash Management (Treasury) section under FINANCE pays Accounting releases. */
+if (!function_exists("ordesk_is_cash_management_team")) {
+    function ordesk_is_cash_management_team() {
+        return ordesk_is_staff_department(["CASH MANAGEMENT"]);
+    }
+}
+
 /* PATCH 361: MIS acts as System Support staff while System Admin keeps full authority. */
 if (!function_exists("ordesk_is_mis_team")) {
     function ordesk_is_mis_team() {
@@ -654,6 +661,8 @@ if (!function_exists("ordesk_module_access_level")) {
         if (($module === "ACCOUNTING_PAYMENTS" || $module === "ACCOUNTING_CASH_ADVANCE") && $targetUser === $currentUser) {
             if (ordesk_is_ceo()) return "VIEW";
             if (ordesk_is_accounting_team()) return "MANAGE";
+            // V2.1017: Cash Management keeps the payment page (Cash Management tab) even under Custom Access; Cash Advances unchanged.
+            if ($module === "ACCOUNTING_PAYMENTS" && ordesk_is_cash_management_team()) return "MANAGE";
         }
 
         // V2.970: CEO Approvals is always on for every logged-in user; CEO/Admin read (decide = ca_can_decide), others submit.

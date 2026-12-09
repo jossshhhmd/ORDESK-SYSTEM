@@ -124,6 +124,7 @@ if (!function_exists("ordesk_live_context")) {
             "is_adl" => in_array($role, ["STAFF", "MANAGER"], true) && $department === "ADL",
             "is_card_special_approver" => function_exists("ordesk_is_card_special_approver") ? ordesk_is_card_special_approver() : false,
             "is_accounting" => function_exists("ordesk_is_accounting_team") ? ordesk_is_accounting_team() : false,
+            "is_cash" => function_exists("ordesk_is_cash_management_team") ? ordesk_is_cash_management_team() : false,
             "is_manager" => function_exists("ordesk_is_manager_oversight")
                 ? ordesk_is_manager_oversight()
                 : ($role === "MANAGER" && (($managerApproverEmail !== "" && $currentEmail === $managerApproverEmail) || ($managerApproverEmail === "" && $department === "ADMIN"))),
@@ -950,7 +951,7 @@ if (!function_exists("ordesk_collect_live_notifications")) {
                 }
                 if (ordesk_live_column_exists($conn, "acc_payment_tickets", "ceo_approval_id")) {
                     $rows = ordesk_live_rows($conn, "SELECT id,ticket_no,status,updated_at FROM acc_payment_tickets WHERE status='APPROVED' AND ceo_approval_id IS NOT NULL AND updated_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY updated_at DESC LIMIT 30");
-                    foreach ($rows as $r) ordesk_live_add($items, "ACCOUNTING", $r["id"], $r["ticket_no"], "ACC_LGT_APPROVED", $r["status"], "LGT approved", $r["ticket_no"] . " was approved by LGT and is ready to pay.", $accUrl . intval($r["id"]), "Open Request", 84, $r["updated_at"], true);
+                    foreach ($rows as $r) ordesk_live_add($items, "ACCOUNTING", $r["id"], $r["ticket_no"], "ACC_LGT_APPROVED", $r["status"], "LGT approved", $r["ticket_no"] . " was approved by LGT and is ready to send to Cash Management.", $accUrl . intval($r["id"]), "Open Request", 84, $r["updated_at"], true);
                 }
             }
             if (($ctx["is_accounting"] && in_array(strtoupper((string)($_SESSION["role"] ?? "")), ["MANAGER", "TC"], true)) || $isAdmin) {
@@ -959,7 +960,20 @@ if (!function_exists("ordesk_collect_live_notifications")) {
             }
             if (!$isAdmin && $ctx["department"] !== "") {
                 $rows = ordesk_live_rows($conn, "SELECT id,ticket_no,status,updated_at FROM acc_payment_tickets WHERE department=? AND status IN ('RETURNED','APPROVED','PAID','CANCELLED') AND updated_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY updated_at DESC LIMIT 30", "s", $ctx["department"]);
-                foreach ($rows as $r) ordesk_live_add($items, "ACCOUNTING", $r["id"], $r["ticket_no"], "ACC_UPDATE", $r["status"], "Payment request updated", $r["ticket_no"] . " is now " . ucwords(strtolower(str_replace("_", " ", (string)$r["status"]))) . ".", $accUrl . intval($r["id"]), "View Request", 46, $r["updated_at"], false);
+                foreach ($rows as $r) ordesk_live_add($items, "ACCOUNTING", $r["id"], $r["ticket_no"], "ACC_UPDATE", $r["status"], "Payment request updated", $r["ticket_no"] . " is now " . ($r["status"] === "PAID" ? "Complete" : ucwords(strtolower(str_replace("_", " ", (string)$r["status"])))) . ".", $accUrl . intval($r["id"]), "View Request", 46, $r["updated_at"], false);
+            }
+            // V2.1017 releases: Cash Management pays SENT releases; Accounting hears each paid release and the auto-Complete.
+            if (ordesk_live_table_exists($conn, "acc_payment_releases")) {
+                if ($ctx["is_cash"] || $isAdmin) {
+                    $rows = ordesk_live_rows($conn, "SELECT r.id AS rid,r.release_no,r.amount,r.sent_at,t.id,t.ticket_no FROM acc_payment_releases r JOIN acc_payment_tickets t ON t.id=r.ticket_id WHERE r.status='SENT' AND r.sent_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY r.sent_at DESC LIMIT 30");
+                    foreach ($rows as $r) ordesk_live_add($items, "ACCOUNTING", $r["id"], $r["ticket_no"], "ACC_TREASURY", "SENT", "Payment sent to Cash Management", $r["ticket_no"] . " release #" . intval($r["release_no"]) . " (PHP " . number_format((float)$r["amount"], 2) . ") is ready to pay.", $accUrl . intval($r["id"]), "Open Request", 84, $r["sent_at"], true, "R" . intval($r["rid"]));
+                }
+                if ($ctx["is_accounting"] || $isAdmin) {
+                    $rows = ordesk_live_rows($conn, "SELECT r.id AS rid,r.release_no,r.amount,r.released_at,t.id,t.ticket_no FROM acc_payment_releases r JOIN acc_payment_tickets t ON t.id=r.ticket_id WHERE r.status='RELEASED' AND r.released_at>=DATE_SUB(CURDATE(), INTERVAL 7 DAY) ORDER BY r.released_at DESC, r.id DESC LIMIT 30");
+                    foreach ($rows as $r) ordesk_live_add($items, "ACCOUNTING", $r["id"], $r["ticket_no"], "ACC_RELEASE_PAID", "RELEASED", "Release #" . intval($r["release_no"]) . " paid", $r["ticket_no"] . " release #" . intval($r["release_no"]) . " (PHP " . number_format((float)$r["amount"], 2) . ") was paid by Cash Management.", $accUrl . intval($r["id"]), "Open Request", 46, $r["released_at"], false, "R" . intval($r["rid"]));
+                    $rows = ordesk_live_rows($conn, "SELECT t.id,t.ticket_no,t.updated_at FROM acc_payment_tickets t WHERE t.status='PAID' AND t.updated_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) AND EXISTS (SELECT 1 FROM acc_payment_releases r WHERE r.ticket_id=t.id) ORDER BY t.updated_at DESC LIMIT 30");
+                    foreach ($rows as $r) ordesk_live_add($items, "ACCOUNTING", $r["id"], $r["ticket_no"], "ACC_COMPLETE", "PAID", "Payment complete", $r["ticket_no"] . " is complete: every release was paid.", $accUrl . intval($r["id"]), "Open Request", 46, $r["updated_at"], false);
+                }
             }
         }
 
@@ -970,7 +984,7 @@ if (!function_exists("ordesk_collect_live_notifications")) {
             // Display number "LGT-001" (DB keeps CEO-0001) + type prefix. Local copy of ca_display_no/ca_request_types: ceo_approvals.php helper is not loaded here (ca_* name clash).
             $lgtNo = function ($n) { return preg_match('/(\d+)\s*$/', (string)$n, $m) ? "LGT-" . str_pad((string)(int)$m[1], 3, "0", STR_PAD_LEFT) : (string)$n; };
             $typeCols = ordesk_live_column_exists($conn, "ceo_approvals", "request_type");
-            $typeMap = ["PO_APPROVAL" => "P.O Approval", "CASH_ADVANCE" => "Cash Advance", "FLIGHT_TICKET" => "Flight Ticket", "OTHER" => "Other"];
+            $typeMap = ["PO_APPROVAL" => "P.O Approval", "CASH_ADVANCE" => "Cash Advance", "FLIGHT_TICKET" => "Flight Ticket", "DEPARTMENT_BUDGET" => "Department Budget", "OTHER" => "Other"];
             $typeSel = $typeCols ? ",request_type" : "";
             $typeOf = function ($r) use ($typeMap) { return isset($r["request_type"], $typeMap[$r["request_type"]]) ? $typeMap[$r["request_type"]] . " " : ""; };
             // John 2026-12-04: Admin Access acting as LGT/dept user sees that user's items (reading them marks read for that user).
@@ -994,7 +1008,7 @@ if (!function_exists("ordesk_collect_live_notifications")) {
                 // V2.1007: rows linked to a payment request ring on the payment side (ACC_LGT_APPROVED / ACC_UPDATE), not here.
                 $lgtSkip = ordesk_live_column_exists($conn, "acc_payment_tickets", "ceo_approval_id") ? " AND a.id NOT IN (SELECT ceo_approval_id FROM acc_payment_tickets WHERE ceo_approval_id IS NOT NULL)" : "";
                 // The receiving section with an OPEN task gets CEO_ACT below instead, so no second bell for the same APPROVED row.
-                $notAct = $hasInv ? " AND NOT (a.status='APPROVED' AND EXISTS (SELECT 1 FROM ceo_approval_involved i WHERE i.approval_id=a.id AND i.department=? AND i.status='OPEN' AND i.sort_no=(SELECT MAX(x.sort_no) FROM ceo_approval_involved x WHERE x.approval_id=a.id)))" : "";
+                $notAct = $hasInv ? " AND NOT (a.status='APPROVED' AND EXISTS (SELECT 1 FROM ceo_approval_involved i WHERE i.approval_id=a.id AND i.department=? AND i.status='OPEN' AND i.sort_no>=2))" : "";
                 // John 2026-12-04: once another section marked it DONE, the CEO_DONE bell below is the only one for that request (no second "Approved" bell).
                 $notDone = $hasInv ? " AND NOT (a.status='APPROVED' AND EXISTS (SELECT 1 FROM ceo_approval_involved d WHERE d.approval_id=a.id AND d.status='DONE' AND d.department<>? AND d.done_at>=DATE_SUB(NOW(), INTERVAL 7 DAY)))" : "";
                 $rows = ordesk_live_rows($conn, "SELECT a.id,a.approval_no,a.status,a.updated_at,a.requester_department$typeSelA FROM ceo_approvals a WHERE $rel AND a.status IN ('APPROVED','DECLINED','RETURNED','CANCELLED')$lgtSkip$notAct$notDone AND a.updated_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY a.updated_at DESC LIMIT 30", $hasInv ? "ssss" : "ss", ...($hasInv ? [$dept, $dept, $dept, $dept] : [$dept, $dept]));
@@ -1004,8 +1018,25 @@ if (!function_exists("ordesk_collect_live_notifications")) {
                     foreach ($rows as $r) ordesk_live_add($items, "CEO_APPROVALS", $r["id"], $r["approval_no"], "CEO_DONE", "DONE", "Request done", $typeOf($r) . $lgtNo($r["approval_no"]) . " was marked done by " . ($r["done_dept"] ?: "a section") . ".", $ceoUrl . intval($r["id"]), "View Request", 46, $r["done_at"], false, $r["done_dept"]);
                 }
                 if ($hasInv) {
-                    $rows = ordesk_live_rows($conn, "SELECT a.id,a.approval_no,a.updated_at" . ($typeCols ? ",a.request_type" : "") . " FROM ceo_approvals a JOIN ceo_approval_involved i ON i.approval_id=a.id WHERE a.status='APPROVED' AND i.department=? AND i.status='OPEN' AND i.sort_no=(SELECT MAX(x.sort_no) FROM ceo_approval_involved x WHERE x.approval_id=a.id) ORDER BY a.updated_at DESC LIMIT 30", "s", $ctx["department"]);
-                    foreach ($rows as $r) ordesk_live_add($items, "CEO_APPROVALS", $r["id"], $r["approval_no"], "CEO_ACT", "OPEN", "Action needed", $typeOf($r) . $lgtNo($r["approval_no"]) . " was approved by LGT. Your section is the receiving section; mark it done when finished.", $ceoUrl . intval($r["id"]), "Open Request", 80, $r["updated_at"], true);
+                    $rows = ordesk_live_rows($conn, "SELECT a.id,a.approval_no,a.updated_at" . ($typeCols ? ",a.request_type" : "") . " FROM ceo_approvals a JOIN ceo_approval_involved i ON i.approval_id=a.id WHERE a.status='APPROVED' AND i.department=? AND i.status='OPEN' AND i.sort_no>=2 ORDER BY a.updated_at DESC LIMIT 30", "s", $ctx["department"]);
+                    foreach ($rows as $r) ordesk_live_add($items, "CEO_APPROVALS", $r["id"], $r["approval_no"], "CEO_ACT", "OPEN", "Action needed", $typeOf($r) . $lgtNo($r["approval_no"]) . " was approved by LGT. Your section is a receiving section; open it to see your next step.", $ceoUrl . intval($r["id"]), "Open Request", 80, $r["updated_at"], true);
+                }
+            }
+            // V2.1018 LGT-form requests paid through Cash Management (release rows carry ceo_approval_id); key prefix "L" never collides with ticket "R" items.
+            if (ordesk_live_column_exists($conn, "acc_payment_releases", "ceo_approval_id")) {
+                if ($ctx["is_cash"] || $isAdmin) {
+                    $rows = ordesk_live_rows($conn, "SELECT r.id AS rid,r.release_no,r.amount,r.sent_at,a.id,a.approval_no FROM acc_payment_releases r JOIN ceo_approvals a ON a.id=r.ceo_approval_id WHERE r.status='SENT' AND r.sent_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY r.sent_at DESC LIMIT 30");
+                    foreach ($rows as $r) ordesk_live_add($items, "ACCOUNTING", $r["id"], $r["approval_no"], "LGT_TREASURY", "SENT", "Payment sent to Cash Management", $lgtNo($r["approval_no"]) . " release #" . intval($r["release_no"]) . " (PHP " . number_format((float)$r["amount"], 2) . ") is ready to pay.", "accounting_payments.php?mode=treasury", "Open Cash Management", 84, $r["sent_at"], true, "L" . intval($r["rid"]));
+                }
+                if ($ctx["is_accounting"] || $isAdmin) {
+                    $rows = ordesk_live_rows($conn, "SELECT r.id AS rid,r.release_no,r.amount,r.released_at,a.id,a.approval_no FROM acc_payment_releases r JOIN ceo_approvals a ON a.id=r.ceo_approval_id WHERE r.status='RELEASED' AND r.released_at>=DATE_SUB(CURDATE(), INTERVAL 7 DAY) ORDER BY r.released_at DESC, r.id DESC LIMIT 30");
+                    foreach ($rows as $r) ordesk_live_add($items, "CEO_APPROVALS", $r["id"], $r["approval_no"], "LGT_RELEASE_PAID", "RELEASED", "Release #" . intval($r["release_no"]) . " paid", $lgtNo($r["approval_no"]) . " release #" . intval($r["release_no"]) . " (PHP " . number_format((float)$r["amount"], 2) . ") was paid by Cash Management.", $ceoUrl . intval($r["id"]), "Open Request", 46, $r["released_at"], false, "L" . intval($r["rid"]));
+                    $rows = ordesk_live_rows($conn, "SELECT a.id,a.approval_no,i.done_at FROM ceo_approval_involved i JOIN ceo_approvals a ON a.id=i.approval_id WHERE i.department='ACCOUNTING' AND i.sort_no>=2 AND i.status='DONE' AND i.done_note='Paid via Cash Management' AND i.done_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY i.done_at DESC LIMIT 30");
+                    foreach ($rows as $r) ordesk_live_add($items, "CEO_APPROVALS", $r["id"], $r["approval_no"], "LGT_COMPLETE", "DONE", "Payment complete", $lgtNo($r["approval_no"]) . " is complete: every release was paid.", $ceoUrl . intval($r["id"]), "Open Request", 46, $r["done_at"], false);
+                }
+                if (!$isAdmin && $ctx["department"] !== "" && $hasInv) {
+                    $rows = ordesk_live_rows($conn, "SELECT a.id,a.approval_no,i.done_note,a.updated_at FROM ceo_approvals a JOIN ceo_approval_involved i ON i.approval_id=a.id WHERE a.requester_department=? AND a.status='APPROVED' AND i.sort_no>=2 AND i.status='RETURN' ORDER BY a.updated_at DESC LIMIT 30", "s", $ctx["department"]);
+                    foreach ($rows as $r) ordesk_live_add($items, "CEO_APPROVALS", $r["id"], $r["approval_no"], "LGT_ACC_RETURN", "RETURN", "Accounting returned a request", "Accounting returned " . $lgtNo($r["approval_no"]) . ": " . (string)$r["done_note"], $ceoUrl . intval($r["id"]), "Update Request", 82, $r["updated_at"], true);
                 }
             }
         }

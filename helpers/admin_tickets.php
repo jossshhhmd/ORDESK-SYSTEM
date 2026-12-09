@@ -10,8 +10,9 @@
    Every POST form: method=post enctype=multipart/form-data, csrf_field(), and the actions below. Forms that save/send also carry
    <input type=hidden name=form_token value="<?= ap_form_token() ?>"> (one-time; a new token per page render).
      action=save_draft | send       (new ticket, or an existing DRAFT: add ticket_id)  fields: ticket_type APPROVAL|BOOKING (new only)
+     BOTH TYPES (V2.1015): requesting_dept (defaults to the requester's department), receivers[] (1 or more department codes, not the requesting one; picker = adt_dept_groups()).
      action=resend                  ticket_id (FOR_REVISION; adt_can_edit)  same item/contact fields
-       APPROVAL fields: items[N][name], items[N][amount], items[N][id] (existing item id on edit/resend, else omit),
+       APPROVAL fields: items[N][name], items[N][description], items[N][amount], items[N][id] (existing item id on edit/resend, else omit),
                         file inputs items[N][photo] and items[N][receipt] (JPEG or PDF; omit = keep the existing file). N = 0..9 (max 10 rows).
        BOOKING fields:  contact_person, contact_number, drop_pin_url (map link or plain location), pickup_location (Branch requesters only)
      action=decide                  ticket_id, decision ADL_APPROVE|ADL_REVISION|ADMIN_APPROVE|ADMIN_REVISION|ADMIN_REJECT|BOOKED,
@@ -30,7 +31,7 @@
    adt_can_create($a), adt_can_queue($a), adt_can_view($row,$a), adt_can_edit($row,$a), adt_can_cancel($row,$a), adt_can_adl($row,$a), adt_can_admin($row,$a), adt_can_form($row,$a): bool
    adt_scope_match($row,$a): bool                  BRANCH row = same branch; HO row = same department
    adt_save($conn,$a,$id,array $in,$files,$send): int   $id 0 = new; $files = $_FILES['items'] ?? null; returns ticket id; $send false = draft
-   adt_decide($conn,$a,$id,$decision,$remarks,$tracking): void
+   adt_decide($conn,$a,$id,$decision,$remarks,$tracking): string new status; V2.1016 adds INVOLVED_APPROVE | INVOLVED_REVISION (adt_can_involved) and ADMIN_APPROVE -> PENDING_INVOLVED when the ticket has involved departments
    adt_cancel($conn,$a,$id): void; adt_delete_draft($conn,$a,$id): void
    adt_list($conn,$a,$mode,array $f=[]): array     mode mine|adl|queue; $f: type, status, q; rows carry item_count
    adt_counts($conn,$a): array                     [mine, adl, queue]
@@ -41,11 +42,12 @@ require_once __DIR__ . '/admin_user_control.php';
 
 const ADT_STALE = 'This ticket was already updated. Refresh the page.';
 const ADT_MAX_ITEMS = 10;
+const ADT_MAX_FILES = 10; // files per item (item pictures + receipts together)
 
 function adt_ready($conn) {
     static $ready = null;
     if ($ready !== null) return $ready;
-    foreach (['admin_tickets', 'admin_ticket_items', 'admin_ticket_files', 'admin_ticket_logs', 'admin_ticket_seq', 'adl_branch_assignments'] as $table) {
+    foreach (['admin_tickets', 'admin_ticket_items', 'admin_ticket_files', 'admin_ticket_logs', 'admin_ticket_seq', 'adl_branch_assignments', 'admin_ticket_departments', 'admin_ticket_item_notes', 'admin_ticket_marks'] as $table) {
         $r = mysqli_query($conn, "SHOW TABLES LIKE '$table'");
         if (!$r || mysqli_num_rows($r) === 0) return $ready = false;
     }
@@ -53,11 +55,11 @@ function adt_ready($conn) {
 }
 
 function adt_statuses() {
-    return ['DRAFT' => 'Draft', 'PENDING_ADL' => 'Waiting for ADL', 'PENDING_ADMIN' => 'Waiting for Admin', 'FOR_REVISION' => 'For Revision', 'APPROVED' => 'Approved', 'BOOKED' => 'Booked', 'REJECTED' => 'Rejected', 'CANCELLED' => 'Cancelled'];
+    return ['DRAFT' => 'Draft', 'PENDING_ADL' => 'Waiting for ADL', 'PENDING_ADMIN' => 'Waiting for Admin', 'PENDING_INVOLVED' => 'Waiting for involved', 'FOR_REVISION' => 'For Revision', 'APPROVED' => 'Approved', 'BOOKED' => 'Booked', 'REJECTED' => 'Rejected', 'CANCELLED' => 'Cancelled'];
 }
 
 function adt_types() {
-    return ['APPROVAL' => 'Approver', 'BOOKING' => 'Delivery'];
+    return ['APPROVAL' => 'Approval', 'BOOKING' => 'Delivery'];
 }
 
 /** Effective session (Admin Access acting mode included). Acting mode may create and decide as the acted user (John 2026-12-07, for testing); the log names the real System Admin. */
@@ -80,13 +82,48 @@ function adt_actor() {
     ];
 }
 
+/** Department picker, same list as the LGT request form (EXECUTIVE and ADMIN are not request departments). */
+function adt_dept_groups() {
+    $g = ordesk_department_groups();
+    unset($g['EXECUTIVE'], $g['ADMIN']);
+    $g['MANPOWER PLANNING'] = array_values(array_diff($g['MANPOWER PLANNING'] ?? [], ['MANPOWER PLANNING']));
+    return $g;
+}
+function adt_dept_list() { return array_merge(...array_values(adt_dept_groups())); }
+/** Display name only; the stored value stays the department code. */
+function adt_dept_title($s) {
+    $s = trim((string)$s);
+    if ($s === 'STOCK MANAGEMENT') return 'Stock Control';
+    if ($s === 'ADMIN OFFICE') return 'Admin Section';
+    $t = ucwords(strtolower($s), ' /-');
+    $t = preg_replace_callback('/\b(Mis|Hr|Pmmd|Pmdd|Adl|Sm)\b/', function ($m) { return strtoupper($m[1]); }, $t);
+    return str_replace(' And ', ' and ', $t);
+}
+
+/** V2.1016: the stored kind keeps the (item_id, kind) unique key: ITEM_PHOTO, ITEM_PHOTO2 .. ITEM_PHOTO10, RECEIPT, RECEIPT2 .. The role is the kind without its number. */
+function adt_kind_role($kind) { return rtrim((string)$kind, '0123456789'); }
+function adt_free_kind($role, array $taken) {
+    for ($i = 1; $i <= ADT_MAX_FILES; $i++) { $k = $i === 1 ? $role : $role . $i; if (!in_array($k, $taken, true)) return $k; }
+    throw new InvalidArgumentException('An item can have at most ' . ADT_MAX_FILES . ' files.');
+}
+function adt_item_files(array $it) { return $it['files'] ? array_merge(...array_values($it['files'])) : []; }
+
 function adt_get($conn, $id) {
     $row = ap_rows($conn, 'SELECT * FROM admin_tickets WHERE id=? LIMIT 1', 'i', (int)$id)[0] ?? null;
     if (!$row) return null;
     $row['items'] = ap_rows($conn, 'SELECT * FROM admin_ticket_items WHERE ticket_id=? ORDER BY sort_no, id', 'i', (int)$id);
     $files = [];
-    foreach (ap_rows($conn, 'SELECT * FROM admin_ticket_files WHERE ticket_id=?', 'i', (int)$id) as $f) $files[(int)$f['item_id']][$f['kind']] = $f;
-    foreach ($row['items'] as &$it) $it['files'] = $files[(int)$it['id']] ?? [];
+    foreach (ap_rows($conn, 'SELECT * FROM admin_ticket_files WHERE ticket_id=? ORDER BY id', 'i', (int)$id) as $f) $files[(int)$f['item_id']][adt_kind_role($f['kind'])][] = $f; // role => list of files
+    $notes = [];
+    foreach (ap_rows($conn, 'SELECT n.item_id, n.description FROM admin_ticket_item_notes n JOIN admin_ticket_items i ON i.id=n.item_id WHERE i.ticket_id=?', 'i', (int)$id) as $n) $notes[(int)$n['item_id']] = $n['description'];
+    foreach ($row['items'] as &$it) { $it['files'] = $files[(int)$it['id']] ?? []; $it['description'] = $notes[(int)$it['id']] ?? ''; }
+    unset($it);
+    $row['requesting'] = ''; $row['receivers'] = [];
+    foreach (ap_rows($conn, 'SELECT kind, department FROM admin_ticket_departments WHERE ticket_id=? ORDER BY sort_no, id', 'i', (int)$id) as $d) {
+        if ($d['kind'] === 'REQ') $row['requesting'] = $d['department']; else $row['receivers'][] = $d['department'];
+    }
+    $row['marks'] = [];
+    foreach (ap_rows($conn, 'SELECT * FROM admin_ticket_marks WHERE ticket_id=?', 'i', (int)$id) as $m) $row['marks'][$m['department']] = $m;
     return $row;
 }
 
@@ -119,7 +156,28 @@ function adt_can_view($row, array $a) {
     if ($row['status'] === 'DRAFT') return (int)$row['requester_id'] === $a['user_id'];
     if ($a['is_admin'] || $a['is_admin_mode'] || $a['is_admin_office']) return true;
     if ($a['is_adl'] && (int)$row['adl_user_id'] === $a['user_id']) return true;
+    if (adt_involved_match($row, $a)) { // an involved department sees the ticket once it reaches them (V2.1016)
+        if (in_array($row['status'], ['PENDING_INVOLVED', 'APPROVED'], true)) return true;
+        if ($row['status'] === 'FOR_REVISION' && isset($row['marks'][strtoupper($a['department'])])) return true;
+    }
     return (int)$row['requester_id'] === $a['user_id'] || adt_scope_match($row, $a);
+}
+
+/** V2.1016: involved = Approver receivers except the Admin section (Admin Office has its own approval). Delivery tickets have none. */
+function adt_involved_depts($row) {
+    if (!$row || ($row['ticket_type'] ?? '') !== 'APPROVAL') return [];
+    return array_values(array_diff($row['receivers'] ?? [], ['ADMIN OFFICE']));
+}
+function adt_pending_depts($row) {
+    return array_values(array_filter(adt_involved_depts($row), fn($d) => (($row['marks'][$d]['state'] ?? '') !== 'MARKED')));
+}
+/** Head-office user of an involved department; never the requester, never a branch user. */
+function adt_involved_match($row, array $a) {
+    return $row && $a['user_id'] > 0 && !$a['is_admin'] && !$a['is_branch'] && $a['department'] !== ''
+        && in_array(strtoupper($a['department']), adt_involved_depts($row), true) && (int)$row['requester_id'] !== $a['user_id'];
+}
+function adt_can_involved($row, array $a) {
+    return $row && $row['status'] === 'PENDING_INVOLVED' && adt_involved_match($row, $a) && in_array(strtoupper($a['department']), adt_pending_depts($row), true);
 }
 
 function adt_is_requester($row, array $a) {
@@ -133,7 +191,7 @@ function adt_can_edit($row, array $a) {
 }
 
 function adt_can_cancel($row, array $a) {
-    return $row && in_array($row['status'], ['PENDING_ADL', 'PENDING_ADMIN', 'FOR_REVISION'], true) && adt_is_requester($row, $a);
+    return $row && in_array($row['status'], ['PENDING_ADL', 'PENDING_ADMIN', 'PENDING_INVOLVED', 'FOR_REVISION'], true) && adt_is_requester($row, $a);
 }
 
 /** The real System Admin never decides; acting mode decides as the acted user. */
@@ -185,7 +243,21 @@ function adt_adl_for_branch($conn, $branch) {
 /** Validates the form. $strict (Send/Resend) requires everything; a draft only checks the values that were filled in. Name/department/branch are never read from $in. */
 function adt_clean_input($type, array $in, array $a, $strict) {
     if (!isset(adt_types()[$type])) throw new InvalidArgumentException('Choose the ticket type.');
-    $c = ['type' => $type, 'items' => [], 'total' => null, 'contact_person' => null, 'contact_number' => null, 'drop_pin_url' => null, 'pickup_location' => null];
+    $valid = adt_dept_list();
+    $req = strtoupper(trim((string)($in['requesting_dept'] ?? '')));
+    if ($req === '') $req = strtoupper((string)$a['department']); // prefilled with the requester's own department
+    if (!in_array($req, $valid, true)) { if ($strict) throw new InvalidArgumentException('Choose a valid requesting department / section.'); $req = ''; }
+    $recv = [];
+    foreach ((array)($in['receivers'] ?? []) as $d) {
+        $d = strtoupper(trim((string)$d));
+        if (in_array($d, $valid, true)) $recv[$d] = $d;
+        elseif ($strict) throw new InvalidArgumentException('Choose a valid receiving department / section.');
+    }
+    unset($recv['ADMIN OFFICE']);
+    $recv = array_values($recv);
+    if ($req !== '' && in_array($req, $recv, true)) throw new InvalidArgumentException('The receiving department must be different from the requesting department.');
+    if ($req !== 'ADMIN OFFICE') array_unshift($recv, 'ADMIN OFFICE'); // Admin always receives every ticket; the form only asks for the other involved departments
+    $c = ['type' => $type, 'requesting' => $req, 'receivers' => $recv, 'items' => [], 'total' => null, 'contact_person' => null, 'contact_number' => null, 'drop_pin_url' => null, 'pickup_location' => null];
     if ($type === 'APPROVAL') {
         $cents = 0;
         foreach ((array)($in['items'] ?? []) as $n => $it) {
@@ -193,11 +265,13 @@ function adt_clean_input($type, array $in, array $a, $strict) {
             $name = trim((string)($it['name'] ?? ''));
             $amt = str_replace(["\u{20B1}", ' '], '', trim((string)($it['amount'] ?? '')));
             $id = intval($it['id'] ?? 0);
-            if ($name === '' && $amt === '' && $id === 0 && empty($it['has_file'])) continue; // untouched blank row
+            $desc = trim((string)($it['description'] ?? ''));
+            if ($name === '' && $amt === '' && $desc === '' && $id === 0 && empty($it['has_file'])) continue; // untouched blank row
             if (($strict || $name !== '') && (mb_strlen($name) < 2 || mb_strlen($name) > 150)) throw new InvalidArgumentException('Enter each item name (2 to 150 characters).');
+            if (($strict || $desc !== '') && (mb_strlen($desc) < 2 || mb_strlen($desc) > 500)) throw new InvalidArgumentException('Enter a description for each item (2 to 500 characters).');
             if ($strict || $amt !== '') $amt = ap_amount($amt); else $amt = '0';
             $cents += (int)round((float)$amt * 100);
-            $c['items'][] = ['idx' => $n, 'id' => $id, 'name' => $name, 'amount' => $amt];
+            $c['items'][] = ['idx' => $n, 'id' => $id, 'name' => $name, 'amount' => $amt, 'description' => $desc, 'remove' => array_values(array_filter(array_map('intval', (array)($it['remove'] ?? [])))) ];
         }
         if (count($c['items']) > ADT_MAX_ITEMS) throw new InvalidArgumentException('Add at most ' . ADT_MAX_ITEMS . ' items.');
         if ($strict && !$c['items']) throw new InvalidArgumentException('Add at least one item.');
@@ -226,7 +300,7 @@ function adt_clean_input($type, array $in, array $a, $strict) {
 function adt_upload($files, $n, $kind) {
     if (!is_array($files) || !isset($files['name'][$n][$kind])) return null;
     $u = [];
-    foreach (['name', 'tmp_name', 'size', 'error'] as $k) $u[$k] = [$files[$k][$n][$kind] ?? null];
+    foreach (['name', 'tmp_name', 'size', 'error'] as $k) $u[$k] = (array)($files[$k][$n][$kind] ?? []); // items[N][photo][] posts many files; a single value still works
     return $u;
 }
 
@@ -247,7 +321,7 @@ function adt_save($conn, array $a, $id, array $in, $files, $send) {
     if ($row && $isBranch !== $a['is_branch']) $a['is_branch'] = $isBranch; // pickup rule follows the ticket's origin
     foreach ((array)($in['items'] ?? []) as $n => $it) if (is_array($it) && (!empty($files['name'][$n]['photo']) || !empty($files['name'][$n]['receipt']))) $in['items'][$n]['has_file'] = 1; // a row with only a file is not blank
     $c = adt_clean_input($type, $in, $a, $send);
-    $adl = null;
+    $adl = null; $invResend = false; $keepMarked = [];
     if ($send) {
         $needsAdl = $type === 'APPROVAL' && $isBranch && (!$row || $row['status'] === 'DRAFT' || $row['revision_by'] === 'ADL');
         if ($needsAdl) {
@@ -255,6 +329,12 @@ function adt_save($conn, array $a, $id, array $in, $files, $send) {
             if (!$adl) throw new InvalidArgumentException('Your branch has no ADL assigned yet. Ask System Admin.');
         }
         $to = $needsAdl ? 'PENDING_ADL' : 'PENDING_ADMIN';
+        if ($row && $row['status'] === 'FOR_REVISION' && $row['revision_by'] === 'INV' && $type === 'APPROVAL') { // back to the department(s) that asked; the ones who already approved keep it
+            $invResend = true;
+            $involved = array_values(array_diff($c['receivers'], ['ADMIN OFFICE']));
+            $keepMarked = array_values(array_filter($involved, fn($d) => (($row['marks'][$d]['state'] ?? '') === 'MARKED')));
+            $to = array_diff($involved, $keepMarked) ? 'PENDING_INVOLVED' : 'APPROVED';
+        }
     } else {
         $to = 'DRAFT';
     }
@@ -263,18 +343,21 @@ function adt_save($conn, array $a, $id, array $in, $files, $send) {
     $paths = []; $saved = [];
     try { // save the uploads first; adt_tx (or this catch) removes them if anything fails
         foreach ($c['items'] as $k => $it) {
-            foreach (['photo' => 'ITEM_PHOTO', 'receipt' => 'RECEIPT'] as $field => $kind) {
-                $f = ap_store_files(adt_upload($files, $it['idx'], $field), false, $kind, 1, 'admin_tickets', ['jpg', 'jpeg', 'pdf'])[0] ?? null;
-                if ($f) { $saved[$k][$kind] = $f; $paths[] = $f['path']; }
-                elseif ($send && empty($existing[$it['id']]['files'][$kind])) throw new InvalidArgumentException('Attach the ' . ($kind === 'RECEIPT' ? 'receipt' : 'item picture') . ' (JPG or PDF) for every item.');
+            $keptIds = [];
+            foreach (adt_item_files($existing[$it['id']] ?? ['files' => []]) as $ef) if (!in_array((int)$ef['id'], $it['remove'], true)) $keptIds[] = (int)$ef['id'];
+            $count = count($keptIds);
+            foreach (['photo' => 'ITEM_PHOTO', 'receipt' => 'RECEIPT'] as $field => $role) {
+                foreach (ap_store_files(adt_upload($files, $it['idx'], $field), false, $role, ADT_MAX_FILES, 'admin_tickets', ['jpg', 'jpeg', 'pdf']) as $f) { $saved[$k][] = [$role, $f]; $paths[] = $f['path']; $count++; }
             }
+            if ($count > ADT_MAX_FILES) throw new InvalidArgumentException('An item can have at most ' . ADT_MAX_FILES . ' files.');
+            if ($send && $count < 1) throw new InvalidArgumentException('Attach at least one file (item picture or receipt, JPG or PDF) for every item.');
         }
     } catch (Throwable $e) {
         ap_unlink($paths);
         throw $e;
     }
     $old = [];
-    $newId = adt_tx($conn, function () use ($conn, $a, $row, $c, $to, $adl, $send, $existing, $saved, &$old) {
+    $newId = adt_tx($conn, function () use ($conn, $a, $row, $c, $to, $adl, $send, $existing, $saved, $invResend, $keepMarked, &$old) {
         if (!$row) {
             ap_exec($conn, 'INSERT INTO admin_tickets (ticket_type,requester_type,requester_id,requester_name,requester_email,requester_department,requester_branch,status) VALUES (?,?,?,?,?,?,?,?)',
                 'ssisssss', $c['type'], $a['is_branch'] ? 'BRANCH' : 'HO', $a['user_id'], $a['name'], $a['email'], $a['department'], $a['is_branch'] ? $a['branch'] : null, 'DRAFT');
@@ -291,6 +374,12 @@ function adt_save($conn, array $a, $id, array $in, $files, $send) {
         if ($to === 'PENDING_ADL') $set .= ', adl_name=NULL, adl_at=NULL';
         ap_exec($conn, 'UPDATE admin_tickets SET ' . $set . ' WHERE id=?', 'sssssssisi', $c['total'], $c['contact_person'], $c['contact_number'], $c['drop_pin_url'], $c['pickup_location'], $to, $no,
             $to === 'PENDING_ADL' ? $adl : ($row['adl_user_id'] ?? null), $send ? ($cur['sent_at'] ?: date('Y-m-d H:i:s')) : null, $tid);
+        ap_exec($conn, 'DELETE FROM admin_ticket_departments WHERE ticket_id=?', 'i', $tid);
+        if ($c['requesting'] !== '') ap_exec($conn, "INSERT INTO admin_ticket_departments (ticket_id,kind,department,sort_no) VALUES (?, 'REQ', ?, 1)", 'is', $tid, $c['requesting']);
+        foreach ($c['receivers'] as $i => $d) ap_exec($conn, "INSERT INTO admin_ticket_departments (ticket_id,kind,department,sort_no) VALUES (?, 'RECV', ?, ?)", 'isi', $tid, $d, $i + 1);
+        if ($invResend) foreach (ap_rows($conn, 'SELECT department FROM admin_ticket_marks WHERE ticket_id=?', 'i', $tid) as $m) {
+            if (!in_array($m['department'], $keepMarked, true)) ap_exec($conn, 'DELETE FROM admin_ticket_marks WHERE ticket_id=? AND department=?', 'is', $tid, $m['department']);
+        }
         $keep = [];
         foreach ($c['items'] as $k => $it) {
             if ($it['id'] > 0 && isset($existing[$it['id']])) {
@@ -301,16 +390,22 @@ function adt_save($conn, array $a, $id, array $in, $files, $send) {
                 $iid = (int)mysqli_insert_id($conn);
             }
             $keep[] = $iid;
-            foreach ($saved[$k] ?? [] as $kind => $f) {
-                $prev = $existing[$iid]['files'][$kind] ?? null;
-                if ($prev) { $old[] = $prev['path']; ap_exec($conn, 'DELETE FROM admin_ticket_files WHERE id=?', 'i', (int)$prev['id']); }
+            ap_exec($conn, 'REPLACE INTO admin_ticket_item_notes (item_id,description) VALUES (?,?)', 'is', $iid, $it['description']);
+            foreach (adt_item_files($existing[$iid] ?? ['files' => []]) as $ef) { // files removed on the form
+                if (!in_array((int)$ef['id'], $it['remove'], true)) continue;
+                $old[] = $ef['path']; ap_exec($conn, 'DELETE FROM admin_ticket_files WHERE id=? AND item_id=?', 'ii', (int)$ef['id'], $iid);
+            }
+            $taken = array_column(ap_rows($conn, 'SELECT kind FROM admin_ticket_files WHERE item_id=?', 'i', $iid), 'kind');
+            foreach ($saved[$k] ?? [] as [$role, $f]) {
+                $kind = adt_free_kind($role, $taken); $taken[] = $kind;
                 ap_exec($conn, 'INSERT INTO admin_ticket_files (ticket_id,item_id,kind,path,original_name,mime,size) VALUES (?,?,?,?,?,?,?)', 'iissssi', $tid, $iid, $kind, $f['path'], $f['original_name'], $f['mime'], (int)$f['size']);
             }
         }
         foreach ($existing as $iid => $it) { // items removed on the form
             if (in_array($iid, $keep, true)) continue;
-            foreach ($it['files'] as $f) $old[] = $f['path'];
+            foreach (adt_item_files($it) as $f) $old[] = $f['path'];
             ap_exec($conn, 'DELETE FROM admin_ticket_files WHERE item_id=?', 'i', $iid);
+            ap_exec($conn, 'DELETE FROM admin_ticket_item_notes WHERE item_id=?', 'i', $iid);
             ap_exec($conn, 'DELETE FROM admin_ticket_items WHERE id=?', 'i', $iid);
         }
         $action = !$send ? ($row ? 'UPDATE_DRAFT' : 'CREATE_DRAFT') : ($row && $row['status'] === 'FOR_REVISION' ? 'RESEND' : 'SEND');
@@ -329,16 +424,20 @@ function adt_decide($conn, array $a, $id, $decision, $remarks, $tracking) {
         'ADMIN_REVISION' => ['PENDING_ADMIN', 'FOR_REVISION', 'admin', null, true, 'ADMIN'],
         'ADMIN_REJECT' => ['PENDING_ADMIN', 'REJECTED', 'admin', null, true, null],
         'BOOKED' => ['PENDING_ADMIN', 'BOOKED', 'admin', 'BOOKING', false, null],
+        'INVOLVED_APPROVE' => ['PENDING_INVOLVED', 'PENDING_INVOLVED', 'inv', 'APPROVAL', false, null],
+        'INVOLVED_REVISION' => ['PENDING_INVOLVED', 'FOR_REVISION', 'inv', 'APPROVAL', true, 'INV'],
     ];
     $decision = strtoupper((string)$decision);
     if (!isset($rules[$decision])) throw new InvalidArgumentException('Choose a valid action.');
     [$from, $to, $role, $type, $needRemarks, $revBy] = $rules[$decision];
     $row = adt_get($conn, $id);
     if (!$row || $row['status'] !== $from) throw new InvalidArgumentException(ADT_STALE);
-    if (!($role === 'adl' ? adt_can_adl($row, $a) : adt_can_admin($row, $a))) throw new InvalidArgumentException('You cannot take this action on this ticket.');
+    if (!($role === 'adl' ? adt_can_adl($row, $a) : ($role === 'inv' ? adt_can_involved($row, $a) : adt_can_admin($row, $a)))) throw new InvalidArgumentException('You cannot take this action on this ticket.');
     if ($type !== null && $row['ticket_type'] !== $type) throw new InvalidArgumentException('This action does not apply to this ticket type.');
     $remarks = trim((string)$remarks);
     if (($needRemarks && mb_strlen($remarks) < 3) || mb_strlen($remarks) > 2000) throw new InvalidArgumentException('Add remarks so the requester knows why (3 to 2000 characters).');
+    if ($role === 'inv') return adt_involved($conn, $a, $row, $decision, $remarks);
+    if ($decision === 'ADMIN_APPROVE' && adt_involved_depts($row)) $to = 'PENDING_INVOLVED'; // the other receiving departments must approve before APPROVED
     $track = null;
     if ($decision === 'BOOKED') {
         $track = trim((string)$tracking);
@@ -351,6 +450,35 @@ function adt_decide($conn, array $a, $id, $decision, $remarks, $tracking) {
         if ($role === 'admin' && $revBy === null) { $set .= ', admin_by=?, admin_name=?, admin_at=NOW()'; $t .= 'is'; array_push($v, $a['user_id'], $a['name']); }
         if (ap_exec($conn, 'UPDATE admin_tickets SET ' . $set . ' WHERE id=? AND status=?', $t . 'is', ...array_merge($v, [(int)$row['id'], $from])) !== 1) throw new InvalidArgumentException(ADT_STALE);
         adt_log($conn, $row, $a, $decision, $track !== null ? 'Booked. Tracking ' . $track . ($remarks !== '' ? '. ' . $remarks : '.') : $remarks, $from, $to);
+    });
+    return $to;
+}
+
+/** V2.1016: one involved department approves or asks for revision. Returns the ticket's new status. Row lock + UNIQUE(ticket, department) keep two clicks apart. */
+function adt_involved($conn, array $a, array $row, $decision, $remarks) {
+    $dept = strtoupper($a['department']);
+    $title = adt_dept_title($dept);
+    return adt_tx($conn, function () use ($conn, $a, $row, $decision, $remarks, $dept, $title) {
+        $tid = (int)$row['id'];
+        $cur = ap_rows($conn, 'SELECT status FROM admin_tickets WHERE id=? FOR UPDATE', 'i', $tid)[0] ?? null;
+        if (!$cur || $cur['status'] !== 'PENDING_INVOLVED') throw new InvalidArgumentException(ADT_STALE);
+        if (ap_rows($conn, 'SELECT id FROM admin_ticket_marks WHERE ticket_id=? AND department=?', 'is', $tid, $dept)) throw new InvalidArgumentException(ADT_STALE);
+        $state = $decision === 'INVOLVED_REVISION' ? 'REVISION' : 'MARKED';
+        ap_exec($conn, 'INSERT INTO admin_ticket_marks (ticket_id,department,state,user_id,user_name,remarks) VALUES (?,?,?,?,?,?)', 'ississ', $tid, $dept, $state, $a['user_id'], $a['name'], $remarks === '' ? null : $remarks);
+        if ($state === 'REVISION') {
+            ap_exec($conn, "UPDATE admin_tickets SET status='FOR_REVISION', revision_by='INV', last_remarks=? WHERE id=?", 'si', $title . ': ' . $remarks, $tid);
+            adt_log($conn, $row, $a, $decision, $title . ' asked for revision: ' . $remarks, 'PENDING_INVOLVED', 'FOR_REVISION');
+            return 'FOR_REVISION';
+        }
+        $marked = array_column(ap_rows($conn, "SELECT department FROM admin_ticket_marks WHERE ticket_id=? AND state='MARKED'", 'i', $tid), 'department');
+        $left = array_values(array_diff(adt_involved_depts($row), $marked));
+        if (!$left) {
+            ap_exec($conn, "UPDATE admin_tickets SET status='APPROVED', last_remarks=NULL WHERE id=?", 'i', $tid);
+            adt_log($conn, $row, $a, $decision, $title . ' approved. All involved departments approved.', 'PENDING_INVOLVED', 'APPROVED');
+            return 'APPROVED';
+        }
+        adt_log($conn, $row, $a, $decision, $title . ' approved. Still waiting for: ' . implode(', ', array_map('adt_dept_title', $left)) . '.', 'PENDING_INVOLVED', 'PENDING_INVOLVED');
+        return 'PENDING_INVOLVED';
     });
 }
 
@@ -368,10 +496,12 @@ function adt_delete_draft($conn, array $a, $id) {
     $row = adt_get($conn, $id);
     if (!$row || $row['status'] !== 'DRAFT' || !adt_can_edit($row, $a)) throw new InvalidArgumentException(ADT_STALE);
     $paths = [];
-    foreach ($row['items'] as $it) foreach ($it['files'] as $f) $paths[] = $f['path'];
+    foreach ($row['items'] as $it) foreach (adt_item_files($it) as $f) $paths[] = $f['path'];
     adt_tx($conn, function () use ($conn, $a, $row) {
         if (ap_exec($conn, "DELETE FROM admin_tickets WHERE id=? AND status='DRAFT'", 'i', (int)$row['id']) !== 1) throw new InvalidArgumentException(ADT_STALE);
         ap_exec($conn, 'DELETE FROM admin_ticket_files WHERE ticket_id=?', 'i', (int)$row['id']);
+        ap_exec($conn, 'DELETE n FROM admin_ticket_item_notes n JOIN admin_ticket_items i ON i.id=n.item_id WHERE i.ticket_id=?', 'i', (int)$row['id']);
+        ap_exec($conn, 'DELETE FROM admin_ticket_departments WHERE ticket_id=?', 'i', (int)$row['id']);
         ap_exec($conn, 'DELETE FROM admin_ticket_items WHERE ticket_id=?', 'i', (int)$row['id']);
         adt_log($conn, $row, $a, 'DELETE_DRAFT', 'Draft deleted.', 'DRAFT', null);
     });
@@ -384,6 +514,11 @@ function adt_list($conn, array $a, $mode, array $f = []) {
     if ($mode === 'adl') {
         if (!$a['is_adl']) return [];
         $where[] = "t.status='PENDING_ADL' AND t.adl_user_id=?"; $t .= 'i'; $p[] = $a['user_id'];
+    } elseif ($mode === 'involved') {
+        if ($a['is_branch'] || $a['is_admin'] || $a['department'] === '') return [];
+        $d = strtoupper($a['department']);
+        $where[] = "t.ticket_type='APPROVAL' AND t.requester_id<>? AND EXISTS (SELECT 1 FROM admin_ticket_departments x WHERE x.ticket_id=t.id AND x.kind='RECV' AND x.department=? AND x.department<>'ADMIN OFFICE') AND (t.status IN ('PENDING_INVOLVED','APPROVED') OR (t.status='FOR_REVISION' AND EXISTS (SELECT 1 FROM admin_ticket_marks m WHERE m.ticket_id=t.id AND m.department=?)))";
+        $t .= 'iss'; array_push($p, $a['user_id'], $d, $d);
     } elseif ($mode === 'queue') {
         if (!adt_can_queue($a)) return [];
         $where[] = "t.status<>'DRAFT'";
@@ -402,7 +537,12 @@ function adt_list($conn, array $a, $mode, array $f = []) {
 
 function adt_counts($conn, array $a) {
     $n = fn($mode) => count(adt_list($conn, $a, $mode));
-    return ['mine' => $n('mine'), 'adl' => $a['is_adl'] ? $n('adl') : 0, 'queue' => adt_can_queue($a) ? (int)(ap_rows($conn, "SELECT COUNT(*) n FROM admin_tickets WHERE status='PENDING_ADMIN'")[0]['n'] ?? 0) : 0];
+    $inv = 0;
+    if (!$a['is_branch'] && !$a['is_admin'] && $a['department'] !== '') {
+        $d = strtoupper($a['department']);
+        $inv = (int)(ap_rows($conn, "SELECT COUNT(*) n FROM admin_tickets t WHERE t.status='PENDING_INVOLVED' AND t.ticket_type='APPROVAL' AND t.requester_id<>? AND EXISTS (SELECT 1 FROM admin_ticket_departments x WHERE x.ticket_id=t.id AND x.kind='RECV' AND x.department=? AND x.department<>'ADMIN OFFICE') AND NOT EXISTS (SELECT 1 FROM admin_ticket_marks m WHERE m.ticket_id=t.id AND m.department=?)", 'iss', $a['user_id'], $d, $d)[0]['n'] ?? 0);
+    }
+    return ['involved' => $inv, 'involved_any' => $inv > 0 ? 1 : count(adt_list($conn, $a, 'involved')), 'mine' => $n('mine'), 'adl' => $a['is_adl'] ? $n('adl') : 0, 'queue' => adt_can_queue($a) ? (int)(ap_rows($conn, "SELECT COUNT(*) n FROM admin_tickets WHERE status='PENDING_ADMIN'")[0]['n'] ?? 0) : 0];
 }
 
 /** Branches to assign: ACTIVE RETAIL accounts' branches + any branch already assigned (no hard-coded list). */

@@ -95,12 +95,16 @@ try {
     $conn = mysqli_connect($H, $U, $P, $db, $PORT);
     mysqli_multi_query($conn, file_get_contents($root . '/migrations/V2_949_accounting_payment_tickets.sql'));
     while (mysqli_more_results($conn) && mysqli_next_result($conn)) { }
+    // V2.1017: only its first statement (CREATE TABLE acc_payment_releases); the ceo_approvals ALTER needs a table this fixture does not have
+    mysqli_query($conn, explode(';', file_get_contents($root . '/migrations/V2_1017_lgt_treasury.sql'))[0]);
+    mysqli_multi_query($conn, file_get_contents($root . '/migrations/V2_1018_lgt_direct_treasury.sql')); // V2.1018: ceo_approval_id + nullable ticket_id (no FK, so no ceo_approvals needed)
+    while (mysqli_more_results($conn) && mysqli_next_result($conn)) { }
     mysqli_query($conn, "CREATE TABLE users (id INT PRIMARY KEY, full_name VARCHAR(100), email VARCHAR(150), department VARCHAR(80), role VARCHAR(40), status VARCHAR(20) DEFAULT 'ACTIVE')");
     $mk = function ($id, $role, $dept, $branch = '') { return ['id' => $id, 'email' => "u$id@chk.test", 'name' => "User $id", 'role' => $role, 'dept' => $dept, 'branch' => $branch]; };
     $sc = $mk(1, 'STOCK_CONTROL', 'STOCK MANAGEMENT'); $accStaff = $mk(2, 'STAFF', 'ACCOUNTING'); $accMgr = $mk(3, 'MANAGER', 'ACCOUNTING');
     $adminOff = $mk(4, 'STAFF', 'ADMIN OFFICE'); $viewer = $mk(5, 'STOCK_CONTROL_VIEWER', 'STOCK MANAGEMENT'); $retail = $mk(6, 'RETAIL', '', 'TESTBR');
-    $ceo = $mk(7, 'CEO', ''); $sysAdmin = $mk(8, 'ADMIN', 'MIS');
-    foreach ([$sc, $accStaff, $accMgr, $adminOff, $viewer, $retail, $ceo, $sysAdmin] as $u) {
+    $ceo = $mk(7, 'CEO', ''); $sysAdmin = $mk(8, 'ADMIN', 'MIS'); $cash = $mk(9, 'STAFF', 'CASH MANAGEMENT');
+    foreach ([$sc, $accStaff, $accMgr, $adminOff, $viewer, $retail, $ceo, $sysAdmin, $cash] as $u) {
         mysqli_query($conn, sprintf("INSERT INTO users (id,full_name,email,department,role) VALUES (%d,'%s','%s','%s','%s')", $u['id'], $u['name'], $u['email'], $u['dept'], $u['role']));
     }
     require_once $root . '/helpers/access.php';
@@ -130,11 +134,40 @@ try {
     $feed = ordesk_collect_live_notifications($conn, 120);
     t('1 Accounting manager gets ACC_APPROVE event', count(array_filter($feed['items'], fn($i) => $i['module'] === 'ACCOUNTING' && $i['record_id'] === $id1 && $i['kind'] === 'ACC_APPROVE')) === 1);
     t('1 acc MANAGER approves -> APPROVED', ($e = rejected(function() use (&$s, $conn, $a, $id1) { $s = ap_transition($conn, $a, $id1, 'APPROVE'); }) ) === null && $s === 'APPROVED', (string)$e);
-    $a = actor($accStaff);
-    t('1 mark paid without NetSuite ref rejected', ($m = rejected(fn() => ap_transition($conn, $a, $id1, 'MARK_PAID', '', ['netsuite_ref' => '', 'paid_at' => date('Y-m-d')]))) === 'Enter the NetSuite reference number (max 80 characters).', (string)$m);
-    t('1 staff MARK_PAID with ref -> PAID', ($e = rejected(function() use (&$s, $conn, $a, $id1) { $s = ap_transition($conn, $a, $id1, 'MARK_PAID', '', ['netsuite_ref' => 'NS-1001', 'paid_at' => date('Y-m-d')]); }) ) === null && $s === 'PAID', (string)$e);
+    // V2.1017: Accounting sends releases (max 5, total <= amount) -> Cash Management pays each with a NetSuite control no. -> last one completes
+    t('1 fixture has acc_payment_releases (ap_releases_ready)', ap_releases_ready($conn));
+    t('1 MARK_PAID removed (Unknown action)', ($m = rejected(fn() => ap_transition($conn, actor($accStaff), $id1, 'MARK_PAID'))) === 'Unknown action.', (string)$m);
+    t('1 Cash Management cannot add a release', ($m = rejected(fn() => ap_add_release($conn, actor($cash), $id1, '100'))) === 'Only Accounting can do this.', (string)$m);
+    t('1 release over the request amount rejected', ($m = rejected(fn() => ap_add_release($conn, actor($accStaff), $id1, '12500.01'))) === 'Releases cannot exceed the request amount.', (string)$m);
+    t('1 zero release rejected', ($m = rejected(fn() => ap_add_release($conn, actor($accStaff), $id1, '0'))) === 'Enter an amount greater than 0 (up to 2 decimals).', (string)$m);
+    t('1 Cash Management cannot view the APPROVED ticket yet', ap_can_view(ap_get($conn, $id1), actor($cash)) === false);
+    t('1 release #1 7,500 sent -> FOR_TREASURY', ($m = rejected(fn() => ap_add_release($conn, actor($accStaff), $id1, '7,500'))) === null && ap_get($conn, $id1)['status'] === 'FOR_TREASURY', (string)$m);
+    t('1 release #2 5,000 sent (sum = 12,500)', ($m = rejected(fn() => ap_add_release($conn, actor($accStaff), $id1, '5000'))) === null, (string)$m);
+    t('1 one more centavo over the total rejected', rejected(fn() => ap_add_release($conn, actor($accStaff), $id1, '0.01')) === 'Releases cannot exceed the request amount.');
+    $rel = ap_releases($conn, $id1);
+    t('1 two SENT releases #1/#2 with amounts 7500.00/5000.00', array_column($rel, 'release_no') == [1, 2] && array_column($rel, 'amount') === ['7500.00', '5000.00'] && array_column($rel, 'status') === ['SENT', 'SENT'], json_encode($rel));
+    $feed = (actor($cash) ? ordesk_collect_live_notifications($conn, 120) : []);
+    t('1 Cash Management gets 2 ACC_TREASURY bells, can view FOR_TREASURY ticket, sees it in ap_treasury_list', count(array_filter($feed['items'], fn($i) => $i['record_id'] === $id1 && $i['kind'] === 'ACC_TREASURY')) === 2 && ap_can_view(ap_get($conn, $id1), actor($cash)) && in_array($id1, array_map('intval', array_column(ap_treasury_list($conn, actor($cash)), 'id')), true));
+    t('1 Accounting cannot mark a release paid', ($m = rejected(fn() => ap_release_paid($conn, actor($accStaff), $rel[0]['id'], 'NS-1'))) === 'Only Cash Management can do this.', (string)$m);
+    t('1 release paid without NetSuite control no. rejected', ($m = rejected(fn() => ap_release_paid($conn, actor($cash), $rel[0]['id'], '  '))) === 'Enter the NetSuite control number (max 80 characters).', (string)$m);
+    t('1 release #1 paid -> ticket stays FOR_TREASURY', ($e = rejected(function() use (&$s, $conn, $cash, $rel) { $s = ap_release_paid($conn, actor($cash), $rel[0]['id'], 'NS-1000'); })) === null && $s === 'FOR_TREASURY', (string)$e);
+    t('1 same release paid twice rejected', ($m = rejected(fn() => ap_release_paid($conn, actor($cash), $rel[0]['id'], 'NS-X'))) === 'This request was changed by someone else. Reload and try again.', (string)$m);
+    t('1 last release paid -> PAID (auto-Complete)', ($e = rejected(function() use (&$s, $conn, $cash, $rel) { $s = ap_release_paid($conn, actor($cash), $rel[1]['id'], 'NS-1001'); })) === null && $s === 'PAID', (string)$e);
+    // V2.1018: an LGT release (ticket_id NULL) never enters ticket paths
+    t('1 V2.1018 guard ap_releases_ca_ready true', ap_releases_ca_ready($conn) === true);
+    mysqli_query($conn, "INSERT INTO acc_payment_releases (ticket_id,ceo_approval_id,release_no,amount,status,sent_by,sent_at) VALUES (NULL,999,1,'500.00','SENT',2,NOW())");
+    $lgtRid = (int)mysqli_insert_id($conn);
+    t('1 ap_release_paid on an LGT release id rejected, release stays SENT', ($m = rejected(fn() => ap_release_paid($conn, actor($cash), $lgtRid, 'NS-L'))) === 'Payment request not found.' && ap_rows($conn, 'SELECT status FROM acc_payment_releases WHERE id=?', 'i', $lgtRid)[0]['status'] === 'SENT', (string)$m);
+    t('1 ticket releases/sums ignore LGT rows; Cash Management ticket list unchanged', count(ap_releases($conn, $id1)) === 2 && array_sum(array_map(fn($t) => count($t['releases']), ap_treasury_list($conn, actor($cash)))) === 2);
+    $feed = (actor($accStaff) ? ordesk_collect_live_notifications($conn, 120) : []);
+    t('1 Accounting hears 2 ACC_RELEASE_PAID + 1 ACC_COMPLETE', count(array_filter($feed['items'], fn($i) => $i['record_id'] === $id1 && $i['kind'] === 'ACC_RELEASE_PAID')) === 2 && count(array_filter($feed['items'], fn($i) => $i['record_id'] === $id1 && $i['kind'] === 'ACC_COMPLETE')) === 1);
     $logs = array_column(ap_logs($conn, $id1), 'action');
-    t('1 exactly 5 log rows CREATE,ASSIGN,START_REVIEW,APPROVE,MARK_PAID', $logs === ['CREATE', 'ASSIGN', 'START_REVIEW', 'APPROVE', 'MARK_PAID'], implode(',', $logs));
+    t('1 log rows CREATE,ASSIGN,START_REVIEW,APPROVE,SEND_TREASURY,ADD_RELEASE,RELEASE_PAID,RELEASE_PAID,COMPLETE', $logs === ['CREATE', 'ASSIGN', 'START_REVIEW', 'APPROVE', 'SEND_TREASURY', 'ADD_RELEASE', 'RELEASE_PAID', 'RELEASE_PAID', 'COMPLETE'], implode(',', $logs));
+    t('1 paid release rows carry control no. + paid date; statuses label Complete / For Cash Management', array_column(ap_releases($conn, $id1), 'release_ref') === ['NS-1000', 'NS-1001'] && ap_releases($conn, $id1)[1]['released_at'] === date('Y-m-d') && ap_statuses()['PAID'] === 'Complete' && ap_statuses()['FOR_TREASURY'] === 'For Cash Management');
+    $i6 = mysqli_query($conn, "INSERT INTO acc_payment_tickets (ticket_no,status,payee,amount,purpose,department,created_by,created_by_email,requested_by_name) VALUES ('ACC-T-6','APPROVED','Acme','100.00','p','STOCK MANAGEMENT',1,'u1@chk.test','User 1')") ? (int)mysqli_insert_id($conn) : 0;
+    for ($k = 0; $k < 5; $k++) ap_add_release($conn, actor($accStaff), $i6, '10');
+    t('1 6th release rejected', ($m = rejected(fn() => ap_add_release($conn, actor($accStaff), $i6, '10'))) === 'A request can have at most 5 releases.' && count(ap_releases($conn, $i6)) === 5, (string)$m);
+    t('1 Cash Management cannot pay a release on a ticket it created', ($m = rejected(function () use ($conn, $cash, $i6) { ap_exec($conn, 'UPDATE acc_payment_tickets SET created_by=? WHERE id=?', 'ii', $cash['id'], $i6); ap_release_paid($conn, actor($cash), ap_releases($conn, $i6)[0]['id'], 'NS-6'); })) === 'You cannot process a request you submitted.', (string)$m);
     $a = actor($sc);
     $tk = ap_get($conn, $id1);
     t('1 requester sees PAID with netsuite_ref', ap_can_view($tk, $a) && $tk['status'] === 'PAID' && $tk['netsuite_ref'] === 'NS-1001');
@@ -191,6 +224,12 @@ try {
     t('3 access RETAIL = NONE', $lv($retail) === 'NONE', $lv($retail));
     t('3 access CEO = VIEW', $lv($ceo) === 'VIEW', $lv($ceo));
     t('3 access ACCOUNTING STAFF = MANAGE', $lv($accStaff) === 'MANAGE', $lv($accStaff));
+    t('3 Cash Management cannot view another dept SUBMITTED/IN_REVIEW ticket', ap_can_view($tk2, actor($cash)) === false && ap_can_view(ap_get($conn, $id2), actor($cash)) === false);
+    t('3 Cash Management is not Accounting staff (is_cash only)', ($ca = actor($cash)) && $ca['is_cash'] === true && $ca['is_staff'] === false && actor($accStaff)['is_cash'] === false);
+    t('3 access CASH MANAGEMENT STAFF = MANAGE', $lv($cash) === 'MANAGE', $lv($cash));
+    mysqli_query($conn, "INSERT INTO ordesk_user_module_permissions (user_id,module_key,access_level) VALUES ({$cash['id']},'ACCOUNTING_PAYMENTS','NONE'),({$cash['id']},'ACCOUNTING_CASH_ADVANCE','NONE')");
+    $lvCa = fn($u) => (actor($u) ? ordesk_module_access_level('ACCOUNTING_CASH_ADVANCE') : '');
+    t('3 Cash Management with Custom Access NONE: payments still MANAGE, Cash Advances follows the row (NONE)', $lv($cash) === 'MANAGE' && $lvCa($cash) === 'NONE', $lv($cash) . '/' . $lvCa($cash) . ' ' . mysqli_error($conn));
     $_SESSION = ['user_id' => 7, 'role' => 'CEO', 'department' => '', 'csrf_token' => 'tok'];
     $resp = run_child($cli, ['call' => 'csrf', 'session' => ['csrf_token' => 'tok'], 'post' => []]);
     t('3 CSRF: POST without token rejected (403 message, no pass)', strpos($resp, 'Invalid security token') !== false && strpos($resp, 'CSRF_PASSED') === false, $resp);

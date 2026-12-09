@@ -2055,7 +2055,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         // $sb_cea_count only picks the link target; the badge itself is the live UNREAD count (ordesk-live-notifications.js, module CEO_APPROVALS), so it clears when opened.
         if (sb_table_exists($conn, "ceo_approvals") && sb_table_exists($conn, "ceo_approval_involved")) {
             if ($sb_cea_ceo) $sb_cea_count = sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM ceo_approvals WHERE status='PENDING'");
-            elseif ($sb_cea_dept !== "" && !(function_exists("ordesk_is_admin") && ordesk_is_admin())) $sb_cea_count = sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM ceo_approvals a JOIN ceo_approval_involved i ON i.approval_id=a.id WHERE a.status='APPROVED' AND i.status='OPEN' AND i.sort_no=(SELECT MAX(x.sort_no) FROM ceo_approval_involved x WHERE x.approval_id=a.id) AND i.department=?", "s", $sb_cea_dept);
+            elseif ($sb_cea_dept !== "" && !(function_exists("ordesk_is_admin") && ordesk_is_admin())) $sb_cea_count = sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM ceo_approvals a JOIN ceo_approval_involved i ON i.approval_id=a.id WHERE a.status='APPROVED' AND i.status='OPEN' AND i.sort_no>=2 AND i.department=?", "s", $sb_cea_dept);
         }
         $sb_cea_mode = ($sb_cea_ceo || (function_exists("ordesk_is_admin") && ordesk_is_admin())) ? "queue" : ($sb_cea_count > 0 ? "involved" : "new"); ?>
     <a href="ceo_approvals.php?mode=<?php echo $sb_cea_mode; ?>" class="<?php echo sb_is_page("ceo_approvals.php") ? "active" : ""; ?>">
@@ -2805,7 +2805,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         </details>
         <?php endif; ?>
 
-    <?php elseif (function_exists("ordesk_is_accounting_team") && ordesk_is_accounting_team()): ?>
+    <?php elseif ((function_exists("ordesk_is_accounting_team") && ordesk_is_accounting_team()) || (function_exists("ordesk_is_cash_management_team") && ordesk_is_cash_management_team())): ?>
         <?php /* V2.950 Accounting sees only Home; its Accounting dropdown, System Support and Profile render below. */ ?>
         <a href="dashboard.php" class="<?php echo sb_active("dashboard.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("dashboard"); ?><span class="nav-text">Home</span></span>
@@ -2952,7 +2952,11 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         if ($sb_ap_staff && sb_table_exists($conn, "acc_payment_tickets")) {
             $sb_ap_badge = sb_badge(sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM acc_payment_tickets WHERE status='SUBMITTED'"));
         }
-        $sb_ap_mode = strtolower((string)($_GET["mode"] ?? "")); ?>
+        $sb_ap_mode = strtolower((string)($_GET["mode"] ?? ""));
+        // V2.1017 Cash Management tab: Cash Management section + Accounting staff/admin; badge = releases waiting to be paid (Cash Management only)
+        $sb_ap_cash = function_exists("ordesk_is_cash_management_team") && ordesk_is_cash_management_team();
+        $sb_ap_treasury = $sb_ap_cash || $sb_ap_staff;
+        $sb_ap_tbadge = ($sb_ap_cash && sb_table_exists($conn, "acc_payment_releases")) ? sb_badge(sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM acc_payment_releases WHERE status='SENT'")) : ""; ?>
     <?php if (!ordesk_is_accounting_team()): /* V2.996 every other user keeps the original Accounting dropdown */ ?>
     <details class="side-dropdown" <?php echo (sb_is_page("accounting_payments.php") || sb_is_page("accounting_cash_advances.php") || sb_is_page("accounting_calendar.php") || sb_is_page("accounting_contracts.php")) ? "open" : ""; ?>>
         <summary>
@@ -2960,12 +2964,15 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             <span class="chev">&#8964;</span>
         </summary>
         <div class="side-submenu">
-            <?php if (!$sb_ap_ceo): ?>
+            <?php if (!$sb_ap_ceo && !($sb_ap_cash && !$sb_ap_staff)): /* V2.1017 Cash Management files no requests */ ?>
             <a href="accounting_payments.php?mode=new" class="<?php echo (sb_is_page("accounting_payments.php") && $sb_ap_mode === "new") ? "active" : ""; ?>">New Payment Request</a>
             <a href="accounting_payments.php?mode=my" class="<?php echo (sb_is_page("accounting_payments.php") && $sb_ap_mode === "my") ? "active" : ""; ?>">My Payment Requests</a>
             <?php endif; ?>
             <?php if ($sb_ap_queue): ?>
             <a href="accounting_payments.php?mode=queue" class="<?php echo (sb_is_page("accounting_payments.php") && ($sb_ap_mode === "queue" || $sb_ap_mode === "")) ? "active" : ""; ?>">Payment Queue</a>
+            <?php endif; ?>
+            <?php if ($sb_ap_treasury): ?>
+            <a href="accounting_payments.php?mode=treasury" class="<?php echo (sb_is_page("accounting_payments.php") && $sb_ap_mode === "treasury") ? "active" : ""; ?>">Cash Management<?php echo $sb_ap_tbadge; ?></a>
             <?php endif; ?>
             <?php if (ordesk_can_access_module("ACCOUNTING_CASH_ADVANCE")): // V2.955
                 $sb_ca_badge2 = ($sb_ap_staff && sb_table_exists($conn, "acc_cash_advances")) ? sb_badge(sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM acc_cash_advances WHERE status IN ('SUBMITTED','LIQ_SUBMITTED')")) : ""; ?>
@@ -2996,6 +3003,11 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     <?php if ($sb_ap_queue): ?>
         <a href="accounting_payments.php?mode=queue" class="<?php echo (sb_is_page("accounting_payments.php") && ($sb_ap_mode === "queue" || $sb_ap_mode === "")) ? "active" : ""; ?>">
             <span class="nav-left"><?php echo sb_icon("billing"); ?><span class="nav-text">Payment Queue</span></span><?php echo $sb_ap_badge; ?>
+        </a>
+    <?php endif; ?>
+    <?php if ($sb_ap_treasury): ?>
+        <a href="accounting_payments.php?mode=treasury" class="<?php echo (sb_is_page("accounting_payments.php") && $sb_ap_mode === "treasury") ? "active" : ""; ?>">
+            <span class="nav-left"><?php echo sb_icon("billing"); ?><span class="nav-text">Cash Management</span></span><?php echo $sb_ap_tbadge; ?>
         </a>
     <?php endif; ?>
     <?php if (ordesk_can_access_module("ACCOUNTING_CASH_ADVANCE")): // V2.955

@@ -69,7 +69,7 @@ function run_child($exe, array $job, $body = null, $ctype = '') {
 /** create / apstore through php-cgi with a real multipart upload (field "file"). $file = [name, content] or null. */
 function cgi_call($cgi, $db, array $user, $call, array $fields, $file) {
     $b = 'chk' . bin2hex(random_bytes(8)); $body = '';
-    foreach ($fields as $k => $v) $body .= "--$b\r\nContent-Disposition: form-data; name=\"$k\"\r\n\r\n$v\r\n";
+    foreach ($fields as $k => $v) foreach ((array)$v as $vv) $body .= "--$b\r\nContent-Disposition: form-data; name=\"" . (is_array($v) ? $k . '[]' : $k) . "\"\r\n\r\n$vv\r\n";
     if ($file) $body .= "--$b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{$file[0]}\"\r\nContent-Type: application/octet-stream\r\n\r\n{$file[1]}\r\n";
     $body .= "--$b--\r\n";
     $out = run_child($cgi, ['call' => $call, 'db' => $db, 'session' => ['user_id' => $user['id'], 'email' => $user['email'], 'full_name' => $user['name'], 'role' => $user['role'], 'department' => $user['dept'], 'branch' => $user['branch'] ?? '']], $body, "multipart/form-data; boundary=$b");
@@ -109,6 +109,10 @@ try {
     while (mysqli_more_results($conn) && mysqli_next_result($conn)) { }
     mysqli_multi_query($conn, file_get_contents($root . '/migrations/V2_1005_ceo_request_type.sql')); // V2.1005 request type columns
     while (mysqli_more_results($conn) && mysqli_next_result($conn)) { }
+    mysqli_multi_query($conn, file_get_contents($root . '/migrations/V2_1017_lgt_treasury.sql')); // V2.1017 payee + releases
+    while (mysqli_more_results($conn) && mysqli_next_result($conn)) { }
+    mysqli_multi_query($conn, file_get_contents($root . '/migrations/V2_1018_lgt_direct_treasury.sql')); // V2.1018 LGT releases
+    while (mysqli_more_results($conn) && mysqli_next_result($conn)) { }
     mysqli_query($conn, "CREATE TABLE users (id INT PRIMARY KEY, full_name VARCHAR(100), email VARCHAR(150), department VARCHAR(80), role VARCHAR(40), status VARCHAR(20) DEFAULT 'ACTIVE', sc_tag VARCHAR(40) NULL)");
     // Created before any live feed: ordesk_live_table_exists/column_exists cache per process. Empty until Scenario 5 links a row.
     mysqli_query($conn, "CREATE TABLE acc_payment_tickets (id INT PRIMARY KEY, ticket_no VARCHAR(30), department VARCHAR(80), status VARCHAR(20), updated_at DATETIME, ceo_approval_id INT NULL)");
@@ -126,21 +130,24 @@ try {
     $cgi = 'C:\xampp\php\php-cgi.exe';
     $cli = PHP_BINARY;
     if (!is_file($cgi)) { t('php-cgi available for multipart uploads', false, $cgi); throw new RuntimeException('no php-cgi'); }
-    t('fixture has all 4 CEO tables (ca_ready)', ca_ready($conn));
-    $form = ['description' => 'Approve the new server purchase.', 'request_type' => 'PO_APPROVAL', 'priority' => 'URGENT', 'priority_reason' => 'Old server is failing',
-        'date_needed' => date('Y-m-d', strtotime('+7 days')), 'involved_1' => 'ADMIN OFFICE', 'involved_2' => 'BILLING'];
+    t('fixture has all 4 CEO tables (ca_ready) + V2.1017 payee column', ca_ready($conn) && ca_has_payee($conn) && ap_releases_ready($conn));
+    $form = ['description' => 'Approve the new server purchase.', 'request_type' => 'PO_APPROVAL', 'payee' => 'Dell Philippines',
+        'date_needed' => date('Y-m-d', strtotime('+7 days')), 'involved_1' => 'ADMIN OFFICE', 'involved_2' => ['BILLING']];
 
     echo "== Scenario 1: submit ==\n";
     $a = actor($mis);
     t('1 MIS STAFF can_request true', $a['can_request'] === true);
     $m = rejected(fn() => ca_create($conn, $a, ['date_needed' => ''] + $form, null));
-    t('1 Urgent without date rejected', $m === 'Urgent requests need a Date Needed.', (string)$m);
-    t('1 nothing saved by rejected Urgent', (int)ap_rows($conn, 'SELECT COUNT(*) c FROM ceo_approvals')[0]['c'] === 0);
+    t('1 missing Date Needed rejected', $m === 'Choose the date needed.', (string)$m);
+    $m = rejected(fn() => ca_create($conn, $a, ['payee' => ' '] + $form, null));
+    t('1 missing payee rejected', $m === 'Enter the payee (2 to 180 characters).', (string)$m);
+    t('1 past Date Needed rejected', rejected(fn() => ca_create($conn, $a, ['date_needed' => date('Y-m-d', strtotime('-1 day'))] + $form, null)) === 'Date Needed cannot be in the past.');
+    t('1 nothing saved by rejected inputs', (int)ap_rows($conn, 'SELECT COUNT(*) c FROM ceo_approvals')[0]['c'] === 0);
     $r = cgi_call($cgi, $db, $mis, 'create', $form + ['requester_name' => 'Evil Name', 'requester_department' => 'ACCOUNTING', 'name' => 'Evil Name', 'department' => 'ACCOUNTING'], ['plan.pdf', $PDF]);
-    t('1 Urgent with date+reason+PDF, involved ADMIN OFFICE + BILLING accepted', !empty($r['ok']), json_encode($r));
+    t('1 date+payee+PDF, involved ADMIN OFFICE + BILLING accepted', !empty($r['ok']), json_encode($r));
     $id1 = (int)($r['id'] ?? 0);
     $row = ca_get($conn, $id1);
-    t('1 number CEO-0001, status PENDING', $row && $row['approval_no'] === 'CEO-0001' && $row['status'] === 'PENDING', json_encode($row));
+    t('1 number CEO-0001, status PENDING, payee stored, priority NORMAL', $row && $row['approval_no'] === 'CEO-0001' && $row['status'] === 'PENDING' && $row['payee'] === 'Dell Philippines' && $row['priority'] === 'NORMAL', json_encode($row));
     t('1 posted name/department ignored (session values stored)', $row && $row['requester_name'] === 'User 1' && $row['requester_department'] === 'MIS' && $row['requester_group'] === 'MANPOWER PLANNING', $row ? "{$row['requester_name']}/{$row['requester_department']}/{$row['requester_group']}" : '');
     t('1 two OPEN involved rows ADMIN OFFICE, BILLING; PDF under private_storage/ceo_approvals', $row && array_column($row['involved'], 'department') === ['ADMIN OFFICE', 'BILLING'] && strpos((string)$row['file_path'], 'private_storage/ceo_approvals/') === 0 && is_file("$root/{$row['file_path']}"));
     $id2 = ca_create($conn, $a, $form, null);
@@ -170,21 +177,24 @@ try {
     $before = $nRows();
     t('1 missing request type rejected', $msg(['request_type' => '']) === 'Choose the request type.');
     t('1 OTHER without text rejected', $msg(['request_type' => 'OTHER']) === 'Specify the request type (3 to 60 characters).');
-    t('1 missing receiving department rejected', $msg(['involved_2' => '']) === 'Choose the receiving department / section.');
-    t('1 same requesting and receiving rejected', $msg(['involved_2' => 'ADMIN OFFICE']) === 'The receiving department must be different from the requesting department.');
-    foreach (['HIGH', 'LOW'] as $p) t("1 new $p priority rejected", $msg(['priority' => $p]) === 'Choose a valid priority.');
+    t('1 missing receiving department rejected', $msg(['involved_2' => '']) === 'Choose at least one receiving department / section.' && $msg(['involved_2' => []]) === 'Choose at least one receiving department / section.');
+    t('1 same requesting and receiving rejected', $msg(['involved_2' => ['BILLING', 'ADMIN OFFICE']]) === 'The receiving department must be different from the requesting department.');
+    t('1 six receivers rejected', $msg(['involved_2' => ['BILLING', 'MIS', 'AUDIT', 'ACCOUNTING', 'CASH MANAGEMENT', 'STOCK MANAGEMENT']]) === 'Choose up to 5 receiving sections.');
+    t('1 invalid receiver rejected', $msg(['involved_2' => ['BILLING', 'NOPE']]) === 'Choose a valid receiving department / section.');
     t('1 rejected inputs saved nothing', $nRows() === $before);
+    $idF = ca_create($conn, $a, ['priority' => 'URGENT', 'involved_2' => 'BILLING'] + $form, null);
+    t('1 forged priority URGENT ignored, stored NORMAL; single-string receiver accepted', ca_get($conn, $idF)['priority'] === 'NORMAL' && array_column(ca_get($conn, $idF)['involved'], 'department') === ['ADMIN OFFICE', 'BILLING']);
     $idO = ca_create($conn, $a, ['request_type' => 'OTHER', 'request_type_other' => 'Venue rental', 'priority' => 'NORMAL'] + $form, null);
     $rowO = ca_get($conn, $idO);
     t('1 OTHER + text stored, label "Other: Venue rental"', $rowO['request_type'] === 'OTHER' && ca_type_label($rowO) === 'Other: Venue rental');
     t('1 non-OTHER type drops the other text', ca_get($conn, ca_create($conn, $a, ['request_type_other' => 'ignored'] + $form, null))['request_type_other'] === null && ca_type_label(ca_get($conn, $id2)) === 'P.O Approval');
     t('1 old row without type: label empty', ca_type_label(['request_type' => null, 'request_type_other' => null]) === '' && ca_type_label([]) === '');
-    // legacy HIGH row, RETURNED: resubmit keeps HIGH, LOW is rejected
+    // RETURNED row with a stored HIGH: resubmit ignores any posted priority (only LGT sets it on approve)
     $idH = ca_create($conn, $a, $form, null);
     ap_exec($conn, "UPDATE ceo_approvals SET priority='HIGH', status='RETURNED' WHERE id=?", 'i', $idH);
-    t('1 resubmit needs request type too', rejected(fn() => ca_resubmit($conn, $a, $idH, ['request_type' => '', 'priority' => 'HIGH'] + $form, null)) === 'Choose the request type.');
-    t('1 resubmit of stored HIGH with LOW rejected', rejected(fn() => ca_resubmit($conn, $a, $idH, ['priority' => 'LOW'] + $form, null)) === 'Choose a valid priority.');
-    t('1 resubmit of stored HIGH with HIGH accepted, stays HIGH', rejected(fn() => ca_resubmit($conn, $a, $idH, ['priority' => 'HIGH'] + $form, null)) === null && ca_get($conn, $idH)['priority'] === 'HIGH' && ca_get($conn, $idH)['status'] === 'PENDING');
+    t('1 resubmit needs request type too', rejected(fn() => ca_resubmit($conn, $a, $idH, ['request_type' => ''] + $form, null)) === 'Choose the request type.');
+    t('1 resubmit needs payee too', rejected(fn() => ca_resubmit($conn, $a, $idH, ['payee' => ''] + $form, null)) === 'Enter the payee (2 to 180 characters).');
+    t('1 resubmit ignores posted priority LOW (stored HIGH kept), new payee saved, PENDING', rejected(fn() => ca_resubmit($conn, $a, $idH, ['priority' => 'LOW', 'payee' => 'New Payee Inc'] + $form, null)) === null && ca_get($conn, $idH)['priority'] === 'HIGH' && ca_get($conn, $idH)['payee'] === 'New Payee Inc' && ca_get($conn, $idH)['status'] === 'PENDING');
     t('1 ca_display_no CEO-0001 -> LGT-001, CEO-1234 -> LGT-1234, CEO-0012 -> LGT-012', ca_display_no('CEO-0001') === 'LGT-001' && ca_display_no('CEO-1234') === 'LGT-1234' && ca_display_no('CEO-0012') === 'LGT-012');
     foreach (['001', '0001', 'LGT-001', 'CEO-0001', 'lgt-1'] as $q) {
         t("1 search \"$q\" finds CEO-0001", in_array($id1, array_column(ca_list($conn, actor($mis), ['status' => '', 'q' => $q]), 'id')));
@@ -197,8 +207,11 @@ try {
     echo "== Scenario 2: CEO decision ==\n";
     $a = actor($ceo);
     t('2 raw CEO ca_can_decide true', ca_can_decide($a) === true);
-    $e = rejected(fn() => ca_decide($conn, $a, $id1, 'APPROVE', 'Go ahead'));
-    t('2 CEO approves with comment', $e === null && ca_get($conn, $id1)['status'] === 'APPROVED' && ca_get($conn, $id1)['ceo_comment'] === 'Go ahead', (string)$e);
+    t('2 APPROVE without priority rejected', rejected(fn() => ca_decide($conn, $a, $id1, 'APPROVE', 'Go ahead')) === 'Choose the priority before approving.' && ca_get($conn, $id1)['status'] === 'PENDING');
+    t('2 APPROVE with a bad priority rejected', rejected(fn() => ca_decide($conn, $a, $id1, 'APPROVE', 'Go ahead', 'SUPER')) === 'Choose the priority before approving.');
+    $e = rejected(fn() => ca_decide($conn, $a, $id1, 'APPROVE', 'Go ahead', 'high'));
+    $lg = ca_logs($conn, $id1); $lastLog = end($lg);
+    t('2 CEO approves with comment + priority HIGH stored and logged', $e === null && ca_get($conn, $id1)['status'] === 'APPROVED' && ca_get($conn, $id1)['ceo_comment'] === 'Go ahead' && ca_get($conn, $id1)['priority'] === 'HIGH' && strpos((string)$lastLog['details'], 'Priority set to High.') !== false, (string)$e . json_encode($lastLog));
     // Reads the live feed for whoever is in $_SESSION right now (arrow fn would freeze a stale $feed).
     $has = function ($kind, $status = null) use ($conn, $id1) {
         $feed = ordesk_collect_live_notifications($conn, 120);
@@ -215,7 +228,7 @@ try {
     $e = rejected(fn() => ca_mark_done($conn, actor($billing), $id1, 'Budget booked'));
     $st = array_column(ca_get($conn, $id1)['involved'], 'status', 'department');
     t('2 Billing (Receiving) marks Done; ticket shows Completed', $e === null && $st === ['ADMIN OFFICE' => 'OPEN', 'BILLING' => 'DONE'] && ca_completed(ca_get($conn, $id1)) === true, (string)$e . json_encode($st));
-    $m = rejected(fn() => ca_decide($conn, actor($ceo), $id1, 'APPROVE', 'again'));
+    $m = rejected(fn() => ca_decide($conn, actor($ceo), $id1, 'APPROVE', 'again', 'NORMAL'));
     t('2 second approve on same id fails safely', $m === CA_STALE && ca_get($conn, $id1)['status'] === 'APPROVED', (string)$m);
     $rows = ap_exec($conn, 'UPDATE ceo_approvals SET status=? WHERE id=? AND status=?', 'sis', 'APPROVED', $id1, 'PENDING');
     t('2 guarded UPDATE ... WHERE status=PENDING affects 0 rows', $rows === 0, (string)$rows);
@@ -231,7 +244,7 @@ try {
     t('3 AUDIT blocked from file (ca_can_view false); stored path valid for the real owner', ca_can_view($row1, $a) === false && ca_can_view($row1, actor($mis)) === true && strpos($rel, 'private_storage/ceo_approvals/') === 0);
     $a = actor($ceo, ['ordesk_admin_mode' => 1, 'ordesk_admin_actor' => ['user_id' => 6, 'email' => $sysAdmin['email']]]);
     t('3 Admin mode acting as CEO: ca_can_decide true', ca_can_decide($a) === true && $a['is_admin_mode'] === true);
-    $m = rejected(fn() => ca_decide($conn, $a, $id2, 'APPROVE', 'x'));
+    $m = rejected(fn() => ca_decide($conn, $a, $id2, 'APPROVE', 'x', 'NORMAL'));
     $lg = ca_logs($conn, $id2); $lastLog = end($lg);
     t('3 Admin-mode decide works, log names the System Admin', $m === null && ca_get($conn, $id2)['status'] === 'APPROVED' && strpos((string)$lastLog['details'], '(by System Admin') !== false, (string)$m);
     $a = actor($mis, ['ordesk_admin_mode' => 1, 'ordesk_admin_actor' => ['user_id' => 6, 'email' => $sysAdmin['email']]]);
@@ -248,7 +261,7 @@ try {
         t("3 Accounting ap_store_files default rejects .$ext", empty($r['ok']) && ($r['kind'] ?? '') === 'user' && $r['msg'] === 'Files must be PDF, JPG or PNG.', json_encode($r));
     }
     // V2.1009 Dashboard model (counting runs in assets/lgt_dashboard.js): same period shape as the Directory picker, cancelled left out.
-    $mk = fn($st, $d, $type = 'PO_APPROVAL', $recv = 'ACCOUNTING') => ['id' => 1, 'status' => $st, 'created_at' => $d, 'request_type' => $type, 'request_type_other' => '', 'involved' => [['department' => 'RETAIL', 'status' => 'OPEN'], ['department' => $recv, 'status' => 'OPEN']]];
+    $mk = fn($st, $d, $type = 'PO_APPROVAL', $recv = 'ACCOUNTING') => ['id' => 1, 'status' => $st, 'created_at' => $d, 'request_type' => $type, 'request_type_other' => '', 'involved' => [['department' => 'RETAIL', 'status' => 'OPEN', 'sort_no' => 1], ['department' => $recv, 'status' => 'OPEN', 'sort_no' => 2]]];
     $dr = [$mk('PENDING', '2026-12-03 09:00:00'), $mk('APPROVED', '2026-11-10 09:00:00', 'FLIGHT_TICKET', 'ADMIN OFFICE'), $mk('DECLINED', '2026-12-01 09:00:00', 'OTHER'), $mk('CANCELLED', '2026-12-02 09:00:00'), $mk('RETURNED', '2025-12-02 09:00:00')];
     $md = ca_dash_model($dr, '2026-12-03', 'strtolower');
     t('4 Dashboard model years 2025-2026, 4 live rows (cancelled dropped)', $md['years'] === [2025, 2026] && count($md['rows']) === 4 && $md['year'] === 2026, json_encode($md['years']));
@@ -307,7 +320,7 @@ try {
     t('5 RESUBMIT: requester RETURNED item gone', $kinds($mis, $T) === '' && $kinds($billing, $T) === '');
 
     // APPROVED: receiving gets only CEO_ACT
-    ca_decide($conn, actor($ceo), $T, 'APPROVE', 'ok');
+    ca_decide($conn, actor($ceo), $T, 'APPROVE', 'ok', 'NORMAL');
     t('5 APPROVED: LGT gets nothing new', $kinds($ceo, $T) === '', $kinds($ceo, $T));
     t('5 APPROVED: requester + non-receiving involved hear it, not actionable', $kinds($mis, $T) === 'CEO_UPDATE:APPROVED' && $kinds($adminOff, $T) === 'CEO_UPDATE:APPROVED', $kinds($mis, $T) . '/' . $kinds($adminOff, $T));
     t('5 APPROVED: receiving section with OPEN task gets ONLY CEO_ACT (no CEO_UPDATE)', $kinds($billing, $T) === 'CEO_ACT:OPEN!', $kinds($billing, $T));
@@ -330,6 +343,18 @@ $rv = false; try { ca_revise($conn, actor($mis), $T, 'forgot a file'); } catch (
     $T2 = ca_create($conn, actor($mis), $form, null);
     ca_cancel($conn, actor($mis), $T2);
     t('5 CANCELLED: LGT gets CEO_CANCELLED, not actionable; PENDING gone', $kinds($ceo, $T2) === 'CEO_CANCELLED:CANCELLED', $kinds($ceo, $T2));
+    // REOPEN + EDIT while PENDING (John 2026-12-09)
+    $thr = function (callable $f) { try { $f(); return false; } catch (InvalidArgumentException $e) { return true; } };
+    t('5 REOPEN: other section refused', $thr(fn() => ca_reopen($conn, actor($billing), $T2)));
+    ca_reopen($conn, actor($mis), $T2);
+    t('5 REOPEN: back to PENDING, REOPEN logged', ca_get($conn, $T2)['status'] === 'PENDING');
+    t('5 REOPEN: second click is stale', $thr(fn() => ca_reopen($conn, actor($mis), $T2)));
+    ca_resubmit($conn, actor($mis), $T2, ['description' => 'Edited while pending'] + $form, null);
+    t('5 EDIT PENDING: stays PENDING with new description', ca_get($conn, $T2)['status'] === 'PENDING' && ca_get($conn, $T2)['description'] === 'Edited while pending');
+    ca_resubmit($conn, actor($mis), $T2, ['description' => 'Edited while pending'] + $form, null); // identical row values must not read as stale
+    t('5 EDIT PENDING: saving with no column change is accepted', ca_get($conn, $T2)['status'] === 'PENDING');
+    t('5 EDIT PENDING: other section refused', $thr(fn() => ca_resubmit($conn, actor($billing), $T2, $form, null)));
+    ca_cancel($conn, actor($mis), $T2); // keep the original CANCELLED state for the notification checks below
     t('5 CANCELLED: requester + every involved dept hear it; non-involved nothing', $kinds($mis, $T2) === 'CEO_UPDATE:CANCELLED' && $kinds($billing, $T2) === 'CEO_UPDATE:CANCELLED' && $kinds($adminOff, $T2) === 'CEO_UPDATE:CANCELLED' && $kinds($audit, $T2) === '');
     // DECLINED
     $T3 = ca_create($conn, actor($mis), $form, null);
@@ -346,7 +371,7 @@ $rv = false; try { ca_revise($conn, actor($mis), $T, 'forgot a file'); } catch (
     $R = ca_create($conn, actor($mis), $form, null);
     $thr = function (callable $f) { try { $f(); return false; } catch (InvalidArgumentException $e) { return true; } };
     t('6 REVISE: refused while PENDING', $thr(fn() => ca_revise($conn, actor($mis), $R, 'too early')));
-    ca_decide($conn, actor($ceo), $R, 'APPROVE', 'ok');
+    ca_decide($conn, actor($ceo), $R, 'APPROVE', 'ok', 'NORMAL');
     t('6 REVISE: other section (Billing) cannot revise', $thr(fn() => ca_revise($conn, actor($billing), $R, 'not mine')));
     t('6 REVISE: LGT cannot use it', $thr(fn() => ca_revise($conn, actor($ceo), $R, 'not mine')));
     t('6 REVISE: reason required (empty + 2 chars refused, 501 refused)', $thr(fn() => ca_revise($conn, actor($mis), $R, '  ')) && $thr(fn() => ca_revise($conn, actor($mis), $R, 'ab')) && $thr(fn() => ca_revise($conn, actor($mis), $R, str_repeat('x', 501))));
@@ -361,7 +386,7 @@ $rv = false; try { ca_revise($conn, actor($mis), $T, 'forgot a file'); } catch (
     ap_exec($conn, 'UPDATE ceo_approvals SET updated_at=DATE_SUB(NOW(), INTERVAL 2 HOUR) WHERE id=?', 'i', $R);
     ca_resubmit($conn, actor($mis), $R, $form, null);
     t('6 REVISE: resubmit -> PENDING and LGT rings again', (ca_get($conn, $R)['status'] ?? '') === 'PENDING' && $kinds($ceo, $R) === 'CEO_PENDING:PENDING!', $kinds($ceo, $R));
-    ca_decide($conn, actor($ceo), $R, 'APPROVE', 'ok again');
+    ca_decide($conn, actor($ceo), $R, 'APPROVE', 'ok again', 'URGENT');
     t('6 REVISE: re-approved -> Billing gets CEO_ACT again; can revise again', $kinds($billing, $R) === 'CEO_ACT:OPEN!' && ca_can_revise(ca_get($conn, $R)));
     ca_mark_done($conn, actor($billing), $R, 'done');
     t('6 REVISE: refused after a section is DONE', $thr(fn() => ca_revise($conn, actor($mis), $R, 'too late')));
@@ -369,6 +394,73 @@ $rv = false; try { ca_revise($conn, actor($mis), $T, 'forgot a file'); } catch (
     $mine = array_filter($feedFor($mis, 0)['f']['items'], fn($i) => $i['module'] === 'CEO_APPROVALS' && !$i['is_read']);
     $perReq = []; foreach ($mine as $i) $perReq[$i['record_id']] = ($perReq[$i['record_id']] ?? 0) + 1;
     t('6 BADGE: requester badge = distinct unread requests (no double count per request)', $cnt($mis) === count($perReq) && max($perReq ?: [0]) <= 1, $cnt($mis) . ' vs ' . json_encode($perReq));
+
+    // V2.1017 multi-receiver (last: one DONE bell per receiver would break the one-item-per-request badge asserts above)
+    echo "== Scenario 7: multi-receiver ==\n";
+    $idM = ca_create($conn, actor($mis), ['involved_1' => 'ACCOUNTING', 'involved_2' => ['BILLING', 'MIS', 'ADMIN OFFICE']] + $form, null);
+    $rowM = ca_get($conn, $idM);
+    t('7 three receivers -> 4 involved rows sort_no 1..4, ca_receivers = 3', array_map('intval', array_column($rowM['involved'], 'sort_no')) === [1, 2, 3, 4] && array_column(ca_receivers($rowM), 'department') === ['BILLING', 'MIS', 'ADMIN OFFICE']);
+    // multi-requester: extra requesting sections sit at sort_no 0,-1.. so receiver queries (sort_no>=2) stay correct
+    $idQ = ca_create($conn, actor($mis), ['involved_1' => ['ACCOUNTING', 'HR', 'AUDIT'], 'involved_2' => ['BILLING']] + $form, null);
+    $rowQ = ca_get($conn, $idQ);
+    t('7 three requesters -> ca_requesters = 3, ca_receivers = BILLING only', array_column(ca_requesters($rowQ), 'department') === ['AUDIT', 'HR', 'ACCOUNTING'] && array_column(ca_receivers($rowQ), 'department') === ['BILLING']);
+    t('7 requester also chosen as receiver refused; 6 requesters refused', rejected(fn() => ca_create($conn, actor($mis), ['involved_1' => ['ACCOUNTING', 'HR'], 'involved_2' => ['HR']] + $form, null)) === 'The receiving department must be different from the requesting department.' && rejected(fn() => ca_create($conn, actor($mis), ['involved_1' => ['ACCOUNTING', 'HR', 'AUDIT', 'MIS', 'BILLING', 'RETAIL'], 'involved_2' => ['CASH MANAGEMENT']] + $form, null)) === 'Choose up to 5 requesting sections.');
+    ca_decide($conn, actor($ceo), $idM, 'APPROVE', '', 'LOW');
+    t('7 every receiver gets CEO_ACT', $kinds($billing, $idM) === 'CEO_ACT:OPEN!' && $kinds($adminOff, $idM) === 'CEO_ACT:OPEN!' && strpos($kinds($mis, $idM), 'CEO_ACT:OPEN!') !== false, $kinds($billing, $idM) . '/' . $kinds($mis, $idM));
+    $doneM = function ($u) use ($conn, $idM) { return rejected(fn() => ca_mark_done($conn, actor($u), $idM, '')); };
+    $e1 = $doneM($billing); $c1 = ca_completed(ca_get($conn, $idM));
+    $e2 = $doneM($mis); $c2 = ca_completed(ca_get($conn, $idM));
+    t('7 receivers 1 and 2 Done -> not Completed yet; second Done by same section refused', $e1 === null && $e2 === null && !$c1 && !$c2 && $doneM($billing) === CA_STALE, "$e1|$e2");
+    t('7 ca_to_act lists it for receiver 3; TO_ACT >= 1', in_array($idM, array_column(ca_to_act($conn, actor($adminOff)), 'id')) && ca_counts($conn, actor($adminOff))['TO_ACT'] >= 1);
+    $e3 = $doneM($adminOff);
+    t('7 third receiver Done -> Completed', $e3 === null && ca_completed(ca_get($conn, $idM)) === true, (string)$e3);
+    t('7 LGT gets one CEO_DONE per receiver (3)', $kinds($ceo, $idM) === 'CEO_DONE:DONE,CEO_DONE:DONE,CEO_DONE:DONE', $kinds($ceo, $idM));
+
+    // V2.1018 LGT-form request with a budget and an ACCOUNTING receiver is paid through Cash Management releases
+    echo "== Scenario 8: V2.1018 LGT treasury ==\n";
+    $mk8 = fn($id, $dept) => ['id' => $id, 'email' => "u$id@chk.test", 'name' => "User $id", 'role' => 'STAFF', 'dept' => $dept, 'branch' => ''];  // $mk is reused by earlier scenarios
+    $acc = $mk8(71, 'ACCOUNTING'); $cash = $mk8(72, 'CASH MANAGEMENT');
+    foreach ([$acc, $cash] as $u) mysqli_query($conn, sprintf("INSERT INTO users (id,full_name,email,department,role) VALUES (%d,'%s','%s','%s','%s')", $u['id'], $u['name'], $u['email'], $u['dept'], $u['role']));
+    $bf = ['involved_1' => 'MIS', 'involved_2' => ['ACCOUNTING', 'CASH MANAGEMENT'], 'has_budget' => '1', 'budget_amount' => '80000'] + $form;
+    $T = ca_create($conn, actor($mis), $bf, null);
+    ca_decide($conn, actor($ceo), $T, 'APPROVE', '', 'NORMAL');
+    $accSt = fn($id) => ap_rows($conn, "SELECT status FROM ceo_approval_involved WHERE approval_id=? AND department='ACCOUNTING'", 'i', $id)[0]['status'];
+    $cashPay = fn($rid, $ctrl) => (function () use ($conn, $cash, $rid, $ctrl) { actor($cash); return ca_release_paid($conn, ap_actor(), $rid, $ctrl); });
+    t('8 budget + ACCOUNTING receiver = treasury mode; no-budget request is not', ca_treasury_mode($conn, ca_get($conn, $T)) === true && ca_treasury_mode($conn, ca_get($conn, $id2)) === false);
+    t('8 requester cannot send a release', rejected(fn() => ca_add_release($conn, actor($mis), $T, '1000')) !== null);
+    t('8 Accounting sends release #1 (50,000)', ca_add_release($conn, actor($acc), $T, '50,000') === 1);
+    t('8 over-budget release refused', rejected(fn() => ca_add_release($conn, actor($acc), $T, '30000.01')) === 'Releases cannot exceed the request budget.');
+    t('8 Return after a release refused', strpos((string)rejected(fn() => ca_acc_return($conn, actor($acc), $T, 'Wrong payee')), 'Return is no longer possible') === 0);
+    t('8 plain Mark done refused for Accounting and Cash Management', rejected(fn() => ca_mark_done($conn, actor($acc), $T, '')) === 'This request is paid through Cash Management.' && rejected(fn() => ca_mark_done($conn, actor($cash), $T, '')) === 'This request is paid through Cash Management.');
+    t('8 requester cannot revise after a release', ca_can_revise(ca_get($conn, $T)) === false && rejected(fn() => ca_revise($conn, actor($mis), $T, 'change budget')) !== null);
+    $rid1 = (int)ca_releases($conn, $T)[0]['id'];
+    t('8 empty / 81-char control no refused', rejected($cashPay($rid1, ' ')) !== null && rejected($cashPay($rid1, str_repeat('x', 81))) !== null);
+    t('8 Accounting cannot mark paid', rejected(function () use ($conn, $acc, $rid1) { actor($acc); ca_release_paid($conn, ap_actor(), $rid1, 'NS-1'); }) === 'Only Cash Management can do this.');
+    t('8 ticket path refuses an LGT release id', rejected(function () use ($conn, $cash, $rid1) { actor($cash); ap_release_paid($conn, ap_actor(), $rid1, 'NS-1'); }) === 'Payment request not found.');
+    t('8 Cash Management marks #1 paid -> SENT (not complete)', $cashPay($rid1, 'NS-1')() === 'SENT' && $accSt($T) === 'OPEN');
+    $Tc = ca_create($conn, actor($cash), $bf, null); ca_decide($conn, actor($ceo), $Tc, 'APPROVE', '', 'NORMAL'); ca_add_release($conn, actor($acc), $Tc, '1000'); $ridc = (int)ca_releases($conn, $Tc)[0]['id'];
+    t('8 Cash Management user cannot pay a release of a request they submitted', rejected($cashPay($ridc, 'NS-SELF')) === 'You cannot process a request you submitted.');
+    t('8 same release paid twice refused', rejected($cashPay($rid1, 'NS-1')) !== null);
+    t('8 Accounting sends release #2 (30,000)', ca_add_release($conn, actor($acc), $T, '30000') === 2);
+    t('8 Cash Management list shows the request with 2 releases', in_array($T, array_column(ca_treasury_list($conn, (actor($cash) ? ap_actor() : [])), 'id')) && ca_get($conn, $T)['rel_n'] == 2);
+    $rid2 = (int)ca_releases($conn, $T)[1]['id'];
+    t('8 paying #2 completes: both receiver rows DONE, ca_completed true', $cashPay($rid2, 'NS-2')() === 'DONE' && $accSt($T) === 'DONE' && ca_completed(ca_get($conn, $T)) === true);
+    t('8 release after complete refused', rejected(fn() => ca_add_release($conn, actor($acc), $T, '1')) !== null);
+    // Return before any release, then resubmit
+    $T2 = ca_create($conn, actor($mis), $bf, null);
+    ca_decide($conn, actor($ceo), $T2, 'APPROVE', '', 'NORMAL');
+    t('8 Return remark required', rejected(fn() => ca_acc_return($conn, actor($acc), $T2, 'x')) !== null && $accSt($T2) === 'OPEN');
+    ca_acc_return($conn, actor($acc), $T2, 'Wrong payee');
+    t('8 Return: Accounting row RETURN, request stays APPROVED, remark kept', $accSt($T2) === 'RETURN' && ca_get($conn, $T2)['status'] === 'APPROVED' && ap_rows($conn, "SELECT done_note FROM ceo_approval_involved WHERE approval_id=? AND department='ACCOUNTING'", 'i', $T2)[0]['done_note'] === 'Wrong payee');
+    t('8 returned request: Accounting cannot send a release', rejected(fn() => ca_add_release($conn, actor($acc), $T2, '1000')) !== null);
+    t('8 resubmit without budget refused', rejected(fn() => ca_acc_resubmit($conn, actor($mis), $T2, array_diff_key($bf, ['has_budget' => 1]), null)) === 'Budget is required while Accounting is handling this request.');
+    t('8 only the requester resubmits', rejected(fn() => ca_acc_resubmit($conn, actor($billing), $T2, $bf, null)) !== null);
+    ca_acc_resubmit($conn, actor($mis), $T2, ['payee' => 'Fixed Payee', 'budget_amount' => '70000'] + $bf, null);
+    $rT2 = ca_get($conn, $T2);
+    t('8 resubmit: row OPEN, request APPROVED, new payee + budget, receivers unchanged', $accSt($T2) === 'OPEN' && $rT2['status'] === 'APPROVED' && $rT2['payee'] === 'Fixed Payee' && $rT2['budget_amount'] === '70000.00' && array_column(ca_receivers($rT2), 'department') === ['ACCOUNTING', 'CASH MANAGEMENT']);
+    t('8 resubmit while OPEN refused', rejected(fn() => ca_acc_resubmit($conn, actor($mis), $T2, $bf, null)) !== null);
+    t('8 Accounting can send again after resubmit', ca_add_release($conn, actor($acc), $T2, '70000') === 1);
+    t('8 live notifications have the LGT treasury items', strpos(file_get_contents($root . '/helpers/live_notifications.php'), 'LGT_TREASURY') !== false && strpos(file_get_contents($root . '/helpers/live_notifications.php'), 'LGT_ACC_RETURN') !== false);
 } catch (Throwable $e) {
     t('check script ran without exception', false, get_class($e) . ': ' . $e->getMessage() . ' @' . basename($e->getFile()) . ':' . $e->getLine());
 } finally {

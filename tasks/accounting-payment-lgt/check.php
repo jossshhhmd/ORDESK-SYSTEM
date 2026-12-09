@@ -41,7 +41,7 @@ function tk($conn, $no, $amount, $status, $createdBy, $dept = 'STOCK MANAGEMENT'
 }
 function cnt($conn, $sql) { return (int)ap_rows($conn, $sql)[0]['c']; }
 
-$M = ['V2_949_accounting_payment_tickets.sql', 'V2_970_ceo_approvals.sql', 'V2_979_ceo_budget_amount.sql', 'V2_1005_ceo_request_type.sql'];
+$M = ['V2_949_accounting_payment_tickets.sql', 'V2_970_ceo_approvals.sql', 'V2_979_ceo_budget_amount.sql', 'V2_1005_ceo_request_type.sql', 'V2_1017_lgt_treasury.sql', 'V2_1018_lgt_direct_treasury.sql'];
 $sfx = bin2hex(random_bytes(4));
 $db1 = "ordesk_chk_lgt_a_$sfx"; $db2 = "ordesk_chk_lgt_b_$sfx";
 $admin = mysqli_connect($H, $U, $P, '', $PORT);
@@ -53,7 +53,8 @@ try {
     $sc = $mk(1, 'STOCK_CONTROL', 'STOCK MANAGEMENT'); $accStaff = $mk(2, 'STAFF', 'ACCOUNTING'); $accTc = $mk(3, 'TC', 'ACCOUNTING');
     $ceo = $mk(4, 'CEO', ''); $sysAdmin = $mk(5, 'ADMIN', 'MIS'); $mis = $mk(6, 'STAFF', 'MIS');
     $reqStaff = $mk(7, 'STAFF', 'STOCK MANAGEMENT'); $reqOther = $mk(8, 'STAFF', 'STOCK MANAGEMENT'); $accMgr = $mk(9, 'MANAGER', 'ACCOUNTING');
-    $users = [$sc, $accStaff, $accTc, $ceo, $sysAdmin, $mis, $reqStaff, $reqOther, $accMgr];
+    $cash = $mk(10, 'STAFF', 'CASH MANAGEMENT');
+    $users = [$sc, $accStaff, $accTc, $ceo, $sysAdmin, $mis, $reqStaff, $reqOther, $accMgr, $cash];
     $created[] = $db1;
     $conn = mkdb($admin, $db1, $H, $U, $P, $PORT, $root, array_merge($M, ['V2_1007_accounting_payment_lgt.sql']), $users);
     require_once $root . '/helpers/access.php';
@@ -62,9 +63,9 @@ try {
     require_once $root . '/helpers/ceo_approvals.php';
     require_once $root . '/helpers/live_notifications.php';
     $GLOBALS['conn'] = $conn;
-    t('fixture A has ceo_approval_id (ap_lgt_ready) and all CEO tables (ca_ready)', ap_lgt_ready($conn) && ca_ready($conn));
+    t('fixture A has ceo_approval_id (ap_lgt_ready), all CEO tables (ca_ready), V2.1017 payee + releases', ap_lgt_ready($conn) && ca_ready($conn) && ca_has_payee($conn) && ap_releases_ready($conn));
     $form = ['payee' => 'Acme Supplies', 'amount' => '20,000', 'purpose' => 'Display cases', 'due_date' => '', 'cost_ref' => 'CC-100', 'doc_type' => 'INVOICE'];
-    $ceoForm = ['description' => 'Approve the new server purchase.', 'request_type' => 'PO_APPROVAL', 'priority' => 'NORMAL', 'priority_reason' => '', 'date_needed' => '', 'involved_1' => 'ADMIN OFFICE', 'involved_2' => 'BILLING'];
+    $ceoForm = ['description' => 'Approve the new server purchase.', 'request_type' => 'PO_APPROVAL', 'payee' => 'Dell Philippines', 'date_needed' => date('Y-m-d', strtotime('+3 days')), 'involved_1' => 'ADMIN OFFICE', 'involved_2' => ['BILLING']];
     $bells = function ($u, $kind, $module, $rid) use ($conn) {
         actor($u);
         $feed = ordesk_collect_live_notifications($conn, 200);
@@ -82,9 +83,11 @@ try {
     t('A exactly one ceo row, PENDING', cnt($conn, 'SELECT COUNT(*) c FROM ceo_approvals') === 1 && $ca && $ca['status'] === 'PENDING');
     t('A ca row budget 50000.00, OTHER / "Payment request"', $ca && $ca['budget_amount'] === '50000.00' && $ca['request_type'] === 'OTHER' && $ca['request_type_other'] === 'Payment request', json_encode($ca));
     t('A ca row dept ACCOUNTING group FINANCE', $ca && $ca['requester_department'] === 'ACCOUNTING' && $ca['requester_group'] === 'FINANCE', $ca ? "{$ca['requester_department']}/{$ca['requester_group']}" : '');
-    $inv = $ca ? array_column($ca['involved'], 'department') : []; sort($inv);
-    t('A involved = ACCOUNTING + ticket dept', $inv === ['ACCOUNTING', 'STOCK MANAGEMENT'], json_encode($inv));
+    $inv = $ca ? array_column($ca['involved'], 'department') : [];
+    t('A requesting = ticket dept, receiver = ACCOUNTING (John 2026-12-09)', $inv === ['STOCK MANAGEMENT', 'ACCOUNTING'] && array_column(ca_receivers($ca), 'department') === ['ACCOUNTING'], json_encode($inv));
+    t('A LGT row carries payee + Date Needed = today (no due date)', $ca && $ca['payee'] === 'Acme Supplies' && $ca['date_needed'] === date('Y-m-d'), $ca ? "{$ca['payee']}/{$ca['date_needed']}" : '');
     t('A ticket FOR_LGT and linked', $T['status'] === 'FOR_LGT' && $caId > 0);
+    t('A V2.1018: payment-linked LGT with budget + ACCOUNTING receiver never enters treasury mode', ap_releases_ca_ready($conn) && (float)$ca['budget_amount'] > 0 && ca_treasury_mode($conn, $ca) === false);
     t('A logs both sides (SEND_LGT on ticket, CREATE on ca)', cnt($conn, "SELECT COUNT(*) c FROM acc_payment_ticket_logs WHERE ticket_id=$id1 AND action='SEND_LGT'") === 1 && cnt($conn, "SELECT COUNT(*) c FROM ceo_approval_logs WHERE approval_id=$caId AND action='CREATE'") === 1);
     $m = rejected(fn() => ap_transition($conn, actor($accTc), $id1, 'CANCEL'));
     t('A CANCEL on FOR_LGT blocked', $m === 'This request cannot be changed from its current status.' && ap_get($conn, $id1)['status'] === 'FOR_LGT', (string)$m);
@@ -95,8 +98,8 @@ try {
     $m = rejected(fn() => ca_cancel($conn, ca_actor(), $caId));
     t('A ca_cancel on linked row rejected', $m === 'This LGT request belongs to a payment request and cannot be cancelled here.', (string)$m);
     actor($ceo);
-    $m = rejected(fn() => ca_decide($conn, ca_actor(), $caId, 'APPROVE', ''));
-    t('A LGT APPROVE succeeds', $m === null, (string)$m);
+    $m = rejected(fn() => ca_decide($conn, ca_actor(), $caId, 'APPROVE', '', 'HIGH'));
+    t('A LGT APPROVE succeeds (priority HIGH)', $m === null && ca_get($conn, $caId)['priority'] === 'HIGH', (string)$m);
     t('A ticket APPROVED', ap_get($conn, $id1)['status'] === 'APPROVED');
     t('A involved rows all DONE', cnt($conn, "SELECT COUNT(*) c FROM ceo_approval_involved WHERE approval_id=$caId AND status='OPEN'") === 0 && cnt($conn, "SELECT COUNT(*) c FROM ceo_approval_involved WHERE approval_id=$caId AND status='DONE'") === 2);
     actor($accStaff);
@@ -104,8 +107,13 @@ try {
     t('A TO_ACT ACCOUNTING has no OPEN rows (0)', count($open) === 0, (string)count($open));
     t('A exactly one ACC_LGT_APPROVED bell for Accounting', $bells($accStaff, 'ACC_LGT_APPROVED', 'ACCOUNTING', $id1) === 1);
     t('A no CEO_UPDATE bell for the linked row (Accounting and requester dept)', $bells($accStaff, 'CEO_UPDATE', 'CEO_APPROVALS', $caId) === 0 && $bells($sc, 'CEO_UPDATE', 'CEO_APPROVALS', $caId) === 0);
-    $m = rejected(fn() => ap_transition($conn, actor($accStaff), $id1, 'MARK_PAID', '', ['netsuite_ref' => 'NS-1', 'paid_at' => date('Y-m-d')]));
-    t('A MARK_PAID -> PAID', $m === null && ap_get($conn, $id1)['status'] === 'PAID', (string)$m);
+    t('A MARK_PAID removed (Unknown action)', rejected(fn() => ap_transition($conn, actor($accStaff), $id1, 'MARK_PAID')) === 'Unknown action.');
+    $m = rejected(fn() => ap_add_release($conn, actor($accStaff), $id1, '50,000'));
+    t('A Accounting sends one 50,000 release -> FOR_TREASURY', $m === null && ap_get($conn, $id1)['status'] === 'FOR_TREASURY', (string)$m);
+    t('A Cash Management gets ACC_TREASURY bell and can view the other-dept ticket', $bells($cash, 'ACC_TREASURY', 'ACCOUNTING', $id1) === 1 && ap_can_view(ap_get($conn, $id1), actor($cash)));
+    $rid = (int)(ap_releases($conn, $id1)[0]['id'] ?? 0); $res = null;
+    $m = rejected(function () use (&$res, $conn, $cash, $rid) { $res = ap_release_paid($conn, actor($cash), $rid, 'NS-1'); });
+    t('A Cash Management pays it -> PAID (Complete), netsuite_ref = control no.', $m === null && $res === 'PAID' && ap_get($conn, $id1)['status'] === 'PAID' && ap_get($conn, $id1)['netsuite_ref'] === 'NS-1', (string)$m . $res);
 
     echo "== Scenario B: decline and resend ==\n";
     $id2 = tk($conn, 'ACC-T-0002', '20000.00', 'IN_REVIEW', $sc['id']);
@@ -205,14 +213,15 @@ try {
     t('D legacy (NULL link) ap_get/ap_list/ap_lgt_link ok', ap_get($conn, $leg)['ceo_approval_id'] === null && in_array($leg, array_map('intval', array_column(ap_list($conn, actor($accTc), []), 'id')), true) && ap_lgt_link($conn, 0) === null);
     $ok = rejected(fn() => ap_transition($conn, actor($accStaff), $leg, 'START_REVIEW')) === null
         && rejected(fn() => ap_transition($conn, actor($accTc), $leg, 'APPROVE')) === null
-        && rejected(fn() => ap_transition($conn, actor($accStaff), $leg, 'MARK_PAID', '', ['netsuite_ref' => 'NS-9', 'paid_at' => date('Y-m-d')])) === null;
-    t('D legacy NULL-link ticket runs SUBMITTED -> IN_REVIEW -> APPROVED -> PAID', $ok && ap_get($conn, $leg)['status'] === 'PAID');
+        && rejected(fn() => ap_add_release($conn, actor($accStaff), $leg, '12000')) === null
+        && rejected(fn() => ap_release_paid($conn, actor($cash), (int)ap_releases($conn, $leg)[0]['id'], 'NS-9')) === null;
+    t('D legacy NULL-link ticket runs SUBMITTED -> IN_REVIEW -> APPROVED -> FOR_TREASURY -> PAID', $ok && ap_get($conn, $leg)['status'] === 'PAID');
 
     echo "== Scenario C: unlinked + pre-column ==\n";
     actor($mis);
     $u1 = ca_create($conn, ca_actor(), $ceoForm, null); $u2 = ca_create($conn, ca_actor(), $ceoForm, null);
     actor($ceo);
-    $m1 = rejected(fn() => ca_decide($conn, ca_actor(), $u1, 'APPROVE', ''));
+    $m1 = rejected(fn() => ca_decide($conn, ca_actor(), $u1, 'APPROVE', '', 'NORMAL'));
     $m2 = rejected(fn() => ca_decide($conn, ca_actor(), $u2, 'RETURN', 'Please add details'));
     t('C unlinked ca approve and return unchanged', $m1 === null && $m2 === null && ca_get($conn, $u1)['status'] === 'APPROVED' && ca_get($conn, $u2)['status'] === 'RETURNED', "$m1 | $m2");
     $created[] = $db2;
@@ -228,7 +237,7 @@ try {
     actor($mis);
     $u3 = ca_create($conn2, ca_actor(), $ceoForm, null);
     actor($ceo);
-    $m = rejected(fn() => ca_decide($conn2, ca_actor(), $u3, 'APPROVE', ''));
+    $m = rejected(fn() => ca_decide($conn2, ca_actor(), $u3, 'APPROVE', '', 'NORMAL'));
     t('C no column: ca_decide works', $m === null && ca_get($conn2, $u3)['status'] === 'APPROVED', (string)$m);
     actor($accStaff);
     $feed = null; $m = rejected(function () use (&$feed, $conn2) { $feed = ordesk_collect_live_notifications($conn2, 200); });

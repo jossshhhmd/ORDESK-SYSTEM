@@ -25,20 +25,19 @@ function cax_go($query) { header("Location: ceo_approvals.php" . $query); exit; 
 function cax_chip($status, $row = null) {
     $s = strtoupper((string)$status);
     if ($s === "APPROVED" && $row && ca_completed($row)) return '<span class="ap-chip ap-chip-green">Completed</span>';
-    $cls = ["PENDING" => "blue", "APPROVED" => "green", "RETURNED" => "orange", "DECLINED" => "red", "CANCELLED" => "gray"][$s] ?? "gray";
-    return '<span class="ap-chip ap-chip-' . $cls . '">' . h(ca_statuses()[$s] ?? $s) . '</span>';
+    $cls = ["PENDING" => "blue", "APPROVED" => "green", "RETURNED" => "orange", "DECLINED" => "red", "CANCELLED" => "gray"][$s] ?? "gray";    return '<span class="ap-chip ap-chip-' . $cls . '">' . h(ca_statuses()[$s] ?? $s) . '</span>';
 }
 function cax_prio($p) {
     $p = strtoupper((string)$p);
     $cls = ["URGENT" => "red", "HIGH" => "orange"][$p] ?? "gray";
     return '<span class="ap-chip ap-chip-' . $cls . '">' . h(ca_priorities()[$p] ?? $p) . '</span>';
 }
-function cax_involved($list, $receivingOnly = false) {
+/** $list = receiver rows (ca_receivers) or the full involved list; each chip shows Open/Done. */
+function cax_involved($list) {
     $out = "";
-    if ($receivingOnly && $list) $list = [end($list)]; // requesting section is already in "Requested by"; only the receiving one has a status
     foreach ($list as $i) {
-        $done = (string)$i["status"] === "DONE";
-        $out .= '<span class="ap-chip ap-chip-' . ($done ? "green" : "gray") . '">' . h(cax_title($i["department"])) . ": " . ($done ? "Done" : "Open") . "</span> ";
+        $s = (string)$i["status"]; $done = $s === "DONE";
+        $out .= '<span class="ap-chip ap-chip-' . ($done ? "green" : ($s === "RETURN" ? "orange" : "gray")) . '">' . h(cax_title($i["department"])) . ": " . ($done ? "Done" : ($s === "RETURN" ? "Returned" : "Open")) . "</span> ";
     }
     return $out !== "" ? '<span class="cea-inv">' . $out . "</span>" : '<span class="ap-muted">-</span>';
 }
@@ -122,23 +121,39 @@ if ($ready && $_SERVER["REQUEST_METHOD"] === "POST") {
                 cax_flash("success", "Request sent to LGT.");
                 cax_go("?mode=view&id=" . $newId);
             }
+            $wasPending = (ca_get($conn, $id)["status"] ?? "") === "PENDING";
             ca_resubmit($conn, $actor, $id, $_POST, $_FILES["file"] ?? null);
             ap_form_token_done($tok, $id);
-            cax_flash("success", "Request resubmitted to LGT.");
+            cax_flash("success", $wasPending ? "Request updated." : "Request resubmitted to LGT.");
         } elseif ($action === "decide") {
             $decision = strtoupper((string)($_POST["decision"] ?? ""));
-            ca_decide($conn, $actor, $id, $decision, $_POST["comment"] ?? "");
+            ca_decide($conn, $actor, $id, $decision, $_POST["comment"] ?? "", $_POST["priority"] ?? "");
             cax_flash("success", ["APPROVE" => "Request approved.", "RETURN" => "Request returned to the department.", "DECLINE" => "Request declined."][$decision] ?? "Request updated.");
         } elseif ($action === "revise") {
             ca_revise($conn, $actor, $id, $_POST["reason"] ?? "");
             cax_flash("success", "Revision started. Update the request and resubmit it to LGT.");
         } elseif ($action === "cancel") {
             ca_cancel($conn, $actor, $id);
-            cax_flash("success", "Request cancelled.");
+            cax_flash("success", "Request cancelled. You can reopen it from this page.");
+        } elseif ($action === "reopen") {
+            ca_reopen($conn, $actor, $id);
+            cax_flash("success", "Request reopened. It is pending with LGT again; you can edit it while it is pending.");
         } elseif ($action === "done") {
             ca_mark_done($conn, $actor, $id, $_POST["note"] ?? "");
             cax_flash("success", "Marked as done for your department.");
             if (($_POST["back"] ?? "") === "involved") cax_go("?mode=involved");
+        } elseif ($action === "acc_send") { // V2.1018 Accounting hands a release to Cash Management
+            ca_add_release($conn, $actor, $id, (string)($_POST["amount"] ?? ""));
+            cax_flash("success", "Release sent to Cash Management.");
+        } elseif ($action === "acc_return") {
+            ca_acc_return($conn, $actor, $id, $_POST["remark"] ?? "");
+            cax_flash("success", "Returned to the requesting department.");
+        } elseif ($action === "acc_resubmit") {
+            $tok = (string)($_POST["form_token"] ?? "");
+            if (!ap_form_token_use($tok)) { cax_flash("error", "This request was already submitted."); cax_go("?mode=view&id=" . $id); }
+            ca_acc_resubmit($conn, $actor, $id, $_POST, $_FILES["file"] ?? null);
+            ap_form_token_done($tok, $id);
+            cax_flash("success", "Request sent back to Accounting.");
         } elseif ($action === "bulk_delete") {
             $res = ca_bulk_delete($conn, (array)($_POST["ids"] ?? []), (string)($_POST["confirm_text"] ?? ""), !empty($_POST["reset_seq"]));
             cax_flash("success", $res["count"] . " request" . ($res["count"] === 1 ? "" : "s") . " deleted permanently." . ($res["reset"] ? " Numbering restarts at LGT-001." : ""));
@@ -150,9 +165,9 @@ if ($ready && $_SERVER["REQUEST_METHOD"] === "POST") {
     } catch (Throwable $e) {
         if (!($e instanceof InvalidArgumentException)) error_log("ceo_approvals " . $action . ": " . $e->getMessage());
         cax_flash("error", $e instanceof InvalidArgumentException ? $e->getMessage() : "Something went wrong. Please try again.");
-        $keep = ["description", "request_type", "request_type_other", "priority", "priority_reason", "date_needed", "involved_1", "involved_2", "has_budget", "budget_amount"];
+        $keep = ["description", "request_type", "request_type_other", "payee", "date_needed", "involved_1", "involved_2", "has_budget", "budget_amount"];
         if ($action === "create") { $_SESSION["ceo_appr_old"] = array_intersect_key($_POST, array_flip($keep)); cax_go("?mode=new"); }
-        if ($action === "resubmit") $_SESSION["ceo_appr_old"] = array_intersect_key($_POST, array_flip($keep));
+        if ($action === "resubmit" || $action === "acc_resubmit") $_SESSION["ceo_appr_old"] = array_intersect_key($_POST, array_flip($keep));
     }
     cax_go($id ? "?mode=view&id=" . $id : "");
 }
@@ -228,21 +243,19 @@ if ($mode === "queue") {
     $overview = $tabSection === "" && $filters["status"] === "PENDING";
     $gIdx = array_flip($groupOrder);
     usort($scoped, $overview
-        ? fn($a, $b) => [cax_rank($a["priority"]), $a["date_needed"] ?: "9999-12-31", $a["created_at"]] <=> [cax_rank($b["priority"]), $b["date_needed"] ?: "9999-12-31", $b["created_at"]]
+        ? fn($a, $b) => [$a["date_needed"] ?: "9999-12-31", $a["created_at"]] <=> [$b["date_needed"] ?: "9999-12-31", $b["created_at"]]
         : fn($a, $b) => [$gIdx[$a["_g"]] ?? 99, $a["_k"], $b["created_at"]] <=> [$gIdx[$b["_g"]] ?? 99, $b["_k"], $a["created_at"]]);
 }
 $accept = ".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx,.pptx";
 $fileHint = "PDF, JPG, PNG, Word, Excel or PowerPoint (.pptx). 1 file, max 10 MB.";
 
 /** Request form fields shared by New Request and Resubmit. $v = defaults. */
-function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub) {
-    $prio = strtoupper((string)($v["priority"] ?? "NORMAL")) ?: "NORMAL";
+function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lockRcv = false) { // $lockRcv: sections are fixed (Accounting fix), no pickers
     $type = strtoupper((string)($v["request_type"] ?? ""));
-    $inv = $v["involved_list"] ?? [];
-    $inv1 = strtoupper((string)($v["involved_1"] ?? ($inv[0] ?? "")));
-    $inv2 = strtoupper((string)($v["involved_2"] ?? ($inv[1] ?? "")));
-    $groups = ca_picker_groups();
-    $opts = function ($sel, $blank) use ($groups) {
+    $pick = fn($k, $dflt) => array_values(array_unique(array_filter(array_map(fn($x) => strtoupper(trim((string)$x)), (array)($v[$k] ?? $dflt)))));
+    $inv1 = $pick("involved_1", array_column(ca_requesters($v), "department"));
+    $inv2 = $pick("involved_2", array_column(ca_receivers($v), "department"));
+    $opts = function ($sel, $blank, $groups) {
         $o = '<option value="">' . h($blank) . "</option>";
         foreach ($groups as $g => $list) {
             $o .= '<optgroup label="' . h(cax_title($g)) . '">';
@@ -262,22 +275,24 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub) {
         <div class="ap-full"><label for="cea-desc">Description <span class="cea-req">(required)</span></label>
             <textarea id="cea-desc" name="description" maxlength="5000" required aria-describedby="cea-desc-hint"><?php echo h($v["description"] ?? ""); ?></textarea>
             <div class="hint cea-hintrow" id="cea-desc-hint"><span>What needs LGT's approval, and why. Up to 5000 characters.</span><span id="cea-desc-count" aria-live="polite">0 / 5000</span></div></div>
-        <div><label for="cea-inv1">Requesting Department / Section <span class="cea-req">(required)</span></label>
-            <select id="cea-inv1" name="involved_1" required><?php echo $opts($inv1, "Choose department / section"); ?></select></div>
-        <div><label for="cea-inv2">Receiving Department / Section <span class="cea-req">(required)</span></label>
-            <select id="cea-inv2" name="involved_2" required><?php echo $opts($inv2, "Choose department / section"); ?></select></div>
-        <div class="ap-full"><span class="cea-label" id="cea-prio-label">Priority</span>
-            <div class="cea-pills" role="radiogroup" aria-labelledby="cea-prio-label">
-                <?php foreach (ca_priorities() as $code => $label): if (in_array($code, ["LOW", "HIGH"], true) && !($isResub && $prio === $code)) continue; // legacy value stays visible on resubmit ?>
-                <label class="cea-pill cea-pill-<?php echo h(strtolower($code)); ?>"><input type="radio" name="priority" value="<?php echo h($code); ?>" <?php echo $prio === $code ? "checked" : ""; ?>><span><?php echo h($label); ?></span></label>
-                <?php endforeach; ?>
-            </div></div>
-        <div class="ap-full cea-urgent">
-            <p class="cea-urgent-note">Urgent requests need a Date Needed.</p>
-            <div class="ap-grid">
-                <div><label for="cea-date">Date Needed</label><input id="cea-date" type="date" name="date_needed" min="<?php echo h(date("Y-m-d")); ?>" value="<?php echo h($v["date_needed"] ?? ""); ?>"></div>
+        <div><label for="cea-payee">Payee <span class="cea-req">(required)</span></label>
+            <input id="cea-payee" type="text" name="payee" maxlength="180" minlength="2" required aria-describedby="cea-payee-hint" value="<?php echo h($v["payee"] ?? ""); ?>">
+            <div class="hint" id="cea-payee-hint">Who gets paid. LGT, Accounting and Cash Management can see it.</div></div>
+        <div><label for="cea-date">Date Needed <span class="cea-req">(required)</span></label>
+            <input id="cea-date" type="date" name="date_needed" required min="<?php echo h(date("Y-m-d")); ?>" value="<?php echo h($v["date_needed"] ?? ""); ?>"></div>
+        <?php if (!$lockRcv) foreach ([["involved_1", "Requesting", "requesting", $inv1, "Add the departments or sections requesting this."], ["involved_2", "Receiving", "receiving", $inv2, "Add every section that must act on this request."]] as [$fld, $title, $word, $chosen, $hint]): ?>
+        <div class="ap-full cea-rcv" data-rcv data-word="<?php echo $word; ?>">
+            <label for="cea-<?php echo $fld; ?>"><?php echo $title; ?> Departments / Sections <span class="cea-req">(required, up to 5)</span></label>
+            <div class="cea-rcv-add">
+                <select id="cea-<?php echo $fld; ?>" name="<?php echo $fld; ?>[]" aria-describedby="cea-<?php echo $fld; ?>-msg"><?php echo $fld === "involved_1" ? $opts("", "Choose department / section", ca_requesting_groups()) : $opts("", "Choose department / section", ca_picker_groups()); ?></select>
+                <button type="button" class="btn btn-light" data-rcv-add>Add</button>
             </div>
+            <ul class="cea-rcv-list" data-rcv-list>
+                <?php foreach ($chosen as $d): ?><li class="cea-rcv-chip"><span><?php echo h(cax_title($d)); ?></span><input type="hidden" name="<?php echo $fld; ?>[]" value="<?php echo h($d); ?>"><button type="button" data-rcv-x aria-label="Remove <?php echo h(cax_title($d)); ?>">Remove</button></li><?php endforeach; ?>
+            </ul>
+            <div class="hint" id="cea-<?php echo $fld; ?>-msg" data-rcv-msg aria-live="polite"><?php echo h($hint); ?></div>
         </div>
+        <?php endforeach; ?>
         <div class="ap-full">
             <label class="cea-check" for="cea-hasbud"><input id="cea-hasbud" type="checkbox" name="has_budget" value="1" <?php echo (!empty($v["has_budget"]) || (($v["budget_amount"] ?? "") !== "" && ($v["budget_amount"] ?? null) !== null)) ? "checked" : ""; ?>><span>This request involves a budget</span></label>
             <div class="cea-budget">
@@ -307,13 +322,13 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub) {
     <title>LGT Approvals | ORDESK</title>
     <link rel="stylesheet" href="assets/ordesk-ui.css?v=20260813-254">
     <link rel="stylesheet" href="assets/ordesk-select.css?v=20261112">
-    <link rel="stylesheet" href="assets/accounting_payments.css?v=20261124b">
+    <link rel="stylesheet" href="assets/accounting_payments.css?v=2.1018">
     <?php if ($mode === "dashboard"): ?>
     <link rel="stylesheet" href="assets/charges_overview.css?v=2.689">
     <link rel="stylesheet" href="assets/charges_graph_options.css?v=2.689">
     <link rel="stylesheet" href="assets/audit_directory.css?v=2.736">
     <?php endif; ?>
-    <link rel="stylesheet" href="assets/ceo_approvals.css?v=2.1010">
+    <link rel="stylesheet" href="assets/ceo_approvals.css?v=2.1019">
 </head>
 <body>
 <?php include "sidebar.php"; ?>
@@ -329,7 +344,7 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub) {
             <?php else: ?>
             <?php if ($canRequest): ?><a class="btn <?php echo $mode === "new" ? "ap-on" : "btn-primary"; ?>" href="?mode=new" <?php echo $mode === "new" ? 'aria-current="page"' : ""; ?>>New Request</a><?php endif; ?>
             <a class="btn <?php echo $mode === "my" ? "ap-on" : "btn-light"; ?>" href="?mode=my" <?php echo $mode === "my" ? 'aria-current="page"' : ""; ?>>My Requests</a>
-            <a class="btn <?php echo $mode === "involved" ? "ap-on" : "btn-light"; ?>" href="?mode=involved" <?php echo $mode === "involved" ? 'aria-current="page"' : ""; ?>>Involved<?php echo $counts["TO_ACT"] > 0 ? ' <span class="cea-count">' . intval($counts["TO_ACT"]) . "</span>" : ""; ?></a>
+            <a class="btn <?php echo $mode === "involved" ? "ap-on" : "btn-light"; ?>" href="?mode=involved" <?php echo $mode === "involved" ? 'aria-current="page"' : ""; ?>>Received<?php echo $counts["TO_ACT"] > 0 ? ' <span class="cea-count">' . intval($counts["TO_ACT"]) . "</span>" : ""; ?></a>
             <a class="btn <?php echo $mode === "dashboard" ? "ap-on" : "btn-light"; ?>" href="?mode=dashboard" <?php echo $mode === "dashboard" ? 'aria-current="page"' : ""; ?>>Dashboard</a>
             <?php endif; ?>
         </nav>
@@ -373,18 +388,46 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub) {
         $cLabel = ($logs && end($logs)["action"] === "REVISE") ? "Revision reason" : "LGT comment"; // a revision reason is the requester's, not LGT's
         $pay = ap_lgt_link($conn, $rid); // Accounting payment request behind this LGT row, or null
         $payFiles = $pay ? ap_files($conn, (int)$pay["id"]) : [];
+        // V2.1018 treasury mode: Accounting hands the budget to Cash Management in releases
+        $tm = $st === "APPROVED" && ca_treasury_mode($conn, $row);
+        $rels = $tm ? ca_releases($conn, $rid) : [];
+        $accRow = null;
+        if ($tm) foreach (ca_receivers($row) as $i) if ((string)$i["department"] === "ACCOUNTING") $accRow = $i;
+        $accSt = $accRow ? (string)$accRow["status"] : "";
+        $accReturned = $tm && $accSt === "RETURN";
+        $accCan = $tm && $accSt === "OPEN" && ca_acc_can($row, $actor);
+        $isTreasDept = in_array((string)$actor["department"], ["ACCOUNTING", "CASH MANAGEMENT"], true);
+        $budget = (float)($row["budget_amount"] ?? 0);
+        $relSum = 0.0; $relPaid = 0.0; $relPaidN = 0;
+        foreach ($rels as $rl) { $relSum += (float)$rl["amount"]; if ((string)$rl["status"] === "RELEASED") { $relPaid += (float)$rl["amount"]; $relPaidN++; } }
+        $relLeft = max(0.0, round($budget - $relSum, 2));
+        $showRel = $tm && ($accCan || $rels || ($canAct && $isTreasDept));
     ?>
     <div class="card ap-ctx">
-        <a class="ap-back" href="?mode=<?php echo h($canAct ? "involved" : $backMode); ?>">&larr; <?php echo h($canAct ? "Back to Involved" : $backLabel); ?></a>
+        <a class="ap-back" href="?mode=<?php echo h($canAct ? "involved" : $backMode); ?>">&larr; <?php echo h($canAct ? "Back to Received" : $backLabel); ?></a>
         <div class="ap-ctx-row">
-            <h2><?php echo h(cax_no($row["approval_no"])); ?></h2><?php echo cax_chip($st, $row); ?><?php echo cax_prio($row["priority"]); ?>
+            <h2><?php echo h(cax_no($row["approval_no"])); ?></h2><?php echo cax_chip($st, $row); ?><?php echo $st !== "PENDING" ? cax_prio($row["priority"]) : ""; ?>
             <span class="ap-muted">Submitted <?php echo h(cax_date($row["created_at"], "M j, Y g:i A")); ?></span>
         </div>
+        <?php if ($st === "APPROVED" && ca_completed($row)): ?><p class="ap-actions"><a class="btn btn-primary" href="ceo_approval_form.php?id=<?php echo intval($row["id"]); ?>">Download approval form</a></p><?php endif; ?>
         <?php if ($st === "PENDING" && $pay): ?><p class="ap-next">Next step: LGT approves or declines this payment request.</p>
         <?php elseif ($st === "PENDING"): ?><p class="ap-next">Next step: LGT approves, returns or declines this request.</p>
         <?php elseif ($st === "RETURNED"): ?><p class="ap-next">Next step: the requesting department updates the request and resubmits it.</p>
+        <?php elseif ($accReturned): ?><p class="ap-next">Next step: the requesting department fixes the request and sends it back to Accounting.</p>
+        <?php elseif ($tm && !$rels): ?><p class="ap-next">Next step: Accounting returns the request or sends it to Cash Management.</p>
+        <?php elseif ($tm && $relPaidN < count($rels)): ?><p class="ap-next">Next step: Cash Management pays each release and enters the NetSuite control number.</p>
+        <?php elseif ($tm && $relLeft > 0): ?><p class="ap-next">Next step: Accounting sends the remaining <?php echo h(cax_money($relLeft)); ?> to Cash Management.</p>
+        <?php elseif ($st === "APPROVED" && ca_completed($row)): ?><p class="ap-next">Complete. Every receiving department is done.</p>
         <?php elseif ($st === "APPROVED"): ?><p class="ap-next">Next step: the receiving department marks it as done.</p>
         <?php else: ?><p class="ap-next">This request is closed.</p><?php endif; ?>
+        <?php if ($tm): $accLbl = $accReturned ? "Returned" : ($accSt === "DONE" ? "Done" : ($rels ? "Sent" : "Open")); $cmLbl = $rels ? $relPaidN . " of " . count($rels) . " paid" : "Waiting"; $done = ca_completed($row); ?>
+        <ol class="cea-strip" aria-label="Progress">
+            <li class="cea-st-done"><b>Approved</b><span>by LGT</span></li>
+            <li class="<?php echo $accSt === "DONE" || ($rels && !$accReturned) ? "cea-st-done" : ($accReturned ? "cea-st-warn" : "cea-st-now"); ?>"><b>Accounting</b><span><?php echo h($accLbl); ?></span></li>
+            <li class="<?php echo $done ? "cea-st-done" : ($rels && !$accReturned ? "cea-st-now" : ""); ?>"><b>Cash Management</b><span><?php echo h($cmLbl); ?><?php echo $rels ? " &middot; " . h(cax_money($relPaid)) . " / " . h(cax_money($budget)) : ""; ?></span></li>
+            <li class="<?php echo $done ? "cea-st-done" : ""; ?>"><b>Complete</b><span><?php echo $done ? "All paid" : "Pending"; ?></span></li>
+        </ol>
+        <?php endif; ?>
     </div>
 
     <div class="ap-detail">
@@ -417,9 +460,10 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub) {
                     <div><dt>Requested by</dt><dd><?php echo h($row["requester_name"] ?: $row["requester_email"]); ?></dd></div>
                     <div><dt>Department</dt><dd><?php echo h(cax_title($row["requester_department"])); ?><?php $sk = ca_section_key($row); echo $sk !== (string)$row["requester_department"] ? " &rsaquo; " . h(cax_section_label($sk, (string)$row["requester_department"])) : ""; ?></dd></div>
                     <?php $tl = ca_type_label($row); if ($tl !== ""): ?><div><dt>Request type</dt><dd><?php echo h($tl); ?></dd></div><?php endif; ?>
+                    <?php if (trim((string)($row["payee"] ?? "")) !== ""): ?><div><dt>Payee</dt><dd><?php echo h($row["payee"]); ?></dd></div><?php endif; ?>
                     <div><dt>Date needed</dt><dd><?php echo h(cax_date($row["date_needed"])); ?></dd></div>
                     <?php if (isset($row["budget_amount"]) && $row["budget_amount"] !== null): ?><div><dt>Budget</dt><dd><?php echo h(cax_money($row["budget_amount"])); ?></dd></div><?php endif; ?>
-                    <div><dt>Involved</dt><dd><?php echo cax_involved($row["involved"] ?? []); ?></dd></div>
+                    <div><dt>Received by</dt><dd><?php echo cax_involved(ca_receivers($row)); ?></dd></div>
                     <?php if (trim((string)$row["priority_reason"]) !== ""): ?><div class="cea-span"><dt>Reason for priority</dt><dd><?php echo h($row["priority_reason"]); ?></dd></div><?php endif; ?>
                 </dl>
                 <h3>Description</h3>
@@ -437,8 +481,10 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub) {
                 </div>
                 <?php else: ?><p class="ap-muted">No file attached.</p><?php endif; ?>
                 <?php if ($lastComment !== ""): ?><h3><?php echo $cLabel; ?></h3><p class="ap-text"><?php echo h($lastComment); ?></p><?php endif; ?>
-                <?php foreach ($row["involved"] ?? [] as $i): if ((string)$i["status"] === "DONE"): ?>
-                <p class="ap-muted"><?php echo h($i["department"]); ?> marked done <?php echo h(cax_date($i["done_at"], "M j, Y g:i A")); ?><?php echo trim((string)$i["done_note"]) !== "" ? ": " . h($i["done_note"]) : "."; ?></p>
+                <?php foreach (ca_receivers($row) as $i): if ((string)$i["status"] === "DONE"): ?>
+                <p class="ap-muted"><?php echo h(cax_title($i["department"])); ?> marked done <?php echo h(cax_date($i["done_at"], "M j, Y g:i A")); ?><?php echo trim((string)$i["done_note"]) !== "" ? ": " . h($i["done_note"]) : "."; ?></p>
+                <?php elseif ((string)$i["status"] === "RETURN"): ?>
+                <p class="ap-muted"><?php echo h(cax_title($i["department"])); ?> returned this request: <?php echo h($i["done_note"]); ?></p>
                 <?php endif; endforeach; ?>
             </div>
 
@@ -447,6 +493,15 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub) {
                 <h2>Your decision</h2>
                 <form method="post" class="ap-form" data-confirm-decline>
                     <?php echo csrf_field(); ?><input type="hidden" name="action" value="decide"><input type="hidden" name="approval_id" value="<?php echo $rid; ?>">
+                    <fieldset class="cea-prio">
+                        <legend>Priority <span class="cea-req">(choose one to approve)</span></legend>
+                        <div class="cea-pills">
+                            <?php foreach (ca_priorities() as $code => $label): ?>
+                            <label class="cea-pill cea-pill-<?php echo h(strtolower($code)); ?>"><input type="radio" name="priority" value="<?php echo h($code); ?>" aria-describedby="cea-prio-hint"><span><?php echo h($label); ?></span></label>
+                            <?php endforeach; ?>
+                        </div>
+                        <div class="hint" id="cea-prio-hint">LGT sets the priority when approving. Not needed to return or decline.</div>
+                    </fieldset>
                     <label for="cea-comment"><?php echo $pay ? "Comment (required to decline)" : "Comment (required to return or decline)"; ?></label>
                     <textarea id="cea-comment" name="comment" maxlength="5000"></textarea>
                     <div class="ap-actions cea-decide">
@@ -458,7 +513,51 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub) {
             </div>
             <?php endif; ?>
 
-            <?php if ($canAct): ?>
+            <?php if ($showRel): ?>
+            <div class="card ap-rel cea-rel">
+                <h2><?php echo $accCan ? "Send to Cash Management" : "Cash Management releases"; ?></h2>
+                <?php if ($accCan && $relLeft > 0 && count($rels) < 5): ?>
+                <form method="post" class="ap-pay">
+                    <?php echo csrf_field(); ?><input type="hidden" name="approval_id" value="<?php echo $rid; ?>"><input type="hidden" name="action" value="acc_send">
+                    <div class="cea-relsum"><span>Budget <b><?php echo h(cax_money($budget)); ?></b></span><span>Sent <b><?php echo h(cax_money($relSum)); ?></b></span><span>Left <b><?php echo h(cax_money($relLeft)); ?></b></span></div>
+                    <div><label for="cea-relamt">Amount to send now (PHP) &mdash; lower it to pay in parts</label><input id="cea-relamt" type="text" name="amount" inputmode="decimal" required aria-describedby="cea-relhint" data-left="<?php echo h(number_format($relLeft, 2, ".", "")); ?>" value="<?php echo h(number_format($relLeft, 2, ".", "")); ?>"></div>
+                    <button type="submit" class="btn btn-primary" id="cea-relbtn" data-once><?php echo $rels ? "Add release (full remaining)" : "Send full amount"; ?></button>
+                    <div class="hint" id="cea-relhint">Up to 5 releases (the 5th must be the full remaining amount); the total cannot exceed the budget.</div>
+                    <script>(function(){var i=document.getElementById("cea-relamt"),b=document.getElementById("cea-relbtn"),L=parseFloat(i.dataset.left),f=b.textContent;i.addEventListener("input",function(){var v=parseFloat(i.value.replace(/,/g,""));b.textContent=(v>0&&v<L-0.004)?"Send partial payment":f;});})();</script>
+                </form>
+                <?php endif; ?>
+                <?php if ($accCan && !$rels): ?>
+                <form method="post" class="ap-form cea-accret" onsubmit="return confirm('Return this request to the requesting department?');">
+                    <?php echo csrf_field(); ?><input type="hidden" name="approval_id" value="<?php echo $rid; ?>"><input type="hidden" name="action" value="acc_return">
+                    <label for="cea-accremark">Cannot send it yet? Tell the requester what to fix (required)</label>
+                    <input id="cea-accremark" type="text" name="remark" minlength="3" maxlength="500" required>
+                    <div class="ap-actions cea-decide"><button type="submit" class="btn cea-btn-warn" data-once>Return to requester</button></div>
+                </form>
+                <?php endif; ?>
+                <?php if ($rels): ?>
+                <table class="ap-table ap-reltable">
+                    <caption class="ap-sr">Releases for <?php echo h(cax_no($row["approval_no"])); ?></caption>
+                    <thead><tr><th scope="col">#</th><th scope="col" class="ap-num">Amount</th><th scope="col">Status</th><th scope="col">Sent</th><th scope="col">Paid</th><th scope="col">Control no.</th></tr></thead>
+                    <tbody>
+                    <?php foreach ($rels as $rl): $paid = (string)$rl["status"] === "RELEASED"; ?>
+                        <tr>
+                            <td data-label="Release">#<?php echo intval($rl["release_no"]); ?></td>
+                            <td data-label="Amount" class="ap-num"><?php echo h(cax_money($rl["amount"])); ?></td>
+                            <td data-label="Status"><span class="ap-chip ap-chip-<?php echo $paid ? "green" : "blue"; ?>"><?php echo $paid ? "Paid" : "Sent"; ?></span></td>
+                            <td data-label="Sent"><?php echo h(cax_date($rl["sent_at"], "M j")); ?></td>
+                            <td data-label="Paid"><?php echo $paid ? h(cax_date($rl["released_at"], "M j")) : "-"; ?></td>
+                            <td data-label="Control no." class="ap-relref"><?php echo $paid ? h($rl["release_ref"]) : '<span class="ap-muted">Waiting for Cash Management</span>'; ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                    <tfoot><tr><td colspan="6" class="ap-muted">Released <?php echo h(cax_money($relSum)); ?> of <?php echo h(cax_money($budget)); ?></td></tr></tfoot>
+                </table>
+                <?php endif; ?>
+                <?php if ($canAct && (string)$actor["department"] === "CASH MANAGEMENT"): ?><p class="ap-muted">Cash Management only records payments for this request. <a href="accounting_payments.php?mode=treasury">Open the Cash Management tab</a> to mark releases paid.</p><?php endif; ?>
+            </div>
+            <?php endif; ?>
+
+            <?php if ($canAct && !($tm && $isTreasDept)): ?>
             <div class="card">
                 <h2>Your department's part</h2>
                 <form method="post" class="ap-form">
@@ -470,15 +569,40 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub) {
             </div>
             <?php endif; ?>
 
-            <?php if ($st === "RETURNED" && $mine): ?>
+            <?php if ($mine && !$pay && $st === "CANCELLED"): ?>
             <div class="card">
-                <h2>Update and resubmit</h2>
-                <?php if ($lastComment !== ""): ?><div class="ap-alert cea-warn"><strong><?php echo $cLabel; ?>:</strong> <?php echo h($lastComment); ?></div><?php endif; ?>
+                <h2>Cancelled by mistake?</h2>
+                <p class="ap-muted">Reopen it to send it back to LGT as pending. You can then edit it.</p>
+                <form method="post" class="ap-form">
+                    <?php echo csrf_field(); ?><input type="hidden" name="action" value="reopen"><input type="hidden" name="approval_id" value="<?php echo $rid; ?>">
+                    <div class="ap-actions"><button type="submit" class="btn btn-primary" data-once>Reopen request</button></div>
+                </form>
+            </div>
+            <?php endif; ?>
+
+            <?php if ($mine && (($st === "PENDING" && !$pay) || $st === "RETURNED")): ?>
+            <?php $isPend = $st === "PENDING"; ?>
+            <div class="card">
+                <h2><?php echo $isPend ? "Edit request" : "Update and resubmit"; ?></h2>
+                <?php if (!$isPend && $lastComment !== ""): ?><div class="ap-alert cea-warn"><strong><?php echo $cLabel; ?>:</strong> <?php echo h($lastComment); ?></div><?php endif; ?>
                 <form method="post" enctype="multipart/form-data" class="ap-form cea-form" autocomplete="off">
                     <?php echo csrf_field(); ?><input type="hidden" name="form_token" value="<?php echo h(ap_form_token()); ?>">
                     <input type="hidden" name="action" value="resubmit"><input type="hidden" name="approval_id" value="<?php echo $rid; ?>">
-                    <?php echo cax_fields($old ?: $row + ["involved_list" => array_column($row["involved"] ?? [], "department")], $groups, $accept, $fileHint, true); ?>
-                    <div class="ap-actions"><button type="submit" class="btn btn-primary" data-once>Resubmit to LGT</button></div>
+                    <?php echo cax_fields($old ?: $row, $groups, $accept, $fileHint, true); ?>
+                    <div class="ap-actions"><button type="submit" class="btn btn-primary" data-once><?php echo $isPend ? "Save changes" : "Resubmit to LGT"; ?></button></div>
+                </form>
+            </div>
+            <?php endif; ?>
+
+            <?php if ($accReturned && $mine): ?>
+            <div class="card">
+                <h2>Update and send back to Accounting</h2>
+                <div class="ap-alert cea-warn"><strong>Accounting remark:</strong> <?php echo h($accRow["done_note"]); ?></div>
+                <form method="post" enctype="multipart/form-data" class="ap-form cea-form" autocomplete="off">
+                    <?php echo csrf_field(); ?><input type="hidden" name="form_token" value="<?php echo h(ap_form_token()); ?>">
+                    <input type="hidden" name="action" value="acc_resubmit"><input type="hidden" name="approval_id" value="<?php echo $rid; ?>">
+                    <?php echo cax_fields($old ?: $row, $groups, $accept, $fileHint, true, true); ?>
+                    <div class="ap-actions"><button type="submit" class="btn btn-primary" data-once>Send back to Accounting</button></div>
                 </form>
             </div>
             <?php endif; ?>
@@ -497,7 +621,7 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub) {
             <?php endif; ?>
 
             <?php if ($mine && !$pay && in_array($st, ["PENDING", "RETURNED"], true)): ?>
-            <form method="post" class="cea-cancel" onsubmit="return confirm('Cancel this request? This cannot be undone.');">
+            <form method="post" class="cea-cancel" onsubmit="return confirm('Cancel this request? You can reopen it later.');">
                 <?php echo csrf_field(); ?><input type="hidden" name="action" value="cancel"><input type="hidden" name="approval_id" value="<?php echo $rid; ?>">
                 <button type="submit" class="btn btn-danger">Cancel request</button>
             </form>
@@ -590,7 +714,6 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub) {
 
         <?php elseif ($overview):
             $nAll = count($scoped);
-            $urgentHigh = count(array_filter($scoped, fn($r) => in_array(strtoupper((string)$r["priority"]), ["URGENT", "HIGH"], true)));
             $oldest = (int)floor((time() - strtotime((string)min(array_column($scoped, "created_at")))) / 86400);
             $dates = array_filter(array_column($scoped, "date_needed"));
             $soon = $dates ? min($dates) : null;
@@ -609,7 +732,7 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub) {
         <div class="cea-ov">
             <div class="cea-kpis">
                 <div class="cea-kpi cea-kpi-amb"><small>Waiting for you</small><strong><?php echo $nAll; ?></strong></div>
-                <div class="cea-kpi cea-kpi-red"><small>Urgent / High</small><strong><?php echo $urgentHigh; ?></strong></div>
+                <div class="cea-kpi cea-kpi-red"><small>Past date needed</small><strong><?php echo count(array_filter($scoped, fn($r) => $r["date_needed"] && $r["date_needed"] < date("Y-m-d"))); ?></strong></div>
                 <div class="cea-kpi"><small>Oldest waiting</small><strong><?php echo $oldest <= 0 ? "Today" : $oldest . ($oldest === 1 ? " day" : " days"); ?></strong></div>
                 <div class="cea-kpi"><small>Needed soonest</small><strong><?php echo h($soon ? cax_date($soon, "M j") : "-"); ?></strong></div>
                 <div class="cea-kpi"><small>Budget waiting</small><strong><?php echo $budgetRows ? h(cax_money($budgetSum)) : "-"; ?></strong></div>
@@ -619,11 +742,12 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub) {
                     <h2 class="cea-h">Needs your decision</h2>
                     <div class="cea-needs">
                         <?php foreach (array_slice($scoped, 0, 12) as $r):
-                            $p = strtoupper((string)$r["priority"]); $bar = ["URGENT" => "#b42318", "HIGH" => "#9a4a00"][$p] ?? "#9fb3d6"; ?>
+                            $bar = ($r["date_needed"] && $r["date_needed"] < date("Y-m-d")) ? "#b42318" : "#9fb3d6"; ?>
                         <div class="cea-need" style="--bar: <?php echo $bar; ?>">
                             <div class="cea-need-main">
-                                <div class="cea-need-top"><a class="ap-tno" href="?mode=view&amp;id=<?php echo intval($r["id"]); ?>"><?php echo h(cax_no($r["approval_no"])); ?></a><?php echo cax_prio($r["priority"]); ?><span class="cea-sectag"><?php echo h(cax_where($r, $tabGroup === "")); ?></span></div>
+                                <div class="cea-need-top"><a class="ap-tno" href="?mode=view&amp;id=<?php echo intval($r["id"]); ?>"><?php echo h(cax_no($r["approval_no"])); ?></a><span class="cea-sectag"><?php echo h(cax_where($r, $tabGroup === "")); ?></span></div>
                                 <div class="cea-need-desc"><?php echo cax_typetag($r); ?><?php echo h(mb_strimwidth((string)$r["description"], 0, 140, "...")); ?></div>
+                                <?php if (trim((string)($r["payee"] ?? "")) !== ""): ?><div class="cea-need-meta"><span>Payee: <?php echo h($r["payee"]); ?></span></div><?php endif; ?>
                                 <div class="cea-need-meta"><span><?php echo h($r["requester_name"] ?: $r["requester_email"]); ?></span><span>Submitted <?php echo h(cax_date($r["created_at"])); ?></span><span>Needed <?php echo h(cax_date($r["date_needed"])); ?></span></div>
                             </div>
                             <div class="cea-need-side"><small>Budget</small><b><?php echo h(cax_money($r["budget_amount"] ?? null)); ?></b><a class="btn btn-primary" href="?mode=view&amp;id=<?php echo intval($r["id"]); ?>">Review</a></div>
@@ -665,7 +789,7 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub) {
                     <?php if ($bulk) echo cax_cb($r); ?>
                     <td data-label="Request"><a class="ap-tno" href="?mode=view&amp;id=<?php echo intval($r["id"]); ?>"><?php echo h(cax_no($r["approval_no"])); ?></a></td>
                     <td data-label="Status"><?php echo cax_chip($r["status"], $r); ?></td>
-                    <td data-label="Priority"><?php echo cax_prio($r["priority"]); ?></td>
+                    <td data-label="Priority"><?php echo (string)$r["status"] === "PENDING" ? '<span class="ap-muted">Set on approval</span>' : cax_prio($r["priority"]); ?></td>
                     <td data-label="Requested by"><?php echo h($r["requester_name"] ?: $r["requester_email"]); ?></td>
                     <td data-label="Description" class="cea-desc"><?php echo cax_typetag($r); ?><?php echo h(mb_strimwidth((string)$r["description"], 0, 120, "...")); ?></td>
                     <td data-label="Budget"><?php echo h(cax_money($r["budget_amount"] ?? null)); ?></td>
@@ -715,7 +839,7 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub) {
     <?php endif; ?>
     <?php if (!$rows && $loadError === ""): ?>
         <div class="card ap-empty">
-            <?php if ($isInv): ?><strong>Nothing involves your department yet.</strong>Approved requests that involve your department will appear here, open first and done after.
+            <?php if ($isInv): ?><strong>Nothing has been received by your department yet.</strong>Approved requests your department must act on will appear here, open first and done after.
             <?php else: ?><strong>No requests from your department yet.</strong><?php echo $canRequest ? '<a class="btn btn-primary cea-empty-cta" href="?mode=new">New Request</a>' : ""; ?><?php endif; ?>
         </div>
     <?php elseif ($rows): ?>
@@ -723,20 +847,22 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub) {
     <div class="card ap-tablecard">
         <table class="ap-table<?php echo $bulk ? " cea-hasbox" : ""; ?>">
             <caption class="cea-sr"><?php echo $isInv ? "Approved requests that involve your department" : "Requests from your department"; ?></caption>
-            <thead><tr><?php if ($bulk): ?><th scope="col" class="cea-cbx"><input type="checkbox" data-all aria-label="Select all requests in this list"></th><?php endif; ?><th scope="col">Request</th><th scope="col">Status</th><th scope="col">Priority</th><th scope="col"><?php echo $isInv ? "From" : "Requested by"; ?></th><th scope="col">Description</th><th scope="col"><?php echo $isInv ? "Involved" : "Receiving"; ?></th><th scope="col"><?php echo $isInv ? "Action" : "Submitted"; ?></th></tr></thead>
+            <thead><tr><?php if ($bulk): ?><th scope="col" class="cea-cbx"><input type="checkbox" data-all aria-label="Select all requests in this list"></th><?php endif; ?><th scope="col">Request</th><th scope="col">Status</th><th scope="col">Priority</th><th scope="col"><?php echo $isInv ? "From" : "Requested by"; ?></th><th scope="col">Description</th><th scope="col"><?php echo $isInv ? "Received by" : "Receiving"; ?></th><th scope="col"><?php echo $isInv ? "Action" : "Submitted"; ?></th></tr></thead>
             <tbody>
             <?php foreach ($rows as $r): $rid = intval($r["id"]); $doneMine = false; foreach ($r["involved"] ?? [] as $iv) if ($iv["department"] === $actor["department"] && $iv["status"] === "DONE") $doneMine = true; ?>
                 <tr>
                     <?php if ($bulk) echo cax_cb($r); ?>
                     <td data-label="Request"><a class="ap-tno" href="?mode=view&amp;id=<?php echo $rid; ?>"><?php echo h(cax_no($r["approval_no"])); ?></a></td>
                     <td data-label="Status"><?php echo cax_chip($r["status"], $r); ?></td>
-                    <td data-label="Priority"><?php echo cax_prio($r["priority"]); ?></td>
+                    <td data-label="Priority"><?php echo (string)$r["status"] === "PENDING" ? '<span class="ap-muted">Set on approval</span>' : cax_prio($r["priority"]); ?></td>
                     <td data-label="<?php echo $isInv ? "From" : "Requested by"; ?>"><?php echo h($isInv ? $r["requester_department"] : ($r["requester_name"] ?: $r["requester_email"])); ?></td>
                     <td data-label="Description" class="cea-desc"><?php echo cax_typetag($r); ?><?php echo h(mb_strimwidth((string)$r["description"], 0, 120, "...")); ?></td>
-                    <td data-label="<?php echo $isInv ? "Involved" : "Receiving"; ?>"><?php echo cax_involved($r["involved"] ?? [], !$isInv); ?></td>
+                    <td data-label="<?php echo $isInv ? "Received by" : "Receiving"; ?>"><?php echo cax_involved(ca_receivers($r)); ?></td>
                     <?php if ($isInv): ?>
                     <td data-label="Action">
-                        <?php if (ca_can_act($r, $actor)): ?>
+                        <?php if (ca_can_act($r, $actor) && ca_treasury_mode($conn, $r)): ?>
+                        <a class="btn btn-light" href="?mode=view&amp;id=<?php echo $rid; ?>">Open request</a>
+                        <?php elseif (ca_can_act($r, $actor)): ?>
                         <form method="post" class="cea-done">
                             <?php echo csrf_field(); ?><input type="hidden" name="action" value="done"><input type="hidden" name="back" value="involved"><input type="hidden" name="approval_id" value="<?php echo $rid; ?>">
                             <label class="cea-sr" for="note-<?php echo $rid; ?>">Note for <?php echo h(cax_no($r["approval_no"])); ?></label>
@@ -763,6 +889,35 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub) {
     function u() { c.textContent = t.value.length + " / 5000"; }
     t.addEventListener("input", u); u();
 })();
+document.querySelectorAll('[data-rcv]').forEach(function (box) { // chip picker (requesting + receiving), max 5 each
+    var sel = box.querySelector('select'), list = box.querySelector('[data-rcv-list]'), msg = box.querySelector('[data-rcv-msg]'), add = box.querySelector('[data-rcv-add]'), MAX = 5, NAME = sel.getAttribute('name'), WORD = box.getAttribute('data-word');
+    sel.removeAttribute('name'); // chips carry the posted values; without JS the select posts one value itself
+    function vals() { return [].map.call(list.querySelectorAll('input'), function (i) { return i.value; }); }
+    function sync(note) {
+        var n = vals().length;
+        add.disabled = n >= MAX;
+        msg.textContent = note || (n === 0 ? 'Add at least one ' + WORD + ' section.' : n + ' of ' + MAX + ' ' + WORD + ' sections added.');
+    }
+    add.addEventListener('click', function () {
+        var v = sel.value, t = sel.options[sel.selectedIndex].text;
+        if (!v) { sync('Choose a section first.'); return; }
+        if (vals().indexOf(v) > -1) { sync(t + ' is already added.'); return; }
+        var li = document.createElement('li'), s = document.createElement('span'), i = document.createElement('input'), b = document.createElement('button');
+        li.className = 'cea-rcv-chip'; s.textContent = t;
+        i.type = 'hidden'; i.name = NAME; i.value = v;
+        b.type = 'button'; b.textContent = 'Remove'; b.setAttribute('data-rcv-x', ''); b.setAttribute('aria-label', 'Remove ' + t);
+        li.appendChild(s); li.appendChild(i); li.appendChild(b); list.appendChild(li);
+        sel.value = ''; sync(t + ' added.');
+    });
+    list.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-rcv-x]');
+        if (b) { b.parentNode.remove(); sync(); sel.focus(); }
+    });
+    box.closest('form').addEventListener('submit', function (e) {
+        if (vals().length === 0) { e.preventDefault(); sync('Add at least one ' + WORD + ' section before sending.'); sel.focus(); }
+    });
+    sync();
+});
 document.querySelectorAll('form').forEach(function (f) {
     f.addEventListener('submit', function (e) {
         var b = e.submitter;

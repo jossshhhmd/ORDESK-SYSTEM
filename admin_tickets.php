@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 /* V2.1013 Admin Ticketing: Approval + Booking tickets. Rules live in helpers/admin_tickets.php; this top part is the POST/route controller. */
 require_once __DIR__ . "/helpers/bootstrap.php";
 ordesk_start_session();
@@ -22,7 +22,7 @@ function adtx_go($query) { header("Location: " . adtx_url($query)); exit; }
 $ready = adt_ready($conn);
 $defaultMode = $actor["is_admin_office"] || $actor["is_admin"] ? "queue" : ($actor["is_adl"] ? "adl" : "mine");
 $mode = strtolower((string)($_GET["mode"] ?? $defaultMode));
-if (!in_array($mode, ["new", "mine", "adl", "queue", "view"], true)) $mode = $defaultMode;
+if (!in_array($mode, ["new", "mine", "adl", "queue", "involved", "view"], true)) $mode = $defaultMode;
 if ($mode === "new" && !adt_can_create($actor)) $mode = $defaultMode;
 if ($mode === "queue" && !adt_can_queue($actor)) $mode = $defaultMode;
 if ($mode === "adl" && !$actor["is_adl"]) $mode = $defaultMode;
@@ -53,8 +53,8 @@ if ($ready && $_SERVER["REQUEST_METHOD"] === "POST") {
             adtx_go("?mode=view&id=" . $newId);
         } elseif ($action === "decide") {
             $decision = strtoupper((string)($_POST["decision"] ?? ""));
-            adt_decide($conn, $actor, $id, $decision, $_POST["remarks"] ?? "", $_POST["tracking_no"] ?? "");
-            adtx_flash("success", ["ADL_APPROVE" => "Approved. Sent to the Admin section.", "ADL_REVISION" => "Sent back for revision.", "ADMIN_APPROVE" => "Ticket approved.", "ADMIN_REVISION" => "Sent back for revision.", "ADMIN_REJECT" => "Ticket rejected.", "BOOKED" => "Ticket marked as booked."][$decision] ?? "Ticket updated.");
+            $res = adt_decide($conn, $actor, $id, $decision, $_POST["remarks"] ?? "", $_POST["tracking_no"] ?? "");
+            adtx_flash("success", ["INVOLVED_APPROVE" => $res === "APPROVED" ? "Approved. Every involved department has approved, so the ticket is now approved." : "Approved. Waiting for the other involved departments.", "INVOLVED_REVISION" => "Sent back to the requester for revision.", "ADL_APPROVE" => "Approved. Sent to the Admin section.", "ADL_REVISION" => "Sent back for revision.", "ADMIN_APPROVE" => $res === "PENDING_INVOLVED" ? "Approved. Sent to the involved departments." : "Ticket approved.", "ADMIN_REVISION" => "Sent back for revision.", "ADMIN_REJECT" => "Ticket rejected.", "BOOKED" => "Ticket marked as booked."][$decision] ?? "Ticket updated.");
             adtx_go("?mode=view&id=" . $id);
         } elseif ($action === "cancel") {
             adt_cancel($conn, $actor, $id);
@@ -114,13 +114,68 @@ function adtv_no($r) { return $r["ticket_no"] ? $r["ticket_no"] : "Draft #" . in
 function adtv_chip($status) { $s = adt_statuses(); return '<span class="adt-chip adt-st-' . h(strtolower((string)$status)) . '">' . h($s[$status] ?? $status) . "</span>"; }
 /** Human label for an audit-log action code (decision, status or setup code). */
 function adtv_action($c) {
-    $m = ["CREATE_DRAFT" => "Draft saved", "UPDATE_DRAFT" => "Draft updated", "SEND" => "Ticket sent", "RESEND" => "Revised and resent", "DRAFT" => "Draft saved", "PENDING_ADL" => "Sent to ADL", "PENDING_ADMIN" => "Sent to Admin", "ADL_APPROVE" => "ADL approved", "ADL_REVISION" => "ADL asked for revision", "ADMIN_APPROVE" => "Admin approved", "ADMIN_REVISION" => "Admin asked for revision", "ADMIN_REJECT" => "Admin rejected", "BOOKED" => "Booked", "CANCEL" => "Cancelled", "DELETE_DRAFT" => "Draft deleted", "ADL_ASSIGN" => "ADL branches assigned", "ADL_REASSIGN" => "Pending ticket moved to a new ADL", "SENT" => "Sent to ADL", "FOR_REVISION" => "Sent back for revision", "APPROVED" => "Approved", "REJECTED" => "Rejected", "CANCELLED" => "Cancelled"];
+    $m = ["CREATE_DRAFT" => "Draft saved", "UPDATE_DRAFT" => "Draft updated", "SEND" => "Ticket sent", "RESEND" => "Revised and resent", "DRAFT" => "Draft saved", "PENDING_ADL" => "Sent to ADL", "PENDING_ADMIN" => "Sent to Admin", "ADL_APPROVE" => "ADL approved", "INVOLVED_APPROVE" => "Involved department approved", "INVOLVED_REVISION" => "Involved department asked for revision", "PENDING_INVOLVED" => "Sent to involved departments", "ADL_REVISION" => "ADL asked for revision", "ADMIN_APPROVE" => "Admin approved", "ADMIN_REVISION" => "Admin asked for revision", "ADMIN_REJECT" => "Admin rejected", "BOOKED" => "Booked", "CANCEL" => "Cancelled", "DELETE_DRAFT" => "Draft deleted", "ADL_ASSIGN" => "ADL branches assigned", "ADL_REASSIGN" => "Pending ticket moved to a new ADL", "SENT" => "Sent to ADL", "FOR_REVISION" => "Sent back for revision", "APPROVED" => "Approved", "REJECTED" => "Rejected", "CANCELLED" => "Cancelled"];
     return $m[$c] ?? ucfirst(strtolower(str_replace("_", " ", $c)));
 }
 function adtv_from($r) { return $r["requester_type"] === "BRANCH" ? (string)$r["requester_branch"] : (string)$r["requester_department"]; }
 
+/** V2.1016: one item's attachments block (one list, a role toggle per file, an inline preview). $files = role => list of saved file rows. The inputs are filled by the page script. */
+function adtv_att($n, array $files) {
+    $ex = [];
+    foreach (["ITEM_PHOTO" => "photo", "RECEIPT" => "receipt"] as $role => $field) foreach ($files[$role] ?? [] as $f) {
+        $b = (int)$f["size"];
+        $ex[] = ["id" => (int)$f["id"], "url" => "admin_ticket_file.php?id=" . (int)$f["id"], "name" => (string)$f["original_name"], "size" => $b >= 1048576 ? round($b / 1048576, 1) . " MB" : max(1, (int)round($b / 1024)) . " KB", "role" => $field, "pdf" => stripos((string)$f["mime"], "pdf") !== false];
+    }
+    ob_start(); ?>
+    <div class="adt-att" data-adt-att data-existing="<?= h(json_encode($ex)) ?>">
+        <div class="adt-att-head"><strong>Attachments</strong><small class="adt-muted">JPEG or PDF, up to <?= ADT_MAX_FILES ?> files</small><span class="adt-chips" data-adt-chips></span></div>
+        <div class="adt-drop" data-adt-drop>
+            <div><strong>Drop files for this item here</strong><small>Mark each file as Item picture or Receipt. At least one file is needed.</small></div>
+            <button type="button" class="btn btn-primary" data-adt-pick>Choose files</button>
+        </div>
+        <p class="adt-att-msg" data-adt-msg role="status" aria-live="polite" hidden></p>
+        <input type="file" hidden multiple accept=".jpg,.jpeg,.pdf" data-adt-picker tabindex="-1">
+        <input type="file" hidden accept=".jpg,.jpeg,.pdf" data-adt-swap tabindex="-1">
+        <input type="file" hidden multiple name="items[<?= $n ?>][photo][]" data-adt-out="photo" tabindex="-1">
+        <input type="file" hidden multiple name="items[<?= $n ?>][receipt][]" data-adt-out="receipt" tabindex="-1">
+        <span hidden data-adt-rm></span>
+        <div class="adt-att-body">
+            <div class="adt-att-list" data-adt-list></div>
+            <aside class="adt-prev" data-adt-prev hidden aria-label="File preview">
+                <div class="adt-prev-head"><h4>Preview</h4><span class="adt-prev-role" data-p-role></span></div>
+                <div class="adt-prev-box" data-p-box></div>
+                <div class="adt-prev-name" data-p-name></div>
+                <div class="adt-muted" data-p-meta></div>
+                <p class="adt-prev-note" data-p-note></p>
+                <div class="adt-row"><a class="btn btn-light" data-p-open target="_blank" rel="noopener noreferrer">Open full size</a><button type="button" class="btn btn-light" data-p-change>Change file</button></div>
+            </aside>
+        </div>
+    </div>
+    <?php return ob_get_clean();
+}
+
 /** Approval item rows or Booking fields for a new ticket, a draft or a resend. $src = posted values ($old) or the ticket row. */
 function adtv_fields($type, array $src, $ticket, array $actor) {
+    $req = strtoupper((string)($src["requesting_dept"] ?? $src["requesting"] ?? ""));
+    if ($req === "") $req = strtoupper((string)$actor["department"]);
+    $recv = array_map("strtoupper", (array)($src["receivers"] ?? []));
+    ?>
+    <div class="adt-grid adt-depts">
+        <label class="adt-field adt-wide"><span>Requesting Department / Section <small>(required)</small></span>
+            <select name="requesting_dept" data-adt-req required>
+                <?php foreach (adt_dept_groups() as $g => $list): ?><optgroup label="<?= h(adt_dept_title($g)) ?>"><?php foreach ($list as $d): ?><option value="<?= h($d) ?>" <?= $req === $d ? "selected" : "" ?>><?= h(adt_dept_title($d)) ?></option><?php endforeach; ?></optgroup><?php endforeach; ?>
+            </select></label>
+        <?php if ($type === "APPROVAL"): ?>
+        <fieldset class="adt-field adt-wide adt-recv">
+            <legend>Involved Department / Section <small>(optional)</small></legend>
+            <p class="adt-muted adt-hint">The Admin Section always receives this ticket. Tick only the other departments that must approve it.</p>
+            <div class="adt-branches">
+                <?php foreach (adt_dept_list() as $d): if ($d === "ADMIN OFFICE") continue; ?><label class="adt-branch"><input type="checkbox" name="receivers[]" value="<?= h($d) ?>" <?= in_array($d, $recv, true) ? "checked" : "" ?>><?= h(adt_dept_title($d)) ?></label><?php endforeach; ?>
+            </div>
+        </fieldset>
+        <?php endif; ?>
+    </div>
+    <?php
     if ($type === "BOOKING") {
         $v = fn($k) => h($src[$k] ?? ""); ?>
         <div class="adt-grid">
@@ -145,12 +200,9 @@ function adtv_fields($type, array $src, $ticket, array $actor) {
             <legend>Item <span class="adt-item-no"></span></legend>
             <?php if ($iid > 0): ?><input type="hidden" name="items[<?= $n ?>][id]" value="<?= $iid ?>"><?php endif; ?>
             <label class="adt-field adt-wide">Item name<input type="text" name="items[<?= $n ?>][name]" value="<?= h($it["name"] ?? $it["item_name"] ?? "") ?>" minlength="2" maxlength="150" required></label>
+            <label class="adt-field adt-wide">Description<textarea name="items[<?= $n ?>][description]" rows="2" minlength="2" maxlength="500" required><?= h($it["description"] ?? "") ?></textarea></label>
             <label class="adt-field">Amount (&#8369;)<input type="text" inputmode="decimal" name="items[<?= $n ?>][amount]" value="<?= h($it["amount"] ?? "") ?>" placeholder="0.00" required></label>
-            <?php foreach (["photo" => ["ITEM_PHOTO", "Item picture"], "receipt" => ["RECEIPT", "Receipt"]] as $k => [$kind, $label]): $cur = $f[$kind] ?? null; ?>
-            <label class="adt-field"><?= $label ?> (JPEG or PDF)<input type="file" name="items[<?= $n ?>][<?= $k ?>]" accept=".jpg,.jpeg,.pdf"<?= $cur ? "" : " required" ?>>
-                <?php if ($cur): ?><small>Current: <a href="admin_ticket_file.php?id=<?= intval($cur["id"]) ?>" target="_blank" rel="noopener noreferrer"><?= h($cur["original_name"]) ?></a>. Leave empty to keep it.</small><?php endif; ?>
-            </label>
-            <?php endforeach; ?>
+            <?= adtv_att($n, $f) ?>
             <button type="button" class="btn btn-light adt-remove" data-adt-remove>Remove item</button>
         </fieldset>
         <?php endforeach; ?>
@@ -159,9 +211,9 @@ function adtv_fields($type, array $src, $ticket, array $actor) {
         <fieldset class="adt-item" data-n="__N__">
             <legend>Item <span class="adt-item-no"></span></legend>
             <label class="adt-field adt-wide">Item name<input type="text" name="items[__N__][name]" minlength="2" maxlength="150" required></label>
+            <label class="adt-field adt-wide">Description<textarea name="items[__N__][description]" rows="2" minlength="2" maxlength="500" required></textarea></label>
             <label class="adt-field">Amount (&#8369;)<input type="text" inputmode="decimal" name="items[__N__][amount]" placeholder="0.00" required></label>
-            <label class="adt-field">Item picture (JPEG or PDF)<input type="file" name="items[__N__][photo]" accept=".jpg,.jpeg,.pdf" required></label>
-            <label class="adt-field">Receipt (JPEG or PDF)<input type="file" name="items[__N__][receipt]" accept=".jpg,.jpeg,.pdf" required></label>
+            <?= adtv_att("__N__", []) ?>
             <button type="button" class="btn btn-light adt-remove" data-adt-remove>Remove item</button>
         </fieldset>
     </template>
@@ -171,7 +223,7 @@ function adtv_fields($type, array $src, $ticket, array $actor) {
     </div>
     <?php
 }
-$listTitle = ["mine" => "My Tickets", "adl" => "ADL Review", "queue" => "Admin Queue"][$mode] ?? "";
+$listTitle = ["mine" => "My Tickets", "adl" => "ADL Review", "queue" => "Admin Queue", "involved" => "To Approve"][$mode] ?? "";
 $fType = strtoupper((string)($_GET["type"] ?? ""));
 $fStatus = strtoupper((string)($_GET["status"] ?? ""));
 $fQ = (string)($_GET["q"] ?? "");
@@ -187,7 +239,7 @@ $fQ = (string)($_GET["q"] ?? "");
     <title>Admin Tickets | ORDESK</title>
     <link rel="stylesheet" href="assets/ordesk-ui.css?v=20260813-254">
     <link rel="stylesheet" href="assets/accounting_payments.css?v=20261124b">
-    <link rel="stylesheet" href="assets/admin_tickets.css?v=2.1014">
+    <link rel="stylesheet" href="assets/admin_tickets.css?v=2.1016.4">
 </head>
 <body>
 <?php include "sidebar.php"; ?>
@@ -195,13 +247,14 @@ $fQ = (string)($_GET["q"] ?? "");
     <div class="card ap-head adt-head">
         <div>
             <h1>Admin Tickets</h1>
-            <p>Send approver and delivery tickets to the Admin section and track each one until it is done.</p>
+            <p>Send approval and delivery tickets to the Admin section and track each one until it is done.</p>
         </div>
         <?php if ($ready): ?>
         <nav class="adt-tabs" aria-label="Admin Tickets">
             <?php if (adt_can_create($actor)): ?><a class="btn <?= $mode === "new" ? "ap-on" : "btn-primary" ?>" href="?mode=new" <?= $mode === "new" ? 'aria-current="page"' : "" ?>>New Ticket</a><?php endif; ?>
             <a class="btn <?= $mode === "mine" ? "ap-on" : "btn-light" ?>" href="?mode=mine" <?= $mode === "mine" ? 'aria-current="page"' : "" ?>>My Tickets</a>
             <?php if ($actor["is_adl"]): ?><a class="btn <?= $mode === "adl" ? "ap-on" : "btn-light" ?>" href="?mode=adl" <?= $mode === "adl" ? 'aria-current="page"' : "" ?>>ADL Review<?= $counts["adl"] > 0 ? ' <span class="adt-count">' . intval($counts["adl"]) . "</span>" : "" ?></a><?php endif; ?>
+            <?php if (!empty($counts["involved_any"])): ?><a class="btn <?= $mode === "involved" ? "ap-on" : "btn-light" ?>" href="?mode=involved" <?= $mode === "involved" ? 'aria-current="page"' : "" ?>>To Approve<?= !empty($counts["involved"]) ? ' <span class="adt-count">' . intval($counts["involved"]) . "</span>" : "" ?></a><?php endif; ?>
             <?php if (adt_can_queue($actor)): ?><a class="btn <?= $mode === "queue" ? "ap-on" : "btn-light" ?>" href="?mode=queue" <?= $mode === "queue" ? 'aria-current="page"' : "" ?>>Admin Queue<?= $counts["queue"] > 0 ? ' <span class="adt-count">' . intval($counts["queue"]) . "</span>" : "" ?></a><?php endif; ?>
         </nav>
         <?php endif; ?>
@@ -233,11 +286,11 @@ $fQ = (string)($_GET["q"] ?? "");
         <h3 class="adt-sec">Request details</h3>
         <form method="get" class="adt-typeform">
             <input type="hidden" name="mode" value="new">
-            <label class="adt-field" for="adt-type">Request type <small>(required)</small>
+            <label class="adt-field" for="adt-type"><span>Request type <small>(required)</small></span>
                 <select id="adt-type" name="type" onchange="this.form.submit()"><?php foreach ($types as $code => $label): ?><option value="<?= h($code) ?>" <?= $newType === $code ? "selected" : "" ?>><?= h($label) ?></option><?php endforeach; ?></select></label>
             <noscript><button type="submit" class="btn btn-light">Show fields</button></noscript>
         </form>
-        <p class="adt-muted adt-hint"><?= $newType === "APPROVAL" ? "List what needs approval. Each item needs an item picture and a receipt (JPEG or PDF)." : "Give the delivery contact and the drop pin or location. The Admin section adds the tracking number once booked." ?></p>
+        <p class="adt-muted adt-hint"><?= $newType === "APPROVAL" ? "List what needs approval. Each item needs at least one file, an item picture or a receipt (JPEG or PDF), up to 10 per item." : "Give the delivery contact and the drop pin or location. The Admin section adds the tracking number once booked." ?></p>
         <form method="post" enctype="multipart/form-data" class="adt-form" data-adt-form>
             <?= csrf_field() ?>
             <input type="hidden" name="form_token" value="<?= h(ap_form_token()) ?>">
@@ -252,8 +305,9 @@ $fQ = (string)($_GET["q"] ?? "");
 
     <?php elseif ($mode === "view" && $ticket):
         $t = $ticket; $isApproval = $t["ticket_type"] === "APPROVAL";
-        $back = $defaultMode === "queue" ? "queue" : ($defaultMode === "adl" ? "adl" : "mine"); ?>
-    <a class="adt-back" href="?mode=<?= h($back) ?>">&larr; Back to tickets</a>
+        $back = $defaultMode === "queue" ? "queue" : ($defaultMode === "adl" ? "adl" : "mine");
+        if (adt_involved_match($t, $actor) && !adt_scope_match($t, $actor) && !$actor["is_admin_office"]) $back = "involved"; ?>
+    <a class="adt-back" href="?mode=<?= h($back) ?>">&larr; Back to <?= h(["mine" => "my tickets", "adl" => "ADL review", "queue" => "the admin queue", "involved" => "tickets to approve"][$back]) ?></a>
     <div class="card adt-card">
         <div class="adt-card-head">
             <div>
@@ -267,12 +321,26 @@ $fQ = (string)($_GET["q"] ?? "");
             <?php if ($t["requester_type"] === "BRANCH" && $isApproval): ?>
             <div><dt>ADL</dt><dd><?= $t["adl_name"] ? h($t["adl_name"]) . ($t["adl_at"] ? " &middot; " . h(adtv_date($t["adl_at"])) : ($t["status"] === "PENDING_ADL" ? " &middot; waiting for review" : "")) : ($t["status"] === "PENDING_ADL" ? "Waiting for ADL" : "-") ?></dd></div>
             <?php endif; ?>
+            <?php if ($t["requesting"] !== ""): ?><div><dt>Requesting</dt><dd><?= h(adt_dept_title($t["requesting"])) ?></dd></div><?php endif; ?>
+            <?php if ($t["receivers"]): ?><div><dt>Receiving</dt><dd><?= h(implode(", ", array_map("adt_dept_title", $t["receivers"]))) ?></dd></div><?php endif; ?>
             <div><dt>Admin</dt><dd><?= $t["admin_name"] ? h($t["admin_name"]) . " &middot; " . h(adtv_date($t["admin_at"])) : "-" ?></dd></div>
             <?php if ($isApproval): ?><div><dt>Total</dt><dd><strong><?= adtv_money($t["total_amount"]) ?></strong></dd></div><?php endif; ?>
             <?php if ($t["tracking_no"]): ?><div><dt>Tracking #</dt><dd><strong><?= h($t["tracking_no"]) ?></strong></dd></div><?php endif; ?>
         </dl>
         <?php if ($t["last_remarks"] && in_array($t["status"], ["FOR_REVISION", "REJECTED", "PENDING_ADL", "PENDING_ADMIN"], true)): ?>
         <div class="adt-note"><strong><?= $t["status"] === "REJECTED" ? "Rejection remarks" : ($t["status"] === "FOR_REVISION" ? "Revision remarks" : "Last remarks") ?>:</strong> <?= nl2br(h($t["last_remarks"])) ?></div>
+        <?php endif; ?>
+
+        <?php $invD = adt_involved_depts($t); if ($invD && $t["status"] !== "DRAFT"): ?>
+        <h3>Involved departments</h3>
+        <ul class="adt-inv">
+            <?php foreach ($invD as $d): $m = $t["marks"][$d] ?? null; ?>
+            <li><strong><?= h(adt_dept_title($d)) ?></strong>
+                <?php if ($m && $m["state"] === "MARKED"): ?><span class="adt-chip adt-st-approved">Approved</span> <span class="adt-muted"><?= h($m["user_name"]) ?> &middot; <?= h(adtv_date($m["marked_at"])) ?></span>
+                <?php elseif ($m): ?><span class="adt-chip adt-st-for_revision">Asked for revision</span> <span class="adt-muted"><?= h($m["user_name"]) ?> &middot; <?= h(adtv_date($m["marked_at"])) ?></span>
+                <?php else: ?><span class="adt-chip">Waiting</span><?php endif; ?></li>
+            <?php endforeach; ?>
+        </ul>
         <?php endif; ?>
 
         <?php if ($isApproval): ?>
@@ -286,17 +354,17 @@ $fQ = (string)($_GET["q"] ?? "");
             <?php foreach ($t["items"] as $i => $it): ?>
             <tr>
                 <td data-label="#"><?= $i + 1 ?></td>
-                <td data-label="Item"><?= h($it["item_name"]) ?></td>
+                <td data-label="Item"><div><?= h($it["item_name"]) ?><?php if ($it["description"] !== ""): ?><small class="adt-muted"><?= nl2br(h($it["description"])) ?></small><?php endif; ?></div></td>
                 <td data-label="Amount"><?= adtv_money($it["amount"]) ?></td>
-                <?php foreach (["ITEM_PHOTO" => "Item picture", "RECEIPT" => "Receipt"] as $kind => $label): $f = $it["files"][$kind] ?? null; ?>
-                <td data-label="<?= $label ?>">
-                    <?php if (!$f): ?><span class="adt-muted">None</span>
-                    <?php elseif (stripos((string)$f["mime"], "pdf") !== false): ?>
+                <?php foreach (["ITEM_PHOTO" => "Item picture", "RECEIPT" => "Receipt"] as $kind => $label): $fl = $it["files"][$kind] ?? []; ?>
+                <td data-label="<?= $label ?>"><div class="adt-files">
+                    <?php if (!$fl): ?><span class="adt-muted">None</span><?php endif; ?>
+                    <?php foreach ($fl as $f): if (stripos((string)$f["mime"], "pdf") !== false): ?>
                     <a class="adt-pdf" href="admin_ticket_file.php?id=<?= intval($f["id"]) ?>" target="_blank" rel="noopener noreferrer" title="<?= h($f["original_name"]) ?>"><span>PDF</span><?= h($f["original_name"]) ?></a>
                     <?php else: ?>
                     <a class="adt-thumb" href="admin_ticket_file.php?id=<?= intval($f["id"]) ?>" target="_blank" rel="noopener noreferrer"><img src="admin_ticket_file.php?id=<?= intval($f["id"]) ?>" alt="<?= h($label . " for " . $it["item_name"]) ?>" loading="lazy" width="72" height="72"></a>
-                    <?php endif; ?>
-                </td>
+                    <?php endif; endforeach; ?>
+                </div></td>
                 <?php endforeach; ?>
             </tr>
             <?php endforeach; ?>
@@ -336,6 +404,21 @@ $fQ = (string)($_GET["q"] ?? "");
         </div>
         <?php endif; ?>
 
+        <?php if (adt_can_involved($t, $actor)): ?>
+        <div class="adt-panel">
+            <h3>Approval for <?= h(adt_dept_title(strtoupper($actor["department"]))) ?></h3>
+            <div class="adt-decide">
+                <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="decide"><input type="hidden" name="ticket_id" value="<?= intval($t["id"]) ?>">
+                    <button type="submit" name="decision" value="INVOLVED_APPROVE" class="btn btn-primary">Approve</button>
+                </form>
+                <form method="post" class="adt-remarks"><?= csrf_field() ?><input type="hidden" name="action" value="decide"><input type="hidden" name="ticket_id" value="<?= intval($t["id"]) ?>">
+                    <label class="adt-field">Remarks for revision<textarea name="remarks" rows="3" minlength="3" maxlength="2000" required></textarea></label>
+                    <button type="submit" name="decision" value="INVOLVED_REVISION" class="btn btn-light">Send for Revision</button>
+                </form>
+            </div>
+        </div>
+        <?php endif; ?>
+
         <?php if (adt_can_admin($t, $actor)): ?>
         <div class="adt-panel">
             <h3>Admin decision</h3>
@@ -361,7 +444,12 @@ $fQ = (string)($_GET["q"] ?? "");
 
         <?php if (adt_can_edit($t, $actor)): $draft = $t["status"] === "DRAFT"; ?>
         <div class="adt-panel">
-            <h3><?= $draft ? "Edit draft" : "Revise &amp; Resend" ?></h3>
+            <h3 class="adt-sec"><?= $draft ? "Edit draft" : "Revise &amp; resend" ?></h3>
+            <div class="adt-tiles">
+                <div><span>Requested by</span><strong><?= h($t["requester_name"]) ?></strong></div>
+                <div><span>Request type</span><strong><?= h($types[$t["ticket_type"]] ?? $t["ticket_type"]) ?></strong></div>
+            </div>
+            <p class="adt-muted adt-hint"><?= $t["ticket_type"] === "APPROVAL" ? "List what needs approval. Each item needs at least one file, an item picture or a receipt (JPEG or PDF). Saved files stay unless you remove them." : "Give the delivery contact and the drop pin or location." ?><?= $t["status"] === "FOR_REVISION" && $t["revision_by"] === "INV" ? " After you resend, only the department that asked for the revision reviews it again; departments that already approved keep their approval." : "" ?></p>
             <form method="post" enctype="multipart/form-data" class="adt-form" data-adt-form>
                 <?= csrf_field() ?>
                 <input type="hidden" name="form_token" value="<?= h(ap_form_token()) ?>">
@@ -402,7 +490,7 @@ $fQ = (string)($_GET["q"] ?? "");
             <li>
                 <strong><?= h(adtv_action((string)$lg["action"])) ?></strong>
                 <span class="adt-muted"><?= h(adtv_date($lg["created_at"] ?? "")) ?> &middot; <?= h($lg["actor_email"]) ?></span>
-                <?php if ((string)$lg["details"] !== ""): ?><p><?= nl2br(h($lg["details"])) ?></p><?php endif; ?>
+                <?php if ((string)$lg["details"] !== "" && strcasecmp(trim((string)$lg["details"]), adtv_action((string)$lg["action"])) !== 0): ?><p><?= nl2br(h($lg["details"])) ?></p><?php endif; ?>
             </li>
             <?php endforeach; ?>
         </ol>
@@ -437,7 +525,7 @@ $fQ = (string)($_GET["q"] ?? "");
         <?php if (!$rows): ?>
         <div class="adt-empty">
             <h3><?= $fType !== "" || $fStatus !== "" || $fQ !== "" ? "No tickets match these filters" : ($mode === "adl" ? "Nothing to review" : "No tickets yet") ?></h3>
-            <p class="adt-muted"><?= $mode === "adl" ? "Branch tickets assigned to you appear here while they wait for your approval." : ($mode === "queue" ? "Sent tickets appear here." : "Tickets you or your team send appear here, together with your drafts.") ?></p>
+            <p class="adt-muted"><?= $mode === "adl" ? "Branch tickets assigned to you appear here while they wait for your approval." : ($mode === "queue" ? "Sent tickets appear here." : ($mode === "involved" ? "Approval tickets that need your department's approval appear here after the Admin section approves them." : "Tickets you or your team send appear here, together with your drafts.")) ?></p>
             <?php if ($mode === "mine" && adt_can_create($actor)): ?><a class="btn btn-primary" href="?mode=new">New Ticket</a><?php endif; ?>
         </div>
         <?php else: ?>
@@ -464,7 +552,99 @@ $fQ = (string)($_GET["q"] ?? "");
 <script>
 (function () {
     var MAX = <?= ADT_MAX_ITEMS ?>;
+    function initAtt(att) {
+        if (!att || att._st) return;
+        var st = att._st = {rows: [], sel: null}, MAXF = <?= ADT_MAX_FILES ?>, MAXNEW = 20; // PHP max_file_uploads is 20 per request
+        try { JSON.parse(att.getAttribute("data-existing") || "[]").forEach(function (f) { st.rows.push({old: true, id: f.id, url: f.url, name: f.name, size: f.size, role: f.role, pdf: f.pdf}); }); } catch (e) {}
+        var q = function (s) { return att.querySelector(s); }, label = {photo: "Item picture", receipt: "Receipt"};
+        var list = q("[data-adt-list]"), prev = q("[data-adt-prev]"), msg = q("[data-adt-msg]"), picker = q("[data-adt-picker]"), swap = q("[data-adt-swap]"), rmBox = q("[data-adt-rm]"), chips = q("[data-adt-chips]"), drop = q("[data-adt-drop]");
+        var n = att.closest(".adt-item").getAttribute("data-n");
+        function say(t) { msg.textContent = t || ""; msg.hidden = !t; }
+        function live() { return st.rows.filter(function (r) { return !r.removed; }); }
+        function formNew() { var c = 0; att.closest("form").querySelectorAll("[data-adt-att]").forEach(function (a) { if (a._st) c += a._st.rows.filter(function (r) { return !r.old && !r.removed; }).length; }); return c; }
+        function sizeOf(b) { return b >= 1048576 ? (b / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(b / 1024)) + " KB"; }
+        function fileRow(f, role) { return {old: false, file: f, role: role, name: f.name, size: sizeOf(f.size), pdf: /\.pdf$/i.test(f.name), url: URL.createObjectURL(f)}; }
+        function add(files) {
+            var bad = 0, over = 0, many = 0;
+            Array.prototype.forEach.call(files, function (f) {
+                if (!/\.(jpe?g|pdf)$/i.test(f.name)) { bad++; return; }
+                if (live().length >= MAXF) { over++; return; }
+                if (formNew() >= MAXNEW) { many++; return; }
+                var l = live(), hasP = l.some(function (r) { return r.role === "photo"; }), hasR = l.some(function (r) { return r.role === "receipt"; });
+                var r = fileRow(f, !hasP ? "photo" : (!hasR ? "receipt" : "photo"));
+                st.rows.push(r); if (!st.sel) st.sel = r;
+            });
+            say(bad ? "Only JPEG or PDF files can be attached." : over ? "An item can have up to " + MAXF + " files." : many ? "Up to " + MAXNEW + " new files can be sent at once. Save the ticket, then add more." : "");
+            render();
+        }
+        function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
+        function thumb(r) {
+            if (r.pdf) return el("span", "adt-fthumb adt-fthumb-pdf", "PDF");
+            var s = el("span", "adt-fthumb"), i = el("img"); i.src = r.url; i.alt = ""; s.appendChild(i); return s;
+        }
+        function render(focusRole) {
+            var rows = live(), at = -1;
+            if (st.sel && st.sel.removed) st.sel = null;
+            if (!st.sel && rows.length) st.sel = rows[0];
+            list.textContent = "";
+            rows.forEach(function (r, idx) {
+                var d = el("div", "adt-file" + (r === st.sel ? " is-sel" : "")), main = el("button", "adt-file-main"), t = el("span", "adt-file-txt");
+                main.type = "button"; main.setAttribute("aria-pressed", r === st.sel ? "true" : "false");
+                t.appendChild(el("span", "adt-file-name", r.name)); t.appendChild(el("span", "adt-file-meta", r.size + (r.old ? " · saved" : " · not uploaded yet")));
+                if (r === st.sel) t.appendChild(el("span", "adt-file-now", "PREVIEWING"));
+                main.appendChild(thumb(r)); main.appendChild(t);
+                main.addEventListener("click", function () { st.sel = r; render(); });
+                d.appendChild(main);
+                var seg = el("div", "adt-role"); seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "File type for " + r.name);
+                ["photo", "receipt"].forEach(function (k) {
+                    var b = el("button", "adt-role-b" + (r.role === k ? " on" : ""), label[k]); b.type = "button"; b.setAttribute("aria-pressed", r.role === k ? "true" : "false"); b.dataset.role = k;
+                    if (r.old) b.disabled = true; // a saved file keeps its type; remove it and add it again to change
+                    b.addEventListener("click", function () { r.role = k; render(); var nb = list.children[idx] && list.children[idx].querySelector('[data-role="' + k + '"]'); if (nb) nb.focus(); });
+                    seg.appendChild(b);
+                });
+                d.appendChild(seg);
+                var rm = el("button", "btn adt-file-rm", "Remove"); rm.type = "button"; rm.setAttribute("aria-label", "Remove " + r.name);
+                rm.addEventListener("click", function () { r.removed = true; if (!r.old) URL.revokeObjectURL(r.url); render(); q("[data-adt-pick]").focus(); });
+                d.appendChild(rm); list.appendChild(d);
+            });
+            var p = rows.filter(function (r) { return r.role === "photo"; }).length, c = rows.length - p;
+            chips.textContent = "";
+            chips.appendChild(el("span", "adt-chip" + (rows.length ? " ok" : ""), rows.length + " of " + MAXF + " files"));
+            if (rows.length) { chips.appendChild(el("span", "adt-chip", "Item picture: " + p)); chips.appendChild(el("span", "adt-chip", "Receipt: " + c)); }
+            var s = st.sel; prev.hidden = !s;
+            if (s) {
+                q("[data-p-role]").textContent = label[s.role]; q("[data-p-name]").textContent = s.name;
+                q("[data-p-meta]").textContent = (s.pdf ? "PDF" : "Image") + " · " + s.size;
+                q("[data-p-note]").textContent = s.old ? "Saved with this ticket." : "Check that this is the right file for this item before you send. It has not been uploaded yet.";
+                var box = q("[data-p-box]"); box.textContent = "";
+                if (s.pdf) { box.appendChild(el("div", "adt-prev-pdf", "PDF file")); } else { var im = el("img"); im.src = s.url; im.alt = "Preview of " + s.name; box.appendChild(im); }
+                var o = q("[data-p-open]"); o.href = s.url; q("[data-p-change]").hidden = s.old;
+            }
+            try {
+                ["photo", "receipt"].forEach(function (k) { var dt = new DataTransfer(); st.rows.forEach(function (r) { if (!r.old && !r.removed && r.role === k) dt.items.add(r.file); }); q('[data-adt-out="' + k + '"]').files = dt.files; });
+            } catch (e) { say("This browser cannot attach files here. Please use a current browser."); }
+            rmBox.textContent = "";
+            st.rows.forEach(function (r) { if (r.old && r.removed) { var i = document.createElement("input"); i.type = "hidden"; i.name = "items[" + n + "][remove][]"; i.value = r.id; rmBox.appendChild(i); } });
+        }
+        q("[data-adt-pick]").addEventListener("click", function () { picker.click(); });
+        picker.addEventListener("change", function () { add(picker.files); picker.value = ""; });
+        q("[data-p-change]").addEventListener("click", function () { swap.click(); });
+        swap.addEventListener("change", function () {
+            var f = swap.files[0], s = st.sel; swap.value = "";
+            if (!f || !s || s.old) return;
+            if (!/\.(jpe?g|pdf)$/i.test(f.name)) { say("Only JPEG or PDF files can be attached."); return; }
+            URL.revokeObjectURL(s.url); var r = fileRow(f, s.role); s.file = r.file; s.name = r.name; s.size = r.size; s.pdf = r.pdf; s.url = r.url; say(""); render();
+        });
+        ["dragenter", "dragover"].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add("is-over"); }); });
+        ["dragleave", "drop"].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove("is-over"); }); });
+        drop.addEventListener("drop", function (e) { add(e.dataTransfer.files); });
+        render();
+    }
+    document.querySelectorAll("[data-adt-att]").forEach(initAtt);
     document.querySelectorAll("[data-adt-form]").forEach(function (form) {
+        var rq = form.querySelector("[data-adt-req]"); // the requesting department cannot also be a receiver
+        function syncRecv() { form.querySelectorAll(".adt-recv input").forEach(function (c) { var same = rq && c.value === rq.value; if (same) c.checked = false; c.disabled = !!same; }); }
+        if (rq) { rq.addEventListener("change", syncRecv); syncRecv(); }
         var box = form.querySelector("[data-adt-items]"), tpl = form.querySelector("#adt-item-tpl"), add = form.querySelector("[data-adt-add]");
         if (!box || !tpl || !add) return;
         function sync() {
@@ -477,6 +657,7 @@ $fQ = (string)($_GET["q"] ?? "");
             for (var n = 0; n < MAX; n++) if (used.indexOf(String(n)) < 0) break; // the server reads items[0..9]
             if (n >= MAX) return;
             box.insertAdjacentHTML("beforeend", tpl.innerHTML.replace(/__N__/g, n));
+            initAtt(box.lastElementChild.querySelector("[data-adt-att]"));
             box.lastElementChild.querySelector("input").focus();
             sync();
         });

@@ -10,7 +10,7 @@ $GLOBALS['conn'] = $conn;
 $fail = 0;
 function ck($ok, $l) { global $fail; echo ($ok ? 'PASS ' : 'FAIL ') . $l . "\n"; if (!$ok) $fail++; }
 try {
-    foreach (['V2_970_ceo_approvals.sql', 'V2_979_ceo_budget_amount.sql'] as $m) {
+    foreach (['V2_970_ceo_approvals.sql', 'V2_979_ceo_budget_amount.sql', 'V2_1017_lgt_treasury.sql', 'V2_1018_lgt_direct_treasury.sql'] as $m) {
         mysqli_multi_query($conn, file_get_contents("$root/migrations/$m"));
         do { if ($r = mysqli_store_result($conn)) mysqli_free_result($r); } while (mysqli_more_results($conn) && mysqli_next_result($conn));
     }
@@ -31,10 +31,14 @@ try {
         return $id;
     };
     $a = $ins('CEO-0001', $file); $b = $ins('CEO-0002'); $c = $ins('CEO-0003');
+    // V2.1017: $b has 3 receiving sections (sort_no 2..4); delete must remove every involved row
+    mysqli_query($conn, "INSERT INTO ceo_approval_involved (approval_id,department,sort_no) VALUES ($b,'BILLING',2),($b,'MIS',3),($b,'ACCOUNTING',4)");
     $n = fn($t) => (int)mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(*) FROM $t"))[0];
+    ck($n('ceo_approval_involved') === 6 && (int)mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(*) FROM ceo_approvals WHERE payee IS NULL"))[0] === 3, 'V2.1017 fixture: raw insert works with payee NULL, 3-receiver row has 4 involved rows');
     $thr = function ($f) { try { $f(); return null; } catch (InvalidArgumentException $e) { return $e->getMessage(); } };
 
     mysqli_query($conn, "INSERT INTO acc_payment_tickets (status,ceo_approval_id) VALUES ('FOR_LGT',$a),('APPROVED',$b),('PAID',$c)");
+    mysqli_query($conn, "INSERT INTO acc_payment_releases (ticket_id,ceo_approval_id,release_no,amount,status) VALUES (NULL,$b,1,'10.00','SENT'),(NULL,$b,2,'5.00','RELEASED'),(NULL,$c,1,'7.00','SENT')");
     $_SESSION = ['role' => 'USER'];
     ck($thr(fn() => ca_bulk_delete($conn, [$a], 'DELETE', false)) === 'Only the System Admin can delete requests.', 'non-admin refused');
     $_SESSION = ['role' => 'USER', 'ordesk_admin_mode' => 'ACCESS', 'ordesk_admin_actor' => ['user_id' => 1, 'role' => 'USER']];
@@ -49,6 +53,7 @@ try {
     ck($n('ceo_approvals') === 1 && $n('ceo_approval_involved') === 1 && $n('ceo_approval_logs') === 1, 'children deleted with their requests');
     $tk = mysqli_fetch_all(mysqli_query($conn, 'SELECT status, ceo_approval_id FROM acc_payment_tickets ORDER BY id'), MYSQLI_ASSOC);
     ck($tk[0]['status'] === 'IN_REVIEW' && $tk[0]['ceo_approval_id'] === null && $tk[1]['status'] === 'APPROVED' && $tk[1]['ceo_approval_id'] === null && (int)$tk[2]['ceo_approval_id'] === $c, 'payment tickets: FOR_LGT back to IN_REVIEW, links cleared, other rows untouched');
+    ck($n('acc_payment_releases') === 1 && (int)mysqli_fetch_row(mysqli_query($conn, 'SELECT ceo_approval_id FROM acc_payment_releases'))[0] === $c, 'V2.1018: deleted request releases removed, other LGT release kept');
     ck(!file_exists("$root/$file"), 'attachment file removed');
     ck((int)mysqli_fetch_row(mysqli_query($conn, 'SELECT last_no FROM ceo_approval_seq'))[0] === 3, 'numbering kept when requests remain');
 

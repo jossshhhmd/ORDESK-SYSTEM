@@ -82,13 +82,14 @@ try {
     mysqli_query($admin, "CREATE DATABASE `$db` CHARACTER SET utf8mb4");
     $created = true;
     $conn = mysqli_connect($H, $U, $P, $db, $PORT);
-    foreach (['V2_949_accounting_payment_tickets.sql', 'V2_954_accounting_supplier_notice.sql'] as $mig) {
+    foreach (['V2_949_accounting_payment_tickets.sql', 'V2_954_accounting_supplier_notice.sql', 'V2_1017_lgt_treasury.sql'] as $mig) {
         mysqli_multi_query($conn, file_get_contents($root . '/migrations/' . $mig));
-        while (mysqli_more_results($conn) && mysqli_next_result($conn)) { }
+        try { while (mysqli_more_results($conn) && mysqli_next_result($conn)) { } }
+        catch (mysqli_sql_exception $e) { if (strpos($mig, 'V2_1017') === false) throw $e; } // V2_1017 ALTERs ceo_approvals, absent in this fixture; its CREATE TABLE runs first
     }
     mysqli_query($conn, "CREATE TABLE users (id INT PRIMARY KEY, full_name VARCHAR(100), email VARCHAR(150), department VARCHAR(80), role VARCHAR(40), status VARCHAR(20) DEFAULT 'ACTIVE')");
     $mk = function ($id, $role, $dept) { return ['id' => $id, 'email' => "u$id@chk.test", 'name' => "User $id", 'role' => $role, 'dept' => $dept, 'branch' => '']; };
-    $sc = $mk(1, 'STOCK_CONTROL', 'STOCK MANAGEMENT'); $accStaff = $mk(2, 'STAFF', 'ACCOUNTING'); $accMgr = $mk(3, 'MANAGER', 'ACCOUNTING');
+    $sc = $mk(1, 'STOCK_CONTROL', 'STOCK MANAGEMENT'); $accStaff = $mk(2, 'STAFF', 'ACCOUNTING'); $accMgr = $mk(3, 'MANAGER', 'ACCOUNTING'); $cash = $mk(4, 'STAFF', 'CASH MANAGEMENT');
     foreach ([$sc, $accStaff, $accMgr] as $u) {
         mysqli_query($conn, sprintf("INSERT INTO users (id,full_name,email,department,role) VALUES (%d,'%s','%s','%s','%s')", $u['id'], $u['name'], $u['email'], $u['dept'], $u['role']));
     }
@@ -106,13 +107,16 @@ try {
     $GLOBALS['ordesk_mail_double'] = function ($to, $subject, $body, $files) use (&$calls) { $calls[] = compact('to', 'subject', 'body', 'files'); };
     $base = ['payee' => 'Acme Supplies', 'amount' => '12,500', 'purpose' => 'Display cases', 'due_date' => '', 'cost_ref' => '', 'doc_type' => 'INVOICE'];
     /* new ticket through the real create path, then SUBMITTED -> PAID by two different Accounting users (own-ticket rule) */
-    $paid = function (array $fields) use ($cgi, $db, $conn, $sc, $accStaff, $accMgr, $PDF) {
+    $paid = function (array $fields) use ($cgi, $db, $conn, $sc, $accStaff, $accMgr, $cash, $PDF) {
         $r = cgi_call($cgi, $db, $sc, 'create', $fields, [['invoice.pdf', $PDF]]);
         $id = (int)($r['id'] ?? 0);
         if ($id < 1) throw new RuntimeException('create failed: ' . json_encode($r));
         ap_transition($conn, actor($accStaff), $id, 'START_REVIEW');
         ap_transition($conn, actor($accMgr), $id, 'APPROVE');
-        ap_transition($conn, actor($accStaff), $id, 'MARK_PAID', '', ['netsuite_ref' => 'NS-1', 'paid_at' => date('Y-m-d'), 'disbursement_ref' => 'DV-77']);
+        ap_add_release($conn, actor($accStaff), $id, 12500);
+        $rid = (int)ap_rows($conn, 'SELECT id FROM acc_payment_releases WHERE ticket_id=?', 'i', $id)[0]['id'];
+        ap_release_paid($conn, actor($cash), $rid, 'NS-1');
+        mysqli_query($conn, "UPDATE acc_payment_tickets SET disbursement_ref='DV-77' WHERE id=$id");
         return $id;
     };
     $notices = fn($id) => ap_rows($conn, 'SELECT status FROM acc_supplier_notices WHERE ticket_id=? ORDER BY id', 'i', $id);
