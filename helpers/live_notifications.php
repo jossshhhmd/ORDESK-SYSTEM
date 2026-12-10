@@ -516,7 +516,7 @@ if (!function_exists("ordesk_collect_live_notifications")) {
 
         /* POUCH DELIVERY */
         if (ordesk_live_table_exists($conn, "pouches")) {
-            if ($ctx["is_pmmd"] || $isAdmin) {
+            if (($ctx["is_pmmd"] || $isAdmin) && !(function_exists("ordesk_is_pmmd_tc") && ordesk_is_pmmd_tc())) { // PMMD Team Coordinator has no pouch role yet (John 2026-12-10)
                 $rows = ordesk_live_rows($conn, "SELECT id,pouch_code,status,source_branch,target_branch,updated_at FROM pouches WHERE status IN ('FOR_PMMD_PICKUP','IN_TRANSIT') ORDER BY updated_at DESC LIMIT 50");
                 foreach ($rows as $r) ordesk_live_add($items, "POUCH", $r["id"], $r["pouch_code"], "PMMD_ACTION", $r["status"], $r["status"] === "FOR_PMMD_PICKUP" ? "Pouch ready for pickup" : "Pouch in transit", $r["pouch_code"] . " is moving from " . ($r["source_branch"] ?: "-") . " to " . ($r["target_branch"] ?: "-") . ".", "pouch_delivery.php?pouch_search=" . rawurlencode((string)$r["pouch_code"]), "Open Pouch", $r["status"] === "FOR_PMMD_PICKUP" ? 96 : 84, $r["updated_at"], true);
             }
@@ -1312,6 +1312,25 @@ if (!function_exists("ordesk_collect_live_notifications")) {
             "hash" => sha1(json_encode($hashParts)),
             "generated_at" => date("c"),
         ];
+    }
+}
+
+/* V2.1028: bell snapshot for the current session user (same guard + collector + access filter as live_notifications.php); null on failure. */
+if (!function_exists("ordesk_live_user_snapshot")) {
+    function ordesk_live_user_snapshot($conn) {
+        try {
+            if (!(function_exists("ordesk_user_has_custom_module_access") && ordesk_user_has_custom_module_access())
+                && function_exists("ordesk_is_stock_report_viewer") && ordesk_is_stock_report_viewer()) {
+                return ["items" => [], "actionable_count" => 0, "unread_count" => 0, "module_counts" => [], "module_revisions" => [], "hash" => sha1("stock-viewer-empty"), "generated_at" => date("c")];
+            }
+            $snapshot = ordesk_collect_live_notifications($conn, 120, []);
+            return function_exists("ordesk_filter_notification_snapshot_for_access")
+                ? ordesk_filter_notification_snapshot_for_access($snapshot)
+                : $snapshot;
+        } catch (Throwable $e) {
+            error_log("ORDESK live user snapshot failed: " . $e->getMessage());
+            return null;
+        }
     }
 }
 

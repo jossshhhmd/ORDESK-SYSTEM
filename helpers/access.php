@@ -93,6 +93,13 @@ if (!function_exists("ordesk_is_audit_tc")) {
     }
 }
 
+/* V2.1023: PMMD Tracking is for the PMMD Team Coordinator only (raw role TC; effective session, so "System Admin acting as" passes). */
+if (!function_exists("ordesk_is_pmmd_tc")) {
+    function ordesk_is_pmmd_tc() {
+        return ordesk_is_logged_in() && ordesk_is_team_coordinator() && in_array(ordesk_current_department(), ["PMMD", "PMDD"], true);
+    }
+}
+
 if (!function_exists("ordesk_current_department")) {
     function ordesk_current_department() {
         return strtoupper(trim((string)($_SESSION["department"] ?? "")));

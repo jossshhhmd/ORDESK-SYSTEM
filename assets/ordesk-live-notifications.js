@@ -747,6 +747,80 @@
     soundButton.classList.toggle("is-on", soundEnabled);
     soundButton.textContent = soundEnabled ? "Sound On" : "Sound Off";
 
+    // Background alerts (Web Push). Everything is feature-checked and wrapped so the bell never breaks.
+    (function () {
+        try {
+            var key = root.getAttribute("data-push-key") || "";
+            var swUrl = root.getAttribute("data-push-sw") || "pmmd-live-sw.js";
+            if (!key || !window.isSecureContext || !("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return;
+            var box = root.querySelector("[data-live-push-box]");
+            var banner = root.querySelector("[data-live-push-banner]");
+            var blocked = root.querySelector("[data-live-push-blocked]");
+            var chip = root.querySelector("[data-live-push]");
+            var chipOff = root.querySelector("[data-live-push-off]");
+            var btnOn = root.querySelector("[data-live-push-on]");
+            var btnLater = root.querySelector("[data-live-push-later]");
+            if (!box || !banner || !blocked || !chip || !chipOff || !btnOn || !btnLater) return;
+            function flag(name, value) {
+                try {
+                    if (value === undefined) return window.localStorage.getItem(name) === "1";
+                    if (value) window.localStorage.setItem(name, "1"); else window.localStorage.removeItem(name);
+                } catch (error) { /* Storage may be disabled by the browser. */ }
+                return false;
+            }
+            function view(state) {
+                banner.hidden = state !== "banner";
+                blocked.hidden = state !== "blocked";
+                box.hidden = banner.hidden && blocked.hidden;
+                chip.hidden = chipOff.hidden = state !== "on";
+            }
+            function post(action, sub) {
+                var json = sub.toJSON ? sub.toJSON() : {};
+                var keys = json.keys || {};
+                var body = new URLSearchParams();
+                body.set("action", action);
+                body.set("csrf_token", csrf);
+                body.set("endpoint", sub.endpoint);
+                body.set("p256dh", keys.p256dh || "");
+                body.set("auth", keys.auth || "");
+                return fetch("push_subscribe.php", {method:"POST", credentials:"same-origin", headers:{"Content-Type":"application/x-www-form-urlencoded;charset=UTF-8","X-Requested-With":"XMLHttpRequest"}, body:body.toString()});
+            }
+            function keyBytes() {
+                var raw = window.atob(key.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((key.length + 3) % 4));
+                return Uint8Array.from(raw, function (c) { return c.charCodeAt(0); });
+            }
+            function subscribe() {
+                return navigator.serviceWorker.register(swUrl, {updateViaCache:"none"}).then(function () { return navigator.serviceWorker.ready; }).then(function (reg) {
+                    return reg.pushManager.getSubscription().then(function (existing) {
+                        return existing || reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:keyBytes()});
+                    });
+                }).then(function (sub) { return post("subscribe", sub).then(function () { view("on"); }); });
+            }
+            btnOn.addEventListener("click", function () {
+                try {
+                    Notification.requestPermission().then(function (result) {
+                        if (result === "granted") { flag("ordeskPushOff", false); return subscribe(); }
+                        view(result === "denied" ? "blocked" : "banner");
+                    }).catch(function () {});
+                } catch (error) { /* Older browsers: ignore. */ }
+            });
+            btnLater.addEventListener("click", function () { flag("ordeskPushBannerDismissed", true); view(""); });
+            chipOff.addEventListener("click", function () {
+                navigator.serviceWorker.getRegistration().then(function (reg) { return reg ? reg.pushManager.getSubscription() : null; }).then(function (sub) {
+                    flag("ordeskPushOff", true);
+                    view("banner");
+                    if (!sub) return;
+                    return post("unsubscribe", sub).catch(function () {}).then(function () { return sub.unsubscribe(); });
+                }).catch(function () {});
+            });
+            var permission = Notification.permission;
+            if (permission === "denied") view("blocked");
+            else if (permission === "granted" && !flag("ordeskPushOff")) subscribe().catch(function () { view(""); });
+            else if (permission === "granted" || !flag("ordeskPushBannerDismissed")) view("banner");
+            else view("");
+        } catch (error) { /* Push is optional; never break the bell. */ }
+    }());
+
     document.addEventListener("input", function (event) {
         var form = event.target.closest ? event.target.closest(".main form") : null;
         if (form) form.setAttribute("data-ordesk-live-dirty", "1");

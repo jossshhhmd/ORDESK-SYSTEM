@@ -223,7 +223,7 @@ ORDESK_PUBLIC_BASE_URL=https://yourdomain.com/monitoring_system</pre>
 
             <div class="card">
                 <h2>After Setup</h2>
-                <p style="color:#667085;line-height:1.6;font-weight:600;">Each PMMD user opens <b>PMMD Telegram Link</b>, generates a one-time code, and links their private Telegram account. New For Pickup pouches will then arrive with one-tap action buttons.</p>
+                <p style="color:#667085;line-height:1.6;font-weight:600;">Each PMMD user opens <b>Profile Settings → PMMD Telegram Link</b>, generates a one-time code, and links their private Telegram account. New For Pickup pouches will then arrive with one-tap action buttons.</p>
             </div>
         </div>
     </div>

@@ -259,6 +259,12 @@ function jobsFlash($type, $message) {
     $_SESSION["jobs_" . $type] = $message;
 }
 
+function jobsAlreadyBillingCheckedMessage($job) {
+    $by = trim((string)($job["billing_checked_by"] ?? ""));
+    $ts = strtotime((string)($job["billing_date"] ?? ""));
+    return "Already approved" . ($by !== "" ? " by " . $by : "") . ($ts ? " on " . date("M d, Y g:i A", $ts) : "") . ". No action needed.";
+}
+
 function getJobsFlash($type) {
     $key = "jobs_" . $type;
     if (!empty($_SESSION[$key])) {
@@ -3682,7 +3688,11 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         $isBackJobReview = $job ? jobsIsBackJobType($job["ticket_type"] ?? "JOB") : false;
 
         if (!$job || jobsIsQuotationType($job["ticket_type"] ?? "") || !jobsIsNoChargePayment($job) || !empty($job["billing_date"] ?? null)) {
-            jobsFlash("error", "This No Charge record is no longer waiting for Billing confirmation.");
+            if ($job && !empty($job["billing_date"] ?? null)) {
+                jobsFlash("success", jobsAlreadyBillingCheckedMessage($job));
+            } else {
+                jobsFlash("error", "This No Charge record is no longer waiting for Billing confirmation.");
+            }
             header("Location: " . jobsModeUrl("billing", $isBackJobReview));
             exit;
         }
@@ -3767,7 +3777,11 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         $isBackJobReview = $job ? jobsIsBackJobType($job["ticket_type"] ?? "JOB") : false;
 
         if (!$job || jobsIsQuotationType($job["ticket_type"] ?? "") || !jobsIsFullyPaidPayment($job) || !empty($job["billing_date"] ?? null) || strtoupper(trim((string)($job["status"] ?? ""))) === "CANCELLED") {
-            jobsFlash("error", "This Fully Paid record is no longer waiting for Billing verification.");
+            if ($job && !empty($job["billing_date"] ?? null) && strtoupper(trim((string)($job["status"] ?? ""))) !== "CANCELLED") {
+                jobsFlash("success", jobsAlreadyBillingCheckedMessage($job));
+            } else {
+                jobsFlash("error", "This Fully Paid record is no longer waiting for Billing verification.");
+            }
             header("Location: " . jobsModeUrl("billing", $isBackJobReview));
             exit;
         }

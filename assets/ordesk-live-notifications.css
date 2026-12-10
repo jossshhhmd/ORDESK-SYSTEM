@@ -11,3 +11,19 @@
     35% { filter: brightness(1.025); }
     100% { filter: brightness(1); }
 }
+
+.ordesk-live-panel .ordesk-live-push-box{margin:12px 14px 0}
+.ordesk-live-panel .ordesk-live-push-box[hidden],.ordesk-live-panel .ordesk-live-push-banner[hidden],.ordesk-live-panel .ordesk-live-push-blocked[hidden],.ordesk-live-panel .ordesk-live-tools [hidden]{display:none!important}
+.ordesk-live-panel .ordesk-live-push-banner{display:flex;gap:10px;align-items:flex-start;padding:14px;border:1px solid #bee3f8;background:#ebf8ff;border-radius:13px}
+.ordesk-live-panel .ordesk-live-push-icon{flex:none;width:34px;height:34px;border-radius:10px;background:#1f5f99;display:flex;align-items:center;justify-content:center}
+.ordesk-live-panel .ordesk-live-push-icon svg{width:19px;height:19px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ordesk-live-panel .ordesk-live-push-copy{min-width:0;display:flex;flex-direction:column;gap:3px}
+.ordesk-live-panel .ordesk-live-push-copy strong{color:#102a43;font-size:13px;font-weight:800;line-height:1.35;overflow-wrap:anywhere}
+.ordesk-live-panel .ordesk-live-push-copy span{color:#486581;font-size:11.5px;line-height:1.45;overflow-wrap:anywhere}
+.ordesk-live-panel .ordesk-live-push-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:7px}
+.ordesk-live-panel .ordesk-live-push-actions button{width:auto!important;min-width:0!important;min-height:0!important;box-shadow:none!important;transform:none!important;font-size:11px!important;font-weight:800!important;cursor:pointer}
+.ordesk-live-panel .ordesk-live-push-on{border:0!important;border-radius:8px!important;background:#1f5f99!important;color:#fff!important;padding:8px 12px!important}
+.ordesk-live-panel .ordesk-live-push-on:hover{background:#184c7a!important}
+.ordesk-live-panel .ordesk-live-push-later{border:0!important;background:transparent!important;color:#627d98!important;padding:8px!important}
+.ordesk-live-panel .ordesk-live-push-blocked{padding:10px 12px;border:1px solid #f6e05e;background:#fffff0;border-radius:11px;color:#744210;font-size:11.5px;line-height:1.5;overflow-wrap:anywhere}
+.ordesk-live-panel .ordesk-live-tools{flex-wrap:wrap}

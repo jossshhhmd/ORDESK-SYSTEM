@@ -1593,7 +1593,7 @@ if ($hasCustomModuleAccess) {
     $homeBannerSubtitle = "Here is your Billing work queue for today.";
     $homeReminder = "Notifications and Home actions open the exact Billing queue so review work stays direct.";
 } elseif ($isPmmd) {
-    $homeBannerSubtitle = "Here is the PMMD courier queue and pouch movement for today.";
+    $homeBannerSubtitle = "Here is the PMMD pouch queue and movement for today.";
     $homeReminder = "The 72-hour delivery timer starts only when PMMD marks a pouch In Transit.";
     // Live PMMD counts are shown in the banner and Completed Deliveries panel; avoid stale duplicate counts here.
     $homeUpdates = [];
@@ -1823,14 +1823,12 @@ if (count($chartLabels) === 0) {
             <h1>Home</h1>
             <p>Your ORDESK workspace summary and next actions.</p>
         </div>
+        <?php if (!$isPmmd): /* PMMD: chips hidden; Enable Notifications lives in Profile Settings. JS null-guards the missing ids. */ ?>
         <div class="home-head-badges">
-            <?php if ($isPmmd): ?>
-                <button type="button" class="pmmd-notification-btn" id="pmmdEnableNotifications">Enable Notifications</button>
-                <span class="pill green" id="pmmdLiveState"><span class="pmmd-live-dot"></span>Live</span>
-            <?php endif; ?>
             <span class="pill blue"><?php echo h($workspaceBadge); ?></span>
             <span class="pill gray"><?php echo h($contextBadge); ?></span>
         </div>
+        <?php endif; ?>
     </div>
 
     <section class="home-hero" aria-labelledby="homeHeroTitle">
@@ -2007,7 +2005,7 @@ if (count($chartLabels) === 0) {
         }
 
         try {
-            serviceWorkerRegistration = await navigator.serviceWorker.register("pmmd-live-sw.js");
+            serviceWorkerRegistration = await navigator.serviceWorker.register("pmmd-live-sw.js?v=V2.1028", {updateViaCache: "none"});
             return serviceWorkerRegistration;
         } catch (error) {
             console.warn("PMMD service worker registration failed.", error);
@@ -2084,6 +2082,10 @@ if (count($chartLabels) === 0) {
 
         try {
             const registration = serviceWorkerRegistration || await prepareServiceWorker();
+            // Background push already alerts this browser; skip the duplicate system notification (the toast stays).
+            if (registration && registration.pushManager && await registration.pushManager.getSubscription()) {
+                return;
+            }
             if (registration && typeof registration.showNotification === "function") {
                 await registration.showNotification(title, options);
                 return;

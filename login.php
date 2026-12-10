@@ -119,6 +119,11 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 $loginTarget = strtoupper((string)($_SESSION["role"] ?? "")) === "STOCK_CONTROL_VIEWER"
                     ? "reports.php?type=jobs"
                     : "dashboard.php";
+                $loginReturn = (string)($_SESSION["ordesk_login_return"] ?? "");
+                unset($_SESSION["ordesk_login_return"]);
+                if (preg_match('/^pmmd_tracking\.php\?tab=showcases&id=\d+$/', $loginReturn)) {
+                    $loginTarget = $loginReturn;
+                }
                 header("Location: " . $loginTarget);
                 exit;
             }
@@ -640,5 +645,14 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             © 2026 Ocampo’s Fine Jewellery. Internal Use Only. 1 Corinthians 10:31 "So whether you eat or drink or whatever you do, do all to the glory of God"
         </div>
     </div>
+<?php if (($_GET["signed_out"] ?? "") === "1"): ?>
+<script>
+// Explicit logout only: stop background alerts on this (possibly shared) browser.
+if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.getRegistration().then(function (r) { return r && r.pushManager.getSubscription(); })
+        .then(function (s) { return s && s.unsubscribe(); }).catch(function () {});
+}
+</script>
+<?php endif; ?>
 </body>
 </html>

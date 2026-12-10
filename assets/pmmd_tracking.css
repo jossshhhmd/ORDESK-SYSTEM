@@ -1,0 +1,277 @@
+/* V2.1025 PMMD Tracking (approved clickable prototype). Everything is under .pmmd-page (ordesk-ui.css has global !important rules, see vault rules/ui-global-overrides.md). */
+.pmmd-page{--pm-blue:var(--ordesk-blue,#244a95);--pm-blue-soft:#e8eef9;--pm-blue-ink:#1e3a78;--pm-line:#dfe4ec;--pm-line2:#eef1f6;--pm-muted:#5b667a;--pm-soft:#f4f7fc;--pm-ink:#0f172a;width:100%;box-sizing:border-box;padding:4px 0 40px;color:var(--pm-ink);display:flex;flex-direction:column;gap:20px}
+.pmmd-page *{min-width:0}
+.pmmd-page>*{margin:0}
+.pmmd-page h1{margin:0;font-size:26px;line-height:1.2}
+.pmmd-page h2{margin:0;font-size:17px;line-height:1.3}
+.pmmd-page h3{margin:0 0 12px;font-size:14px}
+.pmmd-page p{margin:0}
+.pmmd-page .pmmd-muted,.pmmd-page small.pmmd-muted{color:var(--pm-muted);font-size:13px;line-height:1.5}
+.pmmd-page td small.pmmd-muted{display:block}
+.pmmd-page .pmmd-lbl{display:block;margin-bottom:6px;font-size:12px;font-weight:600;color:var(--pm-muted)}
+.pmmd-page .pmmd-val{font-size:14px;margin:0 0 12px;overflow-wrap:anywhere}
+.pmmd-page .pmmd-gap{margin-top:16px}
+.pmmd-page .pmmd-center{text-align:center}
+.pmmd-page .pmmd-blue{color:var(--pm-blue)}
+.pmmd-page .pmmd-grow{flex:1 1 220px}
+.pmmd-page .pmmd-end{margin-left:auto}
+.pmmd-page .pmmd-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.pmmd-page [hidden]{display:none!important}
+/* header, back link, flash */
+.pmmd-page .pmmd-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 16px}
+.pmmd-page .pmmd-head p{margin-top:4px;color:var(--pm-muted);font-size:13px}
+.pmmd-page .pmmd-head form{margin:0}
+.pmmd-page .pmmd-back{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 12px;border:1px solid var(--pm-blue);border-radius:8px;background:#fff;color:var(--pm-blue);font-size:13px;font-weight:600;text-decoration:none;margin-bottom:-8px}
+.pmmd-page .pmmd-back:hover{background:var(--pm-soft)}
+.pmmd-page .pmmd-flash{padding:11px 14px;border-radius:8px;font-size:13px;font-weight:600;overflow-wrap:anywhere}
+.pmmd-page .pmmd-flash.success{background:#dcfce7;color:#166534}
+.pmmd-page .pmmd-flash.error{background:#fee2e2;color:#991b1b}
+/* cards */
+.pmmd-page .card.pmmd-card{padding:20px;margin:0;box-shadow:none}
+.pmmd-page .pmmd-card>h2{margin-bottom:14px}
+.pmmd-page .pmmd-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;justify-content:space-between;margin-bottom:14px}
+.pmmd-page .pmmd-row.pmmd-top{align-items:flex-start;justify-content:flex-start}
+.pmmd-page .pmmd-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.pmmd-page .pmmd-actions form,.pmmd-page .pmmd-inline{margin:0}
+.pmmd-page .pmmd-inline{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.pmmd-page .pmmd-inline input,.pmmd-page .pmmd-inline select{flex:1 1 160px;width:auto}
+/* buttons (global .btn is 40px + !important padding) */
+.pmmd-page .btn,.pmmd-page form button,.pmmd-page form .btn{width:auto!important;min-width:0!important;max-width:100%}
+.pmmd-page a.btn{box-sizing:border-box;text-decoration:none}
+.pmmd-page .btn.pmmd-sm{min-height:34px!important;padding:0 12px!important;font-size:13px!important}
+.pmmd-page .pmmd-count{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 6px;border-radius:999px;background:var(--pm-blue-soft);color:var(--pm-blue-ink);font-size:12px;font-weight:700}
+/* KPI tiles */
+.pmmd-page .pmmd-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.pmmd-page .card.pmmd-kpi{display:flex;gap:14px;align-items:center;padding:16px 20px;margin:0;box-shadow:none}
+.pmmd-page .pmmd-kpi span:not(.pmmd-ic){display:block;font-size:13px;color:var(--pm-muted)}
+.pmmd-page .pmmd-kpi b{display:block;font-size:26px;line-height:1.15;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pmmd-page .pmmd-kpi>div{min-width:0}
+.pmmd-page .pmmd-kpis-sm{margin:16px 0}
+.pmmd-page .card.pmmd-kpi-sm{padding:14px}
+.pmmd-page .pmmd-kpi-sm b{font-size:20px}
+.pmmd-page .pmmd-kpi-sm.is-main{border-color:var(--pm-blue)!important}
+.pmmd-page .pmmd-ic{width:40px;height:40px;border-radius:10px;background:var(--pm-blue-soft);color:var(--pm-blue);display:inline-flex;align-items:center;justify-content:center;flex:none;font-weight:700;font-size:18px}
+.pmmd-page .pmmd-ic svg{width:22px;height:22px;display:block}
+.pmmd-page .pmmd-ic-lg{width:56px;height:56px}
+.pmmd-page .pmmd-ic-lg svg{width:28px;height:28px}
+.pmmd-page .pmmd-ic-warn{background:#fef3c7;color:#92400e}
+.pmmd-page .pmmd-ic-ok{background:#dcfce7;color:#166534}
+/* badges, chips, avatar, meter */
+.pmmd-page .pmmd-badge{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;background:var(--pm-line2);color:#334155;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;text-decoration:none}
+.pmmd-page .pmmd-badge.pmmd-ok{background:#dcfce7;color:#166534}
+.pmmd-page .pmmd-badge.pmmd-warn{background:#fef3c7;color:#92400e}
+.pmmd-page .pmmd-badge.pmmd-defect,.pmmd-page .pmmd-badge.pmmd-low{background:#fee2e2;color:#991b1b}
+.pmmd-page .pmmd-badge.pmmd-blue-badge{background:var(--pm-blue-soft);color:var(--pm-blue-ink)}
+.pmmd-page .pmmd-badges{display:flex;flex-wrap:wrap;gap:6px}
+.pmmd-page .pmmd-chips{display:flex;flex-wrap:wrap;gap:8px}
+.pmmd-page .pmmd-card a.pmmd-chip,.pmmd-page .pmmd-chip{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 14px;border-radius:999px;border:0;background:var(--pm-line2);color:#334155;font-size:13px;font-weight:600;text-decoration:none;cursor:pointer}
+.pmmd-page .pmmd-card a.pmmd-chip[aria-current="true"],.pmmd-page .pmmd-chip:has(input:checked){background:var(--pm-blue-soft);color:var(--pm-blue-ink);box-shadow:inset 0 0 0 1px var(--pm-blue)}
+.pmmd-page .pmmd-chip input{position:absolute;opacity:0;pointer-events:none}
+.pmmd-page .pmmd-chip:has(input:focus-visible),.pmmd-page a.pmmd-chip:focus-visible{outline:2px solid var(--pm-blue);outline-offset:2px}
+.pmmd-page .pmmd-av{width:36px;height:36px;border-radius:50%;background:var(--pm-blue-soft);color:var(--pm-blue);font-weight:700;font-size:13px;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.pmmd-page .pmmd-av-lg{width:48px;height:48px;font-size:16px}
+.pmmd-page .pmmd-who{display:inline-flex;align-items:center;gap:10px;max-width:100%}
+.pmmd-page .pmmd-meter{display:block;height:6px;border-radius:3px;background:#e5e9f0;width:100%;max-width:90px;overflow:hidden}
+.pmmd-page .pmmd-meter i{display:block;height:100%;background:var(--pm-blue)}
+.pmmd-page .pmmd-meter.is-low i{background:#b45309}
+/* forms */
+.pmmd-page .pmmd-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:14px}
+.pmmd-page .pmmd-fields .pmmd-wide{grid-column:1/-1}
+.pmmd-page .pmmd-fields label,.pmmd-page .pmmd-filters label,.pmmd-page label.pmmd-lbl,.pmmd-page .pmmd-link-con>label{display:block;margin-bottom:6px;font-size:12px!important;font-weight:600!important;color:var(--pm-muted)!important}
+.pmmd-page input:not([type=checkbox]):not([type=radio]):not([type=file]),.pmmd-page select,.pmmd-page textarea{width:100%;box-sizing:border-box;min-height:44px;font-size:14px!important;font-weight:400!important;color:#334155!important;border:1px solid #b6bfce;border-radius:8px}
+.pmmd-page textarea{min-height:92px;padding:12px;resize:vertical}
+.pmmd-page .pmmd-checks{display:flex;flex-wrap:wrap;gap:8px 16px}
+.pmmd-page .pmmd-checks label,.pmmd-page label.pmmd-check{display:inline-flex!important;align-items:center;gap:8px;margin:0!important;font-size:13px!important;font-weight:600!important;color:#334155!important;white-space:nowrap}
+.pmmd-page label.pmmd-check{min-height:44px}
+.pmmd-page .pmmd-err{color:#991b1b;font-size:13px;margin-top:8px}
+/* filter bar: one row, aligned on the input baseline; wraps on narrow widths */
+.pmmd-page .pmmd-filters{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 14px;margin:0 0 14px}
+.pmmd-page .pmmd-filters>div{flex:1 1 150px;max-width:220px}
+.pmmd-page .pmmd-filters>.pmmd-f-search{flex:2 1 200px;max-width:320px}
+.pmmd-page .pmmd-filters .pmmd-end{align-self:center}
+/* tables: fixed layout, no wrapper, no scrollbars */
+.pmmd-page .pmmd-tbl{width:100%;table-layout:fixed;border-collapse:collapse;font-size:14px}
+.pmmd-page .pmmd-tbl th{padding:10px 12px!important;text-align:left;font-size:11px!important;letter-spacing:.5px;text-transform:uppercase;color:var(--pm-muted)!important;background:transparent!important;border-bottom:1px solid var(--pm-line);font-weight:600}
+.pmmd-page .pmmd-tbl td{padding:12px!important;text-align:left;vertical-align:middle;border-bottom:1px solid var(--pm-line2);overflow-wrap:anywhere}
+.pmmd-page .pmmd-tbl tbody tr:hover td{background:var(--pm-soft)!important}
+.pmmd-page .pmmd-tbl td a:not(.btn){font-weight:700;color:var(--pm-ink);text-decoration:none}
+.pmmd-page .pmmd-tbl td a:not(.btn):hover{color:var(--pm-blue);text-decoration:underline}
+.pmmd-page .pmmd-tbl .pmmd-num{text-align:right}
+.pmmd-page .pmmd-clip{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pmmd-page .pmmd-empty{padding:22px 14px;text-align:center;color:var(--pm-muted);font-size:14px;border:1px dashed var(--pm-line);border-radius:8px;background:#f8fafc}
+.pmmd-page .pmmd-empty b{color:var(--pm-ink)}
+/* locations panel */
+.pmmd-page .pmmd-locs{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
+.pmmd-page .pmmd-loc{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 6px 6px 14px;border:1px solid var(--pm-line);border-radius:999px;background:#fff;font-size:13px;font-weight:600;max-width:100%}
+.pmmd-page .pmmd-loc>span{overflow-wrap:anywhere}
+.pmmd-page .pmmd-loc.is-archived{background:#f8fafc;color:var(--pm-muted)}
+.pmmd-page .pmmd-loc form.pmmd-inline{flex-basis:100%;padding:4px 8px 4px 0}
+.pmmd-page .pmmd-loc-add{max-width:520px}
+/* detail: hero + stats */
+.pmmd-page .pmmd-hero{display:flex;flex-wrap:wrap;align-items:center;gap:16px}
+.pmmd-page .pmmd-hero-name{flex:1 1 260px;display:flex;flex-direction:column;gap:6px}
+.pmmd-page .pmmd-hero-name h2{font-size:22px}
+.pmmd-page .pmmd-stats{display:flex;flex-wrap:wrap}
+.pmmd-page .pmmd-stats>div{text-align:center;padding:0 20px}
+.pmmd-page .pmmd-stats>div+div{border-left:1px solid var(--pm-line)}
+.pmmd-page .pmmd-stats span{display:block;font-size:13px;color:var(--pm-muted)}
+.pmmd-page .pmmd-stats b{display:block;font-size:26px;font-weight:700}
+.pmmd-page .pmmd-detail{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,420px);gap:16px;align-items:start}
+.pmmd-page .pmmd-side{display:flex;flex-direction:column;gap:16px}
+/* timeline */
+.pmmd-page .pmmd-tl{border-left:2px solid var(--pm-line);margin-left:6px;display:flex;flex-direction:column;gap:18px}
+.pmmd-page .pmmd-ti{position:relative;padding-left:20px;overflow-wrap:anywhere}
+.pmmd-page .pmmd-ti::before{content:"";position:absolute;left:-7px;top:4px;width:12px;height:12px;border-radius:50%;background:var(--pm-blue);border:2px solid #fff}
+.pmmd-page .pmmd-ti.pmmd-ti-out::before{background:#b45309}
+.pmmd-page .pmmd-ti-h{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:2px}
+.pmmd-page .pmmd-ti p{font-size:13px;line-height:1.5}
+.pmmd-page .pmmd-ti small{color:var(--pm-muted);font-size:12px}
+/* log usage */
+.pmmd-page .pmmd-step{display:flex;align-items:center;justify-content:space-between;gap:6px;width:170px;max-width:100%;border:1px solid #b6bfce;border-radius:8px;min-height:44px;padding:0 6px;background:#fff}
+.pmmd-page .pmmd-step button{width:36px!important;min-width:36px!important;height:36px;min-height:36px!important;padding:0!important;border:0;background:var(--pm-line2);border-radius:6px;font-size:18px!important;color:var(--pm-ink);justify-content:center}
+.pmmd-page .pmmd-step input[type=number]{border:0;min-height:36px;text-align:center;font-weight:700!important;padding:0;-moz-appearance:textfield;appearance:textfield}
+.pmmd-page .pmmd-step input::-webkit-inner-spin-button,.pmmd-page .pmmd-step input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.pmmd-page .pmmd-after{display:flex;align-items:center;gap:8px;justify-content:space-between;margin:0 0 4px;padding:12px;background:var(--pm-blue-soft);border-radius:8px;color:var(--pm-blue-ink);font-size:13px}
+.pmmd-page .pmmd-after b{white-space:nowrap}
+.pmmd-page .pmmd-after b.is-bad{color:#991b1b}
+.pmmd-page #log form>.btn{margin-top:14px}
+/* projects: links + files */
+.pmmd-page .pmmd-links{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:16px;margin:4px 0 20px}
+.pmmd-page .pmmd-link-con{margin:0}
+.pmmd-page .pmmd-supchip{display:inline-flex;align-items:center;gap:4px;margin:0;padding:3px 4px 3px 10px;border-radius:999px;background:var(--pm-blue-soft);color:var(--pm-blue-ink);font-size:12px;font-weight:600;max-width:100%}
+.pmmd-page .pmmd-supchip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pmmd-page .pmmd-supchip button{min-height:24px!important;width:24px!important;padding:0!important;border:0;border-radius:50%;background:transparent;color:inherit;font-size:16px!important;justify-content:center}
+.pmmd-page .pmmd-supchip button:hover{background:#fff}
+.pmmd-page .pmmd-g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.pmmd-page .pmmd-file{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 12px;border:1px solid var(--pm-line);border-radius:8px;font-size:13px;color:#334155;margin-bottom:8px}
+.pmmd-page .pmmd-file form{margin:0}
+.pmmd-page .pmmd-fname{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pmmd-page .pmmd-fname small{display:block;color:var(--pm-muted);font-size:12px;white-space:normal}
+.pmmd-page label.pmmd-drop{font-size:13px!important;font-weight:400!important;color:var(--pm-muted)!important;margin:0!important}
+.pmmd-page label.pmmd-drop b{font-weight:700}
+.pmmd-page .pmmd-upload{margin:0;display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.pmmd-page .pmmd-upload .pmmd-fields{width:100%;margin:0}
+.pmmd-page .pmmd-drop{position:relative;display:block;width:100%;box-sizing:border-box;border:1.5px dashed #b6bfce;border-radius:8px;padding:12px;text-align:center;font-size:13px;color:var(--pm-muted);cursor:pointer}
+.pmmd-page .pmmd-drop b{color:var(--pm-blue)}
+.pmmd-page .pmmd-drop small{display:block;font-size:12px}
+.pmmd-page .pmmd-drop input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.pmmd-page .pmmd-drop:focus-within{outline:2px solid var(--pm-blue);outline-offset:2px}
+.pmmd-page .pmmd-drop:hover{border-color:var(--pm-blue)}
+/* showcases */
+.pmmd-page .pmmd-sc{display:grid;grid-template-columns:230px minmax(0,1fr) minmax(0,1.2fr);gap:20px;align-items:start}
+.pmmd-page .pmmd-qrbox{width:200px;height:200px;border:1px solid var(--pm-line);border-radius:10px;display:flex;align-items:center;justify-content:center;background:#fff}
+.pmmd-page .pmmd-qrbox img,.pmmd-page .pmmd-qrbox canvas{width:170px!important;height:170px!important}
+.pmmd-page .pmmd-sc-qr .pmmd-muted{margin:10px 0}
+.pmmd-page .pmmd-dims{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pmmd-page .pmmd-dims>div{border:1px solid var(--pm-line);border-radius:10px;padding:10px;text-align:center;background:#fff}
+.pmmd-page .pmmd-dims span{display:block;font-size:13px;color:var(--pm-muted)}
+.pmmd-page .pmmd-dims b{display:block;font-size:22px;font-weight:700}
+.pmmd-page .pmmd-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.pmmd-page .pmmd-sc-log form textarea{min-height:70px}
+.pmmd-page .pmmd-sc-log form .btn{margin-top:10px}
+/* QR phone card (PMMD staff) */
+.pmmd-page .pmmd-phone{width:420px;max-width:100%;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.pmmd-page .pmmd-phone-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.pmmd-page .pmmd-phone-top h1{font-size:28px}
+.pmmd-page .pmmd-soft-card{background:var(--pm-soft);border:1px solid #d3dff3;border-radius:10px;padding:14px}
+.pmmd-page .pmmd-soft-card .pmmd-dims>div{border:0;background:transparent;padding:4px}
+.pmmd-page .pmmd-phone .card.pmmd-card{padding:14px}
+/* history log */
+.pmmd-page .pmmd-log{margin:0;padding:0;list-style:none}
+.pmmd-page .pmmd-log li{padding:9px 0;border-bottom:1px solid var(--pm-line);font-size:13px;overflow-wrap:anywhere}
+.pmmd-page .pmmd-log small{display:block;color:var(--pm-muted)}
+/* dashboard: underline sub-tabs (wrap), one card, Graph Options aligned right */
+.pmmd-page .pmmd-utabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--pm-line)}
+.pmmd-page .pmmd-utabs a{padding:12px 16px;font-size:14px;color:var(--pm-muted);text-decoration:none;border-bottom:2px solid transparent;margin-bottom:-1px}
+.pmmd-page .pmmd-utabs a:hover{color:var(--pm-blue)}
+.pmmd-page .pmmd-utabs a[aria-current="page"]{color:var(--pm-blue);font-weight:600;border-bottom-color:var(--pm-blue)}
+.pmmd-page .pmmd-rpt-head{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-start;justify-content:space-between;margin-bottom:14px}
+.pmmd-page .pmmd-rpt-head>div{flex:1 1 300px}
+.pmmd-page .pmmd-rpt-head .cov-options{margin-left:auto;align-self:flex-start;flex:0 0 auto}
+/* Charges-style period picker (same look as charges_graph_options.css, scoped to this page) */
+.pmmd-page [data-pm-periods]{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:0 0 14px}
+.pmmd-page [data-pm-periods] .adir-tool{display:inline-flex;align-items:center;gap:8px;margin:0}
+.pmmd-page [data-pm-periods] .adir-tool span{font-size:12px;font-weight:700;color:#284e84}
+.pmmd-page [data-pm-periods] .adir-tool select{width:auto!important;min-width:90px;margin:0}
+.pmmd-page [data-pm-periods] .adir-switch button{width:auto!important;min-width:0!important;min-height:32px;margin:0;box-shadow:none}
+.pmmd-page .cov-period-picker{flex:1 0 100%;width:100%;border:1px solid #dce6f5;border-radius:8px;background:#f7faff;box-sizing:border-box}
+.pmmd-page .cov-period-picker>summary{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:3px 8px;padding:8px 10px;min-height:36px;box-sizing:border-box;list-style:none;cursor:pointer;font-size:12px;line-height:1.5;font-weight:600;color:#31598c}
+.pmmd-page .cov-period-picker>summary::-webkit-details-marker{display:none}
+.pmmd-page .cov-period-picker-title::before{content:'\203A';display:inline-block;margin-right:6px;transition:transform .15s ease}
+.pmmd-page .cov-period-picker[open] .cov-period-picker-title::before{transform:rotate(90deg)}
+.pmmd-page .cov-period-picker-title{font-weight:700}
+.pmmd-page .cov-period-picker-status{color:#1765db;font-weight:600;overflow-wrap:anywhere}
+.pmmd-page .cov-period-picker-actions{display:flex;gap:6px;padding:0 8px 6px}
+.pmmd-page .cov-period-picker-actions button{width:auto!important;min-width:0!important;min-height:30px;margin:0;padding:5px 12px;border:1px solid #dce6f5!important;border-radius:6px;background:#fff!important;color:#31598c;font-size:12px;font-weight:600;box-shadow:none}
+.pmmd-page .cov-period-picker-actions button:hover{background:#eef4fc;border-color:#aac8f3}
+.pmmd-page .cov-period-picker-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:5px;min-width:0;margin:0;padding:0 8px 8px;border:0}
+.pmmd-page .cov-period-picker-grid .cov-period-chip{display:flex;align-items:center;justify-content:flex-start;gap:6px;min-width:0;min-height:32px;padding:5px 8px;margin:0;box-sizing:border-box;border:1px solid #dce6f5;border-radius:6px;background:#fff;color:#31598c;font-size:12px;font-weight:600;line-height:1.4;cursor:pointer}
+.pmmd-page .cov-period-chip input{flex:none;width:14px!important;height:14px!important;min-height:0!important;margin:0;padding:0;accent-color:#1765db}
+.pmmd-page .cov-period-chip span{font-size:12px;font-weight:600;margin:0}
+.pmmd-page .cov-period-chip[data-selected="true"]{background:#eaf2ff;border-color:#aac8f3}
+.pmmd-page .cov-period-chip[data-unavailable="true"]{opacity:.5;cursor:not-allowed}
+.pmmd-page .cov-period-chip:focus-within{outline:2px solid #1764d9;outline-offset:1px}
+.pmmd-page .cov-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.pmmd-page .cov-period-chip,.pmmd-page .cov-period-picker-grid label,.pmmd-page [data-pm-periods] .adir-tool span{white-space:nowrap}
+.pmmd-page .pmmd-chart{width:100%}
+.pmmd-page .pmmd-chart svg{display:block;width:100%;height:auto}
+.pmmd-page .pmmd-chart text{font-family:inherit}
+.pmmd-page [data-pm-values]{margin-top:12px}
+/* print sticker: hidden on screen; Print label prints only this, one 50 x 30 mm page (JS adds @page while printing) */
+.pmmd-sticker{display:none}
+@media print{
+  html.pmmd-printing,html.pmmd-printing body{margin:0!important;padding:0!important;background:#fff!important;width:50mm;height:30mm;overflow:hidden}
+  html.pmmd-printing body>*:not(.pmmd-sticker){display:none!important}
+  html.pmmd-printing .pmmd-sticker{display:flex!important;align-items:center;gap:2mm;width:50mm;height:30mm;box-sizing:border-box;padding:2mm;overflow:hidden;page-break-after:avoid;break-after:avoid;font-family:Arial,sans-serif;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  html.pmmd-printing .pmmd-sticker-qr{flex:none;width:24mm;height:24mm}
+  html.pmmd-printing .pmmd-sticker-qr canvas{display:block!important;width:24mm!important;height:24mm!important}
+  html.pmmd-printing .pmmd-sticker-qr img{display:none!important}
+  html.pmmd-printing .pmmd-sticker-txt{display:flex;flex-direction:column;gap:1mm;min-width:0}
+  html.pmmd-printing .pmmd-sticker-txt b{font-size:8pt;font-weight:800;white-space:nowrap}
+  html.pmmd-printing .pmmd-sticker-txt span{font-size:7.5pt;word-break:break-word}
+}
+@media (prefers-reduced-motion:reduce){.pmmd-page *{transition:none!important}}
+/* responsive */
+@media (max-width:1100px){
+  .pmmd-page .pmmd-sc{grid-template-columns:230px minmax(0,1fr)}
+  .pmmd-page .pmmd-sc-log{grid-column:1/-1}
+}
+@media (max-width:900px){
+  .pmmd-page .pmmd-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pmmd-page .pmmd-g3,.pmmd-page .pmmd-detail,.pmmd-page .pmmd-links{grid-template-columns:minmax(0,1fr)}
+  .pmmd-page .pmmd-stats{width:100%;justify-content:space-around}
+}
+@media (max-width:760px){
+  .pmmd-page{gap:16px}
+  .pmmd-page h1{font-size:22px}
+  .pmmd-page .pmmd-sc{grid-template-columns:minmax(0,1fr)}
+  .pmmd-page .pmmd-qrbox{margin:0 auto}
+  .pmmd-page .pmmd-sc-qr{text-align:center}
+  .pmmd-page .pmmd-sc-qr .pmmd-actions{justify-content:center}
+  .pmmd-page .pmmd-stats>div{padding:0 10px}
+  .pmmd-page .pmmd-filters>div,.pmmd-page .pmmd-filters>.pmmd-f-search{flex:1 1 100%;max-width:none}
+  .pmmd-page .pmmd-utabs a{padding:10px 12px}
+  .pmmd-page .pmmd-tbl,.pmmd-page .pmmd-tbl tbody,.pmmd-page .pmmd-tbl tr{display:block;width:100%;max-width:100%;box-sizing:border-box}
+  .pmmd-page .pmmd-tbl{table-layout:auto;border-collapse:separate;border-spacing:0} /* collapse cut the last stacked card's bottom border */
+  .pmmd-page .pmmd-tbl thead,.pmmd-page .pmmd-tbl colgroup{display:none}
+  .pmmd-page .pmmd-tbl tr{margin-bottom:10px;border:1px solid var(--pm-line);border-radius:8px;background:#fff;overflow:hidden}
+  .pmmd-page .pmmd-tbl td{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 12px!important;border-bottom:1px solid var(--pm-line2);box-sizing:border-box;width:100%}
+  .pmmd-page .pmmd-tbl td:last-child{border-bottom:0}
+  .pmmd-page .pmmd-tbl td::before{content:attr(data-label);flex:0 0 38%;font-size:11px;font-weight:700;color:var(--pm-muted);text-transform:uppercase;text-align:left}
+  .pmmd-page .pmmd-tbl td>*{min-width:0;max-width:100%}
+  .pmmd-page .pmmd-tbl td:has(>small.pmmd-muted){flex-wrap:wrap;row-gap:0}
+  .pmmd-page .pmmd-tbl td>small.pmmd-muted{flex:1 0 100%;text-align:right}
+}
+@media (max-width:520px){
+  .pmmd-page .pmmd-kpis{grid-template-columns:minmax(0,1fr)}
+  .pmmd-page .pmmd-two,.pmmd-page .pmmd-dims{gap:6px}
+  .pmmd-page .pmmd-head .pmmd-actions{width:100%}
+}
+/* Sidebar offset (sidebar real width 293, collapsed 105; mobile = no sidebar). */
+.pmmd-body .main{padding:16px;min-width:0}
+@media(min-width:761px){
+  .pmmd-body .main{margin-left:293px!important;padding:28px 30px 64px}
+  .pmmd-page .pmmd-head{padding-right:52px} /* keeps header buttons clear of the fixed notification bell */
+  html.ordesk-sidebar-collapsed .pmmd-body .main{margin-left:105px!important}
+  html.ordesk-admin-mode-active .pmmd-body .main{padding-top:78px}
+}

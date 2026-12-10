@@ -282,6 +282,7 @@ if (!defined("ORDESK_SIDEBAR_BUILD")) define("ORDESK_SIDEBAR_BUILD", "V2.685");
 $sb_is_adl = in_array($sb_role, ["STAFF", "MANAGER", "TC"], true) && $sb_department === "ADL";
 $sb_is_card_special_approver = function_exists("ordesk_is_card_special_approver") ? ordesk_is_card_special_approver() : false;
 $sb_is_pmmd = function_exists("ordesk_is_pmmd_team") ? ordesk_is_pmmd_team() : (($sb_role === "STAFF" || $sb_role === "MANAGER") && in_array($sb_department, ["PMMD", "PMDD"], true));
+$sb_is_pmmd_tc = function_exists("ordesk_is_pmmd_tc") && ordesk_is_pmmd_tc();
 $sb_can_view_shared_charges_dashboard = !$sb_is_admin && !$sb_is_audit && ($sb_is_adl || $sb_is_hr || $sb_is_mis || $sb_is_billing)
     && (!function_exists("ordesk_can_access_module") || ordesk_can_access_module("CHARGES_DASHBOARD"));
 $sb_is_sw_asia = $sb_is_branch && $sb_branch === "SWASIA";
@@ -311,6 +312,7 @@ if ($sb_is_admin) {
 }
 
 $sb_pouch_pending_count = 0;
+$sb_pmmd_low_count = 0;
 $sb_display_pending_count = 0;
 $sb_billing_pending_count = 0;
 $sb_bsr_pending_count = 0;
@@ -427,6 +429,10 @@ if (isset($conn)) {
         } elseif ($sb_is_sm) {
             $sb_reimbursement_pending_count = sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM stock_reimbursements WHERE status='RETURNED_FOR_CORRECTION' AND requested_by=?", "i", intval($_SESSION["user_id"] ?? 0));
         }
+    }
+
+    if ($sb_is_pmmd_tc && sb_table_exists($conn, "pmmd_materials")) {
+        $sb_pmmd_low_count = sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM pmmd_materials WHERE is_archived=0 AND current_qty <= min_qty");
     }
 
     if (sb_table_exists($conn, "pouches")) {
@@ -2036,7 +2042,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         <div class="avatar"><?php echo sb_profile_icon(); ?><?php if ($sb_photo !== ""): ?><img class="sb-avatar-img" src="<?php echo sb_h($sb_photo); ?>" alt="" onerror="this.remove()"><?php endif; ?></div>
         <div>
             <div class="profile-name" title="<?php echo sb_h($sb_full_name ?: "User Account"); ?>"><?php echo sb_h($sb_full_name ?: "User Account"); ?></div>
-            <div class="profile-role"><?php echo sb_h($sb_workspace_label); ?></div>
+            <?php if ($sb_is_pmmd_tc): ?><div class="profile-role">PMMD</div><?php elseif (!$sb_is_pmmd): ?><div class="profile-role"><?php echo sb_h($sb_workspace_label); ?></div><?php endif; ?>
             <?php if ($sb_is_admin): ?><div class="admin-profile-badge">System Administrator</div><?php endif; ?>
         </div>
         <div class="profile-actions">
@@ -2698,6 +2704,28 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             <span class="nav-left"><?php echo sb_icon("history"); ?><span class="nav-text">History Logs</span></span>
         </a>
 
+    <?php elseif ($sb_is_pmmd_tc): ?>
+        <?php $sb_pt = sb_is_page("pmmd_tracking.php") ? (string)($_GET["tab"] ?? "materials") : ""; if ($sb_pt === "reports") $sb_pt = "dashboard"; /* old link alias */ ?>
+        <a href="dashboard.php" class="<?php echo sb_active("dashboard.php"); ?>">
+            <span class="nav-left"><?php echo sb_icon("dashboard"); ?><span class="nav-text">Home</span></span>
+        </a><?php echo $sb_cea_html ?? ""; ?>
+
+        <a href="pmmd_tracking.php?tab=dashboard" class="<?php echo $sb_pt === "dashboard" ? "active" : ""; ?>">
+            <span class="nav-left"><?php echo sb_icon("reports"); ?><span class="nav-text">Dashboard</span></span>
+        </a>
+        <a href="pmmd_tracking.php?tab=materials" class="<?php echo ($sb_pt === "materials" || $sb_pt === "") && sb_is_page("pmmd_tracking.php") ? "active" : ""; ?>">
+            <span class="nav-left"><?php echo sb_icon("inventory"); ?><span class="nav-text">Materials Inventory</span></span><?php echo sb_badge($sb_pmmd_low_count); ?>
+        </a>
+        <a href="pmmd_tracking.php?tab=projects" class="<?php echo $sb_pt === "projects" ? "active" : ""; ?>">
+            <span class="nav-left"><?php echo sb_icon("jobs"); ?><span class="nav-text">Projects</span></span>
+        </a>
+        <a href="pmmd_tracking.php?tab=partners" class="<?php echo $sb_pt === "partners" ? "active" : ""; ?>">
+            <span class="nav-left"><?php echo sb_icon("users"); ?><span class="nav-text">Contractors &amp; Suppliers</span></span>
+        </a>
+        <a href="pmmd_tracking.php?tab=showcases" class="<?php echo $sb_pt === "showcases" ? "active" : ""; ?>">
+            <span class="nav-left"><?php echo sb_icon("display"); ?><span class="nav-text">Showcases</span></span>
+        </a>
+
     <?php elseif ($sb_is_pmmd): ?>
         <a href="dashboard.php" class="<?php echo sb_active("dashboard.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("dashboard"); ?><span class="nav-text">Home</span></span>
@@ -2705,10 +2733,6 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
 
         <a href="pouch_delivery.php" class="<?php echo sb_active("pouch_delivery.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("pouch"); ?><span class="nav-text">Pouch Courier</span></span><?php echo $sb_pouch_badge; ?>
-        </a>
-
-        <a href="telegram_pmmd_link.php" class="<?php echo sb_active("telegram_pmmd_link.php"); ?>">
-            <span class="nav-left"><?php echo sb_icon("telegram"); ?><span class="nav-text">PMMD Telegram Link</span></span>
         </a>
 
         <a href="reports.php?type=pouch" class="<?php echo sb_active("reports.php"); ?>">
@@ -3073,7 +3097,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     </details>
 
     <div class="sidebar-footer">
-        <a href="profile.php" class="<?php echo sb_active("profile.php"); ?>">
+        <a href="profile.php" class="<?php echo (sb_is_page("profile.php") || sb_is_page("telegram_pmmd_link.php")) ? "active" : ""; ?>">
             <span class="nav-left"><?php echo sb_icon("settings"); ?><span class="nav-text">Profile Settings</span></span>
         </a>
 
@@ -3091,8 +3115,17 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
 </div>
 
 <link rel="stylesheet" href="assets/ordesk-file-preview.css?v=20260807-230">
-<link rel="stylesheet" href="assets/ordesk-live-notifications.css?v=20260806-224">
-<div id="ordeskLiveNotifications" class="ordesk-live-notification-root" data-endpoint="live_notifications.php" data-feedback-unavailable="<?php echo !empty($sb_feedback_count_unknown)?'1':'0'; ?>" data-csrf="<?php echo sb_h(csrf_token()); ?>">
+<?php
+// Background push: key stays '' (feature off) when the helper is missing, push is not configured, or an admin is acting as another user.
+$pushKey = '';
+if (empty($workspaceActor ?? [])) {
+    $pushHelper = __DIR__ . "/helpers/push_notifications.php";
+    if (is_file($pushHelper)) { require_once $pushHelper; }
+    if (function_exists("ordesk_push_public_key")) { try { $pushKey = (string)ordesk_push_public_key(); } catch (Throwable $e) { $pushKey = ''; } }
+}
+?>
+<link rel="stylesheet" href="assets/ordesk-live-notifications.css?v=V2.1028">
+<div id="ordeskLiveNotifications" class="ordesk-live-notification-root" data-endpoint="live_notifications.php" data-feedback-unavailable="<?php echo !empty($sb_feedback_count_unknown)?'1':'0'; ?>" data-csrf="<?php echo sb_h(csrf_token()); ?>" data-push-key="<?php echo sb_h($pushKey); ?>" data-push-sw="pmmd-live-sw.js?v=V2.1028">
     <button type="button" class="ordesk-live-bell" data-live-bell aria-label="Notifications" aria-expanded="false" aria-controls="ordeskLiveNotificationPanel">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z"></path><path d="M10 21h4"></path></svg>
         <span class="ordesk-live-badge" data-live-badge <?php echo !empty($sb_feedback_count_unknown) || $sb_notifications_pending_count > 0 ? "" : "hidden"; ?>><?php echo !empty($sb_feedback_count_unknown)?'!':intval($sb_notifications_pending_count); ?></span>
@@ -3103,9 +3136,25 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             <div><h2 class="ordesk-live-panel-title">Notifications</h2><p class="ordesk-live-panel-subtitle">Notifications and page data update automatically.</p></div>
             <button type="button" class="ordesk-live-close" data-live-close aria-label="Close notifications">&times;</button>
         </div>
+        <div class="ordesk-live-push-box" data-live-push-box hidden>
+            <div class="ordesk-live-push-banner" data-live-push-banner hidden>
+                <span class="ordesk-live-push-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z"></path><path d="M10 21h4"></path></svg></span>
+                <div class="ordesk-live-push-copy">
+                    <strong>Get alerts even when ORDESK is closed</strong>
+                    <span>Turn on desktop alerts to see items that need your action right away, even with the browser window closed.</span>
+                    <div class="ordesk-live-push-actions">
+                        <button type="button" class="ordesk-live-push-on" data-live-push-on>Turn on alerts</button>
+                        <button type="button" class="ordesk-live-push-later" data-live-push-later>Not now</button>
+                    </div>
+                </div>
+            </div>
+            <div class="ordesk-live-push-blocked" data-live-push-blocked hidden>Alerts are blocked in this browser. Click the lock icon next to the address bar, set Notifications to Allow, then reload this page.</div>
+        </div>
         <div class="ordesk-live-tools">
             <button type="button" class="ordesk-live-tool" data-live-mark-all>Mark all read</button>
             <button type="button" class="ordesk-live-tool" data-live-sound>Sound Off</button>
+            <button type="button" class="ordesk-live-tool is-on" data-live-push hidden>Desktop alerts: On</button>
+            <button type="button" class="ordesk-live-tool" data-live-push-off hidden>Turn off</button>
             <span class="ordesk-live-status" data-live-status>Connecting</span>
         </div>
         <div class="ordesk-live-list" data-live-list><div class="ordesk-live-empty">Loading notifications...</div></div>
@@ -3116,7 +3165,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     </section>
 </div>
 <div id="ordeskLiveToasts" class="ordesk-live-toasts" aria-live="polite" aria-atomic="false"></div>
-<script src="assets/ordesk-live-notifications.js?v=2.1013" defer></script>
+<script src="assets/ordesk-live-notifications.js?v=V2.1028" defer></script>
 <script src="assets/ordesk-file-preview.js?v=20260807-230" defer></script>
 <script src="assets/ordesk-scroll-keep.js?v=2.900" defer></script>
 

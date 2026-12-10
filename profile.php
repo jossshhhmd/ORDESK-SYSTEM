@@ -540,6 +540,30 @@ $workspace = $department ?: ($branch ?: $role);
     </div>
     <!-- patch-v2.690 -->
     <?php if(aph_is_audit()){ ?><section class="card aph-card"><h2>Profile Picture</h2><?php if($aphE): ?><div class="aph-self"><span class="aph-avatar aph-lg" aria-hidden="true"><?php echo aph_avatar_inner((int)$aphE["id"],(string)$aphE["full_name"],strtoupper(substr((string)$aphE["full_name"],0,1))); ?></span><div class="aph-who"><strong><?php echo h($aphE["full_name"]); ?></strong><small>Employee Code <?php echo h($aphE["employee_code"]); ?></small></div></div><?php echo aph_form_html("save_self",(int)$aphE["id"]); ?><?php else: ?><p>No linked Audit Directory employee, so a picture cannot be saved. <?php echo in_array(strtoupper(trim((string)($_SESSION["role"] ?? ""))),["TC","MANAGER"],true) ? "Ask a System Admin to link your Employee Code in User Control." : "Ask your Audit Team Coordinator or Audit Manager to link your Employee Code in My Audit Team."; ?></p><?php endif; ?></section><?php } ?>
+    <?php if (function_exists("ordesk_is_pmmd_team") && ordesk_is_pmmd_team()): ?>
+    <section class="card" id="pmmdAlerts">
+        <h2>PMMD Alerts</h2>
+        <p>Link Telegram and allow browser notifications for new PMMD pickup tasks.</p>
+        <a href="telegram_pmmd_link.php" class="btn btn-primary">PMMD Telegram Link</a>
+        <button type="button" class="btn btn-light" id="pmmdEnableNotifications">Enable Notifications</button>
+    </section>
+    <script>
+    (function () {
+        const btn = document.getElementById("pmmdEnableNotifications");
+        const key = "ordesk_pmmd_notifications_" + <?php echo json_encode((string)$user_id); ?>;
+        function refresh() {
+            if (!("Notification" in window) || !window.isSecureContext) { btn.textContent = "In-app Alerts Active"; btn.disabled = true; btn.title = "Browser notifications require HTTPS or localhost."; return; }
+            if (Notification.permission === "granted") { btn.textContent = "Notifications Enabled"; btn.disabled = true; localStorage.setItem(key, "enabled"); }
+            else if (Notification.permission === "denied") { btn.textContent = "Notifications Blocked"; btn.disabled = true; }
+        }
+        btn.addEventListener("click", async function () {
+            try { if (await Notification.requestPermission() === "granted") { await navigator.serviceWorker.register("pmmd-live-sw.js?v=V2.1028", {updateViaCache: "none"}); } } catch (e) { console.warn(e); }
+            refresh();
+        });
+        refresh();
+    })();
+    </script>
+    <?php endif; ?>
     <?php echo aper_profile_html($conn,$user_id); ?>
 </div>
 </body>
