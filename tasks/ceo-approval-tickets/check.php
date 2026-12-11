@@ -311,7 +311,7 @@ try {
     // RETURNED then resubmit
     ca_decide($conn, actor($ceo), $T, 'RETURN', 'Please add a quote');
     t('5 RETURNED: LGT old PENDING item gone', $kinds($ceo, $T) === '', $kinds($ceo, $T));
-    t('5 RETURNED: requester actionable; involved sections informed only; non-involved nothing', $kinds($mis, $T) === 'CEO_UPDATE:RETURNED!' && $kinds($billing, $T) === 'CEO_UPDATE:RETURNED' && $kinds($adminOff, $T) === 'CEO_UPDATE:RETURNED' && $kinds($audit, $T) === '', $kinds($mis, $T) . '/' . $kinds($billing, $T) . '/' . $kinds($audit, $T));
+    t('5 RETURNED: only the requester hears it (actionable); receivers, extra Requesting and non-involved nothing', $kinds($mis, $T) === 'CEO_UPDATE:RETURNED!' && $kinds($billing, $T) === '' && $kinds($adminOff, $T) === '' && $kinds($audit, $T) === '', $kinds($mis, $T) . '/' . $kinds($billing, $T) . '/' . $kinds($audit, $T));
     $mkRet = $kinds($mis, $T, $acting($mis));
     t('5 RETURNED: Admin Access acting as MIS sees the actionable RETURNED', $mkRet === 'CEO_UPDATE:RETURNED!', $mkRet);
     ca_resubmit($conn, actor($mis), $T, $form, null);
@@ -322,7 +322,7 @@ try {
     // APPROVED: receiving gets only CEO_ACT
     ca_decide($conn, actor($ceo), $T, 'APPROVE', 'ok', 'NORMAL');
     t('5 APPROVED: LGT gets nothing new', $kinds($ceo, $T) === '', $kinds($ceo, $T));
-    t('5 APPROVED: requester + non-receiving involved hear it, not actionable', $kinds($mis, $T) === 'CEO_UPDATE:APPROVED' && $kinds($adminOff, $T) === 'CEO_UPDATE:APPROVED', $kinds($mis, $T) . '/' . $kinds($adminOff, $T));
+    t('5 APPROVED: requester hears it, extra Requesting section (Admin Office) hears nothing', $kinds($mis, $T) === 'CEO_UPDATE:APPROVED' && $kinds($adminOff, $T) === '', $kinds($mis, $T) . '/' . $kinds($adminOff, $T));
     t('5 APPROVED: receiving section with OPEN task gets ONLY CEO_ACT (no CEO_UPDATE)', $kinds($billing, $T) === 'CEO_ACT:OPEN!', $kinds($billing, $T));
     t('5 APPROVED: non-involved dept hears nothing; Admin Access acting as Billing sees CEO_ACT', $kinds($audit, $T) === '' && $kinds($billing, $T, $acting($billing)) === 'CEO_ACT:OPEN!');
     $b0 = $cnt($billing); $kA = $keyOf($billing, $T, 'CEO_ACT');
@@ -334,7 +334,7 @@ try {
     // DONE by receiving section
     ca_mark_done($conn, actor($billing), $T, 'done');
     t('5 DONE: LGT gets CEO_DONE (not actionable)', $kinds($ceo, $T) === 'CEO_DONE:DONE', $kinds($ceo, $T));
-    t('5 DONE: requester + other involved get ONE bell (DONE, no extra Approved); non-involved nothing', $kinds($mis, $T) === 'CEO_DONE:DONE' && $kinds($adminOff, $T) === 'CEO_DONE:DONE' && $kinds($audit, $T) === '', $kinds($mis, $T) . '/' . $kinds($adminOff, $T));
+    t('5 DONE: requester gets ONE bell (DONE, no extra Approved); extra Requesting + non-involved nothing', $kinds($mis, $T) === 'CEO_DONE:DONE' && $kinds($adminOff, $T) === '' && $kinds($audit, $T) === '', $kinds($mis, $T) . '/' . $kinds($adminOff, $T));
 $rv = false; try { ca_revise($conn, actor($mis), $T, 'forgot a file'); } catch (InvalidArgumentException $e) { $rv = true; }    t('5 REVISE: refused once a section is DONE; open+approved rows allow it', $rv && ca_can_revise(['status' => 'APPROVED', 'involved' => [['status' => 'OPEN']]]) && !ca_can_revise(['status' => 'APPROVED', 'involved' => [['status' => 'DONE']]]) && !ca_can_revise(['status' => 'PENDING', 'involved' => []]));
     t('5 DONE: doer Billing: ACT item gone (flips to informational APPROVED), no own DONE bell', $kinds($billing, $T) === 'CEO_UPDATE:APPROVED', $kinds($billing, $T));
     t('5 DONE: LGT DONE message names the section', strpos((string)$feedFor($ceo, $T)['items'][0]['message'], 'BILLING') !== false);
@@ -355,11 +355,11 @@ $rv = false; try { ca_revise($conn, actor($mis), $T, 'forgot a file'); } catch (
     t('5 EDIT PENDING: saving with no column change is accepted', ca_get($conn, $T2)['status'] === 'PENDING');
     t('5 EDIT PENDING: other section refused', $thr(fn() => ca_resubmit($conn, actor($billing), $T2, $form, null)));
     ca_cancel($conn, actor($mis), $T2); // keep the original CANCELLED state for the notification checks below
-    t('5 CANCELLED: requester + every involved dept hear it; non-involved nothing', $kinds($mis, $T2) === 'CEO_UPDATE:CANCELLED' && $kinds($billing, $T2) === 'CEO_UPDATE:CANCELLED' && $kinds($adminOff, $T2) === 'CEO_UPDATE:CANCELLED' && $kinds($audit, $T2) === '');
+    t('5 CANCELLED: only the requester hears it; involved + non-involved nothing', $kinds($mis, $T2) === 'CEO_UPDATE:CANCELLED' && $kinds($billing, $T2) === '' && $kinds($adminOff, $T2) === '' && $kinds($audit, $T2) === '');
     // DECLINED
     $T3 = ca_create($conn, actor($mis), $form, null);
     ca_decide($conn, actor($ceo), $T3, 'DECLINE', 'Not now');
-    t('5 DECLINED: requester + involved hear it, none actionable; LGT nothing; non-involved nothing', $kinds($mis, $T3) === 'CEO_UPDATE:DECLINED' && $kinds($billing, $T3) === 'CEO_UPDATE:DECLINED' && $kinds($adminOff, $T3) === 'CEO_UPDATE:DECLINED' && $kinds($ceo, $T3) === '' && $kinds($audit, $T3) === '');
+    t('5 DECLINED: only the requester hears it; involved, LGT, non-involved nothing', $kinds($mis, $T3) === 'CEO_UPDATE:DECLINED' && $kinds($billing, $T3) === '' && $kinds($adminOff, $T3) === '' && $kinds($ceo, $T3) === '' && $kinds($audit, $T3) === '');
     // payment-linked row skipped on the department side
     $T4 = ca_create($conn, actor($mis), $form, null);
     ap_exec($conn, "UPDATE ceo_approvals SET status='DECLINED' WHERE id=?", 'i', $T4);
@@ -381,7 +381,7 @@ $rv = false; try { ca_revise($conn, actor($mis), $T, 'forgot a file'); } catch (
     $lg = ca_logs($conn, $R); $lastLog = end($lg);
     t('6 REVISE: status RETURNED, reason kept, REVISE logged APPROVED->RETURNED', $rr['status'] === 'RETURNED' && $rr['ceo_comment'] === 'Forgot to attach the quote' && $lastLog['action'] === 'REVISE' && $lastLog['old_status'] === 'APPROVED' && $lastLog['new_status'] === 'RETURNED', json_encode($lastLog));
     t('6 REVISE: second click is stale (refused)', $thr(fn() => ca_revise($conn, actor($mis), $R, 'again again')));
-    t('6 REVISE: receiving Billing has no action; requester gets actionable RETURNED', $kinds($billing, $R) === 'CEO_UPDATE:RETURNED' && $kinds($mis, $R) === 'CEO_UPDATE:RETURNED!', $kinds($billing, $R) . '/' . $kinds($mis, $R));
+    t('6 REVISE: receiving Billing hears nothing; requester gets actionable RETURNED', $kinds($billing, $R) === '' && $kinds($mis, $R) === 'CEO_UPDATE:RETURNED!', $kinds($billing, $R) . '/' . $kinds($mis, $R));
     t('6 REVISE: Billing cannot mark done while RETURNED', $thr(fn() => ca_mark_done($conn, actor($billing), $R, 'x')));
     ap_exec($conn, 'UPDATE ceo_approvals SET updated_at=DATE_SUB(NOW(), INTERVAL 2 HOUR) WHERE id=?', 'i', $R);
     ca_resubmit($conn, actor($mis), $R, $form, null);

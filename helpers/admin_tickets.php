@@ -21,7 +21,7 @@
      action=delete_draft            ticket_id
    Setup page adl_branch_setup.php (System Admin only): POST action=save_assignments, adl_user_id, branches[] (branch codes). Read: adt_adl_users, adt_branch_options,
      adt_assignments (branch => adl_user_id), adt_pending_by_branch (branch => PENDING_ADL count).
-   Download buttons: adt_can_form($row,$a) = APPROVAL + APPROVED + adt_can_view. Files: admin_ticket_file.php?id=<file id> (file rows are in $ticket['items'][i]['files']['ITEM_PHOTO'|'RECEIPT']).
+   Download buttons: adt_can_form($row,$a) = APPROVAL + (PENDING_INVOLVED|APPROVED) + adt_can_view. Files: admin_ticket_file.php?id=<file id> (file rows are in $ticket['items'][i]['files']['ITEM_PHOTO'|'RECEIPT']).
 
    API ($a = adt_actor(); $row = adt_get() row incl. 'items' [item + 'files' => [KIND => file row]])
    adt_ready($conn): bool                          all 6 tables exist
@@ -42,6 +42,7 @@ require_once __DIR__ . '/admin_user_control.php';
 
 const ADT_STALE = 'This ticket was already updated. Refresh the page.';
 const ADT_MAX_ITEMS = 10;
+const ADT_DROPS = ['Booking', 'Purchase Supplies', 'For Purchase', 'Permit']; // fixed list for the item "Drop"; stored in admin_ticket_items.item_name
 const ADT_MAX_FILES = 10; // files per item (item pictures + receipts together)
 
 function adt_ready($conn) {
@@ -55,7 +56,7 @@ function adt_ready($conn) {
 }
 
 function adt_statuses() {
-    return ['DRAFT' => 'Draft', 'PENDING_ADL' => 'Waiting for ADL', 'PENDING_ADMIN' => 'Waiting for Admin', 'PENDING_INVOLVED' => 'Waiting for involved', 'FOR_REVISION' => 'For Revision', 'APPROVED' => 'Approved', 'BOOKED' => 'Booked', 'REJECTED' => 'Rejected', 'CANCELLED' => 'Cancelled'];
+    return ['DRAFT' => 'Draft', 'PENDING_ADL' => 'Waiting for ADL', 'PENDING_ADMIN' => 'Waiting for Admin', 'PENDING_INVOLVED' => 'Approved by Admin', 'FOR_REVISION' => 'For Revision', 'APPROVED' => 'Approved', 'BOOKED' => 'Booked', 'REJECTED' => 'Rejected', 'CANCELLED' => 'Cancelled'];
 }
 
 function adt_types() {
@@ -204,7 +205,8 @@ function adt_can_admin($row, array $a) {
 }
 
 function adt_can_form($row, array $a) {
-    return $row && $row['ticket_type'] === 'APPROVAL' && $row['status'] === 'APPROVED' && adt_can_view($row, $a);
+    // V2.1033: Admin's approval is enough; the form does not wait for the involved departments (it shows who is still pending).
+    return $row && $row['ticket_type'] === 'APPROVAL' && in_array($row['status'], ['PENDING_INVOLVED', 'APPROVED'], true) && adt_can_view($row, $a);
 }
 
 /** Next ADT-NNNN from the single seq row; the UPDATE row lock keeps two sends apart. Call inside adt_tx. */
@@ -267,9 +269,9 @@ function adt_clean_input($type, array $in, array $a, $strict) {
             $id = intval($it['id'] ?? 0);
             $desc = trim((string)($it['description'] ?? ''));
             if ($name === '' && $amt === '' && $desc === '' && $id === 0 && empty($it['has_file'])) continue; // untouched blank row
-            if (($strict || $name !== '') && (mb_strlen($name) < 2 || mb_strlen($name) > 150)) throw new InvalidArgumentException('Enter each item name (2 to 150 characters).');
+            if (($strict || $name !== '') && !in_array($name, ADT_DROPS, true)) throw new InvalidArgumentException('Choose a Drop for each item: ' . implode(', ', ADT_DROPS) . '.');
             if (($strict || $desc !== '') && (mb_strlen($desc) < 2 || mb_strlen($desc) > 500)) throw new InvalidArgumentException('Enter a description for each item (2 to 500 characters).');
-            if ($strict || $amt !== '') $amt = ap_amount($amt); else $amt = '0';
+            $amt = $amt === '' ? '0' : ap_amount($amt); // amount is optional; blank = 0
             $cents += (int)round((float)$amt * 100);
             $c['items'][] = ['idx' => $n, 'id' => $id, 'name' => $name, 'amount' => $amt, 'description' => $desc, 'remove' => array_values(array_filter(array_map('intval', (array)($it['remove'] ?? [])))) ];
         }
@@ -532,7 +534,7 @@ function adt_list($conn, array $a, $mode, array $f = []) {
     if (isset(adt_statuses()[$st])) { $where[] = 't.status=?'; $t .= 's'; $p[] = $st; }
     $q = trim((string)($f['q'] ?? ''));
     if ($q !== '') { $where[] = '(t.ticket_no LIKE ? OR t.requester_name LIKE ?)'; $t .= 'ss'; $like = '%' . addcslashes($q, '%_\\') . '%'; array_push($p, $like, $like); }
-    return ap_rows($conn, 'SELECT t.*, (SELECT COUNT(*) FROM admin_ticket_items i WHERE i.ticket_id=t.id) AS item_count FROM admin_tickets t WHERE ' . implode(' AND ', $where) . ' ORDER BY t.updated_at DESC, t.id DESC LIMIT 300', $t, ...$p);
+    return ap_rows($conn, 'SELECT t.*, (SELECT COUNT(*) FROM admin_ticket_items i WHERE i.ticket_id=t.id) AS item_count, (SELECT COUNT(*) FROM admin_ticket_departments d WHERE d.ticket_id=t.id AND d.kind=\'RECV\' AND d.department<>\'ADMIN OFFICE\' AND NOT EXISTS (SELECT 1 FROM admin_ticket_marks m WHERE m.ticket_id=t.id AND m.department=d.department AND m.state=\'MARKED\')) AS pending_n FROM admin_tickets t WHERE ' . implode(' AND ', $where) . ' ORDER BY t.updated_at DESC, t.id DESC LIMIT 300', $t, ...$p);
 }
 
 function adt_counts($conn, array $a) {

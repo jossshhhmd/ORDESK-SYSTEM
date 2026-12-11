@@ -51,7 +51,7 @@ if (!function_exists('abc_operational_group_for_branch')) {
         if (in_array($code, ['OFAR','OGAL','OBIC','OMOA','ORMI','OMEG','OFJI'], true)) return 'OCAMPOS';
 
         // Explicit SilverWorks workspaces that may have no Audit-history rows yet.
-        if (in_array($code, ['STAR','SWASIA'], true)) return 'SW';
+        if (in_array($code, ['STAR','SWASIA','ALTC','MKT2','PITX','SCT3','SNUV','HAB2'], true)) return 'SW';
         return '';
     }
 }

@@ -26,9 +26,9 @@
 
 /* status chips: text label always present, colour is a second cue */
 .adt-page .adt-chip { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 800; white-space: nowrap; background: var(--ordesk-soft); color: var(--ordesk-text); border: 1px solid var(--ordesk-line-strong); }
-.adt-page .adt-st-pending_adl, .adt-page .adt-st-pending_admin, .adt-page .adt-st-for_revision { background: var(--ordesk-warning-bg); color: var(--ordesk-warning); border-color: transparent; }
-.adt-page .adt-st-approved, .adt-page .adt-st-booked { background: var(--ordesk-success-bg); color: var(--ordesk-success); border-color: transparent; }
-.adt-page .adt-st-rejected { background: var(--ordesk-danger-bg); color: var(--ordesk-danger); border-color: transparent; }
+.adt-page .adt-chip.adt-st-pending_adl, .adt-page .adt-chip.adt-st-pending_admin, .adt-page .adt-chip.adt-st-for_revision { background: var(--ordesk-warning-bg); color: var(--ordesk-warning); border-color: transparent; }
+.adt-page .adt-chip.adt-st-approved, .adt-page .adt-chip.adt-st-booked { background: var(--ordesk-success-bg); color: var(--ordesk-success); border-color: transparent; }
+.adt-page .adt-chip.adt-st-rejected { background: var(--ordesk-danger-bg); color: var(--ordesk-danger); border-color: transparent; }
 
 /* filter bar (GET form: global rule forces buttons to 100% width) */
 .adt-page .adt-filter { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; margin: 0 0 14px; }
@@ -61,6 +61,8 @@
 .adt-page .adt-meta dt { font-size: 12px; color: var(--ordesk-muted); font-weight: 700; }
 .adt-page .adt-meta dd { margin: 2px 0 0; overflow-wrap: anywhere; }
 .adt-page .adt-panel { margin-top: 18px; padding-top: 4px; border-top: 1px solid var(--ordesk-line); }
+.adt-page .adt-decision { display: grid; gap: 12px; }
+.adt-page .adt-decision .adt-field { width: 100%; }
 .adt-page .adt-decide { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 16px; align-items: start; }
 .adt-page .adt-decide form { display: grid; gap: 10px; justify-items: start; }
 .adt-page .adt-decide .adt-field { width: 100%; }
@@ -159,7 +161,8 @@
 .adt-page .adt-recv legend small { font-size: 12px; }
 
 /* Involved departments (V2.1016) */
-.adt-page .adt-st-pending_involved { background: var(--ordesk-warning-bg); color: var(--ordesk-warning); border-color: transparent; }
+.adt-page .adt-chip.adt-st-pending_involved { background: var(--ordesk-success-bg); color: var(--ordesk-success); border-color: transparent; }
+.adt-page .adt-chip.adt-st-pending_involved::before { content: "\2713\00a0"; font-weight: 900; }
 .adt-page .adt-inv { margin: 0 0 14px; padding: 0; list-style: none; display: grid; gap: 8px; }
 .adt-page .adt-inv li { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 8px 12px; border: 1px solid var(--ordesk-line); border-radius: var(--ordesk-radius); background: var(--ordesk-soft); overflow-wrap: anywhere; }
 

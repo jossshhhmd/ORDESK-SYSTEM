@@ -108,7 +108,23 @@ $logs = [];
 if ($ticket) {
     try { $logs = adt_logs($conn, (int)$ticket["id"]); } catch (RuntimeException $e) { error_log("admin_tickets logs: " . $e->getMessage()); }
 }
-function adtv_money($v) { return $v === null || $v === "" ? "-" : "&#8369;" . number_format((float)$v, 2); }
+function adtv_drop($field, $sel) { // Drop dropdown; a legacy free-text value stays visible but must be changed before sending
+    $o = '<option value="">Choose a Drop</option>';
+    foreach (ADT_DROPS as $d) $o .= '<option value="' . h($d) . '"' . ($d === $sel ? " selected" : "") . ">" . h($d) . "</option>";
+    if ($sel !== "" && !in_array($sel, ADT_DROPS, true)) $o .= '<option value="" selected>' . h($sel) . " (choose a Drop)</option>";
+    return '<select name="' . $field . '" required>' . $o . "</select>";
+}
+/** One decision form: remarks first, then the action buttons in one row (remarks required only for revision/reject, also enforced in adt_decide). */
+function adtv_decision($t, $approveVal, $approveLabel, $revVal, $rejectVal = "", $tracking = false) {
+    $b = '<form method="post" class="adt-decision">' . csrf_field() . '<input type="hidden" name="action" value="decide"><input type="hidden" name="ticket_id" value="' . intval($t["id"]) . '">';
+    if ($tracking) $b .= '<label class="adt-field">Tracking number (required to mark booked)<input type="text" name="tracking_no" minlength="3" maxlength="60"></label>';
+    $b .= '<label class="adt-field">Remarks (required for revision' . ($rejectVal ? " or reject" : "") . ')<textarea name="remarks" rows="3" maxlength="2000"></textarea></label><div class="adt-row">';
+    $b .= '<button type="submit" name="decision" value="' . $approveVal . '" class="btn btn-primary" onclick="this.form.remarks.required=false;' . ($tracking ? "this.form.tracking_no.required=true;" : "") . '">' . h($approveLabel) . "</button>";
+    $b .= '<button type="submit" name="decision" value="' . $revVal . '" class="btn btn-light" onclick="this.form.remarks.required=true;' . ($tracking ? "this.form.tracking_no.required=false;" : "") . '">Send for Revision</button>';
+    if ($rejectVal) $b .= '<button type="submit" name="decision" value="' . $rejectVal . '" class="btn btn-light adt-danger" data-confirm="Reject this ticket? This is final." onclick="this.form.remarks.required=true;' . ($tracking ? "this.form.tracking_no.required=false;" : "") . '">Reject</button>';
+    return $b . "</div></form>";
+}
+function adtv_money($v) { return $v === null || $v === "" || (float)$v == 0 ? "-" : "&#8369;" . number_format((float)$v, 2); }
 function adtv_date($v) { return $v ? date("M j, Y g:i A", strtotime((string)$v)) : "-"; }
 function adtv_no($r) { return $r["ticket_no"] ? $r["ticket_no"] : "Draft #" . intval($r["id"]); }
 function adtv_chip($status) { $s = adt_statuses(); return '<span class="adt-chip adt-st-' . h(strtolower((string)$status)) . '">' . h($s[$status] ?? $status) . "</span>"; }
@@ -199,9 +215,9 @@ function adtv_fields($type, array $src, $ticket, array $actor) {
         <fieldset class="adt-item" data-n="<?= $n ?>">
             <legend>Item <span class="adt-item-no"></span></legend>
             <?php if ($iid > 0): ?><input type="hidden" name="items[<?= $n ?>][id]" value="<?= $iid ?>"><?php endif; ?>
-            <label class="adt-field adt-wide">Item name<input type="text" name="items[<?= $n ?>][name]" value="<?= h($it["name"] ?? $it["item_name"] ?? "") ?>" minlength="2" maxlength="150" required></label>
+            <label class="adt-field adt-wide">Drop<?= adtv_drop("items[$n][name]", (string)($it["name"] ?? $it["item_name"] ?? "")) ?></label>
             <label class="adt-field adt-wide">Description<textarea name="items[<?= $n ?>][description]" rows="2" minlength="2" maxlength="500" required><?= h($it["description"] ?? "") ?></textarea></label>
-            <label class="adt-field">Amount (&#8369;)<input type="text" inputmode="decimal" name="items[<?= $n ?>][amount]" value="<?= h($it["amount"] ?? "") ?>" placeholder="0.00" required></label>
+            <label class="adt-field">Amount (&#8369;)<input type="text" inputmode="decimal" name="items[<?= $n ?>][amount]" value="<?= h(($it["amount"] ?? "") === "0.00" ? "" : ($it["amount"] ?? "")) ?>" placeholder="Optional"></label>
             <?= adtv_att($n, $f) ?>
             <button type="button" class="btn btn-light adt-remove" data-adt-remove>Remove item</button>
         </fieldset>
@@ -210,9 +226,9 @@ function adtv_fields($type, array $src, $ticket, array $actor) {
     <template id="adt-item-tpl">
         <fieldset class="adt-item" data-n="__N__">
             <legend>Item <span class="adt-item-no"></span></legend>
-            <label class="adt-field adt-wide">Item name<input type="text" name="items[__N__][name]" minlength="2" maxlength="150" required></label>
+            <label class="adt-field adt-wide">Drop<?= adtv_drop("items[__N__][name]", "") ?></label>
             <label class="adt-field adt-wide">Description<textarea name="items[__N__][description]" rows="2" minlength="2" maxlength="500" required></textarea></label>
-            <label class="adt-field">Amount (&#8369;)<input type="text" inputmode="decimal" name="items[__N__][amount]" placeholder="0.00" required></label>
+            <label class="adt-field">Amount (&#8369;)<input type="text" inputmode="decimal" name="items[__N__][amount]" placeholder="Optional"></label>
             <?= adtv_att("__N__", []) ?>
             <button type="button" class="btn btn-light adt-remove" data-adt-remove>Remove item</button>
         </fieldset>
@@ -239,7 +255,7 @@ $fQ = (string)($_GET["q"] ?? "");
     <title>Admin Tickets | ORDESK</title>
     <link rel="stylesheet" href="assets/ordesk-ui.css?v=20260813-254">
     <link rel="stylesheet" href="assets/accounting_payments.css?v=20261124b">
-    <link rel="stylesheet" href="assets/admin_tickets.css?v=2.1016.4">
+    <link rel="stylesheet" href="assets/admin_tickets.css?v=2.1035">
 </head>
 <body>
 <?php include "sidebar.php"; ?>
@@ -349,12 +365,12 @@ $fQ = (string)($_GET["q"] ?? "");
         <p class="adt-muted">No items yet.</p>
         <?php else: ?>
         <table class="adt-tbl adt-tbl-items">
-            <thead><tr><th scope="col">#</th><th scope="col">Item</th><th scope="col">Amount</th><th scope="col">Item picture</th><th scope="col">Receipt</th></tr></thead>
+            <thead><tr><th scope="col">#</th><th scope="col">Drop</th><th scope="col">Amount</th><th scope="col">Item picture</th><th scope="col">Receipt</th></tr></thead>
             <tbody>
             <?php foreach ($t["items"] as $i => $it): ?>
             <tr>
                 <td data-label="#"><?= $i + 1 ?></td>
-                <td data-label="Item"><div><?= h($it["item_name"]) ?><?php if ($it["description"] !== ""): ?><small class="adt-muted"><?= nl2br(h($it["description"])) ?></small><?php endif; ?></div></td>
+                <td data-label="Drop"><div><?= h($it["item_name"]) ?><?php if ($it["description"] !== ""): ?><small class="adt-muted"><?= nl2br(h($it["description"])) ?></small><?php endif; ?></div></td>
                 <td data-label="Amount"><?= adtv_money($it["amount"]) ?></td>
                 <?php foreach (["ITEM_PHOTO" => "Item picture", "RECEIPT" => "Receipt"] as $kind => $label): $fl = $it["files"][$kind] ?? []; ?>
                 <td data-label="<?= $label ?>"><div class="adt-files">
@@ -392,53 +408,21 @@ $fQ = (string)($_GET["q"] ?? "");
         <?php if (adt_can_adl($t, $actor)): ?>
         <div class="adt-panel">
             <h3>ADL decision</h3>
-            <div class="adt-decide">
-                <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="decide"><input type="hidden" name="ticket_id" value="<?= intval($t["id"]) ?>">
-                    <button type="submit" name="decision" value="ADL_APPROVE" class="btn btn-primary">Approve</button>
-                </form>
-                <form method="post" class="adt-remarks"><?= csrf_field() ?><input type="hidden" name="action" value="decide"><input type="hidden" name="ticket_id" value="<?= intval($t["id"]) ?>">
-                    <label class="adt-field">Remarks for revision<textarea name="remarks" rows="3" minlength="3" maxlength="2000" required></textarea></label>
-                    <button type="submit" name="decision" value="ADL_REVISION" class="btn btn-light">Send for Revision</button>
-                </form>
-            </div>
+            <?= adtv_decision($t, "ADL_APPROVE", "Approve", "ADL_REVISION") ?>
         </div>
         <?php endif; ?>
 
         <?php if (adt_can_involved($t, $actor)): ?>
         <div class="adt-panel">
             <h3>Approval for <?= h(adt_dept_title(strtoupper($actor["department"]))) ?></h3>
-            <div class="adt-decide">
-                <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="decide"><input type="hidden" name="ticket_id" value="<?= intval($t["id"]) ?>">
-                    <button type="submit" name="decision" value="INVOLVED_APPROVE" class="btn btn-primary">Approve</button>
-                </form>
-                <form method="post" class="adt-remarks"><?= csrf_field() ?><input type="hidden" name="action" value="decide"><input type="hidden" name="ticket_id" value="<?= intval($t["id"]) ?>">
-                    <label class="adt-field">Remarks for revision<textarea name="remarks" rows="3" minlength="3" maxlength="2000" required></textarea></label>
-                    <button type="submit" name="decision" value="INVOLVED_REVISION" class="btn btn-light">Send for Revision</button>
-                </form>
-            </div>
+            <?= adtv_decision($t, "INVOLVED_APPROVE", "Approve", "INVOLVED_REVISION") ?>
         </div>
         <?php endif; ?>
 
         <?php if (adt_can_admin($t, $actor)): ?>
         <div class="adt-panel">
             <h3>Admin decision</h3>
-            <div class="adt-decide">
-                <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="decide"><input type="hidden" name="ticket_id" value="<?= intval($t["id"]) ?>">
-                    <?php if ($isApproval): ?>
-                    <button type="submit" name="decision" value="ADMIN_APPROVE" class="btn btn-primary">Approve</button>
-                    <?php else: ?>
-                    <label class="adt-field">Tracking number<input type="text" name="tracking_no" minlength="3" maxlength="60" required></label>
-                    <button type="submit" name="decision" value="BOOKED" class="btn btn-primary">Mark Booked</button>
-                    <?php endif; ?>
-                </form>
-                <form method="post" class="adt-remarks"><?= csrf_field() ?><input type="hidden" name="action" value="decide"><input type="hidden" name="ticket_id" value="<?= intval($t["id"]) ?>">
-                    <label class="adt-field">Remarks (required for revision or reject)<textarea name="remarks" rows="3" minlength="3" maxlength="2000" required></textarea></label>
-                    <div class="adt-row">
-                        <button type="submit" name="decision" value="ADMIN_REVISION" class="btn btn-light">Send for Revision</button>
-                        <button type="submit" name="decision" value="ADMIN_REJECT" class="btn btn-light adt-danger" data-confirm="Reject this ticket? This is final.">Reject</button>
-                    </div>
-                </form>
-            </div>
+            <?= $isApproval ? adtv_decision($t, "ADMIN_APPROVE", "Approve", "ADMIN_REVISION", "ADMIN_REJECT") : adtv_decision($t, "BOOKED", "Mark Booked", "ADMIN_REVISION", "ADMIN_REJECT", true) ?>
         </div>
         <?php endif; ?>
 
@@ -539,7 +523,7 @@ $fQ = (string)($_GET["q"] ?? "");
                 <td data-label="Type"><?= h($types[$r["ticket_type"]] ?? $r["ticket_type"]) ?></td>
                 <td data-label="From"><span class="adt-clip"><?= h(adtv_from($r)) ?></span><small class="adt-clip adt-muted"><?= h($r["requester_name"]) ?></small></td>
                 <?php if ($showAmt): ?><td data-label="Amount"><?= $r["ticket_type"] === "APPROVAL" ? adtv_money($r["total_amount"]) : "" ?></td><?php endif; ?>
-                <td data-label="Status"><?= adtv_chip($r["status"]) ?><?php if ($r["status"] === "BOOKED" && $r["tracking_no"]): ?><small class="adt-clip"><?= h($r["tracking_no"]) ?></small><?php elseif ($r["revision_by"] && in_array($r["status"], ["PENDING_ADL", "PENDING_ADMIN"], true)): ?><small class="adt-muted">Revised</small><?php endif; ?></td>
+                <td data-label="Status"><?= adtv_chip($r["status"]) ?><?php if ($r["status"] === "BOOKED" && $r["tracking_no"]): ?><small class="adt-clip"><?= h($r["tracking_no"]) ?></small><?php elseif ($r["status"] === "PENDING_INVOLVED" && (int)$r["pending_n"] > 0): ?><small class="adt-muted">Waiting for <?= (int)$r["pending_n"] ?> more <?= (int)$r["pending_n"] === 1 ? "department" : "departments" ?></small><?php elseif ($r["revision_by"] && in_array($r["status"], ["PENDING_ADL", "PENDING_ADMIN"], true)): ?><small class="adt-muted">Revised</small><?php endif; ?></td>
                 <td data-label="Updated"><?= h(adtv_date($r["updated_at"])) ?></td>
             </tr>
             <?php endforeach; ?>

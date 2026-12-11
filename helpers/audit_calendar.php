@@ -1364,7 +1364,15 @@ if (!function_exists('acal_tc_summary')) {
             }
             $o['visited'] = $o['visited'] || ($end !== null && $end < $today);
             $o['planned'] = $o['planned'] || ($end !== null && $end >= $today);
-            if ($useRoster && $start !== null && $end < $today) $o['visit_dates'][$start][] = (int) ($r['id'] ?? 0);
+            if ($useRoster && $start !== null && $end < $today) {
+                $o['visit_dates'][$start][] = (int) ($r['id'] ?? 0);
+                // Two or more separate full dates in one cell ("01/21/2026 01/28/2026") = one visit each, when they sit in the same period and are past.
+                if (preg_match_all('#(\\d{1,2})[/.](\\d{1,2})[/.](\\d{4})#', (string) ($r['inventory_text'] ?? ''), $tx, PREG_SET_ORDER) > 1) foreach ($tx as $t) {
+                    $d = checkdate((int) $t[1], (int) $t[2], (int) $t[3]) ? sprintf('%04d-%02d-%02d', $t[3], $t[1], $t[2]) : null;
+                    $dm = $d === null ? 0 : (int) substr($d, 5, 2);
+                    if ($d !== null && $d < $today && (int) substr($d, 0, 4) === (int) ($r['schedule_year'] ?? 0) && ($group === 'SW' ? (int) ceil($dm / 3) === $q : $dm === $m)) $o['visit_dates'][$d][] = (int) ($r['id'] ?? 0);
+                }
+            }
             $o['submitted'] = $o['submitted'] || !empty($r['report_submitted_at']);
             $o['closed'] = $o['closed'] || !empty($r['closed_report_date']);
             $o['closed_late'] = $o['closed_late'] || (!empty($r['closed_report_date']) && !empty($r['closed_late']));
@@ -1947,6 +1955,12 @@ if (!function_exists('acal_parse_branch_sheet')) {
         if ($header === null) throw new RuntimeException('The BRANCH INVENTORY SCHEDULE sheet has no header row (Month, Branch, Inventory Date).');
         $rows = [];
         $bad = 0;
+        $hasMonth = [];
+        foreach ($sheetRows as $number => $cells) {
+            if ($number <= $headerRow) continue;
+            $mi = array_search('month', $header, true); $bi = array_search('branch', $header, true);
+            if (acal_month_from_text(acal_text($cells[$mi] ?? '')) > 0) $hasMonth[strtoupper(acal_text($cells[$bi] ?? ''))] = true;
+        }
         foreach ($sheetRows as $number => $cells) {
             if ($number <= $headerRow) continue;
             $f = [];
@@ -1955,6 +1969,8 @@ if (!function_exists('acal_parse_branch_sheet')) {
             $branch = strtoupper(acal_text($f['branch'] ?? ''));
             if ($monthText === '' && $branch === '') continue;
             $month = acal_month_from_text($monthText);
+            // A branch listed only without a Month (e.g. PMMD) still joins the roster: kept as one undated January slot.
+            if ($month === 0 && $branch !== '' && empty($hasMonth[$branch])) { $month = 1; $hasMonth[$branch] = true; }
             if ($month === 0) { $stats['no_month']++; continue; }
             if ($branch === '') { $stats['no_branch']++; continue; }
             [$start, $end, $invText] = acal_parse_dates($f['inv_date'] ?? null);
@@ -1967,7 +1983,7 @@ if (!function_exists('acal_parse_branch_sheet')) {
                 'sheet' => 'BRANCH', 'excel_row' => $number, 'month_no' => $month, 'quarter_no' => acal_quarter_of_month($month),
                 'area' => acal_canon_area($f['area'] ?? ''), 'branch_code' => mb_substr($branch, 0, 30),
                 'company' => mb_substr(strtoupper(acal_text($f['company'] ?? '')), 0, 190), 'outlet_type' => acal_canon_outlet($f['outlet'] ?? ''),
-                'inventory_date' => $start, 'inventory_end_date' => $end, 'inventory_text' => $start === null ? mb_substr($invText, 0, 80) : '',
+                'inventory_date' => $start, 'inventory_end_date' => $end, 'inventory_text' => mb_substr($invText, 0, 80),
                 'inventory_type' => mb_substr(strtoupper(acal_text($f['type'] ?? '')), 0, 60),
                 'physical_by' => mb_substr(acal_text($f['physical'] ?? ''), 0, 120), 'reporting_by' => mb_substr(acal_text($f['reporting'] ?? ''), 0, 120),
                 'closed_report_date' => $closed, 'closed_text' => $closed === null ? mb_substr($closedText, 0, 40) : '', 'remarks' => mb_substr(acal_text($f['remarks'] ?? ''), 0, 500),

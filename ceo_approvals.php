@@ -99,8 +99,8 @@ if ($ready) {
 }
 $defaultMode = $isQueueUser ? "queue" : "my";
 $mode = strtolower((string)($_GET["mode"] ?? $defaultMode));
-if (!in_array($mode, ["new", "my", "involved", "queue", "view", "dashboard"], true)) $mode = $defaultMode;
-if ($isQueueUser && in_array($mode, ["new", "my", "involved", "dashboard"], true)) $mode = "queue"; // CEO/Admin do not file requests
+if (!in_array($mode, ["new", "my", "involved", "queue", "view", "dashboard", "approved"], true)) $mode = $defaultMode;
+if ($isQueueUser && in_array($mode, ["new", "my", "involved", "dashboard", "approved"], true)) $mode = "queue"; // CEO/Admin do not file requests
 if (!$isQueueUser && $mode === "queue") $mode = "my";
 if ($mode === "new" && !$canRequest) $mode = "my";
 
@@ -199,6 +199,8 @@ if ($ready) {
             $rows = ca_list($conn, $actor, ["status" => ""]);
         } elseif ($mode === "involved") {
             $rows = ca_to_act($conn, $actor);
+        } elseif ($mode === "approved") {
+            $rows = ca_approved_mine($conn, $actor);
         } elseif ($mode === "dashboard") {
             $rows = ca_dash_rows($conn, $actor);
         }
@@ -328,7 +330,7 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
     <link rel="stylesheet" href="assets/charges_graph_options.css?v=2.689">
     <link rel="stylesheet" href="assets/audit_directory.css?v=2.736">
     <?php endif; ?>
-    <link rel="stylesheet" href="assets/ceo_approvals.css?v=2.1019">
+    <link rel="stylesheet" href="assets/ceo_approvals.css?v=2.1030">
 </head>
 <body>
 <?php include "sidebar.php"; ?>
@@ -345,6 +347,7 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
             <?php if ($canRequest): ?><a class="btn <?php echo $mode === "new" ? "ap-on" : "btn-primary"; ?>" href="?mode=new" <?php echo $mode === "new" ? 'aria-current="page"' : ""; ?>>New Request</a><?php endif; ?>
             <a class="btn <?php echo $mode === "my" ? "ap-on" : "btn-light"; ?>" href="?mode=my" <?php echo $mode === "my" ? 'aria-current="page"' : ""; ?>>My Requests</a>
             <a class="btn <?php echo $mode === "involved" ? "ap-on" : "btn-light"; ?>" href="?mode=involved" <?php echo $mode === "involved" ? 'aria-current="page"' : ""; ?>>Received<?php echo $counts["TO_ACT"] > 0 ? ' <span class="cea-count">' . intval($counts["TO_ACT"]) . "</span>" : ""; ?></a>
+            <a class="btn <?php echo $mode === "approved" ? "ap-on" : "btn-light"; ?>" href="?mode=approved" <?php echo $mode === "approved" ? 'aria-current="page"' : ""; ?>>Approved Requests</a>
             <a class="btn <?php echo $mode === "dashboard" ? "ap-on" : "btn-light"; ?>" href="?mode=dashboard" <?php echo $mode === "dashboard" ? 'aria-current="page"' : ""; ?>>Dashboard</a>
             <?php endif; ?>
         </nav>
@@ -409,7 +412,7 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
             <h2><?php echo h(cax_no($row["approval_no"])); ?></h2><?php echo cax_chip($st, $row); ?><?php echo $st !== "PENDING" ? cax_prio($row["priority"]) : ""; ?>
             <span class="ap-muted">Submitted <?php echo h(cax_date($row["created_at"], "M j, Y g:i A")); ?></span>
         </div>
-        <?php if ($st === "APPROVED" && ca_completed($row)): ?><p class="ap-actions"><a class="btn btn-primary" href="ceo_approval_form.php?id=<?php echo intval($row["id"]); ?>">Download approval form</a></p><?php endif; ?>
+        <?php if ($st === "APPROVED"): ?><p class="ap-actions"><a class="btn btn-primary" href="ceo_approval_form.php?id=<?php echo intval($row["id"]); ?>">Download approval form</a></p><?php endif; ?>
         <?php if ($st === "PENDING" && $pay): ?><p class="ap-next">Next step: LGT approves or declines this payment request.</p>
         <?php elseif ($st === "PENDING"): ?><p class="ap-next">Next step: LGT approves, returns or declines this request.</p>
         <?php elseif ($st === "RETURNED"): ?><p class="ap-next">Next step: the requesting department updates the request and resubmits it.</p>
@@ -829,6 +832,37 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
         <a class="cea-all" href="?mode=my">View all in My Requests</a>
     </div>
 
+<?php elseif ($mode === "approved"): /* V2.1029 requester's approved tickets; period picker, selection strip and styling are wired by assets/lgt_approved.js */
+    $apNames = [];
+    $apIds = array_values(array_unique(array_filter(array_map(fn($r) => (int)$r["decided_by"], $rows))));
+    if ($apIds) foreach (ap_rows($conn, "SELECT id, full_name FROM users WHERE id IN (" . implode(",", array_fill(0, count($apIds), "?")) . ")", str_repeat("i", count($apIds)), ...$apIds) as $u) $apNames[(int)$u["id"]] = $u["full_name"];
+?>
+    <section class="card cea-ap" data-ap-list data-today="<?php echo date("Y-m-d"); ?>" data-max="<?php echo CA_BATCH_MAX; ?>">
+        <h2>Approved Requests</h2>
+        <p class="ap-muted">Select up to <?php echo CA_BATCH_MAX; ?> approved requests to download them on one form, or open a single form.</p>
+        <div class="adir-period-toolbar" data-ld-periods></div>
+        <div class="cea-ap-strip" data-ap-strip></div>
+        <p class="ap-muted" data-ap-empty <?php echo $rows ? "hidden" : ""; ?>>No approved requests in this period.</p>
+        <ul class="cea-ap-list">
+        <?php foreach ($rows as $r): $rid = intval($r["id"]); $apBy = $apNames[(int)$r["decided_by"]] ?? "-"; ?>
+            <li class="cea-ap-card" data-date="<?php echo h(substr((string)$r["decided_at"], 0, 10)); ?>" data-amount="<?php echo h((float)($r["budget_amount"] ?? 0)); ?>">
+                <label class="cea-ap-pick"><input type="checkbox" value="<?php echo $rid; ?>" data-ap-pick aria-label="Select <?php echo h(cax_no($r["approval_no"])); ?>"></label>
+                <div class="cea-ap-body">
+                    <strong class="cea-ap-no"><?php echo h(cax_no($r["approval_no"])); ?></strong>
+                    <span class="cea-ap-payee"><?php echo h(trim((string)($r["payee"] ?? "")) !== "" ? $r["payee"] : "-"); ?></span>
+                    <p class="cea-ap-desc"><?php echo h($r["description"]); ?></p>
+                    <span class="cea-ap-by">APPROVED<?php echo $apBy !== "-" ? " by " . h($apBy) : ""; ?> &middot; <?php echo h(cax_date($r["decided_at"])); ?></span>
+                </div>
+                <div class="cea-ap-side">
+                    <strong class="cea-ap-amt"><?php echo h(cax_money($r["budget_amount"] ?? null)); ?></strong>
+                    <a class="btn btn-light" href="ceo_approval_form.php?id=<?php echo $rid; ?>">Download form</a>
+                </div>
+            </li>
+        <?php endforeach; ?>
+        </ul>
+        <noscript><p class="ap-muted">Turn on JavaScript to select several requests.</p></noscript>
+    </section>
+
 <?php else: /* my + involved */ $isInv = $mode === "involved"; ?>
     <?php if (!$isInv): ?>
     <div class="ap-stats cea-stats" aria-label="Your department's requests by status">
@@ -969,6 +1003,10 @@ document.querySelectorAll('form').forEach(function (f) {
 })();
 </script>
 <noscript><style>.cea-fpanel[hidden]{display:grid}</style></noscript>
+<?php if ($mode === "approved"): ?>
+<script src="assets/audit_directory_insights.js?v=2.966" defer></script>
+<script src="assets/lgt_approved.js?v=2.1036" defer></script>
+<?php endif; ?>
 <?php if ($mode === "dashboard" && $dashModel !== null): ?>
 <script src="assets/audit_directory_insights.js?v=2.966" defer></script>
 <script src="assets/lgt_dashboard.js?v=2.1009" defer></script>

@@ -93,14 +93,14 @@ try {
     $http('acc', 'ceo_approvals.php', ['action' => 'acc_send', 'approval_id' => $A, 'amount' => '30,000']);
     [$a1, $a2] = $relIds($A) + [0, 0];
     ok($a1 > 0 && $a2 > 0, 'two releases sent');
-    [, $b0] = $form('ceo', $A);
-    ok(!$has($b0, 'Request not found') && !$has($b0, 'class="adt-sign"'), 'before payment (receivers OPEN) the form is not available');
+    [$c0, $b0] = $form('ceo', $A);
+    ok($c0 === 200 && $has($b0, 'class="adt-sign"') && $has($b0, 'APPROVED BY LGT'), "V2.1020 rule: at APPROVED (receivers still OPEN) the form opens with the APPROVED BY LGT banner (HTTP $c0)");
     $r = $act('cash', 'accounting_payments.php', ['action' => 'ca_release_paid', 'release_id' => $a1, 'release_ref' => 'NS-A-001'], 'accounting_payments.php?mode=treasury');
-    [, $b1] = $form('ceo', $A);
-    ok($r['t'] === 'ok' && !$has($b1, 'class="adt-sign"'), "after 1st payment (still receivers OPEN) form not shown ($r[m])");
+    [$c1, $b1] = $form('ceo', $A);
+    ok($r['t'] === 'ok' && $c1 === 200 && $has($b1, 'class="adt-sign"') && $has($b1, 'APPROVED BY LGT'), "after 1st payment (still receivers OPEN) form shown with banner ($r[m])");
     $r = $act('cash', 'accounting_payments.php', ['action' => 'ca_release_paid', 'release_id' => $a2, 'release_ref' => 'NS-A-002'], 'accounting_payments.php?mode=treasury');
-    [, $b2] = $form('ceo', $A);
-    ok($r['t'] === 'ok' && !$has($b2, 'class="adt-sign"') && $q("SELECT COUNT(*) n FROM ceo_approval_involved WHERE approval_id=$A AND sort_no>=2 AND status='OPEN'")['n'] === '1', 'after both payments ACCOUNTING+CASH done but HR still OPEN -> form still not available');
+    [$c2, $b2] = $form('ceo', $A);
+    ok($r['t'] === 'ok' && $c2 === 200 && $has($b2, 'class="adt-sign"') && $has($b2, 'APPROVED BY LGT') && $q("SELECT COUNT(*) n FROM ceo_approval_involved WHERE approval_id=$A AND sort_no>=2 AND status='OPEN'")['n'] === '1', 'after both payments ACCOUNTING+CASH done but HR still OPEN -> form available (opens at APPROVED)');
     $r = $act('hr', 'ceo_approvals.php', ['action' => 'done', 'approval_id' => $A, 'note' => ''], $vp($A));
     ok($r['t'] === 'ok' && $q("SELECT status FROM ceo_approvals WHERE id=$A")['status'] === 'APPROVED', "HR Mark done ($r[m])");
     $no = 'LGT-' . str_pad((string)(int)preg_replace('/\D/', '', (string)$q("SELECT approval_no a FROM ceo_approvals WHERE id=$A")['a']), 3, '0', STR_PAD_LEFT);
@@ -134,10 +134,17 @@ try {
         'DECLINED' => $mk($secret + ['status' => 'DECLINED', 'rec' => $done]),
         'CANCELLED' => $mk($secret + ['status' => 'CANCELLED', 'rec' => $done]),
     ];
+    $apprOpen = ['APPROVED, one receiver OPEN', 'APPROVED, receiver RETURN', 'APPROVED, no receivers']; // V2.1020: the form opens at APPROVED
     foreach ($states as $label => $id) {
         foreach (['ceo', 'req', 'hr', 'adx'] as $w) {
             [$c, $b] = $form($w, $id);
-            ok($id > 0 && ($c === 404 || ($w === 'hr' && $c === 403)) && !$has($b, 'SECRET-') && !$has($b, 'class="adt-sign"') && !$has($b, 'data-adt-dl'), "$label as $w: not found, nothing leaked (HTTP $c)");
+            if (in_array($label, $apprOpen, true) && ($w !== 'hr' || $label === 'APPROVED, one receiver OPEN')) {
+                ok($id > 0 && $c === 200 && $has($b, 'SECRET-') && $has($b, 'APPROVED BY LGT') && $has($b, 'class="adt-sign"'), "$label as $w: form opens with banner (HTTP $c)");
+            } elseif (in_array($label, $apprOpen, true)) {
+                ok($id > 0 && $c === 403 && !$has($b, 'SECRET-') && !$has($b, 'class="adt-sign"') && !$has($b, 'data-adt-dl'), "$label as $w (not involved): forbidden, nothing leaked (HTTP $c)");
+            } else {
+                ok($id > 0 && ($c === 404 || ($w === 'hr' && $c === 403)) && !$has($b, 'SECRET-') && !$has($b, 'class="adt-sign"') && !$has($b, 'data-adt-dl'), "$label as $w: not found, nothing leaked (HTTP $c)");
+            }
         }
     }
     foreach (['id=999999', 'id=0', 'id=abc', 'id=-3', 'id=', ''] as $qs) {
@@ -145,7 +152,7 @@ try {
         ok($c === 404 && !$has($b, 'class="adt-sign"') && !$has($b, 'data-adt-dl'), "ceo_approval_form.php?$qs -> not found (HTTP $c)");
     }
     [$c, $b] = $http('hr', 'ceo_approval_form.php?id=' . $states['APPROVED, one receiver OPEN']);
-    ok($c === 404 && !$has($b, 'SECRET-'), "receiver HR on APPROVED-but-OPEN request: not found (HTTP $c)");
+    ok($c === 200 && $has($b, 'APPROVED BY LGT'), "receiver HR on APPROVED request (other receiver OPEN): form opens (HTTP $c)");
     [$c, $b] = $http('bill', 'ceo_approval_form.php?id=' . $states['PENDING']);
     ok($c === 403 && !$has($b, 'SECRET-'), "unrelated dept on PENDING: forbidden, nothing leaked (HTTP $c)");
 
@@ -193,11 +200,15 @@ try {
     [$c, $b] = $http('bill', $vp($A));
     ok(!$btn($b, $A) && !$has($b, 'ceo_approval_form.php') && !$has($b, 'Dell Philippines'), "completed A: unrelated user sees no button and no content (HTTP $c)");
     foreach ($states as $label => $id) {
-        foreach (['ceo', 'req', 'hr'] as $w) { [$c, $b] = $http($w, $vp($id)); ok(!$has($b, 'ceo_approval_form.php') && !$has($b, 'Download approval form'), "$label: no button for $w (HTTP $c)"); }
+        foreach (['ceo', 'req', 'hr'] as $w) {
+            $exp = in_array($label, $apprOpen, true) && ($w !== 'hr' || $label === 'APPROVED, one receiver OPEN'); // V2.1020: button at APPROVED for people who can view
+            [$c, $b] = $http($w, $vp($id));
+            ok($has($b, 'ceo_approval_form.php') === $exp && $has($b, 'Download approval form') === $exp, "$label: button " . ($exp ? 'shown' : 'hidden') . " for $w (HTTP $c)");
+        }
     }
-    // a request that is APPROVED but still OPEN (fresh via HTTP) also has none
+    // a request that is APPROVED but still OPEN (fresh via HTTP): V2.1020 shows the button
     $O = $create('req'); $approve($O);
-    foreach (['ceo', 'req', 'acc'] as $w) { [$c, $b] = $http($w, $vp($O)); ok($c === 200 && !$has($b, 'ceo_approval_form.php'), "live APPROVED/OPEN request: no button for $w (HTTP $c)"); }
+    foreach (['ceo', 'req', 'acc'] as $w) { [$c, $b] = $http($w, $vp($O)); ok($c === 200 && $btn($b, $O), "live APPROVED/OPEN request: button shown for $w (HTTP $c)"); }
     [$c, $b] = $http('req', $vp($P)); ok($c === 200 && $btn($b, $P), 'completed plain LGT: button visible to requester');
 
     echo "== Scenario 5: Admin Access (acting as user) sees the same as the acting user ==\n";
@@ -211,7 +222,7 @@ try {
     [$c, $b] = $form('as_bill', $A);
     ok($c === 403 && !$has($b, 'NS-A-001'), "acting as unrelated BILLING user: forbidden like the user (HTTP $c)");
     [$c, $b] = $form('as_hr', $states['APPROVED, one receiver OPEN']);
-    ok($c === 404 && !$has($b, 'SECRET-'), "acting as HR on incomplete request: not found (HTTP $c)");
+    ok($c === 200 && $has($b, 'SECRET-') && $has($b, 'APPROVED BY LGT'), "acting as HR on APPROVED request (other receiver OPEN): form opens like HR (HTTP $c)");
 
     ok(!$phpErr, 'no PHP warnings/notices/fatals in any response', implode(' || ', array_slice($phpErr, 0, 3)));
 

@@ -156,13 +156,13 @@ try {
     adt_save_assignments($conn, adt_actor(), 10, ['MM1-A']);
     adt_save_assignments($conn, adt_actor(), 11, ['MM1-B']);
     t('1 MM1-A owned by ADL X, MM1-B by ADL Y', adt_adl_for_branch($conn, 'MM1-A') === 10 && adt_adl_for_branch($conn, 'MM1-B') === 11);
-    [$f, $files] = item_form([['Laptop', '100'], ['Printer', '250.50'], ['Router', '49.50']], 'APPROVAL', $PDF);
+    [$f, $files] = item_form([['Purchase Supplies', '100'], ['Purchase Supplies', '250.50'], ['Purchase Supplies', '49.50']], 'APPROVAL', $PDF);
     $r = cgi_save($cgi, $db, $a1, 0, true, $f, $files);
     t('1 Branch A sends 3-item Approval with pictures + receipts', !empty($r['ok']), json_encode($r));
     $T1 = (int)($r['id'] ?? 0); $row = $get($T1);
     t('1 ticket ADT-0001, PENDING_ADL, owner ADL X, 3 items, 6 files', $row && $row['ticket_no'] === 'ADT-0001' && $row['status'] === 'PENDING_ADL' && (int)$row['adl_user_id'] === 10 && count($row['items']) === 3 && (int)ap_rows($conn, 'SELECT COUNT(*) c FROM admin_ticket_files WHERE ticket_id=?', 'i', $T1)[0]['c'] === 6, json_encode($row));
     t('1 total = sum of items (400.00)', $row && $row['total_amount'] === '400.00', (string)($row['total_amount'] ?? ''));
-    [$f, $files] = item_form([['Chair', '75']], 'APPROVAL', $PDF);
+    [$f, $files] = item_form([['Purchase Supplies', '75']], 'APPROVAL', $PDF);
     $r = cgi_save($cgi, $db, $b1, 0, true, $f, $files);
     $T3 = (int)($r['id'] ?? 0);
     t('1 Branch B sends an Approval, owner ADL Y', !empty($r['ok']) && (int)($get($T3)['adl_user_id'] ?? 0) === 11, json_encode($r));
@@ -197,7 +197,7 @@ try {
     $row = $get($T1);
     t('1 Admin approve -> APPROVED with admin name', $row['status'] === 'APPROVED' && (int)$row['admin_by'] === 12 && $row['admin_name'] === 'User 12');
     t('1 double Admin Approve is stale and changes once', rejected(fn() => adt_decide($conn, actor($adminOff), $T1, 'ADMIN_APPROVE', '', '')) === ADT_STALE && $logN($T1, 'ADMIN_APPROVE') === 1);
-    [$f, $files] = item_form([['Desk', '500']], 'APPROVAL', $PDF);
+    [$f, $files] = item_form([['Purchase Supplies', '500']], 'APPROVAL', $PDF);
     $r = cgi_save($cgi, $db, $a1, 0, true, $f, $files);
     $T2 = (int)($r['id'] ?? 0);
     t('1 second Branch A ticket is PENDING_ADL for X', !empty($r['ok']) && $status($T2) === 'PENDING_ADL' && (int)$get($T2)['adl_user_id'] === 10, json_encode($r));
@@ -209,7 +209,7 @@ try {
     t('1 bell follows the move: ADL Y rings for T2, ADL X does not', $bellAdl($adlY, $T2) === 1 && $bellAdl($adlX, $T2) === 0);
 
     echo "== Scenario 2: H.O + Booking ==\n";
-    [$f, $files] = item_form([['Monitor', '1200']], 'APPROVAL', $PDF);
+    [$f, $files] = item_form([['Purchase Supplies', '1200']], 'APPROVAL', $PDF);
     $r = cgi_save($cgi, $db, $ho, 0, true, $f, $files);
     $H1 = (int)($r['id'] ?? 0); $row = $get($H1);
     t('2 H.O approval goes straight to PENDING_ADMIN (no ADL)', !empty($r['ok']) && $row['status'] === 'PENDING_ADMIN' && $row['requester_type'] === 'HO' && $row['adl_user_id'] === null, json_encode($r));
@@ -242,7 +242,7 @@ try {
     t('3 Branch A (same branch) can open ticket A, its file, and the form', adt_can_view($get($T1), actor($a2)) && $canFile($a2) && adt_can_form($get($T1), actor($a2)));
     t('3 Branch B blocked from ticket A view, file, form, edit and list', !adt_can_view($get($T1), actor($b1)) && !$canFile($b1) && !adt_can_form($get($T1), actor($b1)) && !adt_can_edit($get($T1), actor($b1)) && !in_array($T1, array_map('intval', array_column(adt_list($conn, actor($b1), 'mine'), 'id')), true));
     t('3 ADL Y adl list excludes ticket A', !in_array($T1, array_map('intval', array_column(adt_list($conn, actor($adlY), 'adl'), 'id')), true));
-    $D = chk_save($conn, actor($a1), 0, ['ticket_type' => 'APPROVAL', 'items' => [['name' => 'Draft item', 'amount' => '10']]], null, false);
+    $D = chk_save($conn, actor($a1), 0, ['ticket_type' => 'APPROVAL', 'items' => [['name' => 'For Purchase', 'amount' => '10']]], null, false);
     $dr = $get($D);
     t('3 draft saved without a ticket number, status DRAFT', $dr['status'] === 'DRAFT' && $dr['ticket_no'] === null);
     t('3 draft visible to its creator only', adt_can_view($dr, actor($a1)) && !adt_can_view($dr, actor($a2)) && !adt_can_view($dr, actor($adminOff)) && !adt_can_view($dr, actor($sysAdmin)) && !adt_can_view($dr, actor($adlX)));
@@ -269,31 +269,31 @@ try {
     t('3 System Admin: unknown branch and non-ADL user refused', rejected(fn() => adt_save_assignments($conn, actor($sysAdmin), 10, ['NOPE'])) === 'Choose valid branches only.' && rejected(fn() => adt_save_assignments($conn, actor($sysAdmin), 14, ['MM1-C'])) === 'Choose a valid ADL user.');
     // no ADL
     $nC = (int)ap_rows($conn, 'SELECT COUNT(*) c FROM admin_tickets')[0]['c'];
-    t('3 branch with no ADL refused, nothing saved', rejected(fn() => chk_save($conn, actor($c1), 0, ['ticket_type' => 'APPROVAL', 'items' => [['name' => 'Fan', 'amount' => '20']]], null, true)) === 'Your branch has no ADL assigned yet. Ask System Admin.' && (int)ap_rows($conn, 'SELECT COUNT(*) c FROM admin_tickets')[0]['c'] === $nC);
+    t('3 branch with no ADL refused, nothing saved', rejected(fn() => chk_save($conn, actor($c1), 0, ['ticket_type' => 'APPROVAL', 'items' => [['name' => 'For Purchase', 'amount' => '20']]], null, true)) === 'Your branch has no ADL assigned yet. Ask System Admin.' && (int)ap_rows($conn, 'SELECT COUNT(*) c FROM admin_tickets')[0]['c'] === $nC);
     // uploads
     $nRows = fn() => (int)ap_rows($conn, 'SELECT COUNT(*) c FROM admin_tickets')[0]['c'];
     $nFiles = fn() => count(files_under($store));
     $before = $nRows(); $fb = $nFiles();
-    $many = []; for ($i = 0; $i < 11; $i++) $many[] = ["Item $i", '5'];
+    $many = []; for ($i = 0; $i < 11; $i++) $many[] = ["Booking", '5'];
     [$f, $files] = item_form($many, 'APPROVAL', $PDF);
     $r = cgi_save($cgi, $db, $a1, 0, true, $f, array_slice($files, 0, 6));
     t('3 11th item refused, no row, no file', empty($r['ok']) && ($r['kind'] ?? '') === 'user' && ($r['msg'] ?? '') === 'Add at most 10 items.' && $nRows() === $before && $nFiles() === $fb, json_encode($r));
     foreach ([['PNG', 'x.png', $PNG], ['DOCX', 'x.docx', zip_bytes('word/document.xml')]] as [$nm, $fn, $bytes]) {
-        [$f, $files] = item_form([['Table', '10'], ['Lamp', '20']], 'APPROVAL', $PDF);
+        [$f, $files] = item_form([['Purchase Supplies', '10'], ['Purchase Supplies', '20']], 'APPROVAL', $PDF);
         $files[2] = ['items[1][photo]', $fn, $bytes]; // item 0 files are valid and saved first, then item 1 fails: they must be cleaned up
         $r = cgi_save($cgi, $db, $a1, 0, true, $f, $files);
         t("3 $nm picture refused with a user-safe message, no row, no leftover file", empty($r['ok']) && ($r['kind'] ?? '') === 'user' && $nRows() === $before && $nFiles() === $fb, json_encode($r));
     }
-    [$f, $files] = item_form([['Table', '10']], 'APPROVAL', $PDF);
+    [$f, $files] = item_form([['Purchase Supplies', '10']], 'APPROVAL', $PDF);
     $files[1] = ['items[0][receipt]', 'x.docx', zip_bytes('word/document.xml')];
     $r = cgi_save($cgi, $db, $a1, 0, true, $f, $files);
     t('3 DOCX receipt refused, nothing left behind', empty($r['ok']) && ($r['kind'] ?? '') === 'user' && $nRows() === $before && $nFiles() === $fb, json_encode($r));
-    [$f, $files] = item_form([['Table', '10']], 'APPROVAL', $PDF);
+    [$f, $files] = item_form([['Purchase Supplies', '10']], 'APPROVAL', $PDF);
     $r = cgi_save($cgi, $db, $a1, 0, true, $f, array_slice($files, 0, 0));
     t('3 Send with no file at all refused, nothing left behind', empty($r['ok']) && ($r['kind'] ?? '') === 'user' && $nRows() === $before && $nFiles() === $fb, json_encode($r));
     t('3 Send with only an item picture (no receipt) is accepted', !empty($r0 = cgi_save($cgi, $db, $a1, 0, true, $f, array_slice($files, 0, 1))['ok']));
     // V2.1016 multiple files per item: items[0][photo][] x3 + items[0][receipt][] x2
-    [$f, $files] = item_form([['Shelf', '40']], 'APPROVAL', $PDF);
+    [$f, $files] = item_form([['Purchase Supplies', '40']], 'APPROVAL', $PDF);
     $multi = [['items[0][photo][]', 'a1.pdf', $PDF], ['items[0][photo][]', 'a2.pdf', $PDF], ['items[0][photo][]', 'a3.pdf', $PDF], ['items[0][receipt][]', 'r1.pdf', $PDF], ['items[0][receipt][]', 'r2.pdf', $PDF]];
     $r = cgi_save($cgi, $db, $a1, 0, false, $f, $multi); // a draft, so the remove test below can edit it
     $MT = (int)($r['id'] ?? 0); $mt = $MT ? $get($MT) : null;
@@ -307,13 +307,19 @@ try {
     // remove one saved file on resend-style save; the rest stay, the freed kind is reused
     $gone = (int)$mt['items'][0]['files']['ITEM_PHOTO'][1]['id']; $gonePath = $mt['items'][0]['files']['ITEM_PHOTO'][1]['path'];
     $rid = (int)$mt['items'][0]['id'];
-    adt_save($conn, actor($a1), $MT, ['items' => [['id' => $rid, 'name' => 'Shelf', 'amount' => '40', 'description' => 'Note', 'remove' => [$gone]]]], null, false);
+    adt_save($conn, actor($a1), $MT, ['items' => [['id' => $rid, 'name' => 'For Purchase', 'amount' => '40', 'description' => 'Note', 'remove' => [$gone]]]], null, false);
     $mt = $get($MT);
     t('3 removing one saved file deletes only that file (row + disk)', count($mt['items'][0]['files']['ITEM_PHOTO'] ?? []) === 2 && count($mt['items'][0]['files']['RECEIPT'] ?? []) === 2 && !is_file(__DIR__ . '/../../' . $gonePath));
     $r = cgi_save($cgi, $db, $a1, $MT, false, $f + ['items[0][id]' => $rid], [['items[0][photo][]', 'new.pdf', $PDF]]);
     t('3 a new file after a removal takes the freed kind (still unique)', !empty($r['ok']) && count(array_unique(array_column(ap_rows($conn, 'SELECT kind FROM admin_ticket_files WHERE item_id=?', 'i', $rid), 'kind'))) === 5, json_encode($r));
-    $m = rejected(fn() => chk_save($conn, actor($a1), 0, ['ticket_type' => 'APPROVAL', 'items' => [['name' => 'X', 'amount' => '5']]], null, true));
-    t('3 item name under 2 characters refused', $m === 'Enter each item name (2 to 150 characters).', (string)$m);
+    $m = rejected(fn() => chk_save($conn, actor($a1), 0, ['ticket_type' => 'APPROVAL', 'items' => [['name' => 'Cabinet', 'amount' => '5']]], null, true));
+    t('3 item Drop outside the list refused', $m === 'Choose a Drop for each item: Booking, Purchase Supplies, For Purchase, Permit.', (string)$m);
+    $cl = fn(array $it, $strict = true) => adt_clean_input('APPROVAL', ['items' => [$it]], actor($a1), $strict);
+    foreach (ADT_DROPS as $d) { $r = $cl(['name' => $d, 'amount' => '', 'description' => 'Note']); t("3 Drop '$d' accepted, blank amount saved as 0", $r['items'][0]['name'] === $d && $r['items'][0]['amount'] === '0' && $r['total'] === '0.00', json_encode($r['items'])); }
+    t('3 amount given still validated (abc refused)', rejected(fn() => $cl(['name' => 'Permit', 'amount' => 'abc', 'description' => 'Note'])) === 'Enter an amount greater than 0 (up to 2 decimals).');
+    t('3 amount 0 typed is refused (blank is the way to skip)', rejected(fn() => $cl(['name' => 'Permit', 'amount' => '0', 'description' => 'Note'])) === 'Enter an amount greater than 0 (up to 2 decimals).');
+    t('3 mixed amounts: 100 + blank totals 100.00', adt_clean_input('APPROVAL', ['items' => [['name' => 'Booking', 'amount' => '100', 'description' => 'A1'], ['name' => 'Permit', 'amount' => '', 'description' => 'B1']]], actor($a1), true)['total'] === '100.00');
+    t('3 free-text name refused; blank Drop allowed in a draft only', rejected(fn() => $cl(['name' => 'Router', 'amount' => '5', 'description' => 'Note'])) !== null && rejected(fn() => $cl(['name' => '', 'amount' => '5', 'description' => 'Note'])) !== null && $cl(['name' => '', 'amount' => '5', 'description' => 'Note'], false)['items'][0]['name'] === '');
     // Custom Access
     ordesk_access_ensure_schema($conn);
     mysqli_query($conn, "INSERT INTO ordesk_user_module_permissions (user_id,module_key,access_level) VALUES (30,'CHARGES','VIEW'),(30,'AUDIT','NONE')");
@@ -346,15 +352,15 @@ try {
     t('3 ordesk_notification_permission_module maps ADMIN_TICKETS', function_exists('ordesk_notification_permission_module') && ordesk_notification_permission_module('ADMIN_TICKETS') === 'ADMIN_TICKETS');
     echo "== Scenario 4: V2.1015 departments + item description ==
 ";
-    $okIn = fn(array $over = []) => $over + ['ticket_type' => 'APPROVAL', 'requesting_dept' => 'MIS', 'receivers' => ['ADMIN OFFICE', 'ACCOUNTING'], 'items' => [['name' => 'Router', 'amount' => '100', 'description' => 'For the new office']]];
+    $okIn = fn(array $over = []) => $over + ['ticket_type' => 'APPROVAL', 'requesting_dept' => 'MIS', 'receivers' => ['ADMIN OFFICE', 'ACCOUNTING'], 'items' => [['name' => 'For Purchase', 'amount' => '100', 'description' => 'For the new office']]];
     t('4 no involved department is fine: Admin Section is always added, and a posted Admin Section is not duplicated', adt_save($conn, actor($ho), 0, $okIn(['receivers' => []]), null, false) > 0 && (function() use ($conn, $get, $ho, $okIn) { $i = adt_save($conn, actor($ho), 0, $okIn(['receivers' => ['ADMIN OFFICE', 'ADMIN OFFICE']]), null, false); return $get($i)['receivers'] === ['ADMIN OFFICE']; })());
     t('4 receiver equal to requesting refused', rejected(fn() => adt_save($conn, actor($ho), 0, $okIn(['receivers' => ['MIS']]), null, true)) === 'The receiving department must be different from the requesting department.');
     t('4 unknown receiving or requesting department refused', rejected(fn() => adt_save($conn, actor($ho), 0, $okIn(['receivers' => ['NOPE']]), null, true)) === 'Choose a valid receiving department / section.' && rejected(fn() => adt_save($conn, actor($ho), 0, $okIn(['requesting_dept' => 'NOPE']), null, true)) === 'Choose a valid requesting department / section.');
-    t('4 item without description refused', rejected(fn() => adt_save($conn, actor($ho), 0, ['items' => [['name' => 'Router', 'amount' => '100', 'description' => '']]] + $okIn(), null, true)) === 'Enter a description for each item (2 to 500 characters).');
+    t('4 item without description refused', rejected(fn() => adt_save($conn, actor($ho), 0, ['items' => [['name' => 'For Purchase', 'amount' => '100', 'description' => '']]] + $okIn(), null, true)) === 'Enter a description for each item (2 to 500 characters).');
     $q = adt_save($conn, actor($ho), 0, $okIn(), null, false);
     $qr = $get($q);
     t('4 draft keeps requesting, receivers (in order) and the item description', $qr['requesting'] === 'MIS' && $qr['receivers'] === ['ADMIN OFFICE', 'ACCOUNTING'] && $qr['items'][0]['description'] === 'For the new office');
-    adt_save($conn, actor($ho), $q, $okIn(['requesting_dept' => '', 'receivers' => ['HR'], 'items' => [['id' => (int)$qr['items'][0]['id'], 'name' => 'Router', 'amount' => '100', 'description' => 'Changed note']]]), null, false);
+    adt_save($conn, actor($ho), $q, $okIn(['requesting_dept' => '', 'receivers' => ['HR'], 'items' => [['id' => (int)$qr['items'][0]['id'], 'name' => 'For Purchase', 'amount' => '100', 'description' => 'Changed note']]]), null, false);
     $qr = $get($q);
     t('4 re-save replaces receivers, blank requesting falls back to my department, description updates, no duplicates', $qr['receivers'] === ['ADMIN OFFICE', 'HR'] && $qr['requesting'] === strtoupper($ho['dept']) && $qr['items'][0]['description'] === 'Changed note'
         && (int)mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(*) FROM admin_ticket_departments WHERE ticket_id=$q AND kind='REQ'"))[0] === 1);
@@ -366,7 +372,7 @@ try {
     echo "== Scenario 5: V2.1016 involved departments mark before APPROVED ==\n";
     $acc = $mk(50, 'STAFF', 'ACCOUNTING'); $acc2 = $mk(52, 'STAFF', 'ACCOUNTING'); $hr = $mk(51, 'STAFF', 'HR'); $outsider = $mk(53, 'STAFF', 'STOCK MANAGEMENT');
     $mkTicket = function (array $recv) use ($cgi, $db, $PDF, $ho) {
-        [$f, $files] = item_form([['Router', '100']], 'APPROVAL', $PDF);
+        [$f, $files] = item_form([['Purchase Supplies', '100']], 'APPROVAL', $PDF);
         unset($f['receivers[0]']); foreach ($recv as $i => $d) $f["receivers[$i]"] = $d; $f['requesting_dept'] = 'MIS';
         $r = cgi_save($cgi, $db, $ho, 0, true, $f, $files);
         return $r['ok'] ? (int)$r['id'] : 0;
@@ -375,7 +381,7 @@ try {
     $I1 = $mkTicket(['ADMIN OFFICE', 'ACCOUNTING', 'HR']);
     t('5 ticket with involved departments goes to Admin first', $I1 > 0 && $st($I1) === 'PENDING_ADMIN' && adt_involved_depts($get($I1)) === ['ACCOUNTING', 'HR']);
     t('5 involved departments cannot see it or act before Admin approves', !adt_can_view($get($I1), actor($acc)) && !adt_can_involved($get($I1), actor($acc)));
-    t('5 Admin approve -> Waiting for involved, not Approved; form not available yet', adt_decide($conn, actor($adminOff), $I1, 'ADMIN_APPROVE', '', '') === 'PENDING_INVOLVED' && $st($I1) === 'PENDING_INVOLVED' && !adt_can_form($get($I1), actor($ho)));
+    t('5 Admin approve -> Approved by Admin (PENDING_INVOLVED), not Approved; form opens right away for the requester (V2.1033), not for outsiders', adt_decide($conn, actor($adminOff), $I1, 'ADMIN_APPROVE', '', '') === 'PENDING_INVOLVED' && $st($I1) === 'PENDING_INVOLVED' && adt_can_form($get($I1), actor($ho)) && !adt_can_form($get($I1), actor($outsider)));
     t('5 each involved department can now see it; outsider and branch user cannot', adt_can_view($get($I1), actor($acc)) && adt_can_view($get($I1), actor($hr)) && !adt_can_view($get($I1), actor($outsider)) && !adt_can_view($get($I1), actor($a1)));
     t('5 To Approve count 1 for Accounting; list shows it; requester can still cancel', adt_counts($conn, actor($acc))['involved'] === 1 && in_array($I1, array_map('intval', array_column(adt_list($conn, actor($acc), 'involved'), 'id')), true) && adt_can_cancel($get($I1), actor($ho)));
     t('5 Accounting approves -> still waiting for HR', adt_decide($conn, actor($acc), $I1, 'INVOLVED_APPROVE', '', '') === 'PENDING_INVOLVED' && $st($I1) === 'PENDING_INVOLVED');

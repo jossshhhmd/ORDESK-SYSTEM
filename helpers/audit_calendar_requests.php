@@ -213,12 +213,19 @@ function acn_import_guard($conn,array $rows) {
     if(!$rows)return;
     $dates=array_column($rows,'activity_date');$end=(new DateTimeImmutable(max($dates)))->modify('+1 day')->format('Y-m-d');
     $existing=acx_rows($conn,min($dates),$end);
+    $found=[];
     foreach($rows as $row)foreach($existing as $current) {
         if($row['activity_date']!==$current['date'])continue;
         $samePerson=($row['employee_id']!==null && (int)$row['employee_id']===(int)$current['employee_id']) || ($current['employee_id']===null && ($row['staff_key']??acd_staff_key($row['staff_name']))===acd_staff_key($current['source_staff_name'])) || ($current['kind_code']==='NATIVE' && acd_staff_key($row['staff_name'])===acd_staff_key($current['employee_name']));
         if(!$samePerson)continue;
         if($current['kind_code']==='IMPORTED' && $current['original_date']===$row['activity_date'] && $current['source_staff_key']===$row['staff_key'])continue;
-        throw new RuntimeException('Daily import conflicts with an existing or corrected activity on '.$row['activity_date'].'. Existing schedules were kept.',409);
+        $why=$current['kind_code']==='NATIVE'?'a manually created or approved entry':($current['correction_id']!==null?'a corrected or moved activity':'an imported activity under the label "'.($current['source_staff_name']??'?').'"');
+        $k=$row['staff_name'].'|'.$why;
+        $found[$k]=($found[$k]??['n'=>0,'first'=>$row['activity_date'],'name'=>$row['staff_name'],'why'=>$why]);$found[$k]['n']++;
+    }
+    if($found) {
+        $lines=array_map(fn($f)=>$f['name'].' has '.$f['why'].' on '.$f['n'].' day(s), first '.$f['first'],array_slice(array_values($found),0,15));
+        throw new RuntimeException('Daily import conflicts with existing schedules (nothing was saved). Make the file label match the system label, then import again. '.implode('; ',$lines).(count($found)>15?'; and '.(count($found)-15).' more.':'.'),409);
     }
 }
 function acn_inventory_guard($conn,$id) {

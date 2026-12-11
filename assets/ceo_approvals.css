@@ -371,3 +371,60 @@
     .cea-page .cea-rel .ap-reltable tbody td { min-width: 0; overflow-wrap: anywhere; padding: 0; border: 0; }
     .cea-page .cea-rel .ap-reltable tbody td[data-label="Control no."] { grid-column: 1 / -1; }
 }
+
+/* V2.1029 LGT approved forms: Approved Requests list (.cea-ap-*) and approval form / batch pages (.ceaf-*). Prefixed with .ap-page to beat global input/label/.btn rules. */
+.ap-page .cea-ap-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 12px 0; padding: 12px 14px; border: 1px solid #bcd3f5; border-radius: 12px; background: #eaf2ff; }
+.ap-page .cea-ap-count { flex: 1 1 220px; min-width: 0; font-weight: 800; color: #0b3d91; overflow-wrap: anywhere; }
+.ap-page .cea-ap-note { flex: 1 1 100%; color: var(--ordesk-danger, #b42318); font-weight: 700; }
+.ap-page .cea-ap-strip .btn:disabled { opacity: .5; cursor: not-allowed; }
+.ap-page .ceaf-att-opt { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: 13px !important; font-weight: 700 !important; cursor: pointer; }
+.ap-page .ceaf-att-opt input { width: 18px; height: 18px; margin: 0; flex: none; }
+.ap-page .cea-ap-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.ap-page .cea-ap-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px 14px; align-items: start; padding: 14px; border: 1px solid #d7e2f1; border-radius: 12px; background: #fff; }
+.ap-page .cea-ap-card[hidden] { display: none; }
+.ap-page .cea-ap-card:has([data-ap-pick]:checked) { border-color: #2f6fe0; background: #f5f9ff; }
+.ap-page .cea-ap-pick { display: flex; margin: 0; padding: 2px; }
+.ap-page .cea-ap-pick input { width: 20px; height: 20px; margin: 0; }
+.ap-page .cea-ap-body { min-width: 0; display: grid; gap: 4px; }
+.ap-page .cea-ap-no { font-size: 15px; }
+.ap-page .cea-ap-payee { color: var(--ordesk-muted, #5b6b82); font-size: 13px; overflow-wrap: anywhere; }
+.ap-page .cea-ap-desc { margin: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.ap-page .cea-ap-by { font-size: 12px; font-weight: 800; color: #0f7a3d; overflow-wrap: anywhere; }
+.ap-page .cea-ap-side { display: grid; justify-items: end; gap: 8px; min-width: 0; }
+.ap-page .cea-ap-amt { font-size: 16px; white-space: nowrap; }
+.ap-page a.btn { box-sizing: border-box; }
+@media (max-width: 760px) {
+    .ap-page .cea-ap-card { grid-template-columns: auto minmax(0, 1fr); }
+    .ap-page .cea-ap-side { grid-column: 1 / -1; grid-template-columns: 1fr auto; align-items: center; justify-items: start; }
+    .ap-page .cea-ap-strip .btn { flex: 1 1 100%; }
+}
+
+/* approval form + batch pages: banner, stamp, combined list, attachment card (the banner and stamp are exported into the PDF, so no external vars) */
+.ap-page .ceaf-banner { display: flex; align-items: center; gap: 12px; margin: 0 0 16px; padding: 12px 14px; border: 1px solid #8fd0a8; border-radius: 10px; background: #e8f6ee; color: #0f7a3d; }
+.ap-page .ceaf-banner > div { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.ap-page .ceaf-banner strong { font-size: 15px; letter-spacing: .04em; }
+.ap-page .ceaf-banner span { font-size: 12px; font-weight: 700; }
+.ap-page .ceaf-banner .ceaf-banner-ic { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 28px; height: 28px; border-radius: 50%; background: #0f7a3d; color: #fff; font-size: 16px; }
+.ap-page .ceaf-stamp { display: inline-block; padding: 6px 14px; border: 2px solid #0f7a3d; border-radius: 6px; color: #0f7a3d; font-weight: 900; letter-spacing: .12em; transform: rotate(-4deg); }
+.ap-page .ceaf-item { padding: 10px 0; border-bottom: 1px solid #d7e2f1; break-inside: avoid; }
+.ap-page .ceaf-item-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
+.ap-page .ceaf-item-head span { flex: 1 1 120px; min-width: 0; overflow-wrap: anywhere; }
+.ap-page .ceaf-item-desc { margin: 4px 0; font-size: 13px; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.ap-page .ceaf-item-ok { font-size: 12px; font-weight: 800; color: #0f7a3d; }
+.ap-page .ceaf-total { display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; font-size: 16px; font-weight: 900; }
+.ap-page .ceaf-sep { margin-bottom: 18px; }
+.ap-page .ceaf-attach .cea-fname { margin: 0 0 10px; font-weight: 600; overflow-wrap: anywhere; }
+.ap-page .ceaf-attach .cea-prev { border: 1px solid #cfdced; border-radius: 10px; background: #eef0f5; overflow: hidden; }
+.ap-page .ceaf-attach .cea-prev iframe { display: block; width: 100%; height: 520px; border: 0; background: #fff; }
+.ap-page .ceaf-attach .cea-prev-img { padding: 12px; text-align: center; }
+.ap-page .ceaf-attach .cea-prev-img img { max-width: 100%; max-height: 520px; height: auto; }
+@media (max-width: 760px) { .ap-page .ceaf-attach .cea-prev iframe { height: 380px; } }
+@media print { .ap-page .ceaf-attach, .ap-page .ceaf-att-opt { display: none; } }
+
+/* V2.1030 attachment thumbnails inside the single approval form (captured by the JPEG and PDF downloads) */
+.ap-page .ceaf-thumbs { margin-top: 22px; padding-top: 16px; border-top: 1px solid #d9e3f0; }
+.ap-page .ceaf-thumbs h3 { margin: 0 0 4px; font-size: 13px; color: #1f3f86; text-transform: uppercase; letter-spacing: .04em; }
+.ap-page .ceaf-thumbs-name { margin: 0 0 12px; font-size: 13px; color: #5b6b82; overflow-wrap: anywhere; }
+.ap-page .ceaf-thumb-row { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; }
+.ap-page .ceaf-thumb { display: block; width: 240px; max-width: 100%; height: auto; border: 1px solid #cfdced; border-radius: 6px; background: #fff; }
+.ap-page .ceaf-thumb-tile { max-width: 100%; padding: 14px 16px; border: 1px dashed #b9c9de; border-radius: 8px; background: #f6f9fd; font-size: 13px; color: #43536b; overflow-wrap: anywhere; }

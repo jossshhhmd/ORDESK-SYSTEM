@@ -192,6 +192,106 @@ function ca_completed($row) {
     return (bool)$r;
 }
 
+const CA_BATCH_MAX = 20;
+
+/** Approved Requests list: the requester's own APPROVED tickets only (receiver progress does not matter). */
+function ca_approved_mine($conn, array $a) {
+    if ($a['user_id'] <= 0) return [];
+    // shortcut: newest 500 only, add paging if one requester passes that
+    return ca_attach_involved($conn, ap_rows($conn, "SELECT * FROM ceo_approvals WHERE status='APPROVED' AND requester_id=? ORDER BY decided_at DESC, id DESC LIMIT 500", 'i', $a['user_id']));
+}
+
+/** Batch download gate: full rows (request order) when EVERY id is the caller's own APPROVED ticket and 1..CA_BATCH_MAX ids, else null (caller answers one uniform 404). */
+function ca_approved_for_requester($conn, array $ids, $uid) {
+    $ids = array_values(array_unique(array_filter(array_map('intval', $ids), fn($i) => $i > 0)));
+    $uid = (int)$uid;
+    if (!$ids || count($ids) > CA_BATCH_MAX || $uid <= 0) return null;
+    $ok = ap_rows($conn, "SELECT id FROM ceo_approvals WHERE status='APPROVED' AND requester_id=? AND id IN (" . implode(',', array_fill(0, count($ids), '?')) . ')',
+        'i' . str_repeat('i', count($ids)), $uid, ...$ids);
+    if (count($ok) !== count($ids)) return null;
+    $out = [];
+    foreach ($ids as $id) { $r = ca_get($conn, $id); if (!$r) return null; $out[] = $r; }
+    return $out;
+}
+
+function ceaf_title($s) {
+    $s = trim((string)$s);
+    if ($s === 'STOCK MANAGEMENT') return 'Stock Control';
+    if ($s === 'ADMIN OFFICE') return 'Admin Section';
+    $t = preg_replace_callback('/\b(Mis|Hr|Pmmd|Pmdd|Adl|Sm)\b/', function ($m) { return strtoupper($m[1]); }, ucwords(strtolower($s), ' /-'));
+    return str_replace(' And ', ' and ', $t);
+}
+
+/** Inline table styles the form card needs (shared by ceo_approval_form.php and ceo_approved_forms.php). */
+function ca_form_style() {
+    return '<style>.adt-page .ceaf-rel{width:100%;border-collapse:collapse;margin:0 0 12px}.adt-page .ceaf-rel th,.adt-page .ceaf-rel td{padding:8px 10px;text-align:left;border-bottom:1px solid #d9e2f1;overflow-wrap:anywhere;font-size:14px;vertical-align:top}.adt-page .ceaf-rel thead th{background:#e8f0fe;color:#0b2a6b;font-size:12px;text-transform:uppercase}.adt-page .ceaf-rel tfoot th,.adt-page .ceaf-rel tfoot td{border-top:2px solid #b7c6e0;background:#f3f7fe}.adt-page .ceaf-rel th:nth-child(1),.adt-page .ceaf-rel td:nth-child(1),.adt-page .ceaf-rel th:nth-child(2),.adt-page .ceaf-rel td:nth-child(2){white-space:nowrap}.adt-page .ceaf-rel td:nth-child(3){white-space:nowrap}.adt-page .ceaf-rel th:nth-child(4),.adt-page .ceaf-rel td:nth-child(4){overflow-wrap:anywhere}@media(max-width:560px){.adt-page .ceaf-rel th,.adt-page .ceaf-rel td{padding:6px 4px;font-size:11px}.adt-page .ceaf-rel thead th{font-size:10px}}</style>';
+}
+
+/** One approval form page: the exported [data-adt-page] block (banner, details, releases, signatures). $row comes from ca_get. */
+function ca_form_card_html($conn, array $row) {
+    $h = fn($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
+    $fmtDate = fn($v) => $v ? date('M j, Y g:i A', strtotime((string)$v)) : '-';
+    $money = fn($v) => '&#8369;' . number_format((float)$v, 2);
+    $userName = function ($id) use ($conn) { $r = $id ? ap_rows($conn, 'SELECT full_name FROM users WHERE id=? LIMIT 1', 'i', (int)$id) : []; return $r ? (string)$r[0]['full_name'] : '-'; };
+    $no = ca_display_no($row['approval_no']);
+    $receivers = ca_receivers($row);
+    $releases = ca_releases($conn, $row['id']);
+    $budget = (float)($row['budget_amount'] ?? 0);
+    $type = ca_type_label($row);
+    $approvedAt = $row['decided_at'];
+    $reqName = $row['requester_name'] ?: $row['requester_email'];
+    ob_start(); ?>
+        <div data-adt-page class="adt-main-page">
+        <div class="ceaf-banner"><span class="ceaf-banner-ic" aria-hidden="true">&#10003;</span><div><strong>APPROVED BY LGT</strong><span><?= $row["decided_by"] ? $h($userName($row["decided_by"])) . " &middot; " : "" ?><?= $h($fmtDate($approvedAt)) ?></span></div></div>
+        <div class="adt-card-head">
+            <div>
+                <h2>Approval Form</h2>
+                <p class="adt-muted">ORDESK LGT Approvals</p>
+            </div>
+            <strong><?= $h($no) ?></strong>
+        </div>
+        <dl class="adt-meta">
+            <div><dt>Requester</dt><dd><?= $h($reqName) ?></dd></div>
+            <div><dt>Department</dt><dd><?= $h(ceaf_title($row['requester_department'])) ?></dd></div>
+            <?php if ($type !== ''): ?><div><dt>Request type</dt><dd><?= $h($type) ?></dd></div><?php endif; ?>
+            <?php if ((string)($row['payee'] ?? '') !== ''): ?><div><dt>Payee</dt><dd><?= $h($row['payee']) ?></dd></div><?php endif; ?>
+            <?php if ($budget > 0): ?><div><dt>Budget</dt><dd><?= $money($budget) ?></dd></div><?php endif; ?>
+            <div><dt>Priority</dt><dd><?= $h(ucfirst(strtolower((string)$row['priority']))) ?></dd></div>
+            <div><dt>Receiving</dt><dd><?= $h(implode(', ', array_map(fn($i) => ceaf_title($i['department']), $receivers))) ?></dd></div>
+            <div><dt>Date sent</dt><dd><?= $h($fmtDate($row['created_at'])) ?></dd></div>
+            <div><dt>Date approved</dt><dd><?= $h($fmtDate($approvedAt)) ?></dd></div>
+        </dl>
+        <h3>Request</h3>
+        <p style="white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 12px"><?= $h($row['description']) ?></p>
+        <?php if ($releases): ?>
+        <h3>Releases</h3>
+        <table class="ceaf-rel">
+            <thead><tr><th scope="col">#</th><th scope="col">Amount</th><th scope="col">Paid on</th><th scope="col">Control no.</th></tr></thead>
+            <tbody>
+            <?php $paidTotal = 0; foreach ($releases as $rl): $paid = (string)$rl['status'] === 'RELEASED'; if ($paid) $paidTotal += (float)$rl['amount']; ?>
+            <tr><td><?= intval($rl['release_no']) ?></td><td><?= $money($rl['amount']) ?></td>
+                <td><?= $paid ? $h(date('M j, Y', strtotime((string)$rl['released_at']))) : '-' ?></td><td><?= $paid ? $h($rl['release_ref']) : '-' ?></td></tr>
+            <?php endforeach; ?>
+            </tbody>
+            <tfoot><tr><th scope="row" colspan="2">Total paid</th><td colspan="2"><strong><?= $money($paidTotal) ?></strong></td></tr></tfoot>
+        </table>
+        <?php endif; ?>
+        <div class="adt-sign">
+            <div><strong><?= $h($reqName) ?></strong><br><span class="adt-muted">Requested &middot; <?= $h($fmtDate($row['created_at'])) ?></span></div>
+            <div><strong><?= $h($userName($row["decided_by"])) ?></strong><br><span class="adt-muted">LGT approval &middot; <?= $h($fmtDate($approvedAt)) ?></span></div>
+            <?php foreach ($receivers as $i):
+                if ((string)$i['status'] !== 'DONE') continue; // a section that is not done yet has no signature
+                $who = $i['done_by']; $when = $i['done_at'];
+                // Treasury mode: Cash Management's payment closes the Accounting row too, so Accounting signs with its own last release (who + when), never the payment time.
+                if ((string)$i['department'] === 'ACCOUNTING' && $releases && end($releases)['sent_by']) { $who = end($releases)['sent_by']; $when = end($releases)['sent_at']; } ?>
+            <div><strong><?= $h($userName($who)) ?></strong><br><span class="adt-muted"><?= $h(ceaf_title($i['department'])) ?> done &middot; <?= $h($fmtDate($when)) ?></span></div>
+            <?php endforeach; ?>
+            <div class="ceaf-stamp">APPROVED</div>
+        </div>
+        </div>
+    <?php return ob_get_clean();
+}
+
 function ca_is_requester_section($row, array $a) {
     if (!$row || $a['is_ceo'] || $a['is_admin']) return false;
     if ($a['user_id'] > 0 && (int)($row['requester_id'] ?? 0) === $a['user_id']) return true;

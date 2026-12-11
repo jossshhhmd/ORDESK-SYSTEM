@@ -1002,19 +1002,19 @@ if (!function_exists("ordesk_collect_live_notifications")) {
                 }
             }
             if (!$isAdmin && $ctx["department"] !== "") {
-                $dept = $ctx["department"];
-                // Everyone on the ticket (requesting section + every involved section) hears each change.
-                $rel = "(a.requester_department=? OR EXISTS (SELECT 1 FROM ceo_approval_involved v WHERE v.approval_id=a.id AND v.department=?))";
+                $dept = $ctx["department"]; $uid = intval($ctx["user_id"] ?? 0);
+                // Same rule as ca_can_view: requester dept / submitter, or a receiving section (sort_no>=2) of an APPROVED request. "Requesting" label rows hear nothing.
+                $rel = "(a.requester_department=? OR a.requester_id=? OR (a.status='APPROVED' AND EXISTS (SELECT 1 FROM ceo_approval_involved v WHERE v.approval_id=a.id AND v.department=? AND v.sort_no>=2)))";
                 // V2.1007: rows linked to a payment request ring on the payment side (ACC_LGT_APPROVED / ACC_UPDATE), not here.
                 $lgtSkip = ordesk_live_column_exists($conn, "acc_payment_tickets", "ceo_approval_id") ? " AND a.id NOT IN (SELECT ceo_approval_id FROM acc_payment_tickets WHERE ceo_approval_id IS NOT NULL)" : "";
                 // The receiving section with an OPEN task gets CEO_ACT below instead, so no second bell for the same APPROVED row.
                 $notAct = $hasInv ? " AND NOT (a.status='APPROVED' AND EXISTS (SELECT 1 FROM ceo_approval_involved i WHERE i.approval_id=a.id AND i.department=? AND i.status='OPEN' AND i.sort_no>=2))" : "";
                 // John 2026-12-04: once another section marked it DONE, the CEO_DONE bell below is the only one for that request (no second "Approved" bell).
                 $notDone = $hasInv ? " AND NOT (a.status='APPROVED' AND EXISTS (SELECT 1 FROM ceo_approval_involved d WHERE d.approval_id=a.id AND d.status='DONE' AND d.department<>? AND d.done_at>=DATE_SUB(NOW(), INTERVAL 7 DAY)))" : "";
-                $rows = ordesk_live_rows($conn, "SELECT a.id,a.approval_no,a.status,a.updated_at,a.requester_department$typeSelA FROM ceo_approvals a WHERE $rel AND a.status IN ('APPROVED','DECLINED','RETURNED','CANCELLED')$lgtSkip$notAct$notDone AND a.updated_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY a.updated_at DESC LIMIT 30", $hasInv ? "ssss" : "ss", ...($hasInv ? [$dept, $dept, $dept, $dept] : [$dept, $dept]));
+                $rows = ordesk_live_rows($conn, "SELECT a.id,a.approval_no,a.status,a.updated_at,a.requester_department$typeSelA FROM ceo_approvals a WHERE $rel AND a.status IN ('APPROVED','DECLINED','RETURNED','CANCELLED')$lgtSkip$notAct$notDone AND a.updated_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY a.updated_at DESC LIMIT 30", $hasInv ? "sisss" : "sis", ...($hasInv ? [$dept, $uid, $dept, $dept, $dept] : [$dept, $uid, $dept]));
                 foreach ($rows as $r) ordesk_live_add($items, "CEO_APPROVALS", $r["id"], $r["approval_no"], "CEO_UPDATE", $r["status"], $r["status"] === "CANCELLED" ? "Request cancelled" : "LGT decision", $typeOf($r) . $lgtNo($r["approval_no"]) . " is now " . ucwords(strtolower((string)$r["status"])) . ($r["status"] === "RETURNED" ? ". Please fix and resubmit." : "."), $ceoUrl . intval($r["id"]), "View Request", 46, $r["updated_at"], $r["status"] === "RETURNED" && $r["requester_department"] === $dept);
                 if ($hasInv) {
-                    $rows = ordesk_live_rows($conn, "SELECT a.id,a.approval_no,i.department AS done_dept,i.done_at$typeSelA FROM ceo_approval_involved i JOIN ceo_approvals a ON a.id=i.approval_id WHERE i.status='DONE' AND i.department<>? AND i.done_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) AND $rel$lgtSkip ORDER BY i.done_at DESC LIMIT 30", "sss", $dept, $dept, $dept);
+                    $rows = ordesk_live_rows($conn, "SELECT a.id,a.approval_no,i.department AS done_dept,i.done_at$typeSelA FROM ceo_approval_involved i JOIN ceo_approvals a ON a.id=i.approval_id WHERE i.status='DONE' AND i.department<>? AND i.done_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) AND $rel$lgtSkip ORDER BY i.done_at DESC LIMIT 30", "ssis", $dept, $dept, $uid, $dept);
                     foreach ($rows as $r) ordesk_live_add($items, "CEO_APPROVALS", $r["id"], $r["approval_no"], "CEO_DONE", "DONE", "Request done", $typeOf($r) . $lgtNo($r["approval_no"]) . " was marked done by " . ($r["done_dept"] ?: "a section") . ".", $ceoUrl . intval($r["id"]), "View Request", 46, $r["done_at"], false, $r["done_dept"]);
                 }
                 if ($hasInv) {
