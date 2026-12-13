@@ -81,6 +81,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .adjustment-kpi.green{background:#f3fbf7}.adjustment-kpi.green .kpi-icon{background:#e3f6eb;color:#16884c}
 .adjustment-kpi.violet{background:#f8f5ff}.adjustment-kpi.violet .kpi-icon{background:#eee7ff;color:#7745c8}
 .adjustment-kpi.amber{background:#fffaf0}.adjustment-kpi.amber .kpi-icon{background:#fff0cc;color:#d39200}
+.adjustment-kpi.slate{background:#f1f3f7}.adjustment-kpi.slate .kpi-icon{background:#e3e6ec;color:#4a5568}
 .adjustment-kpi.red{background:#fff5f5}.adjustment-kpi.red .kpi-icon{background:#ffe6e7;color:#d43e49}
 .kpi-icon svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 
@@ -790,11 +791,11 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 }
 
 /* V2.786: branch KPIs share one scoped four-card layout. */
-.mk .kpis.tc-branch-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+.mk .kpis.tc-branch-kpis{grid-template-columns:repeat(5,minmax(0,1fr))}
 .mk .tc-branch-kpis .kpi{min-width:0}
 .mk .tc-branch-kpis .kpi label,.mk .tc-branch-kpis .kpi span{overflow-wrap:anywhere;line-height:1.4}
 .mk .tc-branch-kpis .kpi strong{overflow-wrap:anywhere}
-@media(max-width:1250px){.mk .kpis.tc-branch-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:1250px){.mk .kpis.tc-branch-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.mk .tc-branch-kpis .kpi:last-child{grid-column:1/-1}}
 @media(max-width:400px){.mk .kpis.tc-branch-kpis{grid-template-columns:minmax(0,1fr)}}
 
 /* V2.790: read-only KPI detail navigation. */
@@ -1250,8 +1251,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 /* V2.893 Audit KPIs strip (row 1 assignments, row 2 branches) + inline drill sections */
 .mk .acal-kpis .adjustment-kpi-grid{display:grid;gap:12px;margin-top:10px}
 .mk .acal-kpis .acal-k1{grid-template-columns:repeat(3,minmax(0,1fr))}
-.mk .acal-kpis .acal-k2{grid-template-columns:repeat(4,minmax(0,1fr))}
-@media(max-width:1320px){.mk .acal-kpis .acal-k2{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.mk .acal-kpis .acal-k2{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
 @media(max-width:600px){.mk .acal-kpis .acal-k1{grid-template-columns:1fr 1fr}.mk .acal-kpis .acal-k1>:first-child{grid-column:1/-1}}
 .mk .acal-kpis .ordesk-kpi-card{width:100%;font:inherit;text-align:left;text-decoration:none;color:inherit;cursor:pointer;transition:transform .18s,box-shadow .18s,border-color .18s}
 .mk .acal-kpis .ordesk-kpi-card:hover{transform:translateY(-3px);box-shadow:0 10px 22px rgba(15,58,125,.14)}
@@ -1392,3 +1392,23 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .atr-rates .atr-import{border-style:dashed;background:#fbfcff;margin:0 0 16px}
 .atr-rates > .acmi-add{margin-bottom:16px}
 @media(max-width:760px){.atr-card-head{padding:16px}.atr-prepare{flex-direction:column;align-items:stretch;width:100%}.atr-prepare label{flex-basis:auto}.mk .atr-card.atr-table-wrap .atr-table{width:calc(100% - 32px);margin:0 16px 8px}.atr-table-wrap .atr-empty{margin:0 16px 16px}.atr-tabs{gap:20px}}
+
+/* V2.1038 Closed branches: slate Closed tone, grey badge on Branch Overview rows, inline list under the Audit KPIs strip (no drawer, no scroll box) */
+.mk .kpi.slate{background:#f1f3f7}
+.mk .acal-kpis .acal-sched-note{margin:10px 0 0;padding:10px 14px;border-radius:10px;background:#eef2fa;color:#244a95;font-size:13px;font-weight:650}
+.mk .acal-kpis .acal-sched-note[hidden]{display:none}
+.mk .acal-kpis .ordesk-kpi-card.slate[aria-expanded="true"]{border-color:#244a95;box-shadow:0 0 0 2px rgba(36,74,149,.18)}
+.mk .bo-closed{display:inline-block;margin-top:4px;padding:2px 8px;border-radius:6px;background:#e3e6ec;color:#3a4458;font-size:11.5px;font-weight:700;max-width:100%;overflow-wrap:anywhere}
+.mk .acal-closed{margin-top:14px;padding:0}
+.mk .acal-closed .cl-head{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;padding:16px 20px}
+.mk .acal-closed .cl-head h3{margin:0;font-size:16px;font-weight:800;color:#16213a;overflow-wrap:anywhere}
+.mk .acal-closed .cl-head p{margin:2px 0 0;font-size:12.5px;color:#4a5568}
+.mk .acal-closed .cl-sc{display:flex;gap:8px;flex-wrap:wrap}
+.mk .acal-closed .cl-sc button{width:auto !important;min-width:0 !important;min-height:40px !important}
+.mk .acal-closed .cl-sc button[aria-pressed="true"]{background:#244a95;border-color:#244a95;color:#fff}
+.mk .acal-closed .cl-t{width:100%;border-collapse:collapse}
+.mk .acal-closed .cl-t th{text-align:left;font-size:11px !important;padding:10px 16px !important}
+.mk .acal-closed .cl-t td{padding:12px 16px !important;font-size:13.5px;border-top:1px solid #edf0f6;vertical-align:top;overflow-wrap:anywhere}
+.mk .acal-closed .cl-pill{display:inline-block;padding:3px 10px;border-radius:12px;background:#e3e6ec;color:#3a4458;font-size:12px;font-weight:700}
+.mk .acal-closed .cl-none{margin:0;padding:6px 20px 18px;color:#4a5568;font-size:13.5px}
+@media(max-width:700px){.mk .acal-closed .cl-t thead{display:none}.mk .acal-closed .cl-t,.mk .acal-closed .cl-t tbody,.mk .acal-closed .cl-t tr,.mk .acal-closed .cl-t td{display:block;width:100%;box-sizing:border-box}.mk .acal-closed .cl-t tr{border-top:1px solid #edf0f6;padding:6px 0}.mk .acal-closed .cl-t td{border:0;padding:3px 16px !important}.mk .acal-closed .cl-t td:before{content:attr(data-l) ": ";font-weight:700;color:#4a5568}}@container bo-page (min-width:56rem){.mk .bo section.kpis.tc-branch-kpis{grid-template-columns:repeat(5,minmax(0,1fr))}}

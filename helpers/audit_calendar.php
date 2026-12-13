@@ -1169,7 +1169,9 @@ if (!function_exists('acal_load_rows')) {
             $r['type_group'] = acal_type_group($r['inventory_type']);
             $r['auditors'] = array_values(array_unique(array_merge(acal_auditor_names($r['physical_by']), acal_auditor_names($r['reporting_by']))));
             $r['frequency'] = $r['source_sheet'] === 'QUARTERLY' ? 'Quarterly' : 'Monthly';
-            $r['inactive'] = acal_branch_inactive($r['branch_status'] ?? 'ACTIVE') ? 1 : 0;
+            $r['closed_status'] = acal_branch_inactive($r['branch_status'] ?? 'ACTIVE') ? 1 : 0;
+            // V2.1038: a Closed row that carries a visit date is a visit that happened (branch closed afterwards): it counts. Closed + no date stays out.
+            $r['inactive'] = $r['closed_status'] && empty($r['inventory_date']) && trim((string) ($r['inventory_text'] ?? '')) === '' ? 1 : 0;
         }
         unset($r);
         return $rows;
@@ -1446,15 +1448,12 @@ if (!function_exists('acal_tc_roster')) {
                 if ($p > 0) $all[$p] = true;
             }
             if ($any === null) continue;
-            foreach ($active as $p => $_) unset($closed[$p]);
-            $first = $all ? min(array_keys($all)) : 1;
-            $lastActive = $active ? max(array_keys($active)) : ($monthly ? 12 : 4);
-            $closedAfter = $closed && max(array_keys($closed)) > $lastActive;
             if (($f['areas'] && !in_array($any['area'], $f['areas'], true)) || ($f['companies'] && !in_array($any['company'], $f['companies'], true)) || ($f['types'] && !in_array($any['type_group'], $f['types'], true))) continue;
             $code = abc_normalize_branch_code($any['branch_code']);
             $year = (int) ($any['schedule_year'] ?? 0);
-            for ($p = $first; $p <= ($monthly ? 12 : 4); $p++) {
-                if (isset($closed[$p]) || ($closedAfter && $p > $lastActive)) continue;
+            // V2.1038: a branch is a target only in the periods it is scheduled (has a counted row); no schedule = not a target that period.
+            foreach (array_keys($active) as $p) {
+                if ($p > ($monthly ? 12 : 4)) continue;
                 if ($picked && !array_intersect($monthly ? [$p] : [$p * 3 - 2, $p * 3 - 1, $p * 3], $months)) continue;
                 $period = ($monthly ? 'M' : 'Q') . $p;
                 $targets[$group . '|' . $code . '|' . $year . '|' . $period] = ['code' => $code, 'group' => $group, 'year' => $year, 'period' => $period, 'month' => $monthly ? $p : ($p - 1) * 3 + 1, 'company' => (string) $any['company'], 'area' => (string) $any['area']];
@@ -1464,11 +1463,67 @@ if (!function_exists('acal_tc_roster')) {
     }
 }
 
+if (!function_exists('acal_closed_branches')) {
+    /* V2.1038: branches with Closed rows, per year. cm = 0-based months closed (Closed + no visit date), vm = months marked Closed but with a visit
+       (the visit counts), am = months with a counted row. label = period-free text; the dashboard and Branch Overview both print it. */
+    function acal_closed_branches(array $rows, $today = null)
+    {
+        $today = $today ?? date('Y-m-d');
+        $by = [];
+        foreach ($rows as $r) {
+            $code = strtoupper(trim((string) ($r['branch_code'] ?? '')));
+            $m = (int) ($r['month_no'] ?? 0);
+            if ($code === '' || $m < 1 || $m > 12) continue; // no-group branches (e.g. SMOC) stay listed: awareness, not roster
+            $k = $code . '|' . (int) ($r['schedule_year'] ?? 0);
+            $b = $by[$k] ?? ['b' => $code, 'g' => acal_branch_group($code), 'y' => (int) ($r['schedule_year'] ?? 0), 'c' => '', 'a' => '', 'cm' => [], 'vm' => [], 'am' => [], 'last' => ''];
+            $b['c'] = $b['c'] ?: (string) ($r['company'] ?? '');
+            $b['a'] = $b['a'] ?: (string) ($r['area'] ?? '');
+            if (!empty($r['inactive'])) $b['cm'][$m - 1] = $m - 1;
+            else {
+                $b['am'][$m - 1] = $m - 1;
+                if (!empty($r['closed_status'])) $b['vm'][$m - 1] = $m - 1;
+            }
+            $d = (string) ($r['inventory_date'] ?? '');
+            if ($d !== '' && $d <= $today && $d > $b['last']) $b['last'] = $d;
+            $by[$k] = $b;
+        }
+        $out = [];
+        foreach ($by as $b) {
+            if (!$b['cm'] && !$b['vm']) continue;
+            foreach (['cm', 'vm', 'am'] as $f) { sort($b[$f]); $b[$f] = array_values($b[$f]); }
+            $b['label'] = acal_closed_label($b);
+            $out[] = $b;
+        }
+        usort($out, function ($x, $y) { return strcmp($x['b'], $y['b']) ?: ($x['y'] <=> $y['y']); });
+        return $out;
+    }
+}
+
+if (!function_exists('acal_closed_label')) {
+    function acal_closed_label(array $b)
+    {
+        $mn = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+        $ab = function ($i) use ($mn) { return substr($mn[$i], 0, 3); };
+        if (!$b['cm']) return $ab($b['vm'][0]) . ' visit counted (row marked Closed)';
+        $seen = array_unique(array_merge($b['cm'], $b['am']));
+        rsort($seen);
+        $since = null;
+        foreach ($seen as $i) { if (in_array($i, $b['cm'], true)) $since = $i; else break; }
+        if (!$b['am']) return min($b['cm']) === 0 && max($b['cm']) === 11 ? 'Closed all year' : 'Closed since ' . $mn[min($b['cm'])];
+        if ($since !== null) return 'Closed since ' . $mn[$since];
+        $lo = min($b['cm']); $hi = max($b['cm']);
+        $next = null;
+        foreach ($b['am'] as $i) if ($i > $hi) { $next = $i; break; }
+        return 'Closed ' . ($lo === $hi ? $ab($lo) : $ab($lo) . '–' . $ab($hi)) . ($next !== null ? ' · reopened ' . $ab($next) : '');
+    }
+}
 if (!function_exists('acal_branch_overview')) {
     /* V2.795: one row per branch code, folded from the branch-period summary. Visits = distinct completed start dates (same date = one visit);
        repeat visits never add to Visited. Unavailable (available=false) when the summary had no usable target roster. */
-    function acal_branch_overview(array $summary, $group = '', $category = '', $q = '', $page = 1)
+    function acal_branch_overview(array $summary, $group = '', $category = '', $q = '', $page = 1, array $closedList = [])
     {
+        $closedBy = [];
+        foreach ($closedList as $cb) $closedBy[$cb['b']] = $cb;
         $reason = (string) ($summary['counts']['tc_coverage_reason'] ?? '');
         if (($summary['counts']['tc_target'] ?? null) === null) return ['available' => false, 'reason' => $reason];
         $by = [];
@@ -1505,8 +1560,15 @@ if (!function_exists('acal_branch_overview')) {
             if ($category === 'visited' && $b['visits'] < 1) continue;
             if ($category === 'remaining' && $b['visits'] >= 1) continue;
             if ($category === 'repeat' && $b['visits'] < 2) continue;
+            $b['closed_info'] = $closedBy[$b['code']] ?? null;
+            if ($category === 'closed' && !$b['closed_info']) continue;
             if ($q !== '' && strpos(strtoupper($b['code'] . ' ' . $b['company'] . ' ' . $b['area']), $q) === false) continue;
             $rows[] = $b;
+        }
+        $out['closed'] = count($closedBy);
+        if ($category === 'closed') { // branches closed all year have no counted row, so they are not in the roster: listed here so nobody wonders where they went
+            $have = array_column($rows, 'code');
+            foreach ($closedBy as $cb) if (!in_array($cb['b'], $have, true) && ($group === '' || $cb['g'] === $group) && ($q === '' || strpos(strtoupper($cb['b'] . ' ' . $cb['c'] . ' ' . $cb['a']), $q) !== false)) $rows[] = ['code' => $cb['b'], 'group' => $cb['g'], 'conflict' => false, 'company' => $cb['c'], 'area' => $cb['a'], 'dates' => [], 'periods' => [], 'obligations' => 0, 'done' => 0, 'submitted' => 0, 'closed' => 0, 'visits' => 0, 'latest' => $cb['last'] ?: null, 'closed_info' => $cb, 'outside' => true];
         }
         $pages = max(1, (int) ceil(count($rows) / 20));
         $page = is_scalar($page) ? filter_var($page, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : false;
@@ -1978,7 +2040,7 @@ if (!function_exists('acal_parse_branch_sheet')) {
             if ($start !== null) $month = (int) substr($start, 5, 2);
             $status = strtoupper(trim(acal_text($f['status'] ?? '')));
             if ($status === '') $status = 'ACTIVE';
-            if (acal_branch_inactive($status)) $stats['inactive']++;
+            if (acal_branch_inactive($status) && $start === null && $invText === '') $stats['inactive']++; // V2.1038: a Closed row with a visit date is still a visit
             $row = [
                 'sheet' => 'BRANCH', 'excel_row' => $number, 'month_no' => $month, 'quarter_no' => acal_quarter_of_month($month),
                 'area' => acal_canon_area($f['area'] ?? ''), 'branch_code' => mb_substr($branch, 0, 30),

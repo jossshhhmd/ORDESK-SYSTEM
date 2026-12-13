@@ -602,7 +602,7 @@ if ($view === 'entry') {
 <!doctype html><!-- patch-v2.687 --><html><head><meta charset="utf-8"><!-- patch-v2.689 --><meta name="viewport" content="width=device-width,initial-scale=1"><title>Audit Calendar | ORDESK</title><link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=20260608">
 <!-- patch-v2.703 --><!-- patch-v2.704 --><!-- patch-v2.705 --><!-- patch-v2.725 --><!-- patch-v2.737 --><!-- patch-v2.738 --><!-- patch-v2.782 --><!-- patch-v2.783-head-office-requests -->
 <!-- patch-v2.804-general-audit-calendar -->
-<link rel="stylesheet" href="assets/audit_calendar.css?v=2.965">
+<link rel="stylesheet" href="assets/audit_calendar.css?v=2.1038">
 <link rel="stylesheet" href="assets/audit_calendar_kpi_ui.css?v=2.805">
 <link rel="stylesheet" href="assets/audit_field_operations.css?v=2.841">
 <link rel="stylesheet" href="assets/dashboard_kpi.css?v=2.588">
@@ -861,6 +861,7 @@ if (!isset($segTabs[$seg])) $seg = 'daily'; ?>
     $recordsAllYears = in_array($workspace, ['records', 'branches'], true) && (string) ($_GET['year'] ?? 'all') === 'all';
     $allRows = [];
     foreach ($recordsAllYears ? $f['years'] : [$f['year']] as $year) $allRows = array_merge($allRows, acal_load_rows($conn, $year));
+    $closedList = acal_closed_branches($allRows); // V2.1038: Closed branches (card, list, Branch Overview tag)
     $options = acal_filter_options($allRows,$conn);
     $f['auditors']=array_values(array_intersect($f['auditors'],array_map('strval',array_keys($options['auditors']))));
     $rows = acal_apply_filters($allRows, $f);
@@ -884,7 +885,7 @@ if (!isset($segTabs[$seg])) $seg = 'daily'; ?>
     $bo = null;
     if ($workspace === 'branches') {
         $boGroup = ['sw' => 'SW', 'ocampos' => 'OCAMPOS'][is_string($_GET['group'] ?? null) ? strtolower($_GET['group']) : ''] ?? '';
-        $boKpi = in_array($_GET['kpi'] ?? null, ['visited', 'remaining', 'repeat'], true) ? $_GET['kpi'] : '';
+        $boKpi = in_array($_GET['kpi'] ?? null, ['visited', 'remaining', 'repeat', 'closed'], true) ? $_GET['kpi'] : '';
         $fBo = $f;
         foreach (['areas', 'types', 'statuses', 'auditors'] as $boKey) $fBo[$boKey] = [];
         $fBo['q'] = '';
@@ -909,7 +910,7 @@ if (!isset($segTabs[$seg])) $seg = 'daily'; ?>
         $boRows = acal_kpi_rows($allRows, $fBo);
         if ($boDates) $boRows = array_values(array_filter($boRows, function ($r) use ($boDates) { $d = $r['inventory_date'] ?? null; return $d === null || ($d >= $boDates['from'] && $d <= $boDates['to']); }));
         $boSummary = acal_tc_summary($boRows, null, acal_tc_roster($allRows, $fBo));
-        $bo = acal_branch_overview($boSummary, $boGroup, $boKpi, $f['q'], $_GET['page'] ?? 1);
+        $bo = acal_branch_overview($boSummary, $boGroup, $boKpi, $f['q'], $_GET['page'] ?? 1, $closedList);
         $boQuery = array_filter(['workspace' => 'branches', 'year' => $recordsAllYears ? 'all' : $f['year'], 'group' => strtolower($boGroup), 'companies' => $f['companies'], 'from' => $boRange['from'], 'to' => $boRange['to'], 'q' => $f['q']], function ($v) { return $v !== [] && $v !== ''; });
         $boUrl = function ($kpi = '', $page = 1) use ($boQuery) {
             $q = $boQuery;
@@ -1263,7 +1264,7 @@ $boFmt = function ($d) { return (new DateTimeImmutable($d))->format('M j, Y'); }
 $boPct = function ($n, $d) { return $d > 0 ? (string) min(100, max(0, round(100 * $n / $d, 1))) : '0'; };
 $boPeriod = function ($g) { return $g['year'] . ' · ' . ($g['period'][0] === 'M' ? ucfirst(strtolower(acal_month_names()[(int) substr($g['period'], 1)])) : $g['period']); };
 $boGroupLabel = ['SW' => 'SW', 'OCAMPOS' => 'Ocampos'];
-$boAllData = $boGroup !== '' ? acal_branch_overview($boSummary, '', '', '', 1) : $bo;
+$boAllData = $boGroup !== '' ? acal_branch_overview($boSummary, '', '', '', 1, $closedList) : $bo;
 $boRange = ($boRange ?? []) + ['from' => '', 'to' => '', 'min' => '', 'max' => '', 'note' => ''];
 $boDay = function ($d) { $t = strtotime($d); return $t ? date('M j, Y', $t) : $d; };
 $boSpan = $boRange['from'] !== '' && $boRange['to'] !== '' ? $boDay($boRange['from']) . ' – ' . $boDay($boRange['to']) : ($boRange['from'] !== '' ? 'From ' . $boDay($boRange['from']) : ($boRange['to'] !== '' ? 'Until ' . $boDay($boRange['to']) : 'All dates'));
@@ -1310,7 +1311,7 @@ foreach ($boBlocks as $boBi => [$boD, $boTitle, $boActive]):
     <?php endif; ?>
 </section>
 <section class="kpis tc-branch-kpis" aria-label="<?php echo acal_h($boTitle); ?> summary">
-<?php foreach ([['', 'Total branches', $boD['total'], 'Unique target branches', 'green'], ['visited', 'Visited', $boD['visited'], 'At least one visit', 'green'], ['remaining', 'Remaining', $boD['remaining'], 'No visit yet', 'amber'], ['repeat', 'Repeat-visited', $boD['repeat'], 'Two or more visit dates', 'violet']] as [$boK, $boLabel, $boVal, $boNote, $boTone]): ?>
+<?php foreach ([['', 'Total branches', $boD['total'], 'Unique target branches', 'green'], ['visited', 'Visited', $boD['visited'], 'At least one visit', 'green'], ['remaining', 'Remaining', $boD['remaining'], 'No visit yet', 'amber'], ['repeat', 'Repeat-visited', $boD['repeat'], 'Two or more visit dates', 'violet'], ['closed', 'Closed', $boD['closed'] ?? 0, 'Not counted while closed', 'slate']] as [$boK, $boLabel, $boVal, $boNote, $boTone]): ?>
 <a class="kpi <?php echo $boTone; ?>" href="<?php echo acal_h($boUrl($boK)); ?>#boList"<?php echo $boActive && $boKpi === $boK ? ' aria-current="true"' : ''; ?>><span class="tc-kpi-label"><?php echo acal_h($boLabel); ?></span><strong><?php echo number_format($boVal); ?></strong><span><?php echo acal_h($boNote); ?></span></a>
 <?php endforeach; ?>
 </section>
@@ -1319,7 +1320,7 @@ foreach ($boBlocks as $boBi => [$boD, $boTitle, $boActive]):
 <?php if ($bo['available']): ?>
 <?php if ($bo['conflicts'] > 0): ?><p class="meta"><?php echo number_format($bo['conflicts']); ?> branch code(s) appear under two groups and are marked "Group conflict"; they are not merged.</p><?php endif; ?>
 <section id="acalKpiDetails" class="panel tc-details" aria-labelledby="boListHeading">
-    <div class="tc-details-head tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3" id="boList"><div><p class="tc-eyebrow">Unique branches</p><h2 id="boListHeading" tabindex="-1"><?php echo acal_h(['' => 'All branches', 'visited' => 'Visited branches', 'remaining' => 'Remaining branches', 'repeat' => 'Repeat-visited branches'][$boKpi]); ?></h2><p><?php echo $bo['count'] ? 'Showing ' . (($bo['page'] - 1) * 20 + 1) . '–' . min($bo['page'] * 20, $bo['count']) . ' of ' . number_format($bo['count']) . ' branches' : 'No branches to show'; ?><?php echo $f['q'] !== '' ? ' · Search “' . acal_h($f['q']) . '”' : ''; ?></p></div><?php if ($boKpi !== ''): ?><a class="tw:kpi-btn" href="<?php echo acal_h($boUrl('')); ?>#boList">Show all branches</a><?php endif; ?></div>
+    <div class="tc-details-head tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:gap-3" id="boList"><div><p class="tc-eyebrow">Unique branches</p><h2 id="boListHeading" tabindex="-1"><?php echo acal_h(['' => 'All branches', 'visited' => 'Visited branches', 'remaining' => 'Remaining branches', 'repeat' => 'Repeat-visited branches', 'closed' => 'Closed branches'][$boKpi]); ?></h2><p><?php echo $bo['count'] ? 'Showing ' . (($bo['page'] - 1) * 20 + 1) . '–' . min($bo['page'] * 20, $bo['count']) . ' of ' . number_format($bo['count']) . ' branches' : 'No branches to show'; ?><?php echo $f['q'] !== '' ? ' · Search “' . acal_h($f['q']) . '”' : ''; ?></p></div><?php if ($boKpi !== ''): ?><a class="tw:kpi-btn" href="<?php echo acal_h($boUrl('')); ?>#boList">Show all branches</a><?php endif; ?></div>
     <?php if (!$bo['count']): ?>
     <p class="tc-empty"><?php echo $bo['total'] === 0 ? 'No target branches in this selection.' : 'No branch matches this card and search. Totals above are unchanged.'; ?></p>
     <?php else: ?>
@@ -1329,7 +1330,7 @@ foreach ($boBlocks as $boBi => [$boD, $boTitle, $boActive]):
         <details class="bo-row" role="listitem" data-state="<?php echo $boState; ?>">
             <summary class="bo-sum">
                 <strong class="bo-code"><?php echo acal_h($b['code']); ?></strong>
-                <span class="bo-name"><span class="bo-company"><?php echo acal_h($b['company'] ?: $b['code']); ?></span><span class="bo-area"><?php echo acal_h($b['area'] !== '' ? 'Area · ' . $b['area'] : 'Area not set'); ?></span></span>
+                <span class="bo-name"><span class="bo-company"><?php echo acal_h($b['company'] ?: $b['code']); ?></span><span class="bo-area"><?php echo acal_h($b['area'] !== '' ? 'Area · ' . $b['area'] : 'Area not set'); ?></span><?php if (!empty($b['closed_info'])): ?><span class="bo-closed"><?php echo acal_h($b['closed_info']['label']); ?></span><?php endif; ?></span>
                 <span class="bo-f"><span class="bo-lab">Group</span><span class="bo-v"><span class="bo-grp" data-g="<?php echo acal_h($b['group']); ?>"><?php echo acal_h($boGroupLabel[$b['group']] ?? $b['group']); ?></span><?php if ($b['conflict']): ?> <span class="tw:kpi-badge tc-pending">Group conflict</span><?php endif; ?></span></span>
                 <span class="bo-f"><span class="bo-lab">Latest visit</span><span class="bo-v"><?php if ($b['latest']): ?><time class="bo-date" datetime="<?php echo acal_h($b['latest']); ?>"><?php echo acal_h($boFmt($b['latest'])); ?></time><?php else: ?><span class="bo-none">Not yet visited</span><?php endif; ?></span></span>
                 <span class="bo-f"><span class="bo-lab">Team visits</span><span class="bo-v bo-num bo-visits"><strong><?php echo (int) $b['visits']; ?></strong> <?php echo (int) $b['visits'] === 1 ? 'visit' : 'visits'; ?></span></span>
@@ -1431,6 +1432,7 @@ foreach ($boBlocks as $boBi => [$boD, $boTitle, $boActive]):
         ?>
         <section class="panel adjustment-kpi-panel ordesk-kpi-panel acal-kpis" aria-label="Audit KPIs" data-report-name="Audit KPIs"><div class="kpi-head"><div class="kpi-cap"><strong>Audit KPIs</strong><span id="acalPerCap">Monthly · all 12 months · <?php echo (int) $f['year']; ?></span></div>
             <details class="gopt cov-options" id="acalPerBar"><summary>Change period</summary><div class="gbody cov-options-body"><div id="acalPerBody"></div><div id="acalKF"></div></div></details></div>
+            <p class="acal-kpi-note acal-sched-note" id="acalSchedNote" role="status" hidden></p>
             <?php if ($repKpi !== null && !empty($repKpi['notice'])): ?><p class="acal-kpi-note" role="status"><?php echo acal_h($repKpi['notice']); ?></p><?php endif; ?>
             <?php if ($repKpi !== null): ?>
             <div class="adjustment-kpi-grid ordesk-kpi-grid acal-k1" data-label-plain>
@@ -1445,9 +1447,11 @@ foreach ($boBlocks as $boBi => [$boD, $boTitle, $boActive]):
                 $dbCard('a', 'vis', 'Visited Branch', number_format($dbBo['visited']), 'At least one visit', 'green', 'check', $dbLink('visited'));
                 $dbCard('a', 'rem', 'Branch for Visit', number_format($dbBo['remaining']), 'No visit yet', 'amber', 'blank', $dbLink('remaining'));
                 $dbCard('button', 'acc', 'Accomplishment', '—', 'SW per quarter · Ocampos per month', 'violet', 'pct'); ?>
+                <button type="button" class="adjustment-kpi ordesk-kpi-card slate" data-cl-card aria-expanded="false" aria-controls="acalClosed"><span class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span><div><span>Closed Branches</span><strong>—</strong><small>Not counted · closed this period</small></div></button>
             </div>
             <?php endif; ?>
         </section>
+        <section class="panel acal-closed" id="acalClosed" aria-label="Closed branches" hidden></section>
         <div id="acalDrill" class="acal-drill">
             <?php foreach (array_merge($repKpi !== null ? ['fun' => ['fun', 'fap'], 'hod' => ['hod']] : [], ['brd' => ['brd'], 'acc' => ['acc']]) as $dbDk => $dbDw): ?>
             <section class="acal-dsec" data-drill="<?php echo $dbDk; ?>" data-report-name="<?php echo acal_h($repPanels[$dbDw[0]][0]); ?>" hidden>
@@ -1468,7 +1472,7 @@ foreach ($boBlocks as $boBi => [$boD, $boTitle, $boActive]):
 </div>
 </div>
 <?php
-    $repJson = json_encode(['rows' => $repRows, 'kpi' => $repKpi, 'br' => $dbBr, 'brNote' => !empty($dbBo['available']) ? '' : (string) ($dbBo['reason'] ?? ''), 'today' => date('Y-m-d'), 'hoReasons' => aci_reasons(), 'due' => (int) $dueDays, 'year' => (int) $f['year'], 'years' => array_values(array_map('intval', $repYears)), 'roster'=>aper_roster_options($conn), 'staffAll'=>aper_staff_labels($conn), 'alias'=>acal_auditor_aliases(), 'init' => ['a' => count($f['areas']) === 1 ? (string) reset($f['areas']) : 'All', 'c' => count($f['companies']) === 1 ? (string) reset($f['companies']) : 'All', 'u' => count($f['auditors']) === 1 ? (string) reset($f['auditors']) : 'All']], JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    $repJson = json_encode(['rows' => $repRows, 'kpi' => $repKpi, 'br' => $dbBr, 'closed' => $closedList, 'brNote' => !empty($dbBo['available']) ? '' : (string) ($dbBo['reason'] ?? ''), 'today' => date('Y-m-d'), 'hoReasons' => aci_reasons(), 'due' => (int) $dueDays, 'year' => (int) $f['year'], 'years' => array_values(array_map('intval', $repYears)), 'roster'=>aper_roster_options($conn), 'staffAll'=>aper_staff_labels($conn), 'alias'=>acal_auditor_aliases(), 'init' => ['a' => count($f['areas']) === 1 ? (string) reset($f['areas']) : 'All', 'c' => count($f['companies']) === 1 ? (string) reset($f['companies']) : 'All', 'u' => count($f['auditors']) === 1 ? (string) reset($f['auditors']) : 'All']], JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
     $repHtml = ob_get_clean();
     $repOut = odr_register_html($repHtml, $repContext);
     echo $repOut !== '' ? $repOut : $repHtml;
@@ -1487,7 +1491,7 @@ foreach ($boBlocks as $boBi => [$boD, $boTitle, $boActive]):
 <?php endif; /* view */ ?>
 </div>
 <script src="assets/dashboard_prefs.js?v=2.675" defer></script>
-<script src="assets/audit_calendar.js?v=2.964" defer></script>
+<script src="assets/audit_calendar.js?v=2.1038" defer></script>
 <script type="application/json" id="afConfig"><?php echo json_encode(['csrf'=>csrf_token(),'coordinator'=>af_coordinator(),'labels'=>af_labels()], JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT); ?></script>
 <script src="assets/audit_field_operations.js?v=2.841" defer></script>
 <?php if ($view === 'dashboard' && $workspace === 'report'): ?><script src="assets/dashboard_report_export.js?v=2.965" defer></script><?php endif; ?>

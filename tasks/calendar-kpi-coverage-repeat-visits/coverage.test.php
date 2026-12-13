@@ -25,15 +25,15 @@ same(run($rows, filt([10]))['groups']['OCAMPOS|OBIC|2026|M10']['visit_count'], 2
 $r2 = $rows; $r2[0]['inventory_end_date'] = '2026-10-03';   // continuous range counts once
 same(run($r2, filt([10]))['counts']['tc_team_visits'], 8, 'g1 range once');
 
-// Group 2: OFJI has no October row (only September) -> still a target, unvisited; a revisit cannot compensate. CLOSED row removes it.
+// Group 2 (V2.1038 scheduled-only, John 2026-12-13): OFJI has no October row (only September) -> NOT a target in October. A revisit cannot compensate. CLOSED row removes it.
 $rows = [];
 foreach (array_slice($oc, 0, 6) as $i => $c) $rows[] = row($c, 10, '2026-10-0' . ($i + 1));
 $rows[] = row('OFJI', 9, '2026-09-03');
 $rows[] = row('OBIC', 10, '2026-10-20');
 $sum = run($rows, filt([10])); $s = $sum['counts'];
-same([$s['tc_target'], $s['tc_visited'], $s['tc_remaining'], $s['tc_noschedule'], $s['tc_coverage']], [7, 6, 1, 1, 85.71], 'g2 coverage');
+same([$s['tc_target'], $s['tc_visited'], $s['tc_remaining'], $s['tc_noschedule'], $s['tc_coverage']], [6, 6, 0, 0, 100.0], 'g2 coverage');
 same([$s['tc_team_visits'], $s['tc_repeat_visits']], [7, 1], 'g2 frequency');
-same(!empty($sum['groups']['OCAMPOS|OFJI|2026|M10']['no_row']), true, 'g2 missing row disclosed');
+same(isset($sum['groups']['OCAMPOS|OFJI|2026|M10']), false, 'g2 unscheduled branch is not a target');
 $rows[] = row('OFJI', 10, null, null, 1);
 same(run($rows, filt([10]))['counts']['tc_target'], 6, 'g2 closed branch leaves target');
 $t = $rows; $t[] = row('OGAL', 10, '2026-11-02');            // date outside its scheduled month
@@ -45,7 +45,7 @@ same([$sum['counts']['tc_target'], $sum['counts']['tc_coverage'], $sum['counts']
 // Group 3: SW counts per quarter; Oct + Nov revisit = one covered obligation x2; Q1 is a separate obligation; weighted totals; zero target.
 $rows = [row('JOSE', 1, '2026-01-10'), row('JOSE', 10, '2026-10-05'), row('JOSE', 11, '2026-11-02')];
 $sum = run($rows, filt()); $s = $sum['counts'];
-same([$s['tc_target'], $s['tc_visited'], $s['tc_coverage']], [4, 2, 50.0], 'g3 weighted totals (Q2, Q3 have no row but are targets)');
+same([$s['tc_target'], $s['tc_visited'], $s['tc_coverage']], [2, 2, 100.0], 'g3 weighted totals (V2.1038 scheduled-only: Q2, Q3 have no row so they are not targets)');
 same([$sum['groups']['SW|JOSE|2026|Q4']['visit_count'], $s['tc_repeat_visits']], [2, 1], 'g3 Q4 x2');
 $s = run($rows, filt([10]))['counts'];
 same([$s['tc_target'], $s['tc_visited']], [1, 1], 'g3 month pick keeps the whole quarter');

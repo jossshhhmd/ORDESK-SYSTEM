@@ -1223,9 +1223,25 @@ const fTxt=()=>[rF.a==='All'?'All areas':rF.a,rF.c==='All'?'All companies':rF.c,
 const shown=k=>{if(k==='kpi')return true;const p=panelOf(k),s=p&&p.closest('[data-drill]');return !!p&&!(s&&s.hidden);};
 function syncContext(){try{const c=JSON.parse(root.dataset.reportContext||'{}');c.filters=[{label:'Year',value:String(DATA.year)}].concat(PKEYS.filter(shown).map(k=>{use(k);return{label:'Period · '+(k==='kpi'?'Audit KPIs':W[k].t),value:perText()+(PER.sel[PER.mode]?' ('+perNames()+')':'')+(FKEYS.includes(k)?' · '+fTxt():'')};}));root.dataset.reportContext=JSON.stringify(c);}catch(e){}}
 /* V2.893 Audit KPI cards: numbers from kpiCalc('kpi') (strip period + filters); PHP prints the branch numbers first */
+/* V2.1038 Closed branches: not counted in Target / Visited / For visit. Closed in this period = no counted row in that month (Ocampos) or quarter (SW). */
+let CLSC='p';
+function clIn(b,all){use('kpi');if(rF.a!=='All'&&b.a!==rF.a)return false;if(rF.c!=='All'&&b.c!==rF.c)return false;if(rF.g!=='All'&&b.g!==rF.g)return false;
+ const sw=b.g==='SW',q=m=>Math.floor(m/3),cl=new Set(b.cm.filter(m=>!(sw&&b.am.some(a=>q(a)===q(m)))).map(m=>sw?q(m):m));
+ if(all)return b.cm.length>0||b.vm.length>0;if(!cl.size)return false;if(PER.mode==='y')return true;
+ const s=PER.sel[PER.mode],M=s&&s.length?s:(PER.mode==='q'?[0,1,2,3]:[0,1,2,3,4,5,6,7,8,9,10,11]),Q=PER.mode==='q'?M:[...new Set(M.map(q))];
+ return [...cl].some(x=>sw?Q.includes(x):PER.mode==='q'?Q.includes(q(x)):M.includes(x));}
+function closedKpi(){use('kpi');const L=(DATA.closed||[]).filter(b=>clIn(b,false)),e=root.querySelector('[data-cl-card]');
+ if(e){e.querySelector('strong').textContent=Number(L.length).toLocaleString('en-US');e.querySelector('small').textContent=PER.mode==='y'?'Not counted · closed this year':'Not counted · closed this period';}
+ const nt=document.getElementById('acalSchedNote');if(nt){const part=PER.mode!=='y'&&pPick().length<pAll().length;nt.hidden=!part;nt.textContent=part?'Counts only the branches scheduled in '+perNames()+'. A branch with no schedule in this period is not counted as "No visit yet".':'';}
+ closedPanel();}
+function closedPanel(){const sec=document.getElementById('acalClosed'),e=root.querySelector('[data-cl-card]');if(!sec)return;const open=!!e&&e.getAttribute('aria-expanded')==='true';sec.hidden=!open;if(!open)return;
+ const L=(DATA.closed||[]).filter(b=>clIn(b,CLSC==='y'));
+ sec.innerHTML='<div class="cl-head"><div><h3>Closed branches · '+(CLSC==='y'||pPick().length===pAll().length?DATA.year:esc(perNames()))+'</h3><p>For awareness only. These are not in Target, Visited or Branch for visit.</p></div><div class="cl-sc" role="group" aria-label="Closed branches scope"><button type="button" class="btn sm" data-cl-scope="p" aria-pressed="'+(CLSC==='p')+'">This period</button><button type="button" class="btn sm" data-cl-scope="y" aria-pressed="'+(CLSC==='y')+'">Whole year</button></div></div>'
+ +(L.length?'<div class="cl-tw"><table class="cl-t"><thead><tr><th>Branch</th><th>Company</th><th>Area</th><th>Status</th><th>Last visit</th></tr></thead><tbody>'+L.map(b=>'<tr><td data-l="Branch"><b>'+esc(b.b)+'</b></td><td data-l="Company">'+esc(b.c||'—')+'</td><td data-l="Area">'+esc(b.a||'—')+'</td><td data-l="Status"><span class="cl-pill">'+esc(b.label)+'</span></td><td data-l="Last visit">'+(b.last?esc(sdt(b.last)):'No visit this year')+'</td></tr>').join('')+'</tbody></table></div>':'<p class="cl-none">No closed branch '+(CLSC==='y'?'this year':'in this period')+'.</p>');}
 function repKpis(){const k=kpiCalc('kpi'),n=x=>Number(x).toLocaleString('en-US'),set=(c,v,s)=>{const e=root.querySelector('[data-kcard="'+c+'"]');if(!e)return;e.querySelector('strong').textContent=v;if(s)e.querySelector('small').textContent=s;};
  if(DATA.kpi){set('fun',n(k.fun));set('ho',n(k.ho));set('ons',n(k.ons));}
  if(BR.length){set('br',n(k.nb));set('vis',n(k.vis),pc(k.vis,k.nb)+'% of target branches');set('rem',n(k.rem));set('acc',(k.sw?k.sw.p+'%':'—')+' · '+(k.oc?k.oc.p+'%':'—'),'SW '+(k.sw?k.sw.l:'—')+' · Ocampos '+(k.oc?k.oc.l:'—'));}
+ closedKpi();
  const fs=document.getElementById('acalRepFs');if(fs)fs.textContent=filterText();syncContext();}
 /* per-panel filters (D5): Date From/To, Area, Company, Group; H.O has no area or group */
 function fHtml(w){use(w);const u=k=>[...new Set(ROWS.map(r=>r[k]))].filter(Boolean).sort(),nm=w==='kpi'?'Audit KPIs':W[w].t,ho=w==='hod',
@@ -1456,6 +1472,8 @@ function report(){LASTW=root.getBoundingClientRect?Math.round(root.getBoundingCl
 window.ORDESKAcalRedraw=report; /* the report dialog redraws every chart once its tabs are shown: charts drawn in a hidden tab use a 640-wide fallback that leaves a narrow plot on the slide */
 function gChanged(w){save();sync(w);const wasType=OPT[w].type;renderW(w,repRows(w));if(wasType!==OPT[w].type)sync(w);}
 root.addEventListener('click',e=>{const t=e.target;
+  const cc=t.closest('[data-cl-card]');if(cc){const on=cc.getAttribute('aria-expanded')!=='true';cc.setAttribute('aria-expanded',String(on));cc.classList.toggle('on',on);return closedPanel();}
+  const cs=t.closest('[data-cl-scope]');if(cs){CLSC=cs.dataset.clScope;return closedPanel();}
   const fv=t.closest('[data-fv]');if(fv){use(fv.dataset.fw);rF.g=fv.dataset.fv;if(!coOK(rF.c,rF.g)&&rF.c!=='All')rF.c='All';return perChanged(fv.dataset.fw);}
   const kc=t.closest('[data-kcard]');if(kc){if(kc.tagName==='A'&&(e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey))return;e.preventDefault();return openDrill(OPEN===kc.dataset.kcard?'':kc.dataset.kcard);}
   const dt=t.closest('[data-drill-to]');if(dt){const v=dt.dataset.drillTo;if(dt.dataset.dw==='hod')DR.hod.dept=v;else if(!DR.brd.st)DR.brd.st=v;else DR.brd.area=v;return drawDrill(true,false,dt.closest('[data-drill]').dataset.drill);}
