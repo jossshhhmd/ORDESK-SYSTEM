@@ -277,7 +277,7 @@ try {
     $many = []; for ($i = 0; $i < 11; $i++) $many[] = ["Booking", '5'];
     [$f, $files] = item_form($many, 'APPROVAL', $PDF);
     $r = cgi_save($cgi, $db, $a1, 0, true, $f, array_slice($files, 0, 6));
-    t('3 11th item refused, no row, no file', empty($r['ok']) && ($r['kind'] ?? '') === 'user' && ($r['msg'] ?? '') === 'Add at most 10 items.' && $nRows() === $before && $nFiles() === $fb, json_encode($r));
+    t('3 11th item refused, no row, no file', empty($r['ok']) && ($r['kind'] ?? '') === 'user' && ($r['msg'] ?? '') === 'Add at most 10 entries.' && $nRows() === $before && $nFiles() === $fb, json_encode($r));
     foreach ([['PNG', 'x.png', $PNG], ['DOCX', 'x.docx', zip_bytes('word/document.xml')]] as [$nm, $fn, $bytes]) {
         [$f, $files] = item_form([['Purchase Supplies', '10'], ['Purchase Supplies', '20']], 'APPROVAL', $PDF);
         $files[2] = ['items[1][photo]', $fn, $bytes]; // item 0 files are valid and saved first, then item 1 fails: they must be cleaned up
@@ -313,7 +313,7 @@ try {
     $r = cgi_save($cgi, $db, $a1, $MT, false, $f + ['items[0][id]' => $rid], [['items[0][photo][]', 'new.pdf', $PDF]]);
     t('3 a new file after a removal takes the freed kind (still unique)', !empty($r['ok']) && count(array_unique(array_column(ap_rows($conn, 'SELECT kind FROM admin_ticket_files WHERE item_id=?', 'i', $rid), 'kind'))) === 5, json_encode($r));
     $m = rejected(fn() => chk_save($conn, actor($a1), 0, ['ticket_type' => 'APPROVAL', 'items' => [['name' => 'Cabinet', 'amount' => '5']]], null, true));
-    t('3 item Drop outside the list refused', $m === 'Choose a Drop for each item: Booking, Purchase Supplies, For Purchase, Permit.', (string)$m);
+    t('3 entry category outside the list refused', $m === 'Choose a category for each entry: Booking, Purchase Supplies, For Purchase, Permit.', (string)$m);
     $cl = fn(array $it, $strict = true) => adt_clean_input('APPROVAL', ['items' => [$it]], actor($a1), $strict);
     foreach (ADT_DROPS as $d) { $r = $cl(['name' => $d, 'amount' => '', 'description' => 'Note']); t("3 Drop '$d' accepted, blank amount saved as 0", $r['items'][0]['name'] === $d && $r['items'][0]['amount'] === '0' && $r['total'] === '0.00', json_encode($r['items'])); }
     t('3 amount given still validated (abc refused)', rejected(fn() => $cl(['name' => 'Permit', 'amount' => 'abc', 'description' => 'Note'])) === 'Enter an amount greater than 0 (up to 2 decimals).');
@@ -356,7 +356,7 @@ try {
     t('4 no involved department is fine: Admin Section is always added, and a posted Admin Section is not duplicated', adt_save($conn, actor($ho), 0, $okIn(['receivers' => []]), null, false) > 0 && (function() use ($conn, $get, $ho, $okIn) { $i = adt_save($conn, actor($ho), 0, $okIn(['receivers' => ['ADMIN OFFICE', 'ADMIN OFFICE']]), null, false); return $get($i)['receivers'] === ['ADMIN OFFICE']; })());
     t('4 receiver equal to requesting refused', rejected(fn() => adt_save($conn, actor($ho), 0, $okIn(['receivers' => ['MIS']]), null, true)) === 'The receiving department must be different from the requesting department.');
     t('4 unknown receiving or requesting department refused', rejected(fn() => adt_save($conn, actor($ho), 0, $okIn(['receivers' => ['NOPE']]), null, true)) === 'Choose a valid receiving department / section.' && rejected(fn() => adt_save($conn, actor($ho), 0, $okIn(['requesting_dept' => 'NOPE']), null, true)) === 'Choose a valid requesting department / section.');
-    t('4 item without description refused', rejected(fn() => adt_save($conn, actor($ho), 0, ['items' => [['name' => 'For Purchase', 'amount' => '100', 'description' => '']]] + $okIn(), null, true)) === 'Enter a description for each item (2 to 500 characters).');
+    t('4 item without description refused', rejected(fn() => adt_save($conn, actor($ho), 0, ['items' => [['name' => 'For Purchase', 'amount' => '100', 'description' => '']]] + $okIn(), null, true)) === 'Enter a description for each entry (2 to 500 characters).');
     $q = adt_save($conn, actor($ho), 0, $okIn(), null, false);
     $qr = $get($q);
     t('4 draft keeps requesting, receivers (in order) and the item description', $qr['requesting'] === 'MIS' && $qr['receivers'] === ['ADMIN OFFICE', 'ACCOUNTING'] && $qr['items'][0]['description'] === 'For the new office');

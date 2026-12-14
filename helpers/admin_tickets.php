@@ -105,7 +105,7 @@ function adt_dept_title($s) {
 function adt_kind_role($kind) { return rtrim((string)$kind, '0123456789'); }
 function adt_free_kind($role, array $taken) {
     for ($i = 1; $i <= ADT_MAX_FILES; $i++) { $k = $i === 1 ? $role : $role . $i; if (!in_array($k, $taken, true)) return $k; }
-    throw new InvalidArgumentException('An item can have at most ' . ADT_MAX_FILES . ' files.');
+    throw new InvalidArgumentException('An entry can have at most ' . ADT_MAX_FILES . ' files.');
 }
 function adt_item_files(array $it) { return $it['files'] ? array_merge(...array_values($it['files'])) : []; }
 
@@ -269,14 +269,14 @@ function adt_clean_input($type, array $in, array $a, $strict) {
             $id = intval($it['id'] ?? 0);
             $desc = trim((string)($it['description'] ?? ''));
             if ($name === '' && $amt === '' && $desc === '' && $id === 0 && empty($it['has_file'])) continue; // untouched blank row
-            if (($strict || $name !== '') && !in_array($name, ADT_DROPS, true)) throw new InvalidArgumentException('Choose a Drop for each item: ' . implode(', ', ADT_DROPS) . '.');
-            if (($strict || $desc !== '') && (mb_strlen($desc) < 2 || mb_strlen($desc) > 500)) throw new InvalidArgumentException('Enter a description for each item (2 to 500 characters).');
+            if (($strict || $name !== '') && !in_array($name, ADT_DROPS, true)) throw new InvalidArgumentException('Choose a category for each entry: ' . implode(', ', ADT_DROPS) . '.');
+            if (($strict || $desc !== '') && (mb_strlen($desc) < 2 || mb_strlen($desc) > 500)) throw new InvalidArgumentException('Enter a description for each entry (2 to 500 characters).');
             $amt = $amt === '' ? '0' : ap_amount($amt); // amount is optional; blank = 0
             $cents += (int)round((float)$amt * 100);
             $c['items'][] = ['idx' => $n, 'id' => $id, 'name' => $name, 'amount' => $amt, 'description' => $desc, 'remove' => array_values(array_filter(array_map('intval', (array)($it['remove'] ?? [])))) ];
         }
-        if (count($c['items']) > ADT_MAX_ITEMS) throw new InvalidArgumentException('Add at most ' . ADT_MAX_ITEMS . ' items.');
-        if ($strict && !$c['items']) throw new InvalidArgumentException('Add at least one item.');
+        if (count($c['items']) > ADT_MAX_ITEMS) throw new InvalidArgumentException('Add at most ' . ADT_MAX_ITEMS . ' entries.');
+        if ($strict && !$c['items']) throw new InvalidArgumentException('Add at least one entry.');
         $c['total'] = number_format($cents / 100, 2, '.', '');
         return $c;
     }
@@ -351,8 +351,8 @@ function adt_save($conn, array $a, $id, array $in, $files, $send) {
             foreach (['photo' => 'ITEM_PHOTO', 'receipt' => 'RECEIPT'] as $field => $role) {
                 foreach (ap_store_files(adt_upload($files, $it['idx'], $field), false, $role, ADT_MAX_FILES, 'admin_tickets', ['jpg', 'jpeg', 'pdf']) as $f) { $saved[$k][] = [$role, $f]; $paths[] = $f['path']; $count++; }
             }
-            if ($count > ADT_MAX_FILES) throw new InvalidArgumentException('An item can have at most ' . ADT_MAX_FILES . ' files.');
-            if ($send && $count < 1) throw new InvalidArgumentException('Attach at least one file (item picture or receipt, JPG or PDF) for every item.');
+            if ($count > ADT_MAX_FILES) throw new InvalidArgumentException('An entry can have at most ' . ADT_MAX_FILES . ' files.');
+            if ($send && $count < 1) throw new InvalidArgumentException('Attach at least one file (item picture or receipt, JPG or PDF) for every entry.');
         }
     } catch (Throwable $e) {
         ap_unlink($paths);

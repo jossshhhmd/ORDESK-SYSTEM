@@ -49,6 +49,10 @@
 .adt-page .adt-items { display: grid; gap: 12px; counter-reset: adt-item; margin-bottom: 12px; }
 .adt-page .adt-item { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 14px; border: 1px solid var(--ordesk-line); border-radius: var(--ordesk-radius); background: var(--ordesk-soft); counter-increment: adt-item; }
 .adt-page .adt-item legend { padding: 0 6px; font-weight: 800; }
+.adt-page .adt-cat > span { font-weight: 700; font-size: 13px; color: var(--ordesk-text); }
+.adt-page .adt-cat > span small, .adt-page .adt-cat-legacy { font-weight: 500; color: var(--ordesk-muted); }
+.adt-page .adt-cat .adt-branches { margin: 0; }
+.adt-page .adt-cat .adt-branch:has(input:focus-visible) { outline: 2px solid var(--ordesk-blue); outline-offset: 2px; }
 .adt-page .adt-item-no::before { content: counter(adt-item); }
 .adt-page .adt-item .adt-remove { justify-self: start; grid-column: 1 / -1; }
 .adt-page .adt-item .adt-remove[hidden] { display: none !important; }

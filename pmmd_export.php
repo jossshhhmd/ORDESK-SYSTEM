@@ -16,5 +16,6 @@ $module = is_string($_GET['dtab'] ?? null) ? ($dtabs[$_GET['dtab']] ?? '') : (is
 if (!in_array($module, ['materials', 'projects', 'showcases', 'low_stock', 'defects'], true)) { http_response_code(400); exit('Choose a dashboard to download.'); }
 [$mode, $periods] = pmmd_period_filter($_GET);
 [$filename, $headers, $rows] = pmmd_export_data($conn, $module, $mode, $periods);
-if (!arm_export_xlsx($filename, $headers, $rows)) { http_response_code(500); exit('The Excel file could not be created.'); }
+$sheets = ['projects' => 'Project Cost', 'materials' => 'Materials Used', 'low_stock' => 'Low Stock', 'defects' => 'Showcase Defects', 'showcases' => 'Showcases']; // Excel tab name
+if (!arm_export_xlsx($filename, $headers, $rows, $sheets[$module])) { http_response_code(500); exit('The Excel file could not be created.'); }
 exit;

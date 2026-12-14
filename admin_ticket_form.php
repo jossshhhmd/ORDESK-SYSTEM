@@ -26,7 +26,7 @@ $waiting = array_map("adt_dept_title", adt_pending_depts($t)); // empty once eve
 // Attachments in item order: item picture(s) then receipt(s) of each item.
 $atts = [];
 foreach ($t["items"] as $i => $it) foreach (["ITEM_PHOTO" => "Item picture", "RECEIPT" => "Receipt"] as $role => $lab) foreach ($it["files"][$role] ?? [] as $f)
-    $atts[] = ["url" => "admin_ticket_file.php?id=" . intval($f["id"]), "mime" => strtolower((string)$f["mime"]), "size" => (int)$f["size"], "name" => (string)$f["original_name"], "label" => $t["ticket_no"] . " item " . ($i + 1), "caption" => "Item " . ($i + 1) . " · " . $lab . " · " . $f["original_name"]];
+    $atts[] = ["url" => "admin_ticket_file.php?id=" . intval($f["id"]), "mime" => strtolower((string)$f["mime"]), "size" => (int)$f["size"], "name" => (string)$f["original_name"], "label" => $t["ticket_no"] . " entry " . ($i + 1), "caption" => "Entry " . ($i + 1) . " · " . $lab . " · " . $f["original_name"]];
 ?><!DOCTYPE html>
 <html lang="en">
 <head>
@@ -37,7 +37,7 @@ foreach ($t["items"] as $i => $it) foreach (["ITEM_PHOTO" => "Item picture", "RE
     <title><?= h($t["ticket_no"]) ?> Approval Form | ORDESK</title>
     <link rel="stylesheet" href="assets/ordesk-ui.css?v=20260813-254">
     <link rel="stylesheet" href="assets/accounting_payments.css?v=20261124b">
-    <link rel="stylesheet" href="assets/admin_tickets.css?v=2.1034">
+    <link rel="stylesheet" href="assets/admin_tickets.css?v=2.1039">
     <link rel="stylesheet" href="assets/ceo_approvals.css?v=2.1030">
 </head>
 <body>
@@ -76,12 +76,12 @@ foreach ($t["items"] as $i => $it) foreach (["ITEM_PHOTO" => "Item picture", "RE
             <div><dt>Date sent</dt><dd><?= h($fmtDate($t["sent_at"])) ?></dd></div>
             <div><dt>Date approved</dt><dd><?= h($fmtDate($t["status"] === "APPROVED" && $t["marks"] ? max(array_column($t["marks"], "marked_at")) : $t["admin_at"])) ?></dd></div>
         </dl>
-        <h3>Items</h3>
+        <h3>Entries</h3>
         <table class="adt-tbl adt-tbl-items">
-            <thead><tr><th scope="col">#</th><th scope="col">Drop</th><th scope="col">Amount</th></tr></thead>
+            <thead><tr><th scope="col">#</th><th scope="col">Category</th><th scope="col">Amount</th></tr></thead>
             <tbody>
             <?php foreach ($t["items"] as $i => $it): ?>
-            <tr><td data-label="#"><?= $i + 1 ?></td><td data-label="Drop"><div><?= h($it["item_name"]) ?><?php if ($it["description"] !== ""): ?><small class="adt-muted"><?= nl2br(h($it["description"])) ?></small><?php endif; ?>
+            <tr><td data-label="#"><?= $i + 1 ?></td><td data-label="Category"><div><?= h($it["item_name"]) ?><?php if ($it["description"] !== ""): ?><small class="adt-muted"><?= nl2br(h($it["description"])) ?></small><?php endif; ?>
                 </div></td><td data-label="Amount"><?= $money($it["amount"]) ?></td></tr>
             <?php endforeach; ?>
             </tbody>

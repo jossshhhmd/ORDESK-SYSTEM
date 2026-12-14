@@ -1,13 +1,71 @@
-/* V2.1025 PMMD Tracking: submit lock, inline panels, auto-submit filters, qty stepper, QR + sticker print, dashboard card. */
+/* V2.1041 PMMD Tracking: submit lock, inline panels, auto-submit filters, qty stepper, QR + sticker print, dashboard card, System Admin delete. */
 (function () {
     'use strict';
     const $$ = (s, r) => [...(r || document).querySelectorAll(s)];
 
+    // V2.1041 System Admin permanent delete: row checkboxes (form="pm-del-x") or a detail page's Delete button open an inline panel.
+    // "Delete permanently" stays disabled until DELETE is typed; Esc / Cancel close it and return focus to the button that opened it.
+    $$('form[data-pmmd-del]').forEach(form => {
+        const boxes = $$('input[name="ids[]"]').filter(b => b.form === form), all = form.querySelector('[data-all]'), bar = form.querySelector('[data-bar]'),
+            pan = form.querySelector('[data-panel]'), list = form.querySelector('[data-list]'), conf = form.querySelector('[name="confirm_text"]'),
+            go = form.querySelector('[data-go]'), clear = form.querySelector('[data-clear]'), noun = form.querySelector('[data-noun]'), asks = $$('[data-pmmd-ask="' + form.id + '"]');
+        let from = asks[0];
+        const sync = () => {
+            const s = boxes.filter(b => b.checked), n = s.length;
+            $$('[data-n]', form).forEach(el => { el.textContent = n; });
+            noun.textContent = noun.dataset.noun.split('|')[n === 1 ? 0 : 1];
+            if (!n) { pan.hidden = true; conf.value = ''; }
+            if (bar) { bar.hidden = !pan.hidden; clear.hidden = !n; asks[0].disabled = !n; all.checked = n > 0 && n === boxes.length; all.indeterminate = n > 0 && n < boxes.length; }
+            boxes.forEach(b => b.closest('tr, .pmmd-loc')?.classList.toggle('is-sel', b.checked));
+            list.replaceChildren(...s.map(b => Object.assign(document.createElement('li'), {textContent: b.dataset.name})));
+            asks.forEach(a => a.setAttribute('aria-expanded', String(!pan.hidden)));
+            go.disabled = conf.value !== 'DELETE';
+        };
+        const close = () => { pan.hidden = true; conf.value = ''; sync(); from?.focus(); };
+        boxes.forEach(b => b.addEventListener('change', sync));
+        all?.addEventListener('change', () => { boxes.forEach(b => { b.checked = all.checked; }); sync(); });
+        clear?.addEventListener('click', () => { boxes.forEach(b => { b.checked = false; }); sync(); all.focus(); });
+        asks.forEach(a => a.addEventListener('click', () => { from = a; pan.hidden = false; sync(); conf.focus(); }));
+        form.querySelector('[data-cancel]').addEventListener('click', close);
+        pan.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+        conf.addEventListener('input', sync);
+        form.addEventListener('reset', () => setTimeout(sync, 0));
+        sync();
+    });
+
+    // Archive / Restore ask inline instead of a browser pop-up: the button turns into "Archive this record? [Archive] [Cancel]".
+    // Registered before the submit lock below so a "no" never locks the form.
+    $$('form[data-pmmd-confirm]').forEach(form => {
+        const btn = form.querySelector('button[type="submit"]'), ask = document.createElement('span');
+        const mk = (text, cls, type) => Object.assign(document.createElement('button'), {type, className: 'btn ' + cls + ' pmmd-sm', textContent: text});
+        const yes = mk(btn.textContent.trim(), 'btn-primary', 'submit'), no = mk('Cancel', 'btn-light', 'button'), q = document.createElement('span');
+        ask.className = 'pmmd-ask'; ask.hidden = true; ask.setAttribute('role', 'group'); q.textContent = form.dataset.pmmdConfirm; ask.setAttribute('aria-label', q.textContent); // focus jumps into the group, so the screen reader reads the question first
+        ask.append(q, yes, no); btn.after(ask);
+        yes.addEventListener('click', () => { form.dataset.pmmdOk = '1'; });
+        no.addEventListener('click', () => { ask.hidden = true; btn.hidden = false; btn.focus(); });
+        ask.addEventListener('keydown', e => { if (e.key === 'Escape') no.click(); }); // Esc = Cancel, like the other inline panels
+        form.addEventListener('submit', e => {
+            if (form.dataset.pmmdOk) return;
+            e.preventDefault(); btn.hidden = true; ask.hidden = false; yes.focus();
+        });
+    });
+
     // Disable the submit button after the first click so a double click cannot post twice.
-    $$('.pmmd-page form[method="post"]').forEach(form => form.addEventListener('submit', () => {
+    const unlock = form => { $$('button[type="submit"]', form).forEach(b => { b.disabled = false; }); delete form.dataset.pmmdOk; form.querySelectorAll('.pmmd-ask').forEach(a => { a.hidden = true; a.previousElementSibling.hidden = false; }); form.querySelector('[data-pmmd-qty]')?.dispatchEvent(new Event('input')); form.querySelector('[name="confirm_text"]')?.dispatchEvent(new Event('input')); }; // re-check DELETE so the delete button never comes back enabled
+    const locked = [];
+    $$('.pmmd-page form[method="post"]').forEach(form => form.addEventListener('submit', e => {
+        if (e.defaultPrevented) return; // the inline confirm said "ask first": keep the buttons usable
         $$('button[type="submit"]', form).forEach(b => { b.disabled = true; });
-        setTimeout(() => $$('button[type="submit"]', form).forEach(b => { b.disabled = false; }), 8000); // back button / server error
+        locked.push(form);
+        setTimeout(() => unlock(form), 8000); // server error / slow reply
     }));
+    // Browser Back to a form page (frozen copy or reloaded with the old typed values): buttons usable again and the typed values cleared,
+    // so Back + Save cannot post the same record twice (required fields stop an empty Save). Widgets re-sync on the form's reset event.
+    window.addEventListener('pageshow', e => {
+        if (!e.persisted && ((performance.getEntriesByType('navigation')[0] || {}).type !== 'back_forward')) return;
+        locked.length = 0;
+        $$('.pmmd-page form[method="post"]').forEach(f => { f.reset(); unlock(f); });
+    });
 
     // Real buttons that show or hide an inline panel (every button pointing at the same panel keeps aria-expanded in sync).
     $$('[data-pmmd-toggle]').forEach(btn => btn.addEventListener('click', () => {
@@ -18,15 +76,57 @@
         if (!box.hidden) { box.scrollIntoView({block: 'nearest'}); box.querySelector('input:not([type=hidden]),select,textarea')?.focus(); }
     }));
 
+    // A link like materials#pm-locs opens that panel (only opens, so a panel the server already opened stays open).
+    const hashBox = location.hash.length > 1 && document.getElementById(location.hash.slice(1));
+    if (hashBox && hashBox.hidden) document.querySelector('[data-pmmd-toggle="' + hashBox.id + '"]')?.click();
+
     // Filter selects / checkboxes apply right away (the Apply button stays for keyboard and no-JS use).
     $$('[data-pmmd-autosubmit]').forEach(el => el.addEventListener('change', () => el.form.requestSubmit ? el.form.requestSubmit() : el.form.submit()));
+
+    // Branch picker: the search box hides chips (and empty groups) live.
+    $$('[data-pmmd-bpick]').forEach(box => {
+        const chips = [...box.querySelectorAll('[data-pmmd-bc]')], none = box.querySelector('[data-pmmd-bnone]');
+        const search = box.querySelector('[data-pmmd-bsearch]'), clear = box.querySelector('[data-pmmd-bclear]'), count = box.querySelector('[data-pmmd-bcount]');
+        const apply = q => {
+            chips.forEach(c => { c.hidden = q !== '' && !c.textContent.toLowerCase().includes(q); });
+            let shown = 0;
+            box.querySelectorAll('[data-pmmd-bgroup]').forEach(g => { const n = g.querySelectorAll('[data-pmmd-bc]:not([hidden])').length; g.hidden = !n; g.querySelector('[data-pmmd-bgn]').textContent = n; shown += n; });
+            none.hidden = shown > 0; clear.hidden = q === '';
+            count.textContent = q === '' ? chips.length + ' branches' : shown + ' of ' + chips.length;
+        };
+        // Chrome keeps the last focused radio as the group's Tab stop; once the search hides it, Tab skips the whole group.
+        // On the user's own Tab out of the search box / Clear button, focus a visible chip and come back (then the browser's Tab lands on it).
+        let usedRadio = false;
+        box.addEventListener('focusin', e => { if (e.target.type === 'radio') usedRadio = true; });
+        [search, clear].forEach(el => el.addEventListener('keydown', e => {
+            const vis = chips.find(c => !c.hidden);
+            if (e.key === 'Tab' && !e.shiftKey && usedRadio && vis) { vis.querySelector('input').focus({preventScroll: true}); el.focus({preventScroll: true}); }
+        }));
+        search.addEventListener('input', () => apply(search.value.trim().toLowerCase()));
+        box.closest('form')?.addEventListener('reset', () => setTimeout(() => apply(search.value.trim().toLowerCase()))); // Back to a form: typed search and picks are cleared
+        clear.addEventListener('click', () => { search.value = ''; apply(''); search.focus(); });
+        search.addEventListener('keydown', e => {
+            if (e.key === 'Enter') e.preventDefault(); // never submit the filter form from the search box
+            else if (e.key === 'Escape' && search.value) { e.stopPropagation(); search.value = ''; apply(''); }
+        });
+        // Submit with no branch chosen: show every chip again so the native "select one" bubble can point at a visible radio.
+        box.querySelectorAll('input[type=radio]').forEach(r => r.addEventListener('invalid', () => { if (search.value) { search.value = ''; apply(''); } }));
+    });
+
+    // List filter: the Branch button opens the picker inline under the filter row (Esc or the button closes it).
+    $$('[data-pmmd-bfilter]').forEach(btn => {
+        const panel = document.getElementById(btn.getAttribute('aria-controls'));
+        const set = on => { panel.hidden = !on; btn.setAttribute('aria-expanded', on ? 'true' : 'false'); if (on) panel.querySelector('[data-pmmd-bsearch]').focus(); };
+        btn.addEventListener('click', () => set(panel.hidden));
+        panel.addEventListener('keydown', e => { if (e.key === 'Escape') { set(false); btn.focus(); } });
+    });
 
     // Usage form: "Other" personnel needs a typed name.
     $$('[data-pmmd-personnel]').forEach(sel => {
         const wrap = sel.closest('form').querySelector('[data-pmmd-other]');
         const input = wrap && wrap.querySelector('input');
         const sync = () => { const on = sel.value === 'other'; wrap.hidden = !on; input.required = on; };
-        if (wrap) { sel.addEventListener('change', sync); sync(); }
+        if (wrap) { sel.addEventListener('change', sync); sel.form.addEventListener('reset', () => setTimeout(sync)); sync(); }
     });
 
     // Qty stepper: live "current -> after" preview; more than in stock = inline error and no submit.
@@ -65,10 +165,45 @@
     }));
 
     // Upload boxes: show the picked file names (the real input is invisible over the drop box).
-    $$('[data-pmmd-file]').forEach(inp => inp.addEventListener('change', () => {
-        const s = inp.closest('.pmmd-drop').querySelector('small'), n = [...inp.files].map(f => f.name);
-        s.textContent = n.length ? n.length + ' file' + (n.length > 1 ? 's' : '') + ': ' + n.join(', ') : 'PDF, JPG, PNG or XLSX';
-    }));
+    // Same limits as the server (5 files, empty or other types refused, size from php.ini via data-pmmd-max / data-pmmd-total), shown inline before anything is sent.
+    const mb = b => (Math.floor(b / 104857.6) / 10).toFixed(1).replace(/\.0$/, '') + ' MB'; // rounded down, same as pmmd_mb()
+    $$('[data-pmmd-file]').forEach(inp => {
+        const box = inp.labels[0], s = box.querySelector('small'), hint = s.textContent, max = Number(inp.dataset.pmmdMax) || 10 * 1024 * 1024, total = Number(inp.dataset.pmmdTotal) || 0;
+        inp.addEventListener('change', () => {
+            const files = [...inp.files], n = files.map(f => f.name);
+            const bad = files.length > 5 ? 'Choose at most 5 files.' : (files.map(f => !/\.(pdf|jpe?g|png|xlsx)$/i.test(f.name) ? f.name + ' is not a PDF, JPG, PNG or XLSX file.' : !f.size ? f.name + ' is empty.' : f.size > max ? f.name + ' is larger than ' + mb(max) + '.' : '').find(Boolean) || (total && files.reduce((a, f) => a + f.size, 0) > total ? 'These files are larger than ' + mb(total) + ' together.' : ''));
+            inp.setCustomValidity(bad); box.classList.toggle('is-bad', !!bad);
+            s.textContent = bad || (n.length ? n.length + ' file' + (n.length > 1 ? 's' : '') + ': ' + n.join(', ') : hint);
+        });
+        inp.form.addEventListener('reset', () => setTimeout(() => inp.dispatchEvent(new Event('change')))); // Back to the form: picked files cleared, hint restored
+    });
+
+    // Long dropdowns (more than 12 options) become an inline search + chips under the field; the real <select> stays in the form (visually hidden, still validated).
+    $$('.pmmd-page select').filter(sel => sel.options.length > 12).forEach(sel => {
+        const wrap = document.createElement('div'), btn = document.createElement('button'), panel = document.createElement('div');
+        const host = sel.closest('.pmmd-filters>div, .pmmd-fields>div') || sel.closest('form.pmmd-inline, .pmmd-inline') || sel.parentElement;
+        wrap.className = 'pmmd-pick'; btn.type = 'button'; btn.className = 'btn btn-light pmmd-bfbtn'; btn.setAttribute('aria-expanded', 'false');
+        panel.className = 'pmmd-bpanel pmmd-pickpanel'; panel.hidden = true;
+        panel.innerHTML = '<div class="pmmd-bpick"><div class="pmmd-bbar"><div class="pmmd-bsearchbox"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M13 13l5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><input type="search" class="pmmd-bsearch" autocomplete="off"><button type="button" class="pmmd-bclear" aria-label="Clear search" hidden>&times;</button></div><span class="pmmd-bcount" role="status" aria-live="polite"></span></div><div class="pmmd-bchips"></div><p class="pmmd-empty" hidden>Nothing matches.</p></div>';
+        const search = panel.querySelector('input'), clear = panel.querySelector('.pmmd-bclear'), count = panel.querySelector('.pmmd-bcount'), none = panel.querySelector('.pmmd-empty'), list = panel.querySelector('.pmmd-bchips');
+        const name = (sel.getAttribute('aria-label') || (sel.labels[0] && sel.labels[0].textContent) || 'option').trim().toLowerCase();
+        const what = name.replace(/^(add|choose) /, ''); search.placeholder = 'Search ' + what; search.setAttribute('aria-label', 'Search ' + what);
+        const chips = [...sel.options].filter(o => !(sel.required && o.value === '')).map(o => { const c = document.createElement('button'); c.type = 'button'; c.className = 'pmmd-bchip'; c.textContent = o.text; c.dataset.v = o.value; list.append(c); return c; });
+        const show = () => { const q = search.value.trim().toLowerCase(); let n = 0; chips.forEach(c => { c.hidden = q !== '' && !c.textContent.toLowerCase().includes(q); if (!c.hidden) n++; c.classList.toggle('is-on', c.dataset.v === sel.value); c.setAttribute('aria-pressed', String(c.dataset.v === sel.value)); }); none.hidden = n > 0; clear.hidden = q === ''; count.textContent = q === '' ? chips.length + ' options' : n + ' of ' + chips.length; };
+        const label = () => { btn.replaceChildren(Object.assign(document.createElement('span'), {textContent: sel.options[sel.selectedIndex]?.text || ''})); btn.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'); };
+        const open = on => { panel.hidden = !on; btn.setAttribute('aria-expanded', String(on)); if (on) { show(); search.focus(); } };
+        sel.replaceWith(wrap); wrap.append(sel, btn); sel.classList.add('pmmd-sr'); sel.tabIndex = -1; sel.setAttribute('aria-hidden', 'true'); host.after(panel);
+        label(); show();
+        sel.form?.addEventListener('reset', () => setTimeout(() => { label(); show(); })); // Back to the form: the chosen option goes back to the default
+        btn.addEventListener('click', () => open(panel.hidden));
+        // Save with nothing chosen: open the first empty picker only (like the browser, which also points at the first problem); focus after the browser has moved it.
+        sel.addEventListener('invalid', () => { if (!sel.form.querySelector('.pmmd-pickpanel:not([hidden])')) { open(true); setTimeout(() => search.focus(), 0); } });
+        sel.labels.forEach(l => l.addEventListener('click', e => { e.preventDefault(); open(true); }));
+        search.addEventListener('input', show); clear.addEventListener('click', () => { search.value = ''; show(); search.focus(); });
+        search.addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); });
+        panel.addEventListener('keydown', e => { if (e.key === 'Escape') { open(false); btn.focus(); } });
+        list.addEventListener('click', e => { const c = e.target.closest('.pmmd-bchip'); if (!c) return; sel.value = c.dataset.v; label(); open(false); btn.focus(); sel.dispatchEvent(new Event('change', {bubbles: true})); });
+    });
 
     // Dashboard: shared Directory/Charges engine (window.ORDESKAuditDirectory: period picker + 3D bars), same wiring as assets/lgt_dashboard.js.
     const dataEl = document.getElementById('pmmdReport'), card = document.querySelector('[data-pmmd-card]'), A = window.ORDESKAuditDirectory;

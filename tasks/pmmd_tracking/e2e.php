@@ -77,7 +77,9 @@ $pw = ['tc' => 'Tc-Pass-1!', 'staff' => 'Staff-Pass-1!', 'admin' => 'Admin-Pass-
 $sess = function ($id, $role, $dept, $nm, $extra = []) { return ['user_id' => $id, 'email' => "u$id@e2e.test", 'full_name' => $nm, 'role' => $role, 'department' => $dept, 'branch' => $role === 'RETAIL' ? 'MM1-A' : '', 'sc_tag' => '', 'personnel_epochs' => [$id => 0]] + $extra; };
 $acting = ['ordesk_admin_mode' => 1, 'ordesk_admin_actor' => ['user_id' => 3, 'email' => 'u3@e2e.test']];
 $SESS = ['tc' => $sess(1, 'TC', 'PMMD', 'TC Mam'), 'tc2' => $sess(1, 'TC', 'PMMD', 'TC Mam'), 'staff' => $sess(2, 'STAFF', 'PMMD', 'PMMD Staff'), 'admin' => $sess(3, 'ADMIN', 'MIS', 'Sys Admin'),
-    'actas' => $sess(1, 'TC', 'PMMD', 'TC Mam', $acting), 'retail' => $sess(4, 'RETAIL', 'RETAIL', 'Branch User')];
+    'actas' => $sess(1, 'TC', 'PMMD', 'TC Mam', $acting), 'retail' => $sess(4, 'RETAIL', 'RETAIL', 'Branch User'),
+    // V2.1041: real Support Access snapshot (admin_user_control.php:179 stores the actor role) = System Admin acting as the PMMD TC
+    'sysact' => $sess(1, 'TC', 'PMMD', 'TC Mam', ['ordesk_admin_mode' => 'ACCESS', 'ordesk_admin_actor' => ['user_id' => 3, 'email' => 'u3@e2e.test', 'role' => 'ADMIN', 'department' => 'MIS']])];
 foreach ($SESS as $k => &$v) $v['csrf_token'] = tok($k); unset($v);
 file_put_contents($pre, '<?php $m=json_decode((string)getenv("E2E_SESSIONS"),true);$as=(string)($_COOKIE["e2e_as"]??"");if(is_array($m)&&isset($m[$as])){session_save_path(sys_get_temp_dir());session_name("ORDESKSESSID");session_id("e2e".getenv("E2E_RUN").md5($as));session_start();foreach($m[$as] as $k=>$v)$_SESSION[$k]=$v;}');
 
@@ -92,12 +94,13 @@ function mkdb($name, $withUsers = true) {
         mysqli_query($c, sprintf("INSERT INTO users (id,full_name,email,password_hash,department,role,branch) VALUES (%d,'%s','u%d@e2e.test','%s','%s','%s','%s')", $id, $nm, $id, mysqli_real_escape_string($c, password_hash($pw[$k], PASSWORD_DEFAULT)), $dept, $role, $role === 'RETAIL' ? 'MM1-A' : ''));
     return $c;
 }
-function start_server($dbname) {
+function start_server($dbname, array $ini = []) {
     global $root, $H, $U, $P, $PORT, $pre, $SESS, $run, $procs, $sfx;
+    $iniArgs = []; foreach ($ini as $d) array_push($iniArgs, '-d', $d);
     $port = free_port();
     $env = array_merge(getenv(), ['ORDESK_DB_HOST' => $H, 'ORDESK_DB_USER' => $U, 'ORDESK_DB_PASS' => $P, 'ORDESK_DB_PORT' => (string)$PORT, 'ORDESK_DB_NAME' => $dbname, 'E2E_SESSIONS' => json_encode($SESS), 'E2E_RUN' => $run]);
     $log = sys_get_temp_dir() . "/e2e_srv_{$sfx}_$port.log";
-    $p = proc_open([PHP_BINARY, '-d', 'display_errors=1', '-d', 'html_errors=0', '-d', 'error_reporting=32767', '-d', 'log_errors=1', '-d', 'auto_prepend_file="' . $pre . '"', '-S', "127.0.0.1:$port", '-t', $root], [0 => ['pipe', 'r'], 1 => ['file', $log, 'w'], 2 => ['file', $log, 'a']], $pipes, $root, $env);
+    $p = proc_open(array_merge([PHP_BINARY], $iniArgs, ['-d', 'display_errors=1', '-d', 'html_errors=0', '-d', 'error_reporting=32767', '-d', 'log_errors=1', '-d', 'auto_prepend_file="' . $pre . '"', '-S', "127.0.0.1:$port", '-t', $root]), [0 => ['pipe', 'r'], 1 => ['file', $log, 'w'], 2 => ['file', $log, 'a']], $pipes, $root, $env);
     $procs[] = [$p, $log];
     for ($i = 0; $i < 50; $i++) { $f = @fsockopen('127.0.0.1', $port, $en, $es, 0.2); if ($f) { fclose($f); return $port; } usleep(100000); }
     exit("FAIL  server did not start\n");
@@ -176,8 +179,10 @@ try {
     t('usage without location rejected', strpos($b, 'Choose a location.') !== false);
     [$rr, $b] = act_flash('tc', ['action' => 'stock_out', 'material_id' => $mA, 'qty' => '1', 'move_date' => '2026-11-21', 'location_id' => $lid2, 'personnel' => '2']);
     t('usage at ARCHIVED location rejected', strpos($b, 'Choose a location.') !== false);
+    [$rr, $b] = act_flash('tc', ['action' => 'stock_out', 'material_id' => $mA, 'qty' => '1', 'move_date' => '2026-11-21', 'location_id' => $lid, 'personnel' => '2']);
+    t('usage with active PMMD user 2 accepted', (int)$one("SELECT current_qty FROM pmmd_materials WHERE id=$mA") === 9);
     [$rr, $b] = act_flash('tc', ['action' => 'stock_out', 'material_id' => $mA, 'qty' => '1', 'move_date' => '2026-11-21', 'location_id' => $lid, 'personnel' => '4']);
-    t('usage with real user 4 (status ACTIVE) accepted; personnel 999 rejected', (int)$one("SELECT current_qty FROM pmmd_materials WHERE id=$mA") === 9);
+    t('V2.1040 personnel picker = PMMD users only: active RETAIL user 4 rejected, stock unchanged', strpos($b, 'Choose valid personnel.') !== false && (int)$one("SELECT current_qty FROM pmmd_materials WHERE id=$mA") === 9);
     [$rr, $b] = act_flash('tc', ['action' => 'stock_out', 'material_id' => $mA, 'qty' => '1', 'move_date' => '2026-11-21', 'location_id' => $lid, 'personnel' => '999']);
     t('personnel 999 -> "Choose valid personnel."', strpos($b, 'Choose valid personnel.') !== false && (int)$one("SELECT current_qty FROM pmmd_materials WHERE id=$mA") === 9);
     foreach (['-1', '1.5', 'abc', '1e3', ''] as $bad) { [$rr, $b] = act_flash('tc', ['action' => 'stock_in', 'material_id' => $mA, 'qty' => $bad, 'move_date' => '2026-11-03']); }
@@ -581,6 +586,209 @@ try {
     t('RETAIL user scanning the QR: login ok, card itself 403 (not PMMD)', $r['code'] === 302 && $r3['code'] === 403 && strpos($r3['body'], 'SC-0000001') === false, "loc={$r['loc']} card={$r3['code']}");
     $j = $jar('admin'); http($PA, '', 'GET', $card, ['jar' => $j]); $r = $login($j, 'u3@e2e.test', $pw['admin']); $r3 = http($PA, '', 'GET', 'pmmd_tracking.php?tab=materials', ['jar' => $j]);
     t('System Admin direct login: pmmd_tracking 403', $r['code'] === 302 && $r3['code'] === 403, "loc={$r['loc']} code={$r3['code']}");
+
+    /* ===== 9. click-everything sweep (V2.1040) ===== */
+    area('9 Sweep V2.1040');
+    // tampered array parameters never reach (string) casts or array offsets
+    $rr = get('tc', 'pmmd_tracking.php?tab[]=x&q[]=y&id[]=1');
+    t('GET tab[]/q[]/id[] -> 200, no PHP warning', $rr['code'] === 200 && !dirty($rr['body']), "code={$rr['code']} " . substr(strip_tags($rr['body']), 0, 120));
+    $rr = get('tc', "pmmd_tracking.php?tab=materials&id=$mA&move[]=IN");
+    t('GET move[] on item detail -> 200, no PHP warning', $rr['code'] === 200 && !dirty($rr['body']));
+    $n = $cnt('pmmd_partners');
+    [$rr, $b] = act_flash('tc', ['action' => 'partner_save', 'name' => ['Evil'], 'partner_type' => 'SUPPLIER', 'return_tab' => ['partners']]);
+    t('POST name[]/return_tab[] -> redirect, no "Array" record, no PHP warning', $rr['code'] === 302 && $cnt('pmmd_partners') === $n && !dirty($b) && (int)$one("SELECT COUNT(*) FROM pmmd_partners WHERE name='Array'") === 0, "code={$rr['code']}");
+    // numbers
+    [$rr, $b] = act_flash('tc', ['action' => 'stock_in', 'material_id' => $mA, 'qty' => '2000000', 'move_date' => '2026-11-03']);
+    t('stock in 2,000,000 -> "Enter 1,000,000 or less." (not the whole-number message)', strpos($b, 'Enter 1,000,000 or less.') !== false);
+    [$rr, $b] = act_flash('tc', ['action' => 'stock_in', 'material_id' => $mA, 'qty' => '-3', 'move_date' => '2026-11-03']);
+    t('stock in -3 -> whole-number message', strpos($b, 'Enter a whole number greater than 0.') !== false);
+    // locations
+    [$rr, $b] = act_flash('tc', ['action' => 'location_save', 'name' => 'Site B', 'return_tab' => 'materials']);
+    t('add a location whose name is archived -> "Restore it instead."', strpos($b, 'already exists but is archived. Restore it instead.') !== false);
+    // invoices carry one amount: one file per invoice
+    $n = $nf(); $bytes2 = $mk('i6.pdf', $pdf); $bytes3 = $mk('i7.pdf', $pdf);
+    [$rr, $b] = $up('PROJECT', $pj, 'INVOICE', [[$bytes2, 'i6.pdf', 'application/pdf'], [$bytes3, 'i7.pdf', 'application/pdf']], ['amount' => '500', 'doc_date' => '2026-10-21']);
+    t('two files in one INVOICE upload rejected (would double the cost), nothing stored', $nf() === $n && strpos($b, 'Upload one invoice file at a time') !== false, substr(strip_tags($b), 0, 160));
+    [$rr, $b] = $up('PROJECT', $pj, 'BOQ', [[$bytes2, 'b1.pdf', 'application/pdf'], [$bytes3, 'b2.pdf', 'application/pdf']]);
+    t('two BOQ files in one upload still allowed', $nf() === $n + 2);
+    $pg = get('tc', "pmmd_tracking.php?tab=projects&id=$pj")['body'];
+    t('invoice file input is single-file, BOQ/Plans stay multiple', preg_match('#value="INVOICE"><label class="pmmd-drop" for="(pm-f-invoice-\d+)">[^<]*<b>Upload</b><small>[^<]*</small></label><input id="\1" class="pmmd-sr" type="file" name="files\[\]" required#', $pg) === 1 && preg_match('#value="BOQ"><label class="pmmd-drop" for="(pm-f-boq-\d+)">[^<]*<b>Upload</b><small>[^<]*</small></label><input id="\1" class="pmmd-sr" type="file" name="files\[\]" multiple#', $pg) === 1);
+    t('file input is outside its label (the shared file preview inserted after it stays clickable)', strpos($pg, '</label><input id="pm-f-') !== false && strpos($pg, 'class="pmmd-drop"><input') === false);
+    // no native pop-ups: Archive / file archive ask inline
+    t('project page has no inline confirm()/onsubmit; archive + file archive use data-pmmd-confirm', strpos($pg, 'onsubmit') === false && strpos($pg, 'confirm(') === false && strpos($pg, 'data-pmmd-confirm="Archive this record?"') !== false && strpos($pg, 'data-pmmd-confirm="Archive this file?"') !== false);
+    // archived project: contractor / supplier controls are off, the page says why
+    act('tc', ['action' => 'archive', 'entity' => 'project', 'record_id' => $pj]);
+    $pg = get('tc', "pmmd_tracking.php?tab=projects&id=$pj")['body'];
+    t('archived project: link controls disabled + "Restore this project to change" note, no add-supplier form', strpos($pg, 'Restore this project to change its contractor or suppliers.') !== false && strpos($pg, 'value="supplier_add"') === false && preg_match('#<select id="pm-pc"[^>]*disabled#', $pg) === 1);
+    t('archived-only list with matches shows them; with none shows "No archived ..."', strpos(get('tc', 'pmmd_tracking.php?tab=projects&archived=1')['body'], 'Archived only') !== false && strpos(get('tc', 'pmmd_tracking.php?tab=materials&archived=1', $PC)['body'], 'No archived items.') !== false);
+    act('tc', ['action' => 'archive', 'entity' => 'project', 'record_id' => $pj, 'restore' => '1']);
+    t('project restored for the rest of the run', (int)$one("SELECT is_archived FROM pmmd_projects WHERE id=$pj") === 0);
+    // showcase branch filter: a real code matches exactly (ZX1 must not list ZX10); a partial still matches
+    mysqli_query($c, "INSERT INTO pmmd_showcases (id,code,width_cm,depth_cm,height_cm,branch) VALUES (9101,'SC-9000101',10,10,10,'ZX1'),(9102,'SC-9000102',10,10,10,'ZX10')");
+    $fb = fn($v) => preg_match_all('/SC-90001\d\d/', get('tc', 'pmmd_tracking.php?tab=showcases&branch=' . urlencode($v))['body'], $m) ? array_values(array_unique($m[0])) : [];
+    t('branch filter ZX1 -> only ZX1 (exact), ZX10 -> only ZX10, partial ZX -> both', $fb('ZX1') === ['SC-9000101'] && $fb('ZX10') === ['SC-9000102'] && count($fb('ZX')) === 2, json_encode([$fb('ZX1'), $fb('ZX10'), $fb('ZX')]));
+    t('branch filter keeps a branch that is not in the catalog (chip offered + checked), so Apply / another filter does not drop it', strpos(get('tc', 'pmmd_tracking.php?tab=showcases&branch=ZX1')['body'], 'name="branch" value="ZX1" data-pmmd-autosubmit checked') !== false);
+    mysqli_query($c, "DELETE FROM pmmd_showcases WHERE id IN (9101,9102)");
+    // export: Excel tab name and control characters
+    mysqli_query($c, "INSERT INTO pmmd_showcase_entries (showcase_id,entry_type,details) VALUES ($sc1,'DEFECT',CONCAT('ctl', CHAR(11), 'x'))");
+    $xz = tempnam(sys_get_temp_dir(), 'e9'); file_put_contents($xz, http($PA, 'tc', 'GET', 'pmmd_export.php?dtab=showcases')['body']); $za = new ZipArchive();
+    $okz = $za->open($xz) === true; $wb = $okz ? (string)$za->getFromName('xl/workbook.xml') : ''; $sh = $okz ? (string)$za->getFromName('xl/worksheets/sheet1.xml') : ''; if ($okz) $za->close(); @unlink($xz);
+    t('defects export opens: sheet tab is "Showcase Defects" (not "Adjustment Records"), XML valid with a control character in the text', $okz && strpos($wb, 'name="Showcase Defects"') !== false && strpos($wb, 'Adjustment Records') === false && simplexml_load_string($sh) !== false && strpos($sh, 'ctlx') !== false);
+    mysqli_query($c, "DELETE FROM pmmd_showcase_entries WHERE details LIKE 'ctl%'");
+    // upload bigger than post_max_size: friendly message back on the same record, not "Invalid security token"
+    $PD = start_server($db, ['post_max_size=1M']);
+    $big = $mk('big.pdf', $pdf . str_repeat('A', 1600000));
+    $rr = http($PD, 'tc', 'POST', 'pmmd_tracking.php', ['multipart' => 1, 'headers' => ["Referer: http://127.0.0.1:$PD/pmmd_tracking.php?tab=projects&id=$pj"], 'fields' => ['csrf_token' => tok('tc'), 'action' => 'file_upload', 'entity_type' => 'PROJECT', 'entity_id' => (string)$pj, 'kind' => 'BOQ', 'files[0]' => new CURLFile($big, 'application/pdf', 'big.pdf')]]);
+    $nb = $rr['code'] === 302 ? get('tc', $rr['loc'])['body'] : $rr['body'];
+    t('upload over post_max_size -> redirect to the same project with a "too large" message', $rr['code'] === 302 && $rr['loc'] === "pmmd_tracking.php?tab=projects&id=$pj" && strpos($nb, 'too large to upload together') !== false && strpos($nb, 'Invalid security token') === false, "code={$rr['code']} loc={$rr['loc']}");
+
+    /* ===== V2.1040 deep test, item 6: every successful POST ends in a redirect (PRG); refresh / Back cannot re-send it ===== */
+    area('6 PRG refresh');
+    $prgTbl = ['location_save' => 'pmmd_locations', 'material_save' => 'pmmd_materials', 'partner_save' => 'pmmd_partners', 'project_save' => 'pmmd_projects', 'showcase_save' => 'pmmd_showcases', 'stock_in' => 'pmmd_material_moves', 'stock_out' => 'pmmd_material_moves'];
+    $prgMsg = ['location_save' => 'Location saved.', 'material_save' => 'Item saved.', 'partner_save' => 'Contractor / supplier saved.', 'project_save' => 'Project saved.', 'showcase_save' => 'Showcase saved.', 'stock_in' => 'Stock added.', 'stock_out' => 'Usage logged.'];
+    $prg = [
+        ['action' => 'location_save', 'name' => "PRG Loc $run", 'return_tab' => 'materials'],
+        ['action' => 'material_save', 'item_name' => "PRG Item $run", 'qty' => '10', 'min_qty' => '1', 'move_date' => '2026-11-02', 'return_tab' => 'materials'],
+        ['action' => 'partner_save', 'name' => "PRG Partner $run", 'partner_type' => 'SUPPLIER', 'return_tab' => 'partners'],
+        ['action' => 'project_save', 'name' => "PRG Project $run", 'return_tab' => 'projects'],
+        ['action' => 'showcase_save', 'width_cm' => '10', 'depth_cm' => '10', 'height_cm' => '10', 'branch' => 'MM1-A', 'return_tab' => 'showcases'],
+        ['action' => 'stock_in', 'material_id' => '@MAT', 'qty' => '1', 'move_date' => '2026-11-03', 'return_tab' => 'materials'],
+        ['action' => 'stock_out', 'material_id' => '@MAT', 'qty' => '1', 'move_date' => '2026-11-03', 'location_id' => '@LOC', 'personnel' => '2', 'return_tab' => 'materials'],
+    ];
+    $prgMat = 0; $prgLoc = 0;
+    foreach ($prg as $f) {
+        if ($f['action'] === 'stock_in') { $prgMat = (int)$one("SELECT id FROM pmmd_materials WHERE item_name='PRG Item $run'"); }
+        if ($f['action'] === 'stock_out') { $prgLoc = (int)$one("SELECT id FROM pmmd_locations WHERE name='PRG Loc $run'"); }
+        $f = array_map(fn($v) => $v === '@MAT' ? (string)$prgMat : ($v === '@LOC' ? (string)$prgLoc : $v), $f);
+        $tbl = $prgTbl[$f['action']]; $n0 = $cnt($tbl);
+        $r1 = act('tc', $f);
+        $g1 = $r1['code'] === 302 && $r1['loc'] !== '' ? get('tc', $r1['loc']) : ['body' => '', 'code' => 0];
+        $g2 = $r1['loc'] !== '' ? get('tc', $r1['loc']) : ['body' => ''];
+        $g3 = $r1['loc'] !== '' ? get('tc', $r1['loc']) : ['body' => ''];
+        t("PRG {$f['action']}: POST answers 302 to a GET page, row added once", $r1['code'] === 302 && $cnt($tbl) === $n0 + 1, "code={$r1['code']} loc={$r1['loc']} rows " . $n0 . '->' . $cnt($tbl));
+        t("PRG {$f['action']}: success message shows once after the redirect, never again on refresh", strpos($g1['body'], $prgMsg[$f['action']]) !== false && strpos($g2['body'], $prgMsg[$f['action']]) === false && strpos($g3['body'], $prgMsg[$f['action']]) === false);
+        t("PRG {$f['action']}: refreshing the result page twice adds nothing", $cnt($tbl) === $n0 + 1 && !dirty($g1['body']));
+        $r2 = act('tc', $f); $added = $cnt($tbl) - ($n0 + 1);
+        info("literal re-POST of the same form ({$f['action']}): " . ($added ? 'second row created (a deliberate second submit)' : 'refused (unique name / stock rule)') . ", code {$r2['code']}");
+        if (in_array($f['action'], ['location_save', 'partner_save'], true)) t("PRG {$f['action']}: re-POST of the same unique name creates no duplicate", $added === 0);
+        if ($f['action'] === 'material_save') $prgMat = (int)$one("SELECT id FROM pmmd_materials WHERE item_name='PRG Item $run' ORDER BY id LIMIT 1");
+    }
+    $prgPj = (int)$one("SELECT id FROM pmmd_projects WHERE name='PRG Project $run' ORDER BY id LIMIT 1");
+    $nf0 = $cnt('pmmd_files'); $pdfp = $mk("prg_$run.pdf", $pdf);
+    $ru = http($PA, 'tc', 'POST', 'pmmd_tracking.php', ['multipart' => 1, 'fields' => ['csrf_token' => tok('tc'), 'action' => 'file_upload', 'entity_type' => 'PROJECT', 'entity_id' => (string)$prgPj, 'kind' => 'BOQ', 'files[0]' => new CURLFile($pdfp, 'application/pdf', 'prg.pdf')]]);
+    $u1 = get('tc', $ru['loc'] ?: 'pmmd_tracking.php'); $u2 = get('tc', $ru['loc'] ?: 'pmmd_tracking.php');
+    t('PRG file_upload: 302, file stored once, "File uploaded." shown once, refresh adds nothing', $ru['code'] === 302 && $cnt('pmmd_files') === $nf0 + 1 && strpos($u1['body'], 'File uploaded.') !== false && strpos($u2['body'], 'File uploaded.') === false, "code={$ru['code']} files " . $nf0 . '->' . $cnt('pmmd_files'));
+
+    /* ===== V2.1040 deep test, item 7: the upload limit shown to the user is the one the server really takes, for any php.ini ===== */
+    area('7 Upload limits');
+    $mb = fn($b) => rtrim(rtrim(number_format(floor($b / 104857.6) / 10, 1, '.', ''), '0'), '.') . ' MB';
+    $M1 = 1048576;
+    foreach ([['2M', '2M'], ['8M', '8M'], ['40M', '40M'], ['2M', '8M']] as [$uIni, $pIni]) {
+        $uB = (int)$uIni * $M1; $pB = (int)$pIni * $M1; $exp = min(10 * $M1, $uB, $pB - 65536);
+        $PS = start_server($db, ["upload_max_filesize=$uIni", "post_max_size=$pIni", 'memory_limit=256M']);
+        $lab = "ini upload_max_filesize=$uIni post_max_size=$pIni (expected limit " . $mb($exp) . ')';
+        $pg = get('tc', "pmmd_tracking.php?tab=projects&id=$pj", $PS)['body'];
+        t("$lab: page hint and data-pmmd-max agree with the server", preg_match('/data-pmmd-max="' . $exp . '" data-pmmd-total="' . ($pB - 65536) . '"/', $pg) === 1 && strpos($pg, 'up to ' . $mb($exp) . ' each') !== false, substr(preg_replace('/.*?(data-pmmd-max="\d+" data-pmmd-total="\d+").*/s', '$1', $pg), 0, 80));
+        $send = function ($bytes, $name) use ($PS, $pj, $mk, $pdf) {
+            $p = $mk($name, $pdf . str_repeat(' ', max(0, $bytes - strlen($pdf))));
+            $r = http($PS, 'tc', 'POST', 'pmmd_tracking.php', ['multipart' => 1, 'headers' => ["Referer: http://127.0.0.1:$PS/pmmd_tracking.php?tab=projects&id=$pj"], 'fields' => ['csrf_token' => tok('tc'), 'action' => 'file_upload', 'entity_type' => 'PROJECT', 'entity_id' => (string)$pj, 'kind' => 'BOQ', 'files[0]' => new CURLFile($p, 'application/pdf', $name)]]);
+            @unlink($p);
+            return [$r, $r['code'] === 302 ? get('tc', $r['loc'], $PS)['body'] : $r['body']];
+        };
+        $n0 = $nf(); [$r, $b] = $send(intdiv($exp, 2), 'half.pdf');
+        t("$lab: a normal file (half the limit) uploads", $nf() === $n0 + 1 && strpos($b, 'File uploaded.') !== false && !dirty($b), "code={$r['code']}");
+        $n0 = $nf(); [$r, $b] = $send($exp, 'exact.pdf');
+        t("$lab: a file of exactly the advertised limit is accepted", $nf() === $n0 + 1 && strpos($b, 'File uploaded.') !== false, "code={$r['code']} " . substr(trim(strip_tags(preg_replace('/<(script|style).*?<\/\1>/s', '', $b))), 0, 0));
+        $n0 = $nf(); [$r, $b] = $send($exp + 1, 'over.pdf');
+        t("$lab: one byte over the limit is refused with 'is larger than " . $mb($exp) . "'", $nf() === $n0 && strpos($b, 'over.pdf is larger than ' . $mb($exp) . '.') !== false && $r['code'] < 500 && !dirty($b), "code={$r['code']}");
+        $n0 = $nf(); [$r, $b] = $send($pB + 200000, 'huge.pdf');
+        t("$lab: bigger than post_max_size gives the friendly 'too large' message with the real numbers", $nf() === $n0 && strpos($b, 'too large to upload together') !== false && strpos($b, $mb($exp) . ' each') !== false && strpos($b, 'Invalid security token') === false && !dirty($b), "code={$r['code']}");
+    }
+
+    /* ===== V2.1041 System Admin permanent delete ===== */
+    area('10 System Admin delete');
+    $ins = function ($sql) use ($c) { mysqli_query($c, $sql); return (int)mysqli_insert_id($c); };
+    $has = fn($tbl, $id) => (int)$one("SELECT COUNT(*) FROM $tbl WHERE id=" . (int)$id) === 1;
+    $del = fn($as, $ent, array $ids, $conf = 'DELETE', array $x = []) => act_flash($as, ['action' => 'bulk_delete', 'entity' => $ent, 'ids' => $ids, 'confirm_text' => $conf, 'return_tab' => 'materials', 'return_id' => '0'] + $x);
+    $dL = $ins("INSERT INTO pmmd_locations (name) VALUES ('DEL loc used $run')"); $dL2 = $ins("INSERT INTO pmmd_locations (name) VALUES ('DEL loc free $run')");
+    $dM = $ins("INSERT INTO pmmd_materials (item_name, current_qty, min_qty) VALUES ('DEL item $run', 1, 3)"); // low stock
+    $q("INSERT INTO pmmd_material_moves (material_id, move_type, qty, move_date) VALUES ($dM,'IN',3,'2026-11-01')");
+    $q("INSERT INTO pmmd_material_moves (material_id, move_type, qty, move_date, location_id) VALUES ($dM,'OUT',2,'2026-11-02',$dL)");
+    $dP = $ins("INSERT INTO pmmd_partners (name, partner_type) VALUES ('DEL contractor $run','CONTRACTOR')"); $dS = $ins("INSERT INTO pmmd_partners (name, partner_type) VALUES ('DEL supplier $run','SUPPLIER')");
+    $dF = $ins("INSERT INTO pmmd_partners (name, partner_type, bank_account) VALUES ('DEL free $run','SUPPLIER','BANKSECRET-$run')"); $dX = $ins("INSERT INTO pmmd_partners (name, partner_type) VALUES ('DEL showsup $run','SUPPLIER')");
+    $dJ = $ins("INSERT INTO pmmd_projects (name, contractor_id, is_archived) VALUES ('DEL project $run', $dP, 1)"); // archived project still blocks its partners
+    $q("INSERT INTO pmmd_project_suppliers (project_id, partner_id) VALUES ($dJ, $dS)");
+    $dC = $ins("INSERT INTO pmmd_showcases (code, width_cm, depth_cm, height_cm, branch, supplier_id) VALUES ('SC-D$sfx', 1, 1, 1, 'MM1-A', $dX)");
+    $q("INSERT INTO pmmd_showcase_entries (showcase_id, entry_type, details) VALUES ($dC,'DEFECT','del defect'),($dC,'REMARK','del remark')");
+    $q("UPDATE pmmd_projects SET is_archived=0 WHERE id=$dJ"); // uploads need an active project
+    $up('PROJECT', $dJ, 'PLAN', [[$mk('del1.pdf', $pdf), 'del1.pdf', 'application/pdf']]); $up('PROJECT', $dJ, 'BOQ', [[$mk('del2.pdf', $pdf), 'del2.pdf', 'application/pdf']]);
+    $up('PARTNER', $dF, 'PROFILE', [[$mk('del3.pdf', $pdf), 'del3.pdf', 'application/pdf']]);
+    $fid = (int)$one("SELECT id FROM pmmd_files WHERE entity_type='PROJECT' AND entity_id=$dJ AND kind='BOQ'"); act('tc', ['action' => 'file_archive', 'file_id' => (string)$fid]); // archived files are deleted too
+    $q("UPDATE pmmd_projects SET is_archived=1 WHERE id=$dJ");
+    $jPaths = array_column($q("SELECT path FROM pmmd_files WHERE entity_type='PROJECT' AND entity_id=$dJ"), 'path'); $fPaths = array_column($q("SELECT path FROM pmmd_files WHERE entity_type='PARTNER' AND entity_id=$dF"), 'path');
+    t('fixture: 2 project files (1 archived) + 1 partner profile on disk', count($jPaths) === 2 && count($fPaths) === 1 && count(array_filter(array_merge($jPaths, $fPaths), fn($p) => is_file("$root/$p"))) === 3, json_encode($jPaths));
+    $outside = "$root/tasks/pmmd_tracking/_del_outside_$sfx.txt"; file_put_contents($outside, 'x'); $tmpFiles[] = $outside;
+    $q("INSERT INTO pmmd_files (entity_type, entity_id, kind, path, original_name) VALUES ('PROJECT', $dJ, 'PLAN', 'tasks/pmmd_tracking/_del_outside_$sfx.txt', 'evil.pdf')"); // tampered path outside storage
+
+    // UI visibility
+    $bTc = get('tc', 'pmmd_tracking.php?tab=projects&archived=1')['body']; $bAs = get('actas', 'pmmd_tracking.php?tab=projects&archived=1')['body']; $bSa = get('sysact', 'pmmd_tracking.php?tab=projects&archived=1')['body'];
+    t('Laura (TC direct) and a non-admin Support Access session see no delete UI', strpos($bTc, 'data-pmmd-del') === false && strpos($bTc, 'name="ids[]"') === false && strpos($bAs, 'data-pmmd-del') === false);
+    t('System Admin acting as TC: archived list has select bar, row checkbox per record, inline panel, clean HTML', strpos($bSa, 'id="pm-del-project"') !== false && strpos($bSa, 'form="pm-del-project" name="ids[]" value="' . $dJ . '" data-name="DEL project ' . $run . '"') !== false && strpos($bSa, 'Type <b>DELETE</b> to confirm') !== false && strpos($bSa, 'aria-label="Select all projects"') !== false && strpos($bSa, 'role="group" aria-labelledby="pm-del-project-t"') !== false && !dirty($bSa));
+    foreach (['materials' => $dM, 'partners' => $dF, 'showcases' => $dC, 'projects' => $dJ] as $tb => $rid) { $b = get('sysact', "pmmd_tracking.php?tab=$tb&id=$rid")['body']; t("System Admin: $tb detail has the Delete button + inline panel with the record name", strpos($b, 'data-pmmd-ask="pm-del-') !== false && strpos($b, 'name="ids[]" value="' . $rid . '"') !== false && !dirty($b)); }
+    $bMat = get('sysact', 'pmmd_tracking.php?tab=materials')['body'];
+    t('System Admin: materials list + Locations panel both have delete forms', strpos($bMat, 'id="pm-del-material"') !== false && strpos($bMat, 'id="pm-del-location"') !== false && strpos($bMat, 'form="pm-del-location" name="ids[]" value="' . $dL . '"') !== false);
+
+    // denied: nothing deleted
+    $nM = $cnt('pmmd_materials'); $nMv = $cnt('pmmd_material_moves');
+    [$r, $b] = $del('tc', 'material', [(string)$dM]); t('Laura direct POST denied, item + moves kept', $has('pmmd_materials', $dM) && strpos($b, 'Only the System Admin can delete records permanently.') !== false, "code={$r['code']}");
+    [$r, $b] = $del('actas', 'material', [(string)$dM]); t('Support Access by a non-admin actor denied', $has('pmmd_materials', $dM) && strpos($b, 'Only the System Admin') !== false);
+    foreach (['staff', 'admin', 'retail'] as $w) { $r = act($w, ['action' => 'bulk_delete', 'entity' => 'material', 'ids' => [(string)$dM], 'confirm_text' => 'DELETE']); t("$w direct POST -> 403, nothing deleted", $r['code'] === 403 && $has('pmmd_materials', $dM), "code={$r['code']}"); }
+    $r = act('sysact', ['action' => 'bulk_delete', 'entity' => 'material', 'ids' => [(string)$dM], 'confirm_text' => 'DELETE'], ['csrf' => false]); t('System Admin without CSRF token -> 403', $r['code'] === 403 && $has('pmmd_materials', $dM));
+    foreach (['delete', 'DELETE ', 'Delete', ''] as $w) { [, $b] = $del('sysact', 'material', [(string)$dM], $w); t("wrong confirm text '" . $w . "' denied", $has('pmmd_materials', $dM) && strpos($b, 'Type DELETE to confirm.') !== false); }
+    foreach ([[[(string)$dM]], ['1 OR 1=1'], ['-' . $dM], ['0x1'], []] as $i => $bad) { [, $b] = $del('sysact', 'material', $bad); t("tampered ids #$i rejected", $has('pmmd_materials', $dM) && strpos($b, 'Select at least one record.') !== false, substr(strip_tags($b), 0, 0)); }
+    $aM1 = $ins("INSERT INTO pmmd_materials (item_name, current_qty, min_qty, is_archived) VALUES ('DEL arch1 $run', 5, 3, 1)"); $aM2 = $ins("INSERT INTO pmmd_materials (item_name, current_qty, min_qty, is_archived) VALUES ('DEL arch2 $run', 5, 3, 1)");
+    $r = act('sysact', ['action' => 'bulk_delete', 'entity' => 'material', 'ids' => [(string)$aM1], 'confirm_text' => 'DELETE', 'return_tab' => 'materials', 'return_id' => '0', 'from_archived' => '1']); t('delete from the Archived view returns to the Archived view', $r['code'] === 302 && strpos($r['loc'], 'archived=1') !== false && !$has('pmmd_materials', $aM1), $r['loc']);
+    $ins("INSERT INTO pmmd_partners (name, partner_type, is_archived) VALUES ('DEL archived partner $run','SUPPLIER',1)"); // the list (and its delete form) only renders with rows
+    foreach (['materials', 'projects', 'partners', 'showcases'] as $tb) { $gb = get('sysact', 'pmmd_tracking.php?tab=' . $tb . '&archived=1')['body']; $ga = get('sysact', 'pmmd_tracking.php?tab=' . $tb)['body']; t("$tb: delete form carries from_archived only in the Archived view", strpos($gb, 'name="from_archived"') !== false && strpos($ga, 'name="from_archived"') === false); }
+    $r = act('sysact', ['action' => 'bulk_delete', 'entity' => 'material', 'ids' => [(string)$aM2], 'confirm_text' => 'DELETE', 'return_tab' => 'materials', 'return_id' => '0']); t('delete from the active view stays on the active view', $r['code'] === 302 && strpos($r['loc'], 'archived=1') === false && !$has('pmmd_materials', $aM2), $r['loc']);
+    [, $b] = act_flash('sysact', ['action' => 'bulk_delete', 'entity' => 'material', 'ids' => (string)$dM, 'confirm_text' => 'DELETE']); t('ids sent as a plain string (not an array) deletes nothing', $has('pmmd_materials', $dM) && strpos($b, 'Select at least one record.') !== false);
+    [, $b] = $del('sysact', 'material', array_map('strval', range(100000, 100200))); t('201 ids rejected (max 200)', strpos($b, 'Select at most 200 records at a time.') !== false);
+    [, $b] = $del('sysact', 'users', [(string)$dM]); t('unknown entity rejected', strpos($b, 'Unknown record type.') !== false && $has('pmmd_materials', $dM));
+    t('after all denied attempts: material + move counts unchanged', $cnt('pmmd_materials') === $nM && $cnt('pmmd_material_moves') === $nMv);
+
+    // blocked rules
+    [, $b] = $del('sysact', 'location', [(string)$dL]); t('location used by a usage row is blocked with the count', $has('pmmd_locations', $dL) && strpos($b, 'DEL loc used ' . $run . ': used by 1 usage record. Archive it instead.') !== false);
+    [, $b] = $del('sysact', 'location', [(string)$dL, (string)$dL2]); t('mixed locations: free one deleted, used one skipped and named in the flash', !$has('pmmd_locations', $dL2) && $has('pmmd_locations', $dL) && strpos($b, '1 record deleted permanently. Not deleted: DEL loc used') !== false);
+    [, $b] = $del('sysact', 'partner', [(string)$dP, (string)$dS, (string)$dX]); t('partners used by an (archived) project / showcase are all blocked, nothing deleted', $has('pmmd_partners', $dP) && $has('pmmd_partners', $dS) && $has('pmmd_partners', $dX) && strpos($b, 'Nothing was deleted.') !== false && strpos($b, 'DEL contractor ' . $run . ': used by 1 project. Delete or reassign those first.') !== false && strpos($b, 'DEL showsup ' . $run . ': used by 1 showcase.') !== false);
+
+    // material: moves gone, KPI + low-stock list updated
+    $dash0 = get('tc', 'pmmd_tracking.php?tab=dashboard')['body']; $low0 = (int)$one('SELECT COUNT(*) FROM pmmd_materials WHERE is_archived=0 AND current_qty<=min_qty');
+    [$r, $b] = $del('sysact', 'material', [(string)$dM]);
+    $dash1 = get('tc', 'pmmd_tracking.php?tab=dashboard')['body']; $mat1 = get('tc', 'pmmd_tracking.php?tab=materials')['body'];
+    $badge = fn($b) => preg_match('/Materials Inventory<\/span><\/span>(?:<span class="nav-badge">(\d+)<\/span>)?/', $b, $bm) ? (int)($bm[1] ?? 0) : -1;
+    t('sidebar Materials Inventory low-stock badge (rendered) drops by 1', $badge($dash0) === $low0 && $badge($mat1) === $low0 - 1, $badge($dash0) . '->' . $badge($mat1));
+    t('material deleted with its moves; flash "1 record deleted permanently."', !$has('pmmd_materials', $dM) && (int)$one("SELECT COUNT(*) FROM pmmd_material_moves WHERE material_id=$dM") === 0 && strpos($b, '1 record deleted permanently.') !== false && strpos($r['loc'], 'tab=materials') !== false);
+    t('low-stock KPI and dashboard low-stock list drop the deleted item', strpos($dash0, 'DEL item ' . $run) !== false && strpos($dash1, 'DEL item ' . $run) === false && (int)$one('SELECT COUNT(*) FROM pmmd_materials WHERE is_archived=0 AND current_qty<=min_qty') === $low0 - 1 && strpos($mat1, 'DEL item ' . $run) === false);
+    t('activity log: DELETE entry with name + System Admin id', (int)$one("SELECT COUNT(*) FROM activity_logs WHERE module='PMMD_TRACKING' AND action='DELETE' AND reference_code='MATERIAL:$dM' AND details LIKE 'Deleted permanently: DEL item $run (System Admin user 3)'") === 1);
+    [, $b] = $del('sysact', 'location', [(string)$dL]); t('location deletes once no usage row uses it', !$has('pmmd_locations', $dL));
+
+    // project (from its detail page): links, files (rows + disk, archived too) gone; tampered path outside storage is not touched
+    [$r, $b] = $del('sysact', 'project', [(string)$dJ], 'DELETE', ['return_tab' => 'projects', 'return_id' => (string)$dJ]);
+    t('project deleted from its detail page, redirect to the list (not the gone record)', !$has('pmmd_projects', $dJ) && strpos($r['loc'], 'tab=projects') !== false && strpos($r['loc'], 'id=') === false && strpos($b, '1 record deleted permanently.') !== false, $r['loc']);
+    t('project children gone: supplier links + every file row', (int)$one("SELECT COUNT(*) FROM pmmd_project_suppliers WHERE project_id=$dJ") === 0 && (int)$one("SELECT COUNT(*) FROM pmmd_files WHERE entity_type='PROJECT' AND entity_id=$dJ") === 0);
+    t('project files removed from disk (active + archived)', count(array_filter($jPaths, fn($p) => is_file("$root/$p"))) === 0);
+    t('file row pointing outside private_storage/pmmd_tracking: row gone, outside file NOT deleted', is_file($outside));
+    [, $b] = $del('sysact', 'partner', [(string)$dP, (string)$dS, (string)$dF]);
+    t('partners delete once their project is gone; profile file rows + disk gone', !$has('pmmd_partners', $dP) && !$has('pmmd_partners', $dS) && !$has('pmmd_partners', $dF) && (int)$one("SELECT COUNT(*) FROM pmmd_files WHERE entity_type='PARTNER' AND entity_id=$dF") === 0 && !is_file("$root/{$fPaths[0]}") && strpos($b, '3 records deleted permanently.') !== false);
+    t('bank account never written to the activity log', (int)$one("SELECT COUNT(*) FROM activity_logs WHERE details LIKE '%BANKSECRET%'") === 0);
+
+    // showcase: entries gone; then its supplier is free
+    [, $b] = $del('sysact', 'showcase', [(string)$dC]);
+    t('showcase deleted with its defects + remarks', !$has('pmmd_showcases', $dC) && (int)$one("SELECT COUNT(*) FROM pmmd_showcase_entries WHERE showcase_id=$dC") === 0);
+    $nAll = [$cnt('pmmd_showcases'), $cnt('pmmd_partners'), $cnt('activity_logs')];
+    [, $b] = $del('sysact', 'showcase', [(string)$dC]); t('double submit / refresh of the same delete: nothing else deleted, clear message', [$cnt('pmmd_showcases'), $cnt('pmmd_partners'), $cnt('activity_logs')] === $nAll && strpos($b, 'Those records no longer exist.') !== false);
+    [, $b] = $del('sysact', 'partner', [(string)$dX]); t('showcase supplier deletes after the showcase is gone', !$has('pmmd_partners', $dX));
+    t('no orphans anywhere (moves/links/entries/files point at real rows)', (int)$one('SELECT (SELECT COUNT(*) FROM pmmd_material_moves v LEFT JOIN pmmd_materials m ON m.id=v.material_id WHERE m.id IS NULL) + (SELECT COUNT(*) FROM pmmd_project_suppliers s LEFT JOIN pmmd_projects p ON p.id=s.project_id WHERE p.id IS NULL) + (SELECT COUNT(*) FROM pmmd_showcase_entries e LEFT JOIN pmmd_showcases s ON s.id=e.showcase_id WHERE s.id IS NULL) + (SELECT COUNT(*) FROM pmmd_files f LEFT JOIN pmmd_projects p ON f.entity_type=\'PROJECT\' AND p.id=f.entity_id LEFT JOIN pmmd_partners r ON f.entity_type=\'PARTNER\' AND r.id=f.entity_id WHERE p.id IS NULL AND r.id IS NULL)') === 0);
 
     /* ===== final consistency ===== */
     area('2 TC POST flows');

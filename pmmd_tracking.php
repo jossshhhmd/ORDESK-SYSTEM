@@ -46,6 +46,7 @@ require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/helpers/access.php';
 require_once __DIR__ . '/helpers/security.php';
 require_once __DIR__ . '/helpers/pmmd_tracking.php';
+require_once __DIR__ . '/helpers/ceo_approvals.php'; // V2.1041: ca_real_admin() for the System Admin delete (pmmd_bulk_delete + view); only this page needs it
 
 // Not logged in: remember a scanned showcase QR so login.php can return to it (whitelisted pattern; John approved 2026-12-10).
 if (!ordesk_is_logged_in()) {
@@ -53,6 +54,9 @@ if (!ordesk_is_logged_in()) {
     header('Location: login.php'); exit;
 }
 
+// Nothing on this page sends arrays except the supplier checkboxes: a tampered tab[]=x or name[]=x must not reach (string) casts / array offsets.
+foreach ($_GET as $k => $v) if (is_array($v)) unset($_GET[$k]);
+foreach ($_POST as $k => $v) if (is_array($v) && $k !== 'supplier_ids' && $k !== 'ids') unset($_POST[$k]); // ids: System Admin delete, digits checked in pmmd_bulk_delete
 $tabs = ['materials' => 'Materials Inventory', 'projects' => 'Projects', 'partners' => 'Contractors & Suppliers', 'showcases' => 'Showcases', 'dashboard' => 'Dashboard'];
 if (($_GET['tab'] ?? '') === 'reports') $_GET['tab'] = 'dashboard'; // old Reports links
 $tab = isset($tabs[$_GET['tab'] ?? '']) ? $_GET['tab'] : 'materials';
@@ -63,6 +67,13 @@ if (!$isTc) {
     // TC: everything. PMMD team (staff/admin acting) on GET: only one showcase card from a QR. Anyone else: 403, no data.
     if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && ordesk_is_pmmd_team() && $tab === 'showcases' && $id > 0) $readOnlyCard = true;
     else ordesk_forbidden('PMMD Team Coordinator access required.');
+}
+// Files bigger than post_max_size: PHP drops every field (token too), so say what happened instead of "Invalid security token".
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && !$_POST && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
+    parse_str((string)(parse_url((string)($_SERVER['HTTP_REFERER'] ?? ''), PHP_URL_QUERY) ?? ''), $rq);
+    $rt = is_string($rq['tab'] ?? null) && isset($tabs[$rq['tab']]) ? $rq['tab'] : 'projects';
+    $_SESSION['pmmd_flash'] = ['type' => 'error', 'msg' => 'The files are too large to upload together. Upload fewer or smaller files (up to 5 files, ' . pmmd_mb(pmmd_upload_limits()[0]) . ' each, ' . pmmd_mb(pmmd_upload_limits()[1]) . ' together).'];
+    header('Location: pmmd_tracking.php?tab=' . $rt . (is_string($rq['id'] ?? null) && (int)$rq['id'] > 0 ? '&id=' . (int)$rq['id'] : '')); exit;
 }
 require_csrf_for_post();
 
@@ -129,6 +140,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 pmmd_archive($conn, $ent, (int)$P('record_id'), !$restore);
                 $to = [['material' => 'materials', 'location' => 'materials', 'partner' => 'partners', 'project' => 'projects', 'showcase' => 'showcases'][$ent], 0];
                 $msg = $restore ? 'Record restored.' : 'Record archived.'; break;
+            case 'bulk_delete':
+                $ent = (string)$P('entity');
+                $res = pmmd_bulk_delete($conn, $ent, is_array($_POST['ids'] ?? null) ? $_POST['ids'] : [], (string)$P('confirm_text'));
+                $to = [['material' => 'materials', 'location' => 'materials', 'partner' => 'partners', 'project' => 'projects', 'showcase' => 'showcases'][$ent], 0, !empty($_POST['from_archived']) && $ent !== 'location' ? ['archived' => 1] : []];
+                $msg = $res['count'] . ' record' . ($res['count'] === 1 ? '' : 's') . ' deleted permanently.' . ($res['skipped'] ? ' Not deleted: ' . implode(' ', $res['skipped']) : ''); break;
             default: throw new InvalidArgumentException('Unknown action.');
         }
         $_SESSION['pmmd_flash'] = ['type' => 'success', 'msg' => $msg];
@@ -142,7 +158,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $_SESSION['pmmd_old'] = array_diff_key($_POST, ['csrf_token' => 1]);
         $to = $back;
     }
-    header('Location: ' . pmmd_url($to[0], $to[1]));
+    header('Location: ' . pmmd_url($to[0], $to[1], $to[2] ?? []));
     exit;
 }
 
@@ -181,6 +197,10 @@ if ($tab === 'materials') {
     if ($id) {
         $project = pmmd_project($conn, $id);
         $notFound = !$project;
+        if ($project) { // an archived partner already on the project stays in the pickers, so saving the form does not drop it
+            $contractors = pmmd_partners_keep($conn, $contractors, [$project['contractor_id']]);
+            $suppliers = pmmd_partners_keep($conn, $suppliers, $project['supplier_ids']);
+        }
         $files = $project ? pmmd_files($conn, 'PROJECT', $id) : [];
         $history = $project ? pmmd_history($conn, 'project', $id) : [];
     }
@@ -206,12 +226,18 @@ if ($tab === 'materials') {
     $fSupplier = max(0, (int)$gs('supplier_id'));
     $showcases = pmmd_showcases($conn, $q, $showArchived, $fBranch, $fSupplier);
     $showcaseKpis = pmmd_showcase_kpis($conn);
-    $branches = pmmd_branches($conn);
+    $branchGroups = pmmd_branch_groups($conn);
+    $branches = array_merge(...array_values($branchGroups));
+    // the list filter also offers branches that left the catalog but still have showcases (and the current pick), so changing another filter never drops it
+    $filterGroups = $branchGroups;
+    $filterGroups['Other'] = array_merge($filterGroups['Other'], array_diff(array_unique(array_filter(array_merge(array_column(ap_rows($conn, 'SELECT DISTINCT branch FROM pmmd_showcases'), 'branch'), [$fBranch]))), $branches));
+    sort($filterGroups['Other'], SORT_NATURAL | SORT_FLAG_CASE);
     $suppliers = pmmd_partners($conn, '', 'SUPPLIER');
     if ($id) {
         $showcase = pmmd_showcase($conn, $id);
         $notFound = !$showcase;
-        $showcaseUrl = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . rtrim(dirname($_SERVER['SCRIPT_NAME'] ?? ''), '/\\') . '/pmmd_tracking.php?tab=showcases&id=' . $id;
+        if ($showcase) $suppliers = pmmd_partners_keep($conn, $suppliers, [$showcase['supplier_id']]);
+        $showcaseUrl = (ordesk_is_https() ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . rtrim(dirname($_SERVER['SCRIPT_NAME'] ?? ''), '/\\') . '/pmmd_tracking.php?tab=showcases&id=' . $id;
         $history = $showcase ? pmmd_history($conn, 'showcase', $id) : [];
     }
 } else {
@@ -219,6 +245,7 @@ if ($tab === 'materials') {
     $dtab = isset($dtabs[$gs('dtab')]) ? $gs('dtab') : 'project_cost';
     $reportModel = pmmd_report_model($conn);
     $lowStock = pmmd_materials($conn, '', false, 0, '', 'low');
+    $matLabels = pmmd_material_labels($conn); // same chart labels as the usage model
 }
 
 require __DIR__ . '/pmmd_tracking_view.php';

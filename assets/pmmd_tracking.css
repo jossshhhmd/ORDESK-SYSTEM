@@ -77,6 +77,72 @@
 /* forms */
 .pmmd-page .pmmd-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:14px}
 .pmmd-page .pmmd-fields .pmmd-wide{grid-column:1/-1}
+/* Branch picker: search + grouped radio chips (wrap, no inner scroll) */
+.pmmd-page .pmmd-bpick{margin:0;padding:0;border:0;min-width:0}
+.pmmd-page .pmmd-bpick legend{padding:0;margin-bottom:6px;font-size:12px;font-weight:600;color:var(--pm-muted)}
+.pmmd-page .pmmd-bbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-bottom:12px}
+.pmmd-page .pmmd-bsearchbox{position:relative;flex:1 1 260px;max-width:380px;color:var(--pm-muted)}
+.pmmd-page .pmmd-bsearchbox svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);pointer-events:none}
+.pmmd-page .pmmd-bpick .pmmd-bsearch{width:100%;box-sizing:border-box;padding-left:36px!important;padding-right:38px!important;margin:0}
+.pmmd-page .pmmd-bpick .pmmd-bsearch::-webkit-search-cancel-button{-webkit-appearance:none;display:none}
+.pmmd-page .pmmd-bpick .pmmd-bsearch:focus-visible{outline:2px solid var(--ordesk-blue,#2563eb);outline-offset:1px}
+.pmmd-page .pmmd-bclear{position:absolute;right:6px;top:50%;transform:translateY(-50%)!important;width:28px!important;height:28px;min-height:0!important;min-width:0!important;padding:0!important;border:0;border-radius:50%;background:#eef2f7;color:#475569;font-size:18px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.pmmd-page .pmmd-bclear:hover{background:#dbe4ef}
+.pmmd-page .pmmd-bclear:focus-visible{outline:2px solid var(--ordesk-blue,#2563eb);outline-offset:1px}
+.pmmd-page .pmmd-bcount{font-size:12px;font-weight:700;color:var(--pm-muted)}
+.pmmd-page .pmmd-bgroup,.pmmd-page .pmmd-ball{margin-bottom:12px}
+.pmmd-page .pmmd-bgname{display:block;margin-bottom:6px;font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--pm-muted)}
+.pmmd-page .pmmd-bgname b{margin-left:4px;padding:1px 7px;border-radius:999px;background:#eef2f7;font-size:11px;letter-spacing:0;color:#475569}
+/* list filter: current choice is a button, the picker opens inline under the filter row */
+.pmmd-page form .pmmd-bfbtn{width:100%!important;max-width:none!important;justify-content:space-between!important;gap:8px;text-align:left}
+.pmmd-page .pmmd-bfbtn span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pmmd-page .pmmd-bfbtn[aria-expanded=true] svg{transform:rotate(180deg)}
+.pmmd-page .pmmd-bpanel{flex:1 1 100%;max-width:none!important;padding:14px;border:1px solid #dbe4ef;border-radius:8px;background:#f8fafc}
+.pmmd-page .pmmd-bpanel[hidden]{display:none!important}
+.pmmd-page .pmmd-bpick-flt .pmmd-bleg{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.pmmd-page .pmmd-bpick-flt{padding:0}
+.pmmd-page .pmmd-bchips{display:flex;flex-wrap:wrap;gap:8px}
+.pmmd-page .pmmd-bchip{position:relative;display:inline-flex!important;align-items:center;box-sizing:border-box;min-height:36px!important;margin:0!important;padding:6px 12px!important;line-height:1.2;max-width:100%;border:1px solid #cbd5e1;border-radius:6px;background:#fff;font-size:13px!important;font-weight:700!important;color:#334155!important;cursor:pointer;transition:background .12s,border-color .12s}
+.pmmd-page .pmmd-bchip:hover{border-color:#94a3b8}
+.pmmd-page .pmmd-bchip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pmmd-page .pmmd-bchip input{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}
+.pmmd-page .pmmd-bchip:has(input:checked){border-color:var(--ordesk-blue,#2563eb);background:var(--ordesk-soft,#eaf2ff);color:var(--ordesk-blue,#2563eb)!important}
+.pmmd-page .pmmd-bchip:has(input:checked) span::before{content:"\2713\00a0"}
+.pmmd-page .pmmd-bchip:has(input:focus-visible){outline:2px solid var(--ordesk-blue,#2563eb);outline-offset:2px}
+.pmmd-page button.pmmd-bchip.is-on{border-color:var(--ordesk-blue,#2563eb);background:var(--ordesk-soft,#eaf2ff);color:var(--ordesk-blue,#2563eb)!important}
+.pmmd-page button.pmmd-bchip.is-on::before{content:"\2713\00a0"}
+.pmmd-page button.pmmd-bchip:focus-visible{outline:2px solid var(--ordesk-blue,#2563eb);outline-offset:2px}
+/* long dropdowns: button + inline search panel, the real select stays hidden inside */
+.pmmd-page .pmmd-pick{position:relative;flex:1 1 160px;min-width:0}
+.pmmd-page .pmmd-pickpanel{grid-column:1/-1;box-sizing:border-box}
+.pmmd-page .pmmd-filters>.pmmd-pickpanel,.pmmd-page .pmmd-filters>.pmmd-bpanel{flex:1 1 100%;max-width:none!important} /* beats .pmmd-filters>div (flex:1 1 150px), which squeezed the open branch panel into a 190px column */
+/* inline "Archive this record? [Archive] [Cancel]" (replaces the browser confirm pop-up) */
+.pmmd-page .pmmd-ask{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:13px;font-weight:600;color:#334155}
+.pmmd-page .pmmd-ask[hidden]{display:none!important}
+/* V2.1041 System Admin permanent delete: select bar, inline confirm panel (no overlay), red buttons */
+.pmmd-page .pmmd-del-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 12px;margin-bottom:12px;border:1px solid var(--pm-line);border-radius:8px;background:var(--pm-soft)}
+.pmmd-page .pmmd-del [hidden]{display:none!important}
+.pmmd-page>.pmmd-del{display:contents} /* detail pages: an empty form adds no flex gap */
+.pmmd-page .pmmd-del-bar label.pmmd-check{display:inline-flex;align-items:center;gap:8px;margin:0;font-size:13px!important;font-weight:600!important;color:var(--pm-ink)!important;cursor:pointer}
+.pmmd-page .pmmd-del-bar .pmmd-grow{flex:1 1 auto}
+.pmmd-page .btn.pmmd-btn-del{background:#b91c1c!important;border:1px solid #b91c1c!important;color:#fff!important}
+.pmmd-page .btn.pmmd-btn-del:hover:not(:disabled){background:#991b1b!important}
+.pmmd-page .btn.pmmd-btn-del:disabled{opacity:.45;cursor:not-allowed;transform:none!important}
+.pmmd-page .btn.pmmd-btn-del:focus-visible{outline:2px solid #7f1d1d;outline-offset:2px}
+.pmmd-page .pmmd-del-pan{display:flex;flex-direction:column;align-items:flex-start;gap:10px;margin-bottom:12px;padding:16px 18px;border:1px solid #fca5a5;border-left:4px solid #b91c1c;border-radius:8px;background:#fff5f5;box-sizing:border-box;max-width:100%}
+.pmmd-page>.pmmd-del .pmmd-del-pan{margin:0}
+.pmmd-page .pmmd-del-pan h2{margin:0;font-size:16px;color:#7f1d1d;overflow-wrap:anywhere}
+.pmmd-page .pmmd-del-pan ul{margin:0;padding-left:20px;font-size:13px;font-weight:600;color:var(--pm-ink);columns:2 220px;column-gap:24px;align-self:stretch}
+.pmmd-page .pmmd-del-pan li{overflow-wrap:anywhere;break-inside:avoid}
+.pmmd-page .pmmd-del-pan label{margin:0;font-size:13px!important;font-weight:600!important;color:var(--pm-ink)!important}
+.pmmd-page .pmmd-del-pan input[name="confirm_text"]{width:220px!important;max-width:100%;box-sizing:border-box;font-size:14px!important;font-weight:700!important;letter-spacing:.08em}
+.pmmd-page .pmmd-tbl .pmmd-cbx{text-align:center}
+.pmmd-page .pmmd-cbx input,.pmmd-page .pmmd-del-bar input[type=checkbox],.pmmd-page .pmmd-loc>input[type=checkbox]{width:18px;height:18px;margin:0;flex:none;accent-color:#b91c1c;cursor:pointer}
+.pmmd-page .pmmd-tbl tr.is-sel td{background:#fff1f2!important}
+.pmmd-page .pmmd-loc.is-sel{border-color:#fca5a5;background:#fff1f2}
+.pmmd-page .pmmd-drop.is-bad{border-color:#991b1b;color:#991b1b!important}
+.pmmd-page .pmmd-drop.is-bad small{font-weight:700}
+.pmmd-page .pmmd-bchip[hidden],.pmmd-page .pmmd-bgroup[hidden],.pmmd-page .pmmd-bpick [hidden]{display:none!important}
 .pmmd-page .pmmd-fields label,.pmmd-page .pmmd-filters label,.pmmd-page label.pmmd-lbl,.pmmd-page .pmmd-link-con>label{display:block;margin-bottom:6px;font-size:12px!important;font-weight:600!important;color:var(--pm-muted)!important}
 .pmmd-page input:not([type=checkbox]):not([type=radio]):not([type=file]),.pmmd-page select,.pmmd-page textarea{width:100%;box-sizing:border-box;min-height:44px;font-size:14px!important;font-weight:400!important;color:#334155!important;border:1px solid #b6bfce;border-radius:8px}
 .pmmd-page textarea{min-height:92px;padding:12px;resize:vertical}
@@ -143,19 +209,22 @@
 .pmmd-page .pmmd-supchip button{min-height:24px!important;width:24px!important;padding:0!important;border:0;border-radius:50%;background:transparent;color:inherit;font-size:16px!important;justify-content:center}
 .pmmd-page .pmmd-supchip button:hover{background:#fff}
 .pmmd-page .pmmd-g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
-.pmmd-page .pmmd-file{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 12px;border:1px solid var(--pm-line);border-radius:8px;font-size:13px;color:#334155;margin-bottom:8px}
+.pmmd-page .pmmd-file{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 8px 8px 12px;border:1px solid var(--pm-line);border-radius:8px;font-size:13px;color:#334155;margin-bottom:8px}
 .pmmd-page .pmmd-file form{margin:0}
-.pmmd-page .pmmd-fname{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pmmd-page .pmmd-fname{flex:1 1 0;min-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pmmd-page .pmmd-fname small{display:block;color:var(--pm-muted);font-size:12px;white-space:normal}
 .pmmd-page label.pmmd-drop{font-size:13px!important;font-weight:400!important;color:var(--pm-muted)!important;margin:0!important}
 .pmmd-page label.pmmd-drop b{font-weight:700}
-.pmmd-page .pmmd-upload{margin:0;display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.pmmd-page .pmmd-upload{position:relative;margin:0;display:flex;flex-direction:column;gap:10px;align-items:flex-start}
 .pmmd-page .pmmd-upload .pmmd-fields{width:100%;margin:0}
 .pmmd-page .pmmd-drop{position:relative;display:block;width:100%;box-sizing:border-box;border:1.5px dashed #b6bfce;border-radius:8px;padding:12px;text-align:center;font-size:13px;color:var(--pm-muted);cursor:pointer}
 .pmmd-page .pmmd-drop b{color:var(--pm-blue)}
 .pmmd-page .pmmd-drop small{display:block;font-size:12px}
-.pmmd-page .pmmd-drop input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
-.pmmd-page .pmmd-drop:focus-within{outline:2px solid var(--pm-blue);outline-offset:2px}
+.pmmd-page .pmmd-drop:has(+ input:focus-visible){outline:2px solid var(--pm-blue);outline-offset:2px}
+/* shared file preview (ordesk-file-preview.css) in a narrow card: stack it, keep it inside the box */
+.pmmd-page .ordesk-file-preview-body{grid-template-columns:minmax(0,1fr)}
+.pmmd-page .ordesk-file-preview-head{flex-wrap:wrap}
+.pmmd-page .ordesk-file-preview-name,.pmmd-page .ordesk-file-preview-note{overflow-wrap:anywhere}
 .pmmd-page .pmmd-drop:hover{border-color:var(--pm-blue)}
 /* showcases */
 .pmmd-page .pmmd-sc{display:grid;grid-template-columns:230px minmax(0,1fr) minmax(0,1.2fr);gap:20px;align-items:start}
