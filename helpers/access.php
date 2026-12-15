@@ -113,7 +113,7 @@ if (!function_exists("ordesk_department_sections")) {
             "MANPOWER PLANNING" => ["MIS", "MANAGEMENT INFORMATION SYSTEM", "MANAGEMENT INFORMATION SYSTEMS", "AUDIT", "ADMIN OFFICE", "PMMD", "PMDD"],
             "FINANCE" => ["ACCOUNTING", "CASH MANAGEMENT", "BILLING", "BILLING AND COLLECTION"],
             "STOCK MANAGEMENT" => ["STOCK MANAGEMENT"],
-            "ONLINE AND MARKETING" => ["CREATIVES / MARKETING", "CREATIVE MARKETING / ONLINE"],
+            "ONLINE AND MARKETING" => ["CREATIVES / MARKETING", "MARKETING", "CREATIVE MARKETING / ONLINE"],
             "RETAIL" => ["RETAIL", "ADL"],
         ];
     }
@@ -128,7 +128,7 @@ if (!function_exists("ordesk_department_groups")) {
             "FINANCE" => ["ACCOUNTING", "CASH MANAGEMENT", "BILLING", "BILLING AND COLLECTION"],
             "MANPOWER PLANNING" => ["MANPOWER PLANNING", "MIS", "AUDIT", "ADMIN OFFICE", "PMMD"], // keep in step with ordesk_department_sections()
             "STOCK MANAGEMENT" => ["STOCK MANAGEMENT"],
-            "ONLINE AND MARKETING" => ["CREATIVES / MARKETING", "CREATIVE MARKETING / ONLINE"],
+            "ONLINE AND MARKETING" => ["CREATIVES / MARKETING", "MARKETING", "CREATIVE MARKETING / ONLINE"],
             "RETAIL" => ["RETAIL", "ADL"]
         ];
     }
@@ -538,7 +538,7 @@ if (!function_exists("ordesk_legacy_can_access_module")) {
             return ordesk_is_stock_team() || ordesk_is_branch_user() || ordesk_is_pmmd_team() || ordesk_is_manager_oversight();
         }
         if ($module === "DISPLAY_ASSETS") {
-            return ordesk_is_stock_team() || ordesk_is_branch_user();
+            return ordesk_is_stock_team() || ordesk_is_branch_user() || ordesk_is_staff_department(["CREATIVES / MARKETING", "CREATIVE MARKETING / ONLINE"]);
         }
         if ($module === "ADMIN_SUPPLIES") {
             return ordesk_is_branch_user() || ordesk_is_stock_team() || ordesk_is_admin_office_team() || ordesk_is_adl_team();

@@ -81,18 +81,18 @@ try {
     $sent = fn() => $n("SELECT COUNT(*) n FROM acc_payment_releases WHERE status='SENT'");
     $ticketRow = "(ticket_no,status,payee,amount,purpose,due_date,cost_ref,department,created_by,created_by_email,requested_by_name,supplier_email) VALUES";
 
-    $sel = fn($b, $id) => preg_match('#<select id="' . $id . '".*?</select>#s', $b, $m) ? $m[0] : '';
+    $sel = fn($b, $id) => preg_match('#<div class="cea-panel" id="' . $id . '".*?data-rcv-done#s', $b, $m) ? $m[0] : '';
     $reqOf = fn($ca) => $q("SELECT requester_id,requester_department,requester_group FROM ceo_approvals WHERE id=$ca");
 
     echo "== Scenario 1: MP submitter, Requesting = INVENTORY MANAGEMENT, Receiving = ACCOUNTING; pickers + validation ==\n";
     [$c, $b] = $http('mp', 'ceo_approvals.php?mode=new');
-    $s1 = $sel($b, 'cea-involved_1'); $s2 = $sel($b, 'cea-involved_2');
-    $heads = ['FINANCE', 'MANPOWER PLANNING', 'ONLINE AND MARKETING', 'INVENTORY MANAGEMENT', 'HR', 'RETAIL'];
+    $s1 = $sel($b, 'cea-panel-requesting'); $s2 = $sel($b, 'cea-panel-receiving');
+    $heads = ['FINANCE', 'MANPOWER PLANNING', 'CREATIVES AND MARKETING', 'INVENTORY MANAGEMENT', 'HR', 'RETAIL'];
     $miss = array_filter($heads, fn($h) => substr_count($s1, 'value="' . $h . '"') !== 1);
     ok($c === 200 && $s1 !== '' && !$miss, 'Requesting picker has each parent head exactly once' . ($miss ? ' (bad: ' . implode(',', $miss) . ')' : ''));
     ok(!$has($s1, '(whole department)') && $has($s1, 'value="FINANCE"'), 'head options plain, no "(whole department)" suffix');
     ok($has($s1, 'value="STOCK MANAGEMENT"') && !$has($s1, 'value="EXECUTIVE"') && !$has($s1, 'value="ADMIN"'), 'Requesting: Stock Control kept, no EXECUTIVE/ADMIN');
-    $bad = array_filter(['FINANCE', 'MANPOWER PLANNING', 'ONLINE AND MARKETING', 'INVENTORY MANAGEMENT'], fn($h) => $has($s2, 'value="' . $h . '"'));
+    $bad = array_filter(['FINANCE', 'MANPOWER PLANNING', 'CREATIVES AND MARKETING', 'INVENTORY MANAGEMENT'], fn($h) => $has($s2, 'value="' . $h . '"'));
     ok($s2 !== '' && !$bad && $has($s2, 'value="ACCOUNTING"') && $has($s2, 'value="MIS"'), 'Receiving picker stays sections only' . ($bad ? ' (leaked: ' . implode(',', $bad) . ')' : ''));
     $A = $create('mp', ['involved_1' => ['INVENTORY MANAGEMENT'], 'involved_2' => ['ACCOUNTING']]);
     ok($A > 0, 'create A: Requesting INVENTORY MANAGEMENT accepted');
@@ -104,6 +104,9 @@ try {
     ok($create('mp', ['involved_2' => ['MANPOWER PLANNING']]) === 0 && $create('mp', ['involved_1' => ['FINANCE'], 'involved_2' => ['FINANCE']]) === 0, 'parent head as Receiving / same head both sides rejected');
     $F = $create('mp', ['involved_1' => ['FINANCE'], 'involved_2' => ['ACCOUNTING']]);
     ok($F > 0, 'Requesting FINANCE head accepted');
+    ok($create('mp', ['involved_1' => ['CREATIVES AND MARKETING'], 'involved_2' => ['ACCOUNTING']]) > 0, 'Requesting CREATIVES AND MARKETING manager head accepted (2026-12-15)');
+    ok($create('mp', ['involved_1' => ['FINANCE'], 'involved_2' => ['CREATIVES / MARKETING', 'MARKETING', 'CREATIVE MARKETING / ONLINE']]) > 0, 'Receiving Creatives + Marketing + Online accepted');
+    ok($create('mp', ['involved_1' => ['FINANCE'], 'involved_2' => ['ONLINE AND MARKETING']]) === 0 && $create('mp', ['involved_1' => ['ONLINE AND MARKETING'], 'involved_2' => ['ACCOUNTING']]) === 0 && $create('mp', ['involved_1' => ['FINANCE'], 'involved_2' => ['CREATIVES AND MARKETING']]) === 0, 'old ONLINE AND MARKETING head + group head as Receiving rejected');
 
     echo "== Scenario 2: submitter moved to another department keeps A; Requesting-dept user gets nothing ==\n";
     $approve($A);

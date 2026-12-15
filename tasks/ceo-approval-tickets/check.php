@@ -139,8 +139,8 @@ try {
     t('1 MIS STAFF can_request true', $a['can_request'] === true);
     $m = rejected(fn() => ca_create($conn, $a, ['date_needed' => ''] + $form, null));
     t('1 missing Date Needed rejected', $m === 'Choose the date needed.', (string)$m);
-    $m = rejected(fn() => ca_create($conn, $a, ['payee' => ' '] + $form, null));
-    t('1 missing payee rejected', $m === 'Enter the payee (2 to 180 characters).', (string)$m);
+    $m = rejected(fn() => ca_clean_input(['payee' => ' '] + $form));
+    t('1 blank payee accepted (optional), 1-char payee rejected', $m === null && rejected(fn() => ca_create($conn, $a, ['payee' => 'X'] + $form, null)) === 'The payee must be 2 to 180 characters.', (string)$m);
     t('1 past Date Needed rejected', rejected(fn() => ca_create($conn, $a, ['date_needed' => date('Y-m-d', strtotime('-1 day'))] + $form, null)) === 'Date Needed cannot be in the past.');
     t('1 nothing saved by rejected inputs', (int)ap_rows($conn, 'SELECT COUNT(*) c FROM ceo_approvals')[0]['c'] === 0);
     $r = cgi_call($cgi, $db, $mis, 'create', $form + ['requester_name' => 'Evil Name', 'requester_department' => 'ACCOUNTING', 'name' => 'Evil Name', 'department' => 'ACCOUNTING'], ['plan.pdf', $PDF]);
@@ -177,7 +177,7 @@ try {
     $before = $nRows();
     t('1 missing request type rejected', $msg(['request_type' => '']) === 'Choose the request type.');
     t('1 OTHER without text rejected', $msg(['request_type' => 'OTHER']) === 'Specify the request type (3 to 60 characters).');
-    t('1 missing receiving department rejected', $msg(['involved_2' => '']) === 'Choose at least one receiving department / section.' && $msg(['involved_2' => []]) === 'Choose at least one receiving department / section.');
+    t('1 no receiving section accepted (LGT-only request)', rejected(fn() => ca_clean_input(['involved_2' => []] + $form)) === null);
     t('1 same requesting and receiving rejected', $msg(['involved_2' => ['BILLING', 'ADMIN OFFICE']]) === 'The receiving department must be different from the requesting department.');
     t('1 six receivers rejected', $msg(['involved_2' => ['BILLING', 'MIS', 'AUDIT', 'ACCOUNTING', 'CASH MANAGEMENT', 'STOCK MANAGEMENT']]) === 'Choose up to 5 receiving sections.');
     t('1 invalid receiver rejected', $msg(['involved_2' => ['BILLING', 'NOPE']]) === 'Choose a valid receiving department / section.');
@@ -193,7 +193,7 @@ try {
     $idH = ca_create($conn, $a, $form, null);
     ap_exec($conn, "UPDATE ceo_approvals SET priority='HIGH', status='RETURNED' WHERE id=?", 'i', $idH);
     t('1 resubmit needs request type too', rejected(fn() => ca_resubmit($conn, $a, $idH, ['request_type' => ''] + $form, null)) === 'Choose the request type.');
-    t('1 resubmit needs payee too', rejected(fn() => ca_resubmit($conn, $a, $idH, ['payee' => ''] + $form, null)) === 'Enter the payee (2 to 180 characters).');
+    t('1 resubmit rejects a 1-char payee', rejected(fn() => ca_resubmit($conn, $a, $idH, ['payee' => 'X'] + $form, null)) === 'The payee must be 2 to 180 characters.');
     t('1 resubmit ignores posted priority LOW (stored HIGH kept), new payee saved, PENDING', rejected(fn() => ca_resubmit($conn, $a, $idH, ['priority' => 'LOW', 'payee' => 'New Payee Inc'] + $form, null)) === null && ca_get($conn, $idH)['priority'] === 'HIGH' && ca_get($conn, $idH)['payee'] === 'New Payee Inc' && ca_get($conn, $idH)['status'] === 'PENDING');
     t('1 ca_display_no CEO-0001 -> LGT-001, CEO-1234 -> LGT-1234, CEO-0012 -> LGT-012', ca_display_no('CEO-0001') === 'LGT-001' && ca_display_no('CEO-1234') === 'LGT-1234' && ca_display_no('CEO-0012') === 'LGT-012');
     foreach (['001', '0001', 'LGT-001', 'CEO-0001', 'lgt-1'] as $q) {

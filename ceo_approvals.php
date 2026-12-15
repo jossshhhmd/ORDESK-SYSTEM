@@ -48,6 +48,8 @@ function cax_title($s) {
     $s = trim((string)$s);
     if ($s === "STOCK MANAGEMENT") return "Stock Control";
     if ($s === "ADMIN OFFICE") return "Admin Section"; // display only, stored value unchanged
+    if ($s === "CREATIVES / MARKETING") return "Creatives";
+    if ($s === "CREATIVE MARKETING / ONLINE") return "Online";
     $t = ucwords(strtolower($s), " /-");
     $t = preg_replace_callback('/\b(Mis|Hr|Pmmd|Pmdd|Adl|Sm)\b/', function ($m) { return strtoupper($m[1]); }, $t);
     return str_replace(" And ", " and ", $t);
@@ -257,58 +259,66 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
     $pick = fn($k, $dflt) => array_values(array_unique(array_filter(array_map(fn($x) => strtoupper(trim((string)$x)), (array)($v[$k] ?? $dflt)))));
     $inv1 = $pick("involved_1", array_column(ca_requesters($v), "department"));
     $inv2 = $pick("involved_2", array_column(ca_receivers($v), "department"));
-    $opts = function ($sel, $blank, $groups) {
-        $o = '<option value="">' . h($blank) . "</option>";
-        foreach ($groups as $g => $list) {
-            $o .= '<optgroup label="' . h(cax_title($g)) . '">';
-            foreach ($list as $d) $o .= '<option value="' . h($d) . '"' . ($sel === $d ? " selected" : "") . ">" . h(cax_title($d)) . "</option>";
-            $o .= "</optgroup>";
-        }
-        return $o;
-    };
+    $bv = (string)($v["budget_amount"] ?? "");
     ob_start(); ?>
-    <fieldset class="ap-grid">
-        <legend>Request details</legend>
-        <div class="ap-full"><label for="cea-type">Request type <span class="cea-req">(required)</span></label>
-            <select id="cea-type" name="request_type" required><option value="">Choose type</option><?php foreach (ca_request_types() as $code => $label): ?><option value="<?php echo h($code); ?>" <?php echo $type === $code ? "selected" : ""; ?>><?php echo h($label); ?></option><?php endforeach; ?></select></div>
-        <div class="ap-full cea-other"><label for="cea-type-other">Specify type <span class="cea-req">(required)</span></label>
+    <div class="cea-block">
+        <div class="cea-lbl" id="cea-type-lbl">Request type <span class="cea-req">(required)</span></div>
+        <div class="cea-tpills" role="group" aria-labelledby="cea-type-lbl">
+        <?php foreach (ca_request_types() as $code => $label): ?>
+            <label class="cea-tpill"><input type="radio" name="request_type" value="<?php echo h($code); ?>" required <?php echo $type === $code ? "checked" : ""; ?>><span><?php echo h($label); ?></span></label>
+        <?php endforeach; ?>
+        </div>
+        <div class="cea-other">
+            <label for="cea-type-other">Specify type <span class="cea-req">(required)</span></label>
             <input id="cea-type-other" type="text" name="request_type_other" maxlength="60" aria-describedby="cea-type-hint" value="<?php echo h($v["request_type_other"] ?? ""); ?>">
             <div class="hint" id="cea-type-hint">3 to 60 characters.</div></div>
-        <div class="ap-full"><label for="cea-desc">Description <span class="cea-req">(required)</span></label>
-            <textarea id="cea-desc" name="description" maxlength="5000" required aria-describedby="cea-desc-hint"><?php echo h($v["description"] ?? ""); ?></textarea>
-            <div class="hint cea-hintrow" id="cea-desc-hint"><span>What needs LGT's approval, and why. Up to 5000 characters.</span><span id="cea-desc-count" aria-live="polite">0 / 5000</span></div></div>
-        <div><label for="cea-payee">Payee <span class="cea-req">(required)</span></label>
-            <input id="cea-payee" type="text" name="payee" maxlength="180" minlength="2" required aria-describedby="cea-payee-hint" value="<?php echo h($v["payee"] ?? ""); ?>">
-            <div class="hint" id="cea-payee-hint">Who gets paid. LGT, Accounting and Cash Management can see it.</div></div>
-        <div><label for="cea-date">Date Needed <span class="cea-req">(required)</span></label>
+    </div>
+    <div class="cea-block cea-three">
+        <div><label for="cea-payee">Payee</label>
+            <input id="cea-payee" type="text" name="payee" maxlength="180" aria-describedby="cea-payee-hint" value="<?php echo h($v["payee"] ?? ""); ?>">
+            <div class="hint" id="cea-payee-hint">Who gets paid.</div></div>
+        <div><label for="cea-date">Date needed <span class="cea-req">(required)</span></label>
             <input id="cea-date" type="date" name="date_needed" required min="<?php echo h(date("Y-m-d")); ?>" value="<?php echo h($v["date_needed"] ?? ""); ?>"></div>
-        <?php if (!$lockRcv) foreach ([["involved_1", "Requesting", "requesting", $inv1, "Add the departments or sections requesting this."], ["involved_2", "Receiving", "receiving", $inv2, "Add every section that must act on this request."]] as [$fld, $title, $word, $chosen, $hint]): ?>
-        <div class="ap-full cea-rcv" data-rcv data-word="<?php echo $word; ?>">
-            <label for="cea-<?php echo $fld; ?>"><?php echo $title; ?> Departments / Sections <span class="cea-req">(required, up to 5)</span></label>
-            <div class="cea-rcv-add">
-                <select id="cea-<?php echo $fld; ?>" name="<?php echo $fld; ?>[]" aria-describedby="cea-<?php echo $fld; ?>-msg"><?php echo $fld === "involved_1" ? $opts("", "Choose department / section", ca_requesting_groups()) : $opts("", "Choose department / section", ca_picker_groups()); ?></select>
-                <button type="button" class="btn btn-light" data-rcv-add>Add</button>
-            </div>
-            <ul class="cea-rcv-list" data-rcv-list>
-                <?php foreach ($chosen as $d): ?><li class="cea-rcv-chip"><span><?php echo h(cax_title($d)); ?></span><input type="hidden" name="<?php echo $fld; ?>[]" value="<?php echo h($d); ?>"><button type="button" data-rcv-x aria-label="Remove <?php echo h(cax_title($d)); ?>">Remove</button></li><?php endforeach; ?>
-            </ul>
-            <div class="hint" id="cea-<?php echo $fld; ?>-msg" data-rcv-msg aria-live="polite"><?php echo h($hint); ?></div>
+        <div><input type="hidden" name="has_budget" id="cea-hasbud" value="<?php echo $bv !== "" ? "1" : ""; ?>"><label for="cea-budget">Budget <span class="cea-req">(optional)</span></label>
+            <input id="cea-budget" type="text" name="budget_amount" inputmode="decimal" maxlength="15" placeholder="0.00" aria-describedby="cea-budget-hint" value="<?php echo h($bv !== "" && is_numeric($bv) ? number_format((float)$bv, 2, ".", "") : $bv); ?>">
+            <div class="hint" id="cea-budget-hint">Pesos, for example 25000.</div></div>
+    </div>
+    <div class="cea-block"><label for="cea-desc">Description <span class="cea-req">(required)</span></label>
+        <textarea id="cea-desc" name="description" maxlength="5000" required aria-describedby="cea-desc-hint"><?php echo h($v["description"] ?? ""); ?></textarea>
+        <div class="hint cea-hintrow" id="cea-desc-hint"><span>What needs LGT's approval, and why. Up to 5000 characters.</span><span id="cea-desc-count" aria-live="polite">0 / 5000</span></div></div>
+    <?php if (!$lockRcv): ?>
+    <div class="cea-block cea-routes">
+        <?php $sides = [["involved_1", "requesting", "Request section for","Choose who is requesting. Add more if others request too.", $inv1, ca_requesting_groups()], ["involved_2", "receiving", "To (receiving sections)", "Add every section that must act on this request.", $inv2, ca_picker_groups()]]; ?>
+        <?php foreach ($sides as [$fld, $word, $title, $hint, $chosen, $pg]): ?>
+        <div class="cea-route" data-rcv="<?php echo $word; ?>" data-word="<?php echo $word; ?>"<?php echo $word === "receiving" ? " data-optional" : ""; ?>>
+            <div class="cea-routehead"><h3><?php echo h($title); ?><?php if ($word === "requesting"): ?> <span class="cea-req">(required)</span><?php endif; ?></h3><span data-rcv-count aria-live="polite"><?php echo count($chosen); ?> / 5</span></div>
+            <div class="cea-chiprow"><ul class="cea-rcv-list" data-rcv-list aria-label="Chosen <?php echo $word; ?> sections"></ul>
+                <button type="button" class="cea-addbtn" data-rcv-open aria-expanded="false" aria-controls="cea-panel-<?php echo $word; ?>">+ Add</button></div>
+            <div class="hint" data-rcv-msg aria-live="polite"><?php echo h($hint); ?></div>
         </div>
         <?php endforeach; ?>
-        <div class="ap-full">
-            <label class="cea-check" for="cea-hasbud"><input id="cea-hasbud" type="checkbox" name="has_budget" value="1" <?php echo (!empty($v["has_budget"]) || (($v["budget_amount"] ?? "") !== "" && ($v["budget_amount"] ?? null) !== null)) ? "checked" : ""; ?>><span>This request involves a budget</span></label>
-            <div class="cea-budget">
-                <label for="cea-budget">Budget amount (pesos)</label>
-                <input id="cea-budget" type="text" name="budget_amount" inputmode="decimal" maxlength="15" placeholder="0.00" value="<?php $bv = (string)($v["budget_amount"] ?? ""); echo h($bv !== "" && is_numeric($bv) ? number_format((float)$bv, 2, ".", "") : $bv); ?>">
+        <?php foreach ($sides as [$fld, $word, $title, $hint, $chosen, $pg]): ?>
+        <div class="cea-panel" id="cea-panel-<?php echo $word; ?>" data-rcv-panel="<?php echo $word; ?>" hidden>
+            <input type="search" class="cea-rsearch" data-rcv-q placeholder="Search sections" aria-label="Search <?php echo $word; ?> sections" autocomplete="off">
+            <div class="cea-pgrid">
+            <?php foreach ($pg as $gName => $gList): ?>
+                <div class="cea-rgroup" data-rcv-group><div class="cea-rgh"><?php echo h(cax_title($gName)); ?></div>
+                    <div class="cea-rpills">
+                    <?php foreach ($gList as $d): $lbl = $word === "requesting" ? (ca_manager_heads()[$d] ?? cax_title($d)) : cax_title($d); ?><label class="cea-pill cea-dpill" data-name="<?php echo h(strtolower($lbl)); ?>"><input type="checkbox" name="<?php echo $fld; ?>[]" value="<?php echo h($d); ?>" <?php echo in_array($d, $chosen, true) ? "checked" : ""; ?>><span><?php echo h($lbl); ?></span></label><?php endforeach; ?>
+                    </div></div>
+            <?php endforeach; ?>
             </div>
+            <div class="hint cea-rempty" hidden>No match. Try another name.</div>
+            <button type="button" class="btn btn-light" data-rcv-done>Done</button>
         </div>
-    </fieldset>
-    <fieldset class="ap-grid">
-        <legend>Attachment</legend>
-        <div class="ap-full"><label for="cea-file"><?php echo $isResub ? "Replace file (optional)" : "Supporting file (optional)"; ?></label>
-            <input id="cea-file" type="file" name="file" accept="<?php echo h($accept); ?>" aria-describedby="cea-file-hint">
-            <div class="hint" id="cea-file-hint"><?php echo h($fileHint); ?><?php echo $isResub ? " The current file is kept if you do not choose a new one." : ""; ?></div></div>
-    </fieldset>
+        <?php endforeach; ?>
+    </div>
+    <?php endif; ?>
+    <div class="cea-block cea-filerow">
+        <label for="cea-file"><?php echo $isResub ? "Replace file (optional)" : "Attach file (optional)"; ?></label>
+        <input id="cea-file" type="file" name="file" accept="<?php echo h($accept); ?>" aria-describedby="cea-file-hint">
+        <div class="hint" id="cea-file-hint"><?php echo h($fileHint); ?><?php echo $isResub ? " The current file is kept if you do not choose a new one." : ""; ?></div>
+    </div>
     <?php return ob_get_clean();
 }
 ?>
@@ -330,7 +340,7 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
     <link rel="stylesheet" href="assets/charges_graph_options.css?v=2.689">
     <link rel="stylesheet" href="assets/audit_directory.css?v=2.736">
     <?php endif; ?>
-    <link rel="stylesheet" href="assets/ceo_approvals.css?v=2.1030">
+    <link rel="stylesheet" href="assets/ceo_approvals.css?v=2.1043">
 </head>
 <body>
 <?php include "sidebar.php"; ?>
@@ -373,7 +383,8 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
         <form method="post" enctype="multipart/form-data" class="ap-form cea-form" autocomplete="off">
             <?php echo csrf_field(); ?><input type="hidden" name="form_token" value="<?php echo h(ap_form_token()); ?>">
             <input type="hidden" name="action" value="create">
-            <?php echo cax_fields($old, $groups, $accept, $fileHint, false); ?>
+            <?php $newVals = $old; // From starts empty: the requester picks it ?>
+            <?php echo cax_fields($newVals, $groups, $accept, $fileHint, false); ?>
             <div class="ap-actions"><button type="submit" class="btn btn-primary" data-once>Send to LGT</button>
                 <a class="btn btn-light" href="?mode=my">Cancel</a></div>
         </form>
@@ -923,35 +934,71 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
     function u() { c.textContent = t.value.length + " / 5000"; }
     t.addEventListener("input", u); u();
 })();
-document.querySelectorAll('[data-rcv]').forEach(function (box) { // chip picker (requesting + receiving), max 5 each
-    var sel = box.querySelector('select'), list = box.querySelector('[data-rcv-list]'), msg = box.querySelector('[data-rcv-msg]'), add = box.querySelector('[data-rcv-add]'), MAX = 5, NAME = sel.getAttribute('name'), WORD = box.getAttribute('data-word');
-    sel.removeAttribute('name'); // chips carry the posted values; without JS the select posts one value itself
-    function vals() { return [].map.call(list.querySelectorAll('input'), function (i) { return i.value; }); }
-    function sync(note) {
-        var n = vals().length;
-        add.disabled = n >= MAX;
-        msg.textContent = note || (n === 0 ? 'Add at least one ' + WORD + ' section.' : n + ' of ' + MAX + ' ' + WORD + ' sections added.');
+(function () { // the server stores a budget only when has_budget is set: set it while the Budget box has text
+    var b = document.getElementById("cea-budget"), f = document.getElementById("cea-hasbud");
+    if (!b || !f) return;
+    function u() { f.value = b.value.trim() !== "" ? "1" : ""; }
+    b.addEventListener("input", u); u();
+})();
+(function () { // New Request pickers: checkboxes in the panels post involved_1[] / involved_2[]; JS adds max 5, chips, search, other-side lock
+    var MAX = 5, sides = [].slice.call(document.querySelectorAll('[data-rcv]')).map(function (box) {
+        return { box: box, panel: document.querySelector('[data-rcv-panel="' + box.getAttribute('data-rcv') + '"]'), hint: box.querySelector('[data-rcv-msg]').textContent };
+    });
+    if (!sides.length) return;
+    var form = sides[0].box.closest('form');
+    function all(s) { return [].slice.call(s.panel.querySelectorAll('input[type=checkbox]')); }
+    function on(s) { return all(s).filter(function (c) { return c.checked; }); }
+    function name(c) { return c.nextElementSibling.textContent; }
+    function sync(s, note) {
+        var me = on(s), n = me.length, other = sides.filter(function (x) { return x !== s; })[0], lock = other ? on(other).map(function (c) { return c.value; }) : [];
+        s.box.querySelector('[data-rcv-count]').textContent = n + ' / ' + MAX;
+        all(s).forEach(function (c) {
+            var locked = lock.indexOf(c.value) > -1;
+            c.disabled = !c.checked && (n >= MAX || locked);
+            c.parentNode.classList.toggle('cea-off', c.disabled);
+            c.parentNode.title = c.disabled && locked ? 'Already chosen on the other side' : '';
+        });
+        var list = s.box.querySelector('[data-rcv-list]');
+        list.textContent = '';
+        me.forEach(function (c) {
+            var li = document.createElement('li'), t = document.createElement('span'), b = document.createElement('button');
+            li.className = 'cea-rcv-chip'; t.textContent = name(c);
+            b.type = 'button'; b.textContent = 'Remove'; b.setAttribute('aria-label', 'Remove ' + name(c));
+            b.addEventListener('click', function () { c.checked = false; refresh(); s.box.querySelector('[data-rcv-open]').focus(); });
+            li.appendChild(t); li.appendChild(b); list.appendChild(li);
+        });
+        s.box.querySelector('[data-rcv-msg]').textContent = note || (n === 0 && !s.box.hasAttribute('data-optional') ? 'Choose at least one section.' : n >= MAX ? 'Limit reached: 5 ' + s.box.getAttribute('data-word') + ' sections.' : s.hint);
     }
-    add.addEventListener('click', function () {
-        var v = sel.value, t = sel.options[sel.selectedIndex].text;
-        if (!v) { sync('Choose a section first.'); return; }
-        if (vals().indexOf(v) > -1) { sync(t + ' is already added.'); return; }
-        var li = document.createElement('li'), s = document.createElement('span'), i = document.createElement('input'), b = document.createElement('button');
-        li.className = 'cea-rcv-chip'; s.textContent = t;
-        i.type = 'hidden'; i.name = NAME; i.value = v;
-        b.type = 'button'; b.textContent = 'Remove'; b.setAttribute('data-rcv-x', ''); b.setAttribute('aria-label', 'Remove ' + t);
-        li.appendChild(s); li.appendChild(i); li.appendChild(b); list.appendChild(li);
-        sel.value = ''; sync(t + ' added.');
+    function refresh(note) { sides.forEach(function (s) { sync(s, note); }); }
+    function toggle(s, show) {
+        sides.forEach(function (x) { x.panel.hidden = true; x.box.querySelector('[data-rcv-open]').setAttribute('aria-expanded', 'false'); });
+        if (show) { s.panel.hidden = false; s.box.querySelector('[data-rcv-open]').setAttribute('aria-expanded', 'true'); s.panel.querySelector('[data-rcv-q]').focus(); }
+    }
+    sides.forEach(function (s) {
+        var q = s.panel.querySelector('[data-rcv-q]'), opener = s.box.querySelector('[data-rcv-open]');
+        opener.addEventListener('click', function () { toggle(s, s.panel.hidden); });
+        s.panel.querySelector('[data-rcv-done]').addEventListener('click', function () { toggle(s, false); opener.focus(); });
+        s.panel.addEventListener('change', function () { refresh(); });
+        q.addEventListener('input', function () {
+            var t = q.value.trim().toLowerCase(), any = false;
+            [].forEach.call(s.panel.querySelectorAll('[data-rcv-group]'), function (g) {
+                var gn = g.querySelector('.cea-rgh').textContent.toLowerCase(), hit = 0;
+                [].forEach.call(g.querySelectorAll('label'), function (l) {
+                    var m = !t || gn.indexOf(t) > -1 || l.getAttribute('data-name').indexOf(t) > -1;
+                    l.hidden = !m; if (m) hit++;
+                });
+                g.hidden = hit === 0; if (hit) any = true;
+            });
+            s.panel.querySelector('.cea-rempty').hidden = any;
+        });
+        q.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); }); // Enter in search must not send the form
     });
-    list.addEventListener('click', function (e) {
-        var b = e.target.closest('[data-rcv-x]');
-        if (b) { b.parentNode.remove(); sync(); sel.focus(); }
+    form.addEventListener('submit', function (e) {
+        var bad = sides.filter(function (s) { return on(s).length === 0 && !s.box.hasAttribute('data-optional'); })[0];
+        if (bad) { e.preventDefault(); toggle(bad, true); sync(bad, 'Choose at least one ' + bad.box.getAttribute('data-word') + ' section before sending.'); }
     });
-    box.closest('form').addEventListener('submit', function (e) {
-        if (vals().length === 0) { e.preventDefault(); sync('Add at least one ' + WORD + ' section before sending.'); sel.focus(); }
-    });
-    sync();
-});
+    refresh();
+})();
 document.querySelectorAll('form').forEach(function (f) {
     f.addEventListener('submit', function (e) {
         var b = e.submitter;

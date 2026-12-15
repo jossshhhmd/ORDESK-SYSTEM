@@ -139,7 +139,7 @@ if (!function_exists("sb_svg_path")) {
         $icons = [
             "dashboard" => '<path d="M4 13h6V4H4v9Z"></path><path d="M14 20h6V4h-6v16Z"></path><path d="M4 20h6v-3H4v3Z"></path>',
             "pouch" => '<path d="M7 8V6a5 5 0 0 1 10 0v2"></path><path d="M5 8h14l-1 12H6L5 8Z"></path><path d="M9 12h6"></path>',
-            "display" => '<path d="M4 5h16v11H4V5Z"></path><path d="M9 20h6"></path><path d="M12 16v4"></path>',
+            "display" => '<path d="M6 3h12l4 6-10 12L2 9l4-6Z"></path><path d="M11 3 8 9l4 12 4-12-3-6"></path><path d="M2 9h20"></path>',
             "billing" => '<path d="M7 3h10v18H7V3Z"></path><path d="M9 7h6"></path><path d="M9 11h6"></path><path d="M9 15h3"></path>',
             "approval" => '<path d="M9 3h6v3H9z"></path><path d="M16 4h2a1 1 0 0 1 1 1v15a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h2"></path><path d="m9 14 2 2 4-4"></path>',
             "card" => '<rect x="3" y="5" width="18" height="14" rx="3"></rect><path d="M3 10h18"></path><path d="M7 15h3"></path><path d="M14 15h3"></path>',
@@ -473,10 +473,10 @@ if (isset($conn)) {
                 "s",
                 $sb_branch
             );
-        } elseif ($sb_is_admin || $sb_is_sm) {
+        } elseif ($sb_is_admin || $sb_is_sm || $sb_is_creatives) {
             $sb_display_pending_count = sb_count_prepared(
                 $conn,
-                "SELECT COUNT(*) AS total FROM display_assets WHERE status = 'FOR_RETURN'"
+                "SELECT COUNT(*) AS total FROM display_assets WHERE status = 'FOR_RETURN'" . ($sb_is_admin ? "" : ($sb_is_creatives ? " AND sc_tag NOT IN ('SC1','SC2','SC3','SC4')" : " AND sc_tag IN ('SC1','SC2','SC3','SC4')"))
             );
         }
     }

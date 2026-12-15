@@ -44,7 +44,7 @@ $fileBase = "LGT-approved-forms-" . date("Ymd");
     <link rel="stylesheet" href="assets/ordesk-ui.css?v=20260813-254">
     <link rel="stylesheet" href="assets/accounting_payments.css?v=2.1018">
     <link rel="stylesheet" href="assets/admin_tickets.css?v=2.1016.4">
-    <link rel="stylesheet" href="assets/ceo_approvals.css?v=2.1030">
+    <link rel="stylesheet" href="assets/ceo_approvals.css?v=2.1043">
     <?= ca_form_style() ?>
 </head>
 <body>

@@ -27,10 +27,31 @@ $role = strtoupper($_SESSION["role"] ?? "");
 $branch = strtoupper($_SESSION["branch"] ?? "");
 $sc_tag_session = strtoupper($_SESSION["sc_tag"] ?? "");
 
-$BRANCHES = ["OFAR", "OGAL", "OBIC", "OMOA", "ORMI", "OMEG"];
+$BRANCHES = ["OFAR", "OGAL", "OBIC", "OMOA", "ORMI", "OMEG"]; // Ocampos
+// Silverworks branches = the Audit Calendar branch list (stores/kiosks) + any existing branch account that is not Ocampos.
+$SW_GROUPS = ["STORE" => [], "KIOSK" => [], "OTHER" => []];
+$swRes = @mysqli_query($conn, "SELECT branch_code AS b, outlet_type AS t FROM audit_cal_inventories WHERE outlet_type IN ('STORE','KIOSK') AND branch_status = 'ACTIVE' AND branch_code <> 'PMMD'
+    UNION ALL SELECT branch AS b, 'OTHER' AS t FROM users WHERE role = 'RETAIL' AND branch <> ''");
+if ($swRes) {
+    $swSeen = [];
+    while ($swRow = mysqli_fetch_assoc($swRes)) {
+        $swCode = strtoupper(trim((string)$swRow["b"]));
+        if ($swCode === "" || isset($swSeen[$swCode]) || in_array($swCode, $BRANCHES, true)) continue;
+        $swSeen[$swCode] = true;
+        $SW_GROUPS[$swRow["t"]][] = $swCode;
+    }
+    foreach ($SW_GROUPS as &$swList) sort($swList);
+    unset($swList);
+}
+$SW_BRANCHES = array_merge($SW_GROUPS["STORE"], $SW_GROUPS["KIOSK"], $SW_GROUPS["OTHER"]);
+$ALL_BRANCHES = array_merge($BRANCHES, $SW_BRANCHES);
 $SC_TAGS = ["SC1", "SC2", "SC3", "SC4"];
+// Creatives/Marketing accounts have no SC1-SC4; their tag is the account's first name (A-Z0-9, max 12 chars).
+// Any non-Stock-Control account that manages this module (Creatives, Marketing, or Custom Access) gets its own pool, tagged by name.
+$isCreativesOwner = $role !== "ADMIN" && isSmUser($role) && !(function_exists("ordesk_is_stock_team") ? ordesk_is_stock_team() : $role === "STOCK_CONTROL");
+$ownerTag = substr(preg_replace("/[^A-Z0-9]/", "", strtoupper(strtok(trim($full_name) . " ", " "))), 0, 12) ?: "CREATIVES";
 
-$canAccessDisplayAssets = $role === "ADMIN" || (function_exists("ordesk_is_stock_team") ? ordesk_is_stock_team() : $role === "STOCK_CONTROL") || ($role === "RETAIL" && $branch !== "");
+$canAccessDisplayAssets = isSmUser($role) || ($role === "RETAIL" && $branch !== "");
 if (!$canAccessDisplayAssets) {
     ordesk_forbidden("Only Stock Control and branch accounts can open Display Assets.");
 }
@@ -66,10 +87,13 @@ function isSmUser($role) {
     $role = strtoupper(trim((string)$role));
     $department = strtoupper(trim((string)($_SESSION["department"] ?? "")));
 
+    // Custom Access: whoever System Admin gave MANAGE on Display Assets (branches stay branch users).
+    if ($role !== "RETAIL" && function_exists("ordesk_can_manage_module") && ordesk_can_manage_module("DISPLAY_ASSETS")) return true;
+
     return $role === "ADMIN"
         || $role === "STOCK_CONTROL"
         || (in_array($role, ["STAFF", "MANAGER"], true)
-            && in_array($department, ["STOCK MANAGEMENT", "STOCK CONTROL", "STOCK MANAGEMENT / STOCK CONTROL"], true));
+            && in_array($department, ["STOCK MANAGEMENT", "STOCK CONTROL", "STOCK MANAGEMENT / STOCK CONTROL", "CREATIVES / MARKETING", "CREATIVE MARKETING / ONLINE"], true));
 }
 
 function isBranchUser($role) {
@@ -169,8 +193,10 @@ function randomBaseCode() {
     return $code;
 }
 
+function smName() { return !empty($GLOBALS["isCreativesOwner"]) ? "Creatives" : "SM"; }
+
 function generateDisplayCode($conn, $scTag) {
-    $prefix = "SM-" . $scTag . "-";
+    $prefix = (!empty($GLOBALS["isCreativesOwner"]) ? "CR-" : "SM-") . $scTag . "-";
 
     for ($try = 0; $try < 80; $try++) {
         $base = randomBaseCode();
@@ -218,8 +244,16 @@ function countDisplayRows($conn, $sql, $types = "", ...$params) {
     return intval($rows[0]["total"] ?? 0);
 }
 
+/* Creatives (sc_tag = account name) and Stock Control (sc_tag SC1-SC4) keep separate pools; System Admin and branches are not restricted.
+   shortcut: pool = sc_tag, no owner column; upgrade to an owner_dept column if a third owner appears. */
+function daPoolSql() {
+    $role = strtoupper((string)($_SESSION["role"] ?? ""));
+    if ($role === "ADMIN" || $role === "RETAIL") return "1=1";
+    return !empty($GLOBALS["isCreativesOwner"]) ? "sc_tag NOT IN ('SC1','SC2','SC3','SC4')" : "sc_tag IN ('SC1','SC2','SC3','SC4')";
+}
+
 function getDisplayAssetById($conn, $id) {
-    $rows = fetchDisplayRows($conn, "SELECT * FROM display_assets WHERE id = ? LIMIT 1", "i", $id);
+    $rows = fetchDisplayRows($conn, "SELECT * FROM display_assets WHERE id = ? AND " . daPoolSql() . " LIMIT 1", "i", $id);
     return $rows[0] ?? null;
 }
 
@@ -288,7 +322,7 @@ function displayLocationLabel($asset) {
     $assigned = $asset["assigned_branch"] ?? "";
 
     if ($status === "IN_STORAGE") {
-        return "SM Storage";
+        return smName() . " Storage";
     }
 
     if ($status === "FOR_RECEIVE") {
@@ -300,7 +334,7 @@ function displayLocationLabel($asset) {
     }
 
     if ($status === "FOR_RETURN") {
-        return ($assigned ?: $current) . " → SM";
+        return ($assigned ?: $current) . " → " . smName();
     }
 
     return $current ?: "-";
@@ -366,7 +400,7 @@ function daMovement($asset) {
     if ($status === "FOR_RECEIVE") return [$asset["assigned_at"] ?: $asset["updated_at"], "Assigned"];
     if ($status === "IN_USE") return [$asset["branch_received_at"] ?: $asset["assigned_at"] ?: $asset["updated_at"], "Received by branch"];
     if ($status === "FOR_RETURN") return [$asset["return_requested_at"] ?: $asset["updated_at"], "Pull out requested"];
-    if ($status === "IN_STORAGE" && !empty($asset["received_at"])) return [$asset["received_at"], "Returned to SM"];
+    if ($status === "IN_STORAGE" && !empty($asset["received_at"])) return [$asset["received_at"], "Returned to " . smName() . ""];
     return [$asset["updated_at"] ?: $asset["created_at"], ""];
 }
 
@@ -444,7 +478,7 @@ function renderSmAssetTable($groups, $mode, $role, $bulkFormId, $branches, $empt
                                 </button>
                             </td>
                             <?php if (!$grouped): ?>
-                                <td><span class="da-asset"><?php echo h($asset["asset_type"]); ?></span> <span class="da-muted">· <?php echo h($asset["sc_tag"]); ?></span></td>
+                                <td><span class="da-asset"><?php echo h($asset["asset_type"]); ?></span> <?php if (empty($GLOBALS["isCreativesOwner"])): ?><span class="da-muted">· <?php echo h($asset["sc_tag"]); ?></span><?php endif; ?></td>
                             <?php endif; ?>
                             <td><span class="pill <?php echo statusClassDisplay($asset["status"]); ?>"><?php echo h(daStatusLabel($asset["status"])); ?></span></td>
                             <td><?php echo h(displayLocationLabel($asset)); ?></td>
@@ -455,11 +489,11 @@ function renderSmAssetTable($groups, $mode, $role, $bulkFormId, $branches, $empt
                             <?php if ($mode !== "branchAssets"): ?>
                                 <td class="da-actions-col">
                                     <?php if ($mode === "return" && canReceiveReturnAsset($asset, $role)): ?>
-                                        <form method="POST" class="inline-form" onsubmit="return confirm('Receive <?php echo h($code); ?> back to SM storage?');">
+                                        <form method="POST" class="inline-form" onsubmit="return confirm('Receive <?php echo h($code); ?> back to <?php echo h(smName()); ?> storage?');">
                                             <?php echo csrf_field(); ?>
                                             <input type="hidden" name="action" value="receive_return_asset">
                                             <input type="hidden" name="asset_id" value="<?php echo $assetId; ?>">
-                                            <button type="submit" class="btn btn-success btn-sm">Receive to SM</button>
+                                            <button type="submit" class="btn btn-success btn-sm">Receive to <?php echo h(smName()); ?></button>
                                         </form>
                                     <?php endif; ?>
                                     <?php if (canDeleteAsset($asset, $role)): ?>
@@ -613,7 +647,7 @@ if ($_SERVER["REQUEST_METHOD"] === "GET" && isset($_GET["labels"])) {
     if (count($labelIds) > 0) {
         $labelAssets = fetchDisplayRows(
             $conn,
-            "SELECT id, display_code, base_code, asset_type FROM display_assets WHERE id IN (" . implode(",", array_fill(0, count($labelIds), "?")) . ") ORDER BY asset_type, display_code",
+            "SELECT id, display_code, base_code, asset_type FROM display_assets WHERE " . daPoolSql() . " AND id IN (" . implode(",", array_fill(0, count($labelIds), "?")) . ") ORDER BY asset_type, display_code",
             str_repeat("i", count($labelIds)),
             ...$labelIds
         );
@@ -636,14 +670,14 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         }
 
         $assetType = strtoupper(trim($_POST["asset_type"] ?? "STUCHI"));
-        $scTag = strtoupper(trim($_POST["sc_tag"] ?? ""));
+        $scTag = $isCreativesOwner ? $ownerTag : strtoupper(trim($_POST["sc_tag"] ?? ""));
         $count = intval($_POST["asset_count"] ?? 0);
 
         if ($assetType === "") {
             $assetType = "STUCHI";
         }
 
-        if (!in_array($scTag, ["SC1", "SC2", "SC3", "SC4"], true)) {
+        if (!$isCreativesOwner && !in_array($scTag, ["SC1", "SC2", "SC3", "SC4"], true)) {
             flashDisplay("error", "Please select a valid SC tag.");
             redirectDisplayAssets();
         }
@@ -678,7 +712,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 $assetId = mysqli_insert_id($conn);
                 $createdCodes[] = $displayCode;
                 $createdIds[] = $assetId;
-                logDisplayAsset($conn, $assetId, $displayCode, "CREATE_ASSET", "Created display asset in SM storage.", "SM");
+                logDisplayAsset($conn, $assetId, $displayCode, "CREATE_ASSET", "Created display asset in " . smName() . " storage.", "SM");
             }
 
             mysqli_commit($conn);
@@ -708,7 +742,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             redirectDisplayAssets("#storage");
         }
 
-        if (!in_array($targetBranch, ["OFAR", "OGAL", "OBIC", "OMOA", "ORMI", "OMEG"], true)) {
+        if (!in_array($targetBranch, $ALL_BRANCHES, true)) {
             flashDisplay("error", "Please select a valid branch.");
             redirectDisplayAssets("#storage");
         }
@@ -985,7 +1019,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 }
 
                 if (mysqli_stmt_affected_rows($stmt) > 0) {
-                    logDisplayAsset($conn, $assetId, $asset["display_code"], "RECEIVE_RETURN_TO_SM", "SM received returned display asset from " . $fromBranch . ". Asset is reusable.", "SM");
+                    logDisplayAsset($conn, $assetId, $asset["display_code"], "RECEIVE_RETURN_TO_SM", "" . smName() . " received returned display asset from " . $fromBranch . ". Asset is reusable.", "SM");
                     $received++;
                 }
             }
@@ -993,7 +1027,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             mysqli_commit($conn);
 
             if ($received > 0) {
-                flashDisplay("success", "SM receive complete: " . $received . " returned display asset(s) back to SM Storage.");
+                flashDisplay("success", "" . smName() . " receive complete: " . $received . " returned display asset(s) back to " . smName() . " Storage.");
             } else {
                 flashDisplay("error", "No eligible FOR_RETURN assets were received.");
             }
@@ -1069,10 +1103,10 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         mysqli_stmt_bind_param($stmt, "ii", $user_id, $assetId);
 
         if (mysqli_stmt_execute($stmt)) {
-            logDisplayAsset($conn, $assetId, $asset["display_code"], "RECEIVE_RETURN_TO_SM", "SM received returned display asset from " . $fromBranch . ". Asset is reusable.", "SM");
-            flashDisplay("success", "Display asset received back to SM storage and is now reusable.");
+            logDisplayAsset($conn, $assetId, $asset["display_code"], "RECEIVE_RETURN_TO_SM", "" . smName() . " received returned display asset from " . $fromBranch . ". Asset is reusable.", "SM");
+            flashDisplay("success", "Display asset received back to " . smName() . " storage and is now reusable.");
         } else {
-            flashDisplay("error", "Failed to receive display asset to SM.");
+            flashDisplay("error", "Failed to receive display asset to " . smName() . ".");
         }
 
         redirectDisplayAssets("#returnQueue");
@@ -1095,7 +1129,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         mysqli_begin_transaction($conn);
 
         try {
-            logDisplayAsset($conn, $assetId, $asset["display_code"], "DELETE_ASSET", "Deleted wrong display asset record from SM storage.", "SM");
+            logDisplayAsset($conn, $assetId, $asset["display_code"], "DELETE_ASSET", "Deleted wrong display asset record from " . smName() . " storage.", "SM");
 
             $stmt = mysqli_prepare($conn, "DELETE FROM display_assets WHERE id = ?");
             mysqli_stmt_bind_param($stmt, "i", $assetId);
@@ -1124,7 +1158,7 @@ $hasFilters = ($search !== "" || $statusFilter !== "" || $branchFilter !== "" ||
 $assets = [];
 
 if (isSmUser($role)) {
-    $assets = fetchDisplayRows($conn, "SELECT * FROM display_assets ORDER BY updated_at DESC, id DESC");
+    $assets = fetchDisplayRows($conn, "SELECT * FROM display_assets WHERE " . daPoolSql() . " ORDER BY updated_at DESC, id DESC");
 } elseif (isBranchUser($role)) {
     $assets = fetchDisplayRows(
         $conn,
@@ -1173,7 +1207,7 @@ foreach ($filteredAssets as $asset) {
 }
 
 $branchGroups = [];
-foreach ($BRANCHES as $b) {
+foreach ($ALL_BRANCHES as $b) {
     $branchGroups[$b] = [];
 }
 $branchGroups["OTHERS"] = [];
@@ -1190,12 +1224,12 @@ foreach ($branchAssets as $asset) {
 
 $storageGroups = [];
 foreach ($smStorage as $asset) {
-    $storageGroups[$asset["asset_type"] . " · " . $asset["sc_tag"]][] = $asset;
+    $storageGroups[$asset["asset_type"] . ($isCreativesOwner ? "" : " · " . $asset["sc_tag"])][] = $asset;
 }
 ksort($storageGroups);
 
 $returnGroups = [];
-foreach ($BRANCHES as $b) {
+foreach ($ALL_BRANCHES as $b) {
     $returnGroups[$b] = [];
 }
 $returnGroups["OTHERS"] = [];
@@ -1299,7 +1333,7 @@ function renderDisplayAssetTable($rows, $emptyMessage, $mode, $role, $branch, $b
                             <td>
                                 <div class="asset-meta">
                                     <span class="pill gray"><?php echo h($asset["asset_type"]); ?></span>
-                                    <span class="pill blue"><?php echo h($asset["sc_tag"]); ?></span>
+                                    <?php if (empty($GLOBALS["isCreativesOwner"])): ?><span class="pill blue"><?php echo h($asset["sc_tag"]); ?></span><?php endif; ?>
                                 </div>
                                 <small>
                                     Created: <?php echo h(formatDisplayDate($asset["created_at"])); ?>
@@ -1327,7 +1361,7 @@ function renderDisplayAssetTable($rows, $emptyMessage, $mode, $role, $branch, $b
                                     <br><small>For pull out</small>
                                 <?php elseif ($asset["status"] === "IN_STORAGE" && !empty($asset["received_at"])): ?>
                                     <?php echo h(formatDisplayDate($asset["received_at"])); ?>
-                                    <br><small>Received back by SM</small>
+                                    <br><small>Received back by <?php echo h(smName()); ?></small>
                                 <?php else: ?>
                                     <?php echo h(formatDisplayDate($asset["updated_at"])); ?>
                                     <br><small>Last updated</small>
@@ -1892,6 +1926,21 @@ function renderDisplayAssetTable($rows, $emptyMessage, $mode, $role, $branch, $b
         .da-nomatch { margin: 14px 0 0; text-align: center; color: #64748b; font-weight: bold; }
         .da-selbar { position: sticky; bottom: 12px; z-index: 5; margin-top: 12px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 10px 12px; border-radius: 14px; background: #0b2453; color: #fff; box-shadow: 0 12px 30px rgba(11,36,83,.28); }
         .da-selbar select { width: 200px; padding: 9px 10px; }
+        .da-assign-panel { flex-basis: 100%; background: #fff; color: #172033; border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+        .da-ap-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .da-ap-hint { color: #5f6f86; font-size: 13px; margin: 0; }
+        .da-seg { border: 1px solid #cfdced; background: #fff; color: #172033; font: inherit; font-weight: 700; padding: 9px 16px; border-radius: 8px; cursor: pointer; }
+        .da-seg small { font-weight: 600; opacity: .75; }
+        .da-seg[aria-pressed="true"] { background: #244a95; border-color: #244a95; color: #fff; }
+        .da-ap-search { margin-left: auto; width: 240px; max-width: 100%; padding: 9px 12px; border: 1px solid #cfdced; border-radius: 8px; background: #f7faff; font: inherit; }
+        .da-ap-group { display: flex; gap: 12px; align-items: flex-start; }
+        .da-ap-group[hidden], .da-bchip[hidden] { display: none; }
+        .da-ap-gname { flex: none; width: 74px; padding-top: 9px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #5f6f86; }
+        .da-ap-chips { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; min-width: 0; }
+        .da-bchip { width: 68px; padding: 8px 0; border: 1px solid #cfdced; background: #f7faff; color: #172033; font: inherit; font-size: 13px; font-weight: 700; border-radius: 8px; text-align: center; cursor: pointer; }
+        .da-bchip[aria-pressed="true"] { background: #244a95; border-color: #244a95; color: #fff; }
+        .da-ap-more { display: none !important; background: #eef2f8 !important; color: #244a95 !important; }
+        .da-ap-target { font-weight: 600; opacity: .85; margin-right: auto; }
         .da-selcount { font-weight: bold; margin-right: auto; }
         .da-selbar .btn-light { background: rgba(255,255,255,.14); color: #fff; }
 
@@ -1908,6 +1957,13 @@ function renderDisplayAssetTable($rows, $emptyMessage, $mode, $role, $branch, $b
             .da-table-wrap { border: 0; }
             .da-selbar select { flex: 1 1 140px; width: auto; }
             .da-selcount { flex-basis: 100%; }
+            .da-ap-group { flex-direction: column; gap: 4px; }
+            .da-ap-gname { width: auto; padding-top: 0; }
+            .da-ap-chips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+            .da-bchip { width: auto; padding: 11px 0; }
+            .da-ap-search { margin-left: 0; width: 100%; }
+            .da-assign-panel:not(.is-all) .da-bextra { display: none; }
+            .da-ap-more:not([hidden]) { display: inline-block !important; align-self: flex-start; }
         }
 
         @media (max-width: 1100px) {
@@ -1964,6 +2020,7 @@ function renderDisplayAssetTable($rows, $emptyMessage, $mode, $role, $branch, $b
                     <label for="daAssetType">Asset type</label>
                     <input type="text" id="daAssetType" name="asset_type" value="STUCHI" required>
                 </div>
+                <?php if (!$isCreativesOwner): ?>
                 <div class="form-group">
                     <label for="daScTag">SC tag</label>
                     <select id="daScTag" name="sc_tag" required>
@@ -1973,6 +2030,7 @@ function renderDisplayAssetTable($rows, $emptyMessage, $mode, $role, $branch, $b
                         <?php endforeach; ?>
                     </select>
                 </div>
+                <?php endif; ?>
                 <div class="form-group">
                     <label for="daCount">How many?</label>
                     <input type="number" id="daCount" name="asset_count" value="1" min="1" max="100" required>
@@ -2010,36 +2068,36 @@ function renderDisplayAssetTable($rows, $emptyMessage, $mode, $role, $branch, $b
         <div class="summary-card">
             <h3>Total Visible Assets</h3>
             <p><?php echo intval($totalAssets); ?></p>
-            <small><?php echo isBranchUser($role) ? "Only your branch display assets." : "All display assets visible to SM/Admin."; ?></small>
+            <small><?php echo isBranchUser($role) ? "Only your branch display assets." : "All display assets visible to " . smName() . "/Admin."; ?></small>
         </div>
 
         <div class="summary-card">
-            <h3>SM Storage</h3>
+            <h3><?php echo h(smName()); ?> Storage</h3>
             <p><?php echo intval($totalStorage); ?></p>
-            <small>Reusable stuchi available inside SM.</small>
+            <small>Reusable stuchi available inside <?php echo h(smName()); ?>.</small>
         </div>
 
         <div class="summary-card">
             <h3>For Branch Receive</h3>
             <p><?php echo intval($totalForReceive); ?></p>
-            <small>Assigned by SM and waiting for branch confirmation.</small>
+            <small>Assigned by <?php echo h(smName()); ?> and waiting for branch confirmation.</small>
         </div>
 
         <div class="summary-card">
             <h3>For Return</h3>
             <p><?php echo intval($totalForReturn); ?></p>
-            <small>Waiting for SM receive back to storage.</small>
+            <small>Waiting for <?php echo h(smName()); ?> receive back to storage.</small>
         </div>
     </div>
 
     <div class="flow-strip">
         <div class="flow-step">
             <b>1. Create</b>
-            <span>SM bulk creates stuchi and system generates physical display codes.</span>
+            <span><?php echo h(smName()); ?> bulk creates stuchi and system generates physical display codes.</span>
         </div>
         <div class="flow-step">
             <b>2. Assign</b>
-            <span>SM selects multiple IN_STORAGE assets and sends them to branch For Receive.</span>
+            <span><?php echo h(smName()); ?> selects multiple IN_STORAGE assets and sends them to branch For Receive.</span>
         </div>
         <div class="flow-step">
             <b>3. Pull Out</b>
@@ -2047,7 +2105,7 @@ function renderDisplayAssetTable($rows, $emptyMessage, $mode, $role, $branch, $b
         </div>
         <div class="flow-step">
             <b>4. Reuse</b>
-            <span>SM receives it back to IN_STORAGE and can assign it again.</span>
+            <span><?php echo h(smName()); ?> receives it back to IN_STORAGE and can assign it again.</span>
         </div>
     </div>
 
@@ -2090,7 +2148,7 @@ function renderDisplayAssetTable($rows, $emptyMessage, $mode, $role, $branch, $b
                         <label>Branch</label>
                         <select name="branch_filter">
                             <option value="">All Branches</option>
-                            <?php foreach ($BRANCHES as $b): ?>
+                            <?php foreach ($ALL_BRANCHES as $b): ?>
                                 <option value="<?php echo h($b); ?>" <?php echo $branchFilter === $b ? "selected" : ""; ?>>
                                     <?php echo h($b); ?>
                                 </option>
@@ -2099,6 +2157,7 @@ function renderDisplayAssetTable($rows, $emptyMessage, $mode, $role, $branch, $b
                     </div>
                 <?php endif; ?>
 
+                <?php if (!$isCreativesOwner): ?>
                 <div class="form-group">
                     <label>SC Tag</label>
                     <select name="sc_tag_filter">
@@ -2110,6 +2169,7 @@ function renderDisplayAssetTable($rows, $emptyMessage, $mode, $role, $branch, $b
                         <?php endforeach; ?>
                     </select>
                 </div>
+                <?php endif; ?>
 
                 <button type="submit" class="btn btn-primary">Apply</button>
                 <a href="display_assets.php" class="btn btn-light">Clear</a>
@@ -2122,7 +2182,7 @@ function renderDisplayAssetTable($rows, $emptyMessage, $mode, $role, $branch, $b
     <?php if (isSmUser($role)): ?>
         <div class="tab-bar da-tabs" role="tablist" aria-label="Display asset views">
             <button type="button" class="tab-btn active" data-tab-target="storage">
-                SM Storage <span class="pill green"><?php echo count($smStorage); ?></span>
+                <?php echo h(smName()); ?> Storage <span class="pill green"><?php echo count($smStorage); ?></span>
             </button>
             <button type="button" class="tab-btn" data-tab-target="branchAssets">
                 At Branches <span class="pill blue"><?php echo count($branchAssets); ?></span>
@@ -2137,12 +2197,14 @@ function renderDisplayAssetTable($rows, $emptyMessage, $mode, $role, $branch, $b
 
         <div class="da-toolbar" id="daToolbar">
             <input type="search" id="daSearch" data-live-preserve placeholder="Search code, type, SC, branch..." aria-label="Search display assets" autocomplete="off">
+            <?php if (!$isCreativesOwner): ?>
             <select id="daScFilter" data-live-preserve aria-label="Filter by SC tag">
                 <option value="">All SC</option>
                 <?php foreach ($SC_TAGS as $tag): ?>
                     <option value="<?php echo h($tag); ?>"><?php echo h($tag); ?></option>
                 <?php endforeach; ?>
             </select>
+            <?php endif; ?>
             <?php if ($hasFilters): ?>
                 <span class="pill orange">Link filter: <?php echo h(trim($search . " " . $statusFilter . " " . $branchFilter . " " . $scTagFilter)); ?></span>
                 <a href="display_assets.php" class="btn btn-light btn-sm">Show all</a>
@@ -2150,18 +2212,75 @@ function renderDisplayAssetTable($rows, $emptyMessage, $mode, $role, $branch, $b
         </div>
 
         <div class="card tab-section active-tab da-card" id="tab-storage" data-tab="storage">
-            <?php renderSmAssetTable($storageGroups, "storage", $role, "bulkAssignAssetsForm", $BRANCHES, "No display assets in SM storage yet. Use + Create Codes to add some."); ?>
+            <?php renderSmAssetTable($storageGroups, "storage", $role, "bulkAssignAssetsForm", $ALL_BRANCHES, "No display assets in " . smName() . " storage yet. Use + Create Codes to add some."); ?>
 
             <form method="POST" id="bulkAssignAssetsForm" class="da-selbar" data-da-selbar hidden onsubmit="return validateBulkAssignForm(this);">
                 <?php echo csrf_field(); ?>
                 <input type="hidden" name="action" value="bulk_assign_assets">
-                <span class="da-selcount" data-selected-counter="bulkAssignAssetsForm">0 selected</span>
-                <select name="target_branch" aria-label="Assign to branch" required>
-                    <option value="">Assign to branch...</option>
-                    <?php foreach ($BRANCHES as $b): ?>
-                        <option value="<?php echo h($b); ?>"><?php echo h($b); ?></option>
+                <div class="da-assign-panel" id="daAssignPanel" data-live-preserve>
+                    <div class="da-ap-row">
+                        <b>1. Company</b>
+                        <button type="button" class="da-seg" data-co="OC" aria-pressed="false">Ocampos <small><?php echo count($BRANCHES); ?> branches</small></button>
+                        <button type="button" class="da-seg" data-co="SW" aria-pressed="false">Silverworks <small><?php echo count($SW_BRANCHES); ?> branches</small></button>
+                        <input type="search" id="daAssignSearch" class="da-ap-search" placeholder="Search branch code..." aria-label="Search branch code" autocomplete="off" disabled>
+                    </div>
+                    <div class="da-ap-row"><b>2. Branch</b><span class="da-ap-hint" id="daAssignHint">Choose a company first.</span></div>
+                    <?php foreach ([["OC", "Ocampos", $BRANCHES], ["SW", "Stores", $SW_GROUPS["STORE"]], ["SW", "Kiosks", $SW_GROUPS["KIOSK"]], ["SW", "Other", $SW_GROUPS["OTHER"]]] as [$apCo, $apName, $apList]): ?>
+                        <?php if (count($apList) === 0) continue; ?>
+                        <div class="da-ap-group" data-co="<?php echo h($apCo); ?>" hidden>
+                            <span class="da-ap-gname"><?php echo h($apName); ?> <small><?php echo count($apList); ?></small></span>
+                            <div class="da-ap-chips">
+                                <?php foreach ($apList as $apI => $apCode): ?>
+                                    <button type="button" class="da-bchip<?php echo $apI >= 12 ? " da-bextra" : ""; ?>" data-code="<?php echo h($apCode); ?>" aria-pressed="false"><?php echo h($apCode); ?></button>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
                     <?php endforeach; ?>
-                </select>
+                    <button type="button" class="btn btn-light btn-sm da-ap-more" id="daAssignMore" hidden>Show all branches</button>
+                    <p class="da-ap-hint" id="daAssignNone" hidden>No branch matches your search.</p>
+                    <input type="hidden" name="target_branch" id="daAssignBranch" value="">
+                </div>
+                <span class="da-selcount" data-selected-counter="bulkAssignAssetsForm">0 selected</span>
+                <span class="da-ap-target" id="daAssignTarget"></span>
+                <script>
+                (function () {
+                    var panel = document.getElementById("daAssignPanel"); if (!panel) return;
+                    var hidden = document.getElementById("daAssignBranch"), search = document.getElementById("daAssignSearch");
+                    var hint = document.getElementById("daAssignHint"), none = document.getElementById("daAssignNone"), more = document.getElementById("daAssignMore");
+                    var target = document.getElementById("daAssignTarget");
+                    var company = "", names = { OC: "Ocampos", SW: "Silverworks" };
+                    function paint() {
+                        var q = search.value.trim().toUpperCase(), shown = 0;
+                        panel.querySelectorAll(".da-seg").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.co === company ? "true" : "false"); });
+                        panel.querySelectorAll(".da-ap-group").forEach(function (g) {
+                            var on = g.dataset.co === company, any = 0;
+                            g.querySelectorAll(".da-bchip").forEach(function (c) {
+                                var ok = !q || c.dataset.code.indexOf(q) !== -1; c.hidden = !ok; if (ok) any++;
+                                c.setAttribute("aria-pressed", c.dataset.code === hidden.value ? "true" : "false");
+                            });
+                            g.hidden = !on || any === 0; if (on) shown += any;
+                        });
+                        panel.classList.toggle("is-all", panel.dataset.all === "1" || q !== "");
+                        more.hidden = !company || q !== "" || panel.dataset.all === "1";
+                        none.hidden = !company || shown > 0;
+                        hint.textContent = company ? (hidden.value ? "Selected: " + hidden.value : "Pick a branch.") : "Choose a company first.";
+                        target.textContent = hidden.value ? "→ " + names[company] + " / " + hidden.value : "";
+                        var submit = panel.parentNode.querySelector("button[type=submit]");
+                        if (submit) submit.textContent = hidden.value ? "Assign to " + hidden.value : "Assign";
+                        search.disabled = !company;
+                    }
+                    panel.addEventListener("click", function (e) {
+                        var seg = e.target.closest(".da-seg"), chip = e.target.closest(".da-bchip");
+                        if (seg) { company = seg.dataset.co; hidden.value = ""; search.value = ""; panel.dataset.all = ""; paint(); }
+                        else if (chip) { hidden.value = chip.dataset.code; paint(); }
+                        else if (e.target === more) { panel.dataset.all = "1"; paint(); }
+                    });
+                    search.addEventListener("input", paint);
+                    var form = panel.closest("form");
+                    form.addEventListener("reset", function () { company = ""; hidden.value = ""; search.value = ""; paint(); });
+                    paint();
+                })();
+                </script>
                 <button type="submit" class="btn btn-primary">Assign</button>
                 <button type="button" class="btn btn-light" data-da-print="bulkAssignAssetsForm">Print labels</button>
                 <button type="button" class="btn btn-light" data-da-clear="bulkAssignAssetsForm">Clear</button>
@@ -2173,19 +2292,19 @@ function renderDisplayAssetTable($rows, $emptyMessage, $mode, $role, $branch, $b
                 <div class="da-chips" role="group" aria-label="Filter by branch">
                     <button type="button" class="da-chip active" data-da-branch="" aria-pressed="true">All <span><?php echo count($tabRows); ?></span></button>
                     <?php foreach ($tabGroups as $groupName => $groupRows): ?>
-                        <?php if ($groupName === "OTHERS" && count($groupRows) === 0) continue; ?>
+                        <?php if (count($groupRows) === 0 && ($groupName === "OTHERS" || in_array($groupName, $SW_BRANCHES, true))) continue; ?>
                         <button type="button" class="da-chip<?php echo count($groupRows) === 0 ? " is-zero" : ""; ?>" data-da-branch="<?php echo h($groupName); ?>" aria-pressed="false"><?php echo h($groupName); ?> <span><?php echo count($groupRows); ?></span></button>
                     <?php endforeach; ?>
                 </div>
 
-                <?php renderSmAssetTable(["" => $tabRows], $tabMode, $role, $tabForm, $BRANCHES, $tabEmpty); ?>
+                <?php renderSmAssetTable(["" => $tabRows], $tabMode, $role, $tabForm, $ALL_BRANCHES, $tabEmpty); ?>
 
                 <?php if ($tabForm !== ""): ?>
-                    <form method="POST" id="<?php echo h($tabForm); ?>" class="da-selbar" data-da-selbar hidden onsubmit="return validateBulkAction(this, 'receive returned asset(s) to SM', false);">
+                    <form method="POST" id="<?php echo h($tabForm); ?>" class="da-selbar" data-da-selbar hidden onsubmit="return validateBulkAction(this, 'receive returned asset(s) to <?php echo h(smName()); ?>', false);">
                         <?php echo csrf_field(); ?>
                         <input type="hidden" name="action" value="bulk_receive_return_assets">
                         <span class="da-selcount" data-selected-counter="<?php echo h($tabForm); ?>">0 selected</span>
-                        <button type="submit" class="btn btn-success">Receive selected to SM</button>
+                        <button type="submit" class="btn btn-success">Receive selected to <?php echo h(smName()); ?></button>
                         <button type="button" class="btn btn-light" data-da-print="<?php echo h($tabForm); ?>">Print labels</button>
                         <button type="button" class="btn btn-light" data-da-clear="<?php echo h($tabForm); ?>">Clear</button>
                     </form>
@@ -2210,7 +2329,7 @@ function renderDisplayAssetTable($rows, $emptyMessage, $mode, $role, $branch, $b
 
         <div class="card tab-section active-tab" id="tab-forReceive" data-tab="forReceive">
             <h2>For Receive from SM</h2>
-            <p class="hint">Display assets assigned by SM will appear here first. Receive them before they move to your active branch display assets.</p>
+            <p class="hint">Display assets assigned by <?php echo h(smName()); ?> will appear here first. Receive them before they move to your active branch display assets.</p>
 
             <form method="POST" id="bulkBranchReceiveForm" onsubmit="return validateBulkAction(this, 'receive selected display asset(s)', false);">
                 <?php echo csrf_field(); ?>
@@ -2218,7 +2337,7 @@ function renderDisplayAssetTable($rows, $emptyMessage, $mode, $role, $branch, $b
                 <div class="assign-bar">
                     <div>
                         <b>Bulk Receive</b><br>
-                        <small>Select assigned stuchi from SM, then receive them to your branch.</small>
+                        <small>Select assigned stuchi from <?php echo h(smName()); ?>, then receive them to your branch.</small>
                     </div>
                     <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
                         <button type="submit" class="btn btn-success">Receive Selected</button>
@@ -2241,7 +2360,7 @@ function renderDisplayAssetTable($rows, $emptyMessage, $mode, $role, $branch, $b
                 <div class="assign-bar">
                     <div>
                         <b>Bulk Pull Out / Return to SM</b><br>
-                        <small>Select active stuchi, then send them to SM Return Queue.</small>
+                        <small>Select active stuchi, then send them to <?php echo h(smName()); ?> Return Queue.</small>
                     </div>
                     <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
                         <button type="submit" class="btn btn-warning">Pull Out Selected</button>
@@ -2254,8 +2373,8 @@ function renderDisplayAssetTable($rows, $emptyMessage, $mode, $role, $branch, $b
         </div>
 
         <div class="card tab-section" id="tab-forReturn" data-tab="forReturn">
-            <h2>For Pull Out / Return to SM</h2>
-            <p class="hint">These assets are already marked for return and are waiting for SM to receive them.</p>
+            <h2>For Pull Out / Return to <?php echo h(smName()); ?></h2>
+            <p class="hint">These assets are already marked for return and are waiting for <?php echo h(smName()); ?> to receive them.</p>
             <?php renderDisplayAssetTable($myForReturn, "No display assets for pull out.", "return", $role, $branch); ?>
         </div>
     <?php endif; ?>
@@ -2388,7 +2507,7 @@ function validateBulkAction(form, actionText, requireBranch) {
     const selected = document.querySelectorAll('.asset-check[data-bulk-form="' + formId + '"]:checked').length;
 
     if (requireBranch) {
-        const branch = form.querySelector('select[name="target_branch"]');
+        const branch = form.querySelector('[name="target_branch"]');
 
         if (!branch || branch.value === "") {
             alert("Please select a branch first.");

@@ -85,7 +85,7 @@ function ca_priorities() {
 }
 
 function ca_request_types() {
-    return ['PO_APPROVAL' => 'P.O Approval', 'CASH_ADVANCE' => 'Cash Advance', 'FLIGHT_TICKET' => 'Flight Ticket', 'DEPARTMENT_BUDGET' => 'Department Budget', 'OTHER' => 'Other'];
+    return ['PO_APPROVAL' => 'P.O Approval', 'CASH_ADVANCE' => 'Cash Advance', 'REFUND' => 'Refund', 'ALLOWANCE' => 'Allowance', 'INCENTIVES' => 'Incentives', 'FLIGHT_TICKET' => 'Flight Ticket', 'BRIDAL_FAIR' => 'Bridal Fair', 'DEPARTMENT_BUDGET' => 'Department Budget', 'OTHER' => 'Other'];
 }
 
 /** Label for a row: type, "Other: text", or '' for old rows without a type. */
@@ -104,6 +104,7 @@ function ca_display_no($n) {
 function ca_group_of($dept) {
     $dept = strtoupper(trim((string)$dept));
     if ($dept === 'INVENTORY MANAGEMENT') return 'STOCK MANAGEMENT'; // no IM queue tab: its rows sit in the Stock tab
+    if ($dept === 'MARKETING' || $dept === 'CREATIVES AND MARKETING') return 'ONLINE AND MARKETING';
     foreach (ordesk_department_groups() as $g => $list) if (in_array($dept, $list, true)) return $g;
     foreach (ordesk_department_sections() as $g => $list) if (in_array($dept, $list, true)) return $g;
     return 'OTHER';
@@ -189,7 +190,7 @@ function ca_receivers($row) {
 function ca_completed($row) {
     $r = ca_receivers($row);
     foreach ($r as $i) if ($i['status'] !== 'DONE') return false;
-    return (bool)$r;
+    return true; // no receiving sections (LGT-only request) = nothing left to do once approved
 }
 
 const CA_BATCH_MAX = 20;
@@ -218,6 +219,8 @@ function ceaf_title($s) {
     $s = trim((string)$s);
     if ($s === 'STOCK MANAGEMENT') return 'Stock Control';
     if ($s === 'ADMIN OFFICE') return 'Admin Section';
+    if ($s === 'CREATIVES / MARKETING') return 'Creatives';
+    if ($s === 'CREATIVE MARKETING / ONLINE') return 'Online';
     $t = preg_replace_callback('/\b(Mis|Hr|Pmmd|Pmdd|Adl|Sm)\b/', function ($m) { return strtoupper($m[1]); }, ucwords(strtolower($s), ' /-'));
     return str_replace(' And ', ' and ', $t);
 }
@@ -321,15 +324,21 @@ function ca_picker_groups() {
     $g = ordesk_department_groups();
     unset($g['EXECUTIVE'], $g['ADMIN']);
     $g['MANPOWER PLANNING'] = array_values(array_diff($g['MANPOWER PLANNING'] ?? [], ['MANPOWER PLANNING']));
+    // John 2026-12-15: Online and Marketing group becomes Creatives and Marketing (Creatives, Marketing, Online). Stored dept values for Creatives/Online unchanged.
+    $g['CREATIVES AND MARKETING'] = ['CREATIVES / MARKETING', 'MARKETING', 'CREATIVE MARKETING / ONLINE'];
+    unset($g['ONLINE AND MARKETING']);
     return $g;
 }
+
+/** Manager-identification heads on the From picker (label only; value = the stored head). */
+function ca_manager_heads() { return ['FINANCE' => 'Finance Manager', 'MANPOWER PLANNING' => 'Manpower Planning Manager', 'INVENTORY MANAGEMENT' => 'Inventory Manager', 'CREATIVES AND MARKETING' => 'Creatives and Marketing Manager']; }
 
 /** REQUESTING list (John 2026-12-09): same groups, each parent head selectable; Stock Management shows as Inventory Management. Labels only, no access. */
 function ca_requesting_groups() {
     $g = [];
     foreach (ca_picker_groups() as $k => $list) {
         if ($k === 'STOCK MANAGEMENT') { $k = 'INVENTORY MANAGEMENT'; $list = array_merge(['INVENTORY MANAGEMENT'], $list); }
-        elseif (in_array($k, ['FINANCE', 'MANPOWER PLANNING', 'ONLINE AND MARKETING'], true)) $list = array_merge([$k], $list);
+        elseif (in_array($k, ['FINANCE', 'MANPOWER PLANNING', 'CREATIVES AND MARKETING'], true)) $list = array_merge([$k], $list);
         $g[$k] = array_values(array_unique($list));
     }
     return $g;
@@ -356,7 +365,7 @@ function ca_clean_input(array $in) {
         if (mb_strlen($typeOther) < 3 || mb_strlen($typeOther) > 60) throw new InvalidArgumentException('Specify the request type (3 to 60 characters).');
     }
     $payee = trim((string)($in['payee'] ?? ''));
-    if (mb_strlen($payee) < 2 || mb_strlen($payee) > 180) throw new InvalidArgumentException('Enter the payee (2 to 180 characters).');
+    if ($payee !== '' && (mb_strlen($payee) < 2 || mb_strlen($payee) > 180)) throw new InvalidArgumentException('The payee must be 2 to 180 characters.');
     $date = trim((string)($in['date_needed'] ?? ''));
     if ($date === '') throw new InvalidArgumentException('Choose the date needed.');
     $d = DateTime::createFromFormat('Y-m-d', $date);
@@ -371,7 +380,6 @@ function ca_clean_input(array $in) {
     if (!$inv1) throw new InvalidArgumentException('Choose at least one requesting department / section.');
     if (count($inv1) > 5) throw new InvalidArgumentException('Choose up to 5 requesting sections.');
     foreach ($inv1 as $x) if (!in_array($x, $valid1, true)) throw new InvalidArgumentException('Choose a valid requesting department / section.');
-    if (!$inv2) throw new InvalidArgumentException('Choose at least one receiving department / section.');
     if (count($inv2) > 5) throw new InvalidArgumentException('Choose up to 5 receiving sections.');
     foreach ($inv2 as $x) {
         if (!in_array($x, $valid, true)) throw new InvalidArgumentException('Choose a valid receiving department / section.');
