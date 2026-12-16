@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/field_calendar_profile.php';
 require_once __DIR__."/audit_personnel.php";
 require_once __DIR__."/audit_calendar_requests.php";
 require_once __DIR__."/audit_schedule_history.php";
@@ -52,7 +53,7 @@ if (!function_exists('acal_rows')) {
     {
         $out = [];
         $result = mysqli_query($conn, $sql);
-        if (!$result) throw new RuntimeException('Audit Calendar query failed: ' . mysqli_error($conn));
+        if (!$result) throw new RuntimeException(''.fcal_profile()['label'].' Calendar query failed: ' . mysqli_error($conn));
         while ($row = mysqli_fetch_assoc($result)) $out[] = $row;
         mysqli_free_result($result);
         return $out;
@@ -75,7 +76,7 @@ if (!function_exists('acal_has_report_submitted')) {
     function acal_has_report_submitted($conn)
     {
         static $has = null;
-        if ($has === null) $has = acal_column_exists($conn, 'audit_cal_inventories', 'report_submitted_at');
+        if ($has === null) $has = acal_column_exists($conn, fcal_t('inventories'), 'report_submitted_at');
         return $has;
     }
 }
@@ -85,7 +86,7 @@ if (!function_exists('acal_has_visit_columns')) {
     function acal_has_visit_columns($conn)
     {
         static $has = null;
-        if ($has === null) $has = acal_column_exists($conn, 'audit_cal_inventories', 'visit_checklist');
+        if ($has === null) $has = acal_column_exists($conn, fcal_t('inventories'), 'visit_checklist');
         return $has;
     }
 }
@@ -116,7 +117,7 @@ if (!function_exists('acal_save_visit')) {
     function acal_save_visit($conn, $id, array $r)
     {
         if (empty($r['visit_reason']) || !acal_has_visit_columns($conn)) return;
-        $stmt = mysqli_prepare($conn, 'UPDATE audit_cal_inventories SET start_time=?, end_time=?, visit_reason=?, visit_checklist=? WHERE id=?');
+        $stmt = mysqli_prepare($conn, 'UPDATE '.fcal_t('inventories').' SET start_time=?, end_time=?, visit_reason=?, visit_checklist=? WHERE id=?');
         $id = (int) $id;
         mysqli_stmt_bind_param($stmt, 'ssssi', $r['start_time'], $r['end_time'], $r['visit_reason'], $r['visit_checklist'], $id);
         if (!mysqli_stmt_execute($stmt)) { $e = mysqli_stmt_error($stmt); mysqli_stmt_close($stmt); throw new RuntimeException('Visit details save failed: ' . $e); }
@@ -127,8 +128,10 @@ if (!function_exists('acal_save_visit')) {
 if (!function_exists('acal_ensure_schema')) {
     function acal_ensure_schema($conn)
     {
+        // Sections other than Audit get their tables from the imported migration; no silent runtime CREATE.
+        if (!fcal_profile()['runtime_ddl']) throw new RuntimeException(fcal_profile()['label'] . ' Calendar is not set up yet. Ask the System Administrator to import migrations/V2_1052_mis_calendar.sql.', 503);
         $tables = [
-            "CREATE TABLE IF NOT EXISTS audit_cal_inventories (
+            "CREATE TABLE IF NOT EXISTS ".fcal_t('inventories')." (
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 schedule_year SMALLINT NOT NULL,
                 month_no TINYINT NOT NULL DEFAULT 0,
@@ -159,7 +162,7 @@ if (!function_exists('acal_ensure_schema')) {
                 KEY idx_acal_branch (schedule_year, branch_code),
                 KEY idx_acal_source (schedule_year, source)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
-            "CREATE TABLE IF NOT EXISTS audit_cal_import_batches (
+            "CREATE TABLE IF NOT EXISTS ".fcal_t('import_batches')." (
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 schedule_year SMALLINT NOT NULL,
                 original_name VARCHAR(255) NOT NULL DEFAULT '',
@@ -175,13 +178,13 @@ if (!function_exists('acal_ensure_schema')) {
                 undone_at DATETIME NULL,
                 KEY idx_acal_batch (schedule_year, status)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
-            "CREATE TABLE IF NOT EXISTS audit_cal_settings (
+            "CREATE TABLE IF NOT EXISTS ".fcal_t('settings')." (
                 setting_key VARCHAR(60) NOT NULL PRIMARY KEY,
                 setting_value VARCHAR(255) NOT NULL DEFAULT '',
                 updated_by_name VARCHAR(160) NOT NULL DEFAULT '',
                 updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
-            "CREATE TABLE IF NOT EXISTS audit_cal_logs (
+            "CREATE TABLE IF NOT EXISTS ".fcal_t('logs')." (
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 action VARCHAR(40) NOT NULL,
                 detail VARCHAR(255) NOT NULL DEFAULT '',
@@ -193,11 +196,11 @@ if (!function_exists('acal_ensure_schema')) {
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
         ];
         foreach ($tables as $sql) {
-            if (!mysqli_query($conn, $sql)) throw new RuntimeException('Unable to prepare Audit Calendar tables: ' . mysqli_error($conn));
+            if (!mysqli_query($conn, $sql)) throw new RuntimeException('Unable to prepare '.fcal_profile()['label'].' Calendar tables: ' . mysqli_error($conn));
         }
         // V2.646: the new workbook has a branch Status (ACTIVE, CLOSED, CL, NOT OPEN). Older installs get the column once.
-        if (!acal_column_exists($conn, 'audit_cal_inventories', 'branch_status')) {
-            if (!mysqli_query($conn, "ALTER TABLE audit_cal_inventories ADD COLUMN branch_status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE' AFTER remarks")) throw new RuntimeException('Unable to add the branch status column: ' . mysqli_error($conn));
+        if (!acal_column_exists($conn, fcal_t('inventories'), 'branch_status')) {
+            if (!mysqli_query($conn, "ALTER TABLE ".fcal_t('inventories')." ADD COLUMN branch_status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE' AFTER remarks")) throw new RuntimeException('Unable to add the branch status column: ' . mysqli_error($conn));
         }
     }
 }
@@ -205,17 +208,17 @@ if (!function_exists('acal_ensure_schema')) {
 if (!function_exists('acal_schema_ready')) {
     function acal_schema_ready($conn)
     {
-        foreach (['audit_cal_inventories', 'audit_cal_import_batches', 'audit_cal_settings', 'audit_cal_logs'] as $table) {
+        foreach ([fcal_t('inventories'), fcal_t('import_batches'), fcal_t('settings'), fcal_t('logs')] as $table) {
             if (!acal_table_exists($conn, $table)) return false;
         }
-        return acal_column_exists($conn, 'audit_cal_inventories', 'branch_status');
+        return acal_column_exists($conn, fcal_t('inventories'), 'branch_status');
     }
 }
 
 if (!function_exists('acal_log')) {
     function acal_log($conn, $action, $detail, $recordId, $userId, $userName)
     {
-        $sql = 'INSERT INTO audit_cal_logs (action, detail, record_id, user_id, user_name) VALUES (' . acal_q($conn, $action) . ',' . acal_q($conn, mb_substr((string) $detail, 0, 250)) . ',' . ($recordId ? (int) $recordId : 'NULL') . ',' . ($userId ? (int) $userId : 'NULL') . ',' . acal_q($conn, mb_substr((string) $userName, 0, 150)) . ')';
+        $sql = 'INSERT INTO '.fcal_t('logs').' (action, detail, record_id, user_id, user_name) VALUES (' . acal_q($conn, $action) . ',' . acal_q($conn, mb_substr((string) $detail, 0, 250)) . ',' . ($recordId ? (int) $recordId : 'NULL') . ',' . ($userId ? (int) $userId : 'NULL') . ',' . acal_q($conn, mb_substr((string) $userName, 0, 150)) . ')';
         @mysqli_query($conn, $sql);
     }
 }
@@ -223,7 +226,7 @@ if (!function_exists('acal_log')) {
 if (!function_exists('acal_setting')) {
     function acal_setting($conn, $key, $default = '')
     {
-        $rows = acal_rows($conn, 'SELECT setting_value FROM audit_cal_settings WHERE setting_key=' . acal_q($conn, $key) . ' LIMIT 1');
+        $rows = acal_rows($conn, 'SELECT setting_value FROM '.fcal_t('settings').' WHERE setting_key=' . acal_q($conn, $key) . ' LIMIT 1');
         return $rows ? (string) $rows[0]['setting_value'] : (string) $default;
     }
 }
@@ -231,7 +234,7 @@ if (!function_exists('acal_setting')) {
 if (!function_exists('acal_set_setting')) {
     function acal_set_setting($conn, $key, $value, $userName)
     {
-        $ok = mysqli_query($conn, 'INSERT INTO audit_cal_settings (setting_key, setting_value, updated_by_name) VALUES (' . acal_q($conn, $key) . ',' . acal_q($conn, $value) . ',' . acal_q($conn, mb_substr((string) $userName, 0, 150)) . ') ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value), updated_by_name=VALUES(updated_by_name)');
+        $ok = mysqli_query($conn, 'INSERT INTO '.fcal_t('settings').' (setting_key, setting_value, updated_by_name) VALUES (' . acal_q($conn, $key) . ',' . acal_q($conn, $value) . ',' . acal_q($conn, mb_substr((string) $userName, 0, 150)) . ') ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value), updated_by_name=VALUES(updated_by_name)');
         if (!$ok) throw new RuntimeException('The setting could not be saved.');
     }
 }
@@ -484,7 +487,7 @@ if (!function_exists('acal_header_map')) {
             'NO' => 'no', 'MONTH' => 'month', 'QTR' => 'qtr', 'AREA' => 'area', 'BRANCH' => 'branch', 'COMPANY' => 'company',
             'STORE/KIOSK' => 'outlet', 'INVENTORY DATE' => 'inv_date', 'TYPES OF INVENTORY' => 'type', 'PHYSICAL INVENTORY' => 'physical',
             'REPORTING' => 'reporting', 'CLOSED REPORT DATE' => 'closed', 'AUDIT TC REMARKS' => 'remarks', 'STATUS' => 'status',
-        ];
+        ] + (empty(fcal_profile()['dorm_targets']) ? [] : ['DORM' => 'dorm']);
         $map = [];
         foreach ($row as $col => $value) {
             $key = strtoupper(acal_text($value));
@@ -616,16 +619,16 @@ if (!function_exists('acal_parse_workbook')) {
 if (!function_exists('acal_save_import_upload')) {
     function acal_save_import_upload($field = 'import_file')
     {
-        if (empty($_FILES[$field]) || empty($_FILES[$field]['name'])) throw new Exception('Select the Audit Calendar Excel (XLSX) file.');
+        if (empty($_FILES[$field]) || empty($_FILES[$field]['name'])) throw new Exception('Select the '.fcal_profile()['label'].' Calendar Excel (XLSX) file.');
         $f = $_FILES[$field];
-        $info = ordesk_validate_uploaded_file($f['tmp_name'], $f['name'], $f['size'], $f['error'], 'Audit Calendar Excel file');
+        $info = ordesk_validate_uploaded_file($f['tmp_name'], $f['name'], $f['size'], $f['error'], ''.fcal_profile()['label'].' Calendar Excel file');
         if (!$info || strtolower($info['extension']) !== 'xlsx') throw new Exception('Only XLSX files are supported.');
-        $dir = __DIR__ . '/../uploads/audit_calendar_imports';
+        $dir = __DIR__ . '/../' . fcal_profile()['upload_imports'];
         ordesk_ensure_upload_dir($dir);
         $safe = 'ACAL-' . date('YmdHis') . '-' . bin2hex(random_bytes(4)) . '.xlsx';
         $target = $dir . '/' . $safe;
         if (!move_uploaded_file($f['tmp_name'], $target)) throw new Exception('Unable to save the Excel file.');
-        return [$info['original_name'], 'uploads/audit_calendar_imports/' . $safe, $target];
+        return [$info['original_name'], fcal_profile()['upload_imports'] . '/' . $safe, $target];
     }
 }
 
@@ -635,7 +638,7 @@ if (!function_exists('acal_merge_plan')) {
     function acal_history_ids($conn)
     {
         $ids = [];
-        foreach (['audit_cal_personnel_assignments', 'audit_cal_field_events', 'audit_cal_staff_updates'] as $t) {
+        foreach ([fcal_t('personnel_assignments'), fcal_t('field_events'), fcal_t('staff_updates')] as $t) {
             if (!acal_table_exists($conn, $t)) continue;
             foreach (acal_rows($conn, "SELECT DISTINCT inventory_id FROM `{$t}`") as $h) $ids[(int) $h['inventory_id']] = true;
         }
@@ -656,7 +659,7 @@ if (!function_exists('acal_merge_plan')) {
     {
         $year = (int) $year;
         $edited = acal_edited_import_keys($conn, $year);
-        $db = acal_rows($conn, "SELECT * FROM audit_cal_inventories WHERE schedule_year={$year} AND source='IMPORT' ORDER BY id");
+        $db = acal_rows($conn, "SELECT * FROM ".fcal_t('inventories')." WHERE schedule_year={$year} AND source='IMPORT' ORDER BY id");
         $hist = acal_history_ids($conn);
         $pool = [];
         foreach ($db as $d) $pool[strtoupper((string) $d['source_sheet']) . '|' . (int) $d['month_no'] . '|' . strtoupper((string) $d['branch_code'])][] = $d;
@@ -684,8 +687,8 @@ if (!function_exists('acal_create_batch')) {
         $parsed = acal_parse_workbook($local, $year);
         $year = (int) ($parsed['year'] ?? $year);
         if ($year < 2000 || $year > 2100) throw new RuntimeException('The year could not be read from the dates. Enter the schedule year and read the file again.');
-        $existing = acal_rows($conn, "SELECT COUNT(*) c FROM audit_cal_inventories WHERE schedule_year={$year} AND source='IMPORT'");
-        $manual = acal_rows($conn, "SELECT COUNT(*) c FROM audit_cal_inventories WHERE schedule_year={$year} AND source='MANUAL'");
+        $existing = acal_rows($conn, "SELECT COUNT(*) c FROM ".fcal_t('inventories')." WHERE schedule_year={$year} AND source='IMPORT'");
+        $manual = acal_rows($conn, "SELECT COUNT(*) c FROM ".fcal_t('inventories')." WHERE schedule_year={$year} AND source='MANUAL'");
         $dated = 0;
         $undated = 0;
         $branches = [];
@@ -725,7 +728,7 @@ if (!function_exists('acal_create_batch')) {
         $summaryJson = json_encode($summary, JSON_UNESCAPED_UNICODE);
         $payloadJson = json_encode($parsed['rows'], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
         if ($payloadJson === false) throw new RuntimeException('The workbook contains text that could not be stored.');
-        $stmt = mysqli_prepare($conn, "INSERT INTO audit_cal_import_batches (schedule_year, original_name, stored_path, status, summary_json, payload_json, created_by, created_by_name) VALUES (?,?,?, 'PREVIEW', ?,?,?,?)");
+        $stmt = mysqli_prepare($conn, "INSERT INTO ".fcal_t('import_batches')." (schedule_year, original_name, stored_path, status, summary_json, payload_json, created_by, created_by_name) VALUES (?,?,?, 'PREVIEW', ?,?,?,?)");
         $userId = (int) $userId;
         mysqli_stmt_bind_param($stmt, 'issssis', $year, $original, $stored, $summaryJson, $payloadJson, $userId, $userName);
         if (!mysqli_stmt_execute($stmt)) throw new RuntimeException('Unable to save the import preview.');
@@ -740,8 +743,29 @@ if (!function_exists('acal_get_batch')) {
     {
         $id = (int) $id;
         $cols = 'id, schedule_year, original_name, status, summary_json, created_by_name, created_at, committed_at, undone_at' . ($withPayload ? ', payload_json' : '');
-        $rows = acal_rows($conn, "SELECT {$cols} FROM audit_cal_import_batches WHERE id={$id} LIMIT 1");
+        $rows = acal_rows($conn, "SELECT {$cols} FROM ".fcal_t('import_batches')." WHERE id={$id} LIMIT 1");
         return $rows[0] ?? null;
+    }
+}
+
+if (!function_exists('acal_dorm_codes')) {
+    /* Admin Section only: dorm targets (code => ['name'=>..]) from the Dorm catalog. Empty for Audit / MIS, so they never change. */
+    function acal_dorm_codes()
+    {
+        if (empty(fcal_profile()['dorm_targets'])) return [];
+        require_once __DIR__ . '/dorm.php';
+        return array_filter(dorm_catalog(), fn($d) => !empty($d['active']));
+    }
+}
+
+if (!function_exists('acal_save_target')) {
+    /* shortcut: target type is derived from the location code (a dorm code = DORM), no separate type picker; upgrade if a dorm code can clash with a branch code. */
+    function acal_save_target($conn, $id, $code)
+    {
+        if (!empty(fcal_profile()['dorm_targets'])) {
+            $dorm = isset(acal_dorm_codes()[$code]);
+            aper_query($conn, 'UPDATE '.fcal_t('inventories').' SET target_type=?, target_code=? WHERE id=?', [$dorm ? 'DORM' : 'BRANCH', $dorm ? $code : null, (int) $id]);
+        }
     }
 }
 
@@ -749,7 +773,7 @@ if (!function_exists('acal_insert_row')) {
     /* One schedule row. $source MANUAL or IMPORT. */
     function acal_insert_row($conn, $year, array $r, $source, $batchId, $userId, $userName)
     {
-        $stmt = mysqli_prepare($conn, 'INSERT INTO audit_cal_inventories (schedule_year, month_no, quarter_no, area, branch_code, company, outlet_type, inventory_date, inventory_end_date, inventory_text, inventory_type, physical_by, reporting_by, closed_report_date, closed_text, remarks, branch_status, source, source_sheet, batch_id, created_by, created_by_name) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+        $stmt = mysqli_prepare($conn, 'INSERT INTO '.fcal_t('inventories').' (schedule_year, month_no, quarter_no, area, branch_code, company, outlet_type, inventory_date, inventory_end_date, inventory_text, inventory_type, physical_by, reporting_by, closed_report_date, closed_text, remarks, branch_status, source, source_sheet, batch_id, created_by, created_by_name) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
         $year = (int) $year;
         $month = (int) $r['month_no'];
         $quarter = (int) $r['quarter_no'];
@@ -762,6 +786,7 @@ if (!function_exists('acal_insert_row')) {
         $id = (int) mysqli_insert_id($conn);
         mysqli_stmt_close($stmt);
         acal_save_visit($conn, $id, $r);
+        acal_save_target($conn, $id, $r['branch_code']);
         return $id;
     }
 }
@@ -770,11 +795,11 @@ if (!function_exists('acal_guard_import_history')) {
     function acal_guard_import_history($conn, $year) {
         acn_lock($conn);
         $year=(int)$year;
-        aper_query($conn, "SELECT id FROM audit_cal_inventories WHERE schedule_year=? AND source='IMPORT' FOR UPDATE", [$year]);
-        foreach (['audit_cal_personnel_assignments','audit_cal_field_events','audit_cal_staff_updates'] as $table) {
+        aper_query($conn, "SELECT id FROM ".fcal_t('inventories')." WHERE schedule_year=? AND source='IMPORT' FOR UPDATE", [$year]);
+        foreach ([fcal_t('personnel_assignments'),fcal_t('field_events'),fcal_t('staff_updates')] as $table) {
             if (!acal_table_exists($conn,$table)) continue;
-            $found=aper_query($conn, "SELECT i.id FROM audit_cal_inventories i JOIN `{$table}` h ON h.inventory_id=i.id WHERE i.schedule_year=? AND i.source='IMPORT' LIMIT 1", [$year]);
-            if ($found) throw new RuntimeException('Import cannot replace schedules with assigned staff or activity history. Contact the Audit Coordinator.');
+            $found=aper_query($conn, "SELECT i.id FROM ".fcal_t('inventories')." i JOIN `{$table}` h ON h.inventory_id=i.id WHERE i.schedule_year=? AND i.source='IMPORT' LIMIT 1", [$year]);
+            if ($found) throw new RuntimeException('Import cannot replace schedules with assigned staff or activity history. Contact the '.fcal_profile()['label'].' Coordinator.');
         }
     }
 }
@@ -793,14 +818,14 @@ if (!function_exists('acal_commit_batch')) {
         try {
             // Merge: nothing is deleted. Missing rows are added, changed rows are overwritten in place (ids, assigned staff and history stay), identical rows are left alone.
             acn_lock($conn);
-            aper_query($conn, "SELECT id FROM audit_cal_inventories WHERE schedule_year=? AND source='IMPORT' FOR UPDATE", [$year]);
+            aper_query($conn, "SELECT id FROM ".fcal_t('inventories')." WHERE schedule_year=? AND source='IMPORT' FOR UPDATE", [$year]);
             $plan = acal_merge_plan($conn, $year, $rows);
             $set = implode(',', array_map(fn($c) => "`{$c}`=?", array_merge(acal_merge_cols(), ['source_sheet'])));
             $inserted = [];
             $updated = [];
             foreach ($plan['update'] as $i => $d) {
                 $r = $rows[$i];
-                $stmt = mysqli_prepare($conn, "UPDATE audit_cal_inventories SET {$set} WHERE id=?");
+                $stmt = mysqli_prepare($conn, "UPDATE ".fcal_t('inventories')." SET {$set} WHERE id=?");
                 $vals = [];
                 foreach (acal_merge_cols() as $c) $vals[] = $r[$c] ?? null;
                 $vals[] = (string) ($r['sheet'] ?? '');
@@ -814,7 +839,7 @@ if (!function_exists('acal_commit_batch')) {
             foreach ($plan['add'] as $i) $inserted[] = acal_insert_row($conn, $year, $rows[$i], 'IMPORT', (int) $id, $userId, $userName);
             $old = $updated;
             $undo = json_encode(['merge' => 1, 'inserted' => $inserted, 'updated' => $updated], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
-            $upd =mysqli_prepare($conn, "UPDATE audit_cal_import_batches SET status='COMMITTED', undo_json=?, committed_at=NOW(), payload_json=NULL WHERE id=?");
+            $upd =mysqli_prepare($conn, "UPDATE ".fcal_t('import_batches')." SET status='COMMITTED', undo_json=?, committed_at=NOW(), payload_json=NULL WHERE id=?");
             $batchId = (int) $id;
             mysqli_stmt_bind_param($upd, 'si', $undo, $batchId);
             mysqli_stmt_execute($upd);
@@ -834,11 +859,11 @@ if (!function_exists('acal_undo_batch')) {
     function acal_undo_batch($conn, $id, $userId, $userName)
     {
         $id = (int) $id;
-        $rows = acal_rows($conn, "SELECT id, schedule_year, status, undo_json FROM audit_cal_import_batches WHERE id={$id} LIMIT 1");
+        $rows = acal_rows($conn, "SELECT id, schedule_year, status, undo_json FROM ".fcal_t('import_batches')." WHERE id={$id} LIMIT 1");
         $batch = $rows[0] ?? null;
         if (!$batch || $batch['status'] !== 'COMMITTED') throw new RuntimeException('Only a committed import can be undone.');
         $year = (int) $batch['schedule_year'];
-        $later = acal_rows($conn, "SELECT id FROM audit_cal_import_batches WHERE schedule_year={$year} AND status='COMMITTED' AND id>{$id} LIMIT 1");
+        $later = acal_rows($conn, "SELECT id FROM ".fcal_t('import_batches')." WHERE schedule_year={$year} AND status='COMMITTED' AND id>{$id} LIMIT 1");
         if ($later) throw new RuntimeException('A newer import exists for this year. Undo that one first.');
         $snap = json_decode((string) $batch['undo_json'], true);
         if (!is_array($snap)) throw new RuntimeException('No undo information was saved for this import.');
@@ -850,15 +875,15 @@ if (!function_exists('acal_undo_batch')) {
                 acn_lock($conn);
                 $hist = acal_history_ids($conn);
                 foreach ((array) $snap['inserted'] as $rid) if (isset($hist[(int) $rid])) throw new RuntimeException('Import cannot be undone: a row it added now has assigned staff or activity history.');
-                foreach ((array) $snap['inserted'] as $rid) mysqli_query($conn, 'DELETE FROM audit_cal_inventories WHERE id=' . (int) $rid . " AND source='IMPORT'");
+                foreach ((array) $snap['inserted'] as $rid) mysqli_query($conn, 'DELETE FROM '.fcal_t('inventories').' WHERE id=' . (int) $rid . " AND source='IMPORT'");
                 foreach ((array) $snap['updated'] as $row) {
                     $sets = [];
                     foreach (array_merge(acal_merge_cols(), ['source_sheet']) as $col) $sets[] = "`{$col}`=" . (($row[$col] ?? null) === null ? 'NULL' : acal_q($conn, $row[$col]));
-                    if (!mysqli_query($conn, 'UPDATE audit_cal_inventories SET ' . implode(',', $sets) . ' WHERE id=' . (int) $row['id'])) throw new RuntimeException('Undo failed: ' . mysqli_error($conn));
+                    if (!mysqli_query($conn, 'UPDATE '.fcal_t('inventories').' SET ' . implode(',', $sets) . ' WHERE id=' . (int) $row['id'])) throw new RuntimeException('Undo failed: ' . mysqli_error($conn));
                 }
                 $snap = [];
             } else acal_guard_import_history($conn,$year);
-            if (empty($merged)) mysqli_query($conn, "DELETE FROM audit_cal_inventories WHERE schedule_year={$year} AND source='IMPORT'");
+            if (empty($merged)) mysqli_query($conn, "DELETE FROM ".fcal_t('inventories')." WHERE schedule_year={$year} AND source='IMPORT'");
             foreach ($snap as $row) {
                 unset($row['id'], $row['created_at'], $row['updated_at']);
                 $cols = [];
@@ -867,9 +892,9 @@ if (!function_exists('acal_undo_batch')) {
                     $cols[] = '`' . preg_replace('/[^a-z_]/', '', $col) . '`';
                     $vals[] = $val === null ? 'NULL' : acal_q($conn, $val);
                 }
-                if ($cols && !mysqli_query($conn, 'INSERT INTO audit_cal_inventories (' . implode(',', $cols) . ') VALUES (' . implode(',', $vals) . ')')) throw new RuntimeException('Undo failed: ' . mysqli_error($conn));
+                if ($cols && !mysqli_query($conn, 'INSERT INTO '.fcal_t('inventories').' (' . implode(',', $cols) . ') VALUES (' . implode(',', $vals) . ')')) throw new RuntimeException('Undo failed: ' . mysqli_error($conn));
             }
-            mysqli_query($conn, "UPDATE audit_cal_import_batches SET status='UNDONE', undone_at=NOW() WHERE id={$id}");
+            mysqli_query($conn, "UPDATE ".fcal_t('import_batches')." SET status='UNDONE', undone_at=NOW() WHERE id={$id}");
             acal_log($conn, 'IMPORT_UNDO', 'Batch #' . $id . ' · ' . $year, null, $userId, $userName);
             ash_record($conn, ['source_kind' => 'BATCH', 'source_id' => $id, 'event' => 'UNDO_IMPORT', 'snapshot' => ['year' => $year, 'restored' => count($snap)]], acn_actor($conn));
             mysqli_commit($conn);
@@ -884,7 +909,7 @@ if (!function_exists('acal_discard_batch')) {
     function acal_discard_batch($conn, $id)
     {
         $id = (int) $id;
-        mysqli_query($conn, "DELETE FROM audit_cal_import_batches WHERE id={$id} AND status='PREVIEW'");
+        mysqli_query($conn, "DELETE FROM ".fcal_t('import_batches')." WHERE id={$id} AND status='PREVIEW'");
     }
 }
 
@@ -893,13 +918,13 @@ if (!function_exists('acal_imported_data_counts')) {
     {
         $one = function ($sql) use ($conn) { $r = acal_rows($conn, $sql); return (int) ($r[0]['n'] ?? 0); };
         $history = 0;
-        foreach (['audit_cal_personnel_assignments', 'audit_cal_field_events', 'audit_cal_staff_updates'] as $t) {
-            if (acal_table_exists($conn, $t)) $history += $one("SELECT COUNT(*) n FROM `{$t}` h JOIN audit_cal_inventories i ON i.id=h.inventory_id");
+        foreach ([fcal_t('personnel_assignments'), fcal_t('field_events'), fcal_t('staff_updates')] as $t) {
+            if (acal_table_exists($conn, $t)) $history += $one("SELECT COUNT(*) n FROM `{$t}` h JOIN ".fcal_t('inventories')." i ON i.id=h.inventory_id");
         }
-        if (acal_table_exists($conn, 'audit_cal_daily_activities')) $history += $one('SELECT COUNT(*) n FROM audit_cal_daily_activities');
+        if (acal_table_exists($conn, fcal_t('daily_activities'))) $history += $one('SELECT COUNT(*) n FROM '.fcal_t('daily_activities').'');
         return [
-            'imported' => $one("SELECT COUNT(*) n FROM audit_cal_inventories WHERE source='IMPORT'"),
-            'manual' => $one("SELECT COUNT(*) n FROM audit_cal_inventories WHERE source<>'IMPORT'"),
+            'imported' => $one("SELECT COUNT(*) n FROM ".fcal_t('inventories')." WHERE source='IMPORT'"),
+            'manual' => $one("SELECT COUNT(*) n FROM ".fcal_t('inventories')." WHERE source<>'IMPORT'"),
             'history' => $history,
         ];
     }
@@ -910,32 +935,32 @@ if (!function_exists('acal_delete_imported_data')) {
     function acal_delete_imported_data($conn, $userId, $userName)
     {
         $counts = acal_imported_data_counts($conn);
-        $ids = "SELECT id FROM audit_cal_inventories"; // every schedule row, manual too, so Branch Overview/Records are empty afterwards
+        $ids = "SELECT id FROM ".fcal_t('inventories').""; // every schedule row, manual too, so Branch Overview/Records are empty afterwards
         $steps = [];
-        if (acal_table_exists($conn, 'audit_cal_field_events')) {
-            $ev = "SELECT id FROM audit_cal_field_events WHERE inventory_id IN ({$ids})";
-            foreach (['audit_cal_field_event_pictures', 'audit_cal_field_event_picture_extra'] as $t) {
+        if (acal_table_exists($conn, fcal_t('field_events'))) {
+            $ev = "SELECT id FROM ".fcal_t('field_events')." WHERE inventory_id IN ({$ids})";
+            foreach ([fcal_t('field_event_pictures'), fcal_t('field_event_picture_extra')] as $t) {
                 if (acal_table_exists($conn, $t)) $steps[] = "DELETE FROM `{$t}` WHERE event_id IN ({$ev})";
             }
-            $steps[] = "DELETE FROM audit_cal_field_events WHERE inventory_id IN ({$ids})";
+            $steps[] = "DELETE FROM ".fcal_t('field_events')." WHERE inventory_id IN ({$ids})";
         }
-        foreach (['audit_cal_staff_updates', 'audit_cal_personnel_assignments'] as $t) {
+        foreach ([fcal_t('staff_updates'), fcal_t('personnel_assignments')] as $t) {
             if (acal_table_exists($conn, $t)) $steps[] = "DELETE FROM `{$t}` WHERE inventory_id IN ({$ids})";
         }
-        if (acal_table_exists($conn, 'audit_cal_assignment_instructions')) $steps[] = "DELETE FROM audit_cal_assignment_instructions WHERE source_kind='INVENTORY'"; // every inventory row goes below
-        $steps[] = "DELETE FROM audit_cal_inventories";
-        $steps[] = "DELETE FROM audit_cal_import_batches";
+        if (acal_table_exists($conn, fcal_t('assignment_instructions'))) $steps[] = "DELETE FROM ".fcal_t('assignment_instructions')." WHERE source_kind='INVENTORY'"; // every inventory row goes below
+        $steps[] = "DELETE FROM ".fcal_t('inventories')."";
+        $steps[] = "DELETE FROM ".fcal_t('import_batches')."";
         /* Imported "Daily activity" rows (Import daily activities workbook) and the corrections made on them. Staff-entered native daily rows are not touched. */
-        if (acal_table_exists($conn, 'audit_cal_daily_activities')) {
-            if (acal_table_exists($conn, 'audit_cal_activity_corrections')) $steps[] = "DELETE FROM audit_cal_activity_corrections WHERE source_kind='IMPORTED'";
-            $steps[] = "DELETE FROM audit_cal_daily_activities";
+        if (acal_table_exists($conn, fcal_t('daily_activities'))) {
+            if (acal_table_exists($conn, fcal_t('activity_corrections'))) $steps[] = "DELETE FROM ".fcal_t('activity_corrections')." WHERE source_kind='IMPORTED'";
+            $steps[] = "DELETE FROM ".fcal_t('daily_activities')."";
         }
-        if (acal_table_exists($conn, 'audit_cal_daily_batches')) $steps[] = "DELETE FROM audit_cal_daily_batches";
-        if (acal_table_exists($conn, 'audit_transpo_lines') && acal_rows($conn, 'SELECT 1 FROM audit_transpo_lines WHERE inventory_id IS NOT NULL LIMIT 1')) throw new RuntimeException('Transpo Liquidation lines still point to these schedules. Clear-all was stopped; nothing was deleted.', 409);
+        if (acal_table_exists($conn, fcal_t('daily_batches'))) $steps[] = "DELETE FROM ".fcal_t('daily_batches')."";
+        if (fcal_profile()['transpo'] && acal_table_exists($conn, 'audit_transpo_lines') && acal_rows($conn, 'SELECT 1 FROM audit_transpo_lines WHERE inventory_id IS NOT NULL LIMIT 1')) throw new RuntimeException('Transpo Liquidation lines still point to these schedules. Clear-all was stopped; nothing was deleted.', 409);
         mysqli_begin_transaction($conn);
         try {
             foreach ($steps as $sql) {
-                if (!mysqli_query($conn, $sql)) throw new RuntimeException('Unable to clear the imported Audit Calendar data.');
+                if (!mysqli_query($conn, $sql)) throw new RuntimeException('Unable to clear the imported '.fcal_profile()['label'].' Calendar data.');
             }
             acal_log($conn, 'IMPORT_RESET', $counts['imported'] . ' imported + ' . $counts['manual'] . ' manual row(s), ' . $counts['history'] . ' staff history row(s)', null, $userId, $userName);
             ash_record($conn, ['source_kind' => 'BATCH', 'source_id' => 0, 'event' => 'RESET_IMPORT', 'snapshot' => $counts], acn_actor($conn));
@@ -1007,15 +1032,16 @@ if (!function_exists('acal_save_entry')) {
             acal_log($conn, 'ENTRY_ADD', $row['branch_code'] . ' · ' . ($row['inventory_date'] ?: 'no date'), $newId, $userId, $userName);
             return $newId;
         }
-        $existing = acal_rows($conn, "SELECT id, schedule_year FROM audit_cal_inventories WHERE id={$id} LIMIT 1");
+        $existing = acal_rows($conn, "SELECT id, schedule_year FROM ".fcal_t('inventories')." WHERE id={$id} LIMIT 1");
         if (!$existing) throw new RuntimeException('That schedule row no longer exists.');
-        $stmt = mysqli_prepare($conn, "UPDATE audit_cal_inventories SET month_no=?, quarter_no=?, area=?, branch_code=?, company=?, outlet_type=?, inventory_date=?, inventory_end_date=?, inventory_text='', inventory_type=?, physical_by=?, reporting_by=?, closed_report_date=?, closed_text='', remarks=?, source='MANUAL', updated_by_name=? WHERE id=?");
+        $stmt = mysqli_prepare($conn, "UPDATE ".fcal_t('inventories')." SET month_no=?, quarter_no=?, area=?, branch_code=?, company=?, outlet_type=?, inventory_date=?, inventory_end_date=?, inventory_text='', inventory_type=?, physical_by=?, reporting_by=?, closed_report_date=?, closed_text='', remarks=?, source='MANUAL', updated_by_name=? WHERE id=?");
         $month = (int) $row['month_no'];
         $quarter = (int) $row['quarter_no'];
         mysqli_stmt_bind_param($stmt, 'iissssssssssssi', $month, $quarter, $row['area'], $row['branch_code'], $row['company'], $row['outlet_type'], $row['inventory_date'], $row['inventory_end_date'], $row['inventory_type'], $row['physical_by'], $row['reporting_by'], $row['closed_report_date'], $row['remarks'], $userName, $id);
         if (!mysqli_stmt_execute($stmt)) { $e = mysqli_stmt_error($stmt); mysqli_stmt_close($stmt); throw new RuntimeException('Schedule update failed: ' . $e); }
         mysqli_stmt_close($stmt);
         acal_save_visit($conn, $id, $row);
+        acal_save_target($conn, $id, $row['branch_code']);
         acal_log($conn, 'ENTRY_EDIT', $row['branch_code'] . ' · ' . ($row['inventory_date'] ?: 'no date'), $id, $userId, $userName);
         return $id;
     }
@@ -1025,9 +1051,9 @@ if (!function_exists('acal_delete_entry')) {
     function acal_delete_entry($conn, $id, $userId, $userName)
     {
         $id = (int) $id;
-        $rows = acal_rows($conn, "SELECT branch_code, inventory_date, month_no FROM audit_cal_inventories WHERE id={$id} LIMIT 1");
+        $rows = acal_rows($conn, "SELECT branch_code, inventory_date, month_no FROM ".fcal_t('inventories')." WHERE id={$id} LIMIT 1");
         if (!$rows) throw new RuntimeException('That schedule row no longer exists.');
-        mysqli_query($conn, "DELETE FROM audit_cal_inventories WHERE id={$id}");
+        mysqli_query($conn, "DELETE FROM ".fcal_t('inventories')." WHERE id={$id}");
         acal_log($conn, 'ENTRY_DELETE', $rows[0]['branch_code'] . ' · ' . ($rows[0]['inventory_date'] ?: 'month ' . $rows[0]['month_no']), $id, $userId, $userName);
     }
 }
@@ -1036,7 +1062,7 @@ if (!function_exists('acal_get_entry')) {
     function acal_get_entry($conn, $id)
     {
         $id = (int) $id;
-        $rows = acal_rows($conn, "SELECT * FROM audit_cal_inventories WHERE id={$id} LIMIT 1");
+        $rows = acal_rows($conn, "SELECT * FROM ".fcal_t('inventories')." WHERE id={$id} LIMIT 1");
         return $rows[0] ?? null;
     }
 }
@@ -1047,7 +1073,7 @@ if (!function_exists('acal_years')) {
     function acal_years($conn)
     {
         $years = [];
-        foreach (acal_rows($conn, 'SELECT DISTINCT schedule_year FROM audit_cal_inventories ORDER BY schedule_year DESC') as $r) $years[] = (int) $r['schedule_year'];
+        foreach (acal_rows($conn, 'SELECT DISTINCT schedule_year FROM '.fcal_t('inventories').' ORDER BY schedule_year DESC') as $r) $years[] = (int) $r['schedule_year'];
         return $years;
     }
 }
@@ -1140,7 +1166,7 @@ if (!function_exists('acal_report_submissions')) {
     {
         $map = [];
         try {
-            $sql = "SELECT u.inventory_id, MIN(u.created_at) AS submitted_at FROM audit_cal_staff_updates u JOIN audit_cal_inventories i ON i.id=u.inventory_id JOIN audit_cal_personnel_assignments a ON a.inventory_id=u.inventory_id AND a.employee_id=u.employee_id AND a.kind='reporting' WHERE u.kind='REPORT' AND i.schedule_year=? GROUP BY u.inventory_id";
+            $sql = "SELECT u.inventory_id, MIN(u.created_at) AS submitted_at FROM ".fcal_t('staff_updates')." u JOIN ".fcal_t('inventories')." i ON i.id=u.inventory_id JOIN ".fcal_t('personnel_assignments')." a ON a.inventory_id=u.inventory_id AND a.employee_id=u.employee_id AND a.kind='reporting' WHERE u.kind='REPORT' AND i.schedule_year=? GROUP BY u.inventory_id";
             foreach (aper_query($conn, $sql, [(int) $year]) as $s) $map[(int) $s['inventory_id']] = $s['submitted_at'];
         } catch (Throwable $e) { /* staff reports are not installed: nothing is submitted */ }
         return $map;
@@ -1154,7 +1180,7 @@ if (!function_exists('acal_load_rows')) {
         $today = $today ?: date('Y-m-d');
         $due = acal_report_due_days($conn);
         // V2.738: oldest inventory date first, undated rows last (month_no first put month 0 before January).
-        $rows = acal_rows($conn, 'SELECT * FROM audit_cal_inventories WHERE schedule_year=' . (int) $year . ' ORDER BY COALESCE(inventory_date, \'9999-12-31\'), area, branch_code, id');
+        $rows = acal_rows($conn, 'SELECT * FROM '.fcal_t('inventories').' WHERE schedule_year=' . (int) $year . ' ORDER BY COALESCE(inventory_date, \'9999-12-31\'), area, branch_code, id');
         $personnelLinks=aper_calendar_links($conn);
         $submissions = acal_report_submissions($conn, $year);
         foreach ($rows as &$r) {
@@ -1171,7 +1197,7 @@ if (!function_exists('acal_load_rows')) {
             $r['frequency'] = $r['source_sheet'] === 'QUARTERLY' ? 'Quarterly' : 'Monthly';
             $r['closed_status'] = acal_branch_inactive($r['branch_status'] ?? 'ACTIVE') ? 1 : 0;
             // V2.1038: a Closed row that carries a visit date is a visit that happened (branch closed afterwards): it counts. Closed + no date stays out.
-            $r['inactive'] = $r['closed_status'] && empty($r['inventory_date']) && trim((string) ($r['inventory_text'] ?? '')) === '' ? 1 : 0;
+            $r['inactive'] = $r['closed_status'] && ($r['target_type'] ?? 'BRANCH') !== 'DORM' && empty($r['inventory_date']) && trim((string) ($r['inventory_text'] ?? '')) === '' ? 1 : 0;
         }
         unset($r);
         return $rows;
@@ -1586,7 +1612,7 @@ if (!function_exists('acal_dash_branch_rows')) {
         // V2.896: staff per visit date = ID-linked assignments first, else the recorded Physical/Reporting text (same rule as Schedule Monitoring).
         $asg = $ids = [];
         foreach ($summary['groups'] as $g) foreach ($g['rows'] as $r) if ((int) ($r['id'] ?? 0) > 0) $ids[(int) $r['id']] = true;
-        if ($conn && $ids) foreach (aper_query($conn, 'SELECT a.inventory_id,a.kind,a.name_snapshot,d.full_name FROM audit_cal_personnel_assignments a LEFT JOIN audit_directory d ON d.id=a.employee_id WHERE a.inventory_id IN (' . implode(',', array_keys($ids)) . ') ORDER BY a.inventory_id,a.kind,a.employee_id') as $a) {
+        if ($conn && $ids) foreach (aper_query($conn, 'SELECT a.inventory_id,a.kind,a.name_snapshot,d.full_name FROM '.fcal_t('personnel_assignments').' a LEFT JOIN '.adir_t('directory').' d ON d.id=a.employee_id WHERE a.inventory_id IN (' . implode(',', array_keys($ids)) . ') ORDER BY a.inventory_id,a.kind,a.employee_id') as $a) {
             $n = trim((string) ($a['full_name'] ?? '')) ?: trim((string) $a['name_snapshot']);
             $asg[(int) $a['inventory_id']][$a['kind']] ??= [];
             if ($n !== '') $asg[(int) $a['inventory_id']][$a['kind']][] = $n;
@@ -1622,7 +1648,7 @@ if (!function_exists('acal_kpis')) {
         $summary = $tcSummary ?? acal_tc_summary($tcRows ?? $rows, $today);
         $k += $summary['counts'];
         foreach ($rows as $r) {
-            $branches[$r['branch_code']] = true;
+            if (($r['target_type'] ?? 'BRANCH') !== 'DORM') $branches[$r['branch_code']] = true; // dorms are counted in their own DORM area, not as branches
             switch ($r['status']) {
                 case 'CLOSED': $k['closed']++; $k['done']++; if ($r['closed_late']) $k['closed_late']++; break;
                 case 'REPORTING': $k['reporting']++; $k['done']++; break;
@@ -1740,11 +1766,12 @@ if (!function_exists('acal_branch_suggestions')) {
             $out['branches'][$code] = ['company' => '', 'area' => (string) (($entry['areas'] ?? [])[0] ?? ''), 'group' => $group === 'OCAMPOS' ? 'Ocampos' : $group];
         }
         $out['branches']['PMBBD-WH'] = ['company' => 'PMBBD Warehouse', 'area' => '', 'group' => 'Warehouse'];
-        foreach (acal_rows($conn, "SELECT DISTINCT branch_code, company, area FROM audit_cal_inventories WHERE branch_code<>'' ORDER BY branch_code") as $r) {
+        foreach (acal_rows($conn, "SELECT DISTINCT branch_code, company, area FROM ".fcal_t('inventories')." WHERE branch_code<>'' ORDER BY branch_code") as $r) {
             $out['branches'][$r['branch_code']] = ['company' => $r['company'], 'area' => $r['area'], 'group' => $out['branches'][$r['branch_code']]['group'] ?? ''];
             if ($r['company'] !== '') $out['companies'][$r['company']] = true;
             if ($r['area'] !== '') $out['areas'][$r['area']] = true;
         }
+        foreach (acal_dorm_codes() as $code => $d) $out['branches'][$code] = ['company' => (string) $d['name'], 'area' => 'DORM', 'group' => 'Dorm']; // T14: dorms join the location picker
         ksort($out['branches']);
         ksort($out['companies']);
         ksort($out['areas']);
@@ -1767,7 +1794,7 @@ if (!function_exists('acal_edited_import_keys')) {
     function acal_edited_import_keys($conn, $year)
     {
         $keys = [];
-        foreach (acal_rows($conn, "SELECT source_sheet, month_no, quarter_no, branch_code, inventory_date FROM audit_cal_inventories WHERE schedule_year=" . (int) $year . " AND source='MANUAL' AND source_sheet IN ('MONTHLY','QUARTERLY','BRANCH')") as $r) {
+        foreach (acal_rows($conn, "SELECT source_sheet, month_no, quarter_no, branch_code, inventory_date FROM ".fcal_t('inventories')." WHERE schedule_year=" . (int) $year . " AND source='MANUAL' AND source_sheet IN ('MONTHLY','QUARTERLY','BRANCH')") as $r) {
             $keys[acal_import_key($r)] = true;
         }
         return $keys;
@@ -1780,7 +1807,7 @@ if (!function_exists('acal_close_report')) {
     {
         $id = (int) $id;
         $date = acal_clean_date($date);
-        $rows = acal_rows($conn, "SELECT id, branch_code, inventory_date, closed_report_date FROM audit_cal_inventories WHERE id={$id} LIMIT 1");
+        $rows = acal_rows($conn, "SELECT id, branch_code, inventory_date, closed_report_date FROM ".fcal_t('inventories')." WHERE id={$id} LIMIT 1");
         if (!$rows) throw new RuntimeException('That schedule row no longer exists.');
         // V2.738: no date typed = today's date is recorded automatically; a date that is already saved is never replaced by the automatic one.
         $auto = $date === null;
@@ -1788,7 +1815,7 @@ if (!function_exists('acal_close_report')) {
         if ($auto) $date = date('Y-m-d');
         if ($rows[0]['inventory_date'] === null) throw new InvalidArgumentException('Set the inventory date before closing the report.');
         if ($date < $rows[0]['inventory_date']) throw new InvalidArgumentException('The report cannot be closed before the inventory started.');
-        $stmt = mysqli_prepare($conn, "UPDATE audit_cal_inventories SET closed_report_date=?, closed_text='', source='MANUAL', updated_by_name=? WHERE id=?");
+        $stmt = mysqli_prepare($conn, "UPDATE ".fcal_t('inventories')." SET closed_report_date=?, closed_text='', source='MANUAL', updated_by_name=? WHERE id=?");
         mysqli_stmt_bind_param($stmt, 'ssi', $date, $userName, $id);
         if (!mysqli_stmt_execute($stmt)) { $e = mysqli_stmt_error($stmt); mysqli_stmt_close($stmt); throw new RuntimeException('The report could not be closed: ' . $e); }
         mysqli_stmt_close($stmt);
@@ -1930,14 +1957,14 @@ if (!function_exists('acal_calendar_payload')) {
         try {
             $ids = array_map('intval', array_column($rows, 'id'));
             $byRow = array_column($rows, null, 'id');
-            if ($ids) foreach (aper_query($conn, "SELECT record_id,detail FROM audit_cal_logs WHERE action='ACTIVITY_CONVERT' AND record_id IN (" . implode(',', $ids) . ') ORDER BY id') as $l) {
+            if ($ids) foreach (aper_query($conn, "SELECT record_id,detail FROM ".fcal_t('logs')." WHERE action='ACTIVITY_CONVERT' AND record_id IN (" . implode(',', $ids) . ') ORDER BY id') as $l) {
                 if (!preg_match('/^Source (IMPORTED|NATIVE):(\d+);/', $l['detail'], $m)) continue;
-                $lc = aper_query($conn, 'SELECT c.id,c.action,c.activity_date,c.employee_id,COALESCE(d.full_name,c.employee_name) n FROM audit_cal_activity_corrections c LEFT JOIN audit_directory d ON d.id=c.employee_id WHERE c.source_kind=? AND c.source_id=? ORDER BY c.id DESC LIMIT 1', [$m[1], (int) $m[2]])[0] ?? null;
+                $lc = aper_query($conn, 'SELECT c.id,c.action,c.activity_date,c.employee_id,COALESCE(d.full_name,c.employee_name) n FROM '.fcal_t('activity_corrections').' c LEFT JOIN '.adir_t('directory').' d ON d.id=c.employee_id WHERE c.source_kind=? AND c.source_id=? ORDER BY c.id DESC LIMIT 1', [$m[1], (int) $m[2]])[0] ?? null;
                 if (!$lc || $lc['action'] !== 'REMOVE') continue;
                 $pl = $byRow[(int) $l['record_id']]['personnel_links'] ?? [];
                 if (!in_array((string) $lc['employee_id'], array_map('strval', array_merge($pl['physical'] ?? [], $pl['reporting'] ?? [])), true)) continue; // the converted person already left this inventory (changed back, or re-converted elsewhere)
                 $convertedSrc[(int) $l['record_id']] =['k' => $m[1], 'i' => (int) $m[2], 'rev' => (int) $lc['id'], 'd' => $lc['activity_date'], 'e' => (int) $lc['employee_id'], 'n' => (string) $lc['n']];
-                $hr = aper_query($conn, "SELECT place_old,created_at,effective_name FROM audit_cal_schedule_history WHERE source_kind=? AND source_id=? AND place_new LIKE 'Replaced by branch inventory%' ORDER BY id DESC LIMIT 1", [$m[1], (int) $m[2]])[0] ?? [];
+                $hr = aper_query($conn, "SELECT place_old,created_at,effective_name FROM ".fcal_t('schedule_history')." WHERE source_kind=? AND source_id=? AND place_new LIKE 'Replaced by branch inventory%' ORDER BY id DESC LIMIT 1", [$m[1], (int) $m[2]])[0] ?? [];
                 $h = (string) ($hr['place_old'] ?? '');
                 if ($h !== '') { $convertedFrom[(int) $l['record_id']] = preg_match('/^\s*(RD|Rest Day)\b/i', $h) ? 'Rest Day' : $h; $convertedBy[(int) $l['record_id']] = ['at' => $hr['created_at'], 'by' => $hr['effective_name']]; }
             }
@@ -1951,7 +1978,7 @@ if (!function_exists('acal_calendar_payload')) {
         if ($ids) {
             // V2.703: resolve full names through the assigned immutable employee ID, including former staff.
             // Never infer identity from a short name, login account or branch. Snapshots cover removed records.
-            foreach (aper_query($conn, 'SELECT a.inventory_id,a.kind,a.employee_id,a.name_snapshot,d.full_name FROM audit_cal_personnel_assignments a LEFT JOIN audit_directory d ON d.id=a.employee_id WHERE a.inventory_id IN (' . implode(',', $ids) . ') ORDER BY a.inventory_id,a.kind,a.employee_id') as $assignment) {
+            foreach (aper_query($conn, 'SELECT a.inventory_id,a.kind,a.employee_id,a.name_snapshot,d.full_name FROM '.fcal_t('personnel_assignments').' a LEFT JOIN '.adir_t('directory').' d ON d.id=a.employee_id WHERE a.inventory_id IN (' . implode(',', $ids) . ') ORDER BY a.inventory_id,a.kind,a.employee_id') as $assignment) {
                 $assignmentNames[$assignment['inventory_id']][$assignment['kind']] ??= [];
                 $name = trim((string) ($assignment['full_name'] ?? ''));
                 if ($name === '') $name = trim((string) $assignment['name_snapshot']);
@@ -1965,7 +1992,7 @@ if (!function_exists('acal_calendar_payload')) {
             $names = array_values(array_unique(array_merge($physicalNames, $reportingNames)));
             $out[] = [
                 'names' => $names, 'title' => implode(' / ', $names) ?: 'Unassigned Auditor',
-                'id' => (int) $r['id'], 'b' => $r['branch_code'], 'co' => $r['company'], 'a' => $r['area'], 't' => $r['outlet_type'],
+                'id' => (int) $r['id'], 'tt' => empty(fcal_profile()['dorm_targets']) ? '' : (string) ($r['target_type'] ?? 'BRANCH'), 'b' => $r['branch_code'], 'co' => $r['company'], 'a' => $r['area'], 't' => $r['outlet_type'],
                 'bn' => $branchNames[abc_normalize_branch_code($r['branch_code'])] ?? '',
                 'ty' => acal_type_code($r['type_group']), 'tyRaw' => $r['inventory_type'],
                 'ds' => $r['inventory_date'], 'de' => $r['inventory_end_date'] ?: $r['inventory_date'], 'dtext' => $r['inventory_text'],
@@ -2029,6 +2056,7 @@ if (!function_exists('acal_parse_branch_sheet')) {
             foreach ($header as $col => $name) $f[$name] = $cells[$col] ?? null;
             $monthText = acal_text($f['month'] ?? '');
             $branch = strtoupper(acal_text($f['branch'] ?? ''));
+            if ($branch === '' && !empty($f['dorm'])) $branch = strtoupper(acal_text($f['dorm'])); // T14 optional Dorm column (Admin Section)
             if ($monthText === '' && $branch === '') continue;
             $month = acal_month_from_text($monthText);
             // A branch listed only without a Month (e.g. PMMD) still joins the roster: kept as one undated January slot.

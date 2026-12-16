@@ -94,6 +94,14 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             exit;
         }
 
+        // V2.1047: LOG approver is keyed on email, so nobody may take that email and the approver may not change it.
+        $sessEmail = strtolower(trim((string)($_SESSION["email"] ?? "")));
+        if ($email !== $sessEmail && (ordesk_is_log_approver() || in_array($email, array_map("strtolower", ORDESK_LOG_APPROVER_EMAILS), true))) {
+            profileFlash("error", "This email is reserved and cannot be changed here.");
+            header("Location: profile.php");
+            exit;
+        }
+
         $check = mysqli_prepare($conn, "SELECT id FROM users WHERE email = ? AND id <> ? LIMIT 1");
         mysqli_stmt_bind_param($check, "si", $email, $user_id);
         mysqli_stmt_execute($check);

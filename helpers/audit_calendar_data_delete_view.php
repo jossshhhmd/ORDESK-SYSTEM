@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/field_calendar_profile.php';
 /* V2.867: Settings > Delete data. The caller renders this only for $canManage && acal_can_reset_import();
    the delete_data POST handler checks the same gate and the typed confirm again. */
 require_once __DIR__.'/audit_calendar_corrections.php';
@@ -7,11 +8,11 @@ function acx_render_delete_data($conn) {
     $from=preg_match('/^\d{4}-\d{2}-\d{2}$/',is_string($_GET['del_from']??null)?$_GET['del_from']:'')?$_GET['del_from']:'';
     $to=preg_match('/^\d{4}-\d{2}-\d{2}$/',is_string($_GET['del_to']??null)?$_GET['del_to']:'')?$_GET['del_to']:'';
     $kind=strtoupper(is_string($_GET['del_kind']??null)?$_GET['del_kind']:'BOTH');if(!in_array($kind,['BOTH','NATIVE','IMPORTED'],true))$kind='BOTH';
-    $options=[];foreach(aper_query($conn,'SELECT id,full_name,employee_code FROM audit_directory ORDER BY full_name,id') as $p)$options[(int)$p['id']]=$p['full_name'].' · '.$p['employee_code'];
+    $options=[];foreach(aper_query($conn,'SELECT id,full_name,employee_code FROM '.adir_t('directory').' ORDER BY full_name,id') as $p)$options[(int)$p['id']]=$p['full_name'].' · '.$p['employee_code'];
     $filtered=$from!==''&&$to!=='';
     echo '<details class="acal-danger acx-del" id="delete-data"'.($filtered?' open':'').'><summary>Delete data</summary>';
     echo '<p class="acx-del-warn">Deletes the activity, its staff reports with pictures, instructions and corrections. History is kept. Cannot be undone.</p>';
-    echo '<form method="get" action="audit_calendar.php" class="acx-del-filter"><input type="hidden" name="view" value="import"><input type="hidden" name="seg" value="settings">';
+    echo '<form method="get" action="'.fcal_profile()['route'].'" class="acx-del-filter"><input type="hidden" name="view" value="import"><input type="hidden" name="seg" value="settings">';
     acal_multiselect('del_staff','Staff',$options,$staff,'All staff','staff');
     echo '<div class="form-group"><label for="acx-del-from">From</label><input id="acx-del-from" type="date" name="del_from" required value="'.acal_h($from).'"></div>';
     echo '<div class="form-group"><label for="acx-del-to">To</label><input id="acx-del-to" type="date" name="del_to" required value="'.acal_h($to).'"></div>';
@@ -29,7 +30,7 @@ function acx_render_delete_data($conn) {
     if(!$rows) { echo '<p class="meta" role="status">No activities match this filter.</p></details>';return; }
     $open=0;foreach($rows as $row)if(($row['blocked']??'')==='')$open++;
     echo '<p class="acx-del-count" role="status"><strong>'.number_format($total).'</strong> '.($total===1?'activity matches':'activities match').($total>count($rows)?'. Showing the first '.count($rows).'; delete these, then show matches again.':'.').'</p>';
-    echo '<form method="post" action="audit_calendar.php" data-acx-del data-busy-submit>'.csrf_field().'<input type="hidden" name="action" value="delete_data">';
+    echo '<form method="post" action="'.fcal_profile()['route'].'" data-acx-del data-busy-submit>'.csrf_field().'<input type="hidden" name="action" value="delete_data">';
     foreach($staff as $sid)echo '<input type="hidden" name="del_staff[]" value="'.$sid.'">';
     echo '<input type="hidden" name="del_from" value="'.acal_h($from).'"><input type="hidden" name="del_to" value="'.acal_h($to).'"><input type="hidden" name="del_kind" value="'.acal_h($kind).'">';
     echo '<div class="table-wrap"><table class="table" style="table-layout:fixed;overflow-wrap:anywhere"><thead><tr><th scope="col" style="width:44px"><input type="checkbox" data-acx-all checked aria-label="Select all deletable rows"'.($open?'':' disabled').'></th><th scope="col">Date</th><th scope="col">Staff</th><th scope="col">Activity</th><th scope="col">Linked</th></tr></thead><tbody>';

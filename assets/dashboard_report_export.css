@@ -403,7 +403,7 @@
 @media(min-width:701px){.report-options{padding-bottom:12px;scroll-padding-bottom:64px}}
 @media(max-width:700px){.report-options>[data-update-preview]{position:static;box-shadow:none}}
 /* Audit Calendar export only: stack "Summary" above the period in the KPI caption. */
-[data-report-module="audit_calendar"] .kpi-cap{display:flex;flex-direction:column;gap:2px}
+:is([data-report-module="audit_calendar"],[data-report-module="mis_calendar"],[data-report-module="admin_calendar"]) .kpi-cap{display:flex;flex-direction:column;gap:2px}
 .ordesk-report-dialog[data-stale="true"] [data-update-preview] {background:#1764d9;border-color:#1764d9;color:#fff;}
 .ordesk-report-dialog[data-stale="true"] [data-update-preview]::after {content:" · changes pending";font-weight:500;}
 
@@ -498,7 +498,7 @@
 .ar-stage-reflow .ar-slide-card .ar-plot-pair > .cov-plot-section > img {margin-top:auto;}
 
 /* Audit Calendar slides: legend chips get spacing (the dashboard gap is not loaded on the stage). */
-[data-report-module="audit_calendar"] .cov-legend{display:flex;flex-wrap:wrap;gap:6px 24px;}
+:is([data-report-module="audit_calendar"],[data-report-module="mis_calendar"],[data-report-module="admin_calendar"]) .cov-legend{display:flex;flex-wrap:wrap;gap:6px 24px;}
 
 /* Audit Calendar change records: long staff / place names wrap inside their column instead of running under the next one. */
 .report-visual-card .acal-chg,.ar-slide .acal-chg{table-layout:fixed!important;width:100%!important}
@@ -507,10 +507,10 @@
 .report-include-values[hidden]{display:none}
 .report-include-values small{display:block;margin-top:2px;font-weight:500;color:#64748b}
 /* V2.883 Branch coverage slide: title like the chart slides, bigger numbers so the five cards fill the slide. */
-[data-report-module="audit_calendar"] .acal-cov .kpi-cap strong{font-size:44px!important;line-height:1.15!important;color:#17356f!important}
-[data-report-module="audit_calendar"] .acal-cov .kpi-cap span{font-size:22px!important}
-[data-report-module="audit_calendar"] .acal-cov .ordesk-kpi-card strong{font-size:56px!important;line-height:1.1!important}
-[data-report-module="audit_calendar"] .acal-cov .ordesk-kpi-card small{font-size:22px!important}
+:is([data-report-module="audit_calendar"],[data-report-module="mis_calendar"],[data-report-module="admin_calendar"]) .acal-cov .kpi-cap strong{font-size:44px!important;line-height:1.15!important;color:#17356f!important}
+:is([data-report-module="audit_calendar"],[data-report-module="mis_calendar"],[data-report-module="admin_calendar"]) .acal-cov .kpi-cap span{font-size:22px!important}
+:is([data-report-module="audit_calendar"],[data-report-module="mis_calendar"],[data-report-module="admin_calendar"]) .acal-cov .ordesk-kpi-card strong{font-size:56px!important;line-height:1.1!important}
+:is([data-report-module="audit_calendar"],[data-report-module="mis_calendar"],[data-report-module="admin_calendar"]) .acal-cov .ordesk-kpi-card small{font-size:22px!important}
 /* V2.884 Branch coverage tiles: icon and text start at the same height so label, number and note line up across all five cards. */
-[data-report-module="audit_calendar"] .acal-cov .ordesk-kpi-card{align-items:flex-start!important;align-content:flex-start!important;justify-content:flex-start!important;padding-top:34px!important}
-[data-report-module="audit_calendar"] .acal-cov .ordesk-kpi-card .kpi-icon{margin-top:6px!important;flex:none}
+:is([data-report-module="audit_calendar"],[data-report-module="mis_calendar"],[data-report-module="admin_calendar"]) .acal-cov .ordesk-kpi-card{align-items:flex-start!important;align-content:flex-start!important;justify-content:flex-start!important;padding-top:34px!important}
+:is([data-report-module="audit_calendar"],[data-report-module="mis_calendar"],[data-report-module="admin_calendar"]) .acal-cov .ordesk-kpi-card .kpi-icon{margin-top:6px!important;flex:none}

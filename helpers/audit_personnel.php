@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/field_calendar_profile.php';
 /* V2.688: Directory records own employment; accounts and schedule assignments use immutable IDs. */
 require_once __DIR__.'/personnel_access.php';
 require_once __DIR__.'/audit_personnel_schema.php';
@@ -122,7 +123,7 @@ function aper_staff_labels($conn) { $out=[];if(aper_ready($conn))foreach(aper_qu
 function aper_roster_options($conn) { $out=[];foreach(aper_roster($conn)as $r)$out[(string)$r['id']]=$r['full_name'].' ('.$r['employee_code'].')';return $out; }
 function aper_calendar_links($conn) {
     if(!aper_ready($conn))return []; $map=[];
-    foreach(aper_query($conn,'SELECT inventory_id,kind,employee_id FROM audit_cal_personnel_assignments')as $r)$map[$r['inventory_id']][$r['kind']][]=(string)$r['employee_id'];return $map;
+    foreach(aper_query($conn,'SELECT inventory_id,kind,employee_id FROM '.fcal_t('personnel_assignments').'')as $r)$map[$r['inventory_id']][$r['kind']][]=(string)$r['employee_id'];return $map;
 }
 function aper_calendar_prepare($conn,array $post,$existing) {
     aper_require_schema($conn);$roster=[];foreach(aper_roster($conn)as $r)$roster[(string)$r['id']]=$r;
@@ -143,7 +144,7 @@ function aper_calendar_prepare($conn,array $post,$existing) {
         $replace=!$existing || ($post['replace_'.$kind]??'')==='1';
         if(!$replace){$out[$field]=$existing[$field];$out[$kind.'_ids']=null;continue;}
         $raw=$post[$kind.'_ids']??[];$ids=is_array($raw)?$raw:explode(',',(string)$raw);$ids=array_values(array_unique(array_filter(array_map('strval',$ids),'strlen')));
-        $names=[];foreach($ids as $id){if(!isset($roster[$id]))throw new RuntimeException('Select ACTIVE Audit Directory personnel only.');$names[]=$roster[$id]['full_name'];}
+        $names=[];foreach($ids as $id){if(!isset($roster[$id]))throw new RuntimeException('Select ACTIVE '.fcal_profile()['label'].' Directory personnel only.');$names[]=$roster[$id]['full_name'];}
         $text=implode(' / ',$names);if(mb_strlen($text)>120)throw new RuntimeException('Assigned names exceed the existing 120-character schedule field. Select fewer personnel.');
         $out[$field]=$text;$out[$kind.'_ids']=$ids;
     }return $out;
@@ -151,12 +152,12 @@ function aper_calendar_prepare($conn,array $post,$existing) {
 function aper_calendar_save($conn,$id,array $assignment) {
     foreach(['physical','reporting']as $kind){
         if($assignment[$kind.'_ids']===null)continue;
-        aper_query($conn,'DELETE FROM audit_cal_personnel_assignments WHERE inventory_id=? AND kind=?',[$id,$kind]);
+        aper_query($conn,'DELETE FROM '.fcal_t('personnel_assignments').' WHERE inventory_id=? AND kind=?',[$id,$kind]);
         foreach($assignment[$kind.'_ids']as $eid){
             // Recheck under a row lock in the same transaction as schedule save.
-            $e=aper_query($conn,"SELECT full_name FROM audit_directory WHERE id=? AND status='ACTIVE' FOR UPDATE",[$eid])[0]??null;
+            $e=aper_query($conn,"SELECT full_name FROM ".adir_t('directory')." WHERE id=? AND status='ACTIVE' FOR UPDATE",[$eid])[0]??null;
             if(!$e)throw new RuntimeException('Employee is no longer ACTIVE. Reload the Calendar.');
-            aper_query($conn,'INSERT INTO audit_cal_personnel_assignments(inventory_id,kind,employee_id,name_snapshot) VALUES(?,?,?,?)',[$id,$kind,$eid,$e['full_name']]);
+            aper_query($conn,'INSERT INTO '.fcal_t('personnel_assignments').'(inventory_id,kind,employee_id,name_snapshot) VALUES(?,?,?,?)',[$id,$kind,$eid,$e['full_name']]);
         }
     }
 }

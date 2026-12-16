@@ -3,6 +3,7 @@
 (function () {
     'use strict';
     var W = 595.28, H = 841.89, M = 28, MAX_ATT = 15 * 1048576;
+    var AP = (document.querySelector('script[data-ap-base]') || {dataset: {}}).dataset.apBase || 'ceo'; // LOG pages set data-ap-base="log"; LGT keeps the ceo_* URLs
     var $ = function (s, r) { return (r || document).querySelector(s); };
     var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
     var ascii = function (s) { return String(s || '').replace(/[^\x20-\x7E]/g, '?'); }; // standard PDF fonts cannot draw other characters
@@ -35,7 +36,7 @@
         var mime = String(att.mime || '').toLowerCase();
         if (!/^(application\/pdf|image\/jpeg|image\/png)$/.test(mime)) return notice(pdf, att, 'This file type cannot be merged into the PDF.');
         if (Number(att.size) > MAX_ATT) return notice(pdf, att, 'The file is larger than 15 MB.');
-        return fetch(att.url || 'ceo_approval_file.php?id=' + encodeURIComponent(att.id), { credentials: 'same-origin' }).then(function (r) {
+        return fetch(att.url || AP + '_approval_file.php?id=' + encodeURIComponent(att.id), { credentials: 'same-origin' }).then(function (r) {
             if (!r.ok) throw new Error('HTTP ' + r.status);
             return r.arrayBuffer();
         }).then(function (bytes) {
@@ -153,7 +154,7 @@
             var b = e.target.closest('[data-ap-go]'); if (!b || b.disabled) return;
             var ids = picks().map(function (i) { return i.value; });
             if (!ids.length || ids.length > max) return;
-            location.href = 'ceo_approved_forms.php?ids=' + ids.join(',') + '&layout=' + b.dataset.apGo + '&att=' + ($('[data-ap-att]', strip).checked ? 1 : 0) + '&auto=1';
+            location.href = AP + '_approved_forms.php?ids=' + ids.join(',') + '&layout=' + b.dataset.apGo + '&att=' + ($('[data-ap-att]', strip).checked ? 1 : 0) + '&auto=1';
         });
         filter();
     }
@@ -182,7 +183,7 @@
         var at = $('#ceaf-attach'), row = $('[data-ceaf-thumb-row]', box);
         if (!at || !row) return Promise.resolve();
         var d = at.dataset;
-        return thumbFile(row, { url: 'ceo_approval_file.php?id=' + encodeURIComponent(d.fileId), mime: d.fileMime, size: d.fileSize });
+        return thumbFile(row, { url: AP + '_approval_file.php?id=' + encodeURIComponent(d.fileId), mime: d.fileMime, size: d.fileSize });
     }
     function thumbFile(row, f) {
         var mime = String(f.mime || '').toLowerCase(), url = f.url;

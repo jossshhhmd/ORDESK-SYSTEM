@@ -1,12 +1,13 @@
 <?php
+require_once __DIR__ . '/field_calendar_profile.php';
 /* V2.777: dedicated daily-only preview; inventory import remains independent.
    V2.867: 4-step flow (Choose file, Review, Match staff, Confirm); JS lives in assets/audit_calendar.js under [data-acd-import]. */
 require_once __DIR__.'/audit_calendar_daily.php';
 function acd_render_import($conn) {
-    if(!(ordesk_is_admin()||ordesk_can_manage_audit_personnel()))return;
+    if(!(ordesk_is_admin()||adir_can_manage()))return;
     echo '<section class="panel acd-import" data-acd-import aria-labelledby="acd-title"><h2 id="acd-title">Import daily activities</h2><p class="meta">Adds daily activities. Branch inventories, assignments and reports stay as they are.</p>';
     if(!acd_ready($conn)) { echo '<div class="alert warn" role="alert">'.acal_h(acd_notice()).'</div></section>';return; }
-    if(!ordesk_can_manage_module('AUDIT_CALENDAR')) { echo '<p role="status">Calendar manage access is required to import daily activities.</p></section>';return; }
+    if(!ordesk_can_manage_module(fcal_profile()['module'])) { echo '<p role="status">Calendar manage access is required to import daily activities.</p></section>';return; }
     $id=(int)($_GET['daily_batch']??0);$batch=$id?acd_get_batch($conn,$id,true):null;
     $preview=$batch&&$batch['status']==='PREVIEW';
     $current=!$batch?1:($preview?2:4);
@@ -32,7 +33,7 @@ function acd_render_import($conn) {
         echo '<div class="acd-step" id="acd-step-2"><h3>2. Review</h3><p class="meta">#'.(int)$batch['id'].' · '.acal_h($batch['original_name']).' · '.acal_h($batch['status']).'</p>';
         $tiles=['Activities'=>count($rows),'Staff labels'=>count($staff),'Months'=>count($months),'Errors'=>count($errors),'Warnings'=>count($warnings)];
         if($preview) {
-            $directory=aper_query($conn,'SELECT id,employee_code,full_name,status FROM audit_directory ORDER BY full_name,id');
+            $directory=aper_query($conn,'SELECT id,employee_code,full_name,status FROM '.adir_t('directory').' ORDER BY full_name,id');
             $candidateNames=[];foreach($directory as $person)$candidateNames[acd_staff_key($person['full_name'])][]=$person;
             $proposed=[];foreach($rows as $row) { $row['employee_id']=null;$proposed[]=$row; }
             $classification=acd_classify($conn,$proposed);
@@ -84,13 +85,13 @@ function acd_render_import($conn) {
         }
     }
 
-    $history=aper_query($conn,'SELECT id,original_name,status,created_at,summary_json FROM audit_cal_daily_batches ORDER BY id DESC LIMIT 12');
+    $history=aper_query($conn,'SELECT id,original_name,status,created_at,summary_json FROM '.fcal_t('daily_batches').' ORDER BY id DESC LIMIT 12');
     echo '<details class="acd-history"'.(!$batch&&$history?' open':'').'><summary>Daily import history'.($history?' (latest '.count($history).')':'').'</summary>';
     if(!$history)echo '<p class="meta" role="status">No daily imports yet.</p>';
     else {
         echo '<div class="table-wrap"><table class="table" style="table-layout:fixed;overflow-wrap:anywhere"><thead><tr><th scope="col">Import</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead><tbody>';
         foreach($history as $item) {
-            echo '<tr><td>#'.(int)$item['id'].' '.acal_h($item['original_name']).'</td><td>'.acal_h($item['status']).'<br><span class="meta">'.acal_h($item['created_at']).'</span></td><td><a class="btn btn-light btn-sm" href="audit_calendar.php?view=import&amp;daily_batch='.(int)$item['id'].'">Review</a>';
+            echo '<tr><td>#'.(int)$item['id'].' '.acal_h($item['original_name']).'</td><td>'.acal_h($item['status']).'<br><span class="meta">'.acal_h($item['created_at']).'</span></td><td><a class="btn btn-light btn-sm" href="'.fcal_profile()['route'].'?view=import&amp;daily_batch='.(int)$item['id'].'">Review</a>';
             if($item['status']==='COMMITTED')echo acd_undo_form((int)$item['id'],'h');
             echo '</td></tr>';
         }

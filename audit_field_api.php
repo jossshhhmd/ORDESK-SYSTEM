@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/helpers/field_calendar_profile.php';
 /* V2.704: authenticated, no-store field activity API. */
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, private');
@@ -10,7 +11,7 @@ require_once __DIR__ . '/helpers/access.php';
 require_once __DIR__ . '/helpers/security.php';
 require_once __DIR__ . '/helpers/audit_field_operations.php';
     if (!ordesk_is_logged_in()) af_error('Please sign in again before opening field activity.',401);
-    if (!ordesk_can_access_module('AUDIT_CALENDAR') || !af_allowed()) af_error('Audit staff or coordinator access required.',403);
+    if (!ordesk_can_access_module(fcal_profile()['module']) || !af_allowed()) af_error(''.fcal_profile()['label'].' staff or coordinator access required.',403);
     if (!in_array($_SERVER['REQUEST_METHOD'],['GET','POST'],true)) af_error('Method not allowed.',405);
     foreach ($_SERVER['REQUEST_METHOD']==='POST' ? $_POST : $_GET as $value) {
         if (!is_string($value)) af_error('Invalid request input. Reload the assignment.');
@@ -48,7 +49,7 @@ require_once __DIR__ . '/helpers/audit_field_operations.php';
             case 'history': $data=af_history($conn,$id,max(0,(int)($_GET['employee_id'] ?? 0)),max(0,(int)($_GET['before'] ?? 0))); break;
             case 'diagnostics': $data=af_diagnostics($conn); break;
             case 'schedule_history': // V2.856
-                if (!af_coordinator()) af_error('Only Audit coordinators can view schedule history.',403);
+                if (!af_coordinator()) af_error('Only '.fcal_profile()['label'].' coordinators can view schedule history.',403);
                 $data=ash_view($conn,(string)($_GET['kind'] ?? ''),$id); break;
             default: af_error('Unknown action.');
         }

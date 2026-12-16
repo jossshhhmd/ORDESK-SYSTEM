@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/field_calendar_profile.php';
 /* V2.804: employee-keyed instructions; caller owns authorization and transaction. */
 /* V2.830: H.O. Department -> Section offered in the form; codes fit section_code VARCHAR(8). */
 /* V2.857: H.O sections come from the Settings master list (audit_cal_master_items); this built-in list is the fallback until the V2_856 SQL is imported. */
@@ -46,16 +47,16 @@ function aci_retry_post(array $post) {
 }
 function aci_notice() { return 'Assignment instructions setup is incomplete. Back up the selected database and apply migrations/audit_calendar_assignment_instructions.sql; verify its columns, InnoDB engine and indexes.'; }
 function aci_ready($conn) {
-    $table=aper_query($conn,"SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='audit_cal_assignment_instructions'");
+    $table=aper_query($conn,"SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='".fcal_t('assignment_instructions')."'");
     if(!$table)return false;
     if($table[0]['ENGINE']!=='InnoDB')throw new RuntimeException(aci_notice(),503);
-    $columns=array_column(aper_query($conn,"SELECT COLUMN_NAME,DATA_TYPE,IS_NULLABLE,CHARACTER_MAXIMUM_LENGTH,COLUMN_DEFAULT FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='audit_cal_assignment_instructions'"),null,'COLUMN_NAME');
+    $columns=array_column(aper_query($conn,"SELECT COLUMN_NAME,DATA_TYPE,IS_NULLABLE,CHARACTER_MAXIMUM_LENGTH,COLUMN_DEFAULT FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='".fcal_t('assignment_instructions')."'"),null,'COLUMN_NAME');
     foreach(['source_kind'=>['varchar',9],'source_id'=>['int',0],'employee_id'=>['int',0],'section_code'=>['varchar',8],'remarks'=>['text',65535],'created_actor_id'=>['int',0],'created_effective_id'=>['int',0],'updated_actor_id'=>['int',0],'updated_effective_id'=>['int',0],'created_at'=>['timestamp',0],'updated_at'=>['timestamp',0]] as $name=>[$type,$length]) {
         $c=$columns[$name]??[];
         if(($c['DATA_TYPE']??'')!==$type||($c['IS_NULLABLE']??'')!=='NO'||(int)($c['CHARACTER_MAXIMUM_LENGTH']??0)<$length)throw new RuntimeException(aci_notice(),503);
     }
     foreach(['created_at','updated_at'] as $name)if(stripos((string)$columns[$name]['COLUMN_DEFAULT'],'current_timestamp')===false)throw new RuntimeException(aci_notice(),503);
-    $indexes=array_column(aper_query($conn,"SELECT INDEX_NAME,NON_UNIQUE,GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX) cols,SUM(SUB_PART IS NOT NULL) partials FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='audit_cal_assignment_instructions' GROUP BY INDEX_NAME,NON_UNIQUE"),null,'INDEX_NAME');
+    $indexes=array_column(aper_query($conn,"SELECT INDEX_NAME,NON_UNIQUE,GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX) cols,SUM(SUB_PART IS NOT NULL) partials FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='".fcal_t('assignment_instructions')."' GROUP BY INDEX_NAME,NON_UNIQUE"),null,'INDEX_NAME');
     foreach(['PRIMARY'=>['source_kind,source_id,employee_id',0],'idx_acai_employee'=>['employee_id,source_kind,source_id',1]] as $name=>[$cols,$unique])if(($indexes[$name]['cols']??'')!==$cols||(int)($indexes[$name]['NON_UNIQUE']??-1)!==$unique||(int)($indexes[$name]['partials']??1)!==0)throw new RuntimeException(aci_notice(),503);
     return true;
 }
@@ -101,10 +102,10 @@ function aci_load($conn,$kind,array $ids,$employee=null) {
     if(!in_array($kind,['INVENTORY','NATIVE'],true))throw new LogicException('Invalid instruction source.');
     if(!$ids||!aci_ready($conn))return [];
     $ids=array_values(array_unique(array_map('intval',$ids)));
-    $sql='SELECT x.* FROM audit_cal_assignment_instructions x WHERE x.source_kind=? AND x.source_id IN ('.implode(',',array_fill(0,count($ids),'?')).')';
+    $sql='SELECT x.* FROM '.fcal_t('assignment_instructions').' x WHERE x.source_kind=? AND x.source_id IN ('.implode(',',array_fill(0,count($ids),'?')).')';
     $params=array_merge([$kind],$ids);
     if($employee!==null){$sql.=' AND x.employee_id=?';$params[]=(int)$employee;}
-    if($kind==='INVENTORY')$sql.=' AND EXISTS(SELECT 1 FROM audit_cal_personnel_assignments a WHERE a.inventory_id=x.source_id AND a.employee_id=x.employee_id)';
+    if($kind==='INVENTORY')$sql.=' AND EXISTS(SELECT 1 FROM '.fcal_t('personnel_assignments').' a WHERE a.inventory_id=x.source_id AND a.employee_id=x.employee_id)';
     $out=[];foreach(aper_query($conn,$sql,$params) as $row)$out[(int)$row['source_id']][(int)$row['employee_id']]=['section_code'=>$row['section_code'],'section'=>aci_sections()[$row['section_code']]??'','remarks'=>$row['remarks']];
     return $out;
 }
@@ -112,5 +113,5 @@ function aci_save($conn,$kind,$id,array $instructions,$section,array $actor) {
     if(!in_array($kind,['INVENTORY','NATIVE'],true)||($kind==='NATIVE'?!isset(aci_sections()[$section]):$section!==''))throw new LogicException('Invalid instruction source/section.');
     if(!(int)(aper_query($conn,'SELECT @@in_transaction t')[0]['t']??0))throw new LogicException('Instructions require the schedule transaction.');
     aci_require_ready($conn);
-    foreach($instructions as $employee=>$remarks)aper_query($conn,'INSERT INTO audit_cal_assignment_instructions(source_kind,source_id,employee_id,section_code,remarks,created_actor_id,created_effective_id,updated_actor_id,updated_effective_id) VALUES(?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE section_code=VALUES(section_code),remarks=VALUES(remarks),updated_actor_id=VALUES(updated_actor_id),updated_effective_id=VALUES(updated_effective_id),updated_at=CURRENT_TIMESTAMP',[$kind,$id,$employee,$section,$remarks,$actor['actor'],$actor['effective'],$actor['actor'],$actor['effective']]);
+    foreach($instructions as $employee=>$remarks)aper_query($conn,'INSERT INTO '.fcal_t('assignment_instructions').'(source_kind,source_id,employee_id,section_code,remarks,created_actor_id,created_effective_id,updated_actor_id,updated_effective_id) VALUES(?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE section_code=VALUES(section_code),remarks=VALUES(remarks),updated_actor_id=VALUES(updated_actor_id),updated_effective_id=VALUES(updated_effective_id),updated_at=CURRENT_TIMESTAMP',[$kind,$id,$employee,$section,$remarks,$actor['actor'],$actor['effective'],$actor['actor'],$actor['effective']]);
 }

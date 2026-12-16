@@ -4,7 +4,7 @@ function odr_escape($value): string { return htmlspecialchars((string)$value, EN
 function odr_workspaces(string $module): array {
     if ($module === 'audit_directory' || $module === 'admin_office_directory' || $module === 'mis_directory') return ['overview'];
     if ($module === 'dorm') return ['overview','occupancy','collections','report'];
-    if ($module === 'audit_calendar') return ['report'];
+    if ($module === 'audit_calendar' || $module === 'mis_calendar' || $module === 'admin_calendar') return ['report'];
     return $module === 'adjustment' ? ['overview','trends','location_company','analysis','management'] : ($module === 'charges' ? ['overview','trends','branch_company','matrix','management'] : []);
 }
 /** V2.674: the same per-session random key odr_sign() always used; a page that closes its session early (Adjustment) calls this BEFORE closing so the key is saved. */

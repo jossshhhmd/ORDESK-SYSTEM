@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/field_calendar_profile.php';
 /* V2.783: native Head Office and TC-reviewed time off; workbook receipts stay independent. */
 require_once __DIR__.'/audit_personnel.php';
 require_once __DIR__.'/audit_calendar_instructions.php';
@@ -8,9 +9,9 @@ function acn_notice() { return 'Head Office and RD/Leave requests are unavailabl
 function acn_ready($conn,$lock=false) {
     try {
         $required = [
-            'audit_cal_write_guard'=>['id'],
-            'audit_cal_time_off_requests'=>['id','request_key','employee_id','employee_name','requester_user_id','requester_actor_id','requester_name','requester_actor_name','request_type','date_from','date_to','reason','status','created_at','decision_at','reviewer_user_id','reviewer_actor_id','reviewer_name','reviewer_actor_name','decision_reason'],
-            'audit_cal_native_daily'=>['id','employee_id','employee_name','activity_date','activity_text','origin','operation_key','request_id','actor_user_id','effective_user_id','actor_name','effective_name','created_at']
+            fcal_t('write_guard')=>['id'],
+            fcal_t('time_off_requests')=>['id','request_key','employee_id','employee_name','requester_user_id','requester_actor_id','requester_name','requester_actor_name','request_type','date_from','date_to','reason','status','created_at','decision_at','reviewer_user_id','reviewer_actor_id','reviewer_name','reviewer_actor_name','decision_reason'],
+            fcal_t('native_daily')=>['id','employee_id','employee_name','activity_date','activity_text','origin','operation_key','request_id','actor_user_id','effective_user_id','actor_name','effective_name','created_at']
         ];
         foreach ($required as $table=>$columns) {
             $found=aper_query($conn,'SELECT COLUMN_NAME,DATA_TYPE,IS_NULLABLE,CHARACTER_MAXIMUM_LENGTH,EXTRA,COLUMN_DEFAULT FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?',[$table]);
@@ -24,21 +25,21 @@ function acn_ready($conn,$lock=false) {
                 $length=match($column) {'request_key','operation_key'=>64,'reason','decision_reason'=>500,'activity_text'=>190,'status','origin'=>12,'request_type'=>8,default=>160};
                 if(in_array($type,['char','varchar'],true)&&(int)$c['CHARACTER_MAXIMUM_LENGTH']<$length)return false;
             }
-            if($table!=='audit_cal_write_guard' && (strpos($found['id']['EXTRA'],'auto_increment')===false || stripos((string)$found['created_at']['COLUMN_DEFAULT'],'current_timestamp')===false))return false;
-            if($table==='audit_cal_time_off_requests' && trim((string)$found['status']['COLUMN_DEFAULT'],"'")!=='PENDING')return false;
+            if($table!==fcal_t('write_guard') && (strpos($found['id']['EXTRA'],'auto_increment')===false || stripos((string)$found['created_at']['COLUMN_DEFAULT'],'current_timestamp')===false))return false;
+            if($table===fcal_t('time_off_requests') && trim((string)$found['status']['COLUMN_DEFAULT'],"'")!=='PENDING')return false;
             if ((aper_query($conn,'SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?',[$table])[0]['ENGINE']??'')!=='InnoDB') return false;
         }
-        foreach (['audit_cal_write_guard'=>['PRIMARY'=>'id'], 'audit_cal_time_off_requests'=>['PRIMARY'=>'id','uq_actr_key'=>'request_key'], 'audit_cal_native_daily'=>['PRIMARY'=>'id','uq_acnd_staff_date'=>'employee_id,activity_date','uq_acnd_operation_staff'=>'operation_key,employee_id,activity_date','uq_acnd_request_date'=>'request_id,activity_date']] as $table=>$indexes) {
+        foreach ([fcal_t('write_guard')=>['PRIMARY'=>'id'], fcal_t('time_off_requests')=>['PRIMARY'=>'id','uq_actr_key'=>'request_key'], fcal_t('native_daily')=>['PRIMARY'=>'id','uq_acnd_staff_date'=>'employee_id,activity_date','uq_acnd_operation_staff'=>'operation_key,employee_id,activity_date','uq_acnd_request_date'=>'request_id,activity_date']] as $table=>$indexes) {
             $found=aper_query($conn,'SELECT INDEX_NAME,NON_UNIQUE,GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX) cols,SUM(SUB_PART IS NOT NULL) partials FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? GROUP BY INDEX_NAME,NON_UNIQUE',[$table]);
             $found=array_column($found,null,'INDEX_NAME');
             foreach($indexes as $name=>$cols) if(($found[$name]['cols']??'')!==$cols || (int)($found[$name]['NON_UNIQUE']??1)!==0 || (int)($found[$name]['partials']??1)!==0) return false;
         }
-        return count(aper_query($conn,'SELECT id FROM audit_cal_write_guard WHERE id=1'.($lock?' FOR UPDATE':'')))===1;
+        return count(aper_query($conn,'SELECT id FROM '.fcal_t('write_guard').' WHERE id=1'.($lock?' FOR UPDATE':'')))===1;
     } catch(Throwable $e) { return false; }
 }
 function acn_require_ready($conn) { if(!acn_ready($conn))throw new RuntimeException(acn_notice(),503); }
 function acn_lock($conn,$required=false) {
-    $tables=aper_query($conn,"SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('audit_cal_write_guard','audit_cal_native_daily','audit_cal_time_off_requests')");
+    $tables=aper_query($conn,"SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('".fcal_t('write_guard')."','".fcal_t('native_daily')."','".fcal_t('time_off_requests')."')");
     if(!$tables && !$required)return;
     if(!(int)(aper_query($conn,'SELECT @@in_transaction t')[0]['t']??0))throw new RuntimeException('Calendar write requires a transaction.',503);
     // Lock before any snapshot read so a waiter sees the preceding writer's commit.
@@ -72,15 +73,15 @@ function acn_actor($conn) {
     return ['actor'=>$actor,'effective'=>$effective,'actor_name'=>mb_substr($users[$actor]['full_name'],0,160),'effective_name'=>mb_substr($users[$effective]['full_name'],0,160)];
 }
 function acn_person($conn,$user,$lock=false) {
-    $rows=aper_query($conn,"SELECT d.id,d.full_name,d.employee_code FROM audit_personnel_links l JOIN audit_directory d ON d.id=l.employee_id JOIN users u ON u.id=l.user_id WHERE l.user_id=? AND d.status='ACTIVE' AND u.status='ACTIVE' AND BINARY u.employee_code=BINARY d.employee_code".($lock?' FOR UPDATE':''),[$user]);
+    $rows=aper_query($conn,"SELECT d.id,d.full_name,d.employee_code FROM ".adir_t('links')." l JOIN ".adir_t('directory')." d ON d.id=l.employee_id JOIN users u ON u.id=l.user_id WHERE l.user_id=? AND d.status='ACTIVE' AND u.status='ACTIVE' AND BINARY u.employee_code=BINARY d.employee_code".($lock?' FOR UPDATE':''),[$user]);
     return count($rows)===1?$rows[0]:null;
 }
 function acn_require_tc() {
-    if(!af_report_coordinator() || !ordesk_can_manage_module('AUDIT_CALENDAR'))throw new RuntimeException('Audit TC approval access required.',403);
+    if(!af_report_coordinator() || !ordesk_can_manage_module(fcal_profile()['module']))throw new RuntimeException(''.fcal_profile()['label'].' TC approval access required.',403);
 }
 function acn_self_request($conn,array $request,array $actor) {
     if(in_array($actor['effective'],[(int)$request['requester_user_id'],(int)$request['requester_actor_id']],true) || in_array($actor['actor'],[(int)$request['requester_user_id'],(int)$request['requester_actor_id']],true))return true;
-    return (bool)aper_query($conn,'SELECT employee_id FROM audit_personnel_links WHERE employee_id=? AND user_id IN (?,?)',[$request['employee_id'],$actor['actor'],$actor['effective']]);
+    return (bool)aper_query($conn,'SELECT employee_id FROM '.adir_t('links').' WHERE employee_id=? AND user_id IN (?,?)',[$request['employee_id'],$actor['actor'],$actor['effective']]);
 }
 function acn_conflicts($conn,array $person,array $days,$nativeOnly=false) {
     $out=[];$from=min($days);$to=max($days);$id=(int)$person['id'];
@@ -89,7 +90,7 @@ function acn_conflicts($conn,array $person,array $days,$nativeOnly=false) {
         if($nativeOnly && $row['kind_code']!=='NATIVE')continue;
         if((int)$row['employee_id']===$id || ($row['kind_code']==='IMPORTED' && acd_staff_key($row['correction_id']!==null?$row['employee_name']:$row['source_staff_name'])===acd_staff_key($person['full_name'])))$out[$row['date']]='daily activity';
     }
-    if(!$nativeOnly)foreach(aper_query($conn,'SELECT DISTINCT i.inventory_date,i.inventory_end_date FROM audit_cal_inventories i JOIN audit_cal_personnel_assignments a ON a.inventory_id=i.id WHERE a.employee_id=? AND i.inventory_date<=? AND COALESCE(i.inventory_end_date,i.inventory_date)>=?',[$id,$to,$from]) as $r)foreach($days as $day)if($day>=$r['inventory_date'] && $day<=($r['inventory_end_date']?:$r['inventory_date']))$out[$day]='branch inventory assignment';
+    if(!$nativeOnly)foreach(aper_query($conn,'SELECT DISTINCT i.inventory_date,i.inventory_end_date FROM '.fcal_t('inventories').' i JOIN '.fcal_t('personnel_assignments').' a ON a.inventory_id=i.id WHERE a.employee_id=? AND i.inventory_date<=? AND COALESCE(i.inventory_end_date,i.inventory_date)>=?',[$id,$to,$from]) as $r)foreach($days as $day)if($day>=$r['inventory_date'] && $day<=($r['inventory_end_date']?:$r['inventory_date']))$out[$day]='branch inventory assignment';
     return $out;
 }
 function acn_assert_free($conn,array $person,array $days) {
@@ -97,11 +98,11 @@ function acn_assert_free($conn,array $person,array $days) {
     if($conflicts)throw new RuntimeException('Schedule conflict for '.$person['full_name'].': '.implode(', ',array_keys($conflicts)).'. Existing schedules were kept.',409);
     $from=min($days);$to=max($days);
     // shortcut: corrected native source dates remain reserved, upgrade with an archival-safe rebooking design.
-    $reserved=aper_query($conn,'SELECT activity_date FROM audit_cal_native_daily WHERE employee_id=? AND activity_date BETWEEN ? AND ?',[(int)$person['id'],$from,$to]);
+    $reserved=aper_query($conn,'SELECT activity_date FROM '.fcal_t('native_daily').' WHERE employee_id=? AND activity_date BETWEEN ? AND ?',[(int)$person['id'],$from,$to]);
     foreach($reserved as $row)if(in_array($row['activity_date'],$days,true))throw new RuntimeException('The original Head Office or approved request still reserves '.$row['activity_date'].'. Its correction history is preserved; contact the administrator before reusing that date.',409);
 }
 function acn_insert_daily($conn,array $person,$day,$text,$origin,$key,$request,array $actor,$note='') {
-    aper_query($conn,'INSERT INTO audit_cal_native_daily(employee_id,employee_name,activity_date,activity_text,origin,operation_key,request_id,actor_user_id,effective_user_id,actor_name,effective_name) VALUES(?,?,?,?,?,?,?,?,?,?,?)',[$person['id'],$person['full_name'],$day,$text,$origin,$key,$request,$actor['actor'],$actor['effective'],$actor['actor_name'],$actor['effective_name']]);
+    aper_query($conn,'INSERT INTO '.fcal_t('native_daily').'(employee_id,employee_name,activity_date,activity_text,origin,operation_key,request_id,actor_user_id,effective_user_id,actor_name,effective_name) VALUES(?,?,?,?,?,?,?,?,?,?,?)',[$person['id'],$person['full_name'],$day,$text,$origin,$key,$request,$actor['actor'],$actor['effective'],$actor['actor_name'],$actor['effective_name']]);
     $id=mysqli_insert_id($conn); // read before ash_record inserts its own row
     ash_record($conn,['source_kind'=>'NATIVE','source_id'=>$id,'event'=>'CREATE','date_new'=>$day,'employee_new'=>$person['full_name'],'place_new'=>mb_substr($text,0,190),'reason_remarks'=>$note],$actor);
     return $id;
@@ -141,7 +142,7 @@ function acn_create_ho($conn,array $post) {
     if(($post['assignment_complete']??'')!=='1')throw new RuntimeException('Incomplete assignment input. Check PHP input limits and retry.',422);
     return aper_tx($conn,function()use($conn,$post,$key,$days,$text,$ids,$section,$instructions) {
         acn_lock($conn,true);$actor=acn_actor($conn);
-        $old=aper_query($conn,'SELECT * FROM audit_cal_native_daily WHERE operation_key=? ORDER BY employee_id',[$key]);
+        $old=aper_query($conn,'SELECT * FROM '.fcal_t('native_daily').' WHERE operation_key=? ORDER BY employee_id',[$key]);
         if($old) {
             if(array_map('intval',array_column($old,'employee_id'))!==$ids)throw new RuntimeException('Form already saved with different staff. Reload it.',409);
             foreach($old as $r)if($r['origin']!=='HO'||$r['activity_date']!==$days[0]||$r['activity_text']!==$text||(int)$r['actor_user_id']!==$actor['actor']||(int)$r['effective_user_id']!==$actor['effective'])throw new RuntimeException('Form already saved with different details. Reload it.',409);
@@ -150,7 +151,7 @@ function acn_create_ho($conn,array $post) {
             return count($old);
         }
         foreach($ids as $id) {
-            $person=aper_query($conn,"SELECT id,full_name FROM audit_directory WHERE id=? AND status='ACTIVE' FOR UPDATE",[$id])[0]??null;
+            $person=aper_query($conn,"SELECT id,full_name FROM ".adir_t('directory')." WHERE id=? AND status='ACTIVE' FOR UPDATE",[$id])[0]??null;
             if(!$person)throw new RuntimeException('Staff is no longer active. Reload the form.',409);
             acn_assert_free($conn,$person,$days);$dailyId=acn_insert_daily($conn,$person,$days[0],$text,'HO',$key,null,$actor);
             aci_save($conn,'NATIVE',$dailyId,[$id=>$instructions[$id]],$section,$actor);
@@ -159,7 +160,7 @@ function acn_create_ho($conn,array $post) {
     });
 }
 function acn_submit($conn,array $post) {
-    if(ordesk_current_department()!=='AUDIT'||!af_allowed()||!ordesk_can_manage_module('AUDIT_CALENDAR'))throw new RuntimeException('Audit request access required.',403);
+    if(!in_array(ordesk_current_department(), adir_departments(), true)||!af_allowed()||!ordesk_can_manage_module(fcal_profile()['module']))throw new RuntimeException(fcal_profile()['label'].' request access required.',403);
     acd_require_ready($conn);acn_require_ready($conn);
     $type=$post['request_type']??null;if(!in_array($type,['RD','LWP','LWOP'],true))throw new RuntimeException('Select Rest Day, Leave with pay or Leave without pay.',422);
     $key=acn_key($post['request_key']??null);$reason=acn_text($post['reason']??null,500);
@@ -168,18 +169,18 @@ function acn_submit($conn,array $post) {
     $days=acn_dates($from,$to,false);
     return aper_tx($conn,function()use($conn,$type,$key,$reason,$from,$to,$days) {
         acn_lock($conn,true);$actor=acn_actor($conn);
-        $old=aper_query($conn,'SELECT * FROM audit_cal_time_off_requests WHERE request_key=?',[$key])[0]??null;
+        $old=aper_query($conn,'SELECT * FROM '.fcal_t('time_off_requests').' WHERE request_key=?',[$key])[0]??null;
         if($old) {
             if((int)$old['requester_user_id']!==$actor['effective']||(int)$old['requester_actor_id']!==$actor['actor']||$old['request_type']!==$type||$old['date_from']!==$from||$old['date_to']!==$to||$old['reason']!==$reason)throw new RuntimeException('Request key already used. Reload the form.',409);
             return (int)$old['id'];
         }
         acn_dates($from,$to);
         $person=acn_person($conn,$actor['effective'],true);
-        if(!$person)throw new RuntimeException('Your account must be linked to an active Audit employee.',403);
-        $overlap=aper_query($conn,"SELECT id FROM audit_cal_time_off_requests WHERE employee_id=? AND status IN ('PENDING','APPROVED') AND date_from<=? AND date_to>=? LIMIT 1",[$person['id'],$to,$from]);
+        if(!$person)throw new RuntimeException('Your account must be linked to an active '.fcal_profile()['label'].' employee.',403);
+        $overlap=aper_query($conn,"SELECT id FROM ".fcal_t('time_off_requests')." WHERE employee_id=? AND status IN ('PENDING','APPROVED') AND date_from<=? AND date_to>=? LIMIT 1",[$person['id'],$to,$from]);
         if($overlap)throw new RuntimeException('A Pending or Approved request already covers these dates.',409);
         acn_assert_free($conn,$person,$days);
-        aper_query($conn,'INSERT INTO audit_cal_time_off_requests(request_key,employee_id,employee_name,requester_user_id,requester_actor_id,requester_name,requester_actor_name,request_type,date_from,date_to,reason) VALUES(?,?,?,?,?,?,?,?,?,?,?)',[$key,$person['id'],$person['full_name'],$actor['effective'],$actor['actor'],$actor['effective_name'],$actor['actor_name'],$type,$from,$to,$reason]);
+        aper_query($conn,'INSERT INTO '.fcal_t('time_off_requests').'(request_key,employee_id,employee_name,requester_user_id,requester_actor_id,requester_name,requester_actor_name,request_type,date_from,date_to,reason) VALUES(?,?,?,?,?,?,?,?,?,?,?)',[$key,$person['id'],$person['full_name'],$actor['effective'],$actor['actor'],$actor['effective_name'],$actor['actor_name'],$type,$from,$to,$reason]);
         return (int)mysqli_insert_id($conn);
     });
 }
@@ -191,7 +192,7 @@ function acn_decide($conn,array $post) {
     $reason=acn_text($post['decision_reason']??'',500,$status==='REJECTED');
     return aper_tx($conn,function()use($conn,$id,$status,$reason) {
         acn_lock($conn,true);$actor=acn_actor($conn);acn_require_tc();
-        $request=aper_query($conn,'SELECT * FROM audit_cal_time_off_requests WHERE id=? FOR UPDATE',[$id])[0]??null;
+        $request=aper_query($conn,'SELECT * FROM '.fcal_t('time_off_requests').' WHERE id=? FOR UPDATE',[$id])[0]??null;
         if(!$request)throw new RuntimeException('Request not found.',404);
         if(acn_self_request($conn,$request,$actor))throw new RuntimeException('Another authorized TC must review your request.',403);
         if($request['status']!=='PENDING') {
@@ -204,7 +205,7 @@ function acn_decide($conn,array $post) {
             $days=acn_dates($request['date_from'],$request['date_to']);acn_assert_free($conn,$person,$days);
             foreach($days as $day)acn_insert_daily($conn,$person,$day,acn_type_label($request['request_type']),'REQUEST',$request['request_key'],$id,$actor);
         }
-        aper_query($conn,'UPDATE audit_cal_time_off_requests SET status=?,decision_at=NOW(),reviewer_user_id=?,reviewer_actor_id=?,reviewer_name=?,reviewer_actor_name=?,decision_reason=? WHERE id=? AND status=\'PENDING\'',[$status,$actor['effective'],$actor['actor'],$actor['effective_name'],$actor['actor_name'],$reason,$id]);
+        aper_query($conn,'UPDATE '.fcal_t('time_off_requests').' SET status=?,decision_at=NOW(),reviewer_user_id=?,reviewer_actor_id=?,reviewer_name=?,reviewer_actor_name=?,decision_reason=? WHERE id=? AND status=\'PENDING\'',[$status,$actor['effective'],$actor['actor'],$actor['effective_name'],$actor['actor_name'],$reason,$id]);
         return $status;
     });
 }
@@ -230,15 +231,15 @@ function acn_import_guard($conn,array $rows) {
 }
 function acn_inventory_guard($conn,$id) {
     if(!acn_ready($conn))return;
-    $inventory=aper_query($conn,'SELECT inventory_date,inventory_end_date,branch_code FROM audit_cal_inventories WHERE id=?',[$id])[0]??null;
+    $inventory=aper_query($conn,'SELECT inventory_date,inventory_end_date,branch_code FROM '.fcal_t('inventories').' WHERE id=?',[$id])[0]??null;
     if(!$inventory||!$inventory['inventory_date'])return;
     $from=$inventory['inventory_date'];$to=$inventory['inventory_end_date']?:$from;
-    $staff=array_map('intval',array_column(aper_query($conn,'SELECT employee_id FROM audit_cal_personnel_assignments WHERE inventory_id=?',[$id]),'employee_id'));
-    $tc=af_report_coordinator()&&ordesk_can_manage_module('AUDIT_CALENDAR');
+    $staff=array_map('intval',array_column(aper_query($conn,'SELECT employee_id FROM '.fcal_t('personnel_assignments').' WHERE inventory_id=?',[$id]),'employee_id'));
+    $tc=af_report_coordinator()&&ordesk_can_manage_module(fcal_profile()['module']);
     // V2.929: an imported RD not linked to a staff id (workbook spelling "ANNIE"/"ANNE") still belongs to the assigned staff; match alias -> first name, as the calendar does.
     $aliases=acal_auditor_aliases();
     $canon=fn($w)=>mb_strtoupper($aliases[$w=mb_strtoupper(trim((string)$w),'UTF-8')]??$w,'UTF-8');
-    $names=[];if($staff)foreach(aper_query($conn,'SELECT full_name FROM audit_directory WHERE id IN ('.implode(',',$staff).')') as $n)$names[]=$canon(explode(' ',trim($n['full_name']))[0]);
+    $names=[];if($staff)foreach(aper_query($conn,'SELECT full_name FROM '.adir_t('directory').' WHERE id IN ('.implode(',',$staff).')') as $n)$names[]=$canon(explode(' ',trim($n['full_name']))[0]);
     foreach(acx_rows($conn,$from,(new DateTimeImmutable($to))->modify('+1 day')->format('Y-m-d')) as $row) {
         if($row['employee_id']===null) {
             if(!$tc||ask_kind($row['text'])!=='RD'||!in_array($canon($row['source_staff_name']),$names,true))continue;
@@ -253,7 +254,7 @@ function acn_inventory_guard($conn,$id) {
 }
 function acn_daily_rows($conn,$from,$to,array $employees=[],$q='') {
     if(!acn_ready($conn)) {
-        if(aper_query($conn,"SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('audit_cal_native_daily','audit_cal_time_off_requests','audit_cal_write_guard') LIMIT 1"))throw new RuntimeException(acn_notice(),503);
+        if(aper_query($conn,"SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('".fcal_t('native_daily')."','".fcal_t('time_off_requests')."','".fcal_t('write_guard')."') LIMIT 1"))throw new RuntimeException(acn_notice(),503);
         return [];
     }
     $out=[];foreach(acx_rows($conn,$from,$to) as $row) {

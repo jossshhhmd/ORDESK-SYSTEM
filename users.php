@@ -1656,7 +1656,7 @@ $cvaultCanView = cvault_can_view();
                                         <?php if ($is_system_admin && !$targetIsAdmin): ?>
                                         <div class="module-access-box" data-module-access-box>
                                             <div class="module-access-head">
-                                                <div><h3>Module Access</h3><p>Custom access overrides this user's role/department menu. Turn it off to restore role defaults.</p></div>
+                                                <div><h3>Module Access</h3><p>Custom access sets exactly the modules picked below. The user's own section calendar is always included. Turn it off to restore role defaults.</p></div>
                                                 <label class="module-access-toggle"><input type="checkbox" name="custom_module_access" value="1" data-custom-access-toggle <?php echo $userHasCustomAccess ? "checked" : ""; ?>> Custom Access</label>
                                             </div>
                                             <div class="module-access-grid <?php echo $userHasCustomAccess ? "" : "is-disabled"; ?>" data-module-access-grid>

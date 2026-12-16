@@ -269,7 +269,7 @@ try {
     t('4 Dashboard past/future states', $md['periods']['monthly'][2026][10]['state'] === 'past' && $md['periods']['quarterly'][2026][3]['state'] === 'current' && $md['periods']['monthly'][2025][0]['state'] === 'past');
     t('4 Dashboard future month is future when today is earlier', ca_dash_model($dr, '2026-06-15')['periods']['monthly'][2026][8]['state'] === 'future');
     t('4 Dashboard yearly lists both years', array_column($md['periods']['yearly'], 'id') === ['2025', '2026']);
-    t('4 Dashboard rows carry date/status/type/receiving label', $md['rows'][1] === ['d' => '2026-11-10', 's' => 'APPROVED', 't' => 'Flight Ticket', 'r' => 'admin office'] && $md['rows'][2]['t'] === 'Other', json_encode($md['rows'][1]));
+    t('4 Dashboard rows carry date/status/type/receiving label', $md['rows'][1] === ['d' => '2026-11-10', 's' => 'APPROVED', 't' => 'Flight Booking', 'r' => 'admin office'] && $md['rows'][2]['t'] === 'Other', json_encode($md['rows'][1]));
     t('4 Dashboard no rows still gives current year', ca_dash_model([], '2026-12-03')['years'] === [2026]);
 
     echo "== Scenario 5: V2.1011 LGT bell + sidebar badge ==\n";
@@ -405,16 +405,16 @@ $rv = false; try { ca_revise($conn, actor($mis), $T, 'forgot a file'); } catch (
     $rowQ = ca_get($conn, $idQ);
     t('7 three requesters -> ca_requesters = 3, ca_receivers = BILLING only', array_column(ca_requesters($rowQ), 'department') === ['AUDIT', 'HR', 'ACCOUNTING'] && array_column(ca_receivers($rowQ), 'department') === ['BILLING']);
     t('7 requester also chosen as receiver refused; 6 requesters refused', rejected(fn() => ca_create($conn, actor($mis), ['involved_1' => ['ACCOUNTING', 'HR'], 'involved_2' => ['HR']] + $form, null)) === 'The receiving department must be different from the requesting department.' && rejected(fn() => ca_create($conn, actor($mis), ['involved_1' => ['ACCOUNTING', 'HR', 'AUDIT', 'MIS', 'BILLING', 'RETAIL'], 'involved_2' => ['CASH MANAGEMENT']] + $form, null)) === 'Choose up to 5 requesting sections.');
-    ca_decide($conn, actor($ceo), $idM, 'APPROVE', '', 'LOW');
-    t('7 every receiver gets CEO_ACT', $kinds($billing, $idM) === 'CEO_ACT:OPEN!' && $kinds($adminOff, $idM) === 'CEO_ACT:OPEN!' && strpos($kinds($mis, $idM), 'CEO_ACT:OPEN!') !== false, $kinds($billing, $idM) . '/' . $kinds($mis, $idM));
+    ca_decide($conn, actor($ceo), $idM, 'APPROVE', '', 'NORMAL');
+    // V2.1048: first receiver (Billing) is Primary and acts; MIS + Admin Office are Secondary (view only)
+    t('7 only the Primary receiver gets CEO_ACT', $kinds($billing, $idM) === 'CEO_ACT:OPEN!' && strpos($kinds($adminOff, $idM), 'CEO_ACT') === false && strpos($kinds($mis, $idM), 'CEO_ACT') === false, $kinds($billing, $idM) . '/' . $kinds($mis, $idM));
     $doneM = function ($u) use ($conn, $idM) { return rejected(fn() => ca_mark_done($conn, actor($u), $idM, '')); };
-    $e1 = $doneM($billing); $c1 = ca_completed(ca_get($conn, $idM));
-    $e2 = $doneM($mis); $c2 = ca_completed(ca_get($conn, $idM));
-    t('7 receivers 1 and 2 Done -> not Completed yet; second Done by same section refused', $e1 === null && $e2 === null && !$c1 && !$c2 && $doneM($billing) === CA_STALE, "$e1|$e2");
-    t('7 ca_to_act lists it for receiver 3; TO_ACT >= 1', in_array($idM, array_column(ca_to_act($conn, actor($adminOff)), 'id')) && ca_counts($conn, actor($adminOff))['TO_ACT'] >= 1);
-    $e3 = $doneM($adminOff);
-    t('7 third receiver Done -> Completed', $e3 === null && ca_completed(ca_get($conn, $idM)) === true, (string)$e3);
-    t('7 LGT gets one CEO_DONE per receiver (3)', $kinds($ceo, $idM) === 'CEO_DONE:DONE,CEO_DONE:DONE,CEO_DONE:DONE', $kinds($ceo, $idM));
+    $e2 = $doneM($mis); $e3 = $doneM($adminOff);
+    t('7 Secondary receivers still see it, cannot act and cannot mark Done', $e2 !== null && $e3 !== null && in_array($idM, array_column(ca_to_act($conn, actor($adminOff)), 'id')) && !ca_can_act(ca_get($conn, $idM), actor($adminOff)) && !ca_completed(ca_get($conn, $idM)));
+    t('7 Primary in ca_to_act', in_array($idM, array_column(ca_to_act($conn, actor($billing)), 'id')) && ca_counts($conn, actor($billing))['TO_ACT'] >= 1);
+    $e1 = $doneM($billing);
+    t('7 Primary Done -> Completed; second Done by same section refused', $e1 === null && ca_completed(ca_get($conn, $idM)) === true && $doneM($billing) === CA_STALE, (string)$e1);
+    t('7 LGT gets one CEO_DONE (the Primary)', $kinds($ceo, $idM) === 'CEO_DONE:DONE', $kinds($ceo, $idM));
 
     // V2.1018 LGT-form request with a budget and an ACCOUNTING receiver is paid through Cash Management releases
     echo "== Scenario 8: V2.1018 LGT treasury ==\n";
@@ -431,11 +431,11 @@ $rv = false; try { ca_revise($conn, actor($mis), $T, 'forgot a file'); } catch (
     t('8 Accounting sends release #1 (50,000)', ca_add_release($conn, actor($acc), $T, '50,000') === 1);
     t('8 over-budget release refused', rejected(fn() => ca_add_release($conn, actor($acc), $T, '30000.01')) === 'Releases cannot exceed the request budget.');
     t('8 Return after a release refused', strpos((string)rejected(fn() => ca_acc_return($conn, actor($acc), $T, 'Wrong payee')), 'Return is no longer possible') === 0);
-    t('8 plain Mark done refused for Accounting and Cash Management', rejected(fn() => ca_mark_done($conn, actor($acc), $T, '')) === 'This request is paid through Cash Management.' && rejected(fn() => ca_mark_done($conn, actor($cash), $T, '')) === 'This request is paid through Cash Management.');
+    t('8 plain Mark done refused for Accounting and Cash Management', rejected(fn() => ca_mark_done($conn, actor($acc), $T, '')) === 'This request is paid through Treasury.' && rejected(fn() => ca_mark_done($conn, actor($cash), $T, '')) !== null); // Treasury is the Secondary here
     t('8 requester cannot revise after a release', ca_can_revise(ca_get($conn, $T)) === false && rejected(fn() => ca_revise($conn, actor($mis), $T, 'change budget')) !== null);
     $rid1 = (int)ca_releases($conn, $T)[0]['id'];
     t('8 empty / 81-char control no refused', rejected($cashPay($rid1, ' ')) !== null && rejected($cashPay($rid1, str_repeat('x', 81))) !== null);
-    t('8 Accounting cannot mark paid', rejected(function () use ($conn, $acc, $rid1) { actor($acc); ca_release_paid($conn, ap_actor(), $rid1, 'NS-1'); }) === 'Only Cash Management can do this.');
+    t('8 Accounting cannot mark paid', rejected(function () use ($conn, $acc, $rid1) { actor($acc); ca_release_paid($conn, ap_actor(), $rid1, 'NS-1'); }) === 'Only Treasury can do this.');
     t('8 ticket path refuses an LGT release id', rejected(function () use ($conn, $cash, $rid1) { actor($cash); ap_release_paid($conn, ap_actor(), $rid1, 'NS-1'); }) === 'Payment request not found.');
     t('8 Cash Management marks #1 paid -> SENT (not complete)', $cashPay($rid1, 'NS-1')() === 'SENT' && $accSt($T) === 'OPEN');
     $Tc = ca_create($conn, actor($cash), $bf, null); ca_decide($conn, actor($ceo), $Tc, 'APPROVE', '', 'NORMAL'); ca_add_release($conn, actor($acc), $Tc, '1000'); $ridc = (int)ca_releases($conn, $Tc)[0]['id'];

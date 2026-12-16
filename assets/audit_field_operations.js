@@ -1,6 +1,9 @@
 /* V2.705: bounded loading with retry; server-rendered state survives missing assets. */
 (() => {
     'use strict';
+    const FCAL_ROOT = document.querySelector('[data-fcal-route]'); // MIS Calendar reuses this script; Audit literals are the fallback
+    const FCAL_ROUTE = FCAL_ROOT?.dataset.fcalRoute || 'audit_calendar.php', FCAL_API = FCAL_ROOT?.dataset.fcalApi || 'audit_field_api.php';
+    const FCAL_LABEL = FCAL_ROOT?.dataset.fcalLabel || 'Audit', FCAL_STAFF = FCAL_ROOT?.dataset.fcalStaff || 'Auditor';
     const config = document.getElementById('afConfig');
     let cfg;
     try {
@@ -8,7 +11,7 @@
         if (!cfg || !cfg.labels || !cfg.csrf) throw new Error('Invalid field configuration');
     } catch (error) {
         const mount=document.querySelector('[data-af-message]');
-        if(mount){mount.className='af-error';mount.textContent='Schedule controls could not start. Reload this page or contact your System Administrator.';const retry=document.createElement('a');retry.className='btn';retry.href='audit_calendar.php?view=mine';retry.textContent='Retry';mount.append(retry);}
+        if(mount){mount.className='af-error';mount.textContent='Schedule controls could not start. Reload this page or contact your System Administrator.';const retry=document.createElement('a');retry.className='btn';retry.href='' + FCAL_ROUTE + '?view=mine';retry.textContent='Retry';mount.append(retry);}
         return;
     }
     const labels = cfg.labels;
@@ -23,7 +26,7 @@
         const timer = setTimeout(() => controller.abort(), 20000);
         try {
             const encoded = params instanceof FormData ? params : new URLSearchParams(params);
-            const response = await fetch('audit_field_api.php' + (post ? '' : '?' + encoded), {
+            const response = await fetch(FCAL_API + (post ? '' : '?' + encoded), {
                 method: post ? 'POST' : 'GET', credentials:'same-origin', cache:'no-store', signal:controller.signal,
                 headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}, ...(post ? {body:encoded} : {})
             });
@@ -111,7 +114,7 @@
         if (form.afPictureError) throw new Error('Picture processing failed. Choose another picture before saving.');
         const payload=new FormData(form); if (form.afPicture) payload.set('picture',form.afPicture,'picture.jpg'); payload.set('action',action); payload.set('id',id); payload.set('csrf_token',cfg.csrf);
         let response;
-        try {response=await fetch('audit_field_api.php',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'},body:payload});}
+        try {response=await fetch(FCAL_API,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'},body:payload});}
         catch(error){throw new Error('Connection interrupted. The update may have been saved; refresh activity to check before trying again.');}
         const body=await response.json().catch(()=>{throw new Error('Your session may have ended. Reload and sign in before retrying.');});
         if (!response.ok || !body.ok) throw new Error(body.message || 'The update could not be saved.');
@@ -127,12 +130,12 @@
             const data = await api({action:'detail',id});
             if (!mount.isConnected || mount.dataset.ticket !== ticket) return;
             const row = data.schedule;
-            mount.innerHTML = (mount.hasAttribute('data-af-detail') ? '<button class="btn" type="button" data-af-back>← Back to assignments</button>' : '') + '<h2>Assignment details</h2><dl class="af-facts"><dt>Branch</dt><dd>' + esc(row.branch_name || 'Branch name not available') + ' · ' + esc(row.branch_code) + '</dd><dt>Inventory date</dt><dd>' + dates(row) + '</dd><dt>Company</dt><dd>' + esc(row.company || 'Not available') + '</dd><dt>Report progress</dt><dd>' + esc(row.report_status) + (row.report_due ? ' · Due ' + esc(row.report_due) : '') + '</dd><dt>Assigned staff</dt><dd>' + esc(data.team.map(m=>m.full_name).join(' / ') || data.legacy_physical || data.legacy_reporting || 'Unassigned Auditor') + '</dd><dt>Legacy shared remarks</dt><dd>' + esc(row.remarks || 'None') + '</dd></dl><p class="af-notice">Individual field activity does not change report progress. Times: Asia/Manila.</p>' + (row.blocked ? '<p class="af-muted">' + esc(row.blocked) + '</p>' : '') + (!data.team.length ? '<p class="af-empty">No employee-ID assignments. An authorized coordinator must explicitly select Directory personnel when editing this schedule. Historical names are not account links.</p>' : data.team.map(m=>memberHtml(m,row)).join('')) + reportPanel(data) + '<button class="btn" type="button" data-af-reload>Refresh activity</button>';
+            mount.innerHTML = (mount.hasAttribute('data-af-detail') ? '<button class="btn" type="button" data-af-back>← Back to assignments</button>' : '') + '<h2>Assignment details</h2><dl class="af-facts"><dt>Branch</dt><dd>' + esc(row.branch_name || 'Branch name not available') + ' · ' + esc(row.branch_code) + '</dd><dt>Inventory date</dt><dd>' + dates(row) + '</dd><dt>Company</dt><dd>' + esc(row.company || 'Not available') + '</dd><dt>Report progress</dt><dd>' + esc(row.report_status) + (row.report_due ? ' · Due ' + esc(row.report_due) : '') + '</dd><dt>Assigned staff</dt><dd>' + esc(data.team.map(m=>m.full_name).join(' / ') || data.legacy_physical || data.legacy_reporting || 'Unassigned ' + FCAL_STAFF) + '</dd><dt>Legacy shared remarks</dt><dd>' + esc(row.remarks || 'None') + '</dd></dl><p class="af-notice">Individual field activity does not change report progress. Times: Asia/Manila.</p>' + (row.blocked ? '<p class="af-muted">' + esc(row.blocked) + '</p>' : '') + (!data.team.length ? '<p class="af-empty">No employee-ID assignments. An authorized coordinator must explicitly select Directory personnel when editing this schedule. Historical names are not account links.</p>' : data.team.map(m=>memberHtml(m,row)).join('')) + reportPanel(data) + '<button class="btn" type="button" data-af-reload>Refresh activity</button>';
         } catch (error) { if (mount.dataset.ticket === ticket) mount.innerHTML = (mount.hasAttribute('data-af-detail') ? '<button class="btn" type="button" data-af-back>← Back to assignments</button>' : '') + '<p class="af-error" role="alert">' + esc(error.message) + '</p><button class="btn" type="button" data-af-reload>Try again</button>'; }
         finally { if (mount.dataset.ticket === ticket) mount.setAttribute('aria-busy','false'); }
     }
     function cards(data, group) {
-        return data.rows.map(row => '<a class="af-card" href="audit_calendar.php?view=mine&amp;assignment=' + row.id + '" data-af-open="' + row.id + '"><span class="af-muted">' + dates(row) + '</span><strong>' + esc(row.branch_name || row.branch_code) + '</strong><p>' + esc([row.branch_code,row.company].filter(Boolean).join(' · ')) + '</p>' + pill(row.activity) + '<p>Report: ' + esc(row.report_status) + '</p>' + (row.blocked ? '<p class="af-muted">' + esc(row.blocked) + '</p>' : '') + instructionHtml(row.instruction) + '<span class="af-muted">Open assignment and teammates →</span></a>').join('') + (data.more ? '<button type="button" class="btn" data-af-more="' + group + '" data-page="' + (data.page+1) + '">Load more assignments</button>' : '');
+        return data.rows.map(row => '<a class="af-card" href="' + FCAL_ROUTE + '?view=mine&amp;assignment=' + row.id + '" data-af-open="' + row.id + '"><span class="af-muted">' + dates(row) + '</span><strong>' + esc(row.branch_name || row.branch_code) + '</strong><p>' + esc([row.branch_code,row.company].filter(Boolean).join(' · ')) + '</p>' + pill(row.activity) + '<p>Report: ' + esc(row.report_status) + '</p>' + (row.blocked ? '<p class="af-muted">' + esc(row.blocked) + '</p>' : '') + instructionHtml(row.instruction) + '<span class="af-muted">Open assignment and teammates →</span></a>').join('') + (data.more ? '<button type="button" class="btn" data-af-more="' + group + '" data-page="' + (data.page+1) + '">Load more assignments</button>' : '');
     }
     const dailyRows = {};
     function dailyActivity(row) {
@@ -183,8 +186,8 @@
             const date=prefix+String(day).padStart(2,'0');
             const events=data.rows.filter(row=>row.date && row.date<=date && (row.end_date || row.date)>=date);
             const daily=activities.filter(row=>row.date===date), total=events.length+daily.length;
-            const dayContent=events.map(row=>'<a href="audit_calendar.php?view=mine&amp;assignment='+Number(row.id)+'" data-af-open="'+Number(row.id)+'" class="af-day-event"><strong>'+esc(row.branch_code)+'</strong><span>'+esc(labels[row.activity] || row.activity)+'</span></a>').join('')+daily.map(dailyActivity).join('');
-            days+='<div class="af-day'+(date===today?' af-day-today" aria-current="date':'')+(total?' af-day-busy':'')+'">'+(total?'<button type="button" class="af-day-mobile" aria-pressed="false" data-af-day="'+date+'" aria-label="'+date+', '+total+' '+(total===1?'activity':'activities')+'">'+day+'<span class="af-day-count" aria-hidden="true">'+total+'</span></button><template>'+dayContent+'</template>':'<span class="af-day-number">'+day+'</span>')+'<span class="af-day-number af-day-desktop">'+(total?day:'')+'</span>'+events.map(row=>'<a href="audit_calendar.php?view=mine&amp;assignment='+Number(row.id)+'" data-af-open="'+Number(row.id)+'" class="af-day-event" aria-label="'+esc(date+' '+row.branch_code+' '+row.activity)+'"><strong>'+esc(row.branch_code)+'</strong><span>'+esc(labels[row.activity] || row.activity)+'</span></a>').join('')+daily.map(dailyActivity).join('')+'</div>';
+            const dayContent=events.map(row=>'<a href="' + FCAL_ROUTE + '?view=mine&amp;assignment='+Number(row.id)+'" data-af-open="'+Number(row.id)+'" class="af-day-event"><strong>'+esc(row.branch_code)+'</strong><span>'+esc(labels[row.activity] || row.activity)+'</span></a>').join('')+daily.map(dailyActivity).join('');
+            days+='<div class="af-day'+(date===today?' af-day-today" aria-current="date':'')+(total?' af-day-busy':'')+'">'+(total?'<button type="button" class="af-day-mobile" aria-pressed="false" data-af-day="'+date+'" aria-label="'+date+', '+total+' '+(total===1?'activity':'activities')+'">'+day+'<span class="af-day-count" aria-hidden="true">'+total+'</span></button><template>'+dayContent+'</template>':'<span class="af-day-number">'+day+'</span>')+'<span class="af-day-number af-day-desktop">'+(total?day:'')+'</span>'+events.map(row=>'<a href="' + FCAL_ROUTE + '?view=mine&amp;assignment='+Number(row.id)+'" data-af-open="'+Number(row.id)+'" class="af-day-event" aria-label="'+esc(date+' '+row.branch_code+' '+row.activity)+'"><strong>'+esc(row.branch_code)+'</strong><span>'+esc(labels[row.activity] || row.activity)+'</span></a>').join('')+daily.map(dailyActivity).join('')+'</div>';
         }
         return (data.dailyNotice?'<p class="af-muted" role="status">'+esc(data.dailyNotice)+'</p>':'')+'<section aria-label="My assignment calendar"><div class="af-calendar-head"><h2 aria-live="polite">'+esc(monthName)+'</h2><div class="af-calendar-nav"><button class="btn" type="button" data-af-month="-1" aria-label="Previous month">‹</button><button class="btn" type="button" data-af-month="0">Today</button><button class="btn" type="button" data-af-month="1" aria-label="Next month">›</button></div></div><div class="af-calendar-week" aria-hidden="true">'+['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>'<span>'+d+'</span>').join('')+'</div><p class="af-calendar-legend">Badge = number of activities. Tap a date for details.</p><div class="af-calendar-days">'+days+'</div><section class="af-day-panel" data-af-day-panel tabindex="-1" hidden aria-live="polite"></section>'+(!data.rows.length&&!activities.length?'<p class="af-empty">No assignments or daily activities this month.</p>':'')+'</section>'+((data.undated || []).length?'<section><h2>Not yet scheduled</h2><div class="af-grid">'+cards({rows:data.undated,more:false},'undated')+'</div></section>':'');
     }
@@ -197,7 +200,7 @@
         try {
             const data = await api({action:'month',year:calendarMonth.getFullYear(),month:calendarMonth.getMonth()+1});
             if (request !== monthRequest) return;
-            mount.innerHTML = data.mapping_required ? '<p class="af-empty">Your Audit account is not yet linked. Please contact your Audit Coordinator or System Administrator.</p>' : monthView(data);
+            mount.innerHTML = data.mapping_required ? '<p class="af-empty">Your account is not yet linked. Please contact your ' + FCAL_LABEL + ' Coordinator or System Administrator.</p>' : monthView(data);
             message.textContent='';
         } catch (error) {if (request !== monthRequest) return; message.className='af-error';message.textContent=error.message;mount.innerHTML='<p class="af-empty">Assignments could not be refreshed.</p><button class="btn" type="button" data-af-refresh>Retry</button>';}
         finally {if (request === monthRequest) {mount.setAttribute('aria-busy','false'); refresh.disabled=false;}}
@@ -209,12 +212,12 @@
         if(daily && app && dailyRows[daily.dataset.afDaily]){const mount=app.querySelector('[data-af-detail]');mount.removeAttribute('data-schedule-id');mount.innerHTML=dailyDetail(dailyRows[daily.dataset.afDaily]);mount.hidden=false;app.querySelector('[data-af-list]').hidden=true;loadDailyReports(mount);mount.focus();mount.scrollIntoView({block:'start',behavior:'smooth'});return;}
         const dayButton=event.target.closest('[data-af-day]');
         if(dayButton && app){const panel=app.querySelector('[data-af-day-panel]');app.querySelectorAll('[data-af-day]').forEach(button=>button.setAttribute('aria-pressed',String(button===dayButton)));const date=new Date(dayButton.dataset.afDay+'T12:00:00');panel.innerHTML='<h3>'+esc(date.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'}))+'</h3>'+dayButton.parentElement.querySelector('template').innerHTML;panel.hidden=false;panel.focus();return;}
-        if(event.target.closest('[data-af-back]') && app){app.querySelector('[data-af-list]').hidden=false;app.querySelector('[data-af-detail]').hidden=true;window.history.replaceState(null,'','audit_calendar.php?view=mine');app.querySelector('[data-af-refresh]').focus();return;}
+        if(event.target.closest('[data-af-back]') && app){app.querySelector('[data-af-list]').hidden=false;app.querySelector('[data-af-detail]').hidden=true;window.history.replaceState(null,'','' + FCAL_ROUTE + '?view=mine');app.querySelector('[data-af-refresh]').focus();return;}
         const open = event.target.closest('[data-af-open]');
         if (open && app) {
             event.preventDefault(); const mount=app.querySelector('[data-af-detail]'); mount.hidden=false;app.querySelector('[data-af-list]').hidden=true;
             await detail(mount,open.dataset.afOpen); mount.focus(); mount.scrollIntoView({block:'start',behavior:'smooth'});
-            window.history.replaceState(null,'','audit_calendar.php?view=mine&assignment='+open.dataset.afOpen); return;
+            window.history.replaceState(null,'','' + FCAL_ROUTE + '?view=mine&assignment='+open.dataset.afOpen); return;
         }
         if (event.target.closest('[data-af-refresh]') && app) {list(); return;}
         const reload = event.target.closest('[data-af-reload]');

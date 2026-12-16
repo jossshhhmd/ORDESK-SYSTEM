@@ -1,12 +1,13 @@
 <?php
+require_once __DIR__ . '/field_calendar_profile.php';
 /* V2.856: Audit Schedule history trail. ash_record() is the only writer; rows are never updated or deleted. */
 require_once __DIR__ . '/audit_personnel.php';
 
 function ash_ready($conn) {
     try {
         $need = [
-            'audit_cal_schedule_history' => ['id', 'source_kind', 'source_id', 'event', 'date_old', 'date_new', 'employee_old', 'employee_new', 'place_old', 'place_new', 'reason_code', 'reason_remarks', 'snapshot', 'actor_user_id', 'effective_user_id', 'actor_name', 'effective_name', 'created_at'],
-            'audit_cal_master_items' => ['id', 'list_key', 'code', 'label', 'department', 'company', 'location', 'active', 'sort', 'updated_by'],
+            fcal_t('schedule_history') => ['id', 'source_kind', 'source_id', 'event', 'date_old', 'date_new', 'employee_old', 'employee_new', 'place_old', 'place_new', 'reason_code', 'reason_remarks', 'snapshot', 'actor_user_id', 'effective_user_id', 'actor_name', 'effective_name', 'created_at'],
+            fcal_t('master_items') => ['id', 'list_key', 'code', 'label', 'department', 'company', 'location', 'active', 'sort', 'updated_by'],
         ];
         foreach ($need as $table => $cols) {
             if ((aper_query($conn, 'SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?', [$table])[0]['ENGINE'] ?? '') !== 'InnoDB') return false;
@@ -22,7 +23,7 @@ function ash_require_ready($conn) {
 }
 
 function ash_items($conn, $list, $activeOnly = true) {
-    return aper_query($conn, 'SELECT id,code,label,department,company,location,active,sort FROM audit_cal_master_items WHERE list_key=?' . ($activeOnly ? ' AND active=1' : '') . ' ORDER BY sort,label', [$list]);
+    return aper_query($conn, 'SELECT id,code,label,department,company,location,active,sort FROM '.fcal_t('master_items').' WHERE list_key=?' . ($activeOnly ? ' AND active=1' : '') . ' ORDER BY sort,label', [$list]);
 }
 
 /* V2.857: Settings add/edit/deactivate for the master lists. No delete: history keeps the code, so the code never changes after it is added. Caller checks access. */
@@ -37,14 +38,14 @@ function ash_save_item($conn, array $post, $userName) {
     $fields = [$label, $list === 'HO_SECTION' ? $dept : '', $list === 'HO_SECTION' ? $s('company', 190) : '', $list === 'HO_SECTION' ? $s('location', 190) : '', ($post['active'] ?? '') === '1' ? 1 : 0, max(0, min(100000, (int) $s('sort', 7))), mb_substr((string) $userName, 0, 160)];
     $id = (int) $s('id', 11);
     if ($id > 0) {
-        aper_query($conn, 'UPDATE audit_cal_master_items SET label=?,department=?,company=?,location=?,active=?,sort=?,updated_by=? WHERE id=? AND list_key=?', array_merge($fields, [$id, $list]));
+        aper_query($conn, 'UPDATE '.fcal_t('master_items').' SET label=?,department=?,company=?,location=?,active=?,sort=?,updated_by=? WHERE id=? AND list_key=?', array_merge($fields, [$id, $list]));
         return $label;
     }
     $code = strtoupper($s('code', 12));
     // H.O section codes are stored in audit_cal_assignment_instructions.section_code VARCHAR(8).
     if (!preg_match($list === 'HO_SECTION' ? '/^[A-Z][A-Z0-9_]{1,7}$/' : '/^[A-Z][A-Z0-9_]{1,11}$/', $code)) throw new RuntimeException('Code must start with a letter and use only A-Z, 0-9 and _ (' . ($list === 'HO_SECTION' ? '2-8' : '2-12') . ' characters).', 422);
-    if (aper_query($conn, 'SELECT 1 FROM audit_cal_master_items WHERE list_key=? AND code=?', [$list, $code])) throw new RuntimeException('Code ' . $code . ' already exists. Edit that item instead.', 409);
-    aper_query($conn, 'INSERT INTO audit_cal_master_items (label,department,company,location,active,sort,updated_by,list_key,code) VALUES (?,?,?,?,?,?,?,?,?)', array_merge($fields, [$list, $code]));
+    if (aper_query($conn, 'SELECT 1 FROM '.fcal_t('master_items').' WHERE list_key=? AND code=?', [$list, $code])) throw new RuntimeException('Code ' . $code . ' already exists. Edit that item instead.', 409);
+    aper_query($conn, 'INSERT INTO '.fcal_t('master_items').' (label,department,company,location,active,sort,updated_by,list_key,code) VALUES (?,?,?,?,?,?,?,?,?)', array_merge($fields, [$list, $code]));
     return $label;
 }
 
@@ -69,11 +70,11 @@ function ash_record($conn, array $e, array $actor) {
     $reason = strtoupper($text($e['reason_code'] ?? ''));
     $remarks = $text($e['reason_remarks'] ?? '');
     if (ash_needs_reason($e)) {
-        if ($reason === '' || !aper_query($conn, "SELECT 1 FROM audit_cal_master_items WHERE list_key='CHANGE_REASON' AND code=? AND active=1", [$reason])) throw new RuntimeException('Choose a reason of change.', 422);
+        if ($reason === '' || !aper_query($conn, "SELECT 1 FROM ".fcal_t('master_items')." WHERE list_key='CHANGE_REASON' AND code=? AND active=1", [$reason])) throw new RuntimeException('Choose a reason of change.', 422);
         if ($reason === 'OTHER' && $remarks === '') throw new RuntimeException('Remarks are required when the reason is Other.', 422);
     }
     $date = function ($v) { return is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) ? $v : null; };
-    aper_query($conn, 'INSERT INTO audit_cal_schedule_history (source_kind,source_id,event,date_old,date_new,employee_old,employee_new,place_old,place_new,reason_code,reason_remarks,snapshot,actor_user_id,effective_user_id,actor_name,effective_name) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', [
+    aper_query($conn, 'INSERT INTO '.fcal_t('schedule_history').' (source_kind,source_id,event,date_old,date_new,employee_old,employee_new,place_old,place_new,reason_code,reason_remarks,snapshot,actor_user_id,effective_user_id,actor_name,effective_name) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', [
         $e['source_kind'], (int) ($e['source_id'] ?? 0), $e['event'], $date($e['date_old'] ?? null), $date($e['date_new'] ?? null),
         mb_substr((string) ($e['employee_old'] ?? ''), 0, 160), mb_substr((string) ($e['employee_new'] ?? ''), 0, 160),
         mb_substr((string) ($e['place_old'] ?? ''), 0, 190), mb_substr((string) ($e['place_new'] ?? ''), 0, 190),
@@ -96,5 +97,5 @@ function ash_history($conn, $kind = null, $id = null, $from = null, $to = null) 
     if ($kind !== null) { $where[] = 'h.source_kind=? AND h.source_id=?'; $args[] = $kind; $args[] = (int) $id; }
     if ($from !== null) { $where[] = 'COALESCE(h.date_old,h.date_new)>=?'; $args[] = $from; }
     if ($to !== null) { $where[] = 'COALESCE(h.date_old,h.date_new)<=?'; $args[] = $to; }
-    return aper_query($conn, "SELECT h.*,COALESCE(r.label,h.reason_code) reason_label FROM audit_cal_schedule_history h LEFT JOIN audit_cal_master_items r ON r.list_key='CHANGE_REASON' AND r.code=h.reason_code" . ($where ? ' WHERE ' . implode(' AND ', $where) : '') . ' ORDER BY h.id', $args);
+    return aper_query($conn, "SELECT h.*,COALESCE(r.label,h.reason_code) reason_label FROM ".fcal_t('schedule_history')." h LEFT JOIN ".fcal_t('master_items')." r ON r.list_key='CHANGE_REASON' AND r.code=h.reason_code" . ($where ? ' WHERE ' . implode(' AND ', $where) : '') . ' ORDER BY h.id', $args);
 }

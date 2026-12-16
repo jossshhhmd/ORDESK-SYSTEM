@@ -4,6 +4,7 @@
 console.info('ORDESK report build 2.681 · dashboard_report_export.js');
 // Audit Directory and Admin Office Directory share one report layout.
 function isDirectoryModule(m) { return m === 'audit_directory' || m === 'admin_office_directory' || m === 'mis_directory'; }
+function isAcalModule(m) { return m === 'audit_calendar' || m === 'mis_calendar' || m === 'admin_calendar'; } // MIS Calendar shares the Audit Calendar report
 window.ORDESKReportStage = (() => {
     'use strict';
     const WIDTH = 1840, HEIGHT = 1000, MARGIN = 40;
@@ -514,7 +515,7 @@ window.ORDESKReportStage = (() => {
         styles(panel, {display:'grid', 'min-height':'0', 'align-content':'stretch', gap:'12px', flex:'1 1 0',
             'grid-template-rows':[...panel.children].map(child => grids.includes(child) && !child.classList.contains('adjustment-records-grid') ? 'minmax(0,1fr)' : 'auto').join(' ')});
         // Audit Calendar KPI-only slide: tiles keep a sensible height and the row sits in the middle, instead of five full-height columns.
-        const acalKpi = panel.matches('.adjustment-kpi-panel') && card.closest('[data-report-module="audit_calendar"]');
+        const acalKpi = panel.matches('.adjustment-kpi-panel') && card.closest('[data-report-module="audit_calendar"],[data-report-module="mis_calendar"],[data-report-module="admin_calendar"]');
         grids.forEach(grid => {
             const count = grid.children.length;
             // V2.707: Audit Directory KPI cards are the Charges cards, so they use the Charges 3 x 2 grid.
@@ -3128,7 +3129,7 @@ window.ORDESKReportStage = (() => {
     function collectSnapshot(root) {
         if (!root || root.getAttribute('aria-busy') === 'true') throw new Error('Wait for the dashboard to finish loading.');
         const context = JSON.parse(root.dataset.reportContext || '{}');
-        if (context.version !== 1 || !context.sections || !(['adjustment','charges','dorm','audit_calendar'].includes(context.module) || isDirectoryModule(context.module)) || context.workspace !== root.dataset.workspace) {
+        if (context.version !== 1 || !context.sections || !(['adjustment','charges','dorm','audit_calendar','mis_calendar','admin_calendar'].includes(context.module) || isDirectoryModule(context.module)) || context.workspace !== root.dataset.workspace) {
             throw new Error('Reload the dashboard before downloading this report.');
         }
         const generated = new Date();
@@ -3601,7 +3602,7 @@ window.ORDESKReportStage = (() => {
             // Calculation tables that only feed Excel / PDF (Audit Calendar chart cards) are never drawn on a card.
             clone.querySelectorAll('[data-export-only]').forEach(element => element.remove());
             // The dashboard's grey year chip is a header, not a series: in the report it read as a legend entry ("2026").
-            if (context.module === 'audit_calendar') clone.querySelectorAll('.cov-legend > .cov-year-chip').forEach(chip => { if (/^\d{4}$/.test(chip.textContent.trim())) chip.remove(); });
+            if (isAcalModule(context.module)) clone.querySelectorAll('.cov-legend > .cov-year-chip').forEach(chip => { if (/^\d{4}$/.test(chip.textContent.trim())) chip.remove(); });
             if (isDirectoryModule(context.module)) {
                 // V2.713: the search row, quick filters and notes are screen controls; the Filters strip and Graph Options (details) are stripped below.
                 clone.querySelectorAll('.adir-tenure-quick, .adir-tenure-controls, .adir-tenure-tools, .adir-tenure-note, .adir-tenure-insights, .adir-period-toolbar, .adir-status-toolbar').forEach(element => element.remove());
@@ -3683,10 +3684,10 @@ window.ORDESKReportStage = (() => {
             // A KPI block has no display option, so its "Display: Total" line is noise.
             if (block.chart || !clone.matches('.adjustment-kpi-panel,.approved-kpi-panel,.ar-section-kpi') && !clone.querySelector('.adjustment-kpi-panel,.approved-kpi-panel,.ar-section-kpi')) (clone.querySelector('.panel-head') || clone).append(settings);
             // Audit Calendar sections have no Display option either: the caption would only ever say "Display: Total".
-            if (context.module === 'audit_calendar') settings.remove();
+            if (isAcalModule(context.module)) settings.remove();
             const rows =[...clone.querySelectorAll('.cov-company-list .cov-row, .full-breakdown-list .hbar-row, .company-summary-row, [data-location-row], table tbody tr')];
             // Long rankings keep their original row design and continue on another card.
-            if (!(isDirectoryModule(context.module) || context.module === 'audit_calendar') && rows.length > 12 && !clone.querySelector('[data-summary-graph-period]') && !clone.querySelector('[data-charges-kind="trend"]')) {
+            if (!(isDirectoryModule(context.module) || isAcalModule(context.module)) && rows.length > 12 && !clone.querySelector('[data-summary-graph-period]') && !clone.querySelector('[data-charges-kind="trend"]')) {
                 const cards = [];
                 for (let start = 0; start < rows.length; start += 12) {
                     const part = clone.cloneNode(true);
@@ -3853,7 +3854,7 @@ window.ORDESKReportStage = (() => {
                     try { window.ORDESKReportStage.fit(page, content, card, 0, true); return true; }
                     catch (error) { if (error.dense) return false; throw error; }
                 };
-                const acal = snapshot.context.module === 'audit_calendar';
+                const acal = isAcalModule(snapshot.context.module);
                 // A piece that cannot fit even at one rank section / one row stays whole (fitSoft keeps it and lists it in the note).
                 // shortcut: 30 measurements per card, then the piece stays whole (fitSoft lists it); raise if long cards get crowded.
                 let budget = 0;
@@ -4366,7 +4367,7 @@ window.ORDESKReportStage = (() => {
         const list=dialog.querySelector('[data-section-list]');list.replaceChildren();
         const chosen=currentSelection(currentRoot);
         visiblePanels(currentRoot).forEach(panel=>{const label=element('label');const input=element('input');input.type='checkbox';input.dataset.reportSectionId=panel.dataset.reportSectionId;input.checked=chosen.has(panel.dataset.reportSectionId);const item=context.sections.find(section=>section.id===panel.dataset.reportSectionId);label.append(input,element('span','',item?.name||text(panel.querySelector('h2'))||'KPI Summary'));list.append(label);});
-        dialog.querySelector('[data-acal-values-row]').hidden=context.module!=='audit_calendar';
+        dialog.querySelector('[data-acal-values-row]').hidden=!isAcalModule(context.module);
         const auditEnabled=Boolean(window.ORDESKChargesAuditReports?.eligible(currentRoot));
         dialog.dataset.auditEnabled=String(auditEnabled);
         dialog.querySelector('[data-report-layouts]').hidden=!auditEnabled;

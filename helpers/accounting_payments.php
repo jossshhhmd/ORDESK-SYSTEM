@@ -7,7 +7,7 @@ require_once __DIR__ . '/upload.php';
 if (!defined('ORDESK_PAYMENT_LGT_LIMIT')) define('ORDESK_PAYMENT_LGT_LIMIT', 50000);
 
 function ap_statuses() {
-    return ['SUBMITTED' => 'Submitted', 'IN_REVIEW' => 'In Review', 'FOR_LGT' => 'For LGT Approval', 'RETURNED' => 'Returned', 'APPROVED' => 'Approved', 'FOR_TREASURY' => 'For Cash Management', 'PAID' => 'Complete', 'CANCELLED' => 'Cancelled'];
+    return ['SUBMITTED' => 'Submitted', 'IN_REVIEW' => 'In Review', 'FOR_LGT' => 'For LGT Approval', 'FOR_LOG' => 'For LOG Approval', 'RETURNED' => 'Returned', 'APPROVED' => 'Approved', 'FOR_TREASURY' => 'For Cash Management', 'PAID' => 'Complete', 'CANCELLED' => 'Cancelled'];
 }
 
 function ap_is_final($status) {
@@ -509,6 +509,84 @@ function ap_lgt_sync($conn, array $caRow, $newStatus, $comment, array $caActor) 
             throw new InvalidArgumentException(CA_STALE);
         }
         ap_log($conn, $t, $caActor, 'LGT_DECLINED', 'Declined by LGT (' . $lgt . '): ' . $comment, 'FOR_LGT', 'RETURNED');
+    }
+}
+
+/** V2.1047 log_approval_id column present? No static cache (same as ap_notice_ready). */
+function ap_log_ready($conn) {
+    $t = mysqli_query($conn, "SHOW TABLES LIKE 'acc_payment_tickets'");
+    if (!$t || mysqli_num_rows($t) === 0) return false;
+    $c = mysqli_query($conn, "SHOW COLUMNS FROM acc_payment_tickets LIKE 'log_approval_id'");
+    return $c && mysqli_num_rows($c) > 0;
+}
+
+/** V2.1047 releases can belong to a LOG request (log_approval_id column present). No static cache. */
+function ap_releases_log_ready($conn) {
+    if (!ap_releases_ready($conn)) return false;
+    $c = mysqli_query($conn, "SHOW COLUMNS FROM acc_payment_releases LIKE 'log_approval_id'");
+    return $c && mysqli_num_rows($c) > 0;
+}
+
+/** Payment ticket linked to a LOG (log_approvals) row, or null. */
+function ap_log_link($conn, $caId) {
+    if (!ap_log_ready($conn)) return null;
+    $rows = ap_rows($conn, 'SELECT * FROM acc_payment_tickets WHERE log_approval_id=? LIMIT 1', 'i', (int)$caId);
+    return $rows[0] ?? null;
+}
+
+/** Accounting (any staff, not the submitter) sends an IN_REVIEW ticket to LOG: creates one PENDING log_approvals row and moves the ticket to FOR_LOG.
+    Returns the LOG display number (LOG-00N). */
+function ap_send_log($conn, array $a, $id) {
+    require_once __DIR__ . '/log_approvals.php'; // lazy: live_notifications.php cannot load loa_* at top level
+    if (!loa_ready($conn) || !ap_log_ready($conn)) throw new InvalidArgumentException('LOG link is not installed yet.');
+    $t = ap_get($conn, $id);
+    if (!ap_can_view($t, $a)) throw new InvalidArgumentException('Payment request not found.');
+    if (!$a['is_staff']) throw new InvalidArgumentException('Only Accounting can do this.');
+    if ((int)$t['created_by'] === $a['user_id']) throw new InvalidArgumentException('You cannot process a request you submitted.');
+    if ((string)$t['status'] !== 'IN_REVIEW') throw new InvalidArgumentException('This request cannot be changed from its current status.');
+    $dept = strtoupper(trim((string)$t['department']));
+    $valid = array_merge(...array_values(loa_picker_groups()));
+    $head = 'Payment request ' . $t['ticket_no'] . ' from Accounting: payee ' . $t['payee'] . ', PHP ' . number_format((float)$t['amount'], 2)
+        . ($t['due_date'] ? ', due ' . date('M j, Y', strtotime($t['due_date'])) : '') . ', requested by ' . ($dept !== '' ? $dept : 'a department') . '. Purpose: ';
+    $c = loa_clean_input([
+        'description' => $head . mb_substr((string)$t['purpose'], 0, max(0, 5000 - mb_strlen($head))),
+        'request_type' => 'OTHER', 'request_type_other' => 'Payment request', 'payee' => (string)$t['payee'], 'date_needed' => max((string)$t['due_date'], date('Y-m-d')),
+        'has_budget' => 1, 'budget_amount' => (string)$t['amount'],
+        // John 2026-12-09: ACCOUNTING is the LOG receiver; the ticket's department is the requesting section
+        'involved_1' => in_array($dept, $valid, true) && $dept !== 'ACCOUNTING' ? $dept : 'CASH MANAGEMENT', 'involved_2' => ['ACCOUNTING'],
+    ]);
+    $ca = loa_actor();
+    $ca['department'] = 'ACCOUNTING';
+    $ca['group'] = 'FINANCE';
+    return ap_tx($conn, function () use ($conn, $a, $t, $c, $ca) {
+        $caId = loa_insert_request($conn, $ca, $c, null);
+        $lgt = loa_display_no(ap_rows($conn, 'SELECT approval_no FROM log_approvals WHERE id=?', 'i', $caId)[0]['approval_no'] ?? '');
+        if (ap_exec($conn, "UPDATE acc_payment_tickets SET status='FOR_LOG', log_approval_id=? WHERE id=? AND status='IN_REVIEW'", 'ii', $caId, (int)$t['id']) < 1) {
+            throw new InvalidArgumentException('This request was changed by someone else. Reload and try again.');
+        }
+        ap_log($conn, $t, $a, 'SEND_LOG', 'Sent to LOG as ' . $lgt, 'IN_REVIEW', 'FOR_LOG');
+        return $lgt;
+    });
+}
+
+/** Called by loa_decide INSIDE its transaction (no own tx). LOG APPROVED -> ticket APPROVED + involved rows DONE; DECLINED -> RETURNED. */
+function ap_log_sync($conn, array $caRow, $newStatus, $comment, array $caActor) {
+    $t = ap_log_link($conn, (int)$caRow['id']);
+    if (!$t || !in_array($newStatus, ['APPROVED', 'DECLINED'], true)) return;
+    $comment = trim((string)$comment);
+    $lgt = loa_display_no($caRow['approval_no']);
+    if ($newStatus === 'APPROVED') {
+        $n = ap_exec($conn, "UPDATE acc_payment_tickets SET status='APPROVED', approved_by=?, approved_at=NOW(), last_remarks=? WHERE id=? AND status='FOR_LOG'",
+            'isi', $caActor['user_id'], $comment !== '' ? 'LOG: ' . $comment : 'Approved by LOG.', (int)$t['id']);
+        if ($n < 1) throw new InvalidArgumentException(LOA_STALE);
+        ap_exec($conn, "UPDATE log_approval_involved SET status='DONE', done_by=?, done_note=?, done_at=NOW() WHERE approval_id=? AND status='OPEN'",
+            'isi', $caActor['user_id'], 'Closed by the payment request ' . $t['ticket_no'] . '.', (int)$caRow['id']);
+        ap_log($conn, $t, $caActor, 'LOG_APPROVED', 'Approved by LOG (' . $lgt . ')' . ($comment !== '' ? ': ' . $comment : '.'), 'FOR_LOG', 'APPROVED');
+    } else {
+        if (ap_exec($conn, "UPDATE acc_payment_tickets SET status='RETURNED', last_remarks=? WHERE id=? AND status='FOR_LOG'", 'si', 'LOG: ' . $comment, (int)$t['id']) < 1) {
+            throw new InvalidArgumentException(LOA_STALE);
+        }
+        ap_log($conn, $t, $caActor, 'LOG_DECLINED', 'Declined by LOG (' . $lgt . '): ' . $comment, 'FOR_LOG', 'RETURNED');
     }
 }
 

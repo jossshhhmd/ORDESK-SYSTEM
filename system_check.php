@@ -319,6 +319,24 @@ addSystemCheck(
     "ORDESK_ENV is currently '" . $appEnv . "'. Use production/live on the domain server."
 );
 
+// V2.1047 LOG Approval: warn when a listed LOG email is missing or has role CEO (would mix LOG with LGT).
+$logMsgs = [];
+foreach (ORDESK_LOG_APPROVER_EMAILS as $logEmail) {
+    $logEmail = strtolower(trim((string)$logEmail));
+    $lq = mysqli_prepare($conn, "SELECT role FROM users WHERE LOWER(email) = ? LIMIT 1");
+    $lr = null;
+    if ($lq) { mysqli_stmt_bind_param($lq, "s", $logEmail); mysqli_stmt_execute($lq); $lr = mysqli_fetch_assoc(mysqli_stmt_get_result($lq)); mysqli_stmt_close($lq); }
+    if (!$lr) $logMsgs[] = $logEmail . ": no ORDESK account found";
+    elseif (strtoupper((string)$lr["role"]) === "CEO") $logMsgs[] = $logEmail . ": has role CEO (must be a non-CEO account)";
+}
+addSystemCheck(
+    $checks,
+    "Runtime",
+    "LOG approver list",
+    $logMsgs ? "warn" : "ok",
+    $logMsgs ? implode("; ", $logMsgs) : "All listed LOG approver emails have a non-CEO account."
+);
+
 $secureCookieReady = ordesk_is_https() || ordesk_env("ORDESK_FORCE_SECURE_COOKIES", "0") === "1";
 addSystemCheck(
     $checks,

@@ -1,5 +1,9 @@
 /* V2.643: Audit Calendar page helpers - multi-select filter dropdowns, the import busy state,
  * branch auto-fill on the add / edit form, and the delete confirmation. */
+// MIS Calendar reuses this script; the Audit literals are the fallback when the data attributes are missing. File scope: every IIFE below uses them.
+const FCAL_ROOT = document.querySelector('[data-fcal-route]');
+const FCAL_ROUTE = FCAL_ROOT?.dataset.fcalRoute || 'audit_calendar.php', FCAL_API = FCAL_ROOT?.dataset.fcalApi || 'audit_field_api.php';
+const FCAL_LABEL = FCAL_ROOT?.dataset.fcalLabel || 'Audit', FCAL_STAFF = FCAL_ROOT?.dataset.fcalStaff || 'Auditor';
 (() => {
     'use strict';
 
@@ -151,8 +155,8 @@
     const av = name => '<span class="av" style="background:' + (AUC[name.toUpperCase()] || '#7a8aa3') + '" title="' + esc(name) + '">' + esc(name.charAt(0)) + '</span>';
     const avs = r => r.names.length ? '<span class="avs">' + r.names.slice(0, 3).map(av).join('') + '</span>' : '';
     // V2.703: full assigned names lead every path; compact cards keep the primary name and team count.
-    const eventLabel = r => r.names.join(' / ') || 'Unassigned Auditor';
-    const compactLabel = r => r.names.length ? r.names[0] + (r.names.length > 1 ? ' +' + (r.names.length - 1) + ' more' : '') : 'Unassigned Auditor';
+    const eventLabel = r => r.names.join(' / ') || 'Unassigned ' + FCAL_STAFF;
+    const compactLabel = r => r.names.length ? r.names[0] + (r.names.length > 1 ? ' +' + (r.names.length - 1) + ' more' : '') : 'Unassigned ' + FCAL_STAFF;
     // V2.887: same buckets as ask_kind() in helpers/audit_schedule_kpi.php; branch work shows "On-site", the place is in the details.
     const dayKind = r => {
         const text = r.text || '';
@@ -171,7 +175,7 @@
     };
     // One-staff view (focus page or a single rail auditor): show where they are. All-staff stays plain.
     const placeView = () => !!FOCUS || st.aud.size === 1;
-    const chipName = r => placeView() && r.kind !== 'daily' && r.b ? r.b : compactLabel(r);
+    const chipName = r => placeView() && r.kind !== 'daily' && r.b ? (r.tt ? '[' + r.tt + '] ' : '') + r.b : compactLabel(r);
     const LC = data.labelColors || {};
     const labelColor = r => /^#[0-9a-f]{6}$/i.test(LC[dayKind(r)] || '') ? LC[dayKind(r)] : STC.DAILY;
     // dark text on light TC colors, white on dark ones
@@ -255,7 +259,7 @@
     }
     function monthRowsCount(m) { return calVis().filter(r => (r.days.length ? parse(r.days[0]).m === m : (r.m === m || (!r.m && r.q === Math.ceil(m / 3))))).length; }
     function emptyView() {
-        return '<div class="empty-m"><b>No schedule for ' + MONTHS[st.m - 1] + ' ' + Y + '</b><p>Nothing is imported or added for this month yet' + (st.aud.size ? ' (an auditor filter is on).' : '.') + '</p><div class="row">'
+        return '<div class="empty-m"><b>No schedule for ' + MONTHS[st.m - 1] + ' ' + Y + '</b><p>Nothing is imported or added for this month yet' + (st.aud.size ? ' (a ' + FCAL_STAFF.toLowerCase() + ' filter is on).' : '.') + '</p><div class="row">'
             + (canManage ? '<a class="btn primary" href="' + esc(data.links.import) + '">Import Excel</a><button type="button" class="btn" data-addany>+ Add schedule</button>' : '')
             + '<button type="button" class="btn" data-backnow>Back to current month</button></div></div>';
     }
@@ -351,7 +355,7 @@
     }
     function hide() {
         if (dirty && !window.confirm('Discard your unsaved assignment changes?')) return;
-        if (inline) { dirty = false; location.href = 'audit_calendar.php?view=dashboard&workspace=calendar&year=' + Y; return; }
+        if (inline) { dirty = false; location.href = '' + FCAL_ROUTE + '?view=dashboard&workspace=calendar&year=' + Y; return; }
         for (const [node, wasInert] of inertNodes) node.inert = wasInert;
         inertNodes.clear(); document.body.style.overflow = bodyOverflow || '';
         dirty = false; HO = null; branchDraft = null; savedOffice = null; dateLock = false;
@@ -396,7 +400,7 @@
                 return '<div class="acal-person" data-team-person="' + esc(id) + '"' + (on ? '' : ' hidden') + '><p class="acal-person-choice">' + esc(personnelLabel(id)) + '</p><div class="acal-person-fields">'
                     + (office ? '' : '<label class="fld">Duty for ' + esc(person.full_name) + '<select class="tw:sched-select" name="duties[' + esc(id) + ']" data-team-duty="' + esc(id) + '"' + (on ? '' : ' disabled') + '>' + [['both','Inventory and Reporting'],['physical','Inventory'],['reporting','Reporting']].map(([key,label]) => '<option value="' + key + '"' + ((state.duties[id] || 'both') === key ? ' selected' : '') + '>' + label + '</option>').join('') + '</select></label>')
                     + '<label class="fld">Work instructions for ' + esc(person.full_name) + ' (optional)<textarea class="tw:sched-textarea" name="instructions[' + esc(id) + ']" data-team-remarks="' + esc(id) + '" maxlength="4000" rows="3"' + (on ? '' : ' disabled') + '>' + esc(state.instructions[id] || '') + '</textarea></label></div></div>';
-            }).join('') + (!roster.length ? '<p class="note">No active Audit personnel available.</p>' : '') + '</fieldset>';
+            }).join('') + (!roster.length ? '<p class="note">No active ' + FCAL_LABEL + ' personnel available.</p>' : '') + '</fieldset>';
     }
     function teamSummary(selected) {
         const names = [...selected].map(personnelLabel);
@@ -514,7 +518,7 @@
             AD = {activity: r, id: 0, bs: new Set(), b: '', a: '', co: '', t: '', vs: '', ve: '', vr: '', vc: new Set(), mode: 'date', d1: r.date, d2: '', multi: false, month: st.m, replacePhysical: true, replaceReporting: true, p: who(), rp: who(), selected: who(), instructions: {}, duties: {}, teamEdit: true, closed: '', remarks: ''};
             HO = {date: r.date, start: '', end: '', sections: new Set(), reason: '', remarks: '', selected: new Set(), instructions: {}, duties: {}, key: ''};
         }
-        show('<form method="post" action="audit_calendar.php" id="dailyCorrection" class="acal-form-drawer acal-rd" style="display:flex;flex-direction:column;flex:1;min-height:0"' + ' data-rd-id="' + esc(r.id) + '" data-rd-kind="' + kind + '" data-rd-date="' + esc(r.date) + '" data-rd-text="' + esc(r.text) + '"' + (r.conv ? ' data-rd-conv="1"' : '') + '>' + data.csrf
+        show('<form method="post" action="' + FCAL_ROUTE + '" id="dailyCorrection" class="acal-form-drawer acal-rd" style="display:flex;flex-direction:column;flex:1;min-height:0"' + ' data-rd-id="' + esc(r.id) + '" data-rd-kind="' + kind + '" data-rd-date="' + esc(r.date) + '" data-rd-text="' + esc(r.text) + '"' + (r.conv ? ' data-rd-conv="1"' : '') + '>' + data.csrf
             + '<input type="hidden" name="action" value="' + (r.conv ? 'revert_conversion' : 'correct_activity') + '">' + (r.conv ? '<input type="hidden" name="entry_id" value="' + esc(r.conv) + '">' : '') + '<input type="hidden" name="year" value="' + Y + '"><input type="hidden" name="source_kind" value="' + (match[1] ? 'NATIVE' : 'IMPORTED') + '"><input type="hidden" name="source_id" value="' + esc(match[2]) + '"><input type="hidden" name="revision" value="' + esc(r.revision || '0') + '">'
             + '<div class="dhead"><div><h2>' + (r.conv ? 'Change from On-site' : 'Edit schedule') + '</h2><div class="sub">' + (r.conv ? 'Only ' + esc(r.staff_name) + ' changes. The On-site report and history are kept.' : 'The original source and history are kept.') + '</div></div><button type="button" class="btn sm" data-close aria-label="Close form">Close ✕</button></div>'
             + '<div class="dbody"><div class="fsec"><div class="fld"><label for="corDate">Date</label><input id="corDate" data-focus type="date" name="activity_date" required min="2000-01-01" max="2100-12-31" value="' + esc(r.date) + '"></div>'
@@ -541,7 +545,7 @@
         const input = $('purgeConfirm'), f = $('dailyCorrection');
         if (input.value.trim().toUpperCase() !== 'DELETE DATA') { input.setCustomValidity('Type DELETE DATA to confirm.'); input.reportValidity(); input.addEventListener('input', () => input.setCustomValidity(''), {once: true}); return; }
         const form = document.createElement('form');
-        form.method = 'post'; form.action = 'audit_calendar.php'; form.hidden = true;
+        form.method = 'post'; form.action = FCAL_ROUTE; form.hidden = true;
         form.innerHTML = data.csrf + '<input type="hidden" name="action" value="delete_activity_permanent"><input type="hidden" name="year" value="' + Y + '"><input type="hidden" name="source_kind"><input type="hidden" name="source_id"><input type="hidden" name="delete_confirmation" value="DELETE DATA">';
         form.elements.source_kind.value = f.elements.source_kind.value;
         form.elements.source_id.value = f.elements.source_id.value;
@@ -562,7 +566,7 @@
             + '<div class="' + s4 + '">Report closed<small>' + esc(r.closed ? long(r.closed) + (r.cl ? ' · closed late' : '') : 'Not yet') + (r.rn.length ? ' · ' + esc(r.rn.join(' / ')) : '') + '</small></div></div>';
     }
     /* V2.840 daily report: TC reads submitted reports and can reopen one (staff cannot). */
-    const afFetch = (qs, post) => fetch('audit_field_api.php' + (post ? '' : '?' + qs), Object.assign({credentials: 'same-origin', headers: Object.assign({Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest'}, post ? {'Content-Type': 'application/x-www-form-urlencoded'} : {})}, post ? {method: 'POST', body: qs} : {}))
+    const afFetch = (qs, post) => fetch(FCAL_API + (post ? '' : '?' + qs), Object.assign({credentials: 'same-origin', headers: Object.assign({Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest'}, post ? {'Content-Type': 'application/x-www-form-urlencoded'} : {})}, post ? {method: 'POST', body: qs} : {}))
         .then(res => res.json().catch(() => ({})).then(j => { if (!res.ok || !j.ok) throw new Error(j.message || 'Reports could not be loaded. Reload and try again.'); return j.data; }));
     // V2.856: schedule History, loaded only when the panel is opened.
     const HIST_EVENTS = {CREATE: 'Created', EDIT: 'Edited', CANCEL: 'Cancelled', DATA_DELETE: 'Deleted permanently'};
@@ -653,7 +657,7 @@
         if (!r || r.kind === 'daily' || !canReportManage) return;
         const min = r.days[0] || '', val = TODAY >= min ? TODAY : min;
         const box = $('rowActions');
-        box.innerHTML = '<form method="post" action="audit_calendar.php" class="row" style="width:100%">' + data.csrf + '<input type="hidden" name="action" value="close_report"><input type="hidden" name="entry_id" value="' + r.id + '"><div class="fld" style="flex:1;min-width:160px"><label for="calCloseDate">Closed report date</label><input id="calCloseDate" type="date" name="closed_report_date" value="' + esc(val) + '" min="' + esc(min) + '" aria-describedby="calCloseHint" data-focus><small id="calCloseHint" style="display:block;margin-top:3px;font-size:11px;color:#5e6879;font-weight:650">Blank = today</small></div><button type="submit" class="btn green" style="align-self:flex-end">Save closed date</button></form>';
+        box.innerHTML = '<form method="post" action="' + FCAL_ROUTE + '" class="row" style="width:100%">' + data.csrf + '<input type="hidden" name="action" value="close_report"><input type="hidden" name="entry_id" value="' + r.id + '"><div class="fld" style="flex:1;min-width:160px"><label for="calCloseDate">Closed report date</label><input id="calCloseDate" type="date" name="closed_report_date" value="' + esc(val) + '" min="' + esc(min) + '" aria-describedby="calCloseHint" data-focus><small id="calCloseHint" style="display:block;margin-top:3px;font-size:11px;color:#5e6879;font-weight:650">Blank = today</small></div><button type="submit" class="btn green" style="align-self:flex-end">Save closed date</button></form>';
         const input = $('calCloseDate');
         if (input) input.focus();
     }
@@ -735,7 +739,7 @@
             HO = {date, start: r.start_time || '', end: r.end_time || '', sections: new Set((r.section_codes || []).filter(c => deptOf(c))), reason: r.reason_code || '', remarks: r.reason_remarks || '', selected: new Set(r.staff_ids || staffFilter), instructions: r.instructions || {}, duties: {}, key: /^[a-f0-9]{64}$/.test(r.request_key || '') ? r.request_key : data.hoKey};
         }
         AD = null;
-        show('<form method="post" action="audit_calendar.php" id="hoForm" class="acal-form-drawer">' + data.csrf
+        show('<form method="post" action="' + FCAL_ROUTE + '" id="hoForm" class="acal-form-drawer">' + data.csrf
             + '<input type="hidden" name="action" value="create_ho_drawer"><input type="hidden" name="year" value="' + Y + '"><input type="hidden" name="request_key" value="' + esc(HO.key) + '">' + (inline ? '<input type="hidden" name="return_to" value="create">' : '')
             + shellHead('Add schedule', SHELL_SUB) + '<div class="dbody">' + shellTabs(false)
             + (data.hoError && retry ? '<p role="alert" class="note">' + esc(data.hoError) + '</p>' : '')
@@ -765,11 +769,11 @@
             + (edit ? '<div class="fsec"><h4>Reason of change</h4><div class="two"><label class="fld" for="adChg">Reason <span class="fld-hint">(required when the date or team changes, and to delete)</span><select id="adChg" name="change_reason" class="tw:sched-select">' + optionsHtml(CHANGE_REASONS, '', 'Choose reason') + '</select></label><label class="fld" for="adChgRm">Reason remarks <span class="fld-hint">(required for Other)</span><input id="adChgRm" name="change_remarks" class="tw:sched-input" maxlength="255"></label></div></div>' + historyHtml('INVENTORY', AD.id) : '')
             + '<div data-assignment-review hidden></div></div>'
             + '<div class="dfoot">' + (edit ? '<button type="submit" class="btn danger sm" form="acalDelForm">Delete row</button>' : '') + '<span class="grow"></span><button type="button" class="btn" data-close>Cancel</button>' + '<button type="submit" class="btn primary" id="adSave">' + (edit ? 'Save' : 'Save assignment') + '</button></div>';
-        show('<form method="post" action="audit_calendar.php" id="acalForm" class="acal-form-drawer" style="display:flex;flex-direction:column;flex:1;min-height:0">' + data.csrf
+        show('<form method="post" action="' + FCAL_ROUTE + '" id="acalForm" class="acal-form-drawer" style="display:flex;flex-direction:column;flex:1;min-height:0">' + data.csrf
             + '<input type="hidden" name="assignment_flow" value="' + (AD.teamEdit ? '1' : '0') + '"><input type="hidden" name="action" value="save_entry"><input type="hidden" name="entry_id" value="' + AD.id + '"><input type="hidden" name="year" value="' + Y + '">'
             + (AD.activity ? '<input type="hidden" name="convert_activity" value="1"><input type="hidden" name="source_kind" value="' + (AD.activity.native ? 'NATIVE' : 'IMPORTED') + '"><input type="hidden" name="source_id" value="' + esc(AD.activity.id.split(':').pop()) + '"><input type="hidden" name="revision" value="' + esc(AD.activity.revision || '0') + '">' : '')
             + staffFilter.map(id => '<input type="hidden" name="keep_auditors[]" value="' + esc(id) + '">').join('') + adHidden() + body + '<input type="hidden" name="assignment_complete" value="1"></form>'
-            + (edit ? '<form method="post" action="audit_calendar.php" id="acalDelForm">' + data.csrf + '<input type="hidden" name="action" value="delete_entry"><input type="hidden" name="entry_id" value="' + AD.id + '"><input type="hidden" name="year" value="' + Y + '"><input type="hidden" name="change_reason"><input type="hidden" name="change_remarks"></form>' : ''), true);
+            + (edit ? '<form method="post" action="' + FCAL_ROUTE + '" id="acalDelForm">' + data.csrf + '<input type="hidden" name="action" value="delete_entry"><input type="hidden" name="entry_id" value="' + AD.id + '"><input type="hidden" name="year" value="' + Y + '"><input type="hidden" name="change_reason"><input type="hidden" name="change_remarks"></form>' : ''), true);
         if (AD.teamEdit) syncTeam();
         updForm(true);
         if (AD.focusDate && $('adD1')) $('adD1').focus();
@@ -1143,7 +1147,7 @@ const T4=['bar','horizontal','line','table'],TG=['gauge','bar','horizontal','lin
 const W={
  trend:{t:'Inventory Trend',types:T4,s:'Report status per period',q:[['data','Trend Data',[['status','Report status'],['cov','Coverage']]]],opts:['type','barStyle','highlight','axis','display','labels',['order','Order',[['cal','Calendar'],['size','Most slots first']]],'col']},
  area:{t:'Area Coverage',s:'Counted vs planned slots per area',q:[['gby','Group by',[['per','Period'],['ent','Area']]],['sm','Compare',[['counted','Counted'],['planned','Planned']],2]],types:T4,opts:['type','barStyle','highlight','axis',['topn','Show',[['all','All'],['5','Top 5'],['10','Top 10']]],'display','labels',['order','Order',[['az','Area A-Z'],['hi','Highest coverage'],['lo','Lowest coverage'],['size','Most slots']]],'col']},
- aud:{t:'Auditor Workload',s:'Physical counts plus reports handled',q:[['gby','Group by',[['per','Period'],['ent','Auditor']]],['sm','Compare',[['phys','Physical count'],['rep','Reporting']],2]],types:T4,opts:['type','barStyle','highlight','axis',['topn','Show',[['all','All'],['5','Top 5'],['10','Top 10']]],'display','labels',['order','Order',[['work','Most work'],['az','Name A-Z']]],'col']},
+ aud:{t:FCAL_STAFF+' Workload',s:'Physical counts plus reports handled',q:[['gby','Group by',[['per','Period'],['ent',FCAL_STAFF]]],['sm','Compare',[['phys','Physical count'],['rep','Reporting']],2]],types:T4,opts:['type','barStyle','highlight','axis',['topn','Show',[['all','All'],['5','Top 5'],['10','Top 10']]],'display','labels',['order','Order',[['work','Most work'],['az','Name A-Z']]],'col']},
  tim:{t:'Report Timeliness',s:'Closed reports vs the '+DUE+' working day rule',types:TG,opts:['type','barStyle','donutStyle','highlight','axis',['group','Group by',[['all','Overall'],['per','Period'],['area','Area'],['rep','Reporting auditor']]],'display','labels','col']},
  qtr:{t:'QTR Report',s:'Counted and planned slots by area and period',types:T4,opts:['type','barStyle','highlight','axis',['metric','Metric',[['counted','Counted'],['planned','Planned'],['cov','Coverage %']]],['by','Compare by',[['q','Quarter'],['m','Month'],['y','Year']]],['topn','Show',[['all','All'],['5','Top 5']]],'display','labels',['order','Order',[['az','Area A-Z'],['hi','Highest coverage'],['size','Most slots']]],'col']}};
 const TOPN=['topn','Show',[['all','All'],['5','Top 5'],['10','Top 10']]];
@@ -1154,7 +1158,7 @@ if(DATA.kpi)Object.assign(W,{
  per:{t:'Personnel',s:'Days per staff up to today. Present = days with H.O, Onsite or other work, minus Absent, leave and Rest Day.',types:T4,opts:['type','barStyle','highlight','axis',TOPN,'display','labels',['order','Order',[['az','Name A-Z'],['size','Most present days']]],'col']},
  act:{t:'Daily Activities',s:'Staff-days by activity type from the Daily Schedule import and Calendar entries',types:T4,opts:['type','barStyle','highlight','axis','display','labels','col']},
  fun:{t:'Functional Assignments',s:'H.O + Onsite staff-days; one staff on one day counts once per type',types:T4,q:[['gby','Group by',[['per','Period'],['area','Area'],['co','Company'],['grp','SW / Ocampos']]]],opts:['type','barStyle','highlight','axis','display','labels','col']},
- fap:{t:'Summary per Audit Personnel',s:'Staff-days per staff; follows the Functional Assignments period and filters',types:T4,opts:['type','barStyle','highlight','axis',TOPN,'display','labels',['order','Order',[['size','Most staff-days'],['az','Name A-Z']]],'col']},
+ fap:{t:'Summary per '+FCAL_LABEL+' Personnel',s:'Staff-days per staff; follows the Functional Assignments period and filters',types:T4,opts:['type','barStyle','highlight','axis',TOPN,'display','labels',['order','Order',[['size','Most staff-days'],['az','Name A-Z']]],'col']},
  hod:{t:'H.O Assignment',s:'H.O staff-days per department; pick a department below to see its sections',types:T4,opts:['type','barStyle','highlight','axis',TOPN,'display','labels',['order','Order',[['size','Most staff-days'],['az','A-Z']]],'col']}});
 /* V2.893 branch KPIs (every dashboard viewer): DATA.br = one row per roster branch-period, same source as Branch Overview */
 Object.assign(W,{
@@ -1180,7 +1184,7 @@ function kpiCalc(w){use(w);const H=[],O=[],hs=new Set(),os=new Set();
  const last=t=>{const x=R.filter(r=>t(r)&&r.y===DATA.year&&r.m<=cm);if(!x.length)return null;const m=Math.max(...x.map(r=>r.m)),y=x.filter(r=>r.m===m);return{l:t===isSW?'Q'+(Math.floor(m/3)+1):MS[m],p:pc(y.filter(r=>r.v).length,y.length)};};
  return{H,O,ho:hs.size,ons:os.size,fun:hs.size+os.size,nb:A.length,vis,rem:A.length-vis,sw:last(isSW),oc:last(r=>!isSW(r))};}
 const ROWHEAD={fun:()=>({area:'Area',co:'Company',grp:'Group'})[OPT.fun.gby]||'Period',fap:()=>'Staff',hod:()=>DR.hod.dept?'Section':'Department',brd:()=>bm()?'Period':DR.brd.area?(DR.brd.st==='vis'?'Branch':'Company'):DR.brd.st?'Area':'Group',acc:()=>'Period',ons:()=>OPT.ons.gby==='co'?'Company':'Area',ho:()=>({co:'Company',sec:'Section'})[OPT.ho.gby]||'Department',chg:()=>'Reason of change',per:()=>'Staff',act:()=>'Period'};
-const rowHead=w=>ROWHEAD[w]?ROWHEAD[w]():w==='trend'||splitOn(w)?'Period':w==='aud'?'Auditor':w==='tim'?'Group':'Area';
+const rowHead=w=>ROWHEAD[w]?ROWHEAD[w]():w==='trend'||splitOn(w)?'Period':w==='aud'?FCAL_STAFF:w==='tim'?'Group':'Area';
 const sel=(w,k,l,o)=>`<label class="cov-type-label" data-gk-host="${k}">${l}<select data-gw="${w}" data-gk="${k}" aria-label="${l} for ${W[w].t}">${o.map(([x,y])=>`<option value="${x}"${String(OPT[w][k])===x?' selected':''}>${y}</option>`).join('')}</select></label>`;
 const sw=(w,k,l,o,host)=>`<div class="cov-label-controls" data-gk-host="${k}"><span>${l}</span><div role="group" aria-label="${l}">${o.map(([x,y])=>`<button type="button" data-gw="${w}" data-gk="${k}" data-gv="${x}" aria-pressed="${String(OPT[w][k])===x}">${y}</button>`).join('')}</div></div>`;
 function optHtml(w,o){const d=W[w];
@@ -1221,7 +1225,7 @@ const rangeText=()=>rF.f||rF.t?(rF.f||'start')+' to '+(rF.t||'end'):'';
 function filterText(){return DATA.year+' • '+(rF.a==='All'?'All areas':rF.a)+' • '+(rF.c==='All'?'All companies':rF.c)+' • '+(rF.u==='All'?'All staff':(DATA.roster||{})[rF.u]||rF.u)+(rangeText()?' • '+rangeText():'');}
 const fTxt=()=>[rF.a==='All'?'All areas':rF.a,rF.c==='All'?'All companies':rF.c,rF.g==='All'?'SW + Ocampos':grpName(rF.g)].concat(rangeText()?[rangeText()]:[]).join(' · ');
 const shown=k=>{if(k==='kpi')return true;const p=panelOf(k),s=p&&p.closest('[data-drill]');return !!p&&!(s&&s.hidden);};
-function syncContext(){try{const c=JSON.parse(root.dataset.reportContext||'{}');c.filters=[{label:'Year',value:String(DATA.year)}].concat(PKEYS.filter(shown).map(k=>{use(k);return{label:'Period · '+(k==='kpi'?'Audit KPIs':W[k].t),value:perText()+(PER.sel[PER.mode]?' ('+perNames()+')':'')+(FKEYS.includes(k)?' · '+fTxt():'')};}));root.dataset.reportContext=JSON.stringify(c);}catch(e){}}
+function syncContext(){try{const c=JSON.parse(root.dataset.reportContext||'{}');c.filters=[{label:'Year',value:String(DATA.year)}].concat(PKEYS.filter(shown).map(k=>{use(k);return{label:'Period · '+(k==='kpi'?FCAL_LABEL+' KPIs':W[k].t),value:perText()+(PER.sel[PER.mode]?' ('+perNames()+')':'')+(FKEYS.includes(k)?' · '+fTxt():'')};}));root.dataset.reportContext=JSON.stringify(c);}catch(e){}}
 /* V2.893 Audit KPI cards: numbers from kpiCalc('kpi') (strip period + filters); PHP prints the branch numbers first */
 /* V2.1038 Closed branches: not counted in Target / Visited / For visit. Closed in this period = no counted row in that month (Ocampos) or quarter (SW). */
 let CLSC='p';
@@ -1244,12 +1248,12 @@ function repKpis(){const k=kpiCalc('kpi'),n=x=>Number(x).toLocaleString('en-US')
  closedKpi();
  const fs=document.getElementById('acalRepFs');if(fs)fs.textContent=filterText();syncContext();}
 /* per-panel filters (D5): Date From/To, Area, Company, Group; H.O has no area or group */
-function fHtml(w){use(w);const u=k=>[...new Set(ROWS.map(r=>r[k]))].filter(Boolean).sort(),nm=w==='kpi'?'Audit KPIs':W[w].t,ho=w==='hod',
+function fHtml(w){use(w);const u=k=>[...new Set(ROWS.map(r=>r[k]))].filter(Boolean).sort(),nm=w==='kpi'?FCAL_LABEL+' KPIs':W[w].t,ho=w==='hod',
   s=(k,l,all,list)=>'<label class="cov-type-label">'+l+'<select data-fw="'+w+'" data-fk="'+k+'" aria-label="'+l+' for '+esc(nm)+'"><option value="All">All '+all+'</option>'+list.map(x=>'<option'+(rF[k]===x?' selected':'')+'>'+esc(x)+'</option>').join('')+'</select></label>',
   d=(k,l)=>'<label class="cov-type-label">'+l+'<input type="date" data-fw="'+w+'" data-fk="'+k+'" value="'+esc(rF[k])+'" aria-label="'+l+' for '+esc(nm)+'"></label>';
  return '<div class="acal-fx" data-gk-host="filters">'+d('f','Date from')+d('t','Date to')+(ho?'':s('a','Area','areas',u('a')))+s('c','Company','companies',u('c').filter(x=>coOK(x,rF.g)))
   +(ho?'':'<div class="cov-label-controls"><span>Group</span><div role="group" aria-label="Group for '+esc(nm)+'">'+[['All','All'],['SW','SW'],['OCAMPOS','Ocampos']].map(([x,y])=>'<button type="button" data-fw="'+w+'" data-fk="g" data-fv="'+x+'" aria-pressed="'+(rF.g===x)+'">'+y+'</button>').join('')+'</div></div>')
-  +(w==='kpi'||w==='fun'||w==='fap'||ho?'<small class="cov-note">Area and Group do not narrow H.O staff-days; Company narrows H.O by the section company.'+(w==='fap'?' Present, Absent, Leave and Rest Day have no area or company: with a filter on, only the staff listed keep them.':'')+(w==='fun'||w==='fap'?' Shared by Functional Assignments and Summary per Audit Personnel.':'')+'</small>':'')+'</div>';}
+  +(w==='kpi'||w==='fun'||w==='fap'||ho?'<small class="cov-note">Area and Group do not narrow H.O staff-days; Company narrows H.O by the section company.'+(w==='fap'?' Present, Absent, Leave and Rest Day have no area or company: with a filter on, only the staff listed keep them.':'')+(w==='fun'||w==='fap'?' Shared by Functional Assignments and Summary per '+FCAL_LABEL+' Personnel.':'')+'</small>':'')+'</div>';}
 /* V2.893 drill controller: one inline section open at a time, ?kpi= kept in the URL */
 const DRILL={fun:'fun',ho:'hod',ons:'brd',br:'brd',vis:'brd',rem:'brd',acc:'acc'},KNAME={fun:'Functional Assignment',ho:'H.O Assignment',ons:'Onsite Assignment',br:'No. of Branch',vis:'Visited Branch',rem:'Branch for Visit',acc:'Accomplishment'};
 let OPEN='',VALL=false;
@@ -1408,21 +1412,21 @@ function drawW(w,rs){use(w);const o=OPT[w],box=boxEl(w),series=seriesOf(w),rows=
  const ranked=w!=='trend'&&w!=='act'&&w!=='acc'&&!(w==='fun'&&OPT.fun.gby==='per')&&!splitOn(w),perRow=series.length<=1?14:series.length<=2?12:series.length<=4?8:series.length<=8?4:3;
  if(!ranked||rows.length<=perRow)return drawPlot(w,box,rows,series,c,{w,allNames:true,dense:series.length>6});
  const vals=rows.flatMap(r=>series.map(s=>c.axisPct?c.share(r,s):c.val(r,s))),range={low:Math.min(0,...vals),high:Math.max(1,...vals)};
- const nm={aud:'Auditors',per:'Staff',fap:'Staff',chg:'Reasons',ho:'Groups',hod:DR.hod.dept?'Sections':'Departments',fun:'Groups',brd:bm()?'Periods':DR.brd.area?(DR.brd.st==='vis'?'Branches':'Companies'):DR.brd.st?'Areas':'Groups'}[w]||(w==='ons'&&OPT.ons.gby==='co'?'Companies':'Areas'),per=Math.ceil(rows.length/Math.ceil(rows.length/perRow)); /* equal pages: 9 rows = 5+4, never 8+1 */
+ const nm={aud:FCAL_STAFF+'s',per:'Staff',fap:'Staff',chg:'Reasons',ho:'Groups',hod:DR.hod.dept?'Sections':'Departments',fun:'Groups',brd:bm()?'Periods':DR.brd.area?(DR.brd.st==='vis'?'Branches':'Companies'):DR.brd.st?'Areas':'Groups'}[w]||(w==='ons'&&OPT.ons.gby==='co'?'Companies':'Areas'),per=Math.ceil(rows.length/Math.ceil(rows.length/perRow)); /* equal pages: 9 rows = 5+4, never 8+1 */
  for(let st=0;st<rows.length;st+=per){const e=Math.min(rows.length,st+per),h=document.createElement('h4');h.className='cov-rank-caption';h.textContent=nm+' '+(st+1)+(e>st+1?'–'+e:'')+' of '+rows.length;box.append(h);drawPlot(w,box,rows.slice(st,e),series,c,{w,allNames:true,dense:series.length>6,range,cls:'cov-rank-section'});}}
 
 /* Charges panel frame: caption (drawW), Period values expander and footnote; View All opens the expander */
-const VOPEN={},VLAB={trend:'Period values',area:'Area values',aud:'Auditor values',tim:'Group values',qtr:'Area values',ons:'Values',ho:'Values',chg:'Change records',per:'Staff values',act:'Period values',fun:'Values',fap:'Staff values',hod:'Values',brd:'Values',acc:'Period values'},VUNIT={trend:'periods',area:'areas',aud:'auditors',tim:'groups',qtr:'areas',ons:'groups',ho:'groups',chg:'changes',per:'staff',act:'periods',fun:'groups',fap:'staff',hod:'groups',brd:'groups',acc:'periods'};
+const VOPEN={},VLAB={trend:'Period values',area:'Area values',aud:FCAL_STAFF+' values',tim:'Group values',qtr:'Area values',ons:'Values',ho:'Values',chg:'Change records',per:'Staff values',act:'Period values',fun:'Values',fap:'Staff values',hod:'Values',brd:'Values',acc:'Period values'},VUNIT={trend:'periods',area:'areas',aud:'auditors',tim:'groups',qtr:'areas',ons:'groups',ho:'groups',chg:'changes',per:'staff',act:'periods',fun:'groups',fap:'staff',hod:'groups',brd:'groups',acc:'periods'};
 /* V2.862 Cancelled / Changed: every change with reason, old vs new, staff, who changed it and when (newest first) */
 function chgList(bd,rs){const fmt=(a,b)=>a&&b&&a!==b?a+' → '+b:a||b||'—',src={ons:'Onsite',ho:'H.O',day:'Other daily'},list=rs.slice().sort((a,b)=>(b.at||'').localeCompare(a.at||'')),top=list.slice(0,300);
  bd.innerHTML=(list.length>top.length?'<p class="cov-note">Showing the newest 300 of '+list.length+'. Narrow the period to see older changes.</p>':'')+'<div class="cov-values-scroll" tabindex="0" role="region" aria-label="Change records"><table class="acal-chg"><thead><tr><th>Schedule date</th><th>Type</th><th>Staff</th><th>Place</th><th>Reason of change</th><th>Changed by</th></tr></thead><tbody>'
   +top.map(r=>'<tr><td>'+esc(fmt(r.d0,r.d1))+'</td><td>'+esc(src[r.src]+' · '+(r.ev==='CANCEL'?'Cancelled':'Changed'))+'</td><td>'+esc(fmt(r.n0,r.n1))+'</td><td>'+esc(fmt(r.p0,r.p1))+'</td><td><strong>'+esc(r.rl||r.rc)+'</strong>'+(r.rm?'<br>'+esc(r.rm):'')+'</td><td>'+esc(r.by)+'<br><small>'+esc(r.at)+'</small></td></tr>').join('')+'</tbody></table></div>';}
-function renderW(w,rs){drawW(w,rs);const box=boxEl(w);if(UNL[w]&&UNL[w].length&&(w==='per'||w==='fap'))box.insertAdjacentHTML('beforeend','<p class="cov-note" role="note">Not linked to the Audit Directory, so left out of this chart: '+esc(UNL[w].join(', '))+'. Their days still count in the totals. Link them in Records (Original staff).</p>');if(w==='brd'&&VALL)box.insertAdjacentHTML('afterbegin','<p class="cov-data-scope">Onsite staff-days: '+kpiCalc('fun').ons+'</p>');if(!box.querySelector('.cov-legend'))return;use(w);
+function renderW(w,rs){drawW(w,rs);const box=boxEl(w);if(UNL[w]&&UNL[w].length&&(w==='per'||w==='fap'))box.insertAdjacentHTML('beforeend','<p class="cov-note" role="note">Not linked to the '+FCAL_LABEL+' Directory, so left out of this chart: '+esc(UNL[w].join(', '))+'. Their days still count in the totals. Link them in Records (Original staff).</p>');if(w==='brd'&&VALL)box.insertAdjacentHTML('afterbegin','<p class="cov-data-scope">Onsite staff-days: '+kpiCalc('fun').ons+'</p>');if(!box.querySelector('.cov-legend'))return;use(w);
  const rows=model(w,rs),series=seriesOf(w);
  if(OPT[w].type!=='table'||w==='chg'){const d=document.createElement('details');d.className='cov-period-values';d.open=!!VOPEN[w];d.addEventListener('toggle',()=>{VOPEN[w]=d.open;});
   d.innerHTML='<summary><span class="cov-values-chevron" aria-hidden="true">&rsaquo;</span><strong>'+VLAB[w]+'</strong><span class="cov-period-count">('+(w==='chg'?rs.length:rows.length)+' '+VUNIT[w]+')</span></summary>';
   const bd=document.createElement('div');bd.className='cov-values-body';d.append(bd);if(w==='chg')chgList(bd,rs);else drawTable(w,bd,rows,series,ctx(w,rows,series));box.append(d);}
- box.insertAdjacentHTML('beforeend','<p class="cov-foot">'+(w==='per'?'Counts follow the selected periods and filters; each staff-day counts once per column.':w==='act'?'Counts follow the selected periods, Period date and Auditor filter; each staff-day counts once per type.':w==='chg'||w==='ho'?'Counts follow the selected periods, Period date and Auditor filter.':'Counts follow the selected periods and filters. Closed or not-open branches are not counted.')+' Exact values are in '+VLAB[w]+'.</p>');if(w==='brd'||w==='hod')box.insertAdjacentHTML('beforeend',lvHtml(w,rows)+(w==='brd'&&DR.brd.area?brTable():''));}
+ box.insertAdjacentHTML('beforeend','<p class="cov-foot">'+(w==='per'?'Counts follow the selected periods and filters; each staff-day counts once per column.':w==='act'?'Counts follow the selected periods, Period date and '+FCAL_STAFF+' filter; each staff-day counts once per type.':w==='chg'||w==='ho'?'Counts follow the selected periods, Period date and '+FCAL_STAFF+' filter.':'Counts follow the selected periods and filters. Closed or not-open branches are not counted.')+' Exact values are in '+VLAB[w]+'.</p>');if(w==='brd'||w==='hod')box.insertAdjacentHTML('beforeend',lvHtml(w,rows)+(w==='brd'&&DR.brd.area?brTable():''));}
 /* V2.893 drill: level lists are real buttons under the chart; the last level is a plain list or table */
 const lvBtns=(w,a)=>'<ul class="acal-lv" aria-label="'+esc(W[w].t)+' levels">'+a.map(([v,l,n])=>'<li><button type="button" data-drill-to="'+esc(v)+'" data-dw="'+w+'"><span>'+esc(l)+'</span><strong>'+n+'</strong></button></li>').join('')+'</ul>';
 function lvHtml(w,rows){if(w==='brd'&&DR.brd.area)return '';if(w==='brd'&&!DR.brd.st){const k=kpiCalc('brd');return lvBtns(w,[['vis','Visited',k.vis],['rem','For visit',k.rem]]);}

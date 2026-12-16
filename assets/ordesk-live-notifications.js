@@ -85,6 +85,7 @@
             "charges_monitoring.php": ["CHARGES"],
             "audit_adjustments.php": ["AUDIT_ADJUSTMENTS"],
             "ceo_approvals.php": ["CEO_APPROVALS"],
+            "log_approvals.php": ["LOG_APPROVALS"],
             "admin_tickets.php": ["ADMIN_TICKETS"]
         };
         return map[file] || [];
@@ -394,7 +395,8 @@
 
     // V2.854: opening My Audit Schedule / Schedule Monitoring marks the Audit Calendar notices it shows as read.
     function autoClearCalendar(items) {
-        if (!/(^|\/)audit_calendar\.php$/.test(window.location.pathname)) return;
+        var calPage = (window.location.pathname.match(/(?:^|\/)((?:audit|mis)_calendar\.php)$/) || [])[1];
+        if (!calPage) return;
         var params = new URLSearchParams(window.location.search);
         var view = params.get("view") || "", ws = params.get("workspace") || "calendar";
         // V2.855: own notices (view=mine links) also clear on the Audit Schedule calendar without a staff filter.
@@ -402,16 +404,17 @@
         var dest = ownCalendar ? "view=mine" : (ws === "schedule" ? "workspace=schedule" : "");
         if (!dest) return;
         markRead(items.filter(function (item) {
-            return !item.is_read && String(item.url || "").indexOf("audit_calendar.php?" + dest) === 0;
+            return !item.is_read && String(item.url || "").indexOf(calPage + "?" + dest) === 0;
         }).map(function (item) { return item.event_key; }));
     }
 
     // John 2026-12-04: opening an LGT request clears its sidebar badge (the item is marked read).
     function autoClearLgt(items) {
-        if (!/(^|\/)ceo_approvals\.php$/.test(window.location.pathname)) return;
+        var pg = window.location.pathname.match(/(^|\/)((?:ceo|log)_approvals\.php)$/);
+        if (!pg) return;
         var params = new URLSearchParams(window.location.search);
         if (params.get("mode") !== "view" || !params.get("id")) return;
-        var dest = "ceo_approvals.php?mode=view&id=" + params.get("id");
+        var dest = pg[2] + "?mode=view&id=" + params.get("id");
         markRead(items.filter(function (item) { return !item.is_read && String(item.url || "") === dest; }).map(function (item) { return item.event_key; }));
     }
 
@@ -430,6 +433,7 @@
             CREATIVES: "a[href^='creatives.php']",
             AUDIT: "a[href^='audit.php']",
             CEO_APPROVALS: "a[href^='ceo_approvals.php']",
+            LOG_APPROVALS: "a[href^='log_approvals.php']",
             ADMIN_TICKETS: "a[href^='admin_tickets.php']"
         };
         Object.keys(routes).forEach(function (module) {
@@ -437,7 +441,7 @@
             if (link) replaceLinkBadge(link, counts[module] || 0, module === "STOCKREQ" && feedbackUnavailable);
         });
         lastModuleCounts = counts;
-        var calLink = document.querySelector(".sidebar a[href^='audit_calendar.php']");
+        var calLink = document.querySelector(".sidebar a[href^='audit_calendar.php'], .sidebar a[href^='mis_calendar.php'], .sidebar a[href^='admin_calendar.php']");
         if (calLink) {
             // V2.854: parent shows the total only while collapsed; expanded, the badge sits on the child it opens.
             var calTotal = Number(counts.AUDIT_CALENDAR || 0) + Number(counts.AUDIT_CALENDAR_REVIEW || 0);
@@ -452,7 +456,7 @@
         }
         // Each destination item (sidebar submenu + page tab) carries only its own count.
         // V2.887: AUDIT_CALENDAR_ALL = Audit Schedule sidebar link, which now holds the Schedule Monitoring tab too.
-        document.querySelectorAll("[data-live-badge^='AUDIT_CALENDAR']").forEach(function (el) { var k = el.getAttribute("data-live-badge"); replaceLinkBadge(el, k === "AUDIT_CALENDAR_ALL" ? Number(counts.AUDIT_CALENDAR || 0) + Number(counts.AUDIT_CALENDAR_REVIEW || 0) : Number(counts[k] || 0)); });
+        document.querySelectorAll("[data-live-badge^='AUDIT_CALENDAR'],[data-live-badge^='MIS_CALENDAR'],[data-live-badge^='ADMIN_CALENDAR']").forEach(function (el) { var k = el.getAttribute("data-live-badge"), m = k.match(/^(AUDIT_CALENDAR|MIS_CALENDAR|ADMIN_CALENDAR)_ALL$/); replaceLinkBadge(el, m ? Number(counts[m[1]] || 0) + Number(counts[m[1] + "_REVIEW"] || 0) : Number(counts[k] || 0)); });
         var stockRequestLink = document.querySelector(".sidebar a[href^='stock_requests.php']");
         if (stockRequestLink) {
             var stockDetails = stockRequestLink.closest("details.side-dropdown");
@@ -485,7 +489,7 @@
     }
 
     function moduleLabel(module) {
-        var labels = {PERMIT_FILES:"Administrative Documents",JOBS:"Jobs",POUCH:"Pouch Delivery",STOCKREQ:"Stock Requests",STOCKTRANSFER:"Stock Transfer",SUPPLIES:"Office Supplies",DISPLAY:"Display Assets",BILLING:"Billing Ticketing",CARD:"Sales Payment Approval",HR:"HR Requests",HR_INVENTORY:"HR Inventory",CREATIVES:"Marketing Materials",CREATIVE_MATERIALS:"Creative Materials",AUDIT:"Audit Findings",CHARGES:"Charges",AUDIT_ADJUSTMENTS:"Audit Adjustments",CEO_APPROVALS:"LGT Approvals",ADMIN_TICKETS:"Admin Tickets"};
+        var labels = {PERMIT_FILES:"Administrative Documents",JOBS:"Jobs",POUCH:"Pouch Delivery",STOCKREQ:"Stock Requests",STOCKTRANSFER:"Stock Transfer",SUPPLIES:"Office Supplies",DISPLAY:"Display Assets",BILLING:"Billing Ticketing",CARD:"Sales Payment Approval",HR:"HR Requests",HR_INVENTORY:"HR Inventory",CREATIVES:"Marketing Materials",CREATIVE_MATERIALS:"Creative Materials",AUDIT:"Audit Findings",CHARGES:"Charges",AUDIT_ADJUSTMENTS:"Audit Adjustments",CEO_APPROVALS:"LGT Approvals",LOG_APPROVALS:"LOG Approvals",ADMIN_TICKETS:"Admin Tickets"};
         return labels[String(module || "").toUpperCase()] || String(module || "").replace(/_/g, " ");
     }
 

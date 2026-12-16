@@ -233,6 +233,7 @@ $sb_email = $_SESSION["email"] ?? "";
 
 $sb_is_admin = $sb_role === "ADMIN";
 $sb_is_ceo = $sb_role === "CEO";
+$sb_is_log = !$sb_is_admin && function_exists("ordesk_is_log_approver") && ordesk_is_log_approver(); // V2.1048 LOG boss: Home, LOG Approval, Admin Tickets, Contracts, System Support only (John 2026-12-16)
 $sb_is_support_operator = function_exists("ordesk_is_system_support_operator") ? ordesk_is_system_support_operator() : $sb_is_admin;
 $sb_is_mis = function_exists("ordesk_is_mis_team") ? ordesk_is_mis_team() : (($sb_role === "STAFF" || $sb_role === "MANAGER") && in_array($sb_department, ["MIS", "MANAGEMENT INFORMATION SYSTEM", "MANAGEMENT INFORMATION SYSTEMS"], true));
 $sb_is_stock_viewer = $sb_role === "STOCK_CONTROL_VIEWER";
@@ -249,6 +250,52 @@ $sb_is_audit = function_exists("ordesk_is_audit_team") ? ordesk_is_audit_team() 
 $sb_is_mp_mgr = function_exists("ordesk_parent_manager_covers") && ordesk_parent_manager_covers(["AUDIT", "ADMIN OFFICE", "MIS"]);
 $sb_is_audit_tc = (function_exists("ordesk_can_manage_audit_personnel") && ordesk_can_manage_audit_personnel())
     || (function_exists("ordesk_parent_manager_covers") && ordesk_parent_manager_covers(["AUDIT"]));
+// V2.1057: MIS + Admin Calendar links render right under Audit Calendar when that section is shown; otherwise at their old spot further down.
+$sb_field_cal_done = false;
+$sb_field_cal = function () use (&$sb_field_cal_done) { $sb_field_cal_done = true; ?>
+    <?php /* MIS Calendar (calendar only, no Transpo): coordinators get the group, MIS staff one link; mirrors the Audit block. */
+    if (!function_exists("ordesk_can_access_module") || ordesk_can_access_module("MIS_CALENDAR")):
+        $sb_mis_cal_coord = (function_exists("ordesk_can_manage_mis_personnel") && ordesk_can_manage_mis_personnel()) || (function_exists("ordesk_is_admin") && ordesk_is_admin());
+        $sb_mis_cal_ws = $_GET['workspace'] ?? 'calendar';
+        if ($sb_mis_cal_coord): ?>
+    <details class="side-dropdown" <?php echo sb_is_page("mis_calendar.php") ? "open" : ""; ?>>
+        <summary><span class="nav-left"><?php echo sb_icon("calendar"); ?><span class="nav-text">MIS Calendar</span></span><span class="chev">&#8964;</span></summary>
+        <div class="side-submenu">
+            <a href="mis_calendar.php?workspace=report" class="<?php echo sb_is_page("mis_calendar.php") && $sb_mis_cal_ws === 'report' ? 'active' : ''; ?>">Dashboard</a>
+            <a href="mis_calendar.php?workspace=calendar" data-live-badge="MIS_CALENDAR_ALL" class="<?php echo sb_is_page("mis_calendar.php") && in_array($sb_mis_cal_ws, ['calendar', 'schedule', 'branches'], true) ? 'active' : ''; ?>">Summary Schedule</a>
+            <a href="mis_calendar.php?view=dashboard&amp;workspace=create" class="<?php echo sb_is_page("mis_calendar.php") && $sb_mis_cal_ws === 'create' ? 'active' : ''; ?>">Schedule Creation</a>
+            <a href="mis_calendar.php?workspace=records" class="<?php echo sb_is_page("mis_calendar.php") && $sb_mis_cal_ws === 'records' ? 'active' : ''; ?>">Records</a>
+        </div>
+    </details>
+        <?php else: ?>
+    <a href="mis_calendar.php" class="<?php echo sb_is_page("mis_calendar.php") ? "active" : ""; ?>">
+        <span class="nav-left"><?php echo sb_icon("calendar"); ?><span class="nav-text">MIS Calendar</span></span>
+    </a>
+        <?php endif; ?>
+    <?php endif; ?>
+
+    <?php /* Admin Calendar (Admin Office team): same pattern as MIS Calendar above; one global block covers every Admin Office menu copy. */
+    if (function_exists("ordesk_can_access_module") && ordesk_can_access_module("ADMIN_CALENDAR")):
+        $sb_adm_cal_coord = (function_exists("ordesk_can_manage_admin_office_personnel") && ordesk_can_manage_admin_office_personnel()) || (function_exists("ordesk_is_admin") && ordesk_is_admin());
+        $sb_adm_cal_ws = $_GET['workspace'] ?? 'calendar';
+        $sb_adm_cal_page = sb_is_page("admin_calendar.php") || sb_is_page("admin_time_off.php");
+        if ($sb_adm_cal_coord): ?>
+    <details class="side-dropdown" <?php echo $sb_adm_cal_page ? "open" : ""; ?>>
+        <summary><span class="nav-left"><?php echo sb_icon("calendar"); ?><span class="nav-text">Admin Calendar</span></span><span class="chev">&#8964;</span></summary>
+        <div class="side-submenu">
+            <a href="admin_calendar.php?workspace=report" class="<?php echo sb_is_page("admin_calendar.php") && $sb_adm_cal_ws === 'report' ? 'active' : ''; ?>">Dashboard</a>
+            <a href="admin_calendar.php?workspace=calendar" data-live-badge="ADMIN_CALENDAR_ALL" class="<?php echo sb_is_page("admin_calendar.php") && in_array($sb_adm_cal_ws, ['calendar', 'schedule', 'branches'], true) ? 'active' : ''; ?>">Summary Schedule</a>
+            <a href="admin_calendar.php?view=dashboard&amp;workspace=create" class="<?php echo sb_is_page("admin_calendar.php") && $sb_adm_cal_ws === 'create' ? 'active' : ''; ?>">Schedule Creation</a>
+            <a href="admin_calendar.php?workspace=records" class="<?php echo sb_is_page("admin_calendar.php") && $sb_adm_cal_ws === 'records' ? 'active' : ''; ?>">Records</a>
+        </div>
+    </details>
+        <?php else: ?>
+    <a href="admin_calendar.php" data-live-badge="ADMIN_CALENDAR_ALL" class="<?php echo $sb_adm_cal_page ? "active" : ""; ?>">
+        <span class="nav-left"><?php echo sb_icon("calendar"); ?><span class="nav-text">Admin Calendar</span></span>
+    </a>
+        <?php endif; ?>
+    <?php endif; ?>
+<?php };
 // Admin Section Directory and My Admin Section Team: Admin Office TC/Manager only (helpers/access.php).
 $sb_is_admin_office_mgr = function_exists("ordesk_can_manage_admin_office_personnel") && ordesk_can_manage_admin_office_personnel() && !$sb_is_mp_mgr;
 // MIS Directory and My MIS Team: MIS TC/Manager only; the parent manager gets the combined group instead.
@@ -2053,6 +2100,21 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     <div class="side-section-title">Navigation</div>
 
     <?php ob_start(); ?>
+    <?php /* V2.1047 LOG Approvals: own link ABOVE LGT Approval (the LOG approver has NONE on CEO_APPROVALS, so it cannot live inside that if). */
+    if (function_exists("ordesk_can_access_module") && ordesk_can_access_module("LOG_APPROVALS")):
+        $sb_loa_ceo = function_exists("ordesk_is_log_approver") && ordesk_is_log_approver();
+        $sb_loa_dept = function_exists("ordesk_current_department") ? (string)ordesk_current_department() : "";
+        $sb_loa_count = 0;
+        // $sb_loa_count only picks the link target; the badge itself is the live UNREAD count (ordesk-live-notifications.js, module LOG_APPROVALS), so it clears when opened.
+        if (sb_table_exists($conn, "log_approvals") && sb_table_exists($conn, "log_approval_involved")) {
+            if ($sb_loa_ceo) $sb_loa_count = sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM log_approvals WHERE status='PENDING'");
+            elseif ($sb_loa_dept !== "" && !(function_exists("ordesk_is_admin") && ordesk_is_admin())) $sb_loa_count = sb_count_prepared($conn, "SELECT COUNT(*) AS total FROM log_approvals a JOIN log_approval_involved i ON i.approval_id=a.id WHERE a.status='APPROVED' AND i.status='OPEN' AND i.sort_no>=2 AND i.department=?", "s", $sb_loa_dept);
+        }
+        $sb_loa_mode = ($sb_loa_ceo || (function_exists("ordesk_is_admin") && ordesk_is_admin())) ? "queue" : ($sb_loa_count > 0 ? "involved" : "new"); ?>
+    <a href="log_approvals.php?mode=<?php echo $sb_loa_mode; ?>" class="<?php echo sb_is_page("log_approvals.php") ? "active" : ""; ?>">
+        <span class="nav-left"><?php echo sb_icon("approval"); ?><span class="nav-text"><?php echo "LOG Approval"; ?></span></span>
+    </a>
+    <?php endif; ?>
     <?php /* John 2026-12-03: rendered under Home for every role, one label. V2.970 CEO Approvals: one link for every role (no catalog entry, so no custom-access duplicate). Badge = what needs me now. */
     if (function_exists("ordesk_can_access_module") && ordesk_can_access_module("CEO_APPROVALS")):
         $sb_cea_ceo = function_exists("ordesk_raw_role") && ordesk_raw_role() === "CEO";
@@ -2124,13 +2186,17 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             <span class="nav-left"><?php echo sb_icon("history"); ?><span class="nav-text">Activity Logs</span></span>
         </a>
 
+    <?php elseif ($sb_is_log): ?>
+        <a href="dashboard.php" class="<?php echo sb_active("dashboard.php"); ?>">
+            <span class="nav-left"><?php echo sb_icon("dashboard"); ?><span class="nav-text">Home</span></span>
+        </a><?php echo $sb_cea_html ?? ""; ?>
     <?php elseif ($sb_has_custom_access): ?>
         <a href="dashboard.php" class="<?php echo sb_active("dashboard.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("dashboard"); ?><span class="nav-text">Home</span></span>
         </a><?php echo $sb_cea_html ?? ""; ?>
         <?php foreach ($sb_custom_modules as $moduleKey => $moduleMeta):
             $moduleKey = strtoupper((string)$moduleKey);
-            if($moduleKey === "AUDIT_DIRECTORY" || $moduleKey === "ADMIN_OFFICE_DIRECTORY" || $moduleKey === "MIS_DIRECTORY") continue;
+            if($moduleKey === "AUDIT_DIRECTORY" || $moduleKey === "ADMIN_OFFICE_DIRECTORY" || $moduleKey === "MIS_DIRECTORY" || $moduleKey === "MIS_CALENDAR" || $moduleKey === "ADMIN_CALENDAR") continue; // calendars render as groups via $sb_field_cal
             $moduleRoute = (string)($moduleMeta["route"] ?? "dashboard.php");
             $moduleIcon = (string)($moduleMeta["icon"] ?? "default");
             $moduleLabel = (string)($moduleMeta["label"] ?? $moduleKey);
@@ -2668,6 +2734,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
                 <a href="audit_calendar.php?workspace=records" class="<?php echo sb_is_page("audit_calendar.php") && ($_GET['workspace'] ?? '') === 'records' ? 'active' : ''; ?>">Records</a>
             </div>
         </details>
+        <?php $sb_field_cal(); ?>
         <?php /* V2.964: every Audit manager sees it; only raw TC / System Admin get Releases + Download report, others see P2P rates read-only. */ ?>
         <a href="audit_calendar.php?view=dashboard&amp;workspace=transpo" class="<?php echo sb_is_page("audit_calendar.php") && ($_GET['workspace'] ?? '') === 'transpo' ? 'active' : ''; ?>">
             <span class="nav-left"><?php echo sb_icon("requests"); ?><span class="nav-text">Transpo Liquidation</span></span>
@@ -2676,6 +2743,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         <a href="audit_calendar.php" class="<?php echo sb_is_page("audit_calendar.php") ? "active" : ""; ?>">
             <span class="nav-left"><?php echo sb_icon("calendar"); ?><span class="nav-text">Audit Calendar</span></span>
         </a>
+        <?php $sb_field_cal(); ?>
         <?php endif; ?>
         <?php endif; ?>
 
@@ -2851,6 +2919,9 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         <a href="display_assets.php" class="<?php echo sb_active("display_assets.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("display"); ?><span class="nav-text">Display Asset</span></span><?php echo $sb_display_badge; ?>
         </a>
+        <a href="display_assets.php" class="<?php echo sb_active("display_assets.php"); ?>">
+            <span class="nav-left"><?php echo sb_icon("display"); ?><span class="nav-text">Display Asset</span></span><?php echo $sb_display_badge; ?>
+        </a>
 
         <a href="billing_ticketing.php?mode=branch_requests" class="<?php echo sb_active("billing_ticketing.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("billing"); ?><span class="nav-text">Billing Ticketing</span></span><?php echo $sb_billing_badge; ?>
@@ -2943,6 +3014,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     </details>
     <?php endif; ?>
 
+    <?php if (!$sb_field_cal_done) $sb_field_cal(); ?>
     <?php /* V2.858 MIS Ticketing: branch files, MIS/Admin work the queue (badge = pending). */
     $sb_mis_ticket_staff = $sb_is_admin || $sb_is_mis;
     $sb_mis_filer = ($sb_is_branch && $sb_branch !== "") || $sb_role === "STOCK_CONTROL";

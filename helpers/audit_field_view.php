@@ -1,22 +1,22 @@
 <?php /* V2.705: useful state even if the field asset never starts. */
 $afInitial=null;$afInitialError='';
 try { af_require_schema($conn);$afInitial=af_list($conn,[]); }
-catch(Throwable $e){error_log('ORDESK initial field schedule: '.$e->getMessage());$afInitialError=$e->getCode()===503?$e->getMessage():'Schedules could not be loaded. Please retry or contact your Audit Coordinator.';}
+catch(Throwable $e){error_log('ORDESK initial field schedule: '.$e->getMessage());$afInitialError=$e->getCode()===503?$e->getMessage():'Schedules could not be loaded. Please retry or contact your '.fcal_profile()['label'].' Coordinator.';}
 ?>
 <!-- patch-v2.705 -->
 <section class="af-app" id="afApp" data-schedule="<?php echo max(0,(int)($_GET['assignment'] ?? 0)); ?>">
-    <header class="af-heading"><div><p class="af-eyebrow">AUDIT FIELD OPERATIONS</p><h1>My Summary Schedule</h1><p>Your assignments and individual field progress.</p></div>
+    <header class="af-heading"><div><p class="af-eyebrow"><?php echo acal_h(strtoupper(fcal_profile()["label"])); ?> FIELD OPERATIONS</p><h1>My Summary Schedule</h1><p>Your assignments and individual field progress.</p></div>
         <button class="btn af-refresh" type="button" data-af-refresh>Refresh</button></header>
     <p class="af-notice" title="Activity Completed does not close the report.">Field activity and report progress are tracked separately · Times in Asia/Manila</p>
     <div data-af-message role="status" aria-live="polite"></div>
     <div data-af-list aria-busy="false">
-    <?php if($afInitialError!==''):?><p class="af-error" role="alert"><?=acal_h($afInitialError)?></p><a class="btn" href="audit_calendar.php?view=mine">Retry</a>
-    <?php elseif($afInitial['mapping_required']):?><p class="af-empty">Your Audit account is not yet linked. Please contact your Audit Coordinator or System Administrator.</p>
+    <?php if($afInitialError!==''):?><p class="af-error" role="alert"><?=acal_h($afInitialError)?></p><a class="btn" href="<?php echo fcal_profile()['route']; ?>?view=mine">Retry</a>
+    <?php elseif($afInitial['mapping_required']):?><p class="af-empty">Your account is not yet linked. Please contact your <?php echo fcal_profile()['label']; ?> Coordinator or System Administrator.</p>
     <?php else:?>
     <?php foreach(['today'=>"Today's Assignments",'upcoming'=>'Upcoming Assignments','previous'=>'Previous Assignments'] as $group=>$title):$afGroup=$afInitial['groups'][$group];?>
         <section><h2><?=acal_h($title)?> (<?=(int)$afGroup['total']?>)</h2><div class="af-grid">
         <?php if(!$afGroup['rows']):?><p class="af-empty">No <?=acal_h($group)?> assignments.</p><?php endif;?>
-        <?php foreach($afGroup['rows'] as $r):?><a class="af-card" href="audit_calendar.php?view=mine&amp;assignment=<?=(int)$r['id']?>" data-af-open="<?=(int)$r['id']?>"><span class="af-muted"><?=acal_h($r['date']?:'Date not set')?><?=($r['end_date']&&$r['end_date']!==$r['date'])?' to '.acal_h($r['end_date']):''?></span><strong><?=acal_h($r['branch_name']?:$r['branch_code'])?></strong><p><?=acal_h($r['branch_code'].' · '.$r['company'])?></p><span class="af-status"><?=acal_h(af_labels()[$r['activity']])?></span><p>Report: <?=acal_h($r['report_status'])?></p><?php if($r['instruction']):?><p style="white-space:pre-wrap;overflow-wrap:anywhere"><strong>Your work instructions:</strong> <?=acal_h($r['instruction']['remarks'])?></p><?php endif;?><span>Open assignment and teammates →</span></a><?php endforeach;?>
+        <?php foreach($afGroup['rows'] as $r):?><a class="af-card" href="<?php echo fcal_profile()['route']; ?>?view=mine&amp;assignment=<?=(int)$r['id']?>" data-af-open="<?=(int)$r['id']?>"><span class="af-muted"><?=acal_h($r['date']?:'Date not set')?><?=($r['end_date']&&$r['end_date']!==$r['date'])?' to '.acal_h($r['end_date']):''?></span><strong><?=acal_h($r['branch_name']?:$r['branch_code'])?></strong><p><?=acal_h($r['branch_code'].' · '.$r['company'])?></p><span class="af-status"><?=acal_h(af_labels()[$r['activity']])?></span><p>Report: <?=acal_h($r['report_status'])?></p><?php if($r['instruction']):?><p style="white-space:pre-wrap;overflow-wrap:anywhere"><strong>Your work instructions:</strong> <?=acal_h($r['instruction']['remarks'])?></p><?php endif;?><span>Open assignment and teammates →</span></a><?php endforeach;?>
         </div></section>
     <?php endforeach; ?>
         <?php if (!empty($afInitial['dailyNotice'])): ?><p class="af-notice" role="status"><?=acal_h($afInitial['dailyNotice'])?></p><?php endif; ?>
@@ -46,7 +46,7 @@ catch(Throwable $e){error_log('ORDESK initial field schedule: '.$e->getMessage()
                 <td data-label="Advance" class="num"><?=acal_h(atr_money($t['advance']))?></td>
                 <td data-label="Liquidated" class="num"><?=$done ? acal_h(atr_money($t['actual'])) : '-'?></td>
                 <td data-label="To return / Additional" class="num"><?=$done ? acal_h($t['kind'] === 'EVEN' ? 'Even' : ($t['kind'] === 'RETURN' ? 'To return ' : 'Additional ').atr_money(abs((int) $t['balance']))) : '-'?></td>
-                <td data-label="Files"><?php if (empty($w['files'])): ?>-<?php else: foreach ($w['files'] as $file): ?><a href="audit_calendar.php?action=transpo_file&amp;id=<?=(int) $file['id']?>"><?=acal_h($file['original_name'])?></a><br><?php endforeach; endif; ?></td></tr>
+                <td data-label="Files"><?php if (empty($w['files'])): ?>-<?php else: foreach ($w['files'] as $file): ?><a href="<?php echo fcal_profile()['route']; ?>?action=transpo_file&amp;id=<?=(int) $file['id']?>"><?=acal_h($file['original_name'])?></a><br><?php endforeach; endif; ?></td></tr>
         <?php endforeach; ?>
         </tbody></table></div><?php endif; ?>
     <?php endif; ?>
@@ -56,6 +56,6 @@ catch(Throwable $e){error_log('ORDESK initial field schedule: '.$e->getMessage()
     <section data-af-detail hidden tabindex="-1" aria-label="Assignment details"></section>
     <?php if (af_coordinator()): ?>
     <details class="af-diagnostics"><summary>Account mapping attention</summary><div data-af-diagnostics>Loading account checks…</div>
-        <a class="btn" href="audit_team.php#staff-account-linking">Staff Account Linking</a></details>
+        <a class="btn" href="<?php echo fcal_profile()['team_route']; ?>#staff-account-linking">Staff Account Linking</a></details>
     <?php endif; ?>
 </section>

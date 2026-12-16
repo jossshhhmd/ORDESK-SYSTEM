@@ -589,7 +589,7 @@ $isCreatives = in_array($department, ["CREATIVES / MARKETING", "CREATIVE MARKETI
 $isAudit = function_exists("ordesk_is_audit_team") ? ordesk_is_audit_team() : ($department === "AUDIT");
 $isAdl = $department === "ADL";
 $isAccounting = function_exists("ordesk_is_accounting_team") && ordesk_is_accounting_team();
-$accSummary = ["SUBMITTED" => 0, "IN_REVIEW" => 0, "FOR_LGT" => 0, "RETURNED" => 0, "APPROVED" => 0, "PAID" => 0, "PAID_MONTH" => 0];
+$accSummary = ["SUBMITTED" => 0, "IN_REVIEW" => 0, "FOR_LGT" => 0, "FOR_LOG" => 0, "RETURNED" => 0, "APPROVED" => 0, "PAID" => 0, "PAID_MONTH" => 0];
 if ($isAccounting && !$hasCustomModuleAccess) {
     require_once __DIR__ . "/helpers/accounting_payments.php";
     if (ap_ready($conn)) {
@@ -1431,6 +1431,7 @@ if ($hasCustomModuleAccess) {
             ["Submitted", $accSummary["SUBMITTED"], "New payment requests waiting for Accounting."],
             ["In Review", $accSummary["IN_REVIEW"], "Requests being reviewed by Accounting."],
             ["For LGT Approval", $accSummary["FOR_LGT"], "Requests sent to LGT and waiting for a decision."],
+            ["For LOG Approval", $accSummary["FOR_LOG"], "Requests sent to LOG and waiting for a decision."],
             ["Approved", $accSummary["APPROVED"], "Approved, ready to mark as paid."],
             ["Paid This Month", $accSummary["PAID_MONTH"], "Requests paid in the current month."]
         ];
@@ -1438,9 +1439,16 @@ if ($hasCustomModuleAccess) {
             ["Payment Requests", "Stock Management / Admin Office → Accounting review → Manager approval → Paid (NetSuite reference).", "accounting_payments.php", "P"]
         ];
         $chartTitle = "Payment Request Workflow";
-        $chartLabels = ["Submitted", "In Review", "For LGT", "Returned", "Approved", "Paid"];
-        $chartValues = [$accSummary["SUBMITTED"], $accSummary["IN_REVIEW"], $accSummary["FOR_LGT"], $accSummary["RETURNED"], $accSummary["APPROVED"], $accSummary["PAID"]];
+        $chartLabels = ["Submitted", "In Review", "For LGT", "For LOG", "Returned", "Approved", "Paid"];
+        $chartValues = [$accSummary["SUBMITTED"], $accSummary["IN_REVIEW"], $accSummary["FOR_LGT"], $accSummary["FOR_LOG"], $accSummary["RETURNED"], $accSummary["APPROVED"], $accSummary["PAID"]];
     }
+}
+
+// V2.1047 LOG Approval: the LOG approver gets a LOG pending card + link (CEO/LGT cards unchanged).
+if (function_exists("ordesk_is_log_approver") && ordesk_is_log_approver()) {
+    $logPending = dashboardTableExists($conn, "log_approvals") ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM log_approvals WHERE status='PENDING'") : 0;
+    array_unshift($cards, ["LOG Pending Approvals", $logPending, "Requests waiting for your LOG decision."]);
+    array_unshift($modules, ["LOG Approvals", "Approve, return or decline department requests.", "log_approvals.php?mode=queue", "A"]);
 }
 
 if ($hasCustomModuleAccess) {

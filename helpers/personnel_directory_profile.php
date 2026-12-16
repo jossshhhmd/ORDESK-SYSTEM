@@ -12,18 +12,18 @@ function adir_profiles(): array {
             'can_manage_account' => 'ordesk_audit_tc_can_manage_account', 'calendar_links' => true],
         'admin_office' => ['department' => 'ADMIN OFFICE', 'label' => 'Admin Section', 'module' => 'ADMIN_OFFICE_DIRECTORY', 'prefs_key' => 'admin_office_directory',
             'route' => 'admin_office_directory.php', 'team_route' => 'admin_office_team.php', 'team_title' => 'My Admin Section Team',
-            'tables' => ['directory' => 'admin_office_directory', 'links' => 'admin_office_personnel_links', 'ledger' => 'admin_office_directory_status_ledger', 'schema' => 'admin_office_personnel_schema', 'roster' => null],
+            'tables' => ['directory' => 'admin_office_directory', 'links' => 'admin_office_personnel_links', 'ledger' => 'admin_office_directory_status_ledger', 'schema' => 'admin_office_personnel_schema', 'roster' => 'admin_cal_personnel_assignments'],
             'schema_version' => 2965, 'migration' => 'migrations/V2_965_admin_office_directory.sql', 'photo_dir' => 'admin_office_profile_photos',
             // shortcut: free-text Position (no job-description file yet), add config/admin_office_job_descriptions.json when John sends the list.
             'jobs_file' => null, 'can_manage' => 'ordesk_can_manage_admin_office_personnel', 'require' => 'ordesk_require_admin_office_personnel',
-            'can_manage_account' => 'ordesk_admin_office_tc_can_manage_account', 'calendar_links' => false],
+            'can_manage_account' => 'ordesk_admin_office_tc_can_manage_account', 'calendar_links' => true],
         'mis' => ['department' => 'MIS', 'departments' => ['MIS', 'MANAGEMENT INFORMATION SYSTEM', 'MANAGEMENT INFORMATION SYSTEMS'], 'label' => 'MIS', 'module' => 'MIS_DIRECTORY', 'prefs_key' => 'mis_directory',
             'route' => 'mis_directory.php', 'team_route' => 'mis_team.php', 'team_title' => 'My MIS Team',
-            'tables' => ['directory' => 'mis_directory', 'links' => 'mis_personnel_links', 'ledger' => 'mis_directory_status_ledger', 'schema' => 'mis_personnel_schema', 'roster' => null],
+            'tables' => ['directory' => 'mis_directory', 'links' => 'mis_personnel_links', 'ledger' => 'mis_directory_status_ledger', 'schema' => 'mis_personnel_schema', 'roster' => 'mis_cal_personnel_assignments'],
             'schema_version' => 2967, 'migration' => 'migrations/V2_967_mis_directory.sql', 'photo_dir' => 'mis_profile_photos',
             // shortcut: free-text Position (no job-description file yet), add config/mis_job_descriptions.json when John sends the list.
             'jobs_file' => null, 'can_manage' => 'ordesk_can_manage_mis_personnel', 'require' => 'ordesk_require_mis_personnel',
-            'can_manage_account' => 'ordesk_mis_tc_can_manage_account', 'calendar_links' => false],
+            'can_manage_account' => 'ordesk_mis_tc_can_manage_account', 'calendar_links' => true],
     ];
 }
 function adir_profile(?string $set = null): array {

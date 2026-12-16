@@ -16,6 +16,7 @@
 /* PATCH 224: System-wide live notifications and current-page revision tracking. */
 
 require_once __DIR__ . "/access.php";
+require_once __DIR__ . "/field_calendar_profile.php";
 
 if (!function_exists("ordesk_live_table_exists")) {
     function ordesk_live_table_exists($conn, $table) {
@@ -194,7 +195,7 @@ if (!function_exists("ordesk_live_normalize_modules")) {
         $allowed = [
             "JOBS", "POUCH", "STOCKREQ", "STOCKTRANSFER", "SUPPLIES", "DISPLAY", "BILLING", "CARD",
             "HR", "HR_INVENTORY", "CREATIVES", "CREATIVE_MATERIALS",
-            "AUDIT", "AUDIT_ADJUSTMENTS", "SYSTEM_SUPPORT", "ACCOUNTING", "ACCOUNTING_CA", "ACCOUNTING_CAL", "ACCOUNTING_CON", "CEO_APPROVALS", "CHARGES", "ADMIN_TICKETS"
+            "AUDIT", "AUDIT_ADJUSTMENTS", "SYSTEM_SUPPORT", "ACCOUNTING", "ACCOUNTING_CA", "ACCOUNTING_CAL", "ACCOUNTING_CON", "CEO_APPROVALS", "LOG_APPROVALS", "CHARGES", "ADMIN_TICKETS"
         ];
         if (is_string($modules)) $modules = preg_split('/[\s,]+/', $modules, -1, PREG_SPLIT_NO_EMPTY);
         $normalized = [];
@@ -280,6 +281,7 @@ if (!function_exists("ordesk_live_module_revisions")) {
             "ACCOUNTING_CAL" => ["acc_task_runs" => ["id","status","due_date","done_at"]],
             "ACCOUNTING_CON" => ["acc_contracts" => ["id","end_date","updated_at"]],
             "CEO_APPROVALS" => ["ceo_approvals" => ["id","status","updated_at","requester_department"], "ceo_approval_involved" => ["id","status","done_at"]],
+            "LOG_APPROVALS" => ["log_approvals" => ["id","status","updated_at","requester_department"], "log_approval_involved" => ["id","status","done_at"]],
             "ADMIN_TICKETS" => ["admin_tickets" => ["id","status","updated_at","adl_user_id"]],
             "SYSTEM_SUPPORT" => [
                 "system_support_requests" => ["id","status","updated_at","requester_user_id","impact"],
@@ -984,7 +986,7 @@ if (!function_exists("ordesk_collect_live_notifications")) {
             // Display number "LGT-001" (DB keeps CEO-0001) + type prefix. Local copy of ca_display_no/ca_request_types: ceo_approvals.php helper is not loaded here (ca_* name clash).
             $lgtNo = function ($n) { return preg_match('/(\d+)\s*$/', (string)$n, $m) ? "LGT-" . str_pad((string)(int)$m[1], 3, "0", STR_PAD_LEFT) : (string)$n; };
             $typeCols = ordesk_live_column_exists($conn, "ceo_approvals", "request_type");
-            $typeMap = ["PO_APPROVAL" => "P.O Approval", "CASH_ADVANCE" => "Cash Advance", "FLIGHT_TICKET" => "Flight Ticket", "DEPARTMENT_BUDGET" => "Department Budget", "OTHER" => "Other"];
+            $typeMap = ["PO_APPROVAL" => "P.O Approval", "CASH_ADVANCE" => "Cash Advance", "FLIGHT_TICKET" => "Flight Booking", "REFUND" => "Refund", "INCENTIVES" => "Incentives", "EVENT" => "Event", "MGMT_DOCUMENTATION" => "Documentation (Report & Memo)", "MGMT_ADMINISTRATIVE" => "Administrative (Approval of Official Letters)", "MGMT_SYSTEM_ACCESS" => "System Access Request", "ALLOWANCE" => "Allowance", "BRIDAL_FAIR" => "Bridal Fair", "DEPARTMENT_BUDGET" => "Department Budget", "OTHER" => "Other"];
             $typeSel = $typeCols ? ",request_type" : "";
             $typeOf = function ($r) use ($typeMap) { return isset($r["request_type"], $typeMap[$r["request_type"]]) ? $typeMap[$r["request_type"]] . " " : ""; };
             // John 2026-12-04: Admin Access acting as LGT/dept user sees that user's items (reading them marks read for that user).
@@ -1037,6 +1039,70 @@ if (!function_exists("ordesk_collect_live_notifications")) {
                 if (!$isAdmin && $ctx["department"] !== "" && $hasInv) {
                     $rows = ordesk_live_rows($conn, "SELECT a.id,a.approval_no,i.done_note,a.updated_at FROM ceo_approvals a JOIN ceo_approval_involved i ON i.approval_id=a.id WHERE a.requester_department=? AND a.status='APPROVED' AND i.sort_no>=2 AND i.status='RETURN' ORDER BY a.updated_at DESC LIMIT 30", "s", $ctx["department"]);
                     foreach ($rows as $r) ordesk_live_add($items, "CEO_APPROVALS", $r["id"], $r["approval_no"], "LGT_ACC_RETURN", "RETURN", "Accounting returned a request", "Accounting returned " . $lgtNo($r["approval_no"]) . ": " . (string)$r["done_note"], $ceoUrl . intval($r["id"]), "Update Request", 82, $r["updated_at"], true);
+                }
+            }
+        }
+
+        /* LOG APPROVALS (V2.1047, copy of the LOG block): the listed LOG approver decides; requester section hears outcomes; involved sections act after approval */
+        if (ordesk_live_table_exists($conn, "log_approvals")) {
+            $logUrl = "log_approvals.php?mode=view&id=";
+            $logAdminMode = function_exists("ordesk_admin_mode_active") && ordesk_admin_mode_active();
+            // Display number "LOG-001" (DB keeps LOG-0001) + type prefix. Local copy of loa_display_no/loa_request_types: log_approvals.php helper is not loaded here (loa_* name clash).
+            $logNo = function ($n) { return preg_match('/(\d+)\s*$/', (string)$n, $m) ? "LOG-" . str_pad((string)(int)$m[1], 3, "0", STR_PAD_LEFT) : (string)$n; };
+            $typeCols = ordesk_live_column_exists($conn, "log_approvals", "request_type");
+            $typeMap = ["PO_APPROVAL" => "P.O Approval", "CASH_ADVANCE" => "Cash Advance", "FLIGHT_TICKET" => "Flight Booking", "REFUND" => "Refund", "INCENTIVES" => "Incentives", "EVENT" => "Event", "MGMT_DOCUMENTATION" => "Documentation (Report & Memo)", "MGMT_ADMINISTRATIVE" => "Administrative (Approval of Official Letters)", "MGMT_SYSTEM_ACCESS" => "System Access Request", "ALLOWANCE" => "Allowance", "BRIDAL_FAIR" => "Bridal Fair", "DEPARTMENT_BUDGET" => "Department Budget", "OTHER" => "Other"];
+            $typeSel = $typeCols ? ",request_type" : "";
+            $typeOf = function ($r) use ($typeMap) { return isset($r["request_type"], $typeMap[$r["request_type"]]) ? $typeMap[$r["request_type"]] . " " : ""; };
+            // John 2026-12-04: Admin Access acting as LOG/dept user sees that user's items (reading them marks read for that user).
+            $hasInv = ordesk_live_table_exists($conn, "log_approval_involved");
+            $typeSelA = $typeCols ? ",a.request_type" : "";
+            if (ordesk_is_log_approver()) {
+                // updated_at is the extra key: a resubmitted request rings LOG again.
+                $rows = ordesk_live_rows($conn, "SELECT id,approval_no,requester_department,status,updated_at$typeSel FROM log_approvals WHERE status='PENDING' ORDER BY updated_at DESC LIMIT 30");
+                foreach ($rows as $r) ordesk_live_add($items, "LOG_APPROVALS", $r["id"], $r["approval_no"], "LOG_PENDING", $r["status"], "Approval request waiting", $typeOf($r) . $logNo($r["approval_no"]) . " from " . ($r["requester_department"] ?: "a department") . " is waiting for your approval.", $logUrl . intval($r["id"]), "Review Request", 88, $r["updated_at"], true, $r["updated_at"]);
+                $rows = ordesk_live_rows($conn, "SELECT id,approval_no,requester_department,status,updated_at$typeSel FROM log_approvals WHERE status='CANCELLED' AND updated_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY updated_at DESC LIMIT 30");
+                foreach ($rows as $r) ordesk_live_add($items, "LOG_APPROVALS", $r["id"], $r["approval_no"], "LOG_CANCELLED", $r["status"], "Request cancelled", $typeOf($r) . $logNo($r["approval_no"]) . " from " . ($r["requester_department"] ?: "a department") . " was cancelled.", $logUrl . intval($r["id"]), "View Request", 46, $r["updated_at"], false);
+                if ($hasInv) {
+                    $rows = ordesk_live_rows($conn, "SELECT a.id,a.approval_no,i.department AS done_dept,i.done_at$typeSelA FROM log_approval_involved i JOIN log_approvals a ON a.id=i.approval_id WHERE i.status='DONE' AND i.done_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY i.done_at DESC LIMIT 30");
+                    foreach ($rows as $r) ordesk_live_add($items, "LOG_APPROVALS", $r["id"], $r["approval_no"], "LOG_DONE", "DONE", "Request done", $typeOf($r) . $logNo($r["approval_no"]) . " was marked done by " . ($r["done_dept"] ?: "a section") . ".", $logUrl . intval($r["id"]), "View Request", 46, $r["done_at"], false, $r["done_dept"]);
+                }
+            }
+            if (!$isAdmin && $ctx["department"] !== "") {
+                $dept = $ctx["department"]; $uid = intval($ctx["user_id"] ?? 0);
+                // Same rule as loa_can_view: requester dept / submitter, or a receiving section (sort_no>=2) of an APPROVED request. "Requesting" label rows hear nothing.
+                $rel = "(a.requester_department=? OR a.requester_id=? OR (a.status='APPROVED' AND EXISTS (SELECT 1 FROM log_approval_involved v WHERE v.approval_id=a.id AND v.department=? AND v.sort_no>=2)))";
+                // V2.1007: rows linked to a payment request ring on the payment side (ACC_LOG_APPROVED / ACC_UPDATE), not here.
+                $logSkip = ordesk_live_column_exists($conn, "acc_payment_tickets", "log_approval_id") ? " AND a.id NOT IN (SELECT log_approval_id FROM acc_payment_tickets WHERE log_approval_id IS NOT NULL)" : "";
+                // The receiving section with an OPEN task gets LOG_ACT below instead, so no second bell for the same APPROVED row.
+                $notAct = $hasInv ? " AND NOT (a.status='APPROVED' AND EXISTS (SELECT 1 FROM log_approval_involved i WHERE i.approval_id=a.id AND i.department=? AND i.status='OPEN' AND i.sort_no>=2))" : "";
+                // John 2026-12-04: once another section marked it DONE, the LOG_DONE bell below is the only one for that request (no second "Approved" bell).
+                $notDone = $hasInv ? " AND NOT (a.status='APPROVED' AND EXISTS (SELECT 1 FROM log_approval_involved d WHERE d.approval_id=a.id AND d.status='DONE' AND d.department<>? AND d.done_at>=DATE_SUB(NOW(), INTERVAL 7 DAY)))" : "";
+                $rows = ordesk_live_rows($conn, "SELECT a.id,a.approval_no,a.status,a.updated_at,a.requester_department$typeSelA FROM log_approvals a WHERE $rel AND a.status IN ('APPROVED','DECLINED','RETURNED','CANCELLED')$logSkip$notAct$notDone AND a.updated_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY a.updated_at DESC LIMIT 30", $hasInv ? "sisss" : "sis", ...($hasInv ? [$dept, $uid, $dept, $dept, $dept] : [$dept, $uid, $dept]));
+                foreach ($rows as $r) ordesk_live_add($items, "LOG_APPROVALS", $r["id"], $r["approval_no"], "LOG_UPDATE", $r["status"], $r["status"] === "CANCELLED" ? "Request cancelled" : "LOG decision", $typeOf($r) . $logNo($r["approval_no"]) . " is now " . ucwords(strtolower((string)$r["status"])) . ($r["status"] === "RETURNED" ? ". Please fix and resubmit." : "."), $logUrl . intval($r["id"]), "View Request", 46, $r["updated_at"], $r["status"] === "RETURNED" && $r["requester_department"] === $dept);
+                if ($hasInv) {
+                    $rows = ordesk_live_rows($conn, "SELECT a.id,a.approval_no,i.department AS done_dept,i.done_at$typeSelA FROM log_approval_involved i JOIN log_approvals a ON a.id=i.approval_id WHERE i.status='DONE' AND i.department<>? AND i.done_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) AND $rel$logSkip ORDER BY i.done_at DESC LIMIT 30", "ssis", $dept, $dept, $uid, $dept);
+                    foreach ($rows as $r) ordesk_live_add($items, "LOG_APPROVALS", $r["id"], $r["approval_no"], "LOG_DONE", "DONE", "Request done", $typeOf($r) . $logNo($r["approval_no"]) . " was marked done by " . ($r["done_dept"] ?: "a section") . ".", $logUrl . intval($r["id"]), "View Request", 46, $r["done_at"], false, $r["done_dept"]);
+                }
+                if ($hasInv) {
+                    $rows = ordesk_live_rows($conn, "SELECT a.id,a.approval_no,a.updated_at" . ($typeCols ? ",a.request_type" : "") . " FROM log_approvals a JOIN log_approval_involved i ON i.approval_id=a.id WHERE a.status='APPROVED' AND i.department=? AND i.status='OPEN' AND i.sort_no>=2 ORDER BY a.updated_at DESC LIMIT 30", "s", $ctx["department"]);
+                    foreach ($rows as $r) ordesk_live_add($items, "LOG_APPROVALS", $r["id"], $r["approval_no"], "LOG_ACT", "OPEN", "Action needed", $typeOf($r) . $logNo($r["approval_no"]) . " was approved by LOG. Your section is a receiving section; open it to see your next step.", $logUrl . intval($r["id"]), "Open Request", 80, $r["updated_at"], true);
+                }
+            }
+            // V2.1018 LOG-form requests paid through Cash Management (release rows carry log_approval_id); key prefix "G" never collides with ticket "R" items.
+            if (ordesk_live_column_exists($conn, "acc_payment_releases", "log_approval_id")) {
+                if ($ctx["is_cash"] || $isAdmin) {
+                    $rows = ordesk_live_rows($conn, "SELECT r.id AS rid,r.release_no,r.amount,r.sent_at,a.id,a.approval_no FROM acc_payment_releases r JOIN log_approvals a ON a.id=r.log_approval_id WHERE r.status='SENT' AND r.sent_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY r.sent_at DESC LIMIT 30");
+                    foreach ($rows as $r) ordesk_live_add($items, "ACCOUNTING", $r["id"], $r["approval_no"], "LOG_TREASURY", "SENT", "Payment sent to Cash Management", $logNo($r["approval_no"]) . " release #" . intval($r["release_no"]) . " (PHP " . number_format((float)$r["amount"], 2) . ") is ready to pay.", "accounting_payments.php?mode=treasury", "Open Cash Management", 84, $r["sent_at"], true, "G" . intval($r["rid"]));
+                }
+                if ($ctx["is_accounting"] || $isAdmin) {
+                    $rows = ordesk_live_rows($conn, "SELECT r.id AS rid,r.release_no,r.amount,r.released_at,a.id,a.approval_no FROM acc_payment_releases r JOIN log_approvals a ON a.id=r.log_approval_id WHERE r.status='RELEASED' AND r.released_at>=DATE_SUB(CURDATE(), INTERVAL 7 DAY) ORDER BY r.released_at DESC, r.id DESC LIMIT 30");
+                    foreach ($rows as $r) ordesk_live_add($items, "LOG_APPROVALS", $r["id"], $r["approval_no"], "LOG_RELEASE_PAID", "RELEASED", "Release #" . intval($r["release_no"]) . " paid", $logNo($r["approval_no"]) . " release #" . intval($r["release_no"]) . " (PHP " . number_format((float)$r["amount"], 2) . ") was paid by Cash Management.", $logUrl . intval($r["id"]), "Open Request", 46, $r["released_at"], false, "G" . intval($r["rid"]));
+                    $rows = ordesk_live_rows($conn, "SELECT a.id,a.approval_no,i.done_at FROM log_approval_involved i JOIN log_approvals a ON a.id=i.approval_id WHERE i.department='ACCOUNTING' AND i.sort_no>=2 AND i.status='DONE' AND i.done_note='Paid via Cash Management' AND i.done_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY i.done_at DESC LIMIT 30");
+                    foreach ($rows as $r) ordesk_live_add($items, "LOG_APPROVALS", $r["id"], $r["approval_no"], "LOG_COMPLETE", "DONE", "Payment complete", $logNo($r["approval_no"]) . " is complete: every release was paid.", $logUrl . intval($r["id"]), "Open Request", 46, $r["done_at"], false);
+                }
+                if (!$isAdmin && $ctx["department"] !== "" && $hasInv) {
+                    $rows = ordesk_live_rows($conn, "SELECT a.id,a.approval_no,i.done_note,a.updated_at FROM log_approvals a JOIN log_approval_involved i ON i.approval_id=a.id WHERE a.requester_department=? AND a.status='APPROVED' AND i.sort_no>=2 AND i.status='RETURN' ORDER BY a.updated_at DESC LIMIT 30", "s", $ctx["department"]);
+                    foreach ($rows as $r) ordesk_live_add($items, "LOG_APPROVALS", $r["id"], $r["approval_no"], "LOG_ACC_RETURN", "RETURN", "Accounting returned a request", "Accounting returned " . $logNo($r["approval_no"]) . ": " . (string)$r["done_note"], $logUrl . intval($r["id"]), "Update Request", 82, $r["updated_at"], true);
                 }
             }
         }
@@ -1148,19 +1214,23 @@ if (!function_exists("ordesk_collect_live_notifications")) {
         }
 
         /* V2.835: AUDIT CALENDAR - new schedules assigned to the linked auditor (H.O. and On-site), upcoming only, created/changed in the last 14 days. */
-        if ($ctx["user_id"] > 0 && ordesk_live_table_exists($conn, "audit_personnel_links")) {
-            if (ordesk_live_table_exists($conn, "audit_cal_native_daily")) {
-                $rows = ordesk_live_rows($conn, "SELECT d.id,d.activity_date,d.activity_text,d.actor_name,d.created_at FROM audit_cal_native_daily d JOIN audit_personnel_links l ON l.employee_id=d.employee_id WHERE l.user_id=? AND d.origin='HO' AND COALESCE(d.effective_user_id,0)<>? AND d.activity_date>=CURDATE() AND d.created_at>=DATE_SUB(NOW(), INTERVAL 14 DAY) ORDER BY d.created_at DESC LIMIT 20", "ii", $ctx["user_id"], $ctx["user_id"]);
-                foreach ($rows as $r) ordesk_live_add($items, "AUDIT", $r["id"], date("M j, Y", strtotime($r["activity_date"])), "HO_SCHEDULE", "ASSIGNED", "New Head Office schedule", date("D, M j", strtotime($r["activity_date"])) . ": " . $r["activity_text"] . (!empty($r["actor_name"]) ? " (by " . $r["actor_name"] . ")" : ""), "audit_calendar.php?view=mine", "View Schedule", 82, $r["created_at"], false);
+        foreach (["audit", "mis", "admin_office"] as $calNk) {
+            if ($calNk === "mis" && !(function_exists("ordesk_is_mis_team") && (ordesk_is_mis_team() || ordesk_parent_manager_covers(["MIS"])))) continue;
+            if ($calNk === "admin_office" && !(function_exists("ordesk_is_admin_office_team") && (ordesk_is_admin_office_team() || ordesk_parent_manager_covers(["ADMIN OFFICE"])))) continue;
+            $calFp = fcal_profiles()[$calNk]; $calAp = adir_profiles()[$calNk]; $calT = $calFp["tables"]; $calLk = $calAp["tables"]["links"]; $calDr = $calAp["tables"]["directory"]; $calRo = $calFp["route"]; $calMo = $calNk === "mis" ? "MIS" : ($calNk === "admin_office" ? "Admin Section" : "AUDIT"); $calKp = $calNk === "mis" ? "MIS_CALENDAR_" : ($calNk === "admin_office" ? "ADMIN_CALENDAR_" : "");
+        if ($ctx["user_id"] > 0 && ordesk_live_table_exists($conn, $calLk)) {
+            if (ordesk_live_table_exists($conn, $calT['native_daily'])) {
+                $rows = ordesk_live_rows($conn, "SELECT d.id,d.activity_date,d.activity_text,d.actor_name,d.created_at FROM {$calT['native_daily']} d JOIN {$calLk} l ON l.employee_id=d.employee_id WHERE l.user_id=? AND d.origin='HO' AND COALESCE(d.effective_user_id,0)<>? AND d.activity_date>=CURDATE() AND d.created_at>=DATE_SUB(NOW(), INTERVAL 14 DAY) ORDER BY d.created_at DESC LIMIT 20", "ii", $ctx["user_id"], $ctx["user_id"]);
+                foreach ($rows as $r) ordesk_live_add($items, $calMo, $r["id"], date("M j, Y", strtotime($r["activity_date"])), $calKp . "HO_SCHEDULE", "ASSIGNED", "New Head Office schedule", date("D, M j", strtotime($r["activity_date"])) . ": " . $r["activity_text"] . (!empty($r["actor_name"]) ? " (by " . $r["actor_name"] . ")" : ""), $calRo . "?view=mine", "View Schedule", 82, $r["created_at"], false);
             }
-            if (ordesk_live_table_exists($conn, "audit_cal_personnel_assignments") && ordesk_live_table_exists($conn, "audit_cal_inventories")) {
-                $rows = ordesk_live_rows($conn, "SELECT i.id,i.branch_code,i.inventory_date,i.inventory_end_date,i.updated_at FROM audit_cal_inventories i JOIN audit_personnel_links l ON l.user_id=? WHERE EXISTS(SELECT 1 FROM audit_cal_personnel_assignments a WHERE a.inventory_id=i.id AND a.employee_id=l.employee_id) AND COALESCE(i.inventory_end_date,i.inventory_date)>=CURDATE() AND i.updated_at>=DATE_SUB(NOW(), INTERVAL 14 DAY) ORDER BY i.updated_at DESC LIMIT 20", "i", $ctx["user_id"]);
+            if (ordesk_live_table_exists($conn, $calT['personnel_assignments']) && ordesk_live_table_exists($conn, $calT['inventories'])) {
+                $rows = ordesk_live_rows($conn, "SELECT i.id,i.branch_code,i.inventory_date,i.inventory_end_date,i.updated_at FROM {$calT['inventories']} i JOIN {$calLk} l ON l.user_id=? WHERE EXISTS(SELECT 1 FROM {$calT['personnel_assignments']} a WHERE a.inventory_id=i.id AND a.employee_id=l.employee_id) AND COALESCE(i.inventory_end_date,i.inventory_date)>=CURDATE() AND i.updated_at>=DATE_SUB(NOW(), INTERVAL 14 DAY) ORDER BY i.updated_at DESC LIMIT 20", "i", $ctx["user_id"]);
                 // Date in the key: a moved schedule notifies again.
-                foreach ($rows as $r) ordesk_live_add($items, "AUDIT", $r["id"], $r["branch_code"], "ONSITE_SCHEDULE", "ASSIGNED", "New On-site audit schedule", $r["branch_code"] . " on " . date("D, M j", strtotime($r["inventory_date"])) . ($r["inventory_end_date"] && $r["inventory_end_date"] !== $r["inventory_date"] ? " to " . date("M j", strtotime($r["inventory_end_date"])) : "") . ".", "audit_calendar.php?view=mine&assignment=" . intval($r["id"]), "Open Assignment", 83, $r["updated_at"], false, $r["inventory_date"] . "|" . $r["inventory_end_date"]);
+                foreach ($rows as $r) ordesk_live_add($items, $calMo, $r["id"], $r["branch_code"], $calKp . "ONSITE_SCHEDULE", "ASSIGNED", ($calNk === "audit" ? "New On-site audit schedule" : "New On-site schedule"), $r["branch_code"] . " on " . date("D, M j", strtotime($r["inventory_date"])) . ($r["inventory_end_date"] && $r["inventory_end_date"] !== $r["inventory_date"] ? " to " . date("M j", strtotime($r["inventory_end_date"])) : "") . ".", $calRo . "?view=mine&assignment=" . intval($r["id"]), "Open Assignment", 83, $r["updated_at"], false, $r["inventory_date"] . "|" . $r["inventory_end_date"]);
             }
             /* Schedule changes by the TC (edit, remove, replace, Rest Day move), any date, from the schedule history. Staff are matched by directory name. */
-            if (ordesk_live_table_exists($conn, "audit_cal_schedule_history") && ordesk_live_table_exists($conn, "audit_directory")) {
-                $rows = ordesk_live_rows($conn, "SELECT h.id,h.event,h.date_old,h.date_new,h.employee_old,h.employee_new,h.place_old,h.place_new,h.reason_remarks,h.created_at,d.full_name FROM audit_cal_schedule_history h JOIN audit_directory d ON (d.full_name=h.employee_old OR d.full_name=h.employee_new) JOIN audit_personnel_links l ON l.employee_id=d.id WHERE l.user_id=? AND h.source_kind IN ('NATIVE','IMPORTED') AND h.event IN ('EDIT','CANCEL') AND COALESCE(h.effective_user_id,0)<>? AND h.created_at>=DATE_SUB(NOW(), INTERVAL 14 DAY) ORDER BY h.id DESC LIMIT 20", "ii", $ctx["user_id"], $ctx["user_id"]);
+            if (ordesk_live_table_exists($conn, $calT['schedule_history']) && ordesk_live_table_exists($conn, $calDr)) {
+                $rows = ordesk_live_rows($conn, "SELECT h.id,h.event,h.date_old,h.date_new,h.employee_old,h.employee_new,h.place_old,h.place_new,h.reason_remarks,h.created_at,d.full_name FROM {$calT['schedule_history']} h JOIN {$calDr} d ON (d.full_name=h.employee_old OR d.full_name=h.employee_new) JOIN {$calLk} l ON l.employee_id=d.id WHERE l.user_id=? AND h.source_kind IN ('NATIVE','IMPORTED') AND h.event IN ('EDIT','CANCEL') AND COALESCE(h.effective_user_id,0)<>? AND h.created_at>=DATE_SUB(NOW(), INTERVAL 14 DAY) ORDER BY h.id DESC LIMIT 20", "ii", $ctx["user_id"], $ctx["user_id"]);
                 $md = function ($d) { return $d ? date("M j", strtotime($d)) : ""; };
                 foreach ($rows as $r) {
                     $old = $md($r["date_old"]); $new = $md($r["date_new"]);
@@ -1176,21 +1246,22 @@ if (!function_exists("ordesk_collect_live_notifications")) {
                     } else {
                         $msg = "Your schedule on " . $old . " changed from " . $r["place_old"] . " to " . ($place !== "" ? $place : $r["place_new"]) . ".";
                     }
-                    ordesk_live_add($items, "AUDIT", $r["id"], $old, "SCHEDULE_CHANGE", "CHANGED", "Your schedule changed", $msg, "audit_calendar.php?view=mine", "View Schedule", 84, $r["created_at"], false);
+                    ordesk_live_add($items, $calMo, $r["id"], $old, $calKp . "SCHEDULE_CHANGE", "CHANGED", "Your schedule changed", $msg, $calRo . "?view=mine", "View Schedule", 84, $r["created_at"], false);
                 }
             }
             /* V2.840: daily report bell. TC sees new reports; staff see a reopened report. Reopen needs the V2.840 column. */
-            if (ordesk_live_table_exists($conn, "audit_cal_daily_reports")) {
-                $hasReopen = ordesk_live_column_exists($conn, "audit_cal_daily_reports", "reopened_at");
-                if (function_exists("ordesk_raw_role") && function_exists("ordesk_current_department") && ((ordesk_current_department() === "AUDIT" && ordesk_raw_role() === "TC") || (function_exists("ordesk_parent_manager_covers") && ordesk_parent_manager_covers(["AUDIT"])))) {
-                    $rows = ordesk_live_rows($conn, "SELECT id,employee_name,activity_date,created_at FROM audit_cal_daily_reports WHERE " . ($hasReopen ? "reopened_at IS NULL AND " : "") . "created_at>=DATE_SUB(NOW(), INTERVAL 14 DAY) ORDER BY created_at DESC LIMIT 20");
-                    foreach ($rows as $r) ordesk_live_add($items, "AUDIT", $r["id"], date("M j, Y", strtotime($r["activity_date"])), "DAILY_REPORT", "SUBMITTED", "Daily report submitted", $r["employee_name"] . " submitted a report for " . date("D, M j", strtotime($r["activity_date"])) . ".", "audit_calendar.php?workspace=schedule", "Audit Overview", 81, $r["created_at"], false);
+            if (ordesk_live_table_exists($conn, $calT['daily_reports'])) {
+                $hasReopen = ordesk_live_column_exists($conn, $calT['daily_reports'], "reopened_at");
+                if (function_exists("ordesk_raw_role") && function_exists("ordesk_current_department") && ((in_array(ordesk_current_department(), $calAp["departments"] ?? [$calAp["department"]], true) && ordesk_raw_role() === "TC") || (function_exists("ordesk_parent_manager_covers") && ordesk_parent_manager_covers([$calAp["department"]])))) {
+                    $rows = ordesk_live_rows($conn, "SELECT id,employee_name,activity_date,created_at FROM {$calT['daily_reports']} WHERE " . ($hasReopen ? "reopened_at IS NULL AND " : "") . "created_at>=DATE_SUB(NOW(), INTERVAL 14 DAY) ORDER BY created_at DESC LIMIT 20");
+                    foreach ($rows as $r) ordesk_live_add($items, $calMo, $r["id"], date("M j, Y", strtotime($r["activity_date"])), $calKp . "DAILY_REPORT", "SUBMITTED", "Daily report submitted", $r["employee_name"] . " submitted a report for " . date("D, M j", strtotime($r["activity_date"])) . ".", $calRo . "?workspace=schedule", $calFp["label"] . " Overview", 81, $r["created_at"], false);
                 }
                 if ($hasReopen) {
-                    $rows = ordesk_live_rows($conn, "SELECT r.id,r.activity_date,r.reopened_at FROM audit_cal_daily_reports r JOIN audit_personnel_links l ON l.employee_id=r.employee_id WHERE l.user_id=? AND r.reopened_at>=DATE_SUB(NOW(), INTERVAL 14 DAY) ORDER BY r.reopened_at DESC LIMIT 20", "i", $ctx["user_id"]);
-                    foreach ($rows as $r) ordesk_live_add($items, "AUDIT", $r["id"], date("M j, Y", strtotime($r["activity_date"])), "DAILY_REPORT_REOPENED", "REOPENED", "Daily report reopened", "Your Team Coordinator reopened your report for " . date("D, M j", strtotime($r["activity_date"])) . ". You can submit a new one.", "audit_calendar.php?view=mine", "Open Schedule", 82, $r["reopened_at"], false);
+                    $rows = ordesk_live_rows($conn, "SELECT r.id,r.activity_date,r.reopened_at FROM {$calT['daily_reports']} r JOIN {$calLk} l ON l.employee_id=r.employee_id WHERE l.user_id=? AND r.reopened_at>=DATE_SUB(NOW(), INTERVAL 14 DAY) ORDER BY r.reopened_at DESC LIMIT 20", "i", $ctx["user_id"]);
+                    foreach ($rows as $r) ordesk_live_add($items, $calMo, $r["id"], date("M j, Y", strtotime($r["activity_date"])), $calKp . "DAILY_REPORT_REOPENED", "REOPENED", "Daily report reopened", "Your Team Coordinator reopened your report for " . date("D, M j", strtotime($r["activity_date"])) . ". You can submit a new one.", $calRo . "?view=mine", "Open Schedule", 82, $r["reopened_at"], false);
                 }
             }
+        }
         }
 
 
@@ -1273,21 +1344,24 @@ if (!function_exists("ordesk_collect_live_notifications")) {
         $actionableCount = 0;
         $unreadCount = 0;
         $lgtSeen = [];
+        $logSeen = [];
         foreach ($list as $item) {
             if (!empty($item["actionable"])) {
                 $actionableCount++;
                 $module = (string)$item["module"];
                 // LGT sidebar badge counts UNREAD items (cleared on open), below; other modules count actionable.
-                if ($module !== "CEO_APPROVALS") $moduleCounts[$module] = intval($moduleCounts[$module] ?? 0) + 1;
+                if ($module !== "CEO_APPROVALS" && $module !== "LOG_APPROVALS") $moduleCounts[$module] = intval($moduleCounts[$module] ?? 0) + 1;
             }
             if (empty($item["is_read"])) {
                 $unreadCount++;
                 if (($item["module"] ?? "") === "CEO_APPROVALS" && empty($lgtSeen[$item["record_id"]])) { $lgtSeen[$item["record_id"]] = 1; $moduleCounts["CEO_APPROVALS"] = intval($moduleCounts["CEO_APPROVALS"] ?? 0) + 1; } // one badge count per request
+                if (($item["module"] ?? "") === "LOG_APPROVALS" && empty($logSeen[$item["record_id"]])) { $logSeen[$item["record_id"]] = 1; $moduleCounts["LOG_APPROVALS"] = intval($moduleCounts["LOG_APPROVALS"] ?? 0) + 1; }
                 // Sidebar badge for Audit Calendar until the notification is opened.
                 // V2.854: keyed by destination; TC report notices open Audit Overview, own notices open My Audit Schedule.
                 $calUrl = (string)$item["url"];
-                if (strpos($calUrl, "audit_calendar.php") === 0) {
-                    $calKey = strpos($calUrl, "workspace=schedule") !== false ? "AUDIT_CALENDAR_REVIEW" : "AUDIT_CALENDAR";
+                foreach (["audit_calendar.php" => "AUDIT_CALENDAR", "mis_calendar.php" => "MIS_CALENDAR", "admin_calendar.php" => "ADMIN_CALENDAR"] as $calRoute => $calPrefix) {
+                    if (strpos($calUrl, $calRoute) !== 0) continue;
+                    $calKey = strpos($calUrl, "workspace=schedule") !== false ? $calPrefix . "_REVIEW" : $calPrefix;
                     $moduleCounts[$calKey] = intval($moduleCounts[$calKey] ?? 0) + 1;
                 }
             }

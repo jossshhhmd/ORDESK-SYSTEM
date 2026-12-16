@@ -102,7 +102,7 @@ try {
     $req('cash', 'accounting_payments.php', ['action' => 'add_release', 'ticket_id' => $t2, 'amount' => '100']);
     ok((int)$q("SELECT COUNT(*) n FROM acc_payment_releases WHERE ticket_id=$t2")['n'] === 5, 'Cash Management add_release rejected');
 
-    echo "== Scenario 3: 3 receivers, completed after the third Done ==\n";
+    echo "== Scenario 3: 3 receivers, only the Primary acts ==\n";
     require_once $root . '/helpers/access.php'; require_once $root . '/helpers/security.php';
     require_once $root . '/helpers/accounting_payments.php'; require_once $root . '/helpers/ceo_approvals.php';
     $GLOBALS['conn'] = $conn;
@@ -113,14 +113,14 @@ try {
     ok((int)$q("SELECT COUNT(*) n FROM ceo_approval_involved WHERE approval_id=$cid AND sort_no>=2")['n'] === 3, '3 receiver rows stored');
     $as('ceo'); $m = rejected(fn() => ca_decide($conn, ca_actor(), $cid, 'APPROVE', '', 'NORMAL'));
     ok($m === null, 'CEO approves with priority', (string)$m);
-    $done = [];
-    foreach (['rBill', 'rHr', 'rMis'] as $i => $k) {
-        $m = rejected(fn() => ca_mark_done($conn, $as($k), $cid, ''));
-        $row = ca_get($conn, $cid);
-        $done[] = ca_completed($row);
-        ok($m === null, "receiver " . ($i + 1) . " marks Done", (string)$m);
-    }
-    ok($done === [false, false, true], 'completed only after the third receiver (' . json_encode($done) . ')');
+    // V2.1048: the first receiver is Primary (acts); the others are Secondary (view only) and never block completion
+    ok(array_column(ca_receivers(ca_get($conn, $cid)), 'status') === ['OPEN', 'VIEW', 'VIEW'], 'first receiver OPEN, the others VIEW');
+    $m = rejected(fn() => ca_mark_done($conn, $as('rHr'), $cid, ''));
+    ok($m !== null, 'Secondary receiver cannot mark Done');
+    ok(!ca_completed(ca_get($conn, $cid)), 'not complete while the Primary is open');
+    $m = rejected(fn() => ca_mark_done($conn, $as('rBill'), $cid, ''));
+    ok($m === null, 'Primary receiver marks Done', (string)$m);
+    ok(ca_completed(ca_get($conn, $cid)), 'completed once the Primary is done (Secondary only views)');
     $src = file($root . '/ceo_approvals.php'); $hits = 0;
     foreach ($src as $ln) if (stripos($ln, 'Involved') !== false && !preg_match('#^\s*(/\*|\*|//)#', $ln) && preg_match('/(>|")\s*[^<"]*Involved/', $ln)) $hits++;
     ok($hits === 0, "ceo_approvals.php visible 'Involved' strings = $hits");

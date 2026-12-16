@@ -14,7 +14,7 @@ require_once __DIR__ . '/helpers/dashboard_prefs.php';
 try {
     if (empty($_SESSION['user_id']) || !is_string($_POST['csrf_token'] ?? null) || !verify_csrf_token($_POST['csrf_token'])) throw new RuntimeException('Your session changed. Reload the dashboard.');
     $module = (string) ($_POST['module'] ?? '');
-    $access = ['audit_directory' => 'AUDIT_DIRECTORY', 'admin_office_directory' => 'ADMIN_OFFICE_DIRECTORY', 'mis_directory' => 'MIS_DIRECTORY', 'adjustment' => 'ADJUSTMENT_REPORT', 'charges' => 'CHARGES_DASHBOARD', 'dorm' => 'DORM', 'audit_calendar' => 'AUDIT_CALENDAR', 'system_support' => ''];
+    $access = ['audit_directory' => 'AUDIT_DIRECTORY', 'admin_office_directory' => 'ADMIN_OFFICE_DIRECTORY', 'mis_directory' => 'MIS_DIRECTORY', 'adjustment' => 'ADJUSTMENT_REPORT', 'charges' => 'CHARGES_DASHBOARD', 'dorm' => 'DORM', 'audit_calendar' => 'AUDIT_CALENDAR', 'mis_calendar' => 'MIS_CALENDAR', 'admin_calendar' => 'ADMIN_CALENDAR', 'system_support' => ''];
     if (!isset($access[$module])) throw new RuntimeException('Unknown dashboard.');
     // V2.808: the Support Dashboard is shown only to support operators, so only they may save its settings.
     if ($module === 'system_support' && !ordesk_is_system_support_operator()) throw new RuntimeException('Your account does not have access to this dashboard.');

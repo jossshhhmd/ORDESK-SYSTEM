@@ -208,6 +208,19 @@ if (!function_exists("ordesk_is_ceo")) {
     }
 }
 
+// V2.1047 LOG Approvals: LOG is a separate approver desk, matched by login email (non-CEO account). log@2log.ordesk = John's default for every new environment.
+if (!defined("ORDESK_LOG_APPROVER_EMAILS")) define("ORDESK_LOG_APPROVER_EMAILS", ["log@2log.ordesk", "log@monitoring.local"]);
+if (!function_exists("ordesk_is_log_approver")) {
+    function ordesk_is_log_approver() {
+        $email = strtolower(trim((string)($_SESSION["email"] ?? "")));
+        return $email !== "" && in_array($email, array_map("strtolower", ORDESK_LOG_APPROVER_EMAILS), true);
+    }
+}
+// V2.1054: LOG is never the CEO. An account made with role CEO (the "Executive" pick) would get the LGT desk and no LOG Approval link, so it is read as MANAGER (what local LOG uses). sidebar/dashboard read $_SESSION["role"] directly, hence the session itself is normalised.
+if (isset($_SESSION["role"]) && strtoupper(trim((string)$_SESSION["role"])) === "CEO" && ordesk_is_log_approver()) {
+    $_SESSION["role"] = "MANAGER";
+}
+
 if (!function_exists("ordesk_is_branch_user")) {
     function ordesk_is_branch_user() {
         return ordesk_current_role() === "RETAIL" && ordesk_current_branch() !== "";
@@ -372,6 +385,8 @@ if (!function_exists("ordesk_module_catalog")) {
             "DORM" => ["label" => "Dorm", "route" => "dorm.php", "icon" => "reports"],
             "PERMIT_FILES" => ["label" => "Administrative Documents", "route" => "permit_files.php", "icon" => "inventory", "always_on" => true],
             "AUDIT_CALENDAR" => ["label" => "Audit Calendar", "route" => "audit_calendar.php", "icon" => "audit"],
+            "MIS_CALENDAR" => ["label" => "MIS Calendar", "route" => "mis_calendar.php", "icon" => "audit"],
+            "ADMIN_CALENDAR" => ["label" => "Admin Calendar", "route" => "admin_calendar.php", "icon" => "audit"],
             "BILLING" => ["label" => "Billing Ticketing", "route" => "billing_ticketing.php", "icon" => "billing"],
             "CARD_TICKETING" => ["label" => "Sales Payment Approval", "route" => "card_ticketing.php", "icon" => "card"],
             "SECURE_STORAGE" => ["label" => "Secure Storage", "route" => "secure_storage.php", "icon" => "inventory"],
@@ -592,6 +607,12 @@ if (!function_exists("ordesk_legacy_can_access_module")) {
         if ($module === "AUDIT_CALENDAR") {
             return ordesk_is_audit_team();
         }
+        if ($module === "MIS_CALENDAR") {
+            return ordesk_is_mis_team() || ordesk_parent_manager_covers(["MIS"]); // V2.1057: Manpower Planning Manager
+        }
+        if ($module === "ADMIN_CALENDAR") {
+            return ordesk_is_admin_office_team() || ordesk_parent_manager_covers(["ADMIN OFFICE"]);
+        }
         if ($module === "AUDIT") {
             return ordesk_is_branch_user() || ordesk_is_audit_team();
         }
@@ -673,8 +694,15 @@ if (!function_exists("ordesk_module_access_level")) {
         }
 
         // V2.970: CEO Approvals is always on for every logged-in user; CEO/Admin read (decide = ca_can_decide), others submit.
+        // V2.1047 LOG Approvals: the LOG approver has no LGT desk; the CEO has no LOG desk; Admin reads both.
+        if ($module === "LOG_APPROVALS" && $targetUser === $currentUser) {
+            if (!ordesk_is_logged_in() || ordesk_is_ceo()) return "NONE";
+            return (ordesk_is_log_approver() || ordesk_is_admin()) ? "VIEW" : "MANAGE";
+        }
+
         if ($module === "CEO_APPROVALS" && $targetUser === $currentUser) {
             if (!ordesk_is_logged_in()) return "NONE";
+            if (ordesk_is_log_approver()) return "NONE";
             return (ordesk_is_ceo() || ordesk_is_admin()) ? "VIEW" : "MANAGE";
         }
 
@@ -725,6 +753,9 @@ if (!function_exists("ordesk_module_access_level")) {
         $catalog = ordesk_module_catalog();
         $rows = ordesk_user_module_access_rows($targetUser, $db);
         if (count($rows) > 0 && array_key_exists($module, $catalog) && empty($catalog[$module]["always_on"])) {
+            // V2.1060: the saved rows win (an explicit No Access stays No Access). Only the user's OWN team calendar is always on, and modules never saved for this user follow the role/section default.
+            $teamCal = ($module === "MIS_CALENDAR" || $module === "ADMIN_CALENDAR");
+            if ($targetUser === $currentUser && ($teamCal || !isset($rows[$module])) && ordesk_legacy_can_access_module($module)) return "MANAGE";
             return $rows[$module] ?? "NONE";
         }
 
@@ -790,6 +821,7 @@ if (!function_exists("ordesk_notification_permission_module")) {
             "ACCOUNTING_CON" => "ACCOUNTING_CONTRACTS",
             "CHARGES" => "CHARGES_SUBMIT",
             "CEO_APPROVALS" => "CEO_APPROVALS",
+            "LOG_APPROVALS" => "LOG_APPROVALS",
             "ADMIN_TICKETS" => "ADMIN_TICKETS",
         ];
         $key = strtoupper(trim((string)$notificationModule));

@@ -471,4 +471,32 @@
 @media (prefers-reduced-motion: reduce) { .cea-tpill span { transition: none; } }
 .cea-page .cea-routehead h3 { text-transform: none; letter-spacing: 0; font-size: 14px; }
 .cea-routehead > span { white-space: nowrap; }
-.cea-page .cea-route .hint, .cea-page .cea-three .hint { font-size: 13px; }
+.cea-page .cea-route .hint, .cea-page .cea-three .hint, .cea-page .cea-two .hint { font-size: 13px; }
+
+/* V2.1048 New Request: two-step type, Company, requester priority, Primary/Secondary chips, Retail branch picker */
+.cea-tsub { margin-top: 10px; }
+.cea-tsub[hidden] { display: none; }
+.cea-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.cea-two > div { min-width: 0; }
+.cea-two select, .cea-two input { box-sizing: border-box; width: 100% !important; max-width: 100%; }
+.cea-two [hidden], .cea-retail [hidden] { display: none; }
+.cea-late { color: #b42318; font-weight: 600; font-size: 13px; }
+.cea-page .cea-rcv-chip .cea-role { display: inline-flex; align-items: center; min-height: 24px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+.cea-page .cea-rcv-chip span.cea-role-p { background: #244a95; color: #fff; }
+.cea-page .cea-rcv-chip button.cea-role-s { background: #e6ecf7; color: #3c4f70; cursor: pointer; }
+.cea-page .cea-rcv-chip button.cea-role-s:hover { background: #d3def2; }
+.cea-retail { margin: 12px 0 0; padding-top: 12px; border-top: 1px dashed #c3cfe6; }
+.cea-retail .cea-rpills { margin-top: 8px; }
+.cea-two.cea-four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.cea-four .cea-co-other { grid-column: 1 / -1; }
+@media (max-width: 1200px) { .cea-two.cea-four { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 900px) { .cea-two, .cea-two.cea-four { grid-template-columns: minmax(0, 1fr); } }
+
+/* V2.1050 Retail branch picker: compact multi-column grid, not a tall wall of pills */
+.cea-rgroup:has(> .cea-retail) { grid-column: 1 / -1; }
+.cea-page .cea-retail > .cea-rpills[role=group] { gap: 6px; }
+.cea-page .cea-retail .cea-tpill span { min-height: 36px; padding: 0 14px; font-size: 13px !important; border-width: 1px; }
+.cea-page .cea-retail .cea-retail-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px; }
+.cea-page .cea-retail-list label.cea-dpill { display: block; min-width: 0; margin: 0; }
+.cea-page .cea-retail-list .cea-dpill span { display: block; box-sizing: border-box; width: 100%; min-height: 32px; line-height: 30px; padding: 0 10px; border-width: 1px; border-radius: 8px; font-size: 12px !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cea-page .cea-retail-list[hidden] { display: none; }

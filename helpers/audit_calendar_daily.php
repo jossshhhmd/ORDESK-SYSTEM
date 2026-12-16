@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/field_calendar_profile.php';
 /* V2.777: daily workbook activities are independent of inventory records and history. */
 require_once __DIR__.'/audit_calendar.php';
 require_once __DIR__.'/audit_calendar_corrections.php';
@@ -7,20 +8,20 @@ function acd_notice() {
     return 'Daily activities are unavailable. Ask the administrator to back up the selected database, apply migrations/audit_calendar_daily_activities.sql, and verify both InnoDB tables and indexes. Existing inventories are still available.';
 }
 function acd_require_manage() {
-    if (!(ordesk_is_admin() || ordesk_can_manage_audit_personnel()) || !ordesk_can_manage_module('AUDIT_CALENDAR')) throw new RuntimeException('Audit coordinator and Calendar manage access required.',403);
+    if (!(ordesk_is_admin() || adir_can_manage()) || !ordesk_can_manage_module(fcal_profile()['module'])) throw new RuntimeException(''.fcal_profile()['label'].' coordinator and Calendar manage access required.',403);
 }
 function acd_ready($conn) {
     try {
-        $tables=aper_query($conn,"SELECT TABLE_NAME,ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('audit_cal_daily_batches','audit_cal_daily_activities')");
+        $tables=aper_query($conn,"SELECT TABLE_NAME,ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('".fcal_t('daily_batches')."','".fcal_t('daily_activities')."')");
         if(count($tables)!==2 || array_filter($tables,fn($t)=>$t['ENGINE']!=='InnoDB'))return false;
         $required=[
-            'audit_cal_daily_batches'=>[
+            fcal_t('daily_batches')=>[
                 'id'=>['int','NO',0],'original_name'=>['varchar','NO',255],'stored_path'=>['varchar','NO',255],
                 'workbook_sha256'=>['char','NO',64],'status'=>['varchar','NO',12],
                 'payload_json'=>['longtext','NO',0],'summary_json'=>['longtext','NO',0],'receipt_json'=>['longtext','YES',0],'audit_json'=>['longtext','NO',0],
                 'created_at'=>['timestamp','NO',0],'committed_at'=>['datetime','YES',0],'undone_at'=>['datetime','YES',0]
             ],
-            'audit_cal_daily_activities'=>[
+            fcal_t('daily_activities')=>[
                 'id'=>['int','NO',0],'activity_date'=>['date','NO',0],'source_staff_key'=>['char','NO',64],
                 'source_staff_name'=>['varchar','NO',160],'employee_id'=>['int','YES',0],'employee_name'=>['varchar','NO',160],
                 'activity_text'=>['text','NO',65535],'source_sheet'=>['varchar','NO',80],'source_cell'=>['varchar','NO',20],
@@ -28,8 +29,8 @@ function acd_ready($conn) {
             ]
         ];
         $indexes=[
-            'audit_cal_daily_batches'=>['PRIMARY'=>['id',0],'idx_acd_batch_status'=>['status,id',1]],
-            'audit_cal_daily_activities'=>['PRIMARY'=>['id',0],'uq_acd_source_date'=>['activity_date,source_staff_key',0],'uq_acd_employee_date'=>['activity_date,employee_id',0],'idx_acd_employee_range'=>['employee_id,activity_date',1],'idx_acd_batch'=>['batch_id,id',1]]
+            fcal_t('daily_batches')=>['PRIMARY'=>['id',0],'idx_acd_batch_status'=>['status,id',1]],
+            fcal_t('daily_activities')=>['PRIMARY'=>['id',0],'uq_acd_source_date'=>['activity_date,source_staff_key',0],'uq_acd_employee_date'=>['activity_date,employee_id',0],'idx_acd_employee_range'=>['employee_id,activity_date',1],'idx_acd_batch'=>['batch_id,id',1]]
         ];
         foreach($required as $table=>$columns) {
             $found=aper_query($conn,'SELECT COLUMN_NAME,DATA_TYPE,IS_NULLABLE,CHARACTER_MAXIMUM_LENGTH,EXTRA,COLUMN_DEFAULT FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?',[$table]);
@@ -37,7 +38,7 @@ function acd_ready($conn) {
             $byName=array_column($found,null,'COLUMN_NAME');
             foreach($columns as $column=>[$type,$nullable,$length])if($byName[$column]['DATA_TYPE']!==$type||$byName[$column]['IS_NULLABLE']!==$nullable||(int)$byName[$column]['CHARACTER_MAXIMUM_LENGTH']<$length)return false;
             if(strpos($byName['id']['EXTRA'],'auto_increment')===false||stripos((string)$byName['created_at']['COLUMN_DEFAULT'],'current_timestamp')===false)return false;
-            if($table==='audit_cal_daily_batches'&&trim((string)$byName['status']['COLUMN_DEFAULT'],"'")!=='PREVIEW')return false;
+            if($table===fcal_t('daily_batches')&&trim((string)$byName['status']['COLUMN_DEFAULT'],"'")!=='PREVIEW')return false;
             $found=aper_query($conn,'SELECT INDEX_NAME,NON_UNIQUE,GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX) cols,SUM(SUB_PART IS NOT NULL) partials FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? GROUP BY INDEX_NAME,NON_UNIQUE',[$table]);
             $found=array_column($found,null,'INDEX_NAME');
             foreach($indexes[$table] as $name=>[$cols,$nonUnique])if(($found[$name]['cols']??'')!==$cols||(int)($found[$name]['NON_UNIQUE']??-1)!==$nonUnique||(int)($found[$name]['partials']??1)!==0)return false;
@@ -48,9 +49,9 @@ function acd_ready($conn) {
 function acd_has_rows($conn): bool {
     try {
         if(!acd_ready($conn))return false;
-        if(aper_query($conn,'SELECT 1 FROM audit_cal_daily_activities LIMIT 1'))return true;
-        $t=aper_query($conn,"SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='audit_cal_native_daily'");
-        return $t&&aper_query($conn,'SELECT 1 FROM audit_cal_native_daily LIMIT 1')?true:false;
+        if(aper_query($conn,'SELECT 1 FROM '.fcal_t('daily_activities').' LIMIT 1'))return true;
+        $t=aper_query($conn,"SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='".fcal_t('native_daily')."'");
+        return $t&&aper_query($conn,'SELECT 1 FROM '.fcal_t('native_daily').' LIMIT 1')?true:false;
     } catch(Throwable $e) { return false; }
 }
 function acd_require_ready($conn) { if(!acd_ready($conn))throw new RuntimeException(acd_notice(),503); }
@@ -139,11 +140,11 @@ function acd_create_batch($conn,$original,$stored,$local,array $actor) {
     $summary=$parsed;unset($summary['rows']);$summary['count']=count($parsed['rows']);
     $payload=json_encode($parsed['rows'],JSON_THROW_ON_ERROR);
     acd_require_packet_room($conn,$payload);
-    aper_query($conn,'INSERT INTO audit_cal_daily_batches(original_name,stored_path,workbook_sha256,payload_json,summary_json,audit_json) VALUES(?,?,?,?,?,?)',[mb_substr(basename((string)$original),0,255),mb_substr((string)$stored,0,255),$parsed['sha256'],$payload,json_encode($summary,JSON_THROW_ON_ERROR),json_encode([$audit],JSON_THROW_ON_ERROR)]);
+    aper_query($conn,'INSERT INTO '.fcal_t('daily_batches').'(original_name,stored_path,workbook_sha256,payload_json,summary_json,audit_json) VALUES(?,?,?,?,?,?)',[mb_substr(basename((string)$original),0,255),mb_substr((string)$stored,0,255),$parsed['sha256'],$payload,json_encode($summary,JSON_THROW_ON_ERROR),json_encode([$audit],JSON_THROW_ON_ERROR)]);
     return (int)mysqli_insert_id($conn);
 }
 function acd_get_batch($conn,$id,$payload=false) {
-    $batch=aper_query($conn,'SELECT * FROM audit_cal_daily_batches WHERE id=?',[(int)$id])[0]??null;
+    $batch=aper_query($conn,'SELECT * FROM '.fcal_t('daily_batches').' WHERE id=?',[(int)$id])[0]??null;
     if(!$batch)return null;
     $batch['summary']=json_decode($batch['summary_json'],true,512,JSON_THROW_ON_ERROR);
     if($payload)$batch['rows']=json_decode($batch['payload_json'],true,512,JSON_THROW_ON_ERROR);
@@ -158,7 +159,7 @@ function acd_mapped_rows($conn,array $rows,array $mappings,$ackUnresolved) {
         $id=$mappings[$key]??'';
         if($id===''||$id===null) { if(!$ackUnresolved)throw new RuntimeException('Confirm every staff mapping or explicitly acknowledge unresolved historical staff.');$directory[$key]=null;continue; }
         if(!is_scalar($id)||!ctype_digit((string)$id)||(int)$id<1)throw new RuntimeException('Invalid Directory mapping.');
-        $person=aper_query($conn,'SELECT id,full_name FROM audit_directory WHERE id=? FOR UPDATE',[(int)$id])[0]??null;
+        $person=aper_query($conn,'SELECT id,full_name FROM '.adir_t('directory').' WHERE id=? FOR UPDATE',[(int)$id])[0]??null;
         if(!$person)throw new RuntimeException('A selected Directory employee no longer exists. Read a fresh preview.');
         $directory[$key]=$person;
     }
@@ -179,9 +180,9 @@ function acd_classify($conn,array $rows,$lock=false) {
     $dates=array_column($rows,'activity_date');$keys=array_values(array_unique(array_column($rows,'staff_key')));$employees=array_values(array_unique(array_filter(array_column($rows,'employee_id'))));
     $where='source_staff_key IN ('.implode(',',array_fill(0,count($keys),'?')).')';$values=[min($dates),max($dates),...$keys];
     if($employees) { $where.=' OR employee_id IN ('.implode(',',array_fill(0,count($employees),'?')).')';array_push($values,...$employees); }
-    $existing=aper_query($conn,'SELECT * FROM audit_cal_daily_activities WHERE activity_date>=? AND activity_date<=? AND ('.$where.')'.($lock?' FOR UPDATE':''),$values);
+    $existing=aper_query($conn,'SELECT * FROM '.fcal_t('daily_activities').' WHERE activity_date>=? AND activity_date<=? AND ('.$where.')'.($lock?' FOR UPDATE':''),$values);
     $bySource=[];$byEmployee=[];$corrected=[];
-    if($existing) { try { foreach(aper_query($conn,"SELECT DISTINCT source_id FROM audit_cal_activity_corrections WHERE source_kind='IMPORTED' AND source_id IN (".implode(',',array_map('intval',array_column($existing,'id'))).')') as $c)$corrected[(int)$c['source_id']]=true; } catch(Throwable $e) { /* no corrections table yet = nothing corrected */ } }
+    if($existing) { try { foreach(aper_query($conn,"SELECT DISTINCT source_id FROM ".fcal_t('activity_corrections')." WHERE source_kind='IMPORTED' AND source_id IN (".implode(',',array_map('intval',array_column($existing,'id'))).')') as $c)$corrected[(int)$c['source_id']]=true; } catch(Throwable $e) { /* no corrections table yet = nothing corrected */ } }
     foreach($existing as $stored) { $bySource[$stored['activity_date'].':'.$stored['source_staff_key']]=$stored;if($stored['employee_id']!==null)$byEmployee[$stored['activity_date'].':'.$stored['employee_id']]=$stored; }
     foreach($rows as $row) {
         $source=$bySource[$row['activity_date'].':'.$row['staff_key']]??null;$employee=$row['employee_id']===null?null:($byEmployee[$row['activity_date'].':'.$row['employee_id']]??null);
@@ -200,7 +201,7 @@ function acd_commit_batch($conn,$id,array $mappings,bool $ackUnresolved,array $a
     acd_require_manage();acd_require_ready($conn);$audit=acd_audit($actor,'COMMITTED');
     try { return aper_tx($conn,function()use($conn,$id,$mappings,$ackUnresolved,$audit) {
         acn_lock($conn);
-        $batch=aper_query($conn,'SELECT * FROM audit_cal_daily_batches WHERE id=? FOR UPDATE',[(int)$id])[0]??null;
+        $batch=aper_query($conn,'SELECT * FROM '.fcal_t('daily_batches').' WHERE id=? FOR UPDATE',[(int)$id])[0]??null;
         if(!$batch||$batch['status']!=='PREVIEW')throw new RuntimeException('This daily preview is no longer available.');
         $summary=json_decode($batch['summary_json'],true,512,JSON_THROW_ON_ERROR);
         if(!empty($summary['errors']))throw new RuntimeException('Daily workbook errors block commit. Correct the workbook and read a new preview.');
@@ -210,16 +211,16 @@ function acd_commit_batch($conn,$id,array $mappings,bool $ackUnresolved,array $a
         if($classified['conflicts'])throw new RuntimeException('Daily import conflict: '.implode(' ',array_slice($classified['conflicts'],0,5)).' Nothing was imported.');
         $overwritten=[];
         foreach($classified['update'] as [$row,$stored]) {
-            aper_query($conn,'UPDATE audit_cal_daily_activities SET source_staff_name=?,employee_id=?,employee_name=?,activity_text=?,source_cell=? WHERE id=?',[$row['staff_name'],$row['employee_id'],$row['employee_name'],$row['activity_text'],$row['source_cell'],(int)$stored['id']]);
+            aper_query($conn,'UPDATE '.fcal_t('daily_activities').' SET source_staff_name=?,employee_id=?,employee_name=?,activity_text=?,source_cell=? WHERE id=?',[$row['staff_name'],$row['employee_id'],$row['employee_name'],$row['activity_text'],$row['source_cell'],(int)$stored['id']]);
             $overwritten[]=['id'=>(int)$stored['id'],'new'=>[$row['staff_name'],$row['employee_id'],$row['employee_name'],$row['activity_text'],$row['source_cell']],'old'=>[$stored['source_staff_name'],$stored['employee_id'],$stored['employee_name'],$stored['activity_text'],$stored['source_cell']]];
         }
         foreach($classified['insert'] as $row) {
-            aper_query($conn,'INSERT INTO audit_cal_daily_activities(activity_date,source_staff_key,source_staff_name,employee_id,employee_name,activity_text,source_sheet,source_cell,workbook_sha256,batch_id) VALUES(?,?,?,?,?,?,?,?,?,?)',[$row['activity_date'],$row['staff_key'],$row['staff_name'],$row['employee_id'],$row['employee_name'],$row['activity_text'],$row['source_sheet'],$row['source_cell'],$batch['workbook_sha256'],(int)$id]);
+            aper_query($conn,'INSERT INTO '.fcal_t('daily_activities').'(activity_date,source_staff_key,source_staff_name,employee_id,employee_name,activity_text,source_sheet,source_cell,workbook_sha256,batch_id) VALUES(?,?,?,?,?,?,?,?,?,?)',[$row['activity_date'],$row['staff_key'],$row['staff_name'],$row['employee_id'],$row['employee_name'],$row['activity_text'],$row['source_sheet'],$row['source_cell'],$batch['workbook_sha256'],(int)$id]);
         }
-        $receipt=aper_query($conn,'SELECT * FROM audit_cal_daily_activities WHERE batch_id=? ORDER BY id',[(int)$id]);
+        $receipt=aper_query($conn,'SELECT * FROM '.fcal_t('daily_activities').' WHERE batch_id=? ORDER BY id',[(int)$id]);
         $summary['mappings']=$mappings;$summary['ack_unresolved']=$ackUnresolved;$summary['inserted']=count($receipt);$summary['skipped']=$classified['skipped'];$summary['overwritten']=$overwritten;$summary['protected']=$classified['protected'];$summary['not_in_file']=count($classified['missing']);
         $history=json_decode($batch['audit_json'],true,512,JSON_THROW_ON_ERROR);$history[]=$audit;
-        aper_query($conn,"UPDATE audit_cal_daily_batches SET status='COMMITTED',summary_json=?,receipt_json=?,audit_json=?,committed_at=NOW() WHERE id=?",[json_encode($summary,JSON_THROW_ON_ERROR),json_encode($receipt,JSON_THROW_ON_ERROR),json_encode($history,JSON_THROW_ON_ERROR),(int)$id]);
+        aper_query($conn,"UPDATE ".fcal_t('daily_batches')." SET status='COMMITTED',summary_json=?,receipt_json=?,audit_json=?,committed_at=NOW() WHERE id=?",[json_encode($summary,JSON_THROW_ON_ERROR),json_encode($receipt,JSON_THROW_ON_ERROR),json_encode($history,JSON_THROW_ON_ERROR),(int)$id]);
         return ['inserted'=>count($receipt),'skipped'=>$classified['skipped'],'overwritten'=>count($overwritten)];
     }); } catch(mysqli_sql_exception $e) {
         if(in_array((int)$e->getCode(),[1062,1205,1213],true))throw new RuntimeException('A concurrent daily import changed this date or identity. Nothing was imported; read a fresh preview.');
@@ -234,19 +235,19 @@ function acd_undo_batch($conn,$id,array $actor,string $confirmation='') {
     acd_require_manage();acd_require_ready($conn);if($confirmation!=='UNDO DAILY IMPORT')throw new RuntimeException('Type UNDO DAILY IMPORT exactly to confirm.');$audit=acd_audit($actor,'UNDONE');
     return aper_tx($conn,function()use($conn,$id,$audit) {
         acn_lock($conn);
-        $batch=aper_query($conn,'SELECT * FROM audit_cal_daily_batches WHERE id=? FOR UPDATE',[(int)$id])[0]??null;
+        $batch=aper_query($conn,'SELECT * FROM '.fcal_t('daily_batches').' WHERE id=? FOR UPDATE',[(int)$id])[0]??null;
         if(!$batch||$batch['status']!=='COMMITTED')throw new RuntimeException('Only a committed daily import can be undone.');
-        $receipt=json_decode($batch['receipt_json'],true,512,JSON_THROW_ON_ERROR);$current=aper_query($conn,'SELECT * FROM audit_cal_daily_activities WHERE batch_id=? ORDER BY id FOR UPDATE',[(int)$id]);
+        $receipt=json_decode($batch['receipt_json'],true,512,JSON_THROW_ON_ERROR);$current=aper_query($conn,'SELECT * FROM '.fcal_t('daily_activities').' WHERE batch_id=? ORDER BY id FOR UPDATE',[(int)$id]);
         if($current!==$receipt)throw new RuntimeException('Daily import rows changed. Undo was blocked; no rows were removed.');
         acx_require_ready($conn);
-        if(aper_query($conn,"SELECT c.id FROM audit_cal_activity_corrections c JOIN audit_cal_daily_activities a ON a.id=c.source_id WHERE c.source_kind='IMPORTED' AND a.batch_id=? LIMIT 1",[(int)$id]))throw new RuntimeException('This import has corrected activities. Undo was blocked to preserve their history.');
-        $dependencies=aper_query($conn,"SELECT TABLE_NAME FROM information_schema.KEY_COLUMN_USAGE WHERE REFERENCED_TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_NAME='audit_cal_daily_activities'");
+        if(aper_query($conn,"SELECT c.id FROM ".fcal_t('activity_corrections')." c JOIN ".fcal_t('daily_activities')." a ON a.id=c.source_id WHERE c.source_kind='IMPORTED' AND a.batch_id=? LIMIT 1",[(int)$id]))throw new RuntimeException('This import has corrected activities. Undo was blocked to preserve their history.');
+        $dependencies=aper_query($conn,"SELECT TABLE_NAME FROM information_schema.KEY_COLUMN_USAGE WHERE REFERENCED_TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_NAME='".fcal_t('daily_activities')."'");
         if($dependencies)throw new RuntimeException('Daily activities have schema dependencies. Undo requires administrator review.');
-        foreach($receipt as $row)aper_query($conn,'DELETE FROM audit_cal_daily_activities WHERE id=? AND batch_id=?',[$row['id'],(int)$id]);
+        foreach($receipt as $row)aper_query($conn,'DELETE FROM '.fcal_t('daily_activities').' WHERE id=? AND batch_id=?',[$row['id'],(int)$id]);
         /* rows this import overwrote: put the old text back only if nobody changed them since */
-        foreach((json_decode($batch['summary_json'],true)['overwritten']??[]) as $o)aper_query($conn,'UPDATE audit_cal_daily_activities SET source_staff_name=?,employee_id=?,employee_name=?,activity_text=?,source_cell=? WHERE id=? AND source_staff_name<=>? AND employee_id<=>? AND employee_name<=>? AND activity_text<=>? AND source_cell<=>?',array_merge($o['old'],[$o['id']],$o['new']));
+        foreach((json_decode($batch['summary_json'],true)['overwritten']??[]) as $o)aper_query($conn,'UPDATE '.fcal_t('daily_activities').' SET source_staff_name=?,employee_id=?,employee_name=?,activity_text=?,source_cell=? WHERE id=? AND source_staff_name<=>? AND employee_id<=>? AND employee_name<=>? AND activity_text<=>? AND source_cell<=>?',array_merge($o['old'],[$o['id']],$o['new']));
         $history=json_decode($batch['audit_json'],true,512,JSON_THROW_ON_ERROR);$history[]=$audit;
-        aper_query($conn,"UPDATE audit_cal_daily_batches SET status='UNDONE',audit_json=?,undone_at=NOW() WHERE id=?",[json_encode($history,JSON_THROW_ON_ERROR),(int)$id]);
+        aper_query($conn,"UPDATE ".fcal_t('daily_batches')." SET status='UNDONE',audit_json=?,undone_at=NOW() WHERE id=?",[json_encode($history,JSON_THROW_ON_ERROR),(int)$id]);
         return count($receipt);
     });
 }
@@ -254,17 +255,17 @@ function acd_discard_batch($conn,$id,array $actor=[]) {
     acd_require_manage();acd_require_ready($conn);$audit=acd_audit($actor,'DISCARDED');
     return aper_tx($conn,function()use($conn,$id,$audit) {
         acn_lock($conn);
-        $batch=aper_query($conn,'SELECT * FROM audit_cal_daily_batches WHERE id=? FOR UPDATE',[(int)$id])[0]??null;
+        $batch=aper_query($conn,'SELECT * FROM '.fcal_t('daily_batches').' WHERE id=? FOR UPDATE',[(int)$id])[0]??null;
         if(!$batch||$batch['status']!=='PREVIEW')throw new RuntimeException('Only a daily preview can be discarded.');
         $history=json_decode($batch['audit_json'],true,512,JSON_THROW_ON_ERROR);$history[]=$audit;
-        aper_query($conn,"UPDATE audit_cal_daily_batches SET status='DISCARDED',audit_json=? WHERE id=?",[json_encode($history,JSON_THROW_ON_ERROR),(int)$id]);
+        aper_query($conn,"UPDATE ".fcal_t('daily_batches')." SET status='DISCARDED',audit_json=? WHERE id=?",[json_encode($history,JSON_THROW_ON_ERROR),(int)$id]);
     });
 }
 function acd_payload(array $rows) {
     return array_map(fn($row)=>['id'=>'daily:'.$row['id'],'kind'=>'daily','date'=>$row['activity_date'],'text'=>$row['activity_text'],'staff_name'=>$row['directory_name']?:($row['employee_name']?:$row['source_staff_name']),'source_staff_name'=>$row['source_staff_name'],'source_sheet'=>$row['source_sheet'],'source_cell'=>$row['source_cell'],'employee_id'=>$row['employee_id']===null?null:(string)$row['employee_id']],$rows);
 }
 function acd_calendar_rows($conn,$year,array $months=[],array $employeeIds=[],string $q='') {
-    if(!(ordesk_is_admin()||ordesk_can_manage_audit_personnel()))throw new RuntimeException('Audit coordinator access required.',403);
+    if(!(ordesk_is_admin()||adir_can_manage()))throw new RuntimeException(''.fcal_profile()['label'].' coordinator access required.',403);
     if($year<2000||$year>2100)throw new RuntimeException('Invalid daily Calendar year.');acd_require_ready($conn);
     $out=[];
     foreach(acx_rows($conn,sprintf('%04d-01-01',$year),sprintf('%04d-01-01',$year+1)) as $row) {
@@ -277,17 +278,17 @@ function acd_calendar_rows($conn,$year,array $months=[],array $employeeIds=[],st
     usort($out,fn($a,$b)=>[$a['date'],$a['staff_name'],$a['id']]<=>[$b['date'],$b['staff_name'],$b['id']]);return $out;
 }
 function acd_own_rows($conn,int $employee,string $from,string $to) {
-    if(!(ordesk_is_admin()||ordesk_can_manage_audit_personnel())&&(int)(af_identity($conn)['id']??0)!==$employee)throw new RuntimeException('Daily activities are limited to your verified identity.',403);
+    if(!(ordesk_is_admin()||adir_can_manage())&&(int)(af_identity($conn)['id']??0)!==$employee)throw new RuntimeException('Daily activities are limited to your verified identity.',403);
     if($employee<1||!acd_valid_date($from)||!acd_valid_date($to)||$to<=$from||strtotime($to)-strtotime($from)>366*86400)throw new RuntimeException('Invalid own daily activity range.');acd_require_ready($conn);
     $out=[];foreach(acx_rows($conn,$from,$to) as $row)if((int)$row['employee_id']===$employee)$out[]=acx_payload($row);
     usort($out,fn($a,$b)=>[$a['date'],$a['id']]<=>[$b['date'],$b['id']]);return $out;
 }
 function acd_years($conn) {
-    if(!(ordesk_is_admin()||ordesk_can_manage_audit_personnel()))throw new RuntimeException('Audit coordinator access required.',403);
+    if(!(ordesk_is_admin()||adir_can_manage()))throw new RuntimeException(''.fcal_profile()['label'].' coordinator access required.',403);
     if(!acd_ready($conn))return [];
-    $years=array_map('intval',array_column(aper_query($conn,'SELECT DISTINCT YEAR(activity_date) y FROM audit_cal_daily_activities ORDER BY y DESC'),'y'));
-    if(acn_ready($conn))$years=array_merge($years,array_map('intval',array_column(aper_query($conn,'SELECT DISTINCT YEAR(activity_date) y FROM audit_cal_native_daily'),'y')));
+    $years=array_map('intval',array_column(aper_query($conn,'SELECT DISTINCT YEAR(activity_date) y FROM '.fcal_t('daily_activities').' ORDER BY y DESC'),'y'));
+    if(acn_ready($conn))$years=array_merge($years,array_map('intval',array_column(aper_query($conn,'SELECT DISTINCT YEAR(activity_date) y FROM '.fcal_t('native_daily').''),'y')));
     acx_require_ready($conn);
-    $years=array_merge($years,array_map('intval',array_column(aper_query($conn,"SELECT DISTINCT YEAR(activity_date) y FROM audit_cal_activity_corrections WHERE action='EDIT'"),'y')));
+    $years=array_merge($years,array_map('intval',array_column(aper_query($conn,"SELECT DISTINCT YEAR(activity_date) y FROM ".fcal_t('activity_corrections')." WHERE action='EDIT'"),'y')));
     $years=array_values(array_unique($years));rsort($years);return $years;
 }
