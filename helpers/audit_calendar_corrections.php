@@ -43,7 +43,7 @@ function acx_rows($conn,$from,$to) {
 }
 function acx_payload(array $row) {
     $native=$row['kind_code']==='NATIVE';
-    $source=$native?($row['origin']==='HO'?'Head Office':($row['origin']==='MOVE'?'Moved Rest Day':'Approved request #'.$row['request_id'])):trim(($row['source_sheet']??'').' · '.($row['source_cell']??''),' ·');
+    $source=$native?($row['origin']==='HO'?'Head Office':($row['origin']==='MOVE'?'Moved Rest Day':($row['origin']==='MANUAL'?'Entered by Team Coordinator':'Approved request #'.$row['request_id']))):trim(($row['source_sheet']??'').' · '.($row['source_cell']??''),' ·');
     return ['id'=>'daily:'.($native?'native:':'').$row['id'],'kind'=>'daily','date'=>$row['date'],'text'=>$row['text'],
         'staff_name'=>$row['employee_name']?:$row['source_staff_name'],'source_staff_name'=>$row['source_staff_name'],
         'source_sheet'=>$source,'source_cell'=>'','source_label'=>$source.($row['correction_id']!==null?' (corrected)':''),

@@ -500,3 +500,7 @@
 .cea-page .cea-retail-list label.cea-dpill { display: block; min-width: 0; margin: 0; }
 .cea-page .cea-retail-list .cea-dpill span { display: block; box-sizing: border-box; width: 100%; min-height: 32px; line-height: 30px; padding: 0 10px; border-width: 1px; border-radius: 8px; font-size: 12px !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cea-page .cea-retail-list[hidden] { display: none; }
+.cea-budrow { display: flex; gap: 6px; } .cea-budrow select { flex: 0 0 auto; width: auto; max-width: 44%; } .cea-budrow input { flex: 1 1 auto; min-width: 0; }
+.cea-conv-btn { align-self: flex-start; border: 1px solid #c9d6ee; background: #f4f8ff; color: #1f4fb0; border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 700; cursor: pointer; }
+.cea-conv { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: #425068; } .cea-conv input { width: 90px; margin-left: 4px; } .cea-conv b { color: #0b2453; font-size: 15px; }
+.cea-kpi strong.cea-multi { font-size: 17px; }

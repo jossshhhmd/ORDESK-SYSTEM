@@ -96,6 +96,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             acal_flash('success', 'Head Office saved for ' . $count . ' staff.');
             $date = (string) ($_POST['activity_date'] ?? '');
             acal_redirect(['view' => 'dashboard', 'workspace' => 'calendar', 'year' => (int) substr($date, 0, 4), 'm' => (int) substr($date, 5, 2)]);
+        } elseif ($action === 'manual_daily') {
+            // V2.1065: TC enters Rest Day / Leave / Absent for a day; an existing On-site or daily row is replaced and stays in History.
+            $res = acn_manual_daily($conn, $_POST);
+            $date = (string) ($_POST['activity_date'] ?? '');
+            acal_flash('success', $res['changed'] . ' staff updated' . ($res['same'] ? ', ' . $res['same'] . ' already had it' : '') . '. The earlier schedule is kept in History.');
+            acal_redirect(['view' => 'dashboard', 'workspace' => 'calendar', 'year' => (int) substr($date, 0, 4), 'm' => (int) substr($date, 5, 2)]);
         } elseif ($action === 'upload_import') {
             $year = (int) ($_POST['schedule_year'] ?? 0);
             if ($year !== 0 && ($year < 2000 || $year > 2100)) throw new Exception('Enter a valid schedule year, or leave it empty to read it from the dates.');
@@ -171,6 +177,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             acal_log($conn, 'SETTING', 'Master list ' . (string) ($_POST['list_key'] ?? '') . ' saved: ' . $label, null, $userId, $userName);
             acal_flash('success', 'Saved "' . $label . '".');
             acal_redirect(['view' => 'import', 'seg' => 'settings']);
+        } elseif ($action === 'add_visit_item') { // V2.1061: TC adds a reason of visit / checklist item inline from the schedule form (JSON reply)
+            if (empty(fcal_profile()['visit_lists']) || !$canManage || !acal_can_reset_import()) throw new RuntimeException('Only the '.fcal_profile()['label'].' Team Coordinator or System Admin can add these items.', 403);
+            $list = ($_POST['kind'] ?? '') === 'reason' ? 'VISIT_REASON' : 'VISIT_CHECK';
+            if ($list === 'VISIT_REASON' && !ash_items($conn, $list, false)) fcal_seed_visit_reasons($conn, $userName); // first edit: keep the 7 defaults
+            $_POST = ['list_key' => $list, 'label' => $_POST['label'] ?? '', 'active' => '1', 'sort' => '999'];
+            $label = ash_save_item($conn, $_POST, $userName);
+            acal_log($conn, 'SETTING', 'Master list ' . $list . ' saved: ' . $label, null, $userId, $userName);
+            header('Content-Type: application/json; charset=utf-8');
+            exit(json_encode(['ok' => true, 'data' => array_map(function ($r) { return [$r['code'], $r['label'], $r['department']]; }, ash_items($conn, $list))]));
         } elseif (str_starts_with($action, 'transpo_')) {
             // V2.863: the only transpo write path. Raw TC or admin (not the MANAGER alias); CSRF via require_csrf_for_post() above.
             if (!$canManage || !acal_can_reset_import()) throw new RuntimeException('Only the '.fcal_profile()['label'].' Team Coordinator or System Admin can change transpo.', 403);
@@ -334,6 +349,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             });
             acal_flash('success', 'Changed back from On-site. Other staff on the same schedule were not changed.');
             acal_redirect(['view' => 'dashboard', 'workspace' => 'calendar', 'year' => (int) substr($revDate, 0, 4), 'm' => (int) substr($revDate, 5, 2)]);
+        } elseif ($action === 'visit_change_person') {
+            $visDate = acn_visit_change($conn, $_POST);
+            acal_flash('success', 'Schedule changed for every day of the visit. Other staff on the same schedule were not changed.');
+            acal_redirect(['view' => 'dashboard', 'workspace' => 'calendar', 'year' => (int) substr($visDate, 0, 4), 'm' => (int) substr($visDate, 5, 2)]);
         } elseif ($action === 'delete_entry') {
             aper_tx($conn, function () use ($conn, $userId, $userName) {
                 $delId = (int) ($_POST['entry_id'] ?? 0);
@@ -350,13 +369,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } catch (Throwable $e) {
         error_log('ORDESK '.fcal_profile()['label'].' Calendar: ' . $e->getMessage());
         $coded = in_array($e->getCode(), [403, 404, 409, 410, 422, 503], true);
-        $safeError = (in_array($action, ['correct_activity', 'revert_conversion', 'create_ho_drawer', 'delete_activity_permanent', 'delete_data'], true) || strncmp($action, 'transpo_', 8) === 0) && !$coded ? 'Could not save. Please retry or contact your '.fcal_profile()['label'].' Coordinator.' : (!$coded && $e->getMessage() === 'Personnel database operation failed.' ? 'The database rejected the change. Nothing was saved. Please retry or contact the System Admin.' : $e->getMessage());
+        if ($action === 'add_visit_item') { http_response_code($coded ? (int) $e->getCode() : 500); header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['ok' => false, 'message' => $coded ? $e->getMessage() : 'Could not add the item. Please retry.'])); }
+        $safeError = (in_array($action, ['correct_activity', 'revert_conversion', 'visit_change_person', 'create_ho_drawer', 'manual_daily', 'delete_activity_permanent', 'delete_data'], true) || strncmp($action, 'transpo_', 8) === 0) && !$coded ? 'Could not save. Please retry or contact your '.fcal_profile()['label'].' Coordinator.' : (!$coded && $e->getMessage() === 'Personnel database operation failed.' ? 'The database rejected the change. Nothing was saved. Please retry or contact the System Admin.' : $e->getMessage());
         acal_flash('error', $safeError);
         if ($action === 'correct_activity') {
             $_SESSION['acal_correction_retry'] = aci_retry_post($_POST);
             acal_redirect(['view' => 'dashboard', 'workspace' => 'calendar', 'year' => max(2000, min(2100, $backYear))]);
         }
-        if ($action === 'revert_conversion') acal_redirect(['view' => 'dashboard', 'workspace' => 'calendar', 'year' => max(2000, min(2100, $backYear))]);
+        if ($action === 'revert_conversion' || $action === 'manual_daily' || $action === 'visit_change_person') acal_redirect(['view' => 'dashboard', 'workspace' => 'calendar', 'year' => max(2000, min(2100, $backYear))]);
         if ($action === 'create_ho_drawer') {
             $_SESSION['acal_ho_retry'] = [
                 'section_codes' => array_values(array_filter(is_array($_POST['section_codes'] ?? null) ? $_POST['section_codes'] : [], fn($c) => is_string($c) && strlen($c) <= 8)),
@@ -605,7 +625,7 @@ if ($view === 'entry') {
 <!doctype html><!-- patch-v2.687 --><html><head><meta charset="utf-8"><!-- patch-v2.689 --><meta name="viewport" content="width=device-width,initial-scale=1"><title><?php echo fcal_profile()['label']; ?> Calendar | ORDESK</title><link rel="icon" type="image/x-icon" href="assets/favicon.ico?v=20260608">
 <!-- patch-v2.703 --><!-- patch-v2.704 --><!-- patch-v2.705 --><!-- patch-v2.725 --><!-- patch-v2.737 --><!-- patch-v2.738 --><!-- patch-v2.782 --><!-- patch-v2.783-head-office-requests -->
 <!-- patch-v2.804-general-audit-calendar -->
-<link rel="stylesheet" href="assets/audit_calendar.css?v=2.1038">
+<link rel="stylesheet" href="assets/audit_calendar.css?v=2.1065">
 <link rel="stylesheet" href="assets/audit_calendar_kpi_ui.css?v=2.805">
 <link rel="stylesheet" href="assets/audit_field_operations.css?v=2.841">
 <link rel="stylesheet" href="assets/dashboard_kpi.css?v=2.588">
@@ -733,27 +753,30 @@ if (!isset($segTabs[$seg])) $seg = 'daily'; ?>
 
     <?php /* V2.857: master lists. Everyone on this page can read them; only TC or System Admin can change them. */
     if ($seg === 'settings' && ash_ready($conn)): $canEditLists = $canManage && acal_can_reset_import();
-    $acmiFields = function (array $item, $ho) { $v = function ($k) use ($item) { return acal_h((string) ($item[$k] ?? '')); };
-        return '<div class="acmi-grid"><label>' . ($ho ? 'Section' : 'Reason') . '<input name="label" maxlength="120" required value="' . $v('label') . '"></label>'
-            . ($ho ? '<label>Department<input name="department" maxlength="120" required value="' . $v('department') . '"></label><label>Company<input name="company" maxlength="190" value="' . $v('company') . '"></label><label>Location <span class="meta">(optional, e.g. PMMD warehouse)</span><input name="location" maxlength="190" value="' . $v('location') . '"></label>' : '')
+    $acmiFields = function (array $item, $ho, $lk = '') { $v = function ($k) use ($item) { return acal_h((string) ($item[$k] ?? '')); };
+        return '<div class="acmi-grid"><label>' . ($ho ? 'Section' : ($lk === 'VISIT_CHECK' ? 'Checklist item' : 'Reason')) . '<input name="label" maxlength="120" required value="' . $v('label') . '"></label>'
+            . ($lk === 'VISIT_CHECK' ? '<label>Description <span class="meta">(optional, small text under the name)</span><input name="department" maxlength="80" value="' . $v('department') . '"></label>' : '')
+            . ($ho ?'<label>Department<input name="department" maxlength="120" required value="' . $v('department') . '"></label><label>Company<input name="company" maxlength="190" value="' . $v('company') . '"></label><label>Location <span class="meta">(optional, e.g. PMMD warehouse)</span><input name="location" maxlength="190" value="' . $v('location') . '"></label>' : '')
             . '<label>Order<input type="number" name="sort" min="0" max="100000" value="' . (int) ($item['sort'] ?? 0) . '"></label>'
             . '<label class="acmi-check"><input type="checkbox" name="active" value="1"' . (($item['active'] ?? 1) ? ' checked' : '') . '> Active (shown in forms)</label></div>'; };
-    foreach (['HO_SECTION' => ['Head Office sections', 'Picking a section in the Head Office form fills in its Department, Company and Location.'], 'CHANGE_REASON' => ['Reasons of change', 'Asked when a schedule date or staff is changed, or a schedule is cancelled.']] as $listKey => [$listTitle, $listNote]): $ho = $listKey === 'HO_SECTION'; ?>
+    $masterLists = ['HO_SECTION' => ['Head Office sections', 'Picking a section in the Head Office form fills in its Department, Company and Location.'], 'CHANGE_REASON' => ['Reasons of change', 'Asked when a schedule date or staff is changed, or a schedule is cancelled.']];
+    if (!empty(fcal_profile()['visit_lists'])) $masterLists += ['VISIT_REASON' => ['Reasons of visit', 'The choices in "Reason of visit" when adding an on-site schedule.'], 'VISIT_CHECK' => ['Checklist', 'Tick-boxes shown in the on-site schedule form. While this list is empty the checklist is hidden.']];
+    foreach ($masterLists as $listKey => [$listTitle, $listNote]): $ho = $listKey === 'HO_SECTION'; $vl = strpos($listKey, 'VISIT_') === 0; ?>
     <div class="panel acmi">
         <div class="section-title"><div><h2><?php echo $listTitle; ?></h2><div class="meta"><?php echo $listNote; ?> Items are deactivated, not deleted, so old schedules and history keep their names.<?php if (!$canEditLists) echo ' Only the '.fcal_profile()['label'].' Team Coordinator or System Admin can change this list.'; ?></div></div></div>
         <?php foreach (ash_items($conn, $listKey, false) as $item): ?>
         <details class="acmi-item"><summary><b><?php echo acal_h($item['label']); ?></b><?php if ($ho): ?> <span class="meta"><?php echo acal_h(implode(' · ', array_filter([$item['department'], $item['company'] !== '' ? $item['company'] : 'No company yet', $item['location']]))); ?></span><?php endif; ?><?php if (!$item['active']): ?> <span class="acmi-off">Inactive</span><?php endif; ?> <code><?php echo acal_h($item['code']); ?></code></summary>
             <form method="post"><?php echo csrf_field(); ?><input type="hidden" name="action" value="save_master_item"><input type="hidden" name="list_key" value="<?php echo $listKey; ?>"><input type="hidden" name="id" value="<?php echo (int) $item['id']; ?>">
-                <fieldset<?php if (!$canEditLists) echo ' disabled'; ?>><?php echo $acmiFields($item, $ho); ?></fieldset>
+                <fieldset<?php if (!$canEditLists) echo ' disabled'; ?>><?php echo $acmiFields($item, $ho, $listKey); ?></fieldset>
                 <?php if ($canEditLists): ?><div class="actions"><button class="btn btn-primary" type="submit">Save</button></div><?php endif; ?>
             </form>
         </details>
         <?php endforeach; ?>
         <?php if ($canEditLists): ?>
-        <details class="acmi-item acmi-add"><summary><b>+ Add <?php echo $ho ? 'section' : 'reason'; ?></b></summary>
+        <details class="acmi-item acmi-add"><summary><b>+ Add <?php echo $ho ? 'section' : ($listKey === 'VISIT_CHECK' ? 'checklist item' : 'reason'); ?></b></summary>
             <form method="post"><?php echo csrf_field(); ?><input type="hidden" name="action" value="save_master_item"><input type="hidden" name="list_key" value="<?php echo $listKey; ?>">
-                <div class="acmi-grid"><label>Code <span class="meta">(A-Z, 0-9, _; <?php echo $ho ? '2-8' : '2-12'; ?> characters; cannot be changed later)</span><input name="code" required maxlength="<?php echo $ho ? 8 : 12; ?>" pattern="[A-Za-z][A-Za-z0-9_]{1,<?php echo $ho ? 7 : 11; ?>}" autocapitalize="characters"></label></div>
-                <?php echo $acmiFields(['active' => 1, 'sort' => 999], $ho); ?>
+                <?php if (!$vl): ?><div class="acmi-grid"><label>Code <span class="meta">(A-Z, 0-9, _; <?php echo $ho ? '2-8' : '2-12'; ?> characters; cannot be changed later)</span><input name="code" required maxlength="<?php echo $ho ? 8 : 12; ?>" pattern="[A-Za-z][A-Za-z0-9_]{1,<?php echo $ho ? 7 : 11; ?>}" autocapitalize="characters"></label></div><?php endif; ?>
+                <?php echo $acmiFields(['active' => 1, 'sort' => 999], $ho, $listKey); ?>
                 <div class="actions"><button class="btn btn-primary" type="submit">Add</button></div>
             </form>
         </details>
@@ -1087,6 +1110,7 @@ if ($focusStaff): $focusBack = ''.fcal_profile()['route'].'?' . http_build_query
     }
     $calPayload['canReportManage'] = $canManage && af_report_coordinator();
     $calPayload['canDataDelete'] = $canManage && acal_can_reset_import();
+    $calPayload['canVisitChange'] = $canManage && acn_can_visit_change();
     $calPayload['csrf'] = csrf_field();
     $calPayload['canHeadOffice'] = $canManage && af_coordinator();
     $calPayload['hoError'] = !empty($_GET['ho']) ? $error : '';
@@ -1103,6 +1127,9 @@ if ($focusStaff): $focusBack = ''.fcal_profile()['route'].'?' . http_build_query
     $calPayload['hoDepartments'] = aci_departments();
     $calPayload['hoSectionInfo'] = aci_section_info();
     $calPayload['hoReasons'] = aci_reasons();
+    $calPayload['visitReasons'] = fcal_visit_options($conn)['reasons'];
+    $calPayload['visitChecks'] = fcal_visit_options($conn)['checks'];
+    $calPayload['canAddCheck'] = !empty(fcal_profile()['visit_lists']) && $canManage && acal_can_reset_import() && ash_ready($conn);
     $calPayload['changeReasons'] = ash_ready($conn) ? array_column(ash_items($conn, 'CHANGE_REASON'), 'label', 'code') : [];
     $calPayload['createPage'] = $createPage;
     $labelColors = acal_label_colors($conn);
@@ -1475,7 +1502,7 @@ foreach ($boBlocks as $boBi => [$boD, $boTitle, $boActive]):
 </div>
 </div>
 <?php
-    $repJson = json_encode(['rows' => $repRows, 'kpi' => $repKpi, 'br' => $dbBr, 'closed' => $closedList, 'brNote' => !empty($dbBo['available']) ? '' : (string) ($dbBo['reason'] ?? ''), 'today' => date('Y-m-d'), 'hoReasons' => aci_reasons(), 'due' => (int) $dueDays, 'year' => (int) $f['year'], 'years' => array_values(array_map('intval', $repYears)), 'roster'=>aper_roster_options($conn), 'staffAll'=>aper_staff_labels($conn), 'alias'=>acal_auditor_aliases(), 'init' => ['a' => count($f['areas']) === 1 ? (string) reset($f['areas']) : 'All', 'c' => count($f['companies']) === 1 ? (string) reset($f['companies']) : 'All', 'u' => count($f['auditors']) === 1 ? (string) reset($f['auditors']) : 'All']], JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    $repJson = json_encode(['rows' => $repRows, 'kpi' => $repKpi, 'br' => $dbBr, 'closed' => $closedList, 'brNote' => !empty($dbBo['available']) ? '' : (string) ($dbBo['reason'] ?? ''), 'today' => date('Y-m-d'), 'visitReasons' => fcal_visit_options($conn)['reasons'], 'hoReasons' => aci_reasons(), 'due' => (int) $dueDays, 'year' => (int) $f['year'], 'years' => array_values(array_map('intval', $repYears)), 'roster'=>aper_roster_options($conn), 'staffAll'=>aper_staff_labels($conn), 'alias'=>acal_auditor_aliases(), 'init' => ['a' => count($f['areas']) === 1 ? (string) reset($f['areas']) : 'All', 'c' => count($f['companies']) === 1 ? (string) reset($f['companies']) : 'All', 'u' => count($f['auditors']) === 1 ? (string) reset($f['auditors']) : 'All']], JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
     $repHtml = ob_get_clean();
     $repOut = odr_register_html($repHtml, $repContext);
     echo $repOut !== '' ? $repOut : $repHtml;
@@ -1494,7 +1521,7 @@ foreach ($boBlocks as $boBi => [$boD, $boTitle, $boActive]):
 <?php endif; /* view */ ?>
 </div>
 <script src="assets/dashboard_prefs.js?v=2.675" defer></script>
-<script src="assets/audit_calendar.js?v=2.1056" defer></script>
+<script src="assets/audit_calendar.js?v=2.1068" defer></script>
 <script type="application/json" id="afConfig"><?php echo json_encode(['csrf'=>csrf_token(),'coordinator'=>af_coordinator(),'labels'=>af_labels()], JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT); ?></script>
 <script src="assets/audit_field_operations.js?v=2.843" defer></script>
 <?php if ($view === 'dashboard' && $workspace === 'report'): ?><script src="assets/dashboard_report_export.js?v=2.1056" defer></script><?php endif; ?>

@@ -133,7 +133,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 // Export the same selected criteria, across every matching page.
 if($view==='export'&&!$filterErrors) {
     adir_log($conn,'EXPORT',strtoupper(adir_profile()['label']).' DIRECTORY','Exported filtered Directory CSV.');
-    header('Content-Type: text/csv; charset=utf-8');header('Content-Disposition: attachment; filename="Audit_Directory.csv"');header('Cache-Control: no-store');
+    header('Content-Type: text/csv; charset=utf-8');header('Content-Disposition: attachment; filename="'.str_replace(" ","_",adir_profile()["label"]).'_Directory.csv"');header('Cache-Control: no-store');
     $durationLabels=['Current Tenure','Service Duration','Days Since Resignation','Service Before Transfer','Days Since Transfer'];
     $out=fopen('php://output','w');fwrite($out,"\xEF\xBB\xBF");fputcsv($out,array_merge(array_values(adir_fields()),$durationLabels));
     $today=adir_today();

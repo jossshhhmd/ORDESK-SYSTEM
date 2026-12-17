@@ -26,12 +26,12 @@ $att = (string)($_GET["att"] ?? "1") !== "0";
 $auto = (string)($_GET["auto"] ?? "") === "1";
 $n = count($rows);
 $fmtDate = fn($v) => $v ? date("M j, Y g:i A", strtotime((string)$v)) : "-";
-$money = fn($v) => "&#8369;" . number_format((float)$v, 2);
+$money = fn($v, $c = "PHP") => loa_money($v, $c);
 $names = [];
 $uids = array_values(array_unique(array_filter(array_map(fn($r) => (int)$r["decided_by"], $rows))));
 if ($uids) foreach (ap_rows($conn, "SELECT id, full_name FROM users WHERE id IN (" . implode(",", array_fill(0, count($uids), "?")) . ")", str_repeat("i", count($uids)), ...$uids) as $u) $names[(int)$u["id"]] = $u["full_name"];
 $me = $rows[0]["requester_name"] ?: $rows[0]["requester_email"];
-$total = array_sum(array_map(fn($r) => (float)($r["budget_amount"] ?? 0), $rows));
+$total = loa_sums($rows);
 $fileBase = "LOG-approved-forms-" . date("Ymd");
 ?><!DOCTYPE html>
 <html lang="en">
@@ -85,12 +85,12 @@ $fileBase = "LOG-approved-forms-" . date("Ymd");
             </dl>
             <?php foreach ($rows as $r): ?>
             <div class="ceaf-item">
-                <div class="ceaf-item-head"><strong><?= h(loa_display_no($r["approval_no"])) ?></strong><span><?= h(trim((string)($r["payee"] ?? "")) !== "" ? $r["payee"] : "-") ?></span><strong><?= (float)($r["budget_amount"] ?? 0) > 0 ? $money($r["budget_amount"]) : "-" ?></strong></div>
+                <div class="ceaf-item-head"><strong><?= h(loa_display_no($r["approval_no"])) ?></strong><span><?= h(trim((string)($r["payee"] ?? "")) !== "" ? $r["payee"] : "-") ?></span><strong><?= (float)($r["budget_amount"] ?? 0) > 0 ? $money($r["budget_amount"], ($r["budget_currency"] ?? "") ?: "PHP") : "-" ?></strong></div>
                 <p class="ceaf-item-desc"><?= h($r["description"]) ?></p>
                 <span class="ceaf-item-ok">APPROVED<?= isset($names[(int)$r["decided_by"]]) ? " by " . h($names[(int)$r["decided_by"]]) : "" ?> &middot; <?= h($fmtDate($r["decided_at"])) ?></span>
             </div>
             <?php endforeach; ?>
-            <div class="ceaf-total"><span>Total</span><strong><?= $money($total) ?></strong></div>
+            <div class="ceaf-total"><span>Total</span><strong><?= h(loa_sums_label($total)) ?></strong></div>
             <p class="adt-muted">Printed <?= h(date("M j, Y g:i A")) ?></p>
         </div>
     </div>

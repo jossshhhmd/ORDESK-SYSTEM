@@ -38,7 +38,7 @@ function aci_retry_instructions($raw) {
 function aci_retry_post(array $post) {
     $out=[];
     foreach(['entry_id','year','branch_code','area','company','outlet_type','inventory_date','inventory_end_date','month_no','inventory_type','closed_report_date','remarks','assignment_flow','convert_activity','source_kind','source_id','revision','activity_date','employee_id','activity_text','instruction_remarks','start_time','end_time','visit_reason'] as $key)if(isset($post[$key])&&is_string($post[$key]))$out[$key]=mb_substr($post[$key],0,$key==='activity_text'?65535:4000);
-    $out['visit_checklist']=array_values(array_filter(array_map('strval',(array)($post['visit_checklist']??[])),fn($c)=>preg_match('/^[A-Z]{1,15}$/',$c)));
+    $out['visit_checklist']=array_values(array_filter(array_map('strval',(array)($post['visit_checklist']??[])),fn($c)=>preg_match('/^[A-Z0-9_]{1,15}$/',$c)));
     $out['staff_ids']=array_values(array_filter((array)($post['staff_ids']??[]),fn($id)=>is_string($id)&&ctype_digit($id)));
     $out['instructions']=aci_retry_instructions($post['instructions']??[]);
     $out['duties']=[];

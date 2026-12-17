@@ -158,7 +158,7 @@ try {
     t('1 budget "₱ 25,000.5" stored as 25000.50', ca_get($conn, $idB)['budget_amount'] === '25000.50');
     foreach (['', '0', '-5', 'abc', '12.345', '1234567890'] as $bad) {
         $m = rejected(fn() => ca_create($conn, $a, $form + ['has_budget' => '1', 'budget_amount' => $bad], null));
-        t('1 bad budget "' . $bad . '" rejected', $m === 'Enter the budget in pesos, for example 25000 or 25000.50.', (string)$m);
+        t('1 bad budget "' . $bad . '" rejected', $m === 'Enter the budget amount, for example 25000 or 25000.50.', (string)$m);
     }
     t('1 budget typed but box not ticked is ignored', ca_get($conn, ca_create($conn, $a, $form + ['budget_amount' => '500'], null))['budget_amount'] === null);
     t('1 section key: Stock = Ocampos SM, Retail branch, plain dept', ca_section_key(['requester_department' => 'STOCK MANAGEMENT', 'requester_sc_tag' => 'SC1']) === 'OCAMPOS SM' && ca_section_key(['requester_department' => 'RETAIL', 'requester_branch' => 'omoa']) === 'OMOA' && ca_section_key(['requester_department' => 'MIS']) === 'MIS');

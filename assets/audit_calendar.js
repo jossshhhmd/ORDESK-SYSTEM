@@ -147,7 +147,9 @@ const FCAL_LABEL = FCAL_ROOT?.dataset.fcalLabel || 'Audit', FCAL_STAFF = FCAL_RO
 
     const vis = () => events.filter(r => !st.aud.size || (r.aids || []).some(n => st.aud.has(String(n))));
     // John 2026-11-25: inventory moves to another module; the calendar grids + Day details show daily activities only (converted On-site rows look daily too).
-    const calVis = () => vis().filter(r => r.kind === 'daily' || r.cf);
+    // John 2026-12-17: MIS + Admin also show schedules added in the calendar as On-site chips; Audit stays daily-only.
+    const VISITS_ON_GRID = FCAL_LABEL !== 'Audit';
+    const calVis = () => vis().filter(r => r.kind === 'daily' || r.cf || (VISITS_ON_GRID && r.names.length));
     const onDay = (list, d) => list.filter(r => r.days.includes(d));
     const eventCount = items => items.length + ' daily activit' + (items.length === 1 ? 'y' : 'ies');
 
@@ -166,7 +168,7 @@ const FCAL_LABEL = FCAL_ROOT?.dataset.fcalLabel || 'Audit', FCAL_STAFF = FCAL_RO
         return /^\s*H\.?\s?O\b|^\s*head\s+office\b/i.test(text) ? 'HO' : 'ONSITE';
     };
     const safeActivity = r => {
-        if (r.kind !== 'daily') return r.cf ? 'On-site' : ''; // V2.930: converted Rest Day looks like a daily On-site pill
+        if (r.kind !== 'daily') return r.cf || VISITS_ON_GRID ? 'On-site' : ''; // V2.930: converted Rest Day looks like a daily On-site pill
         const text = r.text || '', k = dayKind(r);
         if (k === 'LEAVE') return /without pay/i.test(text) ? 'Leave without pay' : /with pay/i.test(text) ? 'Leave with pay' : 'Leave (type not set)';
         if (k === 'HO') return /^\s*H\.?O\.?\s*(?:\d{1,2}\s*[-–]\s*\d{1,2})?\s*$/i.test(text) ? text : 'H.O';
@@ -184,8 +186,8 @@ const FCAL_LABEL = FCAL_ROOT?.dataset.fcalLabel || 'Audit', FCAL_STAFF = FCAL_RO
     const chipTitle = r => eventLabel(r) + (safeActivity(r) ? ' · ' + safeActivity(r) : '') + (placeView() && r.b && ((data.branches || {})[r.b] || {}).name ? ' · ' + data.branches[r.b].name : '');
     function chip(r, d) {
         const part = r.days.length > 1 ? ' ' + (r.days.indexOf(d) + 1) + '/' + r.days.length : '';
-        const dl = r.kind === 'daily' || !!r.cf;
-        return '<button type="button" class="ev' + (r.cf ? '' : ' t-' + r.ty) + (r.st === 'TODAY' ? ' sT' : '') + '" style="--c:' + (dl ? labelColor(r) : STC[outGrp(r.grp)]) + '" data-d="' + esc(d) + '" title="' + esc(chipTitle(r)) + '"><span class="b">' + esc(chipName(r)) + part + (dl ? '<small class="daily-source">Daily activity</small>' + labelPill(r) : '') + '</span>' + '</button>'; // Late is shown only inside the drawer (John 2026-11-20)
+        const dl = r.kind === 'daily' || !!r.cf || VISITS_ON_GRID;
+        return '<button type="button" class="ev' + (r.cf || VISITS_ON_GRID ? '' : ' t-' + r.ty) + (r.st === 'TODAY' && !VISITS_ON_GRID ? ' sT' : '') + '" style="--c:' + (dl ? labelColor(r) : STC[outGrp(r.grp)]) + '" data-d="' + esc(d) + '" title="' + esc(chipTitle(r)) + '"><span class="b">' + esc(chipName(r)) + part + (dl ? '<small class="daily-source">Daily activity</small>' + labelPill(r) : '') + '</span>' + '</button>'; // Late is shown only inside the drawer (John 2026-11-20)
     }
     function listEvent(r, details, date) {
         return '<button type="button" class="chip s-' + r.grp + ' t-' + r.ty + '" ' + (details ? 'data-i="' + esc(r.id) + '"' : 'data-d="' + esc(date) + '"') + ' title="' + esc(chipTitle(r)) + '">' + esc(eventLabel(r)) + ' — ' + esc(r.cf || r.kind === 'daily' ? safeActivity(r) : LABEL[r.st] || r.st) + (r.kind === 'daily' ? (details ? (['ONSITE', 'HO'].includes(dayKind(r)) ? '<span class="daily-text">' + esc(r.text) + '</span>' : '') : labelPill(r)) : details ? '<span>' + esc(r.bn || r.b) + '</span>' : '') + '</button>';
@@ -203,7 +205,7 @@ const FCAL_LABEL = FCAL_ROOT?.dataset.fcalLabel || 'Audit', FCAL_STAFF = FCAL_RO
     function monthView() {
         const first = iso(Y, st.m, 1), lead = dow(first), len = daysIn(Y, st.m), cells = Math.ceil((lead + len) / 7) * 7;
         const list = calVis();
-        let h = '<div class="grid-scroll"><div class="month2">' + DOW.map(d => '<div class="dow2">' + d + '</div>').join('');
+        let h = (list.some(r => r.days.some(d => d.startsWith(Y + '-' + String(st.m).padStart(2, '0')))) ? '' : '<p class="muted" role="status" style="margin:0 0 8px">No daily activities for ' + MONTHS[st.m - 1] + ' yet. Import the daily schedule workbook to fill this calendar.</p>') + '<div class="grid-scroll"><div class="month2">' + DOW.map(d => '<div class="dow2">' + d + '</div>').join('');
         for (let k = 0; k < cells; k++) {
             const day = k - lead + 1;
             if (day < 1 || day > len) { h += '<div class="day2 out" aria-hidden="true"></div>'; continue; }
@@ -618,9 +620,22 @@ const FCAL_LABEL = FCAL_ROOT?.dataset.fcalLabel || 'Audit', FCAL_STAFF = FCAL_RO
             .then(() => loadDailyReport(r))
             .catch(e => { btn.disabled = false; delete btn.dataset.armed; btn.textContent = 'Reopen report'; btn.insertAdjacentHTML('afterend', '<div class="note" role="alert">' + esc(e.message) + '</div>'); });
     }
-    function openRow(id) {
+    // John 2026-12-17: MIS + Admin On-site visit opens the Audit-style picker; Rest Day/H.O/Leave/Absent applies to the whole visit (server: visit_change_person).
+    function editVisit(r) {
+        const team = [...new Set([...(r.pids || []), ...(r.rids || [])].map(String))];
+        show('<form method="post" action="' + FCAL_ROUTE + '" id="visitChange" class="acal-form-drawer acal-rd" style="display:flex;flex-direction:column;flex:1;min-height:0">' + data.csrf
+            + '<input type="hidden" name="action" value="visit_change_person"><input type="hidden" name="entry_id" value="' + esc(r.id) + '"><input type="hidden" name="year" value="' + Y + '">'
+            + '<div class="dhead"><div><h2>Edit schedule</h2><div class="sub">' + esc([r.b, r.bn, dateRange(r)].filter(Boolean).join(' · ')) + '. Only the chosen person changes, for every day of this visit. Reports and history are kept.</div></div><button type="button" class="btn sm" data-close aria-label="Close form">Close ✕</button></div>'
+            + '<div class="dbody"><div class="fsec"><div class="fld"><label for="vcStaff">Staff</label><select id="vcStaff" name="employee_id" required>' + (team.length > 1 ? '<option value="">Select staff</option>' : '') + team.map(id => '<option value="' + esc(id) + '">' + esc(roster.get(String(id)) || (team.length === 1 && r.names.length === 1 ? r.names[0] : personnelLabel(id))) + '</option>').join('') + '</select></div></div>'
+            + '<p class="acal-rd-cur">Current: <span class="acal-lbl" style="--c:' + labelColor(r) + ';--ink:' + inkOn(labelColor(r)) + '">On-site</span></p><fieldset class="acal-rd-choice"><legend>What is this person doing on these days?</legend>'
+            + rdChoices('ONSITE').map((c, i) => '<label class="acal-rd-opt' + (i ? '' : ' sel') + '"><input type="radio" name="rd_change" value="' + c[0] + '"' + (i ? '' : ' checked') + '><span><b>' + (c[3] ? '<i class="acal-rd-dot" style="background:' + (/^#[0-9a-f]{6}$/i.test(LC[c[3]] || '') ? LC[c[3]] : '#7a8aa3') + '"></i>' : '') + esc(c[1]) + '</b><small>' + esc(c[2]) + '</small></span></label>').join('') + '</fieldset>'
+            + '<div class="fsec"><h4>Reason of change</h4><div class="two"><label class="fld" for="vcChg">Reason<select id="vcChg" name="change_reason" class="tw:sched-select" required>' + optionsHtml(CHANGE_REASONS, '', 'Choose reason') + '</select></label><label class="fld" for="vcChgRm">Reason remarks <span class="fld-hint">(required for Other)</span><input id="vcChgRm" name="change_remarks" class="tw:sched-input" maxlength="200"></label></div></div>' + historyHtml('INVENTORY', r.id) + '</div>'
+            + '<div class="dfoot"><button type="button" class="btn sm" data-edit="' + esc(r.id) + '">Edit visit details</button><button type="button" class="btn sm" data-visit-info="' + esc(r.id) + '">Visit details</button><span class="grow"></span><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn primary" id="vcSave" disabled>Save</button></div></form>', true);
+    }
+    function openRow(id, info) {
         const r = byId.get(String(id));
         if (!r) return;
+        if (!info && r.kind !== 'daily' && VISITS_ON_GRID && data.canVisitChange && !r.cfs && !r.closed && r.days.length && (r.pids || []).concat(r.rids || []).length) { editVisit(r); return; }
         if (r.kind === 'daily') {
             const actions = canReportManage ? '<div class="dfoot"><span class="grow"></span><button type="button" class="btn primary" data-daily-edit="' + esc(r.id) + '">Edit / Remove</button></div>' : '';
             const changed = /\(corrected\)$/.test(r.source_label || ''), native = /^daily:native:/.test(r.id), rawId = String(r.id).replace(/^daily:(native:)?/, '');
@@ -672,7 +687,7 @@ const FCAL_LABEL = FCAL_ROOT?.dataset.fcalLabel || 'Audit', FCAL_STAFF = FCAL_RO
         title.textContent = 'Day details · ' + DOW[dow(date)] + ', ' + short(date);
         const shown = items; // John 2026-11-20: Day details lists every scheduled person, same as the grid
         body.innerHTML = '<div class="sub">' + esc(eventCount(shown)) + '</div><div class="ag-items">' + (shown.map(r => listEvent(r, true)).join('') || '<div class="note">No inventory or work activity on this day.</div>') + '</div>'
-            + (canManage ? '<div class="acal-type-choice"><button type="button" class="btn primary" data-day-office="' + esc(date) + '">Head Office assignment</button><button type="button" class="btn" data-day-branch="' + esc(date) + '">On-site assignment</button></div>' : '');
+            + (canManage ? '<div class="acal-type-choice"><button type="button" class="btn primary" data-day-office="' + esc(date) + '">Head Office assignment</button><button type="button" class="btn" data-day-branch="' + esc(date) + '">On-site assignment</button>' + (canReportManage ? '<button type="button" class="btn" data-day-daily="' + esc(date) + '">Rest Day / Leave / Absent</button>' : '') + '</div>' : '');
         if (matchMedia('(max-width:1250px)').matches) { panel.scrollIntoView({block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'}); title.focus({preventScroll: true}); }
         // John 2026-11-25: report-status tint (rep-ok/rep-miss) removed; Day details rows use the normal chip color.
     }
@@ -680,10 +695,11 @@ const FCAL_LABEL = FCAL_ROOT?.dataset.fcalLabel || 'Audit', FCAL_STAFF = FCAL_RO
     /* ---------- add / edit drawer ---------- */
     const TYPES = [['R', 'Regular Inventory', 'REGULAR INVENTORY'], ['T', 'Turnover Inventory', 'TURNOVER INVENTORY'], ['S', 'Special Inventory', 'SPECIAL INVENTORY']];
     /* V2.842 on-site form: reason of visit replaces the type buttons; codes match acal_clean_visit(). */
-    const VISIT_REASONS = [['REGULAR', 'Regular Inventory', 'R'], ['TURNOVER', 'Turnover Inventory', 'T'], ['SPECIAL', 'Special Inventory', 'S'], ['OTHER', 'Others', 'O']];
-    const VISIT_CHECKS = [['PRODUCT', 'Product'], ['ACCOUNTABILITY', 'Accountability'], ['PERMITS', 'Permits'], ['DOCUMENTS', 'Documents & Monitoring'], ['SALES', 'Sales Report'], ['PETTY', 'Petty Cash'], ['OTHER', 'Others']];
-    const VISIT_CHECK_HINTS = {PRODUCT: 'Stock and items', ACCOUNTABILITY: 'Custody and responsibility', PERMITS: 'Licenses and permits', DOCUMENTS: 'Records and follow-up', SALES: 'Daily sales records', PETTY: 'Cash on hand and vouchers', OTHER: 'Anything else'};
-    const reasonOf = raw => /TURNOVER/i.test(raw) ? 'TURNOVER' : /SPECIAL/i.test(raw) ? 'SPECIAL' : /REGULAR/i.test(raw) ? 'REGULAR' : raw ? 'OTHER' : '';
+    /* V2.1061: both lists come from the server (Audit/Admin built-in, MIS from the Team Coordinator's Settings lists). An empty checklist hides section 4. */
+    const VISIT_REASONS = data.visitReasons || [];
+    const VISIT_CHECKS = data.visitChecks || [];
+    const VISIT_CHECK_HINTS = Object.fromEntries(VISIT_CHECKS.map(x => [x[0], x[2] || '']));
+    const reasonOf = raw => { const c = /TURNOVER/i.test(raw) ? 'TURNOVER' : /SPECIAL/i.test(raw) ? 'SPECIAL' : /REGULAR/i.test(raw) ? 'REGULAR' : raw ? 'OTHER' : ''; return VISIT_REASONS.some(x => x[0] === c) ? c : ''; };
     const visitSummary = r => [r.vs && r.ve ? r.vs + '–' + r.ve : '', (VISIT_REASONS.find(x => x[0] === r.vr) || [])[1] || '', (r.vc || '').split(',').filter(Boolean).map(c => (VISIT_CHECKS.find(x => x[0] === c) || [0, c])[1]).join(', ')].filter(Boolean).join(' · ');
     function shellHead(title, sub) {
         return '<div class="dhead"><div><h2>' + title + '</h2><div class="sub">' + sub + '</div></div><button type="button" class="btn sm" data-close aria-label="Close form">Close ✕</button></div>';
@@ -721,6 +737,32 @@ const FCAL_LABEL = FCAL_ROOT?.dataset.fcalLabel || 'Audit', FCAL_STAFF = FCAL_RO
         if (activity && activityDrafts.has(activity.id)) AD = activityDrafts.get(activity.id);
         renderForm();
     }
+    /* V2.1065: Team Coordinator enters Rest Day / Leave / Absent for one day. Staff who already have something that day show it, and it is replaced (kept in History), never deleted. */
+    const DAILY_KINDS = [['absent', 'Absent'], ['lwp', 'Leave with pay'], ['lwop', 'Leave without pay'], ['rd', 'Rest Day']];
+    function openDailyEntry(date) {
+        if (!canReportManage) return;
+        const now = {}; // staff id -> {text, locked}
+        for (const r of onDay(vis(), date)) {
+            if (r.kind === 'daily') { if (r.employee_id != null) now[String(r.employee_id)] = {text: String(r.text || 'Daily activity').slice(0, 40)}; continue; }
+            const note = r.closed ? ' (closed, cannot change)' : r.days.length > 1 ? ' (several days: Edit that schedule first)' : '';
+            for (const id of new Set([...(r.pids || []), ...(r.rids || [])].map(String))) now[id] = {text: 'On-site ' + r.b + note, locked: !!note};
+        }
+        const key = Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, '0')).join('');
+        const people = data.roster || [];
+        show('<form method="post" action="' + FCAL_ROUTE + '" id="dailyForm" class="acal-form-drawer">' + data.csrf
+            + '<input type="hidden" name="action" value="manual_daily"><input type="hidden" name="year" value="' + Y + '"><input type="hidden" name="request_key" value="' + key + '">'
+            + shellHead('Rest Day / Leave / Absent', 'Enter what staff did on ' + esc(DOW[dow(date)] + ', ' + short(date)) + '. Anything they already had that day is replaced, and the earlier schedule stays in History.')
+            + '<div class="dbody"><section class="fsec"><h4><i>1</i>Date</h4><label class="fld">Date<input class="tw:sched-input" name="activity_date" type="date" value="' + esc(date) + '" readonly title="Date is set from the calendar and cannot be changed here" required></label></section>'
+            + '<section class="fsec"><h4><i>2</i>Activity</h4><div class="acal-rd-choices" role="radiogroup" aria-label="Activity">' + DAILY_KINDS.map(([v, l], i) => '<label class="acal-pick-opt"><input type="radio" name="daily_kind" value="' + v + '"' + (i ? '' : ' checked') + '> ' + l + '</label>').join('') + '</div></section>'
+            + '<fieldset class="fsec acal-team"><legend><i>3</i> Staff</legend><details class="acal-pick" open><summary><span class="acal-pick-label">Select staff</span><span class="acal-pick-count" role="status" aria-live="polite" data-dd-count>Selected: 0</span></summary>'
+            + '<div class="acal-pick-panel"><input type="search" data-team-search aria-label="Search personnel" placeholder="Search name or employee code"><div class="acal-pick-list">'
+            + people.map(p => { const id = String(p.id), n = now[id]; return '<label class="acal-pick-opt" data-team-opt data-search="' + esc(personnelLabel(id).toLowerCase()) + '"><input type="checkbox" name="staff_ids[]" value="' + esc(id) + '" data-dd-check' + (n && n.locked ? ' disabled' : '') + '> <span>' + esc(personnelLabel(id)) + (n ? ' <small class="acal-pick-now">Now: ' + esc(n.text) + '</small>' : '') + '</span></label>'; }).join('')
+            + '<p class="note" data-team-none hidden>No personnel match your search.</p></div></div></details>' + (!people.length ? '<p class="note">No active ' + FCAL_LABEL + ' personnel available.</p>' : '') + '</fieldset>'
+            + '<section class="fsec"><h4><i>4</i>Reason of change</h4><div class="two"><label class="fld">Reason<select class="tw:sched-select" name="change_reason" id="ddReason" required><option value="">Choose reason</option>' + Object.entries(CHANGE_REASONS).map(([c, l]) => '<option value="' + esc(c) + '">' + esc(l) + '</option>').join('') + '</select></label>'
+            + '<label class="fld">Remarks<input class="tw:sched-input" name="change_remarks" id="ddRemarks" maxlength="200" placeholder="Optional, e.g. Family emergency"></label></div></section>'
+            + '<p class="note">If a person is on an On-site schedule, only that person leaves it. The other staff and the reports stay.</p><p data-dd-error role="alert"></p></div>'
+            + '<div class="dfoot"><span class="grow"></span><button class="btn" type="button" data-close>Cancel</button><button class="tw:sched-btn tw:sched-btn-primary" type="submit">Save</button></div></form>', true);
+    }
     // H.O sections 1-3 (When, Where, Reason): shared by Add schedule > Head Office and the Rest Day > H.O box. dateFld is the Date field markup.
     function hoBody(dateFld) {
         const pi = HO.reason === 'PI';
@@ -753,8 +795,11 @@ const FCAL_LABEL = FCAL_ROOT?.dataset.fcalLabel || 'Audit', FCAL_STAFF = FCAL_RO
         const checkBoxes = VISIT_CHECKS.map(x => '<label class="vcard"><input type="checkbox" name="visit_checklist[]" value="' + x[0] + '" data-vc' + (AD.vc.has(x[0]) ? ' checked' : '') + '><span class="vtick" aria-hidden="true"></span><span class="vtxt"><b>' + x[1] + '</b><small>' + VISIT_CHECK_HINTS[x[0]] + '</small></span></label>').join('');
         return '<div class="fsec"><h4><i>1</i>When</h4><div id="adWhen"></div></div>'
             + '<div class="fsec"><h4><i>2</i>Location</h4><div class="fld sugwrap"><label for="adB">' + (edit ? 'Location code' : 'Locations <span class="fld-hint">(add one or more)</span>') + '</label><input id="adB" ' + (edit ? 'name="branch_code" required ' : '') + 'role="combobox" aria-expanded="false" aria-controls="adSug" aria-describedby="adLock" autocomplete="off" maxlength="30" placeholder="Type or pick a location, for example MLAO" value="' + esc(AD.b) + '"' + (edit ? ' readonly' : '') + ' data-focus><div class="sug" id="adSug" role="listbox" hidden></div></div><p class="note" id="adLock" hidden>Enter the visited date, start time and end time first. Then choose the location.</p><div id="adMeta"></div></div>'
-            + '<div class="fsec"><h4><i>3</i>Reason</h4><div class="two"><label class="fld" for="adVr">Reason of visit<select id="adVr" name="visit_reason" class="tw:sched-select" required>' + reasonOpts + '</select></label><div class="fld"><label for="adRm">Remarks <span class="fld-hint" id="adRmHint"></span></label><textarea id="adRm" name="remarks" rows="2" maxlength="500">' + esc(AD.remarks) + '</textarea></div></div></div>'
-            + '<fieldset class="fsec vc-set"><legend><i>4</i>Checklist <span class="fld-hint">Select at least one</span></legend><div class="vc-grid" id="adVc">' + checkBoxes + '</div></fieldset>';
+            + '<div class="fsec"><h4><i>3</i>Reason</h4><div class="two"><div><label class="fld" for="adVr">Reason of visit<select id="adVr" name="visit_reason" class="tw:sched-select" required>' + reasonOpts + '</select></label>'
+                + (data.canAddCheck ? '<div style="display:flex;gap:8px;margin-top:8px"><input id="adVrNew" style="flex:1;min-width:0" maxlength="120" placeholder="Not in the list? Type a new reason" aria-label="New reason of visit"><button type="button" class="btn" data-vr-add>Add reason</button></div><p class="note" id="adVrMsg" role="alert" hidden></p>' : '') + '</div><div class="fld"><label for="adRm">Remarks <span class="fld-hint" id="adRmHint"></span></label><textarea id="adRm" name="remarks" rows="2" maxlength="500">' + esc(AD.remarks) + '</textarea></div></div></div>'
+            + (VISIT_CHECKS.length || data.canAddCheck ? '<fieldset class="fsec vc-set"><legend><i>4</i>Checklist' + (VISIT_CHECKS.length ? ' <span class="fld-hint">Select at least one</span>' : '') + '</legend>'
+                + (VISIT_CHECKS.length ? '<div class="vc-grid" id="adVc">' + checkBoxes + '</div>' : '<p class="note">No checklist items yet.' + (data.canAddCheck ? ' Type one below to add it.' : '') + '</p>')
+                + (data.canAddCheck ? '<div style="display:flex;gap:8px;margin-top:10px"><input id="adVcNew" style="flex:1;min-width:0" maxlength="120" placeholder="Add a checklist item, for example Network Cabling" aria-label="New checklist item"><button type="button" class="btn" data-vc-add>Add item</button></div><p class="note" id="adVcMsg" role="alert" hidden></p>' : '') + '</fieldset>' : '');
     }
     const adHidden = () => '<input type="hidden" name="physical_ids" id="adPVal"><input type="hidden" name="reporting_ids" id="adRVal"><input type="hidden" name="replace_physical" value="' + (AD.replacePhysical ? '1' : '0') + '"><input type="hidden" name="replace_reporting" value="' + (AD.replaceReporting ? '1' : '0') + '">';
     function renderForm() {
@@ -787,9 +832,12 @@ const FCAL_LABEL = FCAL_ROOT?.dataset.fcalLabel || 'Audit', FCAL_STAFF = FCAL_RO
     }
     function updForm(force) {
         const known = AD.id ? !!data.branches[AD.b] : AD.bs.size > 0;
-        const when = AD.d1 && AD.vs && AD.ve && AD.ve > AD.vs, lock = !AD.id && !when;
-        const bIn = $('adB'); bIn.readOnly = lock || !!AD.id; bIn.setAttribute('aria-disabled', lock ? 'true' : 'false'); bIn.classList.toggle('is-locked', lock); $('adLock').hidden = !lock;
-        $('adLock').textContent = AD.vs && AD.ve && AD.ve <= AD.vs ? 'The end time must be after the start time.' : 'Enter the visited date, start time and end time first. Then choose the location.';
+        const endDay = AD.multi && AD.d2 ? AD.d2 : AD.d1, overnight = !!AD.d1 && endDay > AD.d1; // multi-day: a later end date makes any end time valid
+        const timeBad = !!(AD.vs && AD.ve) && !overnight && AD.ve <= AD.vs, dateBad = !!AD.d1 && endDay < AD.d1;
+        const longBad = !!AD.d1 && !dateBad && (Date.parse(endDay) - Date.parse(AD.d1)) / 864e5 >= 62; // same 62-day cap as adDays and the server
+        const when = AD.d1 && AD.vs && AD.ve && !timeBad && !dateBad && !longBad, lock = !AD.id && !when;
+        const bIn = $('adB'); bIn.readOnly = lock || !!AD.id; bIn.setAttribute('aria-disabled', lock ? 'true' : 'false'); bIn.classList.toggle('is-locked', lock); $('adLock').hidden = !(lock || timeBad || dateBad || longBad);
+        $('adLock').textContent = longBad ? 'A visit can last up to 62 days. Shorten the end date.' : dateBad ? 'The end date must not be before the start date.' : timeBad ? 'The end time must be after the start time.' : 'Enter the visited date, start time and end time first. Then choose the location.';
         $('adRm').required = AD.vr === 'OTHER'; $('adRmHint').textContent = AD.vr === 'OTHER' ? '(required)' : '(optional)';
         $('adPVal').value = [...AD.p].join(',');
         $('adRVal').value = [...AD.rp].join(',');
@@ -819,7 +867,7 @@ const FCAL_LABEL = FCAL_ROOT?.dataset.fcalLabel || 'Audit', FCAL_STAFF = FCAL_RO
         }
         const days = adDays();
         const save = $('adSave'), again = $('adAgain');
-        const bad = (!AD.id && !known) || (AD.teamEdit && (!AD.selected.size || AD.selected.size > 3)) || (AD.id && (!AD.b || ['H.O','H.O.','HEAD OFFICE'].includes(AD.b.trim().toUpperCase()))) || !days.length || !when || !AD.vr || !AD.vc.size || (AD.vr === 'OTHER' && !AD.remarks.trim());
+        const bad = (!AD.id && !known) || (AD.teamEdit && (!AD.selected.size || AD.selected.size > 3)) || (AD.id && (!AD.b || ['H.O','H.O.','HEAD OFFICE'].includes(AD.b.trim().toUpperCase()))) || !days.length || !when || !AD.vr || (VISIT_CHECKS.length && !AD.vc.size) || (AD.vr === 'OTHER' && !AD.remarks.trim());
         save.disabled = bad;
         if (again) again.disabled = bad;
     }
@@ -834,6 +882,25 @@ const FCAL_LABEL = FCAL_ROOT?.dataset.fcalLabel || 'Audit', FCAL_STAFF = FCAL_RO
         input.setAttribute('aria-expanded', String(!el.hidden));
         el.innerHTML = found.map(b => '<button type="button" role="option" data-sug="' + esc(b) + '"><span>' + esc(b) + '</span><small>' + esc([data.branches[b].name, data.branches[b].co, data.branches[b].g, data.branches[b].a].filter(Boolean).join(' · ')) + '</small></button>').join('');
     }
+
+    /* V2.1061: the MIS Team Coordinator adds a checklist item right in the form; it is saved to the MIS list and then shows for everyone. */
+    function addVisitItem(kind) {
+        const reason = kind === 'reason', inp = $(reason ? 'adVrNew' : 'adVcNew'), name = inp ? inp.value.trim() : '', msg = $(reason ? 'adVrMsg' : 'adVcMsg'), btn = drawer.querySelector(reason ? '[data-vr-add]' : '[data-vc-add]');
+        if (!name) { if (inp) inp.focus(); return; }
+        const token = (/value="([^"]*)"/.exec(data.csrf || '') || [])[1] || '';
+        btn.disabled = true;
+        fetch(FCAL_ROUTE, {method: 'POST', credentials: 'same-origin', headers: {Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/x-www-form-urlencoded'}, body: new URLSearchParams({action: 'add_visit_item', kind: kind, label: name, csrf_token: token}).toString()})
+            .then(res => res.json().catch(() => ({})).then(j => { if (!res.ok || !j.ok) throw new Error(j.message || 'Could not add the item. Please retry.'); return j.data; }))
+            .then(list => {
+                const target = reason ? VISIT_REASONS : VISIT_CHECKS; target.length = 0; list.forEach(x => { target.push(x); if (!reason) VISIT_CHECK_HINTS[x[0]] = x[2] || ''; });
+                const added = list.filter(x => x[1] === name).pop();
+                if (added) { if (reason) AD.vr = added[0]; else AD.vc.add(added[0]); }
+                renderForm();
+            })
+            .catch(err => { btn.disabled = false; if (msg) { msg.textContent = err.message; msg.hidden = false; } });
+    }
+    document.addEventListener('keydown', e => { const id = e.target && e.target.id; if ((id === 'adVcNew' || id === 'adVrNew') && e.key === 'Enter') { e.preventDefault(); addVisitItem(id === 'adVrNew' ? 'reason' : 'check'); } });
+    document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-vc-add],[data-vr-add]'); if (b) addVisitItem(b.hasAttribute('data-vr-add') ? 'reason' : 'check'); });
 
     /* ---------- events ---------- */
     document.addEventListener('click', e => {
@@ -855,6 +922,7 @@ const FCAL_LABEL = FCAL_ROOT?.dataset.fcalLabel || 'Audit', FCAL_STAFF = FCAL_RO
         if ((n = q('[data-mini]'))) { st.sel = n.dataset.mini; st.m = parse(st.sel).m; st.view = 'week'; render(); return; }
         if ((n = q('#dayPanel [data-day-office]'))) { dateLock = true; openHeadOffice({activity_date:n.dataset.dayOffice}); return; }
         if ((n = q('#dayPanel [data-day-branch]'))) { dateLock = true; openForm({date:n.dataset.dayBranch}); return; }
+        if ((n = q('#dayPanel [data-day-daily]'))) { openDailyEntry(n.dataset.dayDaily); return; }
         if (!drawer.hidden && drawer.contains(t)) {
             if ((n = q('[data-day-office]'))) { dateLock = true; openHeadOffice({activity_date:n.dataset.dayOffice}); return; }
             if ((n = q('[data-day-branch]'))) { dateLock = true; openForm({date:n.dataset.dayBranch}); return; }
@@ -881,6 +949,7 @@ const FCAL_LABEL = FCAL_ROOT?.dataset.fcalLabel || 'Audit', FCAL_STAFF = FCAL_RO
             if ((n = q('[data-purge-go]'))) { purgeDaily(n); return; }
             if ((n = q('[data-daily-edit]'))) { editDaily(n.dataset.dailyEdit, true); return; }
             if ((n = q('[data-conv-edit]'))) { editConv(n.dataset.convEdit); return; }
+            if ((n = q('[data-visit-info]'))) { openRow(n.dataset.visitInfo, true); return; }
             if ((n = q('[data-i]'))) { openRow(n.dataset.i); return; }
             if ((n = q('[data-edit]'))) { openForm({row: n.dataset.edit, focusDate: true}); return; }
             if ((n = q('[data-closereport]'))) { openClose(n.dataset.closereport); return; }
@@ -949,6 +1018,8 @@ const FCAL_LABEL = FCAL_ROOT?.dataset.fcalLabel || 'Audit', FCAL_STAFF = FCAL_RO
         dirty = true;
         const t = e.target, state = HO || AD, form = t.closest('form');
         if (form) delete form.dataset.reviewed;
+        if (t.hasAttribute('data-dd-check')) drawer.querySelector('[data-dd-count]').textContent = 'Selected: ' + drawer.querySelectorAll('[data-dd-check]:checked').length;
+        if (t.id === 'ddReason') { const o = $('ddRemarks'); o.required = t.value === 'OTHER'; o.placeholder = t.value === 'OTHER' ? 'Required for Other' : 'Optional, e.g. Family emergency'; }
         if (state && t.hasAttribute('data-team-check')) {
             const id = t.value;
             if (t.checked && !HO && state.selected.size >= 3) {t.checked = false; drawer.querySelector('[data-team-error]').textContent = 'On-site assignments allow a maximum of three people.'; return;}
@@ -990,7 +1061,8 @@ const FCAL_LABEL = FCAL_ROOT?.dataset.fcalLabel || 'Audit', FCAL_STAFF = FCAL_RO
         const day = e.target && e.target.closest ? e.target.closest('.day2[data-d]') : null;
         if (day && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openDay(day.dataset.d); }
     });
-    document.addEventListener('change', e => { if (e.target.closest && e.target.closest('#dailyCorrection.acal-rd') && e.target.matches('[data-rd-opt],#rdNew,#rdNone,#corStaff')) rdSync(); });
+    document.addEventListener('change', e => { const f = e.target.closest && e.target.closest('#visitChange'); if (f && e.target.name === 'rd_change') { $('vcSave').disabled = f.elements.rd_change.value === 'keep'; f.querySelectorAll('.acal-rd-opt').forEach(o => o.classList.toggle('sel', o.querySelector('input').checked)); } });
+    document.addEventListener('change', e => { if (e.target.closest && e.target.closest('#dailyCorrection.acal-rd')&& e.target.matches('[data-rd-opt],#rdNew,#rdNone,#corStaff')) rdSync(); });
     document.addEventListener('submit', e => {
         const f = e.target;
         if (e.target.id === 'dailyCorrection' && e.target.dataset.rdConv && !$('corChg').value) { e.preventDefault(); toast('Choose a reason of change before saving.'); $('corChg').focus(); return; }
@@ -1066,6 +1138,9 @@ const SLAB={closed:'Report closed',open:'Counted, report open',ahead:'Planned (d
 /* V2.862 Schedule KPI series (Onsite, H.O, Cancelled / Changed, Personnel) */
 Object.assign(SCOL,{vis:'#1f9d63',rem:'#e0a100',rvREGULAR:'#1765db',rvTURNOVER:'#7c4dff',rvSPECIAL:'#0f9aa8',rvOTHER:'#e0a100',rvNONE:'#8aa4c8',hNONE:'#8aa4c8',cons:'#1765db',cho:'#7c4dff',cday:'#e0a100',pho:'#7c4dff',pons:'#1765db',pabs:'#e5484d',plwp:'#0f9aa8',plwop:'#c25ab0',plv:'#8a6d3b',prd:'#8aa4c8',ppres:'#1f9d63',aHO:'#7c4dff',aONS:'#1f9d63',aACT:'#1765db',aRD:'#8aa4c8',aABS:'#e5484d',aLV:'#8a6d3b',aLWP:'#0f9aa8',aLWOP:'#c25ab0'});
 Object.assign(SLAB,{vis:'Visited',rem:'Remaining',rvREGULAR:'Regular inventory',rvTURNOVER:'Turnover inventory',rvSPECIAL:'Special inventory',rvOTHER:'Other',rvNONE:'Reason not recorded',hNONE:'Reason not recorded',cons:'Onsite',cho:'H.O',cday:'Other daily',pho:'H.O',pons:'Onsite',pabs:'Absent',plwp:'Leave with pay',plwop:'Leave without pay',plv:'Leave (type not set)',prd:'Rest Day',ppres:'Present',aHO:'Head Office',aONS:'Branch work',aACT:'Other activity',aRD:'Rest day',aABS:'Absent',aLV:'Leave',aLWP:'Leave with pay',aLWOP:'Leave without pay'});
+/* V2.1061: MIS has its own reasons of visit (Team Coordinator list); Audit/Admin keep the four built-in ones. */
+const RV_OLD=['REGULAR','TURNOVER','SPECIAL','OTHER'],RV_ALL=DATA.visitReasons||[],RVL=RV_ALL.some(x=>RV_OLD.includes(x[0]))||!RV_ALL.length?RV_OLD:RV_ALL.map(x=>x[0]),RV_PAL=['#1765db','#7c4dff','#0f9aa8','#e0a100','#1f9d63','#c25ab0','#e5484d','#8a6d3b'];
+RVL.forEach((c,i)=>{if(!RV_OLD.includes(c)){SCOL['rv'+c]=RV_PAL[i%RV_PAL.length];SLAB['rv'+c]=(RV_ALL.find(x=>x[0]===c)||[0,c])[1];}});
 /* V2.900 Summary per Audit Personnel attendance: one Leave column = with pay + without pay + type not set (distinct days) */
 Object.assign(SCOL,{pleave:'#8a6d3b'});Object.assign(SLAB,{pleave:'Leave'});
 const ATT={ABS:'pabs',RD:'prd',LWP:'pleave',LWOP:'pleave',LV:'pleave'};
@@ -1201,7 +1276,7 @@ const slab=(w,sid)=>splitOn(w)?(ENT[w]||[])[+sid.slice(1)-1]||sid:splitOn(w)&&/^
 const colorOf=(w,sid)=>OPT[w].col[sid]||SCOL[sid]||['#1765db','#7c4dff','#e0a100','#1f9d63','#e5484d','#5d7493','#d43e49','#0f9aa8','#c25ab0','#8a6d3b','#4a6fa5','#7a8b99'][(((+sid.slice(1)||0)-(sid[0]==='m'?0:1))%12+12)%12];
 function seriesOf(w){if(w==='fun')return['pho','pons'];if(w==='fap')return['pho','pons','ppres','pabs','pleave','prd'];if(w==='hod')return['pho'];if(w==='brd'){use('brd');return bm()?bCodes().map((c,i)=>{SCOL['x'+c]=BCOL[i%BCOL.length];SLAB['x'+c]=c;return 'x'+c;}):DR.brd.st?['b'+DR.brd.st]:['bvis','brem'];}if(w==='acc')return['asw','aoc'];
  if(splitOn(w)){model(w,repRows(w));return (ENT[w]||[]).map((_,i)=>'e'+(i+1));}if(w==='trend')return OPT.trend.data==='status'?['closed','open','ahead','nos']:['counted','planned'];if(w==='area')return['counted','planned'];if(w==='aud')return['phys','rep'];if(w==='tim')return['on','late'];
- if(w==='ons')return OPT.ons.data==='reason'?['rvREGULAR','rvTURNOVER','rvSPECIAL','rvOTHER','rvNONE']:['vis','rem'];
+ if(w==='ons')return OPT.ons.data==='reason'?RVL.map(c=>'rv'+c).concat('rvNONE'):['vis','rem'];
  if(w==='ho')return HOS;if(w==='chg')return['cons','cho','cday'];
  if(w==='per')return['pho','pons','pabs','plwp','plwop'].concat(pdays().some(r=>r.k==='LV')?['plv']:[],['prd','ppres']);
  if(w==='act')return['HO','ONS','ACT','RD','ABS','LV','LWP','LWOP'].filter(k=>KD.some(r=>r.y===DATA.year&&r.k===k)).map(k=>'a'+k);
@@ -1314,8 +1389,8 @@ function model(w,rs){use(w);const o=OPT[w];let rows=[];const lnk=new Set(),unl=r
  else if(w==='act'){const ks=seriesOf('act'),seen=new Set();/* one staff-day = distinct (staff, date, kind); calendar order */
   if(ks.length)rows=pPick().map(id=>{const v=Object.fromEntries(ks.map(k=>[k,0]));rs.forEach(r=>{const k='a'+r.k,u=(r.e||'n:'+up(r.n))+'|'+r.dt+'|'+r.k;if(pOf(r)!==id||!(k in v)||seen.has(u))return;seen.add(u);v[k]++;});return{label:plab(id),v};});}
  else if(w==='ons'||w==='ho'||w==='chg'||w==='per'){const g={},seen=new Set(),add=(lab,k,init)=>{const x=g[lab]=g[lab]||init();x[k]++;};
-  if(w==='ons'){const key=o.gby==='co'?r=>r.c||'Company not set':r=>r.a,mk=()=>({vis:0,rem:0,rvREGULAR:0,rvTURNOVER:0,rvSPECIAL:0,rvOTHER:0,rvNONE:0});
-   rs.forEach(r=>{if(!isCounted(r))return add(key(r),'rem',mk);add(key(r),'vis',mk);g[key(r)]['rv'+(['REGULAR','TURNOVER','SPECIAL','OTHER'].includes(r.vr)?r.vr:'NONE')]++;});}
+  if(w==='ons'){const key=o.gby==='co'?r=>r.c||'Company not set':r=>r.a,mk=()=>{const o={vis:0,rem:0,rvNONE:0};RVL.forEach(c=>{o['rv'+c]=0;});return o;};
+   rs.forEach(r=>{if(!isCounted(r))return add(key(r),'rem',mk);add(key(r),'vis',mk);g[key(r)]['rv'+(RVL.includes(r.vr)?r.vr:'NONE')]++;});}
   else if(w==='ho'){const mk=()=>Object.fromEntries(HOS.map(k=>[k,0]));
    rs.forEach(r=>hoSecs(r).forEach(s=>{const id=r.dt+'|'+(r.t||'')+'|'+s[0]+'|'+s[1];if(seen.has(id))return;seen.add(id);
     add(o.gby==='co'?s[2]||'Company not set':o.gby==='sec'?s[0]+(s[1]?' · '+s[1]:''):s[0],HOS.includes('h'+r.rv)?'h'+r.rv:'hNONE',mk);}));}
@@ -1651,3 +1726,10 @@ repFilters();(function(){const i=DATA.init||{};[['a','acalFArea'],['c','acalFCo'
  const restore=()=>{const on=bar.querySelector('[aria-selected=true]');all().forEach(p=>{p.hidden=!on||p.id!==on.getAttribute('aria-controls');});};
  document.addEventListener('click',e=>{if(e.target.closest('[data-open-report]')){all().forEach(p=>{p.hidden=false;});if(window.ORDESKAcalRedraw)window.ORDESKAcalRedraw();}},true);
  document.addEventListener('close',e=>{if(e.target&&e.target.tagName==='DIALOG')restore();},true);})();
+/* V2.1065 Rest Day / Leave / Absent form: at least one staff must be ticked. */
+document.addEventListener('submit', e => {
+    const f = e.target;
+    if (!f || f.id !== 'dailyForm' || f.querySelector('[data-dd-check]:checked')) return;
+    e.preventDefault();
+    f.querySelector('[data-dd-error]').textContent = 'Select at least one staff.';
+});

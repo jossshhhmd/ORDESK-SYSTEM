@@ -102,12 +102,16 @@ if (!function_exists('acal_clean_visit')) {
         };
         $start = $time('start_time', 'start');
         $end = $time('end_time', 'end');
-        if ($end <= $start) throw new InvalidArgumentException('The end time must be after the start time.');
+        // V2.1067: a multi-day visit (later end date) may end at an earlier clock time, e.g. 12:23 PM -> 01:22 AM next day.
+        $d1 = acal_clean_date($post['inventory_date'] ?? ''); $d2 = acal_clean_date($post['inventory_end_date'] ?? '');
+        $overnight = $d1 !== null && $d2 !== null && $d2 > $d1;
+        if (!$overnight && $end <= $start) throw new InvalidArgumentException('The end time must be after the start time.');
         $reason = strtoupper(trim((string) ($post['visit_reason'] ?? '')));
-        if (!in_array($reason, ['REGULAR', 'TURNOVER', 'SPECIAL', 'OTHER'], true)) throw new InvalidArgumentException('Choose the reason of visit.');
+        $opt = fcal_visit_options();
+        if (!in_array($reason, array_column($opt['reasons'], 0), true)) throw new InvalidArgumentException('Choose the reason of visit.');
         $sent = array_map('strtoupper', array_map('strval', (array) ($post['visit_checklist'] ?? [])));
-        $checks = array_values(array_intersect(['PRODUCT', 'ACCOUNTABILITY', 'PERMITS', 'DOCUMENTS', 'SALES', 'PETTY', 'OTHER'], $sent));
-        if (!$checks) throw new InvalidArgumentException('Tick at least one checklist item.');
+        $checks = array_values(array_intersect(array_column($opt['checks'], 0), $sent));
+        if ($opt['checks'] && !$checks) throw new InvalidArgumentException('Tick at least one checklist item.');
         return ['start_time' => $start, 'end_time' => $end, 'visit_reason' => $reason, 'visit_checklist' => implode(',', $checks)];
     }
 }
@@ -997,6 +1001,7 @@ if (!function_exists('acal_entry_from_post')) {
         if ($end !== null && $start === null) throw new InvalidArgumentException('Enter the inventory start date before the end date.');
         if ($start !== null && $end === null) $end = $start;
         if ($start !== null && $end < $start) throw new InvalidArgumentException('The inventory end date is before the start date.');
+        if ($start !== null && (strtotime($end) - strtotime($start)) / 86400 >= 62) throw new InvalidArgumentException('A visit can last up to 62 days. Shorten the end date.');
         $closed = acal_clean_date($post['closed_report_date'] ?? '');
         if ($closed !== null && $start !== null && $closed < $start) throw new InvalidArgumentException('The report cannot be closed before the inventory started.');
         $month = (int) ($post['month_no'] ?? 0);
@@ -1876,8 +1881,9 @@ if (!function_exists('acal_export_rows')) {
     /* On-site rows (already loaded and filtered; $names = acal_calendar_payload()['rows'] keyed by id) plus H.O groups, merged by date, as 17-column rows. */
     function acal_export_rows(array $rows, array $names, array $hoGroups = [], $desc = true)
     {
-        $reasons = ['REGULAR' => 'Regular Inventory', 'TURNOVER' => 'Turnover Inventory', 'SPECIAL' => 'Special Inventory', 'OTHER' => 'Others'];
-        $checks = ['PRODUCT' => 'Product', 'ACCOUNTABILITY' => 'Accountability', 'PERMITS' => 'Permits', 'DOCUMENTS' => 'Documents & Monitoring', 'SALES' => 'Sales Report', 'PETTY' => 'Petty Cash', 'OTHER' => 'Others'];
+        $opt = fcal_visit_options();
+        $reasons = array_column($opt['reasons'], 1, 0);
+        $checks = array_column($opt['checks'], 1, 0);
         $items = [];
         foreach ($rows as $r) {
             $n = $names[(int) $r['id']] ?? [];

@@ -1412,3 +1412,9 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .mk .acal-closed .cl-pill{display:inline-block;padding:3px 10px;border-radius:12px;background:#e3e6ec;color:#3a4458;font-size:12px;font-weight:700}
 .mk .acal-closed .cl-none{margin:0;padding:6px 20px 18px;color:#4a5568;font-size:13.5px}
 @media(max-width:700px){.mk .acal-closed .cl-t thead{display:none}.mk .acal-closed .cl-t,.mk .acal-closed .cl-t tbody,.mk .acal-closed .cl-t tr,.mk .acal-closed .cl-t td{display:block;width:100%;box-sizing:border-box}.mk .acal-closed .cl-t tr{border-top:1px solid #edf0f6;padding:6px 0}.mk .acal-closed .cl-t td{border:0;padding:3px 16px !important}.mk .acal-closed .cl-t td:before{content:attr(data-l) ": ";font-weight:700;color:#4a5568}}@container bo-page (min-width:56rem){.mk .bo section.kpis.tc-branch-kpis{grid-template-columns:repeat(5,minmax(0,1fr))}}
+/* V2.1065 Rest Day / Leave / Absent form */
+.mk #drawer .acal-rd-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.mk #drawer .acal-rd-choices .acal-pick-opt { border: 1px solid #c9d6e8; border-radius: 10px; }
+.mk #drawer .acal-pick-now { display: block; font-weight: 600; font-size: 12px; color: #8a5300; overflow-wrap: anywhere; }
+.mk #drawer .acal-pick-opt:has(input:disabled) { opacity: .6; cursor: not-allowed; }
+@media (max-width: 700px) { .mk #drawer .acal-rd-choices { grid-template-columns: 1fr; } }

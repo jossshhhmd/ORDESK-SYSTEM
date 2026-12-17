@@ -10,3 +10,7 @@
 @media(max-width:760px){html.ordesk-admin-mode-active .atl-menu-button{margin-top:56px}}
 @media(max-width:760px){.atl-menu-toggle{display:block;position:absolute;width:1px;height:1px;opacity:0}.atl-menu-button{display:flex;align-items:center;min-height:46px;margin:10px 16px;padding:0 16px;border:1px solid #bdcbdc;border-radius:8px;background:#fff;cursor:pointer}.atl-menu-toggle:focus-visible+.atl-menu-button{outline:3px solid #2563eb}body.atl-page .sidebar{display:none!important}.atl-menu-toggle:checked~.sidebar{display:flex!important}}
 @media(max-width:760px){.atl-cards{grid-template-columns:minmax(0,1fr)}.atl-page .main{margin-left:0!important;width:100%;padding:16px!important}.atl-page .hero{min-width:0}.atl-page .tabs{flex-wrap:wrap}.atl-page .sidebar{position:relative!important;width:100%!important;max-width:100%;height:auto!important}.atl-page .panel{padding:16px}.atl-link form>.btn{width:100%}}
+
+/* V2.1066: name and email/code on separate lines in account cards */
+.atl-account>div>strong,.atl-account>div>.meta{display:block}.atl-account>div>.meta{margin-top:2px}
+.atl-account form input[name=employee_code]{width:100%;box-sizing:border-box}

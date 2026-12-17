@@ -101,10 +101,10 @@ function acn_assert_free($conn,array $person,array $days) {
     $reserved=aper_query($conn,'SELECT activity_date FROM '.fcal_t('native_daily').' WHERE employee_id=? AND activity_date BETWEEN ? AND ?',[(int)$person['id'],$from,$to]);
     foreach($reserved as $row)if(in_array($row['activity_date'],$days,true))throw new RuntimeException('The original Head Office or approved request still reserves '.$row['activity_date'].'. Its correction history is preserved; contact the administrator before reusing that date.',409);
 }
-function acn_insert_daily($conn,array $person,$day,$text,$origin,$key,$request,array $actor,$note='') {
+function acn_insert_daily($conn,array $person,$day,$text,$origin,$key,$request,array $actor,$note='',$reasonCode='') {
     aper_query($conn,'INSERT INTO '.fcal_t('native_daily').'(employee_id,employee_name,activity_date,activity_text,origin,operation_key,request_id,actor_user_id,effective_user_id,actor_name,effective_name) VALUES(?,?,?,?,?,?,?,?,?,?,?)',[$person['id'],$person['full_name'],$day,$text,$origin,$key,$request,$actor['actor'],$actor['effective'],$actor['actor_name'],$actor['effective_name']]);
     $id=mysqli_insert_id($conn); // read before ash_record inserts its own row
-    ash_record($conn,['source_kind'=>'NATIVE','source_id'=>$id,'event'=>'CREATE','date_new'=>$day,'employee_new'=>$person['full_name'],'place_new'=>mb_substr($text,0,190),'reason_remarks'=>$note],$actor);
+    ash_record($conn,['source_kind'=>'NATIVE','source_id'=>$id,'event'=>'CREATE','date_new'=>$day,'employee_new'=>$person['full_name'],'place_new'=>mb_substr($text,0,190),'reason_code'=>$reasonCode,'reason_remarks'=>$note],$actor);
     return $id;
 }
 /* V2.857: leave has a pay type; requests made before V2.857 stay LEAVE. request_type is VARCHAR(8). */
@@ -157,6 +157,113 @@ function acn_create_ho($conn,array $post) {
             aci_save($conn,'NATIVE',$dailyId,[$id=>$instructions[$id]],$section,$actor);
         }
         return count($ids);
+    });
+}
+/* V2.1065: the Team Coordinator enters Rest Day / Leave / Absent for staff on one day (e.g. Juan was On-site, then had an emergency).
+ * What the person already had that day is REPLACED, never deleted: On-site assignment, imported or native daily rows all stay in History
+ * ("On-site BRANCH -> Absent", who, when, reason). Returns ['changed'=>n,'same'=>n]. */
+function acn_manual_kinds() { return ['rd'=>'Rest Day','lwp'=>'Leave with pay','lwop'=>'Leave without pay','absent'=>'Absent']; }
+function acn_manual_daily($conn,array $post) {
+    acn_require_tc();acd_require_ready($conn);acn_require_ready($conn);acx_require_ready($conn);ash_require_ready($conn);
+    $date=$post['activity_date']??null;$date=acn_dates($date,$date,false)[0];
+    $pick=$post['daily_kind']??null;$kinds=acn_manual_kinds();
+    if(!is_string($pick)||!isset($kinds[$pick]))throw new RuntimeException('Choose Rest Day, Leave with pay, Leave without pay or Absent.',422);
+    $text=$kinds[$pick];
+    $ids=aci_ids($post['staff_ids']??null);
+    if(count($ids)>100)throw new RuntimeException('Select up to 100 staff at a time.',422);
+    $reason=is_string($post['change_reason']??null)?strtoupper(trim($post['change_reason'])):'';
+    $remarks=acn_text($post['change_remarks']??'',200,false);
+    if($reason===''||!aper_query($conn,"SELECT 1 FROM ".fcal_t('master_items')." WHERE list_key='CHANGE_REASON' AND code=? AND active=1",[$reason]))throw new RuntimeException('Choose a reason of change.',422);
+    if($reason==='OTHER'&&$remarks==='')throw new RuntimeException('Remarks are required when the reason is Other.',422);
+    $key=acn_key($post['request_key']??null);
+    return aper_tx($conn,function()use($conn,$date,$text,$ids,$reason,$remarks,$key) {
+        acn_lock($conn,true);acn_require_tc();$actor=acn_actor($conn);
+        $next=(new DateTimeImmutable($date))->modify('+1 day')->format('Y-m-d');
+        $changed=0;$same=0;
+        foreach($ids as $id) {
+            $person=aper_query($conn,"SELECT id,full_name FROM ".adir_t('directory')." WHERE id=? AND status='ACTIVE' FOR UPDATE",[$id])[0]??null;
+            if(!$person)throw new RuntimeException('Staff is no longer active. Reload the form.',409);
+            $was=[];$did=false;
+            // 1) On-site (branch inventory) assignment that day: only this person leaves it; the others and every report stay. Same rule as revert_conversion.
+            $invs=aper_query($conn,'SELECT * FROM '.fcal_t('inventories').' WHERE id IN (SELECT inventory_id FROM '.fcal_t('personnel_assignments').' WHERE employee_id=?) AND inventory_date<=? AND COALESCE(inventory_end_date,inventory_date)>=? FOR UPDATE',[$id,$date,$date]);
+            foreach($invs as $inv) {
+                if($inv['closed_report_date']!==null)throw new RuntimeException($person['full_name'].': '.$inv['branch_code'].' is already closed, so it cannot be changed here.',409);
+                if(($inv['inventory_end_date']??$inv['inventory_date'])!==$inv['inventory_date'])throw new RuntimeException($person['full_name'].': '.$inv['branch_code'].' runs several days. Use Edit on that schedule to change the team or dates first, then enter the activity.',409);
+                acn_leave_inventory($conn,$inv,$id,['reason_code'=>$reason,'reason_remarks'=>mb_substr($person['full_name'].' changed to '.$text.($remarks!==''?'; '.$remarks:''),0,255)],$actor);
+                $was[]='On-site '.$inv['branch_code'];$did=true;
+            }
+            // 2) Daily rows (imported or native, corrections applied). Keep one row (the one already saying this, else the first) and edit it; extras are removed. Each keeps its own History.
+            $mine=array_values(array_filter(acx_rows($conn,$date,$next),fn($r)=>(int)$r['employee_id']===$id||($r['employee_id']===null&&acd_staff_key($r['source_staff_name'])===acd_staff_key($person['full_name']))));
+            $keep=null;foreach($mine as $i=>$r)if(trim($r['text'])===$text){$keep=$i;break;}
+            if($keep===null&&$mine)$keep=0;
+            $mk=fn($r,$action)=>['source_kind'=>$r['kind_code'],'source_id'=>(int)$r['id'],'revision'=>(int)($r['correction_id']??0),'correction_action'=>$action,'activity_date'=>$date,'employee_id'=>$id,'activity_text'=>$text,'change_reason'=>$reason,'change_remarks'=>$remarks];
+            foreach($mine as $i=>$r)if($i!==$keep){acx_save($conn,$mk($r,'REMOVE'));$was[]=trim($r['text']);$did=true;}
+            if($keep!==null) {
+                $r=$mine[$keep];
+                if(trim($r['text'])!==$text){acx_save($conn,$mk($r,'EDIT'));$did=true;}
+            } else {
+                // 3) Nothing left that day: add a native row. One native row per staff and day (uq_acnd_staff_date), so a removed one is brought back instead.
+                $res=aper_query($conn,'SELECT id FROM '.fcal_t('native_daily').' WHERE employee_id=? AND activity_date=? LIMIT 1 FOR UPDATE',[$id,$date])[0]??null;
+                if($res) {
+                    $last=aper_query($conn,'SELECT id,action FROM '.fcal_t('activity_corrections').' WHERE source_kind=\'NATIVE\' AND source_id=? ORDER BY id DESC LIMIT 1',[(int)$res['id']])[0]??null;
+                    if(!$last||$last['action']!=='REMOVE')throw new RuntimeException($person['full_name'].': a Head Office or approved request still reserves '.$date.'. Its correction history is preserved; contact the administrator before reusing that date.',409);
+                    acx_save($conn,['source_kind'=>'NATIVE','source_id'=>(int)$res['id'],'revision'=>(int)$last['id'],'correction_action'=>'EDIT','activity_date'=>$date,'employee_id'=>$id,'activity_text'=>$text,'change_reason'=>$reason,'change_remarks'=>$remarks],false,true);
+                } else acn_insert_daily($conn,$person,$date,$text,'MANUAL',$key,null,$actor,mb_substr(($was?'Replaced '.implode('; ',$was).'. ':'').$remarks,0,255),$reason);
+                $did=true;
+            }
+            $did?$changed++:$same++;
+        }
+        return ['changed'=>$changed,'same'=>$same];
+    });
+}
+/* Only this person leaves the On-site inventory; the others and every report stay. The last person cancels it (History keeps the snapshot). */
+function acn_leave_inventory($conn,array $inv,$id,array $why,array $actor) {
+    $rest=aper_query($conn,'SELECT a.kind,COALESCE(d.full_name,a.name_snapshot) n FROM '.fcal_t('personnel_assignments').' a LEFT JOIN '.adir_t('directory').' d ON d.id=a.employee_id WHERE a.inventory_id=? AND a.employee_id<>? ORDER BY a.employee_id',[$inv['id'],$id]);
+    if(!$rest) {
+        ash_record($conn,['source_kind'=>'INVENTORY','source_id'=>(int)$inv['id'],'event'=>'CANCEL','date_old'=>$inv['inventory_date'],'employee_old'=>$inv['physical_by'],'place_old'=>$inv['branch_code'],'snapshot'=>$inv]+$why,$actor);
+        aper_query($conn,'DELETE FROM '.fcal_t('personnel_assignments').' WHERE inventory_id=?',[$inv['id']]); // no FK cascade: leave no orphan rows
+        acal_delete_entry($conn,(int)$inv['id'],$actor['effective'],$actor['effective_name']);
+        return;
+    }
+    $by=['physical'=>[],'reporting'=>[]];foreach($rest as $x)if(isset($by[$x['kind']]))$by[$x['kind']][]=$x['n'];
+    $phys=mb_substr(implode(' / ',array_unique($by['physical'])),0,120);$rep=mb_substr(implode(' / ',array_unique($by['reporting'])),0,120);
+    ash_record($conn,['source_kind'=>'INVENTORY','source_id'=>(int)$inv['id'],'event'=>'EDIT','date_old'=>$inv['inventory_date'],'date_new'=>$inv['inventory_date'],'employee_old'=>$inv['physical_by'],'employee_new'=>$phys,'place_old'=>$inv['branch_code'],'place_new'=>$inv['branch_code'],'snapshot'=>$inv]+$why,$actor);
+    aper_query($conn,'DELETE FROM '.fcal_t('personnel_assignments').' WHERE inventory_id=? AND employee_id=?',[$inv['id'],$id]);
+    aper_query($conn,'UPDATE '.fcal_t('inventories').' SET physical_by=?, reporting_by=?, updated_by_name=? WHERE id=?',[$phys,$rep,$actor['effective_name'],$inv['id']]);
+}
+/* John 2026-12-17: MIS + Admin only. Manager/TC/System Admin changes one person of an On-site visit to Rest Day/H.O/Leave/Absent for the WHOLE visit. */
+function acn_can_visit_change() {
+    return fcal_profile()['key']!=='audit' && ordesk_can_manage_module(fcal_profile()['module']) && (ordesk_is_admin() || adir_can_manage());
+}
+function acn_visit_change($conn,array $post) {
+    if(!acn_can_visit_change())throw new RuntimeException('Only the Department Manager, Team Coordinator or System Admin can change this schedule.',403);
+    acd_require_ready($conn);acn_require_ready($conn);ash_require_ready($conn);
+    $texts=['rd'=>'Rest Day','ho'=>'H.O','leave'=>'Leave','absent'=>'Absent'];
+    $pick=$post['rd_change']??null;
+    if(!is_string($pick)||!isset($texts[$pick]))throw new RuntimeException('Choose Rest Day, H.O, Leave or Absent.',422);
+    $reason=is_string($post['change_reason']??null)?strtoupper(trim($post['change_reason'])):'';
+    $remarks=acn_text($post['change_remarks']??'',200,false);
+    if($reason===''||!aper_query($conn,"SELECT 1 FROM ".fcal_t('master_items')." WHERE list_key='CHANGE_REASON' AND code=? AND active=1",[$reason]))throw new RuntimeException('Choose a reason of change.',422);
+    if($reason==='OTHER'&&$remarks==='')throw new RuntimeException('Remarks are required when the reason is Other.',422);
+    $invId=(int)($post['entry_id']??0);$eid=(int)($post['employee_id']??0);
+    return aper_tx($conn,function()use($conn,$invId,$eid,$texts,$pick,$reason,$remarks) {
+        acn_lock($conn,true);
+        if(!acn_can_visit_change())throw new RuntimeException('Only the Department Manager, Team Coordinator or System Admin can change this schedule.',403);
+        $actor=acn_actor($conn);
+        $inv=aper_query($conn,'SELECT * FROM '.fcal_t('inventories').' WHERE id=? FOR UPDATE',[$invId])[0]??null;
+        if(!$inv)throw new RuntimeException('That schedule row no longer exists.',404);
+        if($inv['closed_report_date']!==null)throw new RuntimeException($inv['branch_code'].' is already closed, so it cannot be changed here.',409);
+        // Person and dates come from the stored visit, never from the form.
+        $person=aper_query($conn,'SELECT a.employee_id id,COALESCE(d.full_name,a.name_snapshot) full_name FROM '.fcal_t('personnel_assignments').' a LEFT JOIN '.adir_t('directory').' d ON d.id=a.employee_id WHERE a.inventory_id=? AND a.employee_id=? LIMIT 1',[$invId,$eid])[0]??null;
+        if(!$person||!$inv['inventory_date'])throw new RuntimeException('This person is no longer on this schedule. Reload the Calendar.',409);
+        $from=$inv['inventory_date'];$to=$inv['inventory_end_date']?:$from;$days=[];
+        for($d=new DateTimeImmutable($from);$d->format('Y-m-d')<=$to;$d=$d->modify('+1 day'))$days[]=$d->format('Y-m-d');
+        $taken=array_column(aper_query($conn,'SELECT activity_date FROM '.fcal_t('native_daily').' WHERE employee_id=? AND activity_date BETWEEN ? AND ?',[$eid,$from,$to]),'activity_date');
+        if($taken)throw new RuntimeException($person['full_name'].' already has a calendar entry on '.implode(', ',$taken).'. Nothing was changed.',409);
+        $text=$texts[$pick];
+        acn_leave_inventory($conn,$inv,$eid,['reason_code'=>$reason,'reason_remarks'=>mb_substr($person['full_name'].' changed to '.$text.($remarks!==''?'; '.$remarks:''),0,255)],$actor);
+        foreach($days as $day)acn_insert_daily($conn,$person,$day,$text,'MANUAL',bin2hex(random_bytes(32)),null,$actor,mb_substr('Replaced On-site '.$inv['branch_code'].'. '.$remarks,0,255),$reason);
+        return $from;
     });
 }
 function acn_submit($conn,array $post) {

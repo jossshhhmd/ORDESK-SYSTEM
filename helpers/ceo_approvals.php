@@ -51,6 +51,32 @@ function ca_has_budget($conn) {
     return $has = ($r && mysqli_num_rows($r) > 0);
 }
 
+/** V2.1070: budget currency column; without it every budget stays PHP. */
+function ca_has_cur($conn) {
+    static $has = null;
+    if ($has !== null) return $has;
+    $r = mysqli_query($conn, "SHOW COLUMNS FROM ceo_approvals LIKE 'budget_currency'");
+    return $has = ($r && mysqli_num_rows($r) > 0);
+}
+/** Budget currencies, code => symbol (a code with no symbol shows as "CODE 1,000.00"). */
+function ca_currencies() {
+    return ['PHP' => "\u{20B1}", 'USD' => '$', 'EUR' => "\u{20AC}", 'GBP' => "\u{00A3}", 'JPY' => "\u{00A5}", 'CNY' => 'CNY', 'KRW' => "\u{20A9}", 'INR' => "\u{20B9}", 'THB' => "\u{0E3F}",
+        'SGD' => 'SGD', 'HKD' => 'HKD', 'AUD' => 'AUD', 'CAD' => 'CAD', 'CHF' => 'CHF', 'AED' => 'AED', 'SAR' => 'SAR', 'MYR' => 'MYR', 'TWD' => 'TWD', 'VND' => 'VND'];
+}
+function ca_money($v, $cur = 'PHP') {
+    $s = ca_currencies()[$cur] ?? $cur;
+    return $s . (ctype_alpha($s) ? ' ' : '') . number_format((float)$v, 2);
+}
+/** Budget totals per currency ([code => total]); currencies are never added together. */
+function ca_sums(array $rows) {
+    $o = [];
+    foreach ($rows as $r) { if (($r['budget_amount'] ?? null) === null) continue; $k = ($r['budget_currency'] ?? '') ?: 'PHP'; $o[$k] = ($o[$k] ?? 0) + (float)$r['budget_amount']; }
+    return $o;
+}
+function ca_sums_label(array $sums) {
+    return $sums ? implode(' · ', array_map(fn($c, $t) => ca_money($t, $c), array_keys($sums), $sums)) : '-';
+}
+
 /** V2.1005: request_type columns are optional until the migration is imported; validation still runs, storing is skipped. */
 function ca_has_type($conn) {
     static $has = null;
@@ -80,6 +106,13 @@ function ca_has_payee($conn) {
     static $has = null;
     if ($has !== null) return $has;
     $r = mysqli_query($conn, "SHOW COLUMNS FROM ceo_approvals LIKE 'payee'");
+    return $has = ($r && mysqli_num_rows($r) > 0);
+}
+/** V2.1072: optional 'Payment from' (who pays); stored only after the migration is imported. */
+function ca_has_payfrom($conn) {
+    static $has = null;
+    if ($has !== null) return $has;
+    $r = mysqli_query($conn, "SHOW COLUMNS FROM ceo_approvals LIKE 'payment_from'");
     return $has = ($r && mysqli_num_rows($r) > 0);
 }
 
@@ -333,6 +366,7 @@ function ca_form_card_html($conn, array $row) {
             <div><dt>Department</dt><dd><?= $h(ceaf_title($row['requester_department'])) ?></dd></div>
             <?php if ($type !== ''): ?><div><dt>Request type</dt><dd><?= $h($type) ?></dd></div><?php endif; ?>
             <?php if ((string)($row['payee'] ?? '') !== ''): ?><div><dt>Payee</dt><dd><?= $h($row['payee']) ?></dd></div><?php endif; ?>
+            <?php if ((string)($row['payment_from'] ?? '') !== ''): ?><div><dt>Payment from</dt><dd><?= $h($row['payment_from']) ?></dd></div><?php endif; ?>
             <?php if ($budget > 0): ?><div><dt>Budget</dt><dd><?= $money($budget) ?></dd></div><?php endif; ?>
             <?php if ((string)($row['company'] ?? '') !== ''): ?><div><dt>Company</dt><dd><?= $h($row['company']) ?></dd></div><?php endif; ?>
             <?php if ((string)($row['request_priority'] ?? '') !== ''): ?><div><dt>Requested priority</dt><dd><?= $h(ucfirst(strtolower((string)$row['request_priority']))) ?></dd></div><?php endif; ?>
@@ -467,6 +501,8 @@ function ca_clean_input(array $in, array $actor = null) {
     }
     $payee = trim((string)($in['payee'] ?? ''));
     if ($payee !== '' && (mb_strlen($payee) < 2 || mb_strlen($payee) > 180)) throw new InvalidArgumentException('The payee must be 2 to 180 characters.');
+    $payfrom = trim((string)($in['payment_from'] ?? ''));
+    if ($payfrom !== '' && (mb_strlen($payfrom) < 2 || mb_strlen($payfrom) > 120)) throw new InvalidArgumentException('Payment from must be 2 to 120 characters.');
     $date = trim((string)($in['date_needed'] ?? ''));
     if ($date === '') throw new InvalidArgumentException('Choose the date needed.');
     $d = DateTime::createFromFormat('Y-m-d', $date);
@@ -495,10 +531,15 @@ function ca_clean_input(array $in, array $actor = null) {
         if (!in_array($x, $valid, true)) throw new InvalidArgumentException('Choose a valid receiving department / section.');
         if (in_array($x, $inv1, true)) throw new InvalidArgumentException('The receiving department must be different from the requesting department.');
     }
-    $budget = null;
+    $budget = null; $cur = 'PHP';
     if (!empty($in['has_budget'])) {
-        $raw = str_replace([',', ' ', '₱'], '', trim((string)($in['budget_amount'] ?? '')));
-        if (!preg_match('/^\d{1,9}(\.\d{1,2})?$/', $raw) || (float)$raw <= 0) throw new InvalidArgumentException('Enter the budget in pesos, for example 25000 or 25000.50.');
+        $rawIn = trim((string)($in['budget_amount'] ?? ''));
+        $cur = strtoupper(trim((string)($in['budget_currency'] ?? '')));
+        if ($cur === '') foreach (ca_currencies() as $k => $sym) if ($sym !== $k && strpos($rawIn, $sym) !== false) $cur = $k; // old form: a typed symbol picks the currency
+        if ($cur === '') $cur = 'PHP';
+        if (!isset(ca_currencies()[$cur])) throw new InvalidArgumentException('Choose a valid currency.');
+        $raw = str_replace(array_merge([',', ' '], array_values(ca_currencies())), '', preg_replace('/^[A-Za-z]{3}|[A-Za-z]{3}$/', '', $rawIn));
+        if (!preg_match('/^\d{1,9}(\.\d{1,2})?$/', $raw) || (float)$raw <= 0) throw new InvalidArgumentException('Enter the budget amount, for example 25000 or 25000.50.');
         $budget = number_format((float)$raw, 2, '.', '');
     }
     // John 2026-12-16: an Expenses request with no receiving section goes to Accounting (Primary) then Treasury (Secondary), minus the requester's own section
@@ -520,7 +561,7 @@ function ca_clean_input(array $in, array $actor = null) {
     $rp = strtoupper(trim((string)($in['request_priority'] ?? '')));
     if ($date > date('Y-m-d', strtotime('+' . ca_prio_days() . ' days'))) $rp = 'NORMAL'; // far date: no priority question
     if ($rp !== '' && !isset(ca_priority_choices()[$rp])) throw new InvalidArgumentException('Choose Normal, High or Urgent.');
-    return ['description' => $desc, 'request_type' => $type, 'request_type_other' => $typeOther, 'payee' => $payee, 'priority' => 'NORMAL', 'priority_reason' => null, 'date_needed' => $date, 'budget_amount' => $budget,
+    return ['description' => $desc, 'request_type' => $type, 'request_type_other' => $typeOther, 'payee' => $payee, 'payment_from' => $payfrom, 'priority' => 'NORMAL', 'priority_reason' => null, 'date_needed' => $date, 'budget_amount' => $budget, 'budget_currency' => $cur,
         'requesters' => $inv1, 'req_rows' => $rows1, 'receivers' => $inv2, 'company' => $company, 'request_priority' => $rp];
 }
 
@@ -580,17 +621,18 @@ function ca_create($conn, array $a, array $in, $upload) {
 function ca_insert_request($conn, array $a, array $c, $file) {
         $no = ca_next_no($conn);
         $withBudget = ca_has_budget($conn);
+        $withCur = ca_has_cur($conn);
         $withType = ca_has_type($conn);
-        $withPayee = ca_has_payee($conn);
+        $withPayee = ca_has_payee($conn); $withPF = ca_has_payfrom($conn);
         ap_exec($conn,
-            'INSERT INTO ceo_approvals (approval_no,requester_id,requester_name,requester_email,requester_department,requester_group,requester_branch,description,priority,priority_reason,date_needed,file_path,file_name,file_mime,file_size' . ($withBudget ? ',budget_amount' : '') . ($withType ? ',request_type,request_type_other' : '') . ($withPayee ? ',payee' : '') . ') VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?' . ($withBudget ? ',?' : '') . ($withType ? ',?,?' : '') . ($withPayee ? ',?' : '') . ')',
-            'sissssssssssssi' . ($withBudget ? 's' : '') . ($withType ? 'ss' : '') . ($withPayee ? 's' : ''), ...array_merge([$no, $a['user_id'], $a['name'], $a['email'], $a['department'], $a['group'], $a['branch'] === '' ? null : $a['branch'],
+            'INSERT INTO ceo_approvals (approval_no,requester_id,requester_name,requester_email,requester_department,requester_group,requester_branch,description,priority,priority_reason,date_needed,file_path,file_name,file_mime,file_size' . ($withBudget ? ',budget_amount' : '') . ($withCur ? ',budget_currency' : '') . ($withType ? ',request_type,request_type_other' : '') . ($withPayee ? ',payee' : '') . ($withPF ? ',payment_from' : '') . ') VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?' . ($withBudget ? ',?' : '') . ($withCur ? ',?' : '') . ($withType ? ',?,?' : '') . ($withPayee ? ',?' : '') . ($withPF ? ',?' : '') . ')',
+            'sissssssssssssi' . ($withBudget ? 's' : '') . ($withCur ? 's' : '') . ($withType ? 'ss' : '') . ($withPayee ? 's' : '') . ($withPF ? 's' : ''), ...array_merge([$no, $a['user_id'], $a['name'], $a['email'], $a['department'], $a['group'], $a['branch'] === '' ? null : $a['branch'],
             $c['description'], $c['priority'], $c['priority_reason'], $c['date_needed'],
-            $file['path'] ?? null, $file['original_name'] ?? null, $file['mime'] ?? null, $file ? (int)$file['size'] : null], $withBudget ? [$c['budget_amount']] : [], $withType ? [$c['request_type'], $c['request_type_other']] : [], $withPayee ? [$c['payee']] : []));
+            $file['path'] ?? null, $file['original_name'] ?? null, $file['mime'] ?? null, $file ? (int)$file['size'] : null], $withBudget ? [$c['budget_amount']] : [], $withCur ? [$c['budget_currency']] : [], $withType ? [$c['request_type'], $c['request_type_other']] : [], $withPayee ? [$c['payee']] : [], $withPF ? [$c['payment_from']] : []));
         $id = (int)mysqli_insert_id($conn);
         ca_insert_involved($conn, $id, $c);
         ca_save_rev($conn, $id, $c, true);
-        ca_log($conn, ['id' => $id, 'approval_no' => $no], $a, 'CREATE', 'Request submitted (' . ca_request_types()[$c['request_type']] . ')' . ($withBudget && $c['budget_amount'] !== null ? ', budget ' . number_format((float)$c['budget_amount'], 2) : '') . '.', null, 'PENDING');
+        ca_log($conn, ['id' => $id, 'approval_no' => $no], $a, 'CREATE', 'Request submitted (' . ca_request_types()[$c['request_type']] . ')' . ($withBudget && $c['budget_amount'] !== null ? ', budget ' . ca_money($c['budget_amount'], $c['budget_currency'] ?? 'PHP') : '') . '.', null, 'PENDING');
         return $id;
 }
 
@@ -669,7 +711,9 @@ function ca_resubmit($conn, array $a, $id, array $in, $upload) {
         $types = 'ss';
         $vals = [$c['description'], $c['date_needed']];
         if (ca_has_payee($conn)) { $set .= ', payee=?'; $types .= 's'; $vals[] = $c['payee']; }
+        if (ca_has_payfrom($conn)) { $set .= ', payment_from=?'; $types .= 's'; $vals[] = $c['payment_from']; }
         if (ca_has_budget($conn)) { $set .= ', budget_amount=?'; $types .= 's'; $vals[] = $c['budget_amount']; }
+        if (ca_has_cur($conn)) { $set .= ', budget_currency=?'; $types .= 's'; $vals[] = $c['budget_currency']; }
         if (ca_has_type($conn)) { $set .= ', request_type=?, request_type_other=?'; $types .= 'ss'; array_push($vals, $c['request_type'], $c['request_type_other']); }
         if ($file) { $set .= ', file_path=?, file_name=?, file_mime=?, file_size=?'; $types .= 'sssi'; array_push($vals, $file['path'], $file['original_name'], $file['mime'], (int)$file['size']); }
         $ok = ap_exec($conn, 'UPDATE ceo_approvals SET ' . $set . ', status=? WHERE id=? AND status=?', $types . 'sis', ...array_merge($vals, ['PENDING', (int)$row['id'], $was]));
@@ -820,6 +864,8 @@ function ca_acc_resubmit($conn, array $a, $id, array $in, $upload) {
         $set = 'description=?, date_needed=?, payee=?, budget_amount=?, request_type=?, request_type_other=?';
         $types = 'ssssss';
         $vals = [$c['description'], $c['date_needed'], $c['payee'], $c['budget_amount'], $c['request_type'], $c['request_type_other']];
+        if (ca_has_cur($conn)) { $set .= ', budget_currency=?'; $types .= 's'; $vals[] = $c['budget_currency']; }
+        if (ca_has_payfrom($conn)) { $set .= ', payment_from=?'; $types .= 's'; $vals[] = $c['payment_from']; }
         if ($file) { $set .= ', file_path=?, file_name=?, file_mime=?, file_size=?'; $types .= 'sssi'; array_push($vals, $file['path'], $file['original_name'], $file['mime'], (int)$file['size']); }
         if (ap_exec($conn, 'UPDATE ceo_approvals SET ' . $set . " WHERE id=? AND status='APPROVED'", $types . 'i', ...array_merge($vals, [(int)$r['id']])) < 0) throw new InvalidArgumentException(CA_STALE);
         if (ap_exec($conn, "UPDATE ceo_approval_involved SET status='OPEN', done_note=NULL, done_by=NULL WHERE approval_id=? AND department='ACCOUNTING' AND sort_no>=2 AND status='RETURN'", 'i', (int)$r['id']) !== 1) throw new InvalidArgumentException(CA_STALE);

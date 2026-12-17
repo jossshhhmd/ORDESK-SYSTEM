@@ -49,7 +49,7 @@ function cax_req_prio(array $r) {
     return cax_prio($p) . ($due !== "" ? '<div class="' . ($late ? "cea-late" : "ap-muted") . '">' . ($late ? "Overdue " : "Reply by ") . h(cax_date($due, "M j, g:i A")) . "</div>" : "");
 }
 function cax_date($v, $fmt = "M j, Y") { return $v ? date($fmt, strtotime((string)$v)) : "-"; }
-function cax_money($v) { return ($v === null || $v === "") ? "-" : "\u{20B1}" . number_format((float)$v, 2); }
+function cax_money($v, $cur = null) { return ($v === null || $v === "") ? "-" : loa_money($v, $cur ?? ($GLOBALS["cax_cur"] ?? "PHP")); }
 /** Display only (stored department values never change): STOCK MANAGEMENT reads "Stock Control" on this page. */
 function cax_title($s) {
     $s = trim((string)$s);
@@ -66,6 +66,8 @@ function cax_title($s) {
     $t = preg_replace_callback('/\b(Mis|Hr|Pmmd|Pmdd|Adl|Sm)\b/', function ($m) { return strtoupper($m[1]); }, $t);
     return str_replace(" And ", " and ", $t);
 }
+/** Department-GROUP label (tab, chip, by-department list): the Stock tab holds Inventory Management + its sections, so it reads Inventory Management. Display only. */
+function cax_gtitle($g) { return trim((string)$g) === "STOCK MANAGEMENT" ? "Inventory Management" : cax_title($g); }
 /** Tab / header label for a section key (branch codes stay upper case). */
 function cax_section_label($key, $dept = "") { return ($dept === "RETAIL" && $key !== "RETAIL") ? strtoupper((string)$key) : cax_title($key); }
 /** Queue URL that keeps the current tab and filters; $over null = drop, "" only kept for status (= All). */
@@ -76,7 +78,7 @@ function cax_url(array $over = []) {
     return "?" . http_build_query($q, "", "&amp;");
 }
 /** Where a request sits: Section, or Department > Section when the department is not already known from the tab. */
-function cax_where($r, $withGroup) { $g = cax_title($r["_g"]); $sec = cax_section_label($r["_k"], (string)$r["requester_department"]); return (!$withGroup || $g === $sec) ? $sec : $g . " \u{203A} " . $sec; }
+function cax_where($r, $withGroup) { $g = cax_gtitle($r["_g"]); $sec = cax_section_label($r["_k"], (string)$r["requester_department"]); return (!$withGroup || $g === $sec) ? $sec : $g . " \u{203A} " . $sec; }
 /** Display only: the DB keeps LOG-0001, screens show LOG-001. */
 function cax_no($n) { return loa_display_no($n); }
 /** Small request-type tag for list rows ('' for old rows without a type). */
@@ -183,7 +185,7 @@ if ($ready && $_SERVER["REQUEST_METHOD"] === "POST") {
     } catch (Throwable $e) {
         if (!($e instanceof InvalidArgumentException)) error_log("log_approvals " . $action . ": " . $e->getMessage());
         cax_flash("error", $e instanceof InvalidArgumentException ? $e->getMessage() : "Something went wrong. Please try again.");
-        $keep = ["description", "request_type", "request_type_other", "payee", "date_needed", "involved_1", "involved_2", "has_budget", "budget_amount", "company", "company_other", "request_priority", "rcv_primary"];
+        $keep = ["description", "request_type", "request_type_other", "payee", "payment_from", "date_needed", "involved_1", "involved_2", "has_budget", "budget_amount", "company", "company_other", "request_priority", "rcv_primary"];
         if ($action === "create") { $_SESSION["log_appr_old"] = array_intersect_key($_POST, array_flip($keep)); cax_go("?mode=new"); }
         if ($action === "resubmit" || $action === "acc_resubmit") $_SESSION["log_appr_old"] = array_intersect_key($_POST, array_flip($keep));
     }
@@ -276,6 +278,7 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
     $pick = fn($k, $dflt) => array_values(array_unique(array_filter(array_map(fn($x) => strtoupper(trim((string)$x)), (array)($v[$k] ?? $dflt)))));
     $inv1 = $pick("involved_1", array_merge(...array_map(fn($i) => trim((string)($i["branch"] ?? "")) !== "" ? array_map(fn($b) => $i["department"] . "|" . trim($b), explode(" | ", (string)$i["branch"])) : [$i["department"]], loa_requesters($v)) ?: [[]]));
     $tg = loa_type_group_of($type);
+    $typeDept = (string)(loa_actor()["department"] ?? ""); // request types differ per department (John 2026-12-17)
     $rp = strtoupper((string)($v["request_priority"] ?? ""));
     $co = trim((string)($v["company"] ?? "")); $coOther = $co === "OTHERS" || ($co !== "" && !in_array($co, loa_companies(), true));
     if ($co === "OTHERS") $co = trim((string)($v["company_other"] ?? ""));
@@ -283,15 +286,16 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
     foreach ($inv1 as $x) foreach ($rbr as $k => $list) if (strpos($x, "RETAIL|") === 0 && in_array(substr($x, 7), $list, true)) $rbCo = $rbCo ?: $k;
     $inv2 = $pick("involved_2", array_column(loa_receivers($v), "department"));
     $bv = (string)($v["budget_amount"] ?? "");
+    $bc = strtoupper((string)(($v["budget_currency"] ?? "") ?: "PHP"));
     ob_start(); ?>
     <div class="cea-block">
         <div class="cea-lbl" id="cea-type-lbl">Request type <span class="cea-req">(required)</span></div>
         <div class="cea-tpills" role="group" aria-labelledby="cea-type-lbl">
-        <?php foreach (loa_request_type_groups() as $gc => [$gl, $codes]): ?>
+        <?php foreach (loa_request_type_groups($typeDept) as $gc => [$gl, $codes]): ?>
             <label class="cea-tpill"><input type="radio" name="type_group" value="<?php echo h($gc); ?>" required <?php echo $tg === $gc ? "checked" : ""; ?>><span><?php echo h($gl); ?></span></label>
         <?php endforeach; ?>
         </div>
-        <?php foreach (loa_request_type_groups() as $gc => [$gl, $codes]): ?>
+        <?php foreach (loa_request_type_groups($typeDept) as $gc => [$gl, $codes]): ?>
         <div class="cea-tpills cea-tsub" data-type-sub="<?php echo h($gc); ?>" role="group" aria-label="<?php echo h($gl); ?> types"<?php echo $tg === $gc ? "" : " hidden"; ?>>
             <?php foreach ($codes as $code): ?>
             <label class="cea-tpill"><input type="radio" name="request_type" value="<?php echo h($code); ?>" <?php echo $tg === $gc ? "required" : "disabled"; ?> <?php echo $type === $code ? "checked" : ""; ?>><span><?php echo h(loa_request_types()[$code]); ?></span></label>
@@ -303,6 +307,9 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
         <div><label for="cea-payee">Payee</label>
             <input id="cea-payee" type="text" name="payee" maxlength="180" aria-describedby="cea-payee-hint" value="<?php echo h($v["payee"] ?? ""); ?>">
             <div class="hint" id="cea-payee-hint">Who gets paid.</div></div>
+        <div><label for="cea-payfrom">Payment from <span class="cea-req">(optional)</span></label>
+            <input id="cea-payfrom" type="text" name="payment_from" maxlength="120" aria-describedby="cea-payfrom-hint" value="<?php echo h($v["payment_from"] ?? ""); ?>">
+            <div class="hint" id="cea-payfrom-hint">Who will pay, if not Accounting.</div></div>
         <div><label for="cea-company">Company <span class="cea-req">(required)</span></label>
             <select id="cea-company" name="company" required>
                 <option value="">Choose the company</option>
@@ -312,8 +319,9 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
         <div><label for="cea-date">Date needed <span class="cea-req">(required)</span></label>
             <input id="cea-date" type="date" name="date_needed" required min="<?php echo h(date("Y-m-d")); ?>" value="<?php echo h($v["date_needed"] ?? ""); ?>" aria-describedby="cea-date-hint"><div class="hint" id="cea-date-hint">Priority is asked only when it is needed within <?php echo loa_prio_days(); ?> days.</div></div>
         <div><input type="hidden" name="has_budget" id="cea-hasbud" value="<?php echo $bv !== "" ? "1" : ""; ?>"><label for="cea-budget">Budget <span class="cea-req">(optional)</span></label>
-            <input id="cea-budget" type="text" name="budget_amount" inputmode="decimal" maxlength="15" placeholder="0.00" aria-describedby="cea-budget-hint" value="<?php echo h($bv !== "" && is_numeric($bv) ? number_format((float)$bv, 2, ".", "") : $bv); ?>">
-            <div class="hint" id="cea-budget-hint">Pesos, for example 25000.</div></div>
+            <div class="cea-budrow"><select id="cea-cur" name="budget_currency" aria-label="Currency"><?php foreach (loa_currencies() as $cc => $cs): ?><option value="<?php echo h($cc); ?>"<?php echo $bc === $cc ? " selected" : ""; ?>><?php echo h($cc . (ctype_alpha($cs) ? "" : " " . $cs)); ?></option><?php endforeach; ?></select>
+            <input id="cea-budget" type="text" name="budget_amount" inputmode="decimal" maxlength="15" placeholder="0.00" aria-describedby="cea-budget-hint" value="<?php echo h($bv !== "" && is_numeric($bv) ? number_format((float)$bv, 2, ".", "") : $bv); ?>"></div>
+            <div class="hint" id="cea-budget-hint">Choose the currency, then the amount, for example 25000.</div></div>
         <div class="cea-co-other"<?php echo $coOther ? "" : " hidden"; ?>><label for="cea-company-other">Company name <span class="cea-req">(required)</span></label>
             <input id="cea-company-other" type="text" name="company_other" maxlength="120" value="<?php echo h($coOther ? $co : ""); ?>"<?php echo $coOther ? " required" : " disabled"; ?>></div>
     </div>
@@ -400,7 +408,7 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
     <link rel="stylesheet" href="assets/charges_graph_options.css?v=2.689">
     <link rel="stylesheet" href="assets/audit_directory.css?v=2.736">
     <?php endif; ?>
-    <link rel="stylesheet" href="assets/ceo_approvals.css?v=2.1051">
+    <link rel="stylesheet" href="assets/ceo_approvals.css?v=2.1070">
 </head>
 <body>
 <?php include "sidebar.php"; ?>
@@ -472,6 +480,7 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
         $accCan = $tm && $accSt === "OPEN" && loa_acc_can($row, $actor);
         $isTreasDept = in_array((string)$actor["department"], ["ACCOUNTING", "CASH MANAGEMENT"], true);
         $budget = (float)($row["budget_amount"] ?? 0);
+        $GLOBALS["cax_cur"] = ($row["budget_currency"] ?? "") ?: "PHP"; // every amount on this request is in its budget currency
         $relSum = 0.0; $relPaid = 0.0; $relPaidN = 0;
         foreach ($rels as $rl) { $relSum += (float)$rl["amount"]; if ((string)$rl["status"] === "RELEASED") { $relPaid += (float)$rl["amount"]; $relPaidN++; } }
         $relLeft = max(0.0, round($budget - $relSum, 2));
@@ -538,8 +547,9 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
                     <?php if ((string)($row["request_priority"] ?? "") !== ""): ?><div><dt>Requested priority</dt><dd><?php echo cax_req_prio($row); ?></dd></div><?php endif; ?>
                     <?php $rq = loa_requesters($row); if (count($rq) > 1 || trim((string)($rq[0]["branch"] ?? "")) !== ""): ?><div><dt>Request section</dt><dd><?php echo cax_involved($rq); ?></dd></div><?php endif; ?>
                     <?php if (trim((string)($row["payee"] ?? "")) !== ""): ?><div><dt>Payee</dt><dd><?php echo h($row["payee"]); ?></dd></div><?php endif; ?>
+                    <?php if (trim((string)($row["payment_from"] ?? "")) !== ""): ?><div><dt>Payment from</dt><dd><?php echo h($row["payment_from"]); ?></dd></div><?php endif; ?>
                     <div><dt>Date needed</dt><dd><?php echo h(cax_date($row["date_needed"])); ?></dd></div>
-                    <?php if (isset($row["budget_amount"]) && $row["budget_amount"] !== null): ?><div><dt>Budget</dt><dd><?php echo h(cax_money($row["budget_amount"])); ?></dd></div><?php endif; ?>
+                    <?php if (isset($row["budget_amount"]) && $row["budget_amount"] !== null): ?><div><dt>Budget</dt><dd><?php echo h(cax_money($row["budget_amount"], $row["budget_currency"] ?? null)); ?></dd></div><?php endif; ?>
                     <div><dt>Received by</dt><dd><?php echo cax_involved(loa_receivers($row)); ?></dd></div>
                     <?php if (trim((string)$row["priority_reason"]) !== ""): ?><div class="cea-span"><dt>Reason for priority</dt><dd><?php echo h($row["priority_reason"]); ?></dd></div><?php endif; ?>
                 </dl>
@@ -768,14 +778,14 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
         <nav class="cea-tabs" aria-label="Departments">
             <a class="cea-tab <?php echo $tabGroup === "" ? "on" : ""; ?>" href="<?php echo cax_url(["group" => null, "section" => null]); ?>" <?php echo $tabGroup === "" ? 'aria-current="page"' : ""; ?>><?php echo $filters["status"] === "PENDING" ? "Overview" : "All"; ?> <span class="cea-bd <?php echo $pTotal > 0 ? "w" : "z"; ?>"><?php echo $pTotal; ?></span></a>
             <?php foreach ($groupOrder as $g): $n = $gP[$g] ?? 0; ?>
-            <a class="cea-tab <?php echo $tabGroup === $g ? "on" : ""; ?> <?php echo $n === 0 ? "zero" : ""; ?>" href="<?php echo cax_url(["group" => $g, "section" => null]); ?>" <?php echo $tabGroup === $g ? 'aria-current="page"' : ""; ?>><?php echo h(cax_title($g)); ?> <span class="cea-bd <?php echo $n === 0 ? "z" : "w"; ?>"><?php echo $n; ?></span></a>
+            <a class="cea-tab <?php echo $tabGroup === $g ? "on" : ""; ?> <?php echo $n === 0 ? "zero" : ""; ?>" href="<?php echo cax_url(["group" => $g, "section" => null]); ?>" <?php echo $tabGroup === $g ? 'aria-current="page"' : ""; ?>><?php echo h(cax_gtitle($g)); ?> <span class="cea-bd <?php echo $n === 0 ? "z" : "w"; ?>"><?php echo $n; ?></span></a>
             <?php endforeach; ?>
         </nav>
         <?php
         // John: always show every department tab, and the section tabs (All | Ocampos SM ...) once a department is open.
         $shownSubs = $subKeys;
         if ($tabGroup !== ""): ?>
-        <nav class="cea-sub" aria-label="Sections of <?php echo h(cax_title($tabGroup)); ?>">
+        <nav class="cea-sub" aria-label="Sections of <?php echo h(cax_gtitle($tabGroup)); ?>">
             <a class="cea-st <?php echo $tabSection === "" ? "on" : ""; ?>" href="<?php echo cax_url(["section" => null]); ?>" <?php echo $tabSection === "" ? 'aria-current="page"' : ""; ?>><?php echo $filters["status"] === "PENDING" ? "Overview" : "All"; ?> <?php $np = intval($gP[$tabGroup] ?? 0); ?><span class="cea-bd <?php echo $np ? "w" : "z"; ?>"><?php echo $np; ?></span></a>
             <?php foreach ($shownSubs as $k): $n = $sP[$tabGroup][$k] ?? 0; ?>
             <a class="cea-st <?php echo $tabSection === $k ? "on" : ""; ?> <?php echo $n === 0 ? "zero" : ""; ?>" href="<?php echo cax_url(["section" => $k]); ?>" <?php echo $tabSection === $k ? 'aria-current="page"' : ""; ?>><?php echo h(cax_section_label($k, $k)); ?> <span class="cea-bd <?php echo $n === 0 ? "z" : "w"; ?>"><?php echo $n; ?></span></a>
@@ -794,13 +804,12 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
             $oldest = (int)floor((time() - strtotime((string)min(array_column($scoped, "created_at")))) / 86400);
             $dates = array_filter(array_column($scoped, "date_needed"));
             $soon = $dates ? min($dates) : null;
-            $budgetRows = array_filter($scoped, fn($r) => ($r["budget_amount"] ?? null) !== null);
-            $budgetSum = array_sum(array_map(fn($r) => (float)$r["budget_amount"], $budgetRows));
+            $budgetSums = loa_sums($scoped);
             $by = [];
             foreach ($scoped as $r) {
                 $key = $tabGroup === "" ? $r["_g"] : $r["_k"];
                 $by[$key]["n"] = ($by[$key]["n"] ?? 0) + 1;
-                $by[$key]["b"] = ($by[$key]["b"] ?? 0) + (float)($r["budget_amount"] ?? 0);
+                foreach (loa_sums([$r]) as $bk => $bt) $by[$key]["b"][$bk] = ($by[$key]["b"][$bk] ?? 0) + $bt;
                 $by[$key]["dept"] = (string)$r["requester_department"];
             }
             uasort($by, fn($a, $b) => $b["n"] <=> $a["n"]);
@@ -812,7 +821,7 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
                 <div class="cea-kpi cea-kpi-red"><small>Past date needed</small><strong><?php echo count(array_filter($scoped, fn($r) => $r["date_needed"] && $r["date_needed"] < date("Y-m-d"))); ?></strong></div>
                 <div class="cea-kpi"><small>Oldest waiting</small><strong><?php echo $oldest <= 0 ? "Today" : $oldest . ($oldest === 1 ? " day" : " days"); ?></strong></div>
                 <div class="cea-kpi"><small>Needed soonest</small><strong><?php echo h($soon ? cax_date($soon, "M j") : "-"); ?></strong></div>
-                <div class="cea-kpi"><small>Budget waiting</small><strong><?php echo $budgetRows ? h(cax_money($budgetSum)) : "-"; ?></strong></div>
+                <div class="cea-kpi"><small>Budget waiting</small><strong<?php echo count($budgetSums) > 1 ? ' class="cea-multi"' : ''; ?>><?php echo $budgetSums ? implode("<br>", array_map(fn($c, $t) => h(loa_money($t, $c)), array_keys($budgetSums), $budgetSums)) : "-"; ?></strong><?php if (array_diff(array_keys($budgetSums), ["PHP"])): ?><button type="button" class="cea-conv-btn" data-conv="<?php echo h(json_encode($budgetSums)); ?>">Convert to PHP</button><?php endif; ?></div>
             </div>
             <div class="cea-ovgrid">
                 <div>
@@ -827,7 +836,7 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
                                 <?php if (trim((string)($r["payee"] ?? "")) !== ""): ?><div class="cea-need-meta"><span>Payee: <?php echo h($r["payee"]); ?></span></div><?php endif; ?>
                                 <div class="cea-need-meta"><span><?php echo h($r["requester_name"] ?: $r["requester_email"]); ?></span><span>Submitted <?php echo h(cax_date($r["created_at"])); ?></span><span>Needed <?php echo h(cax_date($r["date_needed"])); ?></span></div>
                             </div>
-                            <div class="cea-need-side"><small>Budget</small><b><?php echo h(cax_money($r["budget_amount"] ?? null)); ?></b><a class="btn btn-primary" href="?mode=view&amp;id=<?php echo intval($r["id"]); ?>">Review</a></div>
+                            <div class="cea-need-side"><small>Budget</small><b><?php echo h(cax_money($r["budget_amount"] ?? null, $r["budget_currency"] ?? "PHP")); ?></b><a class="btn btn-primary" href="?mode=view&amp;id=<?php echo intval($r["id"]); ?>">Review</a></div>
                         </div>
                         <?php endforeach; ?>
                     </div>
@@ -838,9 +847,9 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
                     <div class="cea-by">
                         <?php foreach ($by as $key => $info): ?>
                         <a class="cea-bs" href="<?php echo $tabGroup === "" ? cax_url(["group" => $key, "section" => null]) : cax_url(["section" => $key]); ?>">
-                            <span class="cea-bs-l"><b><?php echo h($tabGroup === "" ? cax_title($key) : cax_section_label($key, $info["dept"])); ?></b><span><?php echo $info["n"]; ?> waiting</span></span>
+                            <span class="cea-bs-l"><b><?php echo h($tabGroup === "" ? cax_gtitle($key) : cax_section_label($key, $info["dept"])); ?></b><span><?php echo $info["n"]; ?> waiting</span></span>
                             <span class="cea-trk"><i style="width: <?php echo max(6, (int)round($info["n"] / $maxN * 100)); ?>%"></i></span>
-                            <small><?php echo $info["b"] > 0 ? h(cax_money($info["b"])) : "No budget"; ?></small>
+                            <small><?php echo !empty($info["b"]) ? h(loa_sums_label($info["b"])) : "No budget"; ?></small>
                         </a>
                         <?php endforeach; ?>
                     </div>
@@ -856,7 +865,7 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
             <?php $lastKey = null; $open = false; foreach ($scoped as $r):
                 $gKey = $r["_g"] . "|" . $r["_k"];
                 if ($gKey !== $lastKey): if ($open) echo "</tbody>"; $lastKey = $gKey; $open = true;
-                    $gl = cax_title($r["_g"]); $sl = cax_section_label($r["_k"], (string)$r["requester_department"]); ?>
+                    $gl = cax_gtitle($r["_g"]); $sl = cax_section_label($r["_k"], (string)$r["requester_department"]); ?>
             <tbody>
                 <?php if ($tabSection === ""): ?>
                 <tr class="cea-grouprow"><th colspan="<?php echo $bulk ? 9 : 8; ?>" scope="rowgroup"><span class="cea-gl"><?php echo h($gl); ?></span><?php if ($gl !== $sl): ?> <span class="cea-arrow">&rsaquo;</span> <span class="cea-sectag"><?php echo h($sl); ?></span><?php endif; ?><span class="cea-gc"><?php echo intval($sCount[$r["_g"]][$r["_k"]] ?? 0); ?> request<?php echo ($sCount[$r["_g"]][$r["_k"]] ?? 0) === 1 ? "" : "s"; ?></span></th></tr>
@@ -869,7 +878,7 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
                     <td data-label="Priority"><?php echo (string)$r["status"] === "PENDING" ? cax_req_prio($r) : cax_prio($r["priority"]); ?></td>
                     <td data-label="Requested by"><?php echo h($r["requester_name"] ?: $r["requester_email"]); ?></td>
                     <td data-label="Description" class="cea-desc"><?php echo cax_typetag($r); ?><?php echo h(mb_strimwidth((string)$r["description"], 0, 120, "...")); ?></td>
-                    <td data-label="Budget"><?php echo h(cax_money($r["budget_amount"] ?? null)); ?></td>
+                    <td data-label="Budget"><?php echo h(cax_money($r["budget_amount"] ?? null, $r["budget_currency"] ?? "PHP")); ?></td>
                     <td data-label="Submitted"><?php echo h(cax_date($r["created_at"])); ?></td>
                     <td data-label="Needed"><?php echo h(cax_date($r["date_needed"])); ?></td>
                 </tr>
@@ -928,7 +937,7 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
                     <span class="cea-ap-by">APPROVED<?php echo $apBy !== "-" ? " by " . h($apBy) : ""; ?> &middot; <?php echo h(cax_date($r["decided_at"])); ?></span>
                 </div>
                 <div class="cea-ap-side">
-                    <strong class="cea-ap-amt"><?php echo h(cax_money($r["budget_amount"] ?? null)); ?></strong>
+                    <strong class="cea-ap-amt"><?php echo h(cax_money($r["budget_amount"] ?? null, $r["budget_currency"] ?? "PHP")); ?></strong>
                     <a class="btn btn-light" href="log_approval_form.php?id=<?php echo $rid; ?>">Download form</a>
                 </div>
             </li>
@@ -996,6 +1005,29 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
     if (!t || !c) return;
     function u() { c.textContent = t.value.length + " / 5000"; }
     t.addEventListener("input", u); u();
+})();
+(function () { // optional "Convert to PHP": the viewer types a rate per foreign currency; nothing is saved
+    var btn = document.querySelector(".cea-conv-btn");
+    if (!btn) return;
+    var sums = JSON.parse(btn.getAttribute("data-conv")), box = null;
+    btn.addEventListener("click", function () {
+        if (box) { box.hidden = !box.hidden; return; }
+        box = document.createElement("div"); box.className = "cea-conv";
+        var out = document.createElement("b"), rates = {};
+        function calc() {
+            var t = sums.PHP || 0, ok = true;
+            Object.keys(sums).forEach(function (c) { if (c === "PHP") return; var r = parseFloat(rates[c].value); if (r > 0) t += sums[c] * r; else ok = false; });
+            out.textContent = ok ? "\u2248 \u20B1" + t.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "Enter every rate";
+        }
+        Object.keys(sums).forEach(function (c) {
+            if (c === "PHP") return;
+            var l = document.createElement("label"); l.textContent = "1 " + c + " = \u20B1 ";
+            var i = document.createElement("input"); i.type = "number"; i.min = "0"; i.step = "any"; i.inputMode = "decimal"; i.setAttribute("aria-label", "PHP per 1 " + c);
+            i.addEventListener("input", calc); rates[c] = i; l.appendChild(i); box.appendChild(l);
+        });
+        var n = document.createElement("small"); n.textContent = "Your own rate, for viewing only. Not saved.";
+        box.appendChild(out); box.appendChild(n); btn.parentNode.appendChild(box); calc();
+    });
 })();
 (function () { // the server stores a budget only when has_budget is set: set it while the Budget box has text
     var b = document.getElementById("cea-budget"), f = document.getElementById("cea-hasbud");
@@ -1094,7 +1126,8 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
     if (rcv) {
         rcv.addEventListener('change', function (e) { if (e.isTrusted) auto = false; }); // a real click means the requester took over
         [].forEach.call(document.querySelectorAll('input[name="request_type"]'), function (r) { r.addEventListener('change', function () {
-            if (!rcv.querySelector('input:checked')) { setRcv('ACCOUNTING', true); setRcv('CASH MANAGEMENT', true); auto = true; }
+            var sub = r.closest('[data-type-sub]'); // only an Expenses type pre-fills; Management types stay manual
+            if (sub && sub.getAttribute('data-type-sub') === 'EXPENSES' && !rcv.querySelector('input:checked')) { setRcv('ACCOUNTING', true); setRcv('CASH MANAGEMENT', true); auto = true; }
         }); });
         groups.forEach(function (x) { x.addEventListener('change', function () {
             if (x.value !== 'EXPENSES' && auto) { setRcv('ACCOUNTING', false); setRcv('CASH MANAGEMENT', false); auto = false; }

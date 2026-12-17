@@ -88,7 +88,7 @@ try {
     $ins = substr($req, strpos($req, 'function acn_insert_daily('), 900);
     $checks['Daily insert reads its id before writing history'] = strpos($ins, '$id=mysqli_insert_id($conn);') < strpos($ins, 'ash_record(') && strpos($ins, 'return $id;') !== false;
     $checks['H.O instructions use the returned daily id'] = strpos($req, "aci_save(\$conn,'NATIVE',\$dailyId,") !== false && strpos($req, "aci_save(\$conn,'NATIVE',mysqli_insert_id(") === false;
-    $checks['Daily helpers require history ready'] = substr_count($req, 'ash_require_ready($conn);') === 2 && strpos($cor, 'acx_require_ready($conn); ash_require_ready($conn);') !== false;
+    $checks['Daily helpers require history ready'] = substr_count($req, 'ash_require_ready($conn);') === 3 && strpos($cor, 'acx_require_ready($conn); ash_require_ready($conn);') !== false;
     $checks['Correction writes CANCEL/EDIT history'] = strpos($cor, "'event'=>\$removed&&!\$converted?'CANCEL':'EDIT'") !== false;
     $checks['Only save_entry passes converted=true'] = substr_count($page, "acx_save(\$conn,array_merge(\$_POST,['correction_action'=>'REMOVE']),true)") === 1 && strpos($page, 'acx_save($conn, $_POST);') !== false;
     $checks['JS daily remove needs a reason'] = strpos($js, 'id="corChg" name="change_reason"') !== false && strpos($js, "toast('Choose a reason of change before removing.')") !== false;

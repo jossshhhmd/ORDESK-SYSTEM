@@ -15,7 +15,7 @@ try {
     mysqli_report(MYSQLI_REPORT_OFF);
     $conn = mysqli_connect('localhost', 'root', '', $db);
     mysqli_query($conn, "SET SESSION sql_mode=''");
-    foreach (['V2_1047_log_approvals', 'V2_1048_lgt_log_request_revision'] as $mig) {
+    foreach (['V2_1047_log_approvals', 'V2_1048_lgt_log_request_revision', 'V2_1070_budget_currency', 'V2_1072_payment_from'] as $mig) {
         mysqli_multi_query($conn, file_get_contents($root . "/migrations/$mig.sql"));
         while (mysqli_more_results($conn) && mysqli_next_result($conn)) { }
     }
@@ -37,6 +37,11 @@ try {
         $c2 = $f('clean_input')(array_merge($base, ['involved_2' => ['ACCOUNTING', 'BILLING'], 'rcv_primary' => 'NOPE']));
         ok($c2['receivers'][0] === 'ACCOUNTING', "$p: bad primary falls back to first pick");
         ok(strpos((string)rej(fn() => $f('clean_input')(array_merge($base, ['involved_1' => ['RETAIL|NOT A BRANCH']]))), 'valid branch') !== false, "$p: unknown branch rejected");
+        // V2.1072 optional Payment from (free text)
+        ok($f('clean_input')($base)['payment_from'] === '' && $f('clean_input')(array_merge($base, ['payment_from' => '  LOG - Sir K  ']))['payment_from'] === 'LOG - Sir K', "$p: payment_from optional + trimmed");
+        ok(rej(fn() => $f('clean_input')(array_merge($base, ['payment_from' => 'x']))) !== null && rej(fn() => $f('clean_input')(array_merge($base, ['payment_from' => str_repeat('a', 121)]))) !== null, "$p: payment_from length 2-120");
+        $pfId = $f('create')($conn, $mis, array_merge($base, ['payment_from' => 'LOG']), null); $pfRow = mysqli_fetch_assoc(mysqli_query($conn, "SELECT payee, payment_from FROM $T WHERE id=" . (int)$pfId));
+        ok($f('has_payfrom')($conn) && ($pfRow['payment_from'] ?? '') === 'LOG' && $pfRow['payee'] === 'Acme', "$p: payment_from saved with the request", json_encode($pfRow));
         ok(strpos((string)rej(fn() => $f('clean_input')(array_merge($base, ['involved_1' => ['MIS|SM MEGAMALL']]))), 'valid branch') !== false, "$p: branch on a non-retail section rejected");
         ok(strpos((string)rej(fn() => $f('clean_input')(array_merge($base, ['involved_1' => ['ACCOUNTING']]), $mis)), 'valid requesting') !== false, "$p: requester cannot send as another group");
         ok(rej(fn() => $f('clean_input')(array_merge($base, ['involved_1' => ['MANPOWER PLANNING', 'AUDIT']]), $mis)) === null, "$p: own group head + section allowed");
@@ -53,6 +58,12 @@ try {
         ok(strpos((string)rej(fn() => $req($c, false)), 'Attach') !== false, "$p: attachment required");
         ok(rej(fn() => $req($c, true)) === null, "$p: complete form passes");
         foreach (['MGMT_DOCUMENTATION', 'MGMT_ADMINISTRATIVE', 'MGMT_SYSTEM_ACCESS', 'EVENT', 'FLIGHT_TICKET'] as $t) ok(rej(fn() => $req(array_merge($c, ['request_type' => $t]), true)) === null, "$p: type $t offered");
+        if ($p === 'loa') { // John 2026-12-17: Inventory Management + sections get their own types; everyone else (and LGT) unchanged
+            foreach (['INVENTORY MANAGEMENT', 'SW STOCK MANAGEMENT'] as $d) { $g = loa_request_type_groups($d); ok(!in_array('FLIGHT_TICKET', $g['EXPENSES'][1], true) && in_array('SUPPLIER_PAYMENT', $g['EXPENSES'][1], true) && in_array('FORWARDER_PAYMENT', $g['EXPENSES'][1], true) && in_array('MGMT_PRICING', $g['MANAGEMENT'][1], true), "loa: $d types"); }
+            $g = loa_request_type_groups('ACCOUNTING'); ok(in_array('FLIGHT_TICKET', $g['EXPENSES'][1], true) && !in_array('SUPPLIER_PAYMENT', $g['EXPENSES'][1], true) && !in_array('MGMT_PRICING', $g['MANAGEMENT'][1], true), 'loa: other departments unchanged');
+            ok(strpos((string)rej(fn() => loa_require_form_fields(['request_type' => 'FLIGHT_TICKET', 'company' => 'X', 'request_priority' => 'NORMAL'], true, 'INVENTORY MANAGEMENT')), 'request type') !== false, 'loa: Inventory cannot post Flight Booking');
+            ok(rej(fn() => loa_require_form_fields(['request_type' => 'MGMT_PRICING', 'company' => 'X', 'request_priority' => 'NORMAL'], true, 'INVENTORY MANAGEMENT')) === null, 'loa: Inventory can post Pricing');
+        }
         ok(array_keys($f('priority_choices')()) === ['NORMAL', 'HIGH', 'URGENT'], "$p: priority choices have no Low");
         ok($f('sla_hours')() === ['NORMAL' => 72, 'HIGH' => 48, 'URGENT' => 12], "$p: SLA hours 72/48/12");
         ok($f('sla_due')(['request_priority' => 'URGENT', 'created_at' => '2026-12-16 08:00:00']) === '2026-12-16 20:00:00', "$p: urgent due in 12h");
@@ -89,6 +100,18 @@ try {
         $a2 = $mis; $a2['department'] = 'MIS';
         $id2 = $f('tx')($conn, function () use ($conn, $a2, $f, $base) { return $f('insert_request')($conn, $a2, $f('clean_input')(array_merge($base, ['budget_amount' => '500', 'has_budget' => 1, 'involved_2' => ['ACCOUNTING', 'CASH MANAGEMENT']])), null); });
         $r2 = $f('get')($conn, $id2);
+        // V2.1070 budget currency
+        $bud = fn($amt, $cur = null) => $f('clean_input')(array_merge($base, ['has_budget' => 1, 'budget_amount' => $amt, 'involved_2' => ['ACCOUNTING']] + ($cur === null ? [] : ['budget_currency' => $cur])));
+        $u = $bud('$ 32,503.28');
+        ok($u['budget_amount'] === '32503.28' && $u['budget_currency'] === 'USD', "$p: typed \"$ 32,503.28\" with no dropdown = USD 32503.28");
+        ok($bud('USD 500', 'EUR')['budget_currency'] === 'EUR' && $bud('500')['budget_currency'] === 'PHP', "$p: dropdown wins; default PHP");
+        ok($bud("\u{20AC}1,000.5", 'EUR')['budget_amount'] === '1000.50' && $bud('500 JPY', 'JPY')['budget_amount'] === '500.00', "$p: symbols and trailing codes stripped");
+        ok(rej(fn() => $bud('500', 'XXX')) === 'Choose a valid currency.', "$p: unknown currency rejected");
+        foreach (['-5', 'abc', '0', '12.345'] as $bad) ok(strpos((string)rej(fn() => $bud($bad, 'USD')), 'Enter the budget amount') === 0, "$p: bad amount \"$bad\" rejected");
+        $idU = $f('tx')($conn, function () use ($conn, $a2, $f, $u) { return $f('insert_request')($conn, $a2, $u, null); });
+        $rU = $f('get')($conn, $idU);
+        ok($rU['budget_currency'] === 'USD' && $f('money')($rU['budget_amount'], $rU['budget_currency']) === '$32,503.28', "$p: USD saved and shown as $32,503.28");
+        ok($f('sums_label')($f('sums')([$rU, ['budget_amount' => '100', 'budget_currency' => 'PHP'], ['budget_amount' => '200'], ['budget_amount' => null]])) === "$32,503.28 · \u{20B1}300.00", "$p: totals kept per currency, never mixed");
         ok($f('acc_can')($r2, $acc), "$p: Accounting as primary keeps its actions");
         // old rows (no company / priority) stay readable
         mysqli_query($conn, "UPDATE $T SET company=NULL, request_priority=NULL WHERE id=$id2");

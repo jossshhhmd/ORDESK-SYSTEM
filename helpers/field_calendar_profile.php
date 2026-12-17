@@ -15,11 +15,11 @@ function fcal_profiles(): array {
         'mis' => ['label' => 'MIS', 'staff_label' => 'Staff', 'module' => 'MIS_CALENDAR', 'prefs_key' => 'mis_calendar',
             'route' => 'mis_calendar.php', 'api_route' => 'mis_field_api.php', 'time_off_route' => 'mis_time_off.php', 'team_route' => 'mis_team.php',
             'dir_profile' => 'mis', 'notif_prefix' => 'MIS_CALENDAR', 'upload_imports' => 'uploads/mis_calendar_imports',
-            'runtime_ddl' => false, 'transpo' => false, 'tables' => $tables('mis_cal_')],
+            'runtime_ddl' => false, 'transpo' => false, 'visit_lists' => true, 'tables' => $tables('mis_cal_')],
         'admin_office' => ['label' => 'Admin Section', 'staff_label' => 'Staff', 'module' => 'ADMIN_CALENDAR', 'prefs_key' => 'admin_calendar',
             'route' => 'admin_calendar.php', 'api_route' => 'admin_field_api.php', 'time_off_route' => 'admin_time_off.php', 'team_route' => 'admin_office_team.php',
             'dir_profile' => 'admin_office', 'notif_prefix' => 'ADMIN_CALENDAR', 'upload_imports' => 'uploads/admin_calendar_imports',
-            'runtime_ddl' => false, 'transpo' => false, 'dorm_targets' => true, 'tables' => $tables('admin_cal_')],
+            'runtime_ddl' => false, 'transpo' => false, 'visit_lists' => true, 'dorm_targets' => true, 'tables' => $tables('admin_cal_')],
     ];
 }
 function fcal_profile(?string $set = null): array {
