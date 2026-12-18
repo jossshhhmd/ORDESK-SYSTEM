@@ -145,6 +145,19 @@ if ($ready && $_SERVER["REQUEST_METHOD"] === "POST") {
             loa_resubmit($conn, $actor, $id, $_POST, $_FILES["file"] ?? null);
             ap_form_token_done($tok, $id);
             cax_flash("success", $wasPending ? "Request updated." : "Request resubmitted to LOG.");
+        } elseif ($action === "type_manage") { // John 2026-12-18: manager adds/removes a request type for the team
+            $op = (string)($_POST["type_op"] ?? "");
+            if (strpos($op, "add:") === 0) {
+                $gk = substr($op, 4); $lbl = $_POST["type_label"] ?? [];
+                loa_add_custom_type($conn, $actor, $gk, is_array($lbl) && isset($lbl[$gk]) && is_string($lbl[$gk]) ? $lbl[$gk] : "");
+                cax_flash("success", "Request type added. Your team can now choose it.");
+            } elseif (strpos($op, "rm:") === 0) {
+                loa_remove_custom_type($conn, $actor, substr($op, 3));
+                cax_flash("success", "Request type removed.");
+            } else {
+                throw new InvalidArgumentException("Unknown action.");
+            }
+            cax_go("?mode=new");
         } elseif ($action === "decide") {
             $decision = strtoupper((string)($_POST["decision"] ?? ""));
             loa_decide($conn, $actor, $id, $decision, $_POST["comment"] ?? "", $_POST["priority"] ?? "");
@@ -185,7 +198,8 @@ if ($ready && $_SERVER["REQUEST_METHOD"] === "POST") {
     } catch (Throwable $e) {
         if (!($e instanceof InvalidArgumentException)) error_log("log_approvals " . $action . ": " . $e->getMessage());
         cax_flash("error", $e instanceof InvalidArgumentException ? $e->getMessage() : "Something went wrong. Please try again.");
-        $keep = ["description", "request_type", "request_type_other", "payee", "payment_from", "date_needed", "involved_1", "involved_2", "has_budget", "budget_amount", "company", "company_other", "request_priority", "rcv_primary"];
+        $keep = ["description", "request_type", "request_type_other", "payee", "payment_from", "date_needed", "involved_1", "involved_2", "has_budget", "budget_amount", "company", "company_other", "request_priority", "rcv_primary", "remarks"];
+        if ($action === "type_manage") cax_go("?mode=new");
         if ($action === "create") { $_SESSION["log_appr_old"] = array_intersect_key($_POST, array_flip($keep)); cax_go("?mode=new"); }
         if ($action === "resubmit" || $action === "acc_resubmit") $_SESSION["log_appr_old"] = array_intersect_key($_POST, array_flip($keep));
     }
@@ -230,7 +244,7 @@ if ($ready) {
     }
 }
 $old = $_SESSION["log_appr_old"] ?? [];
-foreach ($old as $k => $v) if (is_array($v) && !in_array($k, ["involved_1", "involved_2"], true)) unset($old[$k]); // tampered POST arrays must not reach the form
+foreach ($old as $k => $v) if (is_array($v) && !in_array($k, ["involved_1", "involved_2", "company"], true)) unset($old[$k]); // tampered POST arrays must not reach the form
 unset($_SESSION["log_appr_old"]);
 $success = cax_take("success");
 $error = cax_take("error");
@@ -279,9 +293,17 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
     $inv1 = $pick("involved_1", array_merge(...array_map(fn($i) => trim((string)($i["branch"] ?? "")) !== "" ? array_map(fn($b) => $i["department"] . "|" . trim($b), explode(" | ", (string)$i["branch"])) : [$i["department"]], loa_requesters($v)) ?: [[]]));
     $tg = loa_type_group_of($type);
     $typeDept = (string)(loa_actor()["department"] ?? ""); // request types differ per department (John 2026-12-17)
+    $canTypes = !$isResub && loa_can_manage_types(loa_actor()); // John 2026-12-18: managers add/remove their team's request types
+    $custom = loa_custom_types_for($typeDept);
     $rp = strtoupper((string)($v["request_priority"] ?? ""));
-    $co = trim((string)($v["company"] ?? "")); $coOther = $co === "OTHERS" || ($co !== "" && !in_array($co, loa_companies(), true));
-    if ($co === "OTHERS") $co = trim((string)($v["company_other"] ?? ""));
+    // John 2026-12-18: Company is multiple. DB value = names joined with ' | '; a restored POST = company[] (+ company_other).
+    $coRaw = $v["company"] ?? ""; $coSel = []; $coOther = false; $co = trim((string)($v["company_other"] ?? ""));
+    foreach (is_array($coRaw) ? $coRaw : explode(" | ", (string)$coRaw) as $x) {
+        $x = trim((string)$x);
+        if ($x === "") continue;
+        if (in_array($x, loa_companies(), true)) $coSel[] = $x;
+        else { $coOther = true; if ($x !== "OTHERS") $co = $x; }
+    }
     $rbr = loa_retail_branches(); $rbCo = ""; // Retail picks: SW or Ocampos, then the branch
     foreach ($inv1 as $x) foreach ($rbr as $k => $list) if (strpos($x, "RETAIL|") === 0 && in_array(substr($x, 7), $list, true)) $rbCo = $rbCo ?: $k;
     $inv2 = $pick("involved_2", array_column(loa_receivers($v), "department"));
@@ -297,9 +319,15 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
         </div>
         <?php foreach (loa_request_type_groups($typeDept) as $gc => [$gl, $codes]): ?>
         <div class="cea-tpills cea-tsub" data-type-sub="<?php echo h($gc); ?>" role="group" aria-label="<?php echo h($gl); ?> types"<?php echo $tg === $gc ? "" : " hidden"; ?>>
-            <?php foreach ($codes as $code): ?>
+            <?php foreach ($codes as $code): $isCustom = $canTypes && isset($custom[$code]); ?>
             <label class="cea-tpill"><input type="radio" name="request_type" value="<?php echo h($code); ?>" <?php echo $tg === $gc ? "required" : "disabled"; ?> <?php echo $type === $code ? "checked" : ""; ?>><span><?php echo h(loa_request_types()[$code]); ?></span></label>
+            <?php if ($isCustom): ?><button type="submit" form="cea-addtype" class="cea-tx" name="type_op" value="rm:<?php echo h($code); ?>" aria-label="Remove <?php echo h(loa_request_types()[$code]); ?>" title="Remove this request type" onclick="return confirm('Remove this request type? Old requests keep it.');"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg></button><?php endif; ?>
             <?php endforeach; ?>
+            <?php if ($canTypes): ?>
+            <span class="cea-addpill"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>
+                <input type="text" form="cea-addtype" name="type_label[<?php echo h($gc); ?>]" maxlength="40" placeholder="Add your own type" aria-label="New request type name for <?php echo h($gl); ?>">
+                <button type="submit" form="cea-addtype" name="type_op" value="add:<?php echo h($gc); ?>">Add</button></span>
+            <?php endif; ?>
         </div>
         <?php endforeach; ?>
     </div>
@@ -310,20 +338,22 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
         <div><label for="cea-payfrom">Payment from <span class="cea-req">(optional)</span></label>
             <input id="cea-payfrom" type="text" name="payment_from" maxlength="120" aria-describedby="cea-payfrom-hint" value="<?php echo h($v["payment_from"] ?? ""); ?>">
             <div class="hint" id="cea-payfrom-hint">Who will pay, if not Accounting.</div></div>
-        <div><label for="cea-company">Company <span class="cea-req">(required)</span></label>
-            <select id="cea-company" name="company" required>
-                <option value="">Choose the company</option>
-                <?php foreach (loa_companies() as $cn): ?><option value="<?php echo h($cn); ?>"<?php echo $co === $cn && !$coOther ? " selected" : ""; ?>><?php echo h($cn); ?></option><?php endforeach; ?>
-                <option value="OTHERS"<?php echo $coOther ? " selected" : ""; ?>>Others (type the company)</option>
-            </select></div>
         <div><label for="cea-date">Date needed <span class="cea-req">(required)</span></label>
             <input id="cea-date" type="date" name="date_needed" required min="<?php echo h(date("Y-m-d")); ?>" value="<?php echo h($v["date_needed"] ?? ""); ?>" aria-describedby="cea-date-hint"><div class="hint" id="cea-date-hint">Priority is asked only when it is needed within <?php echo loa_prio_days(); ?> days.</div></div>
         <div><input type="hidden" name="has_budget" id="cea-hasbud" value="<?php echo $bv !== "" ? "1" : ""; ?>"><label for="cea-budget">Budget <span class="cea-req">(optional)</span></label>
             <div class="cea-budrow"><select id="cea-cur" name="budget_currency" aria-label="Currency"><?php foreach (loa_currencies() as $cc => $cs): ?><option value="<?php echo h($cc); ?>"<?php echo $bc === $cc ? " selected" : ""; ?>><?php echo h($cc . (ctype_alpha($cs) ? "" : " " . $cs)); ?></option><?php endforeach; ?></select>
             <input id="cea-budget" type="text" name="budget_amount" inputmode="decimal" maxlength="15" placeholder="0.00" aria-describedby="cea-budget-hint" value="<?php echo h($bv !== "" && is_numeric($bv) ? number_format((float)$bv, 2, ".", "") : $bv); ?>"></div>
             <div class="hint" id="cea-budget-hint">Choose the currency, then the amount, for example 25000.</div></div>
+    </div>
+    <div class="cea-block">
+        <div class="cea-lbl" id="cea-co-lbl">Company <span class="cea-req">(required, pick one or more)</span></div>
+        <div class="cea-tpills cea-copills" role="group" aria-labelledby="cea-co-lbl">
+            <?php foreach (loa_companies() as $cn): ?><label class="cea-tpill"><input type="checkbox" name="company[]" value="<?php echo h($cn); ?>"<?php echo in_array($cn, $coSel, true) ? " checked" : ""; ?>><span><?php echo h($cn); ?></span></label><?php endforeach; ?>
+            <label class="cea-tpill"><input type="checkbox" name="company[]" value="OTHERS" id="cea-co-others"<?php echo $coOther ? " checked" : ""; ?>><span>Others</span></label>
+        </div>
         <div class="cea-co-other"<?php echo $coOther ? "" : " hidden"; ?>><label for="cea-company-other">Company name <span class="cea-req">(required)</span></label>
-            <input id="cea-company-other" type="text" name="company_other" maxlength="120" value="<?php echo h($coOther ? $co : ""); ?>"<?php echo $coOther ? " required" : " disabled"; ?>></div>
+            <input id="cea-company-other" type="text" name="company_other" maxlength="120" value="<?php echo h($co); ?>"<?php echo $coOther ? " required" : " disabled"; ?>></div>
+        <div class="hint">Pick every company this request is for, for example when one service is paid by several companies.</div>
     </div>
     <?php $pn = (string)($v["date_needed"] ?? "") !== "" && $v["date_needed"] <= date("Y-m-d", strtotime("+" . loa_prio_days() . " days")); ?>
     <div class="cea-block" id="cea-rprio-wrap" data-days="<?php echo loa_prio_days(); ?>"<?php echo $pn ? "" : " hidden"; ?>><fieldset class="cea-prio">
@@ -387,6 +417,11 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
         <input id="cea-file" type="file" name="file" accept="<?php echo h($accept); ?>"<?php echo $needFile ? " required" : ""; ?> aria-describedby="cea-file-hint">
         <div class="hint" id="cea-file-hint"><?php echo h($fileHint); ?><?php echo $isResub ? " The current file is kept if you do not choose a new one." : ""; ?></div>
     </div>
+    <?php if ($isResub): ?>
+    <div class="cea-block"><label for="cea-remarks">Remarks <span class="cea-req">(optional)</span></label>
+        <textarea id="cea-remarks" name="remarks" rows="3" maxlength="500" aria-describedby="cea-remarks-hint"><?php echo h($v["remarks"] ?? ""); ?></textarea>
+        <div class="hint" id="cea-remarks-hint">A short note for LOG about this file or what changed. LOG sees it right under the attachment.</div></div>
+    <?php endif; ?>
     <?php return ob_get_clean();
 }
 ?>
@@ -408,7 +443,7 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
     <link rel="stylesheet" href="assets/charges_graph_options.css?v=2.689">
     <link rel="stylesheet" href="assets/audit_directory.css?v=2.736">
     <?php endif; ?>
-    <link rel="stylesheet" href="assets/ceo_approvals.css?v=2.1070">
+    <link rel="stylesheet" href="assets/ceo_approvals.css?v=2.1075">
 </head>
 <body>
 <?php include "sidebar.php"; ?>
@@ -456,6 +491,7 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
             <div class="ap-actions"><button type="submit" class="btn btn-primary" data-once>Send to LOG</button>
                 <a class="btn btn-light" href="?mode=my">Cancel</a></div>
         </form>
+        <?php if (loa_can_manage_types($actor)): ?><form id="cea-addtype" method="post" hidden><?php echo csrf_field(); ?><input type="hidden" name="action" value="type_manage"></form><?php endif; ?>
     </div>
 
 <?php elseif ($mode === "view"): ?>
@@ -543,7 +579,7 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
                     <div><dt>Requested by</dt><dd><?php echo h($row["requester_name"] ?: $row["requester_email"]); ?></dd></div>
                     <div><dt>Department</dt><dd><?php echo h(cax_title($row["requester_department"])); ?><?php $sk = loa_section_key($row); echo $sk !== (string)$row["requester_department"] ? " &rsaquo; " . h(cax_section_label($sk, (string)$row["requester_department"])) : ""; ?></dd></div>
                     <?php $tl = loa_type_label($row); if ($tl !== ""): ?><div><dt>Request type</dt><dd><?php echo h($tl); ?></dd></div><?php endif; ?>
-                    <?php if (trim((string)($row["company"] ?? "")) !== ""): ?><div><dt>Company</dt><dd><?php echo h($row["company"]); ?></dd></div><?php endif; ?>
+                    <?php if (trim((string)($row["company"] ?? "")) !== ""): ?><div><dt>Company</dt><dd><?php echo h(str_replace(" | ", ", ", $row["company"])); ?></dd></div><?php endif; ?>
                     <?php if ((string)($row["request_priority"] ?? "") !== ""): ?><div><dt>Requested priority</dt><dd><?php echo cax_req_prio($row); ?></dd></div><?php endif; ?>
                     <?php $rq = loa_requesters($row); if (count($rq) > 1 || trim((string)($rq[0]["branch"] ?? "")) !== ""): ?><div><dt>Request section</dt><dd><?php echo cax_involved($rq); ?></dd></div><?php endif; ?>
                     <?php if (trim((string)($row["payee"] ?? "")) !== ""): ?><div><dt>Payee</dt><dd><?php echo h($row["payee"]); ?></dd></div><?php endif; ?>
@@ -567,6 +603,7 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
                     <?php if ($fMime === "application/pdf" || in_array($fMime, ["image/jpeg", "image/png"], true)): ?><a class="btn btn-light" href="<?php echo $fUrl; ?>" target="_blank" rel="noopener">Full screen</a><?php endif; ?>
                 </div>
                 <?php else: ?><p class="ap-muted">No file attached.</p><?php endif; ?>
+                <?php $rmk = loa_requester_remark($logs); if ($rmk !== ""): ?><div class="cea-rmk" role="note"><span class="cea-rmk-h">Requester remarks</span><p><?php echo nl2br(h($rmk)); ?></p></div><?php endif; ?>
                 <?php if ($lastComment !== ""): ?><h3><?php echo $cLabel; ?></h3><p class="ap-text"><?php echo h($lastComment); ?></p><?php endif; ?>
                 <?php foreach (loa_receivers($row) as $i): if ((string)$i["status"] === "DONE"): ?>
                 <p class="ap-muted"><?php echo h(cax_title($i["department"])); ?> marked done <?php echo h(cax_date($i["done_at"], "M j, Y g:i A")); ?><?php echo trim((string)$i["done_note"]) !== "" ? ": " . h($i["done_note"]) : "."; ?></p>
@@ -1116,10 +1153,13 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
         var g = (groups.filter(function (x) { return x.checked; })[0] || {}).value;
         subs.forEach(function (d) {
             var on = d.getAttribute('data-type-sub') === g; d.hidden = !on;
-            [].forEach.call(d.querySelectorAll('input'), function (i) { i.disabled = !on; i.required = on; if (!on) i.checked = false; });
+            [].forEach.call(d.querySelectorAll('input[name="request_type"]'), function (i) { i.disabled = !on; i.required = on; if (!on) i.checked = false; });
         });
     }
     groups.forEach(function (x) { x.addEventListener('change', showType); });
+    [].forEach.call(document.querySelectorAll('.cea-addpill input'), function (i) { // Enter adds from THIS field (the shared form's default button could be a remove ×)
+        i.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); i.parentNode.querySelector('button').click(); } });
+    });
     // John 2026-12-16: an Expenses type pre-fills the receivers (Accounting = Primary, Treasury = Secondary) when none is chosen; Management stays manual
     var rcv = document.querySelector('[data-rcv-panel="receiving"]'), auto = false;
     function setRcv(v, on) { var c = rcv.querySelector('input[type=checkbox][value="' + v + '"]'); if (c && !c.disabled && c.checked !== on) { c.checked = on; c.dispatchEvent(new Event('change', { bubbles: true })); } }
@@ -1142,9 +1182,12 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
         [].forEach.call(pw.querySelectorAll('input'), function (i) { i.disabled = !near; i.required = near; });
     }
     if (pw && dt) { dt.addEventListener('input', showPrio); dt.addEventListener('change', showPrio); }
-    var co = document.getElementById('cea-company'), cw = document.querySelector('.cea-co-other'), ci = document.getElementById('cea-company-other');
-    function showCo() { var o = co.value === 'OTHERS'; cw.hidden = !o; ci.disabled = !o; ci.required = o; }
-    if (co && cw && ci) { co.addEventListener('change', showCo); showCo(); }
+    var cbs = [].slice.call(document.querySelectorAll('input[name="company[]"]')), cob = document.getElementById('cea-co-others'), cw = document.querySelector('.cea-co-other'), ci = document.getElementById('cea-company-other');
+    function showCo() { // Company is multiple: Others reveals the name field; at least one box must be ticked
+        var o = !!(cob && cob.checked); cw.hidden = !o; ci.disabled = !o; ci.required = o;
+        cbs[0].setCustomValidity(cbs.some(function (c) { return c.checked; }) ? '' : 'Choose at least one company.');
+    }
+    if (cbs.length && cw && ci) { cbs.forEach(function (c) { c.addEventListener('change', showCo); }); showCo(); }
     var tog = document.querySelector('[data-retail-toggle]'), rb = document.querySelector('[data-retail]');
     if (tog && rb) {
         var cos = [].slice.call(rb.querySelectorAll('[data-retail-co]')), lists = [].slice.call(rb.querySelectorAll('[data-retail-list]'));

@@ -112,7 +112,7 @@ if (!function_exists("ordesk_department_sections")) {
         return [
             "MANPOWER PLANNING" => ["MIS", "MANAGEMENT INFORMATION SYSTEM", "MANAGEMENT INFORMATION SYSTEMS", "AUDIT", "ADMIN OFFICE", "PMMD", "PMDD"],
             "FINANCE" => ["ACCOUNTING", "CASH MANAGEMENT", "BILLING", "BILLING AND COLLECTION"],
-            "STOCK MANAGEMENT" => ["STOCK MANAGEMENT"],
+            "STOCK MANAGEMENT" => ["STOCK MANAGEMENT", "PRODUCTION"],
             "ONLINE AND MARKETING" => ["CREATIVES / MARKETING", "MARKETING", "CREATIVE MARKETING / ONLINE"],
             "RETAIL" => ["RETAIL", "ADL"],
         ];
@@ -127,7 +127,7 @@ if (!function_exists("ordesk_department_groups")) {
             "HR" => ["HR"],
             "FINANCE" => ["ACCOUNTING", "CASH MANAGEMENT", "BILLING", "BILLING AND COLLECTION"],
             "MANPOWER PLANNING" => ["MANPOWER PLANNING", "MIS", "AUDIT", "ADMIN OFFICE", "PMMD"], // keep in step with ordesk_department_sections()
-            "STOCK MANAGEMENT" => ["STOCK MANAGEMENT"],
+            "STOCK MANAGEMENT" => ["STOCK MANAGEMENT", "PRODUCTION"],
             "ONLINE AND MARKETING" => ["CREATIVES / MARKETING", "MARKETING", "CREATIVE MARKETING / ONLINE"],
             "RETAIL" => ["RETAIL", "ADL"]
         ];
@@ -823,6 +823,7 @@ if (!function_exists("ordesk_notification_permission_module")) {
             "CEO_APPROVALS" => "CEO_APPROVALS",
             "LOG_APPROVALS" => "LOG_APPROVALS",
             "ADMIN_TICKETS" => "ADMIN_TICKETS",
+            "MONTHLY_SUPPLIES" => "ADMIN_SUPPLIES",
         ];
         $key = strtoupper(trim((string)$notificationModule));
         return $map[$key] ?? "";

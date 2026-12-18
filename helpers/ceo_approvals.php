@@ -171,13 +171,80 @@ function ca_request_types() {
     // Every code keeps its label so old rows still read well (ALLOWANCE, BRIDAL_FAIR, DEPARTMENT_BUDGET are retired; OTHER is still used by the Accounting payment-request link). The form offers only ca_request_type_groups().
     return ['PO_APPROVAL' => 'P.O Approval', 'CASH_ADVANCE' => 'Cash Advance', 'FLIGHT_TICKET' => 'Flight Booking', 'REFUND' => 'Refund', 'INCENTIVES' => 'Incentives', 'EVENT' => 'Event',
         'MGMT_DOCUMENTATION' => 'Documentation (Report & Memo)', 'MGMT_ADMINISTRATIVE' => 'Administrative (Approval of Official Letters)', 'MGMT_SYSTEM_ACCESS' => 'System Access Request',
-        'ALLOWANCE' => 'Allowance', 'BRIDAL_FAIR' => 'Bridal Fair', 'DEPARTMENT_BUDGET' => 'Department Budget', 'OTHER' => 'Other'];
+        'REQUEST_FOR_PAYMENT' => 'Request For Payment',
+        'ALLOWANCE' => 'Allowance', 'BRIDAL_FAIR' => 'Bridal Fair', 'DEPARTMENT_BUDGET' => 'Department Budget', 'OTHER' => 'Other'] + array_map(fn($t) => $t['label'], ca_custom_types_all());
 }
 
-/** John 2026-12-16: step 1 of Request type. CODE => [label, [type codes]]. */
-function ca_request_type_groups() {
-    return ['EXPENSES' => ['Expenses Approval', ['PO_APPROVAL', 'CASH_ADVANCE', 'FLIGHT_TICKET', 'REFUND', 'INCENTIVES', 'EVENT', 'ALLOWANCE']],
+/** John 2026-12-18 (same as LOG): managers add their own request types (table ceo_approval_custom_types, auto-created on first add). Code = 'C' . id; scope = the manager's department group. */
+function ca_custom_types_all() {
+    static $rows = null;
+    if ($rows !== null) return $rows;
+    $rows = [];
+    $conn = $GLOBALS['conn'] ?? null;
+    if (!($conn instanceof mysqli)) return $rows;
+    $r = @mysqli_query($conn, "SHOW TABLES LIKE 'ceo_approval_custom_types'");
+    if (!$r || mysqli_num_rows($r) === 0) return $rows;
+    $q = mysqli_query($conn, 'SELECT id, scope, grp, label, active FROM ceo_approval_custom_types ORDER BY id');
+    while ($q && ($x = mysqli_fetch_assoc($q))) $rows['C' . $x['id']] = ['label' => $x['label'], 'grp' => $x['grp'], 'scope' => $x['scope'], 'active' => (int)$x['active'] === 1];
+    return $rows;
+}
+
+function ca_type_scope($dept) {
+    $d = strtoupper(trim((string)$dept));
+    $g = ca_group_of($d);
+    return $g === 'OTHER' ? $d : $g;
+}
+
+function ca_can_manage_types(array $a) {
+    return strtoupper((string)($a['role'] ?? '')) === 'MANAGER' && trim((string)($a['department'] ?? '')) !== '';
+}
+
+/** Active custom types of this department group: [code => [label, grp, scope, active]]. */
+function ca_custom_types_for($dept) {
+    $sc = ca_type_scope($dept);
+    return array_filter(ca_custom_types_all(), fn($t) => $t['active'] && $t['scope'] === $sc);
+}
+
+function ca_add_custom_type($conn, array $a, $grp, $label) {
+    if (!ca_can_manage_types($a)) throw new InvalidArgumentException('Only a manager can add request types.');
+    $grp = strtoupper(trim((string)$grp));
+    if (!in_array($grp, ['EXPENSES', 'MANAGEMENT'], true)) throw new InvalidArgumentException('Choose Expenses or Management.');
+    $label = trim(preg_replace('/\s+/u', ' ', (string)$label));
+    if (mb_strlen($label) < 2 || mb_strlen($label) > 40 || !preg_match("/^[\\p{L}\\p{N} &.,\\/()'-]+$/u", $label)) throw new InvalidArgumentException('Type a request type name of 2 to 40 characters (letters, numbers and & . , / ( ) - only).');
+    $scope = ca_type_scope($a['department']);
+    $names = array_map(fn($c) => ca_request_types()[$c], array_merge(...array_column(ca_request_type_groups($a['department']), 1)));
+    foreach ($names as $n) if (mb_strtolower($n) === mb_strtolower($label)) throw new InvalidArgumentException('That request type already exists.');
+    if (count(ca_custom_types_for($a['department'])) >= 30) throw new InvalidArgumentException('Your team already has 30 custom request types. Remove one first.');
+    mysqli_query($conn, "CREATE TABLE IF NOT EXISTS ceo_approval_custom_types (id INT AUTO_INCREMENT PRIMARY KEY, scope VARCHAR(80) NOT NULL, grp VARCHAR(12) NOT NULL, label VARCHAR(60) NOT NULL, active TINYINT(1) NOT NULL DEFAULT 1, created_by INT NOT NULL DEFAULT 0, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, KEY idx_scope (scope, active)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    ap_exec($conn, 'INSERT INTO ceo_approval_custom_types (scope, grp, label, created_by) VALUES (?,?,?,?)', 'sssi', $scope, $grp, $label, (int)$a['user_id']);
+}
+
+function ca_remove_custom_type($conn, array $a, $code) {
+    if (!ca_can_manage_types($a)) throw new InvalidArgumentException('Only a manager can remove request types.');
+    $t = ca_custom_types_all()[(string)$code] ?? null;
+    if (!$t || !$t['active'] || $t['scope'] !== ca_type_scope($a['department'])) throw new InvalidArgumentException('That request type was not found.');
+    ap_exec($conn, 'UPDATE ceo_approval_custom_types SET active=0 WHERE id=? AND scope=?', 'is', (int)substr((string)$code, 1), $t['scope']); // soft delete: old requests keep their label
+}
+
+/** John 2026-12-18: Manpower Planning group = Request For Payment first, then P.O, Cash Advance, Flight Booking (Refund, Incentives, Event, Allowance removed). Add other departments' rules here. */
+function ca_type_overrides($dept) {
+    if ($dept !== null && ca_group_of($dept) === 'MANPOWER PLANNING') return ['remove' => ['REFUND', 'INCENTIVES', 'EVENT', 'ALLOWANCE'], 'first' => ['REQUEST_FOR_PAYMENT']];
+    return ['remove' => [], 'first' => []];
+}
+
+/** John 2026-12-16: step 1 of Request type. CODE => [label, [type codes]]. $dept = requester department (null = every code, for lookups). */
+function ca_request_type_groups($dept = null) {
+    $g = ['EXPENSES' => ['Expenses Approval', ['PO_APPROVAL', 'CASH_ADVANCE', 'FLIGHT_TICKET', 'REFUND', 'INCENTIVES', 'EVENT', 'ALLOWANCE']],
         'MANAGEMENT' => ['Management Approval', ['MGMT_DOCUMENTATION', 'MGMT_ADMINISTRATIVE', 'MGMT_SYSTEM_ACCESS']]];
+    if ($dept === null) {
+        $g['EXPENSES'][1][] = 'REQUEST_FOR_PAYMENT';
+        foreach (ca_custom_types_all() as $c => $t) $g[$t['grp']][1][] = $c;
+        return $g;
+    }
+    $o = ca_type_overrides($dept);
+    $g['EXPENSES'][1] = array_values(array_diff(array_merge($o['first'], $g['EXPENSES'][1]), $o['remove']));
+    foreach (ca_custom_types_for($dept) as $c => $t) $g[$t['grp']][1][] = $c;
+    return $g;
 }
 
 function ca_type_group_of($code) {
@@ -249,6 +316,13 @@ function ca_get($conn, $id) {
     $rel = ap_releases_ca_ready($conn) ? ', (SELECT COUNT(*) FROM acc_payment_releases r WHERE r.ceo_approval_id=a.id) AS rel_n' : '';
     $rows = ap_rows($conn, 'SELECT a.*' . $rel . ' FROM ceo_approvals a WHERE a.id=? LIMIT 1', 'i', (int)$id);
     return $rows ? ca_attach_involved($conn, $rows)[0] : null;
+}
+
+/** The requester's note from the latest edit/resubmit, only while no newer action has replaced it. */
+function ca_requester_remark(array $logs) {
+    $l = $logs ? end($logs) : null;
+    if (!$l || $l['action'] !== 'REMARK') return '';
+    return trim(preg_replace('/\s*\(by System Admin [^)]*\)\s*$/', '', (string)$l['details']));
 }
 
 function ca_logs($conn, $id) {
@@ -368,7 +442,7 @@ function ca_form_card_html($conn, array $row) {
             <?php if ((string)($row['payee'] ?? '') !== ''): ?><div><dt>Payee</dt><dd><?= $h($row['payee']) ?></dd></div><?php endif; ?>
             <?php if ((string)($row['payment_from'] ?? '') !== ''): ?><div><dt>Payment from</dt><dd><?= $h($row['payment_from']) ?></dd></div><?php endif; ?>
             <?php if ($budget > 0): ?><div><dt>Budget</dt><dd><?= $money($budget) ?></dd></div><?php endif; ?>
-            <?php if ((string)($row['company'] ?? '') !== ''): ?><div><dt>Company</dt><dd><?= $h($row['company']) ?></dd></div><?php endif; ?>
+            <?php if ((string)($row['company'] ?? '') !== ''): ?><div><dt>Company</dt><dd><?= $h(str_replace(' | ', ', ', $row['company'])) ?></dd></div><?php endif; ?>
             <?php if ((string)($row['request_priority'] ?? '') !== ''): ?><div><dt>Requested priority</dt><dd><?= $h(ucfirst(strtolower((string)$row['request_priority']))) ?></dd></div><?php endif; ?>
             <div><dt>Priority</dt><dd><?= $h(ucfirst(strtolower((string)$row['priority']))) ?></dd></div>
             <div><dt>Receiving</dt><dd><?= $h(implode(', ', array_map(fn($i) => ceaf_title($i['department']) . ((string)$i['status'] === 'VIEW' ? ' (Secondary)' : ''), $receivers))) ?></dd></div>
@@ -549,15 +623,20 @@ function ca_clean_input(array $in, array $actor = null) {
         if (!in_array($prim, $inv2, true)) $prim = $inv2[0];
         $inv2 = array_merge([$prim], array_values(array_diff($inv2, [$prim])));
     }
-    $company = '';
-    $cc = trim((string)($in['company'] ?? ''));
-    if ($cc === 'OTHERS') {
-        $company = trim((string)($in['company_other'] ?? ''));
-        if (mb_strlen($company) < 2 || mb_strlen($company) > 120) throw new InvalidArgumentException('Type the company name (2 to 120 characters).');
-    } elseif ($cc !== '') {
-        if (!in_array($cc, ca_companies(), true)) throw new InvalidArgumentException('Choose a valid company.');
-        $company = $cc;
+    // John 2026-12-18: Company is multiple (one service paid by several companies). Stored joined with ' | ' (column widened to 500 by migration V2_1075).
+    $parts = [];
+    foreach (array_values(array_unique(array_filter(array_map(fn($x) => trim((string)$x), array_filter((array)($in['company'] ?? []), 'is_scalar')), fn($x) => $x !== ''))) as $cc) {
+        if ($cc === 'OTHERS') {
+            $o = trim((string)($in['company_other'] ?? ''));
+            if (mb_strlen($o) < 2 || mb_strlen($o) > 120 || strpos($o, '|') !== false) throw new InvalidArgumentException('Type the company name (2 to 120 characters, no | sign).');
+            $parts[] = $o;
+        } else {
+            if (!in_array($cc, ca_companies(), true)) throw new InvalidArgumentException('Choose a valid company.');
+            $parts[] = $cc;
+        }
     }
+    $company = implode(' | ', $parts);
+    if (mb_strlen($company) > 500) throw new InvalidArgumentException('Too many companies selected.');
     $rp = strtoupper(trim((string)($in['request_priority'] ?? '')));
     if ($date > date('Y-m-d', strtotime('+' . ca_prio_days() . ' days'))) $rp = 'NORMAL'; // far date: no priority question
     if ($rp !== '' && !isset(ca_priority_choices()[$rp])) throw new InvalidArgumentException('Choose Normal, High or Urgent.');
@@ -566,9 +645,9 @@ function ca_clean_input(array $in, array $actor = null) {
 }
 
 /** V2.1048: what the New Request / Resubmit form must send. The Accounting payment link calls ca_clean_input directly and skips this. $hasFile = new upload or the file already kept. */
-function ca_require_form_fields(array $c, $hasFile) {
-    if (!in_array($c['request_type'], array_merge(...array_column(ca_request_type_groups(), 1)), true)) throw new InvalidArgumentException('Choose the request type.');
-    if ($c['company'] === '') throw new InvalidArgumentException('Choose the company.');
+function ca_require_form_fields(array $c, $hasFile, $dept = null) {
+    if (!in_array($c['request_type'], array_merge(...array_column(ca_request_type_groups($dept), 1)), true)) throw new InvalidArgumentException('Choose the request type.');
+    if ($c['company'] === '') throw new InvalidArgumentException('Choose at least one company.');
     if ($c['request_priority'] === '') throw new InvalidArgumentException('Choose the priority: Normal, High or Urgent.');
     if (!$hasFile) throw new InvalidArgumentException('Attach the supporting file.');
 }
@@ -582,7 +661,7 @@ function ca_save_rev($conn, $id, array $c, $defaultPriority = false) {
 /** V2.1048: server-side rules of the New Request / Resubmit form (own-group requesting, request type list, company, priority, file). The page calls it before ca_create / ca_resubmit; other callers (the Accounting payment link) skip it. $keptFile = the request already has a file. */
 function ca_validate_form(array $in, array $a, $upload, $keptFile = false) {
     $c = ca_clean_input($in, $a);
-    ca_require_form_fields($c, (is_array($upload) && (int)($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) || $keptFile);
+    ca_require_form_fields($c, (is_array($upload) && (int)($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) || $keptFile, (string)($a['department'] ?? ''));
 }
 
 function ca_store_file($upload) {
@@ -706,8 +785,8 @@ function ca_resubmit($conn, array $a, $id, array $in, $upload) {
     $c = ca_clean_input($in);
     $file = ca_store_file($upload);
     $paths = $file ? [$file['path']] : [];
-    ca_tx($conn, function () use ($conn, $a, $row, $c, $file, $was) {
-        $set = 'description=?, date_needed=?';
+    ca_tx($conn, function () use ($conn, $a, $row, $c, $file, $was, $in) {
+        $set = 'description=?, date_needed=?, updated_at=NOW()'; // explicit: an edit with only a new remark must still move the live-notification hash
         $types = 'ss';
         $vals = [$c['description'], $c['date_needed']];
         if (ca_has_payee($conn)) { $set .= ', payee=?'; $types .= 's'; $vals[] = $c['payee']; }
@@ -724,6 +803,8 @@ function ca_resubmit($conn, array $a, $id, array $in, $upload) {
         ca_save_rev($conn, (int)$row['id'], $c);
         $verb = $was === 'PENDING' ? 'Edited' : 'Resubmitted';
         ca_log($conn, $row, $a, $was === 'PENDING' ? 'EDIT' : 'RESUBMIT', $verb . ($file ? ' with a new file.' : '.'), $was, 'PENDING');
+        $rm = trim((string)($in['remarks'] ?? ''));
+        if ($rm !== '') ca_log($conn, $row, $a, 'REMARK', mb_substr($rm, 0, 500), 'PENDING', 'PENDING'); // shown to LGT under the attachment while it is the newest entry
     }, $paths);
     if ($file && !empty($row['file_path'])) ap_unlink([$row['file_path']]);
 }

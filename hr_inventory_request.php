@@ -47,52 +47,6 @@ function hrInvEnsureColumn($conn, $columnName, $definition) {
     }
 }
 
-function hrInvUploadAttachment($fieldName, $requestNo) {
-    if (empty($_FILES[$fieldName]) || empty($_FILES[$fieldName]["name"])) {
-        return [
-            "path" => "",
-            "name" => "",
-            "type" => "",
-            "size" => 0
-        ];
-    }
-
-    $fileInfo = ordesk_validate_uploaded_file(
-        $_FILES[$fieldName]["tmp_name"],
-        $_FILES[$fieldName]["name"],
-        $_FILES[$fieldName]["size"],
-        $_FILES[$fieldName]["error"],
-        "Inventory request attachment"
-    );
-
-    if (!$fileInfo) {
-        return [
-            "path" => "",
-            "name" => "",
-            "type" => "",
-            "size" => 0
-        ];
-    }
-
-    $uploadDir = __DIR__ . "/uploads/hr_inventory";
-    ordesk_ensure_upload_dir($uploadDir);
-
-    $safeRequest = preg_replace("/[^A-Z0-9_-]/i", "_", $requestNo);
-    $storedName = $safeRequest . "-" . bin2hex(random_bytes(4)) . "." . $fileInfo["extension"];
-    $targetPath = $uploadDir . "/" . $storedName;
-
-    if (!move_uploaded_file($_FILES[$fieldName]["tmp_name"], $targetPath)) {
-        throw new Exception("Failed to save inventory request attachment.");
-    }
-
-    return [
-        "path" => "uploads/hr_inventory/" . $storedName,
-        "name" => $fileInfo["original_name"],
-        "type" => $fileInfo["mime"],
-        "size" => intval($fileInfo["size"])
-    ];
-}
-
 function flashHrInv($type, $message) {
     $_SESSION["hr_inv_" . $type] = $message;
 }
@@ -136,70 +90,6 @@ hrInvEnsureColumn($conn, "attachment_name", "VARCHAR(255) NULL AFTER attachment_
 hrInvEnsureColumn($conn, "attachment_type", "VARCHAR(120) NULL AFTER attachment_name");
 hrInvEnsureColumn($conn, "attachment_size", "INT NOT NULL DEFAULT 0 AFTER attachment_type");
 
-if ($_SERVER["REQUEST_METHOD"] === "POST") {
-    $action = $_POST["action"] ?? "";
-
-    if ($action === "create_request") {
-        $item_name = trim($_POST["item_name"] ?? "");
-        $quantity = trim($_POST["quantity"] ?? "");
-        $purpose = trim($_POST["purpose"] ?? "");
-
-        if ($item_name === "") {
-            flashHrInv("error", "Please enter the supply/item name.");
-            header("Location: hr_inventory_request.php");
-            exit;
-        }
-
-        $requestNo = "HR-INV-" . date("Ymd-His") . "-" . strtoupper(substr(bin2hex(random_bytes(2)), 0, 4));
-        $requester = "HR";
-        $target = "ADMIN OFFICE";
-
-        try {
-            $attachment = hrInvUploadAttachment("attachment", $requestNo);
-        } catch (Exception $e) {
-            flashHrInv("error", $e->getMessage());
-            header("Location: hr_inventory_request.php");
-            exit;
-        }
-
-        $attachmentPath = $attachment["path"];
-        $attachmentName = $attachment["name"];
-        $attachmentType = $attachment["type"];
-        $attachmentSize = intval($attachment["size"]);
-
-        $stmt = mysqli_prepare(
-            $conn,
-            "INSERT INTO department_inventory_requests
-             (request_no, requester_department, target_department, item_name, quantity, purpose, attachment_path, attachment_name, attachment_type, attachment_size, status, created_by, created_by_email)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?)"
-        );
-        mysqli_stmt_bind_param(
-            $stmt,
-            "sssssssssiis",
-            $requestNo,
-            $requester,
-            $target,
-            $item_name,
-            $quantity,
-            $purpose,
-            $attachmentPath,
-            $attachmentName,
-            $attachmentType,
-            $attachmentSize,
-            $user_id,
-            $email
-        );
-
-        if (mysqli_stmt_execute($stmt)) {
-            flashHrInv("success", "Inventory request submitted to Admin Office: " . $requestNo);
-        } else {
-            flashHrInv("error", "Failed to submit request: " . mysqli_error($conn));
-        }
-
-        header("Location: hr_inventory_request.php");
-        exit;
-    }
-}
 
 $result = mysqli_query($conn, "SELECT * FROM department_inventory_requests WHERE requester_department = 'HR' ORDER BY created_at DESC LIMIT 50");
 $requests = [];
@@ -267,53 +157,13 @@ $error = getFlashHrInv("error");
     <div class="topbar">
         <div>
             <h1>HR Inventory Request</h1>
-            <p><?php echo $isHrRequester ? "Request HR supplies from Admin Office." : "View incoming HR inventory requests."; ?> Logged in as <?php echo h($full_name); ?>.</p>
+            <p><?php echo $isHrRequester ? "Past HR inventory requests. For monthly supplies, use Monthly Supplies." : "View incoming HR inventory requests."; ?> Logged in as <?php echo h($full_name); ?>.</p>
         </div>
         <span class="pill"><?php echo $isHrRequester ? "HR" : "Admin Office · View Only"; ?></span>
     </div>
 
     <?php if ($success): ?><div class="message"><?php echo h($success); ?></div><?php endif; ?>
     <?php if ($error): ?><div class="error"><?php echo h($error); ?></div><?php endif; ?>
-
-    <?php if ($isHrRequester): ?>
-    <div class="card">
-        <div class="section-title">
-            <h2>New Supply Request</h2>
-            <span class="pill">Admin Office</span>
-        </div>
-        <form method="POST" enctype="multipart/form-data">
-            <?php echo csrf_field(); ?>
-            <input type="hidden" name="action" value="create_request">
-
-            <div class="form-grid">
-                <div>
-                    <label>Supply / Item Name</label>
-                    <input type="text" name="item_name" placeholder="Example: Bond paper, folder, printer ink" required>
-                </div>
-
-                <div>
-                    <label>Quantity</label>
-                    <input type="text" name="quantity" placeholder="Optional">
-                </div>
-            </div>
-
-            <div class="form-section">
-                <label>Purpose / Remarks</label>
-                <textarea name="purpose" placeholder="Reason for request or additional details..."></textarea>
-            </div>
-
-            <div class="form-section">
-                <label>Attachment / Proof</label>
-                <input type="file" name="attachment" accept=".jpg,.jpeg,.png,.webp,.pdf,.doc,.docx,.xls,.xlsx">
-                <small>Optional. Attach photo, PDF, Word, or Excel file as supporting proof when available.</small>
-            </div>
-
-            <div class="form-actions">
-                <button class="btn btn-primary" type="submit">Submit Request to Admin Office</button>
-            </div>
-        </form>
-    </div>
-    <?php endif; ?>
 
     <div class="card">
         <div class="section-title">

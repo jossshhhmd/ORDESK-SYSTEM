@@ -49,6 +49,9 @@ try {
         ok(strpos((string)rej(fn() => $f('clean_input')(array_merge($base, ['company' => 'NOT A COMPANY']))), 'valid company') !== false, "$p: unknown company rejected");
         $co = $f('clean_input')(array_merge($base, ['company' => 'OTHERS', 'company_other' => 'Acme Corp']));
         ok($co['company'] === 'Acme Corp', "$p: Others company typed");
+        $multi = $f('clean_input')(array_merge($base, ['company' => ['ALMANDITE VENTURES INC', 'OTHERS', 'ALMANDITE VENTURES INC'], 'company_other' => 'Acme Corp']));
+        ok($multi['company'] === 'ALMANDITE VENTURES INC | Acme Corp', "$p: several companies joined, duplicates dropped");
+        ok(strpos((string)rej(fn() => $f('clean_input')(array_merge($base, ['company' => ['ALMANDITE VENTURES INC', 'NOT A COMPANY']]))), 'valid company') !== false, "$p: one bad company in the list rejected");
         $legacy = $f('clean_input')(['description' => 'Pay', 'request_type' => 'OTHER', 'request_type_other' => 'Payment request', 'date_needed' => date('Y-m-d'), 'involved_1' => 'CASH MANAGEMENT', 'involved_2' => ['ACCOUNTING']]);
         ok($legacy['company'] === '' && $legacy['request_priority'] === '', "$p: payment link input (no company/priority) still cleans");
         $req = $f('require_form_fields');

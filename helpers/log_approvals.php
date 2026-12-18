@@ -172,12 +172,66 @@ function loa_request_types() {
     return ['PO_APPROVAL' => 'P.O Approval', 'CASH_ADVANCE' => 'Cash Advance', 'FLIGHT_TICKET' => 'Flight Booking', 'REFUND' => 'Refund', 'INCENTIVES' => 'Incentives', 'EVENT' => 'Event',
         'MGMT_DOCUMENTATION' => 'Documentation (Report & Memo)', 'MGMT_ADMINISTRATIVE' => 'Administrative (Approval of Official Letters)', 'MGMT_SYSTEM_ACCESS' => 'System Access Request',
         'SUPPLIER_PAYMENT' => 'Supplier Payment', 'FORWARDER_PAYMENT' => 'Forwarder Payment', 'MGMT_PRICING' => 'Pricing',
-        'ALLOWANCE' => 'Allowance', 'BRIDAL_FAIR' => 'Bridal Fair', 'DEPARTMENT_BUDGET' => 'Department Budget', 'OTHER' => 'Other'];
+        'REQUEST_FOR_PAYMENT' => 'Request For Payment',
+        'ALLOWANCE' => 'Allowance', 'BRIDAL_FAIR' => 'Bridal Fair', 'DEPARTMENT_BUDGET' => 'Department Budget', 'OTHER' => 'Other'] + array_map(fn($t) => $t['label'], loa_custom_types_all());
+}
+
+/** John 2026-12-18: managers add their own request types (table log_approval_custom_types, auto-created on first add). Code = 'C' . id; scope = the manager's department group, so the whole team sees it. */
+function loa_custom_types_all() {
+    static $rows = null;
+    if ($rows !== null) return $rows;
+    $rows = [];
+    $conn = $GLOBALS['conn'] ?? null;
+    if (!($conn instanceof mysqli)) return $rows;
+    $r = @mysqli_query($conn, "SHOW TABLES LIKE 'log_approval_custom_types'");
+    if (!$r || mysqli_num_rows($r) === 0) return $rows;
+    $q = mysqli_query($conn, 'SELECT id, scope, grp, label, active FROM log_approval_custom_types ORDER BY id');
+    while ($q && ($x = mysqli_fetch_assoc($q))) $rows['C' . $x['id']] = ['label' => $x['label'], 'grp' => $x['grp'], 'scope' => $x['scope'], 'active' => (int)$x['active'] === 1];
+    return $rows;
+}
+
+function loa_type_scope($dept) {
+    $d = strtoupper(trim((string)$dept));
+    $g = loa_group_of($d);
+    return $g === 'OTHER' ? $d : $g;
+}
+
+function loa_can_manage_types(array $a) {
+    return strtoupper((string)($a['role'] ?? '')) === 'MANAGER' && trim((string)($a['department'] ?? '')) !== '';
+}
+
+/** Active custom types of this department group: [code => [label, grp, scope, active]]. */
+function loa_custom_types_for($dept) {
+    $sc = loa_type_scope($dept);
+    return array_filter(loa_custom_types_all(), fn($t) => $t['active'] && $t['scope'] === $sc);
+}
+
+function loa_add_custom_type($conn, array $a, $grp, $label) {
+    if (!loa_can_manage_types($a)) throw new InvalidArgumentException('Only a manager can add request types.');
+    $grp = strtoupper(trim((string)$grp));
+    if (!in_array($grp, ['EXPENSES', 'MANAGEMENT'], true)) throw new InvalidArgumentException('Choose Expenses or Management.');
+    $label = trim(preg_replace('/\s+/u', ' ', (string)$label));
+    if (mb_strlen($label) < 2 || mb_strlen($label) > 40 || !preg_match("/^[\\p{L}\\p{N} &.,\\/()'-]+$/u", $label)) throw new InvalidArgumentException('Type a request type name of 2 to 40 characters (letters, numbers and & . , / ( ) - only).');
+    $scope = loa_type_scope($a['department']);
+    $names = array_map(fn($c) => loa_request_types()[$c], array_merge(...array_column(loa_request_type_groups($a['department']), 1)));
+    foreach ($names as $n) if (mb_strtolower($n) === mb_strtolower($label)) throw new InvalidArgumentException('That request type already exists.');
+    if (count(loa_custom_types_for($a['department'])) >= 30) throw new InvalidArgumentException('Your team already has 30 custom request types. Remove one first.');
+    mysqli_query($conn, "CREATE TABLE IF NOT EXISTS log_approval_custom_types (id INT AUTO_INCREMENT PRIMARY KEY, scope VARCHAR(80) NOT NULL, grp VARCHAR(12) NOT NULL, label VARCHAR(60) NOT NULL, active TINYINT(1) NOT NULL DEFAULT 1, created_by INT NOT NULL DEFAULT 0, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, KEY idx_scope (scope, active)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    ap_exec($conn, 'INSERT INTO log_approval_custom_types (scope, grp, label, created_by) VALUES (?,?,?,?)', 'sssi', $scope, $grp, $label, (int)$a['user_id']);
+}
+
+function loa_remove_custom_type($conn, array $a, $code) {
+    if (!loa_can_manage_types($a)) throw new InvalidArgumentException('Only a manager can remove request types.');
+    $t = loa_custom_types_all()[(string)$code] ?? null;
+    if (!$t || !$t['active'] || $t['scope'] !== loa_type_scope($a['department'])) throw new InvalidArgumentException('That request type was not found.');
+    ap_exec($conn, 'UPDATE log_approval_custom_types SET active=0 WHERE id=? AND scope=?', 'is', (int)substr((string)$code, 1), $t['scope']); // soft delete: old requests keep their label
 }
 
 /** John 2026-12-17: request types are per department. Inventory Management + its sections (loa_group_of = STOCK MANAGEMENT) lose Flight Booking and add Supplier Payment, Forwarder Payment (Expenses) and Pricing (Management). Add other departments' rules here. */
 function loa_type_overrides($dept) {
     if ($dept !== null && loa_group_of($dept) === 'STOCK MANAGEMENT') return ['remove' => ['FLIGHT_TICKET'], 'EXPENSES' => ['SUPPLIER_PAYMENT', 'FORWARDER_PAYMENT'], 'MANAGEMENT' => ['MGMT_PRICING']];
+    // John 2026-12-18: Manpower Planning group = Request For Payment first, then P.O, Cash Advance, Flight Booking (Refund, Incentives, Event, Allowance removed).
+    if ($dept !== null && loa_group_of($dept) === 'MANPOWER PLANNING') return ['remove' => ['REFUND', 'INCENTIVES', 'EVENT', 'ALLOWANCE'], 'first' => ['REQUEST_FOR_PAYMENT'], 'EXPENSES' => [], 'MANAGEMENT' => []];
     return ['remove' => [], 'EXPENSES' => [], 'MANAGEMENT' => []];
 }
 
@@ -185,9 +239,14 @@ function loa_type_overrides($dept) {
 function loa_request_type_groups($dept = null) {
     $g = ['EXPENSES' => ['Expenses Approval', ['PO_APPROVAL', 'CASH_ADVANCE', 'FLIGHT_TICKET', 'REFUND', 'INCENTIVES', 'EVENT', 'ALLOWANCE']],
         'MANAGEMENT' => ['Management Approval', ['MGMT_DOCUMENTATION', 'MGMT_ADMINISTRATIVE', 'MGMT_SYSTEM_ACCESS']]];
-    if ($dept === null) { $g['EXPENSES'][1] = array_merge($g['EXPENSES'][1], ['SUPPLIER_PAYMENT', 'FORWARDER_PAYMENT']); $g['MANAGEMENT'][1][] = 'MGMT_PRICING'; return $g; }
+    if ($dept === null) { // lookups: every code, custom ones included
+        $g['EXPENSES'][1] = array_merge($g['EXPENSES'][1], ['SUPPLIER_PAYMENT', 'FORWARDER_PAYMENT', 'REQUEST_FOR_PAYMENT']); $g['MANAGEMENT'][1][] = 'MGMT_PRICING';
+        foreach (loa_custom_types_all() as $c => $t) $g[$t['grp']][1][] = $c;
+        return $g;
+    }
     $o = loa_type_overrides($dept);
-    foreach (['EXPENSES', 'MANAGEMENT'] as $k) $g[$k][1] = array_values(array_diff(array_merge($g[$k][1], $o[$k]), $o['remove']));
+    foreach (['EXPENSES', 'MANAGEMENT'] as $k) $g[$k][1] = array_values(array_diff(array_merge($o['first'] ?? [], $g[$k][1], $o[$k]), $o['remove']));
+    foreach (loa_custom_types_for($dept) as $c => $t) $g[$t['grp']][1][] = $c;
     return $g;
 }
 
@@ -264,6 +323,13 @@ function loa_get($conn, $id) {
 
 function loa_logs($conn, $id) {
     return ap_rows($conn, 'SELECT * FROM log_approval_logs WHERE approval_id=? ORDER BY id', 'i', (int)$id);
+}
+
+/** The requester's note from the latest edit/resubmit, only while no newer action (decision, return, edit) has replaced it. */
+function loa_requester_remark(array $logs) {
+    $l = $logs ? end($logs) : null;
+    if (!$l || $l['action'] !== 'REMARK') return '';
+    return trim(preg_replace('/\s*\(by System Admin [^)]*\)\s*$/', '', (string)$l['details']));
 }
 
 function loa_can_view($row, array $a, $involvedDepts = null) {
@@ -379,7 +445,7 @@ function loa_form_card_html($conn, array $row) {
             <?php if ((string)($row['payee'] ?? '') !== ''): ?><div><dt>Payee</dt><dd><?= $h($row['payee']) ?></dd></div><?php endif; ?>
             <?php if ((string)($row['payment_from'] ?? '') !== ''): ?><div><dt>Payment from</dt><dd><?= $h($row['payment_from']) ?></dd></div><?php endif; ?>
             <?php if ($budget > 0): ?><div><dt>Budget</dt><dd><?= $money($budget) ?></dd></div><?php endif; ?>
-            <?php if ((string)($row['company'] ?? '') !== ''): ?><div><dt>Company</dt><dd><?= $h($row['company']) ?></dd></div><?php endif; ?>
+            <?php if ((string)($row['company'] ?? '') !== ''): ?><div><dt>Company</dt><dd><?= $h(str_replace(' | ', ', ', $row['company'])) ?></dd></div><?php endif; ?>
             <?php if ((string)($row['request_priority'] ?? '') !== ''): ?><div><dt>Requested priority</dt><dd><?= $h(ucfirst(strtolower((string)$row['request_priority']))) ?></dd></div><?php endif; ?>
             <div><dt>Priority</dt><dd><?= $h(ucfirst(strtolower((string)$row['priority']))) ?></dd></div>
             <div><dt>Receiving</dt><dd><?= $h(implode(', ', array_map(fn($i) => loaf_title($i['department']) . ((string)$i['status'] === 'VIEW' ? ' (Secondary)' : ''), $receivers))) ?></dd></div>
@@ -561,15 +627,20 @@ function loa_clean_input(array $in, array $actor = null) {
         if (!in_array($prim, $inv2, true)) $prim = $inv2[0];
         $inv2 = array_merge([$prim], array_values(array_diff($inv2, [$prim])));
     }
-    $company = '';
-    $cc = trim((string)($in['company'] ?? ''));
-    if ($cc === 'OTHERS') {
-        $company = trim((string)($in['company_other'] ?? ''));
-        if (mb_strlen($company) < 2 || mb_strlen($company) > 120) throw new InvalidArgumentException('Type the company name (2 to 120 characters).');
-    } elseif ($cc !== '') {
-        if (!in_array($cc, loa_companies(), true)) throw new InvalidArgumentException('Choose a valid company.');
-        $company = $cc;
+    // John 2026-12-18: Company is multiple (one service paid by several companies). Stored joined with ' | ' (column widened to 500 by migration V2_1075).
+    $parts = [];
+    foreach (array_values(array_unique(array_filter(array_map(fn($x) => trim((string)$x), array_filter((array)($in['company'] ?? []), 'is_scalar')), fn($x) => $x !== ''))) as $cc) {
+        if ($cc === 'OTHERS') {
+            $o = trim((string)($in['company_other'] ?? ''));
+            if (mb_strlen($o) < 2 || mb_strlen($o) > 120 || strpos($o, '|') !== false) throw new InvalidArgumentException('Type the company name (2 to 120 characters, no | sign).');
+            $parts[] = $o;
+        } else {
+            if (!in_array($cc, loa_companies(), true)) throw new InvalidArgumentException('Choose a valid company.');
+            $parts[] = $cc;
+        }
     }
+    $company = implode(' | ', $parts);
+    if (mb_strlen($company) > 500) throw new InvalidArgumentException('Too many companies selected.');
     $rp = strtoupper(trim((string)($in['request_priority'] ?? '')));
     if ($date > date('Y-m-d', strtotime('+' . loa_prio_days() . ' days'))) $rp = 'NORMAL'; // far date: no priority question
     if ($rp !== '' && !isset(loa_priority_choices()[$rp])) throw new InvalidArgumentException('Choose Normal, High or Urgent.');
@@ -580,7 +651,7 @@ function loa_clean_input(array $in, array $actor = null) {
 /** V2.1048: what the New Request / Resubmit form must send. The Accounting payment link calls loa_clean_input directly and skips this. $hasFile = new upload or the file already kept. */
 function loa_require_form_fields(array $c, $hasFile, $dept = null) {
     if (!in_array($c['request_type'], array_merge(...array_column(loa_request_type_groups($dept), 1)), true)) throw new InvalidArgumentException('Choose the request type.');
-    if ($c['company'] === '') throw new InvalidArgumentException('Choose the company.');
+    if ($c['company'] === '') throw new InvalidArgumentException('Choose at least one company.');
     if ($c['request_priority'] === '') throw new InvalidArgumentException('Choose the priority: Normal, High or Urgent.');
     if (!$hasFile) throw new InvalidArgumentException('Attach the supporting file.');
 }
@@ -718,8 +789,8 @@ function loa_resubmit($conn, array $a, $id, array $in, $upload) {
     $c = loa_clean_input($in);
     $file = loa_store_file($upload);
     $paths = $file ? [$file['path']] : [];
-    loa_tx($conn, function () use ($conn, $a, $row, $c, $file, $was) {
-        $set = 'description=?, date_needed=?';
+    loa_tx($conn, function () use ($conn, $a, $row, $c, $file, $was, $in) {
+        $set = 'description=?, date_needed=?, updated_at=NOW()'; // explicit: an edit with only a new remark must still move the live-notification hash
         $types = 'ss';
         $vals = [$c['description'], $c['date_needed']];
         if (loa_has_payee($conn)) { $set .= ', payee=?'; $types .= 's'; $vals[] = $c['payee']; }
@@ -736,6 +807,8 @@ function loa_resubmit($conn, array $a, $id, array $in, $upload) {
         loa_save_rev($conn, (int)$row['id'], $c);
         $verb = $was === 'PENDING' ? 'Edited' : 'Resubmitted';
         loa_log($conn, $row, $a, $was === 'PENDING' ? 'EDIT' : 'RESUBMIT', $verb . ($file ? ' with a new file.' : '.'), $was, 'PENDING');
+        $rm = trim((string)($in['remarks'] ?? ''));
+        if ($rm !== '') loa_log($conn, $row, $a, 'REMARK', mb_substr($rm, 0, 500), 'PENDING', 'PENDING'); // shown to LOG under the attachment while it is the newest entry
     }, $paths);
     if ($file && !empty($row['file_path'])) ap_unlink([$row['file_path']]);
 }

@@ -586,7 +586,7 @@ if ($is_branch) {
     $allowedBranchModes = ["submit", "my_requests", "for_receive", "completed", "history"];
     if (!in_array($mode, $allowedBranchModes, true)) $mode = "submit";
 } else {
-    $allowedCreativeModes = ["dashboard", "branch_requests", "with_creatives", "marketing_approval", "branch_receive", "approved", "dispatch", "completed", "reports", "masterlist", "history"];
+    $allowedCreativeModes = ["dashboard", "branch_requests", "with_creatives", "marketing_approval", "branch_receive", "approved", "dispatch", "completed", "reports"];
     if (!in_array($mode, $allowedCreativeModes, true)) $mode = "dashboard";
 }
 
@@ -690,9 +690,7 @@ function renderCreativeTabs($is_branch, $mode) {
             "marketing_approval" => "Marketing Approval",
             "branch_receive" => "For Branch Receive",
             "completed" => "Completed",
-            "reports" => "Reports",
-            "masterlist" => "Masterlist",
-            "history" => "History"
+            "reports" => "Reports"
         ];
     }
 

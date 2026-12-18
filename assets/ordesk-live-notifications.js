@@ -86,7 +86,8 @@
             "audit_adjustments.php": ["AUDIT_ADJUSTMENTS"],
             "ceo_approvals.php": ["CEO_APPROVALS"],
             "log_approvals.php": ["LOG_APPROVALS"],
-            "admin_tickets.php": ["ADMIN_TICKETS"]
+            "admin_tickets.php": ["ADMIN_TICKETS"],
+            "monthly_supplies.php": ["MONTHLY_SUPPLIES"]
         };
         return map[file] || [];
     }
@@ -434,7 +435,8 @@
             AUDIT: "a[href^='audit.php']",
             CEO_APPROVALS: "a[href^='ceo_approvals.php']",
             LOG_APPROVALS: "a[href^='log_approvals.php']",
-            ADMIN_TICKETS: "a[href^='admin_tickets.php']"
+            ADMIN_TICKETS: "a[href^='admin_tickets.php']",
+            MONTHLY_SUPPLIES: "a[href^='monthly_supplies.php']"
         };
         Object.keys(routes).forEach(function (module) {
             var link = document.querySelector(".sidebar " + routes[module]);
@@ -489,7 +491,7 @@
     }
 
     function moduleLabel(module) {
-        var labels = {PERMIT_FILES:"Administrative Documents",JOBS:"Jobs",POUCH:"Pouch Delivery",STOCKREQ:"Stock Requests",STOCKTRANSFER:"Stock Transfer",SUPPLIES:"Office Supplies",DISPLAY:"Display Assets",BILLING:"Billing Ticketing",CARD:"Sales Payment Approval",HR:"HR Requests",HR_INVENTORY:"HR Inventory",CREATIVES:"Marketing Materials",CREATIVE_MATERIALS:"Creative Materials",AUDIT:"Audit Findings",CHARGES:"Charges",AUDIT_ADJUSTMENTS:"Audit Adjustments",CEO_APPROVALS:"LGT Approvals",LOG_APPROVALS:"LOG Approvals",ADMIN_TICKETS:"Admin Tickets"};
+        var labels = {PERMIT_FILES:"Administrative Documents",JOBS:"Jobs",POUCH:"Pouch Delivery",STOCKREQ:"Stock Requests",STOCKTRANSFER:"Stock Transfer",SUPPLIES:"Office Supplies",DISPLAY:"Display Assets",BILLING:"Billing Ticketing",CARD:"Sales Payment Approval",HR:"HR Requests",HR_INVENTORY:"HR Inventory",CREATIVES:"Marketing Materials",CREATIVE_MATERIALS:"Creative Materials",AUDIT:"Audit Findings",CHARGES:"Charges",AUDIT_ADJUSTMENTS:"Audit Adjustments",CEO_APPROVALS:"LGT Approvals",LOG_APPROVALS:"LOG Approvals",ADMIN_TICKETS:"Admin Tickets",MONTHLY_SUPPLIES:"Monthly Supplies"};
         return labels[String(module || "").toUpperCase()] || String(module || "").replace(/_/g, " ");
     }
 

@@ -167,6 +167,7 @@ if (!function_exists('ss_module_map')) {
             'hr_ticketing.php' => 'HR Ticketing',
             'hr_inventory_request.php' => 'HR Inventory',
             'admin_supplies.php' => 'Admin Office Supplies',
+            'monthly_supplies.php' => 'Monthly Supplies',
             'creatives.php' => 'Marketing Materials',
             'display_assets.php' => 'Display Asset',
             'reports.php' => 'Reports',

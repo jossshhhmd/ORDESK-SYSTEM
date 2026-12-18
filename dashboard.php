@@ -1066,7 +1066,7 @@ if ($hasCustomModuleAccess) {
         $modules = [
             ["Pouch Delivery", "Receive, assign, and monitor pouch records.", "pouch_delivery.php", "P"],
             ["Display Asset", "Create, assign, and receive returned stuchi.", "display_assets.php", "D"],
-            ["Supply Requests", "Request office supplies directly from Admin Office.", "admin_supplies.php?mode=request&view=catalog", "S"],
+            ["My Monthly Supplies", "See your monthly list and flag items that ran out early.", "monthly_supplies.php", "S"],
             ["Goldsmith Queue", "Process OFJI assignments.", "goldsmith_accomplishments.php?view=my_queue", "G"],
             ["Reports", "Open report summaries.", "reports.php", "R"]
         ];
@@ -1152,8 +1152,6 @@ if ($hasCustomModuleAccess) {
     $branchPouchReceive = ($hasPouches && $branch) ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM pouches WHERE target_branch = ? AND status IN ('HANDED_OVER','FOR_RECEIVE')", "s", $branch) : 0;
     $branchDisplay = ($hasDisplayAssets && $branch) ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM display_assets WHERE assigned_branch = ? OR current_location = ?", "ss", $branch, $branch) : 0;
     $branchBilling = ($genericBillingRequestsEnabled && $hasBillingTickets && $branch) ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM billing_tickets WHERE sender_branch = ? OR receiver = ?", "ss", $branch, $branch) : 0;
-    $branchSupplyRequests = ($hasSupplyRequests && $branch) ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM office_supply_requests WHERE branch = ? AND status<>'TEST_EXCLUDED'", "s", $branch) : 0;
-    $branchSupplyActions = ($hasSupplyRequests && $branch) ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM office_supply_requests WHERE branch = ? AND status IN ('ADL_REJECTED','RETURNED_FOR_REVISION','RELEASED','PARTIALLY_RELEASED')", "s", $branch) : 0;
     $branchBookletCorrections = ($hasBookletUsed && $branch) ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM booklet_used_submissions WHERE branch=? AND status='RETURNED_FOR_CORRECTION'", "s", $branch) : 0;
     $branchBookletReceive = ($hasBookletRequests && $hasBookletRanges && $branch) ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM booklet_requests r WHERE r.branch=? AND r.status IN ('PARTIALLY_RELEASED','RELEASED') AND EXISTS (SELECT 1 FROM booklet_request_ranges rr WHERE rr.request_id=r.id AND rr.received_at IS NULL)", "s", $branch) : 0;
     $branchBookletActions = $branchBookletCorrections + $branchBookletReceive;
@@ -1161,8 +1159,6 @@ if ($hasCustomModuleAccess) {
     $cards = [
         ["Pouches", $branchPouches, $branch . " pouch records only."],
         ["For Receive", $branchPouchReceive, "SM pouches waiting for branch receive."],
-        ["Supply Requests", $branchSupplyRequests, "Admin Office supply requests from this branch."],
-        ["Supply Actions", $branchSupplyActions, "Returned requests or released supplies needing Branch action."],
         ["Display Assets", $branchDisplay, "Display assets connected to branch."],
         ["Booklet Actions", $branchBookletActions, "Booklet corrections or releases needing confirmation."]
     ];
@@ -1171,7 +1167,7 @@ if ($hasCustomModuleAccess) {
     }
 
     $modules = [
-        ["Supply Requests", "Request supplies with mandatory ADL approval.", "admin_supplies.php?mode=request", "S"],
+        ["My Monthly Supplies", "See your monthly list and flag items that ran out early.", "monthly_supplies.php", "S"],
         ["Pouch Delivery", "Create and receive branch pouches.", "pouch_delivery.php", "P"],
         ["Display Asset", "Receive and return assigned stuchi.", "display_assets.php", "D"],
         ["BSR Ticketing", "Send BSR and manage blank-form requests.", "bsr_ticketing.php?mode=send", "B"],
@@ -1187,8 +1183,8 @@ if ($hasCustomModuleAccess) {
         $chartLabels = ["Pouch", "Display", "Billing", "Receive"];
         $chartValues = [$branchPouches, $branchDisplay, $branchBilling, $branchPouchReceive];
     } else {
-        $chartLabels = ["Pouch", "Display", "Supply", "Receive"];
-        $chartValues = [$branchPouches, $branchDisplay, $branchSupplyRequests, $branchPouchReceive];
+        $chartLabels = ["Pouch", "Display", "Receive"];
+        $chartValues = [$branchPouches, $branchDisplay, $branchPouchReceive];
     }
 
     $recentRows = [];
@@ -1233,7 +1229,8 @@ if ($hasCustomModuleAccess) {
     ];
 
     $modules = [
-        ["Inventory", "Request supplies from Admin Office.", "hr_inventory_request.php", "I"],
+        ["My Monthly Supplies", "See your monthly list and flag items that ran out early.", "monthly_supplies.php", "S"],
+        ["Inventory", "View past inventory requests.", "hr_inventory_request.php", "I"],
         ["Alliance Concern", "Alliance-related HR matters.", "hr_ticketing.php?type=alliance_concern", "A"],
         ["Allowances", "Allowance requests and concerns.", "hr_ticketing.php?type=allowances", "₱"],
         ["DOLE Relations", "DOLE and compliance concerns.", "hr_ticketing.php?type=dole_relations", "D"],
@@ -1406,24 +1403,16 @@ if ($hasCustomModuleAccess) {
         $chartLabels = ["Approved", "Ready", "Low Stock", "Completed"];
         $chartValues = [$supplyApproved, $supplyReady, $supplyLow, $supplyCompleted];
     } elseif ($isAdl) {
-        $adlPending = $hasSupplyRequests ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM office_supply_requests WHERE status = 'PENDING_ADL_APPROVAL'") : 0;
-        $adlApproved = $hasSupplyRequests ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM office_supply_requests WHERE status IN ('ADL_APPROVED','ADL_PARTIALLY_APPROVED')") : 0;
-        $adlRejected = $hasSupplyRequests ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM office_supply_requests WHERE status = 'ADL_REJECTED'") : 0;
         $adlCardPending = $hasCardPayments ? dashboardCount($conn, "SELECT COUNT(DISTINCT ticket_id) AS total FROM billing_card_ticket_payments WHERE approval_group='ADL_APPROVER' AND approval_status='PENDING'") : ($hasCardTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM billing_card_tickets WHERE status='PENDING_ADL_APPROVAL'") : 0);
         $cards = [
-            ["Supply Pending", $adlPending, "Branch supply requests waiting for ADL decision."],
             ["Payment Approval Pending", $adlCardPending, "Sales Payment Approval components waiting for the designated ADL approver."],
-            ["Supply Approved", $adlApproved, "Supply requests released to Admin Office processing."],
-            ["Supply Declined", $adlRejected, "Supply requests stopped by ADL."]
         ];
         $modules = [
             ["Sales Payment Approvals", "Monitor Sales Payment Approvals; the designated ADL approver decides assigned Card/Bank components.", "card_ticketing.php?mode=pending", "C"],
-            ["Supply Approvals", "Approve or decline Branch supply requests.", "admin_supplies.php?mode=approvals", "A"],
-            ["Approval History", "Review previous supply ADL decisions.", "admin_supplies.php?mode=history", "H"]
         ];
         $chartTitle = "ADL Approval Queue";
-        $chartLabels = ["Supply Pending", "Payment Approval Pending", "Supply Approved", "Supply Declined"];
-        $chartValues = [$adlPending, $adlCardPending, $adlApproved, $adlRejected];
+        $chartLabels = ["Payment Approval Pending"];
+        $chartValues = [$adlCardPending];
     } elseif ($isAccounting) {
         $pageTitle = "Accounting Dashboard";
         $pageSubtitle = "Workspace for payment requests: review, Manager approval, and payment.";
@@ -1472,7 +1461,6 @@ if ($hasCustomModuleAccess) {
     dashboardAddPendingTask($pendingTasks, "Handed Over", $hasPouches ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM pouches WHERE status = 'HANDED_OVER'") : 0, "Delivered pouches waiting for destination confirmation.", "pouch_delivery.php", "blue");
 } elseif ($isRetail && $branch !== "") {
     dashboardAddPendingTask($pendingTasks, "Pouches for Receive", $hasPouches ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM pouches WHERE target_branch = ? AND status IN ('HANDED_OVER','FOR_RECEIVE')", "s", $branch) : 0, "Pouches handed over by PMMD and waiting for your branch receive.", "pouch_delivery.php", "blue");
-    dashboardAddPendingTask($pendingTasks, "Supply Request Actions", $hasSupplyRequests ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM office_supply_requests WHERE branch = ? AND status IN ('ADL_REJECTED','RETURNED_FOR_REVISION','RELEASED','PARTIALLY_RELEASED')", "s", $branch) : 0, "Review declined requests or confirm released supplies received.", "admin_supplies.php?mode=request", "orange");
     dashboardAddPendingTask($pendingTasks, "Display Assets for Receive", $hasDisplayAssets ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM display_assets WHERE assigned_branch = ? AND status = 'FOR_RECEIVE'", "s", $branch) : 0, "Display assets waiting for branch receive.", "display_assets.php", "blue");
     if ($genericBillingRequestsEnabled) {
         dashboardAddPendingTask($pendingTasks, "Billing Dispatches", $hasBillingTickets ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM billing_tickets WHERE receiver = ? AND status IN ('READY FOR DISPATCH', 'IN TRANSIT')", "s", $branch) : 0, "Billing dispatches waiting for branch action.", "billing_ticketing.php", "orange");
@@ -1496,7 +1484,6 @@ if ($hasCustomModuleAccess) {
 } elseif ($isHr) {
     dashboardAddPendingTask($pendingTasks, "Active HR Requests", $hasHrTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM hr_tickets WHERE status IN ('OPEN', 'PENDING', 'IN_PROGRESS')") : 0, "Branch HR requests requiring review.", "hr_ticketing.php?mode=requests&type=all", "blue");
     dashboardAddPendingTask($pendingTasks, "Urgent HR Requests", $hasHrTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM hr_tickets WHERE priority = 'URGENT' AND status IN ('OPEN', 'PENDING', 'IN_PROGRESS')") : 0, "Urgent HR items to prioritize.", "hr_ticketing.php?mode=requests&type=all", "red");
-    dashboardAddPendingTask($pendingTasks, "Supply Requests Sent", $hasDeptRequests ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM department_inventory_requests WHERE requester_department = 'HR' AND status = 'PENDING'") : 0, "HR supply requests waiting for Admin Office.", "hr_inventory_request.php", "orange");
 } elseif ($isBilling) {
     if ($genericBillingRequestsEnabled) {
         dashboardAddPendingTask($pendingTasks, "Branch Billing Requests", $hasBillingTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM billing_tickets WHERE sender_branch <> 'BILLING' AND receiver = 'BILLING' AND status IN ('PENDING', 'READY FOR DISPATCH')") : 0, "Branch billing requests waiting for Billing.", "billing_ticketing.php?mode=branch_requests", "blue");
@@ -1521,7 +1508,6 @@ if ($hasCustomModuleAccess) {
     dashboardAddPendingTask($pendingTasks, "Payment Requests to Review", $accSummary["SUBMITTED"] + $accSummary["IN_REVIEW"], "Submitted or in-review payment requests waiting for Accounting.", "accounting_payments.php", "orange");
     dashboardAddPendingTask($pendingTasks, "Approved, Ready to Send", $accSummary["APPROVED"], "Approved requests ready to send to Cash Management.", "accounting_payments.php", "blue");
 } elseif ($isAdl) {
-    dashboardAddPendingTask($pendingTasks, "Supply Approvals", $hasSupplyRequests ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM office_supply_requests WHERE status = 'PENDING_ADL_APPROVAL'") : 0, "Branch supply requests waiting for mandatory ADL decision.", "admin_supplies.php?mode=approvals", "orange");
     dashboardAddPendingTask($pendingTasks, "Sales Payment Approvals", $hasCardPayments ? dashboardCount($conn, "SELECT COUNT(DISTINCT ticket_id) AS total FROM billing_card_ticket_payments WHERE approval_group='ADL_APPROVER' AND approval_status='PENDING'") : ($hasCardTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM billing_card_tickets WHERE status='PENDING_ADL_APPROVAL'") : 0), "Sales Payment Approval components waiting for the designated ADL approver.", "card_ticketing.php?mode=pending", "blue");
 }
 
@@ -1621,7 +1607,7 @@ if ($hasCustomModuleAccess) {
         ["Create Job", "Create a new Job Ticket.", "jobs_ticketing.php?mode=submit", "J"],
         ["Create Quotation", "Create a quotation for client approval.", "jobs_ticketing.php?mode=submit&ticket_type=quotation", "Q"],
         ["Pouch Delivery", "Create, track, or receive pouches.", "pouch_delivery.php", "P"],
-        ["Supply Request", "Request office supplies through ADL approval.", "admin_supplies.php?mode=request&view=catalog", "S"]
+        ["My Monthly Supplies", "See your monthly list and flag items that ran out early.", "monthly_supplies.php", "S"]
     ];
     if (in_array($branch, ["OFAR", "OMOA", "OBIC", "SWASIA"], true)) {
         $goldsmithHomeUrl = $branch === "OMOA" ? "goldsmith_accomplishments.php?view=all_jobs" : "goldsmith_accomplishments.php?view=my_queue";

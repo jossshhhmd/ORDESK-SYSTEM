@@ -64,27 +64,6 @@ if (!function_exists("ordesk_live_safe_snapshot")) {
     }
 }
 
-if (!function_exists("ordesk_live_run_deferred_telegram_maintenance")) {
-    function ordesk_live_run_deferred_telegram_maintenance($conn, $due) {
-        if (!$due || !function_exists("fastcgi_finish_request")) return;
-
-        // The browser already has the notification response at this point.
-        // Telegram network/API work must never block the notification UI.
-        @fastcgi_finish_request();
-        @ignore_user_abort(true);
-        @set_time_limit(45);
-
-        try {
-            require_once __DIR__ . "/helpers/telegram_adl.php";
-            telegramAdlDispatchUnsentRequests($conn, 5);
-            telegramAdlRefreshStaleMessages($conn, 8);
-            telegramAdlSendDueReminders($conn, 5);
-        } catch (Throwable $telegramReminderError) {
-            error_log("ORDESK ADL Telegram deferred sync failed: " . $telegramReminderError->getMessage());
-        }
-    }
-}
-
 if (empty($_SESSION["user_id"])) {
     ordesk_live_emit_json(["ok" => false, "message" => "Session expired."], 401);
     exit;
@@ -142,8 +121,6 @@ if (($_SERVER["REQUEST_METHOD"] ?? "GET") === "POST") {
 $stream = ($_GET["stream"] ?? "") === "1";
 $poll = ($_GET["poll"] ?? "") === "1";
 $lastHash = trim((string)($_GET["hash"] ?? ""));
-$telegramMaintenanceDue = time() >= intval($_SESSION["adl_telegram_maintenance_after"] ?? 0);
-if ($telegramMaintenanceDue) $_SESSION["adl_telegram_maintenance_after"] = time() + 60;
 
 // Release the PHP session lock before polling/streaming work.
 session_write_close();
@@ -167,12 +144,10 @@ if (!$stream) {
             "hash" => $hash,
             "generated_at" => (string)($snapshot["generated_at"] ?? date("c")),
         ]);
-        ordesk_live_run_deferred_telegram_maintenance($conn, $telegramMaintenanceDue);
         exit;
     }
 
     ordesk_live_emit_json(["ok" => true, "changed" => true, "snapshot" => $snapshot]);
-    ordesk_live_run_deferred_telegram_maintenance($conn, $telegramMaintenanceDue);
     exit;
 }
 

@@ -195,7 +195,7 @@ if (!function_exists("ordesk_live_normalize_modules")) {
         $allowed = [
             "JOBS", "POUCH", "STOCKREQ", "STOCKTRANSFER", "SUPPLIES", "DISPLAY", "BILLING", "CARD",
             "HR", "HR_INVENTORY", "CREATIVES", "CREATIVE_MATERIALS",
-            "AUDIT", "AUDIT_ADJUSTMENTS", "SYSTEM_SUPPORT", "ACCOUNTING", "ACCOUNTING_CA", "ACCOUNTING_CAL", "ACCOUNTING_CON", "CEO_APPROVALS", "LOG_APPROVALS", "CHARGES", "ADMIN_TICKETS"
+            "AUDIT", "AUDIT_ADJUSTMENTS", "SYSTEM_SUPPORT", "ACCOUNTING", "ACCOUNTING_CA", "ACCOUNTING_CAL", "ACCOUNTING_CON", "CEO_APPROVALS", "LOG_APPROVALS", "CHARGES", "ADMIN_TICKETS", "MONTHLY_SUPPLIES"
         ];
         if (is_string($modules)) $modules = preg_split('/[\s,]+/', $modules, -1, PREG_SPLIT_NO_EMPTY);
         $normalized = [];
@@ -283,6 +283,7 @@ if (!function_exists("ordesk_live_module_revisions")) {
             "CEO_APPROVALS" => ["ceo_approvals" => ["id","status","updated_at","requester_department"], "ceo_approval_involved" => ["id","status","done_at"]],
             "LOG_APPROVALS" => ["log_approvals" => ["id","status","updated_at","requester_department"], "log_approval_involved" => ["id","status","done_at"]],
             "ADMIN_TICKETS" => ["admin_tickets" => ["id","status","updated_at","adl_user_id"]],
+            "MONTHLY_SUPPLIES" => ["supply_monthly_issues" => ["id","status","issued_at","receiver_name"], "supply_runout_flags" => ["id","status","flagged_at","adl_stage","adl_user_id"]],
             "SYSTEM_SUPPORT" => [
                 "system_support_requests" => ["id","status","updated_at","requester_user_id","impact"],
                 "system_support_messages" => ["id","request_id","sender_user_id","created_at"],
@@ -674,69 +675,6 @@ if (!function_exists("ordesk_collect_live_notifications")) {
             foreach($completed??[] as $r) ordesk_live_add($items,'STOCKREQ',$r['request_id'],$r['request_no'],'BARCODE_INSTALLATION',$r['status'],'Barcode installation completed',$r['request_no'].' - '.(int)$r['verified_qty'].' of '.(int)$r['sent_qty'].' verified.','stock_requests.php?mode=barcode&barcode_id='.(int)$r['request_id'].'#installation-feedback','View Feedback',40,$r['updated_at'],false,'BARCODE_FEEDBACK:'.$r['version']);
         }
 
-        /* OFFICE SUPPLY REQUESTS */
-        if (ordesk_live_table_exists($conn, "office_supply_requests")) {
-            if ($ctx["is_adl"] || $isAdmin) {
-                $rows = ordesk_live_rows($conn, "SELECT id,request_no,branch,status,updated_at FROM office_supply_requests WHERE status='PENDING_ADL_APPROVAL' ORDER BY updated_at DESC LIMIT 50");
-                foreach ($rows as $r) ordesk_live_add($items, "SUPPLIES", $r["id"], $r["request_no"], "ADL_APPROVAL", $r["status"], "Supply request for approval", $r["request_no"] . " from " . $r["branch"] . " is waiting for ADL approval.", "admin_supplies.php?mode=approvals&request_id=" . intval($r["id"]), "Review Request", 96, $r["updated_at"], true);
-            }
-            if ($ctx["is_admin_office"] || $isAdmin) {
-                $rows = ordesk_live_rows($conn, "SELECT id,request_no,branch,status,updated_at FROM office_supply_requests WHERE status IN ('ADMIN_PENDING','ADL_APPROVED','ADL_PARTIALLY_APPROVED','PROCESSING','READY_FOR_RELEASE') ORDER BY updated_at DESC LIMIT 60");
-                foreach ($rows as $r) {
-                    $label = $r["status"] === "READY_FOR_RELEASE" ? "Release Supplies" : "Process Request";
-                    $direct = $r["status"] === "ADMIN_PENDING";
-                    $title = $r["status"] === "READY_FOR_RELEASE" ? "Supplies ready for release" : ($direct ? "New Stock Control supply request" : "Approved supply request");
-                    ordesk_live_add($items, "SUPPLIES", $r["id"], $r["request_no"], "ADMIN_PROCESS", $r["status"], $title, $r["request_no"] . " from " . $r["branch"] . " needs Admin Office action.", "admin_supplies.php?mode=requests&request_id=" . intval($r["id"]), $label, 93, $r["updated_at"], true);
-                }
-                $rows = ordesk_live_rows($conn, "SELECT id,request_no,branch,status,adl_notes,updated_at FROM office_supply_requests WHERE status='ADL_REJECTED' AND updated_at>=DATE_SUB(NOW(),INTERVAL 7 DAY) ORDER BY updated_at DESC LIMIT 30");
-                foreach ($rows as $r) ordesk_live_add($items, "SUPPLIES", $r["id"], $r["request_no"], "ADMIN_DECLINED", $r["status"], "Supply request declined by ADL", $r["request_no"] . " from " . $r["branch"] . " was declined" . (trim((string)$r["adl_notes"]) !== "" ? ": " . $r["adl_notes"] : "."), "admin_supplies.php?mode=history&request_id=" . intval($r["id"]), "View History", 42, $r["updated_at"], false);
-            }
-            if ($ctx["is_branch"] && !$ctx["is_sw_asia"]) {
-                $rows = ordesk_live_rows($conn, "SELECT r.id,r.request_no,r.branch,r.status,r.adl_notes,r.updated_at,(SELECT c.id FROM office_supply_requests c WHERE c.revision_of_request_id=r.id LIMIT 1) AS revised_request_id,(SELECT c.request_no FROM office_supply_requests c WHERE c.revision_of_request_id=r.id LIMIT 1) AS revised_request_no FROM office_supply_requests r WHERE r.branch=? AND r.status IN ('ADL_APPROVED','ADL_PARTIALLY_APPROVED','ADL_REJECTED','RETURNED_FOR_REVISION','RELEASED','PARTIALLY_RELEASED') ORDER BY r.updated_at DESC LIMIT 50", "s", $branch);
-                foreach ($rows as $r) {
-                    $needsAction = in_array($r["status"], ["ADL_REJECTED","RETURNED_FOR_REVISION","RELEASED","PARTIALLY_RELEASED"], true);
-                    if ($r["status"] === "ADL_REJECTED") {
-                        if (intval($r["revised_request_id"] ?? 0) > 0) {
-                            $needsAction = false;
-                            $title = "Revised supply request created";
-                            $message = $r["request_no"] . " was continued as " . ($r["revised_request_no"] ?: "a new request") . ".";
-                            $url = "admin_supplies.php?mode=request&view=requests&request_id=" . intval($r["revised_request_id"]);
-                            $label = "View Revised Request";
-                            $priority = 45;
-                        } else {
-                            $title = "Supply request declined";
-                            $message = $r["request_no"] . " was declined by ADL" . (trim((string)$r["adl_notes"]) !== "" ? ": " . $r["adl_notes"] : ".");
-                            $url = "admin_supplies.php?mode=request&view=catalog&revise_from=" . intval($r["id"]);
-                            $label = "Create Revised Request";
-                            $priority = 97;
-                        }
-                    } elseif (in_array($r["status"], ["ADL_APPROVED","ADL_PARTIALLY_APPROVED"], true)) {
-                        $title = $r["status"] === "ADL_PARTIALLY_APPROVED" ? "Supply request partially approved" : "Supply request approved";
-                        $message = $r["status"] === "ADL_PARTIALLY_APPROVED" ? $r["request_no"] . " has a mixed ADL decision. Approved items were sent to Admin Office." : $r["request_no"] . " was approved by ADL and sent to Admin Office.";
-                        $url = "admin_supplies.php?mode=request&view=requests&request_id=" . intval($r["id"]);
-                        $label = "View Request";
-                        $priority = 55;
-                    } else {
-                        $title = $r["status"] === "RETURNED_FOR_REVISION" ? "Supply request needs revision" : "Supplies ready to receive";
-                        $message = $r["request_no"] . " needs Branch action.";
-                        $url = "admin_supplies.php?mode=request&view=requests&request_id=" . intval($r["id"]);
-                        $label = $r["status"] === "RETURNED_FOR_REVISION" ? "Revise Request" : "Receive Supplies";
-                        $priority = 94;
-                    }
-                    ordesk_live_add($items, "SUPPLIES", $r["id"], $r["request_no"], "BRANCH_SUPPLY", $r["status"], $title, $message, $url, $label, $priority, $r["updated_at"], $needsAction);
-                }
-                $rows = ordesk_live_rows($conn, "SELECT id,request_no,branch,status,updated_at FROM office_supply_requests WHERE branch=? AND status='COMPLETED' AND updated_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY updated_at DESC LIMIT 20", "s", $branch);
-                foreach ($rows as $r) ordesk_live_add($items, "SUPPLIES", $r["id"], $r["request_no"], "SUPPLY_COMPLETE", $r["status"], "Supply request completed", $r["request_no"] . " is complete.", "admin_supplies.php?mode=request&view=requests&request_id=" . intval($r["id"]), "View Request", 40, $r["updated_at"], false);
-            }
-            if (($ctx["is_stock"] ?? false) && !$isAdmin) {
-                $uid = intval($ctx["user_id"] ?? 0);
-                $rows = ordesk_live_rows($conn, "SELECT id,request_no,branch,status,updated_at FROM office_supply_requests WHERE requested_by=? AND branch='STOCK CONTROL' AND status IN ('RELEASED','PARTIALLY_RELEASED') ORDER BY updated_at DESC LIMIT 40", "i", $uid);
-                foreach ($rows as $r) {
-                    ordesk_live_add($items, "SUPPLIES", $r["id"], $r["request_no"], "STOCK_CONTROL_RECEIVE", $r["status"], "Supplies ready to receive", $r["request_no"] . " was released by Admin Office and is waiting for Stock Control receipt confirmation.", "admin_supplies.php?mode=request&view=requests&request_id=" . intval($r["id"]), "Confirm Received", 94, $r["updated_at"], true);
-                }
-            }
-        }
-
         /* DISPLAY ASSETS */
         if (ordesk_live_table_exists($conn, "display_assets")) {
             if ($ctx["is_branch"] && !$ctx["is_sw_asia"]) {
@@ -986,7 +924,7 @@ if (!function_exists("ordesk_collect_live_notifications")) {
             // Display number "LGT-001" (DB keeps CEO-0001) + type prefix. Local copy of ca_display_no/ca_request_types: ceo_approvals.php helper is not loaded here (ca_* name clash).
             $lgtNo = function ($n) { return preg_match('/(\d+)\s*$/', (string)$n, $m) ? "LGT-" . str_pad((string)(int)$m[1], 3, "0", STR_PAD_LEFT) : (string)$n; };
             $typeCols = ordesk_live_column_exists($conn, "ceo_approvals", "request_type");
-            $typeMap = ["PO_APPROVAL" => "P.O Approval", "CASH_ADVANCE" => "Cash Advance", "FLIGHT_TICKET" => "Flight Booking", "REFUND" => "Refund", "INCENTIVES" => "Incentives", "EVENT" => "Event", "MGMT_DOCUMENTATION" => "Documentation (Report & Memo)", "MGMT_ADMINISTRATIVE" => "Administrative (Approval of Official Letters)", "MGMT_SYSTEM_ACCESS" => "System Access Request", "ALLOWANCE" => "Allowance", "BRIDAL_FAIR" => "Bridal Fair", "DEPARTMENT_BUDGET" => "Department Budget", "OTHER" => "Other"];
+            $typeMap = ["PO_APPROVAL" => "P.O Approval", "CASH_ADVANCE" => "Cash Advance", "FLIGHT_TICKET" => "Flight Booking", "REFUND" => "Refund", "INCENTIVES" => "Incentives", "EVENT" => "Event", "MGMT_DOCUMENTATION" => "Documentation (Report & Memo)", "MGMT_ADMINISTRATIVE" => "Administrative (Approval of Official Letters)", "MGMT_SYSTEM_ACCESS" => "System Access Request", "REQUEST_FOR_PAYMENT" => "Request For Payment", "ALLOWANCE" => "Allowance", "BRIDAL_FAIR" => "Bridal Fair", "DEPARTMENT_BUDGET" => "Department Budget", "OTHER" => "Other"];
             $typeSel = $typeCols ? ",request_type" : "";
             $typeOf = function ($r) use ($typeMap) { return isset($r["request_type"], $typeMap[$r["request_type"]]) ? $typeMap[$r["request_type"]] . " " : ""; };
             // John 2026-12-04: Admin Access acting as LGT/dept user sees that user's items (reading them marks read for that user).
@@ -994,8 +932,9 @@ if (!function_exists("ordesk_collect_live_notifications")) {
             $typeSelA = $typeCols ? ",a.request_type" : "";
             if (strtoupper((string)($_SESSION["role"] ?? "")) === "CEO") {
                 // updated_at is the extra key: a resubmitted request rings LGT again.
-                $rows = ordesk_live_rows($conn, "SELECT id,approval_no,requester_department,status,updated_at$typeSel FROM ceo_approvals WHERE status='PENDING' ORDER BY updated_at DESC LIMIT 30");
-                foreach ($rows as $r) ordesk_live_add($items, "CEO_APPROVALS", $r["id"], $r["approval_no"], "CEO_PENDING", $r["status"], "Approval request waiting", $typeOf($r) . $lgtNo($r["approval_no"]) . " from " . ($r["requester_department"] ?: "a department") . " is waiting for your approval.", $ceoUrl . intval($r["id"]), "Review Request", 88, $r["updated_at"], true, $r["updated_at"]);
+                $rmkSel = ordesk_live_table_exists($conn, "ceo_approval_logs") ? ",(SELECT l.details FROM ceo_approval_logs l WHERE l.approval_id=ceo_approvals.id ORDER BY l.id DESC LIMIT 1) AS last_detail,(SELECT l.action FROM ceo_approval_logs l WHERE l.approval_id=ceo_approvals.id ORDER BY l.id DESC LIMIT 1) AS last_action" : "";
+                $rows = ordesk_live_rows($conn, "SELECT id,approval_no,requester_department,status,updated_at$typeSel$rmkSel FROM ceo_approvals WHERE status='PENDING' ORDER BY updated_at DESC LIMIT 30");
+                foreach ($rows as $r) ordesk_live_add($items, "CEO_APPROVALS", $r["id"], $r["approval_no"], "CEO_PENDING", $r["status"], "Approval request waiting", $typeOf($r) . $lgtNo($r["approval_no"]) . " from " . ($r["requester_department"] ?: "a department") . " is waiting for your approval." . (($r["last_action"] ?? "") === "REMARK" ? " Requester remarks: " . mb_substr(trim((string)$r["last_detail"]), 0, 140) : ""), $ceoUrl . intval($r["id"]), "Review Request", 88, $r["updated_at"], true, $r["updated_at"]);
                 $rows = ordesk_live_rows($conn, "SELECT id,approval_no,requester_department,status,updated_at$typeSel FROM ceo_approvals WHERE status='CANCELLED' AND updated_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY updated_at DESC LIMIT 30");
                 foreach ($rows as $r) ordesk_live_add($items, "CEO_APPROVALS", $r["id"], $r["approval_no"], "CEO_CANCELLED", $r["status"], "Request cancelled", $typeOf($r) . $lgtNo($r["approval_no"]) . " from " . ($r["requester_department"] ?: "a department") . " was cancelled.", $ceoUrl . intval($r["id"]), "View Request", 46, $r["updated_at"], false);
                 if ($hasInv) {
@@ -1050,7 +989,7 @@ if (!function_exists("ordesk_collect_live_notifications")) {
             // Display number "LOG-001" (DB keeps LOG-0001) + type prefix. Local copy of loa_display_no/loa_request_types: log_approvals.php helper is not loaded here (loa_* name clash).
             $logNo = function ($n) { return preg_match('/(\d+)\s*$/', (string)$n, $m) ? "LOG-" . str_pad((string)(int)$m[1], 3, "0", STR_PAD_LEFT) : (string)$n; };
             $typeCols = ordesk_live_column_exists($conn, "log_approvals", "request_type");
-            $typeMap = ["PO_APPROVAL" => "P.O Approval", "CASH_ADVANCE" => "Cash Advance", "FLIGHT_TICKET" => "Flight Booking", "REFUND" => "Refund", "INCENTIVES" => "Incentives", "EVENT" => "Event", "MGMT_DOCUMENTATION" => "Documentation (Report & Memo)", "MGMT_ADMINISTRATIVE" => "Administrative (Approval of Official Letters)", "MGMT_SYSTEM_ACCESS" => "System Access Request", "ALLOWANCE" => "Allowance", "BRIDAL_FAIR" => "Bridal Fair", "DEPARTMENT_BUDGET" => "Department Budget", "OTHER" => "Other"];
+            $typeMap = ["PO_APPROVAL" => "P.O Approval", "CASH_ADVANCE" => "Cash Advance", "FLIGHT_TICKET" => "Flight Booking", "REFUND" => "Refund", "INCENTIVES" => "Incentives", "EVENT" => "Event", "MGMT_DOCUMENTATION" => "Documentation (Report & Memo)", "MGMT_ADMINISTRATIVE" => "Administrative (Approval of Official Letters)", "MGMT_SYSTEM_ACCESS" => "System Access Request", "SUPPLIER_PAYMENT" => "Supplier Payment", "FORWARDER_PAYMENT" => "Forwarder Payment", "MGMT_PRICING" => "Pricing","ALLOWANCE" => "Allowance", "BRIDAL_FAIR" => "Bridal Fair", "DEPARTMENT_BUDGET" => "Department Budget", "OTHER" => "Other"];
             $typeSel = $typeCols ? ",request_type" : "";
             $typeOf = function ($r) use ($typeMap) { return isset($r["request_type"], $typeMap[$r["request_type"]]) ? $typeMap[$r["request_type"]] . " " : ""; };
             // John 2026-12-04: Admin Access acting as LOG/dept user sees that user's items (reading them marks read for that user).
@@ -1058,8 +997,9 @@ if (!function_exists("ordesk_collect_live_notifications")) {
             $typeSelA = $typeCols ? ",a.request_type" : "";
             if (ordesk_is_log_approver()) {
                 // updated_at is the extra key: a resubmitted request rings LOG again.
-                $rows = ordesk_live_rows($conn, "SELECT id,approval_no,requester_department,status,updated_at$typeSel FROM log_approvals WHERE status='PENDING' ORDER BY updated_at DESC LIMIT 30");
-                foreach ($rows as $r) ordesk_live_add($items, "LOG_APPROVALS", $r["id"], $r["approval_no"], "LOG_PENDING", $r["status"], "Approval request waiting", $typeOf($r) . $logNo($r["approval_no"]) . " from " . ($r["requester_department"] ?: "a department") . " is waiting for your approval.", $logUrl . intval($r["id"]), "Review Request", 88, $r["updated_at"], true, $r["updated_at"]);
+                $rmkSel = ordesk_live_table_exists($conn, "log_approval_logs") ? ",(SELECT l.details FROM log_approval_logs l WHERE l.approval_id=log_approvals.id ORDER BY l.id DESC LIMIT 1) AS last_detail,(SELECT l.action FROM log_approval_logs l WHERE l.approval_id=log_approvals.id ORDER BY l.id DESC LIMIT 1) AS last_action" : "";
+                $rows = ordesk_live_rows($conn, "SELECT id,approval_no,requester_department,status,updated_at$typeSel$rmkSel FROM log_approvals WHERE status='PENDING' ORDER BY updated_at DESC LIMIT 30");
+                foreach ($rows as $r) ordesk_live_add($items, "LOG_APPROVALS", $r["id"], $r["approval_no"], "LOG_PENDING", $r["status"], "Approval request waiting", $typeOf($r) . $logNo($r["approval_no"]) . " from " . ($r["requester_department"] ?: "a department") . " is waiting for your approval." . (($r["last_action"] ?? "") === "REMARK" ? " Requester remarks: " . mb_substr(trim((string)$r["last_detail"]), 0, 140) : ""), $logUrl . intval($r["id"]), "Review Request", 88, $r["updated_at"], true, $r["updated_at"]);
                 $rows = ordesk_live_rows($conn, "SELECT id,approval_no,requester_department,status,updated_at$typeSel FROM log_approvals WHERE status='CANCELLED' AND updated_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY updated_at DESC LIMIT 30");
                 foreach ($rows as $r) ordesk_live_add($items, "LOG_APPROVALS", $r["id"], $r["approval_no"], "LOG_CANCELLED", $r["status"], "Request cancelled", $typeOf($r) . $logNo($r["approval_no"]) . " from " . ($r["requester_department"] ?: "a department") . " was cancelled.", $logUrl . intval($r["id"]), "View Request", 46, $r["updated_at"], false);
                 if ($hasInv) {
@@ -1147,14 +1087,6 @@ if (!function_exists("ordesk_collect_live_notifications")) {
             $today = date("Y-m-d");
             $rows = ordesk_live_rows($conn, "SELECT id,title,end_date,DATEDIFF(end_date,?) AS days_left FROM acc_contracts WHERE archived=0 AND end_date>=? AND DATEDIFF(end_date,?)<=reminder_days ORDER BY end_date LIMIT 30", "sss", $today, $today, $today);
             foreach ($rows as $r) ordesk_live_add($items, "ACCOUNTING_CON", $r["id"], $r["title"], "CON_EXPIRING", "EXPIRING:" . $r["end_date"], "Contract expiring", $r["title"] . " ends on " . $r["end_date"] . " (" . intval($r["days_left"]) . " day(s) left).", "accounting_contracts.php?id=" . intval($r["id"]), "Open Contract", 80, $today . " 00:00:00", true);
-        }
-
-        /* HR INVENTORY REQUESTS (legacy information handoff) */
-        if (ordesk_live_table_exists($conn, "department_inventory_requests")) {
-            if ($ctx["is_admin_office"] || $isAdmin) {
-                $rows = ordesk_live_rows($conn, "SELECT id,request_no,requester_department,target_department,item_name,status,updated_at FROM department_inventory_requests WHERE target_department='ADMIN OFFICE' AND status='PENDING' AND updated_at>=DATE_SUB(NOW(), INTERVAL 14 DAY) ORDER BY updated_at DESC LIMIT 40");
-                foreach ($rows as $r) ordesk_live_add($items, "HR_INVENTORY", $r["id"], $r["request_no"], "NEW_REQUEST", $r["status"], "HR inventory request", $r["request_no"] . " requests " . $r["item_name"] . ".", "hr_inventory_request.php?request_id=" . intval($r["id"]), "View Request", 78, $r["updated_at"], false);
-            }
         }
 
         /* MARKETING / CREATIVE REQUESTS */
@@ -1304,6 +1236,7 @@ if (!function_exists("ordesk_collect_live_notifications")) {
             }
         }
 
+        try { require_once __DIR__ . "/ms_notifications.php"; $items += ms_live_notifications($conn, $ctx); } catch (Throwable $e) { error_log("MONTHLY_SUPPLIES bell: " . $e->getMessage()); } // V2.1042, isolated and fail-safe
         try { require_once __DIR__ . "/adt_notifications.php"; $items += adt_live_notifications($conn, $ctx); } catch (Throwable $e) { error_log("ADMIN_TICKETS bell: " . $e->getMessage()); } // V2.1013, isolated and fail-safe
 
         // Permit Files expiry reminders (intern V2.745) use the existing per-user read state and bell.
