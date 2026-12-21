@@ -177,37 +177,12 @@ function supply_movement_filter_state() {
     if (strlen($user) > 180) $user = substr($user, 0, 180);
     $q = trim((string)($_GET['movement_q'] ?? ''));
     if (strlen($q) > 100) $q = substr($q, 0, 100);
-    return ['from'=>$from,'to'=>$to,'flow'=>$flow,'item_id'=>$itemId,'category'=>$category,'branch'=>$branch,'user'=>$user,'q'=>$q];
+    $dest = trim((string)($_GET['movement_dest'] ?? ''));
+    if (strlen($dest) > 100) $dest = substr($dest, 0, 100);
+    return ['from'=>$from,'to'=>$to,'flow'=>$flow,'item_id'=>$itemId,'category'=>$category,'branch'=>$branch,'user'=>$user,'q'=>$q,'dest'=>$dest];
 }
 
-function supply_movement_where_sql($conn, $filters, $includeFlow = true) {
-    $from = mysqli_real_escape_string($conn, $filters['from']);
-    $to = mysqli_real_escape_string($conn, $filters['to']);
-    $where = ["DATE(m.created_at) BETWEEN '{$from}' AND '{$to}'"];
-    if (intval($filters['item_id']) > 0) $where[] = 'm.supply_item_id=' . intval($filters['item_id']);
-    if ($filters['category'] !== '') {
-        $safe = mysqli_real_escape_string($conn, $filters['category']);
-        $where[] = "i.category='{$safe}'";
-    }
-    if ($filters['branch'] !== '') {
-        $safe = mysqli_real_escape_string($conn, $filters['branch']);
-        $where[] = "COALESCE(r.branch,'')='{$safe}'";
-    }
-    if ($filters['user'] !== '') {
-        $safe = mysqli_real_escape_string($conn, $filters['user']);
-        $where[] = "COALESCE(m.performed_by_email,'')='{$safe}'";
-    }
-    if ($filters['q'] !== '') {
-        $safe = mysqli_real_escape_string($conn, $filters['q']);
-        $where[] = "(i.item_description LIKE '%{$safe}%' OR i.item_code LIKE '%{$safe}%' OR i.category LIKE '%{$safe}%' OR COALESCE(m.reference_no,'') LIKE '%{$safe}%' OR COALESCE(m.reason,'') LIKE '%{$safe}%' OR COALESCE(m.performed_by_email,'') LIKE '%{$safe}%' OR COALESCE(r.request_no,'') LIKE '%{$safe}%' OR COALESCE(r.branch,'') LIKE '%{$safe}%')";
-    }
-    if ($includeFlow) {
-        if ($filters['flow'] === 'in') $where[] = 'm.after_on_hand > m.before_on_hand';
-        elseif ($filters['flow'] === 'out') $where[] = 'm.after_on_hand < m.before_on_hand';
-        elseif ($filters['flow'] === 'adjustments') $where[] = "(m.movement_type LIKE 'ADJUSTMENT_%' OR m.movement_type LIKE 'REVERSAL_%')";
-    }
-    return implode(' AND ', $where);
-}
+/* supply_movement_dest_sql() and supply_movement_where_sql() live in helpers/admin_supplies.php (shared with inventory.php). */
 
 function supply_movement_flow($before, $after) {
     $delta = (float)$after - (float)$before;
@@ -361,6 +336,7 @@ function supply_json_exit($success, $message, $payload = [], $statusCode = 200) 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string)($_POST['action'] ?? '');
     try {
+        if ($isRequester || $isAdl) throw new Exception('Supply Requests are retired. Use Monthly Supplies.');
         if ($action === 'create_request') {
             if (!$isRequester || $requesterUnit === '') throw new Exception('Only a valid Branch or Stock Control account can create a supply request.');
             $purpose = trim((string)($_POST['purpose'] ?? ''));
@@ -710,6 +686,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             mysqli_begin_transaction($conn);
             try {
+                // A deactivated category cannot receive items (an item already in it may still be edited without changing category).
+                $catChk = mysqli_query($conn, "SELECT is_active FROM office_supply_categories WHERE name='" . mysqli_real_escape_string($conn,$category) . "' LIMIT 1");
+                $catRow = $catChk ? mysqli_fetch_row($catChk) : null;
+                if ($catRow && (int)$catRow[0] === 0 && !($oldItem && strcasecmp((string)$oldItem['category'], $category) === 0)) throw new Exception('Category "' . $category . '" is deactivated. Reactivate it or choose another category.');
                 mysqli_query($conn, "INSERT IGNORE INTO office_supply_categories (name,is_active,created_by) VALUES ('" . mysqli_real_escape_string($conn,$category) . "',1,{$userId})");
                 mysqli_query($conn, "INSERT IGNORE INTO office_supply_uoms (name,is_active,created_by) VALUES ('" . mysqli_real_escape_string($conn,$uom) . "',1,{$userId})");
                 if ($itemId > 0) {
@@ -929,7 +909,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!$headers) { fclose($handle); throw new Exception('The CSV file has no header row.'); }
             $map=[]; foreach($headers as $index=>$header){$key=strtolower(trim(preg_replace('/[^a-z0-9]+/i','_', (string)$header),'_'));$map[$key]=$index;}
             foreach(['item_description','category','uom'] as $required) if(!array_key_exists($required,$map)){fclose($handle);throw new Exception('Missing required CSV column: '.$required);}
-            $rows=[];$line=1;
+            $rows=[];$line=1;$negativeLines=[];
             while (($values = fgetcsv($handle, 0, ',', '"', '\\')) !== false) {
                 $line++;
                 $hasValue = false;
@@ -939,7 +919,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $get=function($key)use($map,$values){return array_key_exists($key,$map)?trim((string)($values[$map[$key]]??'')):'';};
                 $row=['line'=>$line,'item_code'=>strtoupper($get('item_code')),'item_description'=>strtoupper($get('item_description')),'category'=>strtoupper($get('category')),'uom'=>strtoupper($get('uom')),'threshold_qty'=>(float)$get('threshold_qty'),'target_stock_qty'=>(float)$get('target_stock_qty'),'preferred_supplier'=>$get('preferred_supplier'),'search_aliases'=>$get('search_aliases'),'is_accountable'=>in_array(strtolower($get('is_accountable')),['1','yes','true','y'],true)?1:0,'is_active'=>!in_array(strtolower($get('is_active')),['0','no','false','n','inactive'],true)?1:0];
                 if($row['item_description']===''||$row['category']===''||$row['uom']==='') {fclose($handle);throw new Exception('CSV row '.$line.' is missing item description, category, or UOM.');}
-                if($row['threshold_qty']<0||$row['target_stock_qty']<0){fclose($handle);throw new Exception('CSV row '.$line.' has a negative threshold or target stock.');}
+                if($row['threshold_qty']<0||$row['target_stock_qty']<0){$row['threshold_qty']=max(0,$row['threshold_qty']);$row['target_stock_qty']=max(0,$row['target_stock_qty']);$negativeLines[]=$line;}
                 $rows[]=$row;
             }
             fclose($handle);
@@ -984,6 +964,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 $categorySafe = mysqli_real_escape_string($conn, $category);
                 $uomSafe = mysqli_real_escape_string($conn, $uom);
+                $catChk = mysqli_query($conn, "SELECT is_active FROM office_supply_categories WHERE name='{$categorySafe}' LIMIT 1");
+                $catRow = $catChk ? mysqli_fetch_row($catChk) : null;
+                if ($catRow && (int)$catRow[0] === 0 && !($existing && strcasecmp((string)($existing['category'] ?? ''), $category) === 0)) throw new Exception('CSV row ' . $lineNo . ': category "' . $category . '" is deactivated. Reactivate it or use another category.');
                 mysqli_query($conn, "INSERT IGNORE INTO office_supply_categories (name,is_active,created_by) VALUES ('{$categorySafe}',1,{$userId})");
                 mysqli_query($conn, "INSERT IGNORE INTO office_supply_uoms (name,is_active,created_by) VALUES ('{$uomSafe}',1,{$userId})");
 
@@ -1002,7 +985,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     mysqli_stmt_close($stmt);
                     $after = supply_load_item($conn, $existingId, false);
                     supply_log_item_change($conn, $existingId, 'CSV_UPDATED', $before, supply_item_snapshot($after), 'Supply master CSV import.');
-                    $updated++;
+                    if (supply_item_snapshot($after) != $before) $updated++; // unchanged rows are not counted, so a re-run reports 0
                 } else {
                     $code = $itemCode !== '' ? $itemCode : supply_generate_item_code($conn);
                     $stmt = mysqli_prepare($conn, "INSERT INTO office_supply_items (item_code,category,item_description,uom,threshold_qty,target_stock_qty,preferred_supplier,search_aliases,is_accountable,is_active,created_by) VALUES (?,?,?,?,?,?,NULLIF(?,''),NULLIF(?,''),?,?,?)");
@@ -1015,8 +998,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $created++;
                 }
             }
+            $flagNote = $negativeLines ? ' Negative values were set to 0 on row(s) ' . implode(', ', $negativeLines) . '.' : '';
+            if (isset($_POST['preview_only'])) {
+                mysqli_rollback($conn);
+                $message = 'Preview only: ' . $created . ' would be added, ' . $updated . ' would be updated. Nothing was saved.' . $flagNote;
+                if ($isAjaxRequest) supply_json_exit(true, $message, ['preview'=>true]);
+                supply_flash('success', $message);
+                header('Location: ' . (($_POST['return_to'] ?? '') === 'inventory' ? 'inventory.php?view=import' : 'admin_supplies.php?mode=inventory'));
+                exit;
+            }
             mysqli_commit($conn);
-            $message = 'Supply master import completed: ' . $created . ' added, ' . $updated . ' updated. Stock balances were not changed.';
+            $message = 'Supply master import completed: ' . $created . ' added, ' . $updated . ' updated. Stock balances were not changed.' . $flagNote;
             supply_log_activity($conn, 'IMPORT_SUPPLY_MASTER', 'SUPPLY-MASTER', $message);
             if ($isAjaxRequest) supply_json_exit(true, $message, ['reload'=>true]);
             supply_flash('success', $message);
@@ -1079,28 +1071,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $reason = trim((string)($_POST['reason'] ?? ''));
             $reference = trim((string)($_POST['reference_no'] ?? ''));
             $direction = strtoupper(trim((string)($_POST['direction'] ?? 'ADD')));
-            if ($itemId <= 0 || $qty <= 0 || $reason === '') throw new Exception('Item, positive quantity, and reason are required.');
             if ($action === 'stock_in') $direction = 'ADD';
             if (!in_array($direction, ['ADD','DEDUCT'], true)) throw new Exception('Invalid stock adjustment direction.');
-            mysqli_begin_transaction($conn);
-            $stmt = mysqli_prepare($conn, "SELECT * FROM office_supply_items WHERE id = ? LIMIT 1 FOR UPDATE");
-            mysqli_stmt_bind_param($stmt, 'i', $itemId);
-            mysqli_stmt_execute($stmt);
-            $result = mysqli_stmt_get_result($stmt);
-            $item = $result ? mysqli_fetch_assoc($result) : null;
-            mysqli_stmt_close($stmt);
-            if (!$item) throw new Exception('Supply item not found.');
-            $before = (float)$item['on_hand_qty'];
-            $reserved = (float)$item['reserved_qty'];
-            if ($direction === 'DEDUCT' && ($before - $reserved) < $qty) throw new Exception('Cannot deduct reserved stock or create a negative available balance.');
-            $after = $direction === 'ADD' ? $before + $qty : $before - $qty;
-            $stmt = mysqli_prepare($conn, "UPDATE office_supply_items SET on_hand_qty = ? WHERE id = ?");
-            mysqli_stmt_bind_param($stmt, 'di', $after, $itemId);
-            if (!mysqli_stmt_execute($stmt)) throw new Exception('Unable to update stock.');
-            mysqli_stmt_close($stmt);
             $movementType = $action === 'stock_in' ? 'STOCK_IN' : ($direction === 'ADD' ? 'ADJUSTMENT_ADD' : 'ADJUSTMENT_DEDUCT');
-            if ($reference === '') $reference = supply_generate_movement_reference($conn, $movementType === 'STOCK_IN' ? 'IN' : 'ADJ');
-            supply_add_movement($conn, $itemId, 0, $movementType, $qty, $before, $after, $reserved, $reserved, $reference, $reason);
+            mysqli_begin_transaction($conn);
+            [$item, $before, $after] = supply_apply_stock_change($conn, $itemId, $movementType, $qty, $reference, $reason);
             mysqli_commit($conn);
             supply_log_activity($conn, $movementType, $item['item_code'], $item['item_description'] . ': ' . supply_num($before) . ' → ' . supply_num($after) . ' / ' . $reason);
             $successMessage = $item['item_description'] . ' inventory updated automatically.';
@@ -1147,9 +1122,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $mode = strtolower(trim((string)($_GET['mode'] ?? supply_mode_default($isRequester, $isAdl, $isAdminOffice))));
 $allowedModes = ['request','approvals','inventory','movements','requests','reports','history'];
 if (!in_array($mode, $allowedModes, true)) $mode = supply_mode_default($isRequester, $isAdl, $isAdminOffice);
-if ($isRequester && !in_array($mode, ['request','history'], true)) $mode = 'request';
-if ($isAdl && !in_array($mode, ['approvals','history'], true)) $mode = 'approvals';
-if ($isAdminOffice && $mode === 'approvals') $mode = 'requests';
+/* Monthly Supplies replaced Supply Requests for Branch / Stock Control / ADL accounts. */
+if ($isRequester || $isAdl) { header('Location: monthly_supplies.php'); exit; }
+if ($mode === 'approvals') $mode = 'requests';
 $branchView = 'catalog';
 if ($isRequester && $mode === 'request') {
     $requestedView = strtolower(trim((string)($_GET['view'] ?? 'catalog')));
@@ -1185,13 +1160,13 @@ if ($isBranch && $mode === 'request' && $branchView === 'catalog') {
 $movementFilters = supply_movement_filter_state();
 if ($mode === 'movements' && $canInventory && in_array((string)($_GET['movement_export'] ?? ''), ['csv','excel'], true)) {
     $movementWhere = supply_movement_where_sql($conn, $movementFilters, true);
-    $sql = "SELECT m.*, i.item_code, i.item_description, i.category, i.uom, r.request_no, r.branch FROM office_supply_movements m INNER JOIN office_supply_items i ON i.id=m.supply_item_id LEFT JOIN office_supply_requests r ON r.id=m.request_id WHERE {$movementWhere} ORDER BY m.created_at DESC,m.id DESC";
+    $sql = "SELECT m.*, i.item_code, i.item_description, i.category, i.uom, r.request_no, r.branch," . supply_movement_dest_sql() . " AS dest FROM office_supply_movements m INNER JOIN office_supply_items i ON i.id=m.supply_item_id LEFT JOIN office_supply_requests r ON r.id=m.request_id WHERE {$movementWhere} ORDER BY m.created_at DESC,m.id DESC";
     $result = mysqli_query($conn, $sql);
     $rows = [];
     if ($result) while ($row = mysqli_fetch_assoc($result)) $rows[] = $row;
     $format = (string)$_GET['movement_export'];
     $filenameBase = 'stock-movements-' . $movementFilters['from'] . '-to-' . $movementFilters['to'];
-    $headers = ['Date','Item Code','Item Description','Category','UOM','Movement Type','Flow','Movement Qty','IN Qty','OUT Qty','Before','After','Reference','Branch','Request No','Reason','Processed By','Reversal Status'];
+    $headers = ['Date','Item Code','Item Description','Category','UOM','Movement Type','Flow','Movement Qty','IN Qty','OUT Qty','Before','After','Reference','Branch / Section','Request No','Reason','Processed By','Reversal Status'];
     if ($format === 'csv') {
         header('Content-Type: text/csv; charset=UTF-8');
         header('Content-Disposition: attachment; filename="' . $filenameBase . '.csv"');
@@ -1203,7 +1178,7 @@ if ($mode === 'movements' && $canInventory && in_array((string)($_GET['movement_
             $flow = supply_movement_flow($row['before_on_hand'],$row['after_on_hand']);
             fputcsv($out, [
                 $row['created_at'],$row['item_code'],$row['item_description'],$row['category'],$row['uom'],supply_movement_type_label($row['movement_type']),$flow,(float)$row['quantity'],
-                $delta>0?$delta:0,$delta<0?abs($delta):0,$row['before_on_hand'],$row['after_on_hand'],$row['reference_no'],$row['branch'],$row['request_no'],$row['reason'],$row['performed_by_email'],
+                $delta>0?$delta:0,$delta<0?abs($delta):0,$row['before_on_hand'],$row['after_on_hand'],$row['reference_no'],$row['dest'],$row['request_no'],$row['reason'],$row['performed_by_email'],
                 !empty($row['reversed_at'])?'REVERSED':(intval($row['original_movement_id']??0)>0?'REVERSAL ENTRY':'ACTIVE')
             ]);
         }
@@ -1218,7 +1193,7 @@ if ($mode === 'movements' && $canInventory && in_array((string)($_GET['movement_
         $delta = (float)$row['after_on_hand']-(float)$row['before_on_hand'];
         $data = [
             $row['created_at'],$row['item_code'],$row['item_description'],$row['category'],$row['uom'],supply_movement_type_label($row['movement_type']),supply_movement_flow($row['before_on_hand'],$row['after_on_hand']),(float)$row['quantity'],
-            $delta>0?$delta:0,$delta<0?abs($delta):0,$row['before_on_hand'],$row['after_on_hand'],$row['reference_no'],$row['branch'],$row['request_no'],$row['reason'],$row['performed_by_email'],
+            $delta>0?$delta:0,$delta<0?abs($delta):0,$row['before_on_hand'],$row['after_on_hand'],$row['reference_no'],$row['dest'],$row['request_no'],$row['reason'],$row['performed_by_email'],
             !empty($row['reversed_at'])?'REVERSED':(intval($row['original_movement_id']??0)>0?'REVERSAL ENTRY':'ACTIVE')
         ];
         echo '<tr>'; foreach ($data as $value) echo '<td>' . supply_h($value) . '</td>'; echo '</tr>';
@@ -1307,6 +1282,7 @@ $inventoryTotalPages = 1;
 $inventoryFrom = 0;
 $inventoryTo = 0;
 $inventoryMovementHistory = [];
+$inventoryLedger = []; // itemId => ['n'=>total movements, 'rows'=>latest 6]
 $inventoryChangeHistory = [];
 $inventoryClientData = [];
 $supplyCategoryOptions = [];
@@ -1314,13 +1290,15 @@ $supplyUomOptions = [];
 $supplyMergeOptions = [];
 
 $movementRows = [];
+$movementDestChips = [];
+$movementItemHead = null;
 $movementClientData = [];
 $movementItemOptions = [];
 $movementCategoryOptions = [];
 $movementBranchOptions = [];
 $movementUserOptions = [];
 $movementPage = max(1, intval($_GET['movement_page'] ?? 1));
-$movementPerPage = 20;
+$movementPerPage = 100;
 $movementTotal = 0;
 $movementTotalPages = 1;
 $movementFromRow = 0;
@@ -1386,6 +1364,7 @@ if ($mode === 'inventory' && $canInventory) {
     } elseif ($inventoryStatus === 'normal') {
         $inventoryWhere[] = 'is_active=1 AND GREATEST(on_hand_qty-reserved_qty,0)>threshold_qty';
     }
+    if (intval($_GET['edit'] ?? 0) > 0) $inventoryWhere = ['id=' . intval($_GET['edit'])]; // deep link from Inventory "Edit item": show that item whatever the filters/page
     $inventoryWhereSql = implode(' AND ', $inventoryWhere);
     $countResult = mysqli_query($conn, "SELECT COUNT(*) AS total FROM office_supply_items WHERE {$inventoryWhereSql}");
     if ($countResult && ($countRow = mysqli_fetch_assoc($countResult))) $inventoryTotalFiltered = intval($countRow['total'] ?? 0);
@@ -1419,6 +1398,13 @@ if ($mode === 'inventory' && $canInventory) {
                     'created_at' => $createdTs ? date('M j, Y g:i A', $createdTs) : (string)$historyRow['created_at'],
                 ];
             }
+        }
+        $cntResult = mysqli_query($conn, "SELECT supply_item_id, COUNT(*) c FROM office_supply_movements WHERE supply_item_id IN ({$inventoryIdSql}) AND after_on_hand<>before_on_hand GROUP BY supply_item_id");
+        if ($cntResult) while ($cr = mysqli_fetch_assoc($cntResult)) $inventoryLedger[intval($cr['supply_item_id'])] = ['n'=>intval($cr['c']),'rows'=>[]];
+        $ledResult = mysqli_query($conn, "SELECT m.supply_item_id, m.movement_type, m.before_on_hand, m.after_on_hand, m.created_at, " . supply_movement_dest_sql() . " AS dest FROM office_supply_movements m LEFT JOIN office_supply_requests r ON r.id=m.request_id WHERE m.supply_item_id IN ({$inventoryIdSql}) AND m.after_on_hand<>m.before_on_hand ORDER BY m.created_at DESC, m.id DESC");
+        if ($ledResult) while ($lr = mysqli_fetch_assoc($ledResult)) {
+            $lid = intval($lr['supply_item_id']);
+            if (isset($inventoryLedger[$lid]) && count($inventoryLedger[$lid]['rows']) < 6) $inventoryLedger[$lid]['rows'][] = $lr;
         }
         $changeResult = mysqli_query($conn, "SELECT supply_item_id,change_action,notes,changed_by_email,changed_at FROM office_supply_item_changes WHERE supply_item_id IN ({$inventoryIdSql}) ORDER BY changed_at DESC,id DESC");
         if ($changeResult) while ($changeRow = mysqli_fetch_assoc($changeResult)) {
@@ -1482,7 +1468,7 @@ if ($mode === 'movements' && $canInventory) {
     $movementFromRow = $movementTotal > 0 ? $movementOffset+1 : 0;
     $movementToRow = min($movementOffset+$movementPerPage,$movementTotal);
 
-    $result = mysqli_query($conn, "SELECT m.*, i.item_code,i.item_description,i.category,i.uom,r.request_no,r.branch FROM office_supply_movements m INNER JOIN office_supply_items i ON i.id=m.supply_item_id LEFT JOIN office_supply_requests r ON r.id=m.request_id WHERE {$movementWhere} ORDER BY m.created_at DESC,m.id DESC LIMIT {$movementPerPage} OFFSET {$movementOffset}");
+    $result = mysqli_query($conn, "SELECT m.*, i.item_code,i.item_description,i.category,i.uom,r.request_no,r.branch," . supply_movement_dest_sql() . " AS dest FROM office_supply_movements m INNER JOIN office_supply_items i ON i.id=m.supply_item_id LEFT JOIN office_supply_requests r ON r.id=m.request_id WHERE {$movementWhere} ORDER BY m.created_at DESC,m.id DESC LIMIT {$movementPerPage} OFFSET {$movementOffset}");
     if ($result) while ($row = mysqli_fetch_assoc($result)) {
         $delta = (float)$row['after_on_hand']-(float)$row['before_on_hand'];
         $flow = supply_movement_flow($row['before_on_hand'],$row['after_on_hand']);
@@ -1496,7 +1482,7 @@ if ($mode === 'movements' && $canInventory) {
         $movementClientData[intval($row['id'])] = [
             'id'=>intval($row['id']),'item_code'=>(string)$row['item_code'],'item_description'=>(string)$row['item_description'],'category'=>(string)$row['category'],'uom'=>(string)$row['uom'],
             'movement_type'=>$type,'type_label'=>$row['type_label'],'flow'=>$flow,'quantity'=>(abs($delta)>0.000001?abs($delta):(float)$row['quantity']),'before'=>(float)$row['before_on_hand'],'after'=>(float)$row['after_on_hand'],
-            'reference'=>(string)($row['reference_no']??''),'branch'=>(string)($row['branch']??''),'request_no'=>(string)($row['request_no']??''),'reason'=>(string)($row['reason']??''),
+            'reference'=>(string)($row['reference_no']??''),'branch'=>(string)($row['dest']??''),'request_no'=>(string)($row['request_no']??''),'reason'=>(string)($row['reason']??''),
             'performed_by'=>(string)($row['performed_by_email']??''),'created_at'=>(string)$row['created_at'],'reversed_at'=>(string)($row['reversed_at']??''),'reversal_reason'=>(string)($row['reversal_reason']??''),
             'is_reversal'=>intval($row['original_movement_id']??0)>0,'can_reverse'=>$canReverse
         ];
@@ -1508,6 +1494,16 @@ if ($mode === 'movements' && $canInventory) {
         $movementSummary['total_in']=(float)($summaryRow['total_in']??0);
         $movementSummary['total_out']=(float)($summaryRow['total_out']??0);
         $movementSummary['adjustments']=intval($summaryRow['adjustment_count']??0);
+    }
+
+    // "Where it went": units taken out in the chosen range, per branch / section (ignores the Where filter so the chips stay clickable).
+    $destWhere = supply_movement_where_sql($conn, array_merge($movementFilters, ['dest'=>'']), false);
+    $destResult = mysqli_query($conn, "SELECT " . supply_movement_dest_sql() . " AS dest, SUM(m.before_on_hand-m.after_on_hand) AS qty FROM office_supply_movements m INNER JOIN office_supply_items i ON i.id=m.supply_item_id LEFT JOIN office_supply_requests r ON r.id=m.request_id WHERE {$destWhere} AND m.after_on_hand<m.before_on_hand GROUP BY dest HAVING dest IS NOT NULL AND dest<>'' ORDER BY qty DESC LIMIT 12");
+    if ($destResult) while ($row = mysqli_fetch_assoc($destResult)) $movementDestChips[(string)$row['dest']] = (float)$row['qty'];
+    $movementItemHead = null;
+    if (intval($movementFilters['item_id']) > 0) {
+        $headResult = mysqli_query($conn, "SELECT item_description,item_code,uom,on_hand_qty FROM office_supply_items WHERE id=" . intval($movementFilters['item_id']) . " LIMIT 1");
+        if ($headResult) $movementItemHead = mysqli_fetch_assoc($headResult) ?: null;
     }
 
     $itemIds = [];
@@ -1529,7 +1525,6 @@ if ($mode === 'movements' && $canInventory) {
 $where = "r.status<>'TEST_EXCLUDED'";
 if ($isBranch) $where .= " AND UPPER(COALESCE(r.requester_type,'BRANCH'))='BRANCH' AND r.branch='" . mysqli_real_escape_string($conn, $branch) . "'";
 if ($isStockControl) $where .= " AND UPPER(COALESCE(r.requester_type,''))='STOCK_CONTROL'"; // PATCH V2 356: Stock Control requests are department-visible so the team can track progress across shifts/accounts.
-if ($mode === 'approvals') $where .= " AND UPPER(COALESCE(r.requester_type,'BRANCH'))='BRANCH' AND r.status='PENDING_ADL_APPROVAL'";
 $requests = [];
 $result = mysqli_query($conn, "SELECT r.*, (SELECT p.request_no FROM office_supply_requests p WHERE p.id=r.revision_of_request_id LIMIT 1) AS revision_of_request_no, (SELECT c.id FROM office_supply_requests c WHERE c.revision_of_request_id=r.id LIMIT 1) AS revised_request_id, (SELECT c.request_no FROM office_supply_requests c WHERE c.revision_of_request_id=r.id LIMIT 1) AS revised_request_no, COUNT(ri.id) AS item_count, COALESCE(SUM(ri.requested_qty),0) AS total_requested, COALESCE(SUM(ri.released_qty),0) AS total_released FROM office_supply_requests r LEFT JOIN office_supply_request_items ri ON ri.request_id=r.id WHERE {$where} GROUP BY r.id ORDER BY r.updated_at DESC LIMIT 200");
 if ($result) while ($row = mysqli_fetch_assoc($result)) {
@@ -1829,6 +1824,11 @@ if ($mode === 'reports') {
         .movement-drawer{width:min(470px,100vw)}.movement-detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:13px 0}.movement-detail{border:1px solid #e2e9f3;border-radius:10px;padding:10px;background:#fbfdff}.movement-detail span{display:block;color:#778398;font-size:10px;text-transform:uppercase;font-weight:900}.movement-detail b{display:block;margin-top:5px;color:#244a88;font-size:12px;word-break:break-word}.reversal-box{margin-top:16px;border-top:1px solid #e4ebf5;padding-top:15px}.reversal-box h3{margin:0 0 7px;color:#174793;font-size:14px}.reversal-box p{margin:0 0 11px;color:#6b7890;font-size:11px;font-weight:700;line-height:1.45}
         @media(max-width:1320px){.movement-filter-primary{grid-template-columns:2fr 1fr 1fr}.movement-filter-primary .form-group:last-child{grid-column:1/-1}.movement-filter-secondary{grid-template-columns:1fr 1fr 1fr}.movement-filter-actions{grid-column:1/-1;justify-content:flex-start}.movement-summary-grid{grid-template-columns:repeat(3,1fr)}}
         @media(max-width:900px){.movement-header{flex-direction:column}.export-group{width:100%;justify-content:flex-start}.movement-filter-primary,.movement-filter-secondary{grid-template-columns:1fr 1fr}.movement-filter-primary .form-group:last-child,.movement-filter-actions{grid-column:1/-1}.movement-summary-grid{grid-template-columns:1fr 1fr}.movement-table-wrap{border:0;overflow:visible}.movement-table{min-width:0}.movement-table thead{display:none}.movement-table,.movement-table tbody,.movement-table tr,.movement-table td{display:block;width:100%}.movement-table tbody{display:grid;gap:10px}.movement-table tr{border:1px solid #e0e8f7;border-left-width:4px;border-radius:13px;padding:10px;background:#fff;box-shadow:0 4px 12px rgba(18,61,120,.04)}.movement-table td{display:grid;grid-template-columns:112px minmax(0,1fr);gap:10px;padding:7px 4px;border:0;align-items:start}.movement-table td:before{content:attr(data-label);color:#718096;font-size:9px;font-weight:900;text-transform:uppercase;letter-spacing:.03em}.movement-table td.movement-item{display:block;padding-bottom:10px;border-bottom:1px solid #edf1f7}.movement-table td.movement-item:before{display:block;margin-bottom:6px}.movement-user{max-width:none;white-space:normal;overflow:visible}.movement-status-note{max-width:none}.movement-actions{justify-content:flex-start}.movement-actions .btn{width:100%}.movement-table td.movement-empty{display:block;width:100%;padding:28px 14px}.movement-table td.movement-empty:before{display:none}.movement-detail-grid{grid-template-columns:1fr}}
+        .mv-presets{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px}.mv-preset{padding:6px 12px;border:1px solid #cfdaf0;border-radius:999px;background:#fff;color:#174793;font-size:12px;font-weight:800;text-decoration:none}.mv-preset.active{background:#174793;border-color:#174793;color:#fff}.mv-preset-note{font-size:11px;color:#7b8799}
+        .mv-dest{margin-bottom:16px}.mv-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.mv-chip{padding:5px 11px;border:1px solid #cfdaf0;border-radius:999px;background:#f5f8ff;color:#174793;font-size:12px;font-weight:800;text-decoration:none}.mv-chip em{font-style:normal;color:#b42318;margin-left:4px}.mv-chip.active{background:#174793;border-color:#174793;color:#fff}.mv-chip.active em{color:#ffd9d6}.mv-chip.clear{background:#fff}
+        .movement-table tr.mv-month td{background:#eef3fc;color:#174793;font-weight:900;font-size:12px;text-transform:uppercase;letter-spacing:.03em;padding:8px 12px}.movement-table tr.mv-month td:before{display:none}
+        .inv-led-row>td{padding:0 12px 12px;background:#f8faff}.inv-led{border:1px solid #dbe5f6;border-radius:12px;background:#fff;padding:12px 14px;display:grid;gap:10px}.inv-led-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-size:13px}.inv-led-tb{width:100%;border-collapse:collapse;font-size:12.5px}.inv-led-tb th,.inv-led-tb td{padding:6px 8px;border-bottom:1px solid #edf1f7;text-align:left}.inv-led-tb .r{text-align:right}.inv-led-tb .out{color:#b42318}.inv-led .btn{justify-self:start}
+        @media print{.sidebar,#sidebar,.movement-toolbar,.mv-presets,.mv-dest,.export-group,.pagination,.movement-actions,.movement-filter-note{display:none!important}}
         @media(max-width:620px){.movement-filter-primary,.movement-filter-secondary{grid-template-columns:1fr}.movement-filter-primary .form-group:last-child,.movement-filter-actions{grid-column:auto}.movement-filter-actions{display:grid;grid-template-columns:1fr 1fr}.movement-filter-actions .btn{width:100%}.movement-summary-grid{grid-template-columns:1fr}.export-group .btn{flex:1}.movement-table td{grid-template-columns:92px minmax(0,1fr)}}
     
         /* PATCH 196: focused Branch catalog and drawer workflow */
@@ -1890,7 +1890,6 @@ if ($mode === 'reports') {
     <div class="hero">
         <div class="request-copy"><h1><?php echo supply_h($pageHeading); ?></h1><p><?php echo supply_h($pageIntro); ?></p>
             <?php if ($isAdmin): ?><div class="tabs">
-                <?php if ($canApprove): ?><a class="tab <?php echo $mode==='approvals'?'active':''; ?>" href="admin_supplies.php?mode=approvals">Pending Approvals</a><?php endif; ?>
                 <?php if ($canInventory): ?><a class="tab <?php echo $mode==='requests'?'active':''; ?>" href="admin_supplies.php?mode=requests">Processing</a><a class="tab <?php echo $mode==='inventory'?'active':''; ?>" href="admin_supplies.php?mode=inventory">Inventory</a><a class="tab <?php echo $mode==='movements'?'active':''; ?>" href="admin_supplies.php?mode=movements">Stock Movements</a><a class="tab <?php echo $mode==='reports'?'active':''; ?>" href="admin_supplies.php?mode=reports">Reports</a><?php endif; ?>
                 <a class="tab <?php echo $mode==='history'?'active':''; ?>" href="admin_supplies.php?mode=history">History</a>
             </div><?php endif; ?>
@@ -2086,6 +2085,7 @@ if ($mode === 'reports') {
                     <td class="cell-status"><span class="pill <?php echo $statusClass; ?>"><?php echo $statusLabel; ?></span></td>
                     <td>
                         <div class="row-actions">
+                            <button type="button" class="btn btn-light inv-led-btn" data-led="inv-led-<?php echo $itemId; ?>" aria-expanded="false" aria-controls="inv-led-<?php echo $itemId; ?>">Ledger</button>
                             <button type="button" class="btn btn-primary manage-stock-btn" data-item-id="<?php echo $itemId; ?>" <?php echo !$isActive||!empty($item['merged_into_item_id'])?'disabled':''; ?>>Manage Stock</button>
                             <div class="more-menu">
                                 <button type="button" class="more-menu-toggle" aria-label="More actions" aria-expanded="false">⋮</button>
@@ -2100,6 +2100,16 @@ if ($mode === 'reports') {
                         </div>
                     </td>
                 </tr>
+                <tr class="inv-led-row" id="inv-led-<?php echo $itemId; ?>" hidden><td colspan="<?php echo $canSeeSupplyPrices ? 9 : 8; ?>">
+                    <?php $led = $inventoryLedger[$itemId] ?? ['n'=>0,'rows'=>[]]; ?>
+                    <div class="inv-led"><div class="inv-led-head"><b>Stock Ledger</b><span>On hand now: <b><?php echo supply_num($item['on_hand_qty']) . ' ' . supply_h($item['uom']); ?></b></span></div>
+                    <?php if ($led['rows']): ?><table class="inv-led-tb"><thead><tr><th>Date</th><th>Details</th><th class="r">Stock In</th><th class="r">Stock Out</th><th class="r">Balance</th></tr></thead><tbody>
+                    <?php foreach ($led['rows'] as $lr): $d = (float)$lr['after_on_hand']-(float)$lr['before_on_hand']; ?>
+                        <tr><td><?php echo supply_h(date('m/d/Y', strtotime($lr['created_at']))); ?></td><td><?php echo supply_h(supply_movement_type_label($lr['movement_type']) . ($lr['dest'] ? ' — ' . $lr['dest'] : '')); ?></td><td class="r"><?php echo $d>0 ? '+'.supply_num($d) : ''; ?></td><td class="r out"><?php echo $d<0 ? '-'.supply_num(abs($d)) : ''; ?></td><td class="r"><?php echo supply_num($lr['after_on_hand']); ?></td></tr>
+                    <?php endforeach; ?></tbody></table>
+                    <a class="btn btn-light" href="admin_supplies.php?<?php echo supply_h(http_build_query(['mode'=>'movements','item_id'=>$itemId,'from'=>'2000-01-01','to'=>date('Y-m-d')])); ?>">View all <?php echo intval($led['n']); ?> movements</a>
+                    <?php else: ?><div class="meta">No stock movements recorded yet.</div><?php endif; ?></div>
+                </td></tr>
             <?php endforeach; if (!$inventoryItems): ?>
                 <tr><td colspan="<?php echo $canSeeSupplyPrices ? 9 : 8; ?>" class="inventory-empty">No inventory items match the selected search or filters.</td></tr>
             <?php endif; ?></tbody></table></div>
@@ -2122,6 +2132,7 @@ if ($mode === 'reports') {
     <?php endif; ?>
 
     <?php if ($mode === 'inventory' && $canInventory): ?>
+        <script>document.addEventListener('click',function(e){var b=e.target.closest('.inv-led-btn');if(!b)return;var p=document.getElementById(b.getAttribute('data-led'));if(!p)return;var o=p.hidden;p.hidden=!o;b.setAttribute('aria-expanded',o?'true':'false');});</script>
         <div class="drawer-backdrop" id="stockDrawerBackdrop"></div>
         <aside class="stock-drawer" id="stockDrawer" aria-hidden="true" aria-labelledby="stockDrawerTitle">
             <div class="drawer-head">
@@ -2189,16 +2200,27 @@ if ($mode === 'reports') {
         $movementQueryParams = [
             'mode'=>'movements','from'=>$movementFilters['from'],'to'=>$movementFilters['to'],'flow'=>$movementFilters['flow'],
             'item_id'=>$movementFilters['item_id'],'movement_category'=>$movementFilters['category'],'movement_branch'=>$movementFilters['branch'],
-            'movement_user'=>$movementFilters['user'],'movement_q'=>$movementFilters['q']
+            'movement_user'=>$movementFilters['user'],'movement_q'=>$movementFilters['q'],'movement_dest'=>$movementFilters['dest']
         ];
+        $mvToday = date('Y-m-d');
+        $mvPresets = [
+            'Today'=>[$mvToday,$mvToday],'Last 7 days'=>[date('Y-m-d',strtotime('-6 days')),$mvToday],'This month'=>[date('Y-m-01'),$mvToday],
+            'Last month'=>[date('Y-m-01',strtotime('first day of last month')),date('Y-m-t',strtotime('last day of last month'))],
+            'This quarter'=>[date('Y-m-01',strtotime(date('Y').'-'.(floor((date('n')-1)/3)*3+1).'-01')),$mvToday],
+            'This year'=>[date('Y-01-01'),$mvToday],'All time'=>['2000-01-01',$mvToday]
+        ];
+        $mvPresetUrl = function($range) use ($movementQueryParams) { return 'admin_supplies.php?' . http_build_query(array_merge($movementQueryParams,['from'=>$range[0],'to'=>$range[1]])); };
+        $mvDestUrl = function($dest) use ($movementQueryParams) { return 'admin_supplies.php?' . http_build_query(array_merge($movementQueryParams,['movement_dest'=>$dest])); };
+        $mvLastMonth = '';
         $movementExportCsv = 'admin_supplies.php?' . http_build_query(array_merge($movementQueryParams,['movement_export'=>'csv']));
         $movementExportExcel = 'admin_supplies.php?' . http_build_query(array_merge($movementQueryParams,['movement_export'=>'excel']));
     ?>
         <div class="panel">
             <div class="section-title movement-header">
-                <div><h2>Stock Movement Ledger</h2><div class="meta">Review inventory receipts, releases, adjustments, reservations, and corrections in one searchable ledger.</div></div>
-                <div class="export-group"><a class="btn btn-light" href="<?php echo supply_h($movementExportCsv); ?>">Export CSV</a><a class="btn btn-success" href="<?php echo supply_h($movementExportExcel); ?>">Export Excel</a></div>
+                <div><h2><?php echo $movementItemHead ? 'Stock Ledger — ' . supply_h($movementItemHead['item_description']) : 'Stock Movement Ledger'; ?></h2><div class="meta"><?php echo $movementItemHead ? supply_h($movementItemHead['item_code'] . ' • On hand now: ' . supply_num($movementItemHead['on_hand_qty']) . ' ' . $movementItemHead['uom']) . ' • <a href="admin_supplies.php?mode=inventory">Back to Inventory</a>' : 'Review inventory receipts, releases, adjustments, reservations, and corrections in one searchable ledger.'; ?></div></div>
+                <div class="export-group"><a class="btn btn-light" href="<?php echo supply_h($movementExportCsv); ?>">Export CSV</a><a class="btn btn-success" href="<?php echo supply_h($movementExportExcel); ?>">Export Excel</a><button type="button" class="btn btn-light" onclick="window.print()">PDF</button></div>
             </div>
+            <div class="mv-presets" aria-label="Date range presets"><?php foreach ($mvPresets as $label => $range): $on = $movementFilters['from']===$range[0] && $movementFilters['to']===$range[1]; ?><a class="mv-preset <?php echo $on?'active':''; ?>" href="<?php echo supply_h($mvPresetUrl($range)); ?>"><?php echo supply_h($label); ?></a><?php endforeach; ?><span class="mv-preset-note">or pick From / To below</span></div>
             <form method="GET" class="movement-toolbar">
                 <input type="hidden" name="mode" value="movements">
                 <div class="movement-filter-grid movement-filter-primary">
@@ -2226,15 +2248,19 @@ if ($mode === 'reports') {
             <div class="movement-summary-card adjustments"><span>Adjustments</span><strong><?php echo intval($movementSummary['adjustments']); ?></strong><small><?php echo intval($movementSummary['count']); ?> total movement records</small></div>
         </div>
 
+        <?php if ($movementDestChips): ?><div class="panel mv-dest"><b>Where it went</b><div class="mv-chips"><?php foreach ($movementDestChips as $dest => $qty): ?><a class="mv-chip <?php echo $movementFilters['dest']===(string)$dest?'active':''; ?>" href="<?php echo supply_h($mvDestUrl($movementFilters['dest']===(string)$dest?'':(string)$dest)); ?>"><?php echo supply_h($dest); ?> <em>-<?php echo supply_num($qty); ?></em></a><?php endforeach; ?><?php if ($movementFilters['dest']!==''): ?><a class="mv-chip clear" href="<?php echo supply_h($mvDestUrl('')); ?>">Show all</a><?php endif; ?></div></div><?php endif; ?>
+
         <div class="panel movement-list-panel">
-            <div class="inventory-result-line"><span>Showing <?php echo $movementFromRow; ?>–<?php echo $movementToRow; ?> of <?php echo $movementTotal; ?> movement(s)</span><span>20 records per page</span></div>
-            <div class="movement-table-wrap"><table class="movement-table"><thead><tr><th>Date</th><th>Supply / Movement</th><th>Change</th><th>Balance</th><th>Reference / Branch</th><th>Processed By</th><th>Status</th><th>Action</th></tr></thead><tbody>
+            <div class="inventory-result-line"><span>Showing <?php echo $movementFromRow; ?>–<?php echo $movementToRow; ?> of <?php echo $movementTotal; ?> movement(s)</span><span>100 records per page</span></div>
+            <div class="movement-table-wrap"><table class="movement-table"><thead><tr><th>Date</th><th>Supply / Movement</th><th>Change</th><th>Balance</th><th>Reference / Destination</th><th>Processed By</th><th>Status</th><th>Action</th></tr></thead><tbody>
                 <?php foreach($movementRows as $movement):
                     $isReversed = !empty($movement['reversed_at']);
                     $delta = (float)$movement['delta'];
                     $flowClass = strtolower($movement['flow']);
                     $rowFlowClass = in_array($flowClass,['in','out','system'],true) ? 'flow-'.$flowClass : 'flow-system';
+                    $mvMonth = date('F Y',strtotime($movement['created_at']));
                 ?>
+                    <?php if ($mvMonth !== $mvLastMonth): $mvLastMonth = $mvMonth; ?><tr class="mv-month"><td colspan="8"><?php echo supply_h($mvMonth); ?></td></tr><?php endif; ?>
                     <tr class="movement-row <?php echo $rowFlowClass; ?> <?php echo $isReversed?'reversed':''; ?>">
                         <td data-label="Date" class="movement-date"><b><?php echo supply_h(date('M d, Y',strtotime($movement['created_at']))); ?></b><div class="meta"><?php echo supply_h(date('h:i A',strtotime($movement['created_at']))); ?></div></td>
                         <td data-label="Supply / Movement" class="movement-item"><strong><?php echo supply_h($movement['item_description']); ?></strong><div class="meta"><?php echo supply_h($movement['item_code'].' • '.$movement['category'].' • '.$movement['uom']); ?></div><div class="movement-type-row"><span class="pill <?php echo $movement['flow']==='IN'?'green':($movement['flow']==='OUT'?'red':'gray'); ?>"><?php echo supply_h($movement['type_label']); ?></span><span class="movement-flow-chip <?php echo $flowClass; ?>"><?php echo supply_h($movement['flow']); ?></span></div></td>
@@ -2244,7 +2270,7 @@ if ($mode === 'reports') {
                             <?php else: ?><strong><?php echo supply_num($movement['quantity']); ?> <?php echo supply_h($movement['uom']); ?></strong><small>No on-hand change</small><?php endif; ?>
                         </td>
                         <td data-label="Balance" class="movement-balance"><?php echo supply_num($movement['before_on_hand']); ?> → <?php echo supply_num($movement['after_on_hand']); ?></td>
-                        <td data-label="Reference / Branch"><div class="movement-ref"><?php echo supply_h($movement['reference_no']?:'No reference'); ?></div><div class="meta"><?php echo supply_h(($movement['branch']?:'No branch').($movement['request_no']?' • '.$movement['request_no']:'')); ?></div></td>
+                        <td data-label="Reference / Destination"><div class="movement-ref"><?php echo supply_h($movement['reference_no']?:'No reference'); ?></div><div class="meta"><?php echo supply_h(($movement['dest']?:'No branch or section').($movement['request_no']?' • '.$movement['request_no']:'')); ?></div></td>
                         <td data-label="Processed By"><span class="movement-user" title="<?php echo supply_h($movement['performed_by_email']?:'System user'); ?>"><?php echo supply_h($movement['performed_by_email']?:'System user'); ?></span></td>
                         <td data-label="Status"><?php if($isReversed): ?><span class="pill gray">Reversed</span><div class="movement-status-note"><?php echo supply_h($movement['reversal_reason']?:'Corrected by reversal'); ?></div><?php elseif(intval($movement['original_movement_id']??0)>0): ?><span class="pill blue">Reversal Entry</span><?php else: ?><span class="pill green">Active</span><?php endif; ?></td>
                         <td data-label="Action"><div class="movement-actions"><button type="button" class="btn btn-light view-movement-btn" data-movement-id="<?php echo intval($movement['id']); ?>" data-can-reverse="<?php echo $movement['can_reverse']?'1':'0'; ?>">View Details</button></div></td>
@@ -2323,10 +2349,6 @@ if ($mode === 'reports') {
                         <div class="request-item <?php echo $isAdminOffice ? '' : 'privacy-view'; ?>"><div><small>Supply</small><b><?php echo supply_h($ri['item_description']); ?></b><div class="meta"><?php echo supply_h($ri['category'].' • '.$ri['uom']); ?><?php if ($ri['is_accountable']): ?> • Accountable: <?php echo supply_h(($ri['usage_reason']?:'-').' / Assigned: '.($ri['assigned_to']?:'-')); ?><?php endif; ?></div><?php if ($itemDecision!==''): ?><div class="meta" style="margin-top:6px;font-weight:800;color:<?php echo $itemDecision==='DECLINED'?'#a82121':($itemDecision==='ADJUSTED'?'#a45b00':'#13733c'); ?>"><?php echo $itemDecision==='DECLINED'?'❌ Declined by ADL':($itemDecision==='ADJUSTED'?'✏ Adjusted by ADL':'✓ Approved by ADL'); ?><?php if ($itemDecision==='DECLINED' && trim((string)($ri['adl_decision_reason']??''))!==''): ?> — <?php echo supply_h($ri['adl_decision_reason']); ?><?php endif; ?></div><?php endif; ?></div><div><small>Requested</small><b><?php echo supply_num($ri['requested_qty']); ?></b></div><div><small><?php echo $requestType === 'STOCK_CONTROL' ? 'For Processing' : 'Approved'; ?></small><b><?php echo supply_num($ri['approved_qty']); ?></b></div><div><small>Released</small><b><?php echo supply_num($ri['released_qty']); ?></b></div><?php if ($isAdminOffice): ?><div><small>Available</small><b><?php echo supply_num($available); ?></b></div><?php endif; ?></div>
                     <?php endforeach; ?></div>
                     <div class="actions">
-                        <?php if ($mode==='approvals' && $status==='PENDING_ADL_APPROVAL' && $canApprove): ?>
-                            <form method="POST" onsubmit="if(!confirm('Approve this entire supply request and send it to Admin Office?'))return false;const b=this.querySelector('button');b.disabled=true;b.textContent='Approving...';return true;"><?php echo csrf_field(); ?><input type="hidden" name="action" value="adl_decision"><input type="hidden" name="request_id" value="<?php echo intval($request['id']); ?>"><input type="hidden" name="decision" value="APPROVE"><button class="btn btn-success">Approve All</button></form>
-                            <form method="POST" class="inline-form" onsubmit="if(!confirm('Decline this entire request? The Branch will receive your note.'))return false;const b=this.querySelector('button');b.disabled=true;b.textContent='Declining...';return true;"><?php echo csrf_field(); ?><input type="hidden" name="action" value="adl_decision"><input type="hidden" name="request_id" value="<?php echo intval($request['id']); ?>"><input type="hidden" name="decision" value="DECLINE"><div class="form-group"><label>Decline Reason *</label><input required name="notes" maxlength="1000" placeholder="Explain why the request is declined"></div><button class="btn btn-danger">Decline All</button></form>
-                        <?php endif; ?>
                         <?php if ($mode==='requests' && in_array($status,['ADMIN_PENDING','ADL_APPROVED','ADL_PARTIALLY_APPROVED','PROCESSING','READY_FOR_RELEASE'],true) && $canInventory): ?><form method="POST" class="inline-form"><?php echo csrf_field(); ?><input type="hidden" name="action" value="prepare_request"><input type="hidden" name="request_id" value="<?php echo intval($request['id']); ?>"><div class="form-group"><label>Admin Notes</label><input name="admin_notes" placeholder="Optional preparation note"></div><button class="btn btn-primary"><?php echo $status==='READY_FOR_RELEASE'?'Refresh Reservation':'Auto Reserve Stock'; ?></button></form><?php endif; ?>
                         <?php if ($mode==='requests' && $status==='READY_FOR_RELEASE' && $canInventory): ?><form method="POST" onsubmit="return confirm('Release supplies and deduct inventory automatically?');"><?php echo csrf_field(); ?><input type="hidden" name="action" value="release_request"><input type="hidden" name="request_id" value="<?php echo intval($request['id']); ?>"><button class="btn btn-success">Confirm Release + Auto Deduct</button></form><?php endif; ?>
                         <?php if ($isBranch && $status==='RETURNED_FOR_REVISION'): ?><form method="POST" style="width:100%"><div class="inline-form"><?php echo csrf_field(); ?><input type="hidden" name="action" value="resubmit_request"><input type="hidden" name="request_id" value="<?php echo intval($request['id']); ?>"><div class="form-group"><label>Revised Purpose</label><input required name="purpose" value="<?php echo supply_h($request['purpose']); ?>"></div><div class="form-group"><label>Date Needed</label><input type="date" name="date_needed" value="<?php echo supply_h($request['date_needed']); ?>"></div></div><div class="inline-form" style="margin-top:8px"><?php foreach($request['items'] as $revisionItem): ?><div class="form-group"><input type="hidden" name="request_item_id[]" value="<?php echo intval($revisionItem['id']); ?>"><label><?php echo supply_h($revisionItem['item_description']); ?> Qty</label><input required type="number" min="0.01" step="0.01" name="revised_quantity[]" value="<?php echo supply_h($revisionItem['requested_qty']); ?>"></div><?php endforeach; ?></div><button class="btn btn-primary" style="margin-top:8px">Update & Resubmit to ADL</button></form><?php endif; ?>
@@ -2904,6 +2926,7 @@ if ($mode === 'reports') {
  document.querySelectorAll('.view-history-btn').forEach(btn=>btn.addEventListener('click',()=>openDrawer(Number(btn.dataset.itemId),'history')));
  document.querySelectorAll('.view-changes-btn').forEach(btn=>btn.addEventListener('click',()=>openDrawer(Number(btn.dataset.itemId),'changes')));
  document.querySelectorAll('.merge-item-btn').forEach(btn=>btn.addEventListener('click',()=>openDrawer(Number(btn.dataset.itemId),'merge')));
+ {const eid=Number(new URLSearchParams(location.search).get('edit')||0);if(eid&&inventoryItems[eid]&&document.querySelector('.edit-settings-btn[data-item-id="'+eid+'"]'))openDrawer(eid,'details');} // deep link from Inventory popup "Edit item"
  document.querySelectorAll('.more-menu-toggle').forEach(btn=>btn.addEventListener('click',e=>{e.stopPropagation();const menu=btn.closest('.more-menu');const list=menu.querySelector('.more-menu-list');const opening=!menu.classList.contains('open');closeMenus();if(opening){const rect=btn.getBoundingClientRect();list.style.top=(rect.bottom+6)+'px';list.style.left=Math.max(8,Math.min(window.innerWidth-233,rect.right-225))+'px';menu.classList.add('open');btn.setAttribute('aria-expanded','true');}}));
  document.querySelectorAll('.toggle-active-btn').forEach(btn=>btn.addEventListener('click',async()=>{if(btn.disabled)return;const item=inventoryItems[Number(btn.dataset.itemId)];if(!item)return;closeMenus();const activating=Number(item.is_active)!==1;if(!confirm((activating?'Reactivate ':'Deactivate ')+item.item_description+'?'))return;try{await submitAjax(actionFormData('toggle_supply_item',{item_id:item.id,active:activating?'1':'0'}),null);setTimeout(()=>location.reload(),450);}catch(e){}}));
  document.addEventListener('click',e=>{if(!e.target.closest('.more-menu'))closeMenus();});window.addEventListener('resize',closeMenus);window.addEventListener('scroll',closeMenus,true);

@@ -214,6 +214,10 @@ function accessReviewModules($user) {
         if ($reviewBranch === "SWASIA") {
             return ["Jobs Ticketing", "Assigned to SW Asia", "Jobs Reports"];
         }
+        require_once __DIR__ . "/helpers/inventory.php";
+        if (inv_branch_company($reviewBranch) === "SW") {
+            return ["Home", "Monthly Supplies"]; // John 2026-12-18: SW branch users
+        }
         return ["Home", "Pouch Delivery", "Display Asset", "Billing Ticketing", "HR Requests", "Creatives Materials"];
     }
 
@@ -338,7 +342,8 @@ function departmentOptionsHtml($groups, $selected = "") {
     }
     return $out;
 }
-$branches = ["OFAR", "OGAL", "OMEG", "ORMI", "OMOA", "OBIC", "SWASIA"];
+require_once __DIR__ . "/helpers/inventory.php";
+$branches = array_merge(inv_all_branches(), ["SWASIA"]);
 $scTags = userFetchScTags($conn);
 $nextScTag = userNextScTag($conn);
 $allowDepartmentSeedAccounts = $is_system_admin && !ordesk_is_production() && ordesk_env("ORDESK_ALLOW_SEED_ACCOUNTS", "1") === "1";
@@ -634,6 +639,10 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             flash("error", "Retail users must have a branch.");
             redirectSelf();
         }
+        if ($role === "RETAIL" && !in_array($branch, $branches, true)) {
+            flash("error", "Choose a valid branch.");
+            redirectSelf();
+        }
 
         if ($role === "STOCK_CONTROL" && $sc_tag === "") {
             flash("error", "Stock Control users must have an SC tag.");
@@ -757,6 +766,10 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
         if ($role === "RETAIL" && $branch === "") {
             flash("error", "Retail users must have a branch.");
+            redirectSelf();
+        }
+        if ($role === "RETAIL" && !in_array($branch, $branches, true)) {
+            flash("error", "Choose a valid branch.");
             redirectSelf();
         }
 
@@ -1389,11 +1402,15 @@ $cvaultCanView = cvault_can_view();
                 </div>
 
                 <div class="form-group branch-field">
+                    <label>Company</label>
+                    <select data-branch-company aria-label="Company"><option value="">All</option><option value="SW">SW</option><option value="OCAMPOS">Ocampos</option></select>
+                    <label>Area</label>
+                    <select data-branch-area aria-label="Area"><option value="">All</option><?php foreach (array_keys(inv_branch_map()) as $a): if ($a !== "OCAMPOS"): ?><option value="<?php echo h($a); ?>"><?php echo h($a); ?></option><?php endif; endforeach; ?></select>
                     <label>Branch</label>
                     <select name="branch">
                         <option value="">Select Branch</option>
                         <?php foreach ($branches as $b): ?>
-                            <option value="<?php echo h($b); ?>"><?php echo h(function_exists("ordesk_branch_label") ? ordesk_branch_label($b) : $b); ?></option>
+                            <option value="<?php echo h($b); ?>" data-company="<?php echo h(inv_branch_company($b)); ?>" data-area="<?php echo h(inv_branch_area($b)); ?>"><?php echo h(function_exists("ordesk_branch_label") ? ordesk_branch_label($b) : $b); ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
@@ -1608,11 +1625,15 @@ $cvaultCanView = cvault_can_view();
                                             </div>
 
                                             <div class="form-group branch-field">
+                                                <label>Company</label>
+                                                <select data-branch-company aria-label="Company" <?php echo !$is_system_admin ? "disabled" : ""; ?>><option value="">All</option><option value="SW">SW</option><option value="OCAMPOS">Ocampos</option></select>
+                                                <label>Area</label>
+                                                <select data-branch-area aria-label="Area" <?php echo !$is_system_admin ? "disabled" : ""; ?>><option value="">All</option><?php foreach (array_keys(inv_branch_map()) as $a): if ($a !== "OCAMPOS"): ?><option value="<?php echo h($a); ?>"><?php echo h($a); ?></option><?php endif; endforeach; ?></select>
                                                 <label>Branch</label>
                                                 <select name="branch" <?php echo !$is_system_admin ? "disabled" : ""; ?>>
                                                     <option value="">Select Branch</option>
                                                     <?php foreach ($branches as $b): ?>
-                                                        <option value="<?php echo h($b); ?>" <?php echo (function_exists("ordesk_normalize_branch_code") ? ordesk_normalize_branch_code($u["branch"] ?? "") : strtoupper(trim($u["branch"] ?? ""))) === $b ? "selected" : ""; ?>>
+                                                        <option value="<?php echo h($b); ?>" data-company="<?php echo h(inv_branch_company($b)); ?>" data-area="<?php echo h(inv_branch_area($b)); ?>" <?php echo (function_exists("ordesk_normalize_branch_code") ? ordesk_normalize_branch_code($u["branch"] ?? "") : strtoupper(trim($u["branch"] ?? ""))) === $b ? "selected" : ""; ?>>
                                                             <?php echo h(function_exists("ordesk_branch_label") ? ordesk_branch_label($b) : $b); ?>
                                                         </option>
                                                     <?php endforeach; ?>
@@ -1737,6 +1758,21 @@ $cvaultCanView = cvault_can_view();
 
 <script>
 const DEPT_GROUPS = <?php echo json_encode($departmentGroups); ?>;
+// Inventory v1: Company/Area only filter the Branch options; only "branch" is posted (server re-checks it).
+document.addEventListener("change", function (e) {
+    if (!e.target.matches("[data-branch-company], [data-branch-area]")) return;
+    const box = e.target.closest(".branch-field");
+    const co = box.querySelector("[data-branch-company]").value;
+    const areaSel = box.querySelector("[data-branch-area]");
+    if (co !== "SW") areaSel.value = "";
+    areaSel.disabled = co !== "SW";
+    const sel = box.querySelector("select[name=branch]");
+    sel.querySelectorAll("option[value]:not([value=''])").forEach(function (o) {
+        const show = (!co || o.dataset.company === co) && (!areaSel.value || o.dataset.area === areaSel.value);
+        o.hidden = !show;
+        if (!show && o.selected) sel.value = "";
+    });
+});
 const FORCED_DEPT = {RETAIL: "RETAIL", CEO: "EXECUTIVE", STOCK_CONTROL: "STOCK MANAGEMENT", STOCK_CONTROL_VIEWER: "STOCK MANAGEMENT"};
 
 function deptGroupOf(value) {

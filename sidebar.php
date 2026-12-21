@@ -345,11 +345,11 @@ $sb_workspace_label = "Workspace";
 if ($sb_is_admin) {
     $sb_workspace_label = "System Admin";
 } elseif ($sb_is_ceo) {
-    $sb_workspace_label = "LGT • Executive";
+    $sb_workspace_label = "LGT &bull; Executive";
 } elseif ($sb_is_stock_viewer) {
-    $sb_workspace_label = "Stock Control • Reports Only";
+    $sb_workspace_label = "Stock Control &bull; Reports Only";
 } elseif ($sb_is_sm) {
-    $sb_workspace_label = "Stock Control" . ($sb_sc_tag ? " • " . $sb_sc_tag : "");
+    $sb_workspace_label = "Stock Control" . ($sb_sc_tag ? " &bull; " . $sb_sc_tag : "");
 } elseif ($sb_is_pmmd) {
     $sb_workspace_label = "PMMD Courier";
 } elseif ($sb_is_branch) {
@@ -2046,7 +2046,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
 ?>
 <div class="ordesk-admin-mode-bar <?php echo $adminModeLive ? "live" : ""; ?>">
     <span class="ordesk-admin-mode-pill"><?php echo sb_h($workspaceModePill); ?></span>
-    <span class="mode-detail"><?php echo sb_h($workspaceActorLabel); ?> is acting as <b><?php echo sb_h($_SESSION["full_name"] ?? "User"); ?></b> • <?php echo $adminModeLive ? "LIVE SYSTEM" : "LOCAL"; ?></span>
+    <span class="mode-detail"><?php echo sb_h($workspaceActorLabel); ?> is acting as <b><?php echo sb_h($_SESSION["full_name"] ?? "User"); ?></b> &bull; <?php echo $adminModeLive ? "LIVE SYSTEM" : "LOCAL"; ?></span>
     <form method="post" action="admin_user_mode.php"><?php echo csrf_field(); ?><input type="hidden" name="action" value="switch_user"><button class="ordesk-admin-switch" type="submit">Switch User</button></form>
     <form method="post" action="admin_user_mode.php"><?php echo csrf_field(); ?><input type="hidden" name="action" value="return_admin"><button class="ordesk-admin-return" type="submit">Return to <?php echo sb_h($workspaceActorLabel); ?></button></form>
 </div>
@@ -2131,7 +2131,23 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     </a>
     <?php endif; ?>
     <?php $sb_cea_html = ob_get_clean(); ?>
-    <?php if (file_exists(__DIR__ . "/helpers/adt_sidebar.php")) require_once __DIR__ . "/helpers/adt_sidebar.php"; $sb_cea_html .= function_exists("adt_sidebar_links_html") ? adt_sidebar_links_html() : ""; ?>
+    <?php if (file_exists(__DIR__ . "/helpers/adt_sidebar.php")) require_once __DIR__ . "/helpers/adt_sidebar.php"; $sb_adt_links = function_exists("adt_sidebar_links_html") ? adt_sidebar_links_html() : "";
+    // Admin Section (Monthly Supplies V1): editors = System Admin / Admin Office, everyone else sees their own kit.
+    // Badges on these links come from the live bell (ordesk-live-notifications.js, module MONTHLY_SUPPLIES), so they clear when handled.
+    // Admin Section users (the ones who had the separate "Admin Office Supplies" menu) get Inventory + Stock Movements here too.
+    $sb_ms_inv = !empty($sb_is_adl) || !empty($sb_is_admin_office);
+    $sb_ms_mode = $_GET["mode"] ?? "";
+    $sb_ms_link = function ($href, $on, $icon, $label, $badge = "") { return '<a href="' . $href . '" class="' . ($on ? "active" : "") . '"><span class="nav-left">' . sb_icon($icon) . '<span class="nav-text">' . $label . '</span></span>' . $badge . '</a>'; };
+    // Flat links under LGT Approval, no parent dropdown (John 2026-12-15).
+    $sb_cea_html .= ($sb_is_log ? "" : $sb_ms_link("monthly_supplies.php", sb_is_page("monthly_supplies.php"), "inventory", "Monthly Supplies"))
+        . $sb_adt_links
+        . ((function_exists("supply_can_manage_inventory") && supply_can_manage_inventory()) ? (function () {
+            // Inventory submenu (approved mockup 2026-12-21, order AS IS). Expiry Alert waits for a view (open question).
+            $on = sb_is_page("inventory.php"); $cur = $on && is_string($_GET["view"] ?? null) ? $_GET["view"] : "status";
+            $h = '<details class="side-dropdown"' . ($on ? ' open' : '') . '><summary><span class="nav-left">' . sb_icon("inventory") . '<span class="nav-text">Inventory</span></span><span class="chev">&#8964;</span></summary><div class="side-submenu">';
+            foreach (["status" => "Stock Status", "ledger" => "Ledger", "adjust" => "Adjustment", "count" => "Count", "receive" => "Receive Delivery", "reorder" => "Reorder Alert", "need" => "Monthly Need", "kits" => "Monthly Kits", "transfer" => "Transfer", "summary" => "Summary Report", "dead" => "Dead Stock", "reasons" => "Adjustment Reasons", "categories" => "Categories &amp; UOM", "import" => "Import / Export"] as $k => $l) $h .= '<a href="inventory.php' . ($k === "status" ? "" : "?view=" . $k) . '" class="' . ($on && $cur === $k ? "active" : "") . '">' . $l . '</a>';
+            return $h . '</div></details>';
+        })() : ""); ?>
 
     <?php if ($sb_is_admin): ?>
         <a href="dashboard.php" class="<?php echo sb_active("dashboard.php"); ?>">
@@ -2150,7 +2166,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             <span class="nav-left"><?php echo sb_icon("reports"); ?><span class="nav-text">Admin Reports</span></span>
         </a>
 
-        <a href="admin_supplies.php?mode=requests" class="<?php echo sb_active("admin_supplies.php"); ?>">
+        <a href="admin_supplies.php?mode=inventory" class="<?php echo sb_active("admin_supplies.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("inventory"); ?><span class="nav-text">Admin Supplies</span></span><?php echo $sb_supply_badge; ?>
         </a>
 
@@ -2164,10 +2180,6 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
 
         <a href="telegram_pmmd_setup.php" class="<?php echo sb_active("telegram_pmmd_setup.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("telegram"); ?><span class="nav-text">Telegram PMMD Setup</span></span>
-        </a>
-
-        <a href="telegram_adl_setup.php" class="<?php echo sb_active("telegram_adl_setup.php"); ?>">
-            <span class="nav-left"><?php echo sb_icon("telegram"); ?><span class="nav-text">Telegram ADL Setup</span></span>
         </a>
 
         <a href="telegram_manager_setup.php" class="<?php echo sb_active("telegram_manager_setup.php"); ?>">
@@ -2190,6 +2202,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         <a href="dashboard.php" class="<?php echo sb_active("dashboard.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("dashboard"); ?><span class="nav-text">Home</span></span>
         </a><?php echo $sb_cea_html ?? ""; ?>
+
     <?php elseif ($sb_has_custom_access): ?>
         <a href="dashboard.php" class="<?php echo sb_active("dashboard.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("dashboard"); ?><span class="nav-text">Home</span></span>
@@ -2446,17 +2459,6 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             <span class="nav-left"><?php echo sb_icon("requests"); ?><span class="nav-text">Stock Transfer</span></span><?php echo $sb_stock_transfer_badge; ?>
         </a>
 
-        <details class="side-dropdown" <?php echo sb_is_page("admin_supplies.php") ? "open" : ""; ?>>
-            <summary>
-                <span class="nav-left"><?php echo sb_icon("requests"); ?><span class="nav-text">Supply Requests</span></span>
-                <?php echo $sb_supply_badge; ?><span class="chev">&#8964;</span>
-            </summary>
-            <div class="side-submenu">
-                <a href="admin_supplies.php?mode=request&view=catalog" class="<?php echo (sb_is_page("admin_supplies.php") && (($_GET["mode"] ?? "request") === "request") && (($_GET["view"] ?? "catalog") !== "requests")) ? "active" : ""; ?>">Browse Supplies</a>
-                <a href="admin_supplies.php?mode=request&view=requests" class="<?php echo (sb_is_page("admin_supplies.php") && (($_GET["mode"] ?? "request") === "request") && (($_GET["view"] ?? "") === "requests")) ? "active" : ""; ?>">My Requests</a>
-            </div>
-        </details>
-
         <details class="side-dropdown" <?php echo (sb_is_page("billing_ticketing.php") || sb_is_page("bsr_ticketing.php") || sb_is_page("booklet_ticketing.php")) ? "open" : ""; ?>>
             <summary>
                 <span class="nav-left"><?php echo sb_icon("billing"); ?><span class="nav-text">Billing Ticketing</span></span>
@@ -2580,17 +2582,6 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             <span class="nav-left"><?php echo sb_icon("requests"); ?><span class="nav-text">Stock Transfer</span></span><?php echo $sb_stock_transfer_badge; ?>
         </a>
 
-        <details class="side-dropdown" <?php echo sb_is_page("admin_supplies.php") ? "open" : ""; ?>>
-            <summary>
-                <span class="nav-left"><?php echo sb_icon("requests"); ?><span class="nav-text">Supply Requests</span></span>
-                <?php echo $sb_supply_badge; ?><span class="chev">&#8964;</span>
-            </summary>
-            <div class="side-submenu">
-                <a href="admin_supplies.php?mode=request&view=catalog" class="<?php echo (sb_is_page("admin_supplies.php") && (($_GET["mode"] ?? "request") === "request") && (($_GET["view"] ?? "catalog") !== "requests")) ? "active" : ""; ?>">New Request</a>
-                <a href="admin_supplies.php?mode=request&view=requests" class="<?php echo (sb_is_page("admin_supplies.php") && (($_GET["mode"] ?? "request") === "request") && (($_GET["view"] ?? "") === "requests")) ? "active" : ""; ?>">My Requests</a>
-            </div>
-        </details>
-
         <a href="stock_reimbursements.php?mode=my" class="<?php echo sb_active("stock_reimbursements.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("requests"); ?><span class="nav-text">For Reimbursement</span></span><?php echo $sb_reimbursement_badge; ?>
         </a>
@@ -2647,6 +2638,10 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             <span class="nav-left"><?php echo sb_icon("dashboard"); ?><span class="nav-text">Home</span></span>
         </a><?php echo $sb_cea_html ?? ""; ?>
 
+        <a href="display_assets.php" class="<?php echo sb_active("display_assets.php"); ?>">
+            <span class="nav-left"><?php echo sb_icon("display"); ?><span class="nav-text">Display Asset</span></span><?php echo $sb_display_badge; ?>
+        </a>
+
         <details class="side-dropdown" <?php echo sb_is_page("creatives.php") && in_array(($_GET["mode"] ?? ""), ["dashboard", "branch_requests", "approved"]) ? "open" : ""; ?>>
             <summary>
                 <span class="nav-left"><?php echo sb_icon("creative"); ?><span class="nav-text">Branch Requests</span></span>
@@ -2672,14 +2667,6 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
 
         <a href="creatives.php?mode=reports" class="<?php echo (sb_is_page("creatives.php") && ($_GET["mode"] ?? "") === "reports") ? "active" : ""; ?>">
             <span class="nav-left"><?php echo sb_icon("reports"); ?><span class="nav-text">Reports</span></span>
-        </a>
-
-        <a href="creatives.php?mode=masterlist" class="<?php echo (sb_is_page("creatives.php") && ($_GET["mode"] ?? "") === "masterlist") ? "active" : ""; ?>">
-            <span class="nav-left"><?php echo sb_icon("masterlist"); ?><span class="nav-text">Masterlist</span></span>
-        </a>
-
-        <a href="creatives.php?mode=history" class="<?php echo (sb_is_page("creatives.php") && ($_GET["mode"] ?? "") === "history") ? "active" : ""; ?>">
-            <span class="nav-left"><?php echo sb_icon("history"); ?><span class="nav-text">History Logs</span></span>
         </a>
 
     <?php elseif ($sb_is_audit): ?>
@@ -2819,15 +2806,6 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
                 <span class="nav-left nav-left-full-label"><?php echo sb_icon("card"); ?><span class="nav-text nav-text-full-label">Sales Payment Approval</span></span><?php echo $sb_card_badge; ?>
             </a>
             <?php endif; ?>
-            <a href="admin_supplies.php?mode=approvals" class="<?php echo (sb_is_page("admin_supplies.php") && (($_GET["mode"] ?? "approvals") === "approvals")) ? "active" : ""; ?>">
-                <span class="nav-left"><?php echo sb_icon("requests"); ?><span class="nav-text">Pending Approvals</span></span><?php echo $sb_supply_badge; ?>
-            </a>
-            <a href="admin_supplies.php?mode=history" class="<?php echo (sb_is_page("admin_supplies.php") && (($_GET["mode"] ?? "") === "history")) ? "active" : ""; ?>">
-                <span class="nav-left"><?php echo sb_icon("history"); ?><span class="nav-text">Approval History</span></span>
-            </a>
-            <a href="telegram_adl_link.php" class="<?php echo sb_active("telegram_adl_link.php"); ?>">
-                <span class="nav-left"><?php echo sb_icon("telegram"); ?><span class="nav-text">ADL Telegram Link</span></span>
-            </a>
             <?php if ($sb_is_manager_approver): ?>
             <a href="stock_requests.php?mode=manager" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "manager") === "manager")) ? "active" : ""; ?>"><span class="nav-left"><?php echo sb_icon("requests"); ?><span class="nav-text">Manager Approvals</span></span><?php echo $sb_stock_request_badge; ?></a>
             <a href="stock_requests.php?mode=history" class="<?php echo (sb_is_page("stock_requests.php") && (($_GET["mode"] ?? "") === "history")) ? "active" : ""; ?>"><span class="nav-left"><?php echo sb_icon("history"); ?><span class="nav-text">Approval History</span></span></a>
@@ -2863,23 +2841,6 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
                 </div>
             </details>
 
-            <details class="side-dropdown" <?php echo (sb_is_page("admin_supplies.php") && (($_GET["mode"] ?? "requests") !== "reports")) ? "open" : ""; ?>>
-                <summary>
-                    <span class="nav-left"><?php echo sb_icon("inventory"); ?><span class="nav-text">Admin Office Supplies</span></span>
-                    <?php echo $sb_supply_badge; ?><span class="chev">&#8964;</span>
-                </summary>
-                <div class="side-submenu">
-                    <a href="admin_supplies.php?mode=requests" class="<?php echo (sb_is_page("admin_supplies.php") && (($_GET["mode"] ?? "requests") === "requests")) ? "active" : ""; ?>">Processing</a>
-                    <a href="admin_supplies.php?mode=inventory" class="<?php echo (sb_is_page("admin_supplies.php") && (($_GET["mode"] ?? "") === "inventory")) ? "active" : ""; ?>">Inventory</a>
-                    <a href="admin_supplies.php?mode=movements" class="<?php echo (sb_is_page("admin_supplies.php") && (($_GET["mode"] ?? "") === "movements")) ? "active" : ""; ?>">Stock Movements</a>
-                    <a href="admin_supplies.php?mode=history" class="<?php echo (sb_is_page("admin_supplies.php") && (($_GET["mode"] ?? "") === "history")) ? "active" : ""; ?>">History</a>
-                </div>
-            </details>
-
-            <a href="admin_supplies.php?mode=reports" class="<?php echo (sb_is_page("admin_supplies.php") && (($_GET["mode"] ?? "") === "reports")) ? "active" : ""; ?>">
-                <span class="nav-left"><?php echo sb_icon("reports"); ?><span class="nav-text">Reports</span></span>
-            </a>
-
             <?php if (!function_exists("ordesk_can_access_module") || ordesk_can_access_module("DORM")): ?>
             <a href="dorm.php" class="<?php echo sb_is_page("dorm.php") ? "active" : ""; ?>">
                 <span class="nav-left"><?php echo sb_icon("inventory"); ?><span class="nav-text">Dorm</span></span>
@@ -2906,19 +2867,12 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     <?php else: ?>
         <a href="dashboard.php" class="<?php echo sb_active("dashboard.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("dashboard"); ?><span class="nav-text">Home</span></span>
-        </a><?php echo $sb_cea_html ?? ""; ?>
-
-        <a href="inventory.php" class="<?php echo sb_active("inventory.php"); ?>">
-            <span class="nav-left"><?php echo sb_icon("inventory"); ?><span class="nav-text">Inventory</span></span>
-        </a>
+        </a><?php echo $sb_cea_html ?? ""; /* Inventory comes from $sb_cea_html (gated submenu); the old ungated duplicate link was removed 2026-12-21. */ ?>
 
         <a href="pouch_delivery.php" class="<?php echo sb_active("pouch_delivery.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("pouch"); ?><span class="nav-text">Pouch Delivery</span></span><?php echo $sb_pouch_badge; ?>
         </a>
 
-        <a href="display_assets.php" class="<?php echo sb_active("display_assets.php"); ?>">
-            <span class="nav-left"><?php echo sb_icon("display"); ?><span class="nav-text">Display Asset</span></span><?php echo $sb_display_badge; ?>
-        </a>
         <a href="display_assets.php" class="<?php echo sb_active("display_assets.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("display"); ?><span class="nav-text">Display Asset</span></span><?php echo $sb_display_badge; ?>
         </a>
@@ -2948,6 +2902,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         </a>
     <?php endif; ?>
 
+    <?php if (!$sb_is_log): /* LOG boss: none of the blocks down to Contracts */ ?>
     <?php if ($sb_is_card_special_approver && !$sb_is_billing && !$sb_is_adl && !$sb_is_branch && (!function_exists("ordesk_can_access_module") || ordesk_can_access_module("CARD_TICKETING"))): ?>
         <a href="card_ticketing.php?mode=pending" class="<?php echo (sb_is_page("card_ticketing.php") || sb_is_page("card_ticket_view.php")) ? "active" : ""; ?>">
             <span class="nav-left nav-left-full-label"><?php echo sb_icon("card"); ?><span class="nav-text nav-text-full-label">Sales Payment Approval</span></span><?php echo $sb_card_badge; ?>
@@ -3015,6 +2970,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     <?php endif; ?>
 
     <?php if (!$sb_field_cal_done) $sb_field_cal(); ?>
+
     <?php /* V2.858 MIS Ticketing: branch files, MIS/Admin work the queue (badge = pending). */
     $sb_mis_ticket_staff = $sb_is_admin || $sb_is_mis;
     $sb_mis_filer = ($sb_is_branch && $sb_branch !== "") || $sb_role === "STOCK_CONTROL";
@@ -3040,7 +2996,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     <?php endif; ?>
 
     <?php /* V2.949 Accounting payment requests: custom-access users get the catalog link from the loop above (no duplicate). */
-    if (!$sb_is_ceo && empty($sb_has_custom_access) && function_exists("ordesk_can_access_module") && ordesk_can_access_module("ACCOUNTING_PAYMENTS")): // V2.990 CEO: no Accounting menu
+    if (!$sb_is_ceo && !$sb_is_creatives && empty($sb_has_custom_access) && function_exists("ordesk_can_access_module") && ordesk_can_access_module("ACCOUNTING_PAYMENTS")): // V2.990 CEO: no Accounting menu
         $sb_ap_ceo = function_exists("ordesk_is_ceo") && ordesk_is_ceo();
         $sb_ap_staff = !$sb_ap_ceo && ((function_exists("ordesk_is_admin") && ordesk_is_admin()) || (function_exists("ordesk_is_accounting_team") && ordesk_is_accounting_team()));
         $sb_ap_queue = $sb_ap_ceo || $sb_ap_staff;
@@ -3124,7 +3080,8 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     <?php endif; ?>
     <?php endif; /* accounting team vs others */ ?>
     <?php endif; ?>
-    <?php if (!empty($sb_is_ceo) && empty($sb_has_custom_access) && ordesk_can_access_module("ACCOUNTING_CONTRACTS")): /* John 2026-12-01: CEO sees Contracts only (rest of Accounting stays hidden, V2.990) */ ?>
+    <?php endif; /* !$sb_is_log */ ?>
+    <?php if ((!empty($sb_is_ceo) || $sb_is_log) && empty($sb_has_custom_access) && ordesk_can_access_module("ACCOUNTING_CONTRACTS")): /* John 2026-12-01: CEO sees Contracts only (rest of Accounting stays hidden, V2.990) */ ?>
     <a href="accounting_contracts.php" class="<?php echo sb_is_page("accounting_contracts.php") ? "active" : ""; ?>">
         <span class="nav-left"><?php echo sb_icon("billing"); ?><span class="nav-text">Contracts</span></span>
     </a>
@@ -3133,7 +3090,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
 
 
     <!-- Intern V2.710: Permit Files + Lease of Contract follow the same effective-role server gate. -->
-    <?php if (function_exists("ordesk_can_access_module") && ordesk_can_access_module("PERMIT_FILES")): ?>
+    <?php if (function_exists("ordesk_can_access_module") && ordesk_can_access_module("PERMIT_FILES") && !$sb_is_log): ?>
         <details class="side-dropdown" <?php echo (sb_is_page("permit_files.php") || sb_is_page("lease_of_contract.php")) ? "open" : ""; ?>>
             <summary><span class="nav-left"><?php echo sb_icon("inventory"); ?><span class="nav-text">Administrative Documents</span></span><span class="chev">&#8964;</span></summary>
             <div class="side-submenu">
@@ -3237,7 +3194,7 @@ if (empty($workspaceActor ?? [])) {
     </section>
 </div>
 <div id="ordeskLiveToasts" class="ordesk-live-toasts" aria-live="polite" aria-atomic="false"></div>
-<script src="assets/ordesk-live-notifications.js?v=V2.1028" defer></script>
+<script src="assets/ordesk-live-notifications.js?v=V2.1048" defer></script>
 <script src="assets/ordesk-file-preview.js?v=20260807-230" defer></script>
 <script src="assets/ordesk-scroll-keep.js?v=2.900" defer></script>
 

@@ -83,7 +83,87 @@ if (!function_exists('supply_item_open_usage')) {
             $openRequests = intval($row['total'] ?? 0);
             mysqli_stmt_close($stmt);
         }
-        return ['reserved_qty'=>$reserved, 'open_requests'=>$openRequests, 'blocked'=>($reserved > 0 || $openRequests > 0)];
+        // Inventory v1 S9: an item in an active Monthly Supplies kit cannot be deactivated or merged away.
+        $activeAllotments = 0;
+        if (supply_table_exists($conn, 'supply_allotments')) {
+            $res = mysqli_query($conn, "SELECT COUNT(*) AS total FROM supply_allotments WHERE supply_item_id={$itemId} AND is_active=1");
+            $row = $res ? mysqli_fetch_assoc($res) : null;
+            $activeAllotments = intval($row['total'] ?? 0);
+        }
+        return ['reserved_qty'=>$reserved, 'open_requests'=>$openRequests, 'active_allotments'=>$activeAllotments, 'blocked'=>($reserved > 0 || $openRequests > 0 || $activeAllotments > 0)];
+    }
+}
+
+/* Where a movement went: the request's branch, the section named in a Monthly Supplies release ("Monthly supplies: HR"),
+   or the target of an Inventory transfer ("Transfer: BALI"). Needs aliases m (movements) and r (requests). */
+if (!function_exists('supply_movement_dest_sql')) {
+    function supply_movement_dest_sql() {
+        return "COALESCE(NULLIF(r.branch,''), CASE WHEN m.reason LIKE 'Monthly supplies: %' THEN SUBSTRING(m.reason,19) WHEN m.reason LIKE 'Transfer: %' THEN SUBSTRING(m.reason,11) END)";
+    }
+}
+
+if (!function_exists('supply_movement_where_sql')) {
+    function supply_movement_where_sql($conn, $filters, $includeFlow = true) {
+        $from = mysqli_real_escape_string($conn, $filters['from']);
+        $to = mysqli_real_escape_string($conn, $filters['to']);
+        $where = ["DATE(m.created_at) BETWEEN '{$from}' AND '{$to}'"];
+        if (intval($filters['item_id']) > 0) $where[] = 'm.supply_item_id=' . intval($filters['item_id']);
+        if ($filters['category'] !== '') {
+            $safe = mysqli_real_escape_string($conn, $filters['category']);
+            $where[] = "i.category='{$safe}'";
+        }
+        if ($filters['branch'] !== '') {
+            $safe = mysqli_real_escape_string($conn, $filters['branch']);
+            $where[] = "COALESCE(r.branch,'')='{$safe}'";
+        }
+        if (($filters['dest'] ?? '') !== '') {
+            $safe = mysqli_real_escape_string($conn, $filters['dest']);
+            $where[] = supply_movement_dest_sql() . "='{$safe}'";
+        }
+        if ($filters['user'] !== '') {
+            $safe = mysqli_real_escape_string($conn, $filters['user']);
+            $where[] = "COALESCE(m.performed_by_email,'')='{$safe}'";
+        }
+        if ($filters['q'] !== '') {
+            $safe = mysqli_real_escape_string($conn, $filters['q']);
+            $where[] = "(i.item_description LIKE '%{$safe}%' OR i.item_code LIKE '%{$safe}%' OR i.category LIKE '%{$safe}%' OR COALESCE(m.reference_no,'') LIKE '%{$safe}%' OR COALESCE(m.reason,'') LIKE '%{$safe}%' OR COALESCE(m.performed_by_email,'') LIKE '%{$safe}%' OR COALESCE(r.request_no,'') LIKE '%{$safe}%' OR COALESCE(r.branch,'') LIKE '%{$safe}%')";
+        }
+        if ($includeFlow) {
+            if ($filters['flow'] === 'in') $where[] = 'm.after_on_hand > m.before_on_hand';
+            elseif ($filters['flow'] === 'out') $where[] = 'm.after_on_hand < m.before_on_hand';
+            elseif ($filters['flow'] === 'adjustments') $where[] = "(m.movement_type LIKE 'ADJUSTMENT_%' OR m.movement_type LIKE 'REVERSAL_%')";
+        }
+        return implode(' AND ', $where);
+    }
+}
+
+/* One stock change on one item (moved out of admin_supplies.php stock_in/stock_adjust so Inventory reuses it).
+   Caller owns the transaction. Deducting never goes below reserved stock. Returns [item, before, after, reference]. */
+if (!function_exists('supply_apply_stock_change')) {
+    function supply_apply_stock_change($conn, $itemId, $movementType, $qty, $reference, $reason) {
+        $itemId = intval($itemId);
+        $qty = (float)$qty;
+        if ($itemId <= 0 || $qty <= 0 || trim((string)$reason) === '') throw new Exception('Item, positive quantity, and reason are required.');
+        $stmt = mysqli_prepare($conn, "SELECT * FROM office_supply_items WHERE id = ? LIMIT 1 FOR UPDATE");
+        mysqli_stmt_bind_param($stmt, 'i', $itemId);
+        mysqli_stmt_execute($stmt);
+        $result = mysqli_stmt_get_result($stmt);
+        $item = $result ? mysqli_fetch_assoc($result) : null;
+        mysqli_stmt_close($stmt);
+        if (!$item) throw new Exception('Supply item not found.');
+        $before = (float)$item['on_hand_qty'];
+        $reserved = (float)$item['reserved_qty'];
+        $adds = in_array($movementType, ['STOCK_IN', 'ADJUSTMENT_ADD'], true);
+        if (!$adds && ($before - $reserved) < $qty - 0.000001) throw new Exception($item['item_description'] . ': cannot deduct reserved stock or create a negative available balance.');
+        $after = $adds ? $before + $qty : $before - $qty;
+        $stmt = mysqli_prepare($conn, "UPDATE office_supply_items SET on_hand_qty = ? WHERE id = ?");
+        mysqli_stmt_bind_param($stmt, 'di', $after, $itemId);
+        if (!mysqli_stmt_execute($stmt)) throw new Exception('Unable to update stock.');
+        mysqli_stmt_close($stmt);
+        $reference = trim((string)$reference);
+        if ($reference === '') $reference = supply_generate_movement_reference($conn, $movementType === 'STOCK_IN' ? 'IN' : ($movementType === 'TRANSFER_OUT' ? 'TRF' : 'ADJ'));
+        supply_add_movement($conn, $itemId, 0, $movementType, $qty, $before, $after, $reserved, $reserved, $reference, $reason);
+        return [$item, $before, $after, $reference];
     }
 }
 
@@ -423,6 +503,82 @@ if (!function_exists('supply_ensure_schema')) {
             INDEX idx_supply_change_date (changed_at),
             CONSTRAINT fk_supply_change_item FOREIGN KEY (supply_item_id) REFERENCES office_supply_items(id) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4";
+        /* Monthly Supplies (V2.1042): fixed allotments, monthly kit issues, run-out flags. Additive only. */
+        $queries[] = "CREATE TABLE IF NOT EXISTS supply_allotments (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            requester_type ENUM('SECTION','BRANCH') NOT NULL,
+            requester_name VARCHAR(80) NOT NULL,
+            supply_item_id INT NOT NULL,
+            qty_per_month DECIMAL(12,2) NOT NULL DEFAULT 0,
+            is_active TINYINT(1) NOT NULL DEFAULT 1,
+            created_by INT NULL,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            UNIQUE KEY uniq_supply_allot (requester_type, requester_name, supply_item_id),
+            INDEX idx_supply_allot_item (supply_item_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4";
+        $queries[] = "CREATE TABLE IF NOT EXISTS supply_monthly_issues (
+            id BIGINT AUTO_INCREMENT PRIMARY KEY,
+            period CHAR(7) NOT NULL,
+            requester_type ENUM('SECTION','BRANCH') NOT NULL,
+            requester_name VARCHAR(80) NOT NULL,
+            supply_item_id INT NOT NULL,
+            planned_qty DECIMAL(12,2) NOT NULL DEFAULT 0,
+            issued_qty DECIMAL(12,2) NOT NULL DEFAULT 0,
+            status ENUM('ISSUED','SKIPPED') NOT NULL,
+            kind ENUM('MONTHLY','EXTRA') NOT NULL DEFAULT 'MONTHLY',
+            skip_reason VARCHAR(255) NULL,
+            receiver_name VARCHAR(120) NULL,
+            issued_by INT NULL,
+            issued_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_supply_issue_req (period, requester_type, requester_name),
+            INDEX idx_supply_issue_item (supply_item_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4";
+        $queries[] = "CREATE TABLE IF NOT EXISTS supply_runout_flags (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            period CHAR(7) NOT NULL,
+            requester_type ENUM('SECTION','BRANCH') NOT NULL,
+            requester_name VARCHAR(80) NOT NULL,
+            supply_item_id INT NOT NULL,
+            note VARCHAR(255) NULL,
+            status ENUM('OPEN','RESOLVED','DISMISSED') NOT NULL DEFAULT 'OPEN',
+            flagged_by INT NULL,
+            flagged_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            resolved_issue_id BIGINT NULL,
+            INDEX idx_supply_flag_status (status, period)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4";
+        $queries[] = "CREATE TABLE IF NOT EXISTS supply_runout_files (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            flag_id INT NOT NULL,
+            kind ENUM('BRANCH','ADL') NOT NULL DEFAULT 'BRANCH',
+            path VARCHAR(255) NOT NULL,
+            original_name VARCHAR(255) NOT NULL,
+            mime VARCHAR(100) NULL,
+            size INT NOT NULL DEFAULT 0,
+            uploaded_by INT NULL,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_supply_runout_file_flag (flag_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4";
+        // Inventory v1 (tasks/inventory/migrations 001-002): adjust reasons + received DRs.
+        $queries[] = "CREATE TABLE IF NOT EXISTS supply_adjust_reasons (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            name VARCHAR(60) NOT NULL UNIQUE,
+            direction ENUM('IN','OUT','BOTH') NOT NULL DEFAULT 'BOTH',
+            needs_remarks TINYINT(1) NOT NULL DEFAULT 0,
+            is_active TINYINT(1) NOT NULL DEFAULT 1,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4";
+        $queries[] = "INSERT IGNORE INTO supply_adjust_reasons (name, direction, needs_remarks) VALUES
+            ('Count correction','BOTH',0),('Damaged','OUT',1),('Lost','OUT',1),('Found','IN',0),('Opening balance','BOTH',0),('Expired','OUT',1)";
+        $queries[] = "CREATE TABLE IF NOT EXISTS supply_deliveries (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            dr_no VARCHAR(60) NOT NULL UNIQUE,
+            supplier VARCHAR(160) NULL,
+            delivered_on DATE NULL,
+            remarks VARCHAR(255) NULL,
+            received_by INT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4";
 
         foreach ($queries as $sql) {
             if (!mysqli_query($conn, $sql)) {
@@ -430,6 +586,12 @@ if (!function_exists('supply_ensure_schema')) {
             }
         }
 
+        // Branch Ran out early goes to the branch ADL first (NONE = section / old rows, then PENDING > RETURNED > APPROVED or REJECTED). Admin only sees NONE and APPROVED.
+        supply_add_column_if_missing($conn, 'supply_runout_flags', 'adl_stage', "VARCHAR(10) NOT NULL DEFAULT 'NONE' AFTER status");
+        supply_add_column_if_missing($conn, 'supply_runout_flags', 'adl_user_id', "INT NULL AFTER adl_stage");
+        supply_add_column_if_missing($conn, 'supply_runout_flags', 'adl_note', "VARCHAR(255) NULL AFTER adl_user_id");
+        supply_add_column_if_missing($conn, 'supply_runout_flags', 'adl_site_visit', "TINYINT(1) NOT NULL DEFAULT 0 AFTER adl_note");
+        supply_add_column_if_missing($conn, 'supply_runout_flags', 'adl_decided_at', "DATETIME NULL AFTER adl_site_visit");
         supply_add_column_if_missing($conn, 'office_supply_requests', 'adl_action_source', "VARCHAR(20) NULL AFTER adl_action_at");
         supply_add_column_if_missing($conn, 'office_supply_requests', 'adl_telegram_notified_at', "DATETIME NULL AFTER adl_action_source");
         supply_add_column_if_missing($conn, 'office_supply_requests', 'adl_telegram_reminded_at', "DATETIME NULL AFTER adl_telegram_notified_at");
