@@ -864,15 +864,12 @@ if (!function_exists("ordesk_collect_live_notifications")) {
                 $rows = ordesk_live_rows($conn, "SELECT id,ticket_no,request_branch,title,status,priority,updated_at FROM hr_tickets WHERE status IN ('PENDING','OPEN','IN_PROGRESS') ORDER BY updated_at DESC LIMIT 60");
                 foreach ($rows as $r) ordesk_live_add($items, "HR", $r["id"], $r["ticket_no"], "HR_ACTION", $r["status"], "HR request needs action", $r["ticket_no"] . " — " . ($r["title"] ?: "HR request") . ".", "hr_ticketing.php?mode=requests&type=all&ticket_id=" . intval($r["id"]), "Review Request", strtoupper((string)$r["priority"]) === "URGENT" ? 96 : 86, $r["updated_at"], true);
             }
-            if ($ctx["is_branch"] && !$ctx["is_sw_asia"]) {
-                $rows = ordesk_live_rows($conn, "SELECT id,ticket_no,request_branch,title,status,priority,updated_at FROM hr_tickets WHERE request_branch=? AND status IN ('APPROVED','REJECTED','COMPLETED','CANCELLED') AND updated_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY updated_at DESC LIMIT 30", "s", $branch);
-                foreach ($rows as $r) ordesk_live_add($items, "HR", $r["id"], $r["ticket_no"], "HR_UPDATE", $r["status"], "HR request updated", $r["ticket_no"] . " is now " . $r["status"] . ".", "hr_ticketing.php?mode=my_requests&ticket_id=" . intval($r["id"]), "View Request", 46, $r["updated_at"], false);
-            }
         }
 
         /* MIS TICKETING (V2.860): the branch hears when MIS moves its ticket */
-        if ($ctx["is_branch"] && $branch !== "" && ordesk_live_table_exists($conn, "mis_tickets")) {
-            $rows = ordesk_live_rows($conn, "SELECT id,ticket_no,title,status,updated_at FROM mis_tickets WHERE request_branch=? AND status IN ('IN_PROGRESS','COMPLETED','REJECTED') AND updated_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY updated_at DESC LIMIT 30", "s", $branch);
+        $misOwner = strtoupper((string)($_SESSION["role"] ?? "")) === "HR" ? "HR" : ($ctx["is_branch"] ? $branch : "");
+        if ($misOwner !== "" && ordesk_live_table_exists($conn, "mis_tickets")) {
+            $rows = ordesk_live_rows($conn, "SELECT id,ticket_no,title,status,updated_at FROM mis_tickets WHERE request_branch=? AND status IN ('IN_PROGRESS','COMPLETED','REJECTED') AND updated_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY updated_at DESC LIMIT 30", "s", $misOwner);
             foreach ($rows as $r) {
                 $statusLabel = ucwords(strtolower(str_replace("_", " ", (string)$r["status"])));
                 ordesk_live_add($items, "MIS", $r["id"], $r["ticket_no"], "MIS_UPDATE", $r["status"], "MIS ticket updated", $r["ticket_no"] . " — " . ($r["title"] ?: "MIS ticket") . " is now " . $statusLabel . ".", "mis_ticketing.php?mode=view&id=" . intval($r["id"]), "View Ticket", 46, $r["updated_at"], false);
@@ -989,7 +986,7 @@ if (!function_exists("ordesk_collect_live_notifications")) {
             // Display number "LOG-001" (DB keeps LOG-0001) + type prefix. Local copy of loa_display_no/loa_request_types: log_approvals.php helper is not loaded here (loa_* name clash).
             $logNo = function ($n) { return preg_match('/(\d+)\s*$/', (string)$n, $m) ? "LOG-" . str_pad((string)(int)$m[1], 3, "0", STR_PAD_LEFT) : (string)$n; };
             $typeCols = ordesk_live_column_exists($conn, "log_approvals", "request_type");
-            $typeMap = ["PO_APPROVAL" => "P.O Approval", "CASH_ADVANCE" => "Cash Advance", "FLIGHT_TICKET" => "Flight Booking", "REFUND" => "Refund", "INCENTIVES" => "Incentives", "EVENT" => "Event", "MGMT_DOCUMENTATION" => "Documentation (Report & Memo)", "MGMT_ADMINISTRATIVE" => "Administrative (Approval of Official Letters)", "MGMT_SYSTEM_ACCESS" => "System Access Request", "SUPPLIER_PAYMENT" => "Supplier Payment", "FORWARDER_PAYMENT" => "Forwarder Payment", "MGMT_PRICING" => "Pricing","ALLOWANCE" => "Allowance", "BRIDAL_FAIR" => "Bridal Fair", "DEPARTMENT_BUDGET" => "Department Budget", "OTHER" => "Other"];
+            $typeMap = ["PO_APPROVAL" => "P.O Approval", "CASH_ADVANCE" => "Cash Advance", "FLIGHT_TICKET" => "Flight Booking", "REFUND" => "Refund", "INCENTIVES" => "Incentives", "EVENT" => "Event", "MGMT_DOCUMENTATION" => "Documentation (Report & Memo)", "MGMT_ADMINISTRATIVE" => "Administrative (Approval of Official Letters)", "MGMT_SYSTEM_ACCESS" => "System Access Request", "REQUEST_FOR_PAYMENT" => "Request For Payment", "SUPPLIER_PAYMENT" => "Supplier Payment", "FORWARDER_PAYMENT" => "Forwarder Payment", "MGMT_PRICING" => "Pricing","ALLOWANCE" => "Allowance", "BRIDAL_FAIR" => "Bridal Fair", "DEPARTMENT_BUDGET" => "Department Budget", "OTHER" => "Other"];
             $typeSel = $typeCols ? ",request_type" : "";
             $typeOf = function ($r) use ($typeMap) { return isset($r["request_type"], $typeMap[$r["request_type"]]) ? $typeMap[$r["request_type"]] . " " : ""; };
             // John 2026-12-04: Admin Access acting as LOG/dept user sees that user's items (reading them marks read for that user).
@@ -1080,6 +1077,16 @@ if (!function_exists("ordesk_collect_live_notifications")) {
                 }
                 if ($dueToday > 0) ordesk_live_add($items, "ACCOUNTING_CAL", intval(str_replace("-", "", $today)), "TODAY", "CAL_TODAY", $today . ":" . $dueToday, "Accounting tasks due today", $dueToday . " Accounting task(s) due today", "accounting_calendar.php", "Open Calendar", 82, $today . " 00:00:00", true);
             }
+        }
+
+        /* MY CALENDAR (V2.1080): owner-only meeting reminders + 8:00 AM agenda. Clock based, so no table revision is needed. */
+        require_once __DIR__ . "/my_calendar.php";
+        if ($ctx["user_id"] > 0 && mycal_allowed()) {
+            try {
+                foreach (mycal_due(mycal_events($conn, $ctx["user_id"]), mycal_now()) as $m) {
+                    ordesk_live_add($items, "MY_CALENDAR", $m["id"], $m["ref"], $m["kind"], $m["status"], $m["title"], $m["message"], $m["url"], "Open Calendar", 86, $m["at"], true, $m["extra"]);
+                }
+            } catch (Throwable $e) { error_log("ORDESK My Calendar notifications: " . $e->getMessage()); }
         }
 
         /* ACCOUNTING CONTRACTS (V2.957): Accounting only; contracts ending within their reminder days. Read time, no cron. */
@@ -1304,7 +1311,8 @@ if (!function_exists("ordesk_collect_live_notifications")) {
         $hashParts = [
             "feedback_unavailable" => $feedbackUnavailable,
             "items" => array_map(function ($item) {
-                return [$item["event_key"], $item["is_read"], $item["updated_at"]];
+                // My Calendar titles count down ("in 1 hour"), so an open tab must see them change.
+                return array_merge([$item["event_key"], $item["is_read"], $item["updated_at"]], $item["module"] === "MY_CALENDAR" ? [$item["title"]] : []);
             }, $list),
             "module_revisions" => $moduleRevisions,
         ];

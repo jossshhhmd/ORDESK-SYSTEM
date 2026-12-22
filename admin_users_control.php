@@ -20,7 +20,7 @@ $canOpenAccountControl = $isSystemAdminViewer || (function_exists('ordesk_can_ac
 $canManageAccountControl = $isSystemAdminViewer || (function_exists('ordesk_can_manage_module') && ordesk_can_manage_module('USER_CONTROL'));
 
 function acu_h($v){return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
-function acu_role($role){$r=strtoupper(trim((string)$role));$m=['ADMIN'=>'System Admin','RETAIL'=>'Branch User','STOCK_CONTROL'=>'Stock Control','STOCK_CONTROL_VIEWER'=>'Stock Control — Reports Only','CEO'=>'CEO','MANAGER'=>'Manager','TC'=>'Team Coordinator','STAFF'=>'Staff'];return $m[$r]??ucwords(strtolower(str_replace('_',' ',$r)));}
+function acu_role($role){$r=strtoupper(trim((string)$role));$m=['ADMIN'=>'System Admin','RETAIL'=>'Branch User','STOCK_CONTROL'=>'Stock Control','STOCK_CONTROL_VIEWER'=>'Stock Control — Reports Only','CEO'=>'CEO','MANAGER'=>'Manager','TC'=>'Team Coordinator','STAFF'=>'Staff','HR'=>'HR'];return $m[$r]??ucwords(strtolower(str_replace('_',' ',$r)));}
 function acu_workspace($u){$r=strtoupper((string)($u['role']??''));$d=strtoupper((string)($u['department']??''));$b=strtoupper((string)($u['branch']??''));$s=strtoupper((string)($u['sc_tag']??''));if($r==='ADMIN')return'System Admin';if($r==='CEO')return'CEO • Executive';if($r==='RETAIL')return $b?($b==='SWASIA'?'SW Asia':$b):'Branch';if($r==='STOCK_CONTROL')return 'Stock Management'.($s?' • '.$s:'');if($r==='STOCK_CONTROL_VIEWER')return'Stock Management • Reports Only';return $d?:'Department';}
 function acu_initials($name){$parts=preg_split('/\s+/',trim((string)$name));$v='';foreach(array_slice($parts,0,2) as $p){if($p!=='')$v.=strtoupper(substr($p,0,1));}return $v?:'U';}
 function acu_stmt_rows_safe($conn,$sql,$types='',$params=[]){$rows=[];$stmt=@mysqli_prepare($conn,$sql);if(!$stmt)return null;if($types!=='' && !@mysqli_stmt_bind_param($stmt,$types,...$params)){mysqli_stmt_close($stmt);return null;}if(!@mysqli_stmt_execute($stmt)){mysqli_stmt_close($stmt);return null;}$r=@mysqli_stmt_get_result($stmt);while($r&&($row=mysqli_fetch_assoc($r)))$rows[]=$row;mysqli_stmt_close($stmt);return$rows;}
@@ -73,7 +73,7 @@ if(ordesk_admin_control_table_exists($conn,'ordesk_admin_mode_audit')){
 }
 
 $workspaceOptions=['EXECUTIVE','MIS','BILLING','STOCK MANAGEMENT','ADMIN OFFICE','ADL','PMMD','HR','AUDIT','CREATIVES / MARKETING','OFAR','OGAL','OMEG','ORMI','OMOA','OBIC','SWASIA'];
-$roleOptions=['ADMIN','CEO','MANAGER','TC','STAFF','STOCK_CONTROL','STOCK_CONTROL_VIEWER','RETAIL']; // V2.686: TC = Team Coordinator
+$roleOptions=['ADMIN','CEO','MANAGER','TC','STAFF','HR','STOCK_CONTROL','STOCK_CONTROL_VIEWER','RETAIL']; // V2.686: TC = Team Coordinator
 ?>
 <!doctype html>
 <html lang="en">

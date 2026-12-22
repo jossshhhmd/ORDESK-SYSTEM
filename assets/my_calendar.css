@@ -1,0 +1,63 @@
+/* V2.1080 My Calendar. The page reuses audit_calendar.css (.mk); only what mockup MC-1 to MC-4 adds is here.
+   The .mc-home rules style the Today's Agenda card on Home, which does not load audit_calendar.css. */
+.mycal .mc-add { margin-top: 14px; }
+@media (min-width: 981px) { .mycal { padding-top: 52px; } } /* header card sits below the floating bell, as in MC-1 */
+.mycal a.btn, .mycal summary.btn { box-sizing: border-box; text-decoration: none; }
+.mycal .toolbar .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mycal .seg a { border-radius: 7px; padding: 7px 11px; color: #4a6485; font-weight: 900; font-size: 10.5px; text-decoration: none; text-align: center; }
+.mycal .seg a.on { background: #1767d5; color: #fff; }
+.mycal .month2 a.day2 { text-decoration: none; min-width: 0; }
+.mycal .day2 .ev .b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.mycal .day2 .more { font-size: 10px; font-weight: 800; color: #245ac4; padding: 1px 4px; }
+.mycal .mc-count { display: none; }
+.mycal .week a.ev { text-decoration: none; }
+.mycal .mc-none { color: #7a8aa3; font-weight: 700; padding: 4px; }
+.mycal .mc-card { display: flex; flex-direction: column; gap: 2px; margin-bottom: 14px; padding: 10px 14px; border: 1px solid #e0e8f7; border-left: 3px solid #1767d5; border-radius: 10px; overflow-wrap: anywhere; }
+.mycal .mc-time { color: #174793; font-size: 12px; }
+.mycal .mc-title { color: #0b2453; font-size: 12.5px; }
+.mycal .mc-meta { color: #6b7890; font-size: 11px; font-weight: 700; }
+.mycal .mc-card-actions .mc-meta { font-weight: 500; }
+.mycal .mc-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; align-items: flex-start; }
+.mycal .mc-del summary { list-style: none; cursor: pointer; }
+.mycal .mc-del summary::-webkit-details-marker { display: none; }
+.mycal .mc-del[open] { flex-basis: 100%; }
+.mycal .mc-del p { margin: 8px 0; font-size: 12px; font-weight: 700; color: #a82121; }
+.mycal .btn.mc-danger { background: #c93636; color: #fff; }
+.mycal .mc-form label { display: flex; flex-direction: column; gap: 5px; margin-top: 12px; color: #174793; font-size: 11.5px; font-weight: 800; min-width: 0; }
+.mycal .mc-form input, .mycal .mc-form select, .mycal .mc-form textarea { box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; padding: 10px 12px; border: 1px solid #cfdcee; border-radius: 10px; background: #fff; color: #0b2453; font: inherit; font-size: 13px; font-weight: 700; }
+.mycal .mc-form textarea { min-height: 74px; resize: vertical; }
+.mycal .mc-times { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.mycal .mc-form .mc-actions { margin-top: 14px; }
+.mycal .mini a { padding: 4px 0; border-radius: 6px; color: inherit; text-decoration: none; }
+.mycal .mini a.tdy { background: #1767d5; color: #fff; }
+.mycal .mc-pages { display: flex; align-items: center; justify-content: center; gap: 10px; font-weight: 700; }
+.mycal .ag-items .mc-card { margin-bottom: 6px; }
+.mycal a:focus-visible, .mycal summary:focus-visible { outline: 2px solid #245ac4; outline-offset: 2px; }
+
+/* Phone (MC-4): seven columns fit, a count replaces the event chips. */
+@media (max-width: 640px) {
+    .mycal .month2 { gap: 3px; min-width: 0; }
+    .mycal .dow2 { padding: 2px 0; text-align: center; }
+    .mycal .day2 { min-height: 52px; padding: 4px 1px; align-items: center; }
+    .mycal .day2 .ev, .mycal .day2 .more { display: none; }
+    .mycal .mc-count { display: block; font-size: 9px; font-weight: 700; color: #29466f; white-space: nowrap; }
+    .mycal .seg { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; }
+    .mycal .seg a { padding: 13px 0; }
+}
+
+.mc-home { margin-bottom: 20px; padding: 24px 24px 12px; background: #fff; border: 1px solid #e0e8f7; border-radius: 18px; box-shadow: 0 8px 24px rgba(18, 61, 120, .06); }
+.mc-home-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.mc-home h2 { margin: 0; color: #244a95; font-size: 22px; font-weight: 900; }
+.mc-home p { margin: 4px 0 0; color: #5e6879; font-size: 13px; }
+.mc-home-open { padding: 12px 14px; border-radius: 10px; background: #eef3fb; color: #254b8f; font-weight: 800; text-decoration: none; }
+.mc-home-open:focus-visible { outline: 2px solid #245ac4; outline-offset: 2px; }
+.mc-home ul { list-style: none; margin: 0; padding: 0; }
+.mc-home li { display: grid; grid-template-columns: 150px auto minmax(0, 1fr); gap: 16px; align-items: baseline; padding: 10px 0; border-top: 1px solid #edf1f7; overflow-wrap: anywhere; }
+.mc-home-time { color: #174793; font-weight: 700; }
+.mc-home li b { color: #0b2453; }
+.mc-home-place { color: #6b7890; }
+.mc-home .mc-home-empty { padding: 12px 0 0; border-top: 1px solid #edf1f7; }
+@media (max-width: 640px) {
+    .mc-home { padding: 16px; }
+    .mc-home li { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+}

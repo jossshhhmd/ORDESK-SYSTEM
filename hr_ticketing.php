@@ -15,7 +15,7 @@ require_once __DIR__ . "/helpers/access.php";
 require_once __DIR__ . "/helpers/security.php";
 require_once __DIR__ . "/helpers/upload.php";
 
-ordesk_require_module_access("HR_REQUESTS", "Only HR users and branch accounts can open HR Requests.");
+ordesk_require_module_access("HR_REQUESTS", "HR Requests is closed. Please use LGT Approval, LOG Approval, Admin Tickets or MIS Ticketing.");
 ordesk_require_module_manage_on_post("HR_REQUESTS");
 
 $user_id = intval($_SESSION["user_id"]);

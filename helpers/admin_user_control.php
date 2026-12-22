@@ -315,7 +315,7 @@ if (!function_exists('ordesk_admin_access_modules_for_user')) {
         if ($dep === 'ADMIN OFFICE') { $m=['Home','Stock Requests','Supply Processing','Inventory','Stock Movements','Reports','History']; if ($role==='MANAGER') { $m[]='Manager Approvals'; $m[]='Manager Telegram Link'; } $m[] = 'LGT Ticketing'; return $m; }
         if ($dep === 'ADL') return ['Home','Supply Approval','Branch Overview','Reports','LGT Ticketing'];
         if (in_array($dep, ['PMMD','PMDD'], true)) return ['Home','Pouch Courier Queue','Pouch Tracking','LGT Ticketing'];
-        if ($dep === 'HR') return ['Home','HR Inventory','HR Ticketing','Secure Storage','LGT Ticketing'];
+        if ($dep === 'HR') return ['Home','LGT Approval','LOG Approval','Admin Tickets','MIS Ticketing','System Support'];
         if ($dep === 'MANPOWER PLANNING') return ['Home','Audit Charges','Jobs Audit','Reports','Audit Directory','Admin Section Directory','MIS Directory','LGT Ticketing']; // V2.967
         if ($dep === 'AUDIT') return $role === 'TC' ? ['Home','Audit Notices','Charges Report','Reports','Audit Directory','My Audit Team','LGT Ticketing'] : ['Home','Audit Notices','Charges Report','Reports','LGT Ticketing']; // V2.686
         if (in_array($dep, ['CREATIVES / MARKETING','CREATIVE MARKETING / ONLINE'], true)) return ['Home','Materials','Requests','Secure Storage','Reports','LGT Ticketing'];

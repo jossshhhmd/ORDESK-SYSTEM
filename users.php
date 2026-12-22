@@ -93,6 +93,7 @@ function userRoleLabel($role) {
         "MANAGER" => "Manager",
         "TC" => "Team Coordinator",
         "STAFF" => "Staff",
+        "HR" => "HR",
     ];
     return $labels[$role] ?? ucwords(strtolower(str_replace("_", " ", $role)));
 }
@@ -163,7 +164,13 @@ function normalizeUserFields($role, $department, $branch, $sc_tag) {
     $branch = function_exists("ordesk_normalize_branch_code") ? ordesk_normalize_branch_code($branch) : strtoupper(trim($branch));
     $sc_tag = strtoupper(trim($sc_tag));
 
-    if ($role === "RETAIL") {
+    // HR is a role of its own: an HR-department office account is saved as role HR.
+    if ($role === "HR" || ($department === "HR" && in_array($role, ["STAFF", "MANAGER", "TC"], true))) {
+        $role = "HR";
+        $department = "HR";
+        $branch = "";
+        $sc_tag = "";
+    } elseif ($role === "RETAIL") {
         $department = "RETAIL";
         $sc_tag = "";
     } elseif ($role === "CEO") {
@@ -185,12 +192,33 @@ function normalizeUserFields($role, $department, $branch, $sc_tag) {
     return [$role, $department, $branch, $sc_tag];
 }
 
+/* Role list plus this account's added extras (restricted accounts already list exactly what they have). */
 function accessReviewModules($user) {
+    $labels = accessReviewRoleModules($user);
+    $id = intval($user["id"] ?? 0);
+    if ($id <= 0 || !function_exists("ordesk_module_grantable")) return $labels;
+    $role = strtoupper(trim($user["role"] ?? ""));
+    $department = strtoupper(trim($user["department"] ?? ""));
+    if ($department === "HR" && in_array($role, ["STAFF", "MANAGER", "TC"], true)) $role = "HR";
+    $rows = ordesk_user_module_access_rows($id);
+    if (in_array("NONE", $rows, true)) return $labels;
+    $has = ordesk_role_default_modules($role, $department, $user["branch"] ?? "", $user["email"] ?? "");
+    foreach (ordesk_module_catalog() as $key => $meta) {
+        if (isset($rows[$key]) && ordesk_module_grantable($key) && !in_array($key, $has, true)) $labels[] = $meta["label"] . ($rows[$key] === "VIEW" ? " (View)" : "") . " (added)";
+    }
+    return $labels;
+}
+
+function accessReviewRoleModules($user) {
     $role = strtoupper(trim($user["role"] ?? ""));
     $department = strtoupper(trim($user["department"] ?? ""));
     $reviewBranch = function_exists("ordesk_normalize_branch_code")
         ? ordesk_normalize_branch_code($user["branch"] ?? "")
         : strtoupper(trim($user["branch"] ?? ""));
+
+    if ($role === "HR" || ($department === "HR" && in_array($role, ["STAFF", "MANAGER", "TC"], true))) {
+        return ["Home", "LGT Approval", "LOG Approval", "Admin Tickets", "MIS Ticketing", "System Support"];
+    }
 
     $reviewId = intval($user["id"] ?? 0);
     if ($reviewId > 0 && function_exists("ordesk_user_has_custom_module_access") && ordesk_user_has_custom_module_access($reviewId)) {
@@ -218,7 +246,7 @@ function accessReviewModules($user) {
         if (inv_branch_company($reviewBranch) === "SW") {
             return ["Home", "Monthly Supplies"]; // John 2026-12-18: SW branch users
         }
-        return ["Home", "Pouch Delivery", "Display Asset", "Billing Ticketing", "HR Requests", "Creatives Materials"];
+        return ["Home", "Pouch Delivery", "Display Asset", "Billing Ticketing", "Creatives Materials"];
     }
 
     if ($role === "STOCK_CONTROL") {
@@ -231,10 +259,6 @@ function accessReviewModules($user) {
 
     if (in_array($department, ["PMMD", "PMDD"], true)) {
         return ["Home", "Pouch Delivery Mobile Courier Queue", "Pouch Reports"];
-    }
-
-    if ($department === "HR") {
-        return ["Home", "Employee Info", "HR Requests", "HR Secure Storage", "HR Inventory Request"];
     }
 
     if ($department === "ADMIN OFFICE") {
@@ -279,7 +303,7 @@ function accessReviewWarnings($user, $departments, $branches, $scTags) {
         $warnings[] = "Inactive user";
     }
 
-    if (!in_array($role, ["ADMIN", "CEO", "MANAGER", "TC", "STAFF", "STOCK_CONTROL", "STOCK_CONTROL_VIEWER", "RETAIL"], true)) {
+    if (!in_array($role, ["ADMIN", "CEO", "MANAGER", "TC", "STAFF", "STOCK_CONTROL", "STOCK_CONTROL_VIEWER", "RETAIL", "HR"], true)) {
         $warnings[] = "Invalid role";
     }
 
@@ -323,14 +347,32 @@ function accessReviewWarnings($user, $departments, $branches, $scTags) {
 }
 
 // V2.686: TC = Team Coordinator (any department, Manager-equivalent for team checks; see ordesk_effective_role()).
-$roles = ["ADMIN", "CEO", "MANAGER", "TC", "STAFF", "STOCK_CONTROL", "STOCK_CONTROL_VIEWER", "RETAIL"];
+$roles = ["ADMIN", "CEO", "MANAGER", "TC", "STAFF", "HR", "STOCK_CONTROL", "STOCK_CONTROL_VIEWER", "RETAIL"];
 $assignableRoles = $is_system_admin ? $roles : array_values(array_filter($roles, function($roleOption) { return $roleOption !== "ADMIN"; }));
 $moduleCatalog = function_exists("ordesk_module_catalog") ? ordesk_module_catalog() : [];
-$configurableModules = array_filter($moduleCatalog, function($meta) { return empty($meta["always_on"]) && empty($meta["tc_only"]); });
+$configurableModules = array_filter($moduleCatalog, function($meta) { return empty($meta["always_on"]) && empty($meta["tc_only"]) && empty($meta["closed"]); });
 /* Grouped like the Audit Calendar section picker; option values are unchanged department names. */
 $departmentGroups = ordesk_department_groups();
 $departmentGroups["INVENTORY MANAGEMENT"] = ["INVENTORY MANAGEMENT"]; // V2.1019 (John): the I.M manager's own department; kept out of access.php so parent-manager coverage (V2.967) does not widen
 $departments = array_merge(...array_values($departmentGroups));
+/* Module Access as "role defaults + extras": green tiles are what the role already has, the rest can be added. JS picks per role/department. */
+function extraModuleGridHtml($catalog, $rows = []) {
+    $out = "";
+    foreach (["LOG Approval", "LGT Approval", "Admin Tickets", "MIS Ticketing", "System Support"] as $label) {
+        $out .= '<div class="module-access-item always" data-fixed="' . h($label) . '"><b>' . h($label) . '</b><span></span></div>';
+    }
+    foreach ($catalog as $key => $meta) {
+        if (!empty($meta["always_on"]) || !empty($meta["tc_only"]) || !empty($meta["closed"])) continue;
+        $label = $meta["label"] ?? $key;
+        $out .= '<div class="module-access-item" data-module="' . h($key) . '" data-label="' . h($label) . '"' . (!empty($meta["fixed"]) ? ' data-locked' : '') . '><b>' . h($label) . '</b><span></span><select name="module_access[' . h($key) . ']" aria-label="' . h($label) . '">';
+        foreach (["NONE" => "No Access", "VIEW" => "View Only", "MANAGE" => "Manage"] as $value => $text) {
+            if ($value === "VIEW" && $key === "DISPLAY_ASSETS") continue; // the page opens on Manage only, a View grant would be dead
+            $out .= '<option value="' . $value . '"' . (($rows[$key] ?? "NONE") === $value ? " selected" : "") . '>' . $text . '</option>';
+        }
+        $out .= '</select></div>';
+    }
+    return $out;
+}
 function departmentOptionsHtml($groups, $selected = "") {
     $out = "";
     foreach ($groups as $label => $items) {
@@ -344,6 +386,17 @@ function departmentOptionsHtml($groups, $selected = "") {
 }
 require_once __DIR__ . "/helpers/inventory.php";
 $branches = array_merge(inv_all_branches(), ["SWASIA"]);
+$roleDefaults = []; // "ROLE|DEPARTMENT|BRANCH" => module keys that role already has
+if ($is_system_admin && function_exists("ordesk_role_default_modules")) {
+    $forced = ["CEO" => "EXECUTIVE", "STOCK_CONTROL" => "STOCK MANAGEMENT", "STOCK_CONTROL_VIEWER" => "STOCK MANAGEMENT"];
+    foreach ($roles as $r) {
+        if ($r === "RETAIL") {
+            foreach ($branches as $b) $roleDefaults["RETAIL|RETAIL|$b"] = ordesk_role_default_modules($r, "RETAIL", $b);
+        } elseif ($r !== "HR") {
+            foreach (isset($forced[$r]) ? [$forced[$r]] : $departments as $d) $roleDefaults["$r|$d|"] = ordesk_role_default_modules($r, $d);
+        }
+    }
+}
 $scTags = userFetchScTags($conn);
 $nextScTag = userNextScTag($conn);
 $allowDepartmentSeedAccounts = $is_system_admin && !ordesk_is_production() && ordesk_env("ORDESK_ALLOW_SEED_ACCOUNTS", "1") === "1";
@@ -352,7 +405,7 @@ $departmentDefaultAccounts = [
     [
         "full_name" => "HR Department User",
         "email" => "hr@monitoring.local",
-        "role" => "STAFF",
+        "role" => "HR",
         "department" => "HR"
     ],
     [
@@ -685,7 +738,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             userManagementLog($conn, "CREATE_USER", $email, "Created " . userRoleLabel($role) . " account" . ($sc_tag !== "" ? " / " . $sc_tag : "") . " / user_id=" . $newUserId . ".");
             if ($is_system_admin && !empty($_POST["custom_module_access"])) {
                 $levels = postedModuleLevels($moduleCatalog);
-                if (ordesk_save_user_module_access($conn, $newUserId, $levels, $current_user_id)) {
+                if (ordesk_save_user_module_access($conn, $newUserId, $levels, $current_user_id, true, $role)) {
                     $granted = array_keys(array_filter($levels, function($level) { return $level !== "NONE"; }));
                     userManagementLog($conn, "SET_MODULE_ACCESS", $email, "Custom module access enabled: " . ($granted ? implode(", ", $granted) : "Support only") . ".");
                 }
@@ -817,7 +870,12 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             if ($is_system_admin) {
                 if (!empty($_POST["custom_module_access"])) {
                     $levels = postedModuleLevels($moduleCatalog);
-                    if (ordesk_save_user_module_access($conn, $id, $levels, $current_user_id)) {
+                    // Restricted (old grid on screen) stays restricted until switch_to_extras. HR never is, and old picks must not follow an account into HR.
+                    $oldGrid = $existingRole !== "HR" && strtoupper(trim((string)($existing["department"] ?? ""))) !== "HR" && ordesk_user_has_custom_module_access($id, $conn);
+                    $toHr = $role === "HR" || strtoupper(trim((string)$department)) === "HR";
+                    if ($oldGrid && $toHr) $levels = [];
+                    $additive = !$oldGrid || $toHr || !empty($_POST["switch_to_extras"]);
+                    if (ordesk_save_user_module_access($conn, $id, $levels, $current_user_id, $additive, $role)) {
                         $granted = array_keys(array_filter($levels, function($level) { return $level !== "NONE"; }));
                         userManagementLog($conn, "SET_MODULE_ACCESS", $email, "Custom module access updated: " . ($granted ? implode(", ", $granted) : "Support only") . ".");
                     }
@@ -1157,7 +1215,8 @@ $cvaultCanView = cvault_can_view();
 
         .user-table-wrap th:nth-child(1){width:20%}.user-table-wrap th:nth-child(2){width:17%}.user-table-wrap th:nth-child(3){width:19%}.user-table-wrap th:nth-child(4){width:10%}.user-table-wrap th:nth-child(5){width:12%}.user-table-wrap th:nth-child(6){width:22%}.user-table-wrap td,.access-table-wrap td,.account-table-wrap td{overflow-wrap:anywhere}.user-table-wrap .pill,.user-table-wrap .mini-pill{white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}.access-table-wrap .access-modules,.access-table-wrap .access-note-list{max-width:none}.access-table-wrap td{font-size:12px}.account-table-wrap td{font-size:12px}
 
-        .module-access-box{margin-top:14px;border:1px solid #d9e5f7;border-radius:14px;background:#fbfdff;padding:15px}.module-access-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}.module-access-head h3{margin:0;color:#173f7a;font-size:15px}.module-access-head p{margin:5px 0 0;color:#667085;font-size:12px;font-weight:600;line-height:1.4}.module-access-toggle{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:900;color:#244a95}.module-access-toggle input{width:auto}.module-access-grid{margin-top:12px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.module-access-item{border:1px solid #e2e8f2;border-radius:11px;padding:10px;background:#fff}.module-access-item b{display:block;font-size:12px;color:#253b61;margin-bottom:6px}.module-access-item select{padding:8px 9px;font-size:12px}.module-access-item.always{background:#f2fff6;border-color:#caead4}.module-access-item.always span{font-size:11px;color:#147a32;font-weight:800}.module-access-grid.is-disabled{opacity:.5;pointer-events:none}.protected-note{display:inline-flex;padding:7px 10px;border-radius:9px;background:#eef2f7;color:#667085;font-size:11px;font-weight:800}@media(max-width:900px){.module-access-grid{grid-template-columns:1fr 1fr}}@media(max-width:600px){.module-access-grid{grid-template-columns:1fr}}
+.module-access-restricted{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:0 0 12px;padding:12px 14px;border:1px solid #f0d9a8;border-radius:12px;background:#fff9ec}.module-access-restricted span{font-weight:800;color:#8a5a00}.module-access-restricted p{flex-basis:100%;margin:0;font-size:13px;color:#4a5568}.module-access-restricted b{color:#a52a2a}
+        .module-access-box{margin-top:14px;border:1px solid #d9e5f7;border-radius:14px;background:#fbfdff;padding:15px}.module-access-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}.module-access-head h3{margin:0;color:#173f7a;font-size:15px}.module-access-head p{margin:5px 0 0;color:#667085;font-size:12px;font-weight:600;line-height:1.4}.module-access-toggle{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:900;color:#244a95}.module-access-toggle input{width:auto}.module-access-grid{margin-top:12px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.module-access-item{border:1px solid #e2e8f2;border-radius:11px;padding:10px;background:#fff}.module-access-item b{display:block;font-size:12px;color:#253b61;margin-bottom:6px}.module-access-item select{padding:8px 9px;font-size:12px}.module-access-item.always{background:#f2fff6;border-color:#caead4}.module-access-item.always span{font-size:11px;color:#147a32;font-weight:800}.module-access-grid.is-disabled{opacity:.5;pointer-events:none}.module-access-grid.is-extras.is-disabled{opacity:1;pointer-events:auto}.is-extras.is-disabled .module-access-item:not(.always):not(.is-def){opacity:.5;pointer-events:none}.module-access-item[hidden]{display:none}.module-access-item span{font-size:11px;color:#147a32;font-weight:800}.module-access-item span:empty{display:none}.module-access-item.is-def{background:#f2fff6;border-color:#caead4;order:-1}.module-access-item.is-def select,.module-access-item.is-def .os-select{display:none}.is-extras .module-access-item.always{order:-2}.module-access-item.is-picked{border-color:#244a95;background:#eef3fd}.protected-note{display:inline-flex;padding:7px 10px;border-radius:9px;background:#eef2f7;color:#667085;font-size:11px;font-weight:800}@media(max-width:900px){.module-access-grid{grid-template-columns:1fr 1fr}}@media(max-width:600px){.module-access-grid{grid-template-columns:1fr}}
     </style>
 </head>
 <body>
@@ -1444,25 +1503,17 @@ $cvaultCanView = cvault_can_view();
                 <span data-preview-department>Choose a role to preview access.</span>
                 <span data-preview-access></span>
                 <span data-preview-tag></span>
+                <span data-preview-default></span>
+                <span data-preview-added></span>
             </div>
             <?php if ($is_system_admin): ?>
             <div class="module-access-box" data-module-access-box>
                 <div class="module-access-head">
-                    <div><h3>Module Access</h3><p>Leave off to use the normal role/department workspace. Turn on for a custom user such as MIS.</p></div>
+                    <div><h3>Module Access</h3><p>The default modules of the role always stay. Turn on Custom Access to add modules for this user only.</p></div>
                     <label class="module-access-toggle"><input type="checkbox" name="custom_module_access" value="1" data-custom-access-toggle> Custom Access</label>
                 </div>
-                <div class="module-access-grid is-disabled" data-module-access-grid>
-                    <?php foreach ($configurableModules as $moduleKey => $moduleMeta): ?>
-                    <div class="module-access-item">
-                        <b><?php echo h($moduleMeta["label"] ?? $moduleKey); ?></b>
-                        <select name="module_access[<?php echo h($moduleKey); ?>]">
-                            <option value="NONE">No Access</option>
-                            <option value="VIEW">View Only</option>
-                            <option value="MANAGE">Manage</option>
-                        </select>
-                    </div>
-                    <?php endforeach; ?>
-                    <div class="module-access-item always"><b>System Support</b><span>Always available to signed-in users</span></div>
+                <div class="module-access-grid is-extras is-disabled" data-module-access-grid>
+                    <?php echo extraModuleGridHtml($moduleCatalog); ?>
                 </div>
             </div>
             <?php endif; ?>
@@ -1533,8 +1584,11 @@ $cvaultCanView = cvault_can_view();
                             $userDepartment = trim((string)($u["department"] ?? ""));
                             $userBranch = trim((string)($u["branch"] ?? ""));
                             $userScTag = trim((string)($u["sc_tag"] ?? ""));
-                            $userHasCustomAccess = $is_system_admin && function_exists("ordesk_user_has_custom_module_access") && ordesk_user_has_custom_module_access(intval($u["id"]), $conn);
-                            $userModuleRows = $userHasCustomAccess ? ordesk_user_module_access_rows(intval($u["id"]), $conn) : [];
+                            // Restricted = old style (saved rows replace the role menu). Otherwise saved rows are extras. Old rows on HR accounts do nothing.
+                            $userModuleRows = $is_system_admin && function_exists("ordesk_user_module_access_rows") ? ordesk_user_module_access_rows(intval($u["id"]), $conn) : [];
+                            $userRestricted = in_array("NONE", $userModuleRows, true);
+                            if ($userRestricted && (strtoupper($userDepartment) === "HR" || strtoupper((string)($u["role"] ?? "")) === "HR")) { $userModuleRows = []; $userRestricted = false; }
+                            $userHasCustomAccess = (bool)$userModuleRows;
                             $targetIsAdmin = strtoupper(trim((string)($u["role"] ?? ""))) === "ADMIN";
                             $canEditTarget = $can_manage_users && ($is_system_admin || !$targetIsAdmin);
                         ?>
@@ -1672,15 +1726,27 @@ $cvaultCanView = cvault_can_view();
                                         <div class="dept-account-note">Role, department, branch, SC tag, status, and module access are locked to System Admin. You can update the user's name/email, reset password, or activate/deactivate the account.</div>
                                         <?php endif; ?>
                                         <div class="access-preview" data-access-preview>
-                                            <b>Access Preview</b><span data-preview-department></span><span data-preview-access></span><span data-preview-tag></span>
+                                            <b>Access Preview</b><span data-preview-department></span><span data-preview-access></span><span data-preview-tag></span><span data-preview-default></span><span data-preview-added></span>
                                         </div>
                                         <?php if ($is_system_admin && !$targetIsAdmin): ?>
                                         <div class="module-access-box" data-module-access-box>
                                             <div class="module-access-head">
-                                                <div><h3>Module Access</h3><p>Custom access sets exactly the modules picked below. The user's own section calendar is always included. Turn it off to restore role defaults.</p></div>
+                                                <div><h3>Module Access</h3><p><?php echo $userRestricted ? "Custom access sets exactly the modules picked below. The user's own section calendar is always included. Turn it off to restore role defaults." : "The default modules of the role always stay. Turn on Custom Access to add modules for this user only."; ?></p></div>
                                                 <label class="module-access-toggle"><input type="checkbox" name="custom_module_access" value="1" data-custom-access-toggle <?php echo $userHasCustomAccess ? "checked" : ""; ?>> Custom Access</label>
                                             </div>
-                                            <div class="module-access-grid <?php echo $userHasCustomAccess ? "" : "is-disabled"; ?>" data-module-access-grid>
+                                            <?php if ($userRestricted):
+                                                // Picks that a switch would drop: not grantable as extras and not part of the role. Shown before Save so nothing is lost silently.
+                                                $roleHas = ordesk_role_default_modules($u["role"] ?? "", $userDepartment, $u["branch"] ?? "", $u["email"] ?? "");
+                                                $dropped = [];
+                                                foreach ($configurableModules as $k => $meta) if (($userModuleRows[$k] ?? "NONE") !== "NONE" && !ordesk_module_grantable($k) && !in_array($k, $roleHas, true)) $dropped[] = $meta["label"] ?? $k; ?>
+                                            <div class="module-access-restricted">
+                                                <span>Restricted menu</span>
+                                                <label class="module-access-toggle"><input type="checkbox" name="switch_to_extras" value="1"> Switch to extra modules</label>
+                                                <p>Gives back every default module of the role and keeps the picked modules as added modules. Applies on Save.<?php if ($dropped): ?> <b>Will be removed: <?php echo h(implode(", ", $dropped)); ?>.</b><?php endif; ?></p>
+                                            </div>
+                                            <?php endif; ?>
+                                            <div class="module-access-grid <?php echo $userRestricted ? "" : "is-extras"; ?> <?php echo $userHasCustomAccess ? "" : "is-disabled"; ?>" data-module-access-grid>
+                                                <?php if (!$userRestricted): echo extraModuleGridHtml($moduleCatalog, $userModuleRows); else: ?>
                                                 <?php foreach ($configurableModules as $moduleKey => $moduleMeta): $savedLevel = strtoupper((string)($userModuleRows[$moduleKey] ?? "NONE")); ?>
                                                 <div class="module-access-item">
                                                     <b><?php echo h($moduleMeta["label"] ?? $moduleKey); ?></b>
@@ -1692,6 +1758,7 @@ $cvaultCanView = cvault_can_view();
                                                 </div>
                                                 <?php endforeach; ?>
                                                 <div class="module-access-item always"><b>System Support</b><span>Always available to signed-in users</span></div>
+                                                <?php endif; ?>
                                             </div>
                                         </div>
                                         <?php endif; ?>
@@ -1773,7 +1840,8 @@ document.addEventListener("change", function (e) {
         if (!show && o.selected) sel.value = "";
     });
 });
-const FORCED_DEPT = {RETAIL: "RETAIL", CEO: "EXECUTIVE", STOCK_CONTROL: "STOCK MANAGEMENT", STOCK_CONTROL_VIEWER: "STOCK MANAGEMENT"};
+const ROLE_DEFAULTS = <?php echo json_encode((object)$roleDefaults); ?>;
+const FORCED_DEPT = {RETAIL: "RETAIL", CEO: "EXECUTIVE", STOCK_CONTROL: "STOCK MANAGEMENT", STOCK_CONTROL_VIEWER: "STOCK MANAGEMENT", HR: "HR"};
 
 function deptGroupOf(value) {
     return Object.keys(DEPT_GROUPS).find(function(g) { return DEPT_GROUPS[g].indexOf(value) !== -1; }) || "";
@@ -1887,6 +1955,10 @@ function updateUserFormVisibility(form) {
             dep.textContent = "Workspace: CEO / Executive";
             access.textContent = "Access: Home, Notifications, System Support, and Profile only for now";
             tag.textContent = "Approval modules will be added separately.";
+        } else if (role === "HR") {
+            dep.textContent = "Department: HR";
+            access.textContent = "Access: LGT Approval, LOG Approval, Admin Tickets, MIS Ticketing";
+            tag.textContent = "";
         } else if (role === "STOCK_CONTROL_VIEWER") {
             dep.textContent = "Department: Stock Management";
             access.textContent = "Access: Jobs Reports only • Read only • CSV / Excel / Print allowed";
@@ -1897,7 +1969,8 @@ function updateUserFormVisibility(form) {
             tag.textContent = "SC Tag: " + (scSelect && scSelect.value ? (scSelect.value === "__NEXT__" ? "Next new tag" : scSelect.value) : "Select a unique tag");
         } else if (role === "RETAIL") {
             dep.textContent = "Access: Branch workspace";
-            access.textContent = branchSelect && branchSelect.value ? "Branch: " + branchSelect.value : "Select a branch";
+            const branchValue = (form.querySelector('select[name="branch"]') || {}).value;
+            access.textContent = branchValue ? "Branch: " + branchValue : "Select a branch";
             tag.textContent = "";
         } else if (role) {
             dep.textContent = "Department: " + (departmentSelect && departmentSelect.value ? departmentSelect.value : "Select department");
@@ -1908,6 +1981,61 @@ function updateUserFormVisibility(form) {
             access.textContent = "";
             tag.textContent = "";
         }
+    }
+    updateExtraModules(form, role);
+}
+
+/* Tiles and Default/Added preview lines for "role defaults + extras" boxes (restricted accounts keep the old grid). */
+function updateExtraModules(form, role) {
+    const dept = (form.querySelector(".department-select") || {}).value || "";
+    if (dept === "HR" && ["STAFF", "MANAGER", "TC"].indexOf(role) !== -1) role = "HR"; // the account behaves as HR
+    const grid = form.querySelector("[data-module-access-grid].is-extras");
+    const preview = form.querySelector("[data-access-preview]");
+    if (!grid || !preview) return;
+    const department = (form.querySelector(".department-select") || {}).value || "";
+    const branch = role === "RETAIL" ? (form.querySelector('select[name="branch"]') || {}).value || "" : "";
+    const has = ROLE_DEFAULTS[role + "|" + department + "|" + branch] || [];
+    const on = form.querySelector("[data-custom-access-toggle]").checked;
+    const who = "Default for " + (["STAFF", "MANAGER", "TC"].indexOf(role) !== -1 && department ? department : (role === "HR" ? "HR" : form.querySelector(".role-select").selectedOptions[0].textContent.trim()));
+    const viewer = role === "STOCK_CONTROL_VIEWER";
+    const fixed = {
+        "LOG Approval": role !== "CEO" && !viewer,
+        "LGT Approval": !viewer,
+        "Admin Tickets": !viewer,
+        "MIS Ticketing": role === "HR" || role === "STOCK_CONTROL" || branch !== "" || /^(MIS$|MANAGEMENT INFORMATION)/.test(department),
+        "System Support": true
+    };
+    const defaults = [], added = [];
+    grid.querySelectorAll("[data-fixed]").forEach(function(tile) {
+        const show = role !== "" && fixed[tile.dataset.fixed];
+        tile.hidden = !show;
+        tile.querySelector("span").textContent = who;
+        if (show) defaults.push(tile.dataset.fixed);
+    });
+    grid.querySelectorAll("[data-module]").forEach(function(tile) {
+        const select = tile.querySelector("select");
+        const isDefault = has.indexOf(tile.dataset.module) !== -1;
+        const allowed = role !== "" && !isDefault && !tile.hasAttribute("data-locked") && !(tile.dataset.module === "USER_CONTROL" && role === "HR");
+        const picked = allowed && on && select.value !== "NONE";
+        tile.hidden = !isDefault && !allowed;
+        tile.classList.toggle("is-def", isDefault);
+        tile.classList.toggle("is-picked", picked);
+        tile.querySelector("span").textContent = isDefault ? who : "";
+        select.disabled = !allowed;
+        if (isDefault) defaults.push(tile.dataset.label);
+        if (picked) added.push(tile.dataset.label + (select.value === "VIEW" ? " (View)" : ""));
+    });
+    preview.querySelector("[data-preview-default]").textContent = role ? "Default: " + defaults.join(", ") : "";
+    const line = preview.querySelector("[data-preview-added]");
+    line.textContent = "";
+    if (added.length) {
+        const label = document.createElement("b");
+        label.textContent = "Added: ";
+        line.append(label, added.join(", "));
+    }
+    if (role && role !== "RETAIL" && role !== "STOCK_CONTROL" && !viewer) {
+        preview.querySelector("[data-preview-access]").textContent = "";
+        preview.querySelector("[data-preview-tag]").textContent = "";
     }
 }
 
@@ -1937,10 +2065,13 @@ document.querySelectorAll(".user-form").forEach(function(form) {
             createNextSc.textContent = "Selected " + (createNextSc.getAttribute("data-next-sc") || "next SC tag");
         });
     }
-    const branchSelect = form.querySelector(".branch-field select");
-    if (branchSelect) branchSelect.addEventListener("change", function() { updateUserFormVisibility(form); });
+    form.querySelectorAll(".branch-field select").forEach(function(select) {
+        select.addEventListener("change", function() { updateUserFormVisibility(form); });
+    });
     const departmentSelect = form.querySelector(".department-select");
     if (departmentSelect) departmentSelect.addEventListener("change", function() { updateUserFormVisibility(form); });
+    const moduleBox = form.querySelector("[data-module-access-box]");
+    if (moduleBox) moduleBox.addEventListener("change", function() { updateUserFormVisibility(form); });
 });
 
 function openDetailsTarget(hash) {

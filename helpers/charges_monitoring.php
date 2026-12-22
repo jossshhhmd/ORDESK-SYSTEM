@@ -1002,7 +1002,7 @@ if (!function_exists('acm_actor')) {
         $manager = $role === 'MANAGER' && $section !== ''; // V2.686: TC = MANAGER for team checks
         $a = ['kind' => '', 'uid' => $uid, 'email' => trim((string)($_SESSION['email'] ?? '')), 'dept' => $parent, 'section' => $section,
             'branch' => ordesk_current_branch(), 'manager' => $manager, 'dept_manager' => $manager && $parent === $section];
-        if ($uid <= 0) return $a;
+        if ($uid <= 0 || ordesk_raw_role() === 'HR') return $a; // HR role has no Charges module
         if (ordesk_raw_role() === 'ADMIN') $a['kind'] = 'ADMIN';
         elseif (in_array($role, ['STAFF', 'MANAGER'], true) && ($section === 'AUDIT' || ordesk_parent_manager_covers(['AUDIT'])) && ordesk_can_access_module('CHARGES_MONITORING')) $a['kind'] = 'AUDIT';
         elseif (ordesk_is_billing_team()) $a['kind'] = 'BILLING';

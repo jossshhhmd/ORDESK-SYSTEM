@@ -27,3 +27,6 @@
 .ordesk-live-panel .ordesk-live-push-later{border:0!important;background:transparent!important;color:#627d98!important;padding:8px!important}
 .ordesk-live-panel .ordesk-live-push-blocked{padding:10px 12px;border:1px solid #f6e05e;background:#fffff0;border-radius:11px;color:#744210;font-size:11.5px;line-height:1.5;overflow-wrap:anywhere}
 .ordesk-live-panel .ordesk-live-tools{flex-wrap:wrap}
+
+/* V2.1080: the My Calendar agenda notice lists one meeting per line. */
+.ordesk-live-card-message,.ordesk-live-toast-message,.notif-card-message{white-space:pre-line}

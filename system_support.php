@@ -313,7 +313,7 @@ if ($mode === 'detail' && $request) $pageTitle = (string)$request['ticket_no'];
 </style>
 <style>
 /* patch-v2.814-support-detail-ux: ticket detail layout, side panel, modern dropdowns. Inline only, no overlays. */
-.ss-head{padding-right:72px}
+.ss-head{padding-right:72px}.ss-request-module{border:1px solid #174c96!important;background:#fff!important;color:#174c96!important}@media(max-width:760px){.ss-head{padding-right:0}.ss-head>div:first-child{padding-right:64px}.ss-head-actions{flex-direction:column;align-items:stretch;margin-top:12px}}
 .ss-head h1{font-size:24px;letter-spacing:.2px}
 .ss-main .ss-select{appearance:none;-webkit-appearance:none;width:100%;min-height:44px;padding:0 40px 0 14px;border:1px solid #cfdceb;border-radius:10px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23225da5' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 14px center;color:#17365f;font:600 14px Inter,Arial,sans-serif;cursor:pointer;transition:border-color .15s,box-shadow .15s}
 .ss-main .ss-select:hover{border-color:#8fb2de}
@@ -358,7 +358,7 @@ if ($mode === 'detail' && $request) $pageTitle = (string)$request['ticket_no'];
 <div class="ss-wrap">
 <header class="ss-head">
   <div><h1><?php echo ss_h($pageTitle); ?></h1><p>Get help, request an improvement, or share feedback without needing technical details.</p></div>
-  <?php if ($mode !== 'new'): ?><a class="sup-btn ss-btn primary" href="system_support.php?mode=new">New Request</a><?php endif; ?>
+  <?php if ($mode !== 'new'): ?><div class="ss-actions ss-head-actions"><?php if (($_SESSION['role'] ?? '') !== 'ADMIN'): ?><a class="sup-btn ss-btn light ss-request-module" href="system_support.php?mode=new&amp;request=module">Request Module</a><?php endif; ?><a class="sup-btn ss-btn primary" href="system_support.php?mode=new">New Request</a></div><?php endif; ?>
 </header>
 <nav class="ss-tabs" aria-label="System Support navigation"><a class="ss-tab" href="support_calendar.php">Support Calendar</a><?php if($isSupportOperator): ?><a class="ss-tab" href="system_support.php?mode=my">My Requests</a><?php endif; ?>
 <?php if ($isSupportOperator): ?>
@@ -387,9 +387,11 @@ $typeCards=[
   'OTHER'=>['Anything that does not fit above','Example: Question about the branch schedule','Describe it in your own words.'],
 ];
 $impactCards=['MINOR'=>['Can wait','No rush. I can work around it.'],'NORMAL'=>['Slows my work','I can still work, but it is slower.'],'BLOCKING'=>['I cannot work','I am blocked until this is fixed.']];
-$selType=$requestDraft['request_type']??'SYSTEM_PROBLEM';if(!isset($typeCards[$selType]))$selType='SYSTEM_PROBLEM';
+/* Request Module button: Access / Permission, module and subject prefilled; the user types the reason. */
+$askModule=($_GET['request']??'')==='module'&&!$requestDraft;
+$selType=$requestDraft['request_type']??($askModule?'ACCESS_PERMISSION':'SYSTEM_PROBLEM');if(!isset($typeCards[$selType]))$selType='SYSTEM_PROBLEM';
 $selImpact=$requestDraft['impact']??'NORMAL';if(!isset($impactCards[$selImpact]))$selImpact='NORMAL';
-$selModule=$requestDraft['module_area']??$currentModule;if(!in_array($selModule,$moduleOptions,true))$selModule='Other';
+$selModule=$requestDraft['module_area']??($askModule&&($_GET['module']??'')===''?'Stock Requests':$currentModule);if(!in_array($selModule,$moduleOptions,true))$selModule='Other';
 $filingDept=($requestDraft['filing_for']??'')==='department';$scheduleOn=($requestDraft['schedule_now']??'')==='1';
 ?>
 <section class="sup-card ss-card ss-new">
@@ -442,7 +444,7 @@ $filingDept=($requestDraft['filing_for']??'')==='department';$scheduleOn=($reque
     <section class="ss-step" aria-labelledby="ss-h2">
       <div class="ss-sh"><span class="ss-sn" aria-hidden="true">2</span><h3 class="ss-stitle" id="ss-h2">Details</h3></div>
       <div class="ss-grid">
-        <div class="ss-field"><label for="subject">Subject <span class="ss-req">*</span></label><input class="ss-input" id="subject" name="subject" value="<?php echo ss_h($requestDraft['subject']??''); ?>" maxlength="180" required placeholder="<?php echo ss_h($typeCards[$selType][1]); ?>" aria-describedby="subject-help"><div class="ss-help" id="subject-help">A few words that name the problem or the need.</div></div>
+        <div class="ss-field"><label for="subject">Subject <span class="ss-req">*</span></label><input class="ss-input" id="subject" name="subject" value="<?php echo ss_h($requestDraft['subject']??($askModule?'Module request: '.$selModule:'')); ?>"<?php if($askModule): ?> data-module-request<?php endif; ?> maxlength="180" required placeholder="<?php echo ss_h($typeCards[$selType][1]); ?>" aria-describedby="subject-help"><div class="ss-help" id="subject-help">A few words that name the problem or the need.</div></div>
         <div class="ss-field"><label for="module_area">Module / area</label><select class="ss-select" id="module_area" name="module_area"><?php foreach($moduleOptions as $m): ?><option value="<?php echo ss_h($m); ?>" <?php echo $m===$selModule?'selected':''; ?>><?php echo ss_h($m); ?></option><?php endforeach; ?></select><div class="ss-help">Filled in from the page you came from. Change it if needed.</div></div>
       </div>
       <div class="ss-field ss-mt"><label for="description">Describe what you need <span class="ss-req">*</span></label><textarea class="ss-textarea" id="description" name="description" required placeholder="Briefly describe the problem or improvement you need." aria-describedby="description-help"><?php echo ss_h($requestDraft['description']??''); ?></textarea><div class="ss-help" id="description-help"><b>Helpful to include:</b> <span data-help-text><?php echo ss_h($typeCards[$selType][2]); ?></span></div></div>
@@ -653,6 +655,9 @@ function ssPreviewLine(dept,title,start,end){
   const subject=document.getElementById('subject'),helpText=$('[data-help-text]');
   function syncType(){const t=form.querySelector('input[name="request_type"]:checked');if(!t)return;if(subject)subject.placeholder=t.dataset.subjectPh||'';if(helpText)helpText.textContent=t.dataset.help||'';}
   form.querySelectorAll('input[name="request_type"]').forEach(i=>i.addEventListener('change',syncType));syncType();
+  // Module request: the subject follows the chosen module until the user writes their own.
+  const moduleSelect=document.getElementById('module_area');
+  if(subject&&moduleSelect&&'moduleRequest' in subject.dataset)moduleSelect.addEventListener('change',()=>{if(subject.value.startsWith('Module request: '))subject.value='Module request: '+moduleSelect.value;});
   // Operator panel: department box and schedule fields are disabled while hidden so they are never posted.
   const box=$('[data-dept-box]'),toggle=$('[data-sched-toggle]'),fields=$('[data-sched-fields]'),preview=$('[data-sched-preview]');
   function setDisabled(root,off){if(root)root.querySelectorAll('input,select,textarea').forEach(el=>{el.disabled=off;});}

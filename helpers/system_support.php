@@ -144,6 +144,16 @@ if (!function_exists('ss_module_options')) {
             'Notifications',
             'Profile Settings',
             'System Support',
+            'Goldsmith Accomplishments',
+            'Dorm',
+            'Accounting Payments',
+            'Cash Advances',
+            'Secure Storage',
+            'LGT Approval',
+            'LOG Approval',
+            'Admin Tickets',
+            'MIS Ticketing',
+            'User Control',
             'Other',
         ];
     }

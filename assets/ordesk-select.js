@@ -7,6 +7,18 @@
     var CHECK = '<svg class="os-select-check" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     var uid = 0;
 
+    // Opt-in per option: data-color draws a dot, data-color + data-badge a letter badge.
+    function mark(opt) {
+        var color = opt.getAttribute("data-color");
+        if (!color) return null;
+        var el = document.createElement("span"), badge = opt.getAttribute("data-badge");
+        el.className = badge ? "os-select-badge" : "os-select-dot";
+        el.textContent = badge || "";
+        el.style.background = color;
+        el.setAttribute("aria-hidden", "true");
+        return el;
+    }
+
     function enhance(select) {
         if (select.multiple || select.hasAttribute("data-native") || select.closest(".os-select")) return;
         var id = select.id || ("os-select-" + (++uid));
@@ -52,15 +64,27 @@
         function build() {
             list.innerHTML = "";
             items = [];
+            var group = null;
             Array.prototype.forEach.call(select.options, function (opt, i) {
                 // A required select's empty "Choose" option is a placeholder, not a choice.
                 if (opt.value === "" && select.required) return;
+                // <select data-groups> keeps its optgroup headings (not selectable).
+                if (select.hasAttribute("data-groups") && opt.parentNode.tagName === "OPTGROUP" && opt.parentNode !== group) {
+                    group = opt.parentNode;
+                    var head = document.createElement("li");
+                    head.className = "os-select-group";
+                    head.setAttribute("role", "presentation");
+                    head.textContent = group.label;
+                    list.appendChild(head);
+                }
                 var li = document.createElement("li");
                 li.className = "os-select-opt";
                 li.id = id + "-opt-" + i;
                 li.setAttribute("role", "option");
                 li.innerHTML = "<span></span>" + CHECK;
                 li.firstChild.textContent = opt.textContent;
+                var m = mark(opt);
+                if (m) li.firstChild.insertBefore(m, li.firstChild.firstChild);
                 if (opt.disabled) li.setAttribute("aria-disabled", "true");
                 li.dataset.index = i;
                 list.appendChild(li);
@@ -73,6 +97,8 @@
             var opt = select.options[select.selectedIndex];
             var empty = !opt || opt.value === "" && select.required;
             valueEl.textContent = opt ? opt.textContent : "";
+            var m = opt && mark(opt);
+            if (m) valueEl.insertBefore(m, valueEl.firstChild);
             valueEl.classList.toggle("is-placeholder", !opt || opt.value === "");
             items.forEach(function (li) {
                 li.setAttribute("aria-selected", String(!empty && +li.dataset.index === select.selectedIndex));
@@ -149,7 +175,7 @@
             if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
                 typed = Date.now() - typedAt > 600 ? e.key.toLowerCase() : typed + e.key.toLowerCase();
                 typedAt = Date.now();
-                var hit = items.findIndex(function (li) { return li.textContent.trim().toLowerCase().indexOf(typed) === 0; });
+                var hit = items.findIndex(function (li) { return select.options[+li.dataset.index].textContent.trim().toLowerCase().indexOf(typed) === 0; });
                 if (hit < 0) return;
                 if (isOpen) setActive(hit);
                 else choose(items[hit]);

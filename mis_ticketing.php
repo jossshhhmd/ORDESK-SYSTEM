@@ -15,6 +15,7 @@ $role = strtoupper($_SESSION["role"] ?? "");
 $branch = strtoupper(trim($_SESSION["branch"] ?? ""));
 // Stock Control files under its SC tag (SC1...), like a branch does under its branch code.
 if ($role === "STOCK_CONTROL" && $branch === "") $branch = strtoupper(trim($_SESSION["sc_tag"] ?? "")) ?: "STOCK CONTROL";
+if ($role === "HR") $branch = "HR"; // HR files and tracks like a branch, under "HR"
 $actor = [
     "id" => intval($_SESSION["user_id"]),
     "email" => (string)($_SESSION["email"] ?? ""),
@@ -22,9 +23,9 @@ $actor = [
     "role" => $role,
     "branch" => $branch,
     "is_mis" => $role === "ADMIN" || ordesk_is_mis_team(),
-    "is_branch" => in_array($role, ["RETAIL", "STOCK_CONTROL"], true) && $branch !== "",
+    "is_branch" => in_array($role, ["RETAIL", "STOCK_CONTROL", "HR"], true) && $branch !== "",
 ];
-if (!$actor["is_mis"] && !$actor["is_branch"]) ordesk_forbidden("Only branch accounts, Stock Control and MIS can open MIS Ticketing.");
+if (!$actor["is_mis"] && !$actor["is_branch"]) ordesk_forbidden("Only branch accounts, Stock Control, HR and MIS can open MIS Ticketing.");
 
 require_csrf_for_post();
 
@@ -244,7 +245,7 @@ $hasFilter = $filters["status"] !== "" || $filters["category"] !== "" || $filter
                         </select>
                     </div>
                     <?php if ($actor["is_branch"]): ?>
-                        <div class="full"><label>Branch</label><input type="text" value="<?php echo h($branch); ?>" disabled></div>
+                        <div class="full"><label><?php echo $role === "HR" ? "Department" : "Branch"; ?></label><input type="text" value="<?php echo h($branch); ?>" disabled></div>
                     <?php else: ?>
                         <div class="full">
                             <label for="mt-branch">Branch (optional)</label>
@@ -285,7 +286,7 @@ $hasFilter = $filters["status"] !== "" || $filters["category"] !== "" || $filter
                 </div>
                 <div class="facts">
                     <div><span>Category</span><?php echo h(mt_category_label($ticket["category"])); ?></div>
-                    <div><span>Branch</span><?php echo h($ticket["request_branch"] ?: "Internal (MIS)"); ?></div>
+                    <div><span><?php echo $ticket["request_branch"] === "HR" ? "Department" : "Branch"; ?></span><?php echo h($ticket["request_branch"] ?: "Internal (MIS)"); ?></div>
                     <div><span>Requested by</span><?php echo h($ticket["requested_by_name"] ?: $ticket["created_by_email"]); ?></div>
                     <div><span>Filed</span><?php echo h(date("M j, Y g:i A", strtotime($ticket["created_at"]))); ?></div>
                 </div>

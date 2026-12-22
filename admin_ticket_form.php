@@ -71,7 +71,7 @@ foreach ($t["items"] as $i => $it) foreach (["ITEM_PHOTO" => "Item picture", "RE
         <dl class="adt-meta">
             <div><dt>Requester</dt><dd><?= h($t["requester_name"]) ?></dd></div>
             <div><dt><?= $isBranch ? "Branch" : "Department" ?></dt><dd><?= h($isBranch ? $t["requester_branch"] : $t["requester_department"]) ?></dd></div>
-            <?php if ($t["requesting"] !== ""): ?><div><dt>Requesting</dt><dd><?= h(adt_dept_title($t["requesting"])) ?></dd></div><?php endif; ?>
+            <?php if ($t["requesting"] !== ""): ?><div><dt>Requesting</dt><dd><?= h(adt_req_title($t["requesting"])) ?></dd></div><?php endif; ?>
             <?php if ($t["receivers"]): ?><div><dt>Receiving</dt><dd><?= h(implode(", ", array_map("adt_dept_title", $t["receivers"]))) ?></dd></div><?php endif; ?>
             <div><dt>Date sent</dt><dd><?= h($fmtDate($t["sent_at"])) ?></dd></div>
             <div><dt>Date approved</dt><dd><?= h($fmtDate($t["status"] === "APPROVED" && $t["marks"] ? max(array_column($t["marks"], "marked_at")) : $t["admin_at"])) ?></dd></div>

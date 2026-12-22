@@ -19,6 +19,8 @@ if (function_exists("ordesk_is_stock_report_viewer") && ordesk_is_stock_report_v
     exit;
 }
 
+if (ordesk_raw_role() === "HR") { header("Location: dashboard.php"); exit; } // HR role has no History page
+
 $user_id = intval($_SESSION["user_id"]);
 $full_name = $_SESSION["full_name"] ?? "";
 $email = $_SESSION["email"] ?? "";

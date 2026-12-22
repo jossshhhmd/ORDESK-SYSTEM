@@ -239,7 +239,7 @@ $sb_is_mis = function_exists("ordesk_is_mis_team") ? ordesk_is_mis_team() : (($s
 $sb_is_stock_viewer = $sb_role === "STOCK_CONTROL_VIEWER";
 $sb_is_sm = $sb_is_admin || (function_exists("ordesk_is_stock_team") ? ordesk_is_stock_team() : ($sb_role === "STOCK_CONTROL"));
 $sb_is_branch = $sb_role === "RETAIL";
-$sb_is_hr = in_array($sb_role, ["STAFF", "MANAGER", "TC"], true) && $sb_department === "HR";
+$sb_is_hr = $sb_role === "HR"; // access.php reads HR-department office accounts as HR
 $sb_is_billing = function_exists("ordesk_is_billing_team") ? ordesk_is_billing_team() : (($sb_role === "STAFF" || $sb_role === "MANAGER") && in_array($sb_department, ["BILLING", "BILLING AND COLLECTION"], true));
 $sb_generic_billing_requests_enabled = function_exists("ordesk_generic_billing_requests_enabled") ? ordesk_generic_billing_requests_enabled() : true;
 $sb_is_admin_office = in_array($sb_role, ["STAFF", "MANAGER", "TC"], true) && $sb_department === "ADMIN OFFICE";
@@ -330,7 +330,7 @@ $sb_is_adl = in_array($sb_role, ["STAFF", "MANAGER", "TC"], true) && $sb_departm
 $sb_is_card_special_approver = function_exists("ordesk_is_card_special_approver") ? ordesk_is_card_special_approver() : false;
 $sb_is_pmmd = function_exists("ordesk_is_pmmd_team") ? ordesk_is_pmmd_team() : (($sb_role === "STAFF" || $sb_role === "MANAGER") && in_array($sb_department, ["PMMD", "PMDD"], true));
 $sb_is_pmmd_tc = function_exists("ordesk_is_pmmd_tc") && ordesk_is_pmmd_tc();
-$sb_can_view_shared_charges_dashboard = !$sb_is_admin && !$sb_is_audit && ($sb_is_adl || $sb_is_hr || $sb_is_mis || $sb_is_billing)
+$sb_can_view_shared_charges_dashboard = !$sb_is_admin && !$sb_is_audit && ($sb_is_adl || $sb_is_mis || $sb_is_billing)
     && (!function_exists("ordesk_can_access_module") || ordesk_can_access_module("CHARGES_DASHBOARD"));
 $sb_is_sw_asia = $sb_is_branch && $sb_branch === "SWASIA";
 $sb_manager_approver_email = function_exists("ordesk_env") ? strtolower(trim((string)ordesk_env("ORDESK_STOCK_MANAGER_APPROVER_EMAIL", ""))) : "";
@@ -340,6 +340,7 @@ $sb_is_manager_approver = function_exists("ordesk_is_manager_oversight")
 $sb_is_manager_oversight = $sb_is_manager_approver;
 $sb_has_custom_access = !$sb_is_admin && function_exists("ordesk_user_has_custom_module_access") && ordesk_user_has_custom_module_access();
 $sb_custom_modules = $sb_has_custom_access && function_exists("ordesk_user_allowed_modules") ? ordesk_user_allowed_modules() : [];
+$sb_added_modules = !$sb_is_admin && function_exists("ordesk_user_added_modules") ? ordesk_user_added_modules() : [];
 
 $sb_workspace_label = "Workspace";
 if ($sb_is_admin) {
@@ -354,6 +355,8 @@ if ($sb_is_admin) {
     $sb_workspace_label = "PMMD Courier";
 } elseif ($sb_is_branch) {
     $sb_workspace_label = (function_exists("ordesk_branch_label") ? ordesk_branch_label($sb_branch) : ($sb_branch ?: "Branch")) . " Branch";
+} elseif ($sb_is_hr) {
+    $sb_workspace_label = "HR";
 } elseif ($sb_department !== "") {
     $sb_workspace_label = ucwords(strtolower(str_replace("/", " / ", $sb_department)));
 }
@@ -621,7 +624,7 @@ if (isset($conn)) {
     }
 
     if (sb_table_exists($conn, "hr_tickets")) {
-        if ($sb_is_hr || $sb_is_admin) {
+        if ($sb_is_admin) {
             $sb_hr_pending_count = sb_count_prepared(
                 $conn,
                 "SELECT COUNT(*) AS total FROM hr_tickets WHERE status = 'OPEN'"
@@ -1931,6 +1934,8 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     .sidebar.ordesk-admin-sidebar .side-submenu .side-submenu-group-bsr {
         border-top-color: #e7edf5 !important;
     }
+    .sidebar.ordesk-admin-sidebar .side-added { margin-top: 10px; padding: 12px 12px 4px; border-top: 1px solid #e6e9f0; color: #5b6577; font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+    html.ordesk-sidebar-collapsed .sidebar.ordesk-admin-sidebar .side-added { height: 0; overflow: hidden; padding: 0; }
     .sidebar.ordesk-admin-sidebar .side-submenu a {
         color: #64748b !important;
         background: transparent !important;
@@ -2131,6 +2136,8 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     </a>
     <?php endif; ?>
     <?php $sb_cea_html = ob_get_clean(); ?>
+    <?php /* V2.1080: personal My Calendar, right under Home (Manpower Planning Manager only). */
+    if ($sb_is_mp_mgr) $sb_cea_html = '<a href="my_calendar.php" class="' . sb_active("my_calendar.php") . '"><span class="nav-left">' . sb_icon("calendar") . '<span class="nav-text">My Calendar</span></span></a>' . $sb_cea_html; ?>
     <?php if (file_exists(__DIR__ . "/helpers/adt_sidebar.php")) require_once __DIR__ . "/helpers/adt_sidebar.php"; $sb_adt_links = function_exists("adt_sidebar_links_html") ? adt_sidebar_links_html() : "";
     // Admin Section (Monthly Supplies V1): editors = System Admin / Admin Office, everyone else sees their own kit.
     // Badges on these links come from the live bell (ordesk-live-notifications.js, module MONTHLY_SUPPLIES), so they clear when handled.
@@ -2139,7 +2146,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     $sb_ms_mode = $_GET["mode"] ?? "";
     $sb_ms_link = function ($href, $on, $icon, $label, $badge = "") { return '<a href="' . $href . '" class="' . ($on ? "active" : "") . '"><span class="nav-left">' . sb_icon($icon) . '<span class="nav-text">' . $label . '</span></span>' . $badge . '</a>'; };
     // Flat links under LGT Approval, no parent dropdown (John 2026-12-15).
-    $sb_cea_html .= ($sb_is_log ? "" : $sb_ms_link("monthly_supplies.php", sb_is_page("monthly_supplies.php"), "inventory", "Monthly Supplies"))
+    $sb_cea_html .= ($sb_is_log || $sb_is_hr ? "" : $sb_ms_link("monthly_supplies.php", sb_is_page("monthly_supplies.php"), "inventory", "Monthly Supplies"))
         . $sb_adt_links
         . ((function_exists("supply_can_manage_inventory") && supply_can_manage_inventory()) ? (function () {
             // Inventory submenu (approved mockup 2026-12-21, order AS IS). Expiry Alert waits for a view (open question).
@@ -2149,6 +2156,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             return $h . '</div></details>';
         })() : ""); ?>
 
+    <?php ob_start(); /* role menu captured: an extra never repeats a link already in it */ ?>
     <?php if ($sb_is_admin): ?>
         <a href="dashboard.php" class="<?php echo sb_active("dashboard.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("dashboard"); ?><span class="nav-text">Home</span></span>
@@ -2198,7 +2206,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
             <span class="nav-left"><?php echo sb_icon("history"); ?><span class="nav-text">Activity Logs</span></span>
         </a>
 
-    <?php elseif ($sb_is_log): ?>
+    <?php elseif ($sb_is_log || $sb_is_hr): /* HR: Home + $sb_cea_html (LOG, LGT, Admin Tickets); MIS Ticketing and System Support follow below */ ?>
         <a href="dashboard.php" class="<?php echo sb_active("dashboard.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("dashboard"); ?><span class="nav-text">Home</span></span>
         </a><?php echo $sb_cea_html ?? ""; ?>
@@ -2379,28 +2387,6 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         <a href="reports.php?type=billing" class="<?php echo sb_active("reports.php"); ?>">
             <span class="nav-left"><?php echo sb_icon("reports"); ?><span class="nav-text">Reports</span></span>
         </a>
-
-    <?php elseif ($sb_is_hr): ?>
-        <a href="dashboard.php" class="<?php echo sb_active("dashboard.php"); ?>">
-            <span class="nav-left"><?php echo sb_icon("dashboard"); ?><span class="nav-text">Home</span></span>
-        </a><?php echo $sb_cea_html ?? ""; ?>
-
-        <a href="hr_inventory_request.php" class="<?php echo sb_active("hr_inventory_request.php"); ?>">
-            <span class="nav-left"><?php echo sb_icon("inventory"); ?><span class="nav-text">Inventory</span></span>
-        </a>
-
-        <details class="side-dropdown" <?php echo sb_is_page("hr_ticketing.php") ? "open" : ""; ?>>
-            <summary>
-                <span class="nav-left"><?php echo sb_icon("ticket"); ?><span class="nav-text">2LOG Ticketing</span></span>
-                <?php echo $sb_hr_badge; ?><span class="chev">&#8964;</span>
-            </summary>
-            <div class="side-submenu">
-                <a href="hr_ticketing.php?type=alliance_concern" class="<?php echo (sb_is_page("hr_ticketing.php") && ($_GET["type"] ?? "") === "alliance_concern") ? "active" : ""; ?>">Alliance Concern</a>
-                <a href="hr_ticketing.php?type=allowances" class="<?php echo (sb_is_page("hr_ticketing.php") && ($_GET["type"] ?? "") === "allowances") ? "active" : ""; ?>">Allowances</a>
-                <a href="hr_ticketing.php?type=dole_relations" class="<?php echo (sb_is_page("hr_ticketing.php") && ($_GET["type"] ?? "") === "dole_relations") ? "active" : ""; ?>">DOLE Relations</a>
-                <a href="hr_ticketing.php?type=employee_relation" class="<?php echo (sb_is_page("hr_ticketing.php") && ($_GET["type"] ?? "") === "employee_relation") ? "active" : ""; ?>">Employee / Employee Relation</a>
-            </div>
-        </details>
 
     <?php elseif ($sb_is_sw_asia): ?>
         <details class="side-dropdown" <?php echo (sb_is_page("jobs_ticketing.php") || sb_is_page("goldsmith_accomplishments.php")) ? "open" : ""; ?>>
@@ -2973,7 +2959,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
 
     <?php /* V2.858 MIS Ticketing: branch files, MIS/Admin work the queue (badge = pending). */
     $sb_mis_ticket_staff = $sb_is_admin || $sb_is_mis;
-    $sb_mis_filer = ($sb_is_branch && $sb_branch !== "") || $sb_role === "STOCK_CONTROL";
+    $sb_mis_filer = ($sb_is_branch && $sb_branch !== "") || $sb_role === "STOCK_CONTROL" || $sb_is_hr;
     if ($sb_mis_ticket_staff || $sb_mis_filer):
         $sb_mis_ticket_badge = "";
         if ($sb_mis_ticket_staff && sb_table_exists($conn, "mis_tickets")) {
@@ -2996,7 +2982,7 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
     <?php endif; ?>
 
     <?php /* V2.949 Accounting payment requests: custom-access users get the catalog link from the loop above (no duplicate). */
-    if (!$sb_is_ceo && !$sb_is_creatives && empty($sb_has_custom_access) && function_exists("ordesk_can_access_module") && ordesk_can_access_module("ACCOUNTING_PAYMENTS")): // V2.990 CEO: no Accounting menu
+    if (!$sb_is_ceo && !$sb_is_creatives && empty($sb_has_custom_access) && !isset($sb_added_modules["ACCOUNTING_PAYMENTS"]) && function_exists("ordesk_can_access_module") && ordesk_can_access_module("ACCOUNTING_PAYMENTS")): // V2.990 CEO: no Accounting menu; an extra shows under Added Modules instead
         $sb_ap_ceo = function_exists("ordesk_is_ceo") && ordesk_is_ceo();
         $sb_ap_staff = !$sb_ap_ceo && ((function_exists("ordesk_is_admin") && ordesk_is_admin()) || (function_exists("ordesk_is_accounting_team") && ordesk_is_accounting_team()));
         $sb_ap_queue = $sb_ap_ceo || $sb_ap_staff;
@@ -3125,6 +3111,16 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         </div>
     </details>
 
+    <?php $sbRoleMenu = (string)ob_get_flush();
+    foreach ($sb_added_modules as $sbKey => $sbExtra) if (strpos($sbRoleMenu, 'href="' . $sbExtra["route"]) !== false) unset($sb_added_modules[$sbKey]);
+    if ($sb_added_modules): ?>
+    <div class="side-added">Added Modules</div>
+    <?php foreach ($sb_added_modules as $sbExtra): ?>
+    <a href="<?php echo sb_h($sbExtra["route"]); ?>" class="<?php echo sb_active(basename((string)parse_url($sbExtra["route"], PHP_URL_PATH))); ?>" title="<?php echo sb_h($sbExtra["label"]); ?>">
+        <span class="nav-left"><?php echo sb_icon($sbExtra["icon"]); ?><span class="nav-text"><?php echo sb_h($sbExtra["label"]); ?></span></span>
+    </a>
+    <?php endforeach; endif; ?>
+
     <div class="sidebar-footer">
         <a href="profile.php" class="<?php echo (sb_is_page("profile.php") || sb_is_page("telegram_pmmd_link.php")) ? "active" : ""; ?>">
             <span class="nav-left"><?php echo sb_icon("settings"); ?><span class="nav-text">Profile Settings</span></span>
@@ -3153,8 +3149,8 @@ if (empty($workspaceActor ?? [])) {
     if (function_exists("ordesk_push_public_key")) { try { $pushKey = (string)ordesk_push_public_key(); } catch (Throwable $e) { $pushKey = ''; } }
 }
 ?>
-<link rel="stylesheet" href="assets/ordesk-live-notifications.css?v=V2.1028">
-<div id="ordeskLiveNotifications" class="ordesk-live-notification-root" data-endpoint="live_notifications.php" data-feedback-unavailable="<?php echo !empty($sb_feedback_count_unknown)?'1':'0'; ?>" data-csrf="<?php echo sb_h(csrf_token()); ?>" data-push-key="<?php echo sb_h($pushKey); ?>" data-push-sw="pmmd-live-sw.js?v=V2.1028">
+<link rel="stylesheet" href="assets/ordesk-live-notifications.css?v=V2.1080">
+<div id="ordeskLiveNotifications" class="ordesk-live-notification-root" data-endpoint="live_notifications.php" data-feedback-unavailable="<?php echo !empty($sb_feedback_count_unknown)?'1':'0'; ?>" data-csrf="<?php echo sb_h(csrf_token()); ?>" data-push-key="<?php echo sb_h($pushKey); ?>" data-push-sw="pmmd-live-sw.js?v=V2.1080">
     <button type="button" class="ordesk-live-bell" data-live-bell aria-label="Notifications" aria-expanded="false" aria-controls="ordeskLiveNotificationPanel">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z"></path><path d="M10 21h4"></path></svg>
         <span class="ordesk-live-badge" data-live-badge <?php echo !empty($sb_feedback_count_unknown) || $sb_notifications_pending_count > 0 ? "" : "hidden"; ?>><?php echo !empty($sb_feedback_count_unknown)?'!':intval($sb_notifications_pending_count); ?></span>
@@ -3194,7 +3190,7 @@ if (empty($workspaceActor ?? [])) {
     </section>
 </div>
 <div id="ordeskLiveToasts" class="ordesk-live-toasts" aria-live="polite" aria-atomic="false"></div>
-<script src="assets/ordesk-live-notifications.js?v=V2.1048" defer></script>
+<script src="assets/ordesk-live-notifications.js?v=V2.1080" defer></script>
 <script src="assets/ordesk-file-preview.js?v=20260807-230" defer></script>
 <script src="assets/ordesk-scroll-keep.js?v=2.900" defer></script>
 

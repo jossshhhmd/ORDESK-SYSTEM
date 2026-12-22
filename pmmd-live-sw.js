@@ -14,6 +14,7 @@ self.addEventListener("push", event => {
     const fallback = () => self.registration.showNotification("You have new ORDESK items", {
         body: "Open ORDESK to see what needs your action.",
         tag: "ordesk-push-fallback",
+        icon: "assets/android-chrome-192x192.png",
         data: { url: "dashboard.php" }
     });
 
@@ -32,11 +33,17 @@ self.addEventListener("push", event => {
             if (!res.ok) return fallback();
             const items = ((await res.json()).items || []);
             if (!items.length) return fallback();
-            await Promise.all(items.map(it => self.registration.showNotification(it.title || "ORDESK", {
-                body: it.body || "",
-                tag: it.event_key,
-                data: { url: it.url || "dashboard.php" }
-            })));
+            await Promise.all(items.map(it => {
+                // V2.1080: a meeting reminder stays up until she answers it (Open / Dismiss).
+                const meeting = /^my_calendar\.php\?.*\bevent=/.test(it.url || "");
+                return self.registration.showNotification(it.title || "ORDESK", {
+                    body: it.body || "",
+                    tag: it.event_key,
+                    icon: "assets/android-chrome-192x192.png",
+                    data: { url: it.url || "dashboard.php" },
+                    ...(meeting ? { requireInteraction: true, actions: [{ action: "open", title: "Open" }, { action: "dismiss", title: "Dismiss" }] } : {})
+                });
+            }));
         } catch (e) {
             return fallback();
         }
@@ -45,6 +52,7 @@ self.addEventListener("push", event => {
 
 self.addEventListener("notificationclick", event => {
     event.notification.close();
+    if (event.action === "dismiss") return;
 
     let target = new URL(
         (event.notification.data && event.notification.data.url) || "pouch_delivery.php",

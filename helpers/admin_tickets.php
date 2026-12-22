@@ -10,7 +10,7 @@
    Every POST form: method=post enctype=multipart/form-data, csrf_field(), and the actions below. Forms that save/send also carry
    <input type=hidden name=form_token value="<?= ap_form_token() ?>"> (one-time; a new token per page render).
      action=save_draft | send       (new ticket, or an existing DRAFT: add ticket_id)  fields: ticket_type APPROVAL|BOOKING (new only)
-     BOTH TYPES (V2.1015): requesting_dept (defaults to the requester's department), receivers[] (1 or more department codes, not the requesting one; picker = adt_dept_groups()).
+     BOTH TYPES (V2.1015): requesting_dept (defaults to the requester's department), receivers[] (1 or more department codes, not the requesting one; picker = adt_dept_groups(); requesting picker = adt_requesting_groups($a)).
      action=resend                  ticket_id (FOR_REVISION; adt_can_edit)  same item/contact fields
        APPROVAL fields: items[N][name], items[N][description], items[N][amount], items[N][id] (existing item id on edit/resend, else omit),
                         file inputs items[N][photo] and items[N][receipt] (JPEG or PDF; omit = keep the existing file). N = 0..9 (max 10 rows).
@@ -19,6 +19,11 @@
                                     remarks (required for *_REVISION and ADMIN_REJECT, 3-2000), tracking_no (BOOKED only, 3-60)
      action=cancel                  ticket_id
      action=delete_draft            ticket_id
+     action=request_fix             ticket_id (adt_can_request_fix), tracking_no, courier, company, vehicle, req_date, req_time, reason
+     action=decide_fix              ticket_id (adt_can_decide_fix), decision CONFIRM|DECLINE, fix_at (the request shown), remarks (DECLINE only)
+     action=update_delivery         ticket_id (adt_can_track: SELF = requester, ADMIN = Admin section), delivery_status, stop_date, stop_from, stop_to, done_date, done_time, stops, distance_km, price, payment
+     V2.1076 courier (Delivery tickets of adt_courier_on departments only): courier, company, vehicle, req_date, req_time, booked_by ADMIN|SELF,
+       tracking_no (SELF only; send goes straight to BOOKED) on save_draft|send|resend.
    Setup page adl_branch_setup.php (System Admin only): POST action=save_assignments, adl_user_id, branches[] (branch codes). Read: adt_adl_users, adt_branch_options,
      adt_assignments (branch => adl_user_id), adt_pending_by_branch (branch => PENDING_ADL count).
    Download buttons: adt_can_form($row,$a) = APPROVAL + (PENDING_INVOLVED|APPROVED) + adt_can_view. Files: admin_ticket_file.php?id=<file id> (file rows are in $ticket['items'][i]['files']['ITEM_PHOTO'|'RECEIPT']).
@@ -39,11 +44,56 @@
    adt_branch_options / adt_adl_users / adt_assignments / adt_pending_by_branch / adt_save_assignments($conn,$a,$adlUserId,array $branches): see above */
 require_once __DIR__ . '/accounting_payments.php';
 require_once __DIR__ . '/admin_user_control.php';
+require_once __DIR__ . '/log_approvals.php';
 
 const ADT_STALE = 'This ticket was already updated. Refresh the page.';
 const ADT_MAX_ITEMS = 10;
 const ADT_DROPS = ['Booking', 'Purchase Supplies', 'For Purchase', 'Permit']; // fixed list for the item "Drop"; stored in admin_ticket_items.item_name
 const ADT_MAX_FILES = 10; // files per item (item pictures + receipts together)
+const ADT_COURIERS = ['Transportify' => ['T', '#2f7d32'], 'Lalamove' => ['L', '#c2540a']]; // name => [badge, colour]
+const ADT_DLV_STATUSES = ['Waiting For Pickup' => '#b7791f', 'In Transit' => '#075bcf', 'Completed' => '#15803d', 'Cancelled' => '#b42318'];
+const ADT_PAYMENTS = ['Credit', 'Cash'];
+const ADT_FIX_FIELDS = ['tracking_no' => 'Tracking #', 'courier' => 'Courier', 'company' => 'Company', 'vehicle' => 'Vehicle', 'requested_at' => 'Requested by (date and time)'];
+// Stored users.department values: PMMD, the Admin section, and Inventory Management with everything under it (John 2026-12-22).
+const ADT_COURIER_DEPTS = ['PMMD', 'PMDD', 'ADMIN OFFICE', 'INVENTORY MANAGEMENT', 'STOCK MANAGEMENT', 'SW STOCK MANAGEMENT', 'STOCK CONTROL', 'STOCK MANAGEMENT / STOCK CONTROL', 'PRODUCTION', 'PRODUCTION SW'];
+
+/** V2.1076 table check, kept apart from adt_ready(): without the migration the module works as before. */
+function adt_delivery_ready($conn) {
+    $r = mysqli_query($conn, "SHOW TABLES LIKE 'admin_ticket_delivery'");
+    return $r && mysqli_num_rows($r) > 0;
+}
+/** Courier fields: head-office requester in a courier department. $row = null for a new ticket. */
+function adt_courier_on($conn, $row, array $a) {
+    $branch = $row ? $row['requester_type'] === 'BRANCH' : $a['is_branch'];
+    $dept = strtoupper((string)($row ? $row['requester_department'] : $a['department']));
+    return !$branch && in_array($dept, ADT_COURIER_DEPTS, true) && adt_delivery_ready($conn);
+}
+/** "Y-m-d" + "H:i" => "Y-m-d H:i:00"; both blank => null unless required; half filled or impossible => error. */
+function adt_datetime($date, $time, $label, $required) {
+    $date = trim((string)$date); $time = trim((string)$time);
+    if ($date === '' && $time === '' && !$required) return null;
+    $d = DateTime::createFromFormat('!Y-m-d H:i', "$date $time");
+    if (!$d || $d->format('Y-m-d H:i') !== "$date $time") throw new InvalidArgumentException("Enter the $label.");
+    return $d->format('Y-m-d H:i:s');
+}
+function adt_clean_courier(array $in, $strict) {
+    $courier = trim((string)($in['courier'] ?? ''));
+    if (($strict || $courier !== '') && !isset(ADT_COURIERS[$courier])) throw new InvalidArgumentException('Choose the courier: ' . implode(' or ', array_keys(ADT_COURIERS)) . '.');
+    $text = [];
+    foreach (['company', 'vehicle'] as $k) {
+        $v = trim((string)($in[$k] ?? ''));
+        if (($strict && $v === '') || mb_strlen($v) > 100) throw new InvalidArgumentException("Enter the $k (up to 100 characters).");
+        $text[$k] = $v === '' ? null : $v;
+    }
+    if ($text['company'] !== null) $text['company'] = mb_strtoupper($text['company']);
+    return [$courier === '' ? null : $courier, $text['company'], $text['vehicle'], adt_datetime($in['req_date'] ?? '', $in['req_time'] ?? '', 'requested date and time', $strict)];
+}
+
+function adt_tracking($v) {
+    $v = trim((string)$v);
+    if (mb_strlen($v) < 3 || mb_strlen($v) > 60) throw new InvalidArgumentException('Enter the tracking number (3 to 60 characters).');
+    return $v;
+}
 
 function adt_ready($conn) {
     static $ready = null;
@@ -91,6 +141,10 @@ function adt_dept_groups() {
     return $g;
 }
 function adt_dept_list() { return array_merge(...array_values(adt_dept_groups())); }
+/** John 2026-12-22: the requesting list is the account's own sections, same as LGT/LOG Approvals. Unknown department = all groups. */
+function adt_requesting_groups(array $a) { return loa_requesting_groups($a + ['group' => loa_group_of($a['department'] ?? '')]); }
+/** Requesting-side name as LGT/LOG shows it. */
+function adt_req_title($s) { return loa_manager_heads()[$s] ?? loaf_title($s); }
 /** Display name only; the stored value stays the department code. */
 function adt_dept_title($s) {
     $s = trim((string)$s);
@@ -125,6 +179,7 @@ function adt_get($conn, $id) {
     }
     $row['marks'] = [];
     foreach (ap_rows($conn, 'SELECT * FROM admin_ticket_marks WHERE ticket_id=?', 'i', (int)$id) as $m) $row['marks'][$m['department']] = $m;
+    $row['delivery'] = $row['ticket_type'] === 'BOOKING' && adt_delivery_ready($conn) ? (ap_rows($conn, 'SELECT * FROM admin_ticket_delivery WHERE ticket_id=?', 'i', (int)$id)[0] ?? null) : null;
     return $row;
 }
 
@@ -149,6 +204,79 @@ function adt_can_create(array $a) {
 
 function adt_can_queue(array $a) {
     return $a['is_admin_office'] || $a['is_admin'] || $a['is_admin_mode'];
+}
+
+/** V2.1076: whoever booked follows the delivery until Completed: Self-Book = the requester, otherwise the Admin section. */
+function adt_can_track($row, array $a) {
+    if (!$row || $row['ticket_type'] !== 'BOOKING' || $row['status'] !== 'BOOKED' || empty($row['delivery']) || $row['delivery']['delivery_status'] === 'Completed') return false;
+    return $row['delivery']['booked_by'] === 'SELF' ? adt_is_requester($row, $a) : (bool)$a['is_admin_office'];
+}
+
+/** A self-booked tracking number is locked; changes go to the Admin section, one open request at a time, none after Completed. */
+function adt_can_request_fix($row, array $a) {
+    return adt_can_track($row, $a) && $row['delivery']['booked_by'] === 'SELF' && !$row['delivery']['fix_at'];
+}
+
+/** Still answerable after Completed, otherwise an open request would hang forever. Nobody confirms their own. */
+function adt_can_decide_fix($row, array $a) {
+    return $row && $row['status'] === 'BOOKED' && !empty($row['delivery']['fix_at']) && $a['is_admin_office']
+        && (int)$row['requester_id'] !== $a['user_id'] && (int)$row['delivery']['fix_by'] !== $a['user_id'];
+}
+
+function adt_fix_current(array $row) {
+    $d = $row['delivery'];
+    return ['tracking_no' => $row['tracking_no'], 'courier' => $d['courier'], 'company' => $d['company'], 'vehicle' => $d['vehicle'], 'requested_at' => $d['requested_at']];
+}
+
+/** Open request => ['name' => who asked, 'new' => [field => requested value]]. */
+function adt_fix_data(array $row) {
+    $x = json_decode((string)($row['delivery']['fix_data'] ?? ''), true);
+    return ['name' => (string)($x['name'] ?? ''), 'new' => array_intersect_key((array)($x['new'] ?? []), ADT_FIX_FIELDS)];
+}
+
+function adt_fix_show($field, $v) {
+    return $field === 'requested_at' && $v ? date('M j, Y g:i A', strtotime((string)$v)) : (string)$v;
+}
+
+function adt_request_fix($conn, array $a, $id, array $in) {
+    $row = adt_get($conn, $id);
+    if (!$row || !adt_can_request_fix($row, $a)) throw new InvalidArgumentException('You cannot request a correction on this delivery. Refresh the page.');
+    [$courier, $company, $vehicle, $at] = adt_clean_courier($in, true);
+    $track = adt_tracking($in['tracking_no'] ?? '');
+    $reason = trim((string)($in['reason'] ?? ''));
+    if (mb_strlen($reason) < 3 || mb_strlen($reason) > 500) throw new InvalidArgumentException('Enter the reason for the correction (3 to 500 characters).');
+    $new = ['tracking_no' => $track, 'courier' => $courier, 'company' => $company, 'vehicle' => $vehicle, 'requested_at' => $at];
+    $cur = adt_fix_current($row);
+    foreach ($new as $k => $v) if ((string)$v === (string)$cur[$k]) unset($new[$k]);
+    if (!$new) throw new InvalidArgumentException('Change at least one value before you send the request.');
+    adt_tx($conn, function () use ($conn, $a, $row, $new, $reason) {
+        $now = ap_rows($conn, 'SELECT t.status, d.delivery_status, d.fix_at FROM admin_tickets t JOIN admin_ticket_delivery d ON d.ticket_id=t.id WHERE t.id=? FOR UPDATE', 'i', (int)$row['id'])[0] ?? null;
+        if (!$now || $now['status'] !== 'BOOKED' || $now['delivery_status'] === 'Completed' || $now['fix_at']) throw new InvalidArgumentException(ADT_STALE);
+        ap_exec($conn, 'UPDATE admin_ticket_delivery SET fix_data=?, fix_reason=?, fix_by=?, fix_at=NOW() WHERE ticket_id=?', 'ssii', json_encode(['name' => $a['name'], 'new' => $new]), $reason, $a['user_id'], (int)$row['id']);
+        adt_log($conn, $row, $a, 'CORRECTION_REQUEST', 'Change ' . implode(', ', array_intersect_key(ADT_FIX_FIELDS, $new)) . '. Reason: ' . $reason, 'BOOKED', 'BOOKED');
+    });
+}
+
+/** $fixAt = the request the Admin section was looking at, so a newer one is never confirmed unseen. */
+function adt_decide_fix($conn, array $a, $id, $decision, $remarks, $fixAt) {
+    $decision = strtoupper((string)$decision);
+    if (!in_array($decision, ['CONFIRM', 'DECLINE'], true)) throw new InvalidArgumentException('Choose a valid action.');
+    $row = adt_get($conn, $id);
+    if (!$row || !adt_can_decide_fix($row, $a)) throw new InvalidArgumentException('You cannot answer this correction. Refresh the page.');
+    $remarks = trim((string)$remarks);
+    if ($decision === 'DECLINE' && (mb_strlen($remarks) < 3 || mb_strlen($remarks) > 500)) throw new InvalidArgumentException('Add remarks so the requester knows why (3 to 500 characters).');
+    adt_tx($conn, function () use ($conn, $a, $row, $decision, $remarks, $fixAt) {
+        $now = ap_rows($conn, 'SELECT d.fix_at FROM admin_tickets t JOIN admin_ticket_delivery d ON d.ticket_id=t.id WHERE t.id=? FOR UPDATE', 'i', (int)$row['id'])[0] ?? null;
+        if (!$now || !$now['fix_at'] || (string)$now['fix_at'] !== (string)$fixAt) throw new InvalidArgumentException(ADT_STALE);
+        $said = [];
+        if ($decision === 'CONFIRM') foreach (adt_fix_data($row)['new'] as $k => $v) { // $k is a key of ADT_FIX_FIELDS, safe as a column name
+            // tracking_no lives on the ticket; updated_at stays or the bell repeats "Ticket booked"
+            ap_exec($conn, $k === 'tracking_no' ? 'UPDATE admin_tickets SET tracking_no=?, updated_at=updated_at WHERE id=?' : "UPDATE admin_ticket_delivery SET $k=? WHERE ticket_id=?", 'si', $v, (int)$row['id']);
+            $said[] = ADT_FIX_FIELDS[$k] . ' is now ' . adt_fix_show($k, $v) . '.';
+        }
+        ap_exec($conn, 'UPDATE admin_ticket_delivery SET fix_data=NULL, fix_reason=NULL, fix_by=NULL, fix_at=NULL WHERE ticket_id=?', 'i', (int)$row['id']);
+        adt_log($conn, $row, $a, 'CORRECTION_' . $decision, $decision === 'CONFIRM' ? implode(' ', $said) : '"' . $remarks . '"', 'BOOKED', 'BOOKED');
+    });
 }
 
 /** Draft = creator only. Otherwise: System Admin/acting mode, Admin section, the assigned ADL, the creator, or the requester's branch/section. */
@@ -248,7 +376,7 @@ function adt_clean_input($type, array $in, array $a, $strict) {
     $valid = adt_dept_list();
     $req = strtoupper(trim((string)($in['requesting_dept'] ?? '')));
     if ($req === '') $req = strtoupper((string)$a['department']); // prefilled with the requester's own department
-    if (!in_array($req, $valid, true)) { if ($strict) throw new InvalidArgumentException('Choose a valid requesting department / section.'); $req = ''; }
+    if (!in_array($req, array_merge(...array_values(adt_requesting_groups($a))), true)) { if ($strict) throw new InvalidArgumentException('Choose a valid requesting department / section.'); $req = ''; }
     $recv = [];
     foreach ((array)($in['receivers'] ?? []) as $d) {
         $d = strtoupper(trim((string)$d));
@@ -323,6 +451,9 @@ function adt_save($conn, array $a, $id, array $in, $files, $send) {
     if ($row && $isBranch !== $a['is_branch']) $a['is_branch'] = $isBranch; // pickup rule follows the ticket's origin
     foreach ((array)($in['items'] ?? []) as $n => $it) if (is_array($it) && (!empty($files['name'][$n]['photo']) || !empty($files['name'][$n]['receipt']))) $in['items'][$n]['has_file'] = 1; // a row with only a file is not blank
     $c = adt_clean_input($type, $in, $a, $send);
+    $courier = $type === 'BOOKING' && adt_courier_on($conn, $row, $a) ? adt_clean_courier($in, $send) : null;
+    $self = $courier && ($in['booked_by'] ?? '') === 'SELF'; // only departments with the courier section can self-book
+    $track = $self && ($send || trim((string)($in['tracking_no'] ?? '')) !== '') ? adt_tracking($in['tracking_no'] ?? '') : null;
     $adl = null; $invResend = false; $keepMarked = [];
     if ($send) {
         $needsAdl = $type === 'APPROVAL' && $isBranch && (!$row || $row['status'] === 'DRAFT' || $row['revision_by'] === 'ADL');
@@ -330,7 +461,7 @@ function adt_save($conn, array $a, $id, array $in, $files, $send) {
             $adl = adt_adl_for_branch($conn, $row ? $row['requester_branch'] : $a['branch']);
             if (!$adl) throw new InvalidArgumentException('Your branch has no ADL assigned yet. Ask System Admin.');
         }
-        $to = $needsAdl ? 'PENDING_ADL' : 'PENDING_ADMIN';
+        $to = $self ? 'BOOKED' : ($needsAdl ? 'PENDING_ADL' : 'PENDING_ADMIN');
         if ($row && $row['status'] === 'FOR_REVISION' && $row['revision_by'] === 'INV' && $type === 'APPROVAL') { // back to the department(s) that asked; the ones who already approved keep it
             $invResend = true;
             $involved = array_values(array_diff($c['receivers'], ['ADMIN OFFICE']));
@@ -359,7 +490,7 @@ function adt_save($conn, array $a, $id, array $in, $files, $send) {
         throw $e;
     }
     $old = [];
-    $newId = adt_tx($conn, function () use ($conn, $a, $row, $c, $to, $adl, $send, $existing, $saved, $invResend, $keepMarked, &$old) {
+    $newId = adt_tx($conn, function () use ($conn, $a, $row, $c, $courier, $self, $track, $to, $adl, $send, $existing, $saved, $invResend, $keepMarked, &$old) {
         if (!$row) {
             ap_exec($conn, 'INSERT INTO admin_tickets (ticket_type,requester_type,requester_id,requester_name,requester_email,requester_department,requester_branch,status) VALUES (?,?,?,?,?,?,?,?)',
                 'ssisssss', $c['type'], $a['is_branch'] ? 'BRANCH' : 'HO', $a['user_id'], $a['name'], $a['email'], $a['department'], $a['is_branch'] ? $a['branch'] : null, 'DRAFT');
@@ -376,6 +507,10 @@ function adt_save($conn, array $a, $id, array $in, $files, $send) {
         if ($to === 'PENDING_ADL') $set .= ', adl_name=NULL, adl_at=NULL';
         ap_exec($conn, 'UPDATE admin_tickets SET ' . $set . ' WHERE id=?', 'sssssssisi', $c['total'], $c['contact_person'], $c['contact_number'], $c['drop_pin_url'], $c['pickup_location'], $to, $no,
             $to === 'PENDING_ADL' ? $adl : ($row['adl_user_id'] ?? null), $send ? ($cur['sent_at'] ?: date('Y-m-d H:i:s')) : null, $tid);
+        if ($courier) {
+            ap_exec($conn, 'INSERT INTO admin_ticket_delivery (ticket_id,courier,company,vehicle,requested_at,booked_by) VALUES (?,?,?,?,?,?) ON DUPLICATE KEY UPDATE courier=VALUES(courier), company=VALUES(company), vehicle=VALUES(vehicle), requested_at=VALUES(requested_at), booked_by=VALUES(booked_by)', 'isssss', $tid, ...array_merge($courier, [$self ? 'SELF' : 'ADMIN']));
+            ap_exec($conn, 'UPDATE admin_tickets SET tracking_no=? WHERE id=?', 'si', $track, $tid); // null again when the draft goes back to Admin Section
+        }
         ap_exec($conn, 'DELETE FROM admin_ticket_departments WHERE ticket_id=?', 'i', $tid);
         if ($c['requesting'] !== '') ap_exec($conn, "INSERT INTO admin_ticket_departments (ticket_id,kind,department,sort_no) VALUES (?, 'REQ', ?, 1)", 'is', $tid, $c['requesting']);
         foreach ($c['receivers'] as $i => $d) ap_exec($conn, "INSERT INTO admin_ticket_departments (ticket_id,kind,department,sort_no) VALUES (?, 'RECV', ?, ?)", 'isi', $tid, $d, $i + 1);
@@ -411,7 +546,9 @@ function adt_save($conn, array $a, $id, array $in, $files, $send) {
             ap_exec($conn, 'DELETE FROM admin_ticket_items WHERE id=?', 'i', $iid);
         }
         $action = !$send ? ($row ? 'UPDATE_DRAFT' : 'CREATE_DRAFT') : ($row && $row['status'] === 'FOR_REVISION' ? 'RESEND' : 'SEND');
-        adt_log($conn, ['id' => $tid, 'ticket_no' => $no], $a, $action, adt_types()[$c['type']] . ' ticket' . ($send ? ' sent.' : ' saved as draft.'), $row['status'] ?? null, $to);
+        $details = adt_types()[$c['type']] . ' ticket' . ($send ? ' sent.' : ' saved as draft.');
+        if ($send && $self) { $action = 'SELF_BOOKED'; $details = 'Tracking ' . $track; }
+        adt_log($conn, ['id' => $tid, 'ticket_no' => $no], $a, $action, $details, $row['status'] ?? null, $to);
         return $tid;
     }, $paths);
     ap_unlink($old); // replaced / removed files go after commit
@@ -442,8 +579,7 @@ function adt_decide($conn, array $a, $id, $decision, $remarks, $tracking) {
     if ($decision === 'ADMIN_APPROVE' && adt_involved_depts($row)) $to = 'PENDING_INVOLVED'; // the other receiving departments must approve before APPROVED
     $track = null;
     if ($decision === 'BOOKED') {
-        $track = trim((string)$tracking);
-        if (mb_strlen($track) < 3 || mb_strlen($track) > 60) throw new InvalidArgumentException('Enter the tracking number (3 to 60 characters).');
+        $track = adt_tracking($tracking);
     }
     adt_tx($conn, function () use ($conn, $a, $row, $decision, $from, $to, $role, $remarks, $track, $revBy) {
         $set = 'status=?, revision_by=?, last_remarks=?, tracking_no=COALESCE(?,tracking_no)'; $t = 'ssss';
@@ -493,6 +629,37 @@ function adt_cancel($conn, array $a, $id) {
     });
 }
 
+/** V2.1076: saves the monitoring fields of a booked delivery. The row lock keeps a Completed delivery closed. */
+function adt_update_delivery($conn, array $a, $id, array $in) {
+    $row = adt_get($conn, $id);
+    if (!$row || !adt_can_track($row, $a)) throw new InvalidArgumentException('You cannot update this delivery. Refresh the page.');
+    $get = fn($k) => trim((string)($in[$k] ?? ''));
+    $status = $get('delivery_status');
+    if (!isset(ADT_DLV_STATUSES[$status])) throw new InvalidArgumentException('Choose the delivery status.');
+    $stopDate = $get('stop_date'); $from = $get('stop_from'); $to = $get('stop_to');
+    if ($stopDate !== '') adt_datetime($stopDate, '00:00', 'Reach Final Stop By date', true);
+    foreach ([$from, $to] as $time) if ($time !== '' && !preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $time)) throw new InvalidArgumentException('Enter a valid Reach Final Stop By time.');
+    $done = adt_datetime($get('done_date'), $get('done_time'), 'completed date and time', $status === 'Completed');
+    if ($done !== null && $status !== 'Completed') throw new InvalidArgumentException('Set the status to Completed to save a completed date.');
+    $stops = $get('stops');
+    if ($stops !== '' && !preg_match('/^\d{1,2}$/', $stops)) throw new InvalidArgumentException('Enter the number of destinations (0 to 99).');
+    $km = $get('distance_km');
+    if ($km !== '' && !preg_match('/^\d{1,5}(\.\d)?$/', $km)) throw new InvalidArgumentException('Enter the distance in km (one decimal at most).');
+    $price = str_replace(["\u{20B1}", ' '], '', $get('price'));
+    $price = $price === '' ? null : ap_amount($price);
+    $pay = $get('payment');
+    if ($pay !== '' && !in_array($pay, ADT_PAYMENTS, true)) throw new InvalidArgumentException('Choose the payment: ' . implode(' or ', ADT_PAYMENTS) . '.');
+    $n = fn($v) => $v === '' ? null : $v;
+    adt_tx($conn, function () use ($conn, $a, $row, $status, $stopDate, $from, $to, $done, $stops, $km, $price, $pay, $n) {
+        $cur = ap_rows($conn, 'SELECT t.status, d.delivery_status FROM admin_tickets t JOIN admin_ticket_delivery d ON d.ticket_id=t.id WHERE t.id=? FOR UPDATE', 'i', (int)$row['id'])[0] ?? null;
+        if (!$cur || $cur['status'] !== 'BOOKED' || $cur['delivery_status'] === 'Completed') throw new InvalidArgumentException(ADT_STALE);
+        // admin_tickets.updated_at stays untouched: the bell keys on it and would repeat "Ticket booked"
+        ap_exec($conn, 'UPDATE admin_ticket_delivery SET delivery_status=?, stop_date=?, stop_from=?, stop_to=?, completed_at=?, stops=?, distance_km=?, price=?, payment=?, updated_by=?, updated_at=NOW() WHERE ticket_id=?',
+            'sssssssssii', $status, $n($stopDate), $n($from), $n($to), $done, $n($stops), $n($km), $price, $n($pay), $a['user_id'], (int)$row['id']);
+        adt_log($conn, $row, $a, 'DELIVERY_UPDATE', $cur['delivery_status'] === $status ? 'Delivery details saved. Status: ' . $status . '.' : $cur['delivery_status'] . ' to ' . $status . '.', 'BOOKED', 'BOOKED');
+    });
+}
+
 /** Creator only, DRAFT only: removes the rows and the files. */
 function adt_delete_draft($conn, array $a, $id) {
     $row = adt_get($conn, $id);
@@ -505,6 +672,7 @@ function adt_delete_draft($conn, array $a, $id) {
         ap_exec($conn, 'DELETE n FROM admin_ticket_item_notes n JOIN admin_ticket_items i ON i.id=n.item_id WHERE i.ticket_id=?', 'i', (int)$row['id']);
         ap_exec($conn, 'DELETE FROM admin_ticket_departments WHERE ticket_id=?', 'i', (int)$row['id']);
         ap_exec($conn, 'DELETE FROM admin_ticket_items WHERE ticket_id=?', 'i', (int)$row['id']);
+        if (adt_delivery_ready($conn)) ap_exec($conn, 'DELETE FROM admin_ticket_delivery WHERE ticket_id=?', 'i', (int)$row['id']);
         adt_log($conn, $row, $a, 'DELETE_DRAFT', 'Draft deleted.', 'DRAFT', null);
     });
     ap_unlink($paths);
@@ -534,7 +702,8 @@ function adt_list($conn, array $a, $mode, array $f = []) {
     if (isset(adt_statuses()[$st])) { $where[] = 't.status=?'; $t .= 's'; $p[] = $st; }
     $q = trim((string)($f['q'] ?? ''));
     if ($q !== '') { $where[] = '(t.ticket_no LIKE ? OR t.requester_name LIKE ?)'; $t .= 'ss'; $like = '%' . addcslashes($q, '%_\\') . '%'; array_push($p, $like, $like); }
-    return ap_rows($conn, 'SELECT t.*, (SELECT COUNT(*) FROM admin_ticket_items i WHERE i.ticket_id=t.id) AS item_count, (SELECT COUNT(*) FROM admin_ticket_departments d WHERE d.ticket_id=t.id AND d.kind=\'RECV\' AND d.department<>\'ADMIN OFFICE\' AND NOT EXISTS (SELECT 1 FROM admin_ticket_marks m WHERE m.ticket_id=t.id AND m.department=d.department AND m.state=\'MARKED\')) AS pending_n FROM admin_tickets t WHERE ' . implode(' AND ', $where) . ' ORDER BY t.updated_at DESC, t.id DESC LIMIT 300', $t, ...$p);
+    $dl = adt_delivery_ready($conn);
+    return ap_rows($conn, 'SELECT t.*, ' . ($dl ? 'dl.courier AS dlv_courier, dl.delivery_status AS dlv_status, dl.booked_by AS dlv_by, dl.fix_at AS dlv_fix_at, ' : '') . '(SELECT COUNT(*) FROM admin_ticket_items i WHERE i.ticket_id=t.id) AS item_count, (SELECT COUNT(*) FROM admin_ticket_departments d WHERE d.ticket_id=t.id AND d.kind=\'RECV\' AND d.department<>\'ADMIN OFFICE\' AND NOT EXISTS (SELECT 1 FROM admin_ticket_marks m WHERE m.ticket_id=t.id AND m.department=d.department AND m.state=\'MARKED\')) AS pending_n FROM admin_tickets t ' . ($dl ? 'LEFT JOIN admin_ticket_delivery dl ON dl.ticket_id=t.id ' : '') . 'WHERE ' . implode(' AND ', $where) . ' ORDER BY t.updated_at DESC, t.id DESC LIMIT 300', $t, ...$p);
 }
 
 function adt_counts($conn, array $a) {
@@ -544,7 +713,8 @@ function adt_counts($conn, array $a) {
         $d = strtoupper($a['department']);
         $inv = (int)(ap_rows($conn, "SELECT COUNT(*) n FROM admin_tickets t WHERE t.status='PENDING_INVOLVED' AND t.ticket_type='APPROVAL' AND t.requester_id<>? AND EXISTS (SELECT 1 FROM admin_ticket_departments x WHERE x.ticket_id=t.id AND x.kind='RECV' AND x.department=? AND x.department<>'ADMIN OFFICE') AND NOT EXISTS (SELECT 1 FROM admin_ticket_marks m WHERE m.ticket_id=t.id AND m.department=?)", 'iss', $a['user_id'], $d, $d)[0]['n'] ?? 0);
     }
-    return ['involved' => $inv, 'involved_any' => $inv > 0 ? 1 : count(adt_list($conn, $a, 'involved')), 'mine' => $n('mine'), 'adl' => $a['is_adl'] ? $n('adl') : 0, 'queue' => adt_can_queue($a) ? (int)(ap_rows($conn, "SELECT COUNT(*) n FROM admin_tickets WHERE status='PENDING_ADMIN'")[0]['n'] ?? 0) : 0];
+    $fixes = adt_can_queue($a) && adt_delivery_ready($conn) ? (int)(ap_rows($conn, "SELECT COUNT(*) n FROM admin_tickets t JOIN admin_ticket_delivery d ON d.ticket_id=t.id WHERE t.status='BOOKED' AND d.fix_at IS NOT NULL")[0]['n'] ?? 0) : 0;
+    return ['involved' => $inv, 'involved_any' => $inv > 0 ? 1 : count(adt_list($conn, $a, 'involved')), 'mine' => $n('mine'), 'adl' => $a['is_adl'] ? $n('adl') : 0, 'queue' => adt_can_queue($a) ? (int)(ap_rows($conn, "SELECT COUNT(*) n FROM admin_tickets WHERE status='PENDING_ADMIN'")[0]['n'] ?? 0) + $fixes : 0];
 }
 
 /** Branches to assign: ACTIVE RETAIL accounts' branches + any branch already assigned (no hard-coded list). */

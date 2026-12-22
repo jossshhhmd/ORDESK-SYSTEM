@@ -220,6 +220,10 @@ if (!function_exists("ordesk_is_log_approver")) {
 if (isset($_SESSION["role"]) && strtoupper(trim((string)$_SESSION["role"])) === "CEO" && ordesk_is_log_approver()) {
     $_SESSION["role"] = "MANAGER";
 }
+// HR is its own role (John 2026-12-22), no HR Staff/Manager: older HR-department accounts are read as HR too, so no Staff/Manager menu or permission applies.
+if (strtoupper(trim((string)($_SESSION["department"] ?? ""))) === "HR" && in_array(strtoupper(trim((string)($_SESSION["role"] ?? ""))), ["STAFF", "MANAGER", "TC"], true)) {
+    $_SESSION["role"] = "HR";
+}
 
 if (!function_exists("ordesk_is_branch_user")) {
     function ordesk_is_branch_user() {
@@ -366,36 +370,36 @@ if (!function_exists("ordesk_is_manager_oversight")) {
 if (!function_exists("ordesk_module_catalog")) {
     function ordesk_module_catalog() {
         return [
-            "INVENTORY" => ["label" => "Inventory", "route" => "inventory.php", "icon" => "inventory"],
-            "POUCH_DELIVERY" => ["label" => "Pouch Delivery", "route" => "pouch_delivery.php", "icon" => "pouch"],
+            "INVENTORY" => ["label" => "Inventory", "route" => "inventory.php", "icon" => "inventory", "fixed" => true],
+            "POUCH_DELIVERY" => ["label" => "Pouch Delivery", "route" => "pouch_delivery.php", "icon" => "pouch", "fixed" => true],
             "DISPLAY_ASSETS" => ["label" => "Display Assets", "route" => "display_assets.php", "icon" => "display"],
             "ADMIN_SUPPLIES" => ["label" => "Admin Office Supplies", "route" => "admin_supplies.php?mode=requests", "icon" => "inventory"],
             "STOCK_REQUESTS" => ["label" => "Stock Requests", "route" => "stock_requests.php", "icon" => "requests"],
-            "STOCK_TRANSFERS" => ["label" => "Stock Transfer", "route" => "stock_transfers.php", "icon" => "requests"],
-            "HR_REQUESTS" => ["label" => "HR Requests", "route" => "hr_ticketing.php", "icon" => "ticket"],
-            "HR_INVENTORY" => ["label" => "HR Inventory", "route" => "hr_inventory_request.php", "icon" => "inventory"],
-            "JOBS_TICKETING" => ["label" => "Jobs Ticketing", "route" => "jobs_ticketing.php", "icon" => "jobs"],
+            "STOCK_TRANSFERS" => ["label" => "Stock Transfer", "route" => "stock_transfers.php", "icon" => "requests", "fixed" => true],
+            "HR_REQUESTS" => ["label" => "HR Requests", "route" => "hr_ticketing.php", "icon" => "ticket", "closed" => true],
+            "HR_INVENTORY" => ["label" => "HR Inventory", "route" => "hr_inventory_request.php", "icon" => "inventory", "fixed" => true],
+            "JOBS_TICKETING" => ["label" => "Jobs Ticketing", "route" => "jobs_ticketing.php", "icon" => "jobs", "fixed" => true],
             "GOLDSMITH_ACCOMPLISHMENTS" => ["label" => "Goldsmith Accomplishments", "route" => "goldsmith_accomplishments.php", "icon" => "jobs"],
-            "CREATIVES" => ["label" => "Marketing Materials", "route" => "creatives.php", "icon" => "creative"],
-            "AUDIT" => ["label" => "Audit Monitoring", "route" => "audit.php", "icon" => "audit"],
+            "CREATIVES" => ["label" => "Marketing Materials", "route" => "creatives.php", "icon" => "creative", "fixed" => true],
+            "AUDIT" => ["label" => "Audit Monitoring", "route" => "audit.php", "icon" => "audit", "fixed" => true],
             "CHARGES_DASHBOARD" => ["label" => "Charges Dashboard", "route" => "audit_dashboard.php", "icon" => "reports", "always_on" => true],
-            "CHARGES_MONITORING" => ["label" => "Charges Report", "route" => "charges_monitoring.php", "icon" => "audit"],
+            "CHARGES_MONITORING" => ["label" => "Charges Report", "route" => "charges_monitoring.php", "icon" => "audit", "fixed" => true],
             "CHARGES_SUBMIT" => ["label" => "Charges Entry", "route" => "charges_monitoring.php?view=entry", "icon" => "audit", "always_on" => true],
-            "ADJUSTMENT_REPORT" => ["label" => "Adjustment Report", "route" => "adjustment_report.php", "icon" => "reports"],
+            "ADJUSTMENT_REPORT" => ["label" => "Adjustment Report", "route" => "adjustment_report.php", "icon" => "reports", "fixed" => true],
             "DORM" => ["label" => "Dorm", "route" => "dorm.php", "icon" => "reports"],
             "PERMIT_FILES" => ["label" => "Administrative Documents", "route" => "permit_files.php", "icon" => "inventory", "always_on" => true],
-            "AUDIT_CALENDAR" => ["label" => "Audit Calendar", "route" => "audit_calendar.php", "icon" => "audit"],
-            "MIS_CALENDAR" => ["label" => "MIS Calendar", "route" => "mis_calendar.php", "icon" => "audit"],
-            "ADMIN_CALENDAR" => ["label" => "Admin Calendar", "route" => "admin_calendar.php", "icon" => "audit"],
-            "BILLING" => ["label" => "Billing Ticketing", "route" => "billing_ticketing.php", "icon" => "billing"],
-            "CARD_TICKETING" => ["label" => "Sales Payment Approval", "route" => "card_ticketing.php", "icon" => "card"],
-            "SECURE_STORAGE" => ["label" => "Secure Storage", "route" => "secure_storage.php", "icon" => "inventory"],
+            "AUDIT_CALENDAR" => ["label" => "Audit Calendar", "route" => "audit_calendar.php", "icon" => "audit", "fixed" => true],
+            "MIS_CALENDAR" => ["label" => "MIS Calendar", "route" => "mis_calendar.php", "icon" => "audit", "fixed" => true],
+            "ADMIN_CALENDAR" => ["label" => "Admin Calendar", "route" => "admin_calendar.php", "icon" => "audit", "fixed" => true],
+            "BILLING" => ["label" => "Billing Ticketing", "route" => "billing_ticketing.php", "icon" => "billing", "fixed" => true],
+            "CARD_TICKETING" => ["label" => "Sales Payment Approval", "route" => "card_ticketing.php", "icon" => "card", "fixed" => true],
+            "SECURE_STORAGE" => ["label" => "Secure Storage", "route" => "secure_storage.php", "icon" => "inventory", "fixed" => true],
             "ACCOUNTING_PAYMENTS" => ["label" => "Accounting Payments", "route" => "accounting_payments.php", "icon" => "billing"],
             "ACCOUNTING_CASH_ADVANCE" => ["label" => "Cash Advances", "route" => "accounting_cash_advances.php", "icon" => "billing"],
-            "ACCOUNTING_CALENDAR" => ["label" => "Calendar", "route" => "accounting_calendar.php", "icon" => "billing"],
-            "ACCOUNTING_CONTRACTS" => ["label" => "Contracts", "route" => "accounting_contracts.php", "icon" => "billing"],
+            "ACCOUNTING_CALENDAR" => ["label" => "Calendar", "route" => "accounting_calendar.php", "icon" => "billing", "fixed" => true],
+            "ACCOUNTING_CONTRACTS" => ["label" => "Contracts", "route" => "accounting_contracts.php", "icon" => "billing", "fixed" => true],
             "REPORTS" => ["label" => "Reports", "route" => "reports.php", "icon" => "reports"],
-            "USER_CONTROL" => ["label" => "User Control", "route" => "users.php", "icon" => "users"],
+            "USER_CONTROL" => ["label" => "User Control", "route" => "users.php", "icon" => "users", "fixed" => true],
             // V2.686: Audit TC only. Not assignable through Custom Access and not opened by the System Admin role.
             "AUDIT_DIRECTORY" => ["label" => "Audit Directory", "route" => "audit_directory.php?view=dashboard", "icon" => "users", "tc_only" => true],
             // V2.965: Admin Office TC / Manager only, same rules as Audit Directory.
@@ -484,14 +488,25 @@ if (!function_exists("ordesk_user_module_access_rows")) {
     }
 }
 
+/* Two kinds of Custom Access, told apart by the saved rows: a "NONE" row = old style, the picked modules REPLACE the role menu (restricted);
+   only VIEW/MANAGE rows = extras ADDED to the role menu. HR is never restricted, so old rows on converted accounts stay inert. */
 if (!function_exists("ordesk_user_has_custom_module_access")) {
     function ordesk_user_has_custom_module_access($userId = null, $db = null) {
-        return count(ordesk_user_module_access_rows($userId, $db)) > 0;
+        if (ordesk_raw_role() === "HR" && ($userId === null || intval($userId) === intval($_SESSION["user_id"] ?? 0))) return false;
+        return in_array("NONE", ordesk_user_module_access_rows($userId, $db), true);
+    }
+}
+
+/* May this module be given to a $role account as an extra? "fixed" = the page keeps its own role boundary, so a grant would not open it. */
+if (!function_exists("ordesk_module_grantable")) {
+    function ordesk_module_grantable($module) {
+        $meta = ordesk_module_catalog()[$module] ?? null;
+        return (bool)$meta && empty($meta["always_on"]) && empty($meta["tc_only"]) && empty($meta["closed"]) && empty($meta["fixed"]);
     }
 }
 
 if (!function_exists("ordesk_save_user_module_access")) {
-    function ordesk_save_user_module_access($db, $userId, $levels, $grantedBy = 0) {
+    function ordesk_save_user_module_access($db, $userId, $levels, $grantedBy = 0, $additive = false, $role = "") {
         $userId = intval($userId);
         $grantedBy = intval($grantedBy);
         if (!$db || $userId <= 0 || !ordesk_access_ensure_schema($db)) return false;
@@ -501,19 +516,24 @@ if (!function_exists("ordesk_save_user_module_access")) {
             VALUES (?,?,?,?)
             ON DUPLICATE KEY UPDATE access_level=VALUES(access_level),granted_by=VALUES(granted_by),updated_at=CURRENT_TIMESTAMP");
         if (!$stmt) return false;
+        // Extras are stored as grants only; a leftover "NONE" row would turn the account back into a restricted one.
+        if ($additive && !(mysqli_begin_transaction($db) && ordesk_clear_user_module_access($db, $userId))) { mysqli_rollback($db); return false; }
 
         foreach ($catalog as $key => $meta) {
             if (!empty($meta["always_on"]) || !empty($meta["tc_only"])) continue;
             $level = strtoupper(trim((string)($levels[$key] ?? "NONE")));
             if (!in_array($level, ["NONE", "VIEW", "MANAGE"], true)) $level = "NONE";
+            if ($additive && ($level === "NONE" || !ordesk_module_grantable($key))) continue;
             $moduleKey = strtoupper($key);
             mysqli_stmt_bind_param($stmt, "issi", $userId, $moduleKey, $level, $grantedBy);
             if (!mysqli_stmt_execute($stmt)) {
                 mysqli_stmt_close($stmt);
+                if ($additive) mysqli_rollback($db);
                 return false;
             }
         }
         mysqli_stmt_close($stmt);
+        if ($additive && !mysqli_commit($db)) return false;
         ordesk_access_invalidate_cache($userId);
         return true;
     }
@@ -654,6 +674,18 @@ if (!function_exists("ordesk_module_access_level")) {
         $currentUser = intval($_SESSION["user_id"] ?? 0);
         $targetUser = $userId === null ? $currentUser : intval($userId);
 
+        // HR role: LGT Approval, LOG Approval, Admin Tickets, System Support (MIS Ticketing is gated in mis_ticketing.php), plus only the extras System Admin added.
+        if ($targetUser === $currentUser && ordesk_raw_role() === "HR") {
+            if (!ordesk_is_logged_in()) return "NONE";
+            if ($module === "SYSTEM_SUPPORT") return "VIEW";
+            if (in_array($module, ["CEO_APPROVALS", "LOG_APPROVALS", "ADMIN_TICKETS"], true)) return "MANAGE";
+            $rows = ordesk_user_module_access_rows($targetUser, $db);
+            return (!in_array("NONE", $rows, true) && ordesk_module_grantable($module)) ? ($rows[$module] ?? "NONE") : "NONE";
+        }
+
+        // 2LOG / HR Requests closed to everyone but System Admin (John 2026-12-22): HR no longer handles them. Old records stay.
+        if ($module === "HR_REQUESTS" && $targetUser === $currentUser && !ordesk_is_admin()) return "NONE";
+
         // V2.686: Audit Directory belongs to the Audit TC only, before the System Admin rule and custom rows.
         if ($module === "MIS_DIRECTORY") {
             return ($targetUser === $currentUser && ordesk_can_manage_mis_personnel()) ? "MANAGE" : "NONE";
@@ -752,16 +784,16 @@ if (!function_exists("ordesk_module_access_level")) {
 
         $catalog = ordesk_module_catalog();
         $rows = ordesk_user_module_access_rows($targetUser, $db);
-        if (count($rows) > 0 && array_key_exists($module, $catalog) && empty($catalog[$module]["always_on"])) {
+        if (in_array("NONE", $rows, true) && array_key_exists($module, $catalog) && empty($catalog[$module]["always_on"])) {
             // V2.1060: the saved rows win (an explicit No Access stays No Access). Only the user's OWN team calendar is always on, and modules never saved for this user follow the role/section default.
             $teamCal = ($module === "MIS_CALENDAR" || $module === "ADMIN_CALENDAR");
             if ($targetUser === $currentUser && ($teamCal || !isset($rows[$module])) && ordesk_legacy_can_access_module($module)) return "MANAGE";
             return $rows[$module] ?? "NONE";
         }
 
-        // Legacy role/department behavior remains the default until System Admin enables Custom Access.
+        // The role/department default always wins (an extra never downgrades it); otherwise only an added extra opens the module.
         if ($targetUser === $currentUser && ordesk_legacy_can_access_module($module)) return "MANAGE";
-        return "NONE";
+        return ordesk_module_grantable($module) ? ($rows[$module] ?? "NONE") : "NONE";
     }
 }
 
@@ -791,6 +823,50 @@ if (!function_exists("ordesk_user_allowed_modules")) {
             }
         }
         return $allowed;
+    }
+}
+
+/* Modules a role already has without any extra. The session is swapped only for the role rules; user_id stays, so the
+   access-epoch check is untouched. HR's defaults are not catalog modules, so HR gets none here. */
+if (!function_exists("ordesk_role_default_modules")) {
+    function ordesk_role_default_modules($role, $department, $branch = "", $email = "") {
+        $role = strtoupper(trim((string)$role));
+        if ($role === "HR" || (strtoupper(trim((string)$department)) === "HR" && in_array($role, ["STAFF", "MANAGER", "TC"], true))) return [];
+        $keep = $_SESSION;
+        $_SESSION["role"] = $role;
+        $_SESSION["department"] = strtoupper(trim((string)$department));
+        $_SESSION["branch"] = (string)$branch;
+        $_SESSION["email"] = (string)$email;
+        $dept = $_SESSION["department"];
+        $reportsLinked = in_array($role, ["CEO", "STOCK_CONTROL", "STOCK_CONTROL_VIEWER"], true)
+            || ($role === "RETAIL" && strtoupper((string)$branch) === "SWASIA")
+            || (in_array($role, ["STAFF", "MANAGER", "TC"], true)
+                && !in_array($dept, ["ACCOUNTING", "CASH MANAGEMENT", "AUDIT", "ADMIN OFFICE", "CREATIVES / MARKETING", "CREATIVE MARKETING / ONLINE"], true)
+                && !($role === "MANAGER" && $dept === "MANPOWER PLANNING") && !($role === "TC" && $dept === "PMMD"));
+        $out = [];
+        foreach (ordesk_module_catalog() as $key => $meta) {
+            if (!empty($meta["always_on"]) || !empty($meta["tc_only"]) || !empty($meta["closed"])) continue;
+            // Reports is a default only where the role menu links it (the sidebar never repeats a link either way).
+            if ($key === "REPORTS" && !$reportsLinked) continue;
+            if (ordesk_legacy_can_access_module($key)) $out[] = $key;
+        }
+        $_SESSION = $keep;
+        return $out;
+    }
+}
+
+/* The signed-in user's "Added Modules": saved extras the role does not already have. None for restricted accounts. */
+if (!function_exists("ordesk_user_added_modules")) {
+    function ordesk_user_added_modules() {
+        $rows = ordesk_user_module_access_rows();
+        if (!$rows || in_array("NONE", $rows, true)) return []; // restricted, or inert old rows on an HR account
+        $have = ordesk_role_default_modules(ordesk_raw_role(), ordesk_current_department(), ordesk_current_branch(), $_SESSION["email"] ?? "");
+        $out = [];
+        foreach (ordesk_module_catalog() as $key => $meta) {
+            if (($rows[$key] ?? "NONE") === "NONE" || !ordesk_module_grantable($key) || in_array($key, $have, true)) continue;
+            $out[$key] = $meta + ["key" => $key, "access_level" => $rows[$key]];
+        }
+        return $out;
     }
 }
 
@@ -836,6 +912,8 @@ if (!function_exists("ordesk_filter_notification_snapshot_for_access")) {
 
         $filtered = [];
         foreach ((array)($snapshot["items"] ?? []) as $item) {
+            // V2.1080: personal calendar, already limited to its owner by the collector; not an assignable module.
+            if (($item["module"] ?? "") === "MY_CALENDAR") { $filtered[] = $item; continue; }
             $permissionModule = ordesk_notification_permission_module($item["module"] ?? "");
             if ($permissionModule === "") continue;
             $level = ordesk_module_access_level($permissionModule);
@@ -875,7 +953,7 @@ if (!function_exists("ordesk_filter_notification_snapshot_for_access")) {
         $snapshot["hash"] = sha1(json_encode([
             "feedback_unavailable" => !empty($snapshot["feedback_unavailable"]),
             "items" => array_map(function ($item) {
-                return [$item["event_key"] ?? "", !empty($item["is_read"]), $item["updated_at"] ?? "", !empty($item["actionable"]), $item["days_remaining"] ?? null];
+                return array_merge([$item["event_key"] ?? "", !empty($item["is_read"]), $item["updated_at"] ?? "", !empty($item["actionable"]), $item["days_remaining"] ?? null], ($item["module"] ?? "") === "MY_CALENDAR" ? [$item["title"]] : []);
             }, $filtered),
             "module_revisions" => $moduleRevisions,
         ]));

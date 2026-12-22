@@ -583,7 +583,7 @@ $isPmmd = function_exists("ordesk_is_pmmd_team")
     : (in_array($role, ["STAFF", "MANAGER"], true) && in_array($department, ["PMMD", "PMDD"], true));
 $isRetail = $role === "RETAIL";
 $isBilling = function_exists("ordesk_is_billing_team") ? ordesk_is_billing_team() : in_array($department, ["BILLING", "BILLING AND COLLECTION"], true);
-$isHr = $department === "HR";
+$isHr = $role === "HR";
 $isAdminOffice = $department === "ADMIN OFFICE";
 $isCreatives = in_array($department, ["CREATIVES / MARKETING", "CREATIVE MARKETING / ONLINE"], true);
 $isAudit = function_exists("ordesk_is_audit_team") ? ordesk_is_audit_team() : ($department === "AUDIT");
@@ -1212,50 +1212,23 @@ if ($hasCustomModuleAccess) {
     }
 } elseif ($isHr) {
     $pageTitle = "HR Dashboard";
-    $pageSubtitle = "Workspace for HR supply requests and 2LOG ticketing categories.";
+    $pageSubtitle = "Workspace for approvals and tickets.";
     $workspaceBadge = "DEPARTMENT";
     $contextBadge = "HR";
 
-    $hrRequests = $hasDeptRequests ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM department_inventory_requests WHERE requester_department = 'HR'") : 0;
-    $hrTickets = $hasHrTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM hr_tickets") : 0;
-    $openHrTickets = $hasHrTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM hr_tickets WHERE status = 'OPEN'") : 0;
-    $urgentHrTickets = $hasHrTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM hr_tickets WHERE priority = 'URGENT'") : 0;
-
+    $hrCount = function ($table, $where) use ($conn) { return dashboardTableExists($conn, $table) ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM $table WHERE $where") : 0; };
     $cards = [
-        ["Inventory Requests", $hrRequests, "Supply requests sent to Admin Office."],
-        ["2LOG Tickets", $hrTickets, "All HR ticketing records."],
-        ["Open Tickets", $openHrTickets, "Currently open HR tickets."],
-        ["Urgent", $urgentHrTickets, "Urgent HR concerns."]
+        ["LGT Pending", $hrCount("ceo_approvals", "requester_department='HR' AND status='PENDING'"), "HR requests waiting for LGT approval."],
+        ["LOG Pending", $hrCount("log_approvals", "requester_department='HR' AND status='PENDING'"), "HR requests waiting for LOG approval."],
+        ["MIS Tickets", $hrCount("mis_tickets", "request_branch='HR' AND status IN ('PENDING','IN_PROGRESS')"), "HR tickets still open with MIS."]
     ];
 
     $modules = [
-        ["My Monthly Supplies", "See your monthly list and flag items that ran out early.", "monthly_supplies.php", "S"],
-        ["Inventory", "View past inventory requests.", "hr_inventory_request.php", "I"],
-        ["Alliance Concern", "Alliance-related HR matters.", "hr_ticketing.php?type=alliance_concern", "A"],
-        ["Allowances", "Allowance requests and concerns.", "hr_ticketing.php?type=allowances", "₱"],
-        ["DOLE Relations", "DOLE and compliance concerns.", "hr_ticketing.php?type=dole_relations", "D"],
-        ["Employee Relation", "Employee relation concerns.", "hr_ticketing.php?type=employee_relation", "E"]
+        ["LGT Approval", "File and track LGT requests.", "ceo_approvals.php?mode=new", "L"],
+        ["LOG Approval", "File and track LOG requests.", "log_approvals.php?mode=new", "G"],
+        ["Admin Tickets", "Request help from the Admin Section.", "admin_tickets.php", "A"],
+        ["MIS Ticketing", "Report an IT problem to MIS.", "mis_ticketing.php", "M"]
     ];
-
-    $chartTitle = "2LOG Ticketing Breakdown";
-    $chartLabels = ["Alliance", "Allowances", "DOLE", "Employee"];
-    $chartValues = [
-        $hasHrTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM hr_tickets WHERE category = 'alliance_concern'") : 0,
-        $hasHrTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM hr_tickets WHERE category = 'allowances'") : 0,
-        $hasHrTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM hr_tickets WHERE category = 'dole_relations'") : 0,
-        $hasHrTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM hr_tickets WHERE category = 'employee_relation'") : 0
-    ];
-
-    if ($hasHrTickets) {
-        $rows = dashboardFetchRows($conn, "SELECT ticket_no, category, status FROM hr_tickets ORDER BY created_at DESC", 6);
-        foreach ($rows as $r) {
-            $tableRows[] = [
-                "<b>" . h($r["ticket_no"]) . "</b>",
-                h(str_replace("_", " ", strtoupper($r["category"]))),
-                '<span class="pill ' . dashboardStatusClass($r["status"]) . '">' . h($r["status"]) . '</span>'
-            ];
-        }
-    }
 } elseif ($isBilling) {
     $pageTitle = "Billing Dashboard";
     $pageSubtitle = "Review payments, approvals, and Billing requests in one place.";
@@ -1481,9 +1454,6 @@ if ($hasCustomModuleAccess) {
     dashboardAddPendingTask($pendingTasks, "Jobs for Client Release", $dashboardBranchJobsReceiveCount, "Billing-cleared jobs ready for one-click client release.", "jobs_ticketing.php?mode=for_receive", "blue");
     dashboardAddPendingTask($pendingTasks, "Booklet Correction", $hasBookletUsed ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM booklet_used_submissions WHERE branch=? AND status='RETURNED_FOR_CORRECTION'", "s", $branch) : 0, "Correct a used booklet submission returned by Billing.", "booklet_ticketing.php?page=home", "orange");
     dashboardAddPendingTask($pendingTasks, "Booklet Ready for Confirmation", ($hasBookletRequests && $hasBookletRanges) ? dashboardPreparedCount($conn, "SELECT COUNT(*) AS total FROM booklet_requests r WHERE r.branch=? AND r.status IN ('PARTIALLY_RELEASED','RELEASED') AND EXISTS (SELECT 1 FROM booklet_request_ranges rr WHERE rr.request_id=r.id AND rr.received_at IS NULL)", "s", $branch) : 0, "Review the released series and confirm the booklets received.", "booklet_ticketing.php?page=request", "blue");
-} elseif ($isHr) {
-    dashboardAddPendingTask($pendingTasks, "Active HR Requests", $hasHrTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM hr_tickets WHERE status IN ('OPEN', 'PENDING', 'IN_PROGRESS')") : 0, "Branch HR requests requiring review.", "hr_ticketing.php?mode=requests&type=all", "blue");
-    dashboardAddPendingTask($pendingTasks, "Urgent HR Requests", $hasHrTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM hr_tickets WHERE priority = 'URGENT' AND status IN ('OPEN', 'PENDING', 'IN_PROGRESS')") : 0, "Urgent HR items to prioritize.", "hr_ticketing.php?mode=requests&type=all", "red");
 } elseif ($isBilling) {
     if ($genericBillingRequestsEnabled) {
         dashboardAddPendingTask($pendingTasks, "Branch Billing Requests", $hasBillingTickets ? dashboardCount($conn, "SELECT COUNT(*) AS total FROM billing_tickets WHERE sender_branch <> 'BILLING' AND receiver = 'BILLING' AND status IN ('PENDING', 'READY FOR DISPATCH')") : 0, "Branch billing requests waiting for Billing.", "billing_ticketing.php?mode=branch_requests", "blue");
@@ -1618,8 +1588,8 @@ if ($hasCustomModuleAccess) {
     }
     $homeQuickModules = $branchQuick;
 } elseif ($isHr) {
-    $homeBannerSubtitle = "Here is the HR request and 2LOG workload for today.";
-    $homeReminder = "Urgent HR requests stay visible in Needs Attention until they are handled.";
+    $homeBannerSubtitle = "Here are your approvals and tickets for today.";
+    $homeReminder = "File and follow your requests from the menu.";
 } elseif ($isAdminOffice) {
     $homeBannerSubtitle = "Here is the Admin Office supply workload and stock summary for today.";
     $homeReminder = "Exact supply quantities remain an Admin Office operational view; Branch users only see availability.";
@@ -1755,6 +1725,7 @@ if (count($chartLabels) === 0) {
         .home-quick-panel { margin-bottom:16px; }
         .home-quick-head { margin-bottom:12px; }
         .home-quick-grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:10px; }
+        @media (min-width:1251px) { .home-quick-grid:has(> :nth-child(4):last-child) { grid-template-columns:repeat(4,minmax(0,1fr)); } } /* 4 actions: no clipped titles */
         .home-quick-action { min-width:0; min-height:86px; display:grid; grid-template-columns:38px minmax(0,1fr) auto; gap:10px; align-items:center; padding:12px; text-decoration:none; color:inherit; border:1px solid #e1e9f6; border-radius:14px; background:linear-gradient(180deg,#fff,#f9fbff); transition:.15s ease; }
         .home-quick-action:hover { transform:translateY(-1px); border-color:#c6d6ef; box-shadow:0 9px 22px rgba(36,74,149,.09); }
         .home-quick-icon { width:38px; height:38px; border-radius:12px; display:inline-flex; align-items:center; justify-content:center; background:#edf3ff; color:#244a95; font-size:13px; font-weight:900; }
@@ -1878,6 +1849,10 @@ if (count($chartLabels) === 0) {
             </form>
         </div>
     <?php endif; ?>
+
+    <?php /* V2.1080: Today's Agenda (Manpower Planning Manager only). */
+    require_once __DIR__ . "/helpers/my_calendar.php";
+    try { echo mycal_home_card($conn, (int)($_SESSION["user_id"] ?? 0)); } catch (Throwable $e) { error_log("ORDESK My Calendar home card: " . $e->getMessage()); } ?>
 
     <div class="home-main-grid">
         <div<?php echo $isPmmd ? ' id="pmmdPendingTasksContainer"' : ''; ?>>
