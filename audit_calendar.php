@@ -186,6 +186,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             acal_log($conn, 'SETTING', 'Master list ' . $list . ' saved: ' . $label, null, $userId, $userName);
             header('Content-Type: application/json; charset=utf-8');
             exit(json_encode(['ok' => true, 'data' => array_map(function ($r) { return [$r['code'], $r['label'], $r['department']]; }, ash_items($conn, $list))]));
+        } elseif ($action === 'location_item') { // MIS: TC adds / hides / restores a location from the schedule form (JSON reply)
+            if (!fo_on() || !$canManage || !acal_can_reset_import()) throw new RuntimeException('Only the '.fcal_profile()['label'].' Team Coordinator or System Admin can change locations.', 403);
+            $name = fo_location_save($conn, (string) ($_POST['op'] ?? ''), $_POST['name'] ?? '', $userName);
+            acal_log($conn, 'SETTING', 'Location ' . (string) ($_POST['op'] ?? '') . ': ' . $name, null, $userId, $userName);
+            header('Content-Type: application/json; charset=utf-8');
+            exit(json_encode(['ok' => true, 'data' => ['name' => $name]]));
         } elseif (str_starts_with($action, 'transpo_')) {
             // V2.863: the only transpo write path. Raw TC or admin (not the MANAGER alias); CSRF via require_csrf_for_post() above.
             if (!$canManage || !acal_can_reset_import()) throw new RuntimeException('Only the '.fcal_profile()['label'].' Team Coordinator or System Admin can change transpo.', 403);
@@ -369,7 +375,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } catch (Throwable $e) {
         error_log('ORDESK '.fcal_profile()['label'].' Calendar: ' . $e->getMessage());
         $coded = in_array($e->getCode(), [403, 404, 409, 410, 422, 503], true);
-        if ($action === 'add_visit_item') { http_response_code($coded ? (int) $e->getCode() : 500); header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['ok' => false, 'message' => $coded ? $e->getMessage() : 'Could not add the item. Please retry.'])); }
+        if ($action === 'add_visit_item' || $action === 'location_item') { http_response_code($coded ? (int) $e->getCode() : 500); header('Content-Type: application/json; charset=utf-8'); exit(json_encode(['ok' => false, 'message' => $coded ? $e->getMessage() : 'Could not add the item. Please retry.'])); }
         $safeError = (in_array($action, ['correct_activity', 'revert_conversion', 'visit_change_person', 'create_ho_drawer', 'manual_daily', 'delete_activity_permanent', 'delete_data'], true) || strncmp($action, 'transpo_', 8) === 0) && !$coded ? 'Could not save. Please retry or contact your '.fcal_profile()['label'].' Coordinator.' : (!$coded && $e->getMessage() === 'Personnel database operation failed.' ? 'The database rejected the change. Nothing was saved. Please retry or contact the System Admin.' : $e->getMessage());
         acal_flash('error', $safeError);
         if ($action === 'correct_activity') {
@@ -381,6 +387,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['acal_ho_retry'] = [
                 'section_codes' => array_values(array_filter(is_array($_POST['section_codes'] ?? null) ? $_POST['section_codes'] : [], fn($c) => is_string($c) && strlen($c) <= 8)),
                 'instructions' => aci_retry_instructions($_POST['instructions'] ?? []),
+                'task' => is_string($_POST['task'] ?? null) ? mb_substr($_POST['task'], 0, 200) : '',
                 'activity_date' => is_string($_POST['activity_date'] ?? null) ? substr($_POST['activity_date'], 0, 10) : '',
                 'start_time' => is_string($_POST['start_time'] ?? null) ? substr($_POST['start_time'], 0, 5) : '',
                 'end_time' => is_string($_POST['end_time'] ?? null) ? substr($_POST['end_time'], 0, 5) : '',
@@ -418,6 +425,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && (string) ($_GET['action'] ?? '') ===
     $xf = acal_filter_state($conn, $_GET);
     $xRecords = (string) ($_GET['workspace'] ?? '') === 'records';
     $xAllYears = $xRecords && (string) ($_GET['year'] ?? 'all') === 'all';
+    // the calendar can show a year that has only Head Office rows (or nothing yet): export the year on screen
+    $xYear = filter_var($_GET['year'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 2000, 'max_range' => 2100]]);
+    if (!$xRecords && $xYear) $xf['year'] = $xYear;
     $xAll = [];
     foreach ($xAllYears ? $xf['years'] : [$xf['year']] as $year) $xAll = array_merge($xAll, acal_load_rows($conn, $year));
     $xOptions = acal_filter_options($xAll, $conn);
@@ -591,7 +601,7 @@ if ($view === 'dashboard') {
     if ($view === 'dashboard' && in_array((string) ($_GET['workspace'] ?? 'calendar'), ['calendar', 'create'], true)) {
         try {
             $dailyYears = acd_years($conn);
-            $filters['years'] = array_values(array_unique(array_merge($filters['years'], $dailyYears)));
+            $filters['years'] = array_values(array_unique(array_merge($filters['years'], $dailyYears, [(int) date('Y'), (int) date('Y') + 1]))); // this and next year are always open
             rsort($filters['years']);
             $requestedYear = filter_var($_GET['year'] ?? date('Y'), FILTER_VALIDATE_INT);
             if (in_array($requestedYear, $filters['years'], true)) $filters['year'] = $requestedYear;
@@ -630,7 +640,7 @@ if ($view === 'entry') {
 <link rel="stylesheet" href="assets/audit_field_operations.css?v=2.841">
 <link rel="stylesheet" href="assets/dashboard_kpi.css?v=2.588">
 <link rel="stylesheet" href="assets/dashboard_report_export.css?v=2.1056">
-</head><body data-fcal-route="<?php echo fcal_profile()['route']; ?>" data-fcal-api="<?php echo fcal_profile()['api_route']; ?>"  data-fcal-label="<?php echo acal_h(fcal_profile()['label']); ?>" data-fcal-staff="<?php echo acal_h(fcal_profile()['staff_label']); ?>"<?php if ($view === 'mine') echo ' class="af-field-page"'; ?>>
+</head><body data-fcal-route="<?php echo fcal_profile()['route']; ?>" data-fcal-api="<?php echo fcal_profile()['api_route']; ?>"<?php echo fo_on() ? ' data-fcal-output="1"' : ''; ?>  data-fcal-label="<?php echo acal_h(fcal_profile()['label']); ?>" data-fcal-staff="<?php echo acal_h(fcal_profile()['staff_label']); ?>"<?php if ($view === 'mine') echo ' class="af-field-page"'; ?>>
 <!-- patch-v2.777-daily-activities -->
 <!-- patch-v2.778-calendar-privacy -->
 <!-- patch-v2.689 -->
@@ -1092,6 +1102,7 @@ if ($focusStaff): $focusBack = ''.fcal_profile()['route'].'?' . http_build_query
         if(!isset($calPayload['branches'][$code]))$calPayload['branches'][$code]=['co'=>$meta['company'],'a'=>$meta['area'],'t'=>''];
         $calPayload['branches'][$code]['name']=$branchNames[abc_normalize_branch_code($code)]??($code==='PMBBD-WH'?'PMBBD Warehouse':'');
         $calPayload['branches'][$code]['g']=$meta['group']??'';
+        if(!empty($meta['hidden']))$calPayload['branches'][$code]['x']=1;
     }
     $calPayload['activities'] = [];
     $calPayload['dailyNotice'] = '';
@@ -1123,6 +1134,7 @@ if ($focusStaff): $focusBack = ''.fcal_profile()['route'].'?' . http_build_query
     $calPayload['hoKey'] = bin2hex(random_bytes(32));
     $calPayload['links'] = ['import' => ''.fcal_profile()['route'].'?view=import', 'create' => ''.fcal_profile()['route'].'?view=dashboard&workspace=create&year=' . intval($f['year'])];
     $calPayload['monthStart'] = (int) ($_GET['m'] ?? 0);
+    $calPayload['years'] = array_values(array_map('intval', $f['years'])); // year steps of the month arrows
     $calPayload['open'] = ['edit' => (int) ($_GET['edit'] ?? 0), 'add' => !empty($_GET['add']) ? 1 : 0, 'date' => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($_GET['date'] ?? '')) ? (string) $_GET['date'] : '', 'ho' => !empty($_GET['ho']) ? 1 : 0];
     $calPayload['hoDepartments'] = aci_departments();
     $calPayload['hoSectionInfo'] = aci_section_info();
@@ -1521,8 +1533,9 @@ foreach ($boBlocks as $boBi => [$boD, $boTitle, $boActive]):
 <?php endif; /* view */ ?>
 </div>
 <script src="assets/dashboard_prefs.js?v=2.675" defer></script>
-<script src="assets/audit_calendar.js?v=2.1068" defer></script>
+<?php if (fo_on()): ?><link rel="stylesheet" href="assets/field_output.css?v=2.1081"><script src="assets/field_output.js?v=2.1081" defer></script><?php endif; ?>
+<script src="assets/audit_calendar.js?v=2.1082" defer></script>
 <script type="application/json" id="afConfig"><?php echo json_encode(['csrf'=>csrf_token(),'coordinator'=>af_coordinator(),'labels'=>af_labels()], JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT); ?></script>
-<script src="assets/audit_field_operations.js?v=2.843" defer></script>
+<script src="assets/audit_field_operations.js?v=2.1081" defer></script>
 <?php if ($view === 'dashboard' && $workspace === 'report'): ?><script src="assets/dashboard_report_export.js?v=2.1056" defer></script><?php endif; ?>
 </body></html>

@@ -16,6 +16,7 @@ function ask_kind($text) {
 /* "H.O - Dept · A, B + Dept2 · C / Reason: remarks / 08:00-17:00" (acn_create_ho) -> sections + reason code. Imported "H.O" rows have neither. */
 function ask_ho_parse($text, array $sections, array $reasons) {
     $out = ['secs' => [], 'rv' => '', 'pl' => ask_ho_place($text)];
+    if (preg_match('/^H\.O \/ \d\d:\d\d-\d\d:\d\d$/', (string) $text)) return ['secs' => [], 'rv' => '', 'pl' => 'Head Office']; // MIS H.O has no sections
     if (!preg_match('/^\s*H\.O - (.+)$/u', (string) $text, $m)) return $out;
     $parts = explode(' / ', $m[1]);
     $reasonText = trim(explode(':', $parts[1] ?? '', 2)[0]);

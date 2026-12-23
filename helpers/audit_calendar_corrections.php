@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/field_output.php';
 require_once __DIR__ . '/field_calendar_profile.php';
 /* TC corrections preserve source rows, import receipts and request decisions. */
 require_once __DIR__ . '/audit_schedule_kpi.php'; // ask_kind(): the one Rest Day test shared with the KPIs
@@ -156,6 +157,7 @@ function acx_delete_candidates($conn,array $staffIds,$from,$to,$kind) {
     $reported=[];
     if($reportKeys&&aper_query($conn,"SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='".fcal_t('daily_reports')."'"))
         $reported=array_flip(array_column(aper_query($conn,'SELECT DISTINCT activity_key FROM '.fcal_t('daily_reports').' WHERE activity_key IN ('.implode(',',array_fill(0,count($reportKeys),'?')).')',$reportKeys),'activity_key'));
+    if($reportKeys&&fo_ready($conn))$reported+=array_flip(array_column(aper_query($conn,'SELECT DISTINCT activity_key FROM '.fo_t('outputs').' WHERE activity_key IN ('.implode(',',array_fill(0,count($reportKeys),'?')).')',$reportKeys),'activity_key'));
     $instructions=aci_load($conn,'NATIVE',array_column(array_filter($rows,fn($r)=>$r['kind_code']==='NATIVE'),'id'));
     $out=[];
     foreach($rows as $i=>$r) {
@@ -197,7 +199,7 @@ function acx_delete_permanent($conn,array $keys,?array $filter=null) {
             if(!$row)throw new RuntimeException('An activity no longer exists. Reload and try again.',404);
             if($kind==='NATIVE'&&$row['request_id']!==null)throw new RuntimeException('This came from a request. Cancel it from TC Review instead.',409);
             $last=aper_query($conn,'SELECT activity_date,employee_name,activity_text FROM '.fcal_t('activity_corrections').' WHERE source_kind=? AND source_id=? ORDER BY id DESC LIMIT 1',[$kind,$id])[0]??null;
-            $n=['reports'=>$hasReports?$purge(fcal_t('daily_reports'),'activity_key=?',['daily:'.($kind==='NATIVE'?'native:':'').$id]):0,
+            $n=['reports'=>($hasReports?$purge(fcal_t('daily_reports'),'activity_key=?',['daily:'.($kind==='NATIVE'?'native:':'').$id]):0)+fo_purge($conn,['daily:'.($kind==='NATIVE'?'native:':'').$id]),
                 'instructions'=>$kind==='NATIVE'&&$hasInstructions?$purge(fcal_t('assignment_instructions'),"source_kind='NATIVE' AND source_id=?",[$id]):0,
                 'corrections'=>$purge(fcal_t('activity_corrections'),'source_kind=? AND source_id=?',[$kind,$id])];
             aper_query($conn,'DELETE FROM '.$table.' WHERE id=?',[$id]);

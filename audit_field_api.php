@@ -28,7 +28,9 @@ require_once __DIR__ . '/helpers/audit_field_operations.php';
     af_require_schema($conn);
     if ($_SERVER['REQUEST_METHOD']==='POST') {
         $action = $_POST['action'] ?? '';
-        if ($action === 'daily_report') $data = afd_submit($conn,$_POST,$_FILES);
+        if ($action === 'output_save') $data = fo_save($conn,$_POST,$_FILES);
+        elseif ($action === 'output_reopen') $data = fo_reopen($conn,$_POST);
+        elseif ($action === 'daily_report') $data = afd_submit($conn,$_POST,$_FILES);
         elseif ($action === 'daily_reopen') $data = afd_reopen($conn,$_POST);
         elseif ($action === 'update') $data = af_update($conn,$_POST,$_FILES);
         elseif ($action === 'submit_report' || $action === 'progress_note') {
@@ -44,6 +46,8 @@ require_once __DIR__ . '/helpers/audit_field_operations.php';
             case 'daily_reports': $data=afd_list($conn,(string)($_GET['activity'] ?? ''),(string)($_GET['date'] ?? '')); break;
             case 'daily_status': $data=afd_status($conn,(string)($_GET['date'] ?? '')); break;
             case 'daily_picture': afd_picture($conn,$id); exit;
+            case 'output': $data=fo_view($conn,(string)($_GET['key'] ?? ''),(string)($_GET['date'] ?? '')); break;
+            case 'output_photo': fo_photo($conn,$id); exit;
             case 'attachment': af_reports_ready($conn); af_report_attachment($conn,$id); exit;
             case 'detail': $data=af_detail($conn,$id); break;
             case 'history': $data=af_history($conn,$id,max(0,(int)($_GET['employee_id'] ?? 0)),max(0,(int)($_GET['before'] ?? 0))); break;

@@ -1,0 +1,54 @@
+/* V2.1081 MIS Calendar: Output block + Manage locations. !important only where ordesk-ui.css forces its own. */
+.fo{border:2px solid #1859c4;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px;background:#fff;color:#17325c;min-width:0;margin:0 0 14px}
+.fo p{margin:0;overflow-wrap:anywhere}
+.fo h3{margin:0;font-size:17px;color:#17325c}
+.fo-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.fo-badge{border-radius:999px;padding:4px 14px;font-weight:800;font-size:13px}
+.fo-done{background:#dff3e6;color:#14603a}
+.fo-pending{background:#fdefcf;color:#7a5200}
+.fo-card{display:flex;flex-direction:column;gap:8px}
+.fo-card+.fo-card{border-top:1px solid #dbe3ef;padding-top:10px}
+.fo-who{font-size:13px}
+.fo-text{white-space:pre-wrap;line-height:1.5}
+.fo-note{color:#56657d;font-size:13px}
+.fo-msg:empty{display:none}
+.fo-msg{color:#56657d;font-size:13px}
+.fo-msg.fo-bad{color:#a12626;font-weight:700}
+.fo .fo-field{font-size:14px!important;font-weight:600!important;color:#17325c!important;margin:0}
+.fo textarea{width:100%;box-sizing:border-box;border:1px solid #c9d5e8;border-radius:10px;padding:10px 12px;font-family:inherit;font-size:15px!important;font-weight:400!important;resize:vertical}
+.fo-status{border:0;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:10px;min-width:0}
+.fo-status legend{padding:0 0 6px;font-size:14px;font-weight:600}
+.fo .fo-status label{min-height:48px;display:flex!important;align-items:center;gap:10px;margin:0;padding:0 14px;border:1px solid #c9d5e8;border-radius:10px;font-size:15px!important;font-weight:700!important;cursor:pointer}
+.fo .fo-status label:has(input:checked){border:2px solid #1859c4}
+.fo .fo-status input{width:auto;margin:0;flex:none}
+.fo-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.fo-grid:empty{display:none}
+.fo-pick{display:flex;flex-direction:column;gap:4px;min-width:0}
+.fo-thumb{display:block;height:88px;border-radius:10px;overflow:hidden;background:#dfe7f3}
+.fo-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.fo-adds{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.fo button.fo-btn{min-height:44px!important;padding:0 18px!important;border-radius:10px;border:0;font-weight:700;cursor:pointer;align-self:flex-start;align-items:center;justify-content:center}
+.fo button.fo-btn:disabled{opacity:.55;cursor:default}
+.fo button.fo-main{align-self:stretch;justify-content:center;min-height:48px!important;background:#1859c4;color:#fff}
+.fo button.fo-soft{background:#eef3fb;color:#12479a}
+.fo button.fo-line{background:#fff;color:#12479a;border:1px solid #c9d5e8}
+.fo button.fo-remove{align-self:stretch;justify-content:center;padding:0 6px!important;background:#fff;color:#a12626;border:1px solid #c9d5e8}
+.fo button.fo-phone{display:none}
+@media (max-width:700px){
+  .fo button.fo-desk{display:none}
+  .fo button.fo-phone{display:inline-flex;flex:1;justify-content:center}
+  .fo-adds .fo-note{width:100%}
+}
+/* Manage locations (inline, under the location box) */
+.fo-loc-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.fo-loc{border:1px solid #dbe3ef;border-radius:12px;padding:12px;margin-top:10px;display:flex;flex-direction:column;gap:8px}
+.fo-loc h4{margin:0;font-size:16px}
+.fo-loc input[type=search]{width:100%;box-sizing:border-box;min-height:44px;border:1px solid #c9d5e8;border-radius:10px;padding:0 12px;font-size:15px!important}
+.fo-loc-row{display:flex;justify-content:space-between;align-items:center;gap:10px;border-bottom:1px solid #eef2f8;padding:4px 0;min-width:0}
+.fo-loc-row b{overflow-wrap:anywhere}
+.fo-loc button,.fo-loc-btn{min-height:44px!important;padding:0 14px!important;border-radius:10px;border:1px solid #c9d5e8;background:#fff;color:#12479a;font-weight:700;cursor:pointer}
+.fo-loc button[aria-pressed=true]{background:#1859c4;border-color:#1859c4;color:#fff}
+.fo-loc button[data-loc-op=remove]{color:#a12626;border-color:#e3b4b4}
+.fo-loc button:disabled{opacity:.5;cursor:default}
+.sug button.fo-loc-add{justify-content:center;background:#1859c4;color:#fff;font-weight:700}
+.fo-loc-none{padding:10px 12px;color:#56657d}

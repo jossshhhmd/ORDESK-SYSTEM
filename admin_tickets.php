@@ -66,8 +66,10 @@ if ($ready && $_SERVER["REQUEST_METHOD"] === "POST") {
             adtx_flash("success", $decision === "CONFIRM" ? "Correction confirmed." : "Correction declined.");
             adtx_go("?mode=view&id=" . $id);
         } elseif ($action === "update_delivery") {
-            adt_update_delivery($conn, $actor, $id, $_POST);
-            adtx_flash("success", "Delivery updated.");
+            adtx_flash("success", adt_update_delivery($conn, $actor, $id, $_POST) ? "Delivery updated." : "No changes to save.");
+            adtx_go("?mode=view&id=" . $id);
+        } elseif ($action === "save_remarks") {
+            adtx_flash("success", adt_save_remarks($conn, $actor, $id, $_POST) ? "Remarks saved." : "No changes to save.");
             adtx_go("?mode=view&id=" . $id);
         } elseif ($action === "cancel") {
             adt_cancel($conn, $actor, $id);
@@ -93,7 +95,9 @@ if ($ready && $_SERVER["REQUEST_METHOD"] === "POST") {
 // Read side: data for the views below.
 $old = $_SESSION["adt_old"] ?? []; unset($_SESSION["adt_old"]);
 $counts = ["mine" => 0, "adl" => 0, "queue" => 0];
-$rows = []; $ticket = null; $loadError = "";
+$rows = []; $ticket = null; $loadError = ""; $kpiCounts = []; $paging = ["page" => 1, "pages" => 1, "total" => 0, "approvals" => 0];
+$kpi = (string)($_GET["kpi"] ?? "");
+if (!isset(ADT_KPIS[$kpi]) || !in_array($mode, ["queue", "mine"], true)) $kpi = "";
 $newType = strtoupper((string)($_GET["type"] ?? "APPROVAL"));
 if (!isset(adt_types()[$newType])) $newType = "APPROVAL";
 if ($ready) {
@@ -104,7 +108,10 @@ if ($ready) {
             if (!$ticket) ordesk_not_found("Ticket not found.");
             if (!adt_can_view($ticket, $actor)) ordesk_forbidden();
         } elseif ($mode !== "new") {
-            $rows = adt_list($conn, $actor, $mode, ["type" => $_GET["type"] ?? "", "status" => $_GET["status"] ?? "", "q" => $_GET["q"] ?? ""]);
+            // KPI cards: the Admin queue, and My Tickets for accounts that have courier booking
+            if ($mode === "queue" || ($mode === "mine" && adt_courier_on($conn, null, $actor))) $kpiCounts = adt_kpi_counts($conn, $actor, $mode);
+            if (!$kpiCounts) $kpi = "";
+            $rows = adt_list($conn, $actor, $mode, ["type" => $_GET["type"] ?? "", "status" => $_GET["status"] ?? "", "q" => $_GET["q"] ?? "", "kpi" => $kpi, "page" => $_GET["page"] ?? 1], $paging);
         }
     } catch (RuntimeException $e) {
         error_log("admin_tickets load: " . $e->getMessage());
@@ -143,7 +150,7 @@ function adtv_no($r) { return $r["ticket_no"] ? $r["ticket_no"] : "Draft #" . in
 function adtv_chip($status) { $s = adt_statuses(); return '<span class="adt-chip adt-st-' . h(strtolower((string)$status)) . '">' . h($s[$status] ?? $status) . "</span>"; }
 /** Human label for an audit-log action code (decision, status or setup code). */
 function adtv_action($c) {
-    $m = ["CREATE_DRAFT" => "Draft saved", "UPDATE_DRAFT" => "Draft updated", "SEND" => "Ticket sent", "RESEND" => "Revised and resent", "DRAFT" => "Draft saved", "PENDING_ADL" => "Sent to ADL", "PENDING_ADMIN" => "Sent to Admin", "ADL_APPROVE" => "ADL approved", "INVOLVED_APPROVE" => "Involved department approved", "INVOLVED_REVISION" => "Involved department asked for revision", "PENDING_INVOLVED" => "Sent to involved departments", "ADL_REVISION" => "ADL asked for revision", "ADMIN_APPROVE" => "Admin approved", "ADMIN_REVISION" => "Admin asked for revision", "ADMIN_REJECT" => "Admin rejected", "BOOKED" => "Booked", "CANCEL" => "Cancelled", "DELETE_DRAFT" => "Draft deleted", "ADL_ASSIGN" => "ADL branches assigned", "ADL_REASSIGN" => "Pending ticket moved to a new ADL", "DELIVERY_UPDATE" => "Delivery updated", "SELF_BOOKED" => "Booked by requester", "CORRECTION_REQUEST" => "Correction requested", "CORRECTION_CONFIRM" => "Correction confirmed", "CORRECTION_DECLINE" => "Correction declined", "SENT" => "Sent to ADL", "FOR_REVISION" => "Sent back for revision", "APPROVED" => "Approved", "REJECTED" => "Rejected", "CANCELLED" => "Cancelled"];
+    $m = ["CREATE_DRAFT" => "Draft saved", "UPDATE_DRAFT" => "Draft updated", "SEND" => "Ticket sent", "RESEND" => "Revised and resent", "DRAFT" => "Draft saved", "PENDING_ADL" => "Sent to ADL", "PENDING_ADMIN" => "Sent to Admin", "ADL_APPROVE" => "ADL approved", "INVOLVED_APPROVE" => "Involved department approved", "INVOLVED_REVISION" => "Involved department asked for revision", "PENDING_INVOLVED" => "Sent to involved departments", "ADL_REVISION" => "ADL asked for revision", "ADMIN_APPROVE" => "Admin approved", "ADMIN_REVISION" => "Admin asked for revision", "ADMIN_REJECT" => "Admin rejected", "BOOKED" => "Booked", "CANCEL" => "Cancelled", "DELETE_DRAFT" => "Draft deleted", "ADL_ASSIGN" => "ADL branches assigned", "ADL_REASSIGN" => "Pending ticket moved to a new ADL", "DELIVERY_UPDATE" => "Delivery updated", "SELF_BOOKED" => "Booked by requester", "CORRECTION_REQUEST" => "Correction requested", "CORRECTION_CONFIRM" => "Correction confirmed", "CORRECTION_DECLINE" => "Correction declined", "REMARKS" => "Admin remarks saved", "DELIVERY_EDIT_DONE" => "Edited after Completed", "SENT" => "Sent to ADL", "FOR_REVISION" => "Sent back for revision", "APPROVED" => "Approved", "REJECTED" => "Rejected", "CANCELLED" => "Cancelled"];
     return $m[$c] ?? ucfirst(strtolower(str_replace("_", " ", $c)));
 }
 function adtv_from($r) { return $r["requester_type"] === "BRANCH" ? (string)$r["requester_branch"] : (string)$r["requester_department"]; }
@@ -185,7 +192,7 @@ function adtv_att($n, array $files) {
 
 /* ---- V2.1076 courier booking + delivery monitoring ---- */
 function adtv_when($v) { return $v ? date("M j, Y g:i A", strtotime((string)$v)) : "-"; }
-function adtv_dchip($status) { return '<span class="adt-chip adt-dlv-' . h(strtolower(strtok((string)$status, " "))) . '"><i class="adt-dot" aria-hidden="true"></i>' . h($status) . "</span>"; }
+function adtv_dchip($status) { $s = adt_dlv_label($status); return '<span class="adt-chip adt-dlv-' . h(strtolower($s)) . '"><i class="adt-dot" aria-hidden="true"></i>' . h($s) . "</span>"; }
 function adtv_opts(array $values, $sel) { // value => [data attributes]
     $o = "";
     foreach ($values as $v => $data) {
@@ -196,38 +203,141 @@ function adtv_opts(array $values, $sel) { // value => [data attributes]
     return $o;
 }
 
-/** Courier booking section of the Delivery form. */
-function adtv_courier(array $src, $ticket) {
-    if (!isset($src["company"])) { // saved row; after a failed POST the posted fields win
+/** Vehicle dropdown: one list per courier, only the chosen courier's is enabled. $keep = stored courier + vehicle, so text typed before the list stays selectable. */
+function adtv_vehicle($uid, $courier, $vehicle, array $keep = []) { ?>
+    <div data-adt-vehicles>
+        <div class="adt-field" data-adt-veh=""<?= isset(ADT_VEHICLES[$courier]) ? " hidden" : "" ?>><label>Vehicle <small>(required)</small></label>
+            <select disabled aria-label="Vehicle"><option value="">Choose the courier first</option></select></div>
+        <?php foreach (ADT_VEHICLES as $c => $list): $on = $courier === $c; $id = $uid . "-veh-" . strtolower($c);
+            if (($keep["courier"] ?? "") === $c && (string)($keep["vehicle"] ?? "") !== "" && !in_array($keep["vehicle"], $list, true)) $list[] = $keep["vehicle"]; ?>
+        <div class="adt-field" data-adt-veh="<?= h($c) ?>"<?= $on ? "" : " hidden" ?>><label for="<?= h($id) ?>">Vehicle <small>(required)</small></label>
+            <select id="<?= h($id) ?>" name="vehicle" required<?= $on ? "" : " disabled" ?>><option value="">Choose vehicle</option><?= adtv_opts(array_fill_keys($list, ["color" => ADT_COURIERS[$c][1]]), $on ? (string)$vehicle : "") ?></select></div>
+        <?php endforeach; ?>
+    </div>
+    <?php
+}
+
+/** Saved delivery row -> the route fields of the form. */
+function adtv_route_src(array $d) {
+    $kind = (string)($d["origin_kind"] ?? "");
+    return ["origin_kind" => $kind, "origin_branch" => $kind === "BRANCH" ? (string)$d["company"] : "", "origin_section" => $kind === "SECTION" ? (string)$d["company"] : "",
+        "trip" => (string)($d["trip"] ?? "ONE"), "via" => array_values(array_filter(explode(",", (string)($d["via_branches"] ?? "")), "strlen"))];
+}
+
+/** Branch / Section, pickup, Trip and pasabay stops. $middle = fields that sit between the pickup and the Trip. $ownBranch = the branch of a branch account ('' for head office). */
+function adtv_route($conn, $uid, array $src, array $actor, $ownBranch, $exceptId, $middle = "", $loose = false) { // $loose: nothing preselected or required (old free-text company)
+    $list = adt_branches($conn);
+    $own = strtoupper(trim((string)$ownBranch));
+    $kind = $own !== "" ? "BRANCH" : (string)($src["origin_kind"] ?? "");
+    if ($kind !== "SECTION" && $kind !== "BRANCH") $kind = $loose ? "" : "BRANCH";
+    $branch = $own !== "" ? $own : strtoupper((string)($src["origin_branch"] ?? ""));
+    $group = $list[$branch]["group"] ?? strtoupper((string)($src["origin_group"] ?? "SW"));
+    $section = strtoupper((string)($src["origin_section"] ?? ""));
+    $trip = ($src["trip"] ?? "") === "TWO" && $kind === "BRANCH" ? "TWO" : "ONE";
+    $via = array_values(array_filter(array_map("strtoupper", array_merge((array)($src["via"] ?? []), [(string)($src["via_add"] ?? "")])), "strlen"));
+    $byGroup = [];
+    foreach ($list as $code => $b) $byGroup[$b["group"]][$b["areas"][0] ?? "No area"][] = (string)$code;
+    if (!isset($byGroup[$group])) $group = (string)(array_key_first($byGroup) ?? "SW");
+    $options = function (array $areas) {
+        ksort($areas, SORT_NATURAL);
+        $o = [];
+        foreach ($areas as $area => $codes) foreach ($codes as $c) $o[$area][$c] = $c . ($area === "No area" ? "" : " \u{00B7} " . $area);
+        return $o;
+    };
+    $areasOf = []; foreach ($list as $code => $b) $areasOf[(string)$code] = $b["areas"];
+    ?>
+    <div class="adt-routing" data-adt-route data-own="<?= h($own) ?>" data-areas="<?= h(json_encode((object)$areasOf)) ?>" data-open="<?= h(json_encode(adt_open_branches($conn, $exceptId))) ?>" data-via="<?= h(json_encode($via)) ?>">
+        <?php if ($own !== ""): ?>
+        <div class="adt-pickup"><span>Booking For: your branch</span><strong><?= h(adt_branch_label($conn, $own)) ?></strong></div>
+        <?php else: ?>
+        <div class="adt-field" role="radiogroup" aria-label="Booking For: Branch or Section"><span>Booking For (Branch / Section) <small>(required)</small></span>
+            <div class="adt-segs">
+                <?php foreach (["BRANCH" => "Branch", "SECTION" => "Section"] as $k => $label): ?><label class="adt-segb"><input type="radio" name="origin_kind" value="<?= $k ?>" <?= $kind === $k ? "checked" : "" ?><?= $loose ? "" : " required" ?>><b><?= $label ?></b></label><?php endforeach; ?>
+            </div>
+        </div>
+        <div class="adt-grid" data-adt-kind="BRANCH"<?= $kind === "BRANCH" ? "" : " hidden" ?>>
+            <div class="adt-field"><label for="<?= $uid ?>-group">Company group <small>(required)</small></label>
+                <select id="<?= $uid ?>-group" name="origin_group" required<?= $kind === "BRANCH" ? "" : " disabled" ?>><?php foreach (ADT_GROUPS as $g => $label): if (empty($byGroup[$g])) continue; ?><option value="<?= h($g) ?>" <?= $group === $g ? "selected" : "" ?>><?= h($label) ?></option><?php endforeach; ?></select></div>
+            <div class="adt-field">
+                <?php foreach ($byGroup as $g => $areas): $on = $kind === "BRANCH" && $g === $group; ?>
+                <div class="adt-field" data-adt-group="<?= h($g) ?>"<?= $g === $group ? "" : " hidden" ?>><label for="<?= $uid ?>-branch-<?= h($g) ?>">Branch <small>(required)</small></label>
+                    <select id="<?= $uid ?>-branch-<?= h($g) ?>" name="origin_branch" data-groups required<?= $on ? "" : " disabled" ?>>
+                        <option value="">Choose branch</option>
+                        <?php foreach ($options($areas) as $area => $codes): ?><optgroup label="<?= h($area) ?>"><?php foreach ($codes as $c => $short): ?><option value="<?= h($c) ?>" data-short="<?= h($short) ?>" <?= $branch === (string)$c ? "selected" : "" ?>><?= h($c) ?></option><?php endforeach; ?></optgroup><?php endforeach; ?>
+                    </select></div>
+                <?php endforeach; ?>
+                <small data-adt-pick><?= $trip === "TWO" ? "Two Way starts at H.O. and ends at this branch." : "This is the pickup branch." ?></small>
+            </div>
+        </div>
+        <div class="adt-field" data-adt-kind="SECTION"<?= $kind === "SECTION" ? "" : " hidden" ?>><label for="<?= $uid ?>-section">Section <small>(required)</small></label>
+            <select id="<?= $uid ?>-section" name="origin_section" required<?= $kind === "SECTION" ? "" : " disabled" ?>>
+                <option value="">Choose section</option>
+                <?php foreach (array_merge(...array_values(adt_requesting_groups($actor))) as $d): ?><option value="<?= h($d) ?>" <?= $section === $d ? "selected" : "" ?>><?= h(adt_req_title($d)) ?></option><?php endforeach; ?>
+            </select>
+            <small>Only the sections under your department are listed.</small></div>
+        <?php endif; ?>
+        <?= $middle ?>
+        <div class="adt-field" role="radiogroup" aria-label="Trip"><span>Trip <small>(required)</small></span>
+            <div class="adt-segs">
+                <?php foreach (ADT_TRIPS as $k => $label): ?><label class="adt-segb"><input type="radio" name="trip" value="<?= $k ?>" <?= $trip === $k ? "checked" : "" ?> <?= $k === "TWO" && $kind !== "BRANCH" ? "disabled" : "" ?> required><b><?= $label ?></b></label><?php endforeach; ?>
+            </div>
+        </div>
+        <p class="adt-muted adt-oneonly" data-adt-oneonly<?= $kind === "BRANCH" ? " hidden" : "" ?>>Two Way (pasabay) is for branch bookings only.</p>
+        <div class="adt-two" data-adt-two hidden>
+            <div class="adt-field"><span>Pasabay branches on the way <small>(pick at least one)</small></span>
+                <small data-adt-same></small>
+                <div class="adt-stops" data-adt-stops></div></div>
+            <div class="adt-field"><label for="<?= $uid ?>-add">Add another branch on the route <small>(any area)</small></label>
+                <select id="<?= $uid ?>-add" name="via_add" data-adt-via-add>
+                    <option value="">Choose a branch</option>
+                    <?php foreach (array_keys($list) as $c): ?><option value="<?= h($c) ?>"><?= h($c) ?></option><?php endforeach; ?>
+                </select></div>
+        </div>
+        <div class="adt-routeline" data-adt-line aria-live="polite" hidden></div>
+    </div>
+    <?php
+}
+
+/** Courier section of the Courier Booking form. */
+function adtv_courier($conn, array $src, $ticket, array $actor) {
+    if (!isset($src["courier"])) { // saved row; after a failed POST the posted fields win
         $d = $ticket["delivery"] ?? [];
-        $at = (string)($d["requested_at"] ?? "");
-        $src = ["courier" => $d["courier"] ?? "", "company" => $d["company"] ?? "", "vehicle" => $d["vehicle"] ?? "", "req_date" => substr($at, 0, 10), "req_time" => substr($at, 11, 5),
-            "booked_by" => $d["booked_by"] ?? "ADMIN", "tracking_no" => $ticket["tracking_no"] ?? ""];
+        $src = ["courier" => $d["courier"] ?? "", "vehicle" => $d["vehicle"] ?? "", "req_date" => substr((string)($d["requested_at"] ?? ""), 0, 10),
+            "booked_by" => $d["booked_by"] ?? "ADMIN", "tracking_no" => $ticket["tracking_no"] ?? "", "booker_name" => $d["booker_name"] ?? $actor["name"], "booker_number" => $d["booker_number"] ?? ""] + ($d ? adtv_route_src($d) : []);
     }
     $v = fn($k) => h($src[$k] ?? "");
     $self = ($src["booked_by"] ?? "") === "SELF";
+    $branchUser = $ticket ? $ticket["requester_type"] === "BRANCH" : $actor["is_branch"];
+    $own = $branchUser ? (string)($ticket ? $ticket["requester_branch"] : $actor["branch"]) : "";
     ?>
-    <h3 class="adt-sec">Courier booking</h3>
+    <h3 class="adt-sec">Courier details</h3>
     <div class="adt-field adt-who" role="radiogroup" aria-labelledby="adt-who-label">
         <span id="adt-who-label">Who will book? <small>(required)</small></span>
         <div class="adt-choices">
             <label class="adt-choice"><input type="radio" name="booked_by" value="ADMIN" <?= $self ? "" : "checked" ?> required><span><b>Admin Section</b><small>They book it and update the delivery.</small></span></label>
-            <label class="adt-choice"><input type="radio" name="booked_by" value="SELF" <?= $self ? "checked" : "" ?>><span><b>Self-Book</b><small>You already booked it in your own courier account. Admin Section only monitors.</small></span></label>
+            <label class="adt-choice"><input type="radio" name="booked_by" value="SELF" <?= $self ? "checked" : "" ?>><span><b>Self-Book</b><small>You already booked it. You update the delivery; Admin Section adds remarks.</small></span></label>
         </div>
     </div>
     <div class="adt-grid">
         <div class="adt-field"><label for="adt-courier">Courier <small>(required)</small></label>
             <select id="adt-courier" name="courier" required><option value="">Choose courier</option><?= adtv_opts(array_map(fn($c) => ["badge" => $c[0], "color" => $c[1]], ADT_COURIERS), (string)($src["courier"] ?? "")) ?></select></div>
-        <label class="adt-field"><span>Company <small>(required)</small></span><input type="text" name="company" class="adt-caps" value="<?= $v("company") ?>" maxlength="100" autocapitalize="characters" autocomplete="organization" required><small>Type the company. Letters turn into CAPITALS automatically.</small></label>
-        <label class="adt-field"><span>Vehicle <small>(required)</small></span><input type="text" name="vehicle" value="<?= $v("vehicle") ?>" maxlength="100" required></label>
-        <div class="adt-field"><label for="adt-req-date">Requested by (date and time) <small>(required)</small></label>
-            <div class="adt-pair"><input id="adt-req-date" type="date" name="req_date" value="<?= $v("req_date") ?>" required><input type="time" name="req_time" value="<?= $v("req_time") ?>" aria-label="Requested time" required></div></div>
+        <?php adtv_vehicle("adt-new", (string)($src["courier"] ?? ""), (string)($src["vehicle"] ?? ""), $ticket["delivery"] ?? []); ?>
+    </div>
+    <?php ob_start(); ?>
+    <div class="adt-grid">
+        <label class="adt-field"><span>Booking Date <small>(required)</small></span><input type="date" name="req_date" value="<?= $v("req_date") ?>" required></label>
         <label class="adt-field" data-adt-track<?= $self ? "" : " hidden" ?>><span>Tracking # / Schedule # <small>(required)</small></span><input type="text" name="tracking_no" value="<?= $v("tracking_no") ?>" minlength="3" maxlength="60" required<?= $self ? "" : " disabled" ?>><small>Locked after you send it. Changes need Admin Section confirmation.</small></label>
     </div>
-    <h3 class="adt-sec">Delivery contact</h3>
+    <?php
+    adtv_route($conn, "adt-new", $src, $actor, $own, (int)($ticket["id"] ?? 0), ob_get_clean()); ?>
+    <h3 class="adt-sec">Booker contact</h3>
+    <div class="adt-grid">
+        <label class="adt-field"><span>Booker name <small>(required)</small></span><input type="text" name="booker_name" value="<?= h($src["booker_name"] ?? $actor["name"]) ?>" minlength="2" maxlength="100" required></label>
+        <label class="adt-field"><span>Booker number <small>(required)</small></span><input type="tel" name="booker_number" value="<?= $v("booker_number") ?>" pattern="[0-9+\- ]{7,20}" maxlength="20" required><small>7 to 20 digits, + or -</small></label>
+    </div>
+    <h3 class="adt-sec">Drop-off contact</h3>
     <?php
 }
-
 /** Field | Current | Requested table of an open correction. */
 function adtv_cmp(array $t, array $new) {
     $cur = adt_fix_current($t);
@@ -270,22 +380,20 @@ function adtv_correction($conn, $t, array $actor, array $logs, array $old) {
     $can = adt_can_request_fix($t, $actor);
     $typed = $can && ($old["action"] ?? "") === "request_fix" && (int)($old["ticket_id"] ?? 0) === (int)$t["id"];
     $btn = $can ? '<button type="button" class="btn btn-light" data-adt-fix-open aria-controls="adt-fix" aria-expanded="' . ($typed ? "true" : "false") . '">Request correction</button>' : "";
-    if ($last && adt_is_requester($t, $actor)):
-        $who = "";
-        try { $who = (string)(ap_rows($conn, "SELECT full_name FROM users WHERE id=?", "i", (int)$last["actor_id"])[0]["full_name"] ?? ""); } catch (RuntimeException $e) { error_log("admin_tickets fix name: " . $e->getMessage()); } ?>
+    if ($last && adt_is_requester($t, $actor)): ?>
         <div class="adt-box <?= $declined ? "adt-box-bad" : "adt-box-ok" ?>">
             <strong><?= $declined ? "Correction declined" : "Correction confirmed" ?></strong>
-            <p class="adt-muted"><?= h($last["details"]) ?> <?= h($who !== "" ? $who : $last["actor_email"]) ?> &middot; <?= h(adtv_when($last["created_at"])) ?></p>
+            <p class="adt-muted"><?= nl2br(h($last["details"])) ?><br><?= h($last["actor_name"] ?: $last["actor_email"]) ?> &middot; <?= h(adtv_when($last["created_at"])) ?></p>
             <?php if ($declined && $can): ?><div><?= $btn ?></div><?php endif; ?>
         </div>
     <?php endif;
     if (!$can) return;
     if (!($declined && adt_is_requester($t, $actor))) echo '<div class="adt-fix-open">' . $btn . "</div>";
     if (!$typed) {
-        $at = (string)$d["requested_at"];
-        $old = ["tracking_no" => $t["tracking_no"], "courier" => $d["courier"], "company" => $d["company"], "vehicle" => $d["vehicle"], "req_date" => substr($at, 0, 10), "req_time" => substr($at, 11, 5), "reason" => ""];
+        $old = ["tracking_no" => $t["tracking_no"], "courier" => $d["courier"], "vehicle" => $d["vehicle"], "req_date" => substr((string)$d["requested_at"], 0, 10), "reason" => ""] + adtv_route_src($d);
     }
-    $v = fn($k) => h($old[$k] ?? ""); ?>
+    $v = fn($k) => h($old[$k] ?? "");
+    $own = $t["requester_type"] === "BRANCH" ? (string)$t["requester_branch"] : ""; ?>
     <div class="adt-box" id="adt-fix"<?= $typed ? "" : " hidden" ?>>
         <h3>Request correction</h3>
         <p class="adt-muted">Change only what is wrong. The Admin section confirms before it is applied.</p>
@@ -295,12 +403,13 @@ function adtv_correction($conn, $t, array $actor, array $logs, array $old) {
                 <label class="adt-field">Tracking # / Schedule #<input type="text" name="tracking_no" value="<?= $v("tracking_no") ?>" minlength="3" maxlength="60" required></label>
                 <div class="adt-field"><label for="adt-fix-courier">Courier</label>
                     <select id="adt-fix-courier" name="courier" required><?= adtv_opts(array_map(fn($c) => ["badge" => $c[0], "color" => $c[1]], ADT_COURIERS), (string)($old["courier"] ?? "")) ?></select></div>
-                <label class="adt-field">Company<input type="text" name="company" class="adt-caps" value="<?= $v("company") ?>" maxlength="100" autocapitalize="characters" required></label>
-                <label class="adt-field">Vehicle<input type="text" name="vehicle" value="<?= $v("vehicle") ?>" maxlength="100" required></label>
-                <div class="adt-field"><label for="adt-fix-date">Requested by (date and time)</label>
-                    <div class="adt-pair"><input id="adt-fix-date" type="date" name="req_date" value="<?= $v("req_date") ?>" required><input type="time" name="req_time" value="<?= $v("req_time") ?>" aria-label="Requested time" required></div></div>
-                <label class="adt-field"><span>Reason <small>(required)</small></span><input type="text" name="reason" value="<?= $v("reason") ?>" minlength="3" maxlength="500" required></label>
+                <?php adtv_vehicle("adt-fix", (string)($old["courier"] ?? ""), (string)($old["vehicle"] ?? ""), $d); ?>
+                <label class="adt-field">Booking Date<input type="date" name="req_date" value="<?= $v("req_date") ?>" required></label>
             </div>
+            <?php $legacy = ($d["origin_kind"] ?? "") === "" && $own === ""; if ($legacy): // booked before V2.1084: the old company text stays unless Branch / Section is picked ?>
+            <p class="adt-muted">Saved company: <strong><?= h($d["company"] ?: "-") ?></strong>. It stays as it is unless you choose a branch or section below.</p>
+            <?php endif; adtv_route($conn, "adt-fix", $old, $actor, $own, (int)$t["id"], "", $legacy); ?>
+            <label class="adt-field"><span>Reason <small>(required)</small></span><input type="text" name="reason" value="<?= $v("reason") ?>" minlength="3" maxlength="500" required></label>
             <div class="adt-box-foot">
                 <button type="button" class="btn btn-light" data-adt-fix-cancel>Cancel</button>
                 <button type="submit" class="btn btn-primary">Send to Admin section</button>
@@ -310,65 +419,77 @@ function adtv_correction($conn, $t, array $actor, array $logs, array $old) {
     <?php
 }
 
-/** Monitoring block of a booked courier delivery: a form for whoever booked it until Completed, read-only for everyone else. */
+/** "Reason for edit" field, shown once the delivery is Completed. After a failed save the typed text comes back. */
+function adtv_reason($value) {
+    return '<label class="adt-field adt-wide"><span>Reason for edit <small>(required after Completed)</small></span><input type="text" name="edit_reason" value="' . h($value) . '" minlength="3" maxlength="500" required></label>';
+}
+
+/** Admin section remarks: a form for the Admin section, plain text for everyone else who can see the ticket. */
+function adtv_review($conn, $t, array $actor, array $old) {
+    $d = $t["delivery"];
+    if (!array_key_exists("admin_remarks", $d)) return;
+    $edit = adt_can_track($t, $actor);
+    if (!$edit && (string)$d["admin_remarks"] === "") return;
+    $who = "";
+    if ($d["remarks_by"]) {
+        try { $who = (string)(ap_rows($conn, "SELECT full_name FROM users WHERE id=?", "i", (int)$d["remarks_by"])[0]["full_name"] ?? ""); } catch (RuntimeException $e) { error_log("admin_tickets remarks name: " . $e->getMessage()); }
+    }
+    $stamp = $d["remarks_at"] ? ($who !== "" ? $who . " \u{00B7} " : "") . adtv_when($d["remarks_at"]) : "";
+    $posted = ($old["action"] ?? "") === "save_remarks" && (int)($old["ticket_id"] ?? 0) === (int)$t["id"];
+    ?>
+    <div class="adt-box">
+        <h3>Admin Section review</h3>
+        <?php if (!$edit): ?>
+        <div><?= h($d["admin_remarks"]) ?><small class="adt-muted adt-stamp"><?= h($stamp) ?></small></div>
+        <?php else: ?>
+        <form method="post" class="adt-dlv-form">
+            <?= csrf_field() ?><input type="hidden" name="action" value="save_remarks"><input type="hidden" name="ticket_id" value="<?= intval($t["id"]) ?>">
+            <input type="hidden" name="ver" value="<?= h($posted ? ($old["ver"] ?? "") : adt_remarks_ver($d)) ?>">
+            <label class="adt-field">Remarks<textarea name="admin_remarks" rows="3" maxlength="1000"><?= h($posted ? ($old["admin_remarks"] ?? "") : $d["admin_remarks"]) ?></textarea></label>
+            <?php if ($d["delivery_status"] === "Completed") echo adtv_reason($posted ? ($old["edit_reason"] ?? "") : ""); ?>
+            <div class="adt-dlv-foot"><small class="adt-muted"><?= $stamp !== "" ? "Last saved by " . h($stamp) : "" ?></small><button type="submit" class="btn btn-primary">Save remarks</button></div>
+        </form>
+        <?php endif; ?>
+    </div>
+    <?php
+}
+
+/** Delivery block: status + price. A form for whoever adt_can_monitor allows, read-only for everyone else. */
 function adtv_monitor($t, array $actor, array $old) {
     $d = $t["delivery"]; ?>
-    <div class="adt-dlv<?= adt_can_track($t, $actor) ? " adt-dlv-edit" : "" ?>">
+    <div class="adt-box">
     <h3>Delivery monitoring</h3>
-    <?php if (!adt_can_track($t, $actor)):
-        $stop = trim(($d["stop_date"] ? date("M j, Y", strtotime($d["stop_date"])) : "") . ($d["stop_from"] ? " " . date("g:i A", strtotime($d["stop_from"])) : "") . ($d["stop_to"] ? " to " . date("g:i A", strtotime($d["stop_to"])) : ""));
-        $trip = ($d["stops"] !== null ? (int)$d["stops"] . ((int)$d["stops"] === 1 ? " stop" : " stops") : "-") . " / " . ($d["distance_km"] !== null ? (float)$d["distance_km"] . " km" : "-"); ?>
+    <?php if (!adt_can_monitor($t, $actor)): ?>
     <dl class="adt-meta adt-meta-4">
         <div><dt>Delivery status</dt><dd><?= adtv_dchip($d["delivery_status"]) ?></dd></div>
-        <div><dt>Reach Final Stop By</dt><dd><?= h($stop !== "" ? $stop : "-") ?></dd></div>
         <div><dt>Completed</dt><dd><?= h(adtv_when($d["completed_at"])) ?></dd></div>
-        <div><dt>Destination / Distance</dt><dd><?= h($trip) ?></dd></div>
         <div><dt>Price</dt><dd><?= adtv_money($d["price"]) ?></dd></div>
-        <div><dt>Payment</dt><dd><?= h($d["payment"] ?: "-") ?></dd></div>
         <div><dt>Last update</dt><dd><?= h(adtv_when($d["updated_at"])) ?></dd></div>
     </dl>
     <?php else:
+        $done = $d["delivery_status"] === "Completed";
         if (($old["action"] ?? "") !== "update_delivery" || (int)($old["ticket_id"] ?? 0) !== (int)$t["id"]) {
-            $done = (string)($d["completed_at"] ?? "");
-            $old = ["delivery_status" => $d["delivery_status"], "stop_date" => $d["stop_date"] ?? "", "stop_from" => substr((string)($d["stop_from"] ?? ""), 0, 5), "stop_to" => substr((string)($d["stop_to"] ?? ""), 0, 5),
-                "done_date" => substr($done, 0, 10), "done_time" => substr($done, 11, 5), "stops" => $d["stops"] ?? "", "distance_km" => $d["distance_km"] !== null ? (float)$d["distance_km"] : "",
-                "price" => $d["price"] !== null ? number_format((float)$d["price"], 2) : "", "payment" => $d["payment"] ?? ""];
+            $old = ["ver" => adt_dlv_ver($d), "delivery_status" => $d["delivery_status"], "price" => $d["price"] !== null ? number_format((float)$d["price"], 2) : ""];
         }
-        $v = fn($k) => h($old[$k] ?? ""); ?>
+        $v = fn($k) => h($old[$k] ?? ""); $sel = (string)($old["delivery_status"] ?? ""); ?>
     <form method="post" class="adt-dlv-form">
-        <?= csrf_field() ?><input type="hidden" name="action" value="update_delivery"><input type="hidden" name="ticket_id" value="<?= intval($t["id"]) ?>">
+        <?= csrf_field() ?><input type="hidden" name="action" value="update_delivery"><input type="hidden" name="ticket_id" value="<?= intval($t["id"]) ?>"><input type="hidden" name="ver" value="<?= $v("ver") ?>">
         <div class="adt-grid">
+            <?php if ($done): ?>
+            <div class="adt-field"><span>Delivery status</span><div><?= adtv_dchip("Completed") ?></div><small>Stays Completed. The price can still be corrected, for example when the SOA arrives.</small></div>
+            <?php else: ?>
             <div class="adt-field"><label for="adt-dstatus">Delivery status</label>
-                <select id="adt-dstatus" name="delivery_status" required><?= adtv_opts(array_map(fn($c) => ["color" => $c], ADT_DLV_STATUSES), (string)($old["delivery_status"] ?? "")) ?></select></div>
-            <div class="adt-dlv-col">
-                <div class="adt-field"><label for="adt-stop-date">Reach Final Stop By</label>
-                    <div class="adt-pair adt-window">
-                        <span><small>Date</small><input id="adt-stop-date" type="date" name="stop_date" value="<?= $v("stop_date") ?>"></span>
-                        <span><small>From</small><input type="time" name="stop_from" value="<?= $v("stop_from") ?>" aria-label="Reach Final Stop By from"></span>
-                        <span><small>To</small><input type="time" name="stop_to" value="<?= $v("stop_to") ?>" aria-label="Reach Final Stop By to"></span>
-                    </div></div>
-                <div class="adt-field"><label for="adt-done-date">Completed (date and time)</label>
-                    <div class="adt-pair"><input id="adt-done-date" type="date" name="done_date" value="<?= $v("done_date") ?>"><input type="time" name="done_time" value="<?= $v("done_time") ?>" aria-label="Completed time"></div>
-                    <small>Required when the status is Completed.</small></div>
-            </div>
+                <select id="adt-dstatus" name="delivery_status"><?php if ($d["delivery_status"] !== "Cancelled"): ?><option value="" data-color="#b7791f">Pending</option><?php endif; ?><?= adtv_opts(array_map(fn($c) => ["color" => $c], ADT_DLV_DONE), $sel) ?></select></div>
+            <?php endif; ?>
+            <label class="adt-field"><span>Price (&#8369;) <small>(required for Completed)</small></span><input type="text" name="price" value="<?= $v("price") ?>" inputmode="decimal" maxlength="16"<?= $done || $sel === "Completed" ? " required" : "" ?>></label>
+            <?php if ($done) echo adtv_reason($old["edit_reason"] ?? ""); ?>
         </div>
-        <div class="adt-grid adt-grid-3">
-            <div class="adt-field"><label for="adt-stops">Destination / Distance</label>
-                <div class="adt-pair">
-                    <span class="adt-unit"><input id="adt-stops" type="number" name="stops" value="<?= $v("stops") ?>" min="0" max="99" step="1" inputmode="numeric"><b>stops</b></span>
-                    <span class="adt-unit"><input type="number" name="distance_km" value="<?= $v("distance_km") ?>" min="0" max="99999.9" step="0.1" inputmode="decimal" aria-label="Distance in km"><b>km</b></span>
-                </div></div>
-            <label class="adt-field">Price (&#8369;)<input type="text" name="price" value="<?= $v("price") ?>" inputmode="decimal" maxlength="16"></label>
-            <div class="adt-field"><label for="adt-payment">Payment</label>
-                <select id="adt-payment" name="payment"><option value="">Choose payment</option><?= adtv_opts(array_fill_keys(ADT_PAYMENTS, []), (string)($old["payment"] ?? "")) ?></select></div>
-        </div>
-        <div class="adt-dlv-foot"><small class="adt-muted">Locks once the status is Completed.</small><button type="submit" class="btn btn-primary">Save update</button></div>
+        <div class="adt-dlv-foot"><small class="adt-muted"><?= $done ? "Old and new values are saved in History." : ($d["booked_by"] === "SELF" ? "After Completed, only the Admin Section can edit." : "After Completed, every edit needs a reason.") ?></small><button type="submit" class="btn btn-primary">Save update</button></div>
     </form>
     <?php endif; ?>
     </div>
     <?php
 }
-
 /** Approval item rows or Booking fields for a new ticket, a draft or a resend. $src = posted values ($old) or the ticket row. */
 function adtv_fields($type, array $src, $ticket, array $actor, $courier = false) {
     $req = strtoupper((string)($src["requesting_dept"] ?? $src["requesting"] ?? ""));
@@ -396,11 +517,11 @@ function adtv_fields($type, array $src, $ticket, array $actor, $courier = false)
     <?php
     if ($type === "BOOKING") {
         $v = fn($k) => h($src[$k] ?? "");
-        if ($courier) adtv_courier($src, $ticket); ?>
+        if ($courier) adtv_courier($GLOBALS["conn"], $src, $ticket, $actor); ?>
         <div class="adt-grid">
-            <label class="adt-field">Contact person<input type="text" name="contact_person" value="<?= $v("contact_person") ?>" minlength="2" maxlength="100" required autocomplete="name"></label>
-            <label class="adt-field">Contact number<input type="tel" name="contact_number" value="<?= $v("contact_number") ?>" pattern="[0-9+\- ]{7,20}" maxlength="20" required autocomplete="tel"><small>7 to 20 digits, + or -</small></label>
-            <label class="adt-field adt-wide">Drop pin / location<input type="text" name="drop_pin_url" value="<?= $v("drop_pin_url") ?>" maxlength="500" placeholder="Map link or address, e.g. H.O" required><small>A map link or a plain location (up to 500 characters)</small></label>
+            <label class="adt-field"><span>Contact person <small>(required)</small></span><input type="text" name="contact_person" value="<?= $v("contact_person") ?>" minlength="2" maxlength="100" required autocomplete="name"></label>
+            <label class="adt-field"><span>Contact number <small>(required)</small></span><input type="tel" name="contact_number" value="<?= $v("contact_number") ?>" pattern="[0-9+\- ]{7,20}" maxlength="20" required autocomplete="tel"><small>7 to 20 digits, + or -</small></label>
+            <label class="adt-field adt-wide"><span>Drop pin / location <small>(required)</small></span><input type="text" name="drop_pin_url" value="<?= $v("drop_pin_url") ?>" maxlength="500" placeholder="Map link or address, e.g. H.O" required><small>A map link or a plain location (up to 500 characters)</small></label>
             <?php if ($actor["is_branch"]): ?>
             <label class="adt-field adt-wide">Pickup location<input type="text" name="pickup_location" value="<?= $v("pickup_location") ?>" maxlength="255" required></label>
             <?php endif; ?>
@@ -459,7 +580,7 @@ $fQ = (string)($_GET["q"] ?? "");
     <link rel="stylesheet" href="assets/ordesk-ui.css?v=20260813-254">
     <link rel="stylesheet" href="assets/accounting_payments.css?v=20261124b">
     <link rel="stylesheet" href="assets/ordesk-select.css?v=20261222">
-    <link rel="stylesheet" href="assets/admin_tickets.css?v=2.1076.1">
+    <link rel="stylesheet" href="assets/admin_tickets.css?v=2.1086">
 </head>
 <body>
 <?php include "sidebar.php"; ?>
@@ -467,7 +588,7 @@ $fQ = (string)($_GET["q"] ?? "");
     <div class="card ap-head adt-head">
         <div>
             <h1>Admin Tickets</h1>
-            <p>Send approval and delivery tickets to the Admin section and track each one until it is done.</p>
+            <p>Send approval and courier booking tickets to the Admin section and track each one until it is done.</p>
         </div>
         <?php if ($ready): ?>
         <nav class="adt-tabs" aria-label="Admin Tickets">
@@ -510,7 +631,7 @@ $fQ = (string)($_GET["q"] ?? "");
                 <select id="adt-type" name="type" onchange="this.form.submit()"><?php foreach ($types as $code => $label): ?><option value="<?= h($code) ?>" <?= $newType === $code ? "selected" : "" ?>><?= h($label) ?></option><?php endforeach; ?></select></div>
             <noscript><button type="submit" class="btn btn-light">Show fields</button></noscript>
         </form>
-        <?php $selfHint = "Give the delivery contact and the drop pin or location. Enter the tracking number from your courier account."; $adminHint = "Give the delivery contact and the drop pin or location. The Admin section adds the tracking number once booked."; ?>
+        <?php $selfHint = "Give the contact details and the drop pin or location. Enter the tracking number from your courier account."; $adminHint = "Give the contact details and the drop pin or location. The Admin section adds the tracking number once booked."; ?>
         <p class="adt-muted adt-hint"<?= $newType === "BOOKING" ? ' data-adt-bookhint data-self="' . h($selfHint) . '" data-admin="' . h($adminHint) . '"' : "" ?>><?= $newType === "APPROVAL" ? "List what needs approval. Each entry needs at least one file, an item picture or a receipt (JPEG or PDF), up to 10 per entry." : (($old["booked_by"] ?? "") === "SELF" ? $selfHint : $adminHint) ?></p>
         <form method="post" enctype="multipart/form-data" class="adt-form" data-adt-form>
             <?= csrf_field() ?>
@@ -594,27 +715,37 @@ $fQ = (string)($_GET["q"] ?? "");
         </table>
         <?php endif; ?>
         <?php else: ?>
-        <h3>Delivery details</h3>
+        <h3>Booking details</h3>
         <dl class="adt-meta<?= $t["delivery"] ? " adt-meta-4" : "" ?>">
-            <?php if ($dlv = $t["delivery"]): ?>
+            <?php if ($dlv = $t["delivery"]): $kind = (string)($dlv["origin_kind"] ?? ""); ?>
             <div><dt>Booked by</dt><dd><?= $dlv["booked_by"] === "SELF" ? "Self-Book" : "Admin Section" ?></dd></div>
             <div><dt>Courier</dt><dd><?= h($dlv["courier"] ?: "-") ?></dd></div>
-            <div><dt>Company</dt><dd><?= h($dlv["company"] ?: "-") ?></dd></div>
             <div><dt>Vehicle</dt><dd><?= h($dlv["vehicle"] ?: "-") ?></dd></div>
-            <div><dt>Requested by (date and time)</dt><dd><?= h(adtv_when($dlv["requested_at"])) ?></dd></div>
+            <div><dt>Booking Date</dt><dd><?= $dlv["requested_at"] ? h(date("M j, Y", strtotime((string)$dlv["requested_at"]))) : "-" ?></dd></div>
+            <?php if ($kind === ""): ?>
+            <div><dt>Company</dt><dd><?= h($dlv["company"] ?: "-") ?></dd></div>
+            <?php else: ?>
+            <div><dt>Booking For (<?= $kind === "SECTION" ? "Section" : "Branch" ?>)</dt><dd><?= $dlv["company"] ? h($kind === "SECTION" ? adt_req_title($dlv["company"]) : adt_branch_label($conn, $dlv["company"])) : "-" ?></dd></div>
+            <div><dt>Trip</dt><dd><?= h(ADT_TRIPS[$dlv["trip"]] ?? "-") ?></dd></div>
+            <div><dt>Route</dt><dd><?= h(adt_route_text($kind, $dlv["company"], $dlv["trip"], $dlv["via_branches"], $t["drop_pin_url"])) ?></dd></div>
             <?php endif; ?>
-            <div><dt>Contact person</dt><dd><?= h($t["contact_person"] ?: "-") ?></dd></div>
-            <div><dt>Contact number</dt><dd><?= $t["contact_number"] ? '<a href="tel:' . h(preg_replace('/[^0-9+]/', '', $t["contact_number"])) . '">' . h($t["contact_number"]) . "</a>" : "-" ?></dd></div>
+            <?php if ($t["tracking_no"]): ?><div><dt>Tracking #<?= $dlv["booked_by"] === "SELF" && $t["status"] === "BOOKED" ? " (locked)" : "" ?></dt><dd><strong><?= h($t["tracking_no"]) ?></strong></dd></div><?php endif; ?>
+            <?php endif; ?>
+            <?php if ($t["delivery"] && array_key_exists("booker_name", $t["delivery"])): $bn = (string)$t["delivery"]["booker_number"]; ?>
+            <div><dt>Booker name</dt><dd><?= h($t["delivery"]["booker_name"] ?: "-") ?></dd></div>
+            <div><dt>Booker number</dt><dd><?= $bn !== "" ? '<a href="tel:' . h(preg_replace('/[^0-9+]/', '', $bn)) . '">' . h($bn) . "</a>" : "-" ?></dd></div>
+            <?php endif; ?>
+            <div><dt><?= $t["delivery"] ? "Drop-off contact" : "Contact person" ?></dt><dd><?= h($t["contact_person"] ?: "-") ?></dd></div>
+            <div><dt><?= $t["delivery"] ? "Drop-off number" : "Contact number" ?></dt><dd><?= $t["contact_number"] ? '<a href="tel:' . h(preg_replace('/[^0-9+]/', '', $t["contact_number"])) . '">' . h($t["contact_number"]) . "</a>" : "-" ?></dd></div>
             <div><dt>Drop pin / location</dt><dd><?= !$t["drop_pin_url"] ? "-" : (stripos($t["drop_pin_url"], "https://") === 0 && filter_var($t["drop_pin_url"], FILTER_VALIDATE_URL) ? '<a href="' . h($t["drop_pin_url"]) . '" target="_blank" rel="noopener noreferrer">Open map</a>' : h($t["drop_pin_url"])) ?></dd></div>
             <?php if ($t["requester_type"] === "BRANCH"): ?><div><dt>Pickup location</dt><dd><?= h($t["pickup_location"] ?: "-") ?></dd></div><?php endif; ?>
-            <?php if ($t["delivery"] && $t["tracking_no"]): ?><div><dt>Tracking #<?= $t["delivery"]["booked_by"] === "SELF" && $t["status"] === "BOOKED" ? " (locked)" : "" ?></dt><dd><strong><?= h($t["tracking_no"]) ?></strong></dd></div><?php endif; ?>
         </dl>
         <?php if ($t["delivery"] && $t["status"] === "BOOKED") {
+            adtv_review($conn, $t, $actor, $old);
             if ($t["delivery"]["booked_by"] === "SELF") adtv_correction($conn, $t, $actor, $logs, $old);
             adtv_monitor($t, $actor, $old);
         } ?>
         <?php endif; ?>
-
         <?php if (adt_can_form($t, $actor)): ?>
         <div class="adt-panel">
             <h3>Approval form</h3>
@@ -650,7 +781,7 @@ $fQ = (string)($_GET["q"] ?? "");
                 <div><span>Requested by</span><strong><?= h($t["requester_name"]) ?></strong></div>
                 <div><span>Request type</span><strong><?= h($types[$t["ticket_type"]] ?? $t["ticket_type"]) ?></strong></div>
             </div>
-            <p class="adt-muted adt-hint"><?= $t["ticket_type"] === "APPROVAL" ? "List what needs approval. Each entry needs at least one file, an item picture or a receipt (JPEG or PDF). Saved files stay unless you remove them." : "Give the delivery contact and the drop pin or location." ?><?= $t["status"] === "FOR_REVISION" && $t["revision_by"] === "INV" ? " After you resend, only the department that asked for the revision reviews it again; departments that already approved keep their approval." : "" ?></p>
+            <p class="adt-muted adt-hint"><?= $t["ticket_type"] === "APPROVAL" ? "List what needs approval. Each entry needs at least one file, an item picture or a receipt (JPEG or PDF). Saved files stay unless you remove them." : "Give the contact details and the drop pin or location." ?><?= $t["status"] === "FOR_REVISION" && $t["revision_by"] === "INV" ? " After you resend, only the department that asked for the revision reviews it again; departments that already approved keep their approval." : "" ?></p>
             <form method="post" enctype="multipart/form-data" class="adt-form" data-adt-form>
                 <?= csrf_field() ?>
                 <input type="hidden" name="form_token" value="<?= h(ap_form_token()) ?>">
@@ -686,25 +817,36 @@ $fQ = (string)($_GET["q"] ?? "");
         <?php if (!$logs): ?>
         <p class="adt-muted">No history yet.</p>
         <?php else: ?>
-        <ol class="adt-log">
-            <?php foreach ($logs as $lg): ?>
-            <li>
-                <strong><?= h(adtv_action((string)$lg["action"])) ?></strong>
-                <span class="adt-muted"><?= h(adtv_date($lg["created_at"] ?? "")) ?> &middot; <?= h($lg["actor_email"]) ?></span>
-                <?php if ((string)$lg["details"] !== "" && strcasecmp(trim((string)$lg["details"]), adtv_action((string)$lg["action"])) !== 0): ?><p><?= nl2br(h($lg["details"])) ?></p><?php endif; ?>
+        <?php $bk = $ticket["ticket_type"] === "BOOKING"; ?>
+        <ol class="adt-log<?= $bk ? " adt-log-plain" : "" ?>">
+            <?php foreach ($logs as $lg): $act = (string)$lg["action"]; $after = $act === "DELIVERY_EDIT_DONE"; ?>
+            <li<?= $after ? ' class="adt-log-after"' : "" ?>>
+                <strong><?= h(adtv_action($act)) ?></strong>
+                <span class="adt-muted"><?= h(adtv_date($lg["created_at"] ?? "")) ?> &middot; <?= h($bk ? ($lg["actor_name"] ?: $lg["actor_email"]) : $lg["actor_email"]) ?></span>
+                <?php if ((string)$lg["details"] !== "" && strcasecmp(trim((string)$lg["details"]), adtv_action($act)) !== 0): foreach (explode("\n", (string)$lg["details"]) as $line):
+                    $line = rtrim($line, "\r"); $arrow = $after && strpos($line, "Reason: ") !== 0 ? strrpos($line, " \u{2192} ") : false; ?>
+                <p><?php if ($arrow !== false): ?><?= h(substr($line, 0, $arrow)) ?> &rarr; <b><?= h(substr($line, $arrow + strlen(" \u{2192} "))) ?></b><?php else: ?><?= h($line) ?><?php endif; ?></p>
+                <?php endforeach; endif; ?>
             </li>
             <?php endforeach; ?>
         </ol>
         <?php endif; ?>
     </div>
-
     <?php else: ?>
+    <?php if ($kpiCounts): ?>
+    <nav class="adt-kpis" aria-label="Courier booking summary">
+        <?php foreach (ADT_KPIS as $k => $def): ?>
+        <a class="adt-kpi<?= $kpi === $k ? " on" : "" ?>" href="?mode=<?= h($mode) ?><?= $kpi === $k ? "" : "&amp;kpi=" . h($k) ?>"<?= $kpi === $k ? ' aria-current="true"' : "" ?>><small><i style="background:<?= h($def[1]) ?>" aria-hidden="true"></i><?= h($def[0]) ?></small><b><?= intval($kpiCounts[$k] ?? 0) ?></b></a>
+        <?php endforeach; ?>
+    </nav>
+    <?php endif; ?>
     <div class="card adt-card">
-        <div class="adt-card-head"><h2><?= h($listTitle) ?></h2><span class="adt-muted"><?= count($rows) ?> shown</span></div>
+        <div class="adt-card-head<?= $kpi !== "" ? " adt-kpi-head" : "" ?>"><h2><?= h($kpi !== "" ? ADT_KPIS[$kpi][0] : $listTitle) ?></h2><span class="adt-row"><span class="adt-muted"><?= $paging["total"] ?> shown</span><?php if ($kpi !== ""): ?><a class="btn btn-light" href="?mode=<?= h($mode) ?>">Show all tickets</a><?php endif; ?></span></div>
         <?php if ($mode !== "adl"): ?>
         <form method="get" class="adt-filter" role="search">
             <input type="hidden" name="mode" value="<?= h($mode) ?>">
             <input type="hidden" name="type" value="<?= h($fType) ?>">
+            <?php if ($kpi !== ""): ?><input type="hidden" name="kpi" value="<?= h($kpi) ?>"><?php endif; ?>
             <div class="adt-chips" role="group" aria-label="Ticket type">
                 <?php foreach (["" => "All"] + $types as $code => $label): ?>
                 <button type="submit" name="type" value="<?= h($code) ?>" class="adt-chip-btn" aria-pressed="<?= $fType === $code ? "true" : "false" ?>"><?= h($label) ?></button>
@@ -725,14 +867,15 @@ $fQ = (string)($_GET["q"] ?? "");
         <?php endif; ?>
         <?php if (!$rows): ?>
         <div class="adt-empty">
-            <h3><?= $fType !== "" || $fStatus !== "" || $fQ !== "" ? "No tickets match these filters" : ($mode === "adl" ? "Nothing to review" : "No tickets yet") ?></h3>
+            <h3><?= $fType !== "" || $fStatus !== "" || $fQ !== "" || $kpi !== "" ? "No tickets match these filters" : ($mode === "adl" ? "Nothing to review" : "No tickets yet") ?></h3>
             <p class="adt-muted"><?= $mode === "adl" ? "Branch tickets assigned to you appear here while they wait for your approval." : ($mode === "queue" ? "Sent tickets appear here." : ($mode === "involved" ? "Approval tickets that need your department's approval appear here after the Admin section approves them." : "Tickets you or your team send appear here, together with your drafts.")) ?></p>
             <?php if ($mode === "mine" && adt_can_create($actor)): ?><a class="btn btn-primary" href="?mode=new">New Ticket</a><?php endif; ?>
         </div>
         <?php else: ?>
-        <?php $showAmt = false; foreach ($rows as $r) if ($r["ticket_type"] === "APPROVAL") { $showAmt = true; break; } // bookings carry no amount; the Admin section only books ?>
-        <table class="adt-tbl adt-tbl-list<?= $showAmt ? "" : " adt-no-amt" ?>">
-            <thead><tr><th scope="col">Ticket</th><th scope="col">Type</th><th scope="col">From</th><?php if ($showAmt): ?><th scope="col">Amount</th><?php endif; ?><th scope="col">Status</th><th scope="col">Updated</th></tr></thead>
+        <?php $showAmt = $paging["approvals"] > 0; // bookings carry no amount; decided over every page so the columns do not change between pages
+        $showRoute = !$showAmt && array_key_exists("dlv_company", $rows[0]); // Route takes Amount's place when the list is courier bookings only ?>
+        <table class="adt-tbl adt-tbl-list<?= $showAmt ? "" : ($showRoute ? " adt-tbl-route" : " adt-no-amt") ?>">
+            <thead><tr><th scope="col">Ticket</th><th scope="col">Type</th><th scope="col">From</th><?php if ($showAmt): ?><th scope="col">Amount</th><?php endif; ?><?php if ($showRoute): ?><th scope="col">Route</th><?php endif; ?><th scope="col">Status</th><th scope="col">Updated</th></tr></thead>
             <tbody>
             <?php foreach ($rows as $r): $booked = $r["status"] === "BOOKED" && !empty($r["dlv_courier"]); ?>
             <tr>
@@ -740,17 +883,27 @@ $fQ = (string)($_GET["q"] ?? "");
                 <td data-label="Type"><div><?= h($types[$r["ticket_type"]] ?? $r["ticket_type"]) ?><?php if (!empty($r["dlv_courier"])): ?><small class="adt-muted"><?= h($r["dlv_courier"]) ?> &middot; <?= $r["dlv_by"] === "SELF" ? "Self-Book" : "Admin Section" ?></small><?php endif; ?></div></td>
                 <td data-label="From"><div><span class="adt-clip"><?= h(adtv_from($r)) ?></span><small class="adt-clip adt-muted"><?= h($r["requester_name"]) ?></small></div></td>
                 <?php if ($showAmt): ?><td data-label="Amount"><?= $r["ticket_type"] === "APPROVAL" ? adtv_money($r["total_amount"]) : "" ?></td><?php endif; ?>
-                <td data-label="Status"><div><?php if ($booked): ?><?= $r["dlv_fix_at"] ? '<span class="adt-chip adt-dlv-waiting"><i class="adt-dot" aria-hidden="true"></i>' . ($mode === "queue" ? "Correction to review" : "Correction pending") . "</span>" : adtv_dchip($r["dlv_status"]) ?><?php else: ?><?= adtv_chip($r["status"]) ?><?php endif; ?><?php if (!$booked && $r["status"] === "BOOKED" && $r["tracking_no"]): ?><small class="adt-clip"><?= h($r["tracking_no"]) ?></small><?php elseif ($r["status"] === "PENDING_INVOLVED" && (int)$r["pending_n"] > 0): ?><small class="adt-muted">Waiting for <?= (int)$r["pending_n"] ?> more <?= (int)$r["pending_n"] === 1 ? "department" : "departments" ?></small><?php elseif ($r["revision_by"] && in_array($r["status"], ["PENDING_ADL", "PENDING_ADMIN"], true)): ?><small class="adt-muted">Revised</small><?php endif; ?></div></td>
+                <?php if ($showRoute): [$rf, $re, $rn] = adt_route_parts($r["dlv_kind"], $r["dlv_company"], $r["dlv_trip"], $r["dlv_via"], $r["drop_pin_url"]); ?><td data-label="Route"><div><span class="adt-clip" title="<?= h($rf . ($re === "" ? "" : " \u{2192} " . $re)) ?>"><?= $rf === "" ? "-" : h($rf) . ($re === "" ? "" : " &rarr; " . h($re)) ?></span><small class="adt-clip adt-muted"><?= h($rn) ?></small></div></td><?php endif; ?>
+                <td data-label="Status"><div><?php if ($booked): ?><?= $r["dlv_fix_at"] ? '<span class="adt-chip adt-dlv-pending"><i class="adt-dot" aria-hidden="true"></i>' . ($mode === "queue" ? "Correction to review" : "Correction pending") . "</span>" : adtv_dchip($r["dlv_status"]) ?><?php else: ?><?= adtv_chip($r["status"]) ?><?php endif; ?><?php if (!$booked && $r["status"] === "BOOKED" && $r["tracking_no"]): ?><small class="adt-clip"><?= h($r["tracking_no"]) ?></small><?php elseif ($r["status"] === "PENDING_INVOLVED" && (int)$r["pending_n"] > 0): ?><small class="adt-muted">Waiting for <?= (int)$r["pending_n"] ?> more <?= (int)$r["pending_n"] === 1 ? "department" : "departments" ?></small><?php elseif ($r["revision_by"] && in_array($r["status"], ["PENDING_ADL", "PENDING_ADMIN"], true)): ?><small class="adt-muted">Revised</small><?php endif; ?></div></td>
                 <td data-label="Updated"><?= $r["updated_at"] ? h(date("M j, Y", strtotime((string)$r["updated_at"]))) : "-" ?></td>
             </tr>
             <?php endforeach; ?>
             </tbody>
         </table>
+        <?php if ($paging["pages"] > 1):
+            $pgLink = fn($n) => "?" . h(http_build_query(array_filter(["mode" => $mode, "type" => $fType, "status" => $fStatus, "q" => $fQ, "kpi" => $kpi], "strlen") + ["page" => $n]));
+            $pgBtn = fn($on, $n, $label) => $on ? '<a class="btn btn-light" href="' . $pgLink($n) . '">' . $label . '</a>' : '<span class="btn btn-light" aria-disabled="true">' . $label . '</span>';
+            $pgNow = $paging["page"]; ?>
+        <nav class="adt-pg" aria-label="Ticket pages">
+            <span class="adt-muted">Showing <?= ($pgNow - 1) * 20 + 1 ?>-<?= min($paging["total"], $pgNow * 20) ?> of <?= $paging["total"] ?> tickets</span>
+            <span class="adt-row"><?= $pgBtn($pgNow > 1, $pgNow - 1, "Previous") . $pgBtn($pgNow < $paging["pages"], $pgNow + 1, "Next") ?></span>
+        </nav>
+        <?php endif; ?>
         <?php endif; ?>
     </div>
     <?php endif; ?>
 </div>
-<script src="assets/ordesk-select.js?v=20261222" data-scope=".adt-page"></script>
+<script src="assets/ordesk-select.js?v=2.1084" data-scope=".adt-page"></script>
 <script>
 (function () {
     var MAX = <?= ADT_MAX_ITEMS ?>;
@@ -876,6 +1029,69 @@ $fQ = (string)($_GET["q"] ?? "");
             var b = e.target.closest("[data-adt-remove]");
             if (b) { b.closest(".adt-item").remove(); sync(); add.focus(); }
         });
+        sync();
+    });
+    function refresh(sel) { var w = sel.closest(".os-select"); if (w && w.osRefresh) w.osRefresh(); } // the shared dropdown keeps its own disabled state and label
+    function setOn(wrap, on) { wrap.hidden = !on; wrap.querySelectorAll("input, select").forEach(function (f) { f.disabled = !on; refresh(f); }); }
+    function vehicles(courier) {
+        var form = courier.closest("form");
+        form.querySelectorAll("[data-adt-veh]").forEach(function (w) { var c = w.getAttribute("data-adt-veh"); if (c) setOn(w, c === courier.value); else w.hidden = !!courier.value; });
+    }
+    document.addEventListener("change", function (e) {
+        if (e.target.name === "courier") vehicles(e.target);
+        if (e.target.name === "delivery_status") e.target.closest("form").querySelector('[name="price"]').required = e.target.value === "Completed";
+    });
+    document.addEventListener("reset", function (e) { var c = e.target.querySelector('select[name="courier"]'); if (c) setTimeout(function () { vehicles(c); }, 0); });
+    document.querySelectorAll("[data-adt-route]").forEach(function (box) {
+        var own = box.getAttribute("data-own"), areas = JSON.parse(box.getAttribute("data-areas")), open = JSON.parse(box.getAttribute("data-open"));
+        var via = JSON.parse(box.getAttribute("data-via")), q = function (s) { return box.querySelector(s); };
+        var stops = q("[data-adt-stops]"), two = q("[data-adt-two]"), line = q("[data-adt-line]"), add = q("[data-adt-via-add]");
+        function checked(name) { var r = q('input[name="' + name + '"]:checked'); return r ? r.value : ""; }
+        function kind() { return own ? "BRANCH" : checked("origin_kind"); }
+        function branch() { if (own) return own; var s = q("[data-adt-group]:not([hidden]) select"); return s ? s.value : ""; }
+        function chip(code) {
+            var l = document.createElement("label"), i = document.createElement("input"), t = document.createElement("span"), b = document.createElement("b");
+            l.className = "adt-stop"; i.type = "checkbox"; i.name = "via[]"; i.value = code; i.checked = via.indexOf(code) >= 0;
+            b.textContent = code; t.appendChild(b);
+            if (open.indexOf(code) >= 0) { var s = document.createElement("small"); s.textContent = "Has an open booking"; t.appendChild(s); }
+            i.addEventListener("change", function () { if (i.checked) via.push(code); else via = via.filter(function (v) { return v !== code; }); route(); });
+            l.appendChild(i); l.appendChild(t); return l;
+        }
+        function route() {
+            var k = kind(), from = branch(), trip = checked("trip"), sec = q('select[name="origin_section"]'), text = "";
+            if (k === "SECTION") { if (sec && sec.value) text = sec.options[sec.selectedIndex].textContent + " \u2192 Drop pin / location"; }
+            else if (from && trip === "TWO") text = "Route: " + ["H.O"].concat(Array.from(stops.querySelectorAll("input:checked"), function (i) { return i.value; }), from).join(" \u2192 "); // chip order = saved order
+            else if (from) text = "Route: " + from + " \u2192 Drop pin / location";
+            line.textContent = text; line.hidden = !text;
+        }
+        function draw() {
+            var from = branch(), mine = (areas[from] || [])[0];
+            via = via.filter(function (v, n) { return v !== from && via.indexOf(v) === n; });
+            var same = Object.keys(areas).filter(function (c) { return c !== from && mine && areas[c][0] === mine; }).sort(); // the area shown next to each branch
+            stops.textContent = "";
+            same.concat(via.filter(function (v) { return same.indexOf(v) < 0; })).forEach(function (c) { stops.appendChild(chip(c)); });
+            q("[data-adt-same]").textContent = same.length ? "Same area as " + from + " (" + mine + ") is listed first." : (from ? "" : "Choose the branch first.");
+            route();
+        }
+        function sync() {
+            var k = kind(), isBranch = k === "BRANCH";
+            if (!own) {
+                box.querySelectorAll("[data-adt-kind]").forEach(function (w) { setOn(w, w.getAttribute("data-adt-kind") === k); });
+                if (isBranch) { var g = q('select[name="origin_group"]').value; box.querySelectorAll("[data-adt-group]").forEach(function (w) { setOn(w, w.getAttribute("data-adt-group") === g); }); }
+            }
+            var t2 = q('input[name="trip"][value="TWO"]');
+            t2.disabled = !isBranch;
+            if (!isBranch && t2.checked) q('input[name="trip"][value="ONE"]').checked = true;
+            q("[data-adt-oneonly]").hidden = isBranch;
+            var pick = q("[data-adt-pick]"); if (pick) pick.textContent = checked("trip") === "TWO" ? "Two Way starts at H.O. and ends at this branch." : "This is the pickup branch.";
+            setOn(two, isBranch && checked("trip") === "TWO");
+            draw();
+        }
+        box.addEventListener("change", function (e) {
+            if (e.target === add) { if (add.value && via.indexOf(add.value) < 0) via.push(add.value); add.value = ""; refresh(add); draw(); }
+            else if (e.target.name !== "via[]") sync();
+        });
+        var form = box.closest("form"); if (form) form.addEventListener("reset", function () { var saved = via.slice(); setTimeout(function () { via = saved; sync(); }, 0); });
         sync();
     });
     var fixBox = document.getElementById("adt-fix"), fixBtn = document.querySelector("[data-adt-fix-open]");

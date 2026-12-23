@@ -96,7 +96,7 @@
         function sync() {
             var opt = select.options[select.selectedIndex];
             var empty = !opt || opt.value === "" && select.required;
-            valueEl.textContent = opt ? opt.textContent : "";
+            valueEl.textContent = opt ? opt.getAttribute("data-short") || opt.textContent : "";
             var m = opt && mark(opt);
             if (m) valueEl.insertBefore(m, valueEl.firstChild);
             valueEl.classList.toggle("is-placeholder", !opt || opt.value === "");

@@ -110,13 +110,18 @@ try {
     $conn = mysqli_connect($H, $U, $P, $db, $PORT);
     $import = function () use ($conn, $root) {
         mysqli_multi_query($conn, file_get_contents($root . '/migrations/V2_1013_admin_tickets.sql') . "
-" . file_get_contents($root . '/migrations/V2_1015_admin_ticket_departments.sql') . "\n" . file_get_contents($root . '/migrations/V2_1016_admin_ticket_marks.sql'));
+" . file_get_contents($root . '/migrations/V2_1015_admin_ticket_departments.sql') . "\n" . file_get_contents($root . '/migrations/V2_1016_admin_ticket_marks.sql') . "\n" . file_get_contents($root . '/migrations/V2_1076_admin_ticket_delivery.sql'));
         $err = '';
         do { if (mysqli_errno($conn)) $err = mysqli_error($conn); } while (mysqli_more_results($conn) && mysqli_next_result($conn));
         if (mysqli_errno($conn)) $err = mysqli_error($conn);
         return $err;
     };
     $e1 = $import(); $e2 = $import();
+    $v1084 = mysqli_query($conn, file_get_contents($root . '/migrations/V2_1084_courier_booking.sql'));
+    t('0 V2.1084 columns import on top', $v1084 === true, mysqli_error($conn));
+    t('0 V2.1085 booker columns import on top', mysqli_query($conn, file_get_contents($root . '/migrations/V2_1085_courier_booker.sql')) === true, mysqli_error($conn));
+    mysqli_query($conn, 'CREATE TABLE branch_master (branch_code VARCHAR(30), business_group VARCHAR(20), area_ho VARCHAR(20))');
+    mysqli_query($conn, "INSERT INTO branch_master VALUES ('ASIA','SW','MM1'),('CENT','SW','MM1'),('CENT','SW','MM2'),('GALE','SW','MM2'),('STAR','SW','H.O'),('STAR','SW','NORTH'),('ACCOUNTING','SW','H.O.'),('AYLA','SW',''),('OGAL','OCAMPOS','MM2'),('OBIC','OCAMPOS','')");
     t('0 migration imports with no error', $e1 === '', $e1);
     t('0 migration imports a second time with no error', $e2 === '', $e2);
     t('0 sequence row still single after 2 imports', (int)mysqli_fetch_row(mysqli_query($conn, 'SELECT COUNT(*) FROM admin_ticket_seq'))[0] === 1);
@@ -217,6 +222,7 @@ try {
     adt_decide($conn, actor($adminOff), $H1, 'ADMIN_APPROVE', '', '');
     t('2 Admin approves the H.O approval', $status($H1) === 'APPROVED');
     $bk = ['ticket_type' => 'BOOKING', 'contact_person' => 'Juan Cruz', 'contact_number' => '0917 123 4567', 'drop_pin_url' => 'https://maps.example.com/p/1'];
+    $cr = ['courier' => 'Transportify', 'vehicle' => 'H100', 'req_date' => '2026-12-18', 'origin_kind' => 'BRANCH', 'origin_group' => 'SW', 'origin_branch' => 'ASIA', 'trip' => 'ONE', 'booker_name' => 'Ana Reyes', 'booker_number' => '0918 765 4321'];
     $B1 = chk_save($conn, actor($ho), 0, $bk, null, true);
     t('2 H.O booking sent -> PENDING_ADMIN', $status($B1) === 'PENDING_ADMIN');
     t('2 Booked without tracking refused (empty and 2 chars)', rejected(fn() => adt_decide($conn, actor($adminOff), $B1, 'BOOKED', '', '')) !== null && rejected(fn() => adt_decide($conn, actor($adminOff), $B1, 'BOOKED', '', 'ab')) !== null && $status($B1) === 'PENDING_ADMIN');
@@ -233,7 +239,7 @@ try {
     adt_decide($conn, actor($adminOff), $B2, 'ADMIN_REJECT', 'Not allowed today', '');
     t('2 Reject with remarks -> REJECTED, final has no actions', $status($B2) === 'REJECTED' && !$fin($B2, $ho) && !$fin($B2, $adminOff));
     t('2 Branch booking needs a pickup location, then goes straight to Admin', rejected(fn() => chk_save($conn, actor($a1), 0, $bk, null, true)) === 'Enter the pickup location (up to 255 characters).'
-        && $status(chk_save($conn, actor($a1), 0, $bk + ['pickup_location' => 'Branch counter'], null, true)) === 'PENDING_ADMIN');
+        && $status(chk_save($conn, actor($a1), 0, $bk + $cr + ['pickup_location' => 'Branch counter'], null, true)) === 'PENDING_ADMIN');
     t('2 bad contact number refused; empty pin refused; plain-text pin accepted', rejected(fn() => chk_save($conn, actor($ho), 0, ['contact_number' => 'abc'] + $bk, null, true)) !== null && rejected(fn() => chk_save($conn, actor($ho), 0, ['drop_pin_url' => ''] + $bk, null, true)) !== null && chk_save($conn, actor($ho), 0, ['drop_pin_url' => 'H.O'] + $bk, null, false) > 0);
 
     echo "== Scenario 3: Permissions ==\n";
@@ -339,7 +345,7 @@ try {
     t('3 HO user with a stale branch cannot see a BRANCH ticket', !adt_can_view($get($T1), actor($leftover)) && !adt_can_edit($get($T1), actor($leftover)));
     t('3 branch user whose dept equals an HO dept cannot see the HO ticket', !adt_can_view($get($H1), actor($hoDeptBranch)));
     t('3 mine list follows the same user-type scope', !in_array($T1, array_column(adt_list($conn, actor($leftover), 'mine'), 'id')) && !in_array($H1, array_column(adt_list($conn, actor($hoDeptBranch), 'mine'), 'id')) && in_array($H1, array_column(adt_list($conn, actor($ho), 'mine'), 'id')) && in_array($T1, array_column(adt_list($conn, actor($a1), 'mine'), 'id')));
-    $own = chk_save($conn, actor($adminOff), 0, $bk, null, true);
+    $own = chk_save($conn, actor($adminOff), 0, $bk + ['courier' => 'Lalamove', 'vehicle' => 'Sedan (200 kg)'] + $cr, null, true);
     t('3 Admin Office user cannot decide their own ticket, a colleague can', !adt_can_admin($get($own), actor($adminOff)) && adt_can_admin($get($own), actor($adminOff2))
         && rejected(fn() => adt_decide($conn, actor($adminOff), $own, 'BOOKED', '', 'TRK-OWN1')) === 'You cannot take this action on this ticket.' && $status($own) === 'PENDING_ADMIN');
     adt_decide($conn, actor($adminOff2), $own, 'BOOKED', '', 'TRK-OWN2');
@@ -402,6 +408,195 @@ try {
     adt_decide($conn, actor($adminOff), $I4, 'ADMIN_APPROVE', '', '');
     t('5 bell: Accounting gets one ticket-waiting item; HR and outsider get none', count(array_filter($bell($acc), fn($i) => intval($i['record_id']) === $I4 && $i['kind'] === 'ADT_INV')) === 1 && count(array_filter($bell($hr), fn($i) => intval($i['record_id']) === $I4)) === 0 && count(array_filter($bell($outsider), fn($i) => intval($i['record_id']) === $I4)) === 0);
     t('5 Delivery tickets have no involved step', adt_involved_depts($get($bq)) === []);
+    /* ---------- 9 V2.1076 courier booking + delivery monitoring ---------- */
+    $pm = $mk(40, 'STAFF', 'PMMD'); $pm2 = $mk(41, 'STAFF', 'PMMD'); $im = $mk(42, 'STAFF', 'INVENTORY MANAGEMENT'); $hr = $mk(43, 'STAFF', 'HR');
+    $base = ['ticket_type' => 'BOOKING', 'contact_person' => 'Juan Cruz', 'contact_number' => '0917 123 4567', 'drop_pin_url' => 'H.O'];
+    $n = fn($id) => (int)ap_rows($conn, 'SELECT COUNT(*) c FROM admin_ticket_delivery WHERE ticket_id=?', 'i', $id)[0]['c'];
+    $ver = fn($id) => adt_dlv_ver($get($id)['delivery'] ?? ['delivery_status' => '']);
+    $upd = fn(array $u, $id, array $in) => rejected(fn() => adt_update_delivery($conn, actor($u), $id, $in + ['ver' => $ver($id)]));
+    $lastLog = fn($id) => (string)(ap_rows($conn, 'SELECT details FROM admin_ticket_logs WHERE ticket_id=? ORDER BY id DESC LIMIT 1', 'i', $id)[0]['details'] ?? '');
+    $allLog = fn() => (int)ap_rows($conn, 'SELECT COUNT(*) c FROM admin_ticket_logs')[0]['c'];
+    t('9 courier required on send for PMMD', rejected(fn() => chk_save($conn, actor($pm), 0, $base, null, true)) === 'Choose the courier: Transportify or Lalamove.');
+    t('9 Booking Date required on send', rejected(fn() => chk_save($conn, actor($pm), 0, ['req_date' => ''] + $cr + $base, null, true)) === 'Enter the Booking Date.');
+    $d1 = chk_save($conn, actor($pm), 0, $cr + $base, null, true); $r = $get($d1)['delivery'];
+    t('9 courier row saved: branch origin, Booking Date without time', $r['company'] === 'ASIA' && $r['origin_kind'] === 'BRANCH' && $r['trip'] === 'ONE' && $r['via_branches'] === null && $r['courier'] === 'Transportify' && $r['requested_at'] === '2026-12-18 00:00:00' && $r['delivery_status'] === 'Waiting For Pickup');
+    t('9 Inventory Management is a courier department', adt_courier_on($conn, null, actor($im)));
+    $h1 = chk_save($conn, actor($hr), 0, $cr + $base, null, true);
+    t('9 courier fields posted by another department are ignored', $n($h1) === 0 && $get($h1)['delivery'] === null && adt_courier_on($conn, null, actor($a1)) && !adt_courier_on($conn, null, actor($hr)));
+    t('9 no monitoring before Booked', $upd($pm, $d1, ['delivery_status' => 'In Transit']) !== null);
+    adt_decide($conn, actor($adminOff), $d1, 'BOOKED', '', '21187421');
+    adt_decide($conn, actor($adminOff), $h1, 'BOOKED', '', '555');
+    $stamp = $get($d1)['updated_at'];
+    t('9 booker + drop-off contacts both saved; booker required on send', $get($d1)['delivery']['booker_name'] === 'Ana Reyes' && $get($d1)['delivery']['booker_number'] === '0918 765 4321' && $get($d1)['contact_person'] === 'Juan Cruz'
+        && rejected(fn() => chk_save($conn, actor($pm), 0, ['booker_name' => ''] + $cr + $base, null, true)) === 'Enter the booker name (2 to 100 characters).'
+        && rejected(fn() => chk_save($conn, actor($pm), 0, ['booker_number' => 'abc'] + $cr + $base, null, true)) === 'Enter a valid booker number (7 to 20 digits, + or -).');
+    $ok = ['delivery_status' => '', 'price' => '1,850.00'];
+    t('9 admin-booked: the requester cannot update it', !adt_can_monitor($get($d1), actor($pm)) && $upd($pm, $d1, $ok) !== null);
+    t('9 unrelated department and System Admin refused', $upd($hr, $d1, $ok) !== null && $upd($sysAdmin, $d1, $ok) !== null);
+    t('9 booking without a courier row has no monitoring', !adt_can_monitor($get($h1), actor($hr)));
+    mysqli_query($conn, "UPDATE admin_ticket_delivery SET stop_date='2026-12-18', stops=1, distance_km=12, payment='Credit' WHERE ticket_id=$d1");
+    t('9 admin-booked: the Admin section updates', $upd($adminOff, $d1, $ok) === null); $r = $get($d1)['delivery'];
+    t('9 price saved, status kept, removed fields not wiped', $r['delivery_status'] === 'Waiting For Pickup' && $r['price'] === '1850.00' && $r['stop_date'] === '2026-12-18' && (int)$r['stops'] === 1 && (float)$r['distance_km'] === 12.0 && $r['payment'] === 'Credit' && $r['completed_at'] === null && $logN($d1, 'DELIVERY_UPDATE') === 1);
+    $nl = $allLog(); $at = $get($d1)['delivery']['updated_at'];
+    t('9 same values saved again write nothing (no log, no update)', $upd($adminOff, $d1, ['price' => '1850']) === null && $allLog() === $nl && $get($d1)['delivery']['updated_at'] === $at);
+    t('9 form without a version is refused', rejected(fn() => adt_update_delivery($conn, actor($adminOff), $d1, ['price' => '1'])) === ADT_STALE);
+    $seen = $ver($d1); $upd($adminOff, $d1, ['price' => '1900']);
+    t('9 stale form (second admin) refused, twice, nothing overwritten', rejected(fn() => adt_update_delivery($conn, actor($adminOff), $d1, ['price' => '5', 'ver' => $seen])) === ADT_STALE && rejected(fn() => adt_update_delivery($conn, actor($adminOff), $d1, ['price' => '5', 'ver' => $seen])) === ADT_STALE && $get($d1)['delivery']['price'] === '1900.00');
+    $upd($adminOff, $d1, $ok);
+    t('9 ticket updated_at untouched (no repeat bell)', $get($d1)['updated_at'] === $stamp);
+    $q = array_values(array_filter(adt_list($conn, actor($adminOff), 'queue'), fn($x) => (int)$x['id'] === $d1));
+    t('9 queue row carries courier + delivery status, shown as Pending', $q && $q[0]['dlv_courier'] === 'Transportify' && adt_dlv_label($q[0]['dlv_status']) === 'Pending' && adt_dlv_label('In Transit') === 'Pending');
+    t('9 removed statuses and bad price refused', $upd($adminOff, $d1, ['delivery_status' => 'In Transit']) !== null && $upd($adminOff, $d1, ['delivery_status' => 'Waiting For Pickup']) !== null && $upd($adminOff, $d1, ['price' => 'abc']) !== null);
+    t('9 Completed saved, time stamped automatically', $upd($adminOff, $d1, ['delivery_status' => 'Completed'] + $ok) === null && ($doneAt = $get($d1)['delivery']['completed_at']) !== null && abs(strtotime($doneAt) - time()) < 180);
+    t('9 Completed logged with Pending as the old status', strpos($lastLog($d1), "Status: Pending \u{2192} Completed") === 0, $lastLog($d1));
+    t('9 after Completed a change without a reason is refused', strpos((string)$upd($adminOff, $d1, ['price' => '2,000']), 'Enter the reason for this edit') === 0 && $get($d1)['delivery']['price'] === '1850.00');
+    t('9 no change after Completed needs no reason and writes nothing', ($nl = $allLog()) && $upd($adminOff, $d1, $ok) === null && $allLog() === $nl);
+    t('9 SOA edit saved: status and Completed time stay', $upd($adminOff, $d1, ['delivery_status' => 'Cancelled', 'price' => '2000', 'edit_reason' => "SOA\nStatus: forged"]) === null && $get($d1)['delivery']['delivery_status'] === 'Completed' && $get($d1)['delivery']['completed_at'] === $doneAt && $get($d1)['delivery']['price'] === '2000.00');
+    t('9 edit after Completed logged exactly, typed newlines cannot add a line', $lastLog($d1) === "Price: \u{20B1}1,850.00 \u{2192} \u{20B1}2,000.00\nReason: SOA Status: forged" && $logN($d1, 'DELIVERY_EDIT_DONE') === 1, $lastLog($d1));
+    $rm = fn($u, $id, array $in) => rejected(fn() => adt_save_remarks($conn, actor($u), $id, $in + ['ver' => adt_remarks_ver($get($id)['delivery'])]));
+    t('9 remarks: requester refused; reason required once Completed', $rm($pm, $d1, ['admin_remarks' => 'x']) !== null && $rm($adminOff, $d1, ['admin_remarks' => 'SOA checked']) !== null);
+    t('9 remarks saved with old -> new and reason', $rm($adminOff, $d1, ['admin_remarks' => 'SOA checked', 'edit_reason' => 'SOA received']) === null && $get($d1)['delivery']['admin_remarks'] === 'SOA checked' && $lastLog($d1) === "Remarks: (blank) \u{2192} SOA checked\nReason: SOA received", $lastLog($d1));
+    t('9 stale remarks form refused, same text writes nothing', rejected(fn() => adt_save_remarks($conn, actor($adminOff), $d1, ['admin_remarks' => 'other', 'ver' => sha1(''), 'edit_reason' => 'abc'])) === ADT_STALE && ($nl = $allLog()) && $rm($adminOff, $d1, ['admin_remarks' => 'SOA checked']) === null && $allLog() === $nl);
+    t('9 History rows carry the actor name', in_array('User 12', array_column(adt_logs($conn, $d1), 'actor_name'), true));
+    $d2 = chk_save($conn, actor($pm), 0, ['ticket_type' => 'BOOKING', 'vehicle' => 'Van'], null, false);
+    t('9 partial draft keeps what was typed', $n($d2) === 1 && $get($d2)['delivery']['vehicle'] === 'Van' && $get($d2)['delivery']['courier'] === null && $get($d2)['delivery']['origin_kind'] === null);
+    adt_delete_draft($conn, actor($pm), $d2);
+    t('9 deleting the draft removes its courier row', $n($d2) === 0);
+    $d3 = chk_save($conn, actor($pm), 0, $cr + $base, null, true);
+    adt_decide($conn, actor($adminOff), $d3, 'ADMIN_REVISION', 'Change the vehicle', '');
+    chk_save($conn, actor($pm), $d3, ['vehicle' => 'SEDAN'] + $cr + $base, null, true);
+    t('9 revise and resend updates the courier row', $n($d3) === 1 && $get($d3)['delivery']['vehicle'] === 'SEDAN');
+    /* Self-Book + tracking correction */
+    $adm2 = $mk(44, 'STAFF', 'ADMIN OFFICE'); $adm3 = $mk(45, 'STAFF', 'ADMIN OFFICE');
+    $sf = ['booked_by' => 'SELF', 'tracking_no' => '21187421'] + $cr + $base;
+    t('10 self-book without a tracking number refused', rejected(fn() => chk_save($conn, actor($pm), 0, ['tracking_no' => ''] + $sf, null, true)) === 'Enter the tracking number (3 to 60 characters).');
+    $s1 = chk_save($conn, actor($pm), 0, $sf, null, true); $x = $get($s1);
+    t('10 self-book goes straight to Booked, no admin name', $x['status'] === 'BOOKED' && $x['tracking_no'] === '21187421' && $x['admin_by'] === null && $x['delivery']['booked_by'] === 'SELF' && $logN($s1, 'SELF_BOOKED') === 1);
+    $h2 = chk_save($conn, actor($hr), 0, $sf, null, true);
+    t('10 forged self-book from another department goes to Admin', $status($h2) === 'PENDING_ADMIN' && $get($h2)['tracking_no'] === null);
+    $s2 = chk_save($conn, actor($pm), 0, $sf, null, false);
+    t('10 self draft keeps its tracking number', $get($s2)['tracking_no'] === '21187421' && $status($s2) === 'DRAFT');
+    chk_save($conn, actor($pm), $s2, ['booked_by' => 'ADMIN'] + $sf, null, true);
+    t('10 switching back to Admin Section clears the tracking number', $get($s2)['tracking_no'] === null && $status($s2) === 'PENDING_ADMIN');
+    t('10 self-booked: the booker updates, the Admin section cannot before Completed, outsiders refused', adt_can_monitor($get($s1), actor($pm)) && $upd($pm2, $s1, $ok) === null && !adt_can_monitor($get($s1), actor($adminOff)) && $upd($adminOff, $s1, $ok) !== null && $upd($hr, $s1, $ok) !== null && adt_can_request_fix($get($s1), actor($pm)) && !adt_can_request_fix($get($s1), actor($adminOff)));
+    t('10 booker cannot write Admin remarks', !adt_can_track($get($s1), actor($pm)) && rejected(fn() => adt_save_remarks($conn, actor($pm), $s1, ['admin_remarks' => 'x', 'ver' => adt_remarks_ver($get($s1)['delivery'])])) !== null);
+    t('10 For Review counts the self-booking until remarks are saved', ($k0 = adt_kpi_counts($conn, actor($adminOff), 'queue')['review']) > 0 && $rm($adminOff, $s1, ['admin_remarks' => 'Checked']) === null && adt_kpi_counts($conn, actor($adminOff), 'queue')['review'] === $k0 - 1);
+    t('10 clearing the remarks puts the self-booking back in For Review', $rm($adminOff, $s1, ['admin_remarks' => '']) === null && adt_kpi_counts($conn, actor($adminOff), 'queue')['review'] === $k0);
+    $fix = ['tracking_no' => '21187427', 'reason' => 'Wrong last digit'] + $cr;
+    $ask = fn($u, $id, $in) => rejected(fn() => adt_request_fix($conn, actor($u), $id, $in));
+    $ans = fn($u, $id, $dec, $rem = '', $at = null) => rejected(fn() => adt_decide_fix($conn, actor($u), $id, $dec, $rem, $at ?? $get($id)['delivery']['fix_at']));
+    t('10 Admin section cannot ask; unchanged values and missing reason refused', $ask($adminOff, $s1, $fix) !== null && $ask($pm, $s1, ['tracking_no' => '21187421'] + $fix) !== null && $ask($pm, $s1, ['reason' => ''] + $fix) !== null);
+    t('10 no correction on an admin-booked delivery', $ask($pm, $d3, $fix) !== null);
+    t('10 request saved, values unchanged', $ask($pm, $s1, $fix) === null && $get($s1)['tracking_no'] === '21187421' && adt_fix_data($get($s1))['new'] === ['tracking_no' => '21187427']);
+    t('10 second open request refused', $ask($pm, $s1, ['vehicle' => 'SEDAN'] + $fix) !== null);
+    t('10 open request counts in the queue', adt_counts($conn, actor($adminOff))['queue'] === count(adt_list($conn, actor($adminOff), 'queue', ['status' => 'PENDING_ADMIN'])) + 1);
+    t('10 requester cannot answer; stale request refused', $ans($pm, $s1, 'CONFIRM') !== null && $ans($adminOff, $s1, 'CONFIRM', '', '2000-01-01 00:00:00') !== null);
+    t('10 decline needs remarks', $ans($adminOff, $s1, 'DECLINE') !== null);
+    t('10 decline changes nothing', $ans($adminOff, $s1, 'DECLINE', 'App shows 21187421') === null && $get($s1)['tracking_no'] === '21187421' && !$get($s1)['delivery']['fix_at']);
+    $stamp = $get($s1)['updated_at']; $ask($pm, $s1, $fix);
+    t('10 confirm applies only the requested field, ticket updated_at untouched', $ans($adminOff, $s1, 'CONFIRM') === null && $get($s1)['tracking_no'] === '21187427' && $get($s1)['delivery']['vehicle'] === 'H100' && $get($s1)['updated_at'] === $stamp && $logN($s1, 'CORRECTION_CONFIRM') === 1);
+    $o1 = chk_save($conn, actor($adm2), 0, $sf, null, true); $ask($adm2, $o1, $fix);
+    t('10 nobody confirms their own request', $ans($adm2, $o1, 'CONFIRM') !== null && $ans($adm3, $o1, 'CONFIRM') === null);
+    $ask($pm, $s1, ['vehicle' => 'SEDAN'] + $fix);
+    $upd($pm, $s1, ['delivery_status' => 'Completed'] + $ok);
+    t('10 after Completed the booker is locked, the Admin section edits with a reason', $get($s1)['delivery']['delivery_status'] === 'Completed' && !adt_can_monitor($get($s1), actor($pm)) && $upd($pm, $s1, ['price' => '1', 'edit_reason' => 'no right']) !== null && $upd($adminOff, $s1, ['price' => '2100', 'edit_reason' => 'SOA']) === null);
+    t('10 open request still answerable after Completed, no new one', $ans($adminOff, $s1, 'CONFIRM') === null && $get($s1)['delivery']['vehicle'] === 'SEDAN' && $ask($pm, $s1, $fix) !== null);
+
+    $kinds = fn($u, $id) => array_values(array_map(fn($i) => $i['kind'], array_filter($bell($u), fn($i) => (int)$i['record_id'] === $id)));
+    $s3 = chk_save($conn, actor($pm), 0, $sf, null, true); $ask($pm, $s3, $fix);
+    t('10 bell: Admin gets the correction and the monitoring notice', in_array('ADT_FIX', $kinds($adm3, $s3), true) && in_array('ADT_SELF', $kinds($adm3, $s3), true) && !in_array('ADT_FIX', $kinds($adm3, $s1), true), implode(',', $kinds($adm3, $s3)));
+    t('10 bell: no "Ticket booked" news for a self-booking, still sent for an admin booking', $kinds($pm, $s3) === [] && in_array('ADT_UPDATE', $kinds($pm, $d1), true), implode(',', $kinds($pm, $s3)) . '|' . implode(',', $kinds($pm, $d1)));
+
+    /* ---------- 11 requesting list = the account's own sections ---------- */
+    $mp = $mk(46, 'STAFF', 'MANPOWER PLANNING'); $exe = $mk(47, 'STAFF', 'EXECUTIVE');
+    $mine = fn(array $u) => array_merge(...array_values(adt_requesting_groups(actor($u))));
+    t('11 Inventory Management gets exactly its 5 sections', $mine($im) === ['INVENTORY MANAGEMENT', 'STOCK MANAGEMENT', 'SW STOCK MANAGEMENT', 'PRODUCTION', 'PRODUCTION SW'], implode(',', $mine($im)));
+    t('11 Manpower Planning, PMMD and Retail each get their own group only', $mine($mp) === ['MANPOWER PLANNING', 'MIS', 'AUDIT', 'ADMIN OFFICE'] && $mine($pm) === ['HR', 'PMMD'] && $mine($a1) === ['RETAIL', 'ADL'], implode(',', $mine($mp)) . '|' . implode(',', $mine($pm)) . '|' . implode(',', $mine($a1)));
+    t('11 an account with no known group still gets every group', count($mine($exe)) > 10);
+    $send = fn(array $u, $req, array $recv = []) => chk_save($conn, actor($u), 0, ['requesting_dept' => $req, 'receivers' => $recv] + $base, null, false);
+    t('11 blank requesting saves as own department', $get($send($im, ''))['requesting'] === 'INVENTORY MANAGEMENT' && $get($send($mp, ''))['requesting'] === 'MANPOWER PLANNING');
+    $i5 = chk_save($conn, actor($im), 0, ['requesting_dept' => 'PRODUCTION SW', 'receivers' => ['ACCOUNTING']] + $cr + $base, null, true);
+    t('11 own section accepted on send, outside receiver still allowed, courier kept', $get($i5)['requesting'] === 'PRODUCTION SW' && $get($i5)['receivers'] === ['ADMIN OFFICE', 'ACCOUNTING'] && $n($i5) === 1);
+    t('11 another group is refused on send', rejected(fn() => chk_save($conn, actor($im), 0, ['requesting_dept' => 'MIS'] + $cr + $base, null, true)) === 'Choose a valid requesting department / section.');
+    t('11 labels as LGT/LOG', adt_req_title('STOCK MANAGEMENT') === 'Ocampos Stock Management' && adt_req_title('INVENTORY MANAGEMENT') === 'Inventory Manager' && adt_req_title('HR') === 'HR');
+
+    /* ---------- 12 V2.1084 branches, sections, trips, KPI ---------- */
+    $b = adt_branches($conn);
+    t('12 branches: H.O-only left out, STAR kept, no-area branches kept, groups right', !isset($b['ACCOUNTING']) && ($b['STAR']['areas'] ?? null) === ['NORTH'] && ($b['AYLA']['areas'] ?? null) === [] && ($b['OBIC']['group'] ?? '') === 'OCAMPOS' && $b['CENT']['areas'] === ['MM1', 'MM2']);
+    $send = fn(array $u, array $in) => rejected(fn() => chk_save($conn, actor($u), 0, $in + $base + ['pickup_location' => 'Counter'], null, true));
+    t('12 unknown branch, wrong group and H.O entry refused', $send($pm, ['origin_branch' => 'NOPE'] + $cr) === 'Choose a valid branch.' && $send($pm, ['origin_group' => 'OCAMPOS'] + $cr) === 'Choose a valid branch.' && $send($pm, ['origin_branch' => 'ACCOUNTING'] + $cr) === 'Choose a valid branch.');
+    t('12 section outside my department refused; own section saved One Way', $send($pm, ['origin_kind' => 'SECTION', 'origin_section' => 'MIS'] + $cr) === 'Choose a section under your department.'
+        && ($sx = chk_save($conn, actor($pm), 0, ['origin_kind' => 'SECTION', 'origin_section' => 'PMMD'] + $cr + $base, null, true)) && $get($sx)['delivery']['company'] === 'PMMD' && $get($sx)['delivery']['origin_kind'] === 'SECTION');
+    t('12 Two Way: branch only, needs a stop, unknown stop refused', $send($pm, ['origin_kind' => 'SECTION', 'origin_section' => 'PMMD', 'trip' => 'TWO', 'via' => ['CENT']] + $cr) === 'Two Way is for branch bookings only.'
+        && $send($pm, ['trip' => 'TWO'] + $cr) === 'Pick at least one pasabay branch for a Two Way trip.' && $send($pm, ['trip' => 'TWO', 'via' => ['NOPE']] + $cr) === 'Choose valid pasabay branches.');
+    $w = chk_save($conn, actor($pm), 0, ['trip' => 'TWO', 'via' => ['CENT', 'ASIA', 'CENT'], 'via_add' => 'AYLA'] + $cr + $base, null, true); $wd = $get($w)['delivery'];
+    t('12 Two Way saved without duplicates or the pickup itself; route starts at H.O and ends at the branch', $wd['via_branches'] === 'CENT,AYLA' && adt_route_text($wd['origin_kind'], $wd['company'], $wd['trip'], $wd['via_branches'], 'H.O') === "H.O \u{2192} CENT \u{2192} AYLA \u{2192} ASIA");
+    t('12 open-booking flag lists the pickup branch only', in_array('ASIA', adt_open_branches($conn), true) && !in_array('CENT', adt_open_branches($conn), true));
+    $bw = chk_save($conn, actor($a1), 0, ['origin_kind' => 'SECTION', 'origin_section' => 'PMMD', 'origin_branch' => 'CENT'] + $cr + $base + ['pickup_location' => 'Counter'], null, true); $bd = $get($bw)['delivery'];
+    t('12 branch account: own branch forced, posted branch / section ignored', $bd['origin_kind'] === 'BRANCH' && $bd['company'] === 'MM1-A');
+    $bs = chk_save($conn, actor($a1), 0, ['booked_by' => 'SELF', 'tracking_no' => 'BR-100'] + $cr + $base + ['pickup_location' => 'Counter'], null, true);
+    t('12 branch self-book goes straight to Booked and can ask a correction', $status($bs) === 'BOOKED' && adt_can_request_fix($get($bs), actor($a2)) && !adt_can_request_fix($get($bs), actor($b1)));
+    t('12 booking date unchanged + same values = nothing to correct', rejected(fn() => adt_request_fix($conn, actor($a1), $bs, ['tracking_no' => 'BR-100', 'reason' => 'abc'] + $cr)) === 'Change at least one value before you send the request.');
+    t('12 correction to Two Way logs old -> new, confirm applies it', $ask($a1, $bs, ['tracking_no' => 'BR-100', 'reason' => 'pasabay', 'trip' => 'TWO', 'via' => ['CENT']] + $cr) === null && strpos($lastLog($bs), "Trip: One Way \u{2192} Two Way") !== false
+        && $ans($adminOff, $bs, 'CONFIRM') === null && $get($bs)['delivery']['via_branches'] === 'CENT' && strpos($lastLog($bs), "Pasabay branches: (none) \u{2192} CENT") !== false, $lastLog($bs));
+    t('12 correction back to One Way clears the stops', $ask($a1, $bs, ['tracking_no' => 'BR-100', 'reason' => 'no pasabay'] + $cr) === null && $ans($adminOff, $bs, 'CONFIRM') === null && $get($bs)['delivery']['via_branches'] === null && $get($bs)['delivery']['trip'] === 'ONE');
+    /* legacy row: booked before V2.1084 */
+    $lg = chk_save($conn, actor($pm), 0, $sf, null, true);
+    mysqli_query($conn, "UPDATE admin_ticket_delivery SET origin_kind=NULL, company='2LOG', requested_at='2026-12-18 21:00:00' WHERE ticket_id=$lg");
+    t('12 legacy row: tracking-only correction keeps the old company', $ask($pm, $lg, ['tracking_no' => '999999', 'reason' => 'typo', 'courier' => 'Transportify', 'vehicle' => 'H100', 'req_date' => '2026-12-18']) === null && array_keys(adt_fix_data($get($lg))['new']) === ['tracking_no']
+        && $ans($adminOff, $lg, 'CONFIRM') === null && $get($lg)['delivery']['company'] === '2LOG' && $get($lg)['delivery']['requested_at'] === '2026-12-18 21:00:00');
+    mysqli_query($conn, "UPDATE admin_ticket_delivery SET fix_data='{\"name\":\"x\",\"new\":{\"company\":\"ABC\",\"requested_at\":\"2026-12-19 08:00:00\"}}', fix_reason='old', fix_by=40, fix_at=NOW() WHERE ticket_id=$lg");
+    t('12 a request made before V2.1084 can still be confirmed', $ans($adminOff, $lg, 'CONFIRM') === null && $get($lg)['delivery']['company'] === 'ABC');
+    $fr = chk_save($conn, actor($pm), 0, $sf, null, true); $k1 = adt_kpi_counts($conn, actor($adminOff), 'queue')['review'];
+    t('12 For Review leaves out a Completed self-booking that has no remarks', $upd($pm, $fr, ['delivery_status' => 'Completed'] + $ok) === null && adt_kpi_counts($conn, actor($adminOff), 'queue')['review'] === $k1 - 1 && !in_array($fr, array_map('intval', array_column(adt_list($conn, actor($adminOff), 'queue', ['kpi' => 'review']), 'id')), true));
+    /* V2.1086 vehicle list per courier */
+    $veh = fn(array $in) => rejected(fn() => chk_save($conn, actor($pm), 0, $in + $cr + $base, null, true));
+    t('12 vehicle must be on the chosen courier list', $veh(['vehicle' => 'Motorcycle (20 kg)']) === 'Choose a Transportify vehicle from the list.' && $veh(['vehicle' => 'Long / H100']) !== null && $veh(['courier' => 'Lalamove', 'vehicle' => 'Motorcycle (20 kg)']) === null);
+    $ov = chk_save($conn, actor($pm), 0, $sf, null, true);
+    mysqli_query($conn, "UPDATE admin_ticket_delivery SET vehicle='Long / H100' WHERE ticket_id=$ov");
+    $same = ['tracking_no' => '777001', 'reason' => 'typo', 'vehicle' => 'Long / H100'] + $cr;
+    t('12 typed vehicle: kept on a tracking-only correction, refused once the courier changes', $ask($pm, $ov, ['courier' => 'Lalamove'] + $same) === 'Choose a Lalamove vehicle from the list.' && $ask($pm, $ov, $same) === null && array_keys(adt_fix_data($get($ov))['new']) === ['tracking_no']);
+    $rv = chk_save($conn, actor($pm), 0, $cr + $base, null, true);
+    mysqli_query($conn, "UPDATE admin_ticket_delivery SET vehicle='Long / H100' WHERE ticket_id=$rv");
+    adt_decide($conn, actor($adminOff), $rv, 'ADMIN_REVISION', 'Check the address', '');
+    t('12 typed vehicle: kept on resend', rejected(fn() => chk_save($conn, actor($pm), $rv, ['vehicle' => 'Long / H100'] + $cr + $base, null, true)) === null && $get($rv)['delivery']['vehicle'] === 'Long / H100');
+    /* Price is required to Complete (John 2026-12-23) */
+    $pa = chk_save($conn, actor($pm), 0, $cr + $base, null, true); adt_decide($conn, actor($adminOff), $pa, 'BOOKED', '', 'PRICE-1');
+    $ps = chk_save($conn, actor($pm), 0, $sf, null, true);
+    $need = 'Enter the price. A Completed delivery needs one.';
+    t('12 no Completed without a price, booker and Admin section', $upd($adminOff, $pa, ['delivery_status' => 'Completed', 'price' => '']) === $need && $upd($pm, $ps, ['delivery_status' => 'Completed', 'price' => '']) === $need
+        && $get($pa)['delivery']['delivery_status'] === 'Waiting For Pickup' && $get($ps)['delivery']['completed_at'] === null);
+    t('12 Cancelled needs no price; Completed with one saves; the price cannot be cleared afterwards', $upd($pm, $ps, ['delivery_status' => 'Cancelled', 'price' => '']) === null && $upd($adminOff, $pa, ['delivery_status' => 'Completed', 'price' => '100']) === null
+        && $upd($adminOff, $pa, ['price' => '', 'edit_reason' => 'clear it']) === $need && $get($pa)['delivery']['price'] === '100.00');
+    $act = fn() => actor($adminOff, $acting());
+    t('12 admin acting mode edits as the Admin section and the log names the System Admin', adt_save_remarks($conn, $act(), $bs, ['admin_remarks' => 'Acting', 'ver' => adt_remarks_ver($get($bs)['delivery'])]) === true && strpos($lastLog($bs), 'by System Admin') !== false);
+    $kp = adt_kpi_counts($conn, actor($adminOff), 'queue'); $match = true;
+    foreach (ADT_KPIS as $k => $def) $match = $match && $kp[$k] === count(adt_list($conn, actor($adminOff), 'queue', ['kpi' => $k]));
+    t('12 every KPI card number equals the rows it opens', $match && $kp['completed'] > 0 && $kp['review'] > 0, json_encode($kp));
+    $mineK = adt_kpi_counts($conn, actor($a1), 'mine');
+    t('12 My Tickets KPI is scoped to the account', array_sum($mineK) > 0 && array_sum($mineK) < array_sum($kp) && array_sum(adt_kpi_counts($conn, actor($b1), 'mine')) === 0, json_encode($mineK));
+
+    /* 20 per page */
+    for ($i = 0; $i < 25; $i++) chk_save($conn, actor($pm), 0, $cr + $base, null, true);
+    $all = array_column(adt_list($conn, actor($adminOff), 'queue'), 'id');
+    $p1 = adt_list($conn, actor($adminOff), 'queue', ['page' => 1], $pg1); $p2 = adt_list($conn, actor($adminOff), 'queue', ['page' => 2], $pg2);
+    t('12 page 1 and 2 are 20 rows each, in order, no overlap', count($p1) === 20 && array_merge(array_column($p1, 'id'), array_column($p2, 'id')) === array_slice($all, 0, 40) && $pg1['total'] === count($all) && $pg2['page'] === 2 && $pg1['pages'] === (int)ceil(count($all) / 20), json_encode($pg1));
+    $last = adt_list($conn, actor($adminOff), 'queue', ['page' => 999], $pg9); adt_list($conn, actor($adminOff), 'queue', ['page' => 'x'], $pg0);
+    t('12 a page out of range is clamped', $pg9['page'] === $pg9['pages'] && count($last) === count($all) - 20 * ($pg9['pages'] - 1) && $pg0['page'] === 1);
+    adt_list($conn, actor($adminOff), 'queue', ['page' => 1, 'type' => 'BOOKING'], $pgB);
+    t('12 filters and KPI page over their own total; a courier-only list counts no approvals', $pgB['approvals'] === 0 && $pgB['total'] < $pg1['total'] && $pg1['approvals'] === $pg1['total'] - $pgB['total'] && count(adt_list($conn, actor($b1), 'mine', ['page' => 1], $pgN)) === $pgN['total']);
+
+    /* before the V2.1085 import, then before the V2.1084 import */
+    mysqli_query($conn, 'ALTER TABLE admin_ticket_delivery DROP COLUMN booker_name, DROP COLUMN booker_number');
+    t('12 V2.1084 without V2.1085: courier form stays off', !adt_courier_ready($conn));
+    mysqli_query($conn, 'ALTER TABLE admin_ticket_delivery DROP COLUMN trip, DROP COLUMN origin_kind, DROP COLUMN via_branches, DROP COLUMN admin_remarks, DROP COLUMN remarks_by, DROP COLUMN remarks_at');
+    t('12 before the import: new courier form and KPI off, monitoring and lists still work', !adt_courier_ready($conn) && !adt_courier_on($conn, null, actor($pm)) && adt_kpi_counts($conn, actor($adminOff), 'queue') === [] && count(adt_list($conn, actor($adminOff), 'queue', ['kpi' => 'completed'])) > 1
+        && !adt_can_request_fix($get($bs), actor($a1)) && $upd($a1, $bs, $ok) === null && ($old = chk_save($conn, actor($pm), 0, $base, null, true)) && $status($old) === 'PENDING_ADMIN');
+
+    mysqli_query($conn, 'DROP TABLE admin_ticket_delivery');
+    $d4 =chk_save($conn, actor($pm), 0, $base, null, true);
+    t('9 without the new table the old delivery flow still works', !adt_delivery_ready($conn) && $status($d4) === 'PENDING_ADMIN' && $get($d4)['delivery'] === null && count(adt_list($conn, actor($pm), 'mine')) > 0 && !adt_courier_on($conn, null, actor($pm)));
+
 } catch (Throwable $e) {
     t('check script ran without exception', false, get_class($e) . ': ' . $e->getMessage() . ' @' . basename($e->getFile()) . ':' . $e->getLine());
 } finally {

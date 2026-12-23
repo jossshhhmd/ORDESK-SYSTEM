@@ -8,6 +8,8 @@ require_once __DIR__."/audit_schedule_history.php";
  * statuses and the aggregations behind the Audit Calendar page. It only reads/writes its own audit_cal_* tables and
  * reads the Audit branch catalog; nothing here touches Charges or Adjustment code. */
 
+require_once __DIR__ . '/field_output.php';
+
 if (!function_exists('acal_h')) {
     function acal_h($value) { return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
 }
@@ -646,6 +648,7 @@ if (!function_exists('acal_merge_plan')) {
             if (!acal_table_exists($conn, $t)) continue;
             foreach (acal_rows($conn, "SELECT DISTINCT inventory_id FROM `{$t}`") as $h) $ids[(int) $h['inventory_id']] = true;
         }
+        foreach (fo_visit_ids($conn) as $id) $ids[$id] = true;
         return $ids;
     }
     function acal_merge_cols() { return ['month_no', 'quarter_no', 'area', 'company', 'outlet_type', 'inventory_date', 'inventory_end_date', 'inventory_text', 'inventory_type', 'physical_by', 'reporting_by', 'closed_report_date', 'closed_text', 'remarks', 'branch_status']; }
@@ -805,6 +808,8 @@ if (!function_exists('acal_guard_import_history')) {
             $found=aper_query($conn, "SELECT i.id FROM ".fcal_t('inventories')." i JOIN `{$table}` h ON h.inventory_id=i.id WHERE i.schedule_year=? AND i.source='IMPORT' LIMIT 1", [$year]);
             if ($found) throw new RuntimeException('Import cannot replace schedules with assigned staff or activity history. Contact the '.fcal_profile()['label'].' Coordinator.');
         }
+        $done = fo_visit_ids($conn);
+        if ($done && aper_query($conn, "SELECT id FROM ".fcal_t('inventories')." WHERE schedule_year=? AND source='IMPORT' AND id IN (".implode(',', array_map('intval', $done)).") LIMIT 1", [$year])) throw new RuntimeException('Import cannot replace schedules that already have an output.');
     }
 }
 
@@ -953,6 +958,7 @@ if (!function_exists('acal_delete_imported_data')) {
         }
         if (acal_table_exists($conn, fcal_t('assignment_instructions'))) $steps[] = "DELETE FROM ".fcal_t('assignment_instructions')." WHERE source_kind='INVENTORY'"; // every inventory row goes below
         $steps[] = "DELETE FROM ".fcal_t('inventories')."";
+        if (fo_ready($conn)) $steps[] = "DELETE FROM " . fo_t('outputs') . " WHERE activity_key LIKE 'visit:%' OR (activity_key LIKE 'daily:%' AND activity_key NOT LIKE 'daily:native:%')";
         $steps[] = "DELETE FROM ".fcal_t('import_batches')."";
         /* Imported "Daily activity" rows (Import daily activities workbook) and the corrections made on them. Staff-entered native daily rows are not touched. */
         if (acal_table_exists($conn, fcal_t('daily_activities'))) {
@@ -1174,6 +1180,7 @@ if (!function_exists('acal_report_submissions')) {
             $sql = "SELECT u.inventory_id, MIN(u.created_at) AS submitted_at FROM ".fcal_t('staff_updates')." u JOIN ".fcal_t('inventories')." i ON i.id=u.inventory_id JOIN ".fcal_t('personnel_assignments')." a ON a.inventory_id=u.inventory_id AND a.employee_id=u.employee_id AND a.kind='reporting' WHERE u.kind='REPORT' AND i.schedule_year=? GROUP BY u.inventory_id";
             foreach (aper_query($conn, $sql, [(int) $year]) as $s) $map[(int) $s['inventory_id']] = $s['submitted_at'];
         } catch (Throwable $e) { /* staff reports are not installed: nothing is submitted */ }
+        if (fo_ready($conn)) foreach (aper_query($conn, "SELECT i.id, MIN(o.submitted_at) AS submitted_at FROM ".fo_t('outputs')." o JOIN ".fcal_t('inventories')." i ON o.activity_key LIKE 'visit:%' AND i.id=CAST(SUBSTRING(o.activity_key,7) AS UNSIGNED) WHERE o.status='DONE' AND i.schedule_year=? GROUP BY i.id", [(int) $year]) as $s) $map += [(int) $s['id'] => $s['submitted_at']]; // MIS: a Done output is the report
         return $map;
     }
 }
@@ -1777,6 +1784,10 @@ if (!function_exists('acal_branch_suggestions')) {
             if ($r['area'] !== '') $out['areas'][$r['area']] = true;
         }
         foreach (acal_dorm_codes() as $code => $d) $out['branches'][$code] = ['company' => (string) $d['name'], 'area' => 'DORM', 'group' => 'Dorm']; // T14: dorms join the location picker
+        foreach (fo_locations($conn) as $l) { // MIS: TC-added names join the picker; removed ones are only flagged so old schedules keep working
+            $out['branches'] += [$l['label'] => ['company' => '', 'area' => '', 'group' => '']];
+            if (!(int) $l['active']) $out['branches'][$l['label']]['hidden'] = true;
+        }
         ksort($out['branches']);
         ksort($out['companies']);
         ksort($out['areas']);
@@ -1864,9 +1875,9 @@ if (!function_exists('acal_ho_export_groups')) {
     {
         $groups = [];
         foreach ($daily as $d) {
-            if (!preg_match('/^H\.O - (.+) \/ (\d\d:\d\d)-(\d\d:\d\d)$/u', (string) $d['text'], $m)) continue;
-            $parts = explode(' / ', $m[1], 2);
-            if (count($parts) < 2) continue;
+            if (preg_match('/^H\.O \/ (\d\d:\d\d)-(\d\d:\d\d)$/', (string) $d['text'], $m)) { $m = [$m[0], '', $m[1], $m[2]]; $parts = ['', '']; } // MIS: no sections or reason
+            elseif (!preg_match('/^H\.O - (.+) \/ (\d\d:\d\d)-(\d\d:\d\d)$/u', (string) $d['text'], $m)) continue;
+            else { $parts = explode(' / ', $m[1], 2); if (count($parts) < 2) continue; }
             [$reason, $remarks] = array_pad(explode(': ', $parts[1], 2), 2, '');
             $k = $d['date'] . '|' . $d['text'];
             $groups[$k] = $groups[$k] ?? ['date' => $d['date'], 'start' => $m[2], 'end' => $m[3], 'places' => $parts[0], 'reason' => $reason, 'remarks' => $remarks, 'staff' => [], 'ids' => []];
@@ -2007,7 +2018,7 @@ if (!function_exists('acal_calendar_payload')) {
                 'p' => $r['physical_by'], 'rp' => $r['reporting_by'], 'pn' => array_values(array_unique($physicalNames)), 'rn' => array_values(array_unique($reportingNames)),
                 'pids'=>$r['personnel_links']['physical']??[], 'rids'=>$r['personnel_links']['reporting']??[], 'aids'=>$r['auditor_ids']??[],
                 'instructions' => $instructions[$r['id']] ?? [],
-                'rm' => $r['remarks'], 'src' => $r['source'], 'freq' => $r['frequency'], 'cf' => $convertedFrom[(int) $r['id']] ?? '', 'cfh' => $convertedBy[(int) $r['id']] ?? null, 'cfs' => $convertedSrc[(int) $r['id']] ?? null,
+                'rm' => $r['remarks'], 'src' => $r['source'], 'own' => $r['source_sheet'] === 'MANUAL', 'freq' => $r['frequency'], 'cf' => $convertedFrom[(int) $r['id']] ?? '', 'cfh' => $convertedBy[(int) $r['id']] ?? null, 'cfs' => $convertedSrc[(int) $r['id']] ?? null,
                 'vs' => substr((string) ($r['start_time'] ?? ''), 0, 5), 've' => substr((string) ($r['end_time'] ?? ''), 0, 5),
                 'vr' => (string) ($r['visit_reason'] ?? ''), 'vc' => (string) ($r['visit_checklist'] ?? ''),
             ];

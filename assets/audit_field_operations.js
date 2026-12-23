@@ -4,6 +4,7 @@
     const FCAL_ROOT = document.querySelector('[data-fcal-route]'); // MIS Calendar reuses this script; Audit literals are the fallback
     const FCAL_ROUTE = FCAL_ROOT?.dataset.fcalRoute || 'audit_calendar.php', FCAL_API = FCAL_ROOT?.dataset.fcalApi || 'audit_field_api.php';
     const FCAL_LABEL = FCAL_ROOT?.dataset.fcalLabel || 'Audit', FCAL_STAFF = FCAL_ROOT?.dataset.fcalStaff || 'Auditor';
+    const FCAL_OUT = !!FCAL_ROOT?.dataset.fcalOutput; // MIS: Output block replaces report submission
     const config = document.getElementById('afConfig');
     let cfg;
     try {
@@ -42,7 +43,7 @@
         return '<ol class="af-timeline">' + events.map(event => '<li><strong>' + esc(labels[event.to_status] || event.to_status) + '</strong><p class="af-muted">' + time(event.created_at) + '</p><p class="af-muted">' + esc(event.actor_name) + (String(event.actor_user_id) !== String(event.effective_user_id) ? ' acting as ' + esc(event.effective_name) : '') + '</p>' + (Number(event.is_correction) ? '<p>Correction: ' + esc(event.reason) + '</p>' : '') + (event.picture_urls || (event.attachment_url ? [event.attachment_url] : [])).map(url=>'<a href="'+esc(url)+'" target="_blank" rel="noopener"><img class="af-history-picture" src="'+esc(url)+'" alt="Activity picture" loading="lazy"></a>').join('') + '</li>').join('') + '</ol>';
     }
     function instructionHtml(item) {
-        return item ? '<section class="af-instruction"><h3>Work instructions</h3>' + (item.section ? '<p>' + esc(item.section) + '</p>' : '') + '<p style="white-space:pre-wrap;overflow-wrap:anywhere">' + esc(item.remarks) + '</p></section>' : '';
+        return item && (item.section || item.remarks) ? '<section class="af-instruction"><h3>Work instructions</h3>' + (item.section ? '<p>' + esc(item.section) + '</p>' : '') + '<p style="white-space:pre-wrap;overflow-wrap:anywhere">' + esc(item.remarks) + '</p></section>' : '';
     }
     function memberHtml(member, row) {
         const next = steps[steps.indexOf(member.activity)+1];
@@ -130,7 +131,7 @@
             const data = await api({action:'detail',id});
             if (!mount.isConnected || mount.dataset.ticket !== ticket) return;
             const row = data.schedule;
-            mount.innerHTML = (mount.hasAttribute('data-af-detail') ? '<button class="btn" type="button" data-af-back>← Back to assignments</button>' : '') + '<h2>Assignment details</h2><dl class="af-facts"><dt>Branch</dt><dd>' + esc(row.branch_name || 'Branch name not available') + ' · ' + esc(row.branch_code) + '</dd><dt>Inventory date</dt><dd>' + dates(row) + '</dd><dt>Company</dt><dd>' + esc(row.company || 'Not available') + '</dd><dt>Report progress</dt><dd>' + esc(row.report_status) + (row.report_due ? ' · Due ' + esc(row.report_due) : '') + '</dd><dt>Assigned staff</dt><dd>' + esc(data.team.map(m=>m.full_name).join(' / ') || data.legacy_physical || data.legacy_reporting || 'Unassigned ' + FCAL_STAFF) + '</dd><dt>Legacy shared remarks</dt><dd>' + esc(row.remarks || 'None') + '</dd></dl><p class="af-notice">Individual field activity does not change report progress. Times: Asia/Manila.</p>' + (row.blocked ? '<p class="af-muted">' + esc(row.blocked) + '</p>' : '') + (!data.team.length ? '<p class="af-empty">No employee-ID assignments. An authorized coordinator must explicitly select Directory personnel when editing this schedule. Historical names are not account links.</p>' : data.team.map(m=>memberHtml(m,row)).join('')) + reportPanel(data) + '<button class="btn" type="button" data-af-reload>Refresh activity</button>';
+            mount.innerHTML = (mount.hasAttribute('data-af-detail') ? '<button class="btn" type="button" data-af-back>← Back to assignments</button>' : '') + '<h2>Assignment details</h2><dl class="af-facts"><dt>Branch</dt><dd>' + esc(row.branch_name || 'Branch name not available') + ' · ' + esc(row.branch_code) + '</dd><dt>Inventory date</dt><dd>' + dates(row) + '</dd><dt>Company</dt><dd>' + esc(row.company || 'Not available') + '</dd><dt>Report progress</dt><dd>' + esc(row.report_status) + (row.report_due ? ' · Due ' + esc(row.report_due) : '') + '</dd><dt>Assigned staff</dt><dd>' + esc(data.team.map(m=>m.full_name).join(' / ') || data.legacy_physical || data.legacy_reporting || 'Unassigned ' + FCAL_STAFF) + '</dd><dt>Legacy shared remarks</dt><dd>' + esc(row.remarks || 'None') + '</dd></dl>' + (FCAL_OUT ? '<div data-fo="visit:' + esc(row.id) + '"></div>' : '') + '<p class="af-notice">Individual field activity does not change report progress. Times: Asia/Manila.</p>' + (row.blocked ? '<p class="af-muted">' + esc(row.blocked) + '</p>' : '') + (!data.team.length ? '<p class="af-empty">No employee-ID assignments. An authorized coordinator must explicitly select Directory personnel when editing this schedule. Historical names are not account links.</p>' : data.team.map(m=>memberHtml(m,row)).join('')) + reportPanel(data) + '<button class="btn" type="button" data-af-reload>Refresh activity</button>';
         } catch (error) { if (mount.dataset.ticket === ticket) mount.innerHTML = (mount.hasAttribute('data-af-detail') ? '<button class="btn" type="button" data-af-back>← Back to assignments</button>' : '') + '<p class="af-error" role="alert">' + esc(error.message) + '</p><button class="btn" type="button" data-af-reload>Try again</button>'; }
         finally { if (mount.dataset.ticket === ticket) mount.setAttribute('aria-busy','false'); }
     }
@@ -147,14 +148,14 @@
         const orig = row.source_staff_name && row.source_staff_name !== row.staff_name ? row.source_staff_name : '';
         const when = new Date(row.date + 'T12:00:00').toLocaleDateString('en-US', {weekday:'long', month:'long', day:'numeric', year:'numeric'});
         const tm = String(row.text).match(/\s*\/?\s*(\d{1,2}:\d{2}\s*-\s*\d{1,2}:\d{2})\s*$/);
-        const title = tm ? String(row.text).slice(0, tm.index) : row.text;
+        const title = FCAL_OUT && String(row.text).startsWith('H.O /') ? 'Head Office' : tm ? String(row.text).slice(0, tm.index) : row.text;
         const info = (row.instruction && row.instruction.section ? '<div><span>Section</span><strong>' + esc(row.instruction.section) + '</strong></div>' : '')
             + (orig ? '<div><span>Original staff</span><strong>' + esc(orig) + '</strong></div>' : '') + (src ? '<div><span>Source</span><strong>' + esc(src) + '</strong></div>' : '');
         return '<button class="btn" type="button" data-af-back>← Back to calendar</button><h2>Daily activity <span class="af-badge" data-af-daily-badge hidden></span></h2>'
             + '<section class="af-hero"><div class="af-chips"><span class="af-chip">📅 ' + esc(when) + '</span>' + (tm ? '<span class="af-chip af-chip-time">🕒 ' + esc(tm[1]) + '</span>' : '') + '</div><p class="af-hero-title">' + esc(title) + '</p>'
             + (info ? '<div class="af-info">' + info + '</div>' : '') + '</section>'
-            + (row.instruction && row.instruction.remarks ? '<section class="af-callout"><h3>Work instructions</h3><p>' + esc(row.instruction.remarks) + '</p></section>' : '')
-            + '<section class="af-panel" data-af-daily-reports data-activity="' + esc(row.id) + '" data-date="' + esc(row.date) + '"><h3>Report</h3><p class="af-muted">Loading reports…</p></section>';
+            + (row.instruction && row.instruction.remarks ? '<section class="af-callout"><h3>' + (FCAL_OUT && !row.instruction.section ? 'Task' : 'Work instructions') + '</h3><p>' + esc(row.instruction.remarks) + '</p></section>' : '')
+            + (FCAL_OUT ? '<div data-fo="' + esc(row.id) + '" data-date="' + esc(row.date) + '"></div>' : '<section class="af-panel" data-af-daily-reports data-activity="' + esc(row.id) + '" data-date="' + esc(row.date) + '"><h3>Report</h3><p class="af-muted">Loading reports…</p></section>');
     }
     async function loadDailyReports(mount) {
         const box=mount.querySelector('[data-af-daily-reports]'); if(!box) return;

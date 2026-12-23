@@ -324,10 +324,10 @@ function accessReviewWarnings($user, $departments, $branches, $scTags) {
             $warnings[] = "SC tag required";
         }
         if ($department !== "STOCK MANAGEMENT") {
-            $warnings[] = "Department should be Stock Management";
+            $warnings[] = "Section should be Ocampos Stock Management";
         }
     } elseif ($role === "STOCK_CONTROL_VIEWER") {
-        if ($department !== "STOCK MANAGEMENT") $warnings[] = "Department should be Stock Management";
+        if ($department !== "STOCK MANAGEMENT") $warnings[] = "Section should be Ocampos Stock Management";
         if ($branch !== "") $warnings[] = "Reports-only account should not have a branch";
         if ($scTag !== "") $warnings[] = "Reports-only account should not have an SC tag";
     } elseif ($role === "STAFF" || $role === "MANAGER" || $role === "TC") {
@@ -353,7 +353,9 @@ $moduleCatalog = function_exists("ordesk_module_catalog") ? ordesk_module_catalo
 $configurableModules = array_filter($moduleCatalog, function($meta) { return empty($meta["always_on"]) && empty($meta["tc_only"]) && empty($meta["closed"]); });
 /* Grouped like the Audit Calendar section picker; option values are unchanged department names. */
 $departmentGroups = ordesk_department_groups();
-$departmentGroups["INVENTORY MANAGEMENT"] = ["INVENTORY MANAGEMENT"]; // V2.1019 (John): the I.M manager's own department; kept out of access.php so parent-manager coverage (V2.967) does not widen
+// V2.1019 (John): the I.M manager's own department, with its sections under it (same list as LOG/LGT); kept out of access.php so parent-manager coverage (V2.967) does not widen
+$departmentGroups["INVENTORY MANAGEMENT"] = ["INVENTORY MANAGEMENT", "STOCK MANAGEMENT", "SW STOCK MANAGEMENT", "PRODUCTION", "PRODUCTION SW"];
+unset($departmentGroups["STOCK MANAGEMENT"]);
 $departments = array_merge(...array_values($departmentGroups));
 /* Module Access as "role defaults + extras": green tiles are what the role already has, the rest can be added. JS picks per role/department. */
 function extraModuleGridHtml($catalog, $rows = []) {
@@ -1211,6 +1213,7 @@ $cvaultCanView = cvault_can_view();
         .review-status.warn { color: #92400e; }
         @media (max-width: 1100px) { .summary-grid { grid-template-columns: repeat(2, 1fr); } .form-grid, .filter-row { grid-template-columns: 1fr 1fr; } }
         @media (max-width: 760px) { .main { margin-left: 0; padding: 18px; } .summary-grid, .form-grid, .filter-row, .access-kpis { grid-template-columns: 1fr; } }
+        @media (min-width: 1101px) and (max-width: 1600px) { .user-form .form-grid { grid-template-columns: repeat(3, 1fr); } } /* Department/Section names must not clip */
     .access-preview{margin-top:14px;padding:13px 15px;border:1px solid #d7e4f8;border-radius:12px;background:#f7faff;display:grid;gap:4px;color:#46617f;font-size:13px}.access-preview b{color:#173f7a}.access-preview span:empty{display:none}.summary-grid{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))!important}.sc-tag-row{display:flex;gap:8px;align-items:center}.sc-tag-row select{flex:1;min-width:0}.sc-tag-row .btn{white-space:nowrap}.sc-help{display:block;margin-top:6px;color:#718096}.sc-tag-fixed{border:1px solid #d7e4f8;background:#f7faff;border-radius:10px;padding:10px 12px;display:grid;gap:3px}.sc-tag-fixed small{color:#718096}@media(max-width:700px){.sc-tag-row{align-items:stretch;flex-direction:column}}
 
         .user-table-wrap th:nth-child(1){width:20%}.user-table-wrap th:nth-child(2){width:17%}.user-table-wrap th:nth-child(3){width:19%}.user-table-wrap th:nth-child(4){width:10%}.user-table-wrap th:nth-child(5){width:12%}.user-table-wrap th:nth-child(6){width:22%}.user-table-wrap td,.access-table-wrap td,.account-table-wrap td{overflow-wrap:anywhere}.user-table-wrap .pill,.user-table-wrap .mini-pill{white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}.access-table-wrap .access-modules,.access-table-wrap .access-note-list{max-width:none}.access-table-wrap td{font-size:12px}.account-table-wrap td{font-size:12px}
@@ -1825,6 +1828,7 @@ $cvaultCanView = cvault_can_view();
 
 <script>
 const DEPT_GROUPS = <?php echo json_encode($departmentGroups); ?>;
+const ROLE_DEFAULTS = <?php echo json_encode((object)$roleDefaults); ?>;
 // Inventory v1: Company/Area only filter the Branch options; only "branch" is posted (server re-checks it).
 document.addEventListener("change", function (e) {
     if (!e.target.matches("[data-branch-company], [data-branch-area]")) return;
@@ -1840,7 +1844,6 @@ document.addEventListener("change", function (e) {
         if (!show && o.selected) sel.value = "";
     });
 });
-const ROLE_DEFAULTS = <?php echo json_encode((object)$roleDefaults); ?>;
 const FORCED_DEPT = {RETAIL: "RETAIL", CEO: "EXECUTIVE", STOCK_CONTROL: "STOCK MANAGEMENT", STOCK_CONTROL_VIEWER: "STOCK MANAGEMENT", HR: "HR"};
 
 function deptGroupOf(value) {
@@ -1889,10 +1892,11 @@ function renderSection(dp, role, all) {
     dp.sel.appendChild(blank);
     items.forEach(function(d) {
         const o = document.createElement("option");
-        o.value = d; o.textContent = d === "STOCK MANAGEMENT" ? "STOCK CONTROL" : d; // display only; stored value stays STOCK MANAGEMENT
+        o.value = d; o.textContent = {"STOCK MANAGEMENT": "OCAMPOS STOCK MANAGEMENT", "PRODUCTION": "PRODUCTION OCAMPOS"}[d] || d; // display only (LOG/LGT names); stored value unchanged
         dp.sel.appendChild(o);
     });
-    dp.sel.value = items.indexOf(cur) !== -1 ? cur : (items.length === 1 ? items[0] : "");
+    // Inventory Management starts on the department itself, so a skipped Section never saves a blank department.
+    dp.sel.value = items.indexOf(cur) !== -1 ? cur : (items.length === 1 || group === "INVENTORY MANAGEMENT" ? items[0] : "");
     dp.field.style.display = items.length > 1 ? "" : "none";
 }
 
@@ -1960,11 +1964,11 @@ function updateUserFormVisibility(form) {
             access.textContent = "Access: LGT Approval, LOG Approval, Admin Tickets, MIS Ticketing";
             tag.textContent = "";
         } else if (role === "STOCK_CONTROL_VIEWER") {
-            dep.textContent = "Department: Stock Management";
+            dep.textContent = "Department: Inventory Management";
             access.textContent = "Access: Jobs Reports only • Read only • CSV / Excel / Print allowed";
             tag.textContent = "SC Tag: None";
         } else if (role === "STOCK_CONTROL") {
-            dep.textContent = "Department: Stock Management";
+            dep.textContent = "Department: Inventory Management";
             access.textContent = "Access: Operational Stock Control + Jobs Reports";
             tag.textContent = "SC Tag: " + (scSelect && scSelect.value ? (scSelect.value === "__NEXT__" ? "Next new tag" : scSelect.value) : "Select a unique tag");
         } else if (role === "RETAIL") {
@@ -1973,7 +1977,7 @@ function updateUserFormVisibility(form) {
             access.textContent = branchValue ? "Branch: " + branchValue : "Select a branch";
             tag.textContent = "";
         } else if (role) {
-            dep.textContent = "Department: " + (departmentSelect && departmentSelect.value ? departmentSelect.value : "Select department");
+            dep.textContent = "Department: " + (departmentSelect && departmentSelect.value ? departmentSelect.selectedOptions[0].textContent : "Select department");
             access.textContent = "Access follows the selected department and role.";
             tag.textContent = "";
         } else {
@@ -1996,7 +2000,7 @@ function updateExtraModules(form, role) {
     const branch = role === "RETAIL" ? (form.querySelector('select[name="branch"]') || {}).value || "" : "";
     const has = ROLE_DEFAULTS[role + "|" + department + "|" + branch] || [];
     const on = form.querySelector("[data-custom-access-toggle]").checked;
-    const who = "Default for " + (["STAFF", "MANAGER", "TC"].indexOf(role) !== -1 && department ? department : (role === "HR" ? "HR" : form.querySelector(".role-select").selectedOptions[0].textContent.trim()));
+    const who = "Default for " + (["STAFF", "MANAGER", "TC"].indexOf(role) !== -1 && department ? form.querySelector(".department-select").selectedOptions[0].textContent : (role === "HR" ? "HR" : form.querySelector(".role-select").selectedOptions[0].textContent.trim()));
     const viewer = role === "STOCK_CONTROL_VIEWER";
     const fixed = {
         "LOG Approval": role !== "CEO" && !viewer,

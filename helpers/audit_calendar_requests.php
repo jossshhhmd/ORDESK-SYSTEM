@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/field_output.php';
 require_once __DIR__ . '/field_calendar_profile.php';
 /* V2.783: native Head Office and TC-reviewed time off; workbook receipts stay independent. */
 require_once __DIR__.'/audit_personnel.php';
@@ -95,7 +96,7 @@ function acn_conflicts($conn,array $person,array $days,$nativeOnly=false) {
 }
 function acn_assert_free($conn,array $person,array $days) {
     $conflicts=acn_conflicts($conn,$person,$days);
-    if($conflicts)throw new RuntimeException('Schedule conflict for '.$person['full_name'].': '.implode(', ',array_keys($conflicts)).'. Existing schedules were kept.',409);
+    if($conflicts)throw new RuntimeException('Schedule conflict for '.$person['full_name'].': '.implode(', ',array_map(fn($d,$w)=>"$d ($w)",array_keys($conflicts),$conflicts)).'. Existing schedules were kept.',409);
     $from=min($days);$to=max($days);
     // shortcut: corrected native source dates remain reserved, upgrade with an archival-safe rebooking design.
     $reserved=aper_query($conn,'SELECT activity_date FROM '.fcal_t('native_daily').' WHERE employee_id=? AND activity_date BETWEEN ? AND ?',[(int)$person['id'],$from,$to]);
@@ -112,6 +113,12 @@ function acn_type_label($type) { return ['RD'=>'Rest Day','LWP'=>'Leave with pay
 /* The one place that validates the H.O fields (sections, reason, remarks, times) and builds the activity text.
  * Used by acn_create_ho and by the Rest Day -> H.O correction (acx_save). Format is read back by dayKind / ask_ho_parse / live notifications. */
 function acn_ho_text(array $post) {
+    if (fo_on()) { // MIS (2026-12-23): no Where/Reason; the optional Task is kept as the work instruction, never in this text
+        $start=$post['start_time']??null;$end=$post['end_time']??null;
+        foreach([$start,$end] as $t)if(!is_string($t)||!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/',$t))throw new RuntimeException('Enter a valid start and end time.',422);
+        if(strcmp($end,$start)<=0)throw new RuntimeException('End time must be after start time.',422);
+        return ['text'=>'H.O / '.$start.'-'.$end,'section'=>''];
+    }
     // V2.834: one H.O. visit can cover several sections; instruction rows keep one code (MULTI when more than one).
     $codes=is_array($post['section_codes']??null)?$post['section_codes']:[];
     foreach($codes as $c)if(!is_string($c)||!isset(aci_active_sections()[$c]))throw new RuntimeException('Choose a department and section.',422);
@@ -138,7 +145,7 @@ function acn_create_ho($conn,array $post) {
     aci_require_ready($conn);
     ['text'=>$text,'section'=>$section]=acn_ho_text($post);
     $ids=aci_ids($post['staff_ids']??null);
-    $instructions=aci_instructions($post['instructions']??null,$ids);
+    $instructions=fo_on()?array_fill_keys($ids,acn_text($post['task']??'',200,false)):aci_instructions($post['instructions']??null,$ids,true);
     if(($post['assignment_complete']??'')!=='1')throw new RuntimeException('Incomplete assignment input. Check PHP input limits and retry.',422);
     return aper_tx($conn,function()use($conn,$post,$key,$days,$text,$ids,$section,$instructions) {
         acn_lock($conn,true);$actor=acn_actor($conn);
@@ -147,7 +154,7 @@ function acn_create_ho($conn,array $post) {
             if(array_map('intval',array_column($old,'employee_id'))!==$ids)throw new RuntimeException('Form already saved with different staff. Reload it.',409);
             foreach($old as $r)if($r['origin']!=='HO'||$r['activity_date']!==$days[0]||$r['activity_text']!==$text||(int)$r['actor_user_id']!==$actor['actor']||(int)$r['effective_user_id']!==$actor['effective'])throw new RuntimeException('Form already saved with different details. Reload it.',409);
             $saved=aci_load($conn,'NATIVE',array_column($old,'id'));
-            foreach($old as $r)if(($saved[$r['id']][$r['employee_id']]??null)!==['section_code'=>$section,'section'=>aci_sections()[$section],'remarks'=>$instructions[(int)$r['employee_id']]])throw new RuntimeException('Form already saved with different instructions. Reload it.',409);
+            foreach($old as $r)if(($saved[$r['id']][$r['employee_id']]??null)!==['section_code'=>$section,'section'=>aci_sections()[$section]??'','remarks'=>$instructions[(int)$r['employee_id']]])throw new RuntimeException('Form already saved with different instructions. Reload it.',409);
             return count($old);
         }
         foreach($ids as $id) {

@@ -1089,7 +1089,7 @@ if (!function_exists("ordesk_collect_live_notifications")) {
             } catch (Throwable $e) { error_log("ORDESK My Calendar notifications: " . $e->getMessage()); }
         }
 
-        /* ACCOUNTING CONTRACTS (V2.957): Accounting only; contracts ending within their reminder days. Read time, no cron. */
+        /* ACCOUNTING CONTRACTS (V2.957):Accounting only; contracts ending within their reminder days. Read time, no cron. */
         if ($ctx["is_accounting"] && ordesk_live_table_exists($conn, "acc_contracts")) {
             $today = date("Y-m-d");
             $rows = ordesk_live_rows($conn, "SELECT id,title,end_date,DATEDIFF(end_date,?) AS days_left FROM acc_contracts WHERE archived=0 AND end_date>=? AND DATEDIFF(end_date,?)<=reminder_days ORDER BY end_date LIMIT 30", "sss", $today, $today, $today);
@@ -1187,6 +1187,16 @@ if (!function_exists("ordesk_collect_live_notifications")) {
                     }
                     ordesk_live_add($items, $calMo, $r["id"], $old, $calKp . "SCHEDULE_CHANGE", "CHANGED", "Your schedule changed", $msg, $calRo . "?view=mine", "View Schedule", 84, $r["created_at"], false);
                 }
+            }
+            /* V2.1081: output bell (MIS). TC/manager see submitted outputs; staff see a reopened one. No table, no bell. */
+            $calOut = str_replace('daily_reports', 'outputs', $calT['daily_reports']);
+            if (ordesk_live_table_exists($conn, $calOut)) {
+                if (function_exists("ordesk_raw_role") && function_exists("ordesk_current_department") && ((in_array(ordesk_current_department(), $calAp["departments"] ?? [$calAp["department"]], true) && ordesk_raw_role() === "TC") || (function_exists("ordesk_parent_manager_covers") && ordesk_parent_manager_covers([$calAp["department"]])))) {
+                    $rows = ordesk_live_rows($conn, "SELECT id,employee_name,activity_date,status,submitted_at FROM {$calOut} WHERE effective_user_id<>? AND reopened_at IS NULL AND submitted_at>=DATE_SUB(NOW(), INTERVAL 14 DAY) ORDER BY submitted_at DESC LIMIT 20", "i", $ctx["user_id"]);
+                    foreach ($rows as $r) ordesk_live_add($items, $calMo, $r["id"], date("M j, Y", strtotime($r["activity_date"])), $calKp . "OUTPUT", $r["status"], "Output submitted", $r["employee_name"] . " submitted an output (" . ($r["status"] === "DONE" ? "Done" : "Pending") . ") for " . date("D, M j", strtotime($r["activity_date"])) . ".", $calRo . "?view=dashboard", "View Calendar", 81, $r["submitted_at"], false);
+                }
+                $rows = ordesk_live_rows($conn, "SELECT r.id,r.activity_date,r.reopened_at FROM {$calOut} r JOIN {$calLk} l ON l.employee_id=r.employee_id WHERE l.user_id=? AND r.reopened_at>=DATE_SUB(NOW(), INTERVAL 14 DAY) ORDER BY r.reopened_at DESC LIMIT 20", "i", $ctx["user_id"]);
+                foreach ($rows as $r) ordesk_live_add($items, $calMo, $r["id"], date("M j, Y", strtotime($r["activity_date"])), $calKp . "OUTPUT_REOPENED", "REOPENED", "Output reopened", "Your output for " . date("D, M j", strtotime($r["activity_date"])) . " was reopened. You can edit it again.", $calRo . "?view=mine", "Open Schedule", 82, $r["reopened_at"], false);
             }
             /* V2.840: daily report bell. TC sees new reports; staff see a reopened report. Reopen needs the V2.840 column. */
             if (ordesk_live_table_exists($conn, $calT['daily_reports'])) {

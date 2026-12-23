@@ -9,7 +9,7 @@ function adt_live_notifications($conn, array $ctx) {
         if (!ordesk_live_table_exists($conn, "admin_tickets") || intval($ctx["user_id"]) <= 0 || !empty($ctx["is_admin"])) return [];
         $uid = intval($ctx["user_id"]);
         $url = "admin_tickets.php?mode=view&id=";
-        $type = function ($r) { return ($r["ticket_type"] === "BOOKING" ? "Delivery" : "Approval") . " ticket "; };
+        $type = function ($r) { return ($r["ticket_type"] === "BOOKING" ? "Courier Booking" : "Approval") . " ticket "; };
         $cols = "id,ticket_no,ticket_type,requester_name,requester_branch,requester_department,status,last_remarks,tracking_no,admin_by,updated_at";
         $from = function ($r) { return $r["requester_branch"] ?: ($r["requester_department"] ?: "a section"); };
 
@@ -27,8 +27,8 @@ function adt_live_notifications($conn, array $ctx) {
                     $join = "SELECT t.id,t.ticket_no,t.requester_branch,t.requester_department,t.tracking_no,t.sent_at,d.fix_at,d.fix_data FROM admin_tickets t JOIN admin_ticket_delivery d ON d.ticket_id=t.id WHERE t.status='BOOKED' AND t.requester_id<>?";
                     foreach (ordesk_live_rows($conn, "$join AND d.fix_at IS NOT NULL AND d.fix_by<>? ORDER BY d.fix_at DESC LIMIT 30", "ii", $uid, $uid) as $r) {
                         $asked = json_decode((string)$r["fix_data"], true);
-                        $names = ["tracking_no" => "tracking number", "courier" => "courier", "company" => "company", "vehicle" => "vehicle", "requested_at" => "requested date and time"];
-                        $what = implode(", ", array_intersect_key($names, (array)($asked["new"] ?? [])));
+                        $names = ["tracking_no" => "tracking number", "courier" => "courier", "origin_kind" => "branch or section", "company" => "branch or section", "vehicle" => "vehicle", "requested_at" => "booking date", "trip" => "trip", "via_branches" => "pasabay branches"];
+                        $what = implode(", ", array_unique(array_intersect_key($names, (array)($asked["new"] ?? []))));
                         ordesk_live_add($items, "ADMIN_TICKETS", $r["id"], $r["ticket_no"], "ADT_FIX", "BOOKED", "Correction waiting for you", $r["ticket_no"] . " from " . $from($r) . " asks to change the " . ($what !== "" ? $what : "delivery details") . ".", $url . intval($r["id"]), "Review Ticket", 86, $r["fix_at"], true, $r["fix_at"]);
                     }
                     foreach (ordesk_live_rows($conn, "$join AND d.booked_by='SELF' AND t.sent_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY t.sent_at DESC LIMIT 30", "i", $uid) as $r)

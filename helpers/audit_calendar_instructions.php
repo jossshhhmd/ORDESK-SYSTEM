@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/field_output.php';
 require_once __DIR__ . '/field_calendar_profile.php';
 /* V2.804: employee-keyed instructions; caller owns authorization and transaction. */
 /* V2.830: H.O. Department -> Section offered in the form; codes fit section_code VARCHAR(8). */
@@ -110,7 +111,7 @@ function aci_load($conn,$kind,array $ids,$employee=null) {
     return $out;
 }
 function aci_save($conn,$kind,$id,array $instructions,$section,array $actor) {
-    if(!in_array($kind,['INVENTORY','NATIVE'],true)||($kind==='NATIVE'?!isset(aci_sections()[$section]):$section!==''))throw new LogicException('Invalid instruction source/section.');
+    if(!in_array($kind,['INVENTORY','NATIVE'],true)||($kind==='NATIVE'?!isset(aci_sections()[$section])&&!($section===''&&fo_on()):$section!==''))throw new LogicException('Invalid instruction source/section.');
     if(!(int)(aper_query($conn,'SELECT @@in_transaction t')[0]['t']??0))throw new LogicException('Instructions require the schedule transaction.');
     aci_require_ready($conn);
     foreach($instructions as $employee=>$remarks)aper_query($conn,'INSERT INTO '.fcal_t('assignment_instructions').'(source_kind,source_id,employee_id,section_code,remarks,created_actor_id,created_effective_id,updated_actor_id,updated_effective_id) VALUES(?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE section_code=VALUES(section_code),remarks=VALUES(remarks),updated_actor_id=VALUES(updated_actor_id),updated_effective_id=VALUES(updated_effective_id),updated_at=CURRENT_TIMESTAMP',[$kind,$id,$employee,$section,$remarks,$actor['actor'],$actor['effective'],$actor['actor'],$actor['effective']]);

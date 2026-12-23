@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/field_output.php';
 require_once __DIR__ . '/field_calendar_profile.php';
 /* Staff notes and report evidence remain private database content. */
 require_once __DIR__ . '/upload.php';
@@ -36,7 +37,8 @@ function af_report_data($conn, $id, $row, $person) {
         $r = $coordinator ? ($history[0] ?? null) : $current;
         $report = ['status'=>$current ? 'SUBMITTED' : 'NOT_SUBMITTED', 'historical'=>(bool)($r && (!$current || (int)$r['id'] !== (int)$current['id'])), 'remarks'=>$r['remarks'] ?? '', 'submitted_at'=>$r['created_at'] ?? null, 'author'=>$r['employee_name'] ?? '', 'attachment_url'=>!empty($r['has_picture']) ? ''.fcal_profile()['api_route'].'?action=attachment&id='.(int)$r['id'] : null, 'can_submit'=>(bool)($canWrite && $reporter && !$current)];
     }
-    return ['report'=>$report, 'notes'=>$notes, 'can_note'=>(bool)$canWrite];
+    if (fo_on() && $report) { $report['can_submit'] = false; if ($report['status'] !== 'SUBMITTED' && !$report['historical']) $report = null; } // MIS submits through Output
+    return ['report'=>$report, 'notes'=>$notes, 'can_note'=>(bool)$canWrite, 'output'=>fo_on()];
 }
 
 function af_read_picture($file, $required = false) {
@@ -99,6 +101,7 @@ function af_report_attachment($conn, $attachmentId) {
 }
 
 function af_require_submitted_report($conn, $id) {
+    if (fo_visit_done($conn, $id)) return; // MIS: a Done output counts as the report
     af_reports_ready($conn);
     $rows = aper_query($conn, "SELECT u.id FROM ".fcal_t('staff_updates')." u JOIN ".fcal_t('personnel_assignments')." a ON a.inventory_id=u.inventory_id AND a.employee_id=u.employee_id AND a.kind='reporting' WHERE u.inventory_id=? AND u.kind='REPORT' LIMIT 1", [$id]);
     if (!$rows) throw new RuntimeException('The assigned reporting staff must submit the report before it can be closed.');
@@ -158,7 +161,8 @@ function afd_status($conn, $date) {
     try { afd_ready($conn); } catch (Throwable $e) { return ['submitted'=>[], 'unavailable'=>true]; }
     $re = afd_has_reopen($conn);
     $rows = aper_query($conn, 'SELECT DISTINCT activity_key FROM '.fcal_t('daily_reports').' WHERE activity_date=?' . ($re ? ' AND reopened_at IS NULL' : ''), [$date]);
-    return ['submitted'=>array_column($rows, 'activity_key'), 'unavailable'=>false];
+    if (fo_ready($conn)) $rows = array_merge($rows, aper_query($conn, 'SELECT activity_key FROM '.fo_t('outputs')." WHERE activity_date=? AND status='DONE'", [$date]));
+    return ['submitted'=>array_values(array_unique(array_column($rows, 'activity_key'))), 'unavailable'=>false];
 }
 
 function afd_reopen($conn, array $post) {
