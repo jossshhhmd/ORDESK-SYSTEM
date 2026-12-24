@@ -2063,7 +2063,8 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
 <!-- patch-v2.781 -->
 <div class="ordesk-mobile-header"><button type="button" id="ordeskMobileMenu" aria-controls="ordeskMobileSidebar" aria-expanded="false">☰ <span>Menu</span></button><span>ORDESK</span></div>
 <button type="button" class="ordesk-mobile-backdrop" aria-label="Close navigation" tabindex="-1" hidden></button>
-<div class="sidebar ordesk-admin-sidebar" id="ordeskMobileSidebar">
+<?php $sb_mp_menu = $sb_is_mp_mgr && !$sb_is_admin && is_file(__DIR__ . "/helpers/mp_sidebar.php"); ?>
+<div class="sidebar ordesk-admin-sidebar<?php echo $sb_mp_menu ? " mp-menu" : ""; ?>" id="ordeskMobileSidebar">
     <button type="button" class="ordesk-mobile-close" aria-label="Close navigation">Close ✕</button>
     <div class="brand-block">
         <div class="brand-row">
@@ -3111,7 +3112,10 @@ $sb_current_page = basename($_SERVER["PHP_SELF"] ?? "");
         </div>
     </details>
 
-    <?php $sbRoleMenu = (string)ob_get_flush();
+    <?php $sbRoleMenu = (string)ob_get_clean();
+    /* John 2026-12-24: Manpower Planning Manager gets the grouped menu, without Accounting (menu only; pages stay open). */
+    if ($sb_mp_menu) { require_once __DIR__ . "/helpers/mp_sidebar.php"; echo mp_sidebar_regroup($sbRoleMenu); $sb_added_modules = array_filter($sb_added_modules, function ($m) { return strpos((string)$m["route"], "accounting_") !== 0; }); }
+    else echo $sbRoleMenu;
     foreach ($sb_added_modules as $sbKey => $sbExtra) if (strpos($sbRoleMenu, 'href="' . $sbExtra["route"]) !== false) unset($sb_added_modules[$sbKey]);
     if ($sb_added_modules): ?>
     <div class="side-added">Added Modules</div>
