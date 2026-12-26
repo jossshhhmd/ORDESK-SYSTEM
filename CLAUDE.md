@@ -37,6 +37,9 @@ Maliit na task (1-2 file) = main lang, kahit tinawag ang spec; sabihin kay John 
 - Pagsamahin ang magkakaugnay na shell command sa isang call.
 - Isang topic kada session: spec+plan -> /clear -> build+test -> /clear -> security+constraints+simplify.
 
+## Mockup = build AS IS (John, 2026-12-18)
+Approved mockup = exactly what John sees in the build (nav, header, tables, popups, labels). Compare render vs mockup before reporting; no substitutes. Lists: 20 rows/page + Next. Never self-decide changes: suggest only, build after approval; agent packets say AS IS, gaps = questions. Vault: rules/mockup-is-build-as-is.md.
+
 ## UI patch gate (John, 2026-11-27: "wala na tayong slop UI/UX")
 - Bago mag-CSS: basahin vault `rules/ui-global-overrides.md` (ordesk-ui.css `!important` na rules sa GET-form buttons, th/td, input/label, `.ap-page .card`) at i-prefix ang page class.
 - Walang slide/horizontal-scroll tabs, drawers o scrollbar sa loob ng card; tabs = wrap. Status card click ay hindi "filter". Label = totoong pangalan, hindi account code.
