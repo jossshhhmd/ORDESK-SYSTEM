@@ -1,1 +1,0 @@
-document.documentElement.classList.add("ordesk-admin-mode-active");document.addEventListener("DOMContentLoaded",function(){document.body.classList.add("ordesk-admin-mode-active");});

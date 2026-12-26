@@ -1,8 +1,0 @@
-{
-  "task": "checklist only",
-  "unreviewed_drift": [],
-  "commands": {
-    "refresh": 0,
-    "export": "TIMEOUT"
-  }
-}

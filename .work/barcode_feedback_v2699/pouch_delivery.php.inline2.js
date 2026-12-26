@@ -1,1 +1,0 @@
-document.addEventListener("DOMContentLoaded",function(){ if (typeof openCreatePouchModal === "function") openCreatePouchModal(); });
