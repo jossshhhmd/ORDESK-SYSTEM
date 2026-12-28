@@ -29,6 +29,7 @@
    ca_to_act($conn,$a): array                    APPROVED rows where my section is still OPEN (+ 'involved')
    ca_counts($conn,$a): array                    [PENDING,APPROVED,RETURNED,DECLINED,CANCELLED,TO_ACT => int] in my scope */
 require_once __DIR__ . '/accounting_payments.php';
+require_once __DIR__ . '/acc_view.php';
 require_once __DIR__ . '/admin_user_control.php';
 
 const CA_STALE = 'This request was already updated. Refresh the page.';
@@ -196,7 +197,9 @@ function ca_type_scope($dept) {
 }
 
 function ca_can_manage_types(array $a) {
-    return strtoupper((string)($a['role'] ?? '')) === 'MANAGER' && trim((string)($a['department'] ?? '')) !== '';
+    $role = strtoupper((string)($a['role'] ?? ''));
+    $dept = trim((string)($a['department'] ?? ''));
+    return $dept !== '' && ($role === 'MANAGER' || ($role === 'STAFF' && $dept === 'ACCOUNTING')); // John 2026-12-28: Accounting Staff = TC
 }
 
 /** Active custom types of this department group: [code => [label, grp, scope, active]]. */
@@ -765,6 +768,7 @@ function ca_bulk_delete($conn, array $ids, $confirm, $reset) {
             ap_exec($conn, "UPDATE acc_payment_tickets SET status=IF(status='FOR_LGT','IN_REVIEW',status), ceo_approval_id=NULL WHERE ceo_approval_id IN ($in)", $t, ...$ids);
         }
         if (ap_releases_ca_ready($conn)) ap_exec($conn, "DELETE FROM acc_payment_releases WHERE ceo_approval_id IN ($in)", $t, ...$ids); // no orphan releases in Treasury
+        if (odav_ready($conn, 'ca')) ap_exec($conn, "DELETE FROM ceo_approval_acc_remarks WHERE approval_id IN ($in)", $t, ...$ids); // private remarks must never reattach after numbering restarts
         foreach (['ceo_approval_logs', 'ceo_approval_involved'] as $tbl) ap_exec($conn, "DELETE FROM $tbl WHERE approval_id IN ($in)", $t, ...$ids);
         ap_exec($conn, "DELETE FROM ceo_approvals WHERE id IN ($in)", $t, ...$ids);
         $left = (int)(ap_rows($conn, 'SELECT COUNT(*) n FROM ceo_approvals')[0]['n'] ?? 1);
@@ -859,7 +863,7 @@ function ca_can_revise($row) {
 function ca_mark_done($conn, array $a, $id, $note) {
     $row = ca_get($conn, $id);
     if (!ca_can_act($row, $a)) throw new InvalidArgumentException(CA_STALE);
-    if (in_array($a['department'], ['ACCOUNTING', 'CASH MANAGEMENT'], true) && ca_treasury_mode($conn, $row)) throw new InvalidArgumentException('This request is paid through Treasury.');
+    if (in_array($a['department'], ['ACCOUNTING', 'CASH MANAGEMENT'], true) && ca_treasury_mode($conn, $row)) throw new InvalidArgumentException(odav_send_off($conn, 'ca') ? 'Use the Done button on the request page.' : 'This request is paid through Treasury.');
     $note = trim((string)$note);
     if (mb_strlen($note) > 500) throw new InvalidArgumentException('Note is too long (max 500 characters).');
     ca_tx($conn, function () use ($conn, $a, $row, $note) {
@@ -902,6 +906,7 @@ function ca_add_release($conn, array $a, $id, $amount) {
     $amt = ap_amount($amount);
     $row = ca_get($conn, $id);
     if (!ca_acc_can($row, $a) || !ca_treasury_mode($conn, $row)) throw new InvalidArgumentException('Only Accounting can send this request to Treasury.');
+    if (odav_send_off($conn, 'ca')) throw new InvalidArgumentException('Sending to Treasury is turned off. Use the Done button.');
     return ca_tx($conn, function () use ($conn, $a, $row, $amt) {
         $r = ca_lock_acc($conn, $row['id'], 'OPEN');
         $s = ap_rows($conn, 'SELECT COUNT(*) n, COALESCE(SUM(amount),0) total FROM acc_payment_releases WHERE ceo_approval_id=?', 'i', (int)$r['id'])[0];
@@ -925,6 +930,7 @@ function ca_acc_return($conn, array $a, $id, $remark) {
         $r = ca_lock_acc($conn, $row['id'], 'OPEN');
         if (ap_exec($conn, "UPDATE ceo_approval_involved SET status='RETURN', done_note=?, done_by=? WHERE approval_id=? AND department='ACCOUNTING' AND sort_no>=2 AND status='OPEN' AND NOT EXISTS (SELECT 1 FROM acc_payment_releases WHERE ceo_approval_id=?)",
             'siii', $remark, $a['user_id'], (int)$r['id'], (int)$r['id']) !== 1) throw new InvalidArgumentException('Return is no longer possible: a release was already sent.');
+        if (odav_ready($conn, 'ca')) ap_exec($conn, "UPDATE ceo_approval_involved SET cutoff_date=NULL, cutoff_by=NULL, cutoff_at=NULL WHERE approval_id=? AND department='ACCOUNTING'", 'i', (int)$r['id']);
         ca_log($conn, $r, $a, 'ACC_RETURN', 'Accounting returned the request: ' . $remark, 'APPROVED', 'APPROVED');
     });
 }
@@ -940,7 +946,7 @@ function ca_acc_resubmit($conn, array $a, $id, array $in, $upload) {
     if ($c['budget_amount'] === null) throw new InvalidArgumentException('Budget is required while Accounting is handling this request.');
     $file = ca_store_file($upload);
     $paths = $file ? [$file['path']] : [];
-    ca_tx($conn, function () use ($conn, $a, $row, $c, $file) {
+    $again = ca_tx($conn, function () use ($conn, $a, $row, $c, $file) {
         $r = ca_lock_acc($conn, $row['id'], 'RETURN');
         $set = 'description=?, date_needed=?, payee=?, budget_amount=?, request_type=?, request_type_other=?';
         $types = 'ssssss';
@@ -948,12 +954,19 @@ function ca_acc_resubmit($conn, array $a, $id, array $in, $upload) {
         if (ca_has_cur($conn)) { $set .= ', budget_currency=?'; $types .= 's'; $vals[] = $c['budget_currency']; }
         if (ca_has_payfrom($conn)) { $set .= ', payment_from=?'; $types .= 's'; $vals[] = $c['payment_from']; }
         if ($file) { $set .= ', file_path=?, file_name=?, file_mime=?, file_size=?'; $types .= 'sssi'; array_push($vals, $file['path'], $file['original_name'], $file['mime'], (int)$file['size']); }
+        $oldCur = (string)($r['budget_currency'] ?? '') ?: 'PHP';
+        $newCur = ca_has_cur($conn) ? ((string)($c['budget_currency'] ?? '') ?: 'PHP') : $oldCur;
+        $again = ap_centavos($r['budget_amount']) !== ap_centavos($c['budget_amount']) || $oldCur !== $newCur; // John 2026-12-28: a new amount needs a new approval
+        if ($again) $set .= ", status='PENDING', updated_at=NOW()";
         if (ap_exec($conn, 'UPDATE ceo_approvals SET ' . $set . " WHERE id=? AND status='APPROVED'", $types . 'i', ...array_merge($vals, [(int)$r['id']])) < 0) throw new InvalidArgumentException(CA_STALE);
         if (ap_exec($conn, "UPDATE ceo_approval_involved SET status='OPEN', done_note=NULL, done_by=NULL WHERE approval_id=? AND department='ACCOUNTING' AND sort_no>=2 AND status='RETURN'", 'i', (int)$r['id']) !== 1) throw new InvalidArgumentException(CA_STALE);
         ca_save_rev($conn, (int)$r['id'], $c);
-        ca_log($conn, $r, $a, 'ACC_RESUBMIT', $file ? 'Resubmitted to Accounting with a new file.' : 'Resubmitted to Accounting.', 'APPROVED', 'APPROVED');
+        if ($again) ca_log($conn, $r, $a, 'ACC_RESUBMIT', 'Budget changed from ' . $oldCur . ' ' . number_format((float)$r['budget_amount'], 2) . ' to ' . $newCur . ' ' . number_format((float)$c['budget_amount'], 2) . ($file ? ', with a new file' : '') . '. Sent back to LGT for approval.', 'APPROVED', 'PENDING');
+        else ca_log($conn, $r, $a, 'ACC_RESUBMIT', $file ? 'Resubmitted to Accounting with a new file.' : 'Resubmitted to Accounting.', 'APPROVED', 'APPROVED');
+        return $again;
     }, $paths);
     if ($file && !empty($row['file_path'])) ap_unlink([$row['file_path']]);
+    return $again;
 }
 
 /** Treasury (or admin, not the requester) marks one LGT release paid with the NetSuite control number.

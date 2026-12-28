@@ -216,7 +216,7 @@ $v = $mode === "resubmit" && $ticket ? $ticket : $old; // form defaults
             <?php if ($isResub): ?><input type="hidden" name="ticket_id" value="<?php echo intval($ticket["id"]); ?>"><?php endif; ?>
             <fieldset class="ap-grid">
                 <legend>Request details</legend>
-                <div><label for="ap-payee">Payee</label><input id="ap-payee" type="text" name="payee" maxlength="180" required value="<?php echo h($v["payee"] ?? ""); ?>"></div>
+                <div><label for="ap-payee">Payee</label><input id="ap-payee" type="text" name="payee" data-vendor maxlength="180" required aria-describedby="ap-payee-hint" value="<?php echo h($v["payee"] ?? ""); ?>"><div class="vp-hint" id="ap-payee-hint">Pick from the list or type a new name.</div><?php require_once __DIR__ . "/helpers/vendor_picker.php"; vendor_picker(); ?></div>
                 <div><label for="ap-amount">Amount (PHP)</label><input id="ap-amount" type="text" name="amount" inputmode="decimal" required placeholder="12,500.00" value="<?php echo h(isset($v["amount"]) ? ($isResub ? number_format((float)$v["amount"], 2, ".", "") : $v["amount"]) : ""); ?>"></div>
                 <div><label for="ap-due">Due date (optional)</label><input id="ap-due" type="date" name="due_date" value="<?php echo h($v["due_date"] ?? ""); ?>"></div>
                 <div><label for="ap-cost">Cost reference (optional)</label><input id="ap-cost" type="text" name="cost_ref" maxlength="120" value="<?php echo h($v["cost_ref"] ?? ""); ?>"></div>

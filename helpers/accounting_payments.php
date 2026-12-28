@@ -39,7 +39,7 @@ function ap_exec($conn, $sql, $types, ...$params) {
     return mysqli_stmt_affected_rows($stmt);
 }
 
-/** Effective session (Admin Access acting mode included). Approve uses the RAW role so a TC never approves. */
+/** Effective session (Admin Access acting mode included). Payment approve: the whole Accounting team (John 2026-12-28). */
 function ap_actor() {
     $raw = ordesk_raw_role();
     $dept = ordesk_current_department();
@@ -55,7 +55,7 @@ function ap_actor() {
         'department' => $dept,
         'is_acc' => $isAcc,
         'is_acc_manager' => $isAcc && $raw === 'MANAGER',
-        'is_acc_approver' => $isAcc && in_array($raw, ['TC', 'MANAGER'], true),
+        'is_acc_approver' => $isAcc,
         'is_admin' => $isAdmin,
         'is_ceo' => $isCeo,
         'is_staff' => $isAcc || $isAdmin,
@@ -248,7 +248,7 @@ function ap_transition($conn, array $a, $id, $action, $remarks = '', array $extr
         $from = ['SUBMITTED', 'RETURNED'];
     }
     if ($action === 'APPROVE') {
-        if (!$a['is_acc_approver'] && !$a['is_admin']) throw new InvalidArgumentException('Only the Accounting TC or manager can approve.');
+        if (!$a['is_acc_approver'] && !$a['is_admin']) throw new InvalidArgumentException('Only the Accounting team can approve.');
         if (ap_needs_lgt($t)) throw new InvalidArgumentException('This request needs LGT approval first.');
     }
     $old = (string)$t['status'];

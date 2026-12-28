@@ -13,7 +13,8 @@ if (!function_exists('mycal_allowed')) {
 
     function mycal_repeats() { return ['NONE' => 'Does not repeat', 'DAILY' => 'Every day', 'WEEKLY' => 'Every week', 'MONTHLY' => 'Every month']; }
 
-    function mycal_reminders() { return ['10' => '10 minutes before', '30' => '30 minutes before', '60' => '1 hour before', '1440' => '1 day before', '' => 'None']; }
+    /* Minutes. A "month" is a fixed 30 days. */
+    function mycal_reminders() { return ['10' => '10 minutes before', '30' => '30 minutes before', '60' => '1 hour before', '1440' => '1 day before', '10080' => '1 week before', '20160' => '2 weeks before', '30240' => '3 weeks before', '43200' => '1 month before', '86400' => '2 months before', '129600' => '3 months before', '' => 'None']; }
 
     /* Explicit zone: the push worker runs from the CLI, where the web bootstrap does not set it. */
     function mycal_zone() { return new DateTimeZone('Asia/Manila'); }
@@ -86,7 +87,7 @@ if (!function_exists('mycal_allowed')) {
 
     /* "Meeting Room A · Every week", or the reminder when it does not repeat. */
     function mycal_meta(array $e) {
-        $short = ['10' => '10 min', '30' => '30 min', '60' => '1 hour', '1440' => '1 day'];
+        $short = ['10' => '10 min', '30' => '30 min', '60' => '1 hour', '1440' => '1 day', '10080' => '1 week', '20160' => '2 weeks', '30240' => '3 weeks', '43200' => '1 month', '86400' => '2 months', '129600' => '3 months'];
         $parts = [(string)$e['location']];
         if (($e['repeat_rule'] ?? 'NONE') !== 'NONE') $parts[] = mycal_repeats()[$e['repeat_rule']] ?? '';
         elseif (isset($short[(string)$e['remind_minutes']])) $parts[] = 'Reminder ' . $short[(string)$e['remind_minutes']];
@@ -133,7 +134,10 @@ if (!function_exists('mycal_allowed')) {
         $min = (int)ceil(($start->getTimestamp() - $now->getTimestamp()) / 60);
         if ($min <= 0) return 'now';
         if ($min < 60) return 'in ' . $min . ' minute' . ($min === 1 ? '' : 's');
-        if ($start->format('Y-m-d') !== $now->format('Y-m-d')) return 'tomorrow';
+        if ($start->format('Y-m-d') !== $now->format('Y-m-d')) {
+            $days = $now->setTime(0, 0)->diff($start->setTime(0, 0))->days;
+            return $days === 1 ? 'tomorrow' : 'in ' . $days . ' days';
+        }
         $rest = $min % 60;
         return 'in ' . intdiv($min, 60) . ' hour' . ($min >= 120 ? 's' : '') . ($rest ? ' ' . $rest . ' min' : '');
     }
@@ -142,19 +146,25 @@ if (!function_exists('mycal_allowed')) {
     function mycal_due(array $events, DateTimeImmutable $now) {
         $out = [];
         $today = $now->format('Y-m-d');
-        $days = mycal_occurrences($events, $today, $now->modify('+1 day')->format('Y-m-d'));
+        $tomorrow = $now->modify('+1 day')->format('Y-m-d');
+        // Look as far ahead as the longest reminder, never less than a day.
+        $ahead = max(array_merge([1440], array_map('intval', array_column($events, 'remind_minutes'))));
+        $days = mycal_occurrences($events, $today, $now->modify('+' . (int)ceil($ahead / 1440) . ' days')->format('Y-m-d'));
+        $seen = []; // one reminder per event, the nearest: a long lead on a daily series would otherwise list every day
         foreach ($days as $date => $list) {
             foreach ($list as $e) {
-                if ($e['remind_minutes'] === null) continue;
+                if ($e['remind_minutes'] === null || isset($seen[$e['id']])) continue;
                 $start = new DateTimeImmutable($date . ' ' . $e['start_time'], mycal_zone());
                 $from = $start->modify('-' . (int)$e['remind_minutes'] . ' minutes');
                 if ($now < $from || $now > $start) continue;
+                $seen[$e['id']] = true;
                 $out[] = [
                     'id' => (int)$e['id'], 'ref' => (string)$e['title'], 'kind' => 'MYCAL_REMIND', 'status' => $date,
                     'title' => $e['title'] . " \u{00B7} " . mycal_lead($start, $now),
-                    'message' => implode(" \u{00B7} ", array_filter([mycal_range($e), (string)$e['location']], 'strlen')),
+                    'message' => implode(" \u{00B7} ", array_filter([$date > $tomorrow ? mycal_day($date)->format('M j') : '', mycal_range($e), (string)$e['location']], 'strlen')),
                     'url' => 'my_calendar.php?d=' . $date . '&event=' . (int)$e['id'],
-                    'at' => $from->format('Y-m-d H:i:s'), 'extra' => substr($e['start_time'], 0, 5) . '|' . (int)$e['remind_minutes'],
+                    // Never older than the event: a long lead added today must not read "80d" and sink in the bell.
+                    'at' => max($from->format('Y-m-d H:i:s'), (string)($e['created_at'] ?? '')), 'extra' => substr($e['start_time'], 0, 5) . '|' . (int)$e['remind_minutes'],
                 ];
             }
         }

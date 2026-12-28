@@ -1,0 +1,131 @@
+/* V2.1092 Accounting view (LGT + LOG). Prefixed with .ap-page to beat ordesk-ui.css globals. */
+.ap-page .odav-b { box-sizing: border-box; min-height: 40px !important; padding: 0 16px !important; border-radius: 9px !important; border: 1px solid #edf3ff !important; background: #edf3ff; color: #1e4b95; font-size: 13px; line-height: 1.2 !important; font-weight: 700 !important; font-family: inherit; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; text-decoration: none; }
+.ap-page .odav-b-main { background: #2457b8; color: #fff; border-color: #2457b8 !important; }
+.ap-page .odav-b-warn { background: #fff4e0; color: #814500; border-color: #f3d9a8 !important; }
+.ap-page .odav-b-line { background: #fff; color: #45536b; border-color: #cfd8e6 !important; }
+.ap-page .odav-b:focus-visible { outline: 3px solid #9cc3ff; outline-offset: 2px; }
+.ap-page .odav-m { margin: 4px 0 0; color: #5d6b82; font-size: 12px; font-weight: 500; }
+.ap-page .odav-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.ap-page .odav-acts form { margin: 0; display: contents; }
+
+/* list */
+.ap-page .odav-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
+.ap-page .odav-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.ap-page .odav-search { margin: 0; flex: 0 1 320px; min-width: 200px; }
+.ap-page .odav-search input { box-sizing: border-box; width: 100%; height: 40px; padding: 0 12px; border: 1px solid #cfd8e6; border-radius: 9px; font-size: 14px !important; font-weight: 500 !important; }
+.ap-page .odav-wrap { container-type: inline-size; }
+.ap-page .card.odav-card { padding: 0 !important; overflow: hidden; }
+.ap-page .odav-t { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.ap-page .odav-t th { box-sizing: border-box; background: #eaf2ff !important; color: #16468f !important; font-size: 11px !important; font-weight: 800; text-transform: uppercase; text-align: left; white-space: nowrap; padding: 12px 8px !important; border: 0; }
+.ap-page .odav-t td { box-sizing: border-box; padding: 14px 8px !important; border-top: 1px solid #edf1f7; border-bottom: 0; vertical-align: middle !important; font-size: 14px; overflow-wrap: anywhere; }
+.ap-page .odav-t th:first-child, .ap-page .odav-t td:first-child { padding-left: 16px !important; }
+.ap-page .odav-t th:last-child, .ap-page .odav-t td:last-child { padding-right: 16px !important; }
+.ap-page .odav-t tbody tr.odav-s-cutoff td { background: #fffaf0; }
+.ap-page .odav-t th.cea-cbx { width: 42px; }
+.ap-page .odav-t th.odav-c-no { width: 92px; }
+.ap-page .odav-t th.odav-c-co { width: 128px; }
+.ap-page .odav-t th.odav-c-bud { width: 118px; text-align: right; }
+.ap-page .odav-t th.odav-c-pr { width: 78px; }
+.ap-page .odav-t th.odav-c-st { width: 158px; }
+.ap-page .odav-t th.odav-c-act { width: 252px; text-align: right; }
+.ap-page .odav-t td.odav-c-bud { text-align: right; font-weight: 700; white-space: nowrap; font-size: 13px; }
+.ap-page .odav-t td.odav-c-act .odav-acts { flex-wrap: nowrap; justify-content: flex-end; }
+.ap-page .odav-t .odav-b { padding: 0 12px !important; }
+.ap-page .odav-sub { display: flex; gap: 4px; white-space: nowrap; }
+.ap-page .odav-sub span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ap-page .odav-sub b { flex: 0 0 auto; }
+.ap-page .odav-co { font-size: 12px; font-weight: 700; line-height: 1.35; overflow-wrap: break-word; }
+.ap-page .odav-pay, .ap-page .odav-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ap-page .odav-pay { font-weight: 600; }
+@container (min-width: 1100px) {
+    .ap-page .odav-t th.odav-c-no { width: 108px; }
+    .ap-page .odav-t th.odav-c-co { width: 170px; }
+    .ap-page .odav-t th.odav-c-bud { width: 130px; }
+    .ap-page .odav-t td.odav-c-bud { font-size: 14px; }
+    .ap-page .odav-co { font-size: 13px; }
+    .ap-page .odav-t th.odav-c-pr { width: 88px; }
+    .ap-page .odav-t th.odav-c-st { width: 168px; }
+    .ap-page .odav-t th.odav-c-act { width: 272px; }
+    .ap-page .odav-t .odav-b { padding: 0 16px !important; }
+}
+.ap-page .odav-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid #edf1f7; color: #5d6b82; font-size: 14px; }
+.ap-page .odav-pager { display: flex; gap: 8px; }
+.ap-page .odav-empty { margin: 0; padding: 28px 16px; text-align: center; color: #5d6b82; }
+
+/* request page */
+.ap-page .odav-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; background: #fff7e6; border: 1px solid #f3d9a8; border-radius: 10px; padding: 12px 16px; margin: 12px 0 14px; }
+.ap-page .ap-detail.odav-detail { grid-template-columns: minmax(0, 1fr) 360px; }
+.ap-page .odav-side { min-width: 0; }
+.ap-page .odav-finish label, .ap-page .odav-remarks label, .odav-dlg label { display: block; font-size: 13px !important; font-weight: 700 !important; margin: 0 0 6px; }
+.ap-page .odav-finish input[type=text] { box-sizing: border-box; min-height: 40px; padding: 0 12px !important; }
+.ap-page input#cea-note { padding: 0 12px !important; }
+.ap-page .odav-finish form { margin: 0; }
+.ap-page .odav-row { display: flex; gap: 10px; align-items: center; }
+.ap-page .odav-pubnote { background: #f7f9fc; border: 1px solid #dbe4f0; border-radius: 10px; padding: 10px 14px; margin: 12px 0; overflow-wrap: anywhere; }
+.ap-page .odav-row input[type=text] { flex: 1 1 0; min-width: 0; width: auto; }
+.ap-page .odav-row .odav-b { flex: 0 0 auto; }
+.ap-page .odav-finish .odav-return { border-top: 1px solid #edf1f7; margin-top: 18px; padding-top: 16px; }
+.ap-page .card.odav-remarks { background: #fffbef !important; border-color: #eadfb8 !important; }
+.ap-page .odav-remarks h2 { display: flex; align-items: center; gap: 8px; color: #6b4e00 !important; margin-bottom: 0; }
+.ap-page .odav-remarks p.odav-m { margin-bottom: 12px; }
+.ap-page .odav-rm { background: #fff; border: 1px solid #e4dcc5; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; font-size: 13px; }
+.ap-page .odav-rm p { margin: 5px 0 0; line-height: 1.45; overflow-wrap: anywhere; }
+.ap-page .odav-remarks textarea { box-sizing: border-box; width: 100%; margin-bottom: 10px; padding: 10px 12px !important; }
+.ap-page .cea-strip.odav-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 480px) { .ap-page .cea-strip.odav-strip li { padding-left: 6px; padding-right: 6px; } .ap-page .cea-strip.odav-strip li b { font-size: 12px; } }
+.ap-page summary.odav-b { list-style: none; width: fit-content; }
+.ap-page summary.odav-b::-webkit-details-marker { display: none; }
+.ap-page .odav-edit { margin-top: 8px; }
+.ap-page .odav-edit summary.odav-b { min-height: 32px !important; }
+.ap-page .odav-edit[open] summary { margin-bottom: 8px; }
+
+/* popups */
+.odav-dlg { width: min(400px, calc(100vw - 32px)); box-sizing: border-box; border: 1px solid #e1e8f2; border-radius: 14px; padding: 18px; color: #14213d; white-space: normal; }
+.odav-dlg::backdrop { background: rgba(20, 33, 61, .45); }
+.odav-dlg h2 { margin: 0 0 10px; font-size: 18px; line-height: 1.35; }
+.odav-dlg p { margin: 0; line-height: 1.55; color: #45536b; overflow-wrap: anywhere; }
+.odav-dlg form { margin: 0; }
+.odav-dlg form label { margin-top: 12px; }
+.odav-dlg input[type=date] { box-sizing: border-box; width: 100%; height: 42px; padding: 0 10px; border: 1px solid #cfd8e6; border-radius: 9px; font-size: 14px !important; }
+.odav-dlg .odav-m { color: #5d6b82; font-size: 12px; margin-top: 4px; }
+.odav-dbtn { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+
+@media (max-width: 1120px) { .ap-page .ap-detail.odav-detail { grid-template-columns: 1fr; } }
+@container (max-width: 960px) {
+    .ap-page .card.odav-card { background: transparent !important; border: 0 !important; box-shadow: none !important; overflow: visible; }
+    .ap-page .odav-t, .ap-page .odav-t tbody { display: block; width: 100%; }
+    .ap-page .odav-t thead { display: none; }
+    .ap-page .odav-t tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "box no chip" "co co co" "pay pay bud" "sub sub sub" "act act act"; column-gap: 0; background: #fff; border: 1px solid #e1e8f2; border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+    .ap-page .odav-t tr.odav-s-cutoff { background: #fffaf0; }
+    .ap-page .odav-t td { display: block; width: auto; padding: 0 !important; border: 0; background: transparent !important; }
+    .ap-page .odav-t td:first-child, .ap-page .odav-t td:last-child { padding: 0 !important; }
+    .ap-page .odav-t td.cea-cbx { grid-area: box; margin-right: 10px; }
+    .ap-page .odav-t td.odav-c-no { grid-area: no; }
+    .ap-page .odav-t td.odav-c-co { grid-area: co; margin-top: 8px; }
+    .ap-page .odav-t td.odav-c-pay { grid-area: pay; margin-top: 4px; }
+    .ap-page .odav-t td.odav-c-bud { grid-area: bud; margin-top: 4px; margin-left: 10px; }
+    .ap-page .odav-t td.odav-c-st { display: contents; }
+    .ap-page .odav-t td.odav-c-st > .ap-chip { grid-area: chip; justify-self: end; }
+    .ap-page .odav-t td.odav-c-st > .odav-sub { grid-area: sub; }
+    .ap-page .odav-t .odav-sub { white-space: normal; flex-wrap: wrap; }
+    .ap-page .odav-t td.odav-c-act { grid-area: act; margin-top: 12px; }
+    .ap-page .odav-t .odav-from, .ap-page .odav-t .odav-line, .ap-page .odav-t td.odav-c-pr { display: none; }
+    .ap-page .odav-t td.odav-c-act .odav-acts { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+    .ap-page .odav-t tr.odav-s-today .odav-acts [data-cut] { display: none; }
+    .ap-page .odav-foot { padding: 4px 2px; border: 0; }
+}
+@media (max-width: 760px) {
+    .ap-page .odav-search { flex: 1 1 100%; }
+    .ap-page .odav-row { flex-wrap: wrap; }
+    .ap-page .odav-row input[type=text], .ap-page .odav-row .odav-b { flex: 1 1 100%; }
+}
+.ap-page .ap-ctx > a.odav-b { margin-bottom: 12px; }
+/* History: colour on what needs reading (the title still says what it is), older entries behind a button */
+.ap-page .ap-timeline li[class^="odav-h-"] { padding: 8px 10px 8px 14px; margin-bottom: 8px; border-radius: 0 8px 8px 0; }
+.ap-page .ap-timeline li.odav-h-yellow { background: #fff6dc; border-left-color: #e0a100; }
+.ap-page .ap-timeline li.odav-h-orange { background: #ffefe3; border-left-color: #e8710a; }
+.ap-page .ap-timeline li.odav-h-green { background: #eaf7ef; border-left-color: #1f9254; }
+.ap-page .ap-timeline .ap-text { overflow-wrap: anywhere; }
+.ap-page .odav-more summary { margin: 4px 0 12px; }
+.ap-page .odav-more-hide, .ap-page .odav-more[open] .odav-more-show { display: none; }
+.ap-page .odav-more[open] .odav-more-hide { display: inline; }

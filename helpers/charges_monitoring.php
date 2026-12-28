@@ -999,7 +999,8 @@ if (!function_exists('acm_actor')) {
         foreach (ordesk_department_sections() as $group => $sections) {
             if ($group !== $section && in_array($section, $sections, true)) { $parent = $group; break; }
         }
-        $manager = $role === 'MANAGER' && $section !== ''; // V2.686: TC = MANAGER for team checks
+        // V2.686: TC = MANAGER for team checks. John 2026-12-28: Accounting Staff = TC.
+        $manager = $section !== '' && ($role === 'MANAGER' || ($role === 'STAFF' && $section === 'ACCOUNTING'));
         $a = ['kind' => '', 'uid' => $uid, 'email' => trim((string)($_SESSION['email'] ?? '')), 'dept' => $parent, 'section' => $section,
             'branch' => ordesk_current_branch(), 'manager' => $manager, 'dept_manager' => $manager && $parent === $section];
         if ($uid <= 0 || ordesk_raw_role() === 'HR') return $a; // HR role has no Charges module
@@ -1026,7 +1027,10 @@ if (!function_exists('acm_scope_where')) {
             case 'AUDIT': case 'BILLING': return $noDraft;
             case 'ADL': return "({$c}branch_section IN ('" . implode("','", acm_adl_scope_branches()) . "') AND {$noDraft})";
             case 'DEPT_MANAGER': return "({$c}submitter_department=" . $q($a['dept']) . " AND {$noDraft})";
-            case 'SECTION_MANAGER': return "({$c}submitter_department=" . $q($a['dept']) . " AND {$c}submitter_section=" . $q($a['section']) . " AND {$noDraft})";
+            case 'SECTION_MANAGER':
+                // Accounting Staff are in this scope too (2026-12-28): keep their own old/unstamped rows visible.
+                $own = $a['section'] === 'ACCOUNTING' ? " OR {$c}created_by=" . intval($a['uid']) : '';
+                return "((({$c}submitter_department=" . $q($a['dept']) . " AND {$c}submitter_section=" . $q($a['section']) . "){$own}) AND {$noDraft})";
             case 'RETAIL': return "(({$c}submitter_branch=" . $q($a['branch']) . " OR ({$c}branch_section=" . $q($a['branch']) . ' AND ' . acm_counted_sql($c === '' ? '' : rtrim($c, '.'), false) . ")) AND {$noDraft})";
             case 'STAFF': return "{$c}created_by=" . intval($a['uid']);
         }
