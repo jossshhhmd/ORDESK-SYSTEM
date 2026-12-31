@@ -67,7 +67,7 @@ $fileBase = "LOG-approved-forms-" . date("Ymd");
 
     <ol hidden data-ceaf-files>
     <?php foreach ($rows as $r): ?>
-        <li data-req-id="<?= intval($r["id"]) ?>" data-file-id="<?= trim((string)$r["file_name"]) !== "" ? intval($r["id"]) : 0 ?>" data-file-mime="<?= h(strtolower((string)$r["file_mime"])) ?>" data-file-name="<?= h(trim((string)$r["file_name"])) ?>" data-file-size="<?= intval($r["file_size"]) ?>" data-file-label="<?= h(loa_display_no($r["approval_no"])) ?>"></li>
+        <li data-req-id="<?= intval($r["id"]) ?>"><?php foreach (apf_list($conn, "loa", $r) as $f): ?><span data-ceaf-file data-file-id="<?= intval($f["id"]) ?>" data-url="<?= h(apf_kind("loa")["url"] . "?id=" . intval($r["id"]) . "&f=" . intval($f["id"])) ?>" data-file-mime="<?= h(strtolower($f["mime"])) ?>" data-file-name="<?= h($f["name"]) ?>" data-file-size="<?= intval($f["size"]) ?>" data-file-label="<?= h(loa_display_no($r["approval_no"])) ?>"></span><?php endforeach; ?></li>
     <?php endforeach; ?>
     </ol>
 
@@ -100,6 +100,7 @@ $fileBase = "LOG-approved-forms-" . date("Ymd");
 </div>
 <script src="assets/vendor/report/html2canvas-1.4.1.min.js"></script>
 <script src="assets/vendor/report/pdf-lib-1.17.1.min.js"></script>
-<script src="assets/lgt_approved.js?v=2.1047" data-ap-base="log" defer></script>
+<script src="assets/approval_files.js?v=2.1104"></script>
+<script src="assets/lgt_approved.js?v=2.1104" data-ap-base="log" defer></script>
 </body>
 </html>

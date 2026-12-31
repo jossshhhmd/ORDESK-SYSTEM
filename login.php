@@ -25,6 +25,10 @@ if (isset($_SESSION["user_id"])) {
 
 $error = "";
 $email_value = "";
+// V2.1117: arrived here because the session was already gone.
+if ($_SERVER["REQUEST_METHOD"] === "GET" && ($_GET["session"] ?? "") === "ended") {
+    $error = "Your session has ended. Please sign in again.";
+}
 
 function h($value) {
     return htmlspecialchars((string)$value, ENT_QUOTES, "UTF-8");

@@ -39,6 +39,12 @@ if (!function_exists("require_csrf_for_post")) {
 
         $token = $_POST["csrf_token"] ?? "";
         if (!verify_csrf_token($token)) {
+            // V2.1117: session already gone (idle, restart, signed out elsewhere) -> sign-in page.
+            // Page submits only: a fetch would follow the redirect and read the sign-in page as success.
+            if (empty($_SESSION["user_id"]) && ($_SERVER["HTTP_SEC_FETCH_DEST"] ?? "") === "document") {
+                header("Location: login.php?session=ended");
+                exit;
+            }
             http_response_code(403);
             exit("Invalid security token. Please go back, refresh the page, and try again.");
         }

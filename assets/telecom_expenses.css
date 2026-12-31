@@ -1,0 +1,96 @@
+/* V2.1096 Telecom Expenses. Loaded after accounting_payments.css, which gives .ap-page its sidebar offset, cards, chips and buttons. */
+.tem-page a.btn { box-sizing: border-box; }
+.tem-page .tem-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 0; }
+.tem-page .tem-grid > div { min-width: 0; }
+.tem-page .tem-grid input, .tem-page .tem-grid select, .tem-page #tem-remark { width: 100%; box-sizing: border-box; min-height: 42px; font-size: 14px !important; font-weight: 500 !important; }
+.tem-page .tem-grid input, .tem-page .tem-grid select, .tem-page #tem-remark, .tem-page .tem-search input[type=search] { padding: 0 12px !important; }
+.tem-page .btn.ap-on { background: #244a95 !important; color: #fff !important; }
+.tem-page .tem-label { display: block; font-size: 13px; font-weight: 700; color: #3c4f70; margin-bottom: 6px; }
+.tem-page .tem-auto { margin: 0; min-height: 42px; box-sizing: border-box; padding: 11px 12px; border: 1px solid #dfe7f3; border-radius: 8px; background: #f7faff; font-size: 14px; overflow-wrap: anywhere; }
+.tem-page .tem-grid.tem-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tem-page #tem-remark { margin-bottom: 14px; }
+.tem-page .tem-line-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.tem-page .tem-line-head h2 { margin: 0; flex: 1; }
+.tem-page .card.tem-dup { border-color: #f3b8b3 !important; }
+.tem-page .card.tem-dup input[data-f=ref_no] { border-color: #b42318 !important; }
+.tem-page [hidden] { display: none !important; }
+.tem-page .tem-receipt > div { min-width: 0; max-width: 100%; }
+.tem-page .tem-receipt input[type=file] { max-width: 100%; box-sizing: border-box; }
+.tem-page .tem-receipt { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; margin-top: 14px; }
+.tem-page .tem-receipt img { width: 130px; max-height: 190px; object-fit: contain; border: 1px solid #dfe7f3; border-radius: 10px; background: #f2f4f7; }
+.tem-page .tem-foot { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; }
+.tem-page .tem-foot .ap-actions { margin: 0; }
+.tem-page .btn.tem-danger { background: #fff !important; color: #b42318 !important; border: 1px solid #f3b8b3 !important; }
+.tem-page .tem-detail { display: flex; gap: 20px; align-items: flex-start; }
+.tem-page .tem-detail .tem-grid { flex: 1; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tem-page dt { font-size: 12px; color: #5f6f86; }
+.tem-page dd { margin: 2px 0 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.tem-page .tem-shot img { display: block; width: 210px; max-height: 320px; object-fit: contain; border: 1px solid #dfe7f3; border-radius: 10px; background: #f2f4f7; }
+.tem-page .tem-checks { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 8px; font-size: 14px; }
+.tem-page .tem-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 18px; }
+.tem-page .card.tem-kpi { margin-bottom: 0; display: block; text-decoration: none; color: #172033; padding: 16px 20px; }
+.tem-page .tem-kpi strong { display: block; font-size: 26px; }
+.tem-page .tem-kpi span { font-size: 13px; color: #5f6f86; }
+.tem-page .tem-kpi:hover, .tem-page .tem-kpi:focus-visible { border-color: #244a95 !important; }
+.tem-page .tem-soon { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid #edf1f6; }
+.tem-page .tem-filter { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.tem-page .tem-search { display: flex; gap: 8px; margin: 0; flex-wrap: wrap; }
+.tem-page .tem-search input[type=search] { min-width: 240px; min-height: 40px; font-size: 14px !important; font-weight: 500 !important; }
+.tem-page form.tem-search button { width: auto !important; min-width: 0 !important; }
+.tem-page table.tem-table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.tem-page .tem-table th, .tem-page .tem-table td { text-align: left; overflow: hidden; text-overflow: ellipsis; padding: 12px 8px !important; }
+.tem-page .tem-table th { white-space: nowrap; }
+.tem-page .tem-table td { vertical-align: middle !important; }
+.tem-page .tem-table .tem-tick { width: 36px; }
+.tem-page .tem-table th:last-child, .tem-page .tem-table td:last-child { width: 96px; }
+.tem-page .tem-pager { display: flex; gap: 10px; align-items: center; justify-content: flex-end; flex-wrap: wrap; margin-top: 12px; }
+.tem-page .tem-pager span { margin-right: auto; }
+.tem-page .tem-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+/* dropdowns: ordesk-ui.css button rules would centre and embolden the Company button */
+.tem-page .os-select .os-select-btn { justify-content: space-between !important; min-height: 42px !important; padding: 0 12px !important; font-size: 14px !important; font-weight: 500 !important; text-align: left !important; border: 1px solid #cfdcf3 !important; border-radius: 8px !important; background: #fff !important; box-shadow: none; }
+.tem-page .os-select .os-select-btn:focus-visible, .tem-page .os-select.is-open .os-select-btn { border-color: #075bcf !important; }
+.tem-page .tem-grid .vp-box input[data-picker] { padding-right: 32px !important; }
+.tem-page .vp-box svg { right: 11px; }
+@media (min-width: 1101px) { .tem-page .tem-line .tem-grid { grid-template-columns: 1.2fr repeat(3, minmax(0, 1fr)); } }
+
+@media (max-width: 1100px) {
+    .tem-page .tem-grid, .tem-page .tem-detail .tem-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+    .tem-page .tem-kpis, .tem-page .tem-grid, .tem-page .tem-grid.tem-grid-3, .tem-page .tem-detail .tem-grid { grid-template-columns: minmax(0, 1fr); }
+    .tem-page .tem-detail { flex-direction: column; }
+    .tem-page .tem-shot img { width: 100%; max-height: 420px; }
+    .tem-page .ap-actions .btn, .tem-page .tem-foot .ap-actions { width: 100%; }
+    .tem-page .tem-search, .tem-page .tem-search input[type=search] { width: 100%; min-width: 0; }
+    .tem-page table.tem-table thead { display: none; }
+    .tem-page table.tem-table, .tem-page .tem-table tbody, .tem-page .tem-table tr, .tem-page .tem-table td { display: block; width: 100% !important; box-sizing: border-box; }
+    .tem-page .tem-table tr { border: 1px solid #dfe7f3; border-radius: 10px; padding: 8px 10px; margin-bottom: 10px; }
+    .tem-page .tem-table td { padding: 5px 0 !important; border: 0; }
+    .tem-page .tem-table td[data-label]::before { content: attr(data-label) ": "; color: #5f6f86; font-size: 12px; }
+}
+
+/* ---------- printed Schedule of Expenses ---------- */
+.tem-paper-body { margin: 0; background: #f4f7fb; color: #111; font: 12px "Segoe UI", Arial, sans-serif; }
+.tem-paper-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; max-width: 794px; margin: 0 auto; padding: 14px 16px; font-size: 14px; }
+.tem-paper-bar button { min-height: 40px; padding: 0 22px; border: 0; border-radius: 8px; background: #244a95; color: #fff; font: 600 14px inherit; cursor: pointer; }
+.tem-paper { max-width: 794px; margin: 0 auto 24px; background: #fff; padding: 48px; box-sizing: border-box; }
+.tem-paper-head { font-size: 14px; font-weight: 700; line-height: 1.8; margin: 0 0 18px; }
+.tem-watermark { color: #b42318; font-size: 18px; font-weight: 800; letter-spacing: .08em; margin: 0 0 12px; }
+.tem-paper table { width: 100%; border-collapse: collapse; border-top: 1px solid #222; }
+.tem-paper th, .tem-paper td { border-bottom: 1px solid #222; padding: 6px; text-align: left; vertical-align: top; }
+.tem-paper .tem-num { text-align: right; white-space: nowrap; }
+.tem-paper .tem-total td { font-weight: 700; }
+.tem-sign { display: flex; justify-content: space-between; gap: 24px; margin-top: 30px; break-inside: avoid; }
+.tem-sig-space { height: 70px; }
+.tem-sig-space img { height: 70px; max-width: 220px; object-fit: contain; object-position: left bottom; }
+.tem-receipts { display: flex; flex-wrap: wrap; gap: 20px; justify-content: center; margin-top: 30px; }
+.tem-receipts figure { margin: 0; text-align: center; break-inside: avoid; }
+.tem-receipts img { max-width: 260px; max-height: 420px; border: 1px solid #ccc; }
+.tem-paper-foot { color: #555; font-size: 11px; margin: 30px 0 0; }
+@media (max-width: 760px) { .tem-paper { padding: 20px; } .tem-paper th, .tem-paper td { padding: 4px 2px; font-size: 10px; } }
+@media print {
+    @page { size: A4; margin: 12mm; }
+    .tem-paper-bar { display: none; }
+    .tem-paper-body { background: #fff; }
+    .tem-paper { margin: 0; padding: 0; max-width: none; }
+}

@@ -35,7 +35,8 @@
     const url = new URL(link.href, window.location.href);
     const here = new URL(window.location.href);
     const workspace = url.searchParams.get('workspace');
-    if (url.origin !== here.origin || url.pathname !== here.pathname
+    const page = path => path.replace(/\.php$/, '');
+    if (url.origin !== here.origin || page(url.pathname) !== page(here.pathname)
       || url.searchParams.get('view') !== 'dashboard' || url.searchParams.has('export')
       || url.searchParams.has('ajax') || !/^(?:20\d{2}|2100)$/.test(url.searchParams.get('year') || '')
       || !workspaces.has(workspace)) return null;

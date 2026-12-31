@@ -21,7 +21,7 @@ if ((string)$row["status"] !== "APPROVED") ordesk_not_found("The approval form i
 
 $no = loa_display_no($row["approval_no"]);
 $fileBase = preg_replace('/[^A-Za-z0-9-]/', '', $no) . "-approval-form";
-$fName = trim((string)$row["file_name"]); $fUrl = "log_approval_file.php?id=" . intval($row["id"]); $fMime = strtolower((string)$row["file_mime"]);
+$files = apf_list($conn, "loa", $row);
 ?><!DOCTYPE html>
 <html lang="en">
 <head>
@@ -34,6 +34,7 @@ $fName = trim((string)$row["file_name"]); $fUrl = "log_approval_file.php?id=" . 
     <link rel="stylesheet" href="assets/accounting_payments.css?v=2.1018">
     <link rel="stylesheet" href="assets/admin_tickets.css?v=2.1016.4">
     <link rel="stylesheet" href="assets/ceo_approvals.css?v=2.1048">
+    <link rel="stylesheet" href="assets/approval_files.css?v=2.1104">
     <?= loa_form_style() ?>
 </head>
 <body>
@@ -46,7 +47,7 @@ $fName = trim((string)$row["file_name"]); $fUrl = "log_approval_file.php?id=" . 
             <p>Download or print the approval form for <?= h($no) ?>.</p>
         </div>
         <div class="adt-row">
-            <?php if ($fName !== ""): ?><label class="ceaf-att-opt"><input type="checkbox" data-ceaf-att checked> <span>Include attachment</span></label><?php endif; ?>
+            <?php if ($files): ?><label class="ceaf-att-opt"><input type="checkbox" data-ceaf-att checked> <span>Include attachment</span></label><?php endif; ?>
             <button type="button" class="btn btn-primary" data-adt-dl="pdf">Download PDF</button>
             <button type="button" class="btn btn-light" data-adt-dl="jpg">Download JPEG</button>
             <button type="button" class="btn btn-light" onclick="window.print()">Print</button>
@@ -56,25 +57,24 @@ $fName = trim((string)$row["file_name"]); $fUrl = "log_approval_file.php?id=" . 
 
     <div class="card adt-form-card" id="adt-form-card">
         <?= loa_form_card_html($conn, $row) ?>
-<?php if ($fName !== ""): ?>
-        <section class="ceaf-thumbs" id="ceaf-thumbs" aria-label="Attachment thumbnails"><h3>Attachment</h3><p class="ceaf-thumbs-name"><?= h($fName) ?></p><div class="ceaf-thumb-row" data-ceaf-thumb-row></div></section>
+<?php if ($files): $many = count($files) > 1; ?>
+        <section class="ceaf-thumbs" id="ceaf-thumbs" aria-label="Attachment thumbnails"><h3><?= $many ? "Attachments" : "Attachment" ?></h3><div<?= $many ? ' class="ceaf-tiles"' : "" ?>>
+        <?php foreach ($files as $f): ?>
+            <div data-ceaf-file data-file-id="<?= intval($f["id"]) ?>" data-url="<?= h(apf_kind("loa")["url"] . "?id=" . intval($row["id"]) . "&f=" . intval($f["id"])) ?>" data-file-mime="<?= h(strtolower($f["mime"])) ?>" data-file-name="<?= h($f["name"]) ?>" data-file-size="<?= intval($f["size"]) ?>" data-file-label="<?= h($no) ?>"><p class="ceaf-thumbs-name"><?= h($f["name"]) ?></p><div class="ceaf-thumb-row" data-ceaf-thumb-row></div></div>
+        <?php endforeach; ?>
+        </div></section>
 <?php endif; ?>
     </div>
 
-    <?php if ($fName !== ""): ?>
-    <div class="card ceaf-attach" id="ceaf-attach" data-file-id="<?= intval($row["id"]) ?>" data-file-mime="<?= h($fMime) ?>" data-file-name="<?= h($fName) ?>" data-file-size="<?= intval($row["file_size"]) ?>" data-file-label="<?= h($no) ?>">
-        <h2>Attachment</h2>
-        <p class="cea-fname"><?= h($fName) ?><?= $row["file_size"] ? ' <span class="ap-muted">(' . h(number_format((int)$row["file_size"] / 1048576, 2)) . " MB)</span>" : "" ?></p>
-        <?php if ($fMime === "application/pdf"): ?><div class="cea-prev"><iframe src="<?= $fUrl ?>#toolbar=0&amp;navpanes=0&amp;view=FitH" title="Preview of <?= h($fName) ?>" loading="lazy"></iframe></div>
-        <?php elseif (in_array($fMime, ["image/jpeg", "image/png"], true)): ?><div class="cea-prev cea-prev-img"><img src="<?= $fUrl ?>" alt="Attachment <?= h($fName) ?>" loading="lazy"></div>
-        <?php endif; ?>
-    </div>
+    <?php if ($files): ?>
+    <div class="card ceaf-attach"><?= apf_cards_html($conn, "loa", $row) ?></div>
     <?php endif; ?>
 </div>
 <script src="assets/vendor/report/html2canvas-1.4.1.min.js"></script>
 <script src="assets/vendor/report/pdf-lib-1.17.1.min.js"></script>
 <script src="assets/vendor/report/pdf.min.js"></script>
-<script src="assets/lgt_approved.js?v=2.1047" data-ap-base="log"></script>
+<script src="assets/approval_files.js?v=2.1104"></script>
+<script src="assets/lgt_approved.js?v=2.1104" data-ap-base="log"></script>
 <script>
 (function () {
     var cached = null, card = document.getElementById("adt-form-card"), err = document.getElementById("adt-dl-error"), base = <?= json_encode($fileBase) ?>;
@@ -99,9 +99,9 @@ $fName = trim((string)$row["file_name"]); $fUrl = "log_approval_file.php?id=" . 
                             var w = W - 2 * m, h = w * canvas.height / canvas.width;
                             if (h > H - 2 * m) { h = H - 2 * m; w = h * canvas.width / canvas.height; }
                             pdf.addPage([W, H]).drawImage(img, { x: (W - w) / 2, y: H - m - h, width: w, height: h });
-                            var at = document.getElementById("ceaf-attach"), cb = document.querySelector("[data-ceaf-att]");
-                            if (!at || !cb || !cb.checked || !window.LgtAppr) return pdf.save();
-                            return LgtAppr.appendAttachment(pdf, { id: at.dataset.fileId, mime: at.dataset.fileMime, name: at.dataset.fileName, size: at.dataset.fileSize, label: at.dataset.fileLabel }).then(function () { return pdf.save(); });
+                            var cb = document.querySelector("[data-ceaf-att]");
+                            if (!cb || !cb.checked || !window.LgtAppr) return pdf.save();
+                            return LgtAppr.appendAll(pdf, card).then(function () { return pdf.save(); });
                         });
                     });
                 }).then(function (bytes) { save(new Blob([bytes], { type: "application/pdf" }), base + ".pdf"); });

@@ -15,17 +15,18 @@ $role = strtoupper($_SESSION["role"] ?? "");
 $branch = strtoupper(trim($_SESSION["branch"] ?? ""));
 // Stock Control files under its SC tag (SC1...), like a branch does under its branch code.
 if ($role === "STOCK_CONTROL" && $branch === "") $branch = strtoupper(trim($_SESSION["sc_tag"] ?? "")) ?: "STOCK CONTROL";
-if ($role === "HR") $branch = "HR"; // HR files and tracks like a branch, under "HR"
+if ($role === "HR") $branch = ordesk_hr_profile_home(); // HR-profile accounts file and track like a branch, under their department
 $actor = [
     "id" => intval($_SESSION["user_id"]),
     "email" => (string)($_SESSION["email"] ?? ""),
     "name" => (string)($_SESSION["full_name"] ?? ""),
     "role" => $role,
     "branch" => $branch,
+    "own" => ordesk_own_requests_only(),
     "is_mis" => $role === "ADMIN" || ordesk_is_mis_team(),
     "is_branch" => in_array($role, ["RETAIL", "STOCK_CONTROL", "HR"], true) && $branch !== "",
 ];
-if (!$actor["is_mis"] && !$actor["is_branch"]) ordesk_forbidden("Only branch accounts, Stock Control, HR and MIS can open MIS Ticketing.");
+if (!$actor["is_mis"] && !$actor["is_branch"]) ordesk_forbidden("Only branch accounts, Stock Control, HR, Online and MIS can open MIS Ticketing.");
 
 require_csrf_for_post();
 
@@ -286,7 +287,7 @@ $hasFilter = $filters["status"] !== "" || $filters["category"] !== "" || $filter
                 </div>
                 <div class="facts">
                     <div><span>Category</span><?php echo h(mt_category_label($ticket["category"])); ?></div>
-                    <div><span><?php echo $ticket["request_branch"] === "HR" ? "Department" : "Branch"; ?></span><?php echo h($ticket["request_branch"] ?: "Internal (MIS)"); ?></div>
+                    <div><span><?php echo isset(ORDESK_HR_PROFILE_DEPTS[$ticket["request_branch"]]) ? "Department" : "Branch"; ?></span><?php echo h($ticket["request_branch"] ?: "Internal (MIS)"); ?></div>
                     <div><span>Requested by</span><?php echo h($ticket["requested_by_name"] ?: $ticket["created_by_email"]); ?></div>
                     <div><span>Filed</span><?php echo h(date("M j, Y g:i A", strtotime($ticket["created_at"]))); ?></div>
                 </div>

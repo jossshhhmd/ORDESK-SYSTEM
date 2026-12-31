@@ -38,7 +38,7 @@ function adt_live_notifications($conn, array $ctx) {
                 error_log("admin tickets bell (delivery): " . $e->getMessage());
             }
         }
-        $branch = !empty($ctx["is_branch"]) ? (string)$ctx["branch"] : ""; $dept = !empty($ctx["is_branch"]) ? "" : (string)$ctx["department"];
+        $branch = !empty($ctx["is_branch"]) ? (string)$ctx["branch"] : ""; $dept = !empty($ctx["is_branch"]) || ordesk_own_requests_only() ? "" : (string)$ctx["department"];
         $rows = ordesk_live_rows($conn,
             "SELECT $cols,adl_at FROM admin_tickets WHERE (requester_id=? OR (requester_type='BRANCH' AND requester_branch=?) OR (requester_type='HO' AND requester_department=?))"
             . " AND (status IN ('FOR_REVISION','APPROVED','BOOKED','REJECTED','CANCELLED','PENDING_INVOLVED') OR (status='PENDING_ADMIN' AND adl_at IS NOT NULL)) AND updated_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY updated_at DESC LIMIT 30", "iss", $uid, $branch, $dept);

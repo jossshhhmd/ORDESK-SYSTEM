@@ -1,4 +1,6 @@
-/* Vendor picker: <input data-vendor> stays a free text box and gets a searchable list from #vendorList. */
+/* Vendor picker: <input data-vendor> stays a free text box and gets a searchable list from #vendorList.
+   The same list UI for any field: <input data-picker="datalist-id" data-noun="branches" [data-strict]> (strict = no "Use what I typed").
+   window.ordeskPicker(root) enhances inputs added after load. */
 (function () {
     var CAP = 50; // rows drawn at once; typing narrows the rest
     function norm(s) {
@@ -20,7 +22,9 @@
     }
 
     function enhance(input, list, id) {
-        var cell = input.parentElement, box = el("span", "vp-box"), panel = el("div", "vp-panel"),
+        var noun = input.dataset.noun || "vendors", inList = input.dataset.noun ? "the list" : "the vendor list", strict = input.hasAttribute("data-strict"),
+            cap = input.dataset.picker ? Infinity : CAP, // own lists are short: show all, like the dropdown they replace
+            cell = input.parentElement, box = el("span", "vp-box"), panel = el("div", "vp-panel"),
             drop = el("div"), rows = el("div", "vp-rows"), own = el("div", "vp-own"), foot = el("div", "vp-foot"), opts = [], active = -1;
         cell.classList.add("vp-cell");
         cell.insertBefore(box, input);
@@ -28,7 +32,7 @@
         box.insertAdjacentHTML("beforeend", '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3.5 6l4.5 4.5L12.5 6"/></svg>');
         drop.id = id;
         drop.setAttribute("role", "listbox");
-        drop.setAttribute("aria-label", "Vendor list");
+        drop.setAttribute("aria-label", input.dataset.noun ? noun + " list" : "Vendor list");
         drop.append(rows, own); // "Use what I typed" stays pinned under the scrolling names
         foot.setAttribute("aria-live", "polite");
         panel.hidden = true;
@@ -53,7 +57,10 @@
         }
         function listSpelling() { // John 2026-12-28: typed name that differs only by case/punctuation/spacing is saved as listed
             var key = norm(input.value).replace(/ /g, ""), same = key ? list.filter(function (v) { return v.flat === key; }) : [];
-            if (same.length === 1 && same[0].name !== input.value) input.value = same[0].name;
+            if (same.length === 1 && same[0].name !== input.value) {
+                input.value = same[0].name;
+                input.dispatchEvent(new Event("change", { bubbles: true })); // e.g. branch fills the company
+            }
         }
         function option(parent, value) {
             var o = el("div", "vp-opt");
@@ -72,18 +79,18 @@
             opts = [];
             active = -1;
             input.removeAttribute("aria-activedescendant");
-            r.hits.slice(0, CAP).forEach(function (name) {
+            r.hits.slice(0, cap).forEach(function (name) {
                 var o = option(rows, name), i = word ? name.toLowerCase().indexOf(word) : -1;
                 if (i < 0) { o.textContent = name; return; }
                 o.append(name.slice(0, i), el("b", "", name.slice(i, i + word.length)), name.slice(i + word.length));
             });
-            if (typed.length >= 2 && !r.exact) {
-                option(own, typed).append(el("strong", "", 'Use "' + typed + '"'), el("small", "", "Not in the vendor list"));
+            if (!strict && typed.length >= 2 && !r.exact) {
+                option(own, typed).append(el("strong", "", 'Use "' + typed + '"'), el("small", "", "Not in " + inList));
             }
             var n = r.hits.length;
-            foot.textContent = !r.q ? list.length.toLocaleString("en-US") + " vendors. Type to search."
-                : n > CAP ? n + " matches. Keep typing to narrow."
-                : n ? n + (n === 1 ? " match" : " matches") : "No match in the vendor list.";
+            foot.textContent = !r.q ? list.length.toLocaleString("en-US") + " " + noun + ". Type to search."
+                : n > cap ? n + " matches. Keep typing to narrow."
+                : n ? n + (n === 1 ? " match" : " matches") : "No match in " + inList + ".";
         }
         function open(e) {
             var wasClosed = panel.hidden;
@@ -127,9 +134,17 @@
         });
     }
 
+    function index(names) {
+        return names.map(function (name) { var key = norm(name); return { name: name, key: key, flat: key.replace(/ /g, "") }; });
+    }
     var data = document.getElementById("vendorList");
-    var names = data ? JSON.parse(data.textContent) : [];
-    if (!names.length) return;
-    var list = names.map(function (name) { var key = norm(name); return { name: name, key: key, flat: key.replace(/ /g, "") }; });
-    document.querySelectorAll("input[data-vendor]").forEach(function (input, i) { enhance(input, list, "vendorOptions" + i); });
+    var vendors = index(data ? JSON.parse(data.textContent) : []), count = 0;
+    window.ordeskPicker = function (root) {
+        root.querySelectorAll("input[data-vendor], input[data-picker]").forEach(function (input) {
+            var source = document.getElementById(input.dataset.picker);
+            var list = source ? index(Array.from(source.options, function (o) { return o.value; })) : vendors;
+            if (list.length) enhance(input, list, "vendorOptions" + count++); // no list = stays a plain text box
+        });
+    };
+    window.ordeskPicker(document);
 })();

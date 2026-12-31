@@ -1,6 +1,7 @@
 /* ORDESK shared single-select dropdown.
  * Enhances every <select> on the page (skip one with data-native or multiple).
- * The native select stays in the form, so submit, required checks and server code are unchanged. */
+ * The native select stays in the form, so submit, required checks and server code are unchanged.
+ * <select data-search> adds a type-to-search box on top of its list (long lists such as branches). */
 (function () {
     "use strict";
     var CHEVRON = '<svg class="os-select-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 6l4 4 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -60,10 +61,48 @@
         var active = -1;
         var typed = "";
         var typedAt = 0;
+        var find = null, findRow = null, none = null;
+        if (select.hasAttribute("data-search")) {
+            findRow = document.createElement("li");
+            findRow.className = "os-select-find";
+            findRow.setAttribute("role", "presentation");
+            findRow.innerHTML = '<input type="search" placeholder="Type to search" aria-label="Search the list" autocomplete="off">';
+            find = findRow.firstChild;
+            none = document.createElement("li");
+            none.className = "os-select-none";
+            none.setAttribute("role", "presentation");
+            none.textContent = "No match found.";
+            find.addEventListener("input", filter);
+            find.addEventListener("change", function (e) { e.stopPropagation(); }); // typing is not a choice
+            find.addEventListener("keydown", function (e) {
+                if (e.key === "ArrowDown") { e.preventDefault(); setActive(step(active, 1)); }
+                else if (e.key === "ArrowUp") { e.preventDefault(); setActive(step(active, -1)); }
+                else if (e.key === "Enter") { e.preventDefault(); if (items[active] && !items[active].hidden) choose(items[active]); }
+                else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(true); }
+                else if (e.key === "Tab") close(false);
+            });
+        }
+        function step(from, by) { // next shown option
+            for (var n = from + by; n >= 0 && n < items.length; n += by) if (!items[n].hidden) return n;
+            return from;
+        }
+        function filter() {
+            var s = find.value.trim().toLowerCase(), head = null, first = -1;
+            Array.prototype.forEach.call(list.children, function (li) {
+                if (li.className === "os-select-group") { head = li; li.hidden = true; return; }
+                var n = items.indexOf(li);
+                if (n < 0) return;
+                li.hidden = li.textContent.toLowerCase().indexOf(s) < 0;
+                if (!li.hidden) { if (head) head.hidden = false; if (first < 0) first = n; }
+            });
+            none.hidden = first >= 0;
+            if (s && first >= 0) setActive(first);
+        }
 
         function build() {
             list.innerHTML = "";
             items = [];
+            if (find) { list.appendChild(findRow); }
             var group = null;
             Array.prototype.forEach.call(select.options, function (opt, i) {
                 // A required select's empty "Choose" option is a placeholder, not a choice.
@@ -90,6 +129,7 @@
                 list.appendChild(li);
                 items.push(li);
             });
+            if (find) list.appendChild(none);
             sync();
         }
 
@@ -114,7 +154,8 @@
             items[n].classList.add("is-active");
             btn.setAttribute("aria-activedescendant", items[n].id);
             var top = items[n].offsetTop, bottom = top + items[n].offsetHeight;
-            if (top < list.scrollTop) list.scrollTop = top - 6;
+            var pad = find ? findRow.offsetHeight : 0; // the sticky search row covers the top
+            if (top < list.scrollTop + pad) list.scrollTop = top - (pad || 6);
             else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight + 6;
         }
 
@@ -126,7 +167,9 @@
             wrap.classList.add("is-open");
             btn.setAttribute("aria-expanded", "true");
             var sel = items.findIndex(function (li) { return li.getAttribute("aria-selected") === "true"; });
+            if (find) { find.value = ""; filter(); }
             setActive(sel < 0 ? 0 : sel);
+            if (find && window.matchMedia("(pointer: fine)").matches) setTimeout(function () { find.focus(); }, 30);
         }
 
         function close(refocus) {
@@ -181,7 +224,7 @@
                 else choose(items[hit]);
             }
         });
-        list.addEventListener("mousedown", function (e) { e.preventDefault(); });
+        list.addEventListener("mousedown", function (e) { if (e.target !== find) e.preventDefault(); });
         list.addEventListener("click", function (e) { choose(e.target.closest(".os-select-opt")); });
         list.addEventListener("mousemove", function (e) {
             var li = e.target.closest(".os-select-opt");

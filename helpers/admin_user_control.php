@@ -199,7 +199,8 @@ if (!function_exists('ordesk_admin_open_workspace')) {
         $_SESSION['department'] = strtoupper((string)$u['department']);
         $_SESSION['branch'] = strtoupper((string)$u['branch']);
         $_SESSION['sc_tag'] = strtoupper((string)$u['sc_tag']);
-        session_regenerate_id(true);
+        // V2.1116: keep the same session ID on switching. Regenerating deleted the old ID while polls
+        // were still in flight; their blank cookie replaced the good one ("Invalid security token").
 
         ordesk_admin_mode_audit($conn, 'OPEN_WORKSPACE', 'ACCESS', intval($u['id']), (string)$u['email'], $actorLabel . ' opened this user workspace for troubleshooting.');
         return [true, '', ordesk_admin_workspace_home($u)];
@@ -222,7 +223,7 @@ if (!function_exists('ordesk_admin_stop_mode')) {
         $_SESSION['branch'] = strtoupper((string)($actor['branch'] ?? ''));
         $_SESSION['sc_tag'] = strtoupper((string)($actor['sc_tag'] ?? ''));
         unset($_SESSION['ordesk_admin_actor'], $_SESSION['ordesk_admin_mode'], $_SESSION['ordesk_admin_target_user_id'], $_SESSION['ordesk_admin_mode_started_at']);
-        session_regenerate_id(true);
+        // Same session ID on purpose (see ordesk_admin_open_workspace).
         return [true, ''];
     }
 }
@@ -315,7 +316,7 @@ if (!function_exists('ordesk_admin_access_modules_for_user')) {
         if ($dep === 'ADMIN OFFICE') { $m=['Home','Stock Requests','Supply Processing','Inventory','Stock Movements','Reports','History']; if ($role==='MANAGER') { $m[]='Manager Approvals'; $m[]='Manager Telegram Link'; } $m[] = 'LGT Ticketing'; return $m; }
         if ($dep === 'ADL') return ['Home','Supply Approval','Branch Overview','Reports','LGT Ticketing'];
         if (in_array($dep, ['PMMD','PMDD'], true)) return ['Home','Pouch Courier Queue','Pouch Tracking','LGT Ticketing'];
-        if ($dep === 'HR') return ['Home','LGT Approval','LOG Approval','Admin Tickets','MIS Ticketing','System Support'];
+        if ($role === 'HR' || ordesk_is_hr_profile_department($dep, $role)) return ['Home','LGT Approval','LOG Approval','Admin Tickets','MIS Ticketing','System Support'];
         if ($dep === 'MANPOWER PLANNING') return ['Home','Audit Charges','Jobs Audit','Reports','Audit Directory','Admin Section Directory','MIS Directory','LGT Ticketing']; // V2.967
         if ($dep === 'AUDIT') return $role === 'TC' ? ['Home','Audit Notices','Charges Report','Reports','Audit Directory','My Audit Team','LGT Ticketing'] : ['Home','Audit Notices','Charges Report','Reports','LGT Ticketing']; // V2.686
         if (in_array($dep, ['CREATIVES / MARKETING','CREATIVE MARKETING / ONLINE'], true)) return ['Home','Materials','Requests','Secure Storage','Reports','LGT Ticketing'];

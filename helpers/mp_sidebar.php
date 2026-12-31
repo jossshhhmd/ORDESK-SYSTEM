@@ -9,7 +9,7 @@ if (!function_exists("mp_sidebar_regroup")) {
             "~^dashboard\.php~" => "home", "~^my_calendar\.php~" => "mycal",
             "~^(log|ceo)_approvals\.php~" => "approval", "~^(admin_tickets|adl_branch_setup)\.php~" => "tickets",
             "~^audit_calendar\.php.*workspace=transpo~" => "audit_link", "~^audit_calendar\.php~" => "cal_audit",
-            "~^admin_calendar\.php~" => "cal_admin", "~^mis_calendar\.php~" => "cal_mis",
+            "~^admin_calendar\.php~" => "cal_admin", "~^(mis_calendar|telecom_expenses)\.php~" => "cal_mis",
             "~^(audit_dashboard|charges_monitoring)\.php~" => "charges", "~^adjustment_report\.php~" => "adjust",
             "~^audit\.php\?mode=~" => "audit_link", "~^(monthly_supplies|inventory)\.php~" => "supplies",
             "~^system_support\.php|^support_calendar\.php~" => "support", "~^accounting_~" => "drop",

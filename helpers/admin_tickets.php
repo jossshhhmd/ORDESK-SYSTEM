@@ -321,7 +321,7 @@ function adt_logs($conn, $id) {
 function adt_scope_match($row, array $a) {
     if (!$row) return false;
     if ((string)$row['requester_type'] === 'BRANCH') return $a['is_branch'] && $a['branch'] !== '' && strtoupper((string)$row['requester_branch']) === $a['branch'];
-    return !$a['is_branch'] && $a['department'] !== '' && (string)$row['requester_department'] === $a['department'];
+    return !$a['is_branch'] && $a['department'] !== '' && (string)$row['requester_department'] === $a['department'] && !ordesk_own_requests_only();
 }
 
 function adt_can_create(array $a) {
@@ -329,7 +329,7 @@ function adt_can_create(array $a) {
 }
 
 function adt_can_queue(array $a) {
-    return $a['is_admin_office'] || $a['is_admin'] || $a['is_admin_mode'];
+    return $a['is_admin_office'] || $a['is_admin'] || ($a['is_admin_mode'] && !ordesk_own_requests_only());
 }
 
 /** Admin section review remarks (both booked_by). */
@@ -436,7 +436,7 @@ function adt_decide_fix($conn, array $a, $id, $decision, $remarks, $fixAt) {
 function adt_can_view($row, array $a) {
     if (!$row || $a['user_id'] <= 0) return false;
     if ($row['status'] === 'DRAFT') return (int)$row['requester_id'] === $a['user_id'];
-    if ($a['is_admin'] || $a['is_admin_mode'] || $a['is_admin_office']) return true;
+    if ($a['is_admin'] || $a['is_admin_office'] || ($a['is_admin_mode'] && !ordesk_own_requests_only())) return true; // acting as own-only staff sees what they see
     if ($a['is_adl'] && (int)$row['adl_user_id'] === $a['user_id']) return true;
     if (adt_involved_match($row, $a)) { // an involved department sees the ticket once it reaches them (V2.1016)
         if (in_array($row['status'], ['PENDING_INVOLVED', 'APPROVED'], true)) return true;
@@ -901,7 +901,7 @@ function adt_scope_sql(array $a, $mode) {
         $where[] = "t.status<>'DRAFT'";
     } else {
         $where[] = "((t.status='DRAFT' AND t.requester_id=?) OR (t.status<>'DRAFT' AND (t.requester_id=? OR (t.requester_type='BRANCH' AND t.requester_branch=?) OR (t.requester_type='HO' AND t.requester_department=?))))";
-        $t .= 'iiss'; array_push($p, $a['user_id'], $a['user_id'], $a['is_branch'] ? $a['branch'] : '', $a['is_branch'] ? '' : $a['department']); // scope by user type, same as adt_scope_match
+        $t .= 'iiss'; array_push($p, $a['user_id'], $a['user_id'], $a['is_branch'] ? $a['branch'] : '', $a['is_branch'] || ordesk_own_requests_only() ? '' : $a['department']); // scope by user type, same as adt_scope_match
     }
     return [$where, $t, $p];
 }

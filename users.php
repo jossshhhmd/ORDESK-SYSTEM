@@ -199,7 +199,7 @@ function accessReviewModules($user) {
     if ($id <= 0 || !function_exists("ordesk_module_grantable")) return $labels;
     $role = strtoupper(trim($user["role"] ?? ""));
     $department = strtoupper(trim($user["department"] ?? ""));
-    if ($department === "HR" && in_array($role, ["STAFF", "MANAGER", "TC"], true)) $role = "HR";
+    if (ordesk_is_hr_profile_department($department, $role)) $role = "HR";
     $rows = ordesk_user_module_access_rows($id);
     if (in_array("NONE", $rows, true)) return $labels;
     $has = ordesk_role_default_modules($role, $department, $user["branch"] ?? "", $user["email"] ?? "");
@@ -216,7 +216,7 @@ function accessReviewRoleModules($user) {
         ? ordesk_normalize_branch_code($user["branch"] ?? "")
         : strtoupper(trim($user["branch"] ?? ""));
 
-    if ($role === "HR" || ($department === "HR" && in_array($role, ["STAFF", "MANAGER", "TC"], true))) {
+    if ($role === "HR" || ordesk_is_hr_profile_department($department, $role)) {
         return ["Home", "LGT Approval", "LOG Approval", "Admin Tickets", "MIS Ticketing", "System Support"];
     }
 
@@ -241,10 +241,6 @@ function accessReviewRoleModules($user) {
     if ($role === "RETAIL") {
         if ($reviewBranch === "SWASIA") {
             return ["Jobs Ticketing", "Assigned to SW Asia", "Jobs Reports"];
-        }
-        require_once __DIR__ . "/helpers/inventory.php";
-        if (inv_branch_company($reviewBranch) === "SW") {
-            return ["Home", "Monthly Supplies"]; // John 2026-12-18: SW branch users
         }
         return ["Home", "Pouch Delivery", "Display Asset", "Billing Ticketing", "Creatives Materials"];
     }
@@ -378,7 +374,7 @@ function extraModuleGridHtml($catalog, $rows = []) {
 function departmentOptionsHtml($groups, $selected = "") {
     $out = "";
     foreach ($groups as $label => $items) {
-        $out .= '<optgroup label="' . h($label) . '">';
+        $out .= '<optgroup label="' . h(ordesk_department_label($label)) . '">';
         foreach ($items as $d) {
             $out .= '<option value="' . h($d) . '"' . ($selected === $d ? " selected" : "") . '>' . h($d) . '</option>';
         }
@@ -386,8 +382,7 @@ function departmentOptionsHtml($groups, $selected = "") {
     }
     return $out;
 }
-require_once __DIR__ . "/helpers/inventory.php";
-$branches = array_merge(inv_all_branches(), ["SWASIA"]);
+$branches = ["OFAR", "OGAL", "OMEG", "ORMI", "OMOA", "OBIC", "SWASIA"];
 $roleDefaults = []; // "ROLE|DEPARTMENT|BRANCH" => module keys that role already has
 if ($is_system_admin && function_exists("ordesk_role_default_modules")) {
     $forced = ["CEO" => "EXECUTIVE", "STOCK_CONTROL" => "STOCK MANAGEMENT", "STOCK_CONTROL_VIEWER" => "STOCK MANAGEMENT"];
@@ -694,10 +689,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             flash("error", "Retail users must have a branch.");
             redirectSelf();
         }
-        if ($role === "RETAIL" && !in_array($branch, $branches, true)) {
-            flash("error", "Choose a valid branch.");
-            redirectSelf();
-        }
 
         if ($role === "STOCK_CONTROL" && $sc_tag === "") {
             flash("error", "Stock Control users must have an SC tag.");
@@ -823,10 +814,6 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             flash("error", "Retail users must have a branch.");
             redirectSelf();
         }
-        if ($role === "RETAIL" && !in_array($branch, $branches, true)) {
-            flash("error", "Choose a valid branch.");
-            redirectSelf();
-        }
 
         if ($role === "STOCK_CONTROL" && $sc_tag === "") {
             flash("error", "Stock Control users must have an SC tag.");
@@ -873,8 +860,8 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 if (!empty($_POST["custom_module_access"])) {
                     $levels = postedModuleLevels($moduleCatalog);
                     // Restricted (old grid on screen) stays restricted until switch_to_extras. HR never is, and old picks must not follow an account into HR.
-                    $oldGrid = $existingRole !== "HR" && strtoupper(trim((string)($existing["department"] ?? ""))) !== "HR" && ordesk_user_has_custom_module_access($id, $conn);
-                    $toHr = $role === "HR" || strtoupper(trim((string)$department)) === "HR";
+                    $oldGrid = $existingRole !== "HR" && !ordesk_is_hr_profile_department($existing["department"] ?? "", $existingRole) && ordesk_user_has_custom_module_access($id, $conn);
+                    $toHr = $role === "HR" || ordesk_is_hr_profile_department($department, $role);
                     if ($oldGrid && $toHr) $levels = [];
                     $additive = !$oldGrid || $toHr || !empty($_POST["switch_to_extras"]);
                     if (ordesk_save_user_module_access($conn, $id, $levels, $current_user_id, $additive, $role)) {
@@ -1464,15 +1451,11 @@ $cvaultCanView = cvault_can_view();
                 </div>
 
                 <div class="form-group branch-field">
-                    <label>Company</label>
-                    <select data-branch-company aria-label="Company"><option value="">All</option><option value="SW">SW</option><option value="OCAMPOS">Ocampos</option></select>
-                    <label>Area</label>
-                    <select data-branch-area aria-label="Area"><option value="">All</option><?php foreach (array_keys(inv_branch_map()) as $a): if ($a !== "OCAMPOS"): ?><option value="<?php echo h($a); ?>"><?php echo h($a); ?></option><?php endif; endforeach; ?></select>
                     <label>Branch</label>
                     <select name="branch">
                         <option value="">Select Branch</option>
                         <?php foreach ($branches as $b): ?>
-                            <option value="<?php echo h($b); ?>" data-company="<?php echo h(inv_branch_company($b)); ?>" data-area="<?php echo h(inv_branch_area($b)); ?>"><?php echo h(function_exists("ordesk_branch_label") ? ordesk_branch_label($b) : $b); ?></option>
+                            <option value="<?php echo h($b); ?>"><?php echo h(function_exists("ordesk_branch_label") ? ordesk_branch_label($b) : $b); ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
@@ -1590,7 +1573,7 @@ $cvaultCanView = cvault_can_view();
                             // Restricted = old style (saved rows replace the role menu). Otherwise saved rows are extras. Old rows on HR accounts do nothing.
                             $userModuleRows = $is_system_admin && function_exists("ordesk_user_module_access_rows") ? ordesk_user_module_access_rows(intval($u["id"]), $conn) : [];
                             $userRestricted = in_array("NONE", $userModuleRows, true);
-                            if ($userRestricted && (strtoupper($userDepartment) === "HR" || strtoupper((string)($u["role"] ?? "")) === "HR")) { $userModuleRows = []; $userRestricted = false; }
+                            if ($userRestricted && (ordesk_is_hr_profile_department($userDepartment, $u["role"] ?? "") || strtoupper((string)($u["role"] ?? "")) === "HR")) { $userModuleRows = []; $userRestricted = false; }
                             $userHasCustomAccess = (bool)$userModuleRows;
                             $targetIsAdmin = strtoupper(trim((string)($u["role"] ?? ""))) === "ADMIN";
                             $canEditTarget = $can_manage_users && ($is_system_admin || !$targetIsAdmin);
@@ -1682,15 +1665,11 @@ $cvaultCanView = cvault_can_view();
                                             </div>
 
                                             <div class="form-group branch-field">
-                                                <label>Company</label>
-                                                <select data-branch-company aria-label="Company" <?php echo !$is_system_admin ? "disabled" : ""; ?>><option value="">All</option><option value="SW">SW</option><option value="OCAMPOS">Ocampos</option></select>
-                                                <label>Area</label>
-                                                <select data-branch-area aria-label="Area" <?php echo !$is_system_admin ? "disabled" : ""; ?>><option value="">All</option><?php foreach (array_keys(inv_branch_map()) as $a): if ($a !== "OCAMPOS"): ?><option value="<?php echo h($a); ?>"><?php echo h($a); ?></option><?php endif; endforeach; ?></select>
                                                 <label>Branch</label>
                                                 <select name="branch" <?php echo !$is_system_admin ? "disabled" : ""; ?>>
                                                     <option value="">Select Branch</option>
                                                     <?php foreach ($branches as $b): ?>
-                                                        <option value="<?php echo h($b); ?>" data-company="<?php echo h(inv_branch_company($b)); ?>" data-area="<?php echo h(inv_branch_area($b)); ?>" <?php echo (function_exists("ordesk_normalize_branch_code") ? ordesk_normalize_branch_code($u["branch"] ?? "") : strtoupper(trim($u["branch"] ?? ""))) === $b ? "selected" : ""; ?>>
+                                                        <option value="<?php echo h($b); ?>" <?php echo (function_exists("ordesk_normalize_branch_code") ? ordesk_normalize_branch_code($u["branch"] ?? "") : strtoupper(trim($u["branch"] ?? ""))) === $b ? "selected" : ""; ?>>
                                                             <?php echo h(function_exists("ordesk_branch_label") ? ordesk_branch_label($b) : $b); ?>
                                                         </option>
                                                     <?php endforeach; ?>
@@ -1829,21 +1808,6 @@ $cvaultCanView = cvault_can_view();
 <script>
 const DEPT_GROUPS = <?php echo json_encode($departmentGroups); ?>;
 const ROLE_DEFAULTS = <?php echo json_encode((object)$roleDefaults); ?>;
-// Inventory v1: Company/Area only filter the Branch options; only "branch" is posted (server re-checks it).
-document.addEventListener("change", function (e) {
-    if (!e.target.matches("[data-branch-company], [data-branch-area]")) return;
-    const box = e.target.closest(".branch-field");
-    const co = box.querySelector("[data-branch-company]").value;
-    const areaSel = box.querySelector("[data-branch-area]");
-    if (co !== "SW") areaSel.value = "";
-    areaSel.disabled = co !== "SW";
-    const sel = box.querySelector("select[name=branch]");
-    sel.querySelectorAll("option[value]:not([value=''])").forEach(function (o) {
-        const show = (!co || o.dataset.company === co) && (!areaSel.value || o.dataset.area === areaSel.value);
-        o.hidden = !show;
-        if (!show && o.selected) sel.value = "";
-    });
-});
 const FORCED_DEPT = {RETAIL: "RETAIL", CEO: "EXECUTIVE", STOCK_CONTROL: "STOCK MANAGEMENT", STOCK_CONTROL_VIEWER: "STOCK MANAGEMENT", HR: "HR"};
 
 function deptGroupOf(value) {
@@ -1863,7 +1827,7 @@ function setupDeptPicker(form) {
     groupSel.appendChild(blank);
     Object.keys(DEPT_GROUPS).forEach(function(g) {
         const o = document.createElement("option");
-        o.value = g; o.textContent = g;
+        o.value = g; o.textContent = g === "ONLINE AND MARKETING" ? "MARKETING / CREATIVES" : g; // = ordesk_department_label()
         groupSel.appendChild(o);
     });
     const groupField = document.createElement("div");
@@ -1992,7 +1956,8 @@ function updateUserFormVisibility(form) {
 /* Tiles and Default/Added preview lines for "role defaults + extras" boxes (restricted accounts keep the old grid). */
 function updateExtraModules(form, role) {
     const dept = (form.querySelector(".department-select") || {}).value || "";
-    if (dept === "HR" && ["STAFF", "MANAGER", "TC"].indexOf(role) !== -1) role = "HR"; // the account behaves as HR
+    const hrDepts = <?php echo json_encode(array_keys(ORDESK_HR_PROFILE_DEPTS)); ?>; // managers / TC: HR and ONLINE only
+    if (hrDepts.indexOf(dept) !== -1 && (role === "STAFF" || ((dept === "HR" || dept === "ONLINE") && ["MANAGER", "TC"].indexOf(role) !== -1))) role = "HR"; // the account behaves as HR
     const grid = form.querySelector("[data-module-access-grid].is-extras");
     const preview = form.querySelector("[data-access-preview]");
     if (!grid || !preview) return;
@@ -2000,7 +1965,7 @@ function updateExtraModules(form, role) {
     const branch = role === "RETAIL" ? (form.querySelector('select[name="branch"]') || {}).value || "" : "";
     const has = ROLE_DEFAULTS[role + "|" + department + "|" + branch] || [];
     const on = form.querySelector("[data-custom-access-toggle]").checked;
-    const who = "Default for " + (["STAFF", "MANAGER", "TC"].indexOf(role) !== -1 && department ? form.querySelector(".department-select").selectedOptions[0].textContent : (role === "HR" ? "HR" : form.querySelector(".role-select").selectedOptions[0].textContent.trim()));
+    const who = "Default for " + (["STAFF", "MANAGER", "TC"].indexOf(role) !== -1 && department ? form.querySelector(".department-select").selectedOptions[0].textContent : (role === "HR" ? (hrDepts.indexOf(department) !== -1 ? form.querySelector(".department-select").selectedOptions[0].textContent : "HR") :form.querySelector(".role-select").selectedOptions[0].textContent.trim()));
     const viewer = role === "STOCK_CONTROL_VIEWER";
     const fixed = {
         "LOG Approval": role !== "CEO" && !viewer,

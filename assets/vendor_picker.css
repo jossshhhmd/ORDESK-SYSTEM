@@ -1,7 +1,7 @@
 /* Vendor picker (payee fields) */
 .vp-cell { position: relative; scroll-margin-top: 80px; }
 .vp-box { display: block; position: relative; }
-.vp-box input[data-vendor] { width: 100%; box-sizing: border-box; padding-right: 42px !important; }
+.vp-box input[data-vendor], .vp-cell .vp-box input[data-picker] { width: 100%; box-sizing: border-box; padding-right: 42px !important; }
 .vp-box svg { position: absolute; right: 16px; top: 50%; margin-top: -8px; pointer-events: none; color: #52647f; }
 .vp-hint { margin-top: 6px; font-size: 13px; color: #5b6b82; }
 .vp-panel { position: absolute; left: 0; z-index: 30; width: max(100%, 440px); box-sizing: border-box; background: #fff; border: 1px solid #d5dfee; border-radius: 14px; box-shadow: 0 18px 40px rgba(16, 42, 76, .16); overflow: hidden; text-align: left; }

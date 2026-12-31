@@ -61,6 +61,7 @@ function cax_title($s) {
     if ($s === "CASH MANAGEMENT") return "Treasury"; // V2.1048 display only
     if ($s === "ADMIN OFFICE") return "Admin Section"; // display only, stored value unchanged
     if ($s === "CREATIVES / MARKETING") return "Creatives";
+    if ($s === "CREATIVES AND MARKETING" || $s === "ONLINE AND MARKETING") return "Marketing / Creatives";
     if ($s === "CREATIVE MARKETING / ONLINE") return "Online Marketing";
     if ($s === "MARKETING") return "Retail Marketing"; // John 2026-12-16 display only
     $t = ucwords(strtolower($s), " /-");
@@ -116,10 +117,12 @@ if ($ready) {
 }
 $defaultMode = $isQueueUser ? "queue" : "my";
 $mode = strtolower((string)($_GET["mode"] ?? $defaultMode));
-if (!in_array($mode, ["new", "my", "involved", "queue", "view", "dashboard", "approved"], true)) $mode = $defaultMode;
+if (!in_array($mode, ["new", "my", "involved", "queue", "view", "dashboard", "approved", "team"], true)) $mode = $defaultMode;
 if ($isQueueUser && in_array($mode, ["new", "my", "involved", "dashboard", "approved"], true)) $mode = "queue"; // LOG/Admin do not file requests
 if (!$isQueueUser && $mode === "queue") $mode = "my";
 if ($mode === "new" && !$canRequest) $mode = "my";
+$isTeamMgr = !$isQueueUser && apf_team_manager($actor);
+if ($mode === "team" && !$isTeamMgr) $mode = $defaultMode;
 
 if ($ready && $_SERVER["REQUEST_METHOD"] === "POST") {
     foreach (["action", "approval_id", "decision", "priority", "comment", "reason", "note", "remark", "amount", "confirm_text", "back", "back_mode", "form_token", "release_id", "release_ref"] as $k) if (isset($_POST[$k]) && !is_scalar($_POST[$k])) unset($_POST[$k]); // arrays (field[]=x) would become "Array"
@@ -146,7 +149,7 @@ if ($ready && $_SERVER["REQUEST_METHOD"] === "POST") {
             }
             $cur = loa_get($conn, $id);
             $wasPending = ($cur["status"] ?? "") === "PENDING";
-            loa_validate_form($_POST, $actor, $_FILES["file"] ?? null, trim((string)($cur["file_path"] ?? "")) !== "");
+            loa_validate_form($_POST, $actor, $_FILES["file"] ?? null, apf_kept_count($conn, "loa", $cur, $_POST["remove"] ?? []) > 0);
             loa_resubmit($conn, $actor, $id, $_POST, $_FILES["file"] ?? null);
             ap_form_token_done($tok, $id);
             cax_flash("success", $wasPending ? "Request updated." : "Request resubmitted to LOG.");
@@ -236,6 +239,15 @@ if ($ready) {
             $pendRows = $filters["status"] === "PENDING" ? $rows : loa_list($conn, $actor, array_merge(array_diff_key($filters, ["group" => 1, "section" => 1]), ["status" => "PENDING"]));
         } elseif ($mode === "my") {
             $rows = loa_list($conn, $actor, ["status" => ""]);
+        } elseif ($mode === "team") {
+            $teamStatus = strtoupper((string)($_GET["status"] ?? ""));
+            if (!isset(loa_statuses()[$teamStatus])) $teamStatus = "";
+            $teamUid = max(0, intval($_GET["staff"] ?? 0));
+            $teamCounts = loa_team_counts($conn, $teamUid);
+            $teamTotal = $teamStatus === "" ? array_sum($teamCounts) : $teamCounts[$teamStatus];
+            $teamPage = min(max(1, intval($_GET["page"] ?? 1)), max(1, (int)ceil($teamTotal / 20)));
+            $rows = loa_team_list($conn, $teamStatus, $teamUid, $teamPage);
+            $teamStaff = loa_team_staff($conn);
         } elseif ($mode === "involved") {
             $rows = loa_to_act($conn, $actor);
         } elseif ($mode === "approved") {
@@ -288,11 +300,9 @@ if ($mode === "queue") {
         ? fn($a, $b) => [$a["date_needed"] ?: "9999-12-31", $a["created_at"]] <=> [$b["date_needed"] ?: "9999-12-31", $b["created_at"]]
         : fn($a, $b) => [$gIdx[$a["_g"]] ?? 99, $a["_k"], $b["created_at"]] <=> [$gIdx[$b["_g"]] ?? 99, $b["_k"], $a["created_at"]]);
 }
-$accept = ".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx,.pptx";
-$fileHint = "PDF, JPG, PNG, Word, Excel or PowerPoint (.pptx). 1 file, max 10 MB.";
 
 /** Request form fields shared by New Request and Resubmit. $v = defaults. */
-function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lockRcv = false) { // $lockRcv: sections are fixed (Accounting fix), no pickers
+function cax_fields(array $v, array $groups, $fileField, $isResub, $lockRcv = false) { // $lockRcv: sections are fixed (Accounting fix), no pickers
     $type = strtoupper((string)($v["request_type"] ?? ""));
     $pick = fn($k, $dflt) => array_values(array_unique(array_filter(array_map(fn($x) => strtoupper(trim((string)$x)), (array)($v[$k] ?? $dflt)))));
     $inv1 = $pick("involved_1", array_merge(...array_map(fn($i) => trim((string)($i["branch"] ?? "")) !== "" ? array_map(fn($b) => $i["department"] . "|" . trim($b), explode(" | ", (string)$i["branch"])) : [$i["department"]], loa_requesters($v)) ?: [[]]));
@@ -413,15 +423,10 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
         <?php endforeach; ?>
     </div>
     <?php endif; ?>
-    <div class="cea-block"><label for="cea-desc">Description <span class="cea-req">(required)</span></label>
-        <textarea id="cea-desc" name="description" maxlength="5000" required aria-describedby="cea-desc-hint"><?php echo h($v["description"] ?? ""); ?></textarea>
-        <div class="hint cea-hintrow" id="cea-desc-hint"><span>What needs LOG's approval, and why. Up to 5000 characters.</span><span id="cea-desc-count" aria-live="polite">0 / 5000</span></div></div>
-    <div class="cea-block cea-filerow">
-        <?php $needFile = !$isResub || trim((string)($v["file_path"] ?? "")) === ""; ?>
-        <label for="cea-file"><?php echo $isResub ? "Replace file" : "Attach file"; ?> <span class="cea-req">(<?php echo $needFile ? "required" : "optional"; ?>)</span></label>
-        <input id="cea-file" type="file" name="file" accept="<?php echo h($accept); ?>"<?php echo $needFile ? " required" : ""; ?> aria-describedby="cea-file-hint">
-        <div class="hint" id="cea-file-hint"><?php echo h($fileHint); ?><?php echo $isResub ? " The current file is kept if you do not choose a new one." : ""; ?></div>
-    </div>
+    <div class="cea-block"><label for="cea-desc">Description <span class="cea-req">(Purpose, Bank Details, etc.)</span> <span class="apf-star" aria-hidden="true">*</span></label>
+        <textarea id="cea-desc" name="description" maxlength="5000" required aria-describedby="cea-desc-hint" placeholder="Purpose:&#10;Bank Details:"><?php echo h($v["description"] ?? ""); ?></textarea>
+        <div class="hint cea-hintrow" id="cea-desc-hint"><span>Required. What needs approval and why. Up to 5000 characters.</span><span id="cea-desc-count" aria-live="polite">0 / 5000</span></div></div>
+    <?php echo $fileField; ?>
     <?php if ($isResub): ?>
     <div class="cea-block"><label for="cea-remarks">Remarks <span class="cea-req">(optional)</span></label>
         <textarea id="cea-remarks" name="remarks" rows="3" maxlength="500" aria-describedby="cea-remarks-hint"><?php echo h($v["remarks"] ?? ""); ?></textarea>
@@ -441,7 +446,7 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>LOG Approvals | ORDESK</title>
     <link rel="stylesheet" href="assets/ordesk-ui.css?v=20260813-254">
-    <link rel="stylesheet" href="assets/ordesk-select.css?v=20261112">
+    <link rel="stylesheet" href="assets/ordesk-select.css?v=2.1104">
     <link rel="stylesheet" href="assets/accounting_payments.css?v=2.1018">
     <?php if ($mode === "dashboard"): ?>
     <link rel="stylesheet" href="assets/charges_overview.css?v=2.689">
@@ -449,6 +454,7 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
     <link rel="stylesheet" href="assets/audit_directory.css?v=2.736">
     <?php endif; ?>
     <link rel="stylesheet" href="assets/ceo_approvals.css?v=2.1075">
+    <link rel="stylesheet" href="assets/approval_files.css?v=2.1104">
     <link rel="stylesheet" href="assets/acc_view.css?v=2.1099">
 </head>
 <body>
@@ -465,6 +471,7 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
             <?php else: ?>
             <?php if ($canRequest): ?><a class="btn <?php echo $mode === "new" ? "ap-on" : "btn-primary"; ?>" href="?mode=new" <?php echo $mode === "new" ? 'aria-current="page"' : ""; ?>>New Request</a><?php endif; ?>
             <a class="btn <?php echo $mode === "my" ? "ap-on" : "btn-light"; ?>" href="?mode=my" <?php echo $mode === "my" ? 'aria-current="page"' : ""; ?>>My Requests</a>
+            <?php if ($isTeamMgr): $teamPending = 0; try { $teamPending = loa_team_counts($conn, 0)["PENDING"]; } catch (Throwable $e) { error_log("log_approvals team badge: " . $e->getMessage()); } ?><a class="btn <?php echo $mode === "team" ? "ap-on" : "btn-light"; ?>" href="?mode=team" <?php echo $mode === "team" ? 'aria-current="page"' : ""; ?>>Team Requests<?php echo $teamPending > 0 ? " (" . $teamPending . ")" : ""; ?></a><?php endif; ?>
             <a class="btn <?php echo $mode === "involved" ? "ap-on" : "btn-light"; ?>" href="?mode=involved" <?php echo $mode === "involved" ? 'aria-current="page"' : ""; ?>>Received<?php echo $counts["TO_ACT"] > 0 ? ' <span class="cea-count">' . intval($counts["TO_ACT"]) . "</span>" : ""; ?></a>
             <a class="btn <?php echo $mode === "approved" ? "ap-on" : "btn-light"; ?>" href="?mode=approved" <?php echo $mode === "approved" ? 'aria-current="page"' : ""; ?>>Approved Requests</a>
             <a class="btn <?php echo $mode === "dashboard" ? "ap-on" : "btn-light"; ?>" href="?mode=dashboard" <?php echo $mode === "dashboard" ? 'aria-current="page"' : ""; ?>>Dashboard</a>
@@ -493,7 +500,7 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
             <?php echo csrf_field(); ?><input type="hidden" name="form_token" value="<?php echo h(ap_form_token()); ?>">
             <input type="hidden" name="action" value="create">
             <?php $newVals = $old; // From starts empty: the requester picks it ?>
-            <?php echo cax_fields($newVals, $groups, $accept, $fileHint, false); ?>
+            <?php echo cax_fields($newVals, $groups, apf_field_html($conn, "loa", null), false); ?>
             <div class="ap-actions"><button type="submit" class="btn btn-primary" data-once>Send to LOG</button>
                 <a class="btn btn-light" href="?mode=my">Cancel</a></div>
         </form>
@@ -507,6 +514,7 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
         $st = (string)$row["status"];
         $rid = intval($row["id"]);
         $mine = loa_is_requester_section($row, $actor);
+        if (!$mine && $isTeamMgr && loa_team_view($row, $actor)) { $backMode = "team"; $backLabel = "Back to team requests"; }
         $canAct = loa_can_act($row, $actor);
         $lastComment = trim((string)$row["ceo_comment"]);
         $cLabel = ($logs && end($logs)["action"] === "REVISE") ? "Revision reason" : "LOG comment"; // a revision reason is the requester's, not LOG's
@@ -615,18 +623,7 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
                 </dl>
                 <h3>Description</h3>
                 <p class="ap-text"><?php echo h($row["description"]); ?></p>
-                <h3>Attachment</h3>
-                <?php if (trim((string)$row["file_name"]) !== ""): ?>
-                <?php $fUrl = "log_approval_file.php?id=" . $rid; $fMime = strtolower((string)$row["file_mime"]); ?>
-                <p class="cea-fname"><?php echo h($row["file_name"]); ?><?php echo $row["file_size"] ? ' <span class="ap-muted">(' . h(number_format((int)$row["file_size"] / 1048576, 2)) . " MB)</span>" : ""; ?></p>
-                <?php if ($fMime === "application/pdf"): ?><div class="cea-prev"><iframe src="<?php echo $fUrl; ?>#toolbar=0&amp;navpanes=0&amp;view=FitH" title="Preview of <?php echo h($row["file_name"]); ?>" loading="lazy"></iframe></div>
-                <?php elseif (in_array($fMime, ["image/jpeg", "image/png"], true)): ?><div class="cea-prev cea-prev-img"><img src="<?php echo $fUrl; ?>" alt="Attachment <?php echo h($row["file_name"]); ?>" loading="lazy"></div>
-                <?php else: ?><p class="ap-muted cea-nopv">This file type cannot be previewed in the browser. Use Download.</p><?php endif; ?>
-                <div class="cea-fact">
-                    <a class="btn btn-light" href="<?php echo $fUrl; ?>&amp;download=1">Download</a>
-                    <?php if ($fMime === "application/pdf" || in_array($fMime, ["image/jpeg", "image/png"], true)): ?><a class="btn btn-light" href="<?php echo $fUrl; ?>" target="_blank" rel="noopener">Full screen</a><?php endif; ?>
-                </div>
-                <?php else: ?><p class="ap-muted">No file attached.</p><?php endif; ?>
+                <?php echo apf_cards_html($conn, "loa", $row); ?>
                 <?php $rmk = loa_requester_remark($logs); if ($rmk !== ""): ?><div class="cea-rmk" role="note"><span class="cea-rmk-h">Requester remarks</span><p><?php echo nl2br(h($rmk)); ?></p></div><?php endif; ?>
                 <?php if ($lastComment !== ""): ?><h3><?php echo $cLabel; ?></h3><p class="ap-text"><?php echo h($lastComment); ?></p><?php endif; ?>
                 <?php foreach (loa_receivers($row) as $i): if ((string)$i["status"] === "DONE"): ?>
@@ -738,7 +735,7 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
                 <form method="post" enctype="multipart/form-data" class="ap-form cea-form" autocomplete="off">
                     <?php echo csrf_field(); ?><input type="hidden" name="form_token" value="<?php echo h(ap_form_token()); ?>">
                     <input type="hidden" name="action" value="resubmit"><input type="hidden" name="approval_id" value="<?php echo $rid; ?>">
-                    <?php echo cax_fields($old ?: $row, $groups, $accept, $fileHint, true); ?>
+                    <?php echo cax_fields($old ?: $row, $groups, apf_field_html($conn, "loa", $row), true); ?>
                     <div class="ap-actions"><button type="submit" class="btn btn-primary" data-once><?php echo $isPend ? "Save changes" : "Resubmit to LOG"; ?></button></div>
                 </form>
             </div>
@@ -751,7 +748,7 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
                 <form method="post" enctype="multipart/form-data" class="ap-form cea-form" autocomplete="off">
                     <?php echo csrf_field(); ?><input type="hidden" name="form_token" value="<?php echo h(ap_form_token()); ?>">
                     <input type="hidden" name="action" value="acc_resubmit"><input type="hidden" name="approval_id" value="<?php echo $rid; ?>">
-                    <?php echo cax_fields($old ?: $row, $groups, $accept, $fileHint, true, true); ?>
+                    <?php echo cax_fields($old ?: $row, $groups, apf_field_html($conn, "loa", $row), true, true); ?>
                     <div class="hint">If you change the budget, this goes back to LOG for approval before Accounting gets it again.</div>
                     <div class="ap-actions"><button type="submit" class="btn btn-primary" data-once>Send back to Accounting</button></div>
                 </form>
@@ -948,6 +945,50 @@ function cax_fields(array $v, array $groups, $accept, $fileHint, $isResub, $lock
         <?php endif; ?>
     </div>
     <?php endif; ?>
+
+<?php elseif ($mode === "team" && $loadError === ""): /* V2.1104 Inventory Manager: view only */
+    $teamUrl = fn(array $over) => "?" . http_build_query(array_filter(array_merge(["mode" => "team", "status" => $teamStatus, "staff" => $teamUid ?: null, "page" => null], $over), fn($v) => $v !== null && $v !== "")); ?>
+    <div class="card cea-qcard apf-team">
+        <p class="ap-muted apf-team-note">Inventory Manager: requests sent by your staff. View only; LOG still decides.</p>
+        <div class="apf-team-bar">
+            <nav class="cea-sub" aria-label="Status">
+                <?php foreach (["" => "All"] + loa_statuses() as $code => $label): $n = $code === "" ? array_sum($teamCounts) : $teamCounts[$code]; ?>
+                <a class="cea-st <?php echo $teamStatus === $code ? "on" : ""; ?>" href="<?php echo h($teamUrl(["status" => $code])); ?>" <?php echo $teamStatus === $code ? 'aria-current="page"' : ""; ?>><?php echo h($label); ?> <span class="cea-bd"><?php echo intval($n); ?></span></a>
+                <?php endforeach; ?>
+            </nav>
+            <form method="get" class="apf-team-staff">
+                <input type="hidden" name="mode" value="team"><input type="hidden" name="status" value="<?php echo h($teamStatus); ?>">
+                <label class="cea-sr" for="apf-staff">Staff</label>
+                <select id="apf-staff" name="staff" data-search onchange="this.form.submit()"><option value="0">All staff (type to search)</option><?php foreach ($teamStaff as $s): ?><option value="<?php echo intval($s["requester_id"]); ?>" <?php echo $teamUid === (int)$s["requester_id"] ? "selected" : ""; ?>><?php echo h($s["name"]); ?></option><?php endforeach; ?></select>
+                <noscript><button type="submit" class="btn btn-light">Show</button></noscript>
+            </form>
+        </div>
+        <?php if (!$rows): ?>
+        <div class="ap-empty"><strong>No requests here.</strong>Requests from Production SW, Production, Stock Management and SW Stock Management appear in this list.</div>
+        <?php else: ?>
+        <table class="ap-table cea-table apf-team-table">
+            <thead><tr><th scope="col">Request</th><th scope="col">Staff</th><th scope="col">Section</th><th scope="col">Description</th><th scope="col">Budget</th><th scope="col">Sent</th><th scope="col">Status</th></tr></thead>
+            <tbody>
+            <?php foreach ($rows as $r): ?>
+                <tr>
+                    <td data-label="Request"><a class="ap-tno" href="?mode=view&amp;id=<?php echo intval($r["id"]); ?>"><?php echo h(cax_no($r["approval_no"])); ?></a></td>
+                    <td data-label="Staff"><?php echo h($r["requester_name"] ?: $r["requester_email"]); ?></td>
+                    <td data-label="Section"><?php echo h(cax_section_label(loa_section_key($r), (string)$r["requester_department"])); ?></td>
+                    <td data-label="Description" class="cea-desc"><?php echo h(mb_strimwidth((string)$r["description"], 0, 90, "...")); ?></td>
+                    <td data-label="Budget"<?php echo ($r["budget_amount"] ?? null) === null ? ' class="apf-nobudget"' : ""; ?>><?php echo h(cax_money($r["budget_amount"] ?? null, $r["budget_currency"] ?? "PHP")); ?></td>
+                    <td data-label="Sent"><?php echo h(cax_date($r["created_at"], "M j")); ?></td>
+                    <td data-label="Status"><?php echo cax_chip($r["status"], $r); ?></td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+        <?php endif; ?>
+        <div class="apf-team-foot">
+            <span class="ap-muted">20 rows per page</span>
+            <?php if ($teamPage > 1): ?><a class="btn btn-light" href="<?php echo h($teamUrl(["page" => $teamPage - 1])); ?>">Previous</a><?php endif; ?>
+            <?php if ($teamPage * 20 < $teamTotal): ?><a class="btn btn-light" href="<?php echo h($teamUrl(["page" => $teamPage + 1])); ?>">Next</a><?php else: ?><button type="button" class="btn btn-light" disabled>Next</button><?php endif; ?>
+        </div>
+    </div>
 
 <?php elseif ($mode === "dashboard" && $dashModel !== null): ?>
     <div class="ap-stats cea-stats cea-dkpi" data-ld-kpis aria-label="Requests in the selected periods"></div>
@@ -1278,10 +1319,12 @@ document.querySelectorAll('form').forEach(function (f) {
 })();
 </script>
 <script src="assets/acc_view.js?v=2.1099" defer></script>
+<script src="assets/approval_files.js?v=2.1104" defer></script>
+<?php if ($mode === "team"): ?><script src="assets/ordesk-select.js?v=2.1104" data-scope=".apf-team"></script><?php endif; ?>
 <noscript><style>.cea-fpanel[hidden]{display:grid}</style></noscript>
 <?php if ($mode === "approved"): ?>
 <script src="assets/audit_directory_insights.js?v=2.966" defer></script>
-<script src="assets/lgt_approved.js?v=2.1047" data-ap-base="log" defer></script>
+<script src="assets/lgt_approved.js?v=2.1104" data-ap-base="log" defer></script>
 <?php endif; ?>
 <?php if ($mode === "dashboard" && $dashModel !== null): ?>
 <script src="assets/audit_directory_insights.js?v=2.966" defer></script>

@@ -29,6 +29,7 @@
    loa_to_act($conn,$a): array                    APPROVED rows where my section is still OPEN (+ 'involved')
    loa_counts($conn,$a): array                    [PENDING,APPROVED,RETURNED,DECLINED,CANCELLED,TO_ACT => int] in my scope */
 require_once __DIR__ . '/accounting_payments.php';
+require_once __DIR__ . '/approval_files.php';
 require_once __DIR__ . '/acc_view.php';
 require_once __DIR__ . '/admin_user_control.php';
 
@@ -335,12 +336,37 @@ function loa_requester_remark(array $logs) {
     return trim(preg_replace('/\s*\(by System Admin [^)]*\)\s*$/', '', (string)$l['details']));
 }
 
+function loa_team_view($row, array $a) { return $row && apf_team_manager($a) && in_array((string)$row['requester_department'], APF_TEAM_DEPTS, true); }
+
+function loa_team_where($status, $uid) {
+    $where = 'requester_department IN (?,?,?,?)'; $types = 'ssss'; $params = APF_TEAM_DEPTS;
+    if (isset(loa_statuses()[$status])) { $where .= ' AND status=?'; $types .= 's'; $params[] = $status; }
+    if ($uid > 0) { $where .= ' AND requester_id=?'; $types .= 'i'; $params[] = (int)$uid; }
+    return [$where, $types, $params];
+}
+/** Own list (not loa_list: My Requests and its badges stay as they are). Callers check loa_team_manager first. */
+function loa_team_list($conn, $status, $uid, $page) {
+    [$where, $types, $params] = loa_team_where($status, $uid);
+    return loa_attach_involved($conn, ap_rows($conn, "SELECT * FROM log_approvals WHERE $where ORDER BY created_at DESC, id DESC LIMIT 20 OFFSET " . (max(0, (int)$page - 1) * 20), $types, ...$params));
+}
+function loa_team_counts($conn, $uid) {
+    [$where, $types, $params] = loa_team_where('', $uid);
+    $out = array_fill_keys(array_keys(loa_statuses()), 0);
+    foreach (ap_rows($conn, "SELECT status, COUNT(*) n FROM log_approvals WHERE $where GROUP BY status", $types, ...$params) as $r) if (isset($out[$r['status']])) $out[$r['status']] = (int)$r['n'];
+    return $out;
+}
+function loa_team_staff($conn) {
+    [$where, $types, $params] = loa_team_where('', 0);
+    return ap_rows($conn, "SELECT requester_id, MAX(COALESCE(NULLIF(requester_name,''), requester_email)) AS name, MAX(requester_department) AS department FROM log_approvals WHERE $where GROUP BY requester_id ORDER BY name", $types, ...$params);
+}
+
 function loa_can_view($row, array $a, $involvedDepts = null) {
     if (!$row) return false;
     if ($a['is_approver'] || $a['is_admin']) return true;
+    if (loa_team_view($row, $a)) return true;
     if ($a['user_id'] > 0 && (int)($row['requester_id'] ?? 0) === $a['user_id']) return true; // submitter keeps access after a department move
     if ($a['department'] === '') return false;
-    if ((string)$row['requester_department'] === $a['department']) return true;
+    if ((string)$row['requester_department'] === $a['department'] && !ordesk_own_requests_only()) return true;
     if ($involvedDepts === null) $involvedDepts = array_column(loa_receivers($row), 'department'); // Requesting picks are labels only
     return $row['status'] === 'APPROVED' && in_array($a['department'], $involvedDepts, true);
 }
@@ -407,6 +433,7 @@ function loaf_title($s) {
     if ($s === 'CASH MANAGEMENT') return 'Treasury';
     if ($s === 'ADMIN OFFICE') return 'Admin Section';
     if ($s === 'CREATIVES / MARKETING') return 'Creatives';
+    if ($s === 'CREATIVES AND MARKETING' || $s === 'ONLINE AND MARKETING') return 'Marketing / Creatives';
     if ($s === 'CREATIVE MARKETING / ONLINE') return 'Online Marketing';
     if ($s === 'MARKETING') return 'Retail Marketing'; // John 2026-12-16 display only
     $t = preg_replace_callback('/\b(Mis|Hr|Pmmd|Pmdd|Adl|Sm)\b/', function ($m) { return strtoupper($m[1]); }, ucwords(strtolower($s), ' /-'));
@@ -489,7 +516,7 @@ function loa_form_card_html($conn, array $row) {
 function loa_is_requester_section($row, array $a) {
     if (!$row || $a['is_approver'] || $a['is_admin']) return false;
     if ($a['user_id'] > 0 && (int)($row['requester_id'] ?? 0) === $a['user_id']) return true;
-    return $a['department'] !== '' && (string)$row['requester_department'] === $a['department'];
+    return $a['department'] !== '' && (string)$row['requester_department'] === $a['department'] && !ordesk_own_requests_only();
 }
 
 /** Next LOG-NNNN from the single seq row; the UPDATE row lock keeps two creates apart. Call inside ap_tx. */
@@ -542,7 +569,7 @@ function loa_picker_key(array $a, array $g) {
 }
 
 /** Manager-identification heads on the From picker (label only; value = the stored head). */
-function loa_manager_heads() { return ['FINANCE' => 'Finance Manager', 'MANPOWER PLANNING' => 'Manpower Planning Manager', 'INVENTORY MANAGEMENT' => 'Inventory Manager', 'CREATIVES AND MARKETING' => 'Creatives and Marketing Manager']; }
+function loa_manager_heads() { return ['FINANCE' => 'Finance Manager', 'MANPOWER PLANNING' => 'Manpower Planning Manager', 'INVENTORY MANAGEMENT' => 'Inventory Manager', 'CREATIVES AND MARKETING' => 'Marketing / Creatives Manager']; }
 
 /** REQUESTING list (John 2026-12-09): same groups, each parent head selectable; Stock Management shows as Inventory Management. Labels only, no access. */
 function loa_requesting_groups(array $a = null) {
@@ -668,12 +695,7 @@ function loa_save_rev($conn, $id, array $c, $defaultPriority = false) {
 /** V2.1048: server-side rules of the New Request / Resubmit form (own-group requesting, request type list, company, priority, file). The page calls it before loa_create / loa_resubmit; other callers (the Accounting payment link) skip it. $keptFile = the request already has a file. */
 function loa_validate_form(array $in, array $a, $upload, $keptFile = false) {
     $c = loa_clean_input($in, $a);
-    loa_require_form_fields($c, (is_array($upload) && (int)($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) || $keptFile, (string)($a['department'] ?? ''));
-}
-
-function loa_store_file($upload) {
-    $saved = ap_store_files($upload, false, 'SUPPORTING', 1, 'log_approvals', ['pdf', 'jpg', 'jpeg', 'png', 'doc', 'docx', 'xls', 'xlsx', 'pptx']);
-    return $saved[0] ?? null;
+    loa_require_form_fields($c, apf_has_upload($upload) || $keptFile, (string)($a['department'] ?? ''));
 }
 
 /** sort_no: first requester 1, extra requesters 0,-1,-2,-3 (receiver queries use sort_no>=2, untouched), receivers 2..6. $c = loa_clean_input result. */
@@ -696,11 +718,12 @@ function loa_create($conn, array $a, array $in, $upload) {
     if (!$a['can_request']) throw new InvalidArgumentException('Your account cannot submit LOG approval requests.');
     if ($a['department'] === '') throw new InvalidArgumentException('Your account has no department. Ask System Admin to set it first.');
     $c = loa_clean_input($in);
-    $file = loa_store_file($upload);
-    $paths = $file ? [$file['path']] : [];
-    return loa_tx($conn, function () use ($conn, $a, $c, $file) {
-        return loa_insert_request($conn, $a, $c, $file);
-    }, $paths);
+    $saved = apf_store($conn, 'loa', $upload);
+    return loa_tx($conn, function () use ($conn, $a, $c, $saved) {
+        $id = loa_insert_request($conn, $a, $c, $saved[0] ?? null);
+        apf_add_new($conn, 'loa', $id, $saved);
+        return $id;
+    }, array_column($saved, 'path'));
 }
 
 /** Inserts a cleaned request (+ involved rows + CREATE log); returns the id. NO transaction and no permission check: call inside loa_tx/ap_tx. */
@@ -773,12 +796,13 @@ function loa_bulk_delete($conn, array $ids, $confirm, $reset) {
         }
         if (ap_releases_log_ready($conn)) ap_exec($conn, "DELETE FROM acc_payment_releases WHERE log_approval_id IN ($in)", $t, ...$ids); // no orphan releases in Treasury
         if (odav_ready($conn, 'loa')) ap_exec($conn, "DELETE FROM log_approval_acc_remarks WHERE approval_id IN ($in)", $t, ...$ids); // private remarks must never reattach after numbering restarts
+        $files = array_merge($files, apf_delete_all($conn, 'loa', $ids));
         foreach (['log_approval_logs', 'log_approval_involved'] as $tbl) ap_exec($conn, "DELETE FROM $tbl WHERE approval_id IN ($in)", $t, ...$ids);
         ap_exec($conn, "DELETE FROM log_approvals WHERE id IN ($in)", $t, ...$ids);
         $left = (int)(ap_rows($conn, 'SELECT COUNT(*) n FROM log_approvals')[0]['n'] ?? 1);
         if ($reset && $left === 0) ap_exec($conn, 'UPDATE log_approval_seq SET last_no=0 WHERE id=?', 'i', 1);
     });
-    ap_unlink($files); // after commit, like loa_resubmit
+    ap_unlink(array_unique($files)); // after commit, like loa_resubmit
     error_log('LOG bulk delete by user ' . (int)($_SESSION['user_id'] ?? 0) . ' real admin ' . ordesk_admin_actor_id() . ': ' . implode(',', $nos));
     return ['count' => count($nos), 'reset' => $reset && $left === 0];
 }
@@ -791,9 +815,9 @@ function loa_resubmit($conn, array $a, $id, array $in, $upload) {
     if ($row['status'] === 'PENDING' && ap_log_link($conn, (int)$row['id'])) throw new InvalidArgumentException('This LOG request belongs to a payment request and cannot be edited here.');
     $was = $row['status']; // John 2026-12-09: PENDING can be edited in place by the requester; RETURNED resubmits as before
     $c = loa_clean_input($in);
-    $file = loa_store_file($upload);
-    $paths = $file ? [$file['path']] : [];
-    loa_tx($conn, function () use ($conn, $a, $row, $c, $file, $was, $in) {
+    $saved = apf_store($conn, 'loa', $upload);
+    $dropped = [];
+    loa_tx($conn, function () use ($conn, $a, $row, $c, $saved, $was, $in, &$dropped) {
         $set = 'description=?, date_needed=?, updated_at=NOW()'; // explicit: an edit with only a new remark must still move the live-notification hash
         $types = 'ss';
         $vals = [$c['description'], $c['date_needed']];
@@ -802,19 +826,19 @@ function loa_resubmit($conn, array $a, $id, array $in, $upload) {
         if (loa_has_budget($conn)) { $set .= ', budget_amount=?'; $types .= 's'; $vals[] = $c['budget_amount']; }
         if (loa_has_cur($conn)) { $set .= ', budget_currency=?'; $types .= 's'; $vals[] = $c['budget_currency']; }
         if (loa_has_type($conn)) { $set .= ', request_type=?, request_type_other=?'; $types .= 'ss'; array_push($vals, $c['request_type'], $c['request_type_other']); }
-        if ($file) { $set .= ', file_path=?, file_name=?, file_mime=?, file_size=?'; $types .= 'sssi'; array_push($vals, $file['path'], $file['original_name'], $file['mime'], (int)$file['size']); }
         $ok = ap_exec($conn, 'UPDATE log_approvals SET ' . $set . ', status=? WHERE id=? AND status=?', $types . 'sis', ...array_merge($vals, ['PENDING', (int)$row['id'], $was]));
         // MySQL reports 0 rows when a PENDING edit changed only the receiving sections; that is not stale unless the status moved.
         if ($ok !== 1 && ($was !== 'PENDING' || (ap_rows($conn, 'SELECT status FROM log_approvals WHERE id=? FOR UPDATE', 'i', (int)$row['id'])[0]['status'] ?? '') !== 'PENDING')) throw new InvalidArgumentException(LOA_STALE);
         ap_exec($conn, "DELETE FROM log_approval_involved WHERE approval_id=? AND status IN ('OPEN','VIEW')", 'i', (int)$row['id']);
         loa_insert_involved($conn, (int)$row['id'], $c);
         loa_save_rev($conn, (int)$row['id'], $c);
+        $dropped = apf_change($conn, 'loa', (int)$row['id'], $saved, $in['remove'] ?? []);
         $verb = $was === 'PENDING' ? 'Edited' : 'Resubmitted';
-        loa_log($conn, $row, $a, $was === 'PENDING' ? 'EDIT' : 'RESUBMIT', $verb . ($file ? ' with a new file.' : '.'), $was, 'PENDING');
+        loa_log($conn, $row, $a, $was === 'PENDING' ? 'EDIT' : 'RESUBMIT', $verb . ($saved ? ' with a new file.' : ($dropped ? ' with a file removed.' : '.')), $was, 'PENDING');
         $rm = trim((string)($in['remarks'] ?? ''));
         if ($rm !== '') loa_log($conn, $row, $a, 'REMARK', mb_substr($rm, 0, 500), 'PENDING', 'PENDING'); // shown to LOG under the attachment while it is the newest entry
-    }, $paths);
-    if ($file && !empty($row['file_path'])) ap_unlink([$row['file_path']]);
+    }, array_column($saved, 'path'));
+    ap_unlink($dropped);
 }
 
 function loa_cancel($conn, array $a, $id) {
@@ -948,16 +972,15 @@ function loa_acc_resubmit($conn, array $a, $id, array $in, $upload) {
     $in['involved_2'] = array_column(loa_receivers($row), 'department');
     $c = loa_clean_input($in);
     if ($c['budget_amount'] === null) throw new InvalidArgumentException('Budget is required while Accounting is handling this request.');
-    $file = loa_store_file($upload);
-    $paths = $file ? [$file['path']] : [];
-    $again = loa_tx($conn, function () use ($conn, $a, $row, $c, $file) {
+    $saved = apf_store($conn, 'loa', $upload);
+    $dropped = [];
+    $again = loa_tx($conn, function () use ($conn, $a, $row, $c, $saved, $in, &$dropped) {
         $r = loa_lock_acc($conn, $row['id'], 'RETURN');
         $set = 'description=?, date_needed=?, payee=?, budget_amount=?, request_type=?, request_type_other=?';
         $types = 'ssssss';
         $vals = [$c['description'], $c['date_needed'], $c['payee'], $c['budget_amount'], $c['request_type'], $c['request_type_other']];
         if (loa_has_cur($conn)) { $set .= ', budget_currency=?'; $types .= 's'; $vals[] = $c['budget_currency']; }
         if (loa_has_payfrom($conn)) { $set .= ', payment_from=?'; $types .= 's'; $vals[] = $c['payment_from']; }
-        if ($file) { $set .= ', file_path=?, file_name=?, file_mime=?, file_size=?'; $types .= 'sssi'; array_push($vals, $file['path'], $file['original_name'], $file['mime'], (int)$file['size']); }
         $oldCur = (string)($r['budget_currency'] ?? '') ?: 'PHP';
         $newCur = loa_has_cur($conn) ? ((string)($c['budget_currency'] ?? '') ?: 'PHP') : $oldCur;
         $again = ap_centavos($r['budget_amount']) !== ap_centavos($c['budget_amount']) || $oldCur !== $newCur; // John 2026-12-28: a new amount needs a new approval
@@ -965,11 +988,12 @@ function loa_acc_resubmit($conn, array $a, $id, array $in, $upload) {
         if (ap_exec($conn, 'UPDATE log_approvals SET ' . $set . " WHERE id=? AND status='APPROVED'", $types . 'i', ...array_merge($vals, [(int)$r['id']])) < 0) throw new InvalidArgumentException(LOA_STALE);
         if (ap_exec($conn, "UPDATE log_approval_involved SET status='OPEN', done_note=NULL, done_by=NULL WHERE approval_id=? AND department='ACCOUNTING' AND sort_no>=2 AND status='RETURN'", 'i', (int)$r['id']) !== 1) throw new InvalidArgumentException(LOA_STALE);
         loa_save_rev($conn, (int)$r['id'], $c);
-        if ($again) loa_log($conn, $r, $a, 'ACC_RESUBMIT', 'Budget changed from ' . $oldCur . ' ' . number_format((float)$r['budget_amount'], 2) . ' to ' . $newCur . ' ' . number_format((float)$c['budget_amount'], 2) . ($file ? ', with a new file' : '') . '. Sent back to LOG for approval.', 'APPROVED', 'PENDING');
-        else loa_log($conn, $r, $a, 'ACC_RESUBMIT', $file ? 'Resubmitted to Accounting with a new file.' : 'Resubmitted to Accounting.', 'APPROVED', 'APPROVED');
+        $dropped = apf_change($conn, 'loa', (int)$r['id'], $saved, $in['remove'] ?? []);
+        if ($again) loa_log($conn, $r, $a, 'ACC_RESUBMIT', 'Budget changed from ' . $oldCur . ' ' . number_format((float)$r['budget_amount'], 2) . ' to ' . $newCur . ' ' . number_format((float)$c['budget_amount'], 2) . ($saved ? ', with a new file' : '') . '. Sent back to LOG for approval.', 'APPROVED', 'PENDING');
+        else loa_log($conn, $r, $a, 'ACC_RESUBMIT', $saved ? 'Resubmitted to Accounting with a new file.' : 'Resubmitted to Accounting.', 'APPROVED', 'APPROVED');
         return $again;
-    }, $paths);
-    if ($file && !empty($row['file_path'])) ap_unlink([$row['file_path']]);
+    }, array_column($saved, 'path'));
+    ap_unlink($dropped);
     return $again;
 }
 
@@ -1026,7 +1050,7 @@ function loa_list($conn, array $a, array $f = []) {
     $types = '';
     $params = [];
     $add = function ($sql, $t, $v) use (&$where, &$types, &$params) { $where[] = $sql; $types .= $t; $params[] = $v; };
-    if (!$all && $a['department'] === '') { $where[] = 'requester_id=?'; $types .= 'i'; $params[] = $a['user_id']; }
+    if (!$all && ($a['department'] === '' || ordesk_own_requests_only())) { $where[] = 'requester_id=?'; $types .= 'i'; $params[] = $a['user_id']; }
     elseif (!$all) { $where[] = '(requester_department=? OR requester_id=?)'; $types .= 'si'; array_push($params, $a['department'], $a['user_id']); }
     $status = array_key_exists('status', $f) ? strtoupper((string)$f['status']) : ($a['is_approver'] ? 'PENDING' : '');
     if (isset(loa_statuses()[$status])) $add('status=?', 's', $status);
@@ -1064,7 +1088,7 @@ function loa_counts($conn, array $a) {
     if ($all || $a['department'] !== '' || $a['user_id'] > 0) {
         $rows = $all
             ? ap_rows($conn, 'SELECT status, COUNT(*) n FROM log_approvals GROUP BY status')
-            : ($a['department'] === ''
+            : ($a['department'] === '' || ordesk_own_requests_only()
                 ? ap_rows($conn, 'SELECT status, COUNT(*) n FROM log_approvals WHERE requester_id=? GROUP BY status', 'i', $a['user_id'])
                 : ap_rows($conn, 'SELECT status, COUNT(*) n FROM log_approvals WHERE (requester_department=? OR requester_id=?) GROUP BY status', 'si', $a['department'], $a['user_id']));
         foreach ($rows as $r) if (isset($out[$r['status']])) $out[$r['status']] = (int)$r['n'];

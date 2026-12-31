@@ -7,11 +7,25 @@
     var KEY = 'ordesk:keepScroll';
     var body = document.body || document.documentElement;
 
+    // V2.1115 Clean URLs: keep ".php" out of the address bar when a script (tabs, filters) or a form POST puts it there.
+    function clean(url) {
+        var u = new URL(url, location.href);
+        u.pathname = u.pathname.replace(/\.php$/, '');
+        return u.href;
+    }
+    ['pushState', 'replaceState'].forEach(function (name) {
+        var original = history[name];
+        history[name] = function (state, title, url) {
+            return original.call(history, state, title, url == null ? url : clean(url));
+        };
+    });
+    if (/\.php$/.test(location.pathname)) history.replaceState(history.state, '', location.href);
+
     function save() {
         try { sessionStorage.setItem(KEY, JSON.stringify({ p: location.pathname, y: window.scrollY, t: Date.now() })); } catch (e) {}
     }
     function samePage(url) {
-        try { var u = new URL(url, location.href); return u.origin === location.origin && u.pathname === location.pathname && !u.hash; } catch (e) { return false; }
+        try { var u = new URL(clean(url)); return u.origin === location.origin && u.pathname === location.pathname && !u.hash; } catch (e) { return false; }
     }
 
     document.addEventListener('submit', function (e) {

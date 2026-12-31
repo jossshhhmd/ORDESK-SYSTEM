@@ -195,7 +195,7 @@ if (!function_exists("ordesk_live_normalize_modules")) {
         $allowed = [
             "JOBS", "POUCH", "STOCKREQ", "STOCKTRANSFER", "SUPPLIES", "DISPLAY", "BILLING", "CARD",
             "HR", "HR_INVENTORY", "CREATIVES", "CREATIVE_MATERIALS",
-            "AUDIT", "AUDIT_ADJUSTMENTS", "SYSTEM_SUPPORT", "ACCOUNTING", "ACCOUNTING_CA", "ACCOUNTING_CAL", "ACCOUNTING_CON", "CEO_APPROVALS", "LOG_APPROVALS", "CHARGES", "ADMIN_TICKETS", "MONTHLY_SUPPLIES"
+            "AUDIT", "AUDIT_ADJUSTMENTS", "SYSTEM_SUPPORT", "ACCOUNTING", "ACCOUNTING_CA", "ACCOUNTING_CAL", "ACCOUNTING_CON", "CEO_APPROVALS", "LOG_APPROVALS", "CHARGES", "ADMIN_TICKETS"
         ];
         if (is_string($modules)) $modules = preg_split('/[\s,]+/', $modules, -1, PREG_SPLIT_NO_EMPTY);
         $normalized = [];
@@ -283,7 +283,6 @@ if (!function_exists("ordesk_live_module_revisions")) {
             "CEO_APPROVALS" => ["ceo_approvals" => ["id","status","updated_at","requester_department"], "ceo_approval_involved" => ["id","status","done_at"]],
             "LOG_APPROVALS" => ["log_approvals" => ["id","status","updated_at","requester_department"], "log_approval_involved" => ["id","status","done_at"]],
             "ADMIN_TICKETS" => ["admin_tickets" => ["id","status","updated_at","adl_user_id"]],
-            "MONTHLY_SUPPLIES" => ["supply_monthly_issues" => ["id","status","issued_at","receiver_name"], "supply_runout_flags" => ["id","status","flagged_at","adl_stage","adl_user_id"]],
             "SYSTEM_SUPPORT" => [
                 "system_support_requests" => ["id","status","updated_at","requester_user_id","impact"],
                 "system_support_messages" => ["id","request_id","sender_user_id","created_at"],
@@ -740,13 +739,16 @@ if (!function_exists("ordesk_collect_live_notifications")) {
 
         /* DISPLAY ASSETS */
         if (ordesk_live_table_exists($conn, "display_assets")) {
+            // One bell item per shared code (asset type + SC) and branch, not one per piece.
+            $daSelect = "SELECT MIN(id) AS id, IF(COALESCE(base_code,'')='', display_code, CONCAT(LEFT(display_code,3), sc_tag, '-', base_code)) AS code, status, assigned_branch, COUNT(*) AS qty, MAX(updated_at) AS updated_at FROM display_assets";
+            $daGroup = " GROUP BY code, status, assigned_branch ORDER BY updated_at DESC LIMIT 50";
             if ($ctx["is_branch"] && !$ctx["is_sw_asia"]) {
-                $rows = ordesk_live_rows($conn, "SELECT id,display_code,status,assigned_branch,updated_at FROM display_assets WHERE assigned_branch=? AND status='FOR_RECEIVE' ORDER BY updated_at DESC LIMIT 50", "s", $branch);
-                foreach ($rows as $r) ordesk_live_add($items, "DISPLAY", $r["id"], $r["display_code"], "BRANCH_RECEIVE", $r["status"], "Display asset for receive", $r["display_code"] . " is assigned to your Branch.", "display_assets.php?display_search=" . rawurlencode((string)$r["display_code"]), "Receive Asset", 92, $r["updated_at"], true);
+                $rows = ordesk_live_rows($conn, "$daSelect WHERE assigned_branch=? AND status='FOR_RECEIVE'$daGroup", "s", $branch);
+                foreach ($rows as $r) ordesk_live_add($items, "DISPLAY", $r["id"], $r["code"], "BRANCH_RECEIVE", $r["status"], "Display asset for receive", $r["code"] . " (" . (int)$r["qty"] . " pc) is assigned to your Branch.", "display_assets.php?display_search=" . rawurlencode((string)$r["code"]), "Receive Asset", 92, $r["updated_at"], true);
             }
             if ($ctx["is_stock"] || $isAdmin) {
-                $rows = ordesk_live_rows($conn, "SELECT id,display_code,status,assigned_branch,updated_at FROM display_assets WHERE status='FOR_RETURN' ORDER BY updated_at DESC LIMIT 50");
-                foreach ($rows as $r) ordesk_live_add($items, "DISPLAY", $r["id"], $r["display_code"], "RETURN_RECEIVE", $r["status"], "Display asset return", $r["display_code"] . " is waiting for Stock Control return receiving.", "display_assets.php?display_search=" . rawurlencode((string)$r["display_code"]), "Receive Return", 92, $r["updated_at"], true);
+                $rows = ordesk_live_rows($conn, "$daSelect WHERE status='FOR_RETURN'$daGroup");
+                foreach ($rows as $r) ordesk_live_add($items, "DISPLAY", $r["id"], $r["code"], "RETURN_RECEIVE", $r["status"], "Display asset return", $r["code"] . " (" . (int)$r["qty"] . " pc) is waiting for Stock Control return receiving.", "display_assets.php?display_search=" . rawurlencode((string)$r["code"]), "Receive Return", 92, $r["updated_at"], true);
             }
         }
 
@@ -930,9 +932,9 @@ if (!function_exists("ordesk_collect_live_notifications")) {
         }
 
         /* MIS TICKETING (V2.860): the branch hears when MIS moves its ticket */
-        $misOwner = strtoupper((string)($_SESSION["role"] ?? "")) === "HR" ? "HR" : ($ctx["is_branch"] ? $branch : "");
+        $misOwner = strtoupper((string)($_SESSION["role"] ?? "")) === "HR" ? ordesk_hr_profile_home() : ($ctx["is_branch"] ? $branch : "");
         if ($misOwner !== "" && ordesk_live_table_exists($conn, "mis_tickets")) {
-            $rows = ordesk_live_rows($conn, "SELECT id,ticket_no,title,status,updated_at FROM mis_tickets WHERE request_branch=? AND status IN ('IN_PROGRESS','COMPLETED','REJECTED') AND updated_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY updated_at DESC LIMIT 30", "s", $misOwner);
+            $rows = ordesk_live_rows($conn, "SELECT id,ticket_no,title,status,updated_at FROM mis_tickets WHERE request_branch=?" . (ordesk_own_requests_only() ? " AND created_by=" . (int)($_SESSION["user_id"] ?? 0) : "") . " AND status IN ('IN_PROGRESS','COMPLETED','REJECTED') AND updated_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY updated_at DESC LIMIT 30", "s", $misOwner);
             foreach ($rows as $r) {
                 $statusLabel = ucwords(strtolower(str_replace("_", " ", (string)$r["status"])));
                 ordesk_live_add($items, "MIS", $r["id"], $r["ticket_no"], "MIS_UPDATE", $r["status"], "MIS ticket updated", $r["ticket_no"] . " — " . ($r["title"] ?: "MIS ticket") . " is now " . $statusLabel . ".", "mis_ticketing.php?mode=view&id=" . intval($r["id"]), "View Ticket", 46, $r["updated_at"], false);
@@ -1002,20 +1004,24 @@ if (!function_exists("ordesk_collect_live_notifications")) {
                     foreach ($rows as $r) ordesk_live_add($items, "CEO_APPROVALS", $r["id"], $r["approval_no"], "CEO_DONE", "DONE", "Request done", $typeOf($r) . $lgtNo($r["approval_no"]) . " was marked done by " . ($r["done_dept"] ?: "a section") . ".", $ceoUrl . intval($r["id"]), "View Request", 46, $r["done_at"], false, $r["done_dept"]);
                 }
             }
-            if (!$isAdmin && $ctx["department"] !== "") {
+            if (!$isAdmin && ($ctx["department"] !== "" || !empty($ctx["user_id"]))) {
                 $dept = $ctx["department"]; $uid = intval($ctx["user_id"] ?? 0);
-                // Same rule as ca_can_view: requester dept / submitter, or a receiving section (sort_no>=2) of an APPROVED request. "Requesting" label rows hear nothing.
-                $rel = "(a.requester_department=? OR a.requester_id=? OR (a.status='APPROVED' AND EXISTS (SELECT 1 FROM ceo_approval_involved v WHERE v.approval_id=a.id AND v.department=? AND v.sort_no>=2)))";
+                // John 2026-12-31: a result rings the requester only; RETURNED also rings the section's Manager/TC ("" = not a lead).
+                $role = ordesk_raw_role();
+                if ($role === "HR") $role = strtoupper((string)(ordesk_live_rows($conn, "SELECT role FROM users WHERE id=?", "i", $uid)[0]["role"] ?? ""));
+                $lead = in_array($role, ["MANAGER", "TC"], true) ? $dept : "";
+                // Submitter, the lead for RETURNED, or a receiving section (sort_no>=2) of an APPROVED request. "Requesting" label rows hear nothing.
+                $rel = "(a.requester_id=? OR (a.status='RETURNED' AND a.requester_department=? AND a.requester_department<>'') OR (a.status='APPROVED' AND EXISTS (SELECT 1 FROM ceo_approval_involved v WHERE v.approval_id=a.id AND v.department=? AND v.sort_no>=2)))";
                 // V2.1007: rows linked to a payment request ring on the payment side (ACC_LGT_APPROVED / ACC_UPDATE), not here.
                 $lgtSkip = ordesk_live_column_exists($conn, "acc_payment_tickets", "ceo_approval_id") ? " AND a.id NOT IN (SELECT ceo_approval_id FROM acc_payment_tickets WHERE ceo_approval_id IS NOT NULL)" : "";
                 // The receiving section with an OPEN task gets CEO_ACT below instead, so no second bell for the same APPROVED row.
-                $notAct = $hasInv ? " AND NOT (a.status='APPROVED' AND EXISTS (SELECT 1 FROM ceo_approval_involved i WHERE i.approval_id=a.id AND i.department=? AND i.status='OPEN' AND i.sort_no>=2))" : "";
+                $notAct = $hasInv ? " AND NOT (a.status='APPROVED' AND EXISTS (SELECT 1 FROM ceo_approval_involved i WHERE i.approval_id=a.id AND i.department=? AND i.sort_no>=2 AND (i.status='OPEN' OR (i.status IN ('DONE','RETURN') AND a.requester_id<>" . $uid . "))))" : "";
                 // John 2026-12-04: once another section marked it DONE, the CEO_DONE bell below is the only one for that request (no second "Approved" bell).
-                $notDone = $hasInv ? " AND NOT (a.status='APPROVED' AND EXISTS (SELECT 1 FROM ceo_approval_involved d WHERE d.approval_id=a.id AND d.status='DONE' AND d.department<>? AND d.done_at>=DATE_SUB(NOW(), INTERVAL 7 DAY)))" : "";
-                $rows = ordesk_live_rows($conn, "SELECT a.id,a.approval_no,a.status,a.updated_at,a.requester_department$typeSelA FROM ceo_approvals a WHERE $rel AND a.status IN ('APPROVED','DECLINED','RETURNED','CANCELLED')$lgtSkip$notAct$notDone AND a.updated_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY a.updated_at DESC LIMIT 30", $hasInv ? "sisss" : "sis", ...($hasInv ? [$dept, $uid, $dept, $dept, $dept] : [$dept, $uid, $dept]));
+                $notDone = $hasInv ? " AND NOT (a.status='APPROVED' AND EXISTS (SELECT 1 FROM ceo_approval_involved d WHERE d.approval_id=a.id AND d.status='DONE' AND (d.department<>? OR a.requester_id=" . $uid . ") AND d.done_at>=DATE_SUB(NOW(), INTERVAL 7 DAY)))" : "";
+                $rows = ordesk_live_rows($conn, "SELECT a.id,a.approval_no,a.status,a.updated_at,a.requester_department$typeSelA FROM ceo_approvals a WHERE $rel AND a.status IN ('APPROVED','DECLINED','RETURNED','CANCELLED')$lgtSkip$notAct$notDone AND a.updated_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY a.updated_at DESC LIMIT 30", $hasInv ? "issss" : "iss", ...($hasInv ? [$uid, $lead, $dept, $dept, $dept] : [$uid, $lead, $dept]));
                 foreach ($rows as $r) ordesk_live_add($items, "CEO_APPROVALS", $r["id"], $r["approval_no"], "CEO_UPDATE", $r["status"], $r["status"] === "CANCELLED" ? "Request cancelled" : "LGT decision", $typeOf($r) . $lgtNo($r["approval_no"]) . " is now " . ucwords(strtolower((string)$r["status"])) . ($r["status"] === "RETURNED" ? ". Please fix and resubmit." : "."), $ceoUrl . intval($r["id"]), "View Request", 46, $r["updated_at"], $r["status"] === "RETURNED" && $r["requester_department"] === $dept);
                 if ($hasInv) {
-                    $rows = ordesk_live_rows($conn, "SELECT a.id,a.approval_no,i.department AS done_dept,i.done_at$typeSelA FROM ceo_approval_involved i JOIN ceo_approvals a ON a.id=i.approval_id WHERE i.status='DONE' AND i.department<>? AND i.done_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) AND $rel$lgtSkip ORDER BY i.done_at DESC LIMIT 30", "ssis", $dept, $dept, $uid, $dept);
+                    $rows = ordesk_live_rows($conn, "SELECT a.id,a.approval_no,i.department AS done_dept,i.done_at$typeSelA FROM ceo_approval_involved i JOIN ceo_approvals a ON a.id=i.approval_id WHERE i.status='DONE' AND (i.department<>? OR (a.requester_id=" . $uid . " AND COALESCE(i.done_by,0)<>" . $uid . ")) AND i.done_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) AND $rel$lgtSkip AND NOT (a.requester_id<>" . $uid . " AND EXISTS (SELECT 1 FROM ceo_approval_involved x WHERE x.approval_id=a.id AND x.department=? AND x.sort_no>=2 AND x.status='DONE')) AND NOT (a.requester_id<>" . $uid . " AND ?='CASH MANAGEMENT' AND COALESCE(i.done_note,'') IN ('Paid via Treasury','Paid via Cash Management')) ORDER BY i.done_at DESC LIMIT 30", "sissss", $dept, $uid, $lead, $dept, $dept, $dept);
                     foreach ($rows as $r) ordesk_live_add($items, "CEO_APPROVALS", $r["id"], $r["approval_no"], "CEO_DONE", "DONE", "Request done", $typeOf($r) . $lgtNo($r["approval_no"]) . " was marked done by " . ($r["done_dept"] ?: "a section") . ".", $ceoUrl . intval($r["id"]), "View Request", 46, $r["done_at"], false, $r["done_dept"]);
                 }
                 if ($hasInv) {
@@ -1032,11 +1038,11 @@ if (!function_exists("ordesk_collect_live_notifications")) {
                 if ($ctx["is_accounting"] || $isAdmin) {
                     $rows = ordesk_live_rows($conn, "SELECT r.id AS rid,r.release_no,r.amount,r.released_at,a.id,a.approval_no FROM acc_payment_releases r JOIN ceo_approvals a ON a.id=r.ceo_approval_id WHERE r.status='RELEASED' AND r.released_at>=DATE_SUB(CURDATE(), INTERVAL 7 DAY) ORDER BY r.released_at DESC, r.id DESC LIMIT 30");
                     foreach ($rows as $r) ordesk_live_add($items, "CEO_APPROVALS", $r["id"], $r["approval_no"], "LGT_RELEASE_PAID", "RELEASED", "Release #" . intval($r["release_no"]) . " paid", $lgtNo($r["approval_no"]) . " release #" . intval($r["release_no"]) . " (PHP " . number_format((float)$r["amount"], 2) . ") was paid by Cash Management.", $ceoUrl . intval($r["id"]), "Open Request", 46, $r["released_at"], false, "L" . intval($r["rid"]));
-                    $rows = ordesk_live_rows($conn, "SELECT a.id,a.approval_no,i.done_at FROM ceo_approval_involved i JOIN ceo_approvals a ON a.id=i.approval_id WHERE i.department='ACCOUNTING' AND i.sort_no>=2 AND i.status='DONE' AND i.done_note='Paid via Cash Management' AND i.done_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY i.done_at DESC LIMIT 30");
+                    $rows = ordesk_live_rows($conn, "SELECT a.id,a.approval_no,i.done_at FROM ceo_approval_involved i JOIN ceo_approvals a ON a.id=i.approval_id WHERE i.department='ACCOUNTING' AND i.sort_no>=2 AND i.status='DONE' AND i.done_note IN ('Paid via Treasury','Paid via Cash Management') AND i.done_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY i.done_at DESC LIMIT 30");
                     foreach ($rows as $r) ordesk_live_add($items, "CEO_APPROVALS", $r["id"], $r["approval_no"], "LGT_COMPLETE", "DONE", "Payment complete", $lgtNo($r["approval_no"]) . " is complete: every release was paid.", $ceoUrl . intval($r["id"]), "Open Request", 46, $r["done_at"], false);
                 }
-                if (!$isAdmin && $ctx["department"] !== "" && $hasInv) {
-                    $rows = ordesk_live_rows($conn, "SELECT a.id,a.approval_no,i.done_note,a.updated_at FROM ceo_approvals a JOIN ceo_approval_involved i ON i.approval_id=a.id WHERE a.requester_department=? AND a.status='APPROVED' AND i.sort_no>=2 AND i.status='RETURN' ORDER BY a.updated_at DESC LIMIT 30", "s", $ctx["department"]);
+                if (!$isAdmin && !empty($ctx["user_id"]) && $hasInv) {
+                    $rows = ordesk_live_rows($conn, "SELECT a.id,a.approval_no,i.done_note,a.updated_at FROM ceo_approvals a JOIN ceo_approval_involved i ON i.approval_id=a.id WHERE (a.requester_id=" . $uid . " OR (a.requester_department=? AND a.requester_department<>'')) AND a.status='APPROVED' AND i.sort_no>=2 AND i.status='RETURN' ORDER BY a.updated_at DESC LIMIT 30", "s", $lead);
                     foreach ($rows as $r) ordesk_live_add($items, "CEO_APPROVALS", $r["id"], $r["approval_no"], "LGT_ACC_RETURN", "RETURN", "Accounting returned a request", "Accounting returned " . $lgtNo($r["approval_no"]) . ": " . (string)$r["done_note"], $ceoUrl . intval($r["id"]), "Update Request", 82, $r["updated_at"], true);
                 }
             }
@@ -1067,20 +1073,24 @@ if (!function_exists("ordesk_collect_live_notifications")) {
                     foreach ($rows as $r) ordesk_live_add($items, "LOG_APPROVALS", $r["id"], $r["approval_no"], "LOG_DONE", "DONE", "Request done", $typeOf($r) . $logNo($r["approval_no"]) . " was marked done by " . ($r["done_dept"] ?: "a section") . ".", $logUrl . intval($r["id"]), "View Request", 46, $r["done_at"], false, $r["done_dept"]);
                 }
             }
-            if (!$isAdmin && $ctx["department"] !== "") {
+            if (!$isAdmin && ($ctx["department"] !== "" || !empty($ctx["user_id"]))) {
                 $dept = $ctx["department"]; $uid = intval($ctx["user_id"] ?? 0);
-                // Same rule as loa_can_view: requester dept / submitter, or a receiving section (sort_no>=2) of an APPROVED request. "Requesting" label rows hear nothing.
-                $rel = "(a.requester_department=? OR a.requester_id=? OR (a.status='APPROVED' AND EXISTS (SELECT 1 FROM log_approval_involved v WHERE v.approval_id=a.id AND v.department=? AND v.sort_no>=2)))";
+                // John 2026-12-31: a result rings the requester only; RETURNED also rings the section's Manager/TC ("" = not a lead).
+                $role = ordesk_raw_role();
+                if ($role === "HR") $role = strtoupper((string)(ordesk_live_rows($conn, "SELECT role FROM users WHERE id=?", "i", $uid)[0]["role"] ?? ""));
+                $lead = in_array($role, ["MANAGER", "TC"], true) ? $dept : "";
+                // Submitter, the lead for RETURNED, or a receiving section (sort_no>=2) of an APPROVED request. "Requesting" label rows hear nothing.
+                $rel = "(a.requester_id=? OR (a.status='RETURNED' AND a.requester_department=? AND a.requester_department<>'') OR (a.status='APPROVED' AND EXISTS (SELECT 1 FROM log_approval_involved v WHERE v.approval_id=a.id AND v.department=? AND v.sort_no>=2)))";
                 // V2.1007: rows linked to a payment request ring on the payment side (ACC_LOG_APPROVED / ACC_UPDATE), not here.
                 $logSkip = ordesk_live_column_exists($conn, "acc_payment_tickets", "log_approval_id") ? " AND a.id NOT IN (SELECT log_approval_id FROM acc_payment_tickets WHERE log_approval_id IS NOT NULL)" : "";
                 // The receiving section with an OPEN task gets LOG_ACT below instead, so no second bell for the same APPROVED row.
-                $notAct = $hasInv ? " AND NOT (a.status='APPROVED' AND EXISTS (SELECT 1 FROM log_approval_involved i WHERE i.approval_id=a.id AND i.department=? AND i.status='OPEN' AND i.sort_no>=2))" : "";
+                $notAct = $hasInv ? " AND NOT (a.status='APPROVED' AND EXISTS (SELECT 1 FROM log_approval_involved i WHERE i.approval_id=a.id AND i.department=? AND i.sort_no>=2 AND (i.status='OPEN' OR (i.status IN ('DONE','RETURN') AND a.requester_id<>" . $uid . "))))" : "";
                 // John 2026-12-04: once another section marked it DONE, the LOG_DONE bell below is the only one for that request (no second "Approved" bell).
-                $notDone = $hasInv ? " AND NOT (a.status='APPROVED' AND EXISTS (SELECT 1 FROM log_approval_involved d WHERE d.approval_id=a.id AND d.status='DONE' AND d.department<>? AND d.done_at>=DATE_SUB(NOW(), INTERVAL 7 DAY)))" : "";
-                $rows = ordesk_live_rows($conn, "SELECT a.id,a.approval_no,a.status,a.updated_at,a.requester_department$typeSelA FROM log_approvals a WHERE $rel AND a.status IN ('APPROVED','DECLINED','RETURNED','CANCELLED')$logSkip$notAct$notDone AND a.updated_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY a.updated_at DESC LIMIT 30", $hasInv ? "sisss" : "sis", ...($hasInv ? [$dept, $uid, $dept, $dept, $dept] : [$dept, $uid, $dept]));
+                $notDone = $hasInv ? " AND NOT (a.status='APPROVED' AND EXISTS (SELECT 1 FROM log_approval_involved d WHERE d.approval_id=a.id AND d.status='DONE' AND (d.department<>? OR a.requester_id=" . $uid . ") AND d.done_at>=DATE_SUB(NOW(), INTERVAL 7 DAY)))" : "";
+                $rows = ordesk_live_rows($conn, "SELECT a.id,a.approval_no,a.status,a.updated_at,a.requester_department$typeSelA FROM log_approvals a WHERE $rel AND a.status IN ('APPROVED','DECLINED','RETURNED','CANCELLED')$logSkip$notAct$notDone AND a.updated_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY a.updated_at DESC LIMIT 30", $hasInv ? "issss" : "iss", ...($hasInv ? [$uid, $lead, $dept, $dept, $dept] : [$uid, $lead, $dept]));
                 foreach ($rows as $r) ordesk_live_add($items, "LOG_APPROVALS", $r["id"], $r["approval_no"], "LOG_UPDATE", $r["status"], $r["status"] === "CANCELLED" ? "Request cancelled" : "LOG decision", $typeOf($r) . $logNo($r["approval_no"]) . " is now " . ucwords(strtolower((string)$r["status"])) . ($r["status"] === "RETURNED" ? ". Please fix and resubmit." : "."), $logUrl . intval($r["id"]), "View Request", 46, $r["updated_at"], $r["status"] === "RETURNED" && $r["requester_department"] === $dept);
                 if ($hasInv) {
-                    $rows = ordesk_live_rows($conn, "SELECT a.id,a.approval_no,i.department AS done_dept,i.done_at$typeSelA FROM log_approval_involved i JOIN log_approvals a ON a.id=i.approval_id WHERE i.status='DONE' AND i.department<>? AND i.done_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) AND $rel$logSkip ORDER BY i.done_at DESC LIMIT 30", "ssis", $dept, $dept, $uid, $dept);
+                    $rows = ordesk_live_rows($conn, "SELECT a.id,a.approval_no,i.department AS done_dept,i.done_at$typeSelA FROM log_approval_involved i JOIN log_approvals a ON a.id=i.approval_id WHERE i.status='DONE' AND (i.department<>? OR (a.requester_id=" . $uid . " AND COALESCE(i.done_by,0)<>" . $uid . ")) AND i.done_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) AND $rel$logSkip AND NOT (a.requester_id<>" . $uid . " AND EXISTS (SELECT 1 FROM log_approval_involved x WHERE x.approval_id=a.id AND x.department=? AND x.sort_no>=2 AND x.status='DONE')) AND NOT (a.requester_id<>" . $uid . " AND ?='CASH MANAGEMENT' AND COALESCE(i.done_note,'') IN ('Paid via Treasury','Paid via Cash Management')) ORDER BY i.done_at DESC LIMIT 30", "sissss", $dept, $uid, $lead, $dept, $dept, $dept);
                     foreach ($rows as $r) ordesk_live_add($items, "LOG_APPROVALS", $r["id"], $r["approval_no"], "LOG_DONE", "DONE", "Request done", $typeOf($r) . $logNo($r["approval_no"]) . " was marked done by " . ($r["done_dept"] ?: "a section") . ".", $logUrl . intval($r["id"]), "View Request", 46, $r["done_at"], false, $r["done_dept"]);
                 }
                 if ($hasInv) {
@@ -1097,11 +1107,11 @@ if (!function_exists("ordesk_collect_live_notifications")) {
                 if ($ctx["is_accounting"] || $isAdmin) {
                     $rows = ordesk_live_rows($conn, "SELECT r.id AS rid,r.release_no,r.amount,r.released_at,a.id,a.approval_no FROM acc_payment_releases r JOIN log_approvals a ON a.id=r.log_approval_id WHERE r.status='RELEASED' AND r.released_at>=DATE_SUB(CURDATE(), INTERVAL 7 DAY) ORDER BY r.released_at DESC, r.id DESC LIMIT 30");
                     foreach ($rows as $r) ordesk_live_add($items, "LOG_APPROVALS", $r["id"], $r["approval_no"], "LOG_RELEASE_PAID", "RELEASED", "Release #" . intval($r["release_no"]) . " paid", $logNo($r["approval_no"]) . " release #" . intval($r["release_no"]) . " (PHP " . number_format((float)$r["amount"], 2) . ") was paid by Cash Management.", $logUrl . intval($r["id"]), "Open Request", 46, $r["released_at"], false, "G" . intval($r["rid"]));
-                    $rows = ordesk_live_rows($conn, "SELECT a.id,a.approval_no,i.done_at FROM log_approval_involved i JOIN log_approvals a ON a.id=i.approval_id WHERE i.department='ACCOUNTING' AND i.sort_no>=2 AND i.status='DONE' AND i.done_note='Paid via Cash Management' AND i.done_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY i.done_at DESC LIMIT 30");
+                    $rows = ordesk_live_rows($conn, "SELECT a.id,a.approval_no,i.done_at FROM log_approval_involved i JOIN log_approvals a ON a.id=i.approval_id WHERE i.department='ACCOUNTING' AND i.sort_no>=2 AND i.status='DONE' AND i.done_note IN ('Paid via Treasury','Paid via Cash Management') AND i.done_at>=DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY i.done_at DESC LIMIT 30");
                     foreach ($rows as $r) ordesk_live_add($items, "LOG_APPROVALS", $r["id"], $r["approval_no"], "LOG_COMPLETE", "DONE", "Payment complete", $logNo($r["approval_no"]) . " is complete: every release was paid.", $logUrl . intval($r["id"]), "Open Request", 46, $r["done_at"], false);
                 }
-                if (!$isAdmin && $ctx["department"] !== "" && $hasInv) {
-                    $rows = ordesk_live_rows($conn, "SELECT a.id,a.approval_no,i.done_note,a.updated_at FROM log_approvals a JOIN log_approval_involved i ON i.approval_id=a.id WHERE a.requester_department=? AND a.status='APPROVED' AND i.sort_no>=2 AND i.status='RETURN' ORDER BY a.updated_at DESC LIMIT 30", "s", $ctx["department"]);
+                if (!$isAdmin && !empty($ctx["user_id"]) && $hasInv) {
+                    $rows = ordesk_live_rows($conn, "SELECT a.id,a.approval_no,i.done_note,a.updated_at FROM log_approvals a JOIN log_approval_involved i ON i.approval_id=a.id WHERE (a.requester_id=" . $uid . " OR (a.requester_department=? AND a.requester_department<>'')) AND a.status='APPROVED' AND i.sort_no>=2 AND i.status='RETURN' ORDER BY a.updated_at DESC LIMIT 30", "s", $lead);
                     foreach ($rows as $r) ordesk_live_add($items, "LOG_APPROVALS", $r["id"], $r["approval_no"], "LOG_ACC_RETURN", "RETURN", "Accounting returned a request", "Accounting returned " . $logNo($r["approval_no"]) . ": " . (string)$r["done_note"], $logUrl . intval($r["id"]), "Update Request", 82, $r["updated_at"], true);
                 }
             }
@@ -1324,7 +1334,6 @@ if (!function_exists("ordesk_collect_live_notifications")) {
             }
         }
 
-        try { require_once __DIR__ . "/ms_notifications.php"; $items += ms_live_notifications($conn, $ctx); } catch (Throwable $e) { error_log("MONTHLY_SUPPLIES bell: " . $e->getMessage()); } // V2.1042, isolated and fail-safe
         try { require_once __DIR__ . "/adt_notifications.php"; $items += adt_live_notifications($conn, $ctx); } catch (Throwable $e) { error_log("ADMIN_TICKETS bell: " . $e->getMessage()); } // V2.1013, isolated and fail-safe
 
         // Permit Files expiry reminders (intern V2.745) use the existing per-user read state and bell.

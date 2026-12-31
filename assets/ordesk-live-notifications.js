@@ -41,7 +41,8 @@
     var soundEnabled = (function () { try { return window.localStorage.getItem("ordeskNotificationSound") === "1"; } catch (error) { return false; } }());
     var currentModuleRevisions = {};
     var currentContentSignature = "";
-    var currentPageFile = String(window.location.pathname || "").split("/").pop().toLowerCase() || "dashboard.php";
+    // Clean URLs: the address may be /page or page.php; compare as page.php.
+    var currentPageFile = (String(window.location.pathname || "").split("/").pop().replace(/\.php$/i, "") || "dashboard").toLowerCase() + ".php";
     var notificationDrivenPageSync = currentPageFile === "dashboard.php";
     var pageSyncTimer = null;
     var pageSyncInFlight = false;
@@ -86,8 +87,7 @@
             "audit_adjustments.php": ["AUDIT_ADJUSTMENTS"],
             "ceo_approvals.php": ["CEO_APPROVALS"],
             "log_approvals.php": ["LOG_APPROVALS"],
-            "admin_tickets.php": ["ADMIN_TICKETS"],
-            "monthly_supplies.php": ["MONTHLY_SUPPLIES"]
+            "admin_tickets.php": ["ADMIN_TICKETS"]
         };
         return map[file] || [];
     }
@@ -396,7 +396,7 @@
 
     // V2.854: opening My Audit Schedule / Schedule Monitoring marks the Audit Calendar notices it shows as read.
     function autoClearCalendar(items) {
-        var calPage = (window.location.pathname.match(/(?:^|\/)((?:audit|mis)_calendar\.php)$/) || [])[1];
+        var calPage = (currentPageFile.match(/^(?:audit|mis)_calendar\.php$/) || [])[0];
         if (!calPage) return;
         var params = new URLSearchParams(window.location.search);
         var view = params.get("view") || "", ws = params.get("workspace") || "calendar";
@@ -411,11 +411,11 @@
 
     // John 2026-12-04: opening an LGT request clears its sidebar badge (the item is marked read).
     function autoClearLgt(items) {
-        var pg = window.location.pathname.match(/(^|\/)((?:ceo|log)_approvals\.php)$/);
+        var pg = currentPageFile.match(/^(?:ceo|log)_approvals\.php$/);
         if (!pg) return;
         var params = new URLSearchParams(window.location.search);
         if (params.get("mode") !== "view" || !params.get("id")) return;
-        var dest = pg[2] + "?mode=view&id=" + params.get("id");
+        var dest = pg[0] + "?mode=view&id=" + params.get("id");
         markRead(items.filter(function (item) { return !item.is_read && String(item.url || "") === dest; }).map(function (item) { return item.event_key; }));
     }
 
@@ -435,8 +435,7 @@
             AUDIT: "a[href^='audit.php']",
             CEO_APPROVALS: "a[href^='ceo_approvals.php']",
             LOG_APPROVALS: "a[href^='log_approvals.php']",
-            ADMIN_TICKETS: "a[href^='admin_tickets.php']",
-            MONTHLY_SUPPLIES: "a[href^='monthly_supplies.php']"
+            ADMIN_TICKETS: "a[href^='admin_tickets.php']"
         };
         Object.keys(routes).forEach(function (module) {
             var link = document.querySelector(".sidebar " + routes[module]);
@@ -491,7 +490,7 @@
     }
 
     function moduleLabel(module) {
-        var labels = {MY_CALENDAR:"My Calendar",PERMIT_FILES:"Administrative Documents",JOBS:"Jobs",POUCH:"Pouch Delivery",STOCKREQ:"Stock Requests",STOCKTRANSFER:"Stock Transfer",SUPPLIES:"Office Supplies",DISPLAY:"Display Assets",BILLING:"Billing Ticketing",CARD:"Sales Payment Approval",HR:"HR Requests",HR_INVENTORY:"HR Inventory",CREATIVES:"Marketing Materials",CREATIVE_MATERIALS:"Creative Materials",AUDIT:"Audit Findings",CHARGES:"Charges",AUDIT_ADJUSTMENTS:"Audit Adjustments",CEO_APPROVALS:"LGT Approvals",LOG_APPROVALS:"LOG Approvals",ADMIN_TICKETS:"Admin Tickets",MONTHLY_SUPPLIES:"Monthly Supplies"};
+        var labels = {MY_CALENDAR:"My Calendar",PERMIT_FILES:"Administrative Documents",JOBS:"Jobs",POUCH:"Pouch Delivery",STOCKREQ:"Stock Requests",STOCKTRANSFER:"Stock Transfer",SUPPLIES:"Office Supplies",DISPLAY:"Display Assets",BILLING:"Billing Ticketing",CARD:"Sales Payment Approval",HR:"HR Requests",HR_INVENTORY:"HR Inventory",CREATIVES:"Marketing Materials",CREATIVE_MATERIALS:"Creative Materials",AUDIT:"Audit Findings",CHARGES:"Charges",AUDIT_ADJUSTMENTS:"Audit Adjustments",CEO_APPROVALS:"LGT Approvals",LOG_APPROVALS:"LOG Approvals",ADMIN_TICKETS:"Admin Tickets"};
         return labels[String(module || "").toUpperCase()] || String(module || "").replace(/_/g, " ");
     }
 

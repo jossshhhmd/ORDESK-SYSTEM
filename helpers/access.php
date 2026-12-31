@@ -112,7 +112,7 @@ if (!function_exists("ordesk_department_sections")) {
         return [
             "MANPOWER PLANNING" => ["MIS", "MANAGEMENT INFORMATION SYSTEM", "MANAGEMENT INFORMATION SYSTEMS", "AUDIT", "ADMIN OFFICE", "PMMD", "PMDD"],
             "FINANCE" => ["ACCOUNTING", "CASH MANAGEMENT", "BILLING", "BILLING AND COLLECTION"],
-            "STOCK MANAGEMENT" => ["STOCK MANAGEMENT", "PRODUCTION"],
+            "STOCK MANAGEMENT" => ["STOCK MANAGEMENT"],
             "ONLINE AND MARKETING" => ["CREATIVES / MARKETING", "MARKETING", "CREATIVE MARKETING / ONLINE"],
             "RETAIL" => ["RETAIL", "ADL"],
         ];
@@ -125,9 +125,10 @@ if (!function_exists("ordesk_department_groups")) {
             "ADMIN" => ["ADMIN"],
             "EXECUTIVE" => ["EXECUTIVE"],
             "HR" => ["HR"],
+            "ONLINE" => ["ONLINE"], // no section; same default modules as HR
             "FINANCE" => ["ACCOUNTING", "CASH MANAGEMENT", "BILLING", "BILLING AND COLLECTION"],
             "MANPOWER PLANNING" => ["MANPOWER PLANNING", "MIS", "AUDIT", "ADMIN OFFICE", "PMMD"], // keep in step with ordesk_department_sections()
-            "STOCK MANAGEMENT" => ["STOCK MANAGEMENT", "PRODUCTION"],
+            "STOCK MANAGEMENT" => ["STOCK MANAGEMENT"],
             "ONLINE AND MARKETING" => ["CREATIVES / MARKETING", "MARKETING", "CREATIVE MARKETING / ONLINE"],
             "RETAIL" => ["RETAIL", "ADL"]
         ];
@@ -220,8 +221,39 @@ if (!function_exists("ordesk_is_log_approver")) {
 if (isset($_SESSION["role"]) && strtoupper(trim((string)$_SESSION["role"])) === "CEO" && ordesk_is_log_approver()) {
     $_SESSION["role"] = "MANAGER";
 }
+/* John 2026-12-29: HR and ONLINE office accounts share one access profile (HR role at runtime); in the production departments STAFF only.
+   Keys = stored departments that may own a MIS ticket (fixed list, also used in SQL), values = display names. */
+if (!defined("ORDESK_HR_PROFILE_DEPTS")) define("ORDESK_HR_PROFILE_DEPTS", ["HR" => "HR", "ONLINE" => "Online", "PRODUCTION SW" => "Production SW", "PRODUCTION" => "Production Ocampos", "SW STOCK MANAGEMENT" => "SW Stock Management"]);
+if (!function_exists("ordesk_is_hr_profile_department")) {
+    function ordesk_is_hr_profile_department($department, $role) {
+        $department = strtoupper(trim((string)$department));
+        $roles = in_array($department, ["HR", "ONLINE"], true) ? ["STAFF", "MANAGER", "TC"] : ["STAFF"];
+        return isset(ORDESK_HR_PROFILE_DEPTS[$department]) && in_array(strtoupper(trim((string)$role)), $roles, true);
+    }
+}
+/* John 2026-12-29: STAFF of the production departments see and act on their own LOG/LGT/Admin Tickets only; their Manager/TC see the department's.
+   Effective session, so System Admin acting as them is the same. Receiving-section visibility is separate and unaffected. */
+if (!function_exists("ordesk_own_requests_only")) {
+    function ordesk_own_requests_only() {
+        $department = ordesk_current_department();
+        return !in_array($department, ["HR", "ONLINE"], true) && isset(ORDESK_HR_PROFILE_DEPTS[$department]) && in_array(ordesk_raw_role(), ["STAFF", "HR"], true);
+    }
+}
+/* The department an HR-profile session files and tracks its tickets under. */
+if (!function_exists("ordesk_hr_profile_home")) {
+    function ordesk_hr_profile_home() {
+        $department = strtoupper(trim((string)($_SESSION["department"] ?? "")));
+        return isset(ORDESK_HR_PROFILE_DEPTS[$department]) ? $department : "HR";
+    }
+}
+/* Display only: stored group key / values stay as they are. */
+if (!function_exists("ordesk_department_label")) {
+    function ordesk_department_label($key) {
+        return $key === "ONLINE AND MARKETING" ? "MARKETING / CREATIVES" : $key;
+    }
+}
 // HR is its own role (John 2026-12-22), no HR Staff/Manager: older HR-department accounts are read as HR too, so no Staff/Manager menu or permission applies.
-if (strtoupper(trim((string)($_SESSION["department"] ?? ""))) === "HR" && in_array(strtoupper(trim((string)($_SESSION["role"] ?? ""))), ["STAFF", "MANAGER", "TC"], true)) {
+if (ordesk_is_hr_profile_department($_SESSION["department"] ?? "", $_SESSION["role"] ?? "")) {
     $_SESSION["role"] = "HR";
 }
 
@@ -831,7 +863,7 @@ if (!function_exists("ordesk_user_allowed_modules")) {
 if (!function_exists("ordesk_role_default_modules")) {
     function ordesk_role_default_modules($role, $department, $branch = "", $email = "") {
         $role = strtoupper(trim((string)$role));
-        if ($role === "HR" || (strtoupper(trim((string)$department)) === "HR" && in_array($role, ["STAFF", "MANAGER", "TC"], true))) return [];
+        if ($role === "HR" || ordesk_is_hr_profile_department($department, $role)) return [];
         $keep = $_SESSION;
         $_SESSION["role"] = $role;
         $_SESSION["department"] = strtoupper(trim((string)$department));
@@ -899,7 +931,6 @@ if (!function_exists("ordesk_notification_permission_module")) {
             "CEO_APPROVALS" => "CEO_APPROVALS",
             "LOG_APPROVALS" => "LOG_APPROVALS",
             "ADMIN_TICKETS" => "ADMIN_TICKETS",
-            "MONTHLY_SUPPLIES" => "ADMIN_SUPPLIES",
         ];
         $key = strtoupper(trim((string)$notificationModule));
         return $map[$key] ?? "";

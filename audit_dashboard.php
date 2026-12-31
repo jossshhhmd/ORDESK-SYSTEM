@@ -494,7 +494,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['audit_dashboard_error'] = 'Unable to save donut display preference.';
         }
         $returnUri = (string)($_SERVER['REQUEST_URI'] ?? 'audit_dashboard.php');
-        if ($returnUri === '' || strpos($returnUri, 'audit_dashboard.php') === false || preg_match('/[\r\n]/', $returnUri)) $returnUri = 'audit_dashboard.php';
+        if ($returnUri === '' || !preg_match('~/audit_dashboard(\.php)?(\?|$)~', $returnUri) || preg_match('/[\r\n]/', $returnUri)) $returnUri = 'audit_dashboard.php';
         header('Location: ' . $returnUri);
         exit;
     }

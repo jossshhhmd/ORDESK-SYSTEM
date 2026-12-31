@@ -34,19 +34,22 @@
     /* Adds the ticket attachment after the form page(s). Never skips silently: any failure becomes a notice page. */
     function appendAttachment(pdf, att) {
         var mime = String(att.mime || '').toLowerCase();
-        if (!/^(application\/pdf|image\/jpeg|image\/png)$/.test(mime)) return notice(pdf, att, 'This file type cannot be merged into the PDF.');
+        var xlsx = window.ApprFiles && /\.xlsx$/i.test(att.name || ''); // Excel pages: LOG/LGT load approval_files.js, other pages do not
+        if (!xlsx && !/^(application\/pdf|image\/jpeg|image\/png)$/.test(mime)) return notice(pdf, att, 'This file type cannot be merged into the PDF.');
         if (Number(att.size) > MAX_ATT) return notice(pdf, att, 'The file is larger than 15 MB.');
         return fetch(att.url || AP + '_approval_file.php?id=' + encodeURIComponent(att.id), { credentials: 'same-origin' }).then(function (r) {
             if (!r.ok) throw new Error('HTTP ' + r.status);
             return r.arrayBuffer();
         }).then(function (bytes) {
             if (bytes.byteLength > MAX_ATT) return notice(pdf, att, 'The file is larger than 15 MB.');
+            var before = pdf.getPageCount(), labelNew = function () { return Promise.all(pdf.getPages().slice(before).map(function (p) { return label(pdf, p, att); })); };
+            if (xlsx) return ApprFiles.appendXlsx(pdf, bytes).then(labelNew);
             if (mime === 'application/pdf') {
                 return PDFLib.PDFDocument.load(bytes).then(function (src) {
                     return pdf.copyPages(src, src.getPageIndices());
                 }).then(function (pages) {
                     pages.forEach(function (p) { pdf.addPage(p); });
-                    return label(pdf, pages[0], att);
+                    return window.ApprFiles ? labelNew() : label(pdf, pages[0], att); // LOG/LGT label every page
                 });
             }
             return (mime === 'image/png' ? pdf.embedPng(bytes) : pdf.embedJpg(bytes)).then(function (img) {
@@ -73,7 +76,8 @@
     function initBatch(root) {
         var btn = $('[data-adt-dl="pdf"]', root), err = $('#adt-dl-error'), prog = $('#ceaf-progress'), cb = $('[data-ceaf-att]', root);
         var pages = $$('[data-adt-page]', root), items = $$('[data-ceaf-files] > li', root), combined = root.dataset.layout === 'combined';
-        var attOf = function (li) { var d = li.dataset; return Number(d.fileId) ? { id: d.fileId, mime: d.fileMime, name: d.fileName, size: d.fileSize, label: d.fileLabel } : null; };
+        var attOf = function (el) { var d = el.dataset; return { id: d.fileId, url: d.url, mime: d.fileMime, name: d.fileName, size: d.fileSize, label: d.fileLabel }; };
+        var addFiles = function (p, pdf, root) { $$('[data-ceaf-file]', root).forEach(function (el) { p = p.then(function () { return appendAttachment(pdf, attOf(el)); }); }); return p; };
         var run = function () {
             var withAtt = cb && cb.checked, label0 = btn.textContent;
             err.hidden = true; btn.disabled = true; btn.textContent = 'Preparing...'; prog.hidden = false;
@@ -88,9 +92,9 @@
                             return done;
                         });
                     });
-                    if (!combined && withAtt && items[i] && attOf(items[i])) p = p.then(function () { return appendAttachment(pdf, attOf(items[i])); });
+                    if (!combined && withAtt && items[i]) p = addFiles(p, pdf, items[i]);
                 });
-                if (combined && withAtt) items.forEach(function (li) { if (attOf(li)) p = p.then(function () { return appendAttachment(pdf, attOf(li)); }); });
+                if (combined && withAtt) items.forEach(function (li) { p = addFiles(p, pdf, li); });
                 return p.then(function () { return pdf.save(); });
             }).then(function (bytes) { save(new Blob([bytes], { type: 'application/pdf' }), root.dataset.base + '.pdf'); });
             return chain.catch(function (e) {
@@ -180,15 +184,23 @@
         return p;
     }
     function initThumbs(box) {
-        var at = $('#ceaf-attach'), row = $('[data-ceaf-thumb-row]', box);
-        if (!at || !row) return Promise.resolve();
-        var d = at.dataset;
-        return thumbFile(row, { url: AP + '_approval_file.php?id=' + encodeURIComponent(d.fileId), mime: d.fileMime, size: d.fileSize });
+        var items = $$('[data-ceaf-file]', box), many = items.length > 1, p = Promise.resolve();
+        items.forEach(function (el) { // several files: first page only, in a tile; one file: up to THUMB_PAGES
+            var d = el.dataset;
+            p = p.then(function () { return thumbFile($('[data-ceaf-thumb-row]', el), { url: d.url, mime: d.fileMime, size: d.fileSize, name: d.fileName }, many ? $('.ceaf-thumbs-name', el) : null); });
+        });
+        return p;
     }
-    function thumbFile(row, f) {
+    function thumbFile(row, f, tileName) {
         var mime = String(f.mime || '').toLowerCase(), url = f.url;
         var fallback = function () { row.textContent = ''; thumbTile(row, 'Preview not available for this file'); };
         if (Number(f.size) > MAX_ATT) { fallback(); return Promise.resolve(); }
+        var read = function () { return fetch(url, { credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); }); };
+        if (window.ApprFiles && /\.xlsx$/i.test(f.name || '')) {
+            return read().then(function (bytes) { return ApprFiles.xlsxThumbs(row, bytes, tileName ? 1 : THUMB_PAGES, THUMB_W); })
+                .then(function (more) { if (more && !tileName) thumbTile(row, '+' + more + ' more page' + (more === 1 ? '' : 's') + ' in the attached file'); })
+                .catch(function (e) { console.error(e); fallback(); });
+        }
         if (/^image\/(jpeg|png)$/.test(mime)) {
             return new Promise(function (done) {
                 var img = new Image(); img.className = 'ceaf-thumb'; img.alt = '';
@@ -198,18 +210,26 @@
         }
         if (mime === 'application/pdf' && window.pdfjsLib) {
             pdfjsLib.GlobalWorkerOptions.workerSrc = 'assets/vendor/report/pdf.worker.min.js';
-            return fetch(url, { credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
+            return read()
                 .then(function (bytes) { return pdfjsLib.getDocument({ data: bytes }).promise; })
                 .then(function (doc) {
-                    var n = Math.min(doc.numPages, THUMB_PAGES), p = Promise.resolve();
+                    var n = Math.min(doc.numPages, tileName ? 1 : THUMB_PAGES), p = Promise.resolve();
+                    if (tileName && doc.numPages > 1) tileName.textContent += ' (' + doc.numPages + ' pages)';
                     for (var i = 1; i <= n; i++) p = p.then(thumbPage.bind(null, doc, row, i));
-                    return p.then(function () { if (doc.numPages > n) thumbTile(row, '+' + (doc.numPages - n) + ' more page' + (doc.numPages - n === 1 ? '' : 's') + ' in the attached PDF'); });
+                    return p.then(function () { if (!tileName && doc.numPages > n) thumbTile(row, '+' + (doc.numPages - n) + ' more page' + (doc.numPages - n === 1 ? '' : 's') + ' in the attached PDF'); });
                 }).catch(function (e) { console.error(e); fallback(); });
         }
         fallback(); return Promise.resolve();
     }
 
-    window.LgtAppr = { appendAttachment: appendAttachment };
+    function appendAll(pdf, root) {
+        return $$('[data-ceaf-file]', root).reduce(function (p, el) {
+            var d = el.dataset;
+            return p.then(function () { return appendAttachment(pdf, { id: d.fileId, url: d.url, mime: d.fileMime, name: d.fileName, size: d.fileSize, label: d.fileLabel }); });
+        }, Promise.resolve());
+    }
+
+    window.LgtAppr = { appendAttachment: appendAttachment, appendAll: appendAll };
     document.addEventListener('DOMContentLoaded', function () {
         var batch = $('#ceaf-batch'), list = $('[data-ap-list]'), thumbs = $('#ceaf-thumbs');
         if (thumbs) window.LgtAppr.thumbsReady = initThumbs(thumbs);

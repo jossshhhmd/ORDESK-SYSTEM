@@ -40,7 +40,7 @@ foreach ($entryCatalog['branches'] as $code => $info) if ($formArea !== '' && $i
 if ($formBranch !== '' && !in_array($formBranch, $branchList, true)) $branchList[] = $formBranch;
 $acdSel = static function (array $values, $selected) {
     $html = '';
-    foreach ($values as $v) $html .= '<option value="' . acm_h($v) . '"' . ((string)$v === (string)$selected ? ' selected' : '') . '>' . acm_h($v) . '</option>';
+    foreach ($values as $v) $html .= '<option value="' . acm_h($v) . '"' . ((string)$v === (string)$selected ? ' selected' : '') . '>' . acm_h(ordesk_department_label($v)) . '</option>';
     return $html;
 };
 $initialItems = $form['items'] ?? ($editRecord ? aci_load($conn, intval($editRecord['id'])) : []);

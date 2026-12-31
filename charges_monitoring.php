@@ -1427,7 +1427,7 @@ if(bulkRows){
     const locInput=document.getElementById('bulkLocation'),locError=document.getElementById('bulkLocError'),locButtons=[...document.querySelectorAll('#bulkEntryForm .acd-loc')];
     // H.O rows post only ho_department/ho_section (server builds area/branch); Retail rows post area_ho + branch_section.
     function locCells(index){
-        if(locInput.value==='HO') return `<td>${selectField(index,'ho_department',Object.keys(bulkOptions.departments),'bulk-dept wide')}</td><td>${selectField(index,'ho_section',[],'bulk-sec')}</td>`;
+        if(locInput.value==='HO') return `<td>${selectField(index,'ho_department',Object.keys(bulkOptions.departments),'bulk-dept wide').replace('>ONLINE AND MARKETING<','>MARKETING / CREATIVES<')}</td><td>${selectField(index,'ho_section',[],'bulk-sec')}</td>`;
         if(locInput.value==='RETAIL') return `<td>${selectField(index,'area_ho',bulkOptions.areas,'bulk-area')}</td><td>${selectField(index,'branch_section',[],'bulk-branch wide')}</td>`;
         return '';
     }

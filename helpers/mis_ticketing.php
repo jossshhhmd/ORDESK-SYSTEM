@@ -84,7 +84,8 @@ function mt_get($conn, $id) {
 function mt_can_view($ticket, array $actor) {
     if (!$ticket) return false;
     if ($actor['is_mis']) return true;
-    return $actor['is_branch'] && strtoupper((string)$ticket['request_branch']) === $actor['branch'];
+    return $actor['is_branch'] && strtoupper((string)$ticket['request_branch']) === $actor['branch']
+        && (empty($actor['own']) || (int)$ticket['created_by'] === (int)$actor['id']); // production staff: own tickets only
 }
 
 function mt_log($conn, array $ticket, array $actor, $action, $details, $old, $new) {
@@ -154,6 +155,7 @@ function mt_list($conn, array $actor, array $f) {
     $types = '';
     $params = [];
     if (!$actor['is_mis']) { $where[] = 'request_branch=?'; $types .= 's'; $params[] = $actor['branch']; }
+    if (!$actor['is_mis'] && !empty($actor['own'])) { $where[] = 'created_by=?'; $types .= 'i'; $params[] = (int)$actor['id']; }
     if (!empty($f['status']) && isset(mt_statuses()[$f['status']])) { $where[] = 'status=?'; $types .= 's'; $params[] = $f['status']; }
     if (!empty($f['category']) && isset(mt_categories()[$f['category']])) { $where[] = 'category=?'; $types .= 's'; $params[] = $f['category']; }
     if (($f['priority'] ?? '') === 'URGENT') $where[] = "priority='URGENT' AND status IN ('PENDING','IN_PROGRESS')";
@@ -177,7 +179,8 @@ function mt_summary($conn, array $actor) {
     $sql = "SELECT COALESCE(SUM(status='PENDING'),0) pending, COALESCE(SUM(status='IN_PROGRESS'),0) in_progress,
         COALESCE(SUM(status IN ('PENDING','IN_PROGRESS') AND priority='URGENT'),0) urgent,
         COALESCE(SUM(status='COMPLETED' AND resolved_at>=DATE_FORMAT(CURDATE(),'%Y-%m-01')),0) completed_month FROM mis_tickets";
-    $rows = $actor['is_mis'] ? mt_rows($conn, $sql) : mt_rows($conn, $sql . ' WHERE request_branch=?', 's', $actor['branch']);
+    $mine = empty($actor['own']) ? '' : ' AND created_by=' . (int)$actor['id'];
+    $rows = $actor['is_mis'] ? mt_rows($conn, $sql) : mt_rows($conn, $sql . ' WHERE request_branch=?' . $mine, 's', $actor['branch']);
     return array_map('intval', $rows[0]);
 }
 

@@ -220,6 +220,8 @@ if (!function_exists("ordesk_push_tick")) {
                     "branch" => strtoupper($u["branch"] ?? ""),
                     "sc_tag" => strtoupper($u["sc_tag"] ?? ""),
                 ];
+                // Same runtime profile as the web session (access.php), else pushes arrive for modules the menu hides.
+                if (ordesk_is_hr_profile_department($_SESSION["department"], $_SESSION["role"])) $_SESSION["role"] = "HR";
                 ordesk_access_invalidate_cache();
                 $snap = ordesk_live_user_snapshot($conn);
                 if (!is_array($snap)) continue;

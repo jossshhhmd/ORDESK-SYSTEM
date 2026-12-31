@@ -177,7 +177,6 @@ if (!function_exists('ss_module_map')) {
             'hr_ticketing.php' => 'HR Ticketing',
             'hr_inventory_request.php' => 'HR Inventory',
             'admin_supplies.php' => 'Admin Office Supplies',
-            'monthly_supplies.php' => 'Monthly Supplies',
             'creatives.php' => 'Marketing Materials',
             'display_assets.php' => 'Display Asset',
             'reports.php' => 'Reports',
@@ -196,7 +195,7 @@ if (!function_exists('ss_detect_current_module')) {
         $ref = trim((string)($_SERVER['HTTP_REFERER'] ?? ''));
         if ($ref !== '') {
             $path = parse_url($ref, PHP_URL_PATH);
-            $page = basename((string)$path);
+            $page = basename((string)$path, '.php') . '.php'; // clean URLs have no extension
             $map = ss_module_map();
             if (isset($map[$page]) && $map[$page] !== 'System Support') return $map[$page];
         }
@@ -212,7 +211,8 @@ if (!function_exists('ss_detect_page_path')) {
         if ($ref === '') return '';
         $path = (string)(parse_url($ref, PHP_URL_PATH) ?? '');
         $query = (string)(parse_url($ref, PHP_URL_QUERY) ?? '');
-        $value = basename($path) . ($query !== '' ? '?' . $query : '');
+        $page = basename($path, '.php');
+        $value = ($page === '' ? '' : $page . '.php') . ($query !== '' ? '?' . $query : '');
         return substr($value, 0, 255);
     }
 }

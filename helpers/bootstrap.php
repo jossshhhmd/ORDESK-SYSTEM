@@ -128,6 +128,25 @@ if (!function_exists("ordesk_start_session")) {
     }
 }
 
+if (!function_exists("ordesk_clean_url_redirect")) {
+    // V2.1115: opening page.php in the address bar moves to /page (index.php maps it back).
+    // Page visits only: fetch, form POSTs, iframes and webhooks keep using .php untouched.
+    function ordesk_clean_url_redirect() {
+        if (($_SERVER["REQUEST_METHOD"] ?? "") !== "GET" || ($_SERVER["HTTP_SEC_FETCH_DEST"] ?? "") !== "document") return;
+        $path = explode("?", (string)($_SERVER["REQUEST_URI"] ?? ""), 2)[0];
+        $script = (string)($_SERVER["SCRIPT_FILENAME"] ?? "");
+        $page = basename($script, ".php");
+        if (substr($path, -4) !== ".php" || $page === "index" || realpath(dirname($script)) !== dirname(__DIR__) || headers_sent()) return;
+        // Built from SCRIPT_NAME, not REQUEST_URI, so a "//host" path cannot redirect off-site.
+        $base = rtrim(str_replace("\\", "/", dirname((string)$_SERVER["SCRIPT_NAME"])), "/") . "/";
+        $query = (string)($_SERVER["QUERY_STRING"] ?? "");
+        header("Cache-Control: no-store");
+        header("Location: " . $base . $page . ($query === "" ? "" : "?" . $query), true, 302);
+        exit;
+    }
+}
+
 ordesk_configure_runtime();
 if (is_file(__DIR__ . '/sentry.php')) require_once __DIR__ . '/sentry.php';
+ordesk_clean_url_redirect();
 ?>

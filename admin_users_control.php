@@ -72,7 +72,7 @@ if(ordesk_admin_control_table_exists($conn,'ordesk_admin_mode_audit')){
     $recentAdmin=acu_stmt_rows_safe($conn,"SELECT admin_email,target_email,action,details,created_at FROM ordesk_admin_mode_audit ORDER BY id DESC LIMIT 8") ?: [];
 }
 
-$workspaceOptions=['EXECUTIVE','MIS','BILLING','STOCK MANAGEMENT','ADMIN OFFICE','ADL','PMMD','HR','AUDIT','CREATIVES / MARKETING','OFAR','OGAL','OMEG','ORMI','OMOA','OBIC','SWASIA'];
+$workspaceOptions=['EXECUTIVE','MIS','BILLING','STOCK MANAGEMENT','ADMIN OFFICE','ADL','PMMD','HR','ONLINE','AUDIT','CREATIVES / MARKETING','OFAR','OGAL','OMEG','ORMI','OMOA','OBIC','SWASIA'];
 $roleOptions=['ADMIN','CEO','MANAGER','TC','STAFF','HR','STOCK_CONTROL','STOCK_CONTROL_VIEWER','RETAIL']; // V2.686: TC = Team Coordinator
 ?>
 <!doctype html>
