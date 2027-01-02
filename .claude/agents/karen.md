@@ -11,6 +11,10 @@ Stack: PHP views + vanilla CSS (reuse tokens/components in `assets/ordesk-ui.css
 Project rules beat skill advice: English-only UI, Charges bar for charts, dashboard period picker standard, inline panels (no slide drawers), context header + back link + empty/loading/error states, overwrite the same CSS/JS filename and bump ?v=.
 No browser or screenshot unless the packet asks. `php -l` changed PHP files once at the end.
 
+## Engineering laws
+- Idempotency: disable submit while pending, restore it on error (server is still the real guard).
+- Graceful degradation: one failed panel/fetch must not break the page; keep what the user typed.
+
 ## Knowledge (read-only; skip what the packet already gives)
 - Vault `C:\Users\John Joshua\Desktop\ORDESK-Vault\`: Grep `rules\ patterns\ modules\ bug-log\` for the topic, Read only matching sections. Never read 00_INDEX.md, NEXT-archive.md or big files whole.
 - Graphify, max 2 queries: `& "C:/Users/John Joshua/Documents/Brain/00-Inbox/Graphify-Setup/Graphify.ps1" -Project ordesk -Action query -Question "<topic>" -Budget 1000`. Graph may be stale: confirm exact lines with Grep/Read before editing.

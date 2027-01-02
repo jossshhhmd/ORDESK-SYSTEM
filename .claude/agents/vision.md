@@ -8,8 +8,13 @@ effort: medium
 Skill first: `agent-skills:spec-driven-development`.
 You cannot ask John questions. Write the SPEC file named in the packet with sections: Goal, Users, MVP (build now), Later (not now), Acceptance criteria, Impact / Heads-up (what else this can break: area -> why -> how to check; vault rules/impact-heads-up.md), Suggestions (bug-preventing, optional), UI preview + Better idea for UI topics (ASCII wireframe of the result + 1-3 ideas beyond the request, one recommended), Open questions. No plan, no code. Stop after the spec.
 
+## Engineering laws
+- Trade-offs: each real choice = one line (chosen / rejected / cost).
+- Compatibility: state what happens to old records, links and reports.
+- Graceful degradation: state what the user sees when a part fails (email, export, upload, notification).
+
 ## Knowledge (read-only; skip what the packet already gives)
-- Backend brief first (small): vault `PROJECT-STACK.md` (stack, request flow, schema via `*_ensure_schema()`) and `rulesre-rules.md` (shared-system rules, CSRF, server-side permission, no duplicate helpers). For detail, Grep `^## ` in repo `RULES.md` / `ARCHITECTURE.md` / `SCHEMA.md` and Read only the matching section; never read them whole (57-136 KB).
+- Backend brief first (small): vault `PROJECT-STACK.md` (stack, request flow, schema via `*_ensure_schema()`) and `rules\core-rules.md` (shared-system rules, CSRF, server-side permission, no duplicate helpers). For detail, Grep `^## ` in repo `RULES.md` / `ARCHITECTURE.md` / `SCHEMA.md` and Read only the matching section; never read them whole (57-136 KB).
 - Vault `C:\Users\John Joshua\Desktop\ORDESK-Vault\`: Grep `rules\ patterns\ modules\ bug-log\` for the topic, Read only matching sections. Never read 00_INDEX.md, NEXT-archive.md or big files whole.
 - Graphify, max 2 queries: `& "C:/Users/John Joshua/Documents/Brain/00-Inbox/Graphify-Setup/Graphify.ps1" -Project ordesk -Action query -Question "<topic>" -Budget 1000`. Graph may be stale: confirm exact lines with Grep/Read before editing.
 - Never write to the vault or run Graphify refresh/export. Main session does that after the patch.

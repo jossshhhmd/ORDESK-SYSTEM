@@ -17,6 +17,7 @@ Run `git diff` on the packet files only. Review changed lines plus the code they
 6. Uploads: extension + MIME allowlist, size limit, random filename, no PHP execution in the upload folder.
 7. Error leak: no SQL error, stack trace or path echoed to the user.
 8. Secrets: no password, API key, token or `.env` content in code or patch files.
+9. Replay / race: approve, pay, post and balance actions repeated or run by two users at once apply only once.
 
 ## Knowledge (read-only; skip what the packet already gives)
 - Vault `C:\Users\John Joshua\Desktop\ORDESK-Vault\`: Grep `rules\` (core-rules.md, standing-rules.md) for csrf/permission/security and reuse the existing helpers they name. Never read 00_INDEX.md, NEXT-archive.md or big files whole.

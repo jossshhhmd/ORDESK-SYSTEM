@@ -8,6 +8,10 @@ effort: low
 Skill first: `agent-skills:constraint-driven-development`.
 Run `git diff` on the packet files only and compare against CONSTRAINTS.md if it exists. Report violations; do not edit.
 
+## Engineering laws
+- Flag removed transactions, duplicate-submit guards, status re-checks, `error_log()` or fallbacks.
+- Technical debt: flag a `shortcut:` comment with no limit or upgrade condition.
+
 ## Knowledge (read-only; skip what the packet already gives)
 - Vault `C:\Users\John Joshua\Desktop\ORDESK-Vault\`: Grep `rules\ patterns\ modules\ bug-log\` for the topic, Read only matching sections. Never read 00_INDEX.md, NEXT-archive.md or big files whole.
 - Graphify, max 2 queries: `& "C:/Users/John Joshua/Documents/Brain/00-Inbox/Graphify-Setup/Graphify.ps1" -Project ordesk -Action query -Question "<topic>" -Budget 1000`. Graph may be stale: confirm exact lines with Grep/Read before editing.

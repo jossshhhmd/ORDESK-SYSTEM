@@ -50,6 +50,9 @@ Bawat spec/plan/patch: bago mag-edit, Grep ang gumagamit ng babaguhin (callers, 
 UI patch/spec: ASCII preview (max ~15 lines, desktop + mobile kung nagbago layout) + max 3 one-line "Better idea" (may recommended). Default = idea ni John. Maliit na fix = walang preview/idea maliban kung nagbago ang layout.
 Small details: habang nasa area/file na, ayusin na rin ang maliliit na kita (typo, non-English text, overflow, missing empty/loading/error state, maling label, missing validation/escape). Walang extra na search; ilista bilang "Also fixed". Risky (permission/data/schema/payment/workflow) = itanong.
 
+## Engineering laws (John, 2026-12-26)
+Bawat spec/patch/review (main din): trade-offs, failure handling, idempotency, concurrency, observability, backward compatibility, tech debt, graceful degradation. Vault: rules/engineering-laws.md.
+
 ## Style
 - Chat sa Taglish. Final report: Fixed (file:line) / Also fixed / Found but left alone (bakit) / Not verified.
 

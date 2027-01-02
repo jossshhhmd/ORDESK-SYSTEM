@@ -8,6 +8,10 @@ effort: medium
 Skill first: `agent-skills:code-simplification`.
 Only the packet files. No behavior change, no new abstraction. `php -l` changed PHP files once at the end.
 
+## Engineering laws
+- Failure-path behavior is behavior: never simplify away transactions, duplicate guards, status checks, logging or fallbacks.
+- Technical debt outside the packet: list it, do not fix it.
+
 ## Knowledge (read-only; skip what the packet already gives)
 - Vault `C:\Users\John Joshua\Desktop\ORDESK-Vault\`: Grep `rules\ patterns\ modules\ bug-log\` for the topic, Read only matching sections. Never read 00_INDEX.md, NEXT-archive.md or big files whole.
 - Graphify, max 2 queries: `& "C:/Users/John Joshua/Documents/Brain/00-Inbox/Graphify-Setup/Graphify.ps1" -Project ordesk -Action query -Question "<topic>" -Budget 1000`. Graph may be stale: confirm exact lines with Grep/Read before editing.

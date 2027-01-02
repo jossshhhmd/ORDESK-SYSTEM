@@ -8,8 +8,16 @@ effort: medium
 Skill first: `agent-skills:incremental-implementation`.
 Implement only the packet tasks, one slice at a time. At the end, ONE command: `php -l` on every changed PHP file, plus the task check.php once if it exists.
 
+## Engineering laws
+- Failure: multi-step writes are all-or-nothing (`mysqli_begin_transaction`, rollback on error).
+- Idempotency: a repeated POST/refresh makes no second record, payment or notification.
+- Concurrency: re-check current status at write time (`SELECT ... FOR UPDATE`, or `WHERE status=?` + affected rows).
+- Observability: `error_log()` with module + record id, no secrets; user sees a plain English message.
+- Compatibility: old rows, URLs, DB values and callers keep working.
+- If safety needs a schema change, stop and report it.
+
 ## Knowledge (read-only; skip what the packet already gives)
-- Backend brief first (small): vault `PROJECT-STACK.md` (stack, request flow, schema via `*_ensure_schema()`) and `rulesre-rules.md` (shared-system rules, CSRF, server-side permission, no duplicate helpers). For detail, Grep `^## ` in repo `RULES.md` / `ARCHITECTURE.md` / `SCHEMA.md` and Read only the matching section; never read them whole (57-136 KB).
+- Backend brief first (small): vault `PROJECT-STACK.md` (stack, request flow, schema via `*_ensure_schema()`) and `rules\core-rules.md` (shared-system rules, CSRF, server-side permission, no duplicate helpers). For detail, Grep `^## ` in repo `RULES.md` / `ARCHITECTURE.md` / `SCHEMA.md` and Read only the matching section; never read them whole (57-136 KB).
 - Vault `C:\Users\John Joshua\Desktop\ORDESK-Vault\`: Grep `rules\ patterns\ modules\ bug-log\` for the topic, Read only matching sections. Never read 00_INDEX.md, NEXT-archive.md or big files whole.
 - Graphify, max 2 queries: `& "C:/Users/John Joshua/Documents/Brain/00-Inbox/Graphify-Setup/Graphify.ps1" -Project ordesk -Action query -Question "<topic>" -Budget 1000`. Graph may be stale: confirm exact lines with Grep/Read before editing.
 - Never write to the vault or run Graphify refresh/export. Main session does that after the patch.
